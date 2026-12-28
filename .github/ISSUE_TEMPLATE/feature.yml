@@ -1,0 +1,21 @@
+name: Feature
+description: Something TurLink should do that it does not do today
+labels: [enhancement, needs-triage]
+body:
+    - type: textarea
+      id: want
+      attributes:
+          label: What you want to do
+          description: What you would like to get done on or around a walk, more than how it should look.
+      validations:
+          required: true
+    - type: textarea
+      id: why
+      attributes:
+          label: Why it helps
+          description: What you do today instead, and who else would use it.
+    - type: textarea
+      id: done
+      attributes:
+          label: Done when
+          description: What has to be true before this can be closed.

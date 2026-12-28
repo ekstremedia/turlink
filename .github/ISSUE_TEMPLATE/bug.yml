@@ -1,0 +1,39 @@
+name: Bug
+description: Something is broken, wrong or missing that used to work
+labels: [bug, needs-triage]
+body:
+    - type: markdown
+      attributes:
+          value: |
+              **Please leave out real tracks, positions, share links and screenshots of real walks.** They show where people live.
+              Found a security problem? [Report it privately](https://github.com/ekstremedia/turlink/security/advisories/new) instead.
+    - type: textarea
+      id: what
+      attributes:
+          label: What happens
+          description: What you see, and on which page.
+      validations:
+          required: true
+    - type: textarea
+      id: expected
+      attributes:
+          label: What should happen
+      validations:
+          required: true
+    - type: textarea
+      id: steps
+      attributes:
+          label: How to see it
+          description: The steps, and whether it happens every time.
+      validations:
+          required: true
+    - type: input
+      id: device
+      attributes:
+          label: Browser and device
+          placeholder: Firefox on Windows 11, Safari on an iPhone
+    - type: textarea
+      id: more
+      attributes:
+          label: Anything else
+          description: Error messages, or files in the code that look involved.

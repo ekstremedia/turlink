@@ -1,0 +1,48 @@
+version: 2
+
+# Minor and patch updates come once a month in one pull request for each ecosystem. Majors come one by one.
+# Security fixes come as soon as there is one, outside this schedule.
+updates:
+    - package-ecosystem: 'cargo'
+      directory: '/'
+      schedule:
+          interval: 'monthly'
+      open-pull-requests-limit: 10
+      groups:
+          cargo-minor-patch:
+              update-types: ['minor', 'patch']
+          cargo-security:
+              applies-to: 'security-updates'
+              update-types: ['minor', 'patch']
+      ignore:
+          # Laravel for Rust is still 0.x, so a minor release can break things. It is upgraded by hand, with its guide.
+          - dependency-name: 'laravel-rust'
+            update-types: ['version-update:semver-minor', 'version-update:semver-major']
+
+    - package-ecosystem: 'npm'
+      directory: '/'
+      schedule:
+          interval: 'monthly'
+      open-pull-requests-limit: 10
+      groups:
+          npm-minor-patch:
+              update-types: ['minor', 'patch']
+          npm-security:
+              applies-to: 'security-updates'
+              update-types: ['minor', 'patch']
+      ignore:
+          # `vue-tsc` does not support a newer major of TypeScript yet.
+          - dependency-name: 'typescript'
+            update-types: ['version-update:semver-major']
+
+    - package-ecosystem: 'github-actions'
+      directory: '/'
+      schedule:
+          interval: 'monthly'
+      open-pull-requests-limit: 10
+      groups:
+          github-actions:
+              patterns: ['*']
+          actions-security:
+              applies-to: 'security-updates'
+              update-types: ['minor', 'patch']
