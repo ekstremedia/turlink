@@ -576,16 +576,7 @@ async function decide(action: 'approve' | 'reject' | 'remove' | 'resolve') {
                     <div :hidden="!!explaining" class="review-actions">
                         <template v-if="seen.status === 'pending'">
                             <button
-                                v-if="!seen.report && !reviewed(seen)"
-                                type="button"
-                                class="btn primary"
-                                :disabled="busy"
-                                @click="decide('review')"
-                            >
-                                {{ t('admin.reviews.mark') }}
-                            </button>
-                            <button
-                                v-else-if="!seen.report || (seen.title !== 'privacy' && !detail.line)"
+                                v-if="!seen.report || (seen.title !== 'privacy' && !detail.line)"
                                 type="button"
                                 class="btn primary"
                                 :disabled="busy"
