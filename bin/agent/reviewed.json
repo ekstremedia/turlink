@@ -1105,7 +1105,7 @@
         "src/support/smtp.rs": "a4364f92ed6dea35360a52c5",
         "docker/supervisor/supervisord.conf": "171899898320d1d194dc6e70",
         "bin/deploy.sh": "f31d926eb241398ad00cf731",
-        "bin/keep-assets.sh": "ef47d3dee6d23a7d7eba20c3",
+        "bin/keep-assets.sh": "3806fb4d5d0ec67897fe0833",
         "bin/release.sh": "e81480e5271b8ce4536ca470",
         "bin/publish-changelog.mjs": "c4d81651130001146f90b673",
         "bin/sync-prod.sh": "cc648e8ab97c3917c9c0bd82",

@@ -53,8 +53,8 @@ back)
 			rm -f "$file"
 		fi
 	done
-	# What is left here is in no build. `+6` is seven whole days or more.
-	find "$kept" -maxdepth 1 -type f -mtime +6 | while IFS= read -r file; do
+	# What is left here is in no build. A week in minutes: `-mtime` counts whole days, up on a Mac and down on Linux.
+	find "$kept" -maxdepth 1 -type f -mmin +10080 | while IFS= read -r file; do
 		rm -f "$built/${file##*/}" "$file"
 	done
 	;;
