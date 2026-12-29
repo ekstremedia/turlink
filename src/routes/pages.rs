@@ -70,9 +70,10 @@ pub fn routes(route: &mut Router, tech_stack_enabled: bool) {
         // in the `web` group, so the middleware is attached here by hand; it reads the
         // session only if one exists, so no cookie is set and the page stays cacheable.
         // `no-cache` makes the browser revalidate on every visit (one empty 304 while
-        // nothing changed): the document names content-hashed assets, and a deploy
-        // deletes the old ones, so a document kept for minutes could point at files
-        // that no longer exist.
+        // nothing changed): the document names content-hashed assets, and a build
+        // deletes the old ones. The live site keeps them a week for the pages that
+        // are open (`bin/keep-assets.sh`), but a document kept by a browser or a
+        // proxy could point at files that no longer exist.
         route
             .get(&locale.path("/gpx"), async move |tiles: Section<Tiles>| {
                 gpx::show(locale, tiles)

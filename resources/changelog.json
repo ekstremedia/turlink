@@ -10,7 +10,8 @@
         "changelog.note.login_register",
         "changelog.note.shared_list",
         "changelog.note.trip_retry",
-        "changelog.note.own_view"
+        "changelog.note.own_view",
+        "changelog.note.open_map"
     ],
     "published": [
         {

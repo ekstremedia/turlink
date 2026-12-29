@@ -15,6 +15,7 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, SystemTime};
 use std::{env, fs};
 
 const PRODUCTION_ENV: &str = "APP_ENV=production\nAPP_URL=https://turlink.no\nSERVER_PORT=8000\n";
@@ -63,6 +64,7 @@ impl Checkout {
             "bin/build-tiles.sh",
             "bin/build-wasm.sh",
             "bin/deploy.sh",
+            "bin/keep-assets.sh",
             "bin/release.sh",
             "bin/rust-tests.sh",
             // `make context` asks it whether this worktree has a site.
@@ -292,8 +294,11 @@ fn the_steps_run_in_an_order_that_never_restarts_onto_a_half_deploy() {
     assert!(position("bin/build-wasm.sh --check") < position("npm ci"));
     assert!(position("bin/build-wasm.sh --check") < position("cargo build --release"));
     assert!(position("cargo build --release") < position("migrate --force"));
-    assert!(position("migrate --force") < position("npm run build"));
-    assert!(position("npm run build") < position("rm -f storage/app/deployed.json"));
+    assert!(position("migrate --force") < position("bin/keep-assets.sh aside"));
+    // Vite empties the folder of the files that open pages still ask for.
+    assert!(position("bin/keep-assets.sh aside") < position("npm run build"));
+    assert!(position("npm run build") < position("bin/keep-assets.sh back"));
+    assert!(position("bin/keep-assets.sh back") < position("rm -f storage/app/deployed.json"));
     assert!(position("rm -f storage/app/deployed.json") < position("supervisorctl restart"));
     assert!(position("supervisorctl restart") < position("/up"));
 }
@@ -306,8 +311,11 @@ fn production_deploy(scenario: &str) -> (Run, String) {
     checkout.install_wasm_target();
     let tools = checkout.dir.join("tools");
     let release = checkout.dir.join("target/release");
+    let assets = checkout.dir.join("public/build/assets");
     fs::create_dir(&tools).unwrap();
     fs::create_dir_all(&release).unwrap();
+    fs::create_dir_all(&assets).unwrap();
+    fs::write(assets.join("core-old.js"), "old").unwrap();
     if scenario == "cached" {
         fs::write(checkout.dir.join("ticket"), "").unwrap();
     }
@@ -355,6 +363,19 @@ exec "$@"
         "git",
         "#!/bin/sh\ncase \"$1\" in rev-parse) echo main ;; esac\n",
     );
+    // Vite empties the folder before it writes, and a build can still fail after that.
+    write_stub(
+        &tools,
+        "npm",
+        r#"#!/bin/sh
+echo "TOOL npm $*"
+[ "$1" = run ] || exit 0
+rm -rf public/build
+mkdir -p public/build/assets
+[ "$SCENARIO" != assets ] || exit 1
+echo new >public/build/assets/core-new.js
+"#,
+    );
     let path = format!("{}:{}/bin:/usr/bin:/bin", tools.display(), checkout.dir.display());
     let run = checkout.run_with(
         "make",
@@ -367,6 +388,17 @@ exec "$@"
     );
     let calls = fs::read_to_string(checkout.dir.join("calls")).unwrap_or_default();
     assert_eq!(checkout.dir.join("ticket").exists(), scenario == "cached", "{calls}");
+    // However it ended, a page that was open before it finds its files.
+    assert_eq!(
+        fs::read_to_string(assets.join("core-old.js")).unwrap_or_default(),
+        "old",
+        "{calls}"
+    );
+    assert_eq!(
+        assets.join("core-new.js").exists(),
+        matches!(scenario, "success" | "cached" | "restart"),
+        "{calls}"
+    );
     (run, calls)
 }
 
@@ -386,7 +418,9 @@ fn production_asks_once_before_pulling_and_renews_until_the_noninteractive_resta
         "cargo build",
         "sudo -n -v",
         "./target/release/turlink-web migrate --force",
+        "bash bin/keep-assets.sh aside",
         "npm run build",
+        "bash bin/keep-assets.sh back",
         "sudo -n supervisorctl restart turlink-web turlink-queue",
         "sudo -k",
     ] {
@@ -427,9 +461,149 @@ fn production_stops_on_refusal_and_drops_its_sudo_ticket_on_failure() {
     let (run, calls) = production_deploy("build");
     assert!(!run.ok && calls.contains("cargo build"), "{calls}");
     assert!(!calls.contains("supervisorctl"), "{calls}");
+    assert!(!calls.contains("keep-assets"), "{calls}");
+    let (run, calls) = production_deploy("assets");
+    assert!(!run.ok && calls.contains("npm run build"), "{calls}");
+    assert!(!calls.contains("supervisorctl"), "{calls}");
+    assert_eq!(calls.matches("keep-assets.sh back").count(), 1, "{calls}");
     let (run, calls) = production_deploy("restart");
     assert!(!run.ok && calls.contains("sudo -n supervisorctl"), "{calls}");
     assert_eq!(calls.matches("sudo -v").count(), 1, "{calls}");
+}
+
+/// Made-up builds in a throwaway checkout, for `bin/keep-assets.sh` alone.
+struct Builds {
+    checkout: Checkout,
+}
+
+impl Builds {
+    fn new() -> Self {
+        Self {
+            checkout: Checkout::with_env(LOCAL_ENV),
+        }
+    }
+
+    /// What Vite does: the folder is emptied, then written anew.
+    fn build(&self, files: &[&str]) {
+        let _ = fs::remove_dir_all(self.served());
+        fs::create_dir_all(self.served()).unwrap();
+        for file in files {
+            fs::write(self.served().join(file), file).unwrap();
+        }
+    }
+
+    fn keep(&self, step: &str) {
+        let run = self.checkout.run("bash", &["bin/keep-assets.sh", step]);
+        assert!(run.ok, "{step}: {}{}", run.stdout, run.stderr);
+    }
+
+    fn deploy(&self, files: &[&str]) {
+        self.keep("aside");
+        self.build(files);
+        self.keep("back");
+    }
+
+    fn served(&self) -> PathBuf {
+        self.checkout.dir.join("public/build/assets")
+    }
+
+    fn kept(&self) -> PathBuf {
+        self.checkout.dir.join("storage/app/earlier-assets")
+    }
+
+    /// The names a page can ask for now.
+    fn names(&self) -> Vec<String> {
+        let mut names: Vec<_> = fs::read_dir(self.served())
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        names
+    }
+
+    /// Dates a served file, and the kept one it may be another name of, so many days back.
+    fn age(&self, file: &str, days: u64) {
+        let then = SystemTime::now() - Duration::from_secs(days * 24 * 60 * 60);
+        fs::File::open(self.served().join(file))
+            .unwrap()
+            .set_modified(then)
+            .unwrap();
+    }
+}
+
+/// A tab from before a release asks for its own build's files until it is loaded again. They stay for a week from the day
+/// they were replaced, however long the build had been live by then, and no longer.
+#[test]
+fn the_files_of_an_earlier_build_stay_for_a_week_after_it_was_replaced() {
+    let builds = Builds::new();
+    // The first build of all has nothing before it.
+    builds.deploy(&["core-1.js", "same.js"]);
+    assert_eq!(builds.names(), ["core-1.js", "same.js"]);
+
+    builds.age("core-1.js", 30);
+    builds.deploy(&["core-2.js", "same.js"]);
+    assert_eq!(builds.names(), ["core-1.js", "core-2.js", "same.js"]);
+    // What is in the build again is the build's, and has no date to leave on.
+    assert!(!builds.kept().join("same.js").exists());
+
+    builds.age("core-1.js", 6);
+    builds.deploy(&["core-3.js"]);
+    assert_eq!(builds.names(), ["core-1.js", "core-2.js", "core-3.js", "same.js"]);
+    builds.age("core-1.js", 8);
+    builds.deploy(&["core-4.js", "same.js"]);
+    assert_eq!(builds.names(), ["core-2.js", "core-3.js", "core-4.js", "same.js"]);
+    assert!(!builds.kept().join("core-1.js").exists());
+}
+
+/// A deploy can stop anywhere: the build fails, the terminal is closed, the machine restarts.
+#[test]
+fn keeping_the_earlier_files_can_be_stopped_anywhere_and_run_twice() {
+    let builds = Builds::new();
+    builds.build(&["core-1.js"]);
+
+    // The build failed before it emptied the folder. The files that are live are not taken for old ones, so they have
+    // their week from the day they do leave.
+    builds.keep("aside");
+    builds.keep("back");
+    assert!(!builds.kept().join("core-1.js").exists());
+    builds.age("core-1.js", 10);
+    builds.keep("aside");
+    builds.deploy(&["core-2.js"]);
+    builds.keep("back");
+    assert_eq!(builds.names(), ["core-1.js", "core-2.js"]);
+
+    // Stopped after the folder was emptied, with a file or two written. The next run puts back what this one did not.
+    builds.keep("aside");
+    builds.build(&["half-3.js"]);
+    builds.deploy(&["core-3.js"]);
+    for file in ["core-1.js", "core-2.js", "core-3.js"] {
+        assert!(builds.served().join(file).exists(), "{file}: {:?}", builds.names());
+    }
+
+    // Stopped while putting back: one is moved and not yet in place, the other is still where it was put aside.
+    builds.keep("aside");
+    builds.build(&["core-4.js"]);
+    fs::rename(builds.kept().join("leaving/core-3.js"), builds.kept().join("core-3.js")).unwrap();
+    builds.keep("back");
+    for file in ["core-1.js", "core-2.js", "core-3.js", "half-3.js", "core-4.js"] {
+        assert!(builds.served().join(file).exists(), "{file}: {:?}", builds.names());
+    }
+
+    let neither = builds.checkout.run("bash", &["bin/keep-assets.sh"]);
+    assert!(!neither.ok && neither.stderr.contains("usage"), "{}", neither.stderr);
+}
+
+/// Only the live site has pages that other people keep open. A developer's build folder holds one build, which the tests of
+/// the bundle read whole.
+#[test]
+fn only_a_production_deploy_keeps_the_files_of_earlier_builds() {
+    if skipped_in_container("only_a_production_deploy_keeps_the_files_of_earlier_builds") {
+        return;
+    }
+    let run = Checkout::with_env(LOCAL_ENV).dry_run(&[], &[]);
+    assert!(run.ok, "{}", run.stderr);
+    assert!(run.stdout.contains("npm run build"), "{}", run.stdout);
+    assert!(!run.stdout.contains("keep-assets"), "{}", run.stdout);
 }
 
 /// A deploy on a machine without the Rust target for the WebAssembly core stops before it builds
@@ -1183,6 +1357,7 @@ fn the_scripts_parse() {
         "bin/build-tiles.sh",
         "bin/build-wasm.sh",
         "bin/deploy.sh",
+        "bin/keep-assets.sh",
         "bin/lib/account-copy.sh",
         "bin/lib/deploy-ui.sh",
         "bin/lib/deploy-ui.project.sh",
@@ -1243,6 +1418,7 @@ fn the_deploy_scripts_use_nothing_bash_3_2_lacks() {
         "bin/copy-account.sh",
         "bin/copy-routes.sh",
         "bin/deploy.sh",
+        "bin/keep-assets.sh",
         "bin/lib/deploy-ui.sh",
         "bin/lib/deploy-ui.project.sh",
         "bin/lib/services-banner.sh",

@@ -10,6 +10,8 @@ written as [Release notes](docs/changelog.md) says.
 - Give the page of a trip and of a share link a button to try again, and try again when the network is back. Keep the trip
   on the screen when only the file with its description and stops is lost, and list the stops without it.
 - Keep a person's own trip in the apps' 3D view after the ten minutes of its code. The code itself still ends then.
+- Keep the scripts and styles of earlier builds on the live site for a week, so that a map left open through a release can
+  still record. When they are gone, the map says that there is a new version and offers to load it.
 
 - Ask for sudo at the start of a production deploy and keep it valid through the build so the restart never waits for a password.
 

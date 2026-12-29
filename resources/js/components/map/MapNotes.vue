@@ -4,7 +4,8 @@
 // is wrong comes in by itself; the others wait until it ends (R38). They say what the person may not guess: the location is
 // refused (and how to allow it), the browser records only while the page is open with the screen on, the connection is gone and
 // what waits for it, an upload that needs a sign-in, a walk that was kept as a new trip because it was deleted elsewhere, an
-// account that was deleted, a delete that waits for the network, and that the map's tiles all failed (with a "Try again" button).
+// account that was deleted, a delete that waits for the network, that the map's tiles all failed (with a "Try again" button), and
+// that the server has a new version and no longer the files of this one (with a button that loads it).
 // A walk just saved that ends in a drive or a long standstill is offered the trimmer, once it is sent (R45). Others show the
 // walk's numbers. The trip saved and the walk discarded are the toast's (`AppToast.vue`). Each carries the contract's id where it
 // has one. A live region, so a screen reader hears a note that arrives.
@@ -39,13 +40,33 @@ function goOnline() {
     props.ctl.state.notes.core = false;
 }
 const goOffline = () => (online.value = false);
+
+/** The build this page came with is gone from the server: what it has not fetched yet never comes. */
+const replaced = ref(false);
+let asking = false;
+/**
+ * A part of the page could not be fetched: the core, the finder, the weather. This script is of the same build, so whether
+ * the server still has it says why. A reload in poor signal would cost a person the map, so only a clear no offers one.
+ */
+async function askForBuild() {
+    // Said anew at each press that fails, also when the note was closed.
+    closed.value = closed.value.filter((id) => id !== 'replaced');
+    if (asking || replaced.value || !online.value) return;
+    asking = true;
+    const own = await fetch(import.meta.url, { method: 'HEAD', cache: 'no-store' }).catch(() => null);
+    asking = false;
+    replaced.value = own?.status === 404;
+}
+const reload = () => location.reload();
 onMounted(() => {
     window.addEventListener('online', goOnline);
     window.addEventListener('offline', goOffline);
+    window.addEventListener('vite:preloadError', askForBuild);
 });
 onBeforeUnmount(() => {
     window.removeEventListener('online', goOnline);
     window.removeEventListener('offline', goOffline);
+    window.removeEventListener('vite:preloadError', askForBuild);
 });
 
 interface Note {
@@ -58,6 +79,8 @@ interface Note {
     signin?: boolean;
     /** A "Try again" button, for the map's tiles. */
     retry?: boolean;
+    /** A button that loads the page again. */
+    reload?: boolean;
     /** A button that opens this trip in the trimmer; it waits until the walk is `sent`. */
     trim?: { uuid: string; sent: boolean };
     /** Only a synced walk can be opened as a publication preview. */
@@ -177,7 +200,16 @@ const notes = computed<Note[]>(() => {
             closable: true,
         });
     }
-    if (state.notes.core)
+    // Not in the middle of a walk, which a reload would break in two, nor where it would lose the walks kept in memory alone.
+    if (replaced.value && state.recorder.phase === 'idle' && !(props.storage === 'memory' && state.trips.length))
+        list.push({
+            id: 'replaced',
+            testid: 'map-note-replaced',
+            text: t('map.error.replaced'),
+            closable: true,
+            reload: true,
+        });
+    else if (state.notes.core)
         list.push({
             id: 'core',
             text: online.value ? t('map.error.core') : t('map.error.core_offline'),
@@ -293,6 +325,15 @@ const visible = computed(() =>
                 @click="props.view.reload()"
             >
                 {{ t('map.note.tiles_retry') }}
+            </button>
+            <button
+                v-if="note.reload"
+                type="button"
+                class="btn map-note-action"
+                data-testid="map-reload"
+                @click="reload"
+            >
+                {{ t('map.error.reload') }}
             </button>
             <button
                 v-if="note.closable"

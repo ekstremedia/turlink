@@ -70,6 +70,9 @@ npm run build
 Then restart both processes. `GET /up` answers `200` when the server is ready. Take a backup before you update:
 migrations cannot be undone.
 
+`npm run build` deletes the scripts of the build before it, and a page that is open may still need them. Run
+`bin/keep-assets.sh aside` before it and `bin/keep-assets.sh back` after it to keep them for a week.
+
 ## The two processes
 
 | Command | Work |
