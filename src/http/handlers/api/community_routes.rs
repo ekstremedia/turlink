@@ -217,6 +217,10 @@ pub(super) async fn read(id: &str, revision: Option<&str>, read: Read) -> larave
             }
             body["result"] = json!(walk.summary(off));
             body["result"]["end"] = json!(walk.preview.0.last());
+            // The walk is all of the route it names. Without this word the apps take a favourite of it for an outing whose
+            // review has run out, and open the same id in its place without end. Only here: in a list the word says that
+            // the map tiles have the path, and they have no walker's.
+            body["result"]["covers_route"] = json!(true);
             body["preview"] = json!({"lines":[walk.preview.0], "partial":false});
             body["community"] = details;
         }
