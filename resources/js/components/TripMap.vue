@@ -9,6 +9,9 @@
 // file has asked for none of it. The style is fetched in parallel with that code, from our own origin
 // like every other file of the map, and once per page load (`gpx/map-style.ts`).
 //
+// Code or a style that was lost on the way is asked for again, by itself (`map/retry.ts`) and with "Try again": on `/gpx` a
+// reload of the page can cost edits that are only in its memory.
+//
 // What the visitor needs to be told (no 3D, little detail outside Norway, no position found, a map that could not be
 // drawn) is said here, in the page's language, in a live region beside the map; the controls inside
 // the map speak for themselves through kart3d.
@@ -21,6 +24,7 @@ import { fetchStyle } from '../gpx/map-style';
 import { useI18n } from '../i18n';
 import { useLeaving } from '../motion';
 import type { TripMap, TripMapStatus } from '../map';
+import { createRetry } from '../map/retry';
 
 // `suggestions` are the likely GPS spikes of `track`: the map marks them (see `map/suggest-layer.ts`).
 import { storyKey } from '../trips/story';
@@ -56,6 +60,8 @@ watch(
 );
 /** `loading` until the map has been made, then `shown`; `failed` if its code or style could not be had. */
 const phase = shallowRef<'loading' | 'shown' | 'failed'>('loading');
+/** The code and the style did not come, which another try may mend; a map that would not draw the trip it does not. */
+const lost = shallowRef(false);
 const status = shallowRef<TripMapStatus | null>(null);
 
 // Offline, the map shows the tiles the visitor has looked at before (the service worker keeps them, `sw/tiles.ts`) and
@@ -63,8 +69,12 @@ const status = shallowRef<TripMapStatus | null>(null);
 const online = shallowRef(typeof navigator === 'undefined' || navigator.onLine !== false);
 const goOnline = () => (online.value = true);
 const goOffline = () => (online.value = false);
+const notes = ref<HTMLElement | null>(null);
 const offlineNote = ref<HTMLElement | null>(null);
 const { shown: offlineShown, leaving: offlineLeaves } = useLeaving(() => !online.value, offlineNote);
+const tilesNote = ref<HTMLElement | null>(null);
+// Offline is the reason, and said above.
+const { shown: tilesLost, leaving: tilesLeave } = useLeaving(() => online.value && status.value?.tilesLost, tilesNote);
 const positionNote = ref<HTMLElement | null>(null);
 const { shown: noPosition, leaving: positionLeaves } = useLeaving(() => status.value?.noPosition, positionNote);
 
@@ -92,55 +102,91 @@ function holdPlayKeys(event: KeyboardEvent) {
         event.preventDefault();
 }
 
-onMounted(async () => {
+/** The code and the style travel together: neither waits for the other. */
+const load = () =>
+    Promise.all([
+        import('../map'),
+        fetchStyle(),
+        props.editing && props.track.edit.editable ? import('../map/edit-tools') : undefined,
+    ]);
+
+const retry = createRetry(start);
+let loading = false;
+/** The page hands the device's position out once, so it is kept between the tries. */
+let opening: ReturnType<NonNullable<typeof takePosition>> | undefined;
+
+async function start() {
+    if (map || loading) return;
+    loading = true;
+    let loaded: Awaited<ReturnType<typeof load>>;
+    try {
+        loaded = await load();
+    } catch {
+        lost.value = true;
+        phase.value = 'failed';
+        return retry.failed();
+    } finally {
+        loading = false;
+    }
+    // "Try again" goes with the note, and may have the focus when the map comes by itself.
+    if (notes.value?.contains(document.activeElement)) notes.value.focus();
+    lost.value = false;
+    retry.done();
+    // The visitor may have opened another file while the code was on its way.
+    if (gone) return;
+    try {
+        show(loaded);
+        phase.value = 'shown';
+    } catch {
+        phase.value = 'failed';
+    }
+}
+
+/** "Try again": the note says that the map is loading, in the region that takes the focus of the button that goes. */
+function pressAgain() {
+    notes.value?.focus();
+    phase.value = 'loading';
+    void start();
+}
+
+function show([{ startTripMap }, style, tools]: Awaited<ReturnType<typeof load>>) {
+    map = startTripMap({
+        host: host.value!,
+        opening,
+        // As it is now: edits may have been made while the map was on its way.
+        track: props.track,
+        style,
+        tilesUrl: props.tilesUrl,
+        locale: i18n.locale,
+        cursor: props.cursor,
+        editing: props.editing,
+        tools,
+        playback: props.playback,
+        suggestions: props.suggestions,
+        onStatus: (next) => (status.value = next),
+    });
+    if (story) story.map.value = map;
+    if (props.editing?.map) props.editing.map.value = map;
+    emit('mounted', map);
+    // The editor draws with what the map has: the terrain's height at a place, and the place at the middle of the view.
+    props.editing?.attachMap({
+        heightAt: (lon, lat) => map!.heightAt(lon, lat),
+        centre: () => map!.centre(),
+        zoom: () => map!.zoom(),
+    });
+    map.setSuggestions(props.suggestions);
+    if (tools && props.editing && !status.value?.noWebgl) {
+        Dock.value = tools.Dock;
+        props.editing.docked.value = true;
+    }
+}
+
+onMounted(() => {
     window.addEventListener('online', goOnline);
     window.addEventListener('offline', goOffline);
     phone?.addEventListener('change', stopIfUnplayable);
-    const track = props.track;
-    const opening = track.edit.drawn && !track.pointCount ? takePosition?.() : undefined;
-    try {
-        // The code and the style travel together: neither waits for the other.
-        const [{ startTripMap }, style, tools] = await Promise.all([
-            import('../map'),
-            fetchStyle(),
-            props.editing && track.edit.editable ? import('../map/edit-tools') : undefined,
-        ]);
-        // The visitor may have opened another file while the code was on its way.
-        if (gone) return;
-        map = startTripMap({
-            host: host.value!,
-            opening,
-            track,
-            style,
-            tilesUrl: props.tilesUrl,
-            locale: i18n.locale,
-            cursor: props.cursor,
-            editing: props.editing,
-            tools,
-            playback: props.playback,
-            suggestions: props.suggestions,
-            onStatus: (next) => (status.value = next),
-        });
-        if (story) story.map.value = map;
-        if (props.editing?.map) props.editing.map.value = map;
-        emit('mounted', map);
-        // The editor draws with what the map has: the terrain's height at a place, and the place at the middle of the view.
-        props.editing?.attachMap({
-            heightAt: (lon, lat) => map!.heightAt(lon, lat),
-            centre: () => map!.centre(),
-            zoom: () => map!.zoom(),
-        });
-        // An edit may have been made while the map's code was on its way: draw the trip as it is now.
-        if (props.track !== track) map.setTrack(props.track);
-        map.setSuggestions(props.suggestions);
-        if (tools && props.editing && !status.value?.noWebgl) {
-            Dock.value = tools.Dock;
-            props.editing.docked.value = true;
-        }
-        phase.value = 'shown';
-    } catch {
-        if (!gone) phase.value = 'failed';
-    }
+    if (props.track.edit.drawn && !props.track.pointCount) opening = takePosition?.();
+    void start();
 });
 
 // An edit gives the page a new trip of the same file: the map draws it without moving the camera.
@@ -157,6 +203,7 @@ watch(
 
 onBeforeUnmount(() => {
     gone = true;
+    retry.dispose();
     window.removeEventListener('online', goOnline);
     window.removeEventListener('offline', goOffline);
     phone?.removeEventListener('change', stopIfUnplayable);
@@ -195,9 +242,14 @@ onBeforeUnmount(() => {
         <!-- One region for everything said about the map, there from the start, so a screen reader
              announces what appears in it. It sits on the map's lower left, above the play controls once the
              map has them (`resources/css/trip-map.css`). -->
-        <div role="status" class="map-notes" data-map="notes">
+        <div ref="notes" role="status" class="map-notes" data-map="notes" tabindex="-1">
             <p v-if="phase === 'loading'">{{ t('gpx.map.loading') }}</p>
-            <p v-if="phase === 'failed'" class="fault comes from-below" data-map="failed">{{ t('gpx.map.failed') }}</p>
+            <p v-if="phase === 'failed'" class="fault comes from-below" data-map="failed">
+                {{ t('gpx.map.failed') }}
+                <button v-if="lost" type="button" class="btn" data-map="again" @click="pressAgain">
+                    {{ t('gpx.map.retry') }}
+                </button>
+            </p>
             <p v-if="status?.noWebgl" class="warn comes from-below" data-map="no-webgl">{{ t('gpx.map.no_webgl') }}</p>
             <!-- Without WebGL there is no map at all, which the line above already says. -->
             <p
@@ -215,6 +267,9 @@ onBeforeUnmount(() => {
                 data-map="offline"
             >
                 {{ t('gpx.map.offline') }}
+            </p>
+            <p v-if="tilesLost" ref="tilesNote" class="warn comes from-below" :inert="tilesLeave" data-map="tiles-lost">
+                {{ t('gpx.map.tiles_lost') }}
             </p>
             <p
                 v-if="noPosition"

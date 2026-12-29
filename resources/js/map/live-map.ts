@@ -59,7 +59,9 @@ import {
     type MapDetails,
     type Terrain,
 } from './live-style';
-import { followContourWorkers, registerProtocols, startContours, terrainFetcher } from './protocols';
+import { watchLostTiles } from './lost-tiles';
+import { followContourWorkers, registerProtocols, startContours, terrainFetcher, whenContours } from './protocols';
+import { createRetry, STYLE_MS } from './retry';
 import { kartStrings, nameMap } from './strings';
 import { terrainFade } from './terrain-fade';
 import {
@@ -186,7 +188,7 @@ export interface LiveMap {
      * map on the move is left to it.
      */
     resize(moved: [number, number]): void;
-    /** The map's tiles are asked for again (after "Try again"). */
+    /** What is missing of the map is asked for again, or every tile where nothing is known to be ("Try again"). */
     reload(): void;
     /** The footprints at the start of each trip My tracks draws (R41); an empty list takes them away. */
     setMarkers(markers: ReadonlyArray<TripMarker>): void;
@@ -298,6 +300,7 @@ export async function fetchStyle(layer: BaseLayer): Promise<StyleJson> {
         credentials: 'omit',
         referrerPolicy: 'no-referrer',
         redirect: 'error',
+        signal: AbortSignal.timeout(STYLE_MS),
     });
     if (!response.ok) throw new Error(`the ${layer} style answered ${response.status}`);
     const style = (await response.json()) as StyleJson;
@@ -328,7 +331,8 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
     };
     registerProtocols();
     const terrain: Terrain = terrainOf(outdoor, tilesUrl, origin);
-    const contoursUp = startContours(terrain.tiles);
+    // Begun now, so that they are ready when the base map has been drawn.
+    void startContours(terrain.tiles);
 
     let layer: BaseLayer = satellite ? 'satellite' : 'outdoor';
     /** The layer last asked for: a slow style fetch that has been overtaken by a later press is dropped. */
@@ -364,12 +368,17 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
     };
     let atMinZoom = false;
     let atMaxZoom = false;
-    let tilesFailed = false;
+    /** No tile of the base map came (`tile-watch.ts`), and parts of the map are missing still after another try. */
+    let noTiles = false;
+    let partsMissing = false;
+    /** The chosen layer's style did not come. The map stays as it was until it does. */
+    let styleLost = false;
     /** How the map is turned, in steps that an arrow on the page can be seen to move by. */
     let bearing = 0;
-    const tell = () => options.onView?.({ atMinZoom, atMaxZoom, tilesFailed, bearing });
+    const tell = () =>
+        options.onView?.({ atMinZoom, atMaxZoom, tilesFailed: noTiles || partsMissing || styleLost, bearing });
     const tiles = createTileWatch((failed) => {
-        tilesFailed = failed;
+        noTiles = failed;
         tell();
     });
 
@@ -546,13 +555,15 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
      * of them before it shows a road.
      */
     let baseDrawn = false;
+    let stopContours = () => {};
     /**
      * The contour lines and labels over the base layer that is on (once the contour worker is up). A second call does nothing.
      */
     function installContours() {
         if (!baseDrawn) return;
-        void contoursUp.then((up) => {
-            if (!up || gone || !map.getStyle()) return;
+        stopContours();
+        stopContours = whenContours(terrain.tiles, () => {
+            if (!map.getStyle()) return;
             installLiveContours(map, map.getStyle().layers, terrain.credit);
             showDetails(map, styles[layer]!.layers, details);
         });
@@ -793,6 +804,14 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
     /** Sent with a camera call that looks somewhere, as a person's own moves carry `originalEvent` (`looked`, below). */
     const looks = { looks: true };
     if (options.camera?.mode === '3d') applyCamera(options.camera);
+    const lostTiles = watchLostTiles(map, {
+        terrain: terrain.tiles,
+        satelliteAllowed: () => options.satelliteAllowed(),
+        onMissing: (missing) => {
+            partsMissing = missing;
+            tell();
+        },
+    });
     // Having a listener keeps MapLibre from writing every error to the console; a lost tile is expected, the rest is logged.
     map.on('error', (event) => {
         if (!isLostTile(event)) return console.error(event.error);
@@ -806,7 +825,7 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
         };
         if (dataType === 'source' && tile !== undefined && watched(sourceId)) tiles.loaded();
     });
-    map.on('idle', () => tiles.idle());
+    map.on('idle', () => tiles.idle(lostTiles.whole()));
 
     const showWalked = () => redraw(WALKED_SOURCE, linesData(followWalked));
     const showZones = () => redraw(ZONE_SOURCE, zoneData());
@@ -1003,23 +1022,49 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
     };
     window.addEventListener('resize', onTurn);
 
+    const styleRetry = createRetry(() => void showChosen());
+    function loseStyle(lost: boolean) {
+        if (lost) styleRetry.failed();
+        else styleRetry.done();
+        if (lost === styleLost) return;
+        styleLost = lost;
+        tell();
+    }
+    /** Puts the layer that was chosen last on the map, once its style is here. */
+    async function showChosen() {
+        // The permission may have been withdrawn since it was chosen.
+        if (chosen === 'satellite' && !options.satelliteAllowed()) chosen = 'outdoor';
+        const next = chosen;
+        try {
+            styles[next] ??= liveStyle(await fetchStyle(next), tilesUrl, origin, next);
+        } catch {
+            // A layer that was chosen since has its own answer.
+            if (!gone && chosen === next) loseStyle(true);
+            return;
+        }
+        if (gone || chosen !== next) return;
+        loseStyle(false);
+        if (next === layer) return;
+        terrainChange.cut();
+        const before = layer;
+        layer = next;
+        // The base layer's parts are swapped on the map the viewer made; the terrain, the tilt
+        // and what is ours are not touched.
+        removeBase(before);
+        installBase();
+        installContours();
+        // What the other layer lacked is not missing any more.
+        lostTiles.again();
+        pointing!.restyled();
+    }
+
     const handle: LiveMap = {
         scaleWidth: SCALE_WIDTH_PX,
         async setLayer(next) {
             if (next === 'satellite' && !options.satelliteAllowed()) next = 'outdoor';
-            if (next === chosen) return;
+            if (next === chosen && !styleLost) return;
             chosen = next;
-            styles[next] ??= liveStyle(await fetchStyle(next), tilesUrl, origin, next);
-            if (gone || chosen !== next) return;
-            terrainChange.cut();
-            const before = layer;
-            layer = next;
-            // The base layer's parts are swapped on the map the viewer made; the terrain, the tilt
-            // and what is ours are not touched.
-            removeBase(before);
-            installBase();
-            installContours();
-            pointing!.restyled();
+            await showChosen();
         },
 
         setDetails(next) {
@@ -1138,6 +1183,13 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
 
         reload() {
             tiles.reset();
+            // What is on the screen stays, and only what is missing is asked for.
+            const asked = lostTiles.again();
+            if (styleLost) {
+                loseStyle(false);
+                return void showChosen();
+            }
+            if (asked) return;
             // New sources ask for every tile again (kart3d's terrain and ours, the lines and the heat, are left as they are).
             removeBase(layer);
             installBase();
@@ -1241,6 +1293,8 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
 
         remove() {
             gone = true;
+            styleRetry.dispose();
+            stopContours();
             terrainChange.dispose();
             clearTimeout(turned);
             window.removeEventListener('resize', onTurn);

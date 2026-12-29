@@ -147,6 +147,8 @@ function fakeViewer() {
         loadStyle: () => styleListeners.forEach((listener) => listener({ map })),
         loseMap: () => void (hasMap = false),
         dropStyle: () => (sources.clear(), layers.clear()),
+        /** The engine's word that parts of the map are missing, or are no more. */
+        missing: (_now: boolean) => {},
     };
 }
 
@@ -154,7 +156,7 @@ function fakeViewer() {
 function mount(
     opts: {
         fixture?: keyof typeof tracks;
-        contours?: Promise<boolean>;
+        contours?: TripMapEngine['contours'];
         width?: number;
         position?: TripMapEngine['position'];
     } = {},
@@ -162,8 +164,8 @@ function mount(
     const fake = fakeViewer();
     const created: RouteViewerOptions[] = [];
     const engine: TripMapEngine = {
-        createViewer: (_host, options) => (created.push(options), fake.viewer),
-        contours: opts.contours ?? Promise.resolve(true),
+        createViewer: (_host, options, onMissing) => (created.push(options), (fake.missing = onMissing!), fake.viewer),
+        contours: opts.contours ?? ((add) => (add(), () => {})),
         heights: { heightAt: async () => null },
         attribution: (customAttribution) => ({ customAttribution }) as unknown as IControl,
         position: opts.position ?? (async () => null),
@@ -337,8 +339,24 @@ describe('the status the page is told', () => {
         const { statuses } = mount();
 
         expect(statuses).toEqual([
-            { mode: '2d', terrain: 'off', noWebgl: false, outsideNorway: false, noPosition: false },
+            {
+                mode: '2d',
+                terrain: 'off',
+                noWebgl: false,
+                outsideNorway: false,
+                noPosition: false,
+                tilesLost: false,
+            },
         ]);
+    });
+
+    it('says while parts of the map are missing', () => {
+        const { fake, statuses } = mount();
+        fake.missing(true);
+        expect(statuses.at(-1)).toMatchObject({ tilesLost: true });
+        fake.missing(false);
+        expect(statuses.at(-1)).toMatchObject({ tilesLost: false });
+        expect(statuses).toHaveLength(3);
     });
 
     it('follows the viewer into 3D and says when the terrain cannot be had', () => {
@@ -448,12 +466,10 @@ describe('what is put on the map', () => {
         expect(created[0]).toMatchObject({ mode: '2d', theme: 'light', strings: { play: 'Spill av' } });
     });
 
-    it('adds the style when the map’s style has loaded, and the contours after it', async () => {
+    it('adds the style when the map’s style has loaded, and the contours after it', () => {
         const { fake } = mount();
 
         fake.loadStyle();
-        await Promise.resolve();
-        await Promise.resolve();
 
         const sources = fake.calls.filter((call) => call.startsWith('source '));
         expect(sources).toEqual(['source basemap', 'source terrain', 'source turlink-contours']);
@@ -463,27 +479,31 @@ describe('what is put on the map', () => {
         expect(fake.calls.indexOf('layer road-service-casing')).toBeLessThan(fake.calls.indexOf('layer contour-minor'));
     });
 
-    it('leaves the contours out when their worker never came, and the rest is there', async () => {
-        const { fake } = mount({ contours: Promise.resolve(false) });
-
+    it('is there without the contours while their worker is not, and gets them when it comes', () => {
+        let ready!: () => void;
+        const { fake } = mount({ contours: (add) => ((ready = add), () => {}) });
         fake.loadStyle();
-        await Promise.resolve();
-        await Promise.resolve();
-
         expect(fake.calls).toContain('source basemap');
         expect(fake.calls).not.toContain('source turlink-contours');
+
+        ready();
+        expect(fake.calls).toContain('source turlink-contours');
     });
 
-    it('adds no contours to a map that was taken away while the worker started', async () => {
-        let ready!: (value: boolean) => void;
-        const { fake, map } = mount({ contours: new Promise<boolean>((resolve) => (ready = resolve)) });
+    it('waits for no contours once the map is taken away, and once for a style made again', () => {
+        const stops: Array<ReturnType<typeof vi.fn<() => void>>> = [];
+        const { fake, map } = mount({
+            contours: () => {
+                stops.push(vi.fn());
+                return stops.at(-1)!;
+            },
+        });
         fake.loadStyle();
+        fake.loadStyle();
+        expect(stops.map((stop) => stop.mock.calls.length)).toEqual([1, 0]);
 
         map.destroy();
-        ready(true);
-        await Promise.resolve();
-        await Promise.resolve();
-
+        expect(stops.at(-1)).toHaveBeenCalledTimes(1);
         expect(fake.calls).not.toContain('source turlink-contours');
     });
 

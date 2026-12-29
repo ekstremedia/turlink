@@ -60,7 +60,7 @@ export function setupMap({
         deleteTrip: (...args: Parameters<typeof server.api.deleteTrip>) => server.api.deleteTrip(...args),
         me: async (): Promise<Reply> => ({ status: 200 }),
         list: async (): Promise<Reply> => ({ status: 200, body: { trips: [], full: true, server_time: 'T' } }),
-        seqTrack: async (): Promise<Reply> => ({ status: 404 }),
+        seqTrack: async (_uuid: string): Promise<Reply> => ({ status: 404 }),
         trimTrack: async (): Promise<Reply> => ({ status: 404 }),
         trim: async (): Promise<Reply> => ({ status: 404 }),
         saveMapChoices: (choices: Record<string, unknown>) => chosen.save(choices),
@@ -69,6 +69,7 @@ export function setupMap({
         ...sharesNothing,
         ...friendsNothing,
     };
+    const wakes: Array<() => void> = [];
     const deps: ControllerDeps = {
         store,
         api,
@@ -110,7 +111,8 @@ export function setupMap({
         clearHint: () => {},
         navigate: (path) => void log.navigated.push(path),
         download: (name, bytes) => void log.downloads.push({ name, text: new TextDecoder().decode(bytes) }),
-        sleep: () => new Promise<void>(() => {}),
+        // A timer that fires when the test says so (`wakes`), or never.
+        sleep: () => new Promise<void>((wake) => void wakes.push(wake)),
     };
     return {
         store,
@@ -124,6 +126,8 @@ export function setupMap({
         /** The account client the controller uses: a test changes what `lines`, `heat`, `trip` and `rename` answer. */
         api,
         clock: (seconds: number) => void (now = T0 + seconds * 1000),
+        /** Ends the waits that the page is in, oldest first. */
+        wakes,
         /** Whether anyone is watching the position (nobody is until it is first wanted). */
         watching: () => listeners.size > 0,
         /** A reading from the device. */

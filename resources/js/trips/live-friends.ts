@@ -26,6 +26,8 @@ import {
 } from './live-walk';
 
 const displayGrace = 350;
+/** Where the server has no socket the page asks this often, as the apps do (`docs/app-api.md`). */
+const POLL_MS = 10_000;
 
 interface Intent {
     source: string;
@@ -52,6 +54,12 @@ export function createLiveFriends(
         profile: undefined as Grant | undefined,
         camera: null as Trail | null,
         connected: false,
+        /** The server has no socket, as on a public site, so nothing hints at a change: the page asks by itself. */
+        polled: false,
+        /** Nobody can say that what the map shows of friends is still so. */
+        get disconnected(): boolean {
+            return this.polled ? this.failed : !this.connected;
+        },
         rechecking: false,
         concealed: false,
         failed: false,
@@ -101,6 +109,10 @@ export function createLiveFriends(
     let renewal: ReturnType<typeof setTimeout> | undefined;
     let nextShort = 0;
     let shortCheck: ReturnType<typeof setTimeout> | undefined;
+    let polling: ReturnType<typeof setTimeout> | undefined;
+    let askedAt = -POLL_MS;
+    /** The page hears of changes, by a socket or by asking. After a socket was lost it does not, until it joins again. */
+    const followed = () => state.connected || state.polled;
     function retireShort() {
         clearTimeout(shortCheck);
         shortCheck = undefined;
@@ -178,7 +190,7 @@ export function createLiveFriends(
             void automatic();
         }, delay);
     }
-    // Without a socket nothing else asks again after "too many requests": one read when the wait ends, and no second one
+    // With the socket lost nothing else asks again after "too many requests": one read when the wait ends, and no second one
     // until a read has been answered or the page has been put away and taken up again.
     let afterWait: ReturnType<typeof setTimeout> | undefined;
     let askedAfterWait = false;
@@ -218,6 +230,7 @@ export function createLiveFriends(
         retireAutomatic();
         retireAfterWait();
         askedAfterWait = false;
+        askedAt = -POLL_MS;
         revision++;
         pending = false;
         cancelCamera();
@@ -281,7 +294,7 @@ export function createLiveFriends(
         }
         // A source can renew silently after a short last lease. Drop its expired display
         // immediately and make one batched check, spaced even for sub-second responses.
-        if (expired && state.connected && allowed() && !state.rechecking && !shortCheck) {
+        if (expired && followed() && allowed() && !state.rechecking && !shortCheck) {
             shortCheck = setTimeout(
                 () => {
                     shortCheck = undefined;
@@ -353,7 +366,7 @@ export function createLiveFriends(
         if (reply?.status === 429) throttle(reply.retryAfter ?? 60);
         const transient = reply?.status === 0 || (reply?.status ?? 0) >= 500;
         const delay = Math.max(limit() - Date.now(), transient && retries < 2 ? 1000 * 2 ** retries++ : 0);
-        if (state.connected && delay > 0) scheduleRenewal(delay);
+        if (followed() && delay > 0) scheduleRenewal(delay);
         // A wait alone: no reply is a wait that stood before the read. A network or server error is never asked again.
         else if ((!reply || reply.status === 429) && limit() > Date.now()) askAfterWait();
     }
@@ -561,7 +574,7 @@ export function createLiveFriends(
         if (next) discoverPreview = false;
         state.rechecking = false;
         settleDisplay();
-        const recheck = expiredInTransit && !checkedExpired && state.connected;
+        const recheck = expiredInTransit && !checkedExpired && followed();
         checkedExpired = expiredInTransit;
         selected = next ? grantOf(next.walk) : recheck ? grant : undefined;
         if (request && request === intent) {
@@ -594,11 +607,13 @@ export function createLiveFriends(
                 try {
                     while (pending && allowed()) {
                         pending = false;
+                        askedAt = performance.now();
                         await read(revision);
                     }
                 } finally {
                     // Release the slot in the same turn as the final pending check.
                     reading = undefined;
+                    if (state.polled) poll();
                 }
             })();
         return reading;
@@ -773,8 +788,29 @@ export function createLiveFriends(
         };
     }
 
+    /**
+     * Asks again, and so on, whatever came of the last answer. `automatic` skips what must not be asked now. The pace is
+     * counted from the question, so that a slow answer does not let the lease run out before the next.
+     */
+    function poll(delay = Math.max(0, askedAt + POLL_MS - performance.now())) {
+        clearTimeout(polling);
+        // An answer that was on its way when the map was left ends up here too.
+        if (disposed) return;
+        polling = setTimeout(() => {
+            poll(POLL_MS);
+            // An answer that is on its way, or a retry that is due, comes first. The person's own walk asks on its own.
+            if (!reading && !renewal && !ownTrip()) void automatic();
+        }, delay);
+    }
+
     // Swap ordinary GPS updates without a blank frame. An unanswered hint can never extend this window.
-    function signal(event: 'lost' | 'joined' | 'changed') {
+    function signal(event: 'lost' | 'joined' | 'changed' | 'off') {
+        if (event === 'off') {
+            state.connected = false;
+            state.polled = true;
+            // The first look can have failed before it was known that no socket would mend it.
+            return state.failed ? poll(0) : poll();
+        }
         retireShort();
         retireAutomatic();
         retireAfterWait();
@@ -810,7 +846,8 @@ export function createLiveFriends(
         if (!available() || holds) return;
         if (ownTrip()) {
             if (ownerOpen || state.sharing) void sharing.inspect();
-        } else return refresh();
+            // A page that asks by itself keeps its own pace: this is not a hint.
+        } else if (!state.polled) return refresh();
     }
     const unwatch = watch(
         [() => ctl.state.recorder.phase, ownTrip],
@@ -856,7 +893,7 @@ export function createLiveFriends(
         if (ownTrip()) {
             if (state.stopping) void sharing.stop();
             else if (state.sharing || ownerOpen) void automatic();
-        } else if (state.connected || ownerOpen) void automatic();
+        } else if (followed() || ownerOpen) void automatic();
     }
     function offline() {
         state.offline = true;
@@ -930,6 +967,7 @@ export function createLiveFriends(
         cancelCamera,
         dispose() {
             disposed = true;
+            clearTimeout(polling);
             unwatch();
             unwatchGate();
             unwatchProfile();

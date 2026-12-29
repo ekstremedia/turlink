@@ -480,29 +480,102 @@ describe('when the fallback cannot be loaded either', () => {
         vi.doUnmock(PARSE);
     });
 
-    const unreadable = { ok: false, code: 'unreadable' };
+    // Not "unreadable": nobody has read the file, and a kept trip is deleted when it cannot be read (`saved.ts`).
+    const unavailable = { ok: false, code: 'core_unavailable' };
     const failing = () => {
         throw new Error('chunk failed to load');
     };
 
-    it('answers a file that was waiting on the dead worker with "unreadable"', async () => {
+    it('tells a file and a kept trip that were waiting on the dead worker that the core could not start', async () => {
         const { createParser } = await parserModule(failing);
         const worker = new FakeWorker();
         const parser = createParser(() => asWorker(worker));
 
         const waiting = parser.parse(bytes('waiting'));
+        const kept = parser.restore(bytes('kept'), Float64Array.of(4, 5, 0, 0));
         worker.fail();
 
-        expect(await waiting).toEqual(unreadable);
+        expect(await waiting).toEqual(unavailable);
+        expect(await kept).toEqual(unavailable);
     });
 
-    it('answers a file opened afterwards with "unreadable", never a rejection', async () => {
+    it('says the same to a file opened afterwards, never a rejection', async () => {
         const { createParser } = await parserModule(failing);
         const parser = createParser(() => {
             throw new Error('no workers here');
         });
 
-        await expect(parser.parse(bytes('text'))).resolves.toEqual(unreadable);
+        await expect(parser.parse(bytes('text'))).resolves.toEqual(unavailable);
+        await expect(parser.restore(bytes('kept'), Float64Array.of(4, 5, 0, 0))).resolves.toEqual(unavailable);
+    });
+
+    it('starts a new worker for the next file, because a browser may remember that the chunk failed', async () => {
+        const { createParser, loads } = await parserModule(failing);
+        const workers: FakeWorker[] = [];
+        const parser = createParser(() => {
+            workers.push(new FakeWorker());
+            return asWorker(workers.at(-1)!);
+        });
+        parser.warm();
+        workers[0]!.fail();
+        await vi.waitFor(() => expect(loads.chunks).toBe(1));
+        await new Promise((resolve) => setTimeout(resolve));
+
+        // The signal is back: the worker's script comes this time, and nothing else is asked for.
+        const opening = parser.restore(bytes('kept'), Float64Array.of(4, 5, 0, 0));
+        expect(workers).toHaveLength(2);
+        workers[1]!.answer(workers[1]!.restores[0]!.id, { ok: false, code: 'from the worker' });
+
+        expect(await opening).toEqual({ ok: false, code: 'from the worker' });
+        expect(loads.chunks).toBe(1);
+    });
+
+    it('asks for the chunk again with the next file in a browser without workers', async () => {
+        vi.unstubAllGlobals();
+        const { createParser } = await parserModule(failing);
+        const parser = createParser(vi.fn());
+        expect(await parser.parse(bytes('no signal'))).toEqual(unavailable);
+
+        vi.doMock(PARSE, () => standIn({ prepared: 0, chunks: 0 }));
+
+        expect(await parser.parse(bytes('good signal'))).toEqual({ ok: false, code: 'here:good signal' });
+    });
+
+    it('does not let a late error from the old worker stop the new one', async () => {
+        const { createParser } = await parserModule(failing);
+        const workers: FakeWorker[] = [];
+        const parser = createParser(() => {
+            workers.push(new FakeWorker());
+            return asWorker(workers.at(-1)!);
+        });
+        const first = parser.parse(bytes('one'));
+        workers[0]!.fail();
+        expect(await first).toEqual(unavailable);
+        const second = parser.parse(bytes('two'));
+
+        workers[0]!.fail();
+
+        expect(workers[1]!.terminated).toBe(false);
+        workers[1]!.answer(workers[1]!.ids[0]!, { ok: false, code: 'read' });
+        expect(await second).toEqual({ ok: false, code: 'read' });
+    });
+
+    it('still says the open trip was lost with its worker, instead of asking a new one that never had it', async () => {
+        const { createParser } = await parserModule(failing);
+        const workers: FakeWorker[] = [];
+        const parser = createParser(() => {
+            workers.push(new FakeWorker());
+            return asWorker(workers.at(-1)!);
+        });
+        const file = parser.parse(bytes('one'));
+        workers[0]!.answer(workers[0]!.ids[0]!, { ok: true } as ParseResult);
+        await file;
+        workers[0]!.fail();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+
+        expect(await parser.edit({ op: 'undo' })).toEqual({ ok: false, code: 'core_crashed' });
+        expect(await parser.exportGpx()).toEqual({ ok: false, code: 'core_crashed' });
+        expect(workers).toHaveLength(1);
     });
 
     it('reports no unhandled rejection from a preload nobody has awaited', async () => {
@@ -541,14 +614,34 @@ describe('dispose', () => {
         expect(spawn).toHaveBeenCalledTimes(1);
     });
 
-    it('answers what was still waiting with "unreadable", so nothing hangs', async () => {
+    it('answers what was still waiting, so nothing hangs, and does not call an unread trip unreadable', async () => {
         const { createParser } = await parserModule();
         const parser = createParser(() => asWorker(new FakeWorker()));
         const waiting = parser.parse(bytes('text'));
+        const kept = parser.restore(bytes('kept'), Float64Array.of(4, 5, 0, 0));
 
         parser.dispose();
 
-        expect(await waiting).toEqual({ ok: false, code: 'unreadable' });
+        expect(await waiting).toEqual({ ok: false, code: 'core_unavailable' });
+        expect(await kept).toEqual({ ok: false, code: 'core_unavailable' });
+    });
+
+    it('starts no new worker either when the fallback fails to load after the page has gone', async () => {
+        const { createParser } = await parserModule(() => {
+            throw new Error('chunk failed to load');
+        });
+        const worker = new FakeWorker();
+        const spawn = vi.fn(() => asWorker(worker));
+        const parser = createParser(spawn);
+        parser.warm();
+        worker.fail();
+
+        parser.dispose();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        parser.warm();
+
+        expect(spawn).toHaveBeenCalledTimes(1);
+        vi.doUnmock(PARSE);
     });
 
     it('does nothing before a worker was ever started', async () => {

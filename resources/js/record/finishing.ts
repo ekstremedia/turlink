@@ -23,6 +23,8 @@ interface Host {
     concealed: () => boolean;
     /** The walk was saved: the screen says so, and it is sent. */
     ended: (trip: TripRecord | null) => Promise<void>;
+    /** Asks a signed-in viewer about a guest's walk that has just ended (R10a). */
+    offerAdoption: () => Promise<void>;
     /** The live position of a discarded walk is withdrawn: the notice of it stays until the server has said so. */
     rememberStop: (uuid: string, deadline: number | null, proven: boolean) => void;
     reloadTrips: () => Promise<void>;
@@ -170,7 +172,10 @@ export function createFinishing(host: Host) {
             if (recorder.state.trip) return 'busy';
             // The walk ended even if a guest signed in during the write. Only its initiating viewer gets the result.
             if (state.dialog?.kind === 'finish') state.dialog = null;
-            if (!target.sameViewer()) return 'busy';
+            if (!target.sameViewer()) {
+                await host.offerAdoption();
+                return 'busy';
+            }
             state.notes.finishFailed = false;
         } finally {
             if (finishing.value === target) finishing.value = null;

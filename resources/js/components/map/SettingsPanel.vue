@@ -32,6 +32,13 @@ const open = computed(() => state.panel === 'settings');
 const signedIn = computed(() => state.account.kind === 'account' || state.account.kind === 'offline');
 const canClean = computed(() => state.account.kind === 'account');
 
+/** Under the button: what it does, or how far it is with this zone. With many trips that takes minutes. */
+function cleanText(id: number) {
+    const run = state.cleaning;
+    if (run?.id !== id || !run.total) return t('map.zone.clean_explain');
+    return t('map.zone.clean_progress', { looked: number(run.looked), total: number(run.total) });
+}
+
 const INTERVALS = [10, 5, 2] as const;
 
 function onUpload(event: Event) {
@@ -143,12 +150,13 @@ function onRadius(id: number, event: Event) {
                             v-if="canClean"
                             type="button"
                             class="btn"
+                            :disabled="!!state.cleaning"
                             :data-testid="`map-zone-clean-${zone.id}`"
                             @click="props.ctl.cleanZone(zone.id)"
                         >
                             {{ t('map.zone.clean') }}
                         </button>
-                        <p v-if="canClean" class="map-small">{{ t('map.zone.clean_explain') }}</p>
+                        <p v-if="canClean" class="map-small">{{ cleanText(zone.id) }}</p>
                         <button
                             type="button"
                             class="btn"

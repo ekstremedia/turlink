@@ -5,12 +5,14 @@
 import { addProtocol, getGlobalDispatcher, importScriptInWorkers, prewarm, setWorkerUrl } from 'maplibre-gl';
 import type { GetResourceResponse, Map as MapLibreMap } from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
-import { FetchSource, PMTiles, Protocol } from 'pmtiles';
+import { FetchSource, PMTiles, Protocol, SharedPromiseCache } from 'pmtiles';
+import type { Source } from 'pmtiles';
 // maplibre-contour's package exports hide its files, and the script MapLibre's workers load is one of
 // them: it is a file served as it is, named through the `maplibre-contour-worker` alias of vite.config.ts.
 import contourWorkerUrl from 'maplibre-contour-worker?url';
 import { readRouteTile } from './route-protocol';
 import { removeContours } from './contours';
+import { createRetry, TRY_MS } from './retry';
 import { TERRAIN_MAXZOOM } from './style';
 import type { FetchTile, TerrainImage } from './terrain-heights';
 
@@ -76,6 +78,33 @@ export class LaneSource extends FetchSource {
     }
 }
 
+/**
+ * What the reader keeps of an archive: its header and its directories, and never that one of them could not be read. PMTiles
+ * keeps the read itself, so one the network dropped was the answer to every later tile, and only loading the page again
+ * brought the map back.
+ */
+class ArchiveCache extends SharedPromiseCache {
+    override getHeader(source: Source) {
+        return this.unlessLost(source.getKey(), super.getHeader(source));
+    }
+    override getDirectory(...asked: Parameters<SharedPromiseCache['getDirectory']>) {
+        const [source, offset, length, header] = asked;
+        // The key PMTiles 4.5 keeps a directory under.
+        const key = `${source.getKey()}|${header.etag || ''}|${offset}|${length}`;
+        return this.unlessLost(key, super.getDirectory(...asked));
+    }
+    /** The answer to `read`, which is forgotten if it fails, unless another read has taken its place since. */
+    private async unlessLost<T>(key: string, read: Promise<T>): Promise<T> {
+        const kept = this.cache.get(key);
+        try {
+            return await read;
+        } catch (error) {
+            if (this.cache.get(key) === kept) this.cache.delete(key);
+            throw error;
+        }
+    }
+}
+
 /** The archive that a `pmtiles://` address names, the tile's place in it left out. */
 const archiveOf = (url: string) => url.replace(/^pmtiles:\/\//, '').replace(/\/\d+\/\d+\/\d+$/, '');
 
@@ -116,11 +145,64 @@ export function registerProtocols(): void {
     });
 }
 
+/** A tile's place. */
+export interface At {
+    z: number;
+    x: number;
+    y: number;
+}
+
+/** The address of the tile at a place, from an address with `{z}`, `{x}` and `{y}` in it. */
+export const tileAt = (address: string, { z, x, y }: At) =>
+    address.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y));
+
+/** The HTTP status a failed read stands for, 0 where nothing answered. PMTiles 4.5 has it in its message alone. */
+export function statusOf(error: unknown): number {
+    const { status, message = '' } = (error ?? {}) as { status?: number; message?: string };
+    return status ?? Number(/Bad response code: (\d+)/.exec(message)?.[1] ?? 0);
+}
+
+/**
+ * Reads a `pmtiles://` address, a tile's or an archive's own, as the map would, and says with what status: 200 also for a tile
+ * that the archive does not have, 0 when nothing answered in time.
+ */
+export async function tryArchive(url: string): Promise<number> {
+    const stop = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+        const read = readTile({ url, type: /\/\d+$/.test(url) ? 'image' : 'json' }, stop);
+        // The reader cannot give up a header, so the clock is beside it.
+        const late = new Promise<number>((resolve) => (timer = setTimeout(resolve, TRY_MS, 0)));
+        return await Promise.race([read.then(() => 200), late]);
+    } catch (error) {
+        return statusOf(error);
+    } finally {
+        clearTimeout(timer);
+        stop.abort();
+    }
+}
+
+/** The same for a picture on another host, asked for as the map does and with nothing that says who asks. */
+export async function tryImage(url: string): Promise<number> {
+    try {
+        const response = await fetch(url, {
+            credentials: 'omit',
+            referrerPolicy: 'no-referrer',
+            signal: AbortSignal.timeout(TRY_MS),
+        });
+        // Read to its end, so that the browser keeps it for the map.
+        await response.arrayBuffer();
+        return response.status;
+    } catch {
+        return 0;
+    }
+}
+
 /** Reads through the page's one reader, which is told of an archive the first time one is asked for. */
 function readTile(...[params, abortController]: Parameters<Protocol['tilev4']>) {
     if (!reader) throw new Error('the PMTiles protocol is not registered');
     const archive = archiveOf(params.url);
-    if (!reader.get(archive)) reader.add(new PMTiles(new LaneSource(archive)));
+    if (!reader.get(archive)) reader.add(new PMTiles(new LaneSource(archive), new ArchiveCache()));
     return reader.tilev4(params, abortController);
 }
 
@@ -152,17 +234,31 @@ async function decodeTile(data: Uint8Array): Promise<TerrainImage | null> {
     }
 }
 
+/** How long a terrain tile may take, here and in the contour worker. A request on a weak signal may never be answered. */
+const TERRAIN_TIMEOUT_MS = 10_000;
+
 /**
  * Fetches a terrain tile from the archive `terrainTiles` names (`pmtiles://<archive>/{z}/{x}/{y}`) with the map's own PMTiles
- * reader, and decodes it. `null` is a tile the archive does not have. `decode` is the browser's (a test passes its own).
+ * reader, and decodes it. `null` is a tile the archive does not have, and one that does not come in time is a failure.
+ * `decode` is the browser's (a test passes its own).
  */
 export function terrainFetcher(
     terrainTiles: string,
     decode: (data: Uint8Array) => Promise<TerrainImage | null> = decodeTile,
 ): FetchTile {
     return async (z, x, y) => {
-        const url = terrainTiles.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y));
-        const tile = await readTile({ url, type: 'image' }, new AbortController());
+        const url = tileAt(terrainTiles, { z, x, y });
+        const request = new AbortController();
+        const read = readTile({ url, type: 'image' }, request);
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        // Not the signal alone: the reader waits for the archive's header without it.
+        const late = new Promise<never>((_, reject) => {
+            timer = setTimeout(() => {
+                reject(new Error(`no answer for ${url}`));
+                request.abort();
+            }, TERRAIN_TIMEOUT_MS);
+        });
+        const tile = await Promise.race([read, late]).finally(() => clearTimeout(timer));
         return tile.data ? decode(new Uint8Array(tile.data as ArrayBuffer)) : null;
     };
 }
@@ -186,6 +282,7 @@ export function followContourWorkers(map: MapLibreMap): void {
 
 /**
  * The handshake with the workers: begun once per page, and it settles whenever the workers do (true), or never if they cannot.
+ * One whose script could not be loaded is forgotten, so that the next ask loads it again.
  */
 let handshake: Promise<boolean> | undefined;
 
@@ -205,13 +302,16 @@ function beginHandshake(terrainTiles: string): Promise<boolean> {
                 sparse: true,
                 minzoom: 7,
                 cacheSize: 100,
-                timeoutMs: 10_000,
+                timeoutMs: TERRAIN_TIMEOUT_MS,
             });
             // A new source, not a reload of the old: MapLibre never ends the reload of a vector tile that failed.
             for (const map of followers) removeContours(map)?.();
             resolve(true);
         });
-        importScriptInWorkers(contourWorkerUrl).catch(() => resolve(false));
+        importScriptInWorkers(contourWorkerUrl).catch(() => {
+            handshake = undefined;
+            resolve(false);
+        });
     });
 }
 
@@ -220,8 +320,8 @@ function beginHandshake(terrainTiles: string): Promise<boolean> {
  * when each has been told where the terrain tiles are. The script asks MapLibre's workers for the
  * terrain tiles through the same `pmtiles://` protocol the map uses, so it needs no address of its
  * own. Resolves false if it does not come up within the time allowed, and the map is then drawn
- * without contours. A "too late" is not remembered: the handshake goes on, and a later call (the
- * next trip) waits for it afresh, so a slow worker costs one trip its contours and not the page.
+ * without contours. Neither is remembered: after a "too late" the handshake goes on, and after a script that could not be
+ * loaded there is a new one, so a later call (the next trip, the next press) may still get its contours.
  */
 export function startContours(terrainTiles: string): Promise<boolean> {
     handshake ??= beginHandshake(terrainTiles);
@@ -232,4 +332,27 @@ export function startContours(terrainTiles: string): Promise<boolean> {
             resolve(up);
         });
     });
+}
+
+/**
+ * Calls `add` once the contour worker is ready, and asks for a worker that did not come again (`retry.ts`) until it is there or
+ * the function this returns is called.
+ */
+export function whenContours(terrainTiles: string, add: () => void): () => void {
+    let stopped = false;
+    const retry = createRetry(ask);
+    function stop() {
+        stopped = true;
+        retry.dispose();
+    }
+    function ask() {
+        void startContours(terrainTiles).then((up) => {
+            if (stopped) return;
+            if (!up) return retry.failed();
+            stop();
+            add();
+        });
+    }
+    ask();
+    return stop;
 }

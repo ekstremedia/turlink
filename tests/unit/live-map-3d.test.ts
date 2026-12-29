@@ -85,8 +85,13 @@ function fakeMap(container: HTMLElement, at: { center?: [number, number]; zoom?:
         }),
         // Sources and layers, as a style holds them.
         getSource: (id: string) => sources.get(id),
-        addSource(id: string, source: { data?: unknown }) {
+        addSource(id: string, source: { data?: unknown; url?: string }) {
             const made = {
+                // The library's own object, with the tiles' address once the archive's header is read.
+                tiles: source.url && [`${source.url}/{z}/{x}/{y}`],
+                ...source,
+                id,
+                setUrl: vi.fn(),
                 data: source.data,
                 setData(data: unknown) {
                     made.data = data;
@@ -173,6 +178,8 @@ function fakeViewer(map: ReturnType<typeof fakeMap> | null) {
     return viewer;
 }
 
+/** The status that a try at a tile or an archive is answered with, 0 for no answer. */
+const network = vi.hoisted(() => ({ asked: vi.fn(async (_url: string) => 0) }));
 vi.mock('kart3d', async (original) => ({
     ...(await original<typeof import('kart3d')>()),
     createMapViewer: vi.fn((host: HTMLElement, options: unknown) => {
@@ -231,11 +238,26 @@ vi.mock('maplibre-gl', () => ({
 }));
 const followContourWorkers = vi.hoisted(() => vi.fn());
 const terrainFetcher = vi.hoisted(() => vi.fn(() => vi.fn()));
+/** The contour worker: there at once, unless a test holds it back and says itself when it came. */
+const contours = vi.hoisted(() => ({
+    held: false,
+    asks: [] as Array<{ add: () => void; stopped: boolean }>,
+}));
 vi.mock('../../resources/js/map/protocols', () => ({
     followContourWorkers,
     terrainFetcher,
     registerProtocols: vi.fn(),
+    tryArchive: network.asked,
+    tryImage: network.asked,
+    statusOf: (error: { status?: number }) => error.status ?? 0,
+    tileAt: (address: string, at: Record<string, number>) => address.replace(/{(.)}/g, (_, axis) => String(at[axis])),
     startContours: vi.fn(async () => true),
+    whenContours: (_tiles: string, add: () => void) => {
+        const ask = { add, stopped: false };
+        contours.asks.push(ask);
+        if (!contours.held) void Promise.resolve().then(() => !ask.stopped && add());
+        return () => void (ask.stopped = true);
+    },
 }));
 
 const ORIGIN = location.origin;
@@ -282,6 +304,8 @@ const layerIds = () => (world.map.getStyle().layers as Array<{ id: string }>).ma
 const visibility = (id: string) => world.map.getLayoutProperty(id, 'visibility');
 
 beforeEach(() => {
+    contours.held = false;
+    contours.asks.length = 0;
     world.plainMaps = 0;
     vi.stubGlobal('crypto', webcrypto);
     world.viewerCalls.length = 0;
@@ -796,6 +820,20 @@ describe('what is drawn on the viewer’s map', () => {
         await vi.waitFor(() => expect(layerIds()).toContain('contour-minor'));
     });
 
+    it('asks for the contours again with "Try again", and for none once the map is gone', async () => {
+        contours.held = true;
+        const { live } = await start();
+        expect(contours.asks).toHaveLength(1);
+
+        live.reload();
+        expect(contours.asks.map(({ stopped }) => stopped)).toEqual([true, false]);
+        contours.asks.at(-1)!.add();
+        expect(layerIds()).toContain('contour-minor');
+
+        live.remove();
+        expect(contours.asks.at(-1)!.stopped).toBe(true);
+    });
+
     it('is the style’s hillshade in 2D and kart3d’s own in 3D: the one never shows twice', async () => {
         await start();
 
@@ -956,7 +994,14 @@ describe('the view the page judges against the hidden zones (R19 to R21)', () =>
 });
 
 describe('the tile watch and kart3d’s own status line', () => {
-    const lost = (sourceId: string) => world.map.emit('error', { sourceId, tile: {}, error: new Error('lost') });
+    const lost = (sourceId: string, x = 0) =>
+        world.map.emit('error', {
+            sourceId,
+            tile: { tileID: { canonical: { z: 13, x: 4294 + x, y: 2310 } } },
+            error: new Error('lost'),
+        });
+    // The watch over the lost tiles would ask for them again.
+    afterEach(() => world.map.emit('remove'));
 
     it('does not take kart3d’s terrain tiles for the map’s: a terrain that does not come is kart3d’s status line, not "the map could not be loaded"', async () => {
         const { callbacks } = await start();
@@ -977,10 +1022,123 @@ describe('the tile watch and kart3d’s own status line', () => {
 
     it('still says the map could not be loaded when the style’s own tiles all fail', async () => {
         const { callbacks } = await start();
-        for (let i = 0; i < 4; i++) lost('basemap');
+        for (let i = 0; i < 4; i++) lost('basemap', i);
         world.map.emit('idle');
 
         expect(callbacks.onView).toHaveBeenLastCalledWith(expect.objectContaining({ tilesFailed: true }));
+    });
+
+    it('says so no more on a view that lacks nothing, though it asked for no tile: the map was moved back', async () => {
+        const { callbacks } = await start();
+        for (let i = 0; i < 4; i++) lost('basemap', i);
+        world.map.emit('idle');
+        for (let i = 0; i < 4; i++)
+            world.map.emit('dataabort', {
+                sourceId: 'basemap',
+                tile: { tileID: { canonical: { z: 13, x: 4294 + i, y: 2310 } } },
+            });
+        world.map.emit('idle');
+
+        expect(callbacks.onView).toHaveBeenLastCalledWith(expect.objectContaining({ tilesFailed: false }));
+    });
+});
+
+describe('the tiles that a weak signal lost', () => {
+    const AT = { z: 13, x: 4294, y: 2310 };
+    const tile = { tileID: { canonical: AT } };
+    const lose = (sourceId: string) => world.map.emit('error', { sourceId, tile, error: new Error('lost') });
+    const came = (sourceId: string) => world.map.emit('data', { dataType: 'source', sourceId, tile });
+    const failed = (callbacks: Awaited<ReturnType<typeof start>>['callbacks']) =>
+        callbacks.onView.mock.calls.at(-1)?.[0].tilesFailed;
+    beforeEach(() => {
+        network.asked.mockReset();
+        network.asked.mockResolvedValue(0);
+    });
+    afterEach(() => {
+        world.map.emit('remove');
+        vi.useRealTimers();
+    });
+    /** The map with one hole among tiles that came, on a phone that says all the time that it is connected. */
+    async function holed(layer: 'outdoor' | 'satellite' = 'outdoor', satelliteAllowed = () => true) {
+        const made = await start(layer, undefined, undefined, { satelliteAllowed });
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+        for (let i = 0; i < 4; i++) came('basemap');
+        lose(layer === 'satellite' ? 'imagery' : 'basemap');
+        world.map.emit('idle');
+        expect(failed(made.callbacks)).toBeFalsy();
+        return made;
+    }
+
+    it('come by themselves once the signal is back, though the others came', async () => {
+        const { callbacks } = await holed();
+        await vi.advanceTimersByTimeAsync(5_000);
+        expect(failed(callbacks), 'it is said while parts are missing').toBe(true);
+        expect(world.map.refreshTiles).not.toHaveBeenCalled();
+
+        network.asked.mockResolvedValue(200);
+        await vi.advanceTimersByTimeAsync(15_000);
+        expect(world.map.refreshTiles.mock.calls).toEqual([['basemap', [AT]]]);
+        came('basemap');
+        world.map.emit('idle');
+        expect(failed(callbacks)).toBe(false);
+    });
+
+    it('are all that "Try again" asks for while the rest of the map is there', async () => {
+        const { live, callbacks } = await holed();
+        await vi.advanceTimersByTimeAsync(5_000);
+        const before = world.map.getSource('basemap');
+
+        live.reload();
+        expect(failed(callbacks)).toBe(false);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(failed(callbacks), 'it did not help').toBe(true);
+        expect(world.map.getSource('basemap'), 'what is there stays').toBe(before);
+
+        network.asked.mockResolvedValue(200);
+        live.reload();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(world.map.refreshTiles.mock.calls).toEqual([['basemap', [AT]]]);
+        expect(failed(callbacks)).toBe(false);
+    });
+
+    it('are not missing any more when their layer has been taken off', async () => {
+        const { live, callbacks } = await holed('satellite');
+        await vi.advanceTimersByTimeAsync(5_000);
+        expect(failed(callbacks)).toBe(true);
+        await live.setLayer('outdoor');
+        expect(failed(callbacks)).toBe(false);
+        await vi.advanceTimersByTimeAsync(10 * 60_000);
+        expect(network.asked).toHaveBeenCalledTimes(1);
+    });
+
+    it('are said to be missing when it is the whole base map', async () => {
+        const { callbacks } = await start();
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+        const source = world.map.getSource('basemap');
+        source.tiles = undefined;
+        const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+        world.map.emit('error', { sourceId: 'basemap', error: new Error('no header') });
+        logged.mockRestore();
+        await vi.advanceTimersByTimeAsync(5_000);
+        expect(failed(callbacks)).toBe(true);
+        network.asked.mockResolvedValue(200);
+        window.dispatchEvent(new Event('online'));
+        await vi.advanceTimersByTimeAsync(0);
+        expect(source.setUrl).toHaveBeenCalledWith(source.url);
+        expect(failed(callbacks), 'it is asked for, and not here yet').toBe(true);
+        world.map.emit('data', { dataType: 'source', sourceId: 'basemap', sourceDataType: 'metadata' });
+        expect(failed(callbacks)).toBe(false);
+    });
+
+    it('are asked of Esri’s host only while the person allows it', async () => {
+        let allowed = true;
+        await holed('satellite', () => allowed);
+        await vi.advanceTimersByTimeAsync(5_000);
+        expect(network.asked.mock.calls).toEqual([[expect.stringMatching(/^https:\/\/server\.arcgisonline\.com\//)]]);
+        allowed = false;
+        window.dispatchEvent(new Event('online'));
+        await vi.advanceTimersByTimeAsync(10 * 60_000);
+        expect(network.asked).toHaveBeenCalledTimes(1);
     });
 });
 
@@ -1030,6 +1188,7 @@ describe('switching the base layer keeps kart3d’s terrain', () => {
                 credentials: 'omit',
                 referrerPolicy: 'no-referrer',
                 redirect: 'error',
+                signal: expect.any(AbortSignal),
             });
         }
     });
@@ -1163,6 +1322,104 @@ describe('switching the base layer keeps kart3d’s terrain', () => {
         expect(layerIds()).toContain('record-line');
         expect(world.map.getTerrain()).not.toBeNull();
         expect(world.map.getPitch()).toBeGreaterThan(0);
+    });
+});
+
+describe('a base layer whose style was lost', () => {
+    let allowed = true;
+    let shown: Awaited<ReturnType<typeof start>>['live'];
+    beforeEach(() => {
+        allowed = true;
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    });
+    afterEach(() => {
+        shown.remove();
+        vi.useRealTimers();
+    });
+    const requests = () => vi.mocked(fetch).mock.calls.length;
+    /** Satellite is pressed on the outdoor map while the network drops the next `times` requests. */
+    async function pressed(times = 1) {
+        const made = await start('outdoor', undefined, undefined, { satelliteAllowed: () => allowed });
+        shown = made.live;
+        for (let i = 0; i < times; i++)
+            vi.mocked(fetch).mockImplementationOnce(() => Promise.reject(new TypeError('Failed to fetch')));
+        await made.live.setLayer('satellite');
+        expect(layerIds(), 'the map stays as it was').toContain('landcover');
+        return { ...made, said: () => made.callbacks.onView.mock.calls.at(-1)![0].tilesFailed };
+    }
+
+    it('says that it did not come, and comes when the network is back', async () => {
+        const { said } = await pressed();
+        expect(said()).toBe(true);
+        window.dispatchEvent(new Event('online'));
+        await vi.waitFor(() => expect(layerIds()).toContain('imagery'));
+        expect(layerIds()).not.toContain('landcover');
+        expect(said()).toBe(false);
+    });
+
+    it('says so also while the tiles of the layer that is there arrive', async () => {
+        const { said } = await pressed();
+        world.map.emit('data', { dataType: 'source', sourceId: 'basemap', tile: {} });
+        world.map.emit('idle');
+        expect(said()).toBe(true);
+    });
+
+    it('comes by itself after a while, and once', async () => {
+        await pressed(2);
+        await vi.advanceTimersByTimeAsync(5_000);
+        expect(layerIds()).not.toContain('imagery');
+        await vi.advanceTimersByTimeAsync(15_000);
+        await vi.waitFor(() => expect(layerIds()).toContain('imagery'));
+        const before = requests();
+        await vi.advanceTimersByTimeAsync(10 * 60_000);
+        expect(requests()).toBe(before);
+    });
+
+    it('comes with "Try again", which takes nothing off the map while it asks', async () => {
+        const { live, said } = await pressed(2);
+        const before = world.map.getSource('basemap');
+        live.reload();
+        expect(said()).toBe(false);
+        expect(world.map.getSource('basemap')).toBe(before);
+        await vi.waitFor(() => expect(said(), 'it did not help').toBe(true));
+        live.reload();
+        await vi.waitFor(() => expect(layerIds()).toContain('imagery'));
+        expect(said()).toBe(false);
+    });
+
+    it('comes when it is chosen again', async () => {
+        const { live } = await pressed();
+        await live.setLayer('satellite');
+        expect(layerIds()).toContain('imagery');
+    });
+
+    it('is not wanted any more when the layer that is there is chosen again', async () => {
+        const { live, said } = await pressed();
+        await live.setLayer('outdoor');
+        expect(said()).toBe(false);
+        const before = requests();
+        window.dispatchEvent(new Event('online'));
+        await vi.advanceTimersByTimeAsync(10 * 60_000);
+        expect(requests()).toBe(before);
+        expect(layerIds()).toContain('landcover');
+    });
+
+    it('is not asked for once the permission has been withdrawn', async () => {
+        const { said } = await pressed();
+        const before = requests();
+        allowed = false;
+        window.dispatchEvent(new Event('online'));
+        await vi.advanceTimersByTimeAsync(10 * 60_000);
+        expect([requests(), said(), layerIds().includes('imagery')]).toEqual([before, false, false]);
+    });
+
+    it('is not asked for once the map is gone', async () => {
+        const { live } = await pressed();
+        const before = requests();
+        live.remove();
+        window.dispatchEvent(new Event('online'));
+        await vi.advanceTimersByTimeAsync(10 * 60_000);
+        expect(requests()).toBe(before);
     });
 });
 

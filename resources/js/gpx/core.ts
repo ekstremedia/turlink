@@ -58,9 +58,10 @@ export type SingleEdit =
     | { op: 'waypoint'; at: number; waypoint: Waypoint | null }
     /**
      * `nudge` joins the step before when that moved the same point: the arrow keys, one undo for a run of them. `ele` is the
-     * terrain's height at the new place. In a drawn route it is the point's new height (none makes it unknown); in an opened
-     * file a point whose height the editor worked out has it worked out again from its neighbours, and `ele` serves only where
-     * they give none; a recorded height is never replaced by it.
+     * terrain's height at the new place, or the point's old one when the terrain could not be read. In a drawn route it is
+     * the point's new height (none makes it unknown); in an opened file a point whose height the editor worked out has it
+     * worked out again from its neighbours, and `ele` serves only where they give none; a recorded height is never replaced
+     * by it.
      */
     | { op: 'move'; at: number; lon: number; lat: number; nudge?: boolean; ele?: number | null }
     /**

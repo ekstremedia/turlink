@@ -269,5 +269,5 @@ async function confirm() {
         {{ t('friends.retry') }}
     </button>
     <SaidLine :text="(state.failed || state.rendererFailed) && t('friends.live_failed')" role="status" />
-    <p v-if="!state.connected && state.walks.length">{{ t('map.live.disconnected') }}</p>
+    <p v-if="state.disconnected && state.walks.length">{{ t('map.live.disconnected') }}</p>
 </template>

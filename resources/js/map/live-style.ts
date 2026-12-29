@@ -128,8 +128,8 @@ export function showDetails(map: DetailsMap, layers: readonly LayerSpecification
 
 /**
  * Whether a MapLibre `error` event is one tile that did not arrive (a fetch the moving map cancelled, a network that dropped).
- * The map leaves the tile blank and asks again, and MapLibre would write each one to the console, which hides the errors that
- * matter; anything that names no tile (a style, a glyph, a source) is still logged.
+ * The tile stays blank until `lost-tiles.ts` asks for it again, and MapLibre would write each one to the console, which hides the
+ * errors that matter; anything that names no tile (a style, a glyph, a source) is still logged.
  */
 export function isLostTile(event: object): boolean {
     // MapLibre's tile errors carry the source and the tile as extra fields its `ErrorEvent` type does not list.
