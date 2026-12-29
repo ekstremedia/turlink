@@ -282,6 +282,65 @@ test('a site can enable Satellite explicitly and verifies the switch without fet
     assert.deepEqual(running(directory), restarted, 'unchanged settings leave the site running');
 });
 
+test("a worktree uses the main checkout's published database ports, even from another checkout", async (t) => {
+    const { main, tool, env, site, read, ok, make } = await scratch(t);
+    const redis = env.TURLINK_REDIS_PORT;
+    delete env.TURLINK_REDIS_PORT;
+    writeFileSync(join(main, '.env'), `DB_PORT="15440" # this stack\nREDIS_PORT=${redis}\n`);
+    const directory = site('trial');
+    const database = dbUrl('turlink_wtrial').replace(':5440/', ':15440/');
+    assert.equal(setting(directory, 'DATABASE_URL'), database);
+    assert.equal(setting(directory, 'DATABASE_URL', '.env.testing'), database + '_test');
+    assert.equal(setting(directory, 'REDIS_URL'), `redis://127.0.0.1:${redis}`);
+    assert.match(read('psql.log'), /-p 15440 /);
+    assert.doesNotMatch(read('psql.log'), /-p 5440 /);
+    ok(tool, 'site-routes', { args: ['name=trial'] });
+    assert.match(read('app.log'), /routes turlink turlink_wtrial\|.*:15440\|/);
+
+    // Changing stacks must not silently move an existing site's databases.
+    const before = readFileSync(join(directory, '.env'), 'utf8');
+    writeFileSync(join(main, '.env'), `DB_PORT=15441\nREDIS_PORT=${redis}\n`);
+    const moved = make(tool, 'site', { args: ['name=trial'] });
+    assert.notEqual(moved.status, 0);
+    assert.match(moved.stderr, /DATABASE_URL.*127\.0\.0\.1:15441/);
+
+    const other = await listen();
+    t.after(() => other.close());
+    writeFileSync(join(main, '.env'), `DB_PORT=15440\nREDIS_PORT=${other.address().port}\n`);
+    const stale = make(tool, 'site', { args: ['name=trial'] });
+    assert.notEqual(stale.status, 0);
+    assert.match(stale.stderr, /REDIS_URL/);
+    assert.equal(readFileSync(join(directory, '.env'), 'utf8'), before);
+    assert.equal(read('psql.log').match(/CREATE DATABASE/g).length, 2);
+});
+
+test('explicit worktree port overrides take precedence over the main checkout', async (t) => {
+    const { main, env, site, read } = await scratch(t);
+    writeFileSync(join(main, '.env'), 'DB_PORT=15440\nREDIS_PORT=1\n');
+    env.TURLINK_DB_PORT = '25440';
+    const directory = site('trial');
+    assert.match(setting(directory, 'DATABASE_URL'), /:25440\/turlink_wtrial$/);
+    assert.equal(setting(directory, 'REDIS_URL'), `redis://127.0.0.1:${env.TURLINK_REDIS_PORT}`);
+    assert.match(read('psql.log'), /-p 25440 /);
+    assert.doesNotMatch(read('psql.log'), /-p 15440 /);
+});
+
+test('invalid stack ports stop setup before a database is contacted or a worktree made', async (t) => {
+    const { root, main, tool, env, make, read } = await scratch(t);
+    delete env.TURLINK_REDIS_PORT;
+    for (const line of ['DB_PORT=0', 'DB_PORT=65536', 'DB_PORT=54.*', 'REDIS_PORT=-1', 'REDIS_PORT=not-a-port']) {
+        writeFileSync(join(main, '.env'), line + '\n');
+        const refused = make(tool, 'worktree', { args: ['name=trial'] });
+        assert.notEqual(refused.status, 0, line);
+        assert.match(refused.stderr, new RegExp(line.split('=')[0]));
+    }
+    const override = make(tool, 'worktree', { args: ['name=trial'], extra: { TURLINK_DB_PORT: '123?4' } });
+    assert.notEqual(override.status, 0);
+    assert.match(override.stderr, /TURLINK_DB_PORT/);
+    assert.equal(read('psql.log'), '');
+    assert.equal(existsSync(join(root, 'turlink-web-trial')), false);
+});
+
 test('a second run changes nothing', async (t) => {
     const { tool, ok, read, site } = await scratch(t);
     const directory = site('trial');

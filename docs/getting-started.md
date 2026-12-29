@@ -14,14 +14,22 @@ your Docker socket or other local databases.
 ```shell
 git clone https://github.com/ekstremedia/turlink.git && cd turlink
 cp .env.example .env
-make up
-make logs
 ```
 
-On Linux, first set `UID` and `GID` in `.env` if `id -u` prints another number than 1000.
+Before the first `make up`, check these two things.
 
-The first start compiles everything, which takes several minutes. Then open <http://localhost:8140>. Use `localhost`,
-not `127.0.0.1`, because passkeys are tied to the name.
+- On Linux, set `UID` and `GID` in `.env` to the results of `id -u` and `id -g` if either differs from 1000.
+- If you already have a TurLink checkout, [give this one its own name and ports](#a-second-clone).
+
+```shell
+make up
+make status
+```
+
+The first build takes several minutes. Follow it with `make logs` (Ctrl+C stops following the log). Run
+`make status` again until the `turlink` service is healthy. Open <http://localhost:8140> in your browser.
+Passkeys are tied to the name `localhost`. To check the API, open <http://localhost:8140/api/auth/terms>.
+It returns the version of the terms as JSON.
 
 | Command | What it does |
 | --- | --- |
@@ -31,6 +39,23 @@ not `127.0.0.1`, because passkeys are tied to the name.
 | `make down` | Stops the containers. `make clean` also **deletes the database** |
 
 `make help` lists the rest.
+
+## A second clone
+
+Compose uses the directory name by default. Two directories called `turlink`, even under different parents, can
+share a database and replace each other's containers. Before starting a second clone, add a unique project name
+and edit the existing settings in its `.env`. Use free ports on your machine. Here is one possible setup.
+
+```shell
+COMPOSE_PROJECT_NAME=turlink_demo
+APP_URL=http://localhost:18140
+APP_PORT=18140
+DB_PORT=15440
+REDIS_PORT=16390
+```
+
+Use the new port in the links below. Worktrees made from this clone use its database and Redis ports.
+Keep the project name for the life of this checkout so that `make down` reaches the right containers.
 
 ## Make an account
 
@@ -42,10 +67,11 @@ and open `/en/admin`.
 The site can run without a mail catcher. To read test mail, first run `make up` as above. Set
 `DOCKER_MAIL_HOST=mailpit` in `.env` and start [Mailpit](https://mailpit.axllent.org/docs/configuration/runtime-options/)
 on the app's [Compose network](https://docs.docker.com/compose/how-tos/networking/). For a checkout called `turlink`
-the default network is `turlink_default`. If you chose another project name, check it with `docker network ls`.
+the default network is `turlink_default`. For the second clone above, use `turlink_demo_default` instead and
+choose a unique container name and free host ports. Keep the network alias `mailpit` and container ports as shown.
 
 ```shell
-docker run --rm -d --name mailpit --network turlink_default \
+docker run --rm -d --name turlink-mailpit --network turlink_default --network-alias mailpit \
   -p 127.0.0.1:8025:8025 -p 127.0.0.1:1025:1025 \
   -e MP_SMTP_AUTH_ACCEPT_ANY=1 -e MP_SMTP_AUTH_ALLOW_INSECURE=1 axllent/mailpit
 make up
@@ -53,7 +79,7 @@ make up
 
 The app container reaches `mailpit:1025` directly. A worktree on the host uses `127.0.0.1:1025`. Read the mail at
 <http://127.0.0.1:8025>. Keep both host ports on loopback. The inbox may contain password reset links.
-Run `docker stop mailpit` before `make down` to free the network and discard the test mail.
+Run `docker stop turlink-mailpit` (use the name you chose) before `make down` to free the network and discard the test mail.
 
 ## The map
 
@@ -86,7 +112,8 @@ These use other people's services or data. Read the terms, set them in `.env` an
 
 Run the app on your machine and keep only the databases in Docker. You need the Rust and Node versions in `Cargo.toml`
 and `package.json`, and once `rustup target add wasm32-unknown-unknown`. Change these lines in `.env`. Do not add them
-at the end: if a name is there twice, the first one counts.
+at the end. If a name is there twice, the first one counts. If you changed ports, use your own app, database and
+Redis ports here too.
 
 ```shell
 SERVER_PORT=8140

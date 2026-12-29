@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # A site of its own for a Git worktree: its own .env, port, databases and processes, run outside Docker but
-# against the Docker stack's Postgres and Redis. The stack's app container cannot serve a worktree, because its
-# names are fixed and it mounts the main checkout.
+# against the main checkout's Docker stack. Its app container mounts the main checkout, not this worktree.
 #
 #   worktree.sh create --name=N [--with=weather,routes]  branch feat/N from origin/main in ../<main checkout>-N, then `site`
 #   worktree.sh site [--name=N] [--with=weather,routes]  set up what is missing and start the site
@@ -28,9 +27,7 @@ here="$(cd "$(dirname "$0")/.." && pwd -P)"
 # shellcheck source=lib/workspace.sh
 source "$here/bin/lib/workspace.sh"
 
-# The Docker stack's published ports and public defaults (docker-compose.yml). Not read from any .env.
-db_port="${TURLINK_DB_PORT:-5440}"
-redis_port="${TURLINK_REDIS_PORT:-6390}"
+# The Docker stack's local database role (docker-compose.yml).
 db_user=turlink
 db_password=secret
 # 8140 is the Docker stack and 8149 the browser tests. Reverb listens 1000 above the site's port.
@@ -56,6 +53,21 @@ find_main() {
 	local list
 	list="$(worktrees)" || die "not a Git checkout: $here"
 	main="${list%%$'\n'*}"
+}
+
+# Follow the main checkout's published ports unless explicitly overridden. A port also goes into the
+# pattern that decides which databases we may remove, so only accept a decimal port number.
+stack_port() {
+	local key="$1" value="$2"
+	if [ -n "$value" ]; then
+		key="TURLINK_$key"
+	else
+		value="$(read_env "$key" "$main/.env")"
+	fi
+	value="${value:-$3}"
+	[[ "$value" =~ ^[1-9][0-9]{0,4}$ ]] && [ "$value" -le 65535 ] ||
+		die "set $key to a port between 1 and 65535"
+	printf '%s' "$value"
 }
 
 is_worktree() {
@@ -438,13 +450,18 @@ write_env() {
 
 # Sets `database` and `port` from the worktree's .env, new or kept, and refuses one that is not a site's own.
 read_site() {
-	local mode
+	local mode redis
 	mode="$(read_env APP_ENV "$dir/.env")"
 	database="$(named_in "$dir/.env")"
 	port="$(read_env SERVER_PORT "$dir/.env")"
 	[[ "$mode" == local || "$mode" == development ]] || die ".env is not a development one (APP_ENV)"
 	[[ "$database" =~ $own_database ]] ||
 		die "DATABASE_URL in .env must name a database of its own, turlink_w…, on 127.0.0.1:$db_port; change it, or move .env aside if this worktree has no database yet"
+	# A site made before the stack moved must not keep using another checkout's Redis.
+	redis="$(read_env REDIS_URL "$dir/.env")"
+	if [[ "$redis" =~ ^redis://(127\.0\.0\.1|localhost):([0-9]+)$ ]] && [ "${BASH_REMATCH[2]}" != "$redis_port" ]; then
+		die "REDIS_URL in .env points to another port; check the stack and set it to redis://127.0.0.1:$redis_port"
+	fi
 	[[ "$port" =~ ^[0-9]+$ ]] && [ "$port" != 8140 ] ||
 		die ".env needs a SERVER_PORT of its own (8140 is the Docker stack's); set another SERVER_PORT in .env"
 	! claimed database "$database" ||
@@ -931,6 +948,10 @@ run() {
 	# On a production machine the checkout's binary is the live one: nothing here may stop, build or remove it.
 	require_docker_host || exit 1
 	find_main
+	if [ "$command" != stop ]; then
+		db_port="$(stack_port DB_PORT "${TURLINK_DB_PORT:-}" 5440)"
+		redis_port="$(stack_port REDIS_PORT "${TURLINK_REDIS_PORT:-}" 6390)"
+	fi
 	if [ -n "$features" ]; then check_options; fi
 	[ -z "$named" ] || [ -n "$name" ] || die "name= is empty"
 	if [ "$command" = create ]; then

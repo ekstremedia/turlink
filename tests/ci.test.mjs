@@ -300,6 +300,21 @@ test('the Docker image has the Rust target, and the deploy checks for it before 
     }
 });
 
+test('independent Compose projects keep their own containers and locally built images', () => {
+    const { services } = parse(readFileSync(new URL('../docker-compose.yml', import.meta.url), 'utf8'));
+    for (const [name, service] of Object.entries(services)) {
+        assert.equal(service.container_name, undefined, name);
+        if (service.build) assert.equal(service.image, undefined, name);
+    }
+});
+
+test('Docker waits for the app inside the container, even with a different host port', () => {
+    const { services } = parse(readFileSync(new URL('../docker-compose.yml', import.meta.url), 'utf8'));
+    const { healthcheck } = services.turlink;
+    assert.deepEqual(healthcheck.test, ['CMD', 'curl', '-fsS', 'http://127.0.0.1:8140/up']);
+    assert.ok(healthcheck.start_period, 'leave time for the first build');
+});
+
 test('the Docker login uses only the sync account and publishes the app on loopback', () => {
     const { services } = parse(readFileSync(new URL('../docker-compose.yml', import.meta.url), 'utf8'));
     const { environment, ports } = services.turlink;

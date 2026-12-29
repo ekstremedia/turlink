@@ -23,6 +23,9 @@ What the map shows and when it asks is in [map-screen.md](map-screen.md). What t
 | On every write | nothing more | the `X-XSRF-TOKEN` header, or `Sec-Fetch-Site: same-origin` from the browser. Else `403` with `X-CSRF-Error: token-mismatch` |
 | Limit | 120 requests a minute for each account | 120 more, counted apart |
 
+For development, [start a local site](getting-started.md) and try `curl -fsS http://localhost:8140/api/auth/terms`.
+It returns the current terms version without signing in. Use the port printed by `make up` if you changed it.
+
 The live site is `https://turlink.no`, so an app calls `https://turlink.no/api/me`. Paths below are on both mounts
 unless they begin with `/api` or `/account`. Everything that needs no account is under `/api` only.
 
