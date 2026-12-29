@@ -4150,6 +4150,36 @@ describe('a saved trip’s menu (R31)', () => {
         expect(it.ctl.state.trips.find((trip) => trip.uuid === 't1')!.typedName).toBe('Kveldstur');
     });
 
+    it('keeps the newer name when the trip is renamed while Finish is on its way', async () => {
+        const h = await recording({ discovered: ACCOUNT });
+        await walkOn(h, 3);
+        const { uuid } = h.ctl.recorder.state.trip!;
+        const end = h.server.api.end;
+        const sent = Promise.withResolvers<void>();
+        const deliver = Promise.withResolvers<void>();
+        h.server.api.end = async (...args) => {
+            sent.resolve();
+            await deliver.promise;
+            return end(...args);
+        };
+        h.deps.api.rename = async (id, name) => {
+            h.server.trips.get(id)!.typedName = name;
+            return { status: 200 };
+        };
+
+        h.ctl.openFinish();
+        const saving = h.ctl.saveFinish('Før');
+        await sent.promise;
+        const renaming = h.ctl.trips.rename(uuid, 'Etter');
+        // Give the second request time to overtake the first if the sender lets it.
+        await new Promise((done) => setTimeout(done));
+        deliver.resolve();
+        expect(await saving).toBe('saved');
+        expect(await renaming).toBe('ok');
+        expect(h.server.trips.get(uuid)?.typedName).toBe('Etter');
+        expect(h.ctl.trips.finderRows().mine[0]?.name).toBe('Etter');
+    });
+
     it('shows the name a sent trip was given elsewhere, in the list and on the map, and not the one typed at Finish', async () => {
         const it = await recording({ discovered: ACCOUNT });
         await walkOn(it, 3);

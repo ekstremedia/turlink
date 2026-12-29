@@ -1276,6 +1276,7 @@
     "changelog.note.route_changes": "Endringer du ikke har lagret i en rute fra Mine ruter, blir ikke lenger borte når du åpner kartet i en annen fane.",
     "changelog.note.draw_weak_signal": "Du kan tegne videre på en rute selv om dekningen er dårlig. Hvis høyden til et punkt ikke kan hentes, tegnes punktet uten.",
     "changelog.note.clean_all": "Et skjult område kan fjernes fra alle turene du har lastet opp, også når du har svært mange.",
+    "changelog.note.rename_after_finish": "Du kan gi turen nytt navn straks du har lagret den, også mens den lastes opp.",
     "changelog.note.renamed_trip": "Gir du en tur nytt navn på en annen enhet, får den det også i nettleseren som tok den opp.",
     "changelog.note.later_walk": "En tur du tok opp før du logget inn, kan flyttes til kontoen din også når du har flyttet turer før.",
     "changelog.note.slow_clock": "Turen blir tatt opp selv om klokken på telefonen går for sakte.",
