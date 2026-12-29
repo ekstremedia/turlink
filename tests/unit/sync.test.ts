@@ -2628,6 +2628,18 @@ describe('live recorder provenance', () => {
         expect((await it.sync.shareWalk('walk', audience, decision)).status).toBe(412);
     });
 
+    it('a damaged stored zone stops live sharing and prevents a new grant', async () => {
+        const it = await source();
+        await it.sync.shareWalk('walk', audience, decision);
+        it.store.zones = async () => [
+            { id: 3, lat: Number.NaN, lon: 10, radius: 400, shift: { bearing: 0, fraction: 0.5 } },
+        ];
+        it.advance(21);
+        await it.another().tick();
+        expect(it.calls.map((c) => c.action)).toEqual(['points', 'replace', 'stop']);
+        expect((await it.sync.shareWalk('walk', audience, decision)).status).toBe(412);
+    });
+
     it('never retries a GPS dispatch after a missed change of upload mode', async () => {
         const it = await source();
         await it.sync.shareWalk('walk', audience, decision);

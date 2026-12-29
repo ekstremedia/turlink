@@ -39,8 +39,6 @@ export function publicWalkCode(body: Record<string, unknown> | undefined): strin
 /** Encode only safe, contiguous edges of the chosen plan. Keep the limits in sync with public_route.rs. */
 export function publicRoute(segments: Follow['segments'], zones: readonly Zone[]): string | undefined {
     const lines: Follow['segments'] = [];
-    // zonesReach measures a flat box. A zone near ±180° can reach a point on the other side of the date line.
-    const cuts = zones.flatMap((zone) => [zone, { ...zone, lon: zone.lon + (zone.lon < 0 ? 360 : -360) }]);
     let count = 0;
     for (const segment of segments) {
         let previous: [number, number] | undefined;
@@ -64,7 +62,7 @@ export function publicRoute(segments: Follow['segments'], zones: readonly Zone[]
                     south: Math.min(y, lat),
                     north: Math.max(y, lat),
                 };
-                if (cuts.length && (box.east - box.west > 180 || zonesReach(cuts, box))) line = undefined;
+                if (zones.length && (box.east - box.west > 180 || zonesReach(zones, box))) line = undefined;
                 else {
                     if (!line) {
                         line = [previous];
