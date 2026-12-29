@@ -5,6 +5,26 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Ask the server again for a map archive's header or directory that could not be read. One lost answer was kept for the
+  life of the page, so the map stayed blank until it was reloaded.
+- Load the contour lines' worker again after a lost try, on every map. "Contour lines" on a live link stays on and the
+  lines come when the signal is back.
+- Load the map of a live link again when its first load was lost, also while the walk's numbers go on arriving.
+- Start `/map` again when its code or style was lost: when the network is back, after a while, and with "Try again". A walk
+  being recorded no longer needs a reload of the page to get its map.
+- Load the map of an opened trip or file again in the same way, with the edits made meanwhile. A reload of `/gpx` could
+  cost edits that were not kept yet.
+- Ask again for the map tiles that a weak signal lost, on every map and without a press. They were left as holes until
+  they had been moved out of view. `/map` and the map of a trip say so while parts are missing, and "Try again" on `/map`
+  keeps what is already there. A server that has too much to do is asked for one lost tile a round.
+- Give up a map style that has not come after 30 seconds, so that the next try can begin.
+- Keep the focus on the map when "Try again" goes away because the map or its tiles came by themselves.
+- Ask again for the marked routes' tiles in the same way. They waited for the browser to say that the network was back,
+  which a phone in the mountains often never does.
+- Finish a change to Satellite on `/map` when its style was lost on the way. The map stays as it was, says so, and
+  changes when the signal is back or with "Try again". Satellite was marked as chosen and nothing more happened.
+- Keep the archives of an old map edition for months, and never point their names at the new files. Pages and apps that
+  stay open go on asking for the edition they began with.
 - Go on drawing a route when the terrain does not answer. A point waited for its height without a limit, and every later
   point, undo and the saving waited behind it. After five seconds it is drawn without a height, and the page says so.
   A point that is moved meanwhile keeps the height it had instead of losing it.

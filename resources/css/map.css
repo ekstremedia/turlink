@@ -94,6 +94,17 @@ html:has(.map-screen) {
     z-index: 0;
     background: var(--raised);
 }
+/* What stands in the map's place when it could not be started. */
+.map-missing {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 12px;
+    padding: 24px;
+    text-align: center;
+}
 .map-screen[aria-busy='false'] {
     display: flex;
     flex-direction: column;

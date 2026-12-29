@@ -34,9 +34,9 @@
 //     are waited for, and the dots are gathered anew where the map stops.
 //   * Like the search, a tile is asked for without cookie or referrer.
 //   * The address and another try for a tile are `route-tiles.ts`; what is under the pointer is `path-pointing.ts`.
-//   * A tile that did not arrive stays a hole in MapLibre until it has left the view and come back. So it is asked for once
-//     more when the connection returns, and after a 429 once the server's minute is over; a 429 for the address likewise.
-//     Never again by itself after that, and not while there are no paths, as on a walk. Nothing is said.
+//   * A tile that did not arrive stays a hole in MapLibre until it has left the view and come back. So it is asked for again
+//     on the clock of the other tiles (`retry.ts`), which waits a minute after a 429, and not while there are no paths, as on
+//     a walk. A 429 for the address is waited out once. Nothing is said.
 import type { GeoJSONSource, VectorTileSource } from 'maplibre-gl';
 import { reducedMotion } from '../motion';
 import { mapCredit } from '../routes/credit';

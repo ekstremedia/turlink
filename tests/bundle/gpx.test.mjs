@@ -379,10 +379,10 @@ test('trip view and editor load independently and readers skip the entire editin
 
 test('the trip view chunk stays at the size it was measured at, plus about 0.5 %', () => {
     // The map host, the inspector, the graphs, the play row and the export dialog. The page's up-front JavaScript is small
-    // because they are here, in a chunk that is fetched when a file begins to open: 39,896 / 14,230.
+    // because they are here, with the option to retry a lost map: 40,461 / 14,503.
     const { raw, gzip } = sizes(manifest[TRIP_VIEW].file);
-    assert.ok(raw < 40_096, `the trip view chunk is ${raw} bytes`);
-    assert.ok(gzip < 14_302, `the trip view chunk is ${gzip} bytes gzipped`);
+    assert.ok(raw < 40_664, `the trip view chunk is ${raw} bytes`);
+    assert.ok(gzip < 14_576, `the trip view chunk is ${gzip} bytes gzipped`);
 });
 
 test('the phone and profile stylesheets are fetched with the page that needs them, at the size they were measured at', () => {
@@ -910,15 +910,15 @@ test('the profile and map link to /stats without loading its ridge, month reader
 test('the scripts and styles of /stats stay at their measured sizes plus about 0.5 %', () => {
     // The calendar and ridge alone measure 19,343 / 7,307 / 6,657 bytes of JavaScript and 6,123 / 1,886 / 1,598 of CSS.
     // The shared header keeps the language and theme controls visible on a narrow screen. Including the shared files,
-    // the first visit loads 334,966 / 118,073 / 103,562 of script and 55,562 / 14,521 / 12,656 of style.
+    // the first visit with shared retry styles loads 335,409 / 118,260 / 103,793 of script and 55,775 / 14,587 / 12,723 of style.
     const script = weigh(new Set([...withImports('resources/js/app.ts'), ...withImports(STATS_PAGE)]));
     const style = weigh(new Set([...stylesOf('resources/js/app.ts'), ...stylesOf(STATS_PAGE)]));
     assert.ok(script.raw < 337_091, `/stats loads ${script.raw} bytes of JavaScript`);
     assert.ok(script.gzip < 118_996, `/stats loads ${script.gzip} bytes of JavaScript gzipped`);
     assert.ok(script.brotli < 104_546, `/stats loads ${script.brotli} bytes of JavaScript with Brotli`);
-    assert.ok(style.raw < 55_840, `/stats loads ${style.raw} bytes of CSS`);
-    assert.ok(style.gzip < 14_594, `/stats loads ${style.gzip} bytes of CSS gzipped`);
-    assert.ok(style.brotli < 12_720, `/stats loads ${style.brotli} bytes of CSS with Brotli`);
+    assert.ok(style.raw < 56_054, `/stats loads ${style.raw} bytes of CSS`);
+    assert.ok(style.gzip < 14_660, `/stats loads ${style.gzip} bytes of CSS gzipped`);
+    assert.ok(style.brotli < 12_787, `/stats loads ${style.brotli} bytes of CSS with Brotli`);
 });
 
 test('the JavaScript of the friends page stays at what it was measured at, plus about 0.5 %', () => {
@@ -985,7 +985,7 @@ test('the JavaScript and the stylesheets /map loads up front stay at what they w
     // page has mounted and the module when it is needed: neither is among these files (the test above). What a followed route
     // shows comes with the page, because it must work offline from the press of Follow. This includes the repairs for
     // slow clocks, guest walks and hidden zones, the shared language and theme controls and the profile's request badge.
-    // The live share and long upload must survive a lost connection too. Measured 620,097 / 216,905 / 189,449 (Node 22).
+    // Map retries start here even if the map itself never arrived. Measured 621,748 / 217,569 / 190,055 (Node 22).
     const files = withImports(MAP_PAGE);
     // The controls and model are both on demand. The trip picker may need the list reader alone.
     assert.ok(!files.has(manifest['resources/js/record/publication.ts'].file), '/map loads live consent for a guest');
@@ -1004,17 +1004,17 @@ test('the JavaScript and the stylesheets /map loads up front stay at what they w
     for (const file of files) assert.ok(!text(file).includes('request_sent'), '/map loads the friends model up front');
     assert.ok(text(manifest[friendsViewKey()].file).includes('request_sent'), 'the lazy panel lacks its model');
     const { raw, gzip, brotli } = weigh(files);
-    assert.ok(raw < 623_198, `/map's JavaScript is ${raw} bytes`);
-    assert.ok(gzip < 217_990, `/map's JavaScript is ${gzip} bytes gzipped`);
-    assert.ok(brotli < 190_397, `/map's JavaScript is ${brotli} bytes with Brotli`);
+    assert.ok(raw < 624_857, `/map's JavaScript is ${raw} bytes`);
+    assert.ok(gzip < 218_657, `/map's JavaScript is ${gzip} bytes gzipped`);
+    assert.ok(brotli < 191_006, `/map's JavaScript is ${brotli} bytes with Brotli`);
 
     const styles = weigh(new Set([...stylesOf('resources/js/app.ts'), ...stylesOf(MAP_PAGE)]));
     // The site's stylesheet, which has the share sheet's rules because the trip page shares them, and the screen's own:
     // language, theme and route attribution fit beside the map controls. Short screens use a two-column menu.
-    // Measured 101,368 / 23,979 / 21,029.
-    assert.ok(styles.raw < 101_875, `/map's stylesheets are ${styles.raw} bytes`);
-    assert.ok(styles.gzip < 24_099, `/map's stylesheets are ${styles.gzip} bytes gzipped`);
-    assert.ok(styles.brotli < 21_135, `/map's stylesheets are ${styles.brotli} bytes with Brotli`);
+    // With the retry message, measured 101,572 / 24,072 / 21,058.
+    assert.ok(styles.raw < 102_080, `/map's stylesheets are ${styles.raw} bytes`);
+    assert.ok(styles.gzip < 24_193, `/map's stylesheets are ${styles.gzip} bytes gzipped`);
+    assert.ok(styles.brotli < 21_164, `/map's stylesheets are ${styles.brotli} bytes with Brotli`);
 });
 
 test('trip and contributor pages load no map, WebAssembly, worker or trip view up front and stay within their budgets', () => {
@@ -1103,9 +1103,9 @@ test('the map chunk is the one big file, and its size is on record', () => {
     assert.ok(sizes(chunk).gzip < 17_152, `the trip map chunk is ${sizes(chunk).gzip} bytes gzipped`);
     const live = manifest[LIVE].file;
     // The walk, the position, the zones, the person's trips, the heatmap, a followed route, the fits and the 3D switch:
-    // 28,934 / 11,886 with the imagery template check before handing a style to the map.
-    assert.ok(sizes(live).raw < 29_127, `the live map chunk is ${sizes(live).raw} bytes`);
-    assert.ok(sizes(live).gzip < 11_946, `the live map chunk is ${sizes(live).gzip} bytes gzipped`);
+    // 29,598 / 12,181 with the imagery check and recovery after a lost connection.
+    assert.ok(sizes(live).raw < 29_746, `the live map chunk is ${sizes(live).raw} bytes`);
+    assert.ok(sizes(live).gzip < 12_242, `the live map chunk is ${sizes(live).gzip} bytes gzipped`);
     assert.equal(workers.length, 2, "two worker scripts: MapLibre's and the contours'");
     const maplibre = workers.find((file) => /maplibre-gl-worker/.test(file));
     const contours = workers.find((file) => /add-protocol-worker/.test(file));

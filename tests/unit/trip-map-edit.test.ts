@@ -104,7 +104,7 @@ async function mount(options: { editing?: boolean; track?: string; trackOf?: Tra
     const created: RouteViewerOptions[] = [];
     const engine: TripMapEngine = {
         createViewer: (_host, viewerOptions) => (created.push(viewerOptions), fake.viewer as unknown as RouteViewer),
-        contours: Promise.resolve(false),
+        contours: () => () => {},
         heights: { heightAt: async () => null },
         attribution: () => ({}) as ReturnType<TripMapEngine['attribution']>,
         position: async () => null,

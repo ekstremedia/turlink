@@ -234,6 +234,26 @@ describe('startContours', () => {
         await expect(startContours(TILES)).resolves.toBe(false);
     });
 
+    it('asks for the worker script again after it could not be loaded, for the next press or the next trip', async () => {
+        maplibre.importScriptInWorkers.mockRejectedValueOnce(new Error('no signal'));
+        const { startContours } = await freshEngine();
+        // The two that wait for the same script hear of the same failure.
+        const waiting = [startContours(TILES), startContours(TILES)];
+        await expect(Promise.all(waiting)).resolves.toEqual([false, false]);
+        expect(maplibre.importScriptInWorkers).toHaveBeenCalledTimes(1);
+
+        // The signal is back: the script loads, and says so.
+        const again = startContours(TILES);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(maplibre.importScriptInWorkers).toHaveBeenCalledTimes(2);
+        await maplibre.handlers.get('contour-worker')!();
+        await expect(again).resolves.toBe(true);
+
+        // Once it is there it is not loaded again.
+        await expect(startContours(TILES)).resolves.toBe(true);
+        expect(maplibre.importScriptInWorkers).toHaveBeenCalledTimes(2);
+    });
+
     it('does not leave its timer running once the answer is in', async () => {
         const { startContours } = await freshEngine();
 
@@ -242,6 +262,65 @@ describe('startContours', () => {
         await answer;
 
         expect(vi.getTimerCount()).toBe(0);
+    });
+});
+
+describe('whenContours', () => {
+    /** The map asks for its contours in a page whose worker script is lost `times` times. */
+    async function asked(times: number) {
+        for (let i = 0; i < times; i++) maplibre.importScriptInWorkers.mockRejectedValueOnce(new Error('no signal'));
+        const { whenContours } = await freshProtocols();
+        const add = vi.fn();
+        const stop = whenContours(TILES, add);
+        await vi.advanceTimersByTimeAsync(0);
+        return { add, stop };
+    }
+    const freshProtocols = async () => (await freshEngine(), import('../../resources/js/map/protocols'));
+
+    it('adds them once when the worker is there', async () => {
+        const { add } = await asked(0);
+        expect(add).not.toHaveBeenCalled();
+        await maplibre.handlers.get('contour-worker')!();
+        await vi.advanceTimersByTimeAsync(10 * 60_000);
+        expect(add).toHaveBeenCalledTimes(1);
+        expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('asks for a script that did not come again, after five seconds and when the network is back', async () => {
+        const { add } = await asked(2);
+        expect(maplibre.importScriptInWorkers).toHaveBeenCalledTimes(1);
+        await vi.advanceTimersByTimeAsync(5_000);
+        expect(maplibre.importScriptInWorkers).toHaveBeenCalledTimes(2);
+        window.dispatchEvent(new Event('online'));
+        await vi.advanceTimersByTimeAsync(0);
+        expect(maplibre.importScriptInWorkers).toHaveBeenCalledTimes(3);
+        await maplibre.handlers.get('contour-worker')!();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(add).toHaveBeenCalledTimes(1);
+    });
+
+    it('gives a map its contours when the workers come up after the time allowed', async () => {
+        const { add } = await asked(0);
+        await vi.advanceTimersByTimeAsync(16_000);
+        await maplibre.handlers.get('contour-worker')!();
+        await vi.advanceTimersByTimeAsync(5_000);
+        expect(add).toHaveBeenCalledTimes(1);
+        expect(maplibre.importScriptInWorkers).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks for nothing more once the map is gone, and adds nothing to it', async () => {
+        const { add, stop } = await asked(1);
+        stop();
+        window.dispatchEvent(new Event('online'));
+        await vi.advanceTimersByTimeAsync(10 * 60_000);
+        expect(maplibre.importScriptInWorkers).toHaveBeenCalledTimes(1);
+
+        const other = await asked(0);
+        other.stop();
+        await maplibre.handlers.get('contour-worker')!();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(add).not.toHaveBeenCalled();
+        expect(other.add).not.toHaveBeenCalled();
     });
 });
 
@@ -272,14 +351,15 @@ describe('new workers', () => {
                 ),
             removeSource: vi.fn(),
             addSource: vi.fn(),
+            on: vi.fn(),
             once: vi.fn((_event: 'remove', then: () => void) => removed.push(then)),
         };
-        let styleLoaded!: (event: { map: typeof map }) => void;
+        let styleLoaded!: (event: { map: typeof map; reloaded: boolean }) => void;
         kart3d.createRouteViewer.mockReturnValue({ onStyleLoad: (then: typeof styleLoaded) => (styleLoaded = then) });
         const { createEngine } = await freshEngine();
         createEngine(TILES).createViewer({} as HTMLElement, {} as never);
-        styleLoaded({ map });
-        styleLoaded({ map });
+        styleLoaded({ map, reloaded: false });
+        styleLoaded({ map, reloaded: true });
         const announce = maplibre.handlers.get('contour-worker')!;
 
         await announce();
@@ -289,14 +369,19 @@ describe('new workers', () => {
         expect(map.addSource.mock.calls).toEqual([['turlink-contours', spec]]);
         expect(map.removeLayer).toHaveBeenCalledTimes(3);
         expect(layers.map((layer) => layer.id)).toEqual(before);
-        expect(removed).toHaveLength(1);
-        removed[0]!();
+        for (const then of removed) then();
         await announce();
         expect(map.addSource).toHaveBeenCalledTimes(1);
     });
 
     it('leave a map that has no contour lines as it is', async () => {
-        const map = { getSource: vi.fn(() => undefined), getStyle: vi.fn(), addSource: vi.fn(), once: vi.fn() };
+        const map = {
+            getSource: vi.fn(() => undefined),
+            getStyle: vi.fn(),
+            addSource: vi.fn(),
+            on: vi.fn(),
+            once: vi.fn(),
+        };
         const { startContours, createEngine } = await freshEngine();
         kart3d.createRouteViewer.mockReturnValue({
             onStyleLoad: (then: (event: { map: typeof map }) => void) => then({ map }),
@@ -308,6 +393,41 @@ describe('new workers', () => {
 
         expect(map.getStyle).not.toHaveBeenCalled();
         expect(map.addSource).not.toHaveBeenCalled();
+    });
+});
+
+describe('a trip’s map in poor signal', () => {
+    it('asks again for the tiles that were lost, says while they are missing, and does so once on a style made again', async () => {
+        const at = { z: 13, x: 4294, y: 2310 };
+        const listeners = new Map<string, Array<(event: unknown) => void>>();
+        const on = (type: string, listener: (event: unknown) => void) =>
+            void listeners.set(type, [...(listeners.get(type) ?? []), listener]);
+        const emit = (type: string, event?: unknown) => listeners.get(type)!.forEach((listener) => listener(event));
+        const source = { id: 'basemap', type: 'vector', tiles: ['pmtiles://https://t.example/b.pmtiles/{z}/{x}/{y}'] };
+        const map = { on, once: on, getSource: () => source, refreshTiles: vi.fn() };
+        let styleLoaded!: (event: { map: typeof map; reloaded: boolean }) => void;
+        kart3d.createRouteViewer.mockReturnValue({ onStyleLoad: (then: typeof styleLoaded) => (styleLoaded = then) });
+        const { createEngine } = await freshEngine();
+        const missing = vi.fn();
+        createEngine(TILES).createViewer({} as HTMLElement, {} as never, missing);
+        styleLoaded({ map, reloaded: false });
+        styleLoaded({ map, reloaded: true });
+
+        archive.tilev4.mockReset();
+        archive.tilev4.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValue({ data: null });
+        emit('error', { sourceId: 'basemap', tile: { tileID: { canonical: at } }, error: new Error('lost') });
+        await vi.advanceTimersByTimeAsync(5_000);
+        expect(missing.mock.calls).toEqual([[true]]);
+        await vi.advanceTimersByTimeAsync(15_000);
+        expect(map.refreshTiles.mock.calls).toEqual([['basemap', [at]]]);
+        emit('data', { dataType: 'source', sourceId: 'basemap', tile: { tileID: { canonical: at } } });
+        expect(missing.mock.calls).toEqual([[true], [false]]);
+
+        // Taken away with another tile lost: nobody asks for it.
+        emit('error', { sourceId: 'basemap', tile: { tileID: { canonical: at } }, error: new Error('lost') });
+        emit('remove');
+        await vi.advanceTimersByTimeAsync(10 * 60_000);
+        expect(archive.tilev4).toHaveBeenCalledTimes(2);
     });
 });
 

@@ -237,6 +237,28 @@ back to flat if the terrain does not load.
 cannot be opened without one. The worker belongs to the GPX tool ([offline.md](offline.md)). Where the tool has
 been used, it also answers for the scripts that MapLibre runs as workers.
 
+## A weak signal
+
+What a map did not get is asked for again without a press: when the browser says that the network is back, and after 5,
+15, 45 and then every 60 seconds, since a phone in the mountains often counts as connected all the time. Nothing is asked
+for while the page is hidden. After a `429` it waits a minute, and a `404` is an answer. The clock is `map/retry.ts`, and
+all our maps use it. Something else that came, such as a new reading of a live link, shortens one wait a minute at most
+(`soon`).
+
+- **The map's code and its style** are the page's to ask for again (`MapCanvas.vue`, `TripMap.vue`, `PublicWalkMap.vue`).
+  The first two have "Try again" too. A browser without WebGL gets no other try. A style that hangs is given up after 30
+  seconds, or no later try could begin.
+- **The style of a base layer** that was chosen is `showChosen` in `live-map.ts`. The map stays as it was until it is here.
+- **Tiles**, and an archive whose header could not be read, are `map/lost-tiles.ts`. MapLibre never asks for them again
+  while they are in view. They are read first and handed to MapLibre when they can be had, or the coarser picture that
+  stands in for them would blink at every try. One is read alone, and the others only when the server works. One that
+  failed goes last. `/map` and a trip's map say so when parts are missing after the first try. A live link and the
+  preview of a route say nothing.
+- **The marked routes' tiles** are `map/route-tiles.ts`, which asks the gate of a recorded walk first.
+- **The contour worker** is loaded again by `whenContours` (`map/protocols.ts`).
+
+A button that goes when the map comes by itself hands on the focus it may have.
+
 ## Mistakes that are easy to make
 
 - MapLibre puts `originalEvent` on the moves a person makes, and those end "follow my position". A move of the page's

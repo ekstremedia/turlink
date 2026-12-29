@@ -691,7 +691,8 @@ it('takes everything with it', () => {
     fake.layer.choose('a');
     fake.layer.draw(LONG);
     // Four of them are the parts': a press, the pointer over them and away, and a finger.
-    expect(fake.listening()).toBe(19);
+    // Three are for the marked routes' tiles: one that is lost, one that comes and one that leaves the view.
+    expect(fake.listening()).toBe(21);
     fake.layer.dispose();
     // A marker that was on its way out goes on its own.
     vi.advanceTimersByTime(PANE_MS);

@@ -9,7 +9,8 @@ import { useI18n } from '../i18n';
 import { PANE_MS, reducedMotion } from '../motion';
 import { routePath } from '../trips/geometry';
 import { fetchStyle } from '../gpx/map-style';
-import { liveStyle } from '../map/live-style';
+import { liveStyle, terrainOf } from '../map/live-style';
+import { createRetry } from '../map/retry';
 import { placePaths, placeColour, placeKind } from '../place-icons';
 import type { Point, Place } from './route';
 
@@ -148,10 +149,29 @@ watch(
         frame = requestAnimationFrame(paint);
     },
 );
-onMounted(async () => {
+const load = () => Promise.all([import('../map/live'), fetchStyle()]);
+const retry = createRetry(start);
+let loading = false;
+async function start() {
+    if (loading) return;
+    loading = true;
+    let loaded: Awaited<ReturnType<typeof load>>;
     try {
-        const [engine, style] = await Promise.all([import('../map/live'), fetchStyle()]);
-        if (disposed || !host.value || (!coordinates.value.length && !props.places.length)) return;
+        loaded = await load();
+    } catch {
+        // The outline of the route is there until it comes.
+        return retry.failed();
+    } finally {
+        loading = false;
+    }
+    if (disposed || !host.value) return;
+    retry.dispose();
+    show(loaded);
+}
+onMounted(start);
+function show([engine, style]: Awaited<ReturnType<typeof load>>) {
+    if (!host.value || (!coordinates.value.length && !props.places.length)) return;
+    try {
         engine.registerProtocols();
         marker = engine.Marker;
         Bounds = engine.LngLatBounds;
@@ -162,6 +182,11 @@ onMounted(async () => {
             fitBoundsOptions: { padding: 32, maxZoom: 16 },
             attributionControl: { compact: true },
             dragRotate: false,
+        });
+        engine.watchLostTiles(map, { terrain: terrainOf(style, props.tilesUrl, location.origin).tiles });
+        // Having a listener keeps MapLibre from writing every error to the console; a lost tile is expected, the rest is logged.
+        map.on('error', (event) => {
+            if (!engine.isLostTile(event)) console.error(event.error);
         });
         map.on('zoomstart', (event) => {
             wheeling = event.originalEvent instanceof WheelEvent;
@@ -232,9 +257,10 @@ onMounted(async () => {
     } catch {
         /* The exact cut remains visible as an outline without WebGL. */
     }
-});
+}
 onBeforeUnmount(() => {
     disposed = true;
+    retry.dispose();
     cancelAnimationFrame(frame);
     map?.remove();
     map = undefined;

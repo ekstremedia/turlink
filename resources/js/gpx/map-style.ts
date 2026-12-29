@@ -7,6 +7,7 @@
 // parallel with that chunk, not after it. The browser's HTTP cache would answer a second request
 // too, but not without a round trip to revalidate.
 
+import { STYLE_MS } from '../map/retry';
 import type { StyleJson } from '../map/style';
 
 /** Where the style is. */
@@ -27,7 +28,12 @@ export function fetchStyle(): Promise<StyleJson> {
 }
 
 async function load(): Promise<StyleJson> {
-    const response = await fetch(STYLE_URL, { credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error' });
+    const response = await fetch(STYLE_URL, {
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
+        redirect: 'error',
+        signal: AbortSignal.timeout(STYLE_MS),
+    });
     if (!response.ok) throw new Error(`the style answered ${response.status}`);
     return (await response.json()) as StyleJson;
 }
