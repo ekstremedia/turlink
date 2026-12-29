@@ -46,6 +46,7 @@ The first load has the controller and the screen, but no map and no WebAssembly.
 | The map (`map/live.ts`: MapLibre, kart3d, contours) | The page has mounted |
 | The core (`record/core.ts` and the WebAssembly file) | A recording starts or is recovered, a trip is opened, exported or followed, a zone is made or judges what is sent, or the finder has a trip to open |
 | The route finder | The pointer or the focus reaches "Find routes", or the map has come to rest and the browser is idle |
+| Route photos | **Photos** opens the gallery. Thumbnails load as needed, the larger AVIF image on selection, and the EXIF reader when adding a file |
 | The share sheet, the trimmer | "Share" is pressed, a trip is about to be cut |
 | Weather, warnings, radar | The site has them switched on, and the map is close enough or the layer is on. Warnings also for a previewed or followed route and a walk, the radar also for the forecast |
 | Friends (`record/updates.ts`, `trips/live-friends.ts`) | The server has confirmed an account |
@@ -105,6 +106,7 @@ maths is in `record/zones.ts`.
 | `recorder.ts` | A position inside a zone is kept on the device and never queued. If the zones cannot be read, every position counts as inside. |
 | `sync.ts`, before each batch | Reads the zones again and takes out what is inside. This covers a zone that another tab has just made. |
 | `record/dispatch.ts` | A lock shared by all tabs, so that a request and a change of zones never overlap |
+| `route-photos/prepare.ts` and `client.ts` | Check the source position and pin before upload, and the camera GPS and pin of selected photos before submission, including retries |
 | `hidden-zones.ts` | A new or larger zone cuts every unsent queue. Confirmed uploads are cut by `seq` on request, and a `429` is waited out without the lock. For a lost reply, `sync.ts` first blocks delayed batches and removes newly confirmed hidden points. |
 | `boxForServer` | What the server is told about the view when it is asked for trips. A large box is rounded. A small one is exact, and is not sent when a zone reaches into it. |
 | `regionForServer` | The same for the heatmap: always a region on a grid, which no zone changes |
@@ -139,6 +141,25 @@ Walkers' routes come from the search results instead. Pressing a current byline 
 asks for the latest four publications. A selection opens that exact route even if the search already holds an
 older result. **See all** opens `RouteAuthor.vue` through the selected route's UUID. The URL keeps the title
 search, sort and independent page numbers for routes and edits, so Back restores both lists.
+
+### Route photos
+
+`route-photos/PhotoButton.vue` opens the same gallery from the finder, followed route and editor. Only the
+signed-in person's own list enables edits, even when merged with a public gallery. **Show on map** puts a single
+dot on the map. Photo requests are separate from catalogue searches and are never made in the background.
+
+`prepare.ts` reads GPS and capture time locally. It accepts JPEG, PNG, WebP and, where the browser can decode
+them, HEIC and HEIF, up to 25 MiB and 64 megapixels. It sends an upright JPEG up to 2,048 pixels on its longer
+side, with camera GPS sent separately. The server encodes both saved sizes as AVIF. See [the API](app-api.md#route-photos) and [privacy](privacy.md#route-photos).
+
+With no usable GPS, try the capture time against the open track's timestamps or the current recording. Use the
+camera's offset if present, otherwise the device's local time on that date. Take an exact fix or the nearer of
+two fixes at most 60 seconds apart in the same segment. On a live walk allow up to ten seconds after the latest
+fix. A saved plan or public route has no point times of its own.
+
+For either source, a separate instance of the WebAssembly core finds the nearest point on the route without
+disturbing guidance. Beyond 100 m leave the photo unplaced. The uploader can choose a distance along the route
+instead. Moving the pin leaves the camera GPS unchanged.
 
 ## Friends on the map
 

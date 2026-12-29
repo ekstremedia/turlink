@@ -3,6 +3,7 @@ pub mod contact;
 mod cors;
 mod database;
 pub mod developer;
+pub mod filesystems;
 pub mod friend_mail;
 pub mod gravatar;
 pub mod legal;

@@ -188,6 +188,8 @@ export interface Follow {
     source: 'trip' | 'link' | 'outing';
     /** A trip read on a friend's grant cannot be attached to our public walk. */
     shared?: boolean;
+    /** Only our own account walk has a private album. A device-only UUID must stay on the device. */
+    onServer?: boolean;
     /** The trip's `uuid`, the link's code or the outing's id: which of them `source` says. */
     uuid: string;
     name: string;

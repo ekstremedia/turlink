@@ -1127,6 +1127,7 @@ describe('leaving the map while a walk is kept (R34)', () => {
     it.each(['Save', 'Discard'])(
         'keeps a recovered Stop visible after %s without a live module until reconciliation',
         async (action) => {
+            vi.useFakeTimers({ toFake: ['performance'] });
             const h = await signedInWalking();
             h.fix(fixAt(0, 0));
             reading(h, fixAt(5, 7));
@@ -1162,6 +1163,8 @@ describe('leaving the map while a walk is kept (R34)', () => {
             expect(id(h.host, 'live-withdrawing')?.textContent).toContain(nb['map.live.stopping']);
             if (action === 'Save') await h.store.updateTrip(trip.uuid, () => ({ publication: undefined }));
             h.clock(80);
+            // The failed delete retries after elapsed time. Moving the recorder's clock alone won't release it.
+            vi.advanceTimersByTime(60_000);
             await h.ctl.syncNow();
             await vi.waitFor(() => expect(id(h.host, 'live-withdrawing')).toBeNull());
         },
@@ -4385,6 +4388,23 @@ describe('following', () => {
         await press(id(host, 'map-pair-route'));
         // Nothing is asked of the catalogue on a walk (R39).
         expect(id(host, 'map-follow-about')).toBeNull();
+    });
+
+    it.each([false, true])('offers photos only for an account walk (on server: %s)', async (created) => {
+        const harness = setupMap({
+            discovered: accountWith(0),
+            settings: { upload: 'never' },
+            follows: scripted([{}]).follows,
+        });
+        await savedWalk(harness, 'w1', 6, { created });
+        const { host, ctl } = await mountScreen(harness);
+        expect(await ctl.trips.startFollow('w1')).toBe(true);
+        await settle();
+        await press(id(host, 'map-pair-route'));
+        await press(id(host, 'map-follow-name'));
+        await vi.dynamicImportSettled();
+        expect(id(host, 'map-follow-details')).not.toBeNull();
+        expect(!!id(host, 'open-route-photos')).toBe(created);
     });
 
     it('keeps the map usable while inspecting a followed public route and returns to its sheet on Escape', async () => {

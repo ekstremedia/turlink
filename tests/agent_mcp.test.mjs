@@ -998,8 +998,14 @@ test('check_plan handles staging, renames, new files and proposed changes while 
     assert.ok(role.areas.includes('tooling'));
     assert.ok(role.focused.includes('node --test tests/mcp_role.test.mjs'));
     const privacy = await proposed(['docs/privacy.md']);
-    assert.deepEqual(privacy.areas, ['accounts', 'trips', 'sharing', 'pages', 'tooling']);
+    assert.deepEqual(privacy.areas, ['accounts', 'trips', 'sharing', 'photos', 'pages', 'tooling']);
     assert.deepEqual(privacy.rebuild, []);
+    const photos = await proposed(['src/support/route_photo_image.rs']);
+    assert.ok(photos.areas.includes('photos'));
+    assert.ok(photos.focused.includes('cargo test --test community'));
+    assert.ok(!photos.focused.some((command) => command.includes('cargo test --test community/')));
+    assert.ok(photos.focused.includes('npm run test:components -- tests/unit/route-photo-prepare.test.ts'));
+    assert.ok(photos.focused.includes('npm run test:browser -- --project=app tests/browser/route-photos.spec.ts'));
     const eligibility = await proposed(['src/http/handlers/api/mark_preview.rs']);
     assert.ok(eligibility.focused.includes('cargo test --test sharing'));
     assert.ok(eligibility.focused.includes('npm run test:browser -- --project=app tests/browser/agent-mcp.spec.ts'));
@@ -1018,6 +1024,7 @@ test('check_plan handles staging, renames, new files and proposed changes while 
         'warnings',
         'radar',
         'catalogue',
+        'photos',
         'gpx',
         'pages',
         'admin',

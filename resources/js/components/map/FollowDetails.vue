@@ -7,26 +7,53 @@ import { useI18n } from '../../i18n';
 import type { MapView } from '../../map/view';
 import { useLeaving } from '../../motion';
 import { distanceKmText, metresText, profileState, runningTimeText, wholeMetres } from '../../record/format';
+import type { Controller } from '../../record/controller';
 import type { Follow } from '../../trips/types';
 import AppIcon from '../ui/AppIcon.vue';
 import HeightProfile from './HeightProfile.vue';
 import { routeFinderSource } from './route-finder-source';
 import { focusTestId } from './screen';
 
-const props = defineProps<{ open: boolean; follow: Follow; view: MapView }>();
+const props = defineProps<{ open: boolean; ctl: Controller; follow: Follow; view: MapView }>();
 const emit = defineEmits<{ close: [] }>();
 const { t, date, number } = useI18n();
 const { shown, leaving } = useLeaving(() => props.open && props.follow, useTemplateRef<HTMLElement>('content'));
+// Only the current device recording supplies capture times. The route in the catalogue has none.
+function photoRoute() {
+    const ctl = props.ctl;
+    const walk = ctl.state.recorder.trip;
+    const lines = props.follow.segments;
+    if (!walk || walk.owner !== ctl.trimming.owner()) return { lines };
+    const current = () =>
+        walk.uuid === ctl.state.recorder.trip?.uuid &&
+        walk.owner === ctl.trimming.owner() &&
+        ctl.state.recorder.phase === 'recording';
+    return {
+        lines,
+        async getFixes() {
+            if (!current()) return [];
+            const fixes = await ctl.trimming.store.fixes(walk.uuid);
+            return current() ? fixes : [];
+        },
+    };
+}
 const facts = computed(() => shown.value?.facts);
 const distance = computed(() => facts.value?.distanceM ?? shown.value?.way?.lengthM);
 
 // The public preview has already loaded the interactive chart. Keep its code off the initial map and private walks.
 const chart = shallowRef<Component>();
+// A walk can be followed offline, even when the online photo tools are unavailable.
+const PhotoButton = shallowRef<typeof import('../../route-photos/PhotoButton.vue').default>();
 watch(
     () => props.open,
     (open) => {
         if (!open) return;
         focusTestId('map-follow-details-title');
+        if (!PhotoButton.value && (props.follow.outing || props.follow.onServer)) {
+            void import('../../route-photos/PhotoButton.vue')
+                .then((module) => (PhotoButton.value = module.default))
+                .catch(() => {});
+        }
         if (props.follow.facts?.profile && !chart.value) {
             // Even without the optional chart module the retained heights still draw offline.
             void routeFinderSource
@@ -128,6 +155,17 @@ const profile = computed(() =>
                 <HeightProfile v-if="profile.state === 'drawn' || (catalogue && !terrain)" :profile="profile" />
                 <p v-else>{{ t('map.follow.no_profile') }}</p>
             </template>
+            <PhotoButton
+                v-if="PhotoButton && open && (shown.outing || shown.onServer)"
+                :target="
+                    shown.outing
+                        ? { kind: 'route', id: shown.outing.id, revision: shown.outing.revision }
+                        : { kind: 'trip', id: shown.uuid, revision: '' }
+                "
+                :route="photoRoute"
+                :title="shown.name"
+                :view="view"
+            />
             <p v-if="facts?.description">{{ facts.description }}</p>
             <ul v-if="facts?.places?.length">
                 <li v-for="(place, i) in facts.places" :key="i">

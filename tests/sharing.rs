@@ -266,6 +266,9 @@ async fn the_policy_answers_every_reader_of_every_trip_on_every_read_route(app: 
                         assert_gone_like_never_there(&site, reader, &eligibility, template, &what).await;
                     }
                 }
+                let photos = site.get(reader, &format!("/route-photos/for/trip/{uuid}")).await;
+                photos.assert_status(if who == Who::Owner { 200 } else { 404 });
+                assert_private(&photos, &what);
                 // The owner's page is a page of the site's session: it has one mount.
                 if mount == Mount::Account {
                     read_trip_page(&app, reader, uuid, seen(who, which), &what).await;

@@ -17,6 +17,11 @@ One Rust program serves the pages and a JSON API. The interactive parts are Vue 
 PostgreSQL with PostGIS. The maths about tracks is one Rust library that also runs in the browser as WebAssembly.
 Registration uses [ALTCHA](https://altcha.org/) to slow automated sign-ups. TurLink serves the browser code and checks
 the answer itself.
+For route photos, [exifr](docs/sources.md#exifr) reads camera metadata on your device. On the server,
+[Spatie Media Library](docs/sources.md#spatie-media-library) resizes the photo for the thumbnail.
+[ravif](docs/sources.md#ravif) encodes both sizes as AVIF and [kamadak-exif](docs/sources.md#kamadak-exif)
+preserves the camera’s GPS position in both files when available.
+Laravel stores both files locally by default. Site operators can choose S3-compatible storage instead.
 
 [Architecture](docs/architecture.md) follows a walk from the phone to a friend's map. This repository covers the
 website and API. The Android and iPhone apps are maintained separately in private repositories.

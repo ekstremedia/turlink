@@ -46,7 +46,7 @@ const wasm = readFileSync('resources/wasm/turlink_core.wasm');
 const languages = Object.keys(LANGUAGES).map((code) => ({ code, name: code, href: `/${code}/gpx` }));
 
 /** Everything that can take the focus or be pressed, as a screen reader would list it. */
-const OPERABLE = 'button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"]), [role="slider"]';
+const OPERABLE = 'button, summary, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"]), [role="slider"]';
 
 /** The text of an element as a name is made of it: what is shown or hidden from the eye but not from a screen reader. */
 function textOf(element: Element): string {
@@ -86,7 +86,7 @@ function nameOf(element: Element): string {
         }
         return '';
     }
-    return ['button', 'a'].includes(element.tagName.toLowerCase()) ? textOf(element) : '';
+    return ['button', 'summary', 'a'].includes(element.tagName.toLowerCase()) ? textOf(element) : '';
 }
 
 /** What this page says about one element, for a failure to be found: its tag and its data attributes. */
@@ -226,10 +226,10 @@ describe('the page, in every language, with a trip open and every tool out', () 
             // Live regions are in the page from the start, so a screen reader reads what appears in them.
             expect(host.querySelectorAll('[role="status"]').length).toBeGreaterThanOrEqual(4);
             expect(host.querySelector('[role="alert"]')).not.toBeNull();
-            // The switcher is a named navigation, and each link says its own language.
-            const nav = host.querySelector('nav')!;
-            expect(nameOf(nav)).not.toBe('');
-            expect([...nav.querySelectorAll('a')].map((link) => link.getAttribute('lang'))).toEqual(
+            // The disclosure names the current language, and each link says its own language.
+            const menu = host.querySelector('header details.lang')!;
+            expect(nameOf(menu.querySelector('summary')!)).toBe(`${LANGUAGES[locale]!['common.language']}: ${locale}`);
+            expect([...menu.querySelectorAll('a')].map((link) => link.getAttribute('lang'))).toEqual(
                 Object.keys(LANGUAGES),
             );
         });

@@ -61,6 +61,13 @@ fn still(data: &[u8]) -> Result<Vec<u8>, Failure> {
     let mut reader = ImageReader::new(Cursor::new(data))
         .with_guessed_format()
         .map_err(|_| Failure::Unavailable)?;
+    // Other dependencies can enable additional codecs on the shared image crate.
+    if !matches!(
+        reader.format(),
+        Some(ImageFormat::Png | ImageFormat::Jpeg | ImageFormat::WebP | ImageFormat::Gif)
+    ) {
+        return Err(Failure::Unavailable);
+    }
     let mut limits = Limits::default();
     limits.max_image_width = Some(SIZE);
     limits.max_image_height = Some(SIZE);
@@ -137,6 +144,7 @@ mod tests {
             assert!(still(&picture(SIZE, format)).is_ok());
         }
         assert_eq!(still(&picture(SIZE + 1, ImageFormat::Png)), Err(Failure::Unavailable));
+        assert_eq!(still(&picture(8, ImageFormat::Bmp)), Err(Failure::Unavailable));
         assert_eq!(still(b"<svg/>"), Err(Failure::Unavailable));
     }
 }

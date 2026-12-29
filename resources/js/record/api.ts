@@ -103,8 +103,10 @@ export interface RouteApi {
             | 'contributed-routes'
             | 'contributed-routes?for_submission=1'
             | `contributed-routes/${string}`
+            | `route-photos/${string}`
             | 'route-reports',
         body?: unknown,
+        retry?: () => Promise<boolean>,
     ): Promise<Reply>;
 }
 
@@ -200,7 +202,7 @@ export function createAccountApi({
             let response: Response;
             try {
                 response = await send(url, {
-                    ...(/^\/account\/(live|route-plans|contributed-routes|route-reports)\b/.test(url)
+                    ...(/^\/account\/(live|route-plans|contributed-routes|route-reports|route-photos)\b/.test(url)
                         ? ({ cache: 'no-store', redirect: 'error' } as const)
                         : {}),
                     method,
@@ -351,7 +353,8 @@ export function createAccountApi({
         request('GET', url, undefined, { timeoutMs: TRACK_TIMEOUT_MS, credentials });
 
     return {
-        routes: (method, path, body) => request(method, '/account/' + path, body, { timeoutMs: TRACK_TIMEOUT_MS }),
+        routes: (method, path, body, retry) =>
+            request(method, '/account/' + path, body, { timeoutMs: TRACK_TIMEOUT_MS, retry }),
         friendInvitation: (locale, send = false) =>
             request(send ? 'POST' : 'GET', `/account/friend-invitation/${encodeURIComponent(locale)}`),
         updates: () => request('GET', '/account/updates'),

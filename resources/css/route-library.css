@@ -724,3 +724,35 @@ dialog:has(> .plan-desk .route-form) .modal-head h2 {
     border-top: 1px solid var(--line);
     padding-top: 12px;
 }
+
+/* Submitted pictures are separate public copies. Each choice stays beside its own thumbnail. */
+.publication-photos {
+    border: 0;
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+}
+.publication-photos legend {
+    font-weight: 700;
+}
+.publication-photos > div {
+    display: flex;
+    gap: 10px;
+    padding: 4px;
+    overflow-x: auto;
+}
+.publication-photos label {
+    position: relative;
+    cursor: pointer;
+}
+.publication-photos input[type='checkbox'] {
+    position: absolute;
+    inset: 4px auto auto 4px;
+    margin: 0;
+}
+.publication-photos img {
+    width: 84px;
+    height: 72px;
+    object-fit: cover;
+    border-radius: 8px;
+}

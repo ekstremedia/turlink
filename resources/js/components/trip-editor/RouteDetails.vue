@@ -1,8 +1,10 @@
 <script setup lang="ts">
 // The same two actions edit either a local GPX journal or the owner's unsaved revision.
 import { computed, inject, ref, watchEffect } from 'vue';
+import { accountPlan } from '../../gpx/account-plan';
 import type { Editing } from '../../gpx/editing';
 import type { Track, Waypoint } from '../../gpx/track';
+import PhotoButton from '../../route-photos/PhotoButton.vue';
 import { useI18n } from '../../i18n';
 import { placeKind } from '../../place-icons';
 import type { WalkPlace } from '../../trips/story';
@@ -18,6 +20,24 @@ import TripTextFields from './TripTextFields.vue';
 
 const props = defineProps<{ track: Track; editing: Editing; walk?: ReturnType<typeof createWalkDraft> }>();
 const owner = inject(walkOwner, null);
+const account = inject(accountPlan, null);
+const album = computed(() => {
+    if (props.walk && owner) return { kind: 'trip' as const, id: owner.uuid, revision: props.walk.revision() };
+    const plan = account?.plan.value;
+    if (!plan) return;
+    return plan.amendment
+        ? { kind: 'route' as const, id: plan.amendment.id, revision: plan.amendment.version_id }
+        : { kind: 'plan' as const, id: plan.id, revision: plan.revision };
+});
+function photoRoute() {
+    const { starts, pointCount, lon, lat, timeMs } = props.track;
+    const lines = starts.map((start, i) => {
+        const points: [number, number][] = [];
+        for (let j = start; j < (starts[i + 1] ?? pointCount); j++) points.push([lon[j]!, lat[j]!]);
+        return points;
+    });
+    return { lines, times: timeMs };
+}
 const { t } = useI18n();
 const { map, placing, busy, docked, addPlace, editPlace } = props.editing;
 const picker = ref<InstanceType<typeof PlaceEditor>>();
@@ -126,6 +146,16 @@ function putFile(p: WalkPlace, deleting: boolean) {
         >
             <AppIcon name="map-pin" :size="17" /> {{ t('trip.page.add') }}
         </button>
+        <PhotoButton
+            v-if="(account || (walk && owner)) && track.pointCount >= 2 && !disabled"
+            editing
+            :target="album"
+            :title="track.title ?? undefined"
+            :route="photoRoute"
+            :start="!!account?.photos.value"
+            @save="account?.saveForPhotos()"
+            :editor="map"
+        />
         <details v-if="count" class="route-stops" :open="count <= 3">
             <summary>{{ t('gpx.places.waypoints') }} ({{ count }})</summary>
             <div v-for="p in places" :key="p.uuid" class="route-stop">

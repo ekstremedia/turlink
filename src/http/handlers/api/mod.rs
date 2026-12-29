@@ -37,6 +37,7 @@ mod route_cursor;
 pub mod route_geometry;
 pub mod route_lines;
 pub mod route_maps;
+pub mod route_photos;
 pub mod route_plans;
 pub mod route_previews;
 pub mod route_reports;

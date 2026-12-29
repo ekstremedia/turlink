@@ -46,7 +46,7 @@ const route: RouteData = {
     ],
     places: [],
 };
-const project: Plan = { id: 'mine', revision: 2, route };
+const project: Plan = { id: '00000000-0000-4000-8000-000000000001', revision: 2, route };
 const by = (host: HTMLElement, id: string) => host.querySelector<HTMLInputElement>('[data-testid="' + id + '"]')!;
 const click = async (button: HTMLElement) => {
     button.click();
@@ -545,6 +545,84 @@ describe('submitting a route for review', () => {
         expect(by(host, 'confirm-joins').checked).toBe(false);
         expect(by(host, 'route-walked').checked).toBe(false);
         expect(send).not.toHaveBeenCalled();
+    });
+
+    it('publishes only chosen photos on the submitted section and rechecks camera GPS before resending', async () => {
+        const start = { id: '00000000-0000-4000-8000-000000000002', lat: 60, lon: 10, method: 'manual' };
+        const unplaced = {
+            id: '00000000-0000-4000-8000-000000000003',
+            lat: null,
+            lon: null,
+            method: null,
+            gps: { lat: 60, lon: 10.015 },
+        };
+        const end = { ...start, id: '00000000-0000-4000-8000-000000000004', lon: 10.02 };
+        api.mockResolvedValueOnce({ status: 200, body: { open: true, terms: 'v1', routes: [] } }).mockResolvedValueOnce(
+            { status: 200, body: { photos: [start, unplaced, end] } },
+        );
+        const host = mountPage(RouteLibrary, {
+            request: 'submit',
+            plan: project,
+            viewer: await viewer(),
+            tilesUrl: '/tiles',
+        });
+        await vi.waitFor(() => expect(by(host, 'route-next')).toBeTruthy());
+        expect(api).toHaveBeenLastCalledWith('GET', `route-photos/for/plan/${project.id}`);
+        const choices = () => [...host.querySelectorAll<HTMLInputElement>('.publication-photos input')];
+        await click(by(host, 'publish-step-2'));
+        expect(choices().map((photo) => photo.checked)).toEqual([false, false, false]);
+        await click(choices()[0]!);
+        await click(choices()[1]!);
+        await click(by(host, 'publish-step-0'));
+        await change(by(host, 'publish-start'), '1');
+        await click(by(host, 'publish-step-2'));
+        expect(choices().map((photo) => photo.value)).toEqual([unplaced.id, end.id]);
+        expect(choices().every((photo) => !photo.checked)).toBe(true);
+        await click(choices()[0]!);
+        await click(by(host, 'publish-step-3'));
+        expect(host.textContent).toContain(nb['community.photos.confirm_note']);
+        await click(by(host, 'route-walked'));
+        await click(by(host, 'route-accepted'));
+        const hidden = [{ id: 4, ...unplaced.gps, radius: 100 }];
+        zones.mockResolvedValue(hidden);
+        await click(by(host, 'route-next'));
+        await vi.waitFor(() => expect(by(host, 'zone-send-anyway')).toBeTruthy());
+        await click(by(host, 'zone-send-anyway'));
+        await vi.waitFor(() => expect(host.textContent).toContain(nb['community.photos.zone']));
+        expect(api).toHaveBeenCalledTimes(2);
+        zones.mockResolvedValue([]);
+        api.mockResolvedValueOnce({ status: 200, body: { id: 'submitted' } });
+        await click(by(host, 'route-next'));
+        await vi.waitFor(() => expect(host.textContent).toContain(nb['community.editor.sent_note']));
+        expect(api).toHaveBeenLastCalledWith(
+            'POST',
+            'contributed-routes',
+            expect.objectContaining({ photo_ids: [unplaced.id] }),
+            expect.any(Function),
+        );
+        const [, , body, retry] = api.mock.lastCall!;
+        expect(JSON.stringify(body)).not.toContain('gps');
+        zones.mockResolvedValue(hidden);
+        await expect(retry!()).resolves.toBe(false);
+    });
+
+    it('can still submit an open plan after another device deletes it and its album', async () => {
+        api.mockResolvedValueOnce({ status: 200, body: { open: true, terms: 'v1', routes: [] } })
+            .mockResolvedValueOnce({ status: 404 })
+            .mockResolvedValueOnce({ status: 200, body: { id: 'submitted' } });
+        const host = mountPage(RouteLibrary, {
+            request: 'submit',
+            plan: project,
+            viewer: await viewer(),
+            tilesUrl: '/tiles',
+        });
+        await vi.waitFor(() => expect(by(host, 'route-next')).toBeTruthy());
+        await click(by(host, 'publish-step-3'));
+        await click(by(host, 'route-walked'));
+        await click(by(host, 'route-accepted'));
+        await click(by(host, 'route-next'));
+        await vi.waitFor(() => expect(host.textContent).toContain(nb['community.editor.sent_note']));
+        expect(api.mock.lastCall![2]).not.toHaveProperty('photo_ids');
     });
 
     it('explains which submission field the server refused and keeps the draft available', async () => {
@@ -1170,12 +1248,14 @@ function weakServer() {
     api.mockImplementation(async (method, path, body) => {
         if (path === 'contributed-routes?for_submission=1')
             return { status: 200, body: { open: true, terms: 'v1', routes: [] } };
+        if (method === 'GET' && path === `route-photos/for/plan/${stored.id}`)
+            return { status: 200, body: { photos: [] } };
         if (path === 'contributed-routes' && method === 'POST') {
             return (body as { plan_revision: number }).plan_revision === stored.revision
                 ? { status: 200, body: { id: 'published', revision: 1 } }
                 : { status: 412 };
         }
-        expect(path).toBe('route-plans/mine');
+        expect(path).toBe(`route-plans/${stored.id}`);
         const { lose } = server;
         server.lose = '';
         if (lose === 'request') return { status: 0 };
@@ -1256,7 +1336,7 @@ describe('saving on a weak network', () => {
             await page.says(other ? 'community.editor.stale' : 'community.editor.sent_note');
             const submissions = api.mock.calls.filter(([method]) => method === 'POST');
             expect(submissions).toHaveLength(1);
-            expect(submissions[0]![2]).toMatchObject({ plan_id: 'mine', plan_revision: other ? 2 : 3 });
+            expect(submissions[0]![2]).toMatchObject({ plan_id: project.id, plan_revision: other ? 2 : 3 });
             // Confirming a newer private revision must never put the trimmed ends back in the public copy.
             const sent = submissions[0]![2] as { route: RouteData };
             expect(sent.route.segments[0]!.at(-1)![0]).toBe(10.02);
@@ -1370,7 +1450,7 @@ describe('the private route library', () => {
         const renamed = { ...route, title: 'Estuary' };
         await vi.waitFor(() => expect(load).toHaveBeenCalledOnce());
         expect(load.mock.calls[0]![0]).toEqual({ id: 'rescued', revision: 1, route: renamed });
-        expect(saved).toHaveBeenCalledExactlyOnceWith({ plan_id: 'mine', plan_revision: 2, route: renamed });
+        expect(saved).toHaveBeenCalledExactlyOnceWith({ plan_id: project.id, plan_revision: 2, route: renamed });
     });
     it('still opens the other route after the work was saved as a new one', async () => {
         const close = vi.fn();
@@ -1399,7 +1479,11 @@ describe('the private route library', () => {
         'points to the GPX file when a credited copy was deleted elsewhere (%s)',
         async (request) => {
             const terms = { open: true, terms: 'v1', routes: [] };
-            if (request === 'submit') api.mockResolvedValueOnce({ status: 200, body: terms });
+            if (request === 'submit')
+                api.mockResolvedValueOnce({ status: 200, body: terms }).mockResolvedValueOnce({
+                    status: 200,
+                    body: { photos: [] },
+                });
             const host = mountPage(RouteLibrary, { request, viewer: await viewer(), plan: copy, tilesUrl: '/tiles' });
             if (request === 'submit') {
                 await vi.waitFor(() => expect(by(host, 'route-next')).toBeTruthy());
@@ -1464,7 +1548,13 @@ describe('the private route library', () => {
             status: 200,
             body: {
                 plans: [
-                    { id: 'mine', title: 'Långøy', revision: 2, distance_m: 4500, updated_at: '2026-11-27T12:00:00Z' },
+                    {
+                        id: project.id,
+                        title: 'Långøy',
+                        revision: 2,
+                        distance_m: 4500,
+                        updated_at: '2026-11-27T12:00:00Z',
+                    },
                 ],
             },
         });
@@ -1511,7 +1601,7 @@ describe('the private route library', () => {
         await click(by(host, 'save-plan'));
         await vi.waitFor(() => expect(saved).toHaveBeenCalledWith(renamed));
         expect(edit).toHaveBeenCalledWith({ op: 'details', title: 'Estuary', description: '' });
-        expect(api).toHaveBeenCalledWith('PUT', 'route-plans/mine', { revision: 2, route: renamed.route });
+        expect(api).toHaveBeenCalledWith('PUT', `route-plans/${project.id}`, { revision: 2, route: renamed.route });
     });
     it('offers a separate copy on a stale write and never overwrites the newer plan', async () => {
         const load = vi.fn();
@@ -1526,11 +1616,11 @@ describe('the private route library', () => {
         api.mockResolvedValueOnce({ status: 412 });
         await click(by(host, 'save-plan'));
         await vi.waitFor(() => expect(host.textContent).toContain(nb['community.editor.conflict_note']));
-        expect(api).toHaveBeenNthCalledWith(1, 'PUT', 'route-plans/mine', { revision: 2, route });
+        expect(api).toHaveBeenNthCalledWith(1, 'PUT', `route-plans/${project.id}`, { revision: 2, route });
         const copy = { ...project, id: 'duplicate', revision: 1 };
         api.mockResolvedValueOnce({ status: 200, body: copy });
         await click(by(host, 'save-plan'));
         await vi.waitFor(() => expect(load).toHaveBeenCalledWith(copy, planBytes(route), expect.any(Function)));
-        expect(api).toHaveBeenNthCalledWith(2, 'POST', 'route-plans', { plan_id: 'mine', plan_revision: 2, route });
+        expect(api).toHaveBeenNthCalledWith(2, 'POST', 'route-plans', { plan_id: project.id, plan_revision: 2, route });
     });
 });

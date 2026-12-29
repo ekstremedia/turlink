@@ -1,6 +1,6 @@
 // The Web Mercator grid of the heatmap, view bounds and the finder's small route drawings.
 // Independent of the map renderer and the browser.
-import type { Lines } from './api';
+import type { RouteLines } from '../record/core';
 
 /** The radius of the sphere the Web Mercator plane is made on, in metres (EPSG:3857; `crates/turlink-core/src/cells.rs`). */
 const RADIUS_M = 6_378_137;
@@ -84,33 +84,46 @@ export const WORLD: Box = { west: -180, south: -90, east: 180, north: 90 };
  * shape (a degree of longitude is `cos(latitude)` of a degree of latitude), as one SVG path with a `M` for each segment. Empty
  * for no line.
  */
-export function routePath(lines: Lines, size = 48, pad = 5): string {
-    const places = lines.flat();
-    if (places.length < 2) return '';
-    const lats = places.map(([, lat]) => lat);
-    const lons = places.map(([lon]) => lon);
-    const [minLat, maxLat, minLon, maxLon] = [
-        Math.min(...lats),
-        Math.max(...lats),
-        Math.min(...lons),
-        Math.max(...lons),
-    ];
+export function routePath(lines: RouteLines, size = 48, pad = 5): string {
+    return routeDrawing(lines, size, pad)?.path ?? '';
+}
+
+/** A small drawing and its projection, so a single selected photo can move without redrawing the line. */
+export function routeDrawing(lines: RouteLines, size: number, pad: number) {
+    if (!lines.some((line) => line.length > 1)) return null;
+    // A full editing copy can have more points than a spread call to Math.min accepts.
+    let minLat = 90,
+        maxLat = -90,
+        minLon = 180,
+        maxLon = -180;
+    for (const line of lines)
+        for (const [lon, lat] of line) {
+            minLat = Math.min(minLat, lat);
+            maxLat = Math.max(maxLat, lat);
+            minLon = Math.min(minLon, lon);
+            maxLon = Math.max(maxLon, lon);
+        }
     const across = Math.cos((((minLat + maxLat) / 2) * Math.PI) / 180);
     const [width, height] = [(maxLon - minLon) * across, maxLat - minLat];
     const scale = (size - 2 * pad) / Math.max(width, height, 1e-9);
     const [dx, dy] = [(size - width * scale) / 2, (size - height * scale) / 2];
     const round = (value: number) => Math.round(value * 10) / 10;
-    return lines
+    const project = (lon: number, lat: number) => ({
+        x: round(dx + (lon - minLon) * across * scale),
+        y: round(dy + (maxLat - lat) * scale),
+    });
+    const path = lines
         .filter((line) => line.length > 1)
         .map((line) =>
             line
-                .map(
-                    ([lon, lat], i) =>
-                        `${i === 0 ? 'M' : 'L'}${round(dx + (lon - minLon) * across * scale)} ${round(dy + (maxLat - lat) * scale)}`,
-                )
+                .map(([lon, lat], i) => {
+                    const { x, y } = project(lon, lat);
+                    return `${i === 0 ? 'M' : 'L'}${x} ${y}`;
+                })
                 .join(''),
         )
         .join('');
+    return { path, project };
 }
 
 /** The box of the circle of `radiusM` metres round a place: what a request for "Nearby" asks the server for (2 % to spare). */

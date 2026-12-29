@@ -671,6 +671,7 @@ struct Columns {
     /// The heights to draw (R48); only sent when they differ from `ele` somewhere.
     smooth_ele: Vec<f64>,
     distance: Vec<f64>,
+    time_ms: Vec<f64>,
     speed: Vec<f64>,
     hr: Vec<f64>,
     cad: Vec<f64>,
@@ -699,6 +700,7 @@ impl Columns {
             self.ele.push(unknown(point.ele));
             self.smooth_ele.push(unknown(shown.and_then(|shown| shown[index])));
             self.distance.push(distance[index]);
+            self.time_ms.push(unknown(point.time_ms.map(|t| t as f64)));
             self.speed.push(unknown(speed.and_then(|speed| speed[index])));
             self.hr.push(unknown(point.hr.map(f64::from)));
             self.cad.push(unknown(point.cad.map(f64::from)));
@@ -784,6 +786,7 @@ fn answer(trip: &Trip, stats: &TripStats, edit: EditState, started_at_ms: Option
         ("lat", line.lat, true),
         ("ele", line.ele, true),
         ("distance", line.distance, true),
+        ("time_ms", line.time_ms, false),
         ("speed", line.speed, false),
         ("hr", line.hr, false),
         ("cad", line.cad, false),
@@ -900,6 +903,9 @@ mod tests {
         assert_eq!(value["totals"]["durationS"], 200.0);
         assert_eq!(column(&opened, &value, "lon"), [8.8, 8.8, 8.8]);
         assert_eq!(column(&opened, &value, "ele"), [1000.0, 1010.0, 1020.0]);
+        let times = column(&opened, &value, "time_ms");
+        assert_eq!(times[0], value["startedAtMs"].as_f64().unwrap());
+        assert_eq!(times[2] - times[0], 200_000.0);
         let distance = column(&opened, &value, "distance");
         assert_eq!(distance[0], 0.0);
         assert!((distance[2] - 200.0).abs() < 0.5, "{distance:?}");

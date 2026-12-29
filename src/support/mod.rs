@@ -21,6 +21,8 @@ pub mod radar;
 pub(crate) mod registration_proof;
 pub mod retention;
 pub mod route_catalogue;
+pub(crate) mod route_photo_image;
+pub mod route_photo_storage;
 pub(crate) mod security_mail;
 pub mod smtp;
 pub mod tech_stack;

@@ -118,12 +118,13 @@ async fn the_gpx_page_stays_small(app: Application) {
     // A pin is what was measured plus about 0.5 %, so a bigger number is a decision with its reason here, never drift
     // (`docs/performance.md`, "The size pins").
     // The offline editor also explains how to keep a draft when the storage is slow. Only the site flag
-    // travels when imagery is disabled. Measured after `npm run build`: 32,728 / 32,752 / 32,383 / 34,667 bytes.
+    // travels when imagery is disabled. The editor has a photo button and an offline error message. The gallery's
+    // remaining texts wait for a press. Measured after the build at 32,920 / 32,943 / 32,583 / 34,864 bytes.
     const PINS: [(&str, usize); 4] = [
-        ("/gpx", 32_892),
-        ("/nn/gpx", 32_916),
-        ("/en/gpx", 32_545),
-        ("/es/gpx", 34_841),
+        ("/gpx", 33_085),
+        ("/nn/gpx", 33_108),
+        ("/en/gpx", 32_746),
+        ("/es/gpx", 35_039),
     ];
     let mut sizes = Vec::new();
     for (path, pin) in PINS {

@@ -115,6 +115,8 @@ GRANT SELECT (id, email_verified_at, created_at, updated_at, is_admin, banned_at
 -- kept out: route_traversals
 -- kept out: contributed_route_versions
 -- kept out: contributed_routes
+-- kept out: route_photo_files
+-- kept out: route_photos
 -- kept out: route_plans
 -- kept out: route_reports
 -- kept out: route_review_actions

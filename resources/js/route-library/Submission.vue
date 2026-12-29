@@ -15,6 +15,7 @@ import { amendmentSummary, changedLine, changedPlaces, historyLines } from './re
 import { initialCut, measure, publicationLine, tooLong, type Place, type Source, type RouteData } from './route';
 
 const props = defineProps<{
+    photos?: import('../route-photos/client').Photo[];
     source: Source;
     core: RecordCore;
     tilesUrl: string;
@@ -157,6 +158,16 @@ const placeCount = computed(() =>
 );
 // Keep the 100,000-point comparison independent of typing a title or note.
 const cut = computed(() => points.value.slice(first.value, last.value + 1));
+const selectedPhotos = ref<string[]>([]);
+// A photo from a cut end must never be selected again automatically after changing the cut.
+watch([first, last, segment], () => {
+    selectedPhotos.value = [];
+});
+const availablePhotos = computed(() => {
+    if (!props.photos?.length || page.value !== 2) return [];
+    const lines = [cut.value.map(([x, y]): [number, number] => [x, y])];
+    return props.photos.filter((photo) => !photo.method || (props.core.distanceToLine(lines, photo) ?? Infinity) <= 1);
+});
 const lineChanged = computed(() => !!amendment && !!changedLine(amendment.route.segments[0]!, cut.value));
 const submission = computed<RouteData>(() => ({
     source: route.source,
@@ -304,6 +315,7 @@ function submit() {
         accepted: accepted.value,
         walked: !summary.value.placesOnly && walked.value,
         locale: i18n.locale,
+        ...(selectedPhotos.value.length ? { photo_ids: selectedPhotos.value } : {}),
         ...plan,
         ...trip,
         ...(trip && joins.value.length ? { join_gaps: true } : {}),
@@ -619,6 +631,20 @@ function submit() {
                             {{ licence === 'CC0' ? t('community.editor.cc0') : t('community.editor.by') }}
                         </p>
                     </div>
+                    <fieldset v-if="availablePhotos.length" class="publication-photos">
+                        <legend>{{ t('community.photos.include') }}</legend>
+                        <p>{{ t('community.photos.confirm_note') }}</p>
+                        <div>
+                            <label v-for="(photo, i) in availablePhotos" :key="photo.id">
+                                <input type="checkbox" v-model="selectedPhotos" :value="photo.id" />
+                                <img
+                                    :src="'/account/route-photos/' + photo.id + '/thumbnail'"
+                                    loading="lazy"
+                                    :alt="t('community.photos.photo', { number: i + 1, total: availablePhotos.length })"
+                                />
+                            </label>
+                        </div>
+                    </fieldset>
                     <template v-if="amendment ? choices.length : route.places.length">
                         <div class="publish-places-head">
                             <h4>{{ t(amendment ? 'community.editor.amend_places' : 'community.editor.places') }}</h4>
@@ -712,6 +738,10 @@ function submit() {
                             {{ placeCount }}
                         </p>
                     </div>
+                    <p v-if="selectedPhotos.length">
+                        {{ t('community.photos.selection', { count: selectedPhotos.length }) }} ·
+                        {{ t('community.photos.confirm_note') }}
+                    </p>
                     <p>{{ t('community.editor.public') }}</p>
                     <label v-if="joins.length && !confirmedJoins" class="plan-check">
                         <input v-model="joined" type="checkbox" required data-testid="confirm-joins" />

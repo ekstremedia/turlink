@@ -143,7 +143,7 @@ export function createFollowing({ state, deps, epoch, closeReview, released }: H
      */
     function commit(
         core: RecordCore | null,
-        next: Pick<Follow, 'source' | 'uuid' | 'name' | 'segments' | 'outing' | 'shared' | 'facts'>,
+        next: Pick<Follow, 'source' | 'uuid' | 'name' | 'segments' | 'outing' | 'shared' | 'onServer' | 'facts'>,
         { line, lengths }: Pick<FollowableOuting, 'line' | 'lengths'> = { line: next.segments },
     ): boolean {
         const route = lengths ? core?.followLines(line) : core?.follow(line);
@@ -184,7 +184,7 @@ export function createFollowing({ state, deps, epoch, closeReview, released }: H
      */
     function take(
         core: RecordCore | null,
-        next: Pick<Follow, 'source' | 'uuid' | 'name' | 'segments' | 'shared' | 'facts'>,
+        next: Pick<Follow, 'source' | 'uuid' | 'name' | 'segments' | 'shared' | 'onServer' | 'facts'>,
     ) {
         const lost = state.followLost;
         return commit(core, next) || (state.followLost === lost ? false : undefined);

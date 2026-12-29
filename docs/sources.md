@@ -337,9 +337,33 @@ Rust is the programming language behind our server. One program serves both the 
 
 ### [Laravel for Rust](https://turlink.no/en/kilder#laravel-rust)
 
-Laravel for Rust is a web framework that connects each address to the code that answers it. It also handles sign-in and background jobs such as sending email.
+Laravel for Rust is a web framework that connects each address to the code that answers it. It handles sign-in, stores route photos and runs background jobs such as sending email.
 
-[Laravel for Rust](https://laravel.com/rust)
+[Laravel for Rust](https://laravel.com/rust) · [File storage](https://github.com/laravel/rust-framework/blob/8336a86f239bbc495434dc3fb99fad769ae12743/docs/filesystem.md) · [MIT](https://github.com/laravel/rust-framework/blob/8336a86f239bbc495434dc3fb99fad769ae12743/LICENSE.md)
+
+<a id="spatie-media-library"></a>
+
+### [Spatie Media Library](https://turlink.no/en/kilder#spatie-media-library)
+
+TurLink uses Spatie’s media library for Rust to resize route photos into thumbnails. You can browse the gallery without downloading every full-size photo.
+
+[Spatie Media Library](https://spatie.be/docs/laravel-medialibrary-rust/v1/introduction) · [MIT](https://github.com/spatie/laravel-medialibrary-rust/blob/35af6e67cc15eb2bfc794657645bfd4431beda65/LICENSE.md)
+
+<a id="ravif"></a>
+
+### [ravif](https://turlink.no/en/kilder#ravif)
+
+On the server, TurLink uses ravif to compress both the route photo and its thumbnail in AVIF format. This saves storage space and uses less data when you view photos.
+
+[ravif](https://github.com/kornelski/cavif-rs/tree/760314e5100e259468324a777d2dda84961b87ce/ravif) · [BSD-3-Clause](https://github.com/kornelski/cavif-rs/blob/760314e5100e259468324a777d2dda84961b87ce/ravif/LICENSE)
+
+<a id="kamadak-exif"></a>
+
+### [kamadak-exif](https://turlink.no/en/kilder#kamadak-exif)
+
+When your camera records a GPS position, TurLink uses kamadak-exif to save it in both the photo and its thumbnail. Moving the pin on the map leaves the position in the files unchanged.
+
+[kamadak-exif](https://github.com/kamadak/exif-rs) · [BSD-2-Clause](https://github.com/kamadak/exif-rs/blob/0f57aa76e38b261df46549dcf914c246f4ef3a5a/LICENSE)
 
 <a id="axum"></a>
 
@@ -464,6 +488,14 @@ IndexedDB is a database in your browser. It saves your walk on your device as yo
 A service worker is a small program that runs in the background in your browser. It saves the GPX tool and recently viewed map tiles for use offline.
 
 [Service Worker API](https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API)
+
+<a id="exifr"></a>
+
+### [exifr](https://turlink.no/en/kilder#exifr)
+
+Your browser uses exifr to read the location and time from a photo. If the photo has no GPS position, TurLink can match the time to a point on a recorded walk.
+
+[exifr](https://github.com/MikeKovarik/exifr) · [MIT](https://github.com/MikeKovarik/exifr/blob/6cbf6e921688faf7723e1f2e0b9e672d1f0aa21c/LICENSE)
 
 <a id="gravatar"></a>
 
@@ -604,14 +636,14 @@ For the complete dependency trees and exact versions see [Cargo.lock](../Cargo.l
 
 ### Server and track calculations
 
-[altcha](https://crates.io/crates/altcha) · [base64](https://crates.io/crates/base64) · [flate2](https://crates.io/crates/flate2) · [geo-types](https://crates.io/crates/geo-types) · [hdf5-reader](https://crates.io/crates/hdf5-reader) · [hkdf](https://crates.io/crates/hkdf) · [hyper](https://crates.io/crates/hyper) · [hyper-util](https://crates.io/crates/hyper-util) · [image](https://crates.io/crates/image) · [image-webp](https://crates.io/crates/image-webp) · [laravel-rust](https://crates.io/crates/laravel-rust) · [laravel-rust-cache](https://crates.io/crates/laravel-rust-cache) · [laravel-yr](https://github.com/ekstremedia/laravel-yr-rust) · [lettre](https://crates.io/crates/lettre) · [libc](https://crates.io/crates/libc) · [mimalloc](https://crates.io/crates/mimalloc) · [mvt-reader](https://crates.io/crates/mvt-reader) · [percent-encoding](https://crates.io/crates/percent-encoding) · [pmtiles](https://crates.io/crates/pmtiles) · [png](https://crates.io/crates/png) · [quick-xml](https://crates.io/crates/quick-xml) · [rand](https://crates.io/crates/rand) · [rustix](https://crates.io/crates/rustix) · [serde](https://crates.io/crates/serde) · [serde_json](https://crates.io/crates/serde_json) · [sha2](https://crates.io/crates/sha2) · [tempfile](https://crates.io/crates/tempfile) · [thiserror](https://crates.io/crates/thiserror) · [tokio](https://crates.io/crates/tokio) · [tracing](https://crates.io/crates/tracing) · [turlink-core](../crates/turlink-core) · [unicode-normalization](https://crates.io/crates/unicode-normalization) · [webauthn-rs](https://crates.io/crates/webauthn-rs) · [zip](https://crates.io/crates/zip)
+[altcha](https://crates.io/crates/altcha) · [base64](https://crates.io/crates/base64) · [flate2](https://crates.io/crates/flate2) · [geo-types](https://crates.io/crates/geo-types) · [hdf5-reader](https://crates.io/crates/hdf5-reader) · [hkdf](https://crates.io/crates/hkdf) · [hyper](https://crates.io/crates/hyper) · [hyper-util](https://crates.io/crates/hyper-util) · [image](https://crates.io/crates/image) · [image-webp](https://crates.io/crates/image-webp) · [kamadak-exif](https://crates.io/crates/kamadak-exif) · [laravel-rust](https://crates.io/crates/laravel-rust) · [laravel-rust-cache](https://crates.io/crates/laravel-rust-cache) · [laravel-yr](https://github.com/ekstremedia/laravel-yr-rust) · [lettre](https://crates.io/crates/lettre) · [libc](https://crates.io/crates/libc) · [mimalloc](https://crates.io/crates/mimalloc) · [mvt-reader](https://crates.io/crates/mvt-reader) · [percent-encoding](https://crates.io/crates/percent-encoding) · [pmtiles](https://crates.io/crates/pmtiles) · [png](https://crates.io/crates/png) · [quick-xml](https://crates.io/crates/quick-xml) · [rand](https://crates.io/crates/rand) · [ravif](https://crates.io/crates/ravif) · [rgb](https://crates.io/crates/rgb) · [rustix](https://crates.io/crates/rustix) · [serde](https://crates.io/crates/serde) · [serde_json](https://crates.io/crates/serde_json) · [sha2](https://crates.io/crates/sha2) · [spatie-laravel-medialibrary](https://crates.io/crates/spatie-laravel-medialibrary) · [tempfile](https://crates.io/crates/tempfile) · [thiserror](https://crates.io/crates/thiserror) · [tokio](https://crates.io/crates/tokio) · [tracing](https://crates.io/crates/tracing) · [turlink-core](../crates/turlink-core) · [unicode-normalization](https://crates.io/crates/unicode-normalization) · [webauthn-rs](https://crates.io/crates/webauthn-rs) · [zip](https://crates.io/crates/zip)
 
 ### Website and build
 
-[@inertiajs/vite](https://www.npmjs.com/package/@inertiajs/vite) · [@inertiajs/vue3](https://www.npmjs.com/package/@inertiajs/vue3) · [@tailwindcss/vite](https://www.npmjs.com/package/@tailwindcss/vite) · [@vitejs/plugin-vue](https://www.npmjs.com/package/@vitejs/plugin-vue) · [altcha](https://www.npmjs.com/package/altcha) · [gsap](https://www.npmjs.com/package/gsap) · [kart3d](https://www.npmjs.com/package/kart3d) · [maplibre-contour](https://www.npmjs.com/package/maplibre-contour) · [maplibre-gl](https://www.npmjs.com/package/maplibre-gl) · [pmtiles](https://www.npmjs.com/package/pmtiles) · [tailwindcss](https://www.npmjs.com/package/tailwindcss) · [terra-draw](https://www.npmjs.com/package/terra-draw) · [terra-draw-maplibre-gl-adapter](https://www.npmjs.com/package/terra-draw-maplibre-gl-adapter) · [typescript](https://www.npmjs.com/package/typescript) · [vite](https://www.npmjs.com/package/vite) · [vue](https://www.npmjs.com/package/vue)
+[@inertiajs/vite](https://www.npmjs.com/package/@inertiajs/vite) · [@inertiajs/vue3](https://www.npmjs.com/package/@inertiajs/vue3) · [@tailwindcss/vite](https://www.npmjs.com/package/@tailwindcss/vite) · [@vitejs/plugin-vue](https://www.npmjs.com/package/@vitejs/plugin-vue) · [altcha](https://www.npmjs.com/package/altcha) · [exifr](https://www.npmjs.com/package/exifr) · [gsap](https://www.npmjs.com/package/gsap) · [kart3d](https://www.npmjs.com/package/kart3d) · [maplibre-contour](https://www.npmjs.com/package/maplibre-contour) · [maplibre-gl](https://www.npmjs.com/package/maplibre-gl) · [pmtiles](https://www.npmjs.com/package/pmtiles) · [tailwindcss](https://www.npmjs.com/package/tailwindcss) · [terra-draw](https://www.npmjs.com/package/terra-draw) · [terra-draw-maplibre-gl-adapter](https://www.npmjs.com/package/terra-draw-maplibre-gl-adapter) · [typescript](https://www.npmjs.com/package/typescript) · [vite](https://www.npmjs.com/package/vite) · [vue](https://www.npmjs.com/package/vue)
 
 ### Development and testing
 
-[p256](https://crates.io/crates/p256) · [rcgen](https://crates.io/crates/rcgen) · [serde_json](https://crates.io/crates/serde_json) · [tokio](https://crates.io/crates/tokio) · [tokio-rustls](https://crates.io/crates/tokio-rustls)
+[avif-parse](https://crates.io/crates/avif-parse) · [p256](https://crates.io/crates/p256) · [rcgen](https://crates.io/crates/rcgen) · [serde_json](https://crates.io/crates/serde_json) · [tokio](https://crates.io/crates/tokio) · [tokio-rustls](https://crates.io/crates/tokio-rustls)
 
 [@actions/expressions](https://www.npmjs.com/package/@actions/expressions) · [@jsquash/webp](https://www.npmjs.com/package/@jsquash/webp) · [@modelcontextprotocol/sdk](https://www.npmjs.com/package/@modelcontextprotocol/sdk) · [@playwright/test](https://www.npmjs.com/package/@playwright/test) · [@types/node](https://www.npmjs.com/package/@types/node) · [axe-core](https://www.npmjs.com/package/axe-core) · [concurrently](https://www.npmjs.com/package/concurrently) · [fake-indexeddb](https://www.npmjs.com/package/fake-indexeddb) · [jsdom](https://www.npmjs.com/package/jsdom) · [laravel-vite-plugin](https://www.npmjs.com/package/laravel-vite-plugin) · [nodemon](https://www.npmjs.com/package/nodemon) · [vite-plus](https://www.npmjs.com/package/vite-plus) · [vue-tsc](https://www.npmjs.com/package/vue-tsc) · [yaml](https://www.npmjs.com/package/yaml) · [zod](https://www.npmjs.com/package/zod)

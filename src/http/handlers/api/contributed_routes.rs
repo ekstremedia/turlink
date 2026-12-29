@@ -94,6 +94,8 @@ struct Submission {
     accepted: bool,
     walked: bool,
     locale: String,
+    #[serde(default)]
+    photo_ids: Vec<Uuid>,
     plan_id: Option<Uuid>,
     plan_revision: Option<i64>,
     trip_id: Option<Uuid>,
@@ -150,6 +152,8 @@ impl Submission {
             || self.route.segments.len() != 1
             || !(2..=100_000).contains(&self.route.segments[0].len())
             || self.trip_id.is_some() && self.plan_id.is_some()
+            || self.photo_ids.len() > 30
+            || (!self.photo_ids.is_empty() && self.trip_id.is_none() && self.plan_id.is_none())
             || self.join_gaps && self.trip_id.is_none()
         {
             invalid!("submission" => "api.error.invalid");
@@ -190,6 +194,10 @@ impl Submission {
     async fn repeated(&self, owner: u64, existing: Option<Uuid>, content: &Value) -> laravel::Result<Option<Value>> {
         let (title, terms, plan) = (&self.route.title, &self.terms, self.plan_id);
         let seen = self.revision;
+        // Selecting other photos changes the submission. Keep their ids out of the public snapshot.
+        let mut selection = self.photo_ids.clone();
+        selection.sort_unstable();
+        let photos = json!(selection);
         db::query!(
             "SELECT jsonb_build_object('id', r.id, 'revision', v.revision)
                FROM contributed_routes r JOIN contributed_route_versions v ON v.id = r.latest_version
@@ -208,6 +216,8 @@ impl Submission {
                     END
                 AND v.snapshot - 'source' - 'credit' - 'checks' - 'distance_m' - 'ascent_m'
                     = {content}::jsonb - 'source'
+                AND (SELECT coalesce(jsonb_agg(p.source_photo ORDER BY p.source_photo), '[]'::jsonb)
+                       FROM route_photos p WHERE p.edition = v.id AND p.source_photo IS NOT NULL) = {photos}::jsonb
               LIMIT 1"
         )
         .scalar::<Value>()
@@ -487,6 +497,14 @@ async fn submit(user: User, target: Target, mut input: Submission) -> laravel::R
         )
         .statement()
         .await?;
+        if !input.photo_ids.is_empty() {
+            let (kind, subject) = match (input.plan_id, input.trip_id) {
+                (Some(plan), None) => ("plan", plan),
+                (None, Some(trip)) => ("trip", trip),
+                _ => laravel::abort!(422),
+            };
+            super::route_photos::submit(owner, kind, subject, id, version, &input.photo_ids).await?;
+        }
         crate::community_mail::submitted(version).await?;
         Ok(private_json(StatusCode::OK, json!({"id":id,"revision":revision})))
     })

@@ -168,7 +168,8 @@ const request = ref<Action>();
 const plan = shallowRef<Plan>();
 const dirty = ref(false);
 const locked = ref(false);
-provide(accountPlan, { plan, dirty });
+const photos = ref(false);
+provide(accountPlan, { plan, dirty, photos, saveForPhotos: () => void library('photos') });
 let loadingPlan = false;
 viewer.listen((event) => {
     if (event.type === 'loading') {
@@ -207,6 +208,7 @@ function retire() {
 
 /** A plan must never enter either browser-local store, even on the first edit. */
 function loadPlan(target: Plan, bytes: ArrayBuffer, current: () => boolean) {
+    const forPhotos = request.value === 'photos';
     const replacing = request.value === 'save-as' || request.value === 'save';
     request.value = undefined;
     const load = async () => {
@@ -215,8 +217,11 @@ function loadPlan(target: Plan, bytes: ArrayBuffer, current: () => boolean) {
         await viewer.openServer(target.route.title, bytes);
         loadingPlan = false;
         if (disposed || !current() || !ready.value || ready.value.original) return;
+        photos.value = forPhotos;
         plan.value = target;
         await editCurrentFile();
+        await nextTick();
+        photos.value = false;
     };
     if (replacing) void load();
     else void replaceTrip(() => void load());

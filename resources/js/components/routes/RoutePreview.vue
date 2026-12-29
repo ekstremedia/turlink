@@ -16,6 +16,7 @@
 // Where the site has the weather on and a reviewed outing begins in rain that soon gives way to a dry spell, one sentence over
 // the button says to wait (R46); it asks nothing itself.
 import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue';
+import PhotoButton from '../../route-photos/PhotoButton.vue';
 import { useI18n } from '../../i18n';
 import { PANE_MS, useLeaving } from '../../motion';
 import { glide } from '../../motion-places';
@@ -589,6 +590,14 @@ const note = computed(() => {
             <p v-if="suitable" class="route-more-of">
                 <strong>{{ t('routes.community.suitable') }}</strong> {{ suitable }}
             </p>
+            <PhotoButton
+                v-if="acts"
+                :key="state.preview.result.id"
+                :target="{ kind: 'route', id: state.preview.result.id, revision: state.preview.revision }"
+                :title="title"
+                :route="() => ({ lines: state.full ?? state.preview!.preview.lines })"
+                :view="view"
+            />
             <RouteWarnings v-if="warned && (warned.none || warned.notes.length)" :said="warned" />
             <RouteFold
                 v-if="places.length"

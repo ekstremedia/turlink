@@ -155,5 +155,5 @@ function whole() {
             </button>
         </div>
     </section>
-    <FollowDetails v-if="shown" :open="details" :follow="shown" :view="view" @close="emit('hide')" />
+    <FollowDetails v-if="shown" :ctl="ctl" :open="details" :follow="shown" :view="view" @close="emit('hide')" />
 </template>

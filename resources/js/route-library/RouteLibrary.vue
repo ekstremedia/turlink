@@ -99,6 +99,7 @@ const submitting = ref(false);
 // Versions of an open plan that were sent without an answer. Each may have arrived.
 const unheard = new Map<string, Set<string>>();
 const source = shallowRef<Source>();
+const photos = shallowRef<import('../route-photos/client').Photo[]>([]);
 const active = shallowRef<Plan>();
 const result = shallowRef<Plan>();
 const message = ref<HTMLElement>();
@@ -253,6 +254,7 @@ async function begin(request: Action) {
     target.value = undefined;
     active.value = props.plan;
     result.value = undefined;
+    photos.value = [];
     source.value = undefined;
     try {
         words.value ??= await loadCommunityTexts(base);
@@ -286,6 +288,21 @@ async function begin(request: Action) {
             }
             const [engine, data] = await Promise.all([recordCore(), owner ? recordedSource() : fileSource()]);
             if (!current() || mine !== turn) return;
+            if (data.plan || data.trip) {
+                const { ownPhotos, PhotoRequestError } = await import('../route-photos/client');
+                if (!current() || mine !== turn) return;
+                const draft = data.plan
+                    ? { kind: 'plan' as const, id: data.plan.plan_id, revision: data.plan.plan_revision }
+                    : { kind: 'trip' as const, id: data.trip!.trip_id, revision: data.trip!.trip_revision };
+                const images = await ownPhotos(session.value, draft).catch((error: unknown) => {
+                    // Another device can delete the album with the plan. The editor still has its line,
+                    // and the server decides whether the original plan is needed for credit.
+                    if (draft.kind === 'plan' && error instanceof PhotoRequestError && error.status === 404) return [];
+                    throw error;
+                });
+                if (!current() || mine !== turn) return;
+                photos.value = images;
+            }
             core.value = engine;
             source.value = data;
             mode.value = 'submit';
@@ -507,7 +524,16 @@ async function save(asNew: boolean) {
             emit('saved', result.value);
         }
         if (props.request === 'leave') emit('close', true);
-        else if (old && (props.request === 'save-as' || mode.value === 'gone' || mode.value === 'conflict'))
+        else if (props.request === 'photos') {
+            // The active GPX may still supply times to this editor. A plan never stores them.
+            const now = props.viewer?.state.value;
+            emit(
+                'load',
+                result.value,
+                planBytes(result.value.route, now?.status === 'ready' ? now.track.timeMs : undefined),
+                current,
+            );
+        } else if (old && (props.request === 'save-as' || mode.value === 'gone' || mode.value === 'conflict'))
             emit('load', result.value, planBytes(result.value.route), current);
         else mode.value = 'saved';
     } finally {
@@ -539,15 +565,29 @@ async function send(route: RouteData, fields: Record<string, unknown>, confirmed
                 fields = { ...fields, plan_revision: latest.revision };
         }
         if (!(await allowed(route, { fields, confirmed })) || mine !== turn) return;
-        const reply = await session.value!.api.routes(
+        const { api } = session.value!;
+        const submission = [
             old ? 'PUT' : 'POST',
             amendment
-                ? `contributed-routes/${amendment.id}/revisions`
+                ? (`contributed-routes/${amendment.id}/revisions` as const)
                 : old
-                  ? `contributed-routes/${old.id}`
+                  ? (`contributed-routes/${old.id}` as const)
                   : 'contributed-routes',
             { ...fields, route },
-        );
+        ] as const;
+        const ids = fields.photo_ids;
+        let reply;
+        if (Array.isArray(ids) && ids.length) {
+            const [{ dispatch }, { clearForPublication }] = await Promise.all([
+                import('../record/dispatch'),
+                import('../route-photos/client'),
+            ]);
+            const check = async () =>
+                (await clearForPublication(photos.value, ids, core.value!.distance)) && current() && mine === turn;
+            reply = await dispatch(check, () => api.routes(...submission, check));
+            if (!current() || mine !== turn) return;
+            if (!reply || reply.retryCancelled) return explain(t('community.photos.zone'));
+        } else reply = await api.routes(...submission);
         if (!current() || mine !== turn) return;
         if (reply.status < 200 || reply.status >= 300 || !reply.body?.id)
             return alert(reply.status, reply.body?.errors);
@@ -672,6 +712,7 @@ async function saveBeforeLeaving() {
                     <Submission
                         v-if="source.route.segments.reduce((n, line) => n + line.length, 0) > 1"
                         :core="core"
+                        :photos="photos"
                         :source="source"
                         :tiles-url="tilesUrl"
                         :terms="inbox.terms"
@@ -705,6 +746,7 @@ async function saveBeforeLeaving() {
                 >
                     <p>{{ t('community.editor.private') }}</p>
                     <p v-if="mode !== 'save'" role="alert">{{ t(`community.editor.${mode}_note`) }}</p>
+                    <p v-if="request === 'photos'">{{ t('community.photos.save_first') }}</p>
                     <label
                         >{{ t('community.editor.title')
                         }}<input v-model="title" :disabled="busy" required maxlength="120" data-testid="plan-title"

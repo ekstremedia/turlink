@@ -20,11 +20,17 @@ const manifest: Record<string, ManifestEntry> = {
             'resources/js/gpx/parse.ts',
             'resources/js/components/WalkImport.vue',
             'resources/js/components/GpxSatellite.vue',
+            'resources/js/route-photos/RoutePhotos.vue',
         ],
     },
     'resources/js/components/GpxSatellite.vue': {
         file: 'assets/GpxSatellite-SSSSSSSS.js',
     },
+    'resources/js/route-photos/RoutePhotos.vue': {
+        file: 'assets/RoutePhotos-PPPPPPPP.js',
+        dynamicImports: ['node_modules/exifr/dist/full.esm.mjs'],
+    },
+    'node_modules/exifr/dist/full.esm.mjs': { file: 'assets/full.esm-XXXXXXXX.js' },
     'resources/js/components/WalkImport.vue': {
         file: 'assets/WalkImport-ZZZZZZZZ.js',
         imports: ['resources/js/pages/Other.vue'],

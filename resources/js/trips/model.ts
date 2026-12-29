@@ -809,6 +809,7 @@ export function createTrips(deps: TripsDeps): Trips {
             source: 'trip',
             uuid,
             name: trip.name,
+            onServer: trip.onServer,
             segments: trip.segments,
             facts: {
                 distanceM: trip.distanceM,

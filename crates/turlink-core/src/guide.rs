@@ -209,6 +209,15 @@ impl Guide {
         self.route().at(along_m)
     }
 
+    /// Metres along and coordinates of the closest point, independent of the walker's progress.
+    /// A photo taken at a segment boundary belongs on the nearer side of the break.
+    pub fn project(&self, lat: f64, lon: f64) -> Option<(f64, f64, f64)> {
+        let place = (lat, lon);
+        let (_, along) = self.route().nearer(place, f64::INFINITY)?;
+        let (lat, lon) = self.route().at_by(along, place);
+        Some((along, lat, lon))
+    }
+
     /// The next fix. One that is not two finite numbers says what was last said, without its events; `None` before any other.
     pub fn fix(&mut self, lat: f64, lon: f64) -> Option<Told> {
         let status = self.follower.fix(lat, lon);
