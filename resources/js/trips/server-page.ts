@@ -36,6 +36,11 @@ export interface ServerPageOptions {
     /** What a trip with no name of its own is shown as. */
     fallbackName: string;
     fetch?: typeof fetch;
+    /**
+     * The reader owns the trip, so it stays though what it was read by runs out: the apps open the 3D view of one's own trip
+     * with a code that works for ten minutes, which is time to open the page and says nothing of how long to look at it.
+     */
+    ownView?: boolean;
     /** Owner pages share the sheet's expected-account and one-shot deletion guard. */
     readOwner?: () => Promise<Reply>;
 }
@@ -45,6 +50,7 @@ export function createServerPage({
     credentials,
     viewer,
     fallbackName,
+    ownView = false,
     fetch: send = fetch,
     readOwner,
 }: ServerPageOptions): ServerPage {
@@ -74,7 +80,7 @@ export function createServerPage({
         if (response.status === 404) return 'gone';
         if (!response.ok) return null;
         const remaining = response.headers?.get('X-Share-Remaining-Ms');
-        clock.hear(remaining == null ? Infinity : shareDeadline(started, remaining), started);
+        clock.hear(remaining == null || ownView ? Infinity : shareDeadline(started, remaining), started);
         try {
             return parseServerTrip(await response.json());
         } catch {

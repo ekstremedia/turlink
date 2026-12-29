@@ -39,8 +39,20 @@ function fakeViewer(after: ViewerState = { status: 'ready' } as ViewerState) {
     };
 }
 
-const page = (send: typeof fetch, viewer: ReturnType<typeof fakeViewer>['viewer'], fallbackName = 'Tur') =>
-    createServerPage({ url: '/account/trips/u', credentials: 'same-origin', viewer, fallbackName, fetch: send });
+const page = (
+    send: typeof fetch,
+    viewer: ReturnType<typeof fakeViewer>['viewer'],
+    fallbackName = 'Tur',
+    more: { ownView?: boolean } = {},
+) =>
+    createServerPage({
+        url: '/account/trips/u',
+        credentials: 'same-origin',
+        viewer,
+        fallbackName,
+        fetch: send,
+        ...more,
+    });
 
 describe('createServerPage', () => {
     it('reads the address it is given, with the credentials it is given, and opens the trip under its name', async () => {
@@ -190,8 +202,8 @@ it.each(['NaN', 'Infinity', '1e7', '-1', '25.3', '9007199254740991', ''])(
 );
 
 describe('the end of the share, once the page shows the trip', () => {
-    const opened = async (send: typeof fetch) => {
-        const server = page(send, fakeViewer().viewer);
+    const opened = async (send: typeof fetch, more: { ownView?: boolean } = {}) => {
+        const server = page(send, fakeViewer().viewer, 'Tur', more);
         await server.load();
         expect(server.state.value).toBe('ready');
         return server;
@@ -229,6 +241,15 @@ describe('the end of the share, once the page shows the trip', () => {
         expect(server.state.value).toBe('gone');
         expect(server.trip.value).toBeNull();
         expect(opened).toEqual([]);
+    });
+
+    it('does not come for the owner, whose view code only opens the page', async () => {
+        vi.useFakeTimers();
+        const server = await opened(lasting('600000'), { ownView: true });
+        expect(vi.getTimerCount()).toBe(0);
+        await vi.advanceTimersByTimeAsync(3_600_000);
+        expect(server.state.value).toBe('ready');
+        expect(server.trip.value).not.toBeNull();
     });
 
     it('leaves no timer when the page is left', async () => {

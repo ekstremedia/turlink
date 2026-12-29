@@ -195,9 +195,17 @@ async fn the_page_of_a_code_is_the_vue_page_with_what_the_server_decides_and_no_
             .equals("trip.hidden_m", 200)
             .equals("trip.gpx", true)
             .equals("trip.too_short", false)
+            // The page asks while it is open whether a link still reads, and takes the trip away when it does not.
+            .equals("trip.own_view", false)
             .has("tilesUrl")
             .has("languages")
             .has("messages");
+        // What the page says when a part of it is lost on the way, also for a trip without stops of its own.
+        let messages = page.assert_inertia().page().props["messages"].clone();
+        for key in ["share.page.failed", "trip.page.retry", "trip.story.failed"] {
+            assert!(messages[key].is_string(), "{prefix}: {key}");
+        }
+        assert!(messages["trip.story.parking"].is_null(), "{prefix}");
         // The sharer's name and nothing else of them: no username, no email.
         assert!(!page.text().contains(&world.owner.user.email), "{prefix}");
         assert!(!page.text().contains(world.owner.username()), "{prefix}");
@@ -226,7 +234,9 @@ async fn the_page_of_a_code_is_the_vue_page_with_what_the_server_decides_and_no_
         .await
         .assert_inertia()
         .equals("trip.hidden_m", 0)
-        .equals("trip.gpx", false);
+        .equals("trip.gpx", false)
+        // The owner's own trip in an app stays on the screen when the ten minutes of the code are over.
+        .equals("trip.own_view", true);
 
     Ok(())
 }

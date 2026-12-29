@@ -9,7 +9,8 @@
 // nothing of a hidden end is in the page or in anything it fetches. A code withdrawn while the page is open answers that read
 // with `404` and the page then says what the server's own "no longer available" page says (`ServerTripStage`). It is asked again
 // while the page is there, a trip that is too short included (`trips/share-watch.ts`), and a trip that is gone takes the GPX, the
-// walk and everything the page says of it along.
+// walk and everything the page says of it along. Only the code the apps open an own trip's 3D view with is not asked about: it
+// runs out after ten minutes, and nobody withdrew anything.
 //
 // "Walk the same trip" opens `/map#walk={code}`, where the map follows the cut route the code reads (`MapScreen.vue`): the route
 // followed is never more than what this page shows. The ids are the contract's
@@ -28,7 +29,15 @@ const props = defineProps<{
     languages: LanguageLink[];
     tilesUrl: string;
     code: string;
-    trip: { name: string | null; owner: string; hidden_m: number; gpx: boolean; too_short: boolean };
+    /** `own_view`: the code is the short one an app opens the 3D view of the person's own trip with. */
+    trip: {
+        name: string | null;
+        owner: string;
+        hidden_m: number;
+        gpx: boolean;
+        too_short: boolean;
+        own_view: boolean;
+    };
 }>();
 
 const { t, number, path } = useI18n();
@@ -91,7 +100,9 @@ const walkable = computed(() => !props.trip.too_short && stage.value !== 'gone' 
                 :fallback-name="trip.name ?? t('share.page.title')"
                 :tiles-url="tilesUrl"
                 :too-short="trip.too_short"
-                :watch-share="(clock) => watchShare(props.code, clock, { atOnce: trip.too_short })"
+                :watch-share="
+                    trip.own_view ? undefined : (clock) => watchShare(props.code, clock, { atOnce: trip.too_short })
+                "
                 :words="words"
                 @state="stage = $event"
             >

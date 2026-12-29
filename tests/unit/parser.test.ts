@@ -505,6 +505,19 @@ describe('when the fallback cannot be loaded either', () => {
         await expect(parser.parse(bytes('text'))).resolves.toEqual(unreadable);
     });
 
+    it('asks for the chunk again with the next file, once the network is back', async () => {
+        const chunk = vi.fn(failing);
+        const { createParser, loads } = await parserModule(chunk);
+        const parser = createParser(() => {
+            throw new Error('no workers here');
+        });
+        expect(await parser.parse(bytes('first'))).toEqual(unreadable);
+
+        await parser.parse(bytes('second'));
+
+        expect(loads.chunks).toBe(2);
+    });
+
     it('reports no unhandled rejection from a preload nobody has awaited', async () => {
         const { createParser } = await parserModule(failing);
         const unhandled = vi.fn();

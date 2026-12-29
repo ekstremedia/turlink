@@ -11,6 +11,10 @@
 // What it can be in (`trips/server-page.ts`): reading, showing the trip, the trip not there (a withdrawn code or a deleted trip:
 // for a code the same sentence the server's own "no longer available" page says), a trip with no point, or a failure. A refusal
 // says no more than that: the page cannot tell why a code is dead, and nor can anyone with it.
+//
+// What a lost connection took is fetched again by "Try again", and by itself when the browser says that the network is back (in
+// poor signal it often never says that it was gone): the trip, the view or the story, whichever is missing and only that. A
+// story that is lost leaves the trip where it is.
 import WalkContours from './WalkContours.vue';
 import AppIcon from './ui/AppIcon.vue';
 import type { Component } from 'vue';
@@ -36,7 +40,10 @@ const props = defineProps<{
     tilesUrl: string;
     /** Nothing is left of a trip that is all hidden end: the track is not read, and the page around the stage says so. */
     tooShort?: boolean;
-    /** Keeps the end of a code's share up to date while the stage is there (`trips/share-watch.ts`); returns the way to stop. */
+    /**
+     * Keeps the end of a code's share up to date while the stage is there (`trips/share-watch.ts`); returns the way to stop.
+     * Left out for the owner, whose trip stays (`ServerPageOptions.ownView`).
+     */
     watchShare?: (clock: ShareClock) => () => void;
     /**
      * What the stage says when there is no trip to show, in the page's words: the two pages send different texts (an owner's page
@@ -69,27 +76,25 @@ const page = createServerPage({
     credentials: props.kind === 'code' ? 'omit' : 'same-origin',
     viewer,
     fallbackName: props.fallbackName,
+    ownView: !props.watchShare,
 });
 const { state, trip } = page;
-const panel = shallowRef<Component | null>(null);
+const story = createTripViewLoader({ load: () => import('./TripStory.vue') });
 provide(storyKey, {
     trip,
     map: shallowRef(null),
     cursor,
-    panel,
+    panel: story.component,
+    panelFailed: story.failed,
+    loadPanel: () => void story.again(),
     manage: shallowRef(null),
     get actions() {
         return props.actions;
     },
 });
 // Load the stop list alongside the parser, and only when this reader can see one.
-watch(trip, async (answer) => {
-    if (!answer?.description && !answer?.places?.length) return;
-    try {
-        panel.value = (await import('./TripStory.vue')).default;
-    } catch {
-        state.value = 'failed';
-    }
+watch(trip, (answer) => {
+    if (answer?.description || answer?.places?.length) void story.ensure();
 });
 let unwatch = () => {};
 watch(state, (now) => emit('state', now));
@@ -116,15 +121,29 @@ const simplified = computed(() => {
 });
 const tripViewLoader = createTripViewLoader();
 const { component: TripView, failed: tripViewFailed } = tripViewLoader;
+/** There is no trip, or nothing to show it in. */
+const failed = computed(() => state.value === 'failed' || (state.value === 'ready' && tripViewFailed.value));
+const waiting = computed(
+    () => state.value === 'loading' || (state.value === 'ready' && !TripView.value && !failed.value),
+);
+
+/** Fetches again what failed, and leaves alone what is there or on its way: a second press finds nothing to do. */
+function again() {
+    if (state.value === 'failed') void page.load();
+    if (tripViewFailed.value) void tripViewLoader.again();
+    if (story.failed.value) void story.again();
+}
 
 onMounted(() => {
     unwatch = props.watchShare?.(page.clock) ?? unwatch;
     if (props.tooShort) return;
+    window.addEventListener('online', again);
     parser.warm();
     void tripViewLoader.ensure();
     void page.load();
 });
 onBeforeUnmount(() => {
+    window.removeEventListener('online', again);
     unwatch();
     page.dispose();
     parser.dispose();
@@ -134,11 +153,14 @@ onBeforeUnmount(() => {
 <template>
     <!-- Both regions stay in the page and only their text changes, so that a screen reader announces them. -->
     <div class="notes" role="status" data-trip-page="status">
-        <p v-if="state === 'loading' && !tooShort">{{ words.loading }}</p>
+        <p v-if="waiting && !tooShort">{{ words.loading }}</p>
     </div>
     <div role="alert" data-trip-page="error">
-        <WalkContours v-if="state === 'failed' || (state === 'ready' && tripViewFailed)">
-            <p>{{ state === 'failed' ? words.failed : t('gpx.error.view_failed') }}</p>
+        <WalkContours v-if="failed">
+            <p>{{ words.failed }}</p>
+            <button type="button" class="btn primary" data-testid="trip-retry" @click="again">
+                {{ t('trip.page.retry') }}
+            </button>
         </WalkContours>
     </div>
 
@@ -153,9 +175,7 @@ onBeforeUnmount(() => {
         <h1>{{ fallbackName }}</h1>
         <slot name="too-short" />
     </WalkContours>
-    <h1 v-else-if="state === 'loading' || state === 'failed'" class="sr-only">
-        {{ state === 'loading' ? words.loading : words.failed }}
-    </h1>
+    <h1 v-else-if="waiting || failed" class="sr-only">{{ waiting ? words.loading : words.failed }}</h1>
 
     <p v-if="state === 'ready' && simplified" class="trip-simplified" data-testid="trip-simplified">{{ simplified }}</p>
 
@@ -167,3 +187,18 @@ onBeforeUnmount(() => {
         :tiles-url="tilesUrl"
     />
 </template>
+
+<style>
+/* What the inspector says when the story could not be fetched. Here, and not with the inspector: only these pages have one. */
+.story-lost {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+    margin-top: 16px;
+    padding-top: 12px;
+    border-top: 1px solid var(--edge);
+    font-size: 0.94rem;
+}
+</style>

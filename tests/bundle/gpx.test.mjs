@@ -1028,8 +1028,9 @@ test('the trip pages (/trips/{uuid}, /t/{code}) load no map, no WebAssembly, no 
     const budgets = {
         // With the share sheet as its own dialog. The story and the publishing form are on demand: 384,086 / 138,595 / 121,939.
         'resources/js/pages/Trip.vue': { raw: 386_007, gzip: 139_288, brotli: 122_549 },
-        // The same page without the sheet and the owner's tools: 329,195 / 117,430 / 102,998.
-        'resources/js/pages/SharedTrip.vue': { raw: 329_735, gzip: 118_018, brotli: 103_513 },
+        // The same page without the sheet and the owner's tools. A trip, a view or a story that was lost on the way is
+        // fetched again, and the owner's own code does not end the page: 329,751 / 117,782 / 103,261.
+        'resources/js/pages/SharedTrip.vue': { raw: 331_400, gzip: 118_371, brotli: 103_778 },
         // A walk shared live. The friendship controls and the map are on demand: 328,877 / 116,827 / 102,504.
         'resources/js/pages/PublicWalk.vue': { raw: 330_522, gzip: 117_412, brotli: 103_017 },
     };
@@ -1147,10 +1148,12 @@ test('the registration code is small and the page that waits for it is little bi
 
 test('the worker is one small file, with no map, no parser and no other host in it', () => {
     // The browser fetches it at every visit to look for a new version, so each byte is paid for again and again: 14,331 / 5,640.
+    // Its list of names is mostly their hashes, which do not compress: any change of the scripts moves the second number by
+    // some tens of bytes either way.
     // What needs the network anyway is not on its list: a walk's actions and story, the route library and the calendar.
     assert.doesNotMatch(text(WORKER), /WalkActions-|TripStory-|RouteLibrary-|PreviewMap-|Stats-/);
     assert.ok(sizes(WORKER).raw < 14_403, `the worker is ${sizes(WORKER).raw} bytes`);
-    assert.ok(sizes(WORKER).gzip < 5_669, `the worker is ${sizes(WORKER).gzip} bytes gzipped`);
+    assert.ok(sizes(WORKER).gzip < 5_700, `the worker is ${sizes(WORKER).gzip} bytes gzipped`);
     const script = text(WORKER);
     // The names of the files it keeps are in it (the map's chunk and workers); the code of the map is not.
     const code = script.replace(/\/build\/assets\/[\w.@-]+/g, '');

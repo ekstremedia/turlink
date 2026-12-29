@@ -445,6 +445,9 @@ For a trip that has ended, `POST trips/{uuid}/view` answers `201 { code, url, ex
 owner's whole trip, ends included, without signing in. An app opens it in its own web view. Never offer it as a link to
 share.
 
+The ten minutes are for opening the page. After them the code is a `404` everywhere, also when the page is loaded again,
+but a page that is open keeps the trip and does not ask about the code.
+
 ## Walking statistics
 
 For the owner alone. No share, link or preview shows any of it.
@@ -560,7 +563,7 @@ allowance is used, even a working code gets `429` until it resets.
 #### Whether a code still reads
 
 `GET /api/shared/{code}/status` is `204` or `404`. An open page asks once a minute while it is visible, and removes the
-trip on `404`.
+trip on `404`. The page of an owner's view code does not ask.
 
 ## Friends and blocks
 

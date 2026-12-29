@@ -8,7 +8,9 @@
         "changelog.note.signup",
         "changelog.note.username",
         "changelog.note.login_register",
-        "changelog.note.shared_list"
+        "changelog.note.shared_list",
+        "changelog.note.trip_retry",
+        "changelog.note.own_view"
     ],
     "published": [
         {

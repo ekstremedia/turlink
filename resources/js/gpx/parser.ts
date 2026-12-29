@@ -67,16 +67,16 @@ export function createParser(spawn: () => Worker = spawnWorker): Parser {
     // waiting), the copy is lost, and the next edit says so: the main-thread reader never had that file.
     let copyInWorker = false;
     let copyLost = false;
-    // The main-thread reader, once asked for. The promise is kept so it is fetched at most once.
+    // The main-thread reader, once asked for. The promise is kept so it is fetched at most once, unless the fetch failed.
     let here: Promise<Reader> | null = null;
 
     /** Starts fetching the fallback chunk, if it has not been started. Never rejects by itself. */
     function loadHere() {
         if (!here) {
             here = import('./parse').then((module) => module.createReader());
-            // The rejection is handled where the promise is awaited; this only keeps a preload
-            // nobody awaits yet from being reported as unhandled.
-            here.catch(() => {});
+            // The rejection is handled where the promise is awaited. Here it is forgotten, so that the next file asks for
+            // the chunk again; a preload nobody awaits yet is not reported as unhandled either.
+            here.catch(() => (here = null));
         }
         return here;
     }
