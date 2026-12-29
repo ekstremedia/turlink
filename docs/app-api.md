@@ -938,8 +938,8 @@ and pending versions, old geometry and private review details. Withdrawn routes 
 `POST route-reports` takes `{ route_id, revision, category, message, observed_on, lon, lat, locale }`, with `category`
 one of `info`, `obstruction`, `correction`, `danger` and `privacy`, and at most 2,000 characters of `message`. It is
 `201`, or `200` for a repeat. Approved observations are public as long as the route has the line they were made for,
-danger first. A new title, or a new review of an outing that goes the same way, does not take them away: read them with
-the `revision` you show. Reports about privacy are never public.
+danger first. Changes to a title, marking, surface or season leave observations on the same line. A reroute hides
+them. Read them with the `revision` you show. Reports about privacy are never public.
 
 ## The route catalogue
 
@@ -961,8 +961,10 @@ A **route** is a trail as the source has it, with no start, direction or walking
 that a person has reviewed, with a start.
 
 `revision` names the published version. When it is out of date the answer is `409 api.error.search_stale`.
-`503 api.error.catalogue_unavailable` means that nothing can be read now. Show `notice`, the credit and licence, with
-everything you show from an answer.
+If the national catalogue is unavailable, `source: "catalogue"` returns `503 api.error.catalogue_unavailable`.
+For `source: "all"`, show matching walkers’ routes if there are any (`200`, revision `"0"`). Without a match the
+server returns the same `503`. Offer another try. Only a successful search can show an empty result.
+A walkers-only search works independently of the catalogue. Show `notice`, the credit and licence, with each result.
 
 ### Routes contributed by walkers
 

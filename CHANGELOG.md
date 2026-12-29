@@ -5,6 +5,12 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Say when the national route catalogue is unavailable and a combined search finds no routes from walkers. Keep
+  showing walkers’ routes when there are matches. Searches limited to walkers can still give an empty list.
+- Keep observations on a marked route after a change of marking, surface or season. Compare the segment lines of
+  the reported edition with the current ones. Two migrations record those lines and recover older reports where
+  the edition is still available. Leave a report on its original edition if its line can no longer be checked.
+
 - Let a walker retry deleting a plan or suggestion after losing the connection. The server confirms the deletion
   again when the route is gone from that account, and still refuses to delete a newer revision.
 - Let a walker publish after a save whose answer was lost. Confirm that the saved plan matches before using its

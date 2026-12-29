@@ -128,6 +128,12 @@ async fn answer(publication: Option<Publication>, asked: &Asked) -> laravel::Res
         Some(Some((_, position))) => Some(position),
     };
 
+    // A walker can still offer a route during an outage. Without a match, only a working
+    // catalogue can tell someone searching both sources that there is nothing here.
+    if publication.is_none() && asked.source == "all" && walks.is_empty() {
+        return Ok(unavailable());
+    }
+
     // One more than the page, to know whether there is another.
     let mut found = match &publication {
         Some(publication) => match search(

@@ -1501,6 +1501,8 @@
     "changelog.android": "Android",
     "changelog.iphone": "iPhone y iPad",
     "changelog.note.mail_route": "El botón del correo sobre una ruta o un aviso ahora también abre la ruta en la aplicación de Android.",
+    "changelog.note.catalogue_closed": "Si el catálogo no está disponible y no hay rutas de senderistas que coincidan, puedes repetir la búsqueda.",
+    "changelog.note.marked_reports": "Los avisos de peligro se mantienen en el mismo sendero cuando cambia la señalización o la superficie.",
     "changelog.note.route_reports": "Los avisos de peligro siguen en la ruta cuando su autor corrige el título o la descripción.",
     "changelog.note.friends_refresh": "Las nuevas solicitudes de amistad y los enlaces compartidos aparecen sin recargar la página.",
     "changelog.note.accept_again": "Si pierdes la conexión al aceptar una solicitud de amistad, puedes volver a pulsar Aceptar sin problema.",

@@ -1501,6 +1501,8 @@
     "changelog.android": "Android",
     "changelog.iphone": "iPhone og iPad",
     "changelog.note.mail_route": "Knappen i e-posten om ei rute eller ei melding opnar no ruta også i Android-appen.",
+    "changelog.note.catalogue_closed": "Viss rutekatalogen er utilgjengeleg og ingen av rutene til turgåarane passar, kan du prøve søket igjen.",
+    "changelog.note.marked_reports": "Farevarsel blir ståande på same sti når merkinga eller underlaget endrar seg.",
     "changelog.note.route_reports": "Meldingar om fare på ei rute blir ståande når den som laga ruta, rettar tittelen eller teksten.",
     "changelog.note.friends_refresh": "Nye veneførespurnader og delingar kjem fram utan at du treng å lasta sida på nytt.",
     "changelog.note.accept_again": "Mistar du nettet idet du godtek ein venneførespurnad, kan du trygt trykkje Godta ein gong til.",
