@@ -306,6 +306,9 @@ describe('the tiles that were lost', () => {
         lose(map, 'basemap');
         lose(map, 'basemap', { z, x: x + 1, y });
         await vi.advanceTimersByTimeAsync(5_000);
+        // The address of a read is made with `crypto.subtle`, which no fake clock waits for.
+        await vi.waitFor(() => expect(requests).toHaveBeenCalled());
+        await vi.advanceTimersByTimeAsync(1_000);
         expect(requests, 'one read says that there is no network').toHaveBeenCalledTimes(1);
         expect(map.refreshTiles, 'the coarser picture in its place stays').not.toHaveBeenCalled();
 
