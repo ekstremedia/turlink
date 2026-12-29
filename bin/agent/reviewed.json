@@ -925,7 +925,7 @@
         "tests/components/EditToolbar.test.ts": "0022c583cac89071ce75f396",
         "tests/components/Drawing.test.ts": "e6d8d47c93560f3f6e81fffe",
         "tests/components/Gpx.test.ts": "855aca612e1be5ad03aa5d72",
-        "tests/components/GpxAccountPlan.test.ts": "a3bc2ba44efa956dc6712597",
+        "tests/components/GpxAccountPlan.test.ts": "9a6bc993c5719fd01321f8a6",
         "tests/components/StudioToolbar.test.ts": "907566c8d948a66905946e2e",
         "tests/components/TripGraphs.test.ts": "7a00a20aa2f3865a7994add9",
         "tests/components/TripGraph.test.ts": "a257a38d7d8667978b0a6786",
