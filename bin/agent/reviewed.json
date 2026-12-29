@@ -880,7 +880,7 @@
         "tests/components/TripMap.test.ts": "419380daf79f6e902506355e",
         "tests/components/EditToolbar.test.ts": "0022c583cac89071ce75f396",
         "tests/components/Drawing.test.ts": "2a84a68a85f35db020db02da",
-        "tests/components/Gpx.test.ts": "338b9a1c6a176f0cdc91f1fa",
+        "tests/components/Gpx.test.ts": "8975dbbd736cef11128ba41a",
         "tests/components/StudioToolbar.test.ts": "d751f74e1aae1cd9217b0aea",
         "tests/components/TripGraphs.test.ts": "7a00a20aa2f3865a7994add9",
         "tests/components/TripGraph.test.ts": "a257a38d7d8667978b0a6786",

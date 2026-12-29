@@ -800,6 +800,7 @@ describe('the page', () => {
             credentials: 'omit',
             referrerPolicy: 'no-referrer',
             redirect: 'error',
+            signal: expect.any(AbortSignal),
         });
         expect(XMLHttpRequest).not.toHaveBeenCalled();
     });
@@ -836,6 +837,7 @@ describe('the page', () => {
             credentials: 'omit',
             referrerPolicy: 'no-referrer',
             redirect: 'error',
+            signal: expect.any(AbortSignal),
         });
         expect(host.querySelector('[data-map="host"]')).not.toBeNull();
     });
