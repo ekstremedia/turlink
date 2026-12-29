@@ -215,6 +215,16 @@ test.describe('the opening reveal and the wrong-word shake', () => {
         const afterTheme = await page.locator('html').getAttribute('data-theme');
         expect(afterTheme).not.toBe(beforeTheme);
         await expect(page.locator('.brand')).toBeVisible();
+
+        // The unlock is valid for one response. A new language is a fresh GET, with no replay.
+        await page.locator('header .lang summary').click();
+        const [translation] = await Promise.all([
+            page.waitForRequest((request) => request.isNavigationRequest()),
+            page.locator('header .lang a[lang="es"]').click(),
+        ]);
+        expect(translation.method()).toBe('GET');
+        await expect(page).toHaveURL('/es/tech-stack?locked');
+        await expect(page.locator('#lock-word')).toHaveValue('');
     });
 
     test('POST unlock with reduced motion draws no reveal overlay and runs no animations', async ({ page }) => {

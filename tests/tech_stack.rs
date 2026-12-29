@@ -619,11 +619,10 @@ async fn capitals_spaces_and_unicode_nfc_are_forgiven_and_open_the_page(app: App
             .assert_see(VERSIONS.laravel_rust);
         assert_keep_private(&response);
 
-        // A language link is a `GET`, which would lock the page again, so there is no switcher after a `POST`.
-        assert!(
-            !response.text().contains(r#"<details class="lang">"#),
-            "POST open page must not render language switcher"
-        );
+        // Translating a one-response unlock goes back to the lock without sending the word again.
+        response
+            .assert_see_html(r#"href="/es/tech-stack?locked""#)
+            .assert_dont_see(LOCK_WORD);
     }
 }
 
@@ -846,7 +845,7 @@ async fn developer_site_post_still_requires_the_right_word(app: Application) {
         .await;
     ok.assert_ok().assert_view_is("tech_stack");
     assert_keep_private(&ok);
-    assert!(!ok.text().contains(r#"<details class="lang">"#));
+    ok.assert_see_html(r#"href="/es/tech-stack?locked""#);
 }
 
 #[laravel::test(app = production_with_word_and_loopback_url)]
@@ -926,10 +925,11 @@ fn assert_self_contained_html(address: &str, kind: &str, response: &TestResponse
 
     let html = response.text();
     let scripts = inline_scripts(&html);
-    // The unlocked POST renders no language menu. It must never replay the submitted word.
-    let switcher = html.contains(r#"<details class="lang">"#);
-    assert_eq!(scripts.len(), 1 + usize::from(switcher), "{kind} {address}");
-    if switcher {
+    // The locked form translates in place. After unlocking, a normal link returns to the lock.
+    let (header, _) = html.split_once("</header>").expect("header");
+    assert!(header.contains(r#"<details class="lang">"#));
+    assert_eq!(scripts.len(), 1 + usize::from(kind == "locked"), "{kind} {address}");
+    if kind == "locked" {
         assert!(scripts[1].starts_with('>') && scripts[1].contains("history.pushState") && scripts[1].len() < 2_186);
     }
     assert!(
@@ -1067,20 +1067,20 @@ async fn both_tech_stack_pages_fulfill_the_bottom_line_promises(app: Application
 }
 
 /// Measured sizes of the locked and open documents, uncompressed. The test allows 0.5 % more. Both carry their styles,
-/// the theme transition and the contour heart inline. The locked one also has the language switch that keeps the typed
-/// word, which the page opened by a `POST` has not.
+/// the theme transition, the contour heart and the header language menu inline. The locked page also carries the
+/// script that keeps the typed word in place. The open POST uses ordinary links back to the translated lock.
 const TECH_STACK_LOCKED_MEASURED: [(&str, usize); 4] = [
-    ("/tech-stack", 43_608),
-    ("/nn/tech-stack", 43_602),
-    ("/en/tech-stack", 43_609),
-    ("/es/tech-stack", 43_654),
+    ("/tech-stack", 44_589),
+    ("/nn/tech-stack", 44_577),
+    ("/en/tech-stack", 44_742),
+    ("/es/tech-stack", 44_551),
 ];
 
 const TECH_STACK_OPEN_MEASURED: [(&str, usize); 4] = [
-    ("/tech-stack", 61_227),
-    ("/nn/tech-stack", 61_243),
-    ("/en/tech-stack", 61_238),
-    ("/es/tech-stack", 61_337),
+    ("/tech-stack", 61_038),
+    ("/nn/tech-stack", 61_042),
+    ("/en/tech-stack", 61_200),
+    ("/es/tech-stack", 61_058),
 ];
 
 #[laravel::test(app = locked_app)]

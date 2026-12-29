@@ -1,17 +1,24 @@
 <script setup vapor lang="ts">
-// Reading about Esri leaves the consent prompt and the map open on either viewer.
+// Explain what Satellite shares before the person chooses it. The full paragraph is a single tap target.
 import { useI18n } from '../../i18n';
 
 const { t, path } = useI18n();
 </script>
 
 <template>
-    <p>{{ t('map.layers.satellite_notice') }}</p>
-    <a
-        class="flex min-h-11 items-center font-bold text-accent underline underline-offset-4"
-        :href="path('/privacy') + '#satellite'"
-        target="_blank"
-        rel="noopener noreferrer"
-        >{{ t('map.layers.satellite_details') }}</a
-    >
+    <p class="text-[0.8125rem]/4 text-muted">
+        <a
+            class="flex min-h-11 items-center"
+            :href="path('/privacy') + '#satellite'"
+            target="_blank"
+            rel="noopener noreferrer"
+        >
+            <span>
+                {{ t('map.layers.satellite_notice') }}
+                <strong class="text-accent underline underline-offset-2">{{
+                    t('map.layers.satellite_details')
+                }}</strong>
+            </span>
+        </a>
+    </p>
 </template>

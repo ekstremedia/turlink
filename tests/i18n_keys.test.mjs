@@ -77,9 +77,18 @@ function keysIn(path) {
     };
 }
 
-/** The `messages(&["a.", "b."])` prefixes a Rust file sends to the browser or the template. */
+/** The prefixes a Rust file sends to the browser or the template, including shared review texts. */
 function sentPrefixes(path) {
-    return matches(read(path), /messages\(\s*&\[([^\]]*)\]/g).flatMap((list) => matches(list, /"([^"]*)"/g));
+    const text = read(path);
+    const lists = matches(text, /messages\(\s*&\[([^\]]*)\]/g);
+    if (text.includes('messages(&prefixes)')) {
+        lists.push(...matches(text, /let mut prefixes = vec!\[([^\]]*)\]/g));
+        if (/prefixes\.extend_from_slice\((?:super::reviews::)?SNAPSHOT_PREFIXES\)/.test(text)) {
+            const reviews = read('src/http/handlers/admin/reviews.rs');
+            lists.push(...matches(reviews, /const SNAPSHOT_PREFIXES[^=]*=\s*&\[([^\]]*)\]/g));
+        }
+    }
+    return lists.flatMap((list) => matches(list, /"([^"]*)"/g));
 }
 
 const sources = [
@@ -88,6 +97,20 @@ const sources = [
     ...filesUnder('resources/js', ['.ts', '.vue']),
 ];
 const used = sources.map((path) => ({ path, ...keysIn(path) }));
+// The guide uses a stable fragment to look up each translated title, explanation and reading link.
+const topics = JSON.parse(read('resources/sources.json'));
+used.push({
+    path: 'resources/sources.json',
+    keys: topics.flatMap((topic) => [
+        `sources.${topic.id}`,
+        ...topic.entries.flatMap(({ id, links }) => [
+            `sources.${id}.title`,
+            `sources.${id}.text`,
+            ...links.map(([key]) => key),
+        ]),
+    ]),
+    prefixes: [],
+});
 // The release manifest is the allowlist for the public history, including notes awaiting deployment.
 const history = JSON.parse(read('resources/changelog.json'));
 used.push({

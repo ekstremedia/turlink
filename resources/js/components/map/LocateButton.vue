@@ -1,7 +1,7 @@
 <script setup vapor lang="ts">
 // My position (`map-locate`): where you are and the way back to it. In the navbar it says how exact the position is ("± 12 m";
-// "GPS" while there is none), and from 1100 px "My position" too; in full screen, which has no navbar, it is one of the tools
-// (`tool`) and only the sight is drawn. Three states: `off` (a press centres on the position and turns follow on), `follow` (the
+// "GPS" while there is none), and from 1100 px "My position" too. On small phones accuracy sits below the sight. In full screen
+// (`tool`) only the sight is drawn. Three states: `off` (a press centres on the position and turns follow on), `follow` (the
 // map keeps the position in view) and `released` (a pan, a rotate or a pinch let go of it; a press goes back to follow). The
 // state is on the button as `data-state` and in words for a screen reader. Location is asked here, on the first press, and never
 // on page load (R17); the question is the browser's own. Not drawn in the review.

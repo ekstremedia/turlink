@@ -4,9 +4,11 @@ import { computed } from 'vue';
 import { useI18n } from '../i18n';
 import AppIcon from './ui/AppIcon.vue';
 
-const props = defineProps<{ save?: boolean; hint?: string }>();
+const props = defineProps<{ save?: boolean; hint?: string; amending?: boolean }>();
 const { t } = useI18n();
-const label = computed(() => (props.save ? t('gpx.picture.save_submit') : t('gpx.picture.submit')));
+const label = computed(() =>
+    props.amending ? t('gpx.picture.amend') : props.save ? t('gpx.picture.save_submit') : t('gpx.picture.submit'),
+);
 </script>
 
 <template>
@@ -14,7 +16,11 @@ const label = computed(() => (props.save ? t('gpx.picture.save_submit') : t('gpx
         <AppIcon name="map-pinned" :size="18" />
         <span class="publish-long">{{ label }}</span>
         <span class="publish-short">{{
-            save ? t('gpx.picture.save_publish_short') : t('gpx.picture.publish_short')
+            amending
+                ? t('gpx.picture.amend_short')
+                : save
+                  ? t('gpx.picture.save_publish_short')
+                  : t('gpx.picture.publish_short')
         }}</span>
     </button>
 </template>

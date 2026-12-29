@@ -84,7 +84,7 @@ describe('GpxOpener', () => {
         const { draw, onDraw, onFile, onExample } = mountOpener();
 
         expect(draw.type).toBe('button');
-        expect(draw.textContent!.trim()).toBe('Tegn en ny rute');
+        expect(draw.textContent!.trim()).toBe('Lag en ny rute');
         draw.click();
         expect(onDraw).toHaveBeenCalledTimes(1);
         expect(onFile).not.toHaveBeenCalled();
@@ -116,6 +116,6 @@ describe('GpxOpener', () => {
         expect(host.querySelector('label span')!.textContent).toBe('or drop the file here');
         expect(host.querySelector('input')!.getAttribute('aria-label')).toBe('Choose a GPX file or drop the file here');
         expect(example.firstElementChild!.nextElementSibling!.firstChild!.textContent).toBe('Try the example trip');
-        expect(draw.textContent!.trim()).toBe('Draw a new route');
+        expect(draw.textContent!.trim()).toBe('Create a new route');
     });
 });

@@ -52,8 +52,288 @@ async fn decide(app: &Application, session: &TestResponse, ids: &[i64], action: 
     post(app, session, "routes", json!({"ids":ids,"action":action})).await
 }
 
+/// A contributor sees only the approved line and cannot edit the uploader's private library or identity.
 #[laravel::test]
-async fn ordinary_approval_requires_each_review_and_a_failed_batch_publishes_nothing(
+async fn a_public_edit_preserves_owner_approval_history_and_privacy(app: Application) -> laravel::Result<()> {
+    let site = Site::on(&app, Mount::Account);
+    let owner = site.person("walker").await?;
+    let editor = site.person("editor").await?;
+    let session = door(&app, &administrator("reviewer").await?).await;
+    let mut first = draft("Park");
+    first["show_author"] = json!(true);
+    first["walked_on"] = json!("2025-02-20");
+    first["duration_s"] = json!(3817);
+    let result = site.post(&owner, "/contributed-routes", first).await.json();
+    let id = result["id"].as_str().unwrap();
+    let path = format!("/contributed-routes/{id}");
+    let open = format!("{path}/edit");
+    let submit_path = format!("{path}/revisions");
+    let history = format!("/api/routes/{id}/history");
+    let latest = async || {
+        db::query!("SELECT latest_version FROM contributed_routes WHERE id={id}::uuid")
+            .scalar::<i64>()
+            .await
+            .unwrap()
+            .unwrap()
+    };
+    let original = latest().await;
+    site.get(&editor, &open).await.assert_status(404);
+    app.get(&history).await.assert_status(404);
+    app.get(format!("/account{open}")).await.assert_status(401);
+    decide(&app, &session, &[original], "approve_selected")
+        .await
+        .assert_ok();
+    let base = Site::on(&app, Mount::Api).get(&editor, &open).await.json();
+    assert_eq!(base["version_id"], original.to_string());
+    assert_eq!(base["route"]["author"], owner.username());
+    assert!(base["route"].get("checks").is_none());
+    assert_eq!(site.get(&owner, &open).await.json(), base);
+    let mut proposal = draft("Park");
+    proposal["show_author"] = json!(true);
+    proposal["revision"] = json!(1);
+    proposal["changes"] = json!("Add a toilet and correct the bend");
+    site.post(&editor, &submit_path, proposal.clone())
+        .await
+        .assert_status(409);
+    proposal["route"]["segments"][0][1][0] = json!(10.003);
+    proposal["route"]["places"].as_array_mut().unwrap().push(json!({
+        "kind":"toilet", "lat":60.002, "lon":10.003, "name":"Facilities", "note":"Open daily"
+    }));
+    for (field, value) in [
+        ("changes", json!(" ")),
+        ("licence", json!("CC0")),
+        ("show_author", json!(false)),
+        ("walked_on", json!("2025-02-21")),
+        ("walked", json!(false)),
+        ("accepted", json!(false)),
+        ("trip_id", json!(id)),
+        ("plan_id", json!(id)),
+    ] {
+        let mut invalid = proposal.clone();
+        invalid[field] = value;
+        site.post(&editor, &submit_path, invalid).await.assert_status(422);
+    }
+    let sent = site.post(&editor, &submit_path, proposal.clone()).await;
+    sent.assert_ok();
+    assert_eq!(sent.json(), json!({"id":id, "revision":2}));
+    let next = latest().await;
+    site.post(&owner, &submit_path, proposal.clone())
+        .await
+        .assert_status(409);
+    site.get(&editor, &path).await.assert_status(404);
+    site.get(&owner, &open).await.assert_status(409);
+    site.post(&editor, &format!("{path}/withdraw"), json!({"revision":2}))
+        .await
+        .assert_status(404);
+    let before = site.get(&owner, &path).await.json();
+    assert_eq!(before["revision"], 1);
+    assert_eq!(before["route"]["places"].as_array().unwrap().len(), 1);
+    let public = app.get(&history).await.json();
+    assert_eq!(public["revisions"].as_array().unwrap().len(), 1);
+    assert!(!public.to_string().contains("Facilities"));
+    decide(&app, &session, &[next], "approve").await.assert_status(409);
+    let details = post(&app, &session, "details", json!({"version":next})).await.json();
+    assert_eq!(details["submitter"], editor.id());
+    assert_eq!(details["owner"], owner.id());
+    assert_eq!(details["route"]["editor"], editor.username());
+    assert_eq!(details["base_revision"], 1);
+    assert_eq!(details["previous"]["places"].as_array().unwrap().len(), 1);
+    assert_eq!(details["route"]["places"].as_array().unwrap().len(), 2);
+    assert_eq!(details["route"]["duration_s"], 3817);
+    assert_eq!(details["route"]["walked_on"], "2025-02-20");
+    decide(&app, &session, &[next], "approve").await.assert_ok();
+    site.post(&editor, &submit_path, proposal).await.assert_status(412);
+    let approved = post(&app, &session, "details", json!({"published":next})).await.json();
+    assert_eq!(approved["previous"], details["previous"]);
+    assert_eq!(approved["route"], details["route"]);
+    let community = app.get(format!("/api/routes/{id}")).await.json()["community"].clone();
+    assert_eq!(community["author"], owner.username());
+    assert_eq!(community["editor"], editor.username());
+    assert_eq!(community["revision"], 2);
+    let log = app.get(&history).await.json();
+    assert_eq!(log["revisions"][0]["editor"], editor.username());
+    assert_eq!(log["revisions"][1]["editor"], owner.username());
+    assert_eq!(log["revisions"][0]["changes"], "Add a toilet and correct the bend");
+    assert_eq!(log["more"], false);
+    assert!(!log.to_string().contains("Open daily"));
+    let older = app.get(format!("{history}?before=2")).await.json();
+    assert_eq!(older["revisions"], json!([log["revisions"][1]]));
+    editor.user.erase().await?;
+    let anonymized = app.get(&history).await.json();
+    assert!(anonymized["revisions"][0]["editor"].is_null());
+    assert_eq!(anonymized["revisions"][1]["editor"], owner.username());
+    site.post(&owner, &format!("{path}/withdraw"), json!({"revision":2}))
+        .await
+        .assert_ok();
+    app.get(&history).await.assert_status(404);
+    site.get(&owner, &open).await.assert_status(404);
+    Ok(())
+}
+
+/// An editor who knows a place need not claim to have walked the route. The stored base decides the scope of the edit.
+#[laravel::test]
+async fn only_place_changes_can_skip_the_walk_declaration(app: Application) -> laravel::Result<()> {
+    let site = Site::on(&app, Mount::Account);
+    let owner = site.person("owner").await?;
+    let editor = site.person("editor").await?;
+    let session = door(&app, &administrator("reviewer").await?).await;
+    let mut edit = draft("Park");
+    edit["walked"] = json!(false);
+    site.post(&editor, "/contributed-routes", edit.clone())
+        .await
+        .assert_status(422);
+    let (id, first) = submit(&site, &owner, "Park").await?;
+    decide(&app, &session, &[first], "approve_selected").await.assert_ok();
+    let path = format!("/contributed-routes/{id}/revisions");
+    edit["show_author"] = json!(true);
+    edit["revision"] = json!(1);
+    edit["changes"] = json!("Update places");
+    site.post(&editor, &path, edit.clone()).await.assert_status(409);
+
+    let parking = edit["route"]["places"][0].clone();
+    let toilet = json!({"kind":"toilet", "lat":60.002, "lon":10.003, "name":"Facilities", "note":null});
+    edit["route"]["places"] = json!([parking, toilet]);
+    for (field, value) in [
+        ("/accepted", json!(false)),
+        ("/terms", json!("expired")),
+        ("/route/title", json!("New title")),
+        ("/route/description", json!("New description")),
+        ("/route/segments/0/1/2", json!(24.0)),
+        ("/activity", json!("cycling")),
+        ("/grade", json!("easy")),
+        ("/finish", json!("return_same_way")),
+        ("/months", json!([5])),
+        ("/suitable", json!([])),
+        ("/access", json!("Train")),
+    ] {
+        let mut mixed = edit.clone();
+        *mixed.pointer_mut(field).unwrap() = value;
+        site.post(&editor, &path, mixed).await.assert_status(422);
+    }
+
+    let mut moved = toilet.clone();
+    moved["lon"] = json!(10.004);
+    let mut renamed = moved.clone();
+    renamed["name"] = json!("West");
+    for (index, places) in [
+        json!([parking, toilet]),
+        json!([toilet, parking]),
+        json!([moved, parking]),
+        json!([renamed, parking]),
+        json!([parking]),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        edit["revision"] = json!(index + 1);
+        edit["route"]["places"] = places;
+        site.post(&editor, &path, edit.clone()).await.assert_ok();
+        let version = db::query!("SELECT latest_version FROM contributed_routes WHERE id={id}::uuid")
+            .scalar::<i64>()
+            .await?
+            .unwrap();
+        let details = post(&app, &session, "details", json!({"version":version})).await.json();
+        assert_eq!(details["route"]["places"], edit["route"]["places"]);
+        assert!(details["route"].get("walked").is_none());
+        assert_eq!(details["route"]["walked_on"], details["previous"]["walked_on"]);
+        decide(&app, &session, &[version], "approve_selected").await.assert_ok();
+    }
+    Ok(())
+}
+
+#[laravel::test]
+async fn refusal_or_loss_of_an_editor_never_takes_down_the_uploaders_route(app: Application) -> laravel::Result<()> {
+    let site = Site::on(&app, Mount::Api);
+    let owner = site.person("owner").await?;
+    let mut editor = site.person("editor").await?;
+    let session = door(&app, &administrator("reviewer").await?).await;
+    let (id, first) = submit(&site, &owner, "River").await?;
+    decide(&app, &session, &[first], "approve_selected").await.assert_ok();
+    let path = format!("/contributed-routes/{id}");
+    let mut proposal = draft("River park");
+    proposal["show_author"] = json!(true);
+    proposal["revision"] = json!(1);
+    proposal["changes"] = json!("New name");
+    let offer = async || {
+        site.post(&editor, &format!("{path}/revisions"), proposal.clone())
+            .await
+            .assert_ok();
+        db::query!("SELECT latest_version FROM contributed_routes WHERE id={id}::uuid")
+            .scalar::<i64>()
+            .await
+            .unwrap()
+            .unwrap()
+    };
+    let rejected = offer().await;
+    post(
+        &app,
+        &session,
+        "routes",
+        json!({"ids":[rejected],"action":"reject","reason":"Wrong river"}),
+    )
+    .await
+    .assert_ok();
+    let original = site.get(&owner, &path).await.json();
+    assert_eq!(original["route"]["title"], "River");
+    assert!(original["reason"].is_null());
+    let pending = offer().await;
+    editor.user.ban(None).await?;
+    decide(&app, &session, &[pending], "approve_selected")
+        .await
+        .assert_status(409);
+    let open = site.get(&owner, &format!("{path}/edit")).await.json();
+    assert_eq!(open["revision"], 1);
+    assert!(open["route"]["author"].is_null());
+    editor.user.erase().await?;
+    let history = app.get(format!("/api/routes/{id}/history")).await.json();
+    assert_eq!(history["revisions"].as_array().unwrap().len(), 1);
+    assert!(!history.to_string().contains("Wrong river"));
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_new_publication_starts_its_own_history_even_after_the_previous_editor_leaves(
+    app: Application,
+) -> laravel::Result<()> {
+    let site = Site::on(&app, Mount::Account);
+    let owner = site.person("owner").await?;
+    let editor = site.person("editor").await?;
+    let session = door(&app, &administrator("reviewer").await?).await;
+    let (id, first) = submit(&site, &owner, "Creek").await?;
+    decide(&app, &session, &[first], "approve_selected").await.assert_ok();
+    let path = format!("/contributed-routes/{id}");
+    let mut proposal = draft("River");
+    proposal["revision"] = json!(1);
+    proposal["show_author"] = json!(true);
+    proposal["changes"] = json!("New title");
+    site.post(&editor, &format!("{path}/revisions"), proposal)
+        .await
+        .assert_ok();
+    site.post(&owner, &format!("{path}/withdraw"), json!({"revision":1}))
+        .await
+        .assert_ok();
+    editor.user.erase().await?;
+
+    let mut update = draft("Brook");
+    update["revision"] = json!(1);
+    update["from_index"] = json!(0);
+    update["to_index"] = json!(2);
+    let sent = site.put(&owner, &path, update).await;
+    sent.assert_ok();
+    assert_eq!(sent.json()["revision"], 3);
+    let next = db::query!("SELECT latest_version FROM contributed_routes WHERE id={id}::uuid")
+        .scalar::<i64>()
+        .await?
+        .unwrap();
+    decide(&app, &session, &[next], "approve_selected").await.assert_ok();
+    let history = app.get(format!("/api/routes/{id}/history")).await.json();
+    assert_eq!(history["revisions"].as_array().unwrap().len(), 1);
+    assert_eq!(history["revisions"][0]["revision"], 3);
+    Ok(())
+}
+
+#[laravel::test]
+async fn approval_records_the_review_of_each_opened_version_and_rolls_back_an_incomplete_batch(
     app: Application,
 ) -> laravel::Result<()> {
     let queue = queue::fake();
@@ -74,6 +354,19 @@ async fn ordinary_approval_requires_each_review_and_a_failed_batch_publishes_not
         .equals("page", 1)
         .equals("rows.0.title", "Lake");
     assert!(!list.text().contains("Note for preview"));
+    let page = list.assert_inertia();
+    let messages = &page.page().props["messages"];
+    for field in [
+        "amend_added",
+        "amend_moved",
+        "activity",
+        "grade",
+        "finish",
+        "months",
+        "access",
+    ] {
+        assert!(messages[format!("community.editor.{field}")].is_string(), "{field}");
+    }
     app.get("/admin/reviews?q=wOOd")
         .with_cookies_from(&a)
         .await
@@ -81,16 +374,20 @@ async fn ordinary_approval_requires_each_review_and_a_failed_batch_publishes_not
         .assert_inertia()
         .equals("total", 1);
     decide(&app, &a, &[first], "review").await.assert_status(409);
+    decide(&app, &a, &[first], "approve").await.assert_status(409);
     let preview = post(&app, &a, "details", json!({"version":first})).await;
     preview.assert_ok();
     assert_eq!(preview.json()["route"]["places"][0]["note"], "Note for preview");
     assert!(preview.json()["route"]["author"].is_null());
-    decide(&app, &a, &[first], "approve").await.assert_status(409);
-    decide(&app, &a, &[first], "review").await.assert_ok();
-    decide(&app, &a, &[first], "review").await.assert_ok();
     decide(&app, &b, &[first], "review").await.assert_status(409);
     decide(&app, &b, &[first], "approve").await.assert_status(409);
     decide(&app, &a, &[first, second], "approve").await.assert_status(409);
+    assert_eq!(
+        db::query!("SELECT count(*) FROM route_review_receipts WHERE reviewed")
+            .scalar::<i64>()
+            .await?,
+        Some(0)
+    );
     assert_eq!(
         db::query!("SELECT count(*) FROM public_contributed_routes")
             .scalar::<i64>()
@@ -98,6 +395,8 @@ async fn ordinary_approval_requires_each_review_and_a_failed_batch_publishes_not
         Some(0)
     );
     post(&app, &a, "details", json!({"version":second})).await.assert_ok();
+    // Older clients can still mark a version separately. Approval must not duplicate that audit entry.
+    decide(&app, &a, &[second], "review").await.assert_ok();
     decide(&app, &a, &[second], "review").await.assert_ok();
     decide(&app, &a, &[first, second], "approve").await.assert_ok();
     decide(&app, &b, &[first], "reject").await.assert_status(422);
@@ -110,6 +409,12 @@ async fn ordinary_approval_requires_each_review_and_a_failed_batch_publishes_not
     );
     assert_eq!(
         db::query!("SELECT count(*) FROM admin_actions WHERE action='review_route' AND fields='[]'::jsonb")
+            .scalar::<i64>()
+            .await?,
+        Some(2)
+    );
+    assert_eq!(
+        db::query!("SELECT count(*) FROM admin_actions WHERE action='approve_route' AND fields='[]'::jsonb")
             .scalar::<i64>()
             .await?,
         Some(2)
@@ -298,6 +603,8 @@ async fn old_actions_are_linked_only_for_unambiguous_writes_in_the_same_transact
     })
     .await?;
     let log = app.get("/admin/actions").with_cookies_from(&a).await;
+    let page = log.assert_inertia();
+    assert!(page.page().props["messages"]["community.editor.amend_added"].is_string());
     log.assert_inertia()
         .equals("rows.2.route_title", "First")
         .equals("rows.3.route_title", "First");
@@ -1009,7 +1316,6 @@ async fn notifications_wait_for_commit_and_deliver_only_the_intended_content(app
         assert!(mime.contains(&format!("Content-ID: <{cid}>")));
     }
     post(&app, &a, "details", json!({"version":version})).await.assert_ok();
-    decide(&app, &a, &[version], "review").await.assert_ok();
     decide(&app, &a, &[version], "approve").await.assert_ok();
     let sent = mail.sent::<ReviewNotice>();
     assert_eq!(sent.len(), 3);
@@ -1185,5 +1491,109 @@ async fn contribution_switch_is_independent_of_registration(app: Application) ->
             .await?,
         Some(2)
     );
+    Ok(())
+}
+
+#[laravel::test(app=mail_app)]
+async fn a_route_edit_has_a_private_review_and_a_localized_diff_for_both_participants(
+    app: Application,
+) -> laravel::Result<()> {
+    let mail = mail::fake();
+    let site = Site::on(&app, Mount::Account);
+    let owner = site.person("owner").await?;
+    let editor = site.person("editor").await?;
+    let admin = administrator("reviewer").await?;
+    let session = door(&app, &admin).await;
+    let (id, original) = submit(&site, &owner, "North loop").await?;
+    decide(&app, &session, &[original], "approve_selected")
+        .await
+        .assert_ok();
+    let path = format!("/contributed-routes/{id}/revisions");
+    let latest = async || {
+        db::query!("SELECT latest_version FROM contributed_routes WHERE id={id}::uuid")
+            .scalar::<i64>()
+            .await
+            .unwrap()
+            .unwrap()
+    };
+    let mut edit = draft("North loop");
+    edit["revision"] = json!(1);
+    edit["changes"] = json!("Marked the facilities near the bridge");
+    edit["show_author"] = json!(true);
+    edit["locale"] = json!("en");
+    edit["route"]["segments"][0][1][1] = json!(60.00347);
+    edit["route"]["places"].as_array_mut().unwrap().push(json!({
+        "kind":"toilet", "name":"Bridge <b>WC</b>", "note":"A place note", "lat":60.00347, "lon":10.001
+    }));
+    let baseline = mail.sent::<ReviewNotice>().len();
+    site.post(&editor, &path, edit.clone()).await.assert_ok();
+    let sent = mail.sent::<ReviewNotice>();
+    assert_eq!(sent.len(), baseline + 2);
+    let notices = &sent[baseline..];
+    let alert = notices.iter().find(|m| m.has_to(&admin.email)).unwrap();
+    assert!(alert.html().unwrap().contains(&format!("@{}", editor.username())));
+    assert!(notices.iter().any(|m| m.has_to(&editor.user.email)));
+    assert!(notices.iter().all(|m| !m.has_to(&owner.user.email)));
+    let pending = latest().await;
+    post(
+        &app,
+        &session,
+        "routes",
+        json!({"ids":[pending],"action":"reject","reason":"Check the bridge"}),
+    )
+    .await
+    .assert_ok();
+    let sent = mail.sent::<ReviewNotice>();
+    assert_eq!(sent.len(), baseline + 3);
+    assert!(sent.last().unwrap().has_to(&editor.user.email));
+    assert!(sent.last().unwrap().text().unwrap().contains("Check the bridge"));
+
+    // A declined proposal has not changed the published base.
+    site.post(&editor, &path, edit.clone()).await.assert_ok();
+    let before = mail.sent::<ReviewNotice>().len();
+    decide(&app, &session, &[latest().await], "approve_selected")
+        .await
+        .assert_ok();
+    let sent = mail.sent::<ReviewNotice>();
+    assert_eq!(sent.len(), before + 2);
+    for (person, locale) in [(&owner, Locale::Es), (&editor, Locale::En)] {
+        let notice = sent[before..].iter().find(|m| m.has_to(&person.user.email)).unwrap();
+        assert_eq!(notice.subject(), locale.t("mail.reviews.edit_published"));
+        assert!(!notice.html().unwrap().contains("<b>WC</b>"));
+        for body in [notice.html().unwrap(), notice.text().unwrap()] {
+            for visible in [
+                "Marked the facilities near the bridge",
+                "Bridge",
+                locale.t("trip.story.toilet"),
+                locale.t("mail.reviews.line_changed"),
+                &format!("@{}", editor.username()),
+                &format!("/map?r={id}"),
+            ] {
+                assert!(body.contains(visible), "missing {visible}");
+            }
+            for hidden in [
+                "A place note",
+                "60.00347",
+                "Note for preview",
+                "Check the bridge",
+                &owner.user.email,
+                &editor.user.email,
+            ] {
+                assert!(!body.contains(hidden));
+            }
+        }
+    }
+    // The owner suggesting their own change has a single mailbox in both roles.
+    edit["revision"] = json!(3);
+    edit["route"]["title"] = json!("North bridge loop");
+    edit["changes"] = json!("Clarified the route name");
+    site.post(&owner, &path, edit).await.assert_ok();
+    let before = mail.sent::<ReviewNotice>().len();
+    decide(&app, &session, &[latest().await], "approve_selected")
+        .await
+        .assert_ok();
+    let sent = mail.sent::<ReviewNotice>();
+    assert_eq!(sent.len(), before + 1);
+    assert!(sent.last().unwrap().has_to(&owner.user.email));
     Ok(())
 }

@@ -24,7 +24,7 @@ import type { Editing, Position } from '../gpx/editing';
 import type { Playback } from '../gpx/playback';
 import type { Suggestion, Track } from '../gpx/track';
 import { linkPhone } from './trip-phone';
-import { contourLayers, contourSource, CONTOUR_LINES_BEFORE, CONTOUR_SOURCE } from './contours';
+import { contourLayers, contourSource, CONTOUR_LINES_BEFORE, CONTOUR_SOURCE, removeContours } from './contours';
 import { mostlyOutsideNorway } from './coverage';
 import type { EditLayer, EditMap } from './edit-layer';
 import { animationFrames, linkCursor, perFrame, type FrameClock } from './link';
@@ -42,6 +42,7 @@ import {
     TERRAIN_MAXZOOM,
     TERRAIN_TILE_SIZE,
     type ResolvedStyle,
+    type StyleJson,
 } from './style';
 
 /** What the page tells the visitor about the map, as it changes. */
@@ -120,8 +121,10 @@ export interface TripMapOptions {
 export interface TripMap {
     /** On-demand owner tools draw transient marks on this same viewer. */
     readonly viewer: RouteViewer;
-    /** Bring a listed stop into view without changing the recorded line. */
-    focusPlace(position: { lon: number; lat: number }): void;
+    /** Swap only the background beneath the route. A null style removes the imagery source entirely. */
+    setSatellite(imagery: StyleJson | null): void;
+    /** Centre on the marker itself, including stops off the line. Return false while no map can show it. */
+    focusPlace(position: Position, event: MouseEvent): boolean;
     /** Pan under the crosshair or pick directly. Pass null to finish. With keepView the camera stays where the user put it. */
     place(position: Position | null, moved?: () => void, onPick?: (at: Position) => void, keepView?: boolean): boolean;
     /** Replace only the markers after an owner write. */
@@ -245,6 +248,10 @@ export function withLocalNames(layers: LayerSpecification[], locale: string): La
 export function installStyle(map: StyleMap, style: ResolvedStyle, locale: string): void {
     map.setGlyphs(style.glyphs);
     map.setSprite(style.sprite);
+    installBase(map, style, locale);
+}
+
+function installBase(map: StyleMap, style: ResolvedStyle, locale: string): void {
     for (const [id, source] of Object.entries(style.sources)) if (!map.getSource(id)) map.addSource(id, source);
     for (const layer of withLocalNames(style.layers, locale)) {
         // Under kart3d's placeholder: the route, the cursor and kart3d's own labels stay above the map.
@@ -384,6 +391,9 @@ export function listenForPlace(map: MapLibreMap, moved?: () => void, onPick?: (a
 /** Shows the trip on a map in `options.host`. Throws what kart3d throws for a route it cannot draw. */
 export function mountTrip(engine: TripMapEngine, options: TripMapOptions): TripMap {
     const { host, track, style, locale, cursor, editing, strings } = options;
+    let base = style;
+    let installed = style;
+    let contoursReady = false;
     const made = viewerOptions(options);
     const viewer = engine.createViewer(host, made, (missing) => {
         tilesLost = missing;
@@ -444,6 +454,15 @@ export function mountTrip(engine: TripMapEngine, options: TripMapOptions): TripM
         }
     };
 
+    // MapLibre may restore the old layers after a lost context, even if permission changed in the meantime.
+    function clearPreviousBase(map: MapLibreMap) {
+        if (installed === base) return;
+        removeContours(map);
+        for (const { id } of installed.layers.toReversed()) if (map.getLayer(id)) map.removeLayer(id);
+        if (map.getSource('imagery')) map.removeSource('imagery');
+        installed = base;
+    }
+
     const stopStyle = viewer.onStyleLoad(({ map }) => {
         const styleMap = map as unknown as StyleMap;
         cooperateWithPage(map as unknown as GestureMap, options.gestureHints);
@@ -453,7 +472,8 @@ export function mountTrip(engine: TripMapEngine, options: TripMapOptions): TripM
             const control = engine.attribution(style.terrainCredit);
             addCompactCredits(map as unknown as CreditsMap, control, strings.helpDataHeading!);
         }
-        installStyle(styleMap, style, locale);
+        clearPreviousBase(map as unknown as MapLibreMap);
+        installStyle(styleMap, base, locale);
         // The trip as it is now: a style loaded again (a lost context) has none of what edits have put on it since.
         installPlaces(styleMap, shown);
         showPlaces(map, track);
@@ -484,7 +504,9 @@ export function mountTrip(engine: TripMapEngine, options: TripMapOptions): TripM
         }
         stopContours?.();
         stopContours = engine.contours(() => {
-            if (viewer.getMap()) installContours(styleMap, firstLabelLayer(style));
+            if (gone || !viewer.getMap()) return;
+            contoursReady = true;
+            if (base === style) installContours(styleMap, firstLabelLayer(style));
         });
     });
     const stopState = viewer.on('state', (state) => {
@@ -524,9 +546,38 @@ export function mountTrip(engine: TripMapEngine, options: TripMapOptions): TripM
 
     return {
         viewer,
-        focusPlace(position) {
+        setSatellite(imagery) {
+            // Both local styles share their vector source, glyphs and sprites. Retain these and kart3d's
+            // terrain, camera and overlays. Replacing the entire style would destroy the editing layers.
+            const previous = base;
+            base = imagery
+                ? {
+                      ...style,
+                      sources: { ...style.sources, imagery: imagery.sources.imagery! },
+                      layers: imagery.layers.filter((layer) => layer.type !== 'background'),
+                  }
+                : style;
             const map = viewer.getMap();
-            if (map) map.jumpTo({ center: [position.lon, position.lat], zoom: Math.max(15, map.getZoom()) });
+            // The first style load or context restoration will pick up the new choice.
+            if (gone || previous === base || !map?.getStyle() || !map.getLayer(PLACEHOLDER_LAYER)) return;
+            clearPreviousBase(map);
+            installBase(map, base, locale);
+            if (!imagery) {
+                setHillshade(map, style.hillshade, viewer.getState().mode);
+                if (contoursReady) installContours(map, firstLabelLayer(style));
+            }
+        },
+        focusPlace(position, event) {
+            const map = viewer.getMap();
+            if (!map || gone) return false;
+            // A stop refits the line. Pause instead, then mark this as a visitor move for the initial GPS fix.
+            if (viewer.getFlyover()?.playing) viewer.pause();
+            map.jumpTo(
+                { center: [position.lon, position.lat], zoom: Math.max(16, map.getZoom()) },
+                { originalEvent: event },
+            );
+            host.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
+            return true;
         },
         setPlaces(places) {
             shown = { ...shown, waypoints: places };

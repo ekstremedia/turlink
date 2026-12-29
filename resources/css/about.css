@@ -6,7 +6,8 @@
     max-width: 38rem;
 }
 .answers h1 {
-    font-size: clamp(2.25rem, 9vw, 3.5rem);
+    /* Even “Novedades” fits between the margins at 200% text. */
+    font-size: min(16vw, clamp(2.25rem, 9vw, 3.5rem));
     line-height: 1.08;
 }
 .answers h2 {

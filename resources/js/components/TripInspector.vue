@@ -13,11 +13,12 @@
 // on a phone and a tablet, not behind the sheet: the tools and the map are used together.
 import { accountPlan } from '../gpx/account-plan';
 import { storyKey } from '../trips/story';
-import { computed, inject, ref } from 'vue';
+import { computed, inject, nextTick, ref } from 'vue';
 import type { Editing } from '../gpx/editing';
 import { keyPlaces } from '../gpx/places';
 import type { SavedCopy } from '../gpx/saved';
-import type { Suggestion, Track } from '../gpx/track';
+import type { Suggestion, Track, Waypoint } from '../gpx/track';
+import type { TripMap } from '../map/trip-map';
 import { useI18n } from '../i18n';
 import { formattersFor, type SpeedStyle } from '../units';
 import SpeedSwitch from './SpeedSwitch.vue';
@@ -31,6 +32,7 @@ const account = inject(accountPlan, null);
 const props = defineProps<{
     name: string;
     track: Track;
+    map?: TripMap | null;
     suggestions: Suggestion[];
     moreSuggestions: boolean;
     speedStyle: SpeedStyle;
@@ -48,6 +50,13 @@ const { t, number } = useI18n();
 const units = formattersFor({ t, number });
 const along = computed(() => keyPlaces(props.track));
 const on = props.editing?.on ?? ref(false);
+
+/** On a phone the list covers the map. Restore focus to the sheet handle when it closes. */
+function showWaypoint(waypoint: Waypoint, event: MouseEvent) {
+    if (!props.map?.focusPlace(waypoint, event) || !props.open) return;
+    emit('toggle');
+    void nextTick(() => document.querySelector<HTMLElement>('[data-trip="details"]')?.focus({ preventScroll: true }));
+}
 </script>
 
 <template>
@@ -123,6 +132,8 @@ const on = props.editing?.on ?? ref(false);
                 :waypoints="track.waypoints"
                 :routes="track.routes"
                 :along="along"
+                :can-show="!!map"
+                @waypoint="showWaypoint"
                 @go="(distanceM: number) => emit('place', distanceM)"
             />
         </div>
@@ -133,7 +144,10 @@ const on = props.editing?.on ?? ref(false);
                 <AppIcon name="lock-keyhole" :size="15" />{{ t('gpx.open.privacy') }}
             </p>
             <template v-if="account?.plan.value">
-                <p class="keep-line">
+                <p v-if="account.plan.value.amendment" class="keep-line" data-testid="amendment-status">
+                    {{ t('gpx.community.amending', { revision: account.plan.value.revision }) }}
+                </p>
+                <p v-else class="keep-line">
                     {{
                         account.dirty.value
                             ? t('gpx.menu.unsaved', { name: account.plan.value.route.title })
@@ -141,7 +155,10 @@ const on = props.editing?.on ?? ref(false);
                     }}
                 </p>
                 <p v-if="account.plan.value.route.credit" class="keep-line">
-                    {{ account.plan.value.route.credit.title }} · {{ account.plan.value.route.credit.author }} ·
+                    {{ account.plan.value.route.credit.title }} ·
+                    <template v-if="account.plan.value.route.credit.author">
+                        {{ account.plan.value.route.credit.author }} ·
+                    </template>
                     {{ account.plan.value.route.credit.licence }}
                 </p>
             </template>

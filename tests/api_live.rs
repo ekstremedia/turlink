@@ -1448,25 +1448,31 @@ async fn public_walk_counts_recent_tabs_for_one_grant_without_changing_consent(
     Ok(())
 }
 
-fn shared_cache() -> Application {
-    app::testing::configure()
-        .with_envs([("CACHE_STORE", "database")])
-        .create()
+/// The short link a tab opens and the cache key shared by all tabs watching it.
+async fn counted_link(site: &Site<'_>, owner: &Person) -> laravel::Result<(Walk, String, String)> {
+    let walk = Walk::start(site, owner).await;
+    let choice = public_choice(&walk, &walk.state(site, owner).await);
+    let answer = site.put(owner, &walk.path("/live/public"), choice).await;
+    answer.assert_ok();
+    let short = answer.json()["public_short_code"].as_str().unwrap().to_owned();
+    let nonce = db::query!("SELECT public_nonce FROM live_sources")
+        .scalar::<String>()
+        .await?
+        .unwrap();
+    Ok((walk, short, format!("public-walk:{}", ApiToken::hash(&nonce))))
 }
 
-#[laravel::test(app = shared_cache)]
-async fn public_walk_counts_stay_bounded_and_a_busy_cache_never_denies_readers(
-    app: Application,
-) -> laravel::Result<()> {
+/// The count is optional after 50 ms. Exercise its bounds and expiry with the in-memory cache so they
+/// do not depend on how long PostgreSQL takes to answer under load.
+#[laravel::test]
+async fn public_walk_counts_stay_bounded_and_expire(app: Application) -> laravel::Result<()> {
     let site = Site::on(&app, Mount::Api);
     let owner = site.person("tabs").await?;
-    let walk = Walk::start(&site, &owner).await;
-    let choice = public_choice(&walk, &walk.state(&site, &owner).await);
-    let state = site.put(&owner, &walk.path("/live/public"), choice).await.json();
-    let short = state["public_short_code"].as_str().unwrap();
+    let (walk, short, key) = counted_link(&site, &owner).await?;
+    app.freeze_time();
     let poll = || {
         app.get("/api/public-walk")
-            .token(short)
+            .token(&short)
             .header("x-live-viewer", laravel::str::uuid().to_string())
     };
     let (first, second) = task::join!(poll(), poll());
@@ -1474,25 +1480,43 @@ async fn public_walk_counts_stay_bounded_and_a_busy_cache_never_denies_readers(
     second.assert_ok();
     assert_eq!(walk.state(&site, &owner).await["public_viewers"], 2);
 
-    let nonce = db::query!("SELECT public_nonce FROM live_sources")
-        .scalar::<String>()
-        .await?
-        .unwrap();
-    let key = format!("public-walk:{}", ApiToken::hash(&nonce));
-    let lock = cache::lock(&format!("{key}:lock"), 5.seconds())?;
-    assert!(lock.acquire().await?);
-    let busy = poll().await;
-    busy.assert_ok();
-    assert!(busy.json().get("public_viewers").is_none());
-    lock.release().await?;
     let until = laravel::now().timestamp().as_millisecond() + 15_000;
     let full = (0..1000)
         .map(|n| (ApiToken::hash(&n.to_string()), until))
         .collect::<std::collections::HashMap<_, _>>();
     cache::put(&key, full, 15.seconds()).await?;
-    assert_eq!(poll().await.json()["public_viewers"], 1000);
+    let bounded = poll().await;
+    bounded.assert_ok();
+    assert_eq!(bounded.json()["public_viewers"], 1000);
     app.travel(16.seconds());
-    assert_eq!(poll().await.json()["public_viewers"], 1);
+    let fresh = poll().await;
+    fresh.assert_ok();
+    assert_eq!(fresh.json()["public_viewers"], 1);
+    Ok(())
+}
+
+fn shared_cache() -> Application {
+    app::testing::configure()
+        .with_envs([("CACHE_STORE", "database")])
+        .create()
+}
+
+#[laravel::test(app = shared_cache)]
+async fn public_walk_with_a_busy_cache_never_denies_readers(app: Application) -> laravel::Result<()> {
+    let site = Site::on(&app, Mount::Api);
+    let owner = site.person("busy").await?;
+    let (_, short, key) = counted_link(&site, &owner).await?;
+    app.freeze_time();
+    let lock = cache::lock(&format!("{key}:lock"), 5.seconds())?;
+    assert!(lock.acquire().await?);
+    let busy = app
+        .get("/api/public-walk")
+        .token(&short)
+        .header("x-live-viewer", laravel::str::uuid().to_string())
+        .await;
+    lock.release().await?;
+    busy.assert_ok();
+    assert!(busy.json().get("public_viewers").is_none());
     Ok(())
 }
 

@@ -7,7 +7,6 @@ import AppDialog from '../components/ui/AppDialog.vue';
 import AppIcon from '../components/ui/AppIcon.vue';
 import WalkContours from '../components/WalkContours.vue';
 import TripPageBar from '../components/TripPageBar.vue';
-import LanguageDisclosure from '../components/LanguageDisclosure.vue';
 import { elapsed, startRead } from '../trips/live-walk';
 import { mergeBlocks, pathLines, plot, totals, type Block, type Snapshot, type XY } from '../trips/public-walk';
 import '../../css/public-walk.css';
@@ -299,7 +298,7 @@ const profiles = computed(() =>
 </script>
 <template>
     <div class="studio walk-page">
-        <TripPageBar :title="t('walk.title')" :inert="full">
+        <TripPageBar :languages="languages" :title="t('walk.title')" :inert="full">
             <span
                 v-if="last?.public_viewers != null"
                 class="walk-watchers comes from-above"
@@ -326,7 +325,6 @@ const profiles = computed(() =>
                 <span>{{ t('walk.details') }}</span>
                 <AppIcon name="chevron-right" :size="16" />
             </button>
-            <LanguageDisclosure :languages="languages" flags />
         </TripPageBar>
         <main class="walk-layout" :class="{ split: mapped, folded: !shown }">
             <component

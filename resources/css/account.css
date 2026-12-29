@@ -1,5 +1,5 @@
 /*
- * The account screens in `AccountShell` (friends, edit profile, the administrators' password question): one panel on
+ * The administrators’ password question in `AccountShell` uses one panel on
  * the photo of the landscape. Only the Vue pages use these, so they are not in base.css, which the landing page
  * inlines. The photo, its veil, the fields and the buttons are base.css's.
  */
@@ -83,20 +83,6 @@
     text-decoration: underline;
 }
 
-/* The password, a form of its own under the profile's. */
-.settings-view {
-    margin-top: 24px;
-    padding-top: 20px;
-    border-top: 1px solid var(--line);
-}
-.settings-view h2 {
-    font-size: 1.1rem;
-    letter-spacing: -0.02em;
-}
-/* The form's button, as far under its last field as a `.primary` is; not every `.btn` of such a section. */
-.settings-view > .full {
-    margin-top: 22px;
-}
 .control select {
     outline: none;
     border: none;

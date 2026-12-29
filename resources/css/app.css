@@ -6,6 +6,7 @@
  *   - tokens.css: TurLink's colours and fonts, as custom properties on <html>.
  *   - base.css: the design system's own parts (buttons, header, dialogs, fields), in the
  *     `components` layer so that a utility class on an element still wins.
+ *   - reading-tools.css and flags.css: language and theme controls in every header.
  *   - theme.css: the palette transition after a press of the theme switch.
  *   - motion.css: how the parts of a page come and go, which the plain views do without.
  *   - account.css: the account screens, which only the Vue pages have.
@@ -16,6 +17,8 @@
 @import 'tailwindcss' source(none);
 @import './tokens.css';
 @import './theme.css';
+@import './reading-tools.css';
+@import './flags.css';
 @import './base.css' layer(components);
 @import './motion.css' layer(components);
 @import './account.css' layer(components);

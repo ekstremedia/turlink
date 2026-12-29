@@ -23,7 +23,7 @@ async function open(
     const stack = await openForEditing(fixtureText('loop'), messages);
     const host = mountVapor(
         StudioToolbar,
-        { trip, exportable, editable, saveable: false, dirty: false, editing: stack.editing },
+        { languages: [], trip, exportable, editable, saveable: false, dirty: false, editing: stack.editing },
         { messages, locale },
     );
     return { ...stack, host };
@@ -32,6 +32,7 @@ async function open(
 it('offers publishing in the toolbar once a draft can be saved, separate from the file menu', async () => {
     const onLibrary = vi.fn();
     const host = mountVapor(StudioToolbar, {
+        languages: [],
         trip: true,
         exportable: true,
         editable: true,
@@ -52,6 +53,38 @@ it('names the private save on both sizes of the publish button for a walk with c
     expect(part(host, 'button')!.getAttribute('aria-label')).toBe(nb['gpx.picture.save_submit']);
     expect(part(host, '.publish-short')!.textContent).toBe(nb['gpx.picture.save_publish_short']);
     expect(part(host, '.publish-long')!.textContent).toBe(nb['gpx.picture.save_submit']);
+});
+
+it('keeps the proposal separate from private saves on phones and desktops', async () => {
+    HTMLDialogElement.prototype.showModal = function () {
+        this.setAttribute('open', '');
+    };
+    HTMLDialogElement.prototype.close = function () {
+        this.removeAttribute('open');
+    };
+    const onLibrary = vi.fn();
+    const host = mountVapor(StudioToolbar, {
+        trip: true,
+        exportable: true,
+        editable: true,
+        saveable: true,
+        account: true,
+        amending: true,
+        dirty: true,
+        onLibrary,
+    });
+    const submit = part(host, '[data-tool="submit"]')!;
+    expect(submit.getAttribute('aria-label')).toBe(nb['gpx.picture.amend']);
+    expect(submit.querySelector('.publish-short')!.textContent).toBe(nb['gpx.picture.amend_short']);
+    expect(submit.querySelector('.publish-long')!.textContent).toBe(nb['gpx.picture.amend']);
+    submit.click();
+    expect(onLibrary).toHaveBeenCalledWith('submit');
+    expect(part(host, '[data-tool="save"]')).toBeNull();
+    part(host, '[data-tool="files-more"]')!.click();
+    await nextTick();
+    expect(part(host, '[data-menu="library"]')).not.toBeNull();
+    for (const action of ['copy', 'cloud-save', 'save', 'save-as'])
+        expect(part(host, `[data-menu="${action}"]`)).toBeNull();
 });
 
 describe('the Overview/Edit switch', () => {

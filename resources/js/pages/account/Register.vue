@@ -102,12 +102,11 @@ async function submit() {
 </script>
 
 <template>
-    <QuietShell class="enter enter-register" :class="{ 'enter-long': open }" :languages="languages">
+    <QuietShell summit class="enter enter-register" :class="{ 'enter-long': open }" :languages="languages">
         <!-- No browser validation: its bubbles speak the browser's language, and the page has its own texts. -->
         <form v-if="open" novalidate @submit.prevent="submit">
             <h1>{{ t('account.register.title') }}</h1>
             <AuthSwitch to="login">{{ t('account.register.has_account') }}</AuthSwitch>
-            <p class="enter-intro">{{ t('account.register.intro') }}</p>
             <LegalLine />
             <!-- The server has the rules (`src/rules.rs`): the lengths only stop the typing where it would refuse. -->
             <div class="field-group">

@@ -15,6 +15,9 @@ pages have their styles and texts inside the program, so they need `cargo build 
   44 px. `tests/design_sources.test.mjs` and the accessibility specs check this in both themes.
 - A small script in the head sets the theme before the first paint, from the person's choice or the device.
 - Change language with `changeLanguage` in Vue and `partials/languages.html` in a view. Both keep the page open.
+- For language dropdowns use `LanguageDisclosure.vue` or `partials/reading_tools.html`. Only the selected flag is
+  visible when closed. Give it an accessible name. Open to flags and full language names, with a check beside the
+  current language. Bokmål and Nynorsk share the Norwegian flag.
 
 ## Motion
 

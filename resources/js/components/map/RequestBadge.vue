@@ -1,9 +1,9 @@
 <script setup vapor lang="ts">
-// The waiting count on Friends and on the compact menu while following. A count already waiting
+// The waiting count on the profile, map and compact menu. A count already waiting
 // at sign-in is there from the start. Each later count grows from the corner of the icon.
 import { ref, useTemplateRef, watch } from 'vue';
 import { useLeaving } from '../../motion';
-import { badgeText } from '../../record/format';
+import { badgeText } from '../../record/badge';
 
 const props = defineProps<{ count: number }>();
 const badge = useTemplateRef<HTMLElement>('badge');

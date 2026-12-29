@@ -83,9 +83,13 @@ Esri World Imagery with our tracks, huts, peaks and names on top. It needs two p
 
 1. **The operator's.** `SATELLITE_ENABLED` is off by default. Read Esri's terms before you switch it on: licence,
    credit, caching and what happens to visitors' data. This project has not cleared them for you.
-2. **Each visitor's.** The first press on Satellite explains that Esri receives the IP address and sees which areas are
-   viewed. The answer is kept in that browser only (`turlink-esri-v1` in `localStorage`). A layer saved on the account
-   or a shared link cannot give it. Choosing Outdoor takes it back.
+2. **Each visitor's.** The layer chooser explains that Esri receives the IP address and sees which areas are viewed.
+   Opening the chooser makes no request to Esri. Pressing Satellite grants permission and switches the map in one
+   step. The browser remembers permission in `turlink-esri-v1` in `localStorage`. A layer saved on the account or
+   a shared link cannot grant it. Choosing Outdoor withdraws it across tabs.
+
+The GPX editor starts each file on Outdoor, even in a browser with permission. The Layers button changes the
+background of the existing map so the camera, selected point and unsaved changes stay in place.
 
 The pictures go straight from Esri to the browser, only while the layer is shown. The service worker never keeps them.
 
