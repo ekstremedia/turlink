@@ -13,7 +13,7 @@ import { localPreview } from '../../mark/access';
 import { icons } from '../../icons';
 import { useI18n } from '../../i18n';
 import type { LiveMap } from '../../map/live';
-import { createRetry } from '../../map/retry';
+import { createRetry, inTime } from '../../map/retry';
 import { resetMapView, type MapCamera, type MapView } from '../../map/view';
 import type { Controller } from '../../record/controller';
 import { visibleLayer } from '../../record/satellite';
@@ -245,7 +245,7 @@ onMounted(() => {
 async function load() {
     try {
         cameraUpdatedWhileStarting = false;
-        const { startLiveMap } = await import('../../map/live');
+        const { startLiveMap } = await inTime(import('../../map/live'));
         if (gone) return;
         const startLayer = shownLayer();
         const map = await startLiveMap({

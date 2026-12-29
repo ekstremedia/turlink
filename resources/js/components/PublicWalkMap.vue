@@ -6,7 +6,7 @@ import '../../css/public-walk-map.css';
 import '../map-icons';
 import { fetchStyle } from '../gpx/map-style';
 import type { BaseLayer } from '../map/live';
-import { createRetry } from '../map/retry';
+import { createRetry, inTime } from '../map/retry';
 import type { StyleJson } from '../map/style';
 import { chooseLayer, satelliteAccess, SATELLITE_KEY } from '../record/satellite';
 import { loadSettings, saveSettings } from '../record/settings';
@@ -275,7 +275,7 @@ async function start() {
     starting = true;
     let outdoor: StyleJson;
     try {
-        [engine, outdoor] = await Promise.all([import('../map/live'), fetchStyle()]);
+        [engine, outdoor] = await inTime(Promise.all([import('../map/live'), fetchStyle()]));
     } catch {
         // The sentence stands until the map is there, so that it is not read aloud at every try.
         failed.value = true;

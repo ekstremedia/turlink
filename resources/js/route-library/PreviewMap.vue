@@ -10,7 +10,7 @@ import { PANE_MS, reducedMotion } from '../motion';
 import { routePath } from '../trips/geometry';
 import { fetchStyle } from '../gpx/map-style';
 import { liveStyle, terrainOf } from '../map/live-style';
-import { createRetry } from '../map/retry';
+import { createRetry, inTime } from '../map/retry';
 import { placePaths, placeColour, placeKind } from '../place-icons';
 import type { Point, Place } from './route';
 
@@ -157,7 +157,7 @@ async function start() {
     loading = true;
     let loaded: Awaited<ReturnType<typeof load>>;
     try {
-        loaded = await load();
+        loaded = await inTime(load());
     } catch {
         // The outline of the route is there until it comes.
         return retry.failed();

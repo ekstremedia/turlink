@@ -784,8 +784,8 @@ function beforeAFileIsOpened() {
 
 test('the JavaScript /gpx loads before a file is opened stays at what it was measured at, plus about 0.5 %', () => {
     // The entry, the page, the chunks they share and the registration code of the service worker, and nothing of the map, the
-    // WebAssembly module or the worker (`beforeAFileIsOpened` fails if one is among the files). The shared reading controls and route
-    // publication action bring the thirteen files to 360,298 raw, 127,510 gzipped and 111,887 with Brotli.
+    // WebAssembly module or the worker (`beforeAFileIsOpened` fails if one is among the files). The thirteen files include draft recovery
+    // and the names of the updated map chunks. Measured 361,202 raw, 128,077 gzipped and 112,448 with Brotli.
     const { files, raw, gzip, brotli } = beforeAFileIsOpened();
     for (const name of ['ProjectMenu', 'storage-db', 'WalkImport', 'RouteLibrary']) {
         const chunk = Object.values(manifest).find((m) => m.name === name && m.file.endsWith('.js'));
@@ -823,9 +823,9 @@ test('the JavaScript /gpx loads before a file is opened stays at what it was mea
     assert.deepEqual([...(links.assets ?? []), ...(links.css ?? []), ...(links.dynamicImports ?? [])], []);
     assert.doesNotMatch(text(links.file), /\/\//);
     assert.ok(sizes(links.file).raw < 549 && sizes(links.file).gzip < 350, JSON.stringify(sizes(links.file)));
-    assert.ok(raw < 362_100, `the JavaScript before a file is opened is ${raw} bytes`);
-    assert.ok(gzip < 128_148, `the JavaScript before a file is opened is ${gzip} bytes gzipped`);
-    assert.ok(brotli < 112_447, `the JavaScript before a file is opened is ${brotli} bytes with Brotli`);
+    assert.ok(raw < 363_009, `the JavaScript before a file is opened is ${raw} bytes`);
+    assert.ok(gzip < 128_718, `the JavaScript before a file is opened is ${gzip} bytes gzipped`);
+    assert.ok(brotli < 113_011, `the JavaScript before a file is opened is ${brotli} bytes with Brotli`);
 });
 
 /** The size of a set of built files in the three forms a visitor may be sent: raw, gzip (level 9), Brotli (quality 11). */

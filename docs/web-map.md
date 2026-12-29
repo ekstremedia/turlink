@@ -263,15 +263,19 @@ for while the page is hidden. After a `429` it waits a minute, and a `404` is an
 all our maps use it. Something else that came, such as a new reading of a live link, shortens one wait a minute at most
 (`soon`).
 
-- **The map's code and its style** are the page's to ask for again (`MapCanvas.vue`, `TripMap.vue`, `PublicWalkMap.vue`).
-  The first two have "Try again" too. A browser without WebGL gets no other try. A style that hangs is given up after 30
-  seconds, or no later try could begin.
+- **The map's code and style** have 30 seconds to arrive. `MapCanvas.vue` and `TripMap.vue` also offer "Try again".
+  `PublicWalkMap.vue`, `PreviewMap.vue` and `ReviewMap.vue` retry automatically. An administrator can still see the
+  route outline and select a place while waiting. Only the current attempt can create a viewer if a script arrives
+  late. A browser without WebGL gets no other try.
+- **The icons** come from one sheet. Once MapLibre is idle, `watchSprite` checks for the peak symbol and asks for
+  the sheet again if it is missing. It leaves a new style to finish loading before it checks again.
 - **The style of a base layer** that was chosen is `showChosen` in `live-map.ts`. The map stays as it was until it is here.
 - **Tiles**, and an archive whose header could not be read, are `map/lost-tiles.ts`. MapLibre never asks for them again
   while they are in view. They are read first and handed to MapLibre when they can be had, or the coarser picture that
   stands in for them would blink at every try. One is read alone, and the others only when the server works. One that
   failed goes last. `/map` and a trip's map say so when parts are missing after the first try. A live link and the
-  preview of a route say nothing.
+  preview of a route say nothing. `LaneSource` gives each range 15 seconds, including the header and directories
+  that several requests can be waiting for. A timeout releases the shared read from `ArchiveCache`.
 - **The marked routes' tiles** are `map/route-tiles.ts`, which asks the gate of a recorded walk first.
 - **The contour worker** is loaded again by `whenContours` (`map/protocols.ts`).
 

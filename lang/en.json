@@ -1504,7 +1504,7 @@
     "changelog.note.route_reports": "Hazard reports now stay on a route when its author corrects the title or the description.",
     "changelog.note.friends_refresh": "New friend requests and shared links appear without reloading the page.",
     "changelog.note.accept_again": "If you lose your connection while accepting a friend request, you can safely press Accept again.",
-    "changelog.note.map_returns": "If you lose signal, the rest of the map loads by itself when it comes back.",
+    "changelog.note.map_returns": "The map and any missing icons load automatically when your signal returns.",
     "changelog.note.gpx_draft": "The GPX tool keeps your draft even if your connection is poor when you continue editing.",
     "changelog.note.route_changes": "Unsaved changes to a route from My routes no longer disappear when you open the map in another tab.",
     "changelog.note.draw_weak_signal": "You can go on drawing a route when the signal is weak. A point whose height cannot be read is drawn without one.",

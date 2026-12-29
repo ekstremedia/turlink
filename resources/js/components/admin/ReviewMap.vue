@@ -6,6 +6,7 @@ import type { Map as MapLibre, Marker } from 'maplibre-gl';
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import { useI18n } from '../../i18n';
 import { fetchStyle } from '../../gpx/map-style';
+import { createRetry, inTime } from '../../map/retry';
 import { createPlayback } from '../../gpx/playback';
 import { nearestPoint } from '../../gpx/track';
 import type { RecordCore } from '../../record/core';
@@ -201,14 +202,31 @@ function showChanges() {
 }
 defineExpose({ showPlace, showChanges, showMove });
 
-onMounted(async () => {
+const load = () =>
+    Promise.all([
+        fetchStyle(),
+        import('../../record/core').then(({ recordCore }) => recordCore()),
+        import('../../map'),
+    ]);
+const retry = createRetry(start);
+let loading = false;
+async function start() {
+    if (loading) return;
+    loading = true;
+    let loaded: Awaited<ReturnType<typeof load>>;
     try {
-        const [styleJson, core, mapTools] = await Promise.all([
-            fetchStyle(),
-            import('../../record/core').then(({ recordCore }) => recordCore()),
-            import('../../map'),
-        ]);
-        if (disposed || !host.value) return;
+        loaded = await inTime(load());
+    } catch {
+        failed.value = true;
+        return retry.failed();
+    } finally {
+        loading = false;
+    }
+    if (disposed || !host.value) return;
+    // From here on a failure is local, such as missing WebGL. Do not start a second viewer over the first.
+    retry.dispose();
+    try {
+        const [styleJson, core, mapTools] = loaded;
         const {
             createEngine,
             kartStrings,
@@ -291,9 +309,11 @@ onMounted(async () => {
     } catch {
         failed.value = true;
     }
-});
+}
+onMounted(start);
 onBeforeUnmount(() => {
     disposed = true;
+    retry.dispose();
     stopContours?.();
     unpick?.();
     unlink?.();
