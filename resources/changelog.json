@@ -2,6 +2,7 @@
     "web": [
         "changelog.note.mail_route",
         "changelog.note.route_reports",
+        "changelog.note.friends_refresh",
         "changelog.note.accept_again",
         "changelog.note.clean_all",
         "changelog.note.renamed_trip",

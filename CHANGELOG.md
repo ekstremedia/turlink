@@ -5,6 +5,8 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Refresh requests on Friends and links in the open trip share sheet once a minute when the site has no socket.
+
 - Say in the finder when the trips that friends shared could not be read, with a button to try again. A slow connection has
   15 seconds for the list, and not 2, when nothing shared is on the screen yet.
 - Give the page of a trip and of a share link a button to try again, and try again when the network is back. Stop waiting for

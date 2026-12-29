@@ -2094,3 +2094,33 @@ it.each(['unchanged', 'withdrawn', 'failed'])(
         }
     },
 );
+
+it('shows a new incoming request on the open Friends page without a socket', async () => {
+    rememberAccount(true);
+    rememberAccountId(7);
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const updates = vi.fn(() => new Response(null, { status: 204 }));
+    const friends = vi.fn(() => Response.json({ friendships: [wire(60, 'mona', 'pending', 'incoming')] }));
+    vi.stubGlobal('fetch', async (url: string) => {
+        if (url === '/account/updates') return updates();
+        if (url === '/account/friends') return friends();
+        if (url === '/account/blocks') return Response.json({ blocks: [] });
+        return Response.json({ items: [], next: null });
+    });
+    try {
+        const host = mount(fakeApi(), { ...DEFAULT, api: undefined });
+        await vi.waitFor(() => expect(updates).toHaveBeenCalledOnce());
+        await type(host, 'nina');
+        expect(q(host, 'friend-accept-60')).toBeNull();
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(q(host, 'friend-accept-60')).not.toBeNull();
+        expect((q(host, 'friends-add-field') as HTMLInputElement).value).toBe('nina');
+        unmountPages();
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(friends).toHaveBeenCalledOnce();
+    } finally {
+        vi.useRealTimers();
+        vi.unstubAllGlobals();
+        localStorage.clear();
+    }
+});

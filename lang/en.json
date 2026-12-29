@@ -1270,6 +1270,7 @@
     "changelog.iphone": "iPhone and iPad",
     "changelog.note.mail_route": "The button in an email about a route or a report now opens the route in the Android app too.",
     "changelog.note.route_reports": "Hazard reports now stay on a route when its author corrects the title or the description.",
+    "changelog.note.friends_refresh": "New friend requests and shared links appear without reloading the page.",
     "changelog.note.accept_again": "If you lose your connection while accepting a friend request, you can safely press Accept again.",
     "changelog.note.map_returns": "If you lose signal, the rest of the map loads by itself when it comes back.",
     "changelog.note.gpx_draft": "The GPX tool keeps your draft even if your connection is poor when you continue editing.",
