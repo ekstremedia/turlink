@@ -10,8 +10,14 @@ start from. The walks in `gpx/` are the one exception, shared on purpose as exam
 
 ## Reporting a bug or an idea
 
-Search [the issues](https://github.com/ekstremedia/turlink/issues) first, then open one with the form that fits. English
-is best and Norwegian is fine. Security and privacy holes are reported in private, as [SECURITY.md](SECURITY.md) says.
+Search [the issues](https://github.com/ekstremedia/turlink/issues) first, then
+[choose a form](https://github.com/ekstremedia/turlink/issues/new/choose). File a cross-platform issue here once.
+[Getting help](SUPPORT.md) links to the app trackers. English is best and Norwegian is fine.
+Report security and privacy problems in private as [SECURITY.md](SECURITY.md) explains.
+
+For a small first contribution, see the
+[good first issues](https://github.com/ekstremedia/turlink/contribute). The [code of conduct](CODE_OF_CONDUCT.md)
+applies to reports, discussions and reviews.
 
 ## Changing something
 
@@ -65,7 +71,11 @@ Their labels inside the 3D map are in `resources/js/map/strings.ts`.
 
 ## Dependencies
 
-Each new one is a decision, so say why in the pull request. A page may not load anything from another host, and what
+Dependabot checks for routine updates monthly. Security fixes can arrive sooner. Review the exact pins below
+individually. For a PostgreSQL major upgrade, check the extensions in `docker/postgres/Dockerfile` and the
+client tools in CI together.
+
+Explain the need for each new dependency in the pull request. A page may not load anything from another host, and what
 `crates/turlink-core` depends on is downloaded by every browser that runs it.
 
 Permissive licences and MPL-2.0 are accepted. GPL, AGPL and LGPL are not, unless the maintainer has agreed first.

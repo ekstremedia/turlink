@@ -1,10 +1,13 @@
-name: Bug
-description: Something is broken, wrong or missing that used to work
-labels: [bug]
+name: Bug report
+description: Report a problem with the website, API or more than one app
+labels: [bug, needs-triage]
 body:
     - type: markdown
       attributes:
-          value: Leave out real tracks, positions, share links and names. They show where somebody lives and walks.
+          value: |
+              [Report security or privacy problems privately](https://github.com/ekstremedia/turlink/blob/main/SECURITY.md).
+              Use made-up routes and test accounts. Keep real tracks, locations, share links, email addresses
+              and credentials out of the report, screenshots and logs.
     - type: textarea
       id: what
       attributes:
@@ -21,13 +24,15 @@ body:
     - type: input
       id: where
       attributes:
-          label: Page, browser and device
-          description: The page or screen, the browser with its version, and the phone or computer.
-          placeholder: The map, Firefox 150, Pixel 9
+          label: Where did this happen?
+          description: Name the page or API call and the app or browser version. For a local installation, include the commit if known.
+          placeholder: Map, Firefox on Android
       validations:
           required: true
     - type: textarea
       id: repro
       attributes:
-          label: How to reproduce
-          description: The steps, or "always" or "seen once".
+          label: How can we reproduce it?
+          description: Start with the page you opened. If it happened only once, tell us what you remember.
+      validations:
+          required: true

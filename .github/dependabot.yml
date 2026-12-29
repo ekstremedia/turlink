@@ -1,17 +1,19 @@
 version: 2
 
-# Group monthly minor and patch updates by ecosystem. Review Cargo and npm
-# majors separately and bundle all Actions updates. Small security fixes
-# get their own groups as they become available, outside the monthly schedule.
+# Keep a routine batch and two individual reviews open per package manager.
+# The grouped Actions need only one slot. Security fixes have their own limit
+# and can arrive outside this monthly schedule.
 updates:
     - package-ecosystem: 'cargo'
       directory: '/'
       schedule:
           interval: 'monthly'
-      open-pull-requests-limit: 10
+      open-pull-requests-limit: 3
       groups:
           cargo-minor-patch:
               update-types: ['minor', 'patch']
+              # Review changes to the weather client's Git revision on their own.
+              exclude-patterns: ['laravel-yr']
           cargo-security:
               applies-to: 'security-updates'
               update-types: ['minor', 'patch']
@@ -20,15 +22,20 @@ updates:
           # the `upgrading-laravel-rust` skill, which reads the bundled upgrade guide.
           - dependency-name: 'laravel-rust'
             update-types: ['version-update:semver-minor', 'version-update:semver-major']
+          # The cache API must stay on the same 0.x series as the framework.
+          - dependency-name: 'laravel-rust-cache'
+            update-types: ['version-update:semver-minor', 'version-update:semver-major']
 
     - package-ecosystem: 'npm'
       directory: '/'
       schedule:
           interval: 'monthly'
-      open-pull-requests-limit: 10
+      open-pull-requests-limit: 3
       groups:
           npm-minor-patch:
               update-types: ['minor', 'patch']
+              # Both exact pins need a compatibility review (CONTRIBUTING.md).
+              exclude-patterns: ['vue', 'kart3d']
           npm-security:
               applies-to: 'security-updates'
               update-types: ['minor', 'patch']
@@ -41,10 +48,25 @@ updates:
       directory: '/'
       schedule:
           interval: 'monthly'
-      open-pull-requests-limit: 10
+      open-pull-requests-limit: 1
       groups:
           github-actions:
               patterns: ['*']
           actions-security:
               applies-to: 'security-updates'
               update-types: ['minor', 'patch']
+
+    # Docker and Compose support version updates only. Review the Node, Rust
+    # and PostgreSQL images separately. The PostgreSQL extensions and CI
+    # database must move with the server when its major version changes.
+    - package-ecosystem: 'docker'
+      directories: ['/', '/docker/postgres']
+      schedule:
+          interval: 'monthly'
+      open-pull-requests-limit: 3
+
+    - package-ecosystem: 'docker-compose'
+      directory: '/'
+      schedule:
+          interval: 'monthly'
+      open-pull-requests-limit: 1
