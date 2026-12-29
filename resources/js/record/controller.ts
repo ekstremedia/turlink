@@ -104,6 +104,7 @@ export function createController(deps: ControllerDeps): Controller {
         dialog: null,
         panel: 'none',
         placing: null,
+        cleaning: null,
         sharing: { uuid: null, failures: 0 },
         notes: {
             keptAsNew: false,
@@ -525,6 +526,7 @@ export function createController(deps: ControllerDeps): Controller {
             state.notes.discardWaiting = false;
             state.notes.logoutFailed = false;
             state.notes.unmoved = null;
+            state.cleaning = null;
             state.sharing.uuid = null;
             ownTracks.forget();
             trips.reset();

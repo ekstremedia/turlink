@@ -327,26 +327,27 @@ export async function cutUnsent(store: Store, zone: Zone, distance: Metres): Pro
 
 /** What `cleanZone` did. */
 export interface Cleaned {
-    /** Trips of the account that were looked at. */
+    /** Trips of the account that it is done with, out of `total`. Before the list has come nothing is known of how many. */
     trips: number;
+    total: number;
     /** Trips that had a stretch to delete. */
     cleaned: number;
     /** Why it stopped before the end, if it did: it can be run again. */
     stopped?: 'rate-limited' | 'signin' | 'failed';
 }
 
-/** Every trip of the account, newest first, by paging the list. `null` is a refusal that stops the work. */
+/** Every trip of the account, newest first, by paging the list through `answer`, which waits where the server says so. */
 async function allTrips(
     api: AccountApi,
-    current: () => boolean,
+    answer: (ask: () => Promise<Reply>) => Promise<Reply>,
 ): Promise<{ uuids: string[]; corrected: Set<string> } | { stopped: NonNullable<Cleaned['stopped']> }> {
     const uuids: string[] = [];
     const corrected = new Set<string>();
     let cursor: string | undefined;
     do {
-        if (!current()) return { stopped: 'signin' };
-        const reply = await api.list(cursor ? { cursor } : {});
-        if (reply.status !== 200) return { stopped: stoppedBy(reply) };
+        const query = cursor ? { cursor } : {};
+        const reply = await answer(() => api.list(query));
+        if (reply.status !== 200 || !reply.body) return { stopped: stoppedBy(reply) };
         const body = reply.body as { trips?: Array<{ uuid: string; edit_version?: number }>; next_cursor?: string };
         body.trips?.forEach((trip) => {
             uuids.push(trip.uuid);
@@ -360,48 +361,84 @@ async function allTrips(
 const stoppedBy = (reply: Reply): NonNullable<Cleaned['stopped']> =>
     reply.status === 429 ? 'rate-limited' : reply.status === 401 ? 'signin' : 'failed';
 
+/** This many waits in a row without another answer than `429`, and the cleaning gives up (R21). */
+const MAX_WAITS = 5;
+/** The wait after a `429` that does not say how long. */
+const DEFAULT_WAIT_S = 60;
+/** Once refused, one trip is read in this time: the account's requests are shared with the upload of a walk in progress. */
+const PACE_MS = 1000;
+
 /**
  * "Remove from uploaded trips" (R21): finds, for every trip of the account, the points inside the zone's cut circle from the
  * server's own copy (a trip recorded on another device has no originals here) and deletes those stretches by `seq`. The
- * zone never leaves the device; the requests hold numbers. It stops at a `429` or a `401` and says how far it got.
+ * zone never leaves the device; the requests hold numbers.
+ *
+ * An account can have more trips than the server answers for in a minute. At a `429` it waits as long as the server says and
+ * repeats the same request. It ends early at a `401`, a failure, or when `current` says no, and tells how far it came.
  */
 export async function cleanZone(
     api: AccountApi,
     zone: Zone,
     distance: Metres,
-    current = () => true,
-    remove: AccountApi['deletePoints'] = api.deletePoints.bind(api),
+    {
+        current = () => true,
+        remove = api.deletePoints.bind(api),
+        sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+        progress,
+    }: {
+        /** Asked before every request: whether the account and the zone are still those it was begun for. */
+        current?: () => boolean;
+        /** Deletes the stretches. A lock it takes is given back with its answer, so it is not held during a wait. */
+        remove?: AccountApi['deletePoints'];
+        sleep?: (ms: number) => Promise<void>;
+        progress?: (trips: number, total: number) => void;
+    } = {},
 ): Promise<Cleaned> {
-    const found = await allTrips(api, current);
-    if ('stopped' in found) return { trips: 0, cleaned: 0, stopped: found.stopped };
+    let refused = false;
+    /** The answer to one request, after the waits it takes. */
+    async function answer(ask: () => Promise<Reply>): Promise<Reply> {
+        for (let waits = 0; ; waits++) {
+            if (!current()) return { status: 401 };
+            const reply = await ask();
+            if (reply.status !== 429 || waits === MAX_WAITS) return reply;
+            refused = true;
+            await sleep((reply.retryAfter ?? DEFAULT_WAIT_S) * 1000);
+        }
+    }
 
-    let looked = 0;
+    const found = await allTrips(api, answer);
+    if ('stopped' in found) return { trips: 0, total: 0, cleaned: 0, stopped: found.stopped };
+
+    const total = found.uuids.length;
+    let trips = 0;
     let cleaned = 0;
+    const stop = (reply: Reply): Cleaned => ({ trips, total, cleaned, stopped: stoppedBy(reply) });
     for (const uuid of found.uuids) {
-        if (!current()) return { trips: looked, cleaned, stopped: 'signin' };
+        progress?.(trips, total);
+        if (refused) await sleep(PACE_MS);
         const corrected = found.corrected.has(uuid);
-        let read = await api.seqTrack(uuid, corrected ? 'cleanup' : undefined);
+        let read = await answer(() => api.seqTrack(uuid, corrected ? 'cleanup' : undefined));
         // The first edit can land after the list read. Reserve throttled history reads for edited trips.
         if (
             !corrected &&
             read.status === 200 &&
             (read.body?.trip as { edit_version?: number } | undefined)?.edit_version
-        ) {
-            if (!current()) return { trips: looked, cleaned, stopped: 'signin' };
-            read = await api.seqTrack(uuid, 'cleanup');
+        )
+            read = await answer(() => api.seqTrack(uuid, 'cleanup'));
+        // A `404`, here or to a delete, is a trip that is gone since the list was read: nothing is left to clean in it.
+        if (read.status !== 404) {
+            const track = read.body?.track as { seq: number[]; lat: number[]; lon: number[] } | undefined;
+            if (read.status !== 200 || !track) return stop(read);
+            const ranges = stretchesInside(track, zone, distance);
+            for (let at = 0; at < ranges.length; at += RANGES_PER_REQUEST) {
+                const chunk = ranges.slice(at, at + RANGES_PER_REQUEST);
+                const reply = await answer(() => remove(uuid, chunk.map(([from, to]) => `${from}-${to}`).join(',')));
+                if (reply.status === 404) break;
+                if (reply.status !== 200) return stop(reply);
+            }
+            if (ranges.length > 0) cleaned++;
         }
-        if (read.status === 404) continue; // gone since the list was read
-        if (read.status !== 200) return { trips: looked, cleaned, stopped: stoppedBy(read) };
-        looked++;
-        const track = (read.body as { track: { seq: number[]; lat: number[]; lon: number[] } }).track;
-        const ranges = stretchesInside(track, zone, distance);
-        for (let at = 0; at < ranges.length; at += RANGES_PER_REQUEST) {
-            const chunk = ranges.slice(at, at + RANGES_PER_REQUEST);
-            if (!current()) return { trips: looked, cleaned, stopped: 'signin' };
-            const reply = await remove(uuid, chunk.map(([from, to]) => `${from}-${to}`).join(','));
-            if (reply.status !== 200) return { trips: looked, cleaned, stopped: stoppedBy(reply) };
-        }
-        if (ranges.length > 0) cleaned++;
+        trips++;
     }
-    return { trips: looked, cleaned, stopped: undefined };
+    return { trips, total, cleaned, stopped: undefined };
 }

@@ -243,6 +243,13 @@ already uploaded there is a button of its own. The device then reads the account
 zone and asks the server to delete them by their numbers. The zone itself is never sent. Removing a zone uploads
 nothing.
 
+- That can be more trips than the server answers for in a minute. At `429` the device waits as long as `Retry-After`
+  says and repeats the same request. It never holds the upload's lock while it waits, so a walk in progress is sent.
+  After the first `429` it reads about one trip a second. After five waits in a row without another answer it stops.
+- It shows how many trips it has gone through. When it stops early, for whatever reason, it says how far it came, and
+  never that it is done. It deletes nothing more when the zone is removed or resized or the account changes meanwhile.
+- A trip with an `edit_version` is read with `corrections?cleanup=1`, which has every place a point has been. The version
+  can show first in the answer with the track, and the trip is then read again that way.
 - After a lost reply the server may have points the device does not know of. An earlier request can still commit after an
   ordinary read. Before renumbering, use the [upload counter](app-api.md#create-a-trip) to settle that request.
   Delete newly confirmed hidden points by their original numbers. If the walk has no visible point, keep the local

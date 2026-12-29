@@ -113,17 +113,37 @@ export function createHiddenZones(host: Host) {
         await reloadTrips();
     }
 
-    /** "Remove this area from trips already uploaded". */
+    /**
+     * "Remove this area from trips already uploaded", one zone at a time. Its waits for the server are outside the upload's lock,
+     * so a walk in progress is sent meanwhile.
+     */
     async function removeFromServer(id: number) {
         const zone = state.zones.find((one) => one.id === id);
+        if (!zone || state.cleaning) return;
+        state.notes.cleaned = null;
+        state.cleaning = { id, looked: 0, total: 0 };
+        // The state's own object: the next account can begin a run while this one is still in a wait.
+        const run = state.cleaning;
+        try {
+            await clean(zone, run);
+        } finally {
+            if (state.cleaning === run) state.cleaning = null;
+        }
+    }
+
+    async function clean(zone: Zone, run: NonNullable<ControllerState['cleaning']>) {
         const version = host.ownerVersion();
         const current = () => version === host.ownerVersion() && confirmed();
-        if (!zone || !(await ensureCore()) || !current()) return;
-        const result = await cleanZone(deps.api, zone, distance, current, (uuid, ranges) =>
+        const before = JSON.stringify(zone);
+        /** What is deleted does not come back: nothing more goes for a zone the person has removed or resized since. */
+        const unchanged = () => state.zones.some((one) => JSON.stringify(one) === before);
+        const wanted = () => current() && unchanged();
+        if (!(await ensureCore()) || !current()) return;
+        const remove = (uuid: string, ranges: string) =>
             sync.exclusive(async () => {
-                if (!current()) return { status: 401 };
+                if (!wanted()) return { status: 401 };
                 const trip = await deps.store.trip(uuid);
-                if (!current()) return { status: 401 };
+                if (!wanted()) return { status: 401 };
                 const reply = await deps.api.deletePoints(uuid, ranges, !!trip?.device);
                 const revision = reply.body?.revision;
                 if (current() && trip?.device && reply.status === 200 && typeof revision === 'string') {
@@ -144,10 +164,20 @@ export function createHiddenZones(host: Host) {
                     });
                 }
                 return reply;
-            }),
-        );
+            });
+        const result = await cleanZone(deps.api, zone, distance, {
+            current: wanted,
+            remove,
+            sleep: (ms) => deps.sleep(ms),
+            progress: (looked, total) => Object.assign(run, { looked, total }),
+        });
         if (!current()) return;
-        state.notes.cleaned = { count: result.cleaned, stopped: result.stopped };
+        state.notes.cleaned = {
+            count: result.cleaned,
+            looked: result.trips,
+            total: result.total,
+            stopped: result.stopped && !unchanged() ? 'changed' : result.stopped,
+        };
     }
 
     return {

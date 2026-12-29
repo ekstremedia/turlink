@@ -3206,6 +3206,133 @@ describe('a hidden zone added later reaches what is queued and not yet sent (R21
         },
     );
 
+    describe('"Remove this area from trips already uploaded" while the server asks for patience', () => {
+        /** An account with `count` trips that all start at home, and a server that refuses the first `refusals` deletes. */
+        async function homes(count: number, refusals: number) {
+            const it = setup({ discovered: ACCOUNT });
+            await it.ctl.init();
+            const zone = (await it.ctl.addZone(HOME))!;
+            const wakes: Array<() => void> = [];
+            it.deps.sleep = () => new Promise((resolve) => void wakes.push(resolve));
+            const trips = Array.from({ length: count }, (_, i) => ({ uuid: `t${i}` }));
+            it.deps.api.list = async () => ({ status: 200, body: { trips } });
+            it.deps.api.seqTrack = async () => ({
+                status: 200,
+                body: { track: { lat: [START.lat], lon: [START.lon], seq: [0] } },
+            });
+            const deleted: string[] = [];
+            let left = refusals;
+            it.deps.api.deletePoints = async (uuid) => {
+                if (left-- > 0) return { status: 429, retryAfter: 2 };
+                deleted.push(uuid);
+                return { status: 200 };
+            };
+            const waiting = () => vi.waitFor(() => expect(wakes).toHaveLength(1));
+            return { ...it, zone, deleted, wakes, waiting, wake: () => wakes.shift()!() };
+        }
+
+        it('shows how far it is, lets the upload go on meanwhile, and says when it is done', async () => {
+            const it = await homes(2, 1);
+            const cleaning = it.ctl.cleanZone(it.zone.id);
+            await it.waiting();
+            expect(it.ctl.state.cleaning).toEqual({ id: it.zone.id, looked: 0, total: 2 });
+            expect(it.ctl.state.notes.cleaned).toBeNull();
+
+            // The wait is outside the upload's lock: a walk is sent while the cleaning waits.
+            await it.store.putTrip(tripRecord('walk', ME));
+            await it.store.queueAppend('walk', { n: 0, point: { t: T0, lat: 61, lon: 11 } });
+            await it.ctl.sync.flush();
+            expect(it.server.kinds()).toEqual(['put', 'points', 'end']);
+
+            it.wake();
+            // One trip a second from here on.
+            await it.waiting();
+            expect(it.ctl.state.cleaning).toMatchObject({ looked: 1, total: 2 });
+            it.wake();
+            await cleaning;
+            expect(it.deleted).toEqual(['t0', 't1']);
+            expect(it.ctl.state.cleaning).toBeNull();
+            expect(it.ctl.state.notes.cleaned).toEqual({ count: 2, looked: 2, total: 2, stopped: undefined });
+        });
+
+        it('is one run at a time, whatever is pressed', async () => {
+            const it = await homes(1, 1);
+            const list = vi.spyOn(it.deps.api, 'list');
+            const cleaning = it.ctl.cleanZone(it.zone.id);
+            await it.waiting();
+            await it.ctl.cleanZone(it.zone.id);
+            expect(list).toHaveBeenCalledTimes(1);
+            it.wake();
+            await cleaning;
+            expect(it.deleted).toEqual(['t0']);
+            // And a new one when it is over.
+            await it.ctl.cleanZone(it.zone.id);
+            expect(list).toHaveBeenCalledTimes(2);
+        });
+
+        it.each(['removed', 'made smaller'])('deletes nothing more once the zone is %s', async (how) => {
+            const it = await homes(2, 1);
+            const cleaning = it.ctl.cleanZone(it.zone.id);
+            await it.waiting();
+            if (how === 'removed') await it.ctl.removeZone(it.zone.id);
+            else await it.ctl.resizeZone(it.zone.id, 150);
+            it.wake();
+            await cleaning;
+            expect(it.deleted).toEqual([]);
+            expect(it.ctl.state.cleaning).toBeNull();
+            // How far it came is said, and never that it is done.
+            expect(it.ctl.state.notes.cleaned).toEqual({ count: 0, looked: 0, total: 2, stopped: 'changed' });
+        });
+
+        it('deletes nothing for a zone that was removed while the upload had the lock', async () => {
+            const it = await homes(1, 0);
+            let give!: () => void;
+            const upload = it.ctl.sync.exclusive(() => new Promise<void>((resolve) => (give = resolve)));
+            const cleaning = it.ctl.cleanZone(it.zone.id);
+            await vi.waitFor(() => expect(it.ctl.state.cleaning).toMatchObject({ total: 1 }));
+            await it.store.deleteZone(it.zone.id);
+            it.ctl.state.zones = [];
+            give();
+            await Promise.all([upload, cleaning]);
+            expect(it.deleted).toEqual([]);
+            expect(it.ctl.state.notes.cleaned).toMatchObject({ stopped: 'changed' });
+        });
+
+        it('ends with the account it was for, and leaves the next one’s alone', async () => {
+            const it = await homes(2, 2);
+            const cleaning = it.ctl.cleanZone(it.zone.id);
+            await it.waiting();
+            it.remember(8);
+            await it.ctl.accountFound(accountOf(8));
+            expect(it.ctl.state.cleaning).toBeNull();
+
+            const next = it.ctl.cleanZone(it.zone.id);
+            await vi.waitFor(() => expect(it.wakes).toHaveLength(2));
+            it.wake();
+            await cleaning;
+            expect(it.deleted).toEqual([]);
+            expect(it.ctl.state.notes.cleaned).toBeNull();
+            expect(it.ctl.state.cleaning).toMatchObject({ looked: 0, total: 2 });
+            it.wake();
+            await it.waiting();
+            it.wake();
+            await next;
+            expect(it.deleted).toEqual(['t0', 't1']);
+            expect(it.ctl.state.notes.cleaned).toMatchObject({ count: 2, looked: 2, total: 2 });
+        });
+
+        it('says how far it came when the server goes on refusing', async () => {
+            const it = await homes(3, Infinity);
+            const cleaning = it.ctl.cleanZone(it.zone.id);
+            for (let i = 0; i < 5; i++) {
+                await it.waiting();
+                it.wake();
+            }
+            await cleaning;
+            expect(it.ctl.state.notes.cleaned).toEqual({ count: 0, looked: 0, total: 3, stopped: 'rate-limited' });
+        });
+    });
+
     it('reaches an offline backlog that has not got through yet', async () => {
         const it = setup({ discovered: ACCOUNT });
         // The network is down for the first request: the whole walk waits in the queue.

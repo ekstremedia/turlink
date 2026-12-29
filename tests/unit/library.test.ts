@@ -1,7 +1,7 @@
 // What the device does with the walks it holds besides recording them: the guest limit (R9a) and the first sign-in's
 // question (R10a), the trips deleted elsewhere leaving this browser (R24), and the cleaning of uploaded trips when a hidden
 // zone is added (R21). The server is a stub that answers what `docs/app-api.md` says.
-import { afterEach, describe, expect, it } from 'vite-plus/test';
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import {
     GUEST_LIMIT,
     LAST_LIST,
@@ -699,7 +699,7 @@ describe('cleaning uploaded trips of a new zone (R21)', () => {
             ['one', '1-2,5-5'],
             ['three', '0-1'],
         ]);
-        expect(result).toEqual({ trips: 3, cleaned: 2, stopped: undefined });
+        expect(result).toEqual({ trips: 3, total: 3, cleaned: 2, stopped: undefined });
     });
 
     it.each([undefined, 1])(
@@ -747,13 +747,212 @@ describe('cleaning uploaded trips of a new zone (R21)', () => {
         expect(deleted.map(([, ranges]) => ranges.split(',').length)).toEqual([100, 100, 30]);
     });
 
-    it('stops where a 429 says and tells the person how far it got, so that it can be run again', async () => {
-        const { api, deleted } = account({ one: [inside(0)], two: [inside(0)], three: [inside(0)] }, { two: 429 });
-        const result = await cleanZone(api, zone, haversine);
+    describe('when the server says that there were too many requests', () => {
+        const busy = (retryAfter?: number): Reply => ({ status: 429, retryAfter });
+        /** A sleep that takes no time and writes down how long it was asked for, in seconds. */
+        function naps() {
+            const waited: number[] = [];
+            return { waited, sleep: async (ms: number) => void waited.push(ms / 1000) };
+        }
 
-        expect(deleted.map(([uuid]) => uuid)).toEqual(['one']);
-        expect(result.stopped).toBe('rate-limited');
-        expect(result.cleaned).toBe(1);
+        it('waits as long as it says and repeats the same request, and then reads one trip a second', async () => {
+            const { api, deleted } = account({
+                one: [inside(0)],
+                two: [outside(0)],
+                three: [inside(0)],
+                four: [outside(0)],
+            });
+            const { waited, sleep } = naps();
+            const refusals: Record<string, Reply[]> = {
+                list: [busy(7)],
+                'read two': [busy(2), busy(3)],
+                'delete three': [busy()],
+            };
+            const asked: string[] = [];
+            const limited = async (what: string, answer: () => Promise<Reply>) => {
+                asked.push(what);
+                return refusals[what]?.shift() ?? answer();
+            };
+            // The list is refused before anything is known, so the pace is slow from the first trip on.
+            const result = await cleanZone(
+                {
+                    list: (query) => limited('list', () => api.list(query)),
+                    seqTrack: (uuid) => limited(`read ${uuid}`, () => api.seqTrack(uuid)),
+                    deletePoints: (uuid, ranges) => limited(`delete ${uuid}`, () => api.deletePoints(uuid, ranges)),
+                },
+                zone,
+                haversine,
+                { sleep },
+            );
+            expect(asked).toEqual([
+                'list',
+                'list',
+                'read one',
+                'delete one',
+                'read two',
+                'read two',
+                'read two',
+                'read three',
+                'delete three',
+                'delete three',
+                'read four',
+            ]);
+            // A `429` that does not say how long is waited out for a minute.
+            expect(waited).toEqual([7, 1, 1, 2, 3, 1, 60, 1]);
+            expect(deleted.map(([uuid]) => uuid)).toEqual(['one', 'three']);
+            expect(result).toEqual({ trips: 4, total: 4, cleaned: 2, stopped: undefined });
+        });
+
+        it('reads without a pause while nothing is refused', async () => {
+            const { api } = account({ one: [inside(0)], two: [outside(0)] });
+            const { waited, sleep } = naps();
+            await cleanZone(api, zone, haversine, { sleep });
+            expect(waited).toEqual([]);
+        });
+
+        it('stops after five waits without an answer, and says how far it came, so that it can be run again', async () => {
+            const refuse: Record<string, number> = { two: 429 };
+            const { api, deleted } = account({ one: [inside(0)], two: [inside(0)], three: [inside(0)] }, refuse);
+            const { waited, sleep } = naps();
+            const seen: Array<[number, number]> = [];
+            const result = await cleanZone(api, zone, haversine, { sleep, progress: (...at) => seen.push(at) });
+
+            expect(waited).toEqual([30, 30, 30, 30, 30]);
+            expect(deleted.map(([uuid]) => uuid)).toEqual(['one']);
+            expect(result).toEqual({ trips: 1, total: 3, cleaned: 1, stopped: 'rate-limited' });
+            expect(seen).toEqual([
+                [0, 3],
+                [1, 3],
+            ]);
+
+            delete refuse.two;
+            expect((await cleanZone(api, zone, haversine, { sleep })).stopped).toBeUndefined();
+        });
+
+        it('says that it could not begin when the list itself is refused for good', async () => {
+            const { api } = account({ one: [inside(0)] });
+            const { waited, sleep } = naps();
+            const result = await cleanZone({ ...api, list: async () => busy(1) }, zone, haversine, { sleep });
+            expect(waited).toHaveLength(5);
+            expect(result).toEqual({ trips: 0, total: 0, cleaned: 0, stopped: 'rate-limited' });
+        });
+
+        it('waits out the read of an edited trip’s earlier positions too', async () => {
+            const { api, deleted } = account({ edit: [outside(0)] });
+            const { waited, sleep } = naps();
+            const sources: Array<string | undefined> = [];
+            api.seqTrack = async (uuid, source) => {
+                sources.push(source);
+                const at = source ? inside(0) : outside(0);
+                if (sources.length === 2) return busy(4);
+                return {
+                    status: 200,
+                    body: { trip: { uuid, edit_version: 1 }, track: { seq: [0], lat: [at.lat], lon: [at.lon] } },
+                };
+            };
+            await cleanZone(api, zone, haversine, { sleep });
+            expect(sources).toEqual([undefined, 'cleanup', 'cleanup']);
+            expect(waited).toEqual([4]);
+            expect(deleted).toEqual([['edit', '0-0']]);
+        });
+
+        it('asks nothing more when the account went, or the zone changed, during the wait', async () => {
+            const { api, deleted } = account({ one: [inside(0)] }, { one: 429 });
+            let current = true;
+            const asked = vi.spyOn(api, 'deletePoints');
+            const result = await cleanZone(api, zone, haversine, {
+                current: () => current,
+                sleep: async () => void (current = false),
+            });
+            expect(asked).toHaveBeenCalledTimes(1);
+            expect(deleted).toEqual([]);
+            expect(result).toMatchObject({ trips: 0, total: 1, cleaned: 0, stopped: 'signin' });
+        });
+
+        it('goes on with the others when a trip was deleted while it waited', async () => {
+            const { api, deleted } = account({ one: [inside(0)], two: [inside(0)] }, { one: 404 });
+            const { sleep } = naps();
+            expect(await cleanZone(api, zone, haversine, { sleep })).toMatchObject({ trips: 2, stopped: undefined });
+            expect(deleted.map(([uuid]) => uuid)).toEqual(['two']);
+        });
+
+        it('does not say that it is done after an answer it cannot read', async () => {
+            const { api } = account({ one: [inside(0)] });
+            expect(await cleanZone({ ...api, list: async () => ({ status: 200 }) }, zone, haversine)).toMatchObject({
+                stopped: 'failed',
+            });
+            expect(await cleanZone({ ...api, seqTrack: async () => ({ status: 200 }) }, zone, haversine)).toMatchObject(
+                {
+                    trips: 0,
+                    total: 1,
+                    stopped: 'failed',
+                },
+            );
+        });
+
+        it.each([
+            [0, 'failed'],
+            [503, 'failed'],
+            [401, 'signin'],
+        ])('stops at a %i after a wait, as it does without one', async (status, stopped) => {
+            const { api } = account({ one: [outside(0)], two: [outside(0)] });
+            const { waited, sleep } = naps();
+            const replies = [busy(1), { status }];
+            const result = await cleanZone({ ...api, seqTrack: async () => replies.shift()! }, zone, haversine, {
+                sleep,
+            });
+            expect(waited).toEqual([1]);
+            expect(result).toEqual({ trips: 0, total: 2, cleaned: 0, stopped });
+        });
+
+        /**
+         * The server's own limits (`Throttle` of laravel-rust 0.7: a bucket that gives one request back every `span / max`): 120
+         * a minute for everything under `/account`, and 30 a minute for this delete on top of it.
+         */
+        function throttled(api: AccountApi, requestMs: number): AccountApi {
+            const bucket = (max: number) => {
+                const interval = 60_000 / max;
+                let fullAt = 0;
+                return (): Reply | null => {
+                    const next = Math.max(fullAt, Date.now()) + interval;
+                    const wait = next - (Date.now() + 60_000);
+                    if (wait > 0) return busy(Math.ceil(wait / 1000));
+                    fullAt = next;
+                    return null;
+                };
+            };
+            const [mount, deletes] = [bucket(120), bucket(30)];
+            const answered = async (own: (() => Reply | null) | null, answer: () => Promise<Reply>) => {
+                await new Promise((resolve) => setTimeout(resolve, requestMs));
+                return mount() ?? own?.() ?? answer();
+            };
+            return {
+                list: (query) => answered(null, () => api.list(query)),
+                seqTrack: (uuid, source) => answered(null, () => api.seqTrack(uuid, source)),
+                deletePoints: (uuid, ranges) => answered(deletes, () => api.deletePoints(uuid, ranges)),
+            };
+        }
+
+        it.each([50, 150, 1000])(
+            'reaches the oldest of 300 trips that start at home at one press, with %i ms for a request',
+            async (requestMs) => {
+                vi.useFakeTimers({ now: 1_800_000_000_000 });
+                try {
+                    const tracks = Object.fromEntries(
+                        Array.from({ length: 300 }, (_, i) => [`trip-${i}`, [inside(0), outside(0)]]),
+                    );
+                    const { api, deleted } = account(tracks);
+                    const work = cleanZone(throttled(api, requestMs), zone, haversine);
+                    let done = false;
+                    void work.then(() => (done = true));
+                    for (let s = 0; !done && s < 3600; s++) await vi.advanceTimersByTimeAsync(1000);
+                    expect(deleted).toHaveLength(300);
+                    expect(await work).toEqual({ trips: 300, total: 300, cleaned: 300, stopped: undefined });
+                } finally {
+                    vi.useRealTimers();
+                }
+            },
+        );
     });
 
     it('stops on a plain 401 as a sign-in is needed', async () => {

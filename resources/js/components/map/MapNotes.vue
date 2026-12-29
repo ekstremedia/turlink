@@ -201,17 +201,21 @@ const notes = computed<Note[]>(() => {
         });
     }
     if (state.notes.cleaned) {
-        const { count, stopped } = state.notes.cleaned;
+        const { count, looked, total, stopped } = state.notes.cleaned;
         // Written out, not looked up by a built key, so that the key check sees every text used.
         const why =
             stopped === 'rate-limited'
                 ? t('map.error.rate_limited')
                 : stopped === 'signin'
                   ? t('map.error.sign_in_again')
-                  : stopped
+                  : stopped === 'failed'
                     ? t('map.error.server')
                     : '';
-        list.push({ id: 'cleaned', text: `${t('map.zone.clean_done', { count })} ${why}`.trim(), closable: true });
+        // One that stopped early says how far it came: the count alone would read as if it were done.
+        const far =
+            stopped && total ? t('map.zone.clean_progress', { looked: number(looked), total: number(total) }) : '';
+        const text = [t('map.zone.clean_done', { count }), far, why].filter(Boolean).join(' ');
+        list.push({ id: 'cleaned', text, closable: true });
     }
     return list;
 });

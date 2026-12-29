@@ -3180,6 +3180,39 @@ describe('the settings and the hidden zones', () => {
         expect(id(account.host, 'map-zones')!.textContent).toContain('aldri hvor området ligger');
     });
 
+    it('shows how far the removal from uploaded trips has come, and where it stopped', async () => {
+        const harness = setupMap({ discovered: accountWith(0) });
+        const shift = { bearing: 0, fraction: 0.3 };
+        for (const id of [1, 2])
+            await harness.store.putZone({ id, lat: START.lat, lon: START.lon, radius: 200, shift });
+        const { host, ctl } = await settingsScreen(harness);
+        const button = (zone: number) => id(host, `map-zone-clean-${zone}`) as HTMLButtonElement;
+        expect(button(1).disabled).toBe(false);
+
+        ctl.state.cleaning = { id: 1, looked: 0, total: 0 };
+        await settle();
+        // Nothing is known of how many there are before the list has come.
+        expect(id(host, 'map-zone-1')!.textContent).toContain('aldri hvor området ligger');
+        ctl.state.cleaning.total = 300;
+        ctl.state.cleaning.looked = 31;
+        await settle();
+        expect(id(host, 'map-zone-1')!.textContent).toContain('Turer sjekket: 31 av 300.');
+        expect(id(host, 'map-zone-2')!.textContent).not.toContain('Turer sjekket');
+        expect([button(1).disabled, button(2).disabled]).toEqual([true, true]);
+
+        ctl.state.cleaning = null;
+        ctl.state.notes.cleaned = { count: 31, looked: 31, total: 300, stopped: 'rate-limited' };
+        ctl.openPanel('none');
+        await settle();
+        expect(button(1).disabled).toBe(false);
+        expect(host.textContent).toContain(
+            'Turer renset: 31. Turer sjekket: 31 av 300. For mange forespørsler. Prøv igjen om litt.',
+        );
+        ctl.state.notes.cleaned = { count: 300, looked: 300, total: 300 };
+        await settle();
+        expect(id(host, 'map-notes')?.textContent ?? host.textContent).toContain('Turer renset: 300.');
+    });
+
     it('removes everything from the device only after its own confirmation', async () => {
         const harness = setupMap();
         await harness.store.putZone({

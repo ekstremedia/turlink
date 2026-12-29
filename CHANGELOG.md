@@ -16,6 +16,10 @@ written as [Release notes](docs/changelog.md) says.
   that browser always won. A name typed here still wins until the end of the walk is sent. The browser reads the whole
   list of trips once more, for renames it has passed over. A sent trip is not renamed while the account is unconfirmed,
   because nothing would send the name.
+- Remove a hidden zone from every uploaded trip, however many there are. The run ended at the server's first "too many
+  requests" and began again at the newest trip, so the oldest were never reached in a large account. It now waits as long
+  as the server says, reads one trip a second after that, and shows how far it is. It stops when the zone is removed or
+  resized, or when the server goes on refusing, and says how far it came.
 - Prepare issue forms for bugs, ideas and setup questions. Review container updates and pinned dependencies separately.
 
 - Show the whole map menu on a phone held sideways, including the language and theme controls.

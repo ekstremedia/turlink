@@ -523,13 +523,14 @@ fn the_weather_box_credits_met_at_the_packages_address() {
 /// preload links and what the page says to a browser that runs no scripts.
 #[laravel::test]
 async fn the_map_page_stays_small_in_every_language(app: Application) {
-    // Measured after `npm run build`: 26,207 / 26,295 / 26,533 / 27,767 bytes. The note about a wrong clock (R18) must show
-    // without a network, and its text adds 138 / 143 / 143 / 169.
+    // Measured after `npm run build`: 26,207 / 26,295 / 26,533 / 27,767 bytes. Two texts have come since, which must show
+    // without a network: the note about a wrong clock (R18) adds 138 / 143 / 138 / 169, and how far the removal from uploaded
+    // trips is (R21) adds 64 / 63 / 64 / 66.
     const PINS: [(&str, usize); 4] = [
-        ("/map", 26_477),
-        ("/nn/map", 26_570),
-        ("/en/map", 26_809),
-        ("/es/map", 28_075),
+        ("/map", 26_541),
+        ("/nn/map", 26_633),
+        ("/en/map", 26_868),
+        ("/es/map", 28_141),
     ];
     let mut sizes = Vec::new();
     for (path, pin) in PINS {
