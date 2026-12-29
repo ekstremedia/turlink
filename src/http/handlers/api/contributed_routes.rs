@@ -206,7 +206,7 @@ impl Submission {
         let mut revision = 1;
         if let Some(id) = existing {
             laravel::abort_if(self.trip_id.is_some() || self.plan_id.is_some(), 422)?;
-            let current = previous(owner, id, self.revision.or_abort(422)?).await?;
+            let current = previous(owner, id, self.revision.or_abort(422)?).await?.or_abort(404)?;
             laravel::abort_if(current.removed, 409)?;
             let parent: RouteData = serde_json::from_value(current.snapshot)?;
             let cut = parent.segments[0].get(self.cut()?).or_abort(422)?;
@@ -339,16 +339,15 @@ struct Previous {
     removed: bool,
 }
 
-async fn previous(owner: u64, id: Uuid, revision: i64) -> laravel::Result<Previous> {
+async fn previous(owner: u64, id: Uuid, revision: i64) -> laravel::Result<Option<Previous>> {
     let previous = db::query!(
         "SELECT v.revision, v.snapshot, r.removed FROM contributed_routes r
         JOIN contributed_route_versions v ON v.id = r.latest_version
         WHERE r.owner_id = {owner} AND r.id = {id} AND r.deleted_at IS NULL FOR UPDATE OF r"
     )
     .select_one_as::<Previous>()
-    .await?
-    .or_abort(404)?;
-    laravel::abort_if(previous.revision != revision, 412)?;
+    .await?;
+    laravel::abort_if(previous.as_ref().is_some_and(|v| v.revision != revision), 412)?;
     Ok(previous)
 }
 
@@ -511,7 +510,12 @@ pub async fn destroy(
 async fn hide(user: User, id: Uuid, Revision { revision }: Revision, erase: bool) -> laravel::Result<Response> {
     db::transaction(async |_| {
         lock(&user).await?;
-        previous(user.id, id, revision).await?;
+        let answer = || private_json(StatusCode::OK, json!({"id":id,"revision":revision}));
+        if previous(user.id, id, revision).await?.is_none() {
+            // A repeated erase and an id outside this account give the same receipt, made only from the request.
+            laravel::abort_if(!erase, 404)?;
+            return Ok(answer());
+        }
         db::query!(
             "UPDATE contributed_routes SET withdrawn = true, published_version = NULL, updated_at = now()
               WHERE id = {id}"
@@ -537,7 +541,7 @@ async fn hide(user: User, id: Uuid, Revision { revision }: Revision, erase: bool
             .delete()
             .await?;
         }
-        Ok(private_json(StatusCode::OK, json!({"id":id,"revision":revision})))
+        Ok(answer())
     })
     .await
 }

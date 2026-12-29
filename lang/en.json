@@ -1273,6 +1273,7 @@
     "changelog.note.accept_again": "If you lose your connection while accepting a friend request, you can safely press Accept again.",
     "changelog.note.map_returns": "If you lose signal, the rest of the map loads by itself when it comes back.",
     "changelog.note.last_edit": "Your GPX draft keeps the last change even if you go straight to another page.",
+    "changelog.note.plan_delete": "You can press Delete again if you lose the connection while deleting a route or suggestion.",
     "changelog.note.plan_publish": "You can submit a route even if you lost the connection while saving it.",
     "changelog.note.plan_copy": "When a route changes elsewhere and you save a copy, you keep editing the copy.",
     "changelog.note.plan_login": "You can keep editing a route from My routes after signing back in.",

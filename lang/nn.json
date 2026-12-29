@@ -1273,6 +1273,7 @@
     "changelog.note.accept_again": "Mistar du nettet idet du godtek ein venneførespurnad, kan du trygt trykkje Godta ein gong til.",
     "changelog.note.map_returns": "Mistar du dekninga, blir resten av kartet lasta av seg sjølv når ho er tilbake.",
     "changelog.note.last_edit": "GPX-verktøyet tek med den siste endringa i utkastet sjølv om du går rett til ei anna side.",
+    "changelog.note.plan_delete": "Du kan trykkje på Slett att om du mistar sambandet medan du slettar ei rute eller eit ruteframlegg.",
     "changelog.note.plan_publish": "Du kan senda inn ei rute sjølv om sambandet vart brote då du lagra henne.",
     "changelog.note.plan_copy": "Når du lagrar ein kopi fordi ei rute er endra ein annan stad, held du fram i kopien.",
     "changelog.note.plan_login": "Du kan halde fram med å redigere ei rute i Mine ruter etter at du har logga inn att.",

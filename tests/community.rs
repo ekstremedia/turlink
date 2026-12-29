@@ -1278,3 +1278,58 @@ async fn copies_lose_the_author_when_an_account_is_erased(app: Application) -> l
     }
     Ok(())
 }
+
+/// A missing answer must not leave the owner stuck on Delete. No response reveals another owner's row.
+#[laravel::test]
+async fn repeating_a_delete_after_a_lost_answer_does_not_disclose_or_change_another_owners_route(
+    app: Application,
+) -> laravel::Result<()> {
+    for mount in MOUNTS {
+        let site = Site::on(&app, mount);
+        let owner = site.person("owner").await?;
+        let other = site.person("other").await?;
+        for (resource, input, success) in [
+            ("route-plans", json!({"route":route()}), 204),
+            ("contributed-routes", submission(), 200),
+        ] {
+            let created = site.post(&owner, &format!("/{resource}"), input).await;
+            created.assert_ok();
+            let path = format!("/{resource}/{}", created.json()["id"].as_str().unwrap());
+            let delete = async |person: &Person, revision: i64| {
+                site.send(Some(person), Method::Delete, &path, Some(json!({"revision":revision})))
+                    .await
+            };
+            site.send(None, Method::Delete, &path, Some(json!({"revision":1})))
+                .await
+                .assert_status(401);
+            delete(&owner, 2).await.assert_status(412);
+            let foreign = delete(&other, 1).await;
+            site.get(&owner, &path).await.assert_ok();
+            let first = delete(&owner, 1).await;
+            first.assert_status(success);
+            let again = delete(&owner, 1).await;
+            again.assert_status(success);
+            assert_eq!(again.text(), first.text());
+            foreign.assert_status(success);
+            assert_eq!(foreign.text(), again.text());
+            site.send(Some(&owner), Method::Delete, &path, Some(json!({})))
+                .await
+                .assert_status(422);
+            site.send(
+                Some(&owner),
+                Method::Delete,
+                &format!("/{resource}/bad-id"),
+                Some(json!({"revision":1})),
+            )
+            .await
+            .assert_status(404);
+            site.get(&owner, &path).await.assert_status(404);
+            if resource == "contributed-routes" {
+                site.post(&owner, &format!("{path}/withdraw"), json!({"revision":1}))
+                    .await
+                    .assert_status(404);
+            }
+        }
+    }
+    Ok(())
+}

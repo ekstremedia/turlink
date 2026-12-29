@@ -1273,6 +1273,7 @@
     "changelog.note.accept_again": "Si pierdes la conexión al aceptar una solicitud de amistad, puedes volver a pulsar Aceptar sin problema.",
     "changelog.note.map_returns": "Si pierdes la cobertura, el resto del mapa se carga solo cuando vuelve.",
     "changelog.note.last_edit": "El borrador GPX conserva el último cambio aunque pases enseguida a otra página.",
+    "changelog.note.plan_delete": "Si pierdes la conexión al eliminar una ruta o una propuesta, puedes volver a pulsar Eliminar.",
     "changelog.note.plan_publish": "Puedes enviar una ruta aunque hayas perdido la conexión al guardarla.",
     "changelog.note.plan_copy": "Si la ruta cambia en otro dispositivo y guardas una copia, seguirás editando la copia.",
     "changelog.note.plan_login": "Puedes seguir editando una ruta de Mis rutas después de volver a iniciar sesión.",

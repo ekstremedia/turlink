@@ -13,6 +13,7 @@
         "changelog.note.walk_name",
         "changelog.note.landscape_menu",
         "changelog.note.last_edit",
+        "changelog.note.plan_delete",
         "changelog.note.plan_publish",
         "changelog.note.plan_copy",
         "changelog.note.plan_login",
