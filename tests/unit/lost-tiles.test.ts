@@ -56,6 +56,7 @@ function watched({ satelliteAllowed = (): boolean => true } = {}) {
         getSource: (id: string) => sources.get(id),
         refreshTiles: vi.fn(),
         getSprite: () => [{ id: 'default', url: SPRITE }],
+        isStyleLoaded: vi.fn(() => true),
         hasImage: vi.fn((name: string) => name === 'peak'),
         setSprite: vi.fn(),
         sources,
@@ -113,6 +114,27 @@ describe('a map whose icons were lost', () => {
         window.dispatchEvent(new Event('online'));
         await after(90_000);
         expect(map.setSprite).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not interrupt a new style or start a sprite request in a hidden page', async () => {
+        const { map } = watched();
+        map.hasImage.mockReturnValue(false);
+        // The first load may just be slow. No request before MapLibre has settled.
+        map.emit('data', { dataType: 'style' });
+        await after(30_000);
+        expect(map.setSprite).not.toHaveBeenCalled();
+        map.emit('idle');
+        map.isStyleLoaded.mockReturnValue(false);
+        window.dispatchEvent(new Event('online'));
+        expect(map.setSprite).not.toHaveBeenCalled();
+
+        look(false);
+        map.isStyleLoaded.mockReturnValue(true);
+        map.emit('idle');
+        await after(90_000);
+        expect(map.setSprite).not.toHaveBeenCalled();
+        look(true);
+        expect(map.setSprite).toHaveBeenCalledOnce();
     });
 
     it('leaves a loaded sheet alone even after an unrelated error, or a recovery during the wait', async () => {

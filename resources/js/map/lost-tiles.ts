@@ -69,7 +69,8 @@ function watchSprite(map: MapLibreMap) {
     const missing = () => map.getSprite()[0]?.url === url && !map.hasImage('peak');
     let loading = false;
     const retry = createRetry(() => {
-        if (loading || !missing()) return;
+        // The person may have switched layers during the wait. Let the new style finish its own load first.
+        if (loading || !map.isStyleLoaded() || !missing()) return;
         loading = true;
         map.setSprite(url);
     });
