@@ -21,6 +21,7 @@ const ARCHIVE = 'pmtiles://https://t.example/tiles/basemap-2026-12.pmtiles';
 const TERRAIN = 'pmtiles://https://t.example/tiles/terrain-2026-12.pmtiles/{z}/{x}/{y}';
 const NEXT: At = { ...HELD, x: HELD.x + 1 };
 const FAILED = new TypeError('Failed to fetch');
+const SPRITE = location.origin + '/map/sprites/outdoor';
 
 let hidden = false;
 function look(now: boolean) {
@@ -54,6 +55,9 @@ function watched({ satelliteAllowed = (): boolean => true } = {}) {
         once: on,
         getSource: (id: string) => sources.get(id),
         refreshTiles: vi.fn(),
+        getSprite: () => [{ id: 'default', url: SPRITE }],
+        hasImage: vi.fn((name: string) => name === 'peak'),
+        setSprite: vi.fn(),
         sources,
         emit: (type: string, event: unknown = {}) => listeners.get(type)?.forEach((listener) => listener(event)),
         /** A tile's request failed: with `error`, or because nothing answered. */
@@ -84,6 +88,60 @@ afterEach(() => {
     for (const map of maps.splice(0)) map.emit('remove');
     vi.useRealTimers();
     vi.restoreAllMocks();
+});
+
+describe('a map whose icons were lost', () => {
+    it('asks for the sheet again after an unnamed network error, once per try until the icons are back', async () => {
+        const { map } = watched();
+        map.hasImage.mockReturnValue(false);
+        // MapLibre marks the style loaded even if the image or its index failed to arrive.
+        map.emit('error', { error: FAILED });
+        map.emit('data', { dataType: 'style' });
+        map.emit('idle');
+        await after(4_999);
+        expect(map.setSprite).not.toHaveBeenCalled();
+        await after(1);
+        expect(map.setSprite.mock.calls).toEqual([[SPRITE]]);
+        window.dispatchEvent(new Event('online'));
+        expect(map.setSprite).toHaveBeenCalledTimes(1);
+        map.emit('error', { error: FAILED });
+        map.emit('idle');
+        window.dispatchEvent(new Event('online'));
+        expect(map.setSprite).toHaveBeenCalledTimes(2);
+        map.hasImage.mockImplementation((key) => key === 'peak');
+        map.emit('idle');
+        window.dispatchEvent(new Event('online'));
+        await after(90_000);
+        expect(map.setSprite).toHaveBeenCalledTimes(2);
+    });
+
+    it('leaves a loaded sheet alone even after an unrelated error, or a recovery during the wait', async () => {
+        const { map } = watched();
+        map.emit('error', { error: FAILED });
+        map.emit('idle');
+        await after(5_000);
+        expect(map.setSprite).not.toHaveBeenCalled();
+        map.hasImage.mockReturnValueOnce(false);
+        map.emit('idle');
+        await after(5_000);
+        expect(map.setSprite).not.toHaveBeenCalled();
+    });
+
+    it.each([404, 429])('respects a %i for the sprite and stops when the map closes', async (status) => {
+        const { map } = watched();
+        map.hasImage.mockReturnValue(false);
+        map.emit('error', { error: { status, url: SPRITE + '@2x.png' } });
+        map.emit('idle');
+        window.dispatchEvent(new Event('online'));
+        await after(59_999);
+        expect(map.setSprite).not.toHaveBeenCalled();
+        await after(1);
+        expect(map.setSprite).toHaveBeenCalledTimes(status === 429 ? 1 : 0);
+        map.emit('idle');
+        map.emit('remove');
+        await after(90_000);
+        expect(map.setSprite).toHaveBeenCalledTimes(status === 429 ? 1 : 0);
+    });
 });
 
 describe('a tile that was lost', () => {

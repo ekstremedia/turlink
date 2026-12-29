@@ -8,7 +8,7 @@ import type { Map as MapLibreMap, Source } from 'maplibre-gl';
 import { CONTOUR_SOURCE } from './contours';
 import { statusOf, tileAt, tryArchive, tryImage, type At } from './protocols';
 import { createRetry } from './retry';
-import { TERRAIN_MAXZOOM } from './style';
+import { SPRITE, TERRAIN_MAXZOOM } from './style';
 
 /** A source with an address: `tiles` is there once its archive's header has been read. */
 type Fetched = Source & { tiles?: string[]; url?: string; setUrl(url: string): void };
@@ -60,8 +60,36 @@ function isFetched(source: Source | undefined): source is Fetched {
 /** Whether a status says that the server works, so that it can be asked for more. */
 const works = (status: number) => status > 0 && status < 500 && status !== 429;
 
+/**
+ * MapLibre reports a loaded style even if it lost the sprite. A network error may name neither source nor URL. Once the
+ * map has finished loading, the peak symbol tells us whether both the index and the picture came.
+ */
+function watchSprite(map: MapLibreMap) {
+    const url = location.origin + SPRITE;
+    const missing = () => map.getSprite()[0]?.url === url && !map.hasImage('peak');
+    let loading = false;
+    const retry = createRetry(() => {
+        if (loading || !missing()) return;
+        loading = true;
+        map.setSprite(url);
+    });
+    map.on('error', ({ error }) => {
+        const address = (error as { url?: string })?.url;
+        if (!address?.startsWith(url)) return;
+        if (statusOf(error) === 404) retry.dispose();
+        if (statusOf(error) === 429) retry.failed(true);
+    });
+    map.on('idle', () => {
+        loading = false;
+        if (missing()) retry.failed();
+        else retry.done();
+    });
+    map.once('remove', retry.dispose);
+}
+
 /** Watches `map` until it is removed. */
 export function watchLostTiles(map: MapLibreMap, options: Options): LostTiles {
+    watchSprite(map);
     const { terrain, satelliteAllowed = () => false, onMissing = () => {} } = options;
     /** What did not arrive. The first is the next to be tried. */
     const lost = new Map<string, Part>();
