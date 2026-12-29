@@ -86,6 +86,31 @@ describe('an archive whose header could not be read', () => {
         expect(asked, 'the server is asked again').toEqual([0, 0]);
     });
 
+    it('drops a hung header, including a body that ignores cancellation, before the next request', async () => {
+        const load = await pmtiles();
+        const result = vi.fn();
+        const fetch = vi.spyOn(globalThis, 'fetch');
+        instead = () => new Response(new ReadableStream(), { status: 206 });
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        try {
+            void load(ARCHIVE, 'json').then(
+                () => result('loaded'),
+                () => result('failed'),
+            );
+            await vi.waitFor(() => expect(asked).toEqual([0]));
+            const signal = fetch.mock.calls[0]![1]!.signal!;
+            await vi.advanceTimersByTimeAsync(15_000);
+            expect(result).toHaveBeenCalledWith('failed');
+            expect(signal.aborted).toBe(true);
+            instead = undefined;
+            await expect(load(ARCHIVE, 'json')).resolves.toMatchObject({ data: { maxzoom: 14 } });
+            expect(asked).toEqual([0, 0]);
+        } finally {
+            fetch.mockRestore();
+            vi.useRealTimers();
+        }
+    });
+
     it('answers a tile again once the network is back', async () => {
         const load = await pmtiles();
         instead = gone;
@@ -162,6 +187,26 @@ describe('an archive one of whose directories could not be read', () => {
 });
 
 describe('an archive that could be read', () => {
+    it('still cancels a tile immediately when the map no longer needs it', async () => {
+        const load = await pmtiles();
+        await load(ARCHIVE, 'json');
+        const read = maplibre.protocols.get('pmtiles') as Loader;
+        const abort = new AbortController();
+        const waiting = vi.fn();
+        vi.stubGlobal(
+            'fetch',
+            (_url: string, { signal }: RequestInit) =>
+                new Promise<Response>((_, reject) => {
+                    signal!.addEventListener('abort', () => reject(signal!.reason), { once: true });
+                    waiting();
+                }),
+        );
+        const tile = read({ url: TILE }, abort);
+        await vi.waitFor(() => expect(waiting).toHaveBeenCalledOnce());
+        abort.abort();
+        await expect(tile).rejects.toMatchObject({ name: 'AbortError' });
+    });
+
     it('has its header and its directories asked for once', async () => {
         const load = await pmtiles();
         await load(ARCHIVE, 'json');

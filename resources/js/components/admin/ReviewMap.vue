@@ -6,7 +6,7 @@ import type { Marker } from 'maplibre-gl';
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
 import { useI18n } from '../../i18n';
 import { fetchStyle } from '../../gpx/map-style';
-import { createRetry } from '../../map/retry';
+import { createRetry, inTime } from '../../map/retry';
 import { createPlayback } from '../../gpx/playback';
 import { nearestPoint } from '../../gpx/track';
 import type { RecordCore } from '../../record/core';
@@ -136,7 +136,7 @@ async function start() {
     loading = true;
     let loaded: Awaited<ReturnType<typeof load>>;
     try {
-        loaded = await load();
+        loaded = await inTime(load());
     } catch {
         failed.value = true;
         return retry.failed();

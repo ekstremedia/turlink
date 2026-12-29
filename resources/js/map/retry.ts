@@ -9,8 +9,28 @@ const WAITS_MS = [5_000, 15_000, 45_000, 60_000];
 const LIMIT_MS = 60_000;
 /** How long one try may take. A connection that hangs says nothing, and would stand in the way of every later try. */
 export const TRY_MS = 15_000;
-/** The same for a style, which is fetched beside the map's own code on a slow line. */
+/** The same for a style and the scripts fetched beside it on a slow line. */
 export const STYLE_MS = 30_000;
+
+/**
+ * Give up a read in time for the next try, even when the read ignores cancellation. Only race the data or code,
+ * never the creation of a map itself: that would leave two maps when a late answer came.
+ */
+export async function inTime<T>(read: Promise<T>, ms = STYLE_MS, stop?: AbortController): Promise<T> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+            const error = new DOMException('Map request timed out', 'TimeoutError');
+            reject(error);
+            stop?.abort(error);
+        }, ms);
+    });
+    try {
+        return await Promise.race([read, late]);
+    } finally {
+        clearTimeout(timer);
+    }
+}
 
 /** The clock of one map's missing parts. */
 export interface Retry {

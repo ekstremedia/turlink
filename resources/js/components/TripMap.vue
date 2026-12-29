@@ -24,7 +24,7 @@ import { fetchStyle } from '../gpx/map-style';
 import { useI18n } from '../i18n';
 import { useLeaving } from '../motion';
 import type { TripMap, TripMapStatus } from '../map';
-import { createRetry } from '../map/retry';
+import { createRetry, inTime } from '../map/retry';
 
 // `suggestions` are the likely GPS spikes of `track`: the map marks them (see `map/suggest-layer.ts`).
 import { storyKey } from '../trips/story';
@@ -120,7 +120,7 @@ async function start() {
     loading = true;
     let loaded: Awaited<ReturnType<typeof load>>;
     try {
-        loaded = await load();
+        loaded = await inTime(load());
     } catch {
         lost.value = true;
         phase.value = 'failed';
