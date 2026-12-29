@@ -1,7 +1,7 @@
 // The upload (R11, R19, R24 and the numbering of `docs/app-api.md`): batches of the queue in numbered order, the
 // backoff, every refusal and what each makes the device do, and the order that ends a trip. The server is `fakeServer()`,
 // which keeps the contract's numbering, so a test can say "the reply was lost" and see that nothing is stored twice.
-import { clearAccountUpdates } from '../../resources/js/record/update-retry';
+import { accountDeadline, clearAccountUpdates } from '../../resources/js/record/update-retry';
 import { createAccountApi } from '../../resources/js/record/api';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import {
@@ -88,6 +88,7 @@ function setup({
 } = {}) {
     const server = fakeServer();
     let now = T0;
+    let wallOffset = 0;
     let who: Owner = owner;
     let how: UploadMode = mode;
     let uuids = 0;
@@ -125,7 +126,8 @@ function setup({
         createSync({
             store,
             api,
-            now: () => now,
+            now: () => now + wallOffset,
+            steady: () => now,
             owner: () => who,
             mode: () => how,
             storedMode: () => hooks.storedMode ?? how,
@@ -178,7 +180,8 @@ function setup({
         seed,
         clock: (seconds: number) => void (now = T0 + seconds * 1000),
         advance: (seconds: number) => void (now += seconds * 1000),
-        at: () => now,
+        setBack: (seconds: number) => void (wallOffset -= seconds * 1000),
+        at: () => now + wallOffset,
         signInAs: (other: Owner) => void (who = other),
         mode: (next: UploadMode) => void (how = next),
         trip: async (uuid: string) => (await store.trip(uuid))!,
@@ -445,6 +448,89 @@ describe('numbering and ending (R19)', () => {
 describe('the backoff and the refusals', () => {
     it('is min(300, 15 x 2^(n-1)) seconds after the n-th failure in a row', () => {
         expect([1, 2, 3, 4, 5, 6, 7, 20].map(backoffSeconds)).toEqual([15, 30, 60, 120, 240, 300, 300, 300]);
+    });
+
+    it.each([0, 503, 403, 429])('keeps the wait after a %i when the clock is put back', async (status) => {
+        const h = setup();
+        await h.seed('a', 3);
+        h.server.refuse({ status, retryAfter: 15 }, 'points');
+        await h.sync.tick();
+        h.setBack(3600);
+        h.advance(14);
+        await h.sync.tick();
+        expect(h.server.kinds()).toEqual(['put', 'points']);
+        expect(h.sync.state.retryAtMs).toBe(h.at() + 1000);
+        h.advance(1);
+        await h.sync.tick();
+        expect(h.server.kinds()).toEqual(['put', 'points', 'points', 'end']);
+    });
+
+    it('keeps a points-only throttle through a backward clock change', async () => {
+        const h = setup();
+        await h.seed('a', 3);
+        h.server.refuse({ status: 429, retryAfter: 15, routeLimited: true }, 'points');
+        await h.sync.tick();
+        h.setBack(3600);
+        h.advance(14);
+        await h.sync.flush();
+        expect(h.server.kinds()).toEqual(['put', 'points']);
+        h.advance(1);
+        await h.sync.tick();
+        expect((await h.trip('a')).endSent).toBe(true);
+    });
+
+    it('does not lose a longer account wait from a second tab after a backward clock change', async () => {
+        vi.useFakeTimers();
+        try {
+            accountDeadline(7, 15);
+            vi.setSystemTime(Date.now() - 3_600_000);
+            const extended = Date.now() + 45_000;
+            localStorage.setItem('turlink-wait-7', String(extended));
+            localStorage.setItem('turlink-wait-7:' + extended, '1');
+            await vi.advanceTimersByTimeAsync(15_000);
+            expect(accountDeadline(7)).toBe(extended);
+            await vi.advanceTimersByTimeAsync(30_000);
+            expect(accountDeadline(7)).toBe(0);
+        } finally {
+            clearAccountUpdates(7);
+            vi.useRealTimers();
+        }
+    });
+
+    it('honours the account wait learned by another request through a backward clock change', async () => {
+        vi.useFakeTimers();
+        try {
+            const h = setup();
+            await h.seed('a', 3);
+            accountDeadline(7, 15);
+            await h.sync.tick();
+            vi.setSystemTime(Date.now() - 3_600_000);
+            await vi.advanceTimersByTimeAsync(14_000);
+            await h.sync.tick();
+            expect(h.server.calls).toHaveLength(0);
+            await vi.advanceTimersByTimeAsync(1000);
+            await h.sync.tick();
+            expect((await h.trip('a')).endSent).toBe(true);
+        } finally {
+            clearAccountUpdates(7);
+            vi.useRealTimers();
+        }
+    });
+
+    it('keeps sending a running walk every fifteen seconds when the clock is put back', async () => {
+        const h = setup();
+        await h.seed('a', 3, { running: true, endedAtMs: undefined });
+        for (let i = 0; i < 2; i++) {
+            await h.sync.tick();
+            h.setBack(3600);
+            h.advance(14);
+            await h.sync.tick();
+            expect((await h.trip('a')).nextSeq).toBe(i ? 3 : 0);
+            h.advance(1);
+            await h.sync.tick();
+            expect((await h.trip('a')).nextSeq).toBe(3 + i);
+            await h.store.queueAppend('a', { n: 3 + i, point: { t: T0 + 15_000, lat: 60, lon: 10 } });
+        }
     });
 
     it('waits that long after a lost reply, then sends the same points again: nothing is stored twice', async () => {
@@ -2682,6 +2768,19 @@ describe('live recorder provenance', () => {
             expect(result.status).toBe(replacement ? 412 : 204);
             expect((await it.trip('walk')).publication?.stopping).toBe(replacement ? true : undefined);
         }
+    });
+
+    it('lets the owner stop sharing after a refused upload and a backward clock change', async () => {
+        const h = await source();
+        await h.sync.shareWalk('walk', audience, decision);
+        await h.store.queueAppend('walk', { n: 5, point: { t: h.at(), lat: 61, lon: 10 } });
+        h.server.refuse({ status: 429, retryAfter: 15 }, 'points');
+        await h.sync.flush();
+        h.setBack(3600);
+        h.advance(14);
+        expect((await h.sync.stopSharing('walk')).status).toBe(429);
+        h.advance(1);
+        expect((await h.sync.stopSharing('walk')).status).toBe(204);
     });
 
     it('honours a throttled renewal across tabs and keeps withdrawal pending', async () => {

@@ -123,6 +123,7 @@ function setup({
         wake: { acquire: async () => {}, release: () => {} },
         lock: { acquire: async () => true, release: () => {}, held: async () => false },
         now: () => now,
+        steady: () => now,
         uuid: () => `22222222-2222-4222-8222-${String(++uuids).padStart(12, '0')}`,
         random: () => 0.5,
         settings: { ...DEFAULT_SETTINGS, ...settings },

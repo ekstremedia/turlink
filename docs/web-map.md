@@ -150,6 +150,10 @@ The positions go when the permission runs out, and when the browser is offline, 
 recorded. Code that copies the picture of the map must respect this. The fade into 3D takes no copy while a friend's
 trail shows.
 
+The recorder measures the time between uploads and the wait for a retry with `performance.now()`. A server's
+`Retry-After` also has a date for other tabs and later visits. Once this page has read it, setting the clock back
+cannot add to the wait. A fresh date from another tab is checked against the time left.
+
 A person's own live sharing is in `trips/live-sharing.ts` and `record/publication.ts`. A renewal without an answer, or with
 a `5xx`, is tried again at every beat until the lease has run out by `performance.now()`, which no change of the clock
 moves. No position is sent meanwhile. A share that ends without the person's Stop leaves `sharingEnded` on the walk, and

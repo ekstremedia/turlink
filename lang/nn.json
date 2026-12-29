@@ -1278,6 +1278,7 @@
     "changelog.note.clean_all": "Eit skjult område kan fjernast frå alle turane du har lasta opp, òg når du har svært mange.",
     "changelog.note.rename_after_finish": "Du kan gje turen nytt namn straks du har lagra han, òg medan han blir lasta opp.",
     "changelog.note.late_walk": "Eit avbrote opptak kjem tilbake òg når kartet opnar før du er logga inn.",
+    "changelog.note.upload_clock": "Turen blir framleis lasta opp om du stiller klokka tilbake.",
     "changelog.note.renamed_trip": "Gjev du ein tur nytt namn på ei anna eining, får han det òg i nettlesaren som tok han opp.",
     "changelog.note.later_walk": "Ein tur du tok opp før du logga inn, kan flyttast til kontoen din òg når du har flytta turar før.",
     "changelog.note.slow_clock": "Turen blir teken opp sjølv om klokka på telefonen går for sakte.",

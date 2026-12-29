@@ -50,7 +50,7 @@
 // time through the Web Lock `lock` (a second tab's round waits or is skipped), so that two tabs that get the same answer do
 // not each act on it.
 import { revokeLive } from './browser';
-import { accountDeadline } from './update-retry';
+import { accountDeadline, observedDeadlines } from './update-retry';
 import { dispatch, guard } from './dispatch';
 import { pendingDiscards, settleDiscard } from './discards';
 import type { Audience, Decision, LiveAction } from './publication';
@@ -208,6 +208,8 @@ export interface SyncDeps {
     store: Store;
     api: TripApi;
     now(): number;
+    /** Elapsed milliseconds in this page. The browser uses performance.now(). */
+    steady?: () => number;
     /** The signed-in account, or the guest. */
     owner(): Owner;
     mode(): UploadMode;
@@ -320,12 +322,17 @@ export function createSync(deps: SyncDeps): Sync {
         });
         const module = await Promise.race([import('./publication').catch(() => null), timeout]);
         clearTimeout(timer);
-        if (module) return module.publisher(deps, mode);
+        if (module) return module.publisher(deps, mode, observe);
         retryImport = performance.now() + 5000;
     }
     const unavailable: Reply = { status: 0 };
+    // Waits in this page run by elapsed time. Only the screen and another page need a wall-clock deadline.
+    const steady = deps.steady ?? (() => performance.now());
+    const observe = observedDeadlines<string>(steady);
+    const wallTime = (until: number) => (until > 0 ? deps.now() + Math.ceil(until - steady()) : 0);
     const sharedWait = (owner: Owner) => accountDeadline(Number(owner.slice(1))) - Date.now();
-    const accountDelay = (owner: Owner) => (owner === GUEST ? 0 : cooldown(deps.store, ownerKey('live-retry', owner)));
+    const storedDelay = async (key: string) => observe(key, await cooldown(deps.store, key), deps.now());
+    const accountDelay = (owner: Owner) => (owner === GUEST ? 0 : storedDelay(ownerKey('live-retry', owner)));
     // The shared browser deadline uses wall time. Project it onto the recorder clock only for scheduling.
     const sharedDelay = (owner: Owner) => {
         const wait = sharedWait(owner);
@@ -371,11 +378,11 @@ export function createSync(deps: SyncDeps): Sync {
     /** Waits as for a lost reply: `min(300, 15 x 2^(n-1))` seconds after the n-th failure in a row, then sends again. */
     function backOff(): 'stop' {
         // A batch that goes again inside the wait, for a live share, is not one more failure in a row.
-        if (networkUntil <= deps.now()) {
+        if (networkUntil <= steady()) {
             failures++;
-            networkUntil = deps.now() + backoffSeconds(failures) * 1000;
+            networkUntil = steady() + backoffSeconds(failures) * 1000;
         }
-        change({ status: 'waiting', retryAtMs: Math.max(networkUntil, blockedUntil) });
+        change({ status: 'waiting', retryAtMs: wallTime(Math.max(networkUntil, blockedUntil)) });
         return 'stop';
     }
 
@@ -397,7 +404,7 @@ export function createSync(deps: SyncDeps): Sync {
     /** The same wait for ONE walk, with its own count: the round goes on with the walks behind it. */
     function backOffWalk(uuid: string): Turn {
         const failures = (walkWaits.get(uuid)?.failures ?? 0) + 1;
-        walkWaits.set(uuid, { failures, until: deps.now() + backoffSeconds(failures) * 1000 });
+        walkWaits.set(uuid, { failures, until: steady() + backoffSeconds(failures) * 1000 });
         return 'done';
     }
 
@@ -419,7 +426,12 @@ export function createSync(deps: SyncDeps): Sync {
         const { status } = reply;
         // Switching to Never while the request was in flight cannot cancel an account throttle.
         if (status === 429) {
-            const until = deps.now() + (reply.retryAfter ?? DEFAULT_RETRY_AFTER_S) * 1000;
+            const delay = (reply.retryAfter ?? DEFAULT_RETRY_AFTER_S) * 1000;
+            const until = deps.now() + delay;
+            if (!reply.routeLimited || request === 'points') {
+                const key = ownerKey(reply.routeLimited ? 'points-retry' : 'live-retry', trip.owner);
+                observe(key, until, deps.now());
+            }
             // This sync survives sign-in changes, including one during the request.
             if (reply.routeLimited && request === 'points') {
                 await rememberCooldown(deps.store, 'points-retry', trip.owner, until, since);
@@ -428,8 +440,8 @@ export function createSync(deps: SyncDeps): Sync {
                 return 'skip';
             }
             if (deps.owner() !== trip.owner) return 'stop';
-            blockedUntil = Math.max(blockedUntil, until);
-            change({ status: 'waiting', retryAtMs: blockedUntil });
+            blockedUntil = Math.max(blockedUntil, steady() + delay);
+            change({ status: 'waiting', retryAtMs: wallTime(blockedUntil) });
             if (!reply.routeLimited) await rememberCooldown(deps.store, 'live-retry', trip.owner, until, since);
             return 'stop';
         }
@@ -545,12 +557,14 @@ export function createSync(deps: SyncDeps): Sync {
         // A walk that is waiting on its own (not the network's wait: the others went on) is left until its time, but a logout's
         // flush tries it once more.
         const wait = walkWaits.get(uuid);
-        if (!force && wait && wait.until > deps.now()) return 'done';
+        if (!force && wait && wait.until > steady()) return 'done';
         if (!forThisAccount(trip)) return 'stop';
 
         if (trip.running && !force && !prepare) {
             if (mode(trip) !== 'live' || (waiting <= 0 && !trip.pendingDeletes.length)) return 'done';
-            const since = lastTry.get(uuid) ?? trip.startedAtMs;
+            // Count a walk's age once. Even one that started before the clock was put back gets its first turn.
+            const since = lastTry.get(uuid) ?? steady() - Math.max(0, deps.now() - trip.startedAtMs);
+            lastTry.set(uuid, since);
             // A person waiting to share needs the first allowed point now. Retry deadlines still apply.
             if (
                 !repeatsForShare(trip, live) &&
@@ -558,13 +572,13 @@ export function createSync(deps: SyncDeps): Sync {
                 !trip.pendingDeletes.length &&
                 !(trip.uploadOnce && !trip.putSent) &&
                 waiting < SEND_AT_WAITING &&
-                deps.now() - since < CADENCE_MS
+                steady() - since < CADENCE_MS
             )
                 return 'done';
         }
         if (!trip.running && trip.endSent) return 'done';
         if (trip.running && !prepare && waiting <= 0 && trip.pendingDeletes.length === 0) return 'done';
-        lastTry.set(uuid, deps.now());
+        lastTry.set(uuid, steady());
 
         const giveUp = async (): Promise<Turn> => {
             await patch(trip.uuid, { failed: 'rejected' });
@@ -742,7 +756,7 @@ export function createSync(deps: SyncDeps): Sync {
             if (!force && (await othersWait(uuid))) return 'stop';
             // A forced flush can skip local backoff, but must respect the points route's Retry-After.
             if (pointsUntil === undefined || deps.lock?.localOnly)
-                pointsUntil = await cooldown(deps.store, ownerKey('points-retry', trip.owner));
+                pointsUntil = await storedDelay(ownerKey('points-retry', trip.owner));
             if (pointsUntil > deps.now()) {
                 change({ status: 'waiting', retryAtMs: pointsUntil });
                 // Later walks may still need to renew a lease or deliver an offline Stop.
@@ -990,7 +1004,7 @@ export function createSync(deps: SyncDeps): Sync {
         for (const uuid of await pendingDiscards(deps.store, owner)) {
             if (!still()) return 'stop';
             const wait = walkWaits.get(uuid);
-            if (!force && wait && wait.until > deps.now()) continue;
+            if (!force && wait && wait.until > steady()) continue;
             // Nothing of a discarded walk is ever sent: its queue goes before the delete does (it already went with the walk).
             await deps.store.deleteTrip(uuid);
             if (!still()) return 'stop';
@@ -1120,10 +1134,10 @@ export function createSync(deps: SyncDeps): Sync {
         // Ordinary network backoff does not postpone a withdrawal. Publication
         // enforces the account Retry-After independently, including across tabs.
         const accountWait = Math.max(await accountDelay(owner), sharedDelay(owner));
-        const paused = () => (force ? 0 : Math.max(blockedUntil, networkUntil));
+        const paused = () => (force ? 0 : wallTime(Math.max(blockedUntil, networkUntil)));
         let waitUntil = Math.max(accountWait, paused());
         if ((!uploads || waitUntil > deps.now()) && owner !== GUEST && confirmedAccount()) {
-            const throttled = Math.max(accountWait, force ? 0 : blockedUntil) > deps.now();
+            const throttled = Math.max(accountWait, force ? 0 : wallTime(blockedUntil)) > deps.now();
             for (const trip of ordinary ? await deps.store.trips(owner) : exceptions) {
                 if (!trip.publication) continue;
                 const live = await publication();
@@ -1149,13 +1163,13 @@ export function createSync(deps: SyncDeps): Sync {
         const waiting = await countWaiting();
         // A stop sets its own status. Otherwise the round ended well, unless a walk is waiting on its
         // own: that is shown as a pause.
-        const ends = [...walkWaits.values()].map((one) => one.until).filter((until) => until > deps.now());
+        const ends = [...walkWaits.values()].map((one) => one.until).filter((until) => until > steady());
         change({
             waiting,
             ...(state.status !== 'sending'
                 ? {}
                 : ends.length > 0
-                  ? { status: 'waiting' as const, retryAtMs: Math.min(...ends) }
+                  ? { status: 'waiting' as const, retryAtMs: wallTime(Math.min(...ends)) }
                   : { status: 'idle' as const }),
         });
     }
@@ -1192,7 +1206,11 @@ export function createSync(deps: SyncDeps): Sync {
                 if (owner === GUEST || !active() || needsSignIn || !deps.api.live || !deps.lock || deps.lock.localOnly)
                     return;
                 since = erased(owner);
-                const wait = Math.max(blockedUntil, networkUntil, await accountDelay(owner), sharedDelay(owner));
+                const wait = Math.max(
+                    wallTime(Math.max(blockedUntil, networkUntil)),
+                    await accountDelay(owner),
+                    sharedDelay(owner),
+                );
                 if (wait > deps.now()) return;
                 const trip = await deps.store.trip(uuid);
                 if (

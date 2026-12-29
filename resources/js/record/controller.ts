@@ -186,6 +186,7 @@ export function createController(deps: ControllerDeps): Controller {
         store: deps.store,
         api: deps.api,
         now: deps.now,
+        steady: deps.steady,
         owner,
         mode: () => (deps.zonesAvailable === false ? 'never' : uploadMode()),
         storedMode: deps.storedMode,

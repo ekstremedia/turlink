@@ -49,6 +49,7 @@ export interface ControllerDeps {
     syncLock?: SyncLock;
     // Properties and not methods: they are handed on by reference (`now: deps.now`), which a method would lose `this` on.
     now: () => number;
+    steady?: () => number;
     uuid: () => string;
     /** Numbers in [0, 1): a zone's shift is drawn from it. */
     random: () => number;
