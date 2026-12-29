@@ -593,6 +593,8 @@ describe('submitting a route for review', () => {
         );
     });
 
+    // The server's half, that the same content is taken once, is in tests/community.rs. This is the page's: nothing in
+    // the request may change from one press to the next, or a repeat would be a new suggestion.
     it('sends exactly the same again after a lost answer, which is how the server knows it', async () => {
         api.mockResolvedValueOnce({ status: 200, body: { open: true, terms: 'v1', routes: [] } });
         const host = mountPage(RouteLibrary, { request: 'submit', viewer: await viewer(), tilesUrl: '/tiles' });

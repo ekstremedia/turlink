@@ -1025,6 +1025,71 @@ async fn the_last_plan_that_fits_can_be_saved_again(app: Application) -> laravel
     Ok(())
 }
 
+/// Every new route is looked for among the owner's first. Nobody else's may be read for it, however many there are.
+#[laravel::test]
+async fn the_search_for_a_repeat_reads_only_the_owners_routes(app: Application) -> laravel::Result<()> {
+    let site = Site::on(&app, Mount::Api);
+    let owner = site.person("owner").await?;
+    let crowd = site.person("crowd").await?;
+    site.post(&owner, "/route-plans", json!({"route":route()}))
+        .await
+        .assert_ok();
+    let sent = site.post(&owner, "/contributed-routes", submission()).await;
+    sent.assert_ok();
+    let id = sent.json()["id"].as_str().unwrap().to_owned();
+    let (mine, theirs) = (owner.id(), crowd.id());
+    db::query!(
+        "INSERT INTO route_plans(id, owner_id, title, route, distance_m)
+         SELECT gen_random_uuid(), {theirs}::bigint, title, route, distance_m FROM route_plans, generate_series(1, 5000)"
+    )
+    .statement()
+    .await?;
+    db::query!(
+        "WITH extra AS (
+            INSERT INTO contributed_routes(id, owner_id)
+            SELECT gen_random_uuid(), {theirs}::bigint FROM generate_series(1, 5000) RETURNING id)
+         INSERT INTO contributed_route_versions
+             (route_id, revision, snapshot, title, folded, activity, geom, preview, follow_line, locale, terms)
+         SELECT e.id, 1, v.snapshot, v.title, v.folded, v.activity, v.geom, v.preview, v.follow_line, v.locale, v.terms
+           FROM extra e JOIN contributed_route_versions v ON v.route_id = {id}::uuid"
+    )
+    .statement()
+    .await?;
+    db::query!(
+        "UPDATE contributed_routes r SET latest_version = v.id
+           FROM contributed_route_versions v WHERE r.id = v.route_id AND r.latest_version IS NULL"
+    )
+    .statement()
+    .await?;
+    db::query!("ANALYZE route_plans").statement().await?;
+    db::query!("ANALYZE contributed_routes").statement().await?;
+    db::query!("ANALYZE contributed_route_versions").statement().await?;
+    // The conditions of `route_plans::write` and `Submission::repeated` that all these copies meet, but for the owner.
+    let line = route();
+    let plans = db::query!(
+        "EXPLAIN (ANALYZE, COSTS OFF) SELECT id FROM route_plans
+          WHERE owner_id = {mine} AND revision = 1 AND title = 'Granlia' AND route = {line}::jsonb LIMIT 1"
+    )
+    .select_as::<String>()
+    .await?
+    .join("\n");
+    let suggestions = db::query!(
+        "EXPLAIN (ANALYZE, COSTS OFF) SELECT r.id
+           FROM contributed_routes r JOIN contributed_route_versions v ON v.id = r.latest_version
+          WHERE r.owner_id = {mine} AND NOT r.withdrawn AND NOT r.removed AND r.deleted_at IS NULL
+            AND v.status <> 'rejected' AND v.title = 'Granlia' AND v.revision - 1 = 0 LIMIT 1"
+    )
+    .select_as::<String>()
+    .await?
+    .join("\n");
+    assert!(plans.contains("route_plans_owner"), "{plans}");
+    assert!(suggestions.contains("contributions_owner"), "{suggestions}");
+    for plan in [plans, suggestions] {
+        assert!(!plan.contains("Seq Scan"), "{plan}");
+    }
+    Ok(())
+}
+
 #[laravel::test]
 async fn deleting_an_account_keeps_only_the_chosen_anonymous_edition(app: Application) -> laravel::Result<()> {
     let site = Site::on(&app, Mount::Api);
