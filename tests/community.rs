@@ -1278,3 +1278,32 @@ async fn copies_lose_the_author_when_an_account_is_erased(app: Application) -> l
     }
     Ok(())
 }
+
+/// An empty combined search can only rule out named routes if it read the national catalogue.
+#[laravel::test]
+async fn a_closed_catalogue_still_offers_matching_walkers_but_cannot_confirm_an_empty_search(
+    app: Application,
+) -> laravel::Result<()> {
+    let search = async |source: &str| {
+        app.post("/api/routes/search")
+            .json(json!({"box":[9.95,59.95,10.05,60.05], "source":source}))
+            .await
+    };
+    let combined = search("all").await;
+    combined.assert_status(503);
+    assert_eq!(combined.json(), json!({"message":"api.error.catalogue_unavailable"}));
+    let empty = search("walkers").await;
+    empty.assert_ok();
+    assert_eq!(empty.json()["results"], json!([]));
+
+    let site = Site::on(&app, Mount::Api);
+    let author = site.person("walker").await?;
+    let (id, revision) = approved(&site, &author).await?;
+    let found = search("all").await;
+    found.assert_ok();
+    assert_eq!(found.json()["results"][0]["id"], id);
+    assert_eq!(found.json()["results"][0]["community_revision"], revision);
+    assert_eq!(found.json()["revision"], "0");
+    search("catalogue").await.assert_status(503);
+    Ok(())
+}

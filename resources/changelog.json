@@ -1,5 +1,7 @@
 {
     "web": [
+        "changelog.note.catalogue_closed",
+        "changelog.note.marked_reports",
         "changelog.note.mail_route",
         "changelog.note.route_reports",
         "changelog.note.accept_again",

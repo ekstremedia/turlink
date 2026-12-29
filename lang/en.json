@@ -1269,6 +1269,8 @@
     "changelog.android": "Android",
     "changelog.iphone": "iPhone and iPad",
     "changelog.note.mail_route": "The button in an email about a route or a report now opens the route in the Android app too.",
+    "changelog.note.catalogue_closed": "If the catalogue is unavailable and no routes from walkers match, the map offers to try the search again.",
+    "changelog.note.marked_reports": "Hazard reports stay on the same trail when its marking or surface changes.",
     "changelog.note.route_reports": "Hazard reports now stay on a route when its author corrects the title or the description.",
     "changelog.note.accept_again": "If you lose your connection while accepting a friend request, you can safely press Accept again.",
     "changelog.note.map_returns": "If you lose signal, the rest of the map loads by itself when it comes back.",

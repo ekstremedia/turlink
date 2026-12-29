@@ -5,6 +5,12 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Say when the national route catalogue is unavailable and a combined search finds no routes from walkers. Keep
+  showing walkers’ routes when there are matches. Searches limited to walkers can still give an empty list.
+- Keep observations on a marked route after a change of marking, surface or season. Compare the segment lines of
+  the reported edition with the current ones. Two migrations record those lines and recover older reports where
+  the edition is still available. Leave a report on its original edition if its line can no longer be checked.
+
 - Say in the finder when the trips that friends shared could not be read, with a button to try again. A slow connection has
   15 seconds for the list, and not 2, when nothing shared is on the screen yet.
 - Give the page of a trip and of a share link a button to try again, and try again when the network is back. Stop waiting for
