@@ -217,7 +217,7 @@ watch(
                     async (fresh) => {
                         if (fresh()) window.dispatchEvent(new Event('turlink:shares'));
                     },
-                    { viewer: props.viewerId ?? undefined },
+                    { pollLists: true, viewer: props.viewerId ?? undefined },
                 ),
         );
         cleanup(() => {

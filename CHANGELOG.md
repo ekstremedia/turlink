@@ -5,6 +5,8 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Refresh requests on Friends and links in the open trip share sheet once a minute when the site has no socket.
+
 - Wait for the upload of a trip’s end before renaming it, so the name typed at Finish cannot overwrite the new one.
 - Look for the account’s interrupted walk when sign-in finishes after the map has opened. A press of Record waits for
   that check so it cannot start a second walk.

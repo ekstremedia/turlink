@@ -702,7 +702,7 @@ watch(
             loadUpdates(
                 current,
                 () => import('../record/updates'),
-                (module) => module.listen(client, current, passive, { cost: readCost, viewer: id }),
+                (module) => module.listen(client, current, passive, { pollLists: true, cost: readCost, viewer: id }),
             ),
         );
     },
