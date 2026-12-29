@@ -128,6 +128,8 @@ async function start() {
     } finally {
         loading = false;
     }
+    // "Try again" goes with the note, and may have the focus when the map comes by itself.
+    if (notes.value?.contains(document.activeElement)) notes.value.focus();
     lost.value = false;
     retry.done();
     // The visitor may have opened another file while the code was on its way.

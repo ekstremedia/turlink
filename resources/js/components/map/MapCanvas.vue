@@ -287,6 +287,8 @@ async function load() {
         });
         if (gone) return map.remove();
         live = map;
+        // "Try again" goes with the sentence, and may have the focus when the map comes by itself.
+        if (document.activeElement?.matches('[data-testid="map-start-again"]')) host.value?.focus();
         failed.value = unable.value = false;
         retry.done();
         Object.assign(props.view, {

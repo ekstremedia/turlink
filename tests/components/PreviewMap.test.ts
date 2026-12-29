@@ -6,15 +6,22 @@ import PreviewMap from '../../resources/js/route-library/PreviewMap.vue';
 import { forgetStyle } from '../../resources/js/gpx/map-style';
 import { mountPage, unmountPages } from './mount';
 
-const made = vi.hoisted(() => ({ maps: [] as unknown[], watched: vi.fn() }));
-vi.mock('../../resources/js/map/live', () => ({
+interface MadeMap {
+    said: Record<string, (event: unknown) => void>;
+}
+const made = vi.hoisted(() => ({ maps: [] as MadeMap[], watched: vi.fn() }));
+vi.mock('../../resources/js/map/live', async () => ({
     registerProtocols: () => {},
     watchLostTiles: made.watched,
+    isLostTile: (await import('../../resources/js/map/live-style')).isLostTile,
     Map: class {
         constructor() {
             made.maps.push(this);
         }
-        on() {}
+        said: MadeMap['said'] = {};
+        on(type: string, then: (event: unknown) => void) {
+            this.said[type] = then;
+        }
         once() {}
         remove() {}
     },
@@ -73,6 +80,20 @@ describe('the preview of a route in poor signal', () => {
         window.dispatchEvent(new Event('online'));
         await vi.advanceTimersByTimeAsync(5 * 60_000);
         expect(made.maps).toHaveLength(1);
+    });
+
+    it('writes to the console what goes wrong with the map, and not every tile that was lost', async () => {
+        online = true;
+        mount();
+        await vi.waitFor(() => expect(made.maps).toHaveLength(1));
+        const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const { said } = made.maps[0]!;
+        said.error!({ sourceId: 'basemap', tile: {}, error: new TypeError('Failed to fetch') });
+        expect(logged).not.toHaveBeenCalled();
+        const broken = new Error('layers.water.paint: unknown property');
+        said.error!({ error: broken });
+        expect(logged.mock.calls).toEqual([[broken]]);
+        logged.mockRestore();
     });
 
     it('asks for nothing once it is closed', async () => {

@@ -220,6 +220,28 @@ describe('a map that was lost on the way', () => {
         expect(phase(host)).toBe('shown');
     });
 
+    it('keeps the focus beside the map when it comes by itself while the button has it', async () => {
+        const { host } = await mountLost();
+        again(host)!.focus();
+        window.dispatchEvent(new Event('online'));
+        await settle();
+        await nextTick();
+        expect(again(host)).toBeNull();
+        expect(document.activeElement).toBe(notes(host));
+    });
+
+    it('takes the focus from nothing else when it comes', async () => {
+        const { host } = await mountLost();
+        const elsewhere = document.body.appendChild(document.createElement('button'));
+        elsewhere.focus();
+        window.dispatchEvent(new Event('online'));
+        await settle();
+        await nextTick();
+        expect(again(host)).toBeNull();
+        expect(document.activeElement).toBe(elsewhere);
+        elsewhere.remove();
+    });
+
     it('shows the trip as it is when the map comes, with the edits made without one', async () => {
         const { shown } = await mountLost();
         const edited = { ...track };

@@ -17,7 +17,7 @@ import { distanceKmText, runningTimeText } from '../../record/format';
 import type { Owner, TripRecord, WalkSummary as Totals } from '../../record/types';
 import AppIcon from '../ui/AppIcon.vue';
 import WalkSummary from '../WalkSummary.vue';
-import type { ScreenUi } from './screen';
+import { focusTestId, type ScreenUi } from './screen';
 
 const props = defineProps<{
     ctl: Controller;
@@ -236,6 +236,13 @@ const drawn = useLeavingRows(
         ),
     (note) => note.id,
     list,
+);
+// The tiles come by themselves too, and "Try again" goes with their note: the map takes the focus that it had.
+watch(
+    () => props.view.tilesFailed,
+    (failed) => {
+        if (!failed && document.activeElement?.matches('[data-testid="map-tiles-retry"]')) focusTestId('map-canvas');
+    },
 );
 const visible = computed(() =>
     drawn.value.filter(({ row }) => !row.owner || row.owner === props.ctl.state.account.owner),

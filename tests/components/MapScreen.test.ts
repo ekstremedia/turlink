@@ -540,6 +540,24 @@ describe('a map whose code or style was lost at the start', () => {
         expect(map.started).toHaveLength(1);
     });
 
+    it('takes the focus of "Try again" also when it comes by itself, and of nothing else', async () => {
+        const first = await lostScreen();
+        id(first.host, 'map-start-again')!.focus();
+        window.dispatchEvent(new Event('online'));
+        await settle();
+        expect(map.started).toHaveLength(1);
+        expect(document.activeElement).toBe(id(first.host, 'map-canvas'));
+        unmountPages();
+        map.started.length = 0;
+
+        const { host } = await lostScreen();
+        id(host, 'map-layers')!.focus();
+        window.dispatchEvent(new Event('online'));
+        await settle();
+        expect(map.started).toHaveLength(1);
+        expect(document.activeElement).toBe(id(host, 'map-layers'));
+    });
+
     it('says so again when "Try again" did not help', async () => {
         const { host } = await lostScreen(2);
         const said = missing(host);
@@ -2076,6 +2094,23 @@ describe('full screen, fit, zoom and Escape (R38)', () => {
         expect(id(screen.host, 'map-tiles-note')!.textContent).toContain(nb['map.note.tiles_failed']);
         await press(id(screen.host, 'map-tiles-retry'));
         expect(map.asked).toContain('reload');
+    });
+
+    it('gives the focus of "Try again" to the map when the tiles come and the note goes, and takes no other', async () => {
+        const { host } = await mountScreen();
+        const tiles = async (tilesFailed: boolean) => {
+            map.started[0]!.onView({ atMinZoom: false, atMaxZoom: false, tilesFailed });
+            await settle();
+        };
+        await tiles(true);
+        id(host, 'map-tiles-retry')!.focus();
+        await tiles(false);
+        expect(document.activeElement).toBe(id(host, 'map-canvas'));
+
+        await tiles(true);
+        id(host, 'map-layers')!.focus();
+        await tiles(false);
+        expect(document.activeElement).toBe(id(host, 'map-layers'));
     });
 });
 

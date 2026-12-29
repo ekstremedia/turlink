@@ -153,6 +153,10 @@ function show([engine, style]: Awaited<ReturnType<typeof load>>) {
             dragRotate: false,
         });
         engine.watchLostTiles(map, { terrain: terrainOf(style, props.tilesUrl, location.origin).tiles });
+        // Having a listener keeps MapLibre from writing every error to the console; a lost tile is expected, the rest is logged.
+        map.on('error', (event) => {
+            if (!engine.isLostTile(event)) console.error(event.error);
+        });
         map.on('zoomstart', (event) => {
             wheeling = event.originalEvent instanceof WheelEvent;
         });

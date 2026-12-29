@@ -305,10 +305,7 @@ describe('the tiles that were lost', () => {
         back();
         window.dispatchEvent(new Event('online'));
         await vi.waitFor(() => expect(map.refreshTiles).toHaveBeenCalledTimes(1));
-        expect(map.refreshTiles).toHaveBeenCalledWith(
-            'basemap',
-            expect.arrayContaining([HELD, { z, x: x + 1, y }]),
-        );
+        expect(map.refreshTiles).toHaveBeenCalledWith('basemap', expect.arrayContaining([HELD, { z, x: x + 1, y }]));
     });
 
     it('are asked for again by themselves on a phone that never said it was offline', async () => {

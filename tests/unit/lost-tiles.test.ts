@@ -129,15 +129,18 @@ describe('a tile that was lost', () => {
         expect(missing.mock.calls).toEqual([[true], [false]]);
     });
 
-    it.each([500, 503])('is asked for once a round of a server that says %i, however many were lost', async (status) => {
-        const { map } = watched();
-        network.answer = () => status;
-        for (let i = 0; i < 40; i++)
-            map.lose('basemap', { ...HELD, x: HELD.x + i }, new Error(`Bad response code: ${status}`));
-        await after(5_000 + 15_000 + 45_000);
-        expect(asked).toHaveBeenCalledTimes(3);
-        expect(map.refreshTiles).not.toHaveBeenCalled();
-    });
+    it.each([500, 503])(
+        'is asked for once a round of a server that says %i, however many were lost',
+        async (status) => {
+            const { map } = watched();
+            network.answer = () => status;
+            for (let i = 0; i < 40; i++)
+                map.lose('basemap', { ...HELD, x: HELD.x + i }, new Error(`Bad response code: ${status}`));
+            await after(5_000 + 15_000 + 45_000);
+            expect(asked).toHaveBeenCalledTimes(3);
+            expect(map.refreshTiles).not.toHaveBeenCalled();
+        },
+    );
 
     it('that cannot be made does not stand in the way of the others', async () => {
         const { map } = watched();
