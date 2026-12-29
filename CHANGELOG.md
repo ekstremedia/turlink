@@ -5,6 +5,8 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Find Homebrew’s PostgreSQL tools during full verification and flag missing database settings before the build.
+- Measure the route preview size against the points selected by the bounded simplifier.
 - Give each Docker project its own containers and build images, show when the site is ready and use its database and Redis ports for new worktrees.
 - Protect hidden stretches when an upload reply is lost, and keep the end time of an entirely hidden walk on the device.
 - Retire automatic place names when points are removed. Look up a copied route's author only while the account exists.

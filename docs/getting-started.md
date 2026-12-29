@@ -77,7 +77,9 @@ docker run --rm -d --name turlink-mailpit --network turlink_default --network-al
 make up
 ```
 
-The app container reaches `mailpit:1025` directly. A worktree on the host uses `127.0.0.1:1025`. Read the mail at
+The app container reaches `mailpit:1025` directly. A worktree on the host uses `127.0.0.1:1025` by default.
+If you published SMTP on a different host port, change `MAIL_PORT` in the worktree’s `.env`, then run
+`make site-stop` and `make site` there. Read the mail at
 <http://127.0.0.1:8025>. Keep both host ports on loopback. The inbox may contain password reset links.
 Run `docker stop turlink-mailpit` (use the name you chose) before `make down` to free the network and discard the test mail.
 
