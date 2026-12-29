@@ -400,6 +400,58 @@ test('small curves beside the readings open full graphs, a location opens only o
     expect([...imagery, ...foreign]).toEqual([]);
 });
 
+test('a protected link asks for the walk password before it loads the map and forgets access on reload', async ({
+    page,
+    baseURL,
+}) => {
+    const { imagery, foreign } = await stubImagery(page, baseURL!, false);
+    const code = 'A'.repeat(22);
+    const token = 'B'.repeat(64);
+    let closed = false;
+    let tries = 0;
+    await page.route('**/api/public-walk**', async (route) => {
+        const req = route.request();
+        const headers = await req.allHeaders();
+        expect(headers.authorization).toBe('Bearer ' + code);
+        expect(headers.cookie).toBeUndefined();
+        if (req.method() === 'POST') {
+            expect(new URL(req.url()).pathname).toBe('/api/public-walk/unlock');
+            expect(headers['x-live-access']).toBeUndefined();
+            tries++;
+            if (closed) return route.fulfill({ status: 404 });
+            if (req.postDataJSON().password !== 'synthetic passphrase') return route.fulfill({ status: 401 });
+            return route.fulfill({ json: { access_token: token } });
+        }
+        if (headers['x-live-access'] !== token) return route.fulfill({ status: 401 });
+        return route.fulfill({ json: snapshot() });
+    });
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto('/en/w#' + code);
+    const field = page.getByLabel('Walk password');
+    await expect(field).toBeVisible();
+    await expect(field).toHaveAttribute('type', 'password');
+    await expect(page.locator('.walk-map')).toHaveCount(0);
+    await expect(page.getByTestId('walk-viewers')).toHaveCount(0);
+    await field.fill('incorrect phrase');
+    await field.press('Enter');
+    await expect(page.getByRole('alert')).toContainText('Incorrect password');
+    await expect(field).toHaveValue('');
+    await pictures(page, 'locked');
+    await field.fill('synthetic passphrase');
+    await page.getByRole('button', { name: 'Open walk' }).click();
+    await expect(page.locator('.walk-map')).toBeVisible();
+    await expect(page.getByTestId('walk-viewers')).toContainText('7');
+    await page.reload();
+    await expect(field).toBeVisible();
+    await expect(field).toHaveValue('');
+    closed = true;
+    await field.fill('synthetic passphrase');
+    await field.press('Enter');
+    await expect(page.getByRole('heading', { name: 'No longer available' })).toBeVisible();
+    expect(tries).toBe(3);
+    expect([...imagery, ...foreign]).toEqual([]);
+});
+
 test('invalid links stay local and statistics-only walks never load the map', async ({ page, baseURL }) => {
     const { imagery, foreign } = await stubImagery(page, baseURL!, false);
     const mapRequests: string[] = [];

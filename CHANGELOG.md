@@ -5,6 +5,9 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Let a recorder share a live walk with friends online at confirmation or require a password to open its link.
+  The viewer checks access again on every update so Stop also closes an unlocked link.
+
 - Ask for sudo at the start of a production deploy and keep it valid through the build so the restart never waits for a password.
 
 - Link login and signup below each heading. Slide the forms under a stationary header when motion is enabled and keep the automatic check in the background.

@@ -11,7 +11,9 @@
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use laravel::cache;
 use laravel::db::{self, FromRow};
+use laravel::hash::PasswordHash;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::validation::invalid;
@@ -202,6 +204,7 @@ struct Source {
     audience: Value,
     public_mask: i32,
     public_has_route: bool,
+    public_protected: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     public_preview: Option<String>,
     #[serde(skip)]
@@ -250,6 +253,9 @@ impl Source {
 
     fn answer(&self, trip: &Trip) -> Value {
         let mut answer = json!(self);
+        if self.public_mask == 0 {
+            answer["public_protected"] = json!(false);
+        }
         answer["version"] = json!(self.version());
         answer["generation"] = json!(trip.upload_generation());
         answer["active"] = json!(self.active && !self.empty());
@@ -281,6 +287,7 @@ async fn read(trip: &Trip, proof: Option<&Proof>) -> laravel::Result<Source> {
     db::query!(
         "SELECT CASE WHEN s.source_until > statement_timestamp() AND s.grant_until > statement_timestamp()
                     AND s.verified_next_seq = t.next_seq THEN s.public_mask ELSE 0 END AS public_mask,
+                s.public_password_hash IS NOT NULL AS public_protected,
                 (s.public_route IS NOT NULL AND s.public_mask <> 0 AND s.source_until > statement_timestamp()
                     AND s.grant_until > statement_timestamp()
                     AND s.verified_next_seq = t.next_seq) IS TRUE AS public_has_route,
@@ -364,14 +371,62 @@ async fn wake(id: u64) -> laravel::Result<()> {
     Ok(())
 }
 
-/// Replaces everybody who may watch with the friendships `ids`. With `all`, they must be exactly the friends there are,
-/// so that a friend the person did not see when confirming is never included.
+/// How the recorder chose the confirmed friendships.
+pub(crate) enum Audience {
+    /// Only the friendships the person ticked.
+    Selected,
+    /// Every currently accepted friendship, with no later additions.
+    All,
+    /// Only friends whose map checked for live walks in the last 30 seconds.
+    Online,
+}
+
+fn presence_key(user: u64) -> String {
+    format!("live-map:{user}")
+}
+
+/// Remember only that this account's map checked recently. A cache outage must never hide a friend's walk.
+pub(crate) async fn map_checked(user: u64) {
+    let _ = cache::put(&presence_key(user), true, 30.seconds()).await;
+}
+
+/// Verify the list the owner saw before narrowing it. One cache read covers every accepted friend.
+async fn confirmed(owner: u64, ids: &[i64], audience: Audience) -> laravel::Result<String> {
+    #[derive(FromRow)]
+    struct Friend {
+        friendship_id: i64,
+        friend_id: u64,
+    }
+    let all = !matches!(audience, Audience::Selected);
+    let selected = serde_json::to_string(ids).expect("integer IDs are JSON");
+    let accepted = db::query!(
+        "SELECT friendship_id, friend_id FROM friends_of({owner})
+          WHERE {all} OR friendship_id IN (SELECT jsonb_array_elements_text({selected}::jsonb)::bigint)
+          ORDER BY friendship_id"
+    )
+    .select_as::<Friend>()
+    .await?;
+    laravel::abort_if(accepted.iter().map(|f| f.friendship_id).ne(ids.iter().copied()), 412)?;
+    if !matches!(audience, Audience::Online) {
+        return Ok(selected);
+    }
+    let recent: Vec<Option<bool>> = cache::many(accepted.iter().map(|f| presence_key(f.friend_id))).await?;
+    let online: Vec<_> = accepted
+        .iter()
+        .zip(recent)
+        .filter_map(|(friend, here)| (here == Some(true)).then_some(friend.friendship_id))
+        .collect();
+    laravel::abort_if(online.is_empty(), 409)?;
+    Ok(serde_json::to_string(&online).expect("integer IDs are JSON"))
+}
+
+/// Replace the grants with the accepted friendships approved by the recorder.
 pub(crate) async fn replace(
     user: &User,
     uuid: Uuid,
     proof: Proof,
     mut ids: Vec<i64>,
-    all: bool,
+    audience: Audience,
 ) -> laravel::Result<Value> {
     ids.sort_unstable();
     db::transaction(async |_| {
@@ -380,21 +435,16 @@ pub(crate) async fn replace(
         let (id, owner) = (trip.id, trip.user_id);
         let source = lock_source(&trip, Some(&proof), &ids).await?;
         // A client that names another mask, or none, does not know of the link there is, and must not renew it.
-        laravel::abort_if(source.public_mask != proof.public_mask.unwrap_or(0), 412)?;
+        laravel::abort_if(
+            source.public_mask != proof.public_mask.unwrap_or(0)
+                || (source.public_mask != 0 && (source.public_protected || matches!(audience, Audience::Online))),
+            412,
+        )?;
         if source.public_mask == 0 {
             clear_public(id).await?;
         }
         let eligible = live_projection::ranges(trip.next_seq, proof.eligible.as_deref()).or_abort(412)?;
-        // As JSON, the list is one SQL parameter, however many friends there are.
-        let selected = serde_json::to_string(&ids).expect("integer IDs are JSON");
-        let accepted = db::query!(
-            "SELECT friendship_id FROM friends_of({owner})
-              WHERE {all} OR friendship_id IN (SELECT jsonb_array_elements_text({selected}::jsonb)::bigint)
-              ORDER BY friendship_id"
-        )
-        .select_as::<i64>()
-        .await?;
-        laravel::abort_if(accepted != ids, 412)?;
+        let selected = confirmed(owner, &ids, audience).await?;
         if !source.empty() {
             wake(id).await?;
         }
@@ -555,7 +605,9 @@ pub(crate) async fn request(
             };
             let source = lock_source(&trip, Some(&proof), &[]).await?;
             laravel::abort_if(
-                (!source.empty() && !source.active) || source.public_mask != proof.public_mask.unwrap_or(0),
+                (!source.empty() && !source.active)
+                    || source.public_mask != proof.public_mask.unwrap_or(0)
+                    || (source.public_mask != 0 && source.public_protected),
                 412,
             )?;
             if source.public_mask == 0 {
@@ -763,7 +815,7 @@ pub(crate) async fn stop_all(owner: u64) -> laravel::Result<()> {
 async fn clear_public(id: u64) -> laravel::Result<()> {
     db::query!(
         "UPDATE live_sources SET public_mask = 0, public_digest = NULL, public_short_digest = NULL,
-                public_nonce = NULL, public_route = NULL, public_preview = NULL
+                public_nonce = NULL, public_route = NULL, public_preview = NULL, public_password_hash = NULL
           WHERE trip_id = {id} AND public_mask <> 0"
     )
     .update()
@@ -773,12 +825,18 @@ async fn clear_public(id: u64) -> laravel::Result<()> {
 
 /// Makes, changes or removes the public link of a walk, as its owner has just confirmed. It never adds a friendship,
 /// accepts a waiting request or brings an expired grant back.
-pub(crate) async fn public(user: &User, uuid: Uuid, proof: Proof) -> laravel::Result<Value> {
+pub(crate) async fn public(
+    user: &User,
+    uuid: Uuid,
+    proof: Proof,
+    password: Option<PasswordHash>,
+) -> laravel::Result<Value> {
     let mask = proof.public_mask.or_abort(422)?;
     laravel::abort_if(
         mask & !public_walk::ALL != 0
             || (mask != 0 && mask & public_walk::WALK == 0)
             || (mask & public_walk::PICTURE != 0 && mask & public_walk::TRAIL == 0)
+            || (password.is_some() && (mask == 0 || mask & public_walk::PICTURE != 0))
             || proof.confirmation.is_none(),
         422,
     )?;
@@ -789,6 +847,11 @@ pub(crate) async fn public(user: &User, uuid: Uuid, proof: Proof) -> laravel::Re
         let source = lock_source(&trip, Some(&proof), &[]).await?;
         let eligible = live_projection::ranges(trip.next_seq, proof.eligible.as_deref()).or_abort(412)?;
         let friends = source.audience.as_array().is_some_and(|a| !a.is_empty());
+        // Never reuse an open code for a password link, change protection silently or add an unprotected audience.
+        laravel::abort_if(
+            (password.is_some() && !source.empty()) || (source.public_mask != 0 && source.public_protected),
+            412,
+        )?;
         // A mask of 0 removes the link while friends keep watching. If nobody but the link is left, the device sends an
         // ordinary stop instead.
         laravel::abort_if(mask == 0 && (!friends || source.public_mask == 0), 412)?;
@@ -810,12 +873,12 @@ pub(crate) async fn public(user: &User, uuid: Uuid, proof: Proof) -> laravel::Re
             let short = URL_SAFE_NO_PAD.encode(&bytes[..16]);
             // The address of the preview picture is random and new after every save. It tells nothing about the codes.
             let preview = (mask & public_walk::PICTURE != 0).then(|| laravel::str::random(24));
-            let digest = ApiToken::hash(&code);
-            let short_digest = ApiToken::hash(&short);
+            let digest = public_walk::link_digest(&code, password.is_some());
+            let short_digest = public_walk::link_digest(&short, password.is_some());
             db::query!(
                 "UPDATE live_sources SET public_mask = {mask}, public_digest = {digest},
                     public_short_digest = {short_digest}, public_nonce = {nonce}, public_preview = {preview},
-                    public_route = {route}::jsonb
+                    public_password_hash = {password}, public_route = {route}::jsonb
                   WHERE trip_id = {id}"
             )
             .update()
