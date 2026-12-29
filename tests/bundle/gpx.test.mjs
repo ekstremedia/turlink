@@ -353,9 +353,9 @@ test('trip view and editor load independently and readers skip the entire editin
     for (const [entry, raw, gzip] of [
         // The file's inspector and its toolbar: 19,995 / 6,246.
         [panel, 20_096, 6_278],
-        // The editing engine and the inspector that files and saved walks share: 21,525 / 8,112 with Node 22, whose gzip is
-        // the larger.
-        [shared, 21_629, 8_153],
+        // The editing engine and the inspector that files and saved walks share: 21,790 / 8,274 with Node 22, whose gzip is
+        // the larger. 240 bytes of it are the limit on the wait for the terrain, and the heights kept when it is not read.
+        [shared, 21_898, 8_315],
         // The picker of a place, with its form and its errors: 10,847 / 4,107.
         [manifest[shared].imports.find((key) => manifest[key].name === 'PlaceEditor'), 10_938, 4_128],
         // The correction of a saved walk, with its local privacy checks: 21,273 / 7,953.
@@ -783,7 +783,8 @@ function beforeAFileIsOpened() {
 test('the JavaScript /gpx loads before a file is opened stays at what it was measured at, plus about 0.5 %', () => {
     // The entry, the page, the chunks they share and the registration code of the service worker, and nothing of the map, the
     // WebAssembly module or the worker (`beforeAFileIsOpened` fails if one is among the files). A visitor may be sent any of
-    // the three forms: 358,459 raw, 126,977 gzipped and 111,465 with Brotli over fifteen files.
+    // the three forms: 359,657 raw, 127,649 gzipped and 111,984 with Brotli over fifteen files. 767 bytes of it keep the draft
+    // when the reader or the storage does not answer: that must be here, before a file is opened over it.
     const { files, raw, gzip, brotli } = beforeAFileIsOpened();
     for (const name of ['ProjectMenu', 'storage-db', 'WalkImport', 'RouteLibrary']) {
         const chunk = Object.values(manifest).find((m) => m.name === name && m.file.endsWith('.js'));
@@ -823,9 +824,9 @@ test('the JavaScript /gpx loads before a file is opened stays at what it was mea
     assert.deepEqual([...(links.assets ?? []), ...(links.css ?? []), ...(links.dynamicImports ?? [])], []);
     assert.doesNotMatch(text(links.file), /\/\//);
     assert.ok(sizes(links.file).raw < 549 && sizes(links.file).gzip < 350, JSON.stringify(sizes(links.file)));
-    assert.ok(raw < 360_252, `the JavaScript before a file is opened is ${raw} bytes`);
-    assert.ok(gzip < 127_612, `the JavaScript before a file is opened is ${gzip} bytes gzipped`);
-    assert.ok(brotli < 112_023, `the JavaScript before a file is opened is ${brotli} bytes with Brotli`);
+    assert.ok(raw < 361_455, `the JavaScript before a file is opened is ${raw} bytes`);
+    assert.ok(gzip < 128_287, `the JavaScript before a file is opened is ${gzip} bytes gzipped`);
+    assert.ok(brotli < 112_543, `the JavaScript before a file is opened is ${brotli} bytes with Brotli`);
 });
 
 /** The size of a set of built files in the three forms a visitor may be sent: raw, gzip (level 9), Brotli (quality 11). */
