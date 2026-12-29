@@ -356,8 +356,8 @@ test('trip view and editor load independently and readers skip the entire editin
     for (const [entry, raw, gzip] of [
         // The file's inspector and its toolbar: 19,995 / 6,246.
         [panel, 20_096, 6_278],
-        // The shared inspector has separate show-on-map and edit actions for each waypoint: 21,889 / 8,153.
-        [shared, 21_999, 8_194],
+        // The shared inspector keeps the original heights when terrain times out: 22,127 / 8,340.
+        [shared, 22_238, 8_382],
         // The place form keeps the draft open for another edit after viewing its location: 11,955 / 4,395.
         [manifest[shared].imports.find((key) => manifest[key].name === 'PlaceEditor'), 12_015, 4_417],
         // The saved walk editor keeps language and theme available during corrections. Measured 21,452 / 8,034.
@@ -1034,8 +1034,8 @@ test('trip and contributor pages load no map, WebAssembly, worker or trip view u
         gpxFiles().worker,
     ];
     const budgets = {
-        // With the share sheet as its own dialog. The story and the publishing form are on demand: 384,086 / 138,595 / 121,939.
-        'resources/js/pages/Trip.vue': { raw: 386_007, gzip: 139_288, brotli: 122_549 },
+        // With bounded waits for a local draft. Story and publication load on demand: 385,635 / 139,414 / 122,641.
+        'resources/js/pages/Trip.vue': { raw: 387_564, gzip: 140_112, brotli: 123_255 },
         // The shared link keeps the language and theme controls in its toolbar. Measured 329,931 / 117,717 / 103,105.
         'resources/js/pages/SharedTrip.vue': { raw: 331_581, gzip: 118_018, brotli: 103_513 },
         // The contributor table needs only the small SVG drawings. Account requests load on demand: 326,691 / 115,778 / 101,477.

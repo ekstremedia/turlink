@@ -152,9 +152,13 @@ async function decodeTile(data: Uint8Array): Promise<TerrainImage | null> {
     }
 }
 
+/** How long a terrain tile may take, here and in the contour worker. A request on a weak signal may never be answered. */
+const TERRAIN_TIMEOUT_MS = 10_000;
+
 /**
  * Fetches a terrain tile from the archive `terrainTiles` names (`pmtiles://<archive>/{z}/{x}/{y}`) with the map's own PMTiles
- * reader, and decodes it. `null` is a tile the archive does not have. `decode` is the browser's (a test passes its own).
+ * reader, and decodes it. `null` is a tile the archive does not have, and one that does not come in time is a failure.
+ * `decode` is the browser's (a test passes its own).
  */
 export function terrainFetcher(
     terrainTiles: string,
@@ -162,7 +166,17 @@ export function terrainFetcher(
 ): FetchTile {
     return async (z, x, y) => {
         const url = terrainTiles.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y));
-        const tile = await readTile({ url, type: 'image' }, new AbortController());
+        const request = new AbortController();
+        const read = readTile({ url, type: 'image' }, request);
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        // Not the signal alone: the reader waits for the archive's header without it.
+        const late = new Promise<never>((_, reject) => {
+            timer = setTimeout(() => {
+                reject(new Error(`no answer for ${url}`));
+                request.abort();
+            }, TERRAIN_TIMEOUT_MS);
+        });
+        const tile = await Promise.race([read, late]).finally(() => clearTimeout(timer));
         return tile.data ? decode(new Uint8Array(tile.data as ArrayBuffer)) : null;
     };
 }
@@ -205,7 +219,7 @@ function beginHandshake(terrainTiles: string): Promise<boolean> {
                 sparse: true,
                 minzoom: 7,
                 cacheSize: 100,
-                timeoutMs: 10_000,
+                timeoutMs: TERRAIN_TIMEOUT_MS,
             });
             // A new source, not a reload of the old: MapLibre never ends the reload of a vector tile that failed.
             for (const map of followers) removeContours(map)?.();

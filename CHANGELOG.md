@@ -5,6 +5,18 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Go on drawing a route when the terrain does not answer. A point waited for its height without a limit, and every later
+  point, undo and the saving waited behind it. After five seconds it is drawn without a height, and the page says so.
+  A point that is moved meanwhile keeps the height it had instead of losing it.
+- Keep unsaved changes to a route from the account when the map opens in another tab. The map writes down who is signed in,
+  and the page took the same person for somebody else and reloaded. The list of recorded walks closed the same way.
+- Keep a GPX draft that a newer version of the tool has made. A page from before a release says so instead of deleting it.
+- Look again for a kept GPX draft when the first look at the browser's storage failed. Until the storage has said what is
+  kept, no other trip is written over it, and removing map tiles leaves it alone. A draft found after a change was made is
+  named first, and only the next change replaces it.
+- Keep the draft in the GPX tool when its reader could not be fetched, or when the page is left while the draft opens.
+  Only a draft that was read and found damaged is deleted, and not one that another tab has kept in its place meanwhile. The
+  next try starts a new worker instead of failing for good.
 - Keep a live share when a renewal gets no answer or a server error. It is tried again until the lease the server gave has run
   out by the device's own steady clock, and a batch without an answer goes again in time for it. When a share ends without the
   walker's Stop, the map says so.

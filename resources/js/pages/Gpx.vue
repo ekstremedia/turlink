@@ -317,8 +317,11 @@ watch(
 // A page that is being hidden (a tab closed, a reload) writes what is waiting at once, not a second later.
 const onHide = () => {
     if (document.visibilityState === 'hidden') void keep.flush();
+    else onReturn();
 };
 const onPageHide = () => void keep.flush();
+// The look for a kept trip can fail in poor signal or on a passing error. It is made again before the visitor thinks it is lost.
+const onReturn = () => void keep.checkAgain();
 
 // Start the parsing worker as soon as the page is up, before a file can be chosen. Only its small script:
 // the WebAssembly module is fetched when a file is opened (see `gpx/parser.ts`), so a visitor who only
@@ -328,6 +331,7 @@ onMounted(() => {
     window.addEventListener('keydown', onKey);
     document.addEventListener('visibilitychange', onHide);
     window.addEventListener('pagehide', onPageHide);
+    window.addEventListener('online', onReturn);
     // Is there a trip kept from an earlier visit? The browser's own storage answers; nothing is fetched.
     void keep.check();
     offline.start();
@@ -353,6 +357,7 @@ onBeforeUnmount(() => {
     window.removeEventListener('keydown', onKey);
     document.removeEventListener('visibilitychange', onHide);
     window.removeEventListener('pagehide', onPageHide);
+    window.removeEventListener('online', onReturn);
     keep.dispose();
     disposed = true;
     editing.value?.dispose();
