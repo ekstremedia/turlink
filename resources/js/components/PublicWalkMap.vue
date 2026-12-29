@@ -6,7 +6,7 @@ import '../../css/public-walk-map.css';
 import '../map-icons';
 import { fetchStyle } from '../gpx/map-style';
 import type { BaseLayer } from '../map/live';
-import { allowSatellite, chooseLayer, satelliteAccess, SATELLITE_KEY } from '../record/satellite';
+import { chooseLayer, satelliteAccess, SATELLITE_KEY } from '../record/satellite';
 import { loadSettings, saveSettings } from '../record/settings';
 import { PANE_MS, reducedMotion, useLeaving } from '../motion';
 import { useI18n } from '../i18n';
@@ -14,7 +14,6 @@ import type { XY, Snapshot } from '../trips/public-walk';
 import { useCreditMotion } from './map/credit-motion';
 import { closeWhenLeft } from './map/dismiss';
 import SatellitePrivacy from './map/SatellitePrivacy.vue';
-import AppDialog from './ui/AppDialog.vue';
 import AppIcon from './ui/AppIcon.vue';
 
 const props = defineProps<{
@@ -49,10 +48,6 @@ const picker = {
         layers.value = false;
     },
 };
-const { shown: asking } = useLeaving(
-    () => picker.state.satelliteAccess === 'asking',
-    useTemplateRef<HTMLElement>('notice'),
-);
 const credits = useTemplateRef<HTMLElement>('credits');
 const creditOpen = ref(false);
 useCreditMotion(
@@ -81,10 +76,6 @@ let outdoorStyle: typeof style;
 let terrain: ReturnType<typeof engine.terrainOf>;
 let attribution: AttributionControl | undefined;
 let change = 0;
-
-function declineSatellite() {
-    if (picker.state.satelliteAccess === 'asking') picker.state.satelliteAccess = 'off';
-}
 
 /** A grant in another tab must never select a layer here. A withdrawal applies immediately. */
 function permissionChanged(event: StorageEvent) {
@@ -363,11 +354,17 @@ onBeforeUnmount(() => {
                         <button
                             type="button"
                             data-testid="walk-layer-satellite"
+                            aria-describedby="walk-satellite-notice"
                             :aria-pressed="layer === 'satellite'"
                             @click="chooseLayer(picker, 'satellite')"
                         >
                             <AppIcon name="globe" />{{ t('map.layers.satellite') }}
                         </button>
+                        <SatellitePrivacy
+                            id="walk-satellite-notice"
+                            class="col-span-full"
+                            data-testid="map-satellite-notice"
+                        />
                     </div>
                     <button
                         v-if="route.length"
@@ -473,26 +470,5 @@ onBeforeUnmount(() => {
                 <span>{{ satellite ? t('map.credits.satellite') : t('map.credits.outdoor') }}</span>
             </button>
         </div>
-        <AppDialog
-            v-if="asking"
-            :open="picker.state.satelliteAccess === 'asking'"
-            :title="t('map.layers.satellite')"
-            @close="declineSatellite"
-        >
-            <div ref="notice" class="walk-satellite-notice" data-testid="map-satellite-notice">
-                <SatellitePrivacy />
-                <button type="button" class="btn outline" data-testid="map-satellite-cancel" @click="declineSatellite">
-                    {{ t('map.layers.satellite_cancel') }}
-                </button>
-                <button
-                    type="button"
-                    class="btn primary"
-                    data-testid="map-satellite-allow"
-                    @click="allowSatellite(picker)"
-                >
-                    {{ t('map.layers.satellite_allow') }}
-                </button>
-            </div>
-        </AppDialog>
     </section>
 </template>

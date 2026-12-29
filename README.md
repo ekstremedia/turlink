@@ -21,6 +21,16 @@ the answer itself.
 [Architecture](docs/architecture.md) follows a walk from the phone to a friend's map. This repository covers the
 website and API. The Android and iPhone apps are maintained separately in private repositories.
 
+## Behind TurLink
+
+[Explore the sources and tools](docs/sources.md) or [search the guide on the website](https://turlink.no/en/kilder).
+[OpenStreetMap](docs/sources.md#openstreetmap) supplies roads and place names,
+[Mapterhorn](docs/sources.md#mapterhorn) the heights behind the contours and
+[Kartverket](docs/sources.md#turrutebasen) the national trail register.
+[MET Norway](docs/sources.md#met-norway) supplies forecasts and radar. [Yr](docs/sources.md#yr) has more detail, and
+[Varsom](docs/sources.md#varsom) carries NVE’s warnings. The guide explains the licences and the technology, from
+[Laravel for Rust](docs/sources.md#laravel-rust) to [MapLibre](docs/sources.md#maplibre).
+
 ## Run it
 
 If you already run TurLink here, [choose a different name and ports](docs/getting-started.md#a-second-clone)

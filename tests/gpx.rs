@@ -32,7 +32,29 @@ async fn the_gpx_page_is_an_inertia_page(app: Application) {
         .assert_ok()
         .assert_inertia()
         .component("Gpx")
+        .equals("satelliteEnabled", false)
         .equals("locale", "nb");
+}
+
+fn imagery_enabled() -> Application {
+    app::testing::configure()
+        .with_envs([("SATELLITE_ENABLED", "true")])
+        .create()
+}
+
+#[laravel::test(app = imagery_enabled)]
+async fn the_editor_offers_imagery_without_sending_any_external_address(app: Application) {
+    for path in ["/gpx", "/nn/gpx", "/en/gpx", "/es/gpx"] {
+        let page = app.get(path).await;
+        page.assert_inertia()
+            .equals("satelliteEnabled", true)
+            .satisfies("messages", |words: serde_json::Value| {
+                words["map.layers.open"].is_string()
+                    && words["map.layers.satellite_notice"].is_string()
+                    && words["gpx.satellite.credit"].is_string()
+            });
+        assert!(!page.text().contains("arcgisonline"));
+    }
 }
 
 #[laravel::test]
@@ -95,12 +117,13 @@ async fn the_gpx_page_stays_small(app: Application) {
     // message for a browser that cannot run the tool.
     // A pin is what was measured plus about 0.5 %, so a bigger number is a decision with its reason here, never drift
     // (`docs/performance.md`, "The size pins").
-    // Measured after `npm run build`: 32,223 / 32,245 / 31,894 / 34,153 bytes.
+    // The offline editor names the waypoint actions and the two kinds of submission. Only the site flag
+    // travels when imagery is disabled. Measured after `npm run build`: 32,477 / 32,503 / 32,146 / 34,399 bytes.
     const PINS: [(&str, usize); 4] = [
-        ("/gpx", 32_385),
-        ("/nn/gpx", 32_407),
-        ("/en/gpx", 32_054),
-        ("/es/gpx", 34_324),
+        ("/gpx", 32_640),
+        ("/nn/gpx", 32_666),
+        ("/en/gpx", 32_307),
+        ("/es/gpx", 34_571),
     ];
     let mut sizes = Vec::new();
     for (path, pin) in PINS {

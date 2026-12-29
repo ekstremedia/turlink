@@ -8,8 +8,9 @@
 
 use laravel::http::{Response, StatusCode};
 use laravel::prelude::*;
+use laravel::str::Uuid;
 use laravel::validation::{Sometimes, ValidRequest, invalid};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::http::handlers::api::{no_content, private_json};
 use crate::models::{Asked, Friendship, FriendshipChange, RequestExpectation, User, live_walk::LiveOffer};
@@ -29,7 +30,7 @@ pub struct Username {
     pub username: String,
 }
 
-/// The exact username and optional incoming ID of an explicit crossed request.
+/// Ask by exact username, optionally from a public byline, or cross a specific incoming request.
 #[laravel::input]
 #[validate(authenticated)]
 pub struct ConditionalRequest {
@@ -45,6 +46,8 @@ pub struct ConditionalRequest {
         invalid = "api.error.invalid"
     )]
     incoming_id: Sometimes<i64>,
+    // A missing byline is a normal request. A blank or malformed one must never fall back to asking by name.
+    byline: Sometimes<Option<Value>>,
 }
 
 /// The exact username already attached to a known friendship or block.
@@ -113,11 +116,14 @@ pub async fn store_conditional(
     input: ValidRequest<ConditionalRequest>,
 ) -> laravel::Result<Response> {
     let (form, request) = input.into_parts();
-    let expected = form
-        .incoming_id
-        .present()
-        .copied()
-        .map_or(RequestExpectation::Absent, RequestExpectation::Incoming);
+    let expected = match (form.incoming_id.present(), form.byline.present()) {
+        (None, None) => RequestExpectation::Absent,
+        (Some(id), None) => RequestExpectation::Incoming(*id),
+        (None, Some(Some(Value::String(id)))) if let Ok(route) = Uuid::parse_str(id) => {
+            RequestExpectation::Byline(route)
+        }
+        _ => return ask_response(&user, (Asked::Unavailable, None)),
+    };
     ask_response(
         &user,
         Friendship::ask_with_receipt(

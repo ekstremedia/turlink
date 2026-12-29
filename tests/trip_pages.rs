@@ -359,13 +359,14 @@ async fn the_trip_pages_send_no_text_of_a_drawn_route(app: Application) -> larav
 /// hidden end never fetches).
 #[laravel::test]
 async fn the_trip_pages_stay_small_in_every_language(app: Application) -> laravel::Result<()> {
-    // Measured after `npm run build`: 16,568 / 16,563 / 16,586 / 17,538 bytes for the owner's page and
-    // 10,280 / 10,276 / 10,390 / 10,841 for the code's.
+    // Both pages include the waypoint actions. The owner's page also shares the publication button's labels.
+    // Measured after `npm run build`: 16,749 / 16,751 / 16,756 / 17,715 bytes for the owner's page and
+    // 10,358 / 10,359 / 10,461 / 10,914 for the code's.
     const PINS: [(&str, usize, usize); 4] = [
-        ("", 16_651, 10_332),
-        ("/nn", 16_646, 10_328),
-        ("/en", 16_669, 10_442),
-        ("/es", 17_626, 10_896),
+        ("", 16_833, 10_410),
+        ("/nn", 16_835, 10_411),
+        ("/en", 16_840, 10_514),
+        ("/es", 17_804, 10_969),
     ];
     let site = Site::on(&app, Mount::Account);
     let owner = site.person("mari").await?;

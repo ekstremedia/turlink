@@ -4,6 +4,7 @@ import type { I18n } from '../i18n';
 import type { FollowStatus, GoalChoice, RecordCore, ToGoal } from '../record/core';
 import type { Reply } from '../record/sync';
 import type { Fix, GeoFix, Settings, TripRecord } from '../record/types';
+import type { ProfileSample } from '../routes/contract';
 import type { BrowseApi, Ghost, HeatCells, Lines, ListedTrip, SharedApi, SharedListed, TripMarker } from './api';
 import type { Box } from './geometry';
 import type { watchShare } from './share-watch';
@@ -144,6 +145,11 @@ export interface FollowFacts {
     durationS?: number | null;
     startedAtMs?: number;
     heights?: number[];
+    /** The published route's own samples and text. No account or catalogue lookup is needed on the walk. */
+    profile?: ProfileSample[];
+    byline?: string;
+    description?: string;
+    places?: { label: string; note: string | null }[];
     /** For a network, the combined length of mapped stretches has a different label. */
     mapped?: string;
     /** Public attribution or a friend's permitted byline, in the page's language. */

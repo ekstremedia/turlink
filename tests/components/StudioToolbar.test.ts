@@ -55,6 +55,38 @@ it('names the private save on both sizes of the publish button for a walk with c
     expect(part(host, '.publish-long')!.textContent).toBe(nb['gpx.picture.save_submit']);
 });
 
+it('keeps the proposal separate from private saves on phones and desktops', async () => {
+    HTMLDialogElement.prototype.showModal = function () {
+        this.setAttribute('open', '');
+    };
+    HTMLDialogElement.prototype.close = function () {
+        this.removeAttribute('open');
+    };
+    const onLibrary = vi.fn();
+    const host = mountVapor(StudioToolbar, {
+        trip: true,
+        exportable: true,
+        editable: true,
+        saveable: true,
+        account: true,
+        amending: true,
+        dirty: true,
+        onLibrary,
+    });
+    const submit = part(host, '[data-tool="submit"]')!;
+    expect(submit.getAttribute('aria-label')).toBe(nb['gpx.picture.amend']);
+    expect(submit.querySelector('.publish-short')!.textContent).toBe(nb['gpx.picture.amend_short']);
+    expect(submit.querySelector('.publish-long')!.textContent).toBe(nb['gpx.picture.amend']);
+    submit.click();
+    expect(onLibrary).toHaveBeenCalledWith('submit');
+    expect(part(host, '[data-tool="save"]')).toBeNull();
+    part(host, '[data-tool="files-more"]')!.click();
+    await nextTick();
+    expect(part(host, '[data-menu="library"]')).not.toBeNull();
+    for (const action of ['copy', 'cloud-save', 'save', 'save-as'])
+        expect(part(host, `[data-menu="${action}"]`)).toBeNull();
+});
+
 describe('the Overview/Edit switch', () => {
     it('is a group of two buttons that says which view is chosen: the overview first', async () => {
         const { host } = await open();

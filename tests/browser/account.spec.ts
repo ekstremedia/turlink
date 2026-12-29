@@ -761,12 +761,24 @@ test('the language links keep the page: the register form in another language is
     await page.goto('/register');
     const name = page.locator('input[name="name"]');
     await name.fill('Test walker');
-    await page.locator('.lang > summary').click();
+    const trigger = page.locator('.lang > summary');
+    const flag = () => trigger.evaluate((node) => getComputedStyle(node, '::before').backgroundImage);
+    await expect(trigger).toHaveAccessibleName('Språk: Norsk bokmål');
+    const norwegian = await flag();
+    expect(norwegian).not.toBe('none');
+    await trigger.click();
+    const english = await page
+        .getByRole('link', { name: 'English' })
+        .evaluate((node) => getComputedStyle(node, '::before').backgroundImage);
+    expect(english).not.toBe('none');
+    expect(english).not.toBe(norwegian);
     await page.getByRole('link', { name: 'English' }).click();
 
     await expect(page).toHaveURL('/en/register');
     await expect(name).toHaveValue('Test walker');
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(trigger).toHaveAccessibleName('Language: English');
+    expect(await flag()).toBe(english);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(t('en', 'account.register.title'));
 });
 

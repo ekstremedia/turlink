@@ -1,7 +1,10 @@
-//! Resolving a public route to the exact ground a walker reported. A catalogue identity may survive a reroute.
+//! The public version of a route and the change summary shown with it.
+use std::borrow::Cow;
+
 use laravel::db;
 use laravel::prelude::*;
 use laravel::str::Uuid;
+use serde_json::Value;
 
 use super::route_catalogue::{
     publish,
@@ -44,4 +47,91 @@ fn require_revision(asked: &str, current: i64) -> laravel::Result<()> {
         laravel::abort!(409);
     }
     Ok(())
+}
+
+/// Remove missing labels in a response copy only, keeping the submitted snapshot intact.
+pub(crate) fn present_changes(route: &mut Value) {
+    if let Some(Value::String(text)) = route.get_mut("changes")
+        && let Cow::Owned(summary) = change_summary(text)
+    {
+        *text = summary;
+    }
+}
+
+/// Older editors could save a translation key in place of an automatic bullet. Its arguments were
+/// lost. Only remove exact fallback lines before the blank line separating the editor's own note.
+pub(crate) fn change_summary(text: &str) -> Cow<'_, str> {
+    let (list, note) = text.split_once("\n\n").unwrap_or((text, ""));
+    if !list.starts_with("• ") || !list.contains("community.editor.amend_") {
+        return Cow::Borrowed(text);
+    }
+    let missing = |line: &str| {
+        matches!(
+            line,
+            "• community.editor.amend_added"
+                | "• community.editor.amend_edited"
+                | "• community.editor.amend_moved"
+                | "• community.editor.amend_removed"
+                | "• community.editor.amend_none"
+                | "community.editor.amend_more"
+        )
+    };
+    if !list.split('\n').any(missing) {
+        return Cow::Borrowed(text);
+    }
+    let mut summary = list
+        .split('\n')
+        .filter(|line| !missing(line))
+        .collect::<Vec<_>>()
+        .join("\n");
+    if !note.is_empty() {
+        if !summary.is_empty() {
+            summary.push_str("\n\n");
+        }
+        summary.push_str(note);
+    }
+    Cow::Owned(summary)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn missing_labels_leave_the_editors_note_and_valid_bullets_intact() {
+        let note = "Added a bench.\n\n<text> & • community.editor.amend_edited\n• community.editor.amend_added";
+        let mut row = json!({"changes":format!("• community.editor.amend_added\n\n{note}")});
+        present_changes(&mut row);
+        assert_eq!(row["changes"], note);
+
+        let list = "• Added a bench.\n• community.editor.amend_moved\n• Moved a cabin.\ncommunity.editor.amend_more";
+        let text = format!("{list}\n\n{note}");
+        assert_eq!(
+            change_summary(&text),
+            format!("• Added a bench.\n• Moved a cabin.\n\n{note}")
+        );
+        assert_eq!(
+            change_summary("• community.editor.amend_removed\n• community.editor.amend_edited"),
+            ""
+        );
+    }
+
+    #[test]
+    fn ordinary_text_and_complete_summaries_are_returned_as_written() {
+        for text in [
+            "I saw • community.editor.amend_added",
+            "community.editor.amend_added",
+            "Editor note\n• community.editor.amend_removed",
+            "• community.editor.amend_edited the marker",
+            "• community.editor.amend_unknown",
+            "• Added a bench.\n\n• community.editor.amend_moved",
+            "• Parken er åpen.\n• Flyttet en benk.\n\nMore information.",
+        ] {
+            assert_eq!(change_summary(text), text);
+        }
+        let mut absent = Value::Null;
+        present_changes(&mut absent);
+        assert_eq!(absent, Value::Null);
+    }
 }

@@ -49,6 +49,15 @@ pub static ABOUT_CSS: LazyLock<String> = LazyLock::new(|| {
     ))
 });
 
+/// The sources guide adds a topic index and an illustrated map to the reading layout.
+pub static SOURCES_CSS: LazyLock<String> = LazyLock::new(|| {
+    format!(
+        "{}{}",
+        ABOUT_CSS.as_str(),
+        compact(include_str!("../../resources/css/sources.css"))
+    )
+});
+
 /// The release list adds its rules only on the history page.
 pub static CHANGELOG_CSS: LazyLock<String> = LazyLock::new(|| {
     format!(

@@ -202,6 +202,7 @@ test('the menu and the layers panel show every row on a phone on its side', asyn
 test('the signed-in menu keeps the language and theme controls in sight in landscape', async ({ page }) => {
     await account(page);
     for (const [width, height] of [
+        [480, 320],
         [568, 320],
         [740, 360],
     ] as const) {
@@ -488,7 +489,7 @@ test('the landing page keeps the brand, account link, one flag and theme icon in
     }
 });
 
-test('at 360 px all five footer links wrap below the map button without overlapping', async ({ page }) => {
+test('at 360 px all six footer links wrap below the map button without overlapping', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 800 });
     const boxes = (parts: string) =>
         page.locator(parts).evaluateAll((all) =>
@@ -500,7 +501,7 @@ test('at 360 px all five footer links wrap below the map button without overlapp
     for (const path of ['/', '/nn', '/en', '/es']) {
         await page.goto(path);
         const foot = await boxes('.quiet-foot nav > a');
-        expect(foot).toHaveLength(5);
+        expect(foot).toHaveLength(6);
         expect(new Set(foot.map(({ top }) => Math.round(top))).size, path).toBeLessThanOrEqual(2);
         const [button] = await boxes('.quiet-main .btn');
         expect(foot[0]!.top - button!.top).toBeGreaterThanOrEqual(56);

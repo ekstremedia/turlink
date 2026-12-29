@@ -627,6 +627,9 @@ describe('QuietShell', () => {
             all.map(({ code, href }) => [href, code, code]),
         );
         expect(links.map((a) => a.getAttribute('aria-current'))).toEqual(['page', null, null, null]);
+        expect(links.map((a) => a.textContent)).toEqual(all.map(({ name }) => name));
+        expect(list.querySelectorAll('a svg')).toHaveLength(1);
+        expect(links[0]!.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
 
         const open = async () => {
             list.open = true;

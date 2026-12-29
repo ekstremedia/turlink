@@ -19,7 +19,11 @@ const manifest: Record<string, ManifestEntry> = {
             'resources/js/map/index.ts',
             'resources/js/gpx/parse.ts',
             'resources/js/components/WalkImport.vue',
+            'resources/js/components/GpxSatellite.vue',
         ],
+    },
+    'resources/js/components/GpxSatellite.vue': {
+        file: 'assets/GpxSatellite-SSSSSSSS.js',
     },
     'resources/js/components/WalkImport.vue': {
         file: 'assets/WalkImport-ZZZZZZZZ.js',
