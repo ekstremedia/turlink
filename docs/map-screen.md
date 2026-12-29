@@ -108,7 +108,7 @@ connection.
 
 | The server's answer | What the client does |
 | --- | --- |
-| None, or `5xx` | Waits `min(300, 15 · 2^(n-1))` seconds after the nth failure in a row. **[web]** No whole answer within 15 seconds is none (60 for a whole track or a list) |
+| None, or `5xx` | Waits `min(300, 15 · 2^(n-1))` seconds after the nth failure in a row. **[web]** No whole answer within 15 seconds is none (60 for a whole track or a list). A walk shared live does not wait so long: its renewal, and the batch in doubt that the renewal needs, go again at each beat |
 | `429` | Waits for its `Retry-After` |
 | `401` | Stops, keeps everything and asks for a sign-in |
 | `401 api.error.account_deleted` | Removes what the device holds for that account, and says so |
