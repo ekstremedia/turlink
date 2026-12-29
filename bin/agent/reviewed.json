@@ -1460,7 +1460,7 @@
         "src/community_mail/changes.rs": "c144754435870c61c9f52843",
         "resources/js/route-library/RouteDiff.vue": "72e55d675f70471c8b80e3d9",
         "resources/js/route-library/revision-diff.ts": "d6fa8ead415fd312ae20c562",
-        "resources/js/pages/admin/Reviews.vue": "8705aa1b94ee7d96053d057d",
+        "resources/js/pages/admin/Reviews.vue": "febdb977d2ddd1739bbbf06a",
         "resources/js/components/admin/ReviewSnapshot.vue": "03e8895e8ca6e45ffe3215d0",
         "resources/js/components/admin/ReviewMove.vue": "c085abcdf603a4849976dd9d",
         "resources/js/components/admin/ReviewMap.vue": "7b9b46a3bda1e7c136d5ffe3",
