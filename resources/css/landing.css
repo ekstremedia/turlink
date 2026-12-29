@@ -21,43 +21,6 @@
             transparent 24%
         );
 }
-/* Keep one header row, with the theme icon on the same edge as the button below. */
-.front .quiet-head {
-    /* During a theme change the photograph filter puts the content in its own stacking context. */
-    z-index: 1;
-    container-type: inline-size;
-    flex-wrap: nowrap;
-    column-gap: clamp(4px, 10vw - 28px, 16px);
-}
-.front .quiet-link {
-    margin-left: auto;
-    min-width: 44px;
-    justify-content: center;
-    font-size: min(1rem, 4.4vw);
-}
-.front .quiet-foot-end {
-    gap: 0;
-    margin-left: 0;
-}
-@media (max-width: 699px) {
-    .front .brand {
-        font-size: min(1.5rem, 10vw - 13.5px);
-    }
-    .front .brand svg {
-        width: min(39px, 9.5vw);
-    }
-}
-/* With enlarged text keep the mountain mark and give the account link the wordmark's room. */
-@container (width < 17rem) {
-    .front .brand {
-        font-size: 0;
-        gap: 0;
-        min-width: 44px;
-    }
-    .front .quiet-link {
-        font-size: min(1rem, 6vw);
-    }
-}
 /* Let the footer destinations wrap only when the words need another line. */
 .front .quiet-foot nav {
     flex-wrap: wrap;
@@ -179,12 +142,13 @@
     }
     .ridge::before,
     .sun {
-        bottom: calc(7 * var(--extra));
+        /* At double text size the five links can each need their own 44 px line. */
+        bottom: calc(13.75 * var(--extra));
     }
     @media (max-height: 680px) {
         .ridge::before,
         .sun {
-            bottom: 108px;
+            bottom: max(108px, 13.75 * var(--extra));
         }
     }
     .ridge::before {

@@ -44,6 +44,14 @@ written as [Release notes](docs/changelog.md) says.
 - Let a recorder share a live walk with friends online at confirmation or require a password to open its link.
   The viewer checks access again on every update so Stop also closes an unlocked link.
 
+- Show the number of pending friend requests on the profile and update it as requests arrive or are answered.
+  Friends shows requests once, keeps activity on the map and opens the username form when you choose Add friend.
+
+- Group profile settings by task, simplify profile editing and explain when a Gravatar photo can be imported.
+  Set GPX downloads for recipients when sharing a trip.
+- Put language and theme controls in the header across the site. Use the landing page’s ridge photo on account pages
+  and keep username suggestions in the signup form without a separate announcement.
+
 - Ask for sudo at the start of a production deploy and keep it valid through the build so the restart never waits for a password.
 
 - Link login and signup below each heading. Slide the forms under a stationary header when motion is enabled and keep the automatic check in the background.

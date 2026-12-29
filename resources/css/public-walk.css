@@ -1,7 +1,5 @@
 /* A live visitor can resize the map or fold away the details without remounting it.
    Size both tracks independently of the canvas, including after a change of orientation. */
-@import './flags.css';
-
 .studio.walk-page {
     --pad: clamp(10px, 2.3vw, 28px);
     --bar: 60px;
@@ -229,62 +227,6 @@
 }
 .walk-graph figcaption {
     font-variant-numeric: tabular-nums;
-}
-/* The toolbar opens its language list downwards, above the map. */
-.walk-language {
-    position: relative;
-}
-.walk-language summary {
-    display: grid;
-    place-items: center;
-    list-style: none;
-    cursor: pointer;
-}
-.walk-language summary::-webkit-details-marker {
-    display: none;
-}
-.walk-language ul {
-    position: absolute;
-    right: 10px;
-    top: calc(100% + 12px);
-    width: min(13rem, 100vw - 88px);
-    max-height: calc(100dvh - var(--bar) - 24px);
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    padding: 6px;
-    background: var(--surface);
-    color: var(--ink);
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    box-shadow: var(--lift);
-}
-.walk-language a {
-    display: flex;
-    align-items: center;
-    min-height: 44px;
-    padding: 6px 10px;
-    gap: 10px;
-    border-radius: 8px;
-    font-size: 0.9375rem;
-    overflow-wrap: anywhere;
-}
-.walk-language a:hover {
-    background: var(--line);
-}
-.walk-language [aria-current],
-.walk-language[open] summary {
-    background: var(--selected);
-    color: var(--accent);
-}
-@media (prefers-reduced-motion: no-preference) {
-    .walk-language::details-content {
-        opacity: 0;
-        transition: var(--t-small) var(--ease) allow-discrete;
-        transition-property: opacity, content-visibility;
-    }
-    .walk-language[open]::details-content {
-        opacity: 1;
-    }
 }
 @container (width < 32rem) {
     .walk-toggle > span,

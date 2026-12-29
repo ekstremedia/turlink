@@ -131,24 +131,21 @@ async fn the_landing_switcher_is_four_plain_links_to_the_same_page(app: Applicat
         let html = app.get(path).await.text();
 
         for locale in Locale::ALL {
-            let aria = if locale.code() == current {
-                r#" aria-current="page""#
-            } else {
-                ""
-            };
             let code = locale.code();
-            let start = format!(
+            let aria = if code == current { r#" aria-current="page""# } else { "" };
+            let opening = format!(
                 r#"<a href="{}" hreflang="{code}" lang="{code}"{aria}>"#,
                 locale.path("/")
             );
-            let link = html
-                .split_once(&start)
+            let label = html
+                .split_once(&opening)
                 .and_then(|(_, rest)| rest.split_once("</a>"))
-                .map(|(inner, _)| inner)
-                .unwrap_or_else(|| panic!("{path}: missing {code} language link"));
-            assert!(link.starts_with(r#"<svg aria-hidden="true" class="flag""#));
-            assert!(link.contains(&format!("</svg>{}", locale.name())));
-            assert_eq!(link.matches("<svg").count(), if code == current { 2 } else { 1 });
+                .map(|(label, _)| label)
+                .unwrap_or_else(|| panic!("{path} is missing {opening}"));
+            assert!(label.contains(locale.name()), "{path} has no name for {code}");
+            assert!(label.contains(r#"class="flag""#), "{path} has no flag for {code}");
+            // Only the current language adds a check after its name.
+            assert_eq!(label.matches("<svg ").count(), 1 + usize::from(code == current));
         }
     }
 }

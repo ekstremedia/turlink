@@ -1,3 +1,5 @@
+@import './request-badge.css';
+
 @import './map-tokens.css';
 /*
  * The map screen (`/map`), laid out as "The layout" of `docs/map-screen.md` says: a fixed grid of the navbar, the terrain, the
@@ -146,7 +148,8 @@ html:has(.map-screen) {
 .ctl:hover {
     background-color: var(--line);
 }
-.ctl:focus-visible {
+.ctl:focus-visible,
+.map-header .square:focus-visible {
     outline-offset: 0;
 }
 /* A button gives a little under the finger, as base.css has it for its own. */
@@ -170,7 +173,7 @@ html:has(.map-screen) {
     box-shadow: 0 1px 0 var(--line);
 }
 .map-header .brand {
-    font-size: min(1.375rem, 7vw);
+    font-size: min(1.375rem, 24px);
 }
 .map-header .brand svg {
     width: 34px;
@@ -182,6 +185,12 @@ html:has(.map-screen) {
 .map-header-end {
     display: flex;
     align-items: center;
+}
+/* Open level with the map tools, leaving a gap between the two. */
+.map-header .lang ul {
+    top: calc((var(--nav) + 44px) / 2 + var(--inset));
+    right: -32px;
+    max-height: calc(100svh - var(--nav) - var(--safe-top) - 2 * var(--inset));
 }
 /* My position: how exact it is, and the way back to it. One width in every state, so that nothing beside it moves. */
 .map-here {
@@ -197,33 +206,6 @@ html:has(.map-screen) {
 }
 .map-here-words {
     display: none;
-}
-.map-badge {
-    position: absolute;
-    top: -2px;
-    right: -2px;
-    min-width: 18px;
-    height: 18px;
-    padding: 0 4px;
-    border-radius: 9px;
-    background: var(--danger);
-    color: var(--on-danger);
-    font-size: 0.6875rem;
-    font-weight: 700;
-    line-height: 18px;
-    text-align: center;
-    box-shadow: 0 0 0 2px var(--surface);
-}
-/* The fixed corner must still clear the Friends icon at 200% text, including "9+". */
-.map-request-count {
-    top: -4px;
-    font-size: min(0.6875rem, 13px);
-    font-variant-numeric: tabular-nums;
-}
-.map-request-count.comes {
-    --small: 0.55;
-    transform-origin: bottom left;
-    transition-duration: var(--t-small);
 }
 .map-menu-row .map-request-count {
     position: static;
@@ -2579,12 +2561,29 @@ dialog.pane::backdrop {
         flex-direction: column;
     }
 }
-/* A very narrow phone: the mark alone is the way home, and the bar's parts are a step smaller. */
-@media (max-width: 349.98px) {
+/* Stack the sight and accuracy on small phones to keep the reading controls and Friends within reach. */
+@media (max-width: 439.98px) {
     .map-header .brand {
-        min-width: 44px;
-        font-size: 0;
+        font-size: min(1.25rem, 20px);
+        gap: 4px;
     }
+    .map-header .brand svg {
+        width: 30px;
+    }
+    .map-here {
+        flex-direction: column;
+        gap: 0;
+        width: 68px;
+        font-size: min(0.75rem, 13px);
+        line-height: 1.1;
+    }
+    .map-here svg {
+        width: 18px;
+        height: 18px;
+    }
+}
+/* A very narrow phone: the bar's parts are a step smaller. */
+@media (max-width: 349.98px) {
     .map-act {
         font-size: 0.71875rem;
     }
@@ -2660,11 +2659,15 @@ dialog.pane::backdrop {
 @media (min-width: 744px) {
     .map-screen {
         --nav: 56px;
+        /* Keep the bar centred until it would meet My position. Reserve Friends' space while the account loads. */
+        --nav-end: 316px;
+        --bar-width: 358px;
+        --bar-offset: max(0px, 2 * var(--nav-end) + var(--bar-width) - 100%);
         --clear: var(--safe-bottom);
         grid-template: 'head' auto 'terrain' minmax(0, 1fr) 'results' auto / minmax(0, 1fr);
     }
     .map-header .brand {
-        font-size: 1.5rem;
+        font-size: min(1.5rem, 24px);
     }
     .map-header .brand svg {
         width: 38px;
@@ -2676,10 +2679,9 @@ dialog.pane::backdrop {
         grid-area: head;
         align-self: end;
         justify-self: center;
-        width: 358px;
+        width: var(--bar-width);
         height: var(--nav);
-        /* The room between the brand and the buttons at the end is 76 px off the middle of a narrow window. */
-        margin-right: 76px;
+        margin-right: var(--bar-offset);
         padding: 0;
         background: none;
         box-shadow: none;
@@ -2731,9 +2733,8 @@ dialog.pane::backdrop {
         margin-left: -8px;
     }
     /* The halves on one line each, drawn 40 px high in an outline of their own, between the brand and the buttons at the end. */
-    .paired .map-bar {
-        width: min(520px, 100% - 380px);
-        margin-right: 50px;
+    .map-screen.paired {
+        --bar-width: clamp(358px, 100% - var(--nav-end) - 164px, 520px);
     }
     .map-pair {
         position: relative;
@@ -2808,7 +2809,7 @@ dialog.pane::backdrop {
         width: 372px;
         /* Clear of the scale and the credits at the foot of the map. */
         max-height: calc(100dvh - var(--nav) - var(--safe-top) - var(--clear) - 2 * var(--inset) - 40px);
-        margin: var(--inset) 50px 0 0;
+        margin: var(--inset) var(--bar-offset) 0 0;
         border: 1px solid var(--line);
         border-radius: 14px;
         box-shadow: var(--lift);
@@ -2861,8 +2862,8 @@ dialog.pane::backdrop {
     }
 }
 @media (min-width: 800px) {
-    .map-bar {
-        width: 394px;
+    .map-screen {
+        --bar-width: 394px;
     }
     .map-act {
         width: 124px;
@@ -2880,31 +2881,26 @@ dialog.pane::backdrop {
         gap: 14px;
     }
 }
-/* From here the middle of the window is free, and the main button stands on it. */
+/* The shortest headers leave only the mark as the way home. */
+@media (max-width: 374.98px), (min-width: 744px) and (max-width: 863.98px) {
+    .map-header .brand {
+        min-width: 44px;
+        font-size: 0;
+        gap: 0;
+    }
+}
 @media (min-width: 920px) {
     .map-screen {
         grid-template-columns: 392px minmax(0, 1fr);
-    }
-    .map-bar,
-    .paired .map-bar {
-        margin-right: 0;
-    }
-    .paired .map-bar {
-        width: min(520px, 100% - 426px);
-    }
-    .map-sheet {
-        margin-right: 0;
     }
     .map-finder {
         --side: 20px;
     }
 }
 @media (min-width: 1100px) {
-    .map-bar {
-        width: 412px;
-    }
-    .paired .map-bar {
-        width: min(520px, 100% - 632px);
+    .map-screen {
+        --bar-width: 412px;
+        --nav-end: 412px;
     }
     .map-act {
         width: 132px;

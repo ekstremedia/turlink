@@ -178,9 +178,9 @@ test('select a known route directly, find the approval and open its editor or ad
     const { username } = await administrator(page);
     await page.goto('/profile');
     await page.getByTestId('profile-gravatar').click();
-    const initial = page.getByRole('dialog', { name: t('account.gravatar.off') });
+    const initial = page.getByRole('dialog', { name: t('account.gravatar.title') });
     await expect(initial).toBeVisible();
-    await expect(initial.getByRole('button', { name: t('account.gravatar.use') })).toBeDisabled();
+    await expect(initial.getByRole('button', { name: t('account.gravatar.use') })).toHaveCount(0);
     await expect(initial).toContainText(t('account.gravatar.disabled'));
     await page.keyboard.press('Escape');
     // Use a local picture for the browser journey. Importing the pixels is covered with a fake HTTP service in Rust.
@@ -251,15 +251,15 @@ test('select a known route directly, find the approval and open its editor or ad
         await page.reload();
         await page.getByTestId('profile-gravatar').click();
         const enable = dialog.getByRole('button', { name: t('account.gravatar.use') });
-        await expect(enable).toBeVisible();
+        await expect(dialog).toBeVisible();
         expect((await visitor.request.get(address!)).status()).toBe(404);
         await visitor.reload();
         await liveMapReady(visitor);
         await expect(visitor.locator('.walker-avatar')).toHaveText(username[0]!.toUpperCase());
         // The operator disabled lookups. Existing photos remain removable.
-        await expect(enable).toBeDisabled();
+        await expect(enable).toHaveCount(0);
         await expect(dialog).toContainText(t('account.gravatar.disabled'));
-        await expect(dialog).toHaveAccessibleName(t('account.gravatar.off'));
+        await expect(dialog).toHaveAccessibleName(t('account.gravatar.title'));
         await page.keyboard.press('Escape');
         await visitor.getByTestId('route-more').click();
         await visitor.getByTestId('route-friend').click();

@@ -1,7 +1,7 @@
 /*
- * The quiet page: one photograph, a header with the brand and one link, the page's own content, and a footer line. Shared by the
- * landing page (which inlines it, `src/support/design.rs`) and the Vue pages Log in, Register and My profile (`QuietShell.vue`);
- * the stylesheet every Vue page loads (`app.css`) does without it. Uses `.wrap`, `.brand` and the tokens.
+ * The quiet page has a header with the brand, an optional link and reading tools. Content and footer vary.
+ * Shared by the plain views (inlined by `src/support/design.rs`) and Vue account pages (`QuietShell.vue`).
+ * Other Vue pages load `reading-tools.css` without this stylesheet.
  *
  * Each page sets its own `--veil`, what lies over the photograph. The veils are mixed from --base with `color-mix`, not from
  * --rgb: in the light theme --rgb is a shade lighter than --base, and the photograph's edge would
@@ -46,17 +46,19 @@
 .quiet-foot {
     flex: none;
     display: flex;
-    /* Two lines on the narrowest phones (under 360 px) and with a large text size, where one does not hold it. */
-    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
 }
 .quiet-head {
     min-height: var(--head);
-    column-gap: 16px;
+    /* Keep the language menu above the photograph and any positioned content during theme changes. */
+    z-index: 2;
+    container-type: inline-size;
+    column-gap: clamp(4px, 10vw - 28px, 16px);
 }
 .quiet-foot {
     min-height: var(--foot-h);
+    flex-wrap: wrap;
 }
 .quiet-main {
     flex: 1 1 auto;
@@ -72,23 +74,44 @@
     font-weight: 700;
     white-space: nowrap;
 }
+.quiet-head .quiet-link {
+    margin-left: auto;
+    min-width: 44px;
+    justify-content: center;
+    font-size: min(1rem, 4.4vw);
+}
+/* Align the theme icon with the content edge, keeping its full 44 px target. */
+.quiet-head .reading-tools {
+    margin-right: -13px;
+    color: var(--quiet-ink);
+}
+@media (max-width: 699px) {
+    .quiet-head .brand {
+        font-size: min(1.5rem, 10vw - 13.5px);
+    }
+    .quiet-head .brand svg {
+        width: min(39px, 9.5vw);
+    }
+}
+/* With enlarged text keep the mountain mark and give the account link the wordmark's room. */
+@container (width < 17rem) {
+    .quiet-head .brand {
+        font-size: 0;
+        gap: 0;
+        min-width: 44px;
+    }
+    .quiet-head .quiet-link {
+        font-size: min(1rem, 6vw);
+    }
+}
 .quiet-link:hover,
-.quiet-foot a:hover,
-.quiet-foot summary:hover {
+.quiet-foot a:hover {
     color: var(--accent);
 }
-/* The footer: links at the start, the language and the theme at the end. */
-.quiet-foot nav,
-.quiet-foot-end {
+.quiet-foot nav {
     display: flex;
     align-items: center;
-}
-.quiet-foot nav {
     gap: 18px;
-}
-.quiet-foot-end {
-    gap: 8px;
-    margin-left: auto;
 }
 .quiet-foot nav > * {
     display: inline-flex;
@@ -107,88 +130,6 @@
     .quiet-foot nav {
         gap: 10px;
     }
-    .quiet-foot-end {
-        gap: 0;
-    }
-}
-/* The theme icon's right edge is the page's right edge, not the edge of its 44 px target. */
-.quiet-foot-end > .square {
-    margin-right: -13px;
-    color: var(--quiet-ink);
-}
-/* The header opens down and the footer up. Both keep all four names in the list. */
-.lang {
-    position: relative;
-}
-.lang > summary.square {
-    display: grid;
-    place-items: center;
-    color: var(--quiet-ink);
-    list-style: none;
-    cursor: pointer;
-}
-.lang > summary::-webkit-details-marker {
-    display: none;
-}
-/* The list fades open and shut (R43) where the browser can animate what a <details> holds, and is simply there where it cannot.
-   Opacity alone: a `translate` would make this box what the list is placed against. */
-@media (prefers-reduced-motion: no-preference) {
-    .lang::details-content {
-        opacity: 0;
-        transition: var(--t-small) var(--ease) allow-discrete;
-        transition-property: opacity, content-visibility;
-    }
-    .lang[open]::details-content {
-        opacity: 1;
-    }
-}
-.lang .flag {
-    display: block;
-    flex: none;
-    width: 24px;
-    border-radius: 3px;
-    box-shadow: 0 0 0 1px var(--line);
-}
-.quiet-head .lang ul {
-    top: 48px;
-    bottom: auto;
-}
-.lang ul {
-    position: absolute;
-    right: 0;
-    bottom: 48px;
-    z-index: 5;
-    width: max-content;
-    max-width: calc(100vw - 88px);
-    max-height: calc(100svh - var(--head));
-    overflow: auto;
-    padding: 6px;
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    box-shadow: var(--shadow);
-}
-.lang li a {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-height: 44px;
-    padding: 6px 10px;
-    border-radius: 8px;
-    font-size: 0.94rem;
-    overflow-wrap: anywhere;
-}
-.lang a svg:not(.flag) {
-    flex: none;
-    margin-inline-start: auto;
-}
-.lang li a:hover {
-    background: var(--line);
-}
-.lang li a[aria-current] {
-    background: var(--selected);
-    color: var(--accent);
-    font-weight: 700;
 }
 /* The large button of a quiet page: one per page. */
 .btn.big {
@@ -212,9 +153,6 @@
     }
     .quiet-foot nav {
         gap: 28px;
-    }
-    .quiet-foot-end {
-        gap: 16px;
     }
     .quiet-foot nav > * {
         font-size: 0.875rem;

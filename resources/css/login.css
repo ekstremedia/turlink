@@ -1,38 +1,34 @@
+@import './ridge.css';
+
 /*
  * Log in, Register and the forgotten password: the quiet page (`quiet.css`) with a form where the landing page has its sentence,
  * and the rows of that form (`FieldRow.vue`). Imported by `Login.vue`, `Register.vue`, `ForgotPassword.vue` and
  * `ResetPassword.vue`, so no other page loads it. The page is `.quiet.enter`, and its
  * properties are set on both classes: which of the two files comes first is the bundler's choice.
  */
-/* The page is drawn by its script. Its photograph is asked for as soon as this sheet is there,
-   so that the two arrive together. */
-#app:empty {
-    background: var(--land) 0 0 / 0 0 no-repeat;
-}
-/* Keep the photograph below the login controls when the browser enlarges the text. */
+/* Keep the ridge and header fixed in the same place as the two forms slide past each other. */
 .quiet.enter {
-    --photo-top: 15.625rem;
+    --photo-top: 0px;
+}
+.enter .ridge,
+.enter .sun {
+    bottom: auto;
+    height: clamp(150px, 23svh, 210px);
+}
+.enter .ridge {
     --veil:
         linear-gradient(
             180deg,
-            var(--base) var(--photo-top),
-            color-mix(in srgb, var(--base) 86%, transparent) 26.875rem,
-            transparent 36.875rem
+            color-mix(in srgb, var(--base) 86%, transparent),
+            color-mix(in srgb, var(--base) 56%, transparent) 27%,
+            transparent 48%,
+            color-mix(in srgb, var(--base) 78%, transparent) 71%,
+            var(--base)
         ),
-        linear-gradient(
-            0deg,
-            color-mix(in srgb, var(--base) 96%, transparent),
-            color-mix(in srgb, var(--base) var(--veil-foot), transparent) 7%,
-            transparent 24%
-        );
-}
-/* Give both forms the same crop so the hiker stays in one place during a swipe. */
-.quiet.enter-login,
-.quiet.enter-register {
-    --photo-top: min(26rem, 50svh);
+        linear-gradient(90deg, color-mix(in srgb, var(--base) 55%, transparent), transparent 76%);
 }
 .enter .quiet-main {
-    padding: 22px 0 24px;
+    padding: clamp(56px, 8svh, 76px) 0 24px;
 }
 .enter form,
 .enter-dead {
@@ -81,17 +77,6 @@
     margin-top: 8px;
     text-wrap: balance;
 }
-/* Keep the longer form's text on solid ground even when the type is enlarged. */
-.quiet.enter-long {
-    --veil:
-        linear-gradient(
-            180deg,
-            var(--base) 32.5rem,
-            color-mix(in srgb, var(--base) 86%, transparent) 41.5rem,
-            transparent 50rem
-        ),
-        linear-gradient(0deg, color-mix(in srgb, var(--base) 96%, transparent), transparent 14%);
-}
 /* The ground goes with the form when refusals make it longer, so that no word of them stands on the photograph. */
 .enter-long form {
     position: relative;
@@ -100,7 +85,7 @@
     content: '';
     position: absolute;
     z-index: -1;
-    inset: -100vh calc(50% - 50vw) 0;
+    inset: 5rem calc(50% - 50vw) 0;
     background: linear-gradient(0deg, transparent, var(--base) 4.5rem);
 }
 /* Keep the other way in next to the heading, with room for the link to wrap onto its own line. */
@@ -114,6 +99,12 @@
     column-gap: 6px;
     margin-bottom: 12px;
     color: var(--quiet-ink);
+}
+.enter-switch:has(+ .legal-line) {
+    margin-bottom: 0;
+}
+.enter-switch + .legal-line {
+    margin-top: 0;
 }
 .enter-switch .quiet-link {
     color: var(--accent);
@@ -136,7 +127,7 @@
     :root:active-view-transition-type(auth-switch) .enter-long form::before {
         view-transition-name: auth-ground;
     }
-    /* The long form's background covers the header too. Keep the mark and both forms above it. */
+    /* Keep both forms above the background during navigation. */
     :root:active-view-transition-type(auth-switch)::view-transition-group(brand),
     ::view-transition-group(auth-login),
     ::view-transition-group(auth-register) {
@@ -290,35 +281,6 @@
     color: var(--accent);
 }
 @media (min-width: 700px) {
-    .quiet.enter {
-        --photo-top: 330px;
-        --veil:
-            linear-gradient(
-                180deg,
-                var(--base) 330px,
-                color-mix(in srgb, var(--base) 86%, transparent) 500px,
-                transparent 700px
-            ),
-            linear-gradient(
-                0deg,
-                color-mix(in srgb, var(--base) 96%, transparent),
-                color-mix(in srgb, var(--base) var(--veil-foot), transparent) 5%,
-                transparent 14%
-            );
-    }
-    .quiet.enter-long {
-        --veil:
-            linear-gradient(
-                180deg,
-                var(--base) 39rem,
-                color-mix(in srgb, var(--base) 86%, transparent) 48rem,
-                transparent 60rem
-            ),
-            linear-gradient(0deg, color-mix(in srgb, var(--base) 96%, transparent), transparent 9%);
-    }
-    .enter .quiet-main {
-        padding-top: 44px;
-    }
     .enter form,
     .enter-dead {
         max-width: 400px;
@@ -329,12 +291,17 @@
     }
 }
 @media (min-width: 920px) and (orientation: landscape) {
-    .quiet.enter {
-        --photo-top: 0px;
+    .enter .ridge,
+    .enter .sun {
+        bottom: 0;
+        height: auto;
+    }
+    .enter .ridge {
         --veil-side: 78%;
         --veil-side-2: 55%;
         --veil-bottom-2: 60%;
         --veil:
+            linear-gradient(180deg, color-mix(in srgb, var(--base) 76%, transparent), transparent 160px),
             linear-gradient(
                 90deg,
                 color-mix(in srgb, var(--base) var(--veil-side), transparent),
@@ -348,7 +315,7 @@
                 transparent 20%
             );
     }
-    :root[data-theme='light'] .quiet.enter {
+    .enter .daylight {
         --veil-side: 86%;
         --veil-side-2: 66%;
         --veil-bottom-2: 84%;
@@ -368,7 +335,7 @@
    with the browser's bars showing. */
 @media (max-height: 860px) {
     .enter-long .quiet-main {
-        padding-block: 4px 16px;
+        padding-bottom: 16px;
     }
     .enter-long h1 {
         margin-bottom: 14px;
@@ -390,8 +357,7 @@
     .enter-long .quiet-main {
         padding-bottom: 6px;
     }
-    .enter-long .enter-terms,
     .enter-long .btn.big {
-        margin-top: 0;
+        margin-top: 10px;
     }
 }

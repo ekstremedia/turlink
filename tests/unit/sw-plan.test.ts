@@ -150,7 +150,7 @@ describe('the plan', () => {
             [...readFileSync(`resources/css/${sheet}.css`, 'utf8').matchAll(/url\((\/[^)]+)\)/g)].map((m) => m[1]!),
         );
         // The landscape photos are behind the account screens and the landing page (`.landscape`), never the tool.
-        const tools = named.filter((address) => !/^\/images\/(?:dusk|morning)(?:-phone)?\.webp$/.test(address));
+        const tools = named.filter((address) => !/^\/images\/ridge-sunset(?:-phone|-hd)?\.webp$/.test(address));
 
         expect(tools).toContain('/fonts/manrope-700.woff2');
         expect(tools).toContain('/images/contours.svg');

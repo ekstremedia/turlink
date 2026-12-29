@@ -1,0 +1,114 @@
+@import './ridge.css';
+
+/* The profile, its editor and friends share the original ridge photograph, with the figure clear of the title. */
+.quiet.profile {
+    --side: clamp(16px, 5vw, 52px);
+    --head: 68px;
+    --band: 214px;
+    --photo-top: 0px;
+    --inset: clamp(16px, 3vw, 24px);
+    --space: clamp(14px, 2vw, 22px);
+}
+.profile .ridge {
+    --veil:
+        linear-gradient(
+            to bottom,
+            color-mix(in srgb, var(--base) 90%, transparent),
+            color-mix(in srgb, var(--base) 66%, transparent) 24%,
+            transparent 41%,
+            color-mix(in srgb, var(--base) 76%, transparent) 67%,
+            var(--base)
+        ),
+        linear-gradient(90deg, color-mix(in srgb, var(--base) 44%, transparent), transparent 70%);
+}
+.profile .ridge,
+.profile .sun {
+    bottom: auto;
+    height: var(--band);
+}
+.profile > .wrap {
+    max-width: 1024px;
+}
+.profile .quiet-main {
+    container-type: inline-size;
+    padding-bottom: var(--space);
+}
+.profile .me-section,
+.me-forms form {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: calc(var(--radius) + 4px);
+    min-width: 0;
+}
+.profile h2 {
+    font-size: 1.1875rem;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+}
+.quiet.me-editor {
+    --band: 176px;
+}
+.me-editor h1 {
+    display: flex;
+    align-items: end;
+    min-height: calc(var(--band) - var(--head));
+    padding-bottom: 18px;
+    font-size: clamp(1.75rem, 5vw, 2.5rem);
+    letter-spacing: -0.045em;
+}
+.me-forms {
+    display: grid;
+    gap: var(--space);
+    padding-bottom: 32px;
+    align-items: stretch;
+}
+.me-forms form {
+    padding: var(--inset);
+    display: flex;
+    flex-direction: column;
+}
+.profile .btn {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+.me-forms h2 {
+    font-size: min(1.3125rem, 9cqi);
+}
+.me-forms .case-note {
+    font-size: 0.9375rem;
+    margin-top: 10px;
+}
+.me-forms .account-links {
+    margin-top: auto;
+    padding-top: 22px;
+    gap: 12px 20px;
+}
+.me-forms .account-links button {
+    flex: 1 1 auto;
+}
+.me-forms .account-links a {
+    color: var(--ink);
+}
+.me-forms .account-links a:hover {
+    color: var(--accent);
+}
+.me-forms form > .full {
+    margin-top: 22px;
+}
+@media (min-width: 700px) {
+    .quiet.profile {
+        --head: 86px;
+        --band: 274px;
+    }
+    .quiet.me-editor {
+        --band: 236px;
+    }
+    .profile h2 {
+        font-size: 1.3125rem;
+    }
+}
+@container (width >= 45rem) {
+    .me-forms {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}

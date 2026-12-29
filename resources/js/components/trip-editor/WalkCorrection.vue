@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // One owner, one revision. The read-only page and its sharing controls stay out of reach until the draft closes.
-import { computed, inject, onBeforeUnmount, onMounted, provide, ref, shallowRef } from 'vue';
-import { I18N_KEY, useI18n, withMessages, type Messages } from '../../i18n';
+import { computed, inject, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from 'vue';
+import { I18N_KEY, useI18n, withMessages, type LanguageLink, type Messages } from '../../i18n';
 import '../../edit-icons';
 import { createTripViewLoader } from '../../gpx/trip-view';
 import '../../../css/point-tools.css';
@@ -16,11 +16,11 @@ import { useWalkPreview } from './walk-preview';
 import WalkPanel from './WalkPanel.vue';
 import '../../../css/walk-correction.css';
 
-const props = defineProps<{ name: string | null; tilesUrl: string }>();
+const props = defineProps<{ name: string | null; tilesUrl: string; languages: LanguageLink[] }>();
 const emit = defineEmits<{ close: []; contribute: [] }>();
 const page = useI18n();
-const words = shallowRef<Messages>({});
-const i18n = withMessages(page, () => words.value);
+const words = shallowRef<Messages>();
+const i18n = withMessages(page, () => words.value ?? {});
 const { t } = i18n;
 provide(I18N_KEY, i18n);
 const draft = createWalkDraft(inject(walkOwner)!, i18n, (submit) => (submit ? emit('contribute') : emit('close')));
@@ -32,7 +32,7 @@ const { component: TripView, failed, ensure } = createTripViewLoader();
 const error = ref(false);
 const loaded = ref(false);
 const discard = ref(false);
-const active = computed(() => loaded.value && !error.value && !failed.value);
+const active = computed(() => loaded.value && !!words.value && !error.value && !failed.value);
 
 // A separate, cacheable dictionary keeps the editing labels off the trip and reader pages.
 async function editorWords(): Promise<Messages> {
@@ -40,6 +40,22 @@ async function editorWords(): Promise<Messages> {
     if (!response.ok) throw new Error('walk texts');
     return response.json();
 }
+
+// Keep the draft and its undo history mounted while a new language arrives.
+watch(
+    () => page.locale,
+    async (_, __, onCleanup) => {
+        let current = true;
+        onCleanup(() => (current = false));
+        try {
+            const messages = await editorWords().catch(editorWords);
+            if (current) words.value = messages;
+        } catch {
+            if (current && !words.value) error.value = true;
+        }
+    },
+    { immediate: true },
+);
 
 function leave() {
     if (saving.value) return;
@@ -60,12 +76,7 @@ onMounted(async () => {
     window.addEventListener('keydown', shortcut);
     window.addEventListener('beforeunload', protect);
     try {
-        const [messages] = await Promise.all([
-            editorWords().catch(editorWords),
-            draft.load(props.name || t('trip.page.title')),
-            ensure(),
-        ]);
-        words.value = messages;
+        await Promise.all([draft.load(props.name || t('trip.page.title')), ensure()]);
         loaded.value = true;
     } catch {
         error.value = true;
@@ -79,7 +90,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <TripPageBar :title="t('trip.page.correct')">
+    <TripPageBar :languages="languages" :title="t('trip.page.correct')">
         <div v-if="active && ready" class="walk-history">
             <button
                 v-for="key in ['undo', 'redo'] as const"

@@ -6,7 +6,7 @@ import { useI18n, type LanguageLink } from '../i18n';
 import { closeWhenLeft } from './map/dismiss';
 import AppIcon from './ui/AppIcon.vue';
 
-const props = defineProps<{ languages: LanguageLink[]; toolbar?: boolean }>();
+const props = defineProps<{ languages: LanguageLink[] }>();
 const i18n = useI18n();
 const { t } = i18n;
 
@@ -15,9 +15,12 @@ const root = useTemplateRef<HTMLDetailsElement>('root');
 const open = ref(false);
 const focusOut = closeWhenLeft(root, open);
 
-function escape() {
+function escape(event?: KeyboardEvent) {
     // Escape can arrive before the browser delivers the first toggle event.
     if (!root.value?.open) return;
+    // The next Escape belongs to the page behind the menu.
+    event?.preventDefault();
+    event?.stopPropagation();
     root.value.open = open.value = false;
     root.value.querySelector('summary')?.focus();
 }
@@ -26,7 +29,7 @@ function escape() {
 <template>
     <details
         ref="root"
-        :class="toolbar ? 'walk-language' : 'lang'"
+        class="lang"
         :open="open"
         @toggle="open = ($event.target as HTMLDetailsElement).open"
         @focusout="focusOut"

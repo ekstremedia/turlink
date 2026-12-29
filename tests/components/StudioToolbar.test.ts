@@ -23,7 +23,7 @@ async function open(
     const stack = await openForEditing(fixtureText('loop'), messages);
     const host = mountVapor(
         StudioToolbar,
-        { trip, exportable, editable, saveable: false, dirty: false, editing: stack.editing },
+        { languages: [], trip, exportable, editable, saveable: false, dirty: false, editing: stack.editing },
         { messages, locale },
     );
     return { ...stack, host };
@@ -32,6 +32,7 @@ async function open(
 it('offers publishing in the toolbar once a draft can be saved, separate from the file menu', async () => {
     const onLibrary = vi.fn();
     const host = mountVapor(StudioToolbar, {
+        languages: [],
         trip: true,
         exportable: true,
         editable: true,

@@ -249,12 +249,15 @@ async fn an_expired_a_withdrawn_and_an_unknown_code_answer_one_translated_page_i
         never
             .assert_see(&format!("lang=\"{lang}\""))
             .assert_see("id=\"shared-unavailable\"")
+            .assert_see(r#"href="/es/t/unavailable""#)
             .assert_see("class=\"walk-contours\"")
             .assert_see("id=\"heart\"")
             .assert_header_missing("set-cookie")
             .assert_header_contains("x-robots-tag", "noindex")
             .assert_header_contains("referrer-policy", "no-referrer")
             .assert_header_contains("cache-control", "no-store");
+
+        assert!(!never.text().contains(&unknown));
 
         for (what, code) in [
             ("expired", &world.day_link),

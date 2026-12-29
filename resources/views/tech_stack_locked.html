@@ -28,6 +28,7 @@
                         <circle cx="39.5" cy="6.5" r="3.7" fill="currentColor"/>
                         <path d="M13 34c4.5-6.2 10.6-3.7 6.4-8.5-1.8-2 .2-3.6 2-4.7-1 1.9-.8 2.9.9 4.1 6.3 4.4.6 6.3-1.6 9.1Z" fill="currentColor"/>
                     </svg>TurLink</a>
+                {% include "partials.reading_tools" %}
             </header>
             <main class="quiet-main wrap lock-main">
                 <div class="lock-emblem{% if shake %} is-shaking{% endif %}" aria-hidden="true">
@@ -60,9 +61,6 @@
                     {% endif %}
                 </form>
             </main>
-            <footer class="quiet-foot wrap">
-                {% include "partials.reading_tools" %}
-            </footer>
         </div>
         {% include "partials.languages" %}
     </body>

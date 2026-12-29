@@ -8,8 +8,7 @@
 <svg aria-hidden="true" class="flag" viewBox="0 0 22 16"><path fill="#ba0c2f" d="M0 0h22v16H0z"/><path stroke="white" stroke-width="4" d="M0 8h22M8 0v16"/><path stroke="#00205b" stroke-width="2" d="M0 8h22M8 0v16"/></svg>
 {%- endif -%}
 {%- endmacro -%}
-<div class="quiet-foot-end">
-    {%- if show_languages is not defined or show_languages %}
+<div class="reading-tools">
     <details class="lang">
         {%- for language in languages if language.code == locale %}
         <summary class="square" title="{{ t['common.language'] }} · {{ language.name }}">
@@ -23,7 +22,6 @@
             {%- endfor %}
         </ul>
     </details>
-    {%- endif %}
     <button type="button" class="square" data-theme-switch>
         <span class="when-dark">{{ icon("sun", 21) }}<span class="sr-only">{{ t["nav.theme_light"] }}</span></span>
         <span class="when-light">{{ icon("moon", 21) }}<span class="sr-only">{{ t["nav.theme_dark"] }}</span></span>

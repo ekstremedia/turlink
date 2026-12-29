@@ -905,7 +905,7 @@ onBeforeUnmount(() => {
         :data-walk="state.recorder.phase"
     >
         <h1 class="sr-only">{{ t('map.title') }}</h1>
-        <MapHeader :ctl="ctl" :ui="ui" :reviewing="reviewing" :bare="bare" />
+        <MapHeader :ctl="ctl" :ui="ui" :reviewing="reviewing" :bare="bare" :languages="languages" />
         <div class="map-bar" :inert="(ui.fullscreen && !called) || !hasBar">
             <!-- Docked, the bar goes with the actions in it; in the navbar they go alone. -->
             <MapDock :ctl="ctl" :on="!following && (acting || (docked && !walking))" />

@@ -1,8 +1,7 @@
 {# A guide that can be read, shared and navigated with scripts off. The IDs also appear in docs/sources.md. #}
 {% extends "about" %}
 
-{% block account %}{% include "partials.reading_tools" %}{% endblock %}
-{% block controls %}<a class="quiet-link" href="{{ about_href }}">{{ t["nav.about"] }}</a>{% endblock %}
+{% block account %}<a class="quiet-link" href="{{ about_href }}">{{ t["nav.about"] }}</a>{% endblock %}
 
 {% block reading %}
     <div class="guide" id="top">

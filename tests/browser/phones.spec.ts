@@ -489,7 +489,7 @@ test('the landing page keeps the brand, account link, one flag and theme icon in
     }
 });
 
-test('at 360 px all five footer links wrap below the map button without overlapping', async ({ page }) => {
+test('at 360 px all six footer links wrap below the map button without overlapping', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 800 });
     const boxes = (parts: string) =>
         page.locator(parts).evaluateAll((all) =>
@@ -501,7 +501,7 @@ test('at 360 px all five footer links wrap below the map button without overlapp
     for (const path of ['/', '/nn', '/en', '/es']) {
         await page.goto(path);
         const foot = await boxes('.quiet-foot nav > a');
-        expect(foot).toHaveLength(5);
+        expect(foot).toHaveLength(6);
         expect(new Set(foot.map(({ top }) => Math.round(top))).size, path).toBeLessThanOrEqual(2);
         const [button] = await boxes('.quiet-main .btn');
         expect(foot[0]!.top - button!.top).toBeGreaterThanOrEqual(56);
@@ -516,10 +516,16 @@ test('at 360 px all five footer links wrap below the map button without overlapp
             else expect(one.top, path).toBeGreaterThanOrEqual(previous.bottom);
         }
     }
+});
+
+test('a phone can reach all four languages next to the theme switch in the GPX toolbar', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
     await page.goto('/gpx');
-    const languages = await boxes('.languages a');
-    expect(languages).toHaveLength(4);
-    expect(new Set(languages.map(({ top }) => top)).size).toBe(1);
+    await expect(page.locator('.toolbar [data-theme-switch]')).toBeInViewport({ ratio: 1 });
+    await page.locator('.toolbar .lang > summary').tap();
+    const languages = page.locator('.toolbar .lang a');
+    await expect(languages).toHaveCount(4);
+    for (const link of await languages.all()) await expect(link).toBeInViewport({ ratio: 1 });
 });
 
 test('the page of a dead share link has the brand and one main button', async ({ page }) => {
