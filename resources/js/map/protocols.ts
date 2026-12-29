@@ -5,7 +5,8 @@
 import { addProtocol, getGlobalDispatcher, importScriptInWorkers, prewarm, setWorkerUrl } from 'maplibre-gl';
 import type { GetResourceResponse, Map as MapLibreMap } from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
-import { FetchSource, PMTiles, Protocol } from 'pmtiles';
+import { FetchSource, PMTiles, Protocol, SharedPromiseCache } from 'pmtiles';
+import type { Source } from 'pmtiles';
 // maplibre-contour's package exports hide its files, and the script MapLibre's workers load is one of
 // them: it is a file served as it is, named through the `maplibre-contour-worker` alias of vite.config.ts.
 import contourWorkerUrl from 'maplibre-contour-worker?url';
@@ -76,6 +77,33 @@ export class LaneSource extends FetchSource {
     }
 }
 
+/**
+ * What the reader keeps of an archive: its header and its directories, and never that one of them could not be read. PMTiles
+ * keeps the read itself, so one the network dropped was the answer to every later tile, and only loading the page again
+ * brought the map back.
+ */
+class ArchiveCache extends SharedPromiseCache {
+    override getHeader(source: Source) {
+        return this.unlessLost(source.getKey(), super.getHeader(source));
+    }
+    override getDirectory(...asked: Parameters<SharedPromiseCache['getDirectory']>) {
+        const [source, offset, length, header] = asked;
+        // The key PMTiles 4.5 keeps a directory under.
+        const key = `${source.getKey()}|${header.etag || ''}|${offset}|${length}`;
+        return this.unlessLost(key, super.getDirectory(...asked));
+    }
+    /** The answer to `read`, which is forgotten if it fails, unless another read has taken its place since. */
+    private async unlessLost<T>(key: string, read: Promise<T>): Promise<T> {
+        const kept = this.cache.get(key);
+        try {
+            return await read;
+        } catch (error) {
+            if (this.cache.get(key) === kept) this.cache.delete(key);
+            throw error;
+        }
+    }
+}
+
 /** The archive that a `pmtiles://` address names, the tile's place in it left out. */
 const archiveOf = (url: string) => url.replace(/^pmtiles:\/\//, '').replace(/\/\d+\/\d+\/\d+$/, '');
 
@@ -120,7 +148,7 @@ export function registerProtocols(): void {
 function readTile(...[params, abortController]: Parameters<Protocol['tilev4']>) {
     if (!reader) throw new Error('the PMTiles protocol is not registered');
     const archive = archiveOf(params.url);
-    if (!reader.get(archive)) reader.add(new PMTiles(new LaneSource(archive)));
+    if (!reader.get(archive)) reader.add(new PMTiles(new LaneSource(archive), new ArchiveCache()));
     return reader.tilev4(params, abortController);
 }
 
