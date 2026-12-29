@@ -204,9 +204,28 @@ Suspending a route does not suspend its outings. The program names them, and a p
 Signed-in people can offer a route of their own when an administrator allows it (`contributed_routes_open`).
 
 - A submission is a **copy**. It gives nobody access to the trip it came from, and its points carry no times. Name, day
-  and duration are the walker's choice. A new version can never show an end that was cut.
+  and duration are the walker's choice. A private recording and its hidden ends stay out of the editor.
 - The walker confirms having walked it, accepts the terms and chooses CC BY 4.0 or CC0.
 - It is private until an administrator approves it in `/admin/reviews`.
+- The byline sits under the title. Anyone can press a current username to see up to four of the uploader's latest
+  public routes credited to that name. A correction updates the row without changing its publication order.
+  Selecting a row opens the route on the same map. [The API](app-api.md#routes-contributed-by-walkers) describes
+  the list and its cursor.
+- **See all** opens `/routes/{id}/author` through that public route. Search titles or sort by title, activity, grade,
+  distance, climb or publication date. The totals cover all the author's public routes under that name. The separate
+  list of approved edits links to the current routes and shows only changes still in their public history.
+- A published route’s detail panel uses the approved heights for its interactive profile. Hover over a marker or
+  focus it with the keyboard to read its name, type and note. Choose a place on the map or in the list to read
+  the full note, zoom to it or open its position in Google Maps.
+- **Suggest changes** opens the approved line and places in the GPX editor. A signed-in walker can move a point,
+  add a place or correct a detail. Select a place in the summary to zoom to it. Only new and edited places have
+  checkboxes. Unchecking an edit keeps the published place. Unchanged places stay on the route automatically.
+  To remove a place, delete it in the editor. The editor also accepts an optional note. A change
+  confined to places asks for one confirmation about their accuracy, licence and public credit. Other edits also
+  ask whether the editor walked the route. Approval keeps the route link and original author. The history lists the
+  editor, date and summary for each approved change.
+- **Save a copy and edit** starts an independent plan with credit to the original. Publishing that plan creates
+  a separate route.
 - The owner can withdraw it, which hides it at once, or erase it. When an account is deleted, approved routes stay
   without the author's name, unless the person asks for them to go. Routes of a banned account are never shown.
 

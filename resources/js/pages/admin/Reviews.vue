@@ -8,7 +8,8 @@ import { adminRequest } from '../../admin-requests';
 import AdminShell from '../../components/admin/AdminShell.vue';
 import AdminTable from '../../components/admin/AdminTable.vue';
 import PreviewMap from '../../route-library/PreviewMap.vue';
-import ReviewSnapshot, { type Proposal } from '../../components/admin/ReviewSnapshot.vue';
+import type { Proposal } from '../../route-library/revision-diff';
+import ReviewSnapshot from '../../components/admin/ReviewSnapshot.vue';
 import AppIcon from '../../components/ui/AppIcon.vue';
 import AppDialog from '../../components/ui/AppDialog.vue';
 import SaidLine from '../../components/ui/SaidLine.vue';
@@ -30,6 +31,8 @@ interface Row {
 }
 interface Detail {
     owner: number | null;
+    submitter?: number | null;
+    base_revision?: number | null;
     adminId?: number;
     canEdit?: boolean;
     hasNewer?: boolean;
@@ -80,17 +83,17 @@ const columns = computed(() => [
     { key: 'created_at', label: t('admin.reviews.sent'), sortable: true },
     { key: 'status', label: t('admin.reviews.status'), sortable: true },
 ]);
-const reviewedNow = ref(new Set<number>());
 const selected = ref<number[]>([]);
-const reviewed = (row: Row) => row.reviewed || reviewedNow.value.has(row.id);
 const title = (row: Row) => (row.report ? t(`admin.reviews.category.${row.title}`) : row.title);
 const selectable = (row: Row) => !row.report && row.status === 'pending';
-const checked = (row: Row) => selectable(row) && reviewed(row);
+const checked = (row: Row) => selectable(row) && row.reviewed;
 const picked = computed(() => props.rows.filter((row) => selectable(row) && selected.value.includes(row.id)));
 const canSelect = computed(() => !reports.value && props.rows.some(selectable));
 const bulk = ref(false);
 const current = shallowRef<Row | null>(null);
 const detail = shallowRef<Detail | null>(null);
+// Reports and older submissions name their sender as owner. A revision can have a different sender.
+const sender = computed(() => (detail.value?.submitter === undefined ? detail.value?.owner : detail.value.submitter));
 /** What the dialog shows: the row that is open, and as it closes the last one, until it has eased out. */
 const { shown: seen } = useLeaving(() => current.value, useTemplateRef<HTMLElement>('meta'));
 /** Where the focus goes from buttons that go. Not the search field, which brings a phone's keyboard up. */
@@ -255,7 +258,7 @@ function cancelReason() {
     void nextTick(() => reasonButton?.focus());
 }
 
-async function decide(action: 'approve' | 'reject' | 'review' | 'remove' | 'resolve') {
+async function decide(action: 'approve' | 'reject' | 'remove' | 'resolve') {
     if (busy.value) return;
     const item = current.value;
     if (!item && !bulk.value) return;
@@ -275,10 +278,6 @@ async function decide(action: 'approve' | 'reject' | 'review' | 'remove' | 'reso
     busy.value = false;
     if (answer.status !== 200) {
         error.value = failed(answer.status);
-        return;
-    }
-    if (item && action === 'review') {
-        reviewedNow.value.add(item.id);
         return;
     }
     close();
@@ -413,10 +412,7 @@ async function decide(action: 'approve' | 'reject' | 'review' | 'remove' | 'reso
             <span ref="meta" hidden></span>
             <template v-if="seen && detail">
                 <div class="review-meta">
-                    <Link
-                        v-if="detail.owner && seen.username"
-                        class="admin-link"
-                        :href="path(`/admin/users/${detail.owner}`)"
+                    <Link v-if="sender && seen.username" class="admin-link" :href="path(`/admin/users/${sender}`)"
                         >@{{ seen.username }}</Link
                     >
                     <span>{{ moment(seen.created_at) }}</span>
@@ -450,6 +446,7 @@ async function decide(action: 'approve' | 'reject' | 'review' | 'remove' | 'reso
                     v-if="detail.route"
                     :proposed="detail.route"
                     :previous="detail.previous"
+                    :base-revision="detail.base_revision"
                     :tiles-url="tilesUrl"
                 >
                     <p>{{ t('admin.reviews.terms', { version: detail.terms, when: moment(detail.agreed) }) }}</p>
@@ -560,16 +557,7 @@ async function decide(action: 'approve' | 'reject' | 'review' | 'remove' | 'reso
                     <div :hidden="!!explaining" class="review-actions">
                         <template v-if="seen.status === 'pending'">
                             <button
-                                v-if="!seen.report && !reviewed(seen)"
-                                type="button"
-                                class="btn primary"
-                                :disabled="busy"
-                                @click="decide('review')"
-                            >
-                                {{ t('admin.reviews.mark') }}
-                            </button>
-                            <button
-                                v-else-if="!seen.report || seen.title !== 'privacy'"
+                                v-if="!seen.report || seen.title !== 'privacy'"
                                 type="button"
                                 class="btn primary"
                                 :disabled="busy"
@@ -615,7 +603,7 @@ async function decide(action: 'approve' | 'reject' | 'review' | 'remove' | 'reso
             :title="t('admin.reviews.bulk', { count: number(approving?.length ?? 0) })"
             @close="close"
         >
-            <p v-if="approving?.some((row) => !reviewed(row))" class="review-warning">
+            <p v-if="approving?.some((row) => !row.reviewed)" class="review-warning">
                 {{ t('admin.reviews.direct') }}
             </p>
             <ul ref="picks" class="review-picks">

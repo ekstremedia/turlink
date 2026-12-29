@@ -62,3 +62,11 @@
     stroke-linejoin: round;
     stroke-linecap: round;
 }
+.plan-map .plan-place-focus {
+    z-index: 1;
+    pointer-events: none;
+    box-shadow:
+        0 0 0 3px var(--focus),
+        0 0 0 5px white,
+        0 2px 8px 5px #0004;
+}

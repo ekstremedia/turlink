@@ -1,0 +1,135 @@
+/* The same two base maps as the live map. Keep the choices at the top even on a short editor map. */
+.map-host .kart3d-rail:has(.gpx-layer-tools) {
+    position: relative;
+}
+.gpx-layer-tools {
+    display: flex;
+}
+.gpx-layer-tools > button[aria-expanded='true'] {
+    background: var(--selected);
+    color: var(--accent);
+}
+.gpx-layers-menu {
+    --insets: calc(18px + env(safe-area-inset-left) + env(safe-area-inset-right));
+    --room: calc(100cqh - 18px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    position: absolute;
+    z-index: 1;
+    top: -1px;
+    right: calc(100% + 8px);
+    width: min(312px, 100cqw - 100% - 8px - var(--insets));
+    max-height: var(--room);
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 8px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: calc(var(--kart3d-radius) + 4px);
+    box-shadow: var(--shadow);
+    color: var(--muted);
+    font-size: 0.8125rem;
+    line-height: 1.4;
+    transform-origin: calc(100% + 8px) 26px;
+}
+/* A short phone map can have three columns of tools. Open under the first row at the full available width. */
+@container kart3d (max-width: 439px) {
+    .gpx-layers-menu {
+        right: -1px;
+        top: 52px;
+        width: min(312px, 100cqw - var(--insets));
+        max-height: calc(var(--room) - 52px);
+        transform-origin: top right;
+    }
+}
+.gpx-bases {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    margin-bottom: 8px;
+    container-type: inline-size;
+}
+.gpx-bases button {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 9px;
+    min-height: 44px;
+    border: 1px solid var(--edge);
+    border-radius: 8px;
+    color: var(--ink);
+    font-size: min(0.9375rem, 7.4cqi);
+}
+.gpx-bases svg {
+    color: var(--accent);
+}
+.gpx-bases button:hover {
+    background: var(--line);
+}
+.gpx-bases button[aria-pressed='true'] {
+    background: var(--selected);
+    border-color: transparent;
+    color: var(--accent);
+    font-weight: 700;
+}
+.gpx-imagery {
+    position: absolute;
+    z-index: 6;
+    top: 8px;
+    right: 166px;
+    right: calc(anchor(--trip-rail left, 158px) + 8px);
+    max-width: min(23rem, calc(100% - 232px));
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--kart3d-radius);
+    box-shadow: var(--shadow);
+    color: var(--ink);
+    font-size: 0.8125rem;
+    overflow-wrap: anywhere;
+}
+.gpx-imagery > div {
+    display: flex;
+    align-items: center;
+}
+.gpx-imagery p {
+    padding: 8px;
+    max-height: 6rem;
+    overflow: auto;
+}
+.gpx-imagery button {
+    flex: none;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 6px 8px;
+    color: var(--accent);
+    font-weight: bold;
+}
+.map-host .kart3d-rail .gpx-credit {
+    font-size: 0.75rem;
+    color: var(--accent);
+}
+/* Only the credit remains while the editor hides the controls for placing a pin. */
+.map-host[data-placing] .kart3d-rail:has(.gpx-credit:not([hidden])) {
+    display: flex;
+}
+.map-host[data-placing] .kart3d-rail:has(.gpx-credit) > :not(.gpx-credit) {
+    display: none;
+}
+.map-host .kart3d-rail .gpx-credit[hidden] {
+    display: none;
+}
+@media (max-width: 679px) {
+    .gpx-imagery {
+        top: 64px;
+        left: 12px;
+        margin-left: auto;
+        max-width: 21rem;
+    }
+}
+@media (pointer: fine), (hover: hover) {
+    @container kart3d (min-height: 384px) and (max-height: 684px) {
+        .map-host .kart3d-rail:has(.gpx-layer-tools) {
+            display: grid;
+            grid-auto-flow: column;
+            grid-template-rows: repeat(5, 44px);
+        }
+    }
+}

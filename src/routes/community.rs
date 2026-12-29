@@ -31,6 +31,13 @@ pub fn routes(route: &mut Router, mount: &str) {
     route
         .put("/contributed-routes/{id}", contributed_routes::update)
         .middleware(submit());
+    route.get("/contributed-routes/{id}/edit", contributed_routes::revisions::edit);
+    route
+        .post(
+            "/contributed-routes/{id}/revisions",
+            contributed_routes::revisions::store,
+        )
+        .middleware(submit());
     route.post("/contributed-routes/{id}/withdraw", contributed_routes::withdraw);
     route.delete("/contributed-routes/{id}", contributed_routes::destroy);
     route.post("/route-reports", route_reports::store).middleware((

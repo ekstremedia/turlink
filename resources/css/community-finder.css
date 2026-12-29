@@ -73,17 +73,156 @@
     display: block;
     color: var(--muted);
 }
+/* The same icon opens the same details on the route and in the list. */
+.route-places .route-fold-body {
+    padding: 0 0 10px;
+    gap: 4px;
+}
+.route-places .route-fold-words small {
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow: hidden;
+}
+.route-places [aria-expanded='true'] small {
+    display: none;
+}
 .walker-place {
     display: flex;
-    gap: 8px;
-    align-items: baseline;
+    align-items: center;
+    background: var(--raised);
+    border-radius: 11px;
     color: var(--ink);
+}
+.walker-place-open {
+    flex: 1;
+    min-width: 0;
+    min-height: 48px;
+    padding: 9px 6px 9px 10px;
+    justify-content: flex-start;
+    text-align: left;
     font-size: 0.9375rem;
     line-height: 1.3125rem;
+    border-radius: 11px;
 }
-.walker-place svg {
+.walker-place-open svg,
+.route-place-kind svg {
     flex: none;
-    align-self: flex-start;
+}
+.walker-place-open small,
+.route-place-kind strong {
+    display: block;
+}
+.walker-place .square {
+    color: var(--accent);
+}
+.walker-place :is(.square, .walker-place-open):hover {
+    background: var(--selected);
+}
+.route-place-pin {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 2;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+.route-place-pin .walker-pin {
+    position: static;
+}
+.route-place-pin:hover .walker-pin,
+.route-place-pin:focus-visible .walker-pin {
+    outline: 3px solid var(--gold);
+    border-radius: 50%;
+}
+/* The pin and the tooltip have touching hit areas so the pointer can rest on either. */
+.route-place-tooltip {
+    position: absolute;
+    z-index: 4;
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr);
+    align-items: center;
+    gap: 7px 9px;
+    width: max-content;
+    max-width: min(270px, 100% - 16px);
+    padding: 10px 13px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    box-shadow: var(--lift);
+    background: var(--surface);
+    color: var(--ink);
+    font: 0.875rem/1.35 var(--font);
+    overflow-wrap: anywhere;
+}
+.route-place-tooltip::after {
+    content: '';
+    position: absolute;
+    left: clamp(14px, var(--pin-x), 100% - 14px);
+    bottom: -5px;
+    width: 10px;
+    height: 10px;
+    background: var(--surface);
+    transform: translateX(-50%) rotate(45deg);
+}
+.route-place-tooltip.below::after {
+    top: -5px;
+    bottom: auto;
+}
+.route-place-tooltip canvas {
+    width: 32px;
+    height: 32px;
+}
+.route-place-tooltip small {
+    display: block;
+    color: var(--muted);
+    font-size: 0.8125rem;
+}
+.route-place-tooltip :is(strong, p) {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+}
+.route-place-tooltip p {
+    grid-column: 1 / -1;
+    -webkit-line-clamp: 3;
+    white-space: pre-line;
+}
+.route-place-dialog {
+    overflow-wrap: anywhere;
+}
+.route-place-body {
+    display: grid;
+    gap: 16px;
+}
+.route-place-body p {
+    white-space: pre-line;
+}
+.route-place-kind {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 0.875rem;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+}
+.route-place-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 4px;
+}
+.route-place-actions .btn {
+    flex: 1 1 auto;
+    padding: 6px 12px;
+    white-space: normal;
 }
 .walker-pin {
     pointer-events: none;
@@ -95,7 +234,72 @@
     filter: drop-shadow(0 1px 2px rgb(0 0 0 / 45%));
 }
 
-/* Who wrote the description over it, and when the walk was. The messages have their own dates. */
+/* Only a current public byline has a next step. Make the whole row a target. */
+.route-byline {
+    margin-block: 8px;
+}
+.route-byline .walker-identity {
+    width: 100%;
+    min-height: 44px;
+    text-align: left;
+    overflow-wrap: anywhere;
+    border-radius: 10px;
+}
+.route-byline button.walker-identity strong,
+.route-byline button.walker-identity > svg {
+    color: var(--accent);
+}
+.route-byline button.walker-identity > svg {
+    margin-left: auto;
+    flex: none;
+    rotate: -90deg;
+}
+.route-byline button.walker-identity:hover strong {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+.route-author-dialog {
+    width: min(94vw, 540px);
+    overflow-wrap: anywhere;
+}
+/* Keep the link to the full list in reach when the phone is on its side. */
+.route-author-dialog:is([open], :popover-open) {
+    display: flex;
+    flex-direction: column;
+}
+.author-routes {
+    list-style: none;
+    margin: -6px -14px;
+    padding: 6px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+.author-routes li + li {
+    border-top: 1px solid var(--line);
+}
+.author-routes .map-trip {
+    padding-block: 14px;
+    gap: 12px;
+}
+.author-routes .map-trip-drawing {
+    width: clamp(54px, 16vw, 74px);
+    height: clamp(54px, 16vw, 74px);
+    stroke-width: 11;
+}
+.author-routes .route-source {
+    background: none;
+    color: var(--muted);
+    padding: 0;
+    font-weight: 400;
+}
+.author-routes [aria-current] .route-source {
+    color: var(--accent);
+    font-weight: 600;
+}
+.route-author-dialog > .btn {
+    margin-top: 10px;
+    width: 100%;
+}
 .walker-identity {
     display: flex;
     align-items: center;
@@ -104,9 +308,6 @@
     color: var(--muted);
     font-size: 0.84375rem;
     line-height: 1.1875rem;
-}
-.route-about > .walker-identity {
-    margin-top: 12px;
 }
 .walker-identity strong {
     color: var(--ink);
@@ -134,4 +335,89 @@
     height: 100%;
     border-radius: inherit;
     object-fit: cover;
+}
+
+/* Keep the call to follow above the plot on a short phone sheet. */
+.route-profile {
+    padding: 11px 14px 9px;
+    background: var(--raised);
+    border-radius: 14px;
+    font-variant-numeric: tabular-nums;
+}
+.route-profile-top,
+.route-axis {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 6px;
+    color: var(--muted);
+    font-size: 0.8125rem;
+    line-height: 1.125rem;
+}
+.route-profile-top strong {
+    font-size: 0.90625rem;
+    color: var(--ink);
+}
+.route-profile:has(input:is(:hover, :focus)) .route-profile-top span {
+    color: var(--accent);
+    font-weight: 700;
+}
+.route-plot {
+    position: relative;
+    margin: 4px 0;
+    border-bottom: 1px solid var(--line);
+    background: linear-gradient(var(--line) 1px, transparent 1px) left center / 100% 50%;
+}
+.route-plot .map-profile {
+    margin: 0;
+    height: clamp(60px, 9vh, 92px);
+}
+.route-plot input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: crosshair;
+    touch-action: pan-y;
+}
+.route-plot:has(:focus-visible) {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+}
+.route-plot i {
+    position: absolute;
+    inset-block: 0;
+    width: 1px;
+    background: var(--muted);
+}
+.route-plot i::after {
+    content: '';
+    position: absolute;
+    top: var(--level);
+    translate: -50% -50%;
+    width: 11px;
+    height: 11px;
+    border: 2px solid var(--surface);
+    background: var(--accent);
+    border-radius: 50%;
+}
+.route-axis {
+    font-size: 0.75rem;
+}
+.route-profile-point {
+    position: absolute;
+    top: -8px;
+    left: -8px;
+    z-index: 3;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    border: 3px solid white;
+    background: var(--gold);
+    box-shadow:
+        0 0 0 2px var(--primary-text),
+        0 2px 7px #0007;
+    pointer-events: none;
 }

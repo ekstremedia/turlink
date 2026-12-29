@@ -66,6 +66,7 @@ Their labels inside the 3D map are in `resources/js/map/strings.ts`.
 | An address under `/api` | Update [the API](docs/app-api.md). Apps that are already installed keep reading the old answer, so do not rename or remove a field |
 | What the map or the recorder does | Update [the map's rules](docs/map-screen.md), which the apps follow too |
 | Something people will notice | Write a short note for them. See [Release notes](docs/changelog.md) |
+| A map layer, data source, service, asset or dependency | Follow [Sources and licences](AGENTS.md#sources-and-licences) and regenerate [Behind TurLink](docs/sources.md) with `npm run sources` |
 | A new page | Decide whether it is public. See [Being found](docs/seo.md) |
 | Anything, before you send it | Run `npm run test:guide`. If it names a file you changed, see [Agent tools](docs/agent-tools.md#keeping-the-guide-current) |
 

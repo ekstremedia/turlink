@@ -1,6 +1,6 @@
 <script setup vapor lang="ts">
 // The map's navbar (`map-header`), the compact variant of the site's: the brand (a link to the landing page), My position,
-// Friends for an account, and the menu. From 744 px the bar with the actions, or with the walk, stands between the brand and the
+// Friends for an account, language, theme and menu. From 744 px the action or recording bar stands between the brand and the
 // rest (`map.css` puts it there; in the document it is the element after this one). Friends counts visible walkers separately
 // from requests waiting (R7). Trips shared with the person are counted on Find routes (`MapDock.vue`), so the menu's button
 // carries nothing. In full screen the navbar has slid out over the top and is `inert`. The site's
@@ -9,16 +9,23 @@
 // While a route is followed on a phone (`bare`, R27) the map has the navbar's place too, and the menu's button stands alone on it
 // at the top right: My position is one of the tools then, and Friends is a row of the menu.
 import { computed, useTemplateRef, watch } from 'vue';
-import { useI18n } from '../../i18n';
+import { useI18n, type LanguageLink } from '../../i18n';
 import { useLeaving } from '../../motion';
 import type { Controller } from '../../record/controller';
+import ReadingTools from '../ReadingTools.vue';
 import AppIcon from '../ui/AppIcon.vue';
 import BrandMark from '../ui/BrandMark.vue';
 import LocateButton from './LocateButton.vue';
 import RequestBadge from './RequestBadge.vue';
 import { waitingText, type ScreenUi } from './screen';
 
-const props = defineProps<{ ctl: Controller; ui: ScreenUi; reviewing: boolean; bare: boolean }>();
+const props = defineProps<{
+    ctl: Controller;
+    ui: ScreenUi;
+    reviewing: boolean;
+    bare: boolean;
+    languages: LanguageLink[];
+}>();
 const away = computed(() => props.ui.fullscreen || props.bare);
 const alone = useTemplateRef<HTMLElement>('alone');
 const { shown: menu, leaving } = useLeaving(() => props.bare && !props.ui.fullscreen, alone);
@@ -91,6 +98,7 @@ watch(
                     ><template v-if="requests">, {{ waitingText(i18n, requests) }}</template>
                 </span>
             </button>
+            <ReadingTools :languages="languages" />
             <button
                 type="button"
                 class="ctl"

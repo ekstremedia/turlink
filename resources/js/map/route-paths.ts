@@ -225,7 +225,7 @@ export function routePaths(
     const heldWalkers = [new Set<string>(), new Set<string>()];
     const catalogue = () => !!view && view.source !== 'walkers';
     const walkers = () => !!map.getSource(WALKERS);
-    let detail: string | null = null;
+    let focused = false;
     let walkerStamp = '';
     let appliedWalkers = '';
     let rows: Spot[] = [];
@@ -266,30 +266,31 @@ export function routePaths(
     const duration = () => (reducedMotion() ? 0 : FADE_MS);
     const drawn = () => !!map.getSource(SOURCE);
     const isFar = () => map.getZoom() <= farZoom(scaleWidth, map.getCenter().lat);
-    let far = isFar();
-    /** The area's dots are out of sight: from afar, with no name searched. */
-    const hidden = () => far && !view?.named;
+    // A preview uses its own line. Suspend overview tiles just as at distant zooms, keeping the search intact.
+    let linesHidden = isFar();
+    /** A preview hides the area's dots, as does a distant view with no name searched. */
+    const hidden = () => focused || (linesHidden && !view?.named);
     /** The area's dots are fading out: they stay as they are until they have gone. */
     let fading: ReturnType<typeof setTimeout> | undefined;
     /** The lines are fading out: once clear, they are not to be visible either. */
     let unseen: ReturnType<typeof setTimeout> | undefined;
     /** MapLibre asks for the tiles of a layer that is only clear, and for none of a source with no layer visible. */
-    const visibility = () => (far ? 'none' : 'visible');
+    const visibility = () => (linesHidden ? 'none' : 'visible');
     /** A preview or a list to choose from is on show: the button does not stand over it. */
     let hushed = false;
     /** The lines have come back to view and not all their tiles have: no path is drawn yet. */
     let awaited = false;
     /** Their strength waits for them too, so that they fade in and do not turn up tile by tile. */
     let holding: ReturnType<typeof setTimeout> | undefined;
-    const lineAt = (value: number) => (far || holding !== undefined ? 0 : value);
+    const lineAt = (value: number) => (linesHidden || holding !== undefined ? 0 : value);
     /** The sets in front hold what is looked at, pointed at or found by name: those keep their dots. */
     const dotAt = (set: string, value: number) => (set === SOURCE && hidden() ? 0 : value);
     /** Whether the tiles have this route's path as the map stands, there or on its way. An outing is not in them. */
     const has = (id: string) =>
         !!view &&
-        !far &&
+        !linesHidden &&
         (spots.get(id)?.walker
-            ? walkers() && id !== detail
+            ? walkers()
             : !!about() && drawn() && map.getZoom() >= about()!.minzoom && spots.get(id)?.kind !== 'outing');
     /** Each with its route's path besides, for an outing that is all of that route. */
     const withPaths = (ids: readonly string[]) =>
@@ -352,7 +353,8 @@ export function routePaths(
     /** A set's lines and dot. The lines of a view that is gone only ever fade out. */
     function opacity(set: string, value: number) {
         if (view || !value) for (const layer of linesOf(set)) paint(layer, 'line-layer-opacity', lineAt(value));
-        if (walkers()) for (const layer of linesOf(walkerSet(set))) paint(layer, 'line-layer-opacity', far ? 0 : value);
+        if (walkers())
+            for (const layer of linesOf(walkerSet(set))) paint(layer, 'line-layer-opacity', linesHidden ? 0 : value);
         for (const property of ['circle-opacity', 'circle-stroke-opacity'] as const)
             paint(dotOf(set), property, dotAt(set, value));
     }
@@ -529,7 +531,7 @@ export function routePaths(
         const waited = laying === at;
         laying = at;
         // A layout is waited for only where one is asked for and can be seen.
-        if ((!changed && !waited) || !drawn() || far || !map.getStyle()) return stand(false);
+        if ((!changed && !waited) || !drawn() || linesHidden || !map.getStyle()) return stand(false);
         if (limit !== undefined) return;
         limit = setTimeout(stand, TILES_MS, true);
         map.on('render', rendered);
@@ -631,7 +633,8 @@ export function routePaths(
             },
             anchor(),
         );
-        if (walkers()) for (const layer of linesOf(walkerSet(set))) paint(layer, 'line-layer-opacity', far ? 0 : value);
+        if (walkers())
+            for (const layer of linesOf(walkerSet(set))) paint(layer, 'line-layer-opacity', linesHidden ? 0 : value);
         for (const property of ['circle-opacity', 'circle-stroke-opacity'] as const)
             map.setPaintProperty(dotOf(set), property, dotAt(set, value));
     }
@@ -646,13 +649,11 @@ export function routePaths(
             for (const id of there) map.moveLayer(id, before);
     }
 
-    /** Keep only the currently visible approved overviews. The selected detail replaces its coarse line. */
+    /** Keep the approved overviews ready for Back, even while the preview hides their layers. */
     function updateWalkers() {
         rows =
             view && view.source !== 'catalogue'
-                ? [...spots.values()].filter(
-                      (s) => s.walker && s.id !== detail && view!.activities.includes(s.walker.activity),
-                  )
+                ? [...spots.values()].filter((s) => s.walker && view!.activities.includes(s.walker.activity))
                 : [];
         walkerStamp = rows.map((s) => s.id + '/' + s.walker!.revision).join();
         if (map.getSource('position-ring')) drawWalkers();
@@ -740,10 +741,10 @@ export function routePaths(
         }
         arrange();
         // The map may have gone out or come in while there was no style.
-        if (view && !far && drawn() && unshown()) appear();
+        if (view && !linesHidden && drawn() && unshown()) appear();
         else if (
-            (far && (drawn() || walkers()) && unseen === undefined) ||
-            (!far && walkers() && map.getLayoutProperty(WALKERS, 'visibility') === 'none')
+            (linesHidden && (drawn() || walkers()) && unseen === undefined) ||
+            (!linesHidden && walkers() && map.getLayoutProperty(WALKERS, 'visibility') === 'none')
         )
             reveal();
         weigh();
@@ -819,7 +820,8 @@ export function routePaths(
     button.textContent = words.zoomIn;
 
     function offer() {
-        const on = far && !hushed && !!view && (rows.length > 0 || (catalogue() && !!about())) && !gone;
+        const on =
+            !focused && linesHidden && !hushed && !!view && (rows.length > 0 || (catalogue() && !!about())) && !gone;
         // Put on the map when it is first wanted, which eases it in (`motion.css`); after that it stays, and `inert` takes it
         // out. In the terrain, where there is one: that has its new layout from the first frame, while the map's own element
         // reaches over the old room and the new until the panel has slid (`components/map/stage.ts`).
@@ -840,30 +842,31 @@ export function routePaths(
         map.easeTo({ zoom, duration: reducedMotion() ? 0 : ZOOM_MS }, { looks: true });
     });
 
-    /** The zoom or the latitude changed: whether the map is too far out may be another answer now. */
-    function zoomed() {
-        if (isFar() === far) return;
-        far = !far;
+    /** Recheck the catalogue after a camera change or a switch between the list and the preview. */
+    function syncVisibility() {
+        const next = focused || isFar();
+        if (next === linesHidden) return;
+        linesHidden = next;
         clearTimeout(fading);
         fading = undefined;
-        if (far) {
+        if (linesHidden) {
             pointing.release();
             stopAwaiting();
         }
         clearTimeout(unseen);
         unseen = undefined;
         // Before the strengths are said, which wait for the tiles; of a view that is gone, nothing is asked.
-        if (!far && view && drawn()) appear();
-        else if (!far && walkers()) reveal();
-        if (far && laying !== null) stand(false);
+        if (!linesHidden && view && drawn()) appear();
+        else if (!linesHidden && walkers()) reveal();
+        if (linesHidden && laying !== null) stand(false);
         weigh();
-        if (far && duration())
+        if (linesHidden && duration())
             unseen = setTimeout(() => {
                 unseen = undefined;
                 reveal();
             }, duration());
-        else if (far) reveal();
-        if (hidden())
+        else if (linesHidden) reveal();
+        if (!focused && hidden())
             fading = setTimeout(() => {
                 fading = undefined;
                 if (!map.isMoving()) changed(true);
@@ -876,24 +879,24 @@ export function routePaths(
 
     /** What of ours can be hit: nothing that is out of sight. */
     const hittable = () =>
-        [!far && holding === undefined && SOURCE, !far && WALKERS, !hidden() && dotOf(SOURCE)].filter(
+        [!linesHidden && holding === undefined && SOURCE, !linesHidden && WALKERS, !hidden() && dotOf(SOURCE)].filter(
             (id): id is string => !!id && !!map.getLayer(id),
         );
-    // Before `zoomed` below: at the end of a move the map looks what is under the pointer first.
+    // Before `syncVisibility` below: at the end of a move the map looks what is under the pointer first.
     const pointing = pathPointing({
         map,
         words,
         spots: () => spots,
         outings: () => outings,
-        marked: () => drawn() || walkers() || !!map.getSource(DOTS),
+        marked: () => !focused && (drawn() || walkers() || !!map.getSource(DOTS)),
         layers: hittable,
         press,
         near,
         taken,
     });
-    map.on('zoom', zoomed);
+    map.on('zoom', syncVisibility);
     // A move to the north or the south changes the scale at the same zoom.
-    map.on('moveend', zoomed);
+    map.on('moveend', syncVisibility);
 
     return {
         /** Puts the paths on the map as `next` says, or takes them off it: with `null` nothing is asked for any more. */
@@ -902,7 +905,7 @@ export function routePaths(
             view = next && { ...next, activities: [...next.activities] };
             updateWalkers();
             // The map may have come nearer while the view was gone.
-            if (view && !far && drawn() && unshown()) appear();
+            if (view && !linesHidden && drawn() && unshown()) appear();
             // From afar the dots are there for a name search only.
             if (view) stepBack(dim);
             if (!view) {
@@ -938,12 +941,16 @@ export function routePaths(
             render();
         },
 
-        /** Avoid a second, simplified line under a selected walk. */
-        detail(id: string | null) {
-            if (detail === id) return;
-            const previous = detail;
-            detail = id;
-            if ((previous && spots.get(previous)?.walker) || (id && spots.get(id)?.walker)) updateWalkers();
+        /** The preview draws its own route and markers. No background path may claim a press. */
+        focus(on: boolean) {
+            if (focused === on) return;
+            focused = on;
+            if (on) {
+                pointing.release();
+                clearTimeout(fading);
+                fading = undefined;
+            }
+            syncVisibility();
         },
 
         /** The routes of the list: their names, facts and extents. */
@@ -1002,12 +1009,10 @@ export function routePaths(
             return dim;
         },
 
-        shows,
-
         hidden,
 
-        /** The map is too far out for the paths, whatever is searched. */
-        far: () => far,
+        /** No overview path can stand for the selected route here. */
+        linesHidden: () => linesHidden,
 
         tiny,
 
@@ -1070,8 +1075,8 @@ export function routePaths(
             stopLaying();
             clearTimeout(emptying);
             button.remove();
-            map.off('zoom', zoomed);
-            map.off('moveend', zoomed);
+            map.off('zoom', syncVisibility);
+            map.off('moveend', syncVisibility);
             protocol.dispose();
             published.dispose();
             stopAwaiting();

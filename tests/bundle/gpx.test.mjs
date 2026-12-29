@@ -356,13 +356,12 @@ test('trip view and editor load independently and readers skip the entire editin
     for (const [entry, raw, gzip] of [
         // The file's inspector and its toolbar: 19,995 / 6,246.
         [panel, 20_096, 6_278],
-        // The editing engine and the inspector that files and saved walks share: 21,790 / 8,274 with Node 22, whose gzip is
-        // the larger. 240 bytes of it are the limit on the wait for the terrain, and the heights kept when it is not read.
-        [shared, 21_898, 8_315],
-        // The picker of a place, with its form and its errors: 10,847 / 4,107.
-        [manifest[shared].imports.find((key) => manifest[key].name === 'PlaceEditor'), 10_938, 4_128],
-        // The correction of a saved walk, with its local privacy checks: 21,273 / 7,953.
-        [walk, 21_380, 7_993],
+        // The shared inspector keeps the original heights when terrain times out: 22,127 / 8,340.
+        [shared, 22_238, 8_382],
+        // The place form keeps the draft open for another edit after viewing its location: 11,955 / 4,395.
+        [manifest[shared].imports.find((key) => manifest[key].name === 'PlaceEditor'), 12_015, 4_417],
+        // The saved walk editor keeps language and theme available during corrections. Measured 21,452 / 8,034.
+        [walk, 21_560, 8_075],
         // Drawing, selecting and moving on the map: 33,894 / 11,800.
         [tools, 34_064, 11_859],
         // Terra Draw, for Freehand alone: 75,465 / 19,831.
@@ -785,9 +784,8 @@ function beforeAFileIsOpened() {
 
 test('the JavaScript /gpx loads before a file is opened stays at what it was measured at, plus about 0.5 %', () => {
     // The entry, the page, the chunks they share and the registration code of the service worker, and nothing of the map, the
-    // WebAssembly module or the worker (`beforeAFileIsOpened` fails if one is among the files). A visitor may be sent any of
-    // the three forms: 359,657 raw, 127,649 gzipped and 111,984 with Brotli over fifteen files. 767 bytes of it keep the draft
-    // when the reader or the storage does not answer: that must be here, before a file is opened over it.
+    // WebAssembly module or the worker (`beforeAFileIsOpened` fails if one is among the files). The shared reading controls and route
+    // publication action bring the thirteen files to 360,298 raw, 127,510 gzipped and 111,887 with Brotli.
     const { files, raw, gzip, brotli } = beforeAFileIsOpened();
     for (const name of ['ProjectMenu', 'storage-db', 'WalkImport', 'RouteLibrary']) {
         const chunk = Object.values(manifest).find((m) => m.name === name && m.file.endsWith('.js'));
@@ -800,11 +798,10 @@ test('the JavaScript /gpx loads before a file is opened stays at what it was mea
             'account-plan',
             'app',
             'AppDialog',
+            // The brand, in-place language links and theme switch share a chunk.
+            'BrandMark',
             'Gpx',
             'KeepConfirm',
-            // Shared in-place language visits preserve the page and its open file.
-            'language',
-            'LanguageSwitcher',
             // Two local links in Help, shared with the map and the account pages.
             'LegalLinks',
             'offline-client',
@@ -816,7 +813,6 @@ test('the JavaScript /gpx loads before a file is opened stays at what it was mea
             'rolldown-runtime',
             // A sentence that eases in and out (R43), shared by the forms of every page.
             'SaidLine',
-            'ThemeSwitch',
         ],
         `expected the entry, the page, the chunks it shares with the account pages and with /map, and the registration code, got ${[...files].join(', ')}`,
     );
@@ -827,9 +823,9 @@ test('the JavaScript /gpx loads before a file is opened stays at what it was mea
     assert.deepEqual([...(links.assets ?? []), ...(links.css ?? []), ...(links.dynamicImports ?? [])], []);
     assert.doesNotMatch(text(links.file), /\/\//);
     assert.ok(sizes(links.file).raw < 549 && sizes(links.file).gzip < 350, JSON.stringify(sizes(links.file)));
-    assert.ok(raw < 361_455, `the JavaScript before a file is opened is ${raw} bytes`);
-    assert.ok(gzip < 128_287, `the JavaScript before a file is opened is ${gzip} bytes gzipped`);
-    assert.ok(brotli < 112_543, `the JavaScript before a file is opened is ${brotli} bytes with Brotli`);
+    assert.ok(raw < 362_100, `the JavaScript before a file is opened is ${raw} bytes`);
+    assert.ok(gzip < 128_148, `the JavaScript before a file is opened is ${gzip} bytes gzipped`);
+    assert.ok(brotli < 112_447, `the JavaScript before a file is opened is ${brotli} bytes with Brotli`);
 });
 
 /** The size of a set of built files in the three forms a visitor may be sent: raw, gzip (level 9), Brotli (quality 11). */
@@ -846,7 +842,8 @@ function weigh(files) {
 test('the stylesheet /gpx and the account pages load up front stays at what it was measured at, plus about 0.5 %', () => {
     // `app-*.css` is the one stylesheet of the site's Vue pages: the tokens, the base, the studio, the share sheet and the
     // account screens, with the Tailwind utilities the components use. The map's stylesheet (`map-*.css`) is not here: it is
-    // fetched with the map, and has its own budget below. 46,816 / 11,501 / 10,136.
+    // fetched with the map, and has its own budget below. The shared header accommodates enlarged text and both
+    // reading controls alongside the route actions. Measured 47,407 / 11,811 / 10,395.
     const upfront = new Set([...stylesOf('resources/js/app.ts'), ...stylesOf('resources/js/pages/Gpx.vue')]);
     assert.deepEqual(
         [...upfront].map((file) => file.replace(/^assets\/|-[\w-]{8}\.css$/g, '')),
@@ -854,15 +851,16 @@ test('the stylesheet /gpx and the account pages load up front stays at what it w
         `expected one stylesheet, got ${[...upfront].join(', ')}`,
     );
     const { raw, gzip, brotli } = weigh(upfront);
-    assert.ok(raw < 47_051, `the stylesheet is ${raw} bytes`);
-    assert.ok(gzip < 11_559, `the stylesheet is ${gzip} bytes gzipped`);
-    assert.ok(brotli < 10_187, `the stylesheet is ${brotli} bytes with Brotli`);
+    assert.ok(raw < 47_645, `the stylesheet is ${raw} bytes`);
+    assert.ok(gzip < 11_871, `the stylesheet is ${gzip} bytes gzipped`);
+    assert.ok(brotli < 10_447, `the stylesheet is ${brotli} bytes with Brotli`);
 });
 
 test('the JavaScript of the profile page stays at what it was measured at, plus about 0.5 %', () => {
     // The entry the pages share, the page's own chunk, the list of passkeys and what signs in with one, the settings that save
     // themselves and the language links. It loads no trip view, no map, no reader and nothing of the /gpx page (`apart` below):
-    // 355,543 / 126,400 / 110,930.
+    // The request badge and its loader are shared with the map. The private socket loads after the profile mounts.
+    // Measured 358,333 / 127,520 / 111,929 using the larger gzip from Node 22.
     const files = new Set([
         ...withImports('resources/js/app.ts'),
         ...withImports('resources/js/pages/account/Profile.vue'),
@@ -872,14 +870,16 @@ test('the JavaScript of the profile page stays at what it was measured at, plus 
         manifest[LIVE].file,
         manifest[TRIP_VIEW].file,
         manifest[MAP_PAGE].file,
+        manifest['resources/js/account/friend-requests.ts'].file,
+        manifest['resources/js/record/updates.ts'].file,
         coreFile(),
         gpxFiles().page,
     ];
     for (const file of apart) assert.ok(!files.has(file), `${file} is loaded by the profile page`);
     const { raw, gzip, brotli } = weigh(files);
-    assert.ok(raw < 357_321, `the profile page's JavaScript is ${raw} bytes`);
-    assert.ok(gzip < 127_032, `the profile page's JavaScript is ${gzip} bytes gzipped`);
-    assert.ok(brotli < 111_485, `the profile page's JavaScript is ${brotli} bytes with Brotli`);
+    assert.ok(raw < 360_125, `the profile page's JavaScript is ${raw} bytes`);
+    assert.ok(gzip < 128_158, `the profile page's JavaScript is ${gzip} bytes gzipped`);
+    assert.ok(brotli < 112_489, `the profile page's JavaScript is ${brotli} bytes with Brotli`);
 });
 
 test('the profile and map link to /stats without loading its ridge, month reader or styles', () => {
@@ -908,22 +908,23 @@ test('the profile and map link to /stats without loading its ridge, month reader
 });
 
 test('the scripts and styles of /stats stay at their measured sizes plus about 0.5 %', () => {
-    // The calendar and ridge alone measure 19,344 / 7,300 / 6,671 bytes of JavaScript and 6,123 / 1,886 / 1,598 of CSS.
-    // Count shared files too so that splitting out the calendar cannot hide a larger first visit: the whole page loads
-    // 335,413 / 118,403 / 104,025 of script and 54,912 / 14,277 / 12,499 of style.
+    // The calendar and ridge alone measure 19,343 / 7,307 / 6,657 bytes of JavaScript and 6,123 / 1,886 / 1,598 of CSS.
+    // The shared header keeps the language and theme controls visible on a narrow screen. Including the shared files,
+    // the first visit loads 334,966 / 118,073 / 103,562 of script and 55,562 / 14,521 / 12,656 of style.
     const script = weigh(new Set([...withImports('resources/js/app.ts'), ...withImports(STATS_PAGE)]));
     const style = weigh(new Set([...stylesOf('resources/js/app.ts'), ...stylesOf(STATS_PAGE)]));
     assert.ok(script.raw < 337_091, `/stats loads ${script.raw} bytes of JavaScript`);
     assert.ok(script.gzip < 118_996, `/stats loads ${script.gzip} bytes of JavaScript gzipped`);
     assert.ok(script.brotli < 104_546, `/stats loads ${script.brotli} bytes of JavaScript with Brotli`);
-    assert.ok(style.raw < 55_187, `/stats loads ${style.raw} bytes of CSS`);
-    assert.ok(style.gzip < 14_349, `/stats loads ${style.gzip} bytes of CSS gzipped`);
-    assert.ok(style.brotli < 12_562, `/stats loads ${style.brotli} bytes of CSS with Brotli`);
+    assert.ok(style.raw < 55_840, `/stats loads ${style.raw} bytes of CSS`);
+    assert.ok(style.gzip < 14_594, `/stats loads ${style.gzip} bytes of CSS gzipped`);
+    assert.ok(style.brotli < 12_720, `/stats loads ${style.brotli} bytes of CSS with Brotli`);
 });
 
 test('the JavaScript of the friends page stays at what it was measured at, plus about 0.5 %', () => {
     // The entry, the page's own chunk, the friends view with its model and its dialogs, and the account's client. Like the
-    // profile page it loads no map, no trip view, no reader and no share sheet: 386,991 / 137,757 / 121,291.
+    // profile page it uses the shared header with both reading controls and loads no map, trip view, reader or share
+    // sheet. Measured 386,367 / 136,984 / 120,756.
     const files = new Set([
         ...withImports('resources/js/app.ts'),
         ...withImports('resources/js/pages/account/Friends.vue'),
@@ -982,9 +983,9 @@ test('the JavaScript and the stylesheets /map loads up front stay at what they w
     // The whole screen but the map: the entry, the page (the recorder, the sync, the zones, the store, the account discovery
     // and the components of the screen) and the helpers they share. The map (MapLibre, the contour code) is fetched when the
     // page has mounted and the module when it is needed: neither is among these files (the test above). What a followed route
-    // shows comes with the page, because it must work offline from the press of Follow. So does what lets a phone with a slow
-    // clock record, finds a guest's walk again and removes a zone from every trip, and what keeps a live share and a long
-    // upload going on a connection that comes and goes: 616,255 / 214,864 / 187,611.
+    // shows comes with the page, because it must work offline from the press of Follow. This includes the repairs for
+    // slow clocks, guest walks and hidden zones, the shared language and theme controls and the profile's request badge.
+    // The live share and long upload must survive a lost connection too. Measured 620,097 / 216,905 / 189,449 (Node 22).
     const files = withImports(MAP_PAGE);
     // The controls and model are both on demand. The trip picker may need the list reader alone.
     assert.ok(!files.has(manifest['resources/js/record/publication.ts'].file), '/map loads live consent for a guest');
@@ -1003,19 +1004,20 @@ test('the JavaScript and the stylesheets /map loads up front stay at what they w
     for (const file of files) assert.ok(!text(file).includes('request_sent'), '/map loads the friends model up front');
     assert.ok(text(manifest[friendsViewKey()].file).includes('request_sent'), 'the lazy panel lacks its model');
     const { raw, gzip, brotli } = weigh(files);
-    assert.ok(raw < 619_336, `/map's JavaScript is ${raw} bytes`);
-    assert.ok(gzip < 215_938, `/map's JavaScript is ${gzip} bytes gzipped`);
-    assert.ok(brotli < 188_549, `/map's JavaScript is ${brotli} bytes with Brotli`);
+    assert.ok(raw < 623_198, `/map's JavaScript is ${raw} bytes`);
+    assert.ok(gzip < 217_990, `/map's JavaScript is ${gzip} bytes gzipped`);
+    assert.ok(brotli < 190_397, `/map's JavaScript is ${brotli} bytes with Brotli`);
 
     const styles = weigh(new Set([...stylesOf('resources/js/app.ts'), ...stylesOf(MAP_PAGE)]));
     // The site's stylesheet, which has the share sheet's rules because the trip page shares them, and the screen's own:
-    // 98,142 / 23,174 / 20,360.
-    assert.ok(styles.raw < 98_633, `/map's stylesheets are ${styles.raw} bytes`);
-    assert.ok(styles.gzip < 23_290, `/map's stylesheets are ${styles.gzip} bytes gzipped`);
-    assert.ok(styles.brotli < 20_462, `/map's stylesheets are ${styles.brotli} bytes with Brotli`);
+    // language, theme and route attribution fit beside the map controls. Short screens use a two-column menu.
+    // Measured 101,368 / 23,979 / 21,029.
+    assert.ok(styles.raw < 101_875, `/map's stylesheets are ${styles.raw} bytes`);
+    assert.ok(styles.gzip < 24_099, `/map's stylesheets are ${styles.gzip} bytes gzipped`);
+    assert.ok(styles.brotli < 21_135, `/map's stylesheets are ${styles.brotli} bytes with Brotli`);
 });
 
-test('the trip pages (/trips/{uuid}, /t/{code}) load no map, no WebAssembly, no worker and no trip view up front, and stay at their measure plus about 0.5 %', () => {
+test('trip and contributor pages load no map, WebAssembly, worker or trip view up front and stay within their budgets', () => {
     // The page of an account's own trip and the page of a share code show a trip with the tool's trip view, read-only. What they
     // carry up front is the entry, the page, the bar, the viewer with its loader (shared with `/gpx`) and the language links; the
     // trip view (the map host, the inspector and the graphs), the map, the module and the parsing worker are fetched once there
@@ -1032,10 +1034,12 @@ test('the trip pages (/trips/{uuid}, /t/{code}) load no map, no WebAssembly, no 
         gpxFiles().worker,
     ];
     const budgets = {
-        // With the share sheet as its own dialog. The story and the publishing form are on demand: 384,086 / 138,595 / 121,939.
-        'resources/js/pages/Trip.vue': { raw: 386_007, gzip: 139_288, brotli: 122_549 },
-        // The same page without the sheet and the owner's tools: 329,195 / 117,430 / 102,998.
-        'resources/js/pages/SharedTrip.vue': { raw: 329_735, gzip: 118_018, brotli: 103_513 },
+        // With bounded waits for a local draft. Story and publication load on demand: 385,635 / 139,414 / 122,641.
+        'resources/js/pages/Trip.vue': { raw: 387_564, gzip: 140_112, brotli: 123_255 },
+        // The shared link keeps the language and theme controls in its toolbar. Measured 329,931 / 117,717 / 103,105.
+        'resources/js/pages/SharedTrip.vue': { raw: 331_581, gzip: 118_018, brotli: 103_513 },
+        // The contributor table needs only the small SVG drawings. Account requests load on demand: 326,691 / 115,778 / 101,477.
+        'resources/js/pages/RouteAuthor.vue': { raw: 328_325, gzip: 116_357, brotli: 101_985 },
         // A walk shared live. The friendship controls, the password form and the map are on demand: 329,908 / 117,436 / 102,888.
         'resources/js/pages/PublicWalk.vue': { raw: 331_558, gzip: 118_023, brotli: 103_402 },
     };
@@ -1152,11 +1156,12 @@ test('the registration code is small and the page that waits for it is little bi
 });
 
 test('the worker is one small file, with no map, no parser and no other host in it', () => {
-    // The browser fetches it at every visit to look for a new version, so each byte is paid for again and again: 14,331 / 5,640.
+    // The worker lists the three local flags so the language menu also works offline. The browser checks this file on
+    // every visit. Measured 14,460 / 5,707 with the larger gzip from Node 22.
     // What needs the network anyway is not on its list: a walk's actions and story, the route library and the calendar.
-    assert.doesNotMatch(text(WORKER), /WalkActions-|TripStory-|RouteLibrary-|PreviewMap-|Stats-/);
-    assert.ok(sizes(WORKER).raw < 14_403, `the worker is ${sizes(WORKER).raw} bytes`);
-    assert.ok(sizes(WORKER).gzip < 5_669, `the worker is ${sizes(WORKER).gzip} bytes gzipped`);
+    assert.doesNotMatch(text(WORKER), /WalkActions-|TripStory-|RouteLibrary-|PreviewMap-|Stats-|GpxSatellite-/);
+    assert.ok(sizes(WORKER).raw < 14_533, `the worker is ${sizes(WORKER).raw} bytes`);
+    assert.ok(sizes(WORKER).gzip < 5_736, `the worker is ${sizes(WORKER).gzip} bytes gzipped`);
     const script = text(WORKER);
     // The names of the files it keeps are in it (the map's chunk and workers); the code of the map is not.
     const code = script.replace(/\/build\/assets\/[\w.@-]+/g, '');
@@ -1171,10 +1176,15 @@ test('the worker keeps the build it came with: the same entry, every file there,
         script.includes(`/build/${entry}`) || script.includes(entry),
         `the worker does not know the entry ${entry}`,
     );
-    const kept = [...script.matchAll(/\/build\/assets\/[\w.@-]+\.(?:js|css|wasm)/g)].map((match) => match[0]);
+    const kept = [...script.matchAll(/\/build\/assets\/[\w.@-]+\.(?:js|css|wasm|svg)/g)].map((match) => match[0]);
     assert.ok(kept.length >= 10, `the worker keeps ${kept.length} built files: expected the build's own`);
     for (const address of new Set(kept)) {
         assert.ok(existsSync(join('public', address)), `the worker keeps ${address}, which the build did not write`);
+    }
+    // The menu can open for the first time offline, before the browser has requested any other language's flag.
+    for (const flag of ['no', 'gb', 'es']) {
+        const file = manifest[`resources/css/flags/${flag}.svg`].file;
+        assert.ok(kept.includes(`/build/${file}`), `the worker does not keep ${file}`);
     }
     // The wasm module is among them: offline, the first trip needs it.
     assert.ok(
@@ -1201,8 +1211,8 @@ test('the dashboard and the users table of /admin stay at what they were measure
     const budgets = {
         // With the switch that opens and closes registration: 338,987 / 121,907 / 106,980.
         Dashboard: { raw: 340_682, gzip: 122_517, brotli: 107_515 },
-        // With a menu on each row that opens the dialogs of the account's page: 350,741 / 126,742 / 111,332.
-        Users: { raw: 350_918, gzip: 127_376, brotli: 111_889 },
+        // With row menus and the common language and theme controls in the header. Measured 351,085 / 126,989 / 111,344.
+        Users: { raw: 352_841, gzip: 127_376, brotli: 111_889 },
     };
     for (const [name, budget] of Object.entries(budgets)) {
         const files = new Set([
@@ -1215,6 +1225,7 @@ test('the dashboard and the users table of /admin stay at what they were measure
             manifest[LIVE].file,
             manifest[TRIP_VIEW].file,
             manifest[STATS_PAGE].file,
+            manifest['resources/js/components/GpxSatellite.vue'].file,
             coreFile(),
         ]) {
             assert.ok(!files.has(file), `${file} is loaded by /admin's ${name}`);

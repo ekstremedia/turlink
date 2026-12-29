@@ -8,9 +8,11 @@ import { distanceKmText, profileSamples } from '../record/format';
 import type { RecordCore } from '../record/core';
 import AppIcon from '../components/ui/AppIcon.vue';
 import PlaceIcon from '../components/PlaceIcon.vue';
+import AmendmentItem from './AmendmentItem.vue';
 import PreviewMap from './PreviewMap.vue';
 import WalkDate from './WalkDate.vue';
-import { initialCut, measure, publicationLine, type Source, type RouteData } from './route';
+import { amendmentSummary, changedLine, changedPlaces, historyLines } from './revision-diff';
+import { initialCut, measure, publicationLine, type Place, type Source, type RouteData } from './route';
 
 const props = defineProps<{
     source: Source;
@@ -28,8 +30,8 @@ const emit = defineEmits<{
 }>();
 const i18n = useI18n();
 const { t, number, date } = i18n;
-const { route, trip, plan, version, recording } = props.source;
-const previous = version?.route;
+const { route, trip, plan, version, recording, amendment } = props.source;
+const previous = amendment?.route ?? version?.route;
 const line = publicationLine(route.segments, props.core.distance);
 const segment = ref(-1);
 const part = computed(() => line.parts.find((p) => p.index === segment.value));
@@ -37,7 +39,7 @@ const offset = computed(() => part.value?.offset ?? 0);
 const points = computed(() => (part.value ? route.segments[part.value.index]! : line.points));
 const along = computed(() => (part.value ? measure(points.value, props.core.distance) : line.along));
 const margins = computed(() =>
-    version || route.source === 'drawing' || route.source === 'copy'
+    previous || route.source === 'drawing' || route.source === 'copy'
         ? ([0, points.value.length - 1] as const)
         : initialCut(part.value ? along.value : line.recorded, recording?.hide),
 );
@@ -60,14 +62,14 @@ const suitable = ref(previous?.suitable.slice() ?? []);
 const access = ref(previous?.access ?? '');
 const title = ref(route.title.slice(0, 120));
 const description = ref(route.description);
-const author = ref(!!previous?.author);
+const author = ref(previous ? !!previous.author : true);
 const licence = ref(previous?.licence ?? 'CC-BY-4.0');
 const licenceUrl = computed(() =>
     licence.value === 'CC0'
         ? 'https://creativecommons.org/publicdomain/zero/1.0/'
         : 'https://creativecommons.org/licenses/by/4.0/',
 );
-const changes = ref(previous?.changes ?? '');
+const changes = ref(amendment ? '' : (previous?.changes ?? ''));
 const calendar = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Oslo' });
 const today = calendar.format(new Date());
 const start = new Date(props.source.startedAtMs ?? NaN);
@@ -76,7 +78,9 @@ const recorded = Number.isFinite(start.getTime()) ? calendar.format(start) : '';
 const suggestedDay = !previous && recorded >= '1900-01-01' && recorded <= today ? recorded : '';
 const walkedOn = ref(previous?.walked_on ?? previous?.month ?? '');
 const monthOnly = computed(() => walkedOn.value.length === 7);
-const minutes = ref<number | '' | undefined>(previous?.duration_s ? Math.round(previous.duration_s / 60) : undefined);
+const minutes = ref<number | '' | undefined>(
+    version?.route.duration_s ? Math.round(version.route.duration_s / 60) : undefined,
+);
 const step = ref<HTMLElement>();
 const joins = computed(() => (part.value ? [] : line.gaps.filter((i) => i > first.value && i <= last.value)));
 const map = ref<InstanceType<typeof PreviewMap>>();
@@ -93,6 +97,13 @@ function inspectGap() {
     map.value?.focusGap(joins.value[inspected.value]!);
 }
 const longest = computed(() => joins.value.reduce((max, i) => Math.max(max, line.along[i]! - line.along[i - 1]!), 0));
+// The editor owns deletions. The sharing step offers only additions and edits, indexed in the draft.
+const edits = new Map<number, Place | undefined>();
+if (amendment) {
+    for (const { before, after } of changedPlaces(amendment.route.places, route.places)) {
+        if (after) edits.set(after.index, before?.place);
+    }
+}
 const choices = computed(() => {
     const a = offset.value + first.value;
     const b = offset.value + last.value;
@@ -104,6 +115,7 @@ const choices = computed(() => {
     return route.places
         .map((place, i) => ({ place, i }))
         .filter(({ i }) => {
+            if (amendment) return edits.has(i);
             if (!recording) return true;
             const at = recording.along[i]!;
             return (
@@ -111,9 +123,16 @@ const choices = computed(() => {
             );
         });
 });
-// A revision contains only the previous public snapshot. New submissions start with no pins.
+// Reserve the published places first, even when an addition precedes them in the file.
 watch(segment, resetTrim, { immediate: true });
-const selected = ref(previous ? choices.value.slice(0, maxPlaces).map(({ i }) => i) : []);
+function initialSelection() {
+    if (!previous) return [];
+    if (!amendment) return choices.value.slice(0, maxPlaces).map(({ i }) => i);
+    const added = choices.value.filter(({ i }) => !edits.get(i));
+    const room = maxPlaces - (route.places.length - added.length);
+    return [...choices.value.filter(({ i }) => edits.get(i)), ...added.slice(0, room)].map(({ i }) => i);
+}
+const selected = ref(initialSelection());
 const placePages = computed(() => Math.ceil(choices.value.length / pageSize));
 const visiblePlaces = computed(() => choices.value.slice(placePage.value * pageSize, (placePage.value + 1) * pageSize));
 // Widening a cut should never silently select a previously excluded note again.
@@ -121,7 +140,50 @@ watch(choices, (allowed) => {
     placePage.value = 0;
     selected.value = selected.value.filter((i) => allowed.some((option) => option.i === i));
 });
-const places = computed(() => choices.value.filter(({ i }) => selected.value.includes(i)).map(({ place }) => place));
+const places = computed(() => {
+    if (!amendment) return choices.value.filter(({ i }) => selected.value.includes(i)).map(({ place }) => place);
+    // The server replaces the full snapshot. Skipping an edit restores the published place.
+    return route.places.flatMap((place, i) => {
+        if (!edits.has(i) || selected.value.includes(i)) return [place];
+        const original = edits.get(i);
+        return original ? [original] : [];
+    });
+});
+const placeCount = computed(() =>
+    t(amendment ? 'community.editor.places_total' : 'community.editor.place_count', { count: places.value.length }),
+);
+// Keep the 100,000-point comparison independent of typing a title or note.
+const cut = computed(() => points.value.slice(first.value, last.value + 1));
+const lineChanged = computed(() => !!amendment && !!changedLine(amendment.route.segments[0]!, cut.value));
+const submission = computed<RouteData>(() => ({
+    source: route.source,
+    title: title.value.trim(),
+    description: description.value.trim(),
+    segments: [cut.value],
+    places: places.value,
+}));
+const details = computed(() => ({
+    activity: activity.value,
+    grade: grade.value,
+    finish: finish.value,
+    months: months.value,
+    suitable: suitable.value,
+    access: access.value.trim(),
+}));
+const summary = computed(() =>
+    amendment
+        ? amendmentSummary(amendment.route, { ...submission.value, ...details.value }, lineChanged.value, i18n)
+        : { items: [], targets: [], placesOnly: false },
+);
+const note = computed(() => changes.value.trim());
+const history = computed(() => historyLines(summary.value.items, note.value, i18n));
+const inspectingPlace = ref(false);
+async function showPlace(place: Place) {
+    inspectingPlace.value = true;
+    // On phones the preview is collapsed until someone selects a change.
+    await nextTick();
+    map.value?.showPlace(place);
+}
 const preview = computed(() => {
     const heights = points.value.slice(first.value, last.value + 1).map((p) => p[2]);
     const times = recording
@@ -152,7 +214,7 @@ const canLoop = computed(() => {
 });
 // Jumping ahead must check fields on unmounted steps as well as the final consents.
 const detailsProblem = computed(() => {
-    if (!title.value.trim() || description.value.trim().length > 4000 || (route.credit && !changes.value.trim()))
+    if (!title.value.trim() || description.value.trim().length > 4000 || (!amendment && route.credit && !note.value))
         return 'invalid_details';
     if (finish.value === 'loop' && !canLoop.value) return 'loop_gap';
     if (
@@ -167,7 +229,8 @@ const ready = computed(
     () =>
         !routeProblem.value &&
         (page.value === 0 || !detailsProblem.value) &&
-        (page.value < lastStep || (accepted.value && walked.value && (!joins.value.length || joined.value))),
+        (page.value < lastStep ||
+            (accepted.value && (summary.value.placesOnly || walked.value) && (!joins.value.length || joined.value))),
 );
 const length = computed(() => along.value[last.value]! - along.value[first.value]!);
 const distance = (m: number) => (m < 1000 ? number(Math.round(m)) + ' m' : distanceKmText(m, number));
@@ -192,7 +255,8 @@ function go(to: number) {
     emit('navigate');
     if (to > 0 && routeProblem.value) to = 0;
     else if (to > 1 && detailsProblem.value) to = 1;
-    if (to !== 0 && page.value === 0) {
+    if (inspectingPlace.value || (to !== 0 && page.value === 0)) {
+        inspectingPlace.value = false;
         map.value?.fit();
         inspected.value = -1;
     }
@@ -221,38 +285,28 @@ function submit() {
     if (page.value === 0 && joins.value.length) confirmedJoins.value = joined.value = true;
     if (page.value < lastStep) return go(page.value + 1);
     const start = offset.value;
-    emit(
-        'submit',
-        {
-            source: route.source,
-            title: title.value.trim(),
-            description: description.value.trim(),
-            segments: [points.value.slice(first.value, last.value + 1)],
-            places: places.value,
-        },
-        {
-            activity: activity.value,
-            grade: grade.value,
-            finish: finish.value,
-            months: months.value,
-            suitable: suitable.value,
-            access: access.value.trim(),
-            show_author: author.value,
-            ...(monthOnly.value ? { month: walkedOn.value } : { walked_on: walkedOn.value || null }),
-            duration_s: minutes.value ? minutes.value * 60 : null,
-            licence: licence.value,
-            changes: changes.value.trim(),
-            terms: props.terms,
-            accepted: accepted.value,
-            walked: walked.value,
-            locale: i18n.locale,
-            ...plan,
-            ...trip,
-            ...(trip && joins.value.length ? { join_gaps: true } : {}),
-            ...(version ? { revision: version.revision } : {}),
-            ...(trip || version ? { from_index: start + first.value, to_index: start + last.value } : {}),
-        },
-    );
+    emit('submit', submission.value, {
+        ...details.value,
+        // Community edits credit the editor separately. The original walker's identity, date and time stay server-owned.
+        show_author: amendment ? true : author.value,
+        ...(amendment
+            ? { revision: amendment.revision }
+            : {
+                  ...(monthOnly.value ? { month: walkedOn.value } : { walked_on: walkedOn.value || null }),
+                  duration_s: minutes.value ? minutes.value * 60 : null,
+              }),
+        licence: licence.value,
+        changes: amendment ? [history.value.lines.join('\n'), note.value].filter(Boolean).join('\n\n') : note.value,
+        terms: props.terms,
+        accepted: accepted.value,
+        walked: !summary.value.placesOnly && walked.value,
+        locale: i18n.locale,
+        ...plan,
+        ...trip,
+        ...(trip && joins.value.length ? { join_gaps: true } : {}),
+        ...(version ? { revision: version.revision } : {}),
+        ...(trip || version ? { from_index: start + first.value, to_index: start + last.value } : {}),
+    });
 }
 </script>
 <template>
@@ -281,7 +335,7 @@ function submit() {
             </li>
         </ol>
         <div class="publish-content" ref="body">
-            <div class="publish-preview">
+            <div class="publish-preview" :class="{ 'inspecting-place': inspectingPlace }">
                 <PreviewMap
                     ref="map"
                     :key="segment"
@@ -317,9 +371,7 @@ function submit() {
                             {{ t('community.editor.restore_trim') }}
                         </button>
                     </template>
-                    <span v-if="page !== 0 || places.length">{{
-                        t('community.editor.place_count', { count: places.length })
-                    }}</span>
+                    <span v-if="page !== 0 || places.length">{{ placeCount }}</span>
                 </div>
                 <details v-if="preview.paths" class="plan-height">
                     <summary>
@@ -353,9 +405,34 @@ function submit() {
                 :disabled="busy"
             >
                 <h3 tabindex="-1" ref="step" class="sr-only">{{ t(`community.editor.${stages[page]}`) }}</h3>
+                <div v-if="amendment && (page === 1 || (page === lastStep && !zoneWarning))" class="publish-summary">
+                    <strong>{{ t('community.editor.amend_auto') }}</strong>
+                    <ul data-testid="amendment-summary">
+                        <li v-for="(item, i) in history.lines" :key="i">
+                            <details v-if="history.remaining.length && i === history.lines.length - 1">
+                                <summary class="min-h-11 cursor-pointer py-3 text-accent">{{ item }}</summary>
+                                <ul data-testid="amendment-remaining">
+                                    <li v-for="(extra, index) in history.remaining" :key="index">
+                                        <AmendmentItem
+                                            :text="extra"
+                                            :place="summary.targets[i + index]"
+                                            @show="showPlace"
+                                        />
+                                    </li>
+                                </ul>
+                            </details>
+                            <AmendmentItem v-else :text="item" :place="summary.targets[i]" @show="showPlace" />
+                        </li>
+                    </ul>
+                    <p v-if="page === lastStep && note">{{ note }}</p>
+                </div>
                 <template v-if="page === 0">
                     <p class="publish-audience">
-                        <AppIcon name="map-pinned" :size="20" />{{ t('community.editor.audience') }}
+                        <AppIcon name="map-pinned" :size="20" />{{
+                            amendment
+                                ? t('community.editor.amend_audience', { revision: amendment.revision })
+                                : t('community.editor.audience')
+                        }}
                     </p>
                     <label v-if="line.gaps.length && line.parts.length" class="publish-label"
                         >{{ t('community.editor.segment') }}
@@ -420,7 +497,11 @@ function submit() {
                         >{{ t('community.editor.title')
                         }}<input v-model="title" maxlength="120" required data-testid="submission-title"
                     /></label>
-                    <WalkDate v-model="walkedOn" :today="today" :suggested-day="suggestedDay" />
+                    <WalkDate v-if="!amendment" v-model="walkedOn" :today="today" :suggested-day="suggestedDay" />
+                    <label v-else
+                        >{{ t('community.editor.amend_changes') }}
+                        <textarea v-model="changes" data-testid="amendment-changes" maxlength="650" rows="2" />
+                    </label>
                     <label
                         >{{ t('community.editor.description')
                         }}<textarea
@@ -463,7 +544,9 @@ function submit() {
                         {{ t('community.editor.return_help') }}
                     </p>
                     <details class="publish-extra">
-                        <summary>{{ t('community.editor.extra') }}</summary>
+                        <summary>
+                            {{ amendment ? t('community.editor.amend_extra') : t('community.editor.extra') }}
+                        </summary>
                         <div class="route-fields">
                             <h4>{{ t('community.editor.months') }}</h4>
                             <div class="plan-months">
@@ -482,7 +565,7 @@ function submit() {
                                 >{{ t('community.editor.access')
                                 }}<textarea v-model="access" maxlength="1000" rows="3" />
                             </label>
-                            <label
+                            <label v-if="!amendment"
                                 >{{ t('community.editor.time')
                                 }}<input type="number" min="1" max="525600" step="1" v-model.number="minutes"
                             /></label>
@@ -491,14 +574,21 @@ function submit() {
                     <p v-if="detailsProblem && detailsProblem !== 'loop_gap'" class="plan-warning">
                         {{ t(`community.editor.${detailsProblem}`) }}
                     </p>
-                    <label v-if="route.credit"
+                    <label v-if="!amendment && route.credit"
                         >{{ t('community.editor.changes')
                         }}<textarea v-model="changes" required maxlength="1000" rows="2" />
                     </label>
                 </template>
                 <template v-else-if="page === 2">
                     <div>
-                        <label class="plan-check"
+                        <p v-if="amendment" class="muted-line">
+                            {{
+                                t('community.editor.amend_credit', {
+                                    author: amendment.route.author ?? t('community.editor.anonymous_label'),
+                                })
+                            }}
+                        </p>
+                        <label v-else class="plan-check"
                             ><input
                                 type="checkbox"
                                 v-model="author"
@@ -507,10 +597,10 @@ function submit() {
                                 @change="accepted = false"
                             />{{ t('community.editor.author') }}</label
                         >
-                        <p id="author-info" class="muted-line">
+                        <p v-if="!amendment" id="author-info" class="muted-line">
                             {{ t(author ? 'community.editor.copy_rights' : 'community.editor.anonymous') }}
                         </p>
-                        <label
+                        <label v-if="!amendment"
                             >{{ t('community.editor.licence')
                             }}<select
                                 v-model="licence"
@@ -526,9 +616,9 @@ function submit() {
                             {{ licence === 'CC0' ? t('community.editor.cc0') : t('community.editor.by') }}
                         </p>
                     </div>
-                    <template v-if="route.places.length">
+                    <template v-if="amendment ? choices.length : route.places.length">
                         <div class="publish-places-head">
-                            <h4>{{ t('community.editor.places') }}</h4>
+                            <h4>{{ t(amendment ? 'community.editor.amend_places' : 'community.editor.places') }}</h4>
                             <div v-if="placePages > 1" class="publish-pager">
                                 <button
                                     type="button"
@@ -551,7 +641,13 @@ function submit() {
                                 </button>
                             </div>
                         </div>
-                        <p class="muted-line">
+                        <p v-if="amendment" class="muted-line">
+                            {{ t('community.editor.amend_places_note') }}
+                            <template v-if="route.places.length > maxPlaces">{{
+                                t('community.editor.amend_limit')
+                            }}</template>
+                        </p>
+                        <p v-else class="muted-line">
                             {{ t(recording ? 'community.editor.walk_places' : 'community.editor.places_note') }}
                         </p>
                         <p v-if="!choices.length">{{ t('community.editor.no_places') }}</p>
@@ -561,7 +657,7 @@ function submit() {
                                     type="checkbox"
                                     v-model="selected"
                                     :value="i"
-                                    :disabled="selected.length >= maxPlaces && !selected.includes(i)"
+                                    :disabled="places.length >= maxPlaces && !edits.get(i) && !selected.includes(i)"
                                 />
                                 <PlaceIcon :kind="p.kind" badge />
                                 <span
@@ -580,7 +676,11 @@ function submit() {
                 </div>
                 <template v-else>
                     <p class="publish-audience">
-                        <AppIcon name="map-pinned" :size="20" />{{ t('community.editor.audience') }}
+                        <AppIcon name="map-pinned" :size="20" />{{
+                            amendment
+                                ? t('community.editor.amend_audience', { revision: amendment.revision })
+                                : t('community.editor.audience')
+                        }}
                     </p>
                     <div class="publish-summary">
                         <strong>{{ title }}</strong>
@@ -595,9 +695,13 @@ function submit() {
                             {{ t(`community.editor.grade.${grade}`) }} · {{ t(`community.editor.finish.${finish}`) }}
                         </p>
                         <p>
-                            {{ t(author ? 'community.editor.byline' : 'community.editor.anonymous_label') }} ·
-                            <a :href="licenceUrl" target="_blank" rel="noopener noreferrer">{{ licence }}</a> ·
-                            {{ t('community.editor.place_count', { count: places.length }) }}
+                            {{
+                                amendment
+                                    ? (amendment.route.author ?? t('community.editor.anonymous_label'))
+                                    : t(author ? 'community.editor.byline' : 'community.editor.anonymous_label')
+                            }}
+                            · <a :href="licenceUrl" target="_blank" rel="noopener noreferrer">{{ licence }}</a> ·
+                            {{ placeCount }}
                         </p>
                     </div>
                     <p>{{ t('community.editor.public') }}</p>
@@ -605,14 +709,21 @@ function submit() {
                         <input v-model="joined" type="checkbox" required data-testid="confirm-joins" />
                         {{ t('community.editor.confirm_joins', { count: joins.length }) }}
                     </label>
-                    <label class="plan-check"
+                    <label v-if="!summary.placesOnly" class="plan-check"
                         ><input type="checkbox" v-model="walked" required data-testid="route-walked" />{{
                             t('community.editor.walked')
                         }}</label
                     >
                     <label class="plan-check"
                         ><input type="checkbox" v-model="accepted" required data-testid="route-accepted" />{{
-                            t('community.editor.terms', { licence })
+                            t(
+                                summary.placesOnly
+                                    ? 'community.editor.amend_places_terms'
+                                    : amendment
+                                      ? 'community.editor.amend_terms'
+                                      : 'community.editor.terms',
+                                { licence },
+                            )
                         }}</label
                     >
                 </template>

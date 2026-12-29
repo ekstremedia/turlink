@@ -151,8 +151,15 @@ BEGIN
         EXECUTE format(
             'INSERT INTO contributed_route_versions (%1$s) SELECT %1$s FROM sync_contributed_route_versions ORDER BY id',
             names);
+        -- Only the owner's own proposals cross before approval. Restore their local identity so an
+        -- imported draft stays visible and reviewable. An approved edit can belong to somebody else.
+        IF EXISTS (SELECT FROM staged WHERE table_name = 'contributed_route_versions' AND column_name = 'base_revision') THEN
+            UPDATE contributed_route_versions v SET submitted_by = account_id
+              FROM sync_contributed_routes r WHERE r.id = v.route_id
+               AND v.base_revision IS NOT NULL AND v.status <> 'accepted';
+        END IF;
         UPDATE contributed_routes r
-           SET latest_version = latest.id, published_version = published.id
+           SET latest_version = coalesce(latest.id, published.id), published_version = published.id
           FROM sync_contributed_routes s
           LEFT JOIN sync_contributed_route_versions l ON l.id = s.latest_version
           LEFT JOIN contributed_route_versions latest ON (latest.route_id, latest.revision) = (l.route_id, l.revision)

@@ -889,7 +889,7 @@ const barFaults = (page: Page) =>
         const frame = bar.getBoundingClientRect();
         const named = (element: Element) =>
             element.getAttribute('data-testid') ?? element.classList[0] ?? element.tagName;
-        const parts = [...bar.querySelectorAll('a, button, .brand svg')]
+        const parts = [...bar.querySelectorAll('a, button, summary, .brand svg')]
             .filter((part) => part.checkVisibility({ visibilityProperty: true }))
             .map((part) => ({ part, box: part.getBoundingClientRect() }));
         const found: string[] = [];
@@ -943,6 +943,8 @@ test('on a narrow phone with larger text, the bar of both trip pages keeps the m
             await who.goto(`${prefixOf(language)}${path}`);
             await tripShown(who);
             const button = who.getByTestId(words);
+            await expect(who.locator('.toolbar .lang > summary')).toBeVisible();
+            await expect(who.locator('.toolbar [data-theme-switch]')).toBeVisible();
             for (const fontSize of ['100%', '130%']) {
                 // The page's path holds the code, so the message names the case without it.
                 const at = `${language}, ${words}${path === `/t/${links[1]!.code}` ? ' without GPX' : ''}, ${fontSize}`;
@@ -1096,8 +1098,7 @@ test.describe('accessibility', () => {
         }
     }
 
-    // A phone (390 px): the bar has room for the brand's mark, the theme switch and the page's buttons, each a target of 44 px, and
-    // nothing runs out of the page sideways.
+    // The mark, language and theme controls and trip actions each have a 44 px target on a phone.
     test('on a phone, both pages keep every stop at 44 px and nothing wider than the screen', async ({
         browser,
         baseURL,
@@ -1435,6 +1436,60 @@ test('saved corrections keep long labels in view and refuse a stale box selectio
     await page.route('**/corrections', (route) => route.fulfill({ status: 412, json: {} }), { times: 1 });
     await save.click();
     await expect(page.getByTestId('walk-correction').getByRole('alert')).toHaveText(t('trip.page.stale', 'es'));
+    await expect(save).toBeDisabled();
+});
+
+test('a correction opened on desktop keeps its tools clear of the map credits after resizing', async ({ page }) => {
+    needDatabase();
+    await register(page, t);
+    const uuid = randomUUID();
+    await seedTrip(page, uuid, 'Lake', routeFrom(START, 39));
+    await page.setViewportSize({ width: 1280, height: 820 });
+    await page.goto('/trips/' + uuid + '#edit');
+    await tripShown(page);
+    await expect(page.locator('.drawing-dock')).toBeVisible();
+    await expect(page.locator('.kart3d-credits')).toBeVisible();
+    for (const width of [1024, 660, 375, 320]) {
+        await page.setViewportSize({ width, height: 667 });
+        await expect
+            .poll(
+                () =>
+                    page.locator('.map-host').evaluate((host) => {
+                        const dock = host.querySelector('.drawing-dock')!.getBoundingClientRect();
+                        const credits = host.querySelector('.kart3d-credits')!.getBoundingClientRect();
+                        const tools = host.querySelector('.point-dock')!.getBoundingClientRect();
+                        return dock.bottom <= credits.top && (tools.bottom <= dock.top || tools.right <= dock.left);
+                    }),
+                String(width),
+            )
+            .toBe(true);
+    }
+});
+
+test('switching languages in a walk correction keeps the draft and its undo history', async ({ page }) => {
+    needDatabase();
+    await register(page, t);
+    const uuid = randomUUID();
+    await seedTrip(page, uuid, 'Lake', routeFrom(START, 39));
+    await page.setViewportSize({ width: 375, height: 667 });
+    await page.goto('/trips/' + uuid + '#edit');
+    await tripShown(page);
+    await plot(page).click();
+    await expect(page.getByTestId('fix-selection')).toBeVisible();
+    const more = page.locator('[data-edit="more"]');
+    if ((await more.getAttribute('aria-expanded')) === 'false') await more.click();
+    await page.locator('[data-edit="delete"]').click();
+    const undo = page.locator('[data-edit="undo"]');
+    const save = page.getByTestId('fix-save');
+    await expect(save).toBeEnabled();
+    await expect(page.locator('.toolbar [data-theme-switch]')).toBeVisible();
+    await page.locator('.toolbar .lang > summary').click();
+    await page.locator('.toolbar a[hreflang="en"]').click();
+    await expect(page).toHaveURL('/en/trips/' + uuid + '#edit');
+    await expect(save).toHaveText(t('walk.edit.save', 'en'));
+    await expect(save).toBeEnabled();
+    await expect(undo).toHaveAccessibleName(t('gpx.edit.undo', 'en'));
+    await undo.click();
     await expect(save).toBeDisabled();
 });
 

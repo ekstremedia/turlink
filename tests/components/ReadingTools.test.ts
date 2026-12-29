@@ -3,7 +3,7 @@
 import { router } from '@inertiajs/vue3';
 import { createVaporApp } from 'vue';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
-import LanguageSwitcher from '../../resources/js/components/LanguageSwitcher.vue';
+import ReadingTools from '../../resources/js/components/ReadingTools.vue';
 import { createI18n, I18N_KEY } from '../../resources/js/i18n';
 import en from '../../lang/en.json';
 
@@ -14,7 +14,7 @@ const languages = [
     { code: 'es', name: 'Español', href: '/es/gpx' },
 ];
 
-describe('LanguageSwitcher', () => {
+describe('ReadingTools', () => {
     let app: ReturnType<typeof createVaporApp> | undefined;
 
     afterEach(() => {
@@ -28,7 +28,7 @@ describe('LanguageSwitcher', () => {
     function mountSwitcher() {
         const host = document.createElement('div');
         document.body.append(host);
-        app = createVaporApp(LanguageSwitcher, { languages });
+        app = createVaporApp(ReadingTools, { languages });
         app.provide(
             I18N_KEY,
             createI18n(() => ({ locale: 'en', messages: en })),
@@ -55,8 +55,10 @@ describe('LanguageSwitcher', () => {
         expect(current.map((link) => link.textContent?.trim())).toEqual(['English']);
     });
 
-    it('is a labelled navigation in the language of the page', () => {
-        expect(mountSwitcher().querySelector('nav')?.getAttribute('aria-label')).toBe('Language');
+    it('keeps the current language and theme together', () => {
+        const tools = mountSwitcher();
+        expect(tools.querySelector('summary')?.textContent?.trim()).toBe('Language: English');
+        expect(tools.querySelector('[data-theme-switch]')).not.toBeNull();
     });
 
     it('asks for the page in the new language and stores nothing', () => {

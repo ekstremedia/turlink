@@ -1,13 +1,10 @@
 <script setup vapor lang="ts">
-// The bar of the two trip pages (`/trips/{uuid}`, `/t/{code}`): the studio's toolbar with the brand, a divider, the page's name
-// and, at the end, what the page offers (the slot: share, GPX, the map) and the theme switch. The same frame as the GPX tool's
-// (`.toolbar` in studio.css) so that a trip looks the same wherever it is opened. No link to the profile: `/t/{code}` is a page
-// for anyone, and `/trips/{uuid}` is the signed-in owner's.
-import { useI18n } from '../i18n';
+// Trips and live walks use the GPX toolbar. Each page supplies the actions for its viewer.
+import { useI18n, type LanguageLink } from '../i18n';
+import ReadingTools from './ReadingTools.vue';
 import BrandMark from './ui/BrandMark.vue';
-import ThemeSwitch from './ui/ThemeSwitch.vue';
 
-defineProps<{ title: string }>();
+defineProps<{ title: string; languages: LanguageLink[] }>();
 const { t, path } = useI18n();
 </script>
 
@@ -20,7 +17,7 @@ const { t, path } = useI18n();
         </div>
         <div class="bar-end">
             <slot />
-            <ThemeSwitch />
+            <ReadingTools :languages="languages" />
         </div>
     </header>
 </template>

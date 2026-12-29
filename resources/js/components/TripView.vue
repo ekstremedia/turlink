@@ -44,6 +44,7 @@ const props = defineProps<{
     panel?: typeof import('../gpx/file-editor').Panel;
     keep?: SavedCopy;
     tilesUrl: string;
+    satelliteEnabled?: boolean;
     exportOpen?: boolean;
 }>();
 const emit = defineEmits<{ close: [] }>();
@@ -216,12 +217,14 @@ onBeforeUnmount(() => {
                 :cursor="cursor"
                 :editing="editing"
                 :tiles-url="tilesUrl"
+                :satellite-enabled="satelliteEnabled"
                 :playback="playback"
                 :inert="covered ? '' : undefined"
             />
             <TripPlayRow v-if="!on" :playback="playback" :inert="covered ? '' : undefined" />
             <TripInspector
                 :panel="panel"
+                :map="tripMap"
                 :name="ready.name"
                 :track="ready.track"
                 :suggestions="editing ? ready.suggestions : []"

@@ -47,6 +47,8 @@ pub fn show(locale: Locale) -> View {
             gpx_href => locale.path("/gpx"),
             changelog_href => locale.path("/changelog"),
             t_changelog => locale.t("changelog.heading"),
+            sources_href => locale.path("/kilder"),
+            sources_label => locale.t("sources.heading"),
             about_href => locale.path("/about"),
             privacy_href => locale.path("/privacy"),
             terms_href => locale.path("/terms"),

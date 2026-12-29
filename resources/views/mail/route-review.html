@@ -15,6 +15,15 @@
             <img src="{{ preview }}" alt="{{ preview_alt }}" width="504"
                  style="display: block; width: 100%; max-width: 504px; height: auto; margin: 0 0 20px; border-radius: 12px; border: 0;">
         {% endif %}
+        {% if changes %}
+            <h3 style="margin: 0 0 6px; font-size: 17px; line-height: 24px;">{{ changes.heading }}</h3>
+            <p style="margin: 0 0 12px; white-space: pre-line;">{{ changes.summary }}</p>
+            {% if changes.items %}
+                <ul style="margin: 0 0 20px; padding-left: 22px;">
+                    {% for item in changes.items %}<li style="margin-bottom: 4px;">{{ item }}</li>{% endfor %}
+                </ul>
+            {% endif %}
+        {% endif %}
     {% endif %}
 {% endblock %}
 

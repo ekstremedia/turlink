@@ -34,6 +34,7 @@ pub fn show(locale: Locale) -> View {
             icons => &*ICONS,
             home_href => locale.path("/"),
             map_href => locale.path("/map"),
+            sources_href => locale.path("/kilder#turrutebasen"),
             gpx_href => locale.path("/gpx"),
             login_href => locale.path("/login"),
             profile_href => locale.path("/profile"),

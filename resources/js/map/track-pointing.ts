@@ -261,7 +261,9 @@ export function trackPointing(
 
     function moved(event: PointerEvent) {
         if (event.pointerType === 'touch') return;
-        const on = (event.target as Element).closest<HTMLElement>('.map-marker')?.dataset.trip;
+        const marker = (event.target as Element).closest<HTMLElement>('.map-marker, .route-place-pin');
+        if (marker?.classList.contains('route-place-pin')) return gone();
+        const on = marker?.dataset.trip;
         pointer = { x: event.clientX, y: event.clientY, on };
         asked ||= requestAnimationFrame(look);
     }
