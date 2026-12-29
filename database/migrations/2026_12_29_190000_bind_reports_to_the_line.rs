@@ -10,8 +10,9 @@ use laravel::db::Transaction;
 pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     for sql in [
         // The segments as they were sent and not `geom`: a walk is stored with the recorder's decimals, and a new
-        // version of it with those of the copy. An outing's way is what `outings::goes_there_already` holds it by. A
-        // marked route's target is the hash of its content already.
+        // version of it with those of the copy. An outing's way is what `outings::goes_there_already` holds it by: when
+        // the source draws a segment anew, a warning too many is better than one that is lost. A marked route's target
+        // is the hash of its content already.
         "CREATE FUNCTION reported_line(target text) RETURNS text LANGUAGE plpgsql STABLE AS $$
          DECLARE
              found text;

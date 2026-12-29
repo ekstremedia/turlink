@@ -214,7 +214,8 @@ These routes never enter the national tiles, have their own credit, and are not 
 
 A report on a route is private until an administrator accepts it, and one about privacy is never made public. It is shown
 as long as the route goes where it did (`route_reports.line`): for a walker's route the line that was sent, for a
-reviewed outing its segments and how it ends, and for a marked route everything the source says of it.
+reviewed outing its segments and how it ends, also where the source has drawn one of them anew, and for a marked route
+everything the source says of it.
 
 ## Finding routes
 
