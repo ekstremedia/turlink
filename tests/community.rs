@@ -586,6 +586,39 @@ async fn approve_draft(site: &Site<'_>, owner: &Person, draft: Value) -> laravel
     Ok((id, version.to_string()))
 }
 
+/// A walker's own route in the finder and in a favourite. The database assigns the version and the UUID.
+#[laravel::test]
+async fn a_walkers_route_in_the_shared_api_answers(app: Application) -> laravel::Result<()> {
+    let site = Site::on(&app, Mount::Api);
+    let author = site.person("author").await?;
+    let (id, version) = approved(&site, &author).await?;
+    let search = app
+        .post("/api/routes/search")
+        .json(json!({"source":"all", "box":[9.95,59.95,10.05,60.05]}))
+        .await;
+    search.assert_ok();
+    let preview = app.get(format!("/api/routes/{id}?revision={version}")).await;
+    preview.assert_ok();
+    let mut search = search.json();
+    let mut preview = preview.json();
+    let example = json!("20000000-0000-4000-8000-000000000002");
+    assert_eq!(preview["id"], id);
+    assert_eq!(preview["revision"], version);
+    preview["id"] = example.clone();
+    preview["revision"] = json!("17");
+    for row in [&mut search["results"][0], &mut preview["result"]] {
+        assert_eq!(row["id"], id);
+        assert_eq!(row["route_id"], id);
+        assert_eq!(row["community_revision"], version);
+        row["id"] = example.clone();
+        row["route_id"] = example.clone();
+        row["community_revision"] = json!("17");
+    }
+    support::answers::check("walker-search", search);
+    support::answers::check("walker-preview", preview);
+    Ok(())
+}
+
 #[laravel::test]
 async fn an_author_list_requires_a_current_named_byline_on_every_public_route(app: Application) -> laravel::Result<()> {
     let site = Site::on(&app, Mount::Api);
@@ -597,7 +630,8 @@ async fn an_author_list_requires_a_current_named_byline_on_every_public_route(ap
     let mut anonymous = submission();
     anonymous["show_author"] = json!(false);
     let (unnamed, _) = approve_draft(&site, &owner, anonymous).await?;
-    let (withdrawn, _) = approved(&site, &owner).await?;
+    // Each state needs its own submission. Repeating the published one would withdraw it instead.
+    let (withdrawn, _) = approve_draft(&site, &owner, numbered(2)).await?;
     site.post(
         &owner,
         &format!("/contributed-routes/{withdrawn}/withdraw"),
@@ -605,7 +639,7 @@ async fn an_author_list_requires_a_current_named_byline_on_every_public_route(ap
     )
     .await
     .assert_ok();
-    let pending = site.post(&owner, "/contributed-routes", submission()).await.json();
+    let pending = site.post(&owner, "/contributed-routes", numbered(3)).await.json();
     for hidden in [&unnamed[..], &withdrawn, pending["id"].as_str().unwrap(), "bad-id"] {
         app.get(format!("/api/routes/{hidden}/author")).await.assert_status(404);
         app.get(format!("/routes/{hidden}/author")).await.assert_status(404);

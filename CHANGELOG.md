@@ -5,6 +5,8 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Check the website’s test server and readers against the API’s own answers for empty shared trips, signup,
+  late uploads and walkers’ routes. The same six examples are available to both apps.
 - Say in the finder when the trips that friends shared could not be read, with a button to try again. A slow connection has
   15 seconds for the list, and not 2, when nothing shared is on the screen yet.
 - Give the page of a trip and of a share link a button to try again, and try again when the network is back. Stop waiting for

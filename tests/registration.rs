@@ -2,6 +2,9 @@
 //! who is refused while it is closed, what goes on working, and what the log keeps. Who reaches the route at
 //! all is `tests/admin.rs`. Every person, address and password here is made up.
 
+#[path = "support/answers.rs"]
+mod answers;
+
 use app::mail::AccountNotice;
 use app::models::{AdminAction, User};
 use app::support::Locale;
@@ -568,6 +571,9 @@ async fn acceptance_belongs_to_the_published_terms_and_the_language_shown(app: A
         let refused = register_in_the_app(&app, body.clone()).await;
         refused.assert_status(422);
         assert_eq!(refused.json()["errors"]["terms_version"][0], "account.error.terms");
+        if v.is_none() {
+            answers::check("register-terms", refused.json());
+        }
         assert!(!exists("ola").await?);
     }
     mail.assert_sent_times::<AccountNotice>(1);
