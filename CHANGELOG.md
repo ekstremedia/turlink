@@ -15,7 +15,8 @@ written as [Release notes](docs/changelog.md) says.
   kept, no other trip is written over it, and removing map tiles leaves it alone. A draft found after a change was made is
   named first, and only the next change replaces it.
 - Keep the draft in the GPX tool when its reader could not be fetched, or when the page is left while the draft opens.
-  Only a draft that was read and found damaged is deleted. The next try starts a new worker instead of failing for good.
+  Only a draft that was read and found damaged is deleted, and not one that another tab has kept in its place meanwhile. The
+  next try starts a new worker instead of failing for good.
 - Ask for sudo at the start of a production deploy and keep it valid through the build so the restart never waits for a password.
 
 - Link login and signup below each heading. Slide the forms under a stationary header when motion is enabled and keep the automatic check in the background.

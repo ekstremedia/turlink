@@ -280,7 +280,7 @@ export function createSavedCopy(
 
     /** Runs `job` after the writes and removals before it; what it throws is its caller's to see. */
     function enqueue<T>(job: () => Promise<T>): Promise<T> {
-        const done = work.then(job);
+        const done = work.then(() => job());
         work = done.catch(() => {});
         return done;
     }
@@ -539,9 +539,14 @@ export function createSavedCopy(
         }
     }
 
-    /** A job that deletes the kept copy for good, after what was wrong with it: no message of its own if that fails too. */
-    async function discard() {
+    /**
+     * A job that deletes the kept copy for good, after what was wrong with it: no message of its own if that fails too. With
+     * `read`, the copy whose content was found damaged, one that another tab has kept since then stays.
+     */
+    async function discard(read?: StoredInfo) {
         try {
+            const now = read && (await store.info());
+            if (now && (now.id !== read.id || now.savedAt !== read.savedAt)) return void (stored.value = now);
             await store.remove();
         } catch {
             // Not removable either: nothing more can be done, and the offer is withdrawn all the same.
@@ -635,7 +640,7 @@ export function createSavedCopy(
                     // while this one was being opened (`superseded`, which needs no text: they asked for the other).
                     if (DAMAGED.has(outcome.code)) {
                         problem.value = t('gpx.keep.problem.corrupt');
-                        await enqueue(discard);
+                        await enqueue(() => discard(copy));
                     } else if (outcome.code !== 'superseded') problem.value = t('gpx.keep.problem.core');
                     return false;
                 }

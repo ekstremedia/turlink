@@ -749,6 +749,24 @@ describe('coming back after a reload', () => {
         expect(store.state.copy).toBeNull();
     });
 
+    it('leaves a trip that another tab kept while the damaged one was being opened', async () => {
+        const { store, after } = await editedAndReloaded();
+        const newer = { ...store.state.copy!, id: 'z', name: 'another tab.gpx' };
+        store.state.copy = { ...store.state.copy!, bytes: bytesOf('this is not a GPX file') };
+        const original = after.viewer.restore;
+        vi.spyOn(after.viewer, 'restore').mockImplementation(async (...copy) => {
+            const outcome = await original(...copy);
+            store.state.copy = newer;
+            return outcome;
+        });
+
+        expect(await after.keep.restore()).toBe(false);
+
+        expect(after.keep.problem.value).toBe(text('gpx.keep.problem.corrupt'));
+        expect(store.state.copy).toBe(newer);
+        expect(after.keep.stored.value).toMatchObject({ name: 'another tab.gpx' });
+    });
+
     it('keeps the copy when it was the core that could not start', async () => {
         const { store, after } = await editedAndReloaded();
         const restore = vi.spyOn(after.viewer, 'restore').mockResolvedValue({ ok: false, code: 'core_unavailable' });
