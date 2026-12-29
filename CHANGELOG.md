@@ -10,8 +10,9 @@ written as [Release notes](docs/changelog.md) says.
 - Keep unsaved changes to a route from the account when the map opens in another tab. The map writes down who is signed in,
   and the page took the same person for somebody else and reloaded. The list of recorded walks closed the same way.
 - Keep a GPX draft that a newer version of the tool has made. A page from before a release says so instead of deleting it.
-- Look again for a kept GPX draft when the first look at the browser's storage failed. Until the storage can say what is
-  kept, no other trip is written over it, and removing map tiles leaves it alone.
+- Look again for a kept GPX draft when the first look at the browser's storage failed. Until the storage has said what is
+  kept, no other trip is written over it, and removing map tiles leaves it alone. A draft found after a change was made is
+  named first, and only the next change replaces it.
 - Keep the draft in the GPX tool when its reader could not be fetched, or when the page is left while the draft opens.
   Only a draft that was read and found damaged is deleted. The next try starts a new worker instead of failing for good.
 - Ask for sudo at the start of a production deploy and keep it valid through the build so the restart never waits for a password.

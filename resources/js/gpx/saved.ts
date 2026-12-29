@@ -126,6 +126,8 @@ interface Session {
     journal: Journal;
     /** The visitor has changed the trip (turning a suggestion down does not count). */
     edited: boolean;
+    /** It was changed after the page had found out what is kept, so the line had said what the change would replace. */
+    warned: boolean;
     /** The journal has calls the store does not have. */
     dirty: boolean;
     example: boolean;
@@ -241,8 +243,10 @@ export function createSavedCopy(
     let work: Promise<unknown> = Promise.resolve();
     // The browser has no storage at all: no use trying on every edit.
     let unavailable = false;
-    // The storage could not say what is kept, for now. That is not "nothing": until it says, no trip is written over it.
-    let unsure = false;
+    // The storage has not said what is kept: not yet, or it could not. That is not "nothing", so nothing is written over it.
+    let unsure = true;
+    // The look that is under way. A file can be opened before the first one has its answer.
+    let looking: Promise<void> | null = null;
     // Which state was last announced, so that "saved" is said when it is news and not once a second.
     let announced: SaveState['kind'] = 'idle';
 
@@ -296,11 +300,12 @@ export function createSavedCopy(
             if (mine.removed || !mine.dirty) return;
             // The file is written once; the bytes may have gone already when another tab replaced it (nothing to write then).
             if (!mine.stored && !mine.bytes) throw new StoreError('failed');
-            if (unsure) {
-                stored.value = await store.info();
-                unsure = false;
-                // Found only now: the line says what this trip replaces, and the next change does it.
-                if (stored.value && session === mine) return setState({ kind: 'unedited' });
+            if (unsure) await look();
+            // Every change so far was made before the page knew of another kept trip. The line names that one now, and only a
+            // change after this replaces it: leaving the page, which is how to go back to the kept trip, must not.
+            if (stored.value && !mine.stored && !mine.warned) {
+                if (session === mine) setState({ kind: 'unedited' });
+                return;
             }
             mine.dirty = false;
             const journal = mine.journal.snapshot();
@@ -323,11 +328,11 @@ export function createSavedCopy(
                 // that the page knows what is kept now.
                 mine.removed = true;
                 if (session === mine) setState({ kind: 'gone' });
-                stored.value = await enqueue(() => store.info()).catch(() => null);
+                unsure = true;
+                stored.value = null;
+                await enqueue(look).catch(() => {});
                 return;
             }
-            // A record that nobody can open is nothing to keep: the next change writes over it.
-            if (isUseless(error)) unsure = false;
             // Not written: the next change, or the page being hidden, tries again.
             mine.dirty = true;
             if (session === mine && !mine.removed) {
@@ -369,6 +374,7 @@ export function createSavedCopy(
         // kept with that one), and after it, it is kept like the rest.
         if (event.command.op !== 'reject') session.edited = true;
         if (!session.edited || session.example) return;
+        session.warned ||= !unsure;
         session.dirty = true;
         if (unavailable) return setState({ kind: 'failed', reason: 'unavailable' });
         if (state.value.kind !== 'saving') setState({ kind: 'saving' });
@@ -410,6 +416,7 @@ export function createSavedCopy(
             stored: taken !== null,
             journal: new Journal(),
             edited: taken !== null,
+            warned: false,
             dirty: false,
             example: from === 'example',
             removed: false,
@@ -542,36 +549,48 @@ export function createSavedCopy(
         stored.value = null;
     }
 
-    async function check() {
+    /**
+     * A job that asks the storage what is kept. A copy that no page can open goes at once, with a message, before the open trip
+     * can be written in its place. Throws when the storage cannot say, and the page is then as unsure as it was.
+     */
+    async function look() {
+        try {
+            stored.value = await store.info();
+        } catch (error) {
+            if (!isUseless(error)) throw error;
+            problem.value = t(`gpx.keep.problem.${error.problem}`);
+            await discard();
+        }
+        unsure = unavailable = false;
+    }
+
+    async function lookForAll() {
         if (store.hasStorage && !(await enqueue(store.hasStorage))) {
             projects.value = [];
             stored.value = null;
             unsure = false;
-            return;
-        }
-        const { library } = store;
-        if (library) {
-            try {
-                projects.value = await enqueue(() => library.list());
-            } catch {
-                // An unavailable library must not prevent recovery of the automatic draft.
+        } else {
+            const { library } = store;
+            if (library) {
+                try {
+                    projects.value = await enqueue(() => library.list());
+                } catch {
+                    // An unavailable library must not prevent recovery of the automatic draft.
+                }
             }
-        }
-        // One job, so that a damaged copy goes before the open trip is written and not with it.
-        await enqueue(async () => {
             try {
-                stored.value = await store.info();
-                unsure = unavailable = false;
+                await enqueue(look);
             } catch (error) {
                 unavailable = reasonOf(error) === 'unavailable';
-                unsure = !stored.value && !isUseless(error);
-                if (isUseless(error)) {
-                    problem.value = t(`gpx.keep.problem.${error.problem}`);
-                    await discard();
-                } else if (isNewer(error)) problem.value = t('gpx.keep.problem.newer');
+                unsure = !stored.value;
+                if (isNewer(error)) problem.value = t('gpx.keep.problem.newer');
             }
-        });
+        }
+        // A trip that was changed meanwhile is kept now, or its line says what it would replace.
+        if (!unsure) void write();
     }
+
+    const check = () => (looking ??= lookForAll().finally(() => void (looking = null)));
 
     return {
         state,

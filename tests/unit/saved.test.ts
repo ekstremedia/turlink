@@ -6,6 +6,7 @@ import { shallowRef } from 'vue';
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { BLANK_GPX } from '../../resources/js/gpx/blank';
+import { MAX_FILE_BYTES } from '../../resources/js/gpx/problems';
 import { Journal, createSavedCopy, SAVE_DELAY_MS, type SavedCopy } from '../../resources/js/gpx/saved';
 import {
     JOURNAL_ENTRY,
@@ -948,7 +949,9 @@ describe('coming back after a reload', () => {
             expect(keep.stored.value).toBeNull();
             return { store, viewer, keep };
         }
+        type SavedPage = Awaited<ReturnType<typeof unknown>>;
         const other = () => gpxFile('other.gpx', fixtureText('waypoints'));
+        const tooLarge = () => Object.defineProperty(gpxFile('huge.gpx'), 'size', { value: MAX_FILE_BYTES + 1 });
 
         it.each(['failed', 'blocked'] as const)(
             'looks again when a file is opened, so that the line names what a change replaces: %s',
@@ -1009,17 +1012,125 @@ describe('coming back after a reload', () => {
             expect(keep.state.value).toEqual({ kind: 'saved' });
         });
 
-        it('keeps the changes when the page is hidden before the next one', async () => {
+        /** "other.gpx" with one change, made while the storage could not say, and "loop.gpx" found since. */
+        async function foundTooLate() {
             const { store, viewer, keep } = await unknown();
             await viewer.openFile(other());
             store.failInfo = null;
             await viewer.edit(move(0));
             await settle();
+            expect(keep.stored.value).toMatchObject({ name: 'loop.gpx' });
+            expect(store.state.copy).toMatchObject({ name: 'loop.gpx' });
+            return { store, viewer, keep };
+        }
+
+        it.each([
+            ['the page is hidden or closed', ({ keep }: SavedPage) => keep.flush()],
+            ['another file is opened', ({ viewer }: SavedPage) => viewer.openFile(gpxFile('third.gpx'))],
+            ['a file that is too large is chosen', ({ viewer }: SavedPage) => viewer.openFile(tooLarge())],
+        ])('does not replace the trip it has just named when %s, only at the next change', async (_, happens) => {
+            const page = await foundTooLate();
+
+            await happens(page);
+            await settle();
+
+            expect(page.store.state.copy).toMatchObject({ name: 'loop.gpx' });
+            expect(page.keep.stored.value).toMatchObject({ name: 'loop.gpx' });
+        });
+
+        it('opens the kept trip, not over it, when the person goes back to it after the line has named it', async () => {
+            const { store, viewer, keep } = await foundTooLate();
+
+            expect(await keep.restore()).toBe(true);
+            await viewer.edit(move(8));
+            await settle();
+
+            expect(store.state.copy).toMatchObject({ name: 'loop.gpx' });
+            expect(keep.state.value).toEqual({ kind: 'saved' });
+        });
+
+        it('names a trip that is found when the page is shown again before a change replaces it', async () => {
+            const { store, viewer, keep } = await unknown();
+            await viewer.openFile(other());
+            await viewer.edit(move(0));
+            await settle();
+            expect(keep.state.value).toEqual({ kind: 'failed', reason: 'failed' });
+            store.failInfo = null;
+
+            await keep.checkAgain();
+            await settle();
+
+            expect(keep.state.value).toEqual({ kind: 'unedited' });
+            expect(keep.stored.value).toMatchObject({ name: 'loop.gpx' });
+            await keep.flush();
             expect(store.state.copy).toMatchObject({ name: 'loop.gpx' });
 
-            await keep.flush();
+            await viewer.edit(move(0, 1));
+            await settle();
+            expect(store.state.copy).toMatchObject({ name: 'other.gpx' });
+            expect(store.state.saves.at(-1)).toMatchObject({ withFile: true, calls: 2 });
+        });
+
+        it('keeps the changes as soon as a later look finds that nothing is kept', async () => {
+            const store = memoryStore();
+            const { viewer, keep } = stack(store);
+            store.failInfo = 'failed';
+            await keep.check();
+            await viewer.openFile(other());
+            await viewer.edit(move(0));
+            await settle();
+            expect(store.state.copy).toBeNull();
+            store.failInfo = null;
+
+            await keep.checkAgain();
+            await settle();
 
             expect(store.state.copy).toMatchObject({ name: 'other.gpx' });
+            expect(keep.state.value).toEqual({ kind: 'saved' });
+        });
+
+        it.each(['before', 'after'])(
+            'writes nothing over it when a file is changed before the first look has answered, %s the write',
+            async (when) => {
+                const { store } = await editedAndReloaded();
+                const { viewer, keep } = stack(store, 5);
+                let answer = () => {};
+                // The storage's own code comes over the network too, so the first answer can take seconds.
+                vi.spyOn(store, 'info').mockImplementationOnce(async () => {
+                    await new Promise<void>((resolve) => (answer = resolve));
+                    return store.info();
+                });
+                void keep.check();
+                await viewer.openFile(other());
+                await viewer.edit(move(0));
+                if (when === 'after') await settle();
+
+                answer();
+                await settle();
+
+                expect(store.state.copy).toMatchObject({ name: 'loop.gpx' });
+                expect(keep.state.value).toEqual({ kind: 'unedited' });
+                expect(keep.stored.value).toMatchObject({ name: 'loop.gpx' });
+                await viewer.edit(move(0, 1));
+                await settle();
+                expect(store.state.copy).toMatchObject({ name: 'other.gpx' });
+            },
+        );
+
+        it('writes nothing over a trip that it lost sight of when another tab replaced its own', async () => {
+            const { store, after } = await editedAndReloaded();
+            expect(await after.keep.restore()).toBe(true);
+            store.copy = { ...store.copy!, id: 'z', name: 'another tab.gpx' };
+            store.failInfo = 'failed';
+            await after.viewer.edit(move(8));
+            await settle();
+            expect(after.keep.state.value).toEqual({ kind: 'gone' });
+
+            await after.viewer.openFile(other());
+            await after.viewer.edit(move(0));
+            await settle();
+
+            expect(store.state.copy).toMatchObject({ name: 'another tab.gpx' });
         });
 
         it('keeps the first change at once when it turns out that nothing was kept', async () => {
@@ -1037,20 +1148,24 @@ describe('coming back after a reload', () => {
             expect(keep.state.value).toEqual({ kind: 'saved' });
         });
 
-        it('does not hold a trip back for good when what it finds later is damaged', async () => {
-            const { store, viewer, keep } = await unknown();
-            await viewer.openFile(other());
-            await settle();
-            store.failInfo = 'corrupt';
-            await viewer.edit(move(0));
-            await settle();
-            expect(keep.state.value.kind).toBe('failed');
+        it.each(['corrupt', 'version'] as const)(
+            'says so, and keeps the change, when what it finds with the change cannot be opened: %s',
+            async (found) => {
+                const { store, viewer, keep } = await unknown();
+                await viewer.openFile(other());
+                await settle();
+                // Only this record cannot be read: what is written over it can.
+                vi.spyOn(store, 'info').mockRejectedValueOnce(new StoreError(found));
+                store.failInfo = null;
 
-            await viewer.edit(move(0, 1));
-            await settle();
+                await viewer.edit(move(0));
+                await settle();
 
-            expect(store.state.copy).toMatchObject({ name: 'other.gpx' });
-        });
+                expect(keep.problem.value).toBe(text(`gpx.keep.problem.${found}`));
+                expect(store.state.copy).toMatchObject({ name: 'other.gpx' });
+                expect(keep.state.value).toEqual({ kind: 'saved' });
+            },
+        );
 
         it('does not take the trip that was just kept away with a damaged one that it found late', async () => {
             const { store, viewer, keep } = await unknown();
