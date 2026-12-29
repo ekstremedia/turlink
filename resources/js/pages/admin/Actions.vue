@@ -5,7 +5,7 @@ import { Link } from '@inertiajs/vue3';
 import { computed, onBeforeUnmount, shallowRef, useTemplateRef } from 'vue';
 import type { AuthProps } from '../../account';
 import { useAdminDates } from '../../admin';
-import { adminRequest } from '../../admin-requests';
+import { adminRequest, LINE_TIMEOUT_MS } from '../../admin-requests';
 import AdminShell from '../../components/admin/AdminShell.vue';
 import AdminTable from '../../components/admin/AdminTable.vue';
 import type { Proposal } from '../../route-library/revision-diff';
@@ -66,7 +66,7 @@ async function inspect(row: Entry) {
     const opening = { row };
     current.value = opening;
     const [answer, snapshot] = await Promise.all([
-        adminRequest('POST', path('/admin/reviews/details'), { action: row.id }),
+        adminRequest('POST', path('/admin/reviews/details'), { action: row.id }, LINE_TIMEOUT_MS),
         import('../../components/admin/ReviewSnapshot.vue').catch(() => null),
     ]);
     if (current.value !== opening) return;

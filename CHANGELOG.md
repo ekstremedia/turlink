@@ -5,6 +5,17 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Name the route after the `#`, beside a place, in the emails about a published route and about a report. An installed
+  Android app opens the address and reads only that part, so it showed the map without the route. `/map?r=` in emails
+  that were sent before, and in exported GPX files, works on the website as it did.
+- Keep reports on a walker's route, and on a reviewed outing, when a new version has the same line. They were bound to the
+  version, so a corrected title took published warnings away and left waiting reports that could never be approved. The
+  reviewer is now told which line a report is about, and how many published reports a new line takes off the route.
+- End a request of the administrators' pages that has no answer after 15 seconds, or a minute for a submission that is
+  opened to be read. On a network that hangs, a decision locked its dialog until the page was loaded again, and the
+  reason that was written was lost.
+- Answer a friend request that is accepted twice with the same friendship. After a lost answer the second press got a
+  404, and the apps took the new friend off the list.
 - Ask the server again for a map archive's header or directory that could not be read. One lost answer was kept for the
   life of the page, so the map stayed blank until it was reloaded.
 - Load the contour lines' worker again after a lost try, on every map. "Contour lines" on a live link stays on and the

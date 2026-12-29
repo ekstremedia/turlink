@@ -587,6 +587,10 @@ already asked. `200` returns what was there. **There is one refusal**, `api.erro
 does not exist, your own, a banned account, a block in either direction, and somebody who takes no requests. It never
 says which.
 
+`POST friends/{id}/accept` answers `200` with `friendship`. Send it again if the answer was lost: it is `200` again, with
+the same friendship. For anybody but the person who was asked, and for a request or a friendship that has ended, it is
+`404`.
+
 A new friend can read trips already shared with all friends. Ending a friendship tells nobody. It ends the shares made
 for that friend, and live sharing between the two.
 
@@ -915,7 +919,8 @@ and pending versions, old geometry and private review details. Withdrawn routes 
 `POST route-reports` takes `{ route_id, revision, category, message, observed_on, lon, lat, locale }`, with `category`
 one of `info`, `obstruction`, `correction`, `danger` and `privacy`, and at most 2,000 characters of `message`. It is
 `201`, or `200` for a repeat. Approved observations are public as long as the route has the line they were made for,
-danger first. Reports about privacy never are.
+danger first. A new title, or a new review of an outing that goes the same way, does not take them away: read them with
+the `revision` you show. Reports about privacy are never public.
 
 ## The route catalogue
 

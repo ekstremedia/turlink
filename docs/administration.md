@@ -84,10 +84,14 @@ People can submit a route for everybody, and report on published ones. Both wait
   together, joined by a dashed line. If moving one place is the only change, the map opens on it automatically.
 - Declining a proposal sends the reason to the editor. Taking a route down sends the reason to its owner.
 - A report can be published, resolved, or dismissed with a reason. A report about privacy can never be published.
+- A report belongs to the line it was made for. It stays when the author only corrects the text. Before you approve a
+  version with another line, the page says how many published reports leave the route.
+- A report that waits for a line the route no longer has cannot be published. The page says which version it is about. If
+  it still applies, dismiss it and ask the sender to report it again.
 
 With a real mailer, administrators get an email about each submission, and the sender one about the decision. For a
-report it holds neither text nor place. For a route it holds the title, a drawing of the line and, to administrators,
-the sender's username.
+report it holds neither its text nor its place, only a link to the route. For a route it holds the title, a drawing of
+the line and, to administrators, the sender's username.
 When an edit is published, the editor and the original uploader each receive the change summary and a comparison.
 An uploader who edits their own route gets one message.
 

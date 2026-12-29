@@ -176,12 +176,16 @@ The address follows the view, so that a copied link opens the same map:
 /map#14.2/61.5/8.8/30/45&satellite      a bearing, a pitch (one that is given means 3D) and a layer
 ```
 
-`map/view-link.ts` reads and writes the format.
+`map/view-link.ts` reads and writes the format. The server writes it in emails (`src/support/map_link.rs`), since an
+installed app opens every link to `/map` and reads only what is after the `#`. `tests/fixtures/map-links.json` holds the
+two together.
 
 - What a link leaves out has a fixed meaning, whatever the settings of the person who opens it.
 - The layers in a link apply to that visit and are not saved.
 - Unknown words are ignored, so an older client can open a newer link.
 - `r=` names a public route. A private trip is never written to the address.
+- `/map?r=<id>`, without a place, opens a route on the website and shows all of it. Older emails and exported GPX files
+  have it, so it must go on working.
 - `#walk=<code>` starts to follow a shared trip and is then taken out of the address. `#find` opens the finder.
 
 `map/view-writer.ts` writes at most every 400 ms, and passes on `history.state`, where Inertia keeps its page. To remove

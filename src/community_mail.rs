@@ -11,7 +11,7 @@ use laravel::str::Uuid;
 use laravel::view::{data, view};
 
 use crate::models::User;
-use crate::support::Locale;
+use crate::support::{Locale, community, map_link};
 
 /// A new or revised route gets a submitter receipt and independent administrator alerts after commit.
 pub async fn submitted(version_id: i64) -> laravel::Result<()> {
@@ -193,7 +193,23 @@ impl SendReviewNotice {
         } else {
             None
         };
-        mail::to(&user).send(ReviewNotice { event, alert, image }).await?;
+        // Where the button to the map goes. Without a place the address still opens the route on the website.
+        let bounds = if !alert && (self.report.is_some() || event.status == "accepted") {
+            community::bounds(event.route_id).await.unwrap_or_else(|error| {
+                laravel::report(error);
+                None
+            })
+        } else {
+            None
+        };
+        mail::to(&user)
+            .send(ReviewNotice {
+                event,
+                alert,
+                image,
+                bounds,
+            })
+            .await?;
         Ok(())
     }
 }
@@ -203,6 +219,7 @@ pub struct ReviewNotice {
     event: Event,
     alert: bool,
     image: Option<Attachment>,
+    bounds: Option<[f64; 4]>,
 }
 
 impl Mailable for ReviewNotice {
@@ -214,6 +231,10 @@ impl Mailable for ReviewNotice {
             Locale::from_code(&event.locale).unwrap_or(Locale::Nb)
         };
         let report = event.title.is_none();
+        let on_map = || match self.bounds {
+            Some(bounds) => map_link::to_route(event.route_id, bounds),
+            None => format!("/map?r={}", event.route_id),
+        };
         let (title, body, button, path) = if self.alert && report {
             (
                 locale.t("mail.reviews.alert"),
@@ -266,14 +287,14 @@ impl Mailable for ReviewNotice {
                 locale.t("mail.reviews.report"),
                 body,
                 locale.t("mail.reviews.map"),
-                format!("/map?r={}", event.route_id),
+                on_map(),
             )
         } else if event.status == "accepted" {
             (
                 locale.t("mail.reviews.published"),
                 locale.t("mail.reviews.thanks"),
                 locale.t("mail.reviews.view"),
-                format!("/map?r={}", event.route_id),
+                on_map(),
             )
         } else {
             let body = if event.status == "removed" {

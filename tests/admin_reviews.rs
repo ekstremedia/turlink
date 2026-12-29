@@ -10,19 +10,22 @@ mod default_gravatars;
 #[path = "../database/migrations/2026_12_26_210000_require_gravatar_opt_in.rs"]
 mod opt_in_gravatars;
 
+#[path = "../database/migrations/2026_12_29_191000_backfill_the_lines_of_reports.rs"]
+mod backfill_reported_lines;
+
 #[path = "support/review_mail.rs"]
 mod review_mail;
 
 use app::community_mail::{ReviewNotice, SendReviewNotice};
 use app::models::User;
-use app::support::Locale;
+use app::support::{Locale, map_link};
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use laravel::{db, mail, queue};
 use review_mail::{draft, mail_app, submit};
 use serde_json::{Value, json};
 use support::accounts::{PASSWORD, administrator};
-use support::people::{Mount, Site};
+use support::people::{Mount, Person, Site};
 
 async fn door(app: &Application, admin: &User) -> TestResponse {
     let session = app
@@ -1087,6 +1090,167 @@ async fn privacy_reports_never_publish_and_observations_can_expire_or_be_resolve
     Ok(())
 }
 
+/// The number of the next version of a route, sent in by its author: without the first `cut` points of the last one, so
+/// that `left` of the draft's three are left.
+async fn revise(site: &Site<'_>, owner: &Person, id: &str, revision: i64, (cut, left): (usize, usize)) -> i64 {
+    let mut update = draft(&format!("Forest, version {}", revision + 1));
+    update["revision"] = json!(revision);
+    update["from_index"] = json!(cut);
+    update["to_index"] = json!(cut + left - 1);
+    update["route"]["segments"][0].as_array_mut().unwrap().drain(..3 - left);
+    let path = format!("/contributed-routes/{id}");
+    site.put(owner, &path, update).await.assert_ok();
+    db::query!("SELECT latest_version FROM contributed_routes WHERE id={id}::uuid")
+        .scalar::<i64>()
+        .await
+        .unwrap()
+        .unwrap()
+}
+
+/// Reports a hazard on the version that is shown, and answers the number of the report.
+async fn hazard(site: &Site<'_>, walker: &Person, route: &str, version: i64, message: &str) -> String {
+    let sent = site
+        .post(
+            walker,
+            "/route-reports",
+            json!({"route_id":route,"revision":version.to_string(),"category":"danger","message":message,
+                "observed_on":"2025-01-01","locale":"nb"}),
+        )
+        .await;
+    sent.assert_status(201);
+    sent.json()["id"].as_str().unwrap().to_owned()
+}
+
+/// The hazards everybody reads with that version of the route, in alphabetical order.
+async fn hazards(app: &Application, route: &str, version: i64) -> Vec<String> {
+    let answer = app.get(format!("/api/routes/{route}/reports?revision={version}")).await;
+    answer.assert_ok();
+    let answer = answer.json();
+    let mut messages: Vec<String> = answer["reports"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|report| report["message"].as_str().unwrap().to_owned())
+        .collect();
+    messages.sort();
+    messages
+}
+
+/// The bridge is still gone when the author corrects the title. When the line itself is another, whoever reviews it is
+/// told what leaves the route, and which line a report that waits was made for.
+#[laravel::test]
+async fn hazards_stay_with_the_line_and_never_leave_it_unsaid(app: Application) -> laravel::Result<()> {
+    let site = Site::on(&app, Mount::Account);
+    let owner = site.person("owner").await?;
+    let walker = site.person("walker").await?;
+    let a = door(&app, &administrator("first").await?).await;
+    let approve = async |report: &str| post(&app, &a, "reports", json!({"id":report,"action":"approve"})).await;
+    let inspect = async |report: &str| post(&app, &a, "details", json!({"report":report})).await.json();
+    let waiting = async || {
+        let page = app.get("/admin/reviews").with_cookies_from(&a).await;
+        page.assert_inertia().page().props["rows"][0].clone()
+    };
+    let (id, first) = submit(&site, &owner, "Forest").await?;
+    assert!(waiting().await.get("reports_lost").is_none(), "nothing is published");
+    decide(&app, &a, &[first], "approve_selected").await.assert_ok();
+    let bridge = hazard(&site, &walker, &id, first, "Bridge gone").await;
+    let tree = hazard(&site, &walker, &id, first, "Fallen tree").await;
+    approve(&bridge).await.assert_ok();
+
+    // Another title for the same line.
+    let second = revise(&site, &owner, &id, 1, (0, 3)).await;
+    assert!(waiting().await.get("reports_lost").is_none());
+    assert_eq!(hazards(&app, &id, first).await, ["Bridge gone"]);
+    decide(&app, &a, &[second], "approve_selected").await.assert_ok();
+    assert_eq!(hazards(&app, &id, second).await, ["Bridge gone"]);
+    for report in [&bridge, &tree] {
+        assert!(inspect(report).await.get("line").is_none());
+    }
+    approve(&tree).await.assert_ok();
+    assert_eq!(hazards(&app, &id, second).await, ["Bridge gone", "Fallen tree"]);
+
+    // A line that is one point shorter. What is dismissed, has run out or is private is no loss.
+    let late = hazard(&site, &walker, &id, second, "Loose rocks").await;
+    let expired = hazard(&site, &walker, &id, second, "Ice on the path").await;
+    db::query!("UPDATE route_reports SET status='accepted', expires_on='2025-01-02' WHERE id={expired}::uuid")
+        .update()
+        .await?;
+    let third = revise(&site, &owner, &id, 2, (1, 2)).await;
+    assert_eq!(waiting().await["reports_lost"], 2);
+    assert_eq!(hazards(&app, &id, second).await.len(), 2, "still public while it waits");
+    decide(&app, &a, &[third], "approve_selected").await.assert_ok();
+    assert_eq!(hazards(&app, &id, third).await, [] as [&str; 0]);
+    approve(&late).await.assert_status(409);
+    let told = inspect(&late).await;
+    assert_eq!(told["report"]["message"], "Loose rocks");
+    assert_eq!(told["line"], json!({"seen":2,"shown":3,"gone":false}));
+    // One that was public says it as well. One that is closed has nothing left to say.
+    assert_eq!(inspect(&bridge).await["line"], json!({"seen":1,"shown":3,"gone":false}));
+    post(&app, &a, "reports", json!({"id":tree,"action":"resolve"}))
+        .await
+        .assert_ok();
+    assert!(inspect(&tree).await.get("line").is_none());
+
+    // Off the map and on again, on the shorter line.
+    let gate = hazard(&site, &walker, &id, third, "Locked gate").await;
+    approve(&gate).await.assert_ok();
+    site.post(
+        &owner,
+        &format!("/contributed-routes/{id}/withdraw"),
+        json!({"revision":3}),
+    )
+    .await
+    .assert_ok();
+    assert_eq!(inspect(&late).await["line"], json!({"seen":2,"shown":null,"gone":true}));
+    approve(&late).await.assert_status(404);
+    let fourth = revise(&site, &owner, &id, 3, (0, 2)).await;
+    decide(&app, &a, &[fourth], "approve_selected").await.assert_ok();
+    assert_eq!(hazards(&app, &id, fourth).await, ["Locked gate"]);
+    Ok(())
+}
+
+/// Reports that were there before the line was kept, and those of an author who has left.
+#[laravel::test]
+async fn hazards_from_before_the_line_was_kept_come_back_and_outlive_their_version(
+    app: Application,
+) -> laravel::Result<()> {
+    let site = Site::on(&app, Mount::Account);
+    let owner = site.person("owner").await?;
+    let walker = site.person("walker").await?;
+    let a = door(&app, &administrator("first").await?).await;
+    let (id, first) = submit(&site, &owner, "Forest").await?;
+    decide(&app, &a, &[first], "approve_selected").await.assert_ok();
+    let bridge = hazard(&site, &walker, &id, first, "Bridge gone").await;
+    post(&app, &a, "reports", json!({"id":bridge,"action":"approve"}))
+        .await
+        .assert_ok();
+    let second = revise(&site, &owner, &id, 1, (0, 3)).await;
+    decide(&app, &a, &[second], "approve_selected").await.assert_ok();
+
+    // As the older program left them: the report names a version, and nothing says where that one went.
+    db::query!("UPDATE route_reports SET line = NULL").update().await?;
+    assert_eq!(hazards(&app, &id, second).await, [] as [&str; 0]);
+    for _ in 0..2 {
+        db::transaction(async |tx| backfill_reported_lines::migrate(tx).await).await?;
+        assert_eq!(hazards(&app, &id, second).await, ["Bridge gone"]);
+    }
+    let target = db::query!("SELECT target FROM route_reports")
+        .scalar::<String>()
+        .await?;
+    assert_eq!(target, Some(format!("community:{first}")), "the version that was seen");
+
+    // The versions before the last go with the author's account, and the route stays without a name.
+    owner.user.erase().await?;
+    assert_eq!(
+        db::query!("SELECT count(*) FROM contributed_route_versions")
+            .scalar::<i64>()
+            .await?,
+        Some(1)
+    );
+    assert_eq!(hazards(&app, &id, second).await, ["Bridge gone"]);
+    Ok(())
+}
+
 #[laravel::test(app=mail_app)]
 async fn notifications_wait_for_commit_and_deliver_only_the_intended_content(app: Application) -> laravel::Result<()> {
     let mail = mail::fake();
@@ -1157,7 +1321,17 @@ async fn notifications_wait_for_commit_and_deliver_only_the_intended_content(app
     assert_eq!(sent.len(), 3);
     assert!(sent[2].has_to(owner.user.email.as_str()));
     assert_eq!(sent[2].subject(), Locale::Es.t("mail.reviews.published"));
-    assert!(sent[2].html().unwrap().contains(&format!("/es/map?r={id}")));
+    // An installed app opens the address and reads only what is after the `#`: a place, and the route beside it.
+    let on_map = map_link::to_route(id.parse().unwrap(), [10.0, 60.0, 10.01, 60.01]);
+    assert!(on_map.starts_with("/map#13.2/60.005/10.005&r="), "{on_map}");
+    let leads_to_the_map = |message: &mail::SentEmail<ReviewNotice>, language: &str| {
+        let html = message.html().unwrap();
+        let address = format!("{language}{on_map}");
+        assert!(html.contains(&address.replace('&', "&amp;")), "{html}");
+        assert!(message.text().unwrap().contains(&address));
+        assert!(!html.contains("map?r="));
+    };
+    leads_to_the_map(&sent[2], "/es");
     assert!(!sent[2].html().unwrap().contains("<i>Synthetic</i>"));
     assert!(sent[2].text().is_some());
     let report = site
@@ -1182,6 +1356,7 @@ async fn notifications_wait_for_commit_and_deliver_only_the_intended_content(app
     assert!(sent[3].html().unwrap().contains("kind=reports"));
     assert!(sent[4].has_to(owner.user.email.as_str()));
     assert_eq!(sent[4].subject(), Locale::Nn.t("mail.reviews.report"));
+    leads_to_the_map(&sent[4], "/nn");
     for message in &sent[3..] {
         assert!(message.attachments().is_empty());
         for body in [message.html().unwrap(), message.text().unwrap()] {
@@ -1190,6 +1365,31 @@ async fn notifications_wait_for_commit_and_deliver_only_the_intended_content(app
             assert!(!body.contains(owner.username()));
         }
     }
+
+    // A route that is off the map has no place to open at. The address still names it, and the website says that it is
+    // gone.
+    let late = site
+        .post(
+            &owner,
+            "/route-reports",
+            json!({"route_id":id,"revision":version.to_string(),
+            "category":"info","message":"Muddy","observed_on":"2025-01-01","locale":"en"}),
+        )
+        .await;
+    late.assert_status(201);
+    site.post(
+        &owner,
+        &format!("/contributed-routes/{id}/withdraw"),
+        json!({"revision":1}),
+    )
+    .await
+    .assert_ok();
+    post(&app, &a, "reports", json!({"id":late.json()["id"],"action":"resolve"}))
+        .await
+        .assert_ok();
+    let sent = mail.sent::<ReviewNotice>();
+    assert_eq!(sent.len(), 7);
+    assert!(sent[6].html().unwrap().contains(&format!("/en/map?r={id}")));
     Ok(())
 }
 

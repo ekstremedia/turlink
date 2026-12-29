@@ -83,6 +83,9 @@ struct Row {
     approved_by: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     approved_at: Option<laravel::time::Timestamp>,
+    /// How many published reports leave the route if this version of it is approved, for it has another line.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reports_lost: Option<i64>,
     #[serde(skip)]
     total: i64,
 }
@@ -137,8 +140,10 @@ pub async fn index(
     let admin_id = admin.id as i64;
     let limit = super::PER_PAGE as i64;
     let asked = listing.page.unwrap_or(1).clamp(1, i32::MAX as u64) as i64;
+    let today = super::calendar::today()?.to_string();
     // One round trip, including the total and the last page when the last item on this one was decided.
-    // Only the final page resolves approving usernames, by primary key. No geometry or JSON enters the sort.
+    // Only the final page resolves approving usernames, by primary key, and compares the lines of a route that has
+    // published reports. No geometry or JSON enters the sort.
     let rows = db::query!(
         "WITH items AS (
             SELECT v.id, NULL::uuid AS report, r.id AS route_id, v.title, CASE WHEN u.banned_at IS NULL THEN u.username END AS username,
@@ -175,6 +180,13 @@ pub async fn index(
                CASE WHEN i.status = 'accepted'
                     THEN (SELECT username FROM users WHERE id = i.reviewed_by) END AS approved_by,
                CASE WHEN i.status = 'accepted' THEN i.reviewed_at END AS approved_at,
+               CASE WHEN i.status = 'pending' AND i.report IS NULL THEN (
+                   SELECT nullif(count(*), 0) FROM route_reports p JOIN users u ON u.id = p.owner_id
+                    WHERE p.route_id = i.route_id AND p.status = 'accepted' AND p.category <> 'privacy'
+                      AND u.banned_at IS NULL AND (p.expires_on IS NULL OR p.expires_on >= {today}::date)
+                      AND p.line = (SELECT reported_line('community:' || r.published_version)
+                                      FROM contributed_routes r WHERE r.id = i.route_id)
+                      AND p.line <> (SELECT reported_line('community:' || i.id))) END AS reports_lost,
                EXISTS(SELECT 1 FROM route_review_receipts
                        WHERE admin_id = {admin_id} AND version_id = i.id AND reviewed) AS reviewed
           FROM ranked i WHERE (pos - 1) / {limit} = least({asked} - 1, (total - 1) / {limit}) ORDER BY pos"
@@ -292,17 +304,7 @@ pub async fn details(
             .scalar::<Value>()
             .await?
         }
-        (None, Some(id), None, None) => {
-            let id = parse_id(&id)?;
-            db::query!(
-                "SELECT jsonb_build_object('report', jsonb_build_object('message', p.message,
-                          'observed_on', p.observed_on, 'lon', p.lon, 'lat', p.lat, 'expires_on', p.expires_on),
-                          'owner', p.owner_id, 'reason', p.reason, 'reviewed_at', p.reviewed_at AT TIME ZONE 'UTC')
-                   FROM route_reports p JOIN users u ON u.id = p.owner_id WHERE p.id = {id} AND u.banned_at IS NULL"
-            )
-            .scalar::<Value>()
-            .await?
-        }
+        (None, Some(id), None, None) => Some(report(parse_id(&id)?).await?),
         _ => laravel::abort!(422),
     };
     let mut detail = detail.or_abort(409)?;
@@ -312,6 +314,37 @@ pub async fn details(
         }
     }
     Ok(Json(detail))
+}
+
+/// What somebody reported. While it waits or is published, `line` says that the route no longer has the line it was
+/// made for, and so does not show the report: the version of a walker's route that was `seen` and the one that is `shown`,
+/// or that the route is `gone`.
+async fn report(id: Uuid) -> laravel::Result<Value> {
+    let (mut body, line, route_id, reported, open) = db::query!(
+        "SELECT jsonb_build_object('report', jsonb_build_object('message', p.message,
+                  'observed_on', p.observed_on, 'lon', p.lon, 'lat', p.lat, 'expires_on', p.expires_on),
+                  'owner', p.owner_id, 'reason', p.reason, 'reviewed_at', p.reviewed_at AT TIME ZONE 'UTC'),
+                jsonb_build_object(
+                  'seen', (SELECT revision FROM contributed_route_versions v
+                            WHERE v.route_id = p.route_id AND 'community:' || v.id = p.target),
+                  'shown', (SELECT revision FROM public_contributed_routes v WHERE v.route_id = p.route_id)),
+                p.route_id, p.line, p.status IN ('pending', 'accepted')
+           FROM route_reports p JOIN users u ON u.id = p.owner_id WHERE p.id = {id} AND u.banned_at IS NULL"
+    )
+    .select_one_as::<(Value, Value, Uuid, String, bool)>()
+    .await?
+    .or_abort(409)?;
+    if open {
+        let gone = match community::has_line(route_id, &reported).await {
+            Ok(true) => return Ok(body),
+            Ok(false) => false,
+            Err(error) if error.status().as_u16() == 404 => true,
+            Err(error) => return Err(error),
+        };
+        body["line"] = line;
+        body["line"]["gone"] = json!(gone);
+    }
+    Ok(body)
 }
 
 /// Approve a selection from the queue or act on an individually inspected version.
@@ -493,7 +526,7 @@ pub struct Moderation {
 }
 
 /// Recheck the public identity before deciding. Catalogue reads use their own read-only transaction.
-/// A report is always served against its stored target, even if the route changes during approval.
+/// A report is always served against its stored line, even if the route changes during approval.
 pub async fn moderate(
     Authenticated(admin): Authenticated<User>,
     Valid(form): Valid<Moderation>,
@@ -516,15 +549,15 @@ pub async fn moderate(
             }
             expires = Some(value);
         }
-        let (route_id, target, category) =
-            db::query!("SELECT route_id, target, category FROM route_reports WHERE id = {id} AND status = 'pending'")
+        let (route_id, line, category) =
+            db::query!("SELECT route_id, line, category FROM route_reports WHERE id = {id} AND status = 'pending'")
                 .select_one_as::<(Uuid, String, String)>()
                 .await?
                 .or_abort(409)?;
         if category == "privacy" {
             laravel::abort!(422);
         }
-        if community::report_target(route_id, "").await? != target {
+        if !community::has_line(route_id, &line).await? {
             laravel::abort!(409);
         }
     }
