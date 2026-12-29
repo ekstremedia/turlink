@@ -29,6 +29,13 @@ import { insideAnyZone } from './zones';
 const MAX_H_ACC_M = 150;
 /** More than this since the last fix of a recording found after a reload, and the person is asked first (R15). */
 const RESUME_ASK_AFTER_MS = 30 * 60_000;
+/**
+ * A fix may be this far ahead of the device's clock (R18). Chrome on Android gives a GPS fix the satellites' time, and a phone
+ * without a network can be behind it. More is a clock, or a fix, that says nothing about when the person was there.
+ */
+const MAX_AHEAD_MS = 10 * 60_000;
+/** After this many fixes in a row that were refused for their time, the person is told that the clock is wrong. */
+const TELL_CLOCK_AFTER = 10;
 /** A walk paused for this long gets one reminder (R13). */
 const PAUSE_REMIND_AFTER_MS = 30 * 60_000;
 
@@ -96,7 +103,8 @@ export interface RecorderState {
     times: number[][];
     /** The latest fix that was kept. */
     last: GeoFix | null;
-    error?: 'denied' | 'unavailable' | 'storage';
+    /** `clock`: the device's clock is so wrong that no fix can be placed in the walk. It ends with the next fix kept. */
+    error?: 'denied' | 'unavailable' | 'clock' | 'storage';
     /** The "Still recording?" question is up (R14). */
     still: boolean;
     /** The reminder after 30 minutes of pause is up (R13). */
@@ -199,6 +207,8 @@ export function createRecorder(deps: RecorderDeps): Recorder {
     /** The next fix follows a break of the recording (a reload, a pause): it starts a new segment. */
     let afterGap = false;
     let pendingBreak = false;
+    /** How far the latest fix was ahead of the device's clock: the least that the clock is behind. */
+    let ahead = 0;
     // The browser can deliver a retired watch's callbacks even after a different owner started a new watch.
     let feed = 0;
     let starting = false;
@@ -254,16 +264,25 @@ export function createRecorder(deps: RecorderDeps): Recorder {
         const active = ++feed;
         // A continuous map watch may deliver a sample captured during the previous pause.
         const started = deps.now();
+        // The same moment by the time of the fixes, as long as the clock is still behind them.
+        const startedAhead = started + ahead;
+        let refused = 0;
         stopWatching = deps.geo.watch(
             (fix) => {
                 if (active !== feed) return;
-                if (!(fix.t >= started && fix.t <= deps.now())) {
+                const lead = fix.t - deps.now();
+                if (!(fix.t >= (lead > 0 ? startedAhead : started) && lead <= MAX_AHEAD_MS)) {
                     // A bad clock cannot advance sampling or prove an uninterrupted public segment.
+                    const tell = ++refused >= TELL_CLOCK_AFTER;
                     void enqueue(async () => {
-                        if (active === feed) pendingBreak = true;
+                        if (active !== feed) return;
+                        pendingBreak = true;
+                        if (tell) change({ error: 'clock' });
                     });
                     return;
                 }
+                refused = 0;
+                ahead = Math.max(0, lead);
                 // Begin the device read at receipt. A queued write or a missed tab signal
                 // must not let a subsequent zone removal expose this original.
                 const hidden = hiddenAtCapture(fix);
@@ -417,7 +436,7 @@ export function createRecorder(deps: RecorderDeps): Recorder {
         // The first fix kept starts the clock: waiting for the position is not running time (R13).
         const patch = {
             nextN: original.n + 1,
-            lastFixMs: fix.t,
+            lastFixMs: Math.min(fix.t, deps.now()),
             distanceM: trip.distanceM + stepM,
             clockFromMs: trip.clockFromMs ?? deps.now(),
         };
@@ -470,7 +489,7 @@ export function createRecorder(deps: RecorderDeps): Recorder {
         for (let i = Math.max(1, trip.nextN); i < originals.length; i++) {
             if (!originals[i]!.gap) distanceM += deps.distance(originals[i - 1]!, originals[i]!);
         }
-        return { ...trip, nextN: last.n + 1, lastFixMs: last.t, distanceM };
+        return { ...trip, nextN: last.n + 1, lastFixMs: Math.min(last.t, deps.now()), distanceM };
     }
 
     /** Loads a walk's originals into the state the next fix reads. */
@@ -925,7 +944,8 @@ export function createRecorder(deps: RecorderDeps): Recorder {
                     };
                 });
                 if (updated) change({ trip: updated });
-                return finish(anchor.t);
+                // The running time is counted by the device's clock, which the anchor's own time can be ahead of.
+                return finish(anchor.t - ahead);
             });
         },
     };

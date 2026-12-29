@@ -155,6 +155,11 @@ function setup({
             feed!.fix(fix),
             ctl.recorder.idle()
         ),
+        /** A fix whose own time says nothing about the device's clock, which stays where `clock` put it. */
+        stamped: async (fix: GeoFix, ctl: { recorder: { idle(): Promise<void> } }) => (
+            feed!.fix(fix),
+            ctl.recorder.idle()
+        ),
         denied: () => feed!.error('denied'),
         unavailable: () => feed!.error('unavailable'),
         /** Another tab (or `/account/me` in this one) made `id` the remembered account; `null` is a logout. */
@@ -575,6 +580,29 @@ async function walkOn(
 ) {
     for (let i = 0; i < count; i++) await it.fix(fixAt(from + i * 5, i * 7, 0, extra(i)), it.ctl);
 }
+
+describe('a phone whose clock is behind the time of its fixes', () => {
+    it('counts, saves and sends the whole walk, with the times of the fixes', async () => {
+        const it = await recording({ discovered: ACCOUNT });
+        for (let i = 0; i < 4; i++) {
+            it.clock(i * 5 + 0.3);
+            await it.stamped(fixAt(i * 5 + 5, i * 7), it.ctl);
+        }
+        expect(it.ctl.numbers()).toMatchObject({ status: 'recording', fixes: 4, timeMs: 15_000 });
+        expect(it.ctl.numbers()!.distanceM).toBeCloseTo(21, 0);
+
+        it.ctl.openFinish();
+        expect(await it.ctl.saveFinish('')).toBe('saved');
+
+        const { uuid } = it.ctl.state.trips[0]!;
+        expect(it.server.kinds()).toEqual(['put', 'points', 'end']);
+        expect(it.server.calls[0]!.body).toMatchObject({ started_at_ms: T0 + 5_000 });
+        expect((it.server.calls[1]!.body as Array<{ t: number }>).map(({ t }) => t - T0)).toEqual([
+            5_000, 10_000, 15_000, 20_000,
+        ]);
+        expect(it.server.trips.get(uuid)).toMatchObject({ endedAtMs: T0 + 20_000 });
+    });
+});
 
 describe('pause and continue (R13)', () => {
     it('Pause stops the walk where it is and Continue records again; the status says which', async () => {

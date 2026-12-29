@@ -68,7 +68,8 @@ break it easily:
 
 1. `pressRecord` in the controller loads the core. It stops if the browser has refused the position.
 2. `recorder.ts` takes a Web Lock, so that one tab records at a time. It holds the lock while the walk is paused too.
-3. A position worse than 150 m is dropped, and so is one that comes sooner than the chosen interval.
+3. A position worse than 150 m is dropped, and so is one that comes sooner than the chosen interval, one from before the
+   press, and one more than 10 minutes ahead of the device's clock (R18 of [map-screen.md](map-screen.md)).
 4. Each position is written to IndexedDB before the next is taken: first the original (`fixes`), then the upload queue
    (`queue`) if it is outside every hidden zone, then the trip. A crash loses one position at most.
 5. After a pause, a reload or a zone, the next queued point carries `new_segment`. No distance is counted across it.

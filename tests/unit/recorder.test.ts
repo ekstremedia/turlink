@@ -188,6 +188,159 @@ describe('starting', () => {
     });
 });
 
+describe('a device whose clock is behind the time of the fixes', () => {
+    /** `count` fixes five seconds and 7 m apart, each stamped `behind` seconds ahead of the clock and delivered 0.3 s late. */
+    async function walkBehind(it: ReturnType<typeof setup>, behind: number, count: number, from = 0) {
+        for (let i = 0; i < count; i++) {
+            it.clock(from + i * 5 + 0.3);
+            await it.late(fixAt(from + i * 5 + behind, i * 7));
+        }
+    }
+
+    it.each([2, 60, 9 * 60])(
+        'records the whole walk when it is %i s behind, at the times the fixes carry',
+        async (behind) => {
+            const it = setup();
+            await it.recorder.start();
+            await walkBehind(it, behind, 10);
+
+            const { uuid, nextN } = await it.trip();
+            expect(nextN).toBe(10);
+            expect(it.recorder.state.distanceM).toBeCloseTo(63, 0);
+            expect(it.recorder.state.error).toBeUndefined();
+            const queued = await it.store.queueRange(uuid, 0, 100);
+            expect(queued.map(({ point }) => point.t)).toEqual(
+                Array.from({ length: 10 }, (_, i) => T0 + (i * 5 + behind) * 1000),
+            );
+        },
+    );
+
+    it('draws one line when the clock is so little behind that only some fixes are ahead of it', async () => {
+        const it = setup();
+        await it.recorder.start();
+        // The clock is 0.5 s behind: a fix that takes 0.7 s to come is not ahead of it, one that takes 0.3 s is.
+        for (let i = 0; i < 10; i++) {
+            it.clock(i * 5 + (i % 2 ? 0.3 : 0.7));
+            await it.late(fixAt(i * 5 + 0.5, i * 7));
+        }
+        const points = await it.store.queueRange((await it.trip()).uuid, 0, 100);
+        expect(points).toHaveLength(10);
+        expect(points.filter(({ point }) => point.new_segment)).toEqual([]);
+    });
+
+    it('still refuses a fix from before Continue, or from before the next start', async () => {
+        const it = setup();
+        await it.recorder.start();
+        await walkBehind(it, 180, 3);
+        await it.recorder.pause();
+        it.clock(600);
+        await it.recorder.continue();
+        // Taken a minute before the press by its own time. The clock alone would call it two minutes too new.
+        it.clock(601);
+        await it.late(fixAt(600 - 60 + 180, 900));
+        expect((await it.trip()).nextN).toBe(3);
+        it.clock(602);
+        await it.late(fixAt(601 + 180, 905));
+        expect((await it.trip()).nextN).toBe(4);
+
+        await it.recorder.stop();
+        it.clock(700);
+        await it.recorder.start();
+        const { uuid } = it.recorder.state.trip!;
+        it.clock(701);
+        await it.late(fixAt(700 - 30 + 180, 1000));
+        expect(await it.store.fixes(uuid)).toEqual([]);
+        it.clock(702);
+        await it.late(fixAt(701 + 180, 1005));
+        expect(await it.store.fixes(uuid)).toHaveLength(1);
+    });
+
+    it('loses nothing after Continue when the clock was put right during the pause', async () => {
+        const it = setup();
+        await it.recorder.start();
+        await walkBehind(it, 180, 3);
+        await it.recorder.pause();
+        // The network's time has come: the clock and the fixes agree from here on.
+        it.clock(600 + 180);
+        await it.recorder.continue();
+        it.clock(601 + 180);
+        await it.late(fixAt(600.7 + 180, 900));
+        expect((await it.trip()).nextN).toBe(4);
+    });
+
+    it('says that the clock is wrong when it is too far behind to believe, and records once it is put right', async () => {
+        const it = setup();
+        await it.recorder.start();
+        await walkBehind(it, 3600, 9);
+        // One odd reading, or a few, is not a clock.
+        expect(it.recorder.state.error).toBeUndefined();
+        await walkBehind(it, 3600, 5, 45);
+        expect(it.recorder.state.error).toBe('clock');
+        expect(it.recorder.state.phase).toBe('recording');
+        expect((await it.trip()).nextN).toBe(0);
+
+        it.clock(3700);
+        await it.late(fixAt(3699.5, 100));
+        expect(it.recorder.state.error).toBeUndefined();
+        expect((await it.trip()).nextN).toBe(1);
+    });
+
+    it('says so too when it is ahead, so that every fix looks older than the start', async () => {
+        const it = setup();
+        it.clock(3600);
+        await it.recorder.start();
+        for (let i = 0; i < 12; i++) {
+            it.clock(3600 + i * 5 + 0.3);
+            await it.late(fixAt(i * 5, i * 7));
+        }
+        expect(it.recorder.state.error).toBe('clock');
+    });
+
+    it('counts the running time and the gap after a reload by the clock, not by the later time of the last fix', async () => {
+        const it = setup();
+        await it.recorder.start();
+        await walkBehind(it, 300, 10); // the last at 45.3 s on the clock
+        it.closePage();
+        it.clock(45.3 + 31 * 60);
+        const second = it.again();
+        expect(await second.recover()).toBe('ask');
+        expect(second.state.gapMinutes).toBe(31);
+        // The first fix started the clock at 0.3 s.
+        expect(runningMs(second.state.trip!, T0 + 9_999_999)).toBe(45_000);
+        const ended = await second.stopFromResume();
+        expect(ended!.runMs).toBe(45_000);
+    });
+
+    it('does not count time that has not been when a walk is found again whose record lagged behind its last fix', async () => {
+        const it = setup();
+        await it.recorder.start();
+        await walkBehind(it, 300, 2);
+        const { uuid } = await it.trip();
+        // The page closed between writing the third fix and writing that it was there.
+        await it.store.appendFix(uuid, { n: 2, ...fixAt(310, 14), hidden: false });
+        it.closePage();
+        it.clock(20.3);
+        const second = it.again();
+        await second.recover();
+        expect(second.state.trip!.nextN).toBe(3);
+        expect(second.state.trip!.runMs).toBeLessThanOrEqual(20_000);
+    });
+
+    it('ends a forgotten recording with the running time up to where the movement ended', async () => {
+        const it = setup();
+        await it.recorder.start();
+        await walkBehind(it, 300, 10);
+        for (let i = 0; i < 400; i++) {
+            it.clock(50 + i * 5 + 0.3);
+            await it.late(fixAt(50 + i * 5 + 300, 63 + (i % 2)));
+        }
+        expect(it.recorder.state.still).toBe(true);
+        const ended = await it.recorder.stillStop();
+        // The anchor is fix 8, taken at 40 s: as for a device with the right time.
+        expect(ended!.runMs).toBe(40_000);
+    });
+});
+
 describe('a fix', () => {
     it('is written to the originals and queued before the next is taken (R11), and counted and drawn', async () => {
         const it = setup();

@@ -300,7 +300,7 @@ function accessibleName(element: Element): string {
 
 /** The device gives a reading, as the browser's `watchPosition` does. */
 const reading = (harness: Harness, fix: GeoFix) => {
-    // Match the recording device's wall clock to each synthetic fix. The GPS gate rejects future timestamps.
+    // Match the recording device's wall clock to each synthetic fix, as on a phone with the right time.
     harness.clock((fix.t - T0) / 1000);
     harness.fix(fix);
 };
@@ -520,6 +520,26 @@ describe('recording', () => {
         expect(id(host, 'map-status')!.getAttribute('role')).toBe('status');
         expect(id(host, 'map-pause')!.dataset.state).toBe('recording');
         expect(id(host, 'map-browser-note')!.textContent).toContain('bare opp mens denne siden er åpen');
+    });
+
+    it('says that the clock is wrong when it keeps every fix out of the walk, and not after it is put right', async () => {
+        vi.useFakeTimers({ toFake: ['Date'], now: T0 });
+        const screen = await recordingScreen();
+        const { host, ctl } = screen;
+        // The phone is an hour behind the satellites: the dot moves, and nothing can be recorded.
+        for (let second = 0; second < 60; second += 5) screen.fix(fixAt(3600 + second, second));
+        await ctl.recorder.idle();
+        await settle();
+        expect(ctl.state.position).not.toBeNull();
+        expect(id(host, 'map-status')!.dataset.state).toBe('waiting');
+        expect(id(host, 'map-clock-note')!.textContent).toContain('Klokken på enheten går feil');
+
+        reading(screen, fixAt(3665, 65));
+        await ctl.recorder.idle();
+        await settle();
+        expect(id(host, 'map-status')!.dataset.state).toBe('recording');
+        expect(ctl.recorder.state.error).toBeUndefined();
+        expect(id(host, 'map-clock-note')?.inert ?? true).toBe(true);
     });
 
     it('shows time, distance and ascent in the contract’s shapes once there are fixes, and height with its profile in the finish dialog', async () => {

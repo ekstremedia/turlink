@@ -5,6 +5,9 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Record a walk on a phone whose clock is behind the time of its GPS fixes. Every fix was refused as one from the future
+  while the dot on the map moved, and the walk could not be saved. A fix may now be ten minutes ahead of the clock and
+  keeps its own time. A note tells when the clock is too wrong to record by.
 - Prepare issue forms for bugs, ideas and setup questions. Review container updates and pinned dependencies separately.
 
 - Show the whole map menu on a phone held sideways, including the language and theme controls.

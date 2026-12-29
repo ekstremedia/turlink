@@ -124,7 +124,7 @@ export interface TripRecord {
     name?: string;
     /** The number the next fix will have (`Fix.n`). */
     nextN: number;
-    /** The time of the latest fix, for the gap after a reload (R15). */
+    /** The time of the latest fix, by the device's clock and never after it: for the gap after a reload (R15). */
     lastFixMs: number;
     /** The whole walk's distance in metres, hidden stretches included (the number the bar shows, R36). */
     distanceM: number;
