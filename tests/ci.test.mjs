@@ -55,11 +55,22 @@ test('Dependabot checks both Dockerfiles and the Redis image in Compose for vers
 });
 
 test('the repository can require a full commit for every GitHub Action', () => {
+    assert.deepEqual(workflow.permissions, { contents: 'read' });
     for (const job of Object.values(workflow.jobs)) {
+        assert.equal(job.permissions, undefined);
         for (const { uses } of job.steps) {
             if (uses) assert.match(uses, /@[a-f0-9]{40}$/, uses);
         }
+        for (const step of job.steps.filter((step) => step.uses?.startsWith('actions/checkout@'))) {
+            assert.equal(step.with['persist-credentials'], false);
+        }
     }
+});
+
+test('the Rust and browser jobs use the same pinned database image', () => {
+    const image = workflow.jobs.rust.services.postgres.image;
+    assert.match(image, /^postgis\/postgis:[\d.-]+@sha256:[0-9a-f]{64}$/);
+    assert.equal(workflow.jobs.browser.services.postgres.image, image);
 });
 
 test('the weather client points at the exact Git revision that Cargo locks', () => {
@@ -259,6 +270,15 @@ test('CI and the Docker image run the Rust tests with the same nextest', () => {
     const dockerfile = readFileSync(new URL('../Dockerfile', import.meta.url), 'utf8');
     const [, version] = /^ARG NEXTEST=(\S+)$/m.exec(dockerfile);
     assert.equal(installed.with.tool, `nextest@${version}`);
+});
+
+test('the Docker build checks the nextest download for each architecture before unpacking it', () => {
+    const dockerfile = readFileSync(new URL('../Dockerfile', import.meta.url), 'utf8');
+    const install = dockerfile.split('ARG NEXTEST=')[1].split('\n\n')[0];
+    assert.match(install, /arm64\) build=linux-arm; sha256=[a-f0-9]{64} ;;/);
+    assert.match(install, /amd64\) build=linux; sha256=[a-f0-9]{64} ;;/);
+    assert.match(install, /\*\) exit 1 ;;/);
+    assert.match(install, /curl .* -o (\S+) [^&]+&& .*"\$sha256" \1 \| sha256sum --check - [^&]+&& tar -xzf \1 /);
 });
 
 test('the sync tests use pg_dump from the PostgreSQL service before running Rust tests', () => {

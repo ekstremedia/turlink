@@ -30,10 +30,15 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
 	&& rustup target add wasm32-unknown-unknown
 
 # Runs the Rust tests of all the test programs beside each other (bin/rust-tests.sh). CI has the same version
-# (.github/workflows/ci.yml).
+# (.github/workflows/ci.yml). Update both archive digests from the nextest-rs/nextest release with the version.
 ARG NEXTEST=0.9.154
-RUN case "$(dpkg --print-architecture)" in arm64) build=linux-arm ;; *) build=linux ;; esac \
+RUN case "$(dpkg --print-architecture)" in \
+		arm64) build=linux-arm; sha256=991bd6d0abb41769429936b95e3ae3f925e61a6098cc205d73aca3b1bffabe80 ;; \
+		amd64) build=linux; sha256=4168dffaa1d41dd9490c7027e4f59fe654d0a139cebcc96bf418d42c7c4b0e31 ;; \
+		*) exit 1 ;; \
+	esac \
 	&& curl -fsSL "https://get.nexte.st/$NEXTEST/$build" -o /tmp/nextest.tar.gz \
+	&& printf '%s  %s\n' "$sha256" /tmp/nextest.tar.gz | sha256sum --check - \
 	&& tar -xzf /tmp/nextest.tar.gz -C /usr/local/cargo/bin \
 	&& rm /tmp/nextest.tar.gz
 
