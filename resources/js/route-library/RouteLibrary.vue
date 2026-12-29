@@ -469,7 +469,7 @@ async function save(asNew: boolean) {
             emit('saved', result.value);
         }
         if (props.request === 'leave') emit('close', true);
-        else if (old && (props.request === 'save-as' || mode.value === 'gone'))
+        else if (old && (props.request === 'save-as' || mode.value === 'gone' || mode.value === 'conflict'))
             emit('load', result.value, planBytes(result.value.route), current);
         else mode.value = 'saved';
     } finally {

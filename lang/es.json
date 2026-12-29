@@ -1272,6 +1272,7 @@
     "changelog.note.route_reports": "Los avisos de peligro siguen en la ruta cuando su autor corrige el título o la descripción.",
     "changelog.note.accept_again": "Si pierdes la conexión al aceptar una solicitud de amistad, puedes volver a pulsar Aceptar sin problema.",
     "changelog.note.map_returns": "Si pierdes la cobertura, el resto del mapa se carga solo cuando vuelve.",
+    "changelog.note.plan_copy": "Si la ruta cambia en otro dispositivo y guardas una copia, seguirás editando la copia.",
     "changelog.note.plan_login": "Puedes seguir editando una ruta de Mis rutas después de volver a iniciar sesión.",
     "changelog.note.gpx_draft": "La herramienta GPX conserva tu borrador aunque la conexión sea mala cuando sigues editando.",
     "changelog.note.route_changes": "Los cambios sin guardar en una ruta de Mis rutas ya no se pierden al abrir el mapa en otra pestaña.",

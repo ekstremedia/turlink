@@ -189,6 +189,38 @@ describe('a route from the account with changes that are not saved', () => {
         expect(warns()).toBe(false);
     });
 
+    it('uses the copy for the next save after a conflict', async () => {
+        const host = await changedRoute();
+        const save = async () => {
+            window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true }));
+            await shows(host, '[data-testid="save-plan"]');
+            press(host, '[data-testid="save-plan"]');
+        };
+        answers[`/account/route-plans/${id}`] = () => new Response(null, { status: 412 });
+        await save();
+        await shows(host, 'dialog[open] [role="alert"]');
+
+        const copy = {
+            id: '018f0000-0000-7000-8000-000000000009',
+            revision: 1,
+            route: { ...route, title: 'Copy', segments: [route.segments[0]!.slice(0, 2)] },
+        };
+        const title = host.querySelector<HTMLInputElement>('[data-testid="plan-title"]')!;
+        title.value = 'Copy';
+        title.dispatchEvent(new Event('input', { bubbles: true }));
+        answers['/account/route-plans'] = () => Response.json(copy);
+        press(host, '[data-testid="save-plan"]');
+        await vi.waitFor(() => expect(status(host)).toContain('Copy'));
+        expect(warns()).toBe(false);
+
+        const target = `/account/route-plans/${copy.id}`;
+        answers[target] = () => Response.json({ ...copy, revision: 2 });
+        await save();
+        await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith(target, expect.objectContaining({ method: 'PUT' })));
+        const sent = vi.mocked(fetch).mock.calls.find(([url]) => url === target)!;
+        expect(JSON.parse(String(sent[1]!.body))).toMatchObject({ revision: 1, route: { title: 'Copy' } });
+    });
+
     it('stays open, changes and all, when the map in another tab confirms the same person', async () => {
         const host = await changedRoute();
         expect(warns()).toBe(true);

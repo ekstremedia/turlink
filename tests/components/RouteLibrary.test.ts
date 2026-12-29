@@ -1130,7 +1130,9 @@ describe('the private route library', () => {
         expect(api).toHaveBeenCalledWith('PUT', 'route-plans/mine', { revision: 2, route: renamed.route });
     });
     it('offers a separate copy on a stale write and never overwrites the newer plan', async () => {
+        const load = vi.fn();
         const host = mountPage(RouteLibrary, {
+            onLoad: load,
             request: 'save',
             viewer: await viewer(),
             plan: project,
@@ -1141,9 +1143,10 @@ describe('the private route library', () => {
         await click(by(host, 'save-plan'));
         await vi.waitFor(() => expect(host.textContent).toContain(nb['community.editor.conflict_note']));
         expect(api).toHaveBeenNthCalledWith(1, 'PUT', 'route-plans/mine', { revision: 2, route });
-        api.mockResolvedValueOnce({ status: 200, body: { ...project, id: 'duplicate' } });
+        const copy = { ...project, id: 'duplicate', revision: 1 };
+        api.mockResolvedValueOnce({ status: 200, body: copy });
         await click(by(host, 'save-plan'));
-        await vi.waitFor(() => expect(host.textContent).toContain(nb['community.editor.saved_note']));
+        await vi.waitFor(() => expect(load).toHaveBeenCalledWith(copy, planBytes(route), expect.any(Function)));
         expect(api).toHaveBeenNthCalledWith(2, 'POST', 'route-plans', { plan_id: 'mine', plan_revision: 2, route });
     });
 });
