@@ -16,7 +16,7 @@ import '../../resources/js/gpx/file-editor';
 import { journalRecord } from '../../resources/js/gpx/journal-entry';
 import { createReader } from '../../resources/js/gpx/parse';
 import type { WorkerRequest } from '../../resources/js/gpx/parse.worker';
-import { idbStore } from '../../resources/js/gpx/storage';
+import { DATABASE, idbStore } from '../../resources/js/gpx/storage';
 import { coreUrl } from '../../resources/js/gpx/core-url';
 import { forgetStyle } from '../../resources/js/gpx/map-style';
 import { tripViewSource } from '../../resources/js/gpx/trip-view';
@@ -1332,6 +1332,56 @@ describe('continuing a kept trip in poor signal', () => {
         await new Promise((resolve) => setTimeout(resolve, 50));
 
         expect(await store.load()).toMatchObject({ id: 'kept', name: 'Skogstur.gpx' });
+    });
+});
+
+describe('a kept trip that the page could not find at first', () => {
+    const part = (host: HTMLElement, name: string) => host.querySelector<HTMLElement>(`[data-keep="${name}"]`);
+
+    /** A trip kept on an earlier visit, in a browser that cannot open the draft's database until `storage.works`. */
+    async function hidden() {
+        const factory = new IDBFactory();
+        const storage = { works: true };
+        const open = factory.open.bind(factory);
+        const opens = vi.spyOn(factory, 'open').mockImplementation((name, version) => {
+            if (!storage.works && name === DATABASE) throw new DOMException('Internal error', 'UnknownError');
+            return open(name, version);
+        });
+        vi.stubGlobal('indexedDB', factory);
+        const store = idbStore(factory);
+        const bytes = new TextEncoder().encode(fixtureText('loop')).buffer as ArrayBuffer;
+        await store.save({ id: 'kept', name: 'Skogstur.gpx', bytes, journal: journalRecord({ op: 'delete', at: 5 }) });
+        storage.works = false;
+        opens.mockClear();
+        const host = mountPage();
+        await vi.waitFor(() => expect(opens).toHaveBeenCalledWith(DATABASE, 1));
+        await new Promise((resolve) => setTimeout(resolve));
+        expect(part(host, 'offer')).toBeNull();
+        return { host, store, storage };
+    }
+
+    it.each([
+        ['the page is shown again', () => document.dispatchEvent(new Event('visibilitychange'))],
+        ['the network returns', () => window.dispatchEvent(new Event('online'))],
+    ])('is offered when %s', async (_, happens) => {
+        const { host, storage } = await hidden();
+        storage.works = true;
+
+        happens();
+
+        await vi.waitFor(() => expect(part(host, 'offer')?.textContent).toContain('Skogstur.gpx'));
+    });
+
+    it('is named beside another trip before a change replaces it', async () => {
+        const { host, store, storage } = await hidden();
+        storage.works = true;
+
+        choose(host, fileOf('Kysttur.gpx', fixtureText('loop')));
+
+        await vi.waitFor(() =>
+            expect(part(host, 'state')?.textContent).toBe(nb['gpx.keep.replaces'].replace('{name}', 'Skogstur.gpx')),
+        );
+        expect(await store.load()).toMatchObject({ name: 'Skogstur.gpx' });
     });
 });
 

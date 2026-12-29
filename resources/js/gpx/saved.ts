@@ -175,6 +175,8 @@ export interface SavedCopy {
     quiet: ShallowRef<boolean>;
     /** Looks for a kept trip (at page load) so that it can be offered. Never throws. */
     check(): Promise<void>;
+    /** Looks again if the storage could not say at the last look: the page is shown again, or the network is back. */
+    checkAgain(): Promise<void>;
     /** Opens the kept trip with its edits. Resolves true when it is shown. */
     restore(): Promise<boolean>;
     /** Deletes the automatic draft and cached tiles. Named projects can be removed individually. */
@@ -238,6 +240,8 @@ export function createSavedCopy(
     let work: Promise<unknown> = Promise.resolve();
     // The browser has no storage at all: no use trying on every edit.
     let unavailable = false;
+    // The storage could not say what is kept, for now. That is not "nothing": until it says, no trip is written over it.
+    let unsure = false;
     // Which state was last announced, so that "saved" is said when it is news and not once a second.
     let announced: SaveState['kind'] = 'idle';
 
@@ -263,6 +267,10 @@ export function createSavedCopy(
         return found === 'unavailable' || found === 'full' || found === 'blocked' ? found : 'failed';
     };
 
+    /** The copy itself was read, and no page can open it. */
+    const isUseless = (error: unknown): error is StoreError & { problem: 'version' | 'corrupt' } =>
+        error instanceof StoreError && (error.problem === 'version' || error.problem === 'corrupt');
+
     /** Runs `job` after the writes and removals before it; what it throws is its caller's to see. */
     function enqueue<T>(job: () => Promise<T>): Promise<T> {
         const done = work.then(job);
@@ -285,6 +293,12 @@ export function createSavedCopy(
             if (mine.removed || !mine.dirty) return;
             // The file is written once; the bytes may have gone already when another tab replaced it (nothing to write then).
             if (!mine.stored && !mine.bytes) throw new StoreError('failed');
+            if (unsure) {
+                stored.value = await store.info();
+                unsure = false;
+                // Found only now: the line says what this trip replaces, and the next change does it.
+                if (stored.value && session === mine) return setState({ kind: 'unedited' });
+            }
             mine.dirty = false;
             const journal = mine.journal.snapshot();
             await store.save({
@@ -309,6 +323,8 @@ export function createSavedCopy(
                 stored.value = await enqueue(() => store.info()).catch(() => null);
                 return;
             }
+            // A record that nobody can open is nothing to keep: the next change writes over it.
+            if (isUseless(error)) unsure = false;
             // Not written: the next change, or the page being hidden, tries again.
             mine.dirty = true;
             if (session === mine && !mine.removed) {
@@ -400,6 +416,8 @@ export function createSavedCopy(
             // The journal it comes back with is the one to go on from: `restore` puts it in.
             return setState({ kind: 'saved' });
         }
+        // The line must know what this trip replaces before the first change does it.
+        if (unsure) void check();
         // With no storage at all (found when the page looked for a kept trip) nothing will be kept, and the line must not
         // promise it. Set without a sentence: nothing has gone wrong yet, and the first edit says it.
         if (unavailable) return void (state.value = { kind: 'failed', reason: 'unavailable' });
@@ -511,14 +529,45 @@ export function createSavedCopy(
         }
     }
 
-    /** Deletes the kept copy for good, after what was wrong with it: no message of its own if that fails too. */
+    /** A job that deletes the kept copy for good, after what was wrong with it: no message of its own if that fails too. */
     async function discard() {
         try {
-            await enqueue(() => store.remove());
+            await store.remove();
         } catch {
             // Not removable either: nothing more can be done, and the offer is withdrawn all the same.
         }
         stored.value = null;
+    }
+
+    async function check() {
+        if (store.hasStorage && !(await enqueue(store.hasStorage))) {
+            projects.value = [];
+            stored.value = null;
+            unsure = false;
+            return;
+        }
+        const { library } = store;
+        if (library) {
+            try {
+                projects.value = await enqueue(() => library.list());
+            } catch {
+                // An unavailable library must not prevent recovery of the automatic draft.
+            }
+        }
+        // One job, so that a damaged copy goes before the open trip is written and not with it.
+        await enqueue(async () => {
+            try {
+                stored.value = await store.info();
+                unsure = unavailable = false;
+            } catch (error) {
+                unavailable = reasonOf(error) === 'unavailable';
+                unsure = !stored.value && !isUseless(error);
+                if (isUseless(error)) {
+                    problem.value = t(`gpx.keep.problem.${error.problem}`);
+                    await discard();
+                }
+            }
+        });
     }
 
     return {
@@ -540,30 +589,9 @@ export function createSavedCopy(
         announcement,
         said,
         quiet,
-        async check() {
-            if (store.hasStorage && !(await enqueue(store.hasStorage))) {
-                projects.value = [];
-                stored.value = null;
-                return;
-            }
-            const { library } = store;
-            if (library) {
-                try {
-                    projects.value = await enqueue(() => library.list());
-                } catch {
-                    // An unavailable library must not prevent recovery of the automatic draft.
-                }
-            }
-            try {
-                stored.value = await enqueue(() => store.info());
-            } catch (error) {
-                const found = error instanceof StoreError ? error.problem : 'failed';
-                if (found === 'unavailable') unavailable = true;
-                if (found === 'version' || found === 'corrupt') {
-                    problem.value = t(`gpx.keep.problem.${found}`);
-                    await discard();
-                }
-            }
+        check,
+        checkAgain: async () => {
+            if (unsure) await check();
         },
         async restore() {
             if (restoring.value || saving.value || !stored.value) return false;
@@ -585,7 +613,7 @@ export function createSavedCopy(
                     // while this one was being opened (`superseded`, which needs no text: they asked for the other).
                     if (DAMAGED.has(outcome.code)) {
                         problem.value = t('gpx.keep.problem.corrupt');
-                        await discard();
+                        await enqueue(discard);
                     } else if (outcome.code !== 'superseded') problem.value = t('gpx.keep.problem.core');
                     return false;
                 }
@@ -595,10 +623,9 @@ export function createSavedCopy(
                 return true;
             } catch (error) {
                 adopting = null;
-                const found = error instanceof StoreError ? error.problem : 'failed';
-                if (found === 'version' || found === 'corrupt') {
-                    problem.value = t(`gpx.keep.problem.${found}`);
-                    await discard();
+                if (isUseless(error)) {
+                    problem.value = t(`gpx.keep.problem.${error.problem}`);
+                    await enqueue(discard);
                 } else {
                     problem.value = t('gpx.keep.problem.read', { reason: t(`gpx.keep.reason.${reasonOf(error)}`) });
                 }
@@ -609,8 +636,9 @@ export function createSavedCopy(
         },
         async remove() {
             if (removing.value || saving.value) return false;
-            // The example can offer tile cleanup only. Another tab may have saved a walk since we checked.
-            const tilesOnly = session?.example;
+            // The example can offer tile cleanup only. Another tab may have saved a walk since we checked. While the storage
+            // cannot say what is kept, only the tiles were shown, so nobody has been asked about a trip.
+            const tilesOnly = session?.example || unsure;
             if (tilesOnly && (stored.value || !tilesKept.value)) return false;
             removing.value = true;
             clearTimer();

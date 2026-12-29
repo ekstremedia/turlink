@@ -5,6 +5,8 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Look again for a kept GPX draft when the first look at the browser's storage failed. Until the storage can say what is
+  kept, no other trip is written over it, and removing map tiles leaves it alone.
 - Keep the draft in the GPX tool when its reader could not be fetched, or when the page is left while the draft opens.
   Only a draft that was read and found damaged is deleted. The next try starts a new worker instead of failing for good.
 - Explain who can see a name, location or map preview on a shared walk. The updated privacy notice needs a new operator approval before public sign-up can open.
