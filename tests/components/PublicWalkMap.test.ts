@@ -7,6 +7,7 @@ import { defineComponent, h, shallowRef } from 'vue';
 import PublicWalkMap from '../../resources/js/components/PublicWalkMap.vue';
 import { forgetStyle } from '../../resources/js/gpx/map-style';
 import type { XY } from '../../resources/js/trips/public-walk';
+import { fixture, HELD, rangeAnswer } from '../unit/archive-support';
 import nb from '../../lang/nb.json';
 import { mountPage, nextTick, unmountPages } from './mount';
 
@@ -35,7 +36,13 @@ vi.mock('maplibre-gl', () => ({
         }
         /** The style is there when the test says `emit('style.load')`. */
         setStyle(style: any) {
-            this.sources = new Map(Object.entries(style.sources).map(([id, spec]) => [id, { ...(spec as object) }]));
+            // As MapLibre has them once their archives' headers have been read.
+            this.sources = new Map(
+                Object.entries<any>(style.sources).map(([id, spec]) => [
+                    id,
+                    { id, tiles: spec.url && [`${spec.url}/{z}/{x}/{y}`], ...spec, setUrl: vi.fn() },
+                ]),
+            );
             this.layers = style.layers.map((layer: any) => ({ ...layer, layout: { ...layer.layout } }));
         }
         on(type: string, handler: Handler) {
@@ -94,6 +101,7 @@ vi.mock('maplibre-gl', () => ({
 }));
 
 const outdoor = JSON.parse(readFileSync('public/map/outdoor.json', 'utf8')) as object;
+const satellite = JSON.parse(readFileSync('public/map/satellite.json', 'utf8')) as object;
 /** What the network does with the next requests of the style, first to last; then it works. */
 const answers: Array<() => Response | Promise<Response>> = [];
 const gone = () => Promise.reject(new TypeError('Failed to fetch'));
@@ -262,5 +270,99 @@ describe('the contour lines', () => {
         await vi.advanceTimersByTimeAsync(60_000);
         expect(library.scripts).toHaveBeenCalledTimes(2);
         expect(map.getLayer('contour-minor')).toBeUndefined();
+    });
+});
+
+describe('the tiles that were lost', () => {
+    const { z, x, y } = HELD;
+    /** As MapLibre says that a tile's request failed. */
+    const lose = (map: any, sourceId: string, at = HELD) =>
+        map.emit('error', { sourceId, tile: { tileID: { canonical: at } }, error: new TypeError('Failed to fetch') });
+    /** The tile requests, which the network of the test answers or drops. */
+    let tiles: (url: string, init: RequestInit) => Promise<Response>;
+    const requests = vi.fn((url: string, init: RequestInit) => tiles(url, init));
+    async function open(props?: Record<string, unknown>) {
+        requests.mockClear();
+        tiles = gone;
+        vi.stubGlobal('fetch', (url: string, init: RequestInit) =>
+            url.startsWith('/map/')
+                ? Promise.resolve(Response.json(url.includes('satellite') ? satellite : outdoor))
+                : requests(url, init),
+        );
+        const host = mount(props);
+        return { host, map: await shown(host) };
+    }
+    const back = () => (tiles = async (_url, init) => rangeAnswer(init, fixture));
+
+    it('are asked for again when the network is back, each by its place, and only then', async () => {
+        const { map } = await open();
+        lose(map, 'basemap');
+        lose(map, 'basemap', { z, x: x + 1, y });
+        await vi.advanceTimersByTimeAsync(5_000);
+        expect(requests, 'one read says that there is no network').toHaveBeenCalledTimes(1);
+        expect(map.refreshTiles, 'the coarser picture in its place stays').not.toHaveBeenCalled();
+
+        back();
+        window.dispatchEvent(new Event('online'));
+        await vi.waitFor(() => expect(map.refreshTiles).toHaveBeenCalledTimes(1));
+        expect(map.refreshTiles).toHaveBeenCalledWith('basemap', [HELD, { z, x: x + 1, y }]);
+    });
+
+    it('are asked for again by themselves on a phone that never said it was offline', async () => {
+        const { map } = await open();
+        lose(map, 'basemap');
+        back();
+        await vi.advanceTimersByTimeAsync(5_000);
+        await vi.waitFor(() => expect(map.refreshTiles).toHaveBeenCalledWith('basemap', [HELD]));
+    });
+
+    it('may be the whole base map, whose archive could not be read when the page was opened', async () => {
+        const { map } = await open();
+        const source = map.getSource('basemap');
+        delete source.tiles;
+        map.emit('error', { sourceId: 'basemap', error: new TypeError('Failed to fetch') });
+        back();
+        await vi.advanceTimersByTimeAsync(5_000);
+        await vi.waitFor(() => expect(source.setUrl).toHaveBeenCalledWith(source.url));
+    });
+
+    it('are not asked for once the visitor has left', async () => {
+        const { map } = await open();
+        lose(map, 'basemap');
+        unmountPages();
+        back();
+        window.dispatchEvent(new Event('online'));
+        await vi.advanceTimersByTimeAsync(5 * 60_000);
+        expect(requests).not.toHaveBeenCalled();
+    });
+
+    it('are the imagery’s only while the visitor allows its host', async () => {
+        // jsdom has no dialogs.
+        HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+            this.open = true;
+        };
+        const { host, map } = await open({ satelliteEnabled: true });
+        press(host, 'walk-layers');
+        await nextTick();
+        press(host, 'walk-layer-satellite');
+        await nextTick();
+        document.querySelector<HTMLElement>('[data-testid="map-satellite-allow"]')!.click();
+        await vi.waitFor(() => expect(map.getSource('imagery')).toBeDefined());
+        map.emit('style.load');
+
+        lose(map, 'imagery');
+        tiles = async () => new Response('a picture');
+        await vi.advanceTimersByTimeAsync(5_000);
+        // Without the places: MapLibre cannot draw a raster tile that it was told to refresh by its place and never had.
+        await vi.waitFor(() => expect(map.refreshTiles).toHaveBeenCalledWith('imagery'));
+        const [[url, init]] = requests.mock.calls as [[string, RequestInit]];
+        expect(url).toMatch(new RegExp(`^https://server\\.arcgisonline\\.com/.*/${z}/${y}/${x}$`));
+        expect(init).toMatchObject({ credentials: 'omit', referrerPolicy: 'no-referrer' });
+
+        requests.mockClear();
+        lose(map, 'imagery');
+        window.dispatchEvent(new StorageEvent('storage', { key: null }));
+        await vi.advanceTimersByTimeAsync(5 * 60_000);
+        expect(requests).not.toHaveBeenCalled();
     });
 });

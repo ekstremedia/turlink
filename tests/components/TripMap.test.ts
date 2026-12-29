@@ -36,7 +36,14 @@ vi.mock('../../resources/js/map', () => ({
 }));
 
 const track = await fixtureTrack('loop');
-const quiet: TripMapStatus = { mode: '2d', terrain: 'off', noWebgl: false, outsideNorway: false, noPosition: false };
+const quiet: TripMapStatus = {
+    mode: '2d',
+    terrain: 'off',
+    noWebgl: false,
+    outsideNorway: false,
+    noPosition: false,
+    tilesLost: false,
+};
 
 // Reset before each test, not after: the mounted app of the last test is taken away by a hook of
 // `mount.ts` that may run after one here, and that unmount must not count against the next test.
@@ -347,6 +354,29 @@ describe('what it says', () => {
             expect(note(host, 'offline')).toBeNull();
         },
     );
+
+    it.each([
+        ['nb', nb],
+        ['nn', nn],
+        ['en', en],
+        ['es', es],
+    ])('says in %s that parts of the map are missing, and in one line when it is offline', async (locale, messages) => {
+        const { host } = mount(locale, messages);
+        await settle();
+        started.calls[0]!.onStatus({ ...quiet, tilesLost: true });
+        await nextTick();
+        expect(note(host, 'tiles-lost')!.textContent!.trim()).toBe(messages['gpx.map.tiles_lost']);
+
+        window.dispatchEvent(new Event('offline'));
+        await nextTick();
+        expect(note(host, 'tiles-lost')).toBeNull();
+        expect(note(host, 'offline')).not.toBeNull();
+        window.dispatchEvent(new Event('online'));
+
+        started.calls[0]!.onStatus(quiet);
+        await nextTick();
+        expect(note(host, 'tiles-lost')).toBeNull();
+    });
 
     it('says it from the start when the page opens with no network', async () => {
         vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);

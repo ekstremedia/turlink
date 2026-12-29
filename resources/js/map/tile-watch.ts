@@ -1,6 +1,6 @@
-// Whether the map's tiles are arriving: the screen says so when a view's worth of tiles failed and none came
+// Whether the map's tiles are arriving: the screen says so at once when a view's worth of tiles failed and none came
 // (`map.note.tiles_failed`, with a "Try again" button), and not for the one or two tiles a small pan asks for and a network
-// drops, which the map asks for again by itself (the rest of the view is on the screen already). Free of MapLibre so that a test
+// drops: `lost-tiles.ts` asks for those again, and has them said if they still do not come. Free of MapLibre so that a test
 // drives it: the live map tells it each lost and each loaded tile, and when the map has gone idle.
 
 /** Fewer lost tiles than this in one round, with none loaded, is a hiccup of the network and not a map that cannot load. */

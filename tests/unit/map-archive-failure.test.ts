@@ -1,9 +1,9 @@
 // A read of an archive's header or of one of its directories that failed must not be remembered: the next tile, "Try again"
 // and a returned signal ask the server again. The archive is the repository's own fixture and the PMTiles reader is the real
 // one; only `fetch` is ours.
-import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
+import { fixture, HELD, rangeAnswer, rangeOf } from './archive-support';
 
 type Loader = (params: { url: string; type?: string }, abort: AbortController) => Promise<{ data: unknown }>;
 const maplibre = vi.hoisted(() => ({ protocols: new Map<string, unknown>() }));
@@ -16,9 +16,7 @@ vi.mock('maplibre-gl', () => ({
 }));
 
 const ARCHIVE = 'pmtiles://https://t.example/tiles/basemap-2026-12.pmtiles';
-/** A tile the fixture holds. */
-const TILE = `${ARCHIVE}/13/4294/2310`;
-const fixture = readFileSync('tests/fixtures/tiles/basemap-2026-12.pmtiles');
+const TILE = `${ARCHIVE}/${HELD.z}/${HELD.x}/${HELD.y}`;
 /** What the server has under the archive's name. */
 let bytes = fixture;
 
@@ -62,19 +60,9 @@ beforeEach(() => {
     bytes = fixture;
     vi.resetModules();
     vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
-        const [, from, to] = /bytes=(\d+)-(\d+)/.exec(new Headers(init.headers).get('range')!)!;
-        asked.push(Number(from));
-        const other = instead?.(Number(from));
-        if (other) return other;
-        const part = bytes.subarray(Number(from), Number(to) + 1);
-        return new Response(part, {
-            status: 206,
-            headers: {
-                'content-length': String(part.length),
-                'content-range': `bytes ${from}-${Number(from) + part.length - 1}/${bytes.length}`,
-                etag: '"basemap-2026-12"',
-            },
-        });
+        const [from] = rangeOf(init);
+        asked.push(from);
+        return instead?.(from) ?? rangeAnswer(init, bytes);
     });
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -184,5 +172,49 @@ describe('an archive that could be read', () => {
 
         // The tile itself is the browser's to keep.
         expect(asked).toHaveLength(before + 1);
+    });
+});
+
+describe('a try at a tile or at an archive', () => {
+    async function tries() {
+        const { registerProtocols, tryArchive, tryImage } = await import('../../resources/js/map/protocols');
+        registerProtocols();
+        return { tryArchive, tryImage };
+    }
+
+    it('says 200 for what can be had, also for a tile that the archive does not hold', async () => {
+        const { tryArchive } = await tries();
+        expect(await tryArchive(ARCHIVE)).toBe(200);
+        expect(asked, 'its header is enough').toEqual([0]);
+        expect(await tryArchive(TILE)).toBe(200);
+        expect(await tryArchive(`${ARCHIVE}/14/0/0`)).toBe(200);
+    });
+
+    it.each([404, 429, 503])('says %i when that is the answer', async (status) => {
+        const { tryArchive, tryImage } = await tries();
+        instead = () => new Response('', { status });
+        expect([await tryArchive(ARCHIVE), await tryArchive(TILE)]).toEqual([status, status]);
+        vi.stubGlobal('fetch', async () => new Response('', { status }));
+        expect(await tryImage('https://imagery.example/1/2/3')).toBe(status);
+    });
+
+    it('says 0 when there is no network, and when nothing has answered in time', async () => {
+        const { tryArchive, tryImage } = await tries();
+        instead = gone;
+        expect([await tryArchive(ARCHIVE), await tryArchive(TILE)]).toEqual([0, 0]);
+        expect(await tryImage('https://imagery.example/1/2/3')).toBe(0);
+
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        try {
+            instead = () => new Promise(() => {});
+            const answered = vi.fn();
+            void tryArchive(TILE).then(answered);
+            await vi.advanceTimersByTimeAsync(14_999);
+            expect(answered).not.toHaveBeenCalled();
+            await vi.advanceTimersByTimeAsync(1);
+            expect(answered).toHaveBeenCalledWith(0);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });

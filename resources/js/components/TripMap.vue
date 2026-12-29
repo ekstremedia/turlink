@@ -72,6 +72,9 @@ const goOffline = () => (online.value = false);
 const notes = ref<HTMLElement | null>(null);
 const offlineNote = ref<HTMLElement | null>(null);
 const { shown: offlineShown, leaving: offlineLeaves } = useLeaving(() => !online.value, offlineNote);
+const tilesNote = ref<HTMLElement | null>(null);
+// Offline is the reason, and said above.
+const { shown: tilesLost, leaving: tilesLeave } = useLeaving(() => online.value && status.value?.tilesLost, tilesNote);
 const positionNote = ref<HTMLElement | null>(null);
 const { shown: noPosition, leaving: positionLeaves } = useLeaving(() => status.value?.noPosition, positionNote);
 
@@ -262,6 +265,9 @@ onBeforeUnmount(() => {
                 data-map="offline"
             >
                 {{ t('gpx.map.offline') }}
+            </p>
+            <p v-if="tilesLost" ref="tilesNote" class="warn comes from-below" :inert="tilesLeave" data-map="tiles-lost">
+                {{ t('gpx.map.tiles_lost') }}
             </p>
             <p
                 v-if="noPosition"

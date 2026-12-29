@@ -351,14 +351,15 @@ describe('new workers', () => {
                 ),
             removeSource: vi.fn(),
             addSource: vi.fn(),
+            on: vi.fn(),
             once: vi.fn((_event: 'remove', then: () => void) => removed.push(then)),
         };
-        let styleLoaded!: (event: { map: typeof map }) => void;
+        let styleLoaded!: (event: { map: typeof map; reloaded: boolean }) => void;
         kart3d.createRouteViewer.mockReturnValue({ onStyleLoad: (then: typeof styleLoaded) => (styleLoaded = then) });
         const { createEngine } = await freshEngine();
         createEngine(TILES).createViewer({} as HTMLElement, {} as never);
-        styleLoaded({ map });
-        styleLoaded({ map });
+        styleLoaded({ map, reloaded: false });
+        styleLoaded({ map, reloaded: true });
         const announce = maplibre.handlers.get('contour-worker')!;
 
         await announce();
@@ -368,14 +369,19 @@ describe('new workers', () => {
         expect(map.addSource.mock.calls).toEqual([['turlink-contours', spec]]);
         expect(map.removeLayer).toHaveBeenCalledTimes(3);
         expect(layers.map((layer) => layer.id)).toEqual(before);
-        expect(removed).toHaveLength(1);
-        removed[0]!();
+        for (const then of removed) then();
         await announce();
         expect(map.addSource).toHaveBeenCalledTimes(1);
     });
 
     it('leave a map that has no contour lines as it is', async () => {
-        const map = { getSource: vi.fn(() => undefined), getStyle: vi.fn(), addSource: vi.fn(), once: vi.fn() };
+        const map = {
+            getSource: vi.fn(() => undefined),
+            getStyle: vi.fn(),
+            addSource: vi.fn(),
+            on: vi.fn(),
+            once: vi.fn(),
+        };
         const { startContours, createEngine } = await freshEngine();
         kart3d.createRouteViewer.mockReturnValue({
             onStyleLoad: (then: (event: { map: typeof map }) => void) => then({ map }),
@@ -387,6 +393,40 @@ describe('new workers', () => {
 
         expect(map.getStyle).not.toHaveBeenCalled();
         expect(map.addSource).not.toHaveBeenCalled();
+    });
+});
+
+describe('a trip’s map in poor signal', () => {
+    it('asks again for the tiles that were lost, says while they are missing, and does so once on a style made again', async () => {
+        const at = { z: 13, x: 4294, y: 2310 };
+        const listeners = new Map<string, Array<(event: unknown) => void>>();
+        const on = (type: string, listener: (event: unknown) => void) =>
+            void listeners.set(type, [...(listeners.get(type) ?? []), listener]);
+        const emit = (type: string, event?: unknown) => listeners.get(type)!.forEach((listener) => listener(event));
+        const source = { id: 'basemap', type: 'vector', tiles: ['pmtiles://https://t.example/b.pmtiles/{z}/{x}/{y}'] };
+        const map = { on, once: on, getSource: () => source, refreshTiles: vi.fn() };
+        let styleLoaded!: (event: { map: typeof map; reloaded: boolean }) => void;
+        kart3d.createRouteViewer.mockReturnValue({ onStyleLoad: (then: typeof styleLoaded) => (styleLoaded = then) });
+        const { createEngine } = await freshEngine();
+        const missing = vi.fn();
+        createEngine(TILES).createViewer({} as HTMLElement, {} as never, missing);
+        styleLoaded({ map, reloaded: false });
+        styleLoaded({ map, reloaded: true });
+
+        archive.tilev4.mockReset();
+        archive.tilev4.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValue({ data: null });
+        emit('error', { sourceId: 'basemap', tile: { tileID: { canonical: at } }, error: new Error('lost') });
+        await vi.advanceTimersByTimeAsync(5_000);
+        expect(missing.mock.calls).toEqual([[true]]);
+        await vi.advanceTimersByTimeAsync(15_000);
+        expect(map.refreshTiles.mock.calls).toEqual([['basemap', [at]]]);
+        expect(missing.mock.calls).toEqual([[true], [false]]);
+
+        // Taken away with another tile lost: nobody asks for it.
+        emit('error', { sourceId: 'basemap', tile: { tileID: { canonical: at } }, error: new Error('lost') });
+        emit('remove');
+        await vi.advanceTimersByTimeAsync(10 * 60_000);
+        expect(archive.tilev4).toHaveBeenCalledTimes(2);
     });
 });
 

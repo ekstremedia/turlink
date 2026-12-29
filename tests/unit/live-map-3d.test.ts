@@ -85,8 +85,13 @@ function fakeMap(container: HTMLElement, at: { center?: [number, number]; zoom?:
         }),
         // Sources and layers, as a style holds them.
         getSource: (id: string) => sources.get(id),
-        addSource(id: string, source: { data?: unknown }) {
+        addSource(id: string, source: { data?: unknown; url?: string }) {
             const made = {
+                // The library's own object, with the tiles' address once the archive's header is read.
+                tiles: source.url && [`${source.url}/{z}/{x}/{y}`],
+                ...source,
+                id,
+                setUrl: vi.fn(),
                 data: source.data,
                 setData(data: unknown) {
                     made.data = data;
@@ -173,6 +178,8 @@ function fakeViewer(map: ReturnType<typeof fakeMap> | null) {
     return viewer;
 }
 
+/** The status that a try at a tile or an archive is answered with, 0 for no answer. */
+const network = vi.hoisted(() => ({ asked: vi.fn(async (_url: string) => 0) }));
 vi.mock('kart3d', async (original) => ({
     ...(await original<typeof import('kart3d')>()),
     createMapViewer: vi.fn((host: HTMLElement, options: unknown) => {
@@ -240,6 +247,10 @@ vi.mock('../../resources/js/map/protocols', () => ({
     followContourWorkers,
     terrainFetcher,
     registerProtocols: vi.fn(),
+    tryArchive: network.asked,
+    tryImage: network.asked,
+    statusOf: (error: { status?: number }) => error.status ?? 0,
+    tileAt: (address: string, at: Record<string, number>) => address.replace(/{(.)}/g, (_, axis) => String(at[axis])),
     startContours: vi.fn(async () => true),
     whenContours: (_tiles: string, add: () => void) => {
         const ask = { add, stopped: false };
@@ -1008,6 +1019,103 @@ describe('the tile watch and kart3d’s own status line', () => {
         world.map.emit('idle');
 
         expect(callbacks.onView).toHaveBeenLastCalledWith(expect.objectContaining({ tilesFailed: true }));
+    });
+});
+
+describe('the tiles that a weak signal lost', () => {
+    const AT = { z: 13, x: 4294, y: 2310 };
+    const tile = { tileID: { canonical: AT } };
+    const lose = (sourceId: string) => world.map.emit('error', { sourceId, tile, error: new Error('lost') });
+    const came = (sourceId: string) => world.map.emit('data', { dataType: 'source', sourceId, tile });
+    const failed = (callbacks: Awaited<ReturnType<typeof start>>['callbacks']) =>
+        callbacks.onView.mock.calls.at(-1)?.[0].tilesFailed;
+    beforeEach(() => {
+        network.asked.mockReset();
+        network.asked.mockResolvedValue(0);
+    });
+    afterEach(() => {
+        world.map.emit('remove');
+        vi.useRealTimers();
+    });
+    /** The map with one hole among tiles that came, on a phone that says all the time that it is connected. */
+    async function holed(layer: 'outdoor' | 'satellite' = 'outdoor', satelliteAllowed = () => true) {
+        const made = await start(layer, undefined, undefined, { satelliteAllowed });
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+        for (let i = 0; i < 4; i++) came('basemap');
+        lose(layer === 'satellite' ? 'imagery' : 'basemap');
+        world.map.emit('idle');
+        expect(failed(made.callbacks)).toBeFalsy();
+        return made;
+    }
+
+    it('come by themselves once the signal is back, though the others came', async () => {
+        const { callbacks } = await holed();
+        await vi.advanceTimersByTimeAsync(5_000);
+        expect(failed(callbacks), 'it is said while parts are missing').toBe(true);
+        expect(world.map.refreshTiles).not.toHaveBeenCalled();
+
+        network.asked.mockResolvedValue(200);
+        await vi.advanceTimersByTimeAsync(15_000);
+        expect(world.map.refreshTiles.mock.calls).toEqual([['basemap', [AT]]]);
+        came('basemap');
+        world.map.emit('idle');
+        expect(failed(callbacks)).toBe(false);
+    });
+
+    it('are all that "Try again" asks for while the rest of the map is there', async () => {
+        const { live, callbacks } = await holed();
+        await vi.advanceTimersByTimeAsync(5_000);
+        const before = world.map.getSource('basemap');
+
+        live.reload();
+        expect(failed(callbacks)).toBe(false);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(failed(callbacks), 'it did not help').toBe(true);
+        expect(world.map.getSource('basemap'), 'what is there stays').toBe(before);
+
+        network.asked.mockResolvedValue(200);
+        live.reload();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(world.map.refreshTiles.mock.calls).toEqual([['basemap', [AT]]]);
+        expect(failed(callbacks)).toBe(false);
+    });
+
+    it('are not missing any more when their layer has been taken off', async () => {
+        const { live, callbacks } = await holed('satellite');
+        await vi.advanceTimersByTimeAsync(5_000);
+        expect(failed(callbacks)).toBe(true);
+        await live.setLayer('outdoor');
+        expect(failed(callbacks)).toBe(false);
+        await vi.advanceTimersByTimeAsync(10 * 60_000);
+        expect(network.asked).toHaveBeenCalledTimes(1);
+    });
+
+    it('are said to be missing when it is the whole base map', async () => {
+        const { callbacks } = await start();
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+        const source = world.map.getSource('basemap');
+        source.tiles = undefined;
+        const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+        world.map.emit('error', { sourceId: 'basemap', error: new Error('no header') });
+        logged.mockRestore();
+        await vi.advanceTimersByTimeAsync(5_000);
+        expect(failed(callbacks)).toBe(true);
+        network.asked.mockResolvedValue(200);
+        window.dispatchEvent(new Event('online'));
+        await vi.advanceTimersByTimeAsync(0);
+        expect(source.setUrl).toHaveBeenCalledWith(source.url);
+        expect(failed(callbacks)).toBe(false);
+    });
+
+    it('are asked of Esri’s host only while the person allows it', async () => {
+        let allowed = true;
+        await holed('satellite', () => allowed);
+        await vi.advanceTimersByTimeAsync(5_000);
+        expect(network.asked.mock.calls).toEqual([[expect.stringMatching(/^https:\/\/server\.arcgisonline\.com\//)]]);
+        allowed = false;
+        window.dispatchEvent(new Event('online'));
+        await vi.advanceTimersByTimeAsync(10 * 60_000);
+        expect(network.asked).toHaveBeenCalledTimes(1);
     });
 });
 

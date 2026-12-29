@@ -85,6 +85,8 @@ let attribution: AttributionControl | undefined;
 let change = 0;
 let stopContours: (() => void) | undefined;
 
+const satelliteAllowed = () => !!props.satelliteEnabled && picker.state.satelliteAccess === 'allowed';
+
 function declineSatellite() {
     if (picker.state.satelliteAccess === 'asking') picker.state.satelliteAccess = 'off';
 }
@@ -107,7 +109,7 @@ async function changeLayer(next: BaseLayer) {
                 ? outdoorStyle
                 : engine.liveStyle(await engine.fetchStyle(next), props.tilesUrl, location.origin, next);
         if (!map || turn !== change || layer.value !== next) return;
-        if (next === 'satellite' && (!props.satelliteEnabled || picker.state.satelliteAccess !== 'allowed')) {
+        if (next === 'satellite' && !satelliteAllowed()) {
             layer.value = 'outdoor';
             return;
         }
@@ -316,6 +318,11 @@ function make(outdoor: StyleJson) {
         attributionControl: props.satelliteEnabled ? false : { compact: true },
     });
     engine.nameMap(host.value, i18n.locale);
+    engine.watchLostTiles(map, { terrain: terrain.tiles, satelliteAllowed });
+    // Having a listener keeps MapLibre from writing every error to the console; a lost tile is expected, the rest is logged.
+    map.on('error', (event) => {
+        if (!engine.isLostTile(event)) console.error(event.error);
+    });
     if (credits.value) {
         attribution = new engine.AttributionControl({ compact: false });
         credits.value.replaceChildren(attribution.onAdd(map));

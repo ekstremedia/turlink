@@ -56,6 +56,8 @@ export interface TripMapStatus {
     outsideNorway: boolean;
     /** The visitor asked for their position and there was none to be had: said for a few seconds. */
     noPosition: boolean;
+    /** Parts of the map did not come, not at the next try either. They are asked for until they do (`lost-tiles.ts`). */
+    tilesLost: boolean;
 }
 
 /** The part of MapLibre's map that adding the style needs: a test gives it a fake. */
@@ -72,7 +74,8 @@ export interface StyleMap {
 
 /** What the real engine supplies. */
 export interface TripMapEngine {
-    createViewer(host: HTMLElement, options: RouteViewerOptions): RouteViewer;
+    /** kart3d's viewer. `onMissing` is told when parts of its map are missing after another try, and when none are any more. */
+    createViewer(host: HTMLElement, options: RouteViewerOptions, onMissing?: (missing: boolean) => void): RouteViewer;
     /** Calls `add` when the contour worker is ready to answer tile requests, until the function it returns is called. */
     contours(add: () => void): () => void;
     /**
@@ -382,7 +385,10 @@ export function listenForPlace(map: MapLibreMap, moved?: () => void, onPick?: (a
 export function mountTrip(engine: TripMapEngine, options: TripMapOptions): TripMap {
     const { host, track, style, locale, cursor, editing, strings } = options;
     const made = viewerOptions(options);
-    const viewer = engine.createViewer(host, made);
+    const viewer = engine.createViewer(host, made, (missing) => {
+        tilesLost = missing;
+        report();
+    });
     nameMap(host, locale);
     const unlinkPhone = linkPhone(viewer, {
         words: strings,
@@ -403,6 +409,7 @@ export function mountTrip(engine: TripMapEngine, options: TripMapOptions): TripM
     let editLayer: EditLayer | null = null;
     let suggestLayer: SuggestLayer | null = null;
     let noPosition = false;
+    let tilesLost = false;
     // The camera of the first style is where the trip is; a style made again (a lost context) leaves it where the visitor has it.
     let placed = false;
 
@@ -427,6 +434,7 @@ export function mountTrip(engine: TripMapEngine, options: TripMapOptions): TripM
             noWebgl: state.error?.code === 'webgl_missing',
             outsideNorway,
             noPosition,
+            tilesLost,
         };
         here.disable(status.noWebgl || state.error?.code === 'webgl_lost');
         const key = JSON.stringify(status);

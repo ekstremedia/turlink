@@ -978,7 +978,8 @@ test('the JavaScript and the stylesheets /map loads up front stay at what they w
     // The whole screen but the map: the entry, the page (the recorder, the sync, the zones, the store, the account discovery
     // and the components of the screen) and the helpers they share. The map (MapLibre, the contour code) is fetched when the
     // page has mounted and the module when it is needed: neither is among these files (the test above). What a followed route
-    // shows comes with the page, because it must work offline from the press of Follow: 610,832 / 212,675 / 185,938.
+    // shows comes with the page, because it must work offline from the press of Follow. So does the clock that asks for a lost
+    // map again (`map/retry.ts`), since the map is what did not come: 614,350 / 214,143 / 187,041.
     const files = withImports(MAP_PAGE);
     // The controls and model are both on demand. The trip picker may need the list reader alone.
     assert.ok(!files.has(manifest['resources/js/record/publication.ts'].file), '/map loads live consent for a guest');
@@ -997,16 +998,16 @@ test('the JavaScript and the stylesheets /map loads up front stay at what they w
     for (const file of files) assert.ok(!text(file).includes('request_sent'), '/map loads the friends model up front');
     assert.ok(text(manifest[friendsViewKey()].file).includes('request_sent'), 'the lazy panel lacks its model');
     const { raw, gzip, brotli } = weigh(files);
-    assert.ok(raw < 613_887, `/map's JavaScript is ${raw} bytes`);
-    assert.ok(gzip < 213_739, `/map's JavaScript is ${gzip} bytes gzipped`);
-    assert.ok(brotli < 186_868, `/map's JavaScript is ${brotli} bytes with Brotli`);
+    assert.ok(raw < 617_421, `/map's JavaScript is ${raw} bytes`);
+    assert.ok(gzip < 215_213, `/map's JavaScript is ${gzip} bytes gzipped`);
+    assert.ok(brotli < 187_976, `/map's JavaScript is ${brotli} bytes with Brotli`);
 
     const styles = weigh(new Set([...stylesOf('resources/js/app.ts'), ...stylesOf(MAP_PAGE)]));
     // The site's stylesheet, which has the share sheet's rules because the trip page shares them, and the screen's own:
-    // 98,142 / 23,174 / 20,360.
-    assert.ok(styles.raw < 98_633, `/map's stylesheets are ${styles.raw} bytes`);
-    assert.ok(styles.gzip < 23_290, `/map's stylesheets are ${styles.gzip} bytes gzipped`);
-    assert.ok(styles.brotli < 20_462, `/map's stylesheets are ${styles.brotli} bytes with Brotli`);
+    // 98,705 / 23,317 / 20,455 with what stands in the map's place when it did not come.
+    assert.ok(styles.raw < 99_198, `/map's stylesheets are ${styles.raw} bytes`);
+    assert.ok(styles.gzip < 23_433, `/map's stylesheets are ${styles.gzip} bytes gzipped`);
+    assert.ok(styles.brotli < 20_557, `/map's stylesheets are ${styles.brotli} bytes with Brotli`);
 });
 
 test('the trip pages (/trips/{uuid}, /t/{code}) load no map, no WebAssembly, no worker and no trip view up front, and stay at their measure plus about 0.5 %', () => {
@@ -1093,9 +1094,9 @@ test('the map chunk is the one big file, and its size is on record', () => {
     assert.ok(sizes(chunk).gzip < 17_152, `the trip map chunk is ${sizes(chunk).gzip} bytes gzipped`);
     const live = manifest[LIVE].file;
     // The walk, the position, the zones, the person's trips, the heatmap, a followed route, the fits and the 3D switch:
-    // 28,934 / 11,886 with the imagery template check before handing a style to the map.
-    assert.ok(sizes(live).raw < 29_127, `the live map chunk is ${sizes(live).raw} bytes`);
-    assert.ok(sizes(live).gzip < 11_946, `the live map chunk is ${sizes(live).gzip} bytes gzipped`);
+    // 29,129 / 11,993 with the imagery template check before handing a style to the map, and what is said of lost tiles.
+    assert.ok(sizes(live).raw < 29_274, `the live map chunk is ${sizes(live).raw} bytes`);
+    assert.ok(sizes(live).gzip < 12_052, `the live map chunk is ${sizes(live).gzip} bytes gzipped`);
     assert.equal(workers.length, 2, "two worker scripts: MapLibre's and the contours'");
     const maplibre = workers.find((file) => /maplibre-gl-worker/.test(file));
     const contours = workers.find((file) => /add-protocol-worker/.test(file));
@@ -1146,11 +1147,11 @@ test('the registration code is small and the page that waits for it is little bi
 });
 
 test('the worker is one small file, with no map, no parser and no other host in it', () => {
-    // The browser fetches it at every visit to look for a new version, so each byte is paid for again and again: 14,331 / 5,640.
+    // The browser fetches it at every visit to look for a new version, so each byte is paid for again and again: 14,420 / 5,684.
     // What needs the network anyway is not on its list: a walk's actions and story, the route library and the calendar.
     assert.doesNotMatch(text(WORKER), /WalkActions-|TripStory-|RouteLibrary-|PreviewMap-|Stats-/);
-    assert.ok(sizes(WORKER).raw < 14_403, `the worker is ${sizes(WORKER).raw} bytes`);
-    assert.ok(sizes(WORKER).gzip < 5_669, `the worker is ${sizes(WORKER).gzip} bytes gzipped`);
+    assert.ok(sizes(WORKER).raw < 14_492, `the worker is ${sizes(WORKER).raw} bytes`);
+    assert.ok(sizes(WORKER).gzip < 5_712, `the worker is ${sizes(WORKER).gzip} bytes gzipped`);
     const script = text(WORKER);
     // The names of the files it keeps are in it (the map's chunk and workers); the code of the map is not.
     const code = script.replace(/\/build\/assets\/[\w.@-]+/g, '');
@@ -1195,8 +1196,8 @@ test('the dashboard and the users table of /admin stay at what they were measure
     const budgets = {
         // With the switch that opens and closes registration: 338,987 / 121,907 / 106,980.
         Dashboard: { raw: 340_682, gzip: 122_517, brotli: 107_515 },
-        // With a menu on each row that opens the dialogs of the account's page: 350,741 / 126,742 / 111,332.
-        Users: { raw: 350_918, gzip: 127_376, brotli: 111_889 },
+        // With a menu on each row that opens the dialogs of the account's page: 350,919 / 127,024 / 111,395.
+        Users: { raw: 352_673, gzip: 127_659, brotli: 111_951 },
     };
     for (const [name, budget] of Object.entries(budgets)) {
         const files = new Set([

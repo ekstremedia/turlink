@@ -14,6 +14,9 @@ written as [Release notes](docs/changelog.md) says.
   being recorded no longer needs a reload of the page to get its map.
 - Load the map of an opened trip or file again in the same way, with the edits made meanwhile. A reload of `/gpx` could
   cost edits that were not kept yet.
+- Ask again for the map tiles that a weak signal lost, on every map and without a press. They were left as holes until
+  they had been moved out of view. The screen says so while parts are missing, and "Try again" on `/map` keeps what is
+  already there.
 
 - Explain who can see a name, location or map preview on a shared walk. The updated privacy notice needs a new operator approval before public sign-up can open.
 

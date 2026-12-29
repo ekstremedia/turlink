@@ -99,6 +99,19 @@ describe('a page nobody looks at', () => {
         expect(again).toHaveBeenCalledTimes(1);
     });
 
+    it('is not what a returned network does about a limit: the server’s minute stands, looked at or not', () => {
+        retry.failed(true);
+        vi.advanceTimersByTime(30_000);
+        online();
+        show(false);
+        online();
+        show(true);
+        vi.advanceTimersByTime(29_999);
+        expect(again).not.toHaveBeenCalled();
+        vi.advanceTimersByTime(1);
+        expect(again).toHaveBeenCalledTimes(1);
+    });
+
     it('that is shown before the wait is over waits it out', () => {
         retry.failed();
         show(false);

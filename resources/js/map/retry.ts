@@ -49,7 +49,9 @@ export function createRetry(again: () => void): Retry {
     function online() {
         if (!missing) return;
         waits = 0;
-        ask();
+        // The connection has nothing to do with a limit.
+        if (Date.now() < limitedUntil) wait(0);
+        else ask();
     }
 
     function shown() {

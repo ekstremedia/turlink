@@ -6,6 +6,7 @@ import { createRouteViewer } from 'kart3d/route';
 import { AttributionControl, Marker } from 'maplibre-gl';
 import { devicePosition } from './device-position';
 import type { HereMarker, Place } from './here';
+import { watchLostTiles } from './lost-tiles';
 import { followContourWorkers, registerProtocols, startContours, terrainFetcher, whenContours } from './protocols';
 import { TERRAIN_MAXZOOM } from './style';
 import { createHeightSource } from './terrain-heights';
@@ -19,9 +20,13 @@ export function createEngine(terrainTiles: string, opening?: Promise<Place | nul
     // Begun now, so that it is ready when the style is.
     void startContours(terrainTiles);
     return {
-        createViewer(host, options) {
+        createViewer(host, options, onMissing) {
             const viewer = createRouteViewer(host, options);
-            viewer.onStyleLoad(({ map }) => followContourWorkers(map));
+            viewer.onStyleLoad(({ map, reloaded }) => {
+                followContourWorkers(map);
+                // The map is the same one when its style is made again.
+                if (!reloaded) watchLostTiles(map, { terrain: terrainTiles, onMissing });
+            });
             return viewer;
         },
         contours: (add) => whenContours(terrainTiles, add),

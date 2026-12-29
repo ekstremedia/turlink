@@ -145,6 +145,62 @@ export function registerProtocols(): void {
     });
 }
 
+/** A tile's place. */
+export interface At {
+    z: number;
+    x: number;
+    y: number;
+}
+
+/** The address of the tile at a place, from an address with `{z}`, `{x}` and `{y}` in it. */
+export const tileAt = (address: string, { z, x, y }: At) =>
+    address.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y));
+
+/** How long a try may take that only finds out whether something can be had. */
+const TRY_MS = 15_000;
+
+/** The HTTP status a failed read stands for, 0 where nothing answered. PMTiles 4.5 has it in its message alone. */
+export function statusOf(error: unknown): number {
+    const { status, message = '' } = (error ?? {}) as { status?: number; message?: string };
+    return status ?? Number(/Bad response code: (\d+)/.exec(message)?.[1] ?? 0);
+}
+
+/**
+ * Reads a `pmtiles://` address, a tile's or an archive's own, as the map would, and says with what status: 200 also for a tile
+ * that the archive does not have, 0 when nothing answered in time.
+ */
+export async function tryArchive(url: string): Promise<number> {
+    const stop = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+        const read = readTile({ url, type: /\/\d+$/.test(url) ? 'image' : 'json' }, stop);
+        // The reader cannot give up a header, so the clock is beside it.
+        const late = new Promise<number>((resolve) => (timer = setTimeout(resolve, TRY_MS, 0)));
+        return await Promise.race([read.then(() => 200), late]);
+    } catch (error) {
+        return statusOf(error);
+    } finally {
+        clearTimeout(timer);
+        stop.abort();
+    }
+}
+
+/** The same for a picture on another host, asked for as the map does and with nothing that says who asks. */
+export async function tryImage(url: string): Promise<number> {
+    try {
+        const response = await fetch(url, {
+            credentials: 'omit',
+            referrerPolicy: 'no-referrer',
+            signal: AbortSignal.timeout(TRY_MS),
+        });
+        // Read to its end, so that the browser keeps it for the map.
+        await response.arrayBuffer();
+        return response.status;
+    } catch {
+        return 0;
+    }
+}
+
 /** Reads through the page's one reader, which is told of an archive the first time one is asked for. */
 function readTile(...[params, abortController]: Parameters<Protocol['tilev4']>) {
     if (!reader) throw new Error('the PMTiles protocol is not registered');
@@ -190,8 +246,7 @@ export function terrainFetcher(
     decode: (data: Uint8Array) => Promise<TerrainImage | null> = decodeTile,
 ): FetchTile {
     return async (z, x, y) => {
-        const url = terrainTiles.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y));
-        const tile = await readTile({ url, type: 'image' }, new AbortController());
+        const tile = await readTile({ url: tileAt(terrainTiles, { z, x, y }), type: 'image' }, new AbortController());
         return tile.data ? decode(new Uint8Array(tile.data as ArrayBuffer)) : null;
     };
 }

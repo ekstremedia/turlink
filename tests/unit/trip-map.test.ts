@@ -147,6 +147,8 @@ function fakeViewer() {
         loadStyle: () => styleListeners.forEach((listener) => listener({ map })),
         loseMap: () => void (hasMap = false),
         dropStyle: () => (sources.clear(), layers.clear()),
+        /** The engine's word that parts of the map are missing, or are no more. */
+        missing: (_now: boolean) => {},
     };
 }
 
@@ -162,7 +164,7 @@ function mount(
     const fake = fakeViewer();
     const created: RouteViewerOptions[] = [];
     const engine: TripMapEngine = {
-        createViewer: (_host, options) => (created.push(options), fake.viewer),
+        createViewer: (_host, options, onMissing) => (created.push(options), (fake.missing = onMissing!), fake.viewer),
         contours: opts.contours ?? ((add) => (add(), () => {})),
         heights: { heightAt: async () => null },
         attribution: (customAttribution) => ({ customAttribution }) as unknown as IControl,
@@ -337,8 +339,24 @@ describe('the status the page is told', () => {
         const { statuses } = mount();
 
         expect(statuses).toEqual([
-            { mode: '2d', terrain: 'off', noWebgl: false, outsideNorway: false, noPosition: false },
+            {
+                mode: '2d',
+                terrain: 'off',
+                noWebgl: false,
+                outsideNorway: false,
+                noPosition: false,
+                tilesLost: false,
+            },
         ]);
+    });
+
+    it('says while parts of the map are missing', () => {
+        const { fake, statuses } = mount();
+        fake.missing(true);
+        expect(statuses.at(-1)).toMatchObject({ tilesLost: true });
+        fake.missing(false);
+        expect(statuses.at(-1)).toMatchObject({ tilesLost: false });
+        expect(statuses).toHaveLength(3);
     });
 
     it('follows the viewer into 3D and says when the terrain cannot be had', () => {

@@ -2073,7 +2073,7 @@ describe('full screen, fit, zoom and Escape (R38)', () => {
         expect(id(screen.host, 'map-tiles-note')).toBeNull();
         map.started[0]!.onView({ atMinZoom: false, atMaxZoom: false, tilesFailed: true });
         await settle();
-        expect(id(screen.host, 'map-tiles-note')!.textContent).toContain('Kartet kunne ikke lastes');
+        expect(id(screen.host, 'map-tiles-note')!.textContent).toContain(nb['map.note.tiles_failed']);
         await press(id(screen.host, 'map-tiles-retry'));
         expect(map.asked).toContain('reload');
     });

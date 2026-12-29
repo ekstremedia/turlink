@@ -59,6 +59,7 @@ import {
     type MapDetails,
     type Terrain,
 } from './live-style';
+import { watchLostTiles } from './lost-tiles';
 import { followContourWorkers, registerProtocols, startContours, terrainFetcher, whenContours } from './protocols';
 import { kartStrings, nameMap } from './strings';
 import { terrainFade } from './terrain-fade';
@@ -186,7 +187,7 @@ export interface LiveMap {
      * map on the move is left to it.
      */
     resize(moved: [number, number]): void;
-    /** The map's tiles are asked for again (after "Try again"). */
+    /** What is missing of the map is asked for again, or every tile where nothing is known to be ("Try again"). */
     reload(): void;
     /** The footprints at the start of each trip My tracks draws (R41); an empty list takes them away. */
     setMarkers(markers: ReadonlyArray<TripMarker>): void;
@@ -365,12 +366,14 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
     };
     let atMinZoom = false;
     let atMaxZoom = false;
-    let tilesFailed = false;
+    /** No tile of the base map came (`tile-watch.ts`), and parts of the map are missing still after another try. */
+    let noTiles = false;
+    let partsMissing = false;
     /** How the map is turned, in steps that an arrow on the page can be seen to move by. */
     let bearing = 0;
-    const tell = () => options.onView?.({ atMinZoom, atMaxZoom, tilesFailed, bearing });
+    const tell = () => options.onView?.({ atMinZoom, atMaxZoom, tilesFailed: noTiles || partsMissing, bearing });
     const tiles = createTileWatch((failed) => {
-        tilesFailed = failed;
+        noTiles = failed;
         tell();
     });
 
@@ -796,6 +799,14 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
     /** Sent with a camera call that looks somewhere, as a person's own moves carry `originalEvent` (`looked`, below). */
     const looks = { looks: true };
     if (options.camera?.mode === '3d') applyCamera(options.camera);
+    const askForLost = watchLostTiles(map, {
+        terrain: terrain.tiles,
+        satelliteAllowed: () => options.satelliteAllowed(),
+        onMissing: (missing) => {
+            partsMissing = missing;
+            tell();
+        },
+    });
     // Having a listener keeps MapLibre from writing every error to the console; a lost tile is expected, the rest is logged.
     map.on('error', (event) => {
         if (!isLostTile(event)) return console.error(event.error);
@@ -1022,6 +1033,8 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
             removeBase(before);
             installBase();
             installContours();
+            // What the other layer lacked is not missing any more.
+            askForLost();
             pointing!.restyled();
         },
 
@@ -1141,6 +1154,8 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
 
         reload() {
             tiles.reset();
+            // What is on the screen stays, and only what is missing is asked for.
+            if (askForLost()) return;
             // New sources ask for every tile again (kart3d's terrain and ours, the lines and the heat, are left as they are).
             removeBase(layer);
             installBase();
