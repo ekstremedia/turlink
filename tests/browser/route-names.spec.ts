@@ -436,9 +436,7 @@ test.describe('on a map that opens too far out', () => {
         });
     }
 
-    test('holds the paths’ strength until their tiles are there, and the chosen one’s line until its path is', async ({
-        page,
-    }) => {
+    test('keeps only the chosen route through zoom changes and late catalogue tiles', async ({ page }) => {
         // Neither a tile nor a whole line is answered before it is said.
         const gate = () => {
             let open!: () => void;
@@ -478,18 +476,15 @@ test.describe('on a map that opens too far out', () => {
             };
         });
         expect(crossed).toEqual({ paths: 0, own: 1 });
-        // Not for long: they then come as they arrive, and the chosen one's own line waits on for its path.
-        // Behind the chosen one, so stepped back.
-        await expect.poll(() => strength(page).then(([lines]) => lines)).toBe(0.5);
+        tiles.open();
+        await expect.poll(() => onMap(page, (map) => map.getLayoutProperty('found-routes', 'visibility'))).toBe('none');
         expect(await paths(page)).toBe(0);
         expect(await own()).toBe(1);
 
-        tiles.open();
-        await expect.poll(() => paths(page)).toBeGreaterThan(0);
-        await expect.poll(own).toBe(0);
-
         line.open();
         await expect.poll(own).toBe(1);
+        await page.getByTestId('route-back').click();
+        await expect.poll(() => paths(page)).toBeGreaterThan(0);
     });
 
     test('names the source on the map while anything of the catalogue is drawn from afar', async ({ page }) => {

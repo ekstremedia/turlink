@@ -12,8 +12,8 @@ use crate::config::tiles::Tiles;
 use crate::http::handlers::api::me;
 use crate::http::handlers::{
     confirmations, email_verifications, friend_invitations, friends, gravatars, local_sessions, passkey_confirmations,
-    passkey_sessions, passkeys, password, password_links, password_resets, profile, registrations, sessions, sign_ins,
-    statistics, trip_pages,
+    passkey_sessions, passkeys, password, password_links, password_resets, profile, registrations, route_author,
+    sessions, sign_ins, statistics, trip_pages,
 };
 use crate::http::middleware::browser::ThisBrowser;
 use crate::http::middleware::recent_sign_in::recently_signed_in;
@@ -31,6 +31,16 @@ use crate::support::Locale;
 pub fn routes(route: &mut Router) {
     for locale in Locale::ALL {
         let at = |page: &str| locale.path(page);
+
+        // A live byline is public, but the friend action belongs to this visitor.
+        route
+            .get(
+                &at("/routes/{id}/author"),
+                async move |id: Params<String>, query: Query<route_author::Listing>, request: Request| {
+                    route_author::show(locale, id, query, request).await
+                },
+            )
+            .middleware((keep_private, Throttle::per_minute(120).bucket("route-author")));
 
         route.middleware(guests_only(locale)).group(|route| {
             route.get(&at("/register"), async move || registrations::create(locale).await);

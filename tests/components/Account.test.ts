@@ -19,6 +19,7 @@ import { h, ref, type Component } from 'vue';
 import en from '../../lang/en.json';
 import nb from '../../lang/nb.json';
 import es from '../../lang/es.json';
+import termsRefusal from '../fixtures/api/register-terms.json';
 import { inertia } from './inertia-stub';
 import { PasskeyError } from '../../resources/js/account/passkeys';
 import type { SignIn } from '../../resources/js/account';
@@ -181,7 +182,7 @@ describe('TextField', () => {
 
 describe('SiteHeader', () => {
     it('has both the guest links and the account link, and leaves the choice to the document', () => {
-        const host = mountVapor(SiteHeader);
+        const host = mountVapor(SiteHeader, { languages: LANGUAGES });
         const header = host.querySelector('header')!;
 
         expect(header.querySelector('a.when-guest[href="/login"]')?.textContent).toBe('Logg inn');
@@ -192,7 +193,9 @@ describe('SiteHeader', () => {
     });
 
     it('links in the language of the page', () => {
-        const header = mountVapor(SiteHeader, {}, { locale: 'es', messages: es }).querySelector('header')!;
+        const header = mountVapor(SiteHeader, { languages: LANGUAGES }, { locale: 'es', messages: es }).querySelector(
+            'header',
+        )!;
 
         expect(header.querySelector('.brand')?.getAttribute('href')).toBe('/es');
         expect(header.querySelector('nav a[href="/es/gpx"]')).not.toBeNull();
@@ -204,7 +207,7 @@ describe('SiteHeader', () => {
 
     it('keeps the hint of this device true to what the server says of the visitor', async () => {
         inertia.page.props = { auth: { user: MARI } };
-        mountVapor(SiteHeader);
+        mountVapor(SiteHeader, { languages: LANGUAGES });
         expect(localStorage.getItem('turlink-account')).toBe('1');
         expect(document.documentElement.dataset.account).toBe('');
 
@@ -220,14 +223,14 @@ describe('SiteHeader', () => {
         document.documentElement.dataset.account = '';
         inertia.page.props = {};
 
-        mountVapor(SiteHeader);
+        mountVapor(SiteHeader, { languages: LANGUAGES });
 
         expect(localStorage.getItem('turlink-account')).toBe('1');
         expect(document.documentElement.dataset.account).toBe('');
     });
 
     it('opens the menu and the about text as dialogs, and closes them from their own button', async () => {
-        const host = mountVapor(SiteHeader);
+        const host = mountVapor(SiteHeader, { languages: LANGUAGES });
         const dialogs = host.querySelectorAll('dialog');
         const [menu, about] = [dialogs[0]!, dialogs[1]!];
         expect(menu.hasAttribute('open')).toBe(false);
@@ -456,7 +459,8 @@ describe('Register', () => {
         expect(checkbox.labels![0]!.textContent).toContain('2026-12-26');
         await submit(host);
         expect(inertia.visits[0]!.data.terms_version).toBe('');
-        inertia.visits[0]!.refuse({ terms_version: 'account.error.terms' });
+        // Inertia shows the first message for each field. The API sends the whole list.
+        inertia.visits[0]!.refuse({ terms_version: termsRefusal.errors.terms_version[0]! });
         await nextTick();
         await nextTick();
         expect(document.activeElement).toBe(checkbox);
@@ -484,7 +488,7 @@ describe('Register', () => {
         const link = prompt!.querySelector('a')!;
         expect(link.getAttribute('href')).toBe(href);
         expect(link.textContent!.trim()).toBe(messages['nav.login']);
-        expect(host.querySelectorAll('.quiet-head a')).toHaveLength(1);
+        expect(host.querySelectorAll('.quiet-head > a')).toHaveLength(1);
         expect(host.querySelector('.quiet-head .brand')!.getAttribute('href')).toBe(locale === 'en' ? '/en' : '/');
     });
 
@@ -592,13 +596,16 @@ describe('Register', () => {
 describe('QuietShell', () => {
     const shell = (props = {}) => mountVapor(QuietShell, { languages: LANGUAGES, ...props });
 
-    it('has the brand, the languages and the theme, and nothing else of its own', () => {
+    it('keeps the brand, languages and theme together in the header', () => {
         const host = shell();
 
         expect(host.querySelector('.quiet-head .brand')!.getAttribute('href')).toBe('/');
-        expect(host.querySelectorAll('.quiet-head a')).toHaveLength(1);
-        expect(host.querySelector('.quiet-foot [data-theme-switch]')).not.toBeNull();
-        expect(host.querySelector('.lang summary')!.textContent).toBe('Språk: Norsk bokmål');
+        expect(host.querySelectorAll('.quiet-head > a')).toHaveLength(1);
+        expect(host.querySelectorAll('.quiet-head [data-theme-switch]')).toHaveLength(1);
+        expect(host.querySelector('.quiet-foot .lang, .quiet-foot [data-theme-switch]')).toBeNull();
+        const trigger = host.querySelector('.quiet-head .lang summary.square')!;
+        expect(trigger.querySelector('.sr-only')!.textContent).toBe('Språk: Norsk bokmål');
+        expect(trigger.querySelector('svg')).toBeNull();
     });
 
     it('keeps the hint of this device true to what the server says of the visitor, as the site header does', async () => {
@@ -622,6 +629,9 @@ describe('QuietShell', () => {
             all.map(({ code, href }) => [href, code, code]),
         );
         expect(links.map((a) => a.getAttribute('aria-current'))).toEqual(['page', null, null, null]);
+        expect(links.map((a) => a.textContent)).toEqual(all.map(({ name }) => name));
+        expect(list.querySelectorAll('a svg')).toHaveLength(1);
+        expect(links[0]!.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
 
         const open = async () => {
             list.open = true;
@@ -740,7 +750,7 @@ describe('Login', () => {
         const link = prompt!.querySelector('a')!;
         expect(link.getAttribute('href')).toBe(href);
         expect(link.textContent!.trim()).toBe(messages['nav.register']);
-        expect(host.querySelectorAll('.quiet-head a')).toHaveLength(1);
+        expect(host.querySelectorAll('.quiet-head > a')).toHaveLength(1);
         expect(host.querySelector('.quiet-head .brand')!.getAttribute('href')).toBe(locale === 'en' ? '/en' : '/');
     });
 
@@ -1014,6 +1024,7 @@ describe('Profile', () => {
         legacyGravatar = false,
         verificationPending = false,
         verificationOffered = true,
+        gravatarOffered = true,
     ) =>
         mountPage(
             Profile,
@@ -1028,7 +1039,7 @@ describe('Profile', () => {
                 emailVerified,
                 verificationOffered,
                 verificationPending,
-                gravatarOffered: true,
+                gravatarOffered,
                 legacyGravatar,
                 canReset: true,
             },
@@ -1128,15 +1139,53 @@ describe('Profile', () => {
             return host.querySelector<HTMLDialogElement>('dialog[open]')!;
         };
 
+        it('explains a site restriction without offering a disabled import or a verification detour', async () => {
+            const host = mount('en', undefined, false, false, false, true, false);
+            const settings = await open(host);
+            expect(settings.textContent).toContain(en['account.gravatar.disabled']);
+            expect(settings.textContent).not.toContain(en['account.gravatar.info']);
+            expect(settings.textContent).not.toContain(en['account.gravatar.verify']);
+            expect(settings.textContent).not.toContain(en['account.gravatar.use']);
+            expect(inertia.visits).toHaveLength(0);
+        });
+
+        it('offers email verification before import and only sends a code on request', async () => {
+            const host = mount('en', undefined, false);
+            const settings = await open(host);
+            expect(settings.textContent).toContain(en['account.gravatar.verify']);
+            expect(settings.textContent).not.toContain(en['account.gravatar.info']);
+            expect(inertia.visits).toHaveLength(0);
+            settings.querySelector<HTMLButtonElement>('.primary')!.click();
+            await nextTick();
+            expect(settings.open).toBe(false);
+            expect(inertia.visits[0]).toMatchObject({ url: '/en/profile/email-code', method: 'post' });
+        });
+
+        it('continues an outstanding verification without sending a replacement code', async () => {
+            const host = mount('en', undefined, false, false, true);
+            const settings = await open(host);
+            expect(settings.textContent).toContain(en['account.gravatar.enter_code']);
+            settings.querySelector<HTMLButtonElement>('.primary')!.click();
+            await nextTick();
+            expect(settings.open).toBe(false);
+            expect(inertia.visits).toHaveLength(0);
+        });
+
+        it('explains when email verification itself is unavailable', async () => {
+            const settings = await open(mount('en', undefined, false, false, false, false));
+            expect(settings.textContent).toContain(en['account.gravatar.no_verification']);
+            expect(settings.querySelector('.primary')).toBeNull();
+            expect(inertia.visits).toHaveLength(0);
+        });
+
         it('lets unverified owners delete a quarantined image without showing or fetching it', async () => {
             const host = mount('en', undefined, false, true);
             const settings = await open(host);
             expect(host.querySelector('.me-avatar img')).toBeNull();
-            expect(settings.textContent).toContain(en['account.gravatar.off']);
+            expect(settings.textContent).toContain(en['account.gravatar.title']);
             expect(settings.textContent).toContain(en['account.gravatar.verify']);
             expect(settings.textContent).toContain(en['account.gravatar.legacy']);
-            expect(button(host, en['account.gravatar.use']).disabled).toBe(true);
-            button(host, en['account.gravatar.use']).click();
+            expect(button(host, en['account.gravatar.use'])).toBeUndefined();
             expect(inertia.visits).toHaveLength(0);
             button(host, en['account.gravatar.discard']).click();
             expect(inertia.visits[0]).toMatchObject({ url: '/en/profile/gravatar', method: 'delete' });
@@ -1153,7 +1202,7 @@ describe('Profile', () => {
             expect(avatar.textContent).toBe('');
             expect(image.hidden).toBe(false);
             const settings = await open(host);
-            expect(settings.textContent).toContain(en['account.gravatar.on']);
+            expect(settings.textContent).toContain(en['account.gravatar.title']);
             expect(settings.textContent).toContain(en['account.gravatar.info']);
             expect(button(host, en['account.gravatar.remove'])).toBeDefined();
             expect(button(host, en['account.gravatar.refresh'])).toBeDefined();
@@ -1165,7 +1214,7 @@ describe('Profile', () => {
             expect(host.querySelector('img')).toBeNull();
             const settings = await open(host);
             expect(settings.textContent).toContain(en['account.gravatar.info']);
-            expect(settings.textContent).toContain(en['account.gravatar.off']);
+            expect(settings.textContent).toContain(en['account.gravatar.title']);
             expect(settings.textContent).not.toContain(MARI.email);
             expect(button(host, en['account.gravatar.remove'])).toBeUndefined();
             expect(inertia.visits).toHaveLength(0);
@@ -1284,16 +1333,40 @@ describe('Profile', () => {
         expect(host.querySelector('[data-testid="profile-admin"]')!.getAttribute('href')).toBe('/en/admin');
     });
 
-    it("links to the friends page, in the page's language", () => {
+    it('shows pending requests on the Friends shortcut with an exact accessible count', () => {
+        const host = mountPage(
+            Profile,
+            {
+                languages: LANGUAGES,
+                auth: { user: MARI },
+                passkeys: [],
+                signIns: [],
+                settings: SETTINGS,
+                viewerId: 7,
+                friendRequests: 12,
+            },
+            { locale: 'en', messages: en },
+        );
+        const friends = host.querySelector('[data-testid="profile-friends"]')!;
+        expect(friends.querySelector('[data-testid="profile-friends-badge"]')?.textContent).toBe('9+');
+        expect(friends.querySelector('[aria-live="polite"]')?.textContent).toContain('Pending friend requests (12)');
+        expect(mount().querySelector('[data-testid="profile-friends-badge"]')).toBeNull();
+    });
+
+    it('groups friends, statistics and saved routes apart from account settings in the current language', () => {
         const nb = mount();
         const en = mount('en');
 
+        const shortcuts = en.querySelector('nav.me-shortcuts')!;
+        expect(shortcuts.querySelectorAll('a')).toHaveLength(3);
+        expect(shortcuts.querySelector('[data-testid="profile-stats"]')!.getAttribute('href')).toBe('/en/stats');
+        expect(nb.querySelector('.me-account [data-detail="email"]')).not.toBeNull();
         expect(nb.querySelector('[data-testid="profile-friends"]')!.getAttribute('href')).toBe('/friends');
         expect(nb.querySelector('[data-testid="profile-friends"]')!.textContent!.trim()).toBe('Venner');
-        expect(en.querySelector('[data-testid="profile-friends"]')!.getAttribute('href')).toBe('/en/friends');
+        expect(shortcuts.querySelector('[data-testid="profile-friends"]')!.getAttribute('href')).toBe('/en/friends');
         expect(nb.querySelector('[data-testid="profile-plans"]')!.getAttribute('href')).toBe('/gpx#library');
         expect(nb.querySelector('[data-testid="profile-plans"]')!.textContent!.trim()).toBe('Mine ruter');
-        expect(en.querySelector('[data-testid="profile-plans"]')!.getAttribute('href')).toBe('/en/gpx#library');
+        expect(shortcuts.querySelector('[data-testid="profile-plans"]')!.getAttribute('href')).toBe('/en/gpx#library');
     });
 
     it('writes a name as text, never as markup', () => {
@@ -1414,12 +1487,9 @@ describe('Profile', () => {
             const host = mount();
 
             expect(host.querySelector('.me-sharing h2')!.textContent).toBe('Deling');
-            expect([...host.querySelectorAll('.me-sharing label > span')].map((label) => label.textContent)).toEqual([
-                'Skjul start og slutt',
-                'Lenken varer',
-                'GPX-nedlasting',
-                'Venneforespørsler',
-            ]);
+            expect(
+                [...host.querySelectorAll('.me-sharing label > span:first-child')].map((label) => label.textContent),
+            ).toEqual(['Skjul start og slutt', 'Lenken varer', 'Venneforespørsler']);
             expect(labels(control(host, 'share_hide_ends_m'))).toEqual([
                 'Skjules ikke',
                 '200 m',
@@ -1436,14 +1506,10 @@ describe('Profile', () => {
                 'For alltid',
             ]);
             expect(chosen(control(host, 'share_link_days'))).toBe('30 dager');
-            for (const [name, on] of [
-                ['share_gpx', false],
-                ['accept_friend_requests', true],
-            ] as const) {
-                expect(control(host, name).getAttribute('role')).toBe('switch');
-                expect(control(host, name).checked).toBe(on);
-                expect(control(host, name).labels).toHaveLength(1);
-            }
+            const friends = control(host, 'accept_friend_requests');
+            expect(friends.getAttribute('role')).toBe('switch');
+            expect(friends.checked).toBe(true);
+            expect(friends.labels).toHaveLength(1);
         });
 
         it('shows a value the app set that the screens do not offer, and "for ever" for a link without a number', () => {
@@ -1456,13 +1522,12 @@ describe('Profile', () => {
         });
 
         it('saves each setting by itself the moment it is changed, and says so every time', async () => {
-            const host = mount();
+            const host = showing({ ...SETTINGS, share_gpx: true });
+            expect(host.querySelector('[name="share_gpx"]')).toBeNull();
             await choose(control(host, 'share_hide_ends_m'), '500 m');
             await settle();
             expect(host.querySelector('.page-toasts[role="status"]')!.textContent).toBe('Lagret');
             await choose(control(host, 'share_link_days'), 'For alltid');
-            await settle();
-            control(host, 'share_gpx').click();
             await settle();
             control(host, 'accept_friend_requests').click();
             await settle();
@@ -1470,7 +1535,6 @@ describe('Profile', () => {
             expect(bodies()).toEqual([
                 { settings: { share_hide_ends_m: 500 } },
                 { settings: { share_link_days: null } },
-                { settings: { share_gpx: true } },
                 { settings: { accept_friend_requests: false } },
             ]);
             expect(answers.mock.calls[0]![1].headers['X-Expected-Account']).toBe('7');
@@ -3121,6 +3185,8 @@ describe('ProfileEdit', () => {
 
     it('saves in the language of the page, and cancels back to the profile in it', async () => {
         const host = mount('en');
+        expect(host.querySelector('.quiet-head .quiet-link')!.getAttribute('href')).toBe('/en/profile');
+        expect(host.querySelector('.quiet-head .quiet-link')!.textContent!.trim()).toBe(en['nav.profile']);
         expect(host.querySelector('.account-links a')!.getAttribute('href')).toBe('/en/profile');
 
         await submit(host);

@@ -1,0 +1,76 @@
+/* The language menu and theme switch share one row in both plain and Vue headers. */
+.reading-tools {
+    display: flex;
+    align-items: center;
+    gap: 0;
+}
+.lang {
+    position: relative;
+}
+.lang > summary.square {
+    display: grid;
+    place-items: center;
+    color: inherit;
+    list-style: none;
+    cursor: pointer;
+}
+.lang > summary::-webkit-details-marker {
+    display: none;
+}
+/* The list fades open and shut (R43) where the browser can animate what a <details> holds, and is simply there where it cannot.
+   Opacity alone: a `translate` would make this box what the list is placed against. */
+@media (prefers-reduced-motion: no-preference) {
+    .lang::details-content {
+        opacity: 0;
+        transition: var(--t-small) var(--ease) allow-discrete;
+        transition-property: opacity, content-visibility;
+    }
+    .lang[open]::details-content {
+        opacity: 1;
+    }
+}
+.lang .flag {
+    display: block;
+    flex: none;
+    width: 24px;
+    border-radius: 3px;
+    box-shadow: 0 0 0 1px var(--line);
+}
+.lang ul {
+    position: absolute;
+    right: 0;
+    top: 48px;
+    bottom: auto;
+    z-index: 5;
+    width: max-content;
+    max-width: calc(100vw - 88px);
+    max-height: calc(100svh - var(--head, 76px));
+    overflow: auto;
+    padding: 6px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+}
+.lang li a {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    font-size: 0.94rem;
+    overflow-wrap: anywhere;
+}
+.lang a svg:not(.flag) {
+    flex: none;
+    margin-inline-start: auto;
+}
+.lang li a:hover {
+    background: var(--line);
+}
+.lang li a[aria-current] {
+    background: var(--selected);
+    color: var(--accent);
+    font-weight: 700;
+}

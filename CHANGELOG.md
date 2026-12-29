@@ -7,6 +7,15 @@ written as [Release notes](docs/changelog.md) says.
 
 - Refresh requests on Friends and links in the open trip share sheet once a minute when the site has no socket.
 
+- Wait for the upload of a trip’s end before renaming it, so the name typed at Finish cannot overwrite the new one.
+- Look for the account’s interrupted walk when sign-in finishes after the map has opened. A press of Record waits for
+  that check so it cannot start a second walk.
+- Measure the wait between uploads and after a lost or refused request by elapsed time. Setting the clock back an
+  hour used to add an hour to that wait.
+- Give older walks a turn between live updates on slow connections. Sending one position could take long enough
+  for the next renewal to keep every older upload waiting.
+- Check the website’s test server and readers against the API’s own answers for empty shared trips, signup,
+  late uploads and walkers’ routes. The same six examples are available to both apps.
 - Say in the finder when the trips that friends shared could not be read, with a button to try again. A slow connection has
   15 seconds for the list, and not 2, when nothing shared is on the screen yet.
 - Give the page of a trip and of a share link a button to try again, and try again when the network is back. Stop waiting for
@@ -83,6 +92,27 @@ written as [Release notes](docs/changelog.md) says.
   counts of requests and shared trips once a minute. A friend left the map after 30 seconds and never came back.
 - Try a failed read of the friends again after 1 and 2 seconds there too, with the friends still on the map within the time
   their last answer allows, and say "Disconnected" only when the tries have failed.
+- Selecting a route on the map hides the other routes, saved tracks, footprints and heatmap until you return to the list.
+- Hover over a route marker or focus it with the keyboard to see its name, type and note.
+- Route corrections keep unchanged places automatically. Editors and reviewers can zoom to each change, and
+  reviewers can approve and publish in one step.
+- Select a route author's name to see their four latest publications. **See all** opens their searchable, sortable
+  public routes, totals and approved edits. Signed-in visitors can send a friend request when the author allows it.
+- Open route details in a side panel while following a walk.
+- Where Satellite is enabled, select it in Layers on the map or in the GPX editor to switch immediately. The Esri
+  privacy notice appears next to the choice.
+- Reviewers can zoom to a moved place and see the old and proposed locations together.
+- The GPX editor can centre the map on a waypoint.
+- Trace a published route’s elevation profile on the map. Open a place from its marker or the route panel to zoom in
+  or view it in Google Maps.
+- Signed-in walkers can propose edits to a published route. The editor lists the changes automatically and accepts an
+  optional note. Place-only edits need a single confirmation. Reviewers can compare versions, and approval notifies both the original uploader and the editor.
+- New route submissions show the author's username by default. Authors can opt out, and revisions keep the previous choice.
+- The map and GPX editor now use “Create route” and “Create a new route”.
+- Language menus now show the current flag and open to a list of flags and full language names.
+- Added a searchable guide to map layers, licences, weather and technology with permanent links and a matching repository guide.
+  Turn on Northern Norway to see a storm sweep the flag off the summit.
+
 - Record a walk on a phone whose clock is behind the time of its GPS fixes. Every fix was refused as one from the future
   while the dot on the map moved, and the walk could not be saved. A fix may now be ten minutes ahead of the clock and
   keeps its own time. A note tells when the clock is too wrong to record by.
@@ -100,6 +130,14 @@ written as [Release notes](docs/changelog.md) says.
   resized, or when the server goes on refusing, and says how far it came. It also ends when the page is left.
 - Let a recorder share a live walk with friends online at confirmation or require a password to open its link.
   The viewer checks access again on every update so Stop also closes an unlocked link.
+
+- Show the number of pending friend requests on the profile and update it as requests arrive or are answered.
+  Friends shows requests once, keeps activity on the map and opens the username form when you choose Add friend.
+
+- Group profile settings by task, simplify profile editing and explain when a Gravatar photo can be imported.
+  Set GPX downloads for recipients when sharing a trip.
+- Put language and theme controls in the header across the site. Use the landing page’s ridge photo on account pages
+  and keep username suggestions in the signup form without a separate announcement.
 
 - Ask for sudo at the start of a production deploy and keep it valid through the build so the restart never waits for a password.
 

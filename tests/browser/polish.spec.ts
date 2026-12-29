@@ -721,6 +721,7 @@ async function checkPhotographs(page: Page, path: string, dark: string, light: s
     photographs.length = 0;
     const loaded = page.waitForResponse(light);
     await page.getByRole('button', { name: t('nav.theme_light') }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
     expect((await loaded).ok()).toBe(true);
     expect(photographs).toEqual([light]);
 
@@ -729,18 +730,26 @@ async function checkPhotographs(page: Page, path: string, dark: string, light: s
     expect(photographs).toEqual([light]);
 }
 
-for (const [path, dark, light] of [
-    ['/', 'ridge-sunset', 'ridge-daylight'],
-    ['/privacy', 'ridge-sunset', 'ridge-daylight'],
-    ['/login', 'dusk', 'morning'],
-] as const) {
+for (const path of ['/', '/privacy', '/login', '/register', '/profile', '/profile/edit']) {
     for (const [width, suffix] of [
         [390, '-phone'],
         [1440, ''],
     ] as const) {
         test(`${path} fetches only its theme's photograph at ${width} px`, async ({ page }) => {
             await page.setViewportSize({ width, height: 844 });
-            await checkPhotographs(page, path, `/images/${dark}${suffix}.webp`, `/images/${light}${suffix}.webp`);
+            if (path.startsWith('/profile')) {
+                needDatabase();
+                await register(page, t);
+                // Leave the freshly opened profile and disable its warm image cache before measuring a direct visit.
+                await page.goto('about:blank');
+                await page.route('**/images/*.webp', (route) => route.continue());
+            }
+            await checkPhotographs(
+                page,
+                path,
+                `/images/ridge-sunset${suffix}.webp`,
+                `/images/ridge-daylight${suffix}.webp`,
+            );
         });
     }
 }

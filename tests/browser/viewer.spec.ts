@@ -146,7 +146,7 @@ test.describe('opening a file', () => {
     });
 
     test('an address ending in #draw starts a route to draw by itself, once', async ({ page }) => {
-        // The welcome panel's "Draw a new route" does the same by hand (draw.spec.ts).
+        // The welcome panel's "Create a new route" does the same by hand (draw.spec.ts).
         await page.goto('/gpx#draw');
 
         await expect(status(page)).toContainText('Tegner');
@@ -156,7 +156,7 @@ test.describe('opening a file', () => {
         expect(new URL(page.url()).hash).toBe('');
         // A reload does not start another one: the fragment is gone from the address.
         await page.reload();
-        await expect(page.getByRole('button', { name: 'Tegn en ny rute' })).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Lag en ny rute' })).toBeVisible();
         await expect(page.locator('[data-edit="tool-draw"]')).toHaveCount(0);
     });
 

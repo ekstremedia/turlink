@@ -72,6 +72,19 @@ build.
   it title, description, languages and a place in the sitemap. Any other page is listed in `tests/public_pages.rs` with
   the reason. See [Being found](docs/seo.md).
 
+## Sources and licences
+
+When adding, replacing or removing a map layer, dataset, service, tool, library or borrowed asset, update
+[Behind TurLink](docs/sources.md) in the same change. Edit [the shared list](resources/sources.json) and all four
+language files. List only what TurLink actually uses. Check the code or deployment records and leave out supported
+alternatives. Say what each item is, where TurLink uses it and link to the original source, credit and terms. Keep
+fragment IDs stable across languages and releases. A link from the app uses the localised path, such as `/en/kilder#yr`.
+Keep [the notices](THIRD_PARTY_NOTICES.md), on-map credits and the README summary accurate too.
+
+Run `npm run sources` to regenerate the English guide and `node --test tests/sources.test.mjs tests/i18n_keys.test.mjs`
+to check it. Small supporting packages belong in the generated dependency list. Give each user-facing technology its
+own explanation on the public page.
+
 ## Performance
 
 Read [Performance](docs/performance.md) before you add a page, a widget, a query or a fetch.

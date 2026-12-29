@@ -1,6 +1,17 @@
 // Only one request receives a deleted account's notice. Coordinate all map reads and writes in the same generation.
 import { ACCOUNT_STORAGE_KEYS, accountGeneration, expiredKey, rememberedAccountId } from '../account';
 import type { Controller } from './controller';
+import { accountOwner } from './types';
+
+/** The server reports a deletion only once. Retry for that exact owner if IndexedDB is busy. */
+export async function removeDeleted(id: number) {
+    try {
+        const { idbStore } = await import('./store');
+        await (await idbStore()).removeOwner(accountOwner(id));
+    } catch {
+        setTimeout(() => void removeDeleted(id), 5000);
+    }
+}
 
 // The live module may still be loading at refusal time. Pin the refusal to the captured account instance.
 const refusedAccounts = new WeakMap<object, number>();
