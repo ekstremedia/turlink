@@ -155,6 +155,11 @@ function setup({
             feed!.fix(fix),
             ctl.recorder.idle()
         ),
+        /** A fix whose own time says nothing about the device's clock, which stays where `clock` put it. */
+        stamped: async (fix: GeoFix, ctl: { recorder: { idle(): Promise<void> } }) => (
+            feed!.fix(fix),
+            ctl.recorder.idle()
+        ),
         denied: () => feed!.error('denied'),
         unavailable: () => feed!.error('unavailable'),
         /** Another tab (or `/account/me` in this one) made `id` the remembered account; `null` is a logout. */
@@ -575,6 +580,45 @@ async function walkOn(
 ) {
     for (let i = 0; i < count; i++) await it.fix(fixAt(from + i * 5, i * 7, 0, extra(i)), it.ctl);
 }
+
+describe('a phone whose clock is behind the time of its fixes', () => {
+    it('counts, saves and sends the whole walk, with the times of the fixes', async () => {
+        const it = await recording({ discovered: ACCOUNT });
+        for (let i = 0; i < 4; i++) {
+            it.clock(i * 5 + 0.3);
+            await it.stamped(fixAt(i * 5 + 5, i * 7), it.ctl);
+        }
+        expect(it.ctl.numbers()).toMatchObject({ status: 'recording', fixes: 4, timeMs: 15_000 });
+        expect(it.ctl.numbers()!.distanceM).toBeCloseTo(21, 0);
+
+        it.ctl.openFinish();
+        expect(await it.ctl.saveFinish('')).toBe('saved');
+
+        const { uuid } = it.ctl.state.trips[0]!;
+        expect(it.server.kinds()).toEqual(['put', 'points', 'end']);
+        expect(it.server.calls[0]!.body).toMatchObject({ started_at_ms: T0 + 5_000 });
+        expect((it.server.calls[1]!.body as Array<{ t: number }>).map(({ t }) => t - T0)).toEqual([
+            5_000, 10_000, 15_000, 20_000,
+        ]);
+        expect(it.server.trips.get(uuid)).toMatchObject({ endedAtMs: T0 + 20_000 });
+    });
+
+    it('keeps out a fix from before the press, which the map’s own dot has shown the clock to be behind', async () => {
+        const it = setup();
+        await it.ctl.init();
+        await it.store.putMeta('zone-offered', true);
+        it.clock(0.3);
+        await it.stamped(fixAt(60, 0), it.ctl);
+        it.clock(30);
+        await it.ctl.pressRecord();
+        it.clock(31);
+        await it.stamped(fixAt(30 - 10 + 60, 0), it.ctl);
+        expect(it.ctl.numbers()).toMatchObject({ status: 'waiting', fixes: 0 });
+        it.clock(32);
+        await it.stamped(fixAt(31.7 + 60, 5), it.ctl);
+        expect(it.ctl.numbers()).toMatchObject({ status: 'recording', fixes: 1 });
+    });
+});
 
 describe('pause and continue (R13)', () => {
     it('Pause stops the walk where it is and Continue records again; the status says which', async () => {
@@ -1760,10 +1804,98 @@ describe('the first sign-in (R10a)', () => {
         await it.ctl.answerAdopt(false);
 
         expect(await it.store.trips(GUEST)).toHaveLength(2);
-        expect(await it.store.meta(ownerKey('adopt-asked', ME))).toBe(true);
         const again = createController(it.deps);
         await again.init();
         expect(again.state.dialog).toBeNull();
+    });
+
+    it.each([
+        ['yes', true],
+        ['no', false],
+    ])('asks about a trip recorded signed out after an earlier %s, and about that one only', async (_, yes) => {
+        const it = setup({ discovered: ACCOUNT });
+        await guestTrips(it.store, 1);
+        await it.ctl.init();
+        await it.ctl.answerAdopt(yes);
+
+        // The login ended, a walk was recorded as a guest, and the same account signs in again.
+        const later = tripRecord('later', GUEST, { startedAtMs: T0 + 86_400_000, endedAtMs: T0 + 90_000_000 });
+        await it.store.putTrip(later);
+        const again = createController(it.deps);
+        await again.init();
+        expect(again.state.dialog).toEqual({ kind: 'adopt', count: 1 });
+        await again.answerAdopt(true);
+        expect((await it.store.trip('later'))!.owner).toBe(ME);
+        // What was said no to stays with the guest.
+        expect((await it.store.trip('g0'))!.owner).toBe(yes ? ME : GUEST);
+    });
+
+    it('remembers every no: a later no does not bring the earlier trips back', async () => {
+        const it = setup({ discovered: ACCOUNT });
+        await guestTrips(it.store, 1);
+        await it.ctl.init();
+        await it.ctl.answerAdopt(false);
+        await it.store.putTrip(tripRecord('later', GUEST));
+        const second = createController(it.deps);
+        await second.init();
+        await second.answerAdopt(false);
+
+        const third = createController(it.deps);
+        await third.init();
+        expect(third.state.dialog).toBeNull();
+        expect(await it.store.trips(GUEST)).toHaveLength(2);
+    });
+
+    it('asks once more where an earlier version only wrote down that it had asked', async () => {
+        const it = setup({ discovered: ACCOUNT });
+        await guestTrips(it.store, 2);
+        await it.store.putMeta(ownerKey('adopt-asked', ME), true);
+        await it.ctl.init();
+        expect(it.ctl.state.dialog).toEqual({ kind: 'adopt', count: 2 });
+        await it.ctl.answerAdopt(false);
+
+        const again = createController(it.deps);
+        await again.init();
+        expect(again.state.dialog).toBeNull();
+    });
+
+    it('takes a no for the account that gave it only', async () => {
+        const it = setup({ discovered: ACCOUNT });
+        await guestTrips(it.store, 1);
+        await it.ctl.init();
+        await it.ctl.answerAdopt(false);
+
+        it.remember(8);
+        const other = createController({ ...it.deps, discovered: accountOf(8) });
+        await other.init();
+        expect(other.state.dialog).toEqual({ kind: 'adopt', count: 1 });
+    });
+
+    it('moves what it asked about: not a walk that ended since, nor one that is gone', async () => {
+        const it = setup({ discovered: ACCOUNT });
+        await guestTrips(it.store, 2);
+        await it.ctl.init();
+        // Another tab, open since before the sign-in, removes a trip and ends a walk while the question is up.
+        await it.store.deleteTrip('g0');
+        await it.store.putTrip(tripRecord('since', GUEST));
+        await it.ctl.answerAdopt(true);
+
+        expect((await it.store.trips(ME)).map((trip) => trip.uuid)).toEqual(['g1']);
+        expect((await it.store.trips(GUEST)).map((trip) => trip.uuid)).toEqual(['since']);
+    });
+
+    it('asks again when the device could not move the trips', async () => {
+        const it = setup({ discovered: ACCOUNT });
+        await guestTrips(it.store, 1);
+        await it.ctl.init();
+        const update = vi.spyOn(it.store, 'updateTrip').mockRejectedValueOnce(new Error('full'));
+        await it.ctl.answerAdopt(true).catch(() => {});
+        update.mockRestore();
+        expect((await it.store.trip('g0'))!.owner).toBe(GUEST);
+
+        const again = createController(it.deps);
+        await again.init();
+        expect(again.state.dialog).toEqual({ kind: 'adopt', count: 1 });
     });
 
     it('is not asked of a guest, or when there is nothing to move', async () => {
@@ -2220,8 +2352,11 @@ describe('what the route catalogue’s gate reads (`gateState`)', () => {
     it('does not count another owner’s stored walk', async () => {
         const it = setup({ discovered: ACCOUNT });
         await it.ctl.init();
-        await it.store.putTrip(tripRecord('g', GUEST, { running: true }));
+        await it.store.putTrip(tripRecord('o', accountOwner(8), { running: true }));
         expect((await it.ctl.gateState()).recording).toBe(false);
+        // A guest's walk goes on under whoever signs in, so that one is a walk being taken.
+        await it.store.putTrip(tripRecord('g', GUEST, { running: true }));
+        expect((await it.ctl.gateState()).recording).toBe(true);
     });
 
     it('counts the stored walk of an account that the page learnt of after it looked for one', async () => {
@@ -3087,6 +3222,171 @@ describe('a hidden zone added later reaches what is queued and not yet sent (R21
         },
     );
 
+    describe('"Remove this area from trips already uploaded" while the server asks for patience', () => {
+        /** An account with `count` trips that all start at home, and a server that refuses the first `refusals` deletes. */
+        async function homes(count: number, refusals: number) {
+            const it = setup({ discovered: ACCOUNT });
+            await it.ctl.init();
+            const zone = (await it.ctl.addZone(HOME))!;
+            const wakes: Array<() => void> = [];
+            it.deps.sleep = () => new Promise((resolve) => void wakes.push(resolve));
+            const trips = Array.from({ length: count }, (_, i) => ({ uuid: `t${i}` }));
+            it.deps.api.list = async () => ({ status: 200, body: { trips } });
+            it.deps.api.seqTrack = async () => ({
+                status: 200,
+                body: { track: { lat: [START.lat], lon: [START.lon], seq: [0] } },
+            });
+            const deleted: string[] = [];
+            let left = refusals;
+            it.deps.api.deletePoints = async (uuid) => {
+                if (left-- > 0) return { status: 429, retryAfter: 2 };
+                deleted.push(uuid);
+                return { status: 200 };
+            };
+            const waiting = () => vi.waitFor(() => expect(wakes).toHaveLength(1));
+            return { ...it, zone, deleted, wakes, waiting, wake: () => wakes.shift()!() };
+        }
+
+        it('shows how far it is, lets the upload go on meanwhile, and says when it is done', async () => {
+            const it = await homes(2, 1);
+            const cleaning = it.ctl.cleanZone(it.zone.id);
+            await it.waiting();
+            expect(it.ctl.state.cleaning).toEqual({ id: it.zone.id, looked: 0, total: 2 });
+            expect(it.ctl.state.notes.cleaned).toBeNull();
+
+            // The wait is outside the upload's lock: a walk is sent while the cleaning waits.
+            await it.store.putTrip(tripRecord('walk', ME));
+            await it.store.queueAppend('walk', { n: 0, point: { t: T0, lat: 61, lon: 11 } });
+            await it.ctl.sync.flush();
+            expect(it.server.kinds()).toEqual(['put', 'points', 'end']);
+
+            it.wake();
+            // One trip a second from here on.
+            await it.waiting();
+            expect(it.ctl.state.cleaning).toMatchObject({ looked: 1, total: 2 });
+            it.wake();
+            await cleaning;
+            expect(it.deleted).toEqual(['t0', 't1']);
+            expect(it.ctl.state.cleaning).toBeNull();
+            expect(it.ctl.state.notes.cleaned).toEqual({ count: 2, looked: 2, total: 2, stopped: undefined });
+        });
+
+        it('is one run at a time, whatever is pressed', async () => {
+            const it = await homes(1, 1);
+            const list = vi.spyOn(it.deps.api, 'list');
+            const cleaning = it.ctl.cleanZone(it.zone.id);
+            await it.waiting();
+            await it.ctl.cleanZone(it.zone.id);
+            expect(list).toHaveBeenCalledTimes(1);
+            it.wake();
+            await cleaning;
+            expect(it.deleted).toEqual(['t0']);
+            // And a new one when it is over.
+            await it.ctl.cleanZone(it.zone.id);
+            expect(list).toHaveBeenCalledTimes(2);
+        });
+
+        it.each(['removed', 'made smaller'])('deletes nothing more once the zone is %s', async (how) => {
+            const it = await homes(2, 1);
+            const cleaning = it.ctl.cleanZone(it.zone.id);
+            await it.waiting();
+            if (how === 'removed') await it.ctl.removeZone(it.zone.id);
+            else await it.ctl.resizeZone(it.zone.id, 150);
+            it.wake();
+            await cleaning;
+            expect(it.deleted).toEqual([]);
+            expect(it.ctl.state.cleaning).toBeNull();
+            // How far it came is said, and never that it is done.
+            expect(it.ctl.state.notes.cleaned).toEqual({ count: 0, looked: 0, total: 2, stopped: 'changed' });
+        });
+
+        it('deletes nothing for a zone that was removed while the upload had the lock', async () => {
+            const it = await homes(1, 0);
+            let give!: () => void;
+            const upload = it.ctl.sync.exclusive(() => new Promise<void>((resolve) => (give = resolve)));
+            const cleaning = it.ctl.cleanZone(it.zone.id);
+            await vi.waitFor(() => expect(it.ctl.state.cleaning).toMatchObject({ total: 1 }));
+            await it.store.deleteZone(it.zone.id);
+            it.ctl.state.zones = [];
+            give();
+            await Promise.all([upload, cleaning]);
+            expect(it.deleted).toEqual([]);
+            expect(it.ctl.state.notes.cleaned).toMatchObject({ stopped: 'changed' });
+        });
+
+        it('ends with the account it was for, and leaves the next one’s alone', async () => {
+            const it = await homes(2, 2);
+            const cleaning = it.ctl.cleanZone(it.zone.id);
+            await it.waiting();
+            it.remember(8);
+            await it.ctl.accountFound(accountOf(8));
+            expect(it.ctl.state.cleaning).toBeNull();
+
+            const next = it.ctl.cleanZone(it.zone.id);
+            await vi.waitFor(() => expect(it.wakes).toHaveLength(2));
+            it.wake();
+            await cleaning;
+            expect(it.deleted).toEqual([]);
+            expect(it.ctl.state.notes.cleaned).toBeNull();
+            expect(it.ctl.state.cleaning).toMatchObject({ looked: 0, total: 2 });
+            it.wake();
+            await it.waiting();
+            it.wake();
+            await next;
+            expect(it.deleted).toEqual(['t0', 't1']);
+            expect(it.ctl.state.notes.cleaned).toMatchObject({ count: 2, looked: 2, total: 2 });
+        });
+
+        it('asks and deletes nothing more once the page is left: it no longer hears that a zone is removed', async () => {
+            const it = await homes(2, 1);
+            const read = vi.spyOn(it.deps.api, 'seqTrack');
+            const cleaning = it.ctl.cleanZone(it.zone.id);
+            await it.waiting();
+            it.ctl.dispose();
+            it.wake();
+            await Promise.race([cleaning, it.waiting()]);
+            expect(it.wakes).toHaveLength(0);
+            expect(it.deleted).toEqual([]);
+            expect(read).toHaveBeenCalledTimes(1);
+        });
+
+        it('deletes nothing for a zone that the device no longer has, though this page was not told', async () => {
+            const it = await homes(2, 1);
+            const cleaning = it.ctl.cleanZone(it.zone.id);
+            await it.waiting();
+            // Another tab removed it while this page slept: no `storage` event reaches a page that is kept in memory.
+            await it.store.deleteZone(it.zone.id);
+            it.wake();
+            await cleaning;
+            expect(it.deleted).toEqual([]);
+            expect(it.ctl.state.notes.cleaned).toEqual({ count: 0, looked: 0, total: 2, stopped: 'changed' });
+        });
+
+        it('says how far it came when the device cannot be read', async () => {
+            const it = await homes(2, 0);
+            const read = it.store.trip.bind(it.store);
+            it.store.trip = async (uuid) => {
+                if (uuid === 't1') throw new Error('storage');
+                return read(uuid);
+            };
+            await it.ctl.cleanZone(it.zone.id);
+            expect(it.deleted).toEqual(['t0']);
+            expect(it.ctl.state.cleaning).toBeNull();
+            expect(it.ctl.state.notes.cleaned).toEqual({ count: 1, looked: 1, total: 2, stopped: 'failed' });
+        });
+
+        it('says how far it came when the server goes on refusing', async () => {
+            const it = await homes(3, Infinity);
+            const cleaning = it.ctl.cleanZone(it.zone.id);
+            for (let i = 0; i < 5; i++) {
+                await it.waiting();
+                it.wake();
+            }
+            await cleaning;
+            expect(it.ctl.state.notes.cleaned).toEqual({ count: 0, looked: 0, total: 3, stopped: 'rate-limited' });
+        });
+    });
+
     it('reaches an offline backlog that has not got through yet', async () => {
         const it = setup({ discovered: ACCOUNT });
         // The network is down for the first request: the whole walk waits in the queue.
@@ -3467,6 +3767,157 @@ describe('the account changes while a walk is being recorded (R23)', () => {
         expect(it.server.calls).toEqual([]);
     });
 
+    describe('a guest’s walk (R10a, R15)', () => {
+        /** A guest signs in during a walk, as the page finds out after the login: nobody was confirmed when it began. */
+        async function guestSignsIn(before = 0) {
+            const { it, ctl } = await recordingAs({ kind: 'offline', owner: GUEST, me: null });
+            await guestTrips(it.store, before);
+            it.remember(7);
+            await ctl.accountFound(ACCOUNT);
+            await it.fix(fixAt(10, 40), ctl);
+            return { it, ctl, walk: ctl.recorder.state.trip!.uuid };
+        }
+        /** The same browser after a reload, with the account it remembers now. */
+        const reloaded = (it: Harness, discovered: Discovered = ACCOUNT) =>
+            createController({ ...it.deps, discovered });
+
+        it('is asked about when it ends under an account, and a yes sends it', async () => {
+            const { it, ctl, walk } = await guestSignsIn();
+            // Not while the walk goes on.
+            expect(ctl.state.dialog).toBeNull();
+            ctl.openFinish();
+            expect(await ctl.saveFinish('')).toBe('saved');
+            expect(it.server.calls).toEqual([]);
+            expect(ctl.state.dialog).toEqual({ kind: 'adopt', count: 1 });
+
+            await ctl.answerAdopt(true);
+            expect((await it.store.trip(walk))!.owner).toBe(ME);
+            expect(ctl.state.trips.map((trip) => trip.uuid)).toEqual([walk]);
+            expect(it.server.kinds()).toEqual(['put', 'points', 'end']);
+        });
+
+        it('is asked about also when the account was asked about the others during it', async () => {
+            const { it, ctl, walk } = await guestSignsIn(1);
+            expect(ctl.state.dialog).toEqual({ kind: 'adopt', count: 1 });
+            await ctl.answerAdopt(false);
+            await ctl.stop();
+
+            expect(ctl.state.dialog).toEqual({ kind: 'adopt', count: 1 });
+            await ctl.answerAdopt(true);
+            expect((await it.store.trip(walk))!.owner).toBe(ME);
+            expect((await it.store.trip('g0'))!.owner).toBe(GUEST);
+        });
+
+        it('is asked about without waiting for an upload that does not answer', async () => {
+            const { it, ctl } = await guestSignsIn();
+            await it.store.putTrip(tripRecord('mine', ME));
+            await it.store.queueAppend('mine', { n: 0, point: { t: T0, lat: 60, lon: 10 } });
+            it.deps.api.put = () => new Promise(() => {});
+            void ctl.stop();
+            await vi.waitFor(() => expect(ctl.state.dialog).toEqual({ kind: 'adopt', count: 1 }));
+        });
+
+        it('that ends while nobody is confirmed is asked about once the server has said who it is', async () => {
+            const { it, ctl } = await recordingAs({ kind: 'offline', owner: GUEST, me: null });
+            await ctl.stop();
+            expect(ctl.state.dialog).toBeNull();
+            it.remember(7);
+            await ctl.accountFound(ACCOUNT);
+            expect(ctl.state.dialog).toEqual({ kind: 'adopt', count: 1 });
+        });
+
+        it('that a “still recording?” ended while the account was found is asked about too', async () => {
+            const { it, ctl } = await recordingAs({ kind: 'offline', owner: GUEST, me: null });
+            for (let i = 2; i < 400; i++) await it.fix(fixAt(i * 5, 20 + (i % 2)), ctl);
+            expect(ctl.state.dialog).toEqual({ kind: 'still' });
+            const update = it.store.updateTrip.bind(it.store);
+            let write!: () => void;
+            vi.spyOn(it.store, 'updateTrip').mockImplementationOnce(async (...args) => {
+                await new Promise<void>((resolve) => (write = resolve));
+                return update(...args);
+            });
+            const stopping = ctl.answerStill('stop');
+            await vi.waitFor(() => expect(write).toBeDefined());
+            it.remember(7);
+            await ctl.accountFound(ACCOUNT);
+            write();
+            await stopping;
+            expect(ctl.state.dialog).toEqual({ kind: 'adopt', count: 1 });
+        });
+
+        it('that was discarded asks nothing', async () => {
+            const { it, ctl } = await guestSignsIn();
+            ctl.openFinish();
+            await ctl.requestDiscard();
+            await ctl.confirmDiscard();
+            expect(ctl.state.dialog).toBeNull();
+            expect(await it.store.allTrips()).toEqual([]);
+        });
+
+        it.each([
+            ['confirmed', ACCOUNT],
+            ['not confirmed yet', { kind: 'offline', owner: ME, me: null } as Discovered],
+        ])('goes on when the page is loaded anew under the account, %s', async (_, discovered) => {
+            const { it, ctl, walk } = await guestSignsIn();
+            await ctl.recorder.suspend();
+            it.clock(60);
+            const next = reloaded(it, discovered);
+            expect(await next.gateState()).toEqual({ recording: true });
+            await next.init();
+            expect(next.recorder.state).toMatchObject({ phase: 'recording', trip: { uuid: walk, owner: GUEST } });
+            await it.fix(fixAt(65, 60), next);
+            expect((await it.store.trip(walk))!.nextN).toBe(4);
+
+            await next.accountFound(ACCOUNT);
+            expect(next.recorder.state.phase).toBe('recording');
+            await next.stop();
+            expect(next.state.dialog).toEqual({ kind: 'adopt', count: 1 });
+        });
+
+        it('left for longer than half an hour is asked about first, and then whether to move it', async () => {
+            const { it, ctl, walk } = await guestSignsIn();
+            await ctl.recorder.suspend();
+            it.clock(3600);
+            const next = reloaded(it);
+            await next.init();
+            expect(next.state.dialog).toMatchObject({ kind: 'resume' });
+            await next.answerResume('stop');
+            expect(await it.store.trip(walk)).toMatchObject({ owner: GUEST, running: false });
+            expect(next.state.dialog).toEqual({ kind: 'adopt', count: 1 });
+        });
+
+        it('is left alone while another tab records it', async () => {
+            const { it, walk } = await guestSignsIn();
+            const next = reloaded({
+                ...it,
+                deps: { ...it.deps, lock: { ...it.deps.lock, acquire: async () => false } },
+            });
+            await next.init();
+            expect(next.recorder.state.phase).toBe('idle');
+            expect(next.state.notes.otherTab).toBe(true);
+            expect((await it.store.trip(walk))!.running).toBe(true);
+        });
+
+        it('waits for the account’s own walk, and nobody picks up another account’s', async () => {
+            const { it, ctl, walk } = await guestSignsIn();
+            await ctl.recorder.suspend();
+            const running = { running: true, endedAtMs: undefined, lastFixMs: T0 + 10_000 };
+            await it.store.putTrip(tripRecord('mine', ME, running));
+            await it.store.putTrip(tripRecord('theirs', accountOwner(8), running));
+            const next = reloaded(it);
+            await next.init();
+            expect(next.recorder.state.trip!.uuid).toBe('mine');
+            await next.recorder.suspend();
+
+            await it.store.deleteTrip('mine');
+            await it.store.deleteTrip(walk);
+            const last = reloaded(it);
+            expect(await last.gateState()).toMatchObject({ recording: null });
+            await last.init();
+            expect(last.recorder.state.phase).toBe('idle');
+        });
+    });
+
     it('goes on recording when the account the server names is the walk’s own', async () => {
         const { it, ctl } = await recordingAs({ kind: 'offline', owner: accountOwner(1), me: null });
         await ctl.accountFound(accountOf(1));
@@ -3697,6 +4148,44 @@ describe('a saved trip’s menu (R31)', () => {
         expect(sent).toEqual([['t1', 'Kveldstur']]);
         expect((await it.store.trip('t1'))!.typedName).toBe('Kveldstur');
         expect(it.ctl.state.trips.find((trip) => trip.uuid === 't1')!.typedName).toBe('Kveldstur');
+    });
+
+    it('shows the name a sent trip was given elsewhere, in the list and on the map, and not the one typed at Finish', async () => {
+        const it = await recording({ discovered: ACCOUNT });
+        await walkOn(it, 3);
+        it.ctl.openFinish();
+        expect(await it.ctl.saveFinish('Kveldstur')).toBe('saved');
+        const { uuid } = it.ctl.state.trips[0]!;
+        expect(it.server.trips.get(uuid)).toMatchObject({ typedName: 'Kveldstur' });
+        const names = (ctl: typeof it.ctl) => ctl.trips.finderRows().mine.map((row) => row.name);
+
+        const trip = { uuid, name: 'Rundt vannet', started_at_ms: T0, ended_at_ms: T0 + 10_000, totals: {} };
+        it.deps.api.list = async () => ({ status: 0 });
+        const offline = createController(it.deps);
+        await offline.init();
+        await offline.refreshServerTrips();
+        expect(names(offline)).toEqual(['Kveldstur']);
+
+        it.deps.api.list = async () => ({ status: 200, body: { trips: [trip], full: true, server_time: 'T' } });
+        const again = createController(it.deps);
+        await again.init();
+        await again.refreshServerTrips();
+        expect(names(again)).toEqual(['Rundt vannet']);
+        expect(again.trips.tracksKey()).toContain('Rundt vannet');
+    });
+
+    it('does not say that a sent trip was renamed when the account is not confirmed: nothing would send the name', async () => {
+        const it = setup({ discovered: { kind: 'offline', owner: ME, me: null } });
+        const asked = vi.fn(async () => ({ status: 200 }));
+        it.deps.api.rename = asked;
+        await saved(it, ME, 't1', { created: true, endSent: true, name: 'Før' });
+        expect(await it.ctl.trips.rename('t1', 'Etter')).toBe('failed');
+        expect((await it.store.trip('t1'))!.typedName).toBeUndefined();
+        // One whose end is still to be sent takes the name with it.
+        await it.store.putTrip(tripRecord('t2', ME, { created: true }));
+        expect(await it.ctl.trips.rename('t2', 'Etter')).toBe('ok');
+        expect((await it.store.trip('t2'))!.typedName).toBe('Etter');
+        expect(asked).not.toHaveBeenCalled();
     });
 
     it('keeps the old name when the server says the trip is gone, is refused or is unreachable', async () => {
@@ -4246,8 +4735,6 @@ describe('the first sign-in and the guest’s favourites (R10a)', () => {
         expect(kept()).toEqual([]);
         expect(h.ctl.state.notes.unmoved).toBeNull();
         expect(await h.store.meta(ownerKey('favourites-asked', ME))).toBe(at(2));
-        // Only favourites: nothing was said about trips, so a later guest walk is still asked about.
-        expect(await h.store.meta(ownerKey('adopt-asked', ME))).toBeUndefined();
     });
 
     it('leaves those the catalogue no longer has with the guest, marked as gone, and does not ask about them again', async () => {
@@ -4278,7 +4765,7 @@ describe('the first sign-in and the guest’s favourites (R10a)', () => {
         keep(1);
         const h = signedIn(moved);
         await guestTrips(h.store, 2);
-        await h.store.putMeta(ownerKey('adopt-asked', ME), true);
+        await h.store.putMeta(ownerKey('adopt-declined', ME), ['g0', 'g1']);
         await h.ctl.init();
         expect(h.ctl.state.dialog).toMatchObject({ count: 0, favourites: { ids: [uuid(1)] } });
         await h.ctl.answerAdopt(true);
@@ -4388,7 +4875,7 @@ describe('the first sign-in and the guest’s favourites (R10a)', () => {
         await h.ctl.answerAdopt(false);
 
         expect(h.asked).toEqual([]);
-        expect(await h.store.meta(ownerKey('adopt-asked', ME))).toBe(true);
+        expect(await h.store.meta(ownerKey('adopt-declined', ME))).toEqual(['g0']);
         expect(await h.store.meta(ownerKey('favourites-asked', ME))).toBe(at(1));
         expect(await h.store.trips(GUEST)).toHaveLength(1);
         expect(await h.store.trips(ME)).toHaveLength(0);
@@ -4459,7 +4946,7 @@ describe('the first sign-in and the guest’s favourites (R10a)', () => {
 it('a switched account cannot inherit a pending adoption prompt or its answer', async () => {
     const h = setup({ discovered: ACCOUNT });
     await guestTrips(h.store, 1);
-    await h.store.putMeta(ownerKey('adopt-asked', accountOwner(8)), true);
+    await h.store.putMeta(ownerKey('adopt-declined', accountOwner(8)), ['g0']);
     await h.ctl.init();
     expect(h.ctl.state.dialog?.kind).toBe('adopt');
     h.deps.rediscover = async () => {
@@ -4563,7 +5050,7 @@ it.each([false, true])(
     },
 );
 
-it('closes Finish after a guest save commits during sign-in without publishing the guest’s name', async () => {
+it('closes Finish after a guest save commits during sign-in without publishing the guest’s name, and asks about the walk', async () => {
     const h = await recording();
     await walkOn(h, 2);
     h.ctl.openFinish();
@@ -4579,7 +5066,7 @@ it('closes Finish after a guest save commits during sign-in without publishing t
     await h.ctl.accountFound(ACCOUNT);
     resume();
     await save;
-    expect(h.ctl.state.dialog).toBeNull();
+    expect(h.ctl.state.dialog).toEqual({ kind: 'adopt', count: 1 });
     expect(h.ctl.state.notes.saved).toBeNull();
     expect(h.ctl.recorder.state.phase).toBe('idle');
     expect(await h.store.trips(GUEST)).toMatchObject([{ running: false, typedName: 'Guest original' }]);

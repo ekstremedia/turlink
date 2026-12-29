@@ -88,12 +88,19 @@ the oldest trip, to sign in, or to go on, which deletes the oldest.
 Older trips, the heatmap, sharing and friends ask for a sign-in where they are pressed, in the screen's own words and
 never as a bare error.
 
-### R10a. A guest's trips at the first sign-in
+### R10a. A guest's trips at a sign-in
 
-An account that signs in where a guest has trips is asked once whether to move them. Yes is an ordinary upload, cut by
-the hidden zones. No changes nothing and is remembered. The same dialog asks about the guest's favourite routes (R51).
-It comes back only for favourites saved since the last question, and they leave the device only when the server has
-them.
+An account that signs in where a guest has finished trips is asked whether to move them. Yes is an ordinary upload, cut
+by the hidden zones. No changes nothing, and the device remembers for that account which trips were declined. Only trips
+the account has not declined are counted, shown and moved, so each account is asked once about each trip, also one
+recorded after an earlier yes or no. The mark of earlier versions, that the account was asked, counts as not asked.
+
+A guest who signs in during a walk goes on with it as the guest's, and it sends nothing. The question about it comes
+when the walk ends. After a reload or a restart a guest's running walk is found again under the account too (R15), after
+a running walk of the account's own.
+
+The same dialog asks about the guest's favourite routes (R51). It comes back only for favourites saved since the last
+question, and they leave the device only when the server has them.
 
 ## Recording
 
@@ -160,8 +167,13 @@ for location "all the time".
 
 ### R16. A trip's name
 
-The server names a trip when it ends, in the language the device sends with the end. A name the person typed is theirs
-and is never replaced. A trip that has not ended has no name. A guest's trip is named after its date, on the device.
+The server names a trip when it ends, in the language the device sends with the end. A name the person typed is theirs,
+and the server never replaces it by itself. A trip that has not ended has no name. A guest's trip is named after its
+date, on the device.
+
+A walk that has been sent can be renamed and corrected on the site or another device. The server's name and line then win
+on the device that recorded it too, at its next sync. A change made on the device that has not been sent yet stays.
+Without a network the device shows the last version it knows. The recorded originals on the device are never changed.
 
 ### R17. Asking for the location
 
@@ -174,6 +186,13 @@ to allow it, and everything that needs no position works.
 Every 5 seconds, with 10 and 2 as the other choices. A fix that is worse than 150 m is dropped before it is stored or
 drawn. **[web]** When a recording starts or goes on and the map already has a position, the recorder asks for one new
 fix, because a phone that lies still may send none. It never takes over the map's own dot.
+
+**[web]** A fix has a time of its own, often the satellites', and keeps it. The device's clock can be behind that time,
+so a fix may be up to 10 minutes ahead of the clock. One from before the press of Record or Continue is dropped. How far
+the clock is behind is known from the last reading, the map's own dot included, and the press is counted by the time of
+the fixes. If the clock was put right since, the next fix shows it, and one fix at most is lost. The running time, the
+pauses and the gap of R15 go by the clock alone. After ten fixes in a row that were dropped for their time a note says
+that the clock is wrong, because the dot on the map moves all the same.
 
 ## Hidden zones
 
@@ -228,6 +247,14 @@ already uploaded there is a button of its own. The device then reads the account
 zone and asks the server to delete them by their numbers. The zone itself is never sent. Removing a zone uploads
 nothing.
 
+- That can be more trips than the server answers for in a minute. At `429` the device waits as long as `Retry-After`
+  says and repeats the same request. It never holds the upload's lock while it waits, so a walk in progress is sent.
+  After the first `429` it reads about one trip a second. After five waits in a row without another answer it stops.
+- It shows how many trips it has gone through. When it stops early, for whatever reason, it says how far it came, and
+  never that it is done. It deletes nothing more when the zone is removed or resized, the account changes or the page is
+  left. The stored zones are read again before each delete, because another tab may have changed them.
+- A trip with an `edit_version` is read with `corrections?cleanup=1`, which has every place a point has been. The version
+  can show first in the answer with the track, and the trip is then read again that way.
 - After a lost reply the server may have points the device does not know of. An earlier request can still commit after an
   ordinary read. Before renumbering, use the [upload counter](app-api.md#create-a-trip) to settle that request.
   Delete newly confirmed hidden points by their original numbers. If the walk has no visible point, keep the local

@@ -22,13 +22,30 @@
 import { pendingDiscards, queueDiscard } from './discards';
 import { stillStep, type Still } from './still';
 import { clearStop, pendingStopKey, stopKey, type Store } from './store';
-import type { Fix, GeoFix, Metres, Owner, QueueEntry, Settings, TripRecord, WirePoint } from './types';
+import {
+    GUEST,
+    type Fix,
+    type GeoFix,
+    type Metres,
+    type Owner,
+    type QueueEntry,
+    type Settings,
+    type TripRecord,
+    type WirePoint,
+} from './types';
 import { insideAnyZone } from './zones';
 
 /** A fix worse than this is dropped (R18, the app's rule too). */
 const MAX_H_ACC_M = 150;
 /** More than this since the last fix of a recording found after a reload, and the person is asked first (R15). */
 const RESUME_ASK_AFTER_MS = 30 * 60_000;
+/**
+ * A fix may be this far ahead of the device's clock (R18). Chrome on Android gives a GPS fix the satellites' time, and a phone
+ * without a network can be behind it. More is a clock, or a fix, that says nothing about when the person was there.
+ */
+const MAX_AHEAD_MS = 10 * 60_000;
+/** After this many fixes in a row that were refused for their time, the person is told that the clock is wrong. */
+const TELL_CLOCK_AFTER = 10;
 /** A walk paused for this long gets one reminder (R13). */
 const PAUSE_REMIND_AFTER_MS = 30 * 60_000;
 
@@ -96,7 +113,8 @@ export interface RecorderState {
     times: number[][];
     /** The latest fix that was kept. */
     last: GeoFix | null;
-    error?: 'denied' | 'unavailable' | 'storage';
+    /** `clock`: the device's clock is so wrong that no fix can be placed in the walk. It ends with the next fix kept. */
+    error?: 'denied' | 'unavailable' | 'clock' | 'storage';
     /** The "Still recording?" question is up (R14). */
     still: boolean;
     /** The reminder after 30 minutes of pause is up (R13). */
@@ -130,6 +148,11 @@ export interface Recorder {
      * before deletion. Without it, the deletion is already committed and the feed must end even on storage failure.
      */
     discardWalk(commit?: () => boolean): Promise<TripRecord | null>;
+    /**
+     * A reading of the map's own dot, whether or not a walk is taken: it tells how far the clock is behind the fixes, so that
+     * one from before the next press is known as such. Nothing of it is kept.
+     */
+    hear(fix: GeoFix): void;
     /** Resolves when every fix that has arrived is written. */
     idle(): Promise<void>;
     /** Looks for a walk this owner left running or paused, and picks it up. */
@@ -186,6 +209,15 @@ const geoFix = (fix: Fix): GeoFix => {
     return rest;
 };
 
+/**
+ * The walk a page finds still being recorded: the owner's own, and else a guest's. Whoever signs in during a walk goes on
+ * with it as the guest's (R10a), and the page that opens after that must find it too.
+ */
+export async function walkToRecover(store: Store, owner: Owner): Promise<TripRecord | undefined> {
+    const running = async (of: Owner) => (await store.trips(of)).find((trip) => trip.running);
+    return (await running(owner)) ?? (owner === GUEST ? undefined : running(GUEST));
+}
+
 export function createRecorder(deps: RecorderDeps): Recorder {
     const listeners = new Set<() => void>();
     let state: RecorderState = idleState();
@@ -199,6 +231,8 @@ export function createRecorder(deps: RecorderDeps): Recorder {
     /** The next fix follows a break of the recording (a reload, a pause): it starts a new segment. */
     let afterGap = false;
     let pendingBreak = false;
+    /** How far the latest reading was ahead of the device's clock as it came: the least that the clock is behind. */
+    let ahead = 0;
     // The browser can deliver a retired watch's callbacks even after a different owner started a new watch.
     let feed = 0;
     let starting = false;
@@ -248,22 +282,55 @@ export function createRecorder(deps: RecorderDeps): Recorder {
         change({ ...idleState(), error: state.error });
     }
 
+    /** Whether a reading is not too far ahead of the clock to believe; `ahead` follows those that are not. */
+    function hear({ t }: GeoFix) {
+        const lead = t - deps.now();
+        if (!(lead <= MAX_AHEAD_MS)) return false;
+        ahead = Math.max(0, lead);
+        return true;
+    }
+
+    /**
+     * Tells the fixes taken after this moment, the press, from those before it: a continuous map watch may deliver a sample
+     * captured during the previous pause. The press has a time by the clock and, where that is behind, a later one by the
+     * fixes. A fix between the two is from before the press, unless the clock was put right since. Then the next fix is as much
+     * later as the clock is, while readings that were held back come all at once.
+     */
+    function sincePress() {
+        const pressed = deps.now();
+        let from = pressed + ahead;
+        let doubted: { t: number; at: number } | null = null;
+        return ({ t }: GeoFix) => {
+            if (t >= from) return true;
+            if (!(t >= pressed)) return false;
+            const at = deps.now();
+            const inStep = doubted !== null && t > doubted.t && at - doubted.at >= (t - doubted.t) / 2;
+            if (inStep) from = pressed;
+            doubted = { t, at };
+            return inStep;
+        };
+    }
+
     /** Starts the feed for `trip`. The caller holds the tab's lock, which `release` gives back. */
     function begin(trip: TripRecord) {
         if (locked || gone) return;
         const active = ++feed;
-        // A continuous map watch may deliver a sample captured during the previous pause.
-        const started = deps.now();
+        const isNew = sincePress();
+        let refused = 0;
         stopWatching = deps.geo.watch(
             (fix) => {
                 if (active !== feed) return;
-                if (!(fix.t >= started && fix.t <= deps.now())) {
+                if (!hear(fix) || !isNew(fix)) {
                     // A bad clock cannot advance sampling or prove an uninterrupted public segment.
+                    const tell = ++refused >= TELL_CLOCK_AFTER;
                     void enqueue(async () => {
-                        if (active === feed) pendingBreak = true;
+                        if (active !== feed) return;
+                        pendingBreak = true;
+                        if (tell) change({ error: 'clock' });
                     });
                     return;
                 }
+                refused = 0;
                 // Begin the device read at receipt. A queued write or a missed tab signal
                 // must not let a subsequent zone removal expose this original.
                 const hidden = hiddenAtCapture(fix);
@@ -417,7 +484,7 @@ export function createRecorder(deps: RecorderDeps): Recorder {
         // The first fix kept starts the clock: waiting for the position is not running time (R13).
         const patch = {
             nextN: original.n + 1,
-            lastFixMs: fix.t,
+            lastFixMs: Math.min(fix.t, deps.now()),
             distanceM: trip.distanceM + stepM,
             clockFromMs: trip.clockFromMs ?? deps.now(),
         };
@@ -470,7 +537,7 @@ export function createRecorder(deps: RecorderDeps): Recorder {
         for (let i = Math.max(1, trip.nextN); i < originals.length; i++) {
             if (!originals[i]!.gap) distanceM += deps.distance(originals[i - 1]!, originals[i]!);
         }
-        return { ...trip, nextN: last.n + 1, lastFixMs: last.t, distanceM };
+        return { ...trip, nextN: last.n + 1, lastFixMs: Math.min(last.t, deps.now()), distanceM };
     }
 
     /** Loads a walk's originals into the state the next fix reads. */
@@ -554,7 +621,7 @@ export function createRecorder(deps: RecorderDeps): Recorder {
                 reset();
                 return null;
             }
-            held = { ...held, nextN: last.n + 1, lastFixMs: last.t };
+            held = { ...held, nextN: last.n + 1, lastFixMs: Math.min(last.t, deps.now()) };
         }
         return finish(endedAtMs, name, held);
     }
@@ -659,6 +726,7 @@ export function createRecorder(deps: RecorderDeps): Recorder {
                 listeners.forEach((listener) => listener());
             }
         },
+        hear: (fix) => void hear(fix),
         subscribe(listener) {
             listeners.add(listener);
             return () => void listeners.delete(listener);
@@ -782,16 +850,15 @@ export function createRecorder(deps: RecorderDeps): Recorder {
 
         async recover() {
             if (locked || state.phase !== 'idle') return 'none';
-            const owner = deps.owner();
-            const current = sameOwner(owner);
-            const candidate = (await deps.store.trips(owner)).find((trip) => trip.running);
+            const current = sameOwner(deps.owner());
+            const candidate = await walkToRecover(deps.store, deps.owner());
             if (!candidate || !current()) return 'none';
             if (!(await acquire())) return 'other-tab';
             try {
                 // Another tab may have completed a discard while this one was waiting for the lock.
-                const discards = await pendingDiscards(deps.store, owner);
+                const discards = await pendingDiscards(deps.store, candidate.owner);
                 const running = await deps.store.trip(candidate.uuid);
-                if (!running?.running || running.owner !== owner || !current()) {
+                if (!running?.running || running.owner !== candidate.owner || !current()) {
                     release();
                     return 'none';
                 }
@@ -898,6 +965,8 @@ export function createRecorder(deps: RecorderDeps): Recorder {
                 if (!state.trip || !rule) return null;
                 const { uuid } = state.trip;
                 const anchor = rule.anchor;
+                // The running time is counted by the device's clock, which the anchor's own time can be ahead of.
+                const end = anchor.t - ahead;
                 await deps.store.dropFixesAfter(uuid, anchor.n);
                 const { first, removed } = await deps.store.queueDropAfter(uuid, anchor.n);
                 const originals = await deps.store.fixes(uuid);
@@ -914,7 +983,7 @@ export function createRecorder(deps: RecorderDeps): Recorder {
                     const sentTo = Math.max(trip.nextSeq, trip.maybeSentTo ?? 0);
                     return {
                         nextN: anchor.n + 1,
-                        lastFixMs: anchor.t,
+                        lastFixMs: end,
                         distanceM,
                         nextSeq: Math.min(trip.nextSeq, first),
                         truncatedUpload: trip.maybeSentTo !== undefined && first < trip.maybeSentTo,
@@ -925,7 +994,7 @@ export function createRecorder(deps: RecorderDeps): Recorder {
                     };
                 });
                 if (updated) change({ trip: updated });
-                return finish(anchor.t);
+                return finish(end);
             });
         },
     };

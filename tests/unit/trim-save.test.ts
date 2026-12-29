@@ -1,7 +1,7 @@
 // Saving a cut (`record/trim-save.ts`) and how this device's copy follows the server's summary of a sent walk (`followCut`,
 // `record/library.ts`): which originals stay when an end has moved, and that a walk nobody cut is never marked. Made up.
 import { describe, expect, it } from 'vite-plus/test';
-import { refreshTrips, type AccountApi } from '../../resources/js/record/library';
+import { LAST_LIST, refreshTrips, type AccountApi } from '../../resources/js/record/library';
 import { memoryStore, ownerKey } from '../../resources/js/record/store';
 import type { Reply } from '../../resources/js/record/sync';
 import { uncut } from '../../resources/js/record/tracks';
@@ -161,6 +161,15 @@ describe('a walk cut elsewhere', () => {
         expect(await marked()).toEqual(first);
     });
 
+    it('takes the name the server has for what is left, also over one typed here', async () => {
+        const { deps, store, summary, cut } = await setup();
+        await store.updateTrip('w1', { typedName: 'Fjelltur', name: 'Fjelltur' });
+        cut(2, 7);
+        await followServer(deps, 'w1', summary());
+        const walk = (await store.trip('w1'))!;
+        expect(walk.typedName ?? walk.name).toBe('Morgentur');
+    });
+
     it('is never marked for a walk nobody cut, however the record’s own times stand', async () => {
         const whole = await setup();
         expect(await followServer(whole.deps, 'w1', whole.summary())).toBe(false);
@@ -220,8 +229,8 @@ describe('a walk cut elsewhere', () => {
             async () => null,
         );
         expect(read.removed).toEqual(['w2']);
-        expect(await store.meta(ownerKey('lastSync', OWNER))).toBeUndefined();
+        expect(await store.meta(ownerKey(LAST_LIST, OWNER))).toBeUndefined();
         await refreshTrips(store, api, OWNER, () => true, deps.ruler);
-        expect(await store.meta(ownerKey('lastSync', OWNER))).toBe('then');
+        expect(await store.meta(ownerKey(LAST_LIST, OWNER))).toBe('then');
     });
 });
