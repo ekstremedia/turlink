@@ -1786,6 +1786,10 @@ export const areas = {
             'Makefile',
             'package.json',
             '.github/dependabot.yml',
+            '.github/ISSUE_TEMPLATE/config.yml',
+            '.github/ISSUE_TEMPLATE/bug.yml',
+            '.github/ISSUE_TEMPLATE/feature.yml',
+            '.github/ISSUE_TEMPLATE/question.yml',
             'bin/lib/deploy-ui.project.sh',
             'bin/lib/workspace.sh',
             'docker/entrypoint.sh',
@@ -1824,6 +1828,7 @@ export const areas = {
         tests: [
             'tests/agent_mcp.test.mjs',
             'tests/ci.test.mjs',
+            'tests/issue_forms.test.mjs',
             'tests/dev_friend.test.mjs',
             'tests/mark_listener.test.mjs',
             'tests/mark_uploads.test.mjs',

@@ -686,7 +686,7 @@
         "docs/web-map.md#Layers": "1fdb874baf7711db646ee286",
         "docs/web-map.md#3D": "329f826145aa7823fe4c4e32",
         "docs/web-map.md#Mistakes that are easy to make": "cda88b2f0a1557ef5b55aaea",
-        "CONTRIBUTING.md#Dependencies": "8eed15975fadc8e30c10f80d"
+        "CONTRIBUTING.md#Dependencies": "8cc294e2e69429b3c312c77f"
     },
     "tiles": {
         "resources/js/record/satellite.ts": "d8e76b716ae681c648326676",
@@ -1084,7 +1084,11 @@
     "tooling": {
         "Makefile": "4621468762827b36bf432ef6",
         "package.json": "1ae5a2f7f84604609f0c51ba",
-        ".github/dependabot.yml": "01e6135db32c84ade385321a",
+        ".github/dependabot.yml": "d26519915e83ac994b97fce2",
+        ".github/ISSUE_TEMPLATE/config.yml": "49528f2f8cf0b53f94c8484b",
+        ".github/ISSUE_TEMPLATE/bug.yml": "b64191b644954ab91c6cd61b",
+        ".github/ISSUE_TEMPLATE/feature.yml": "7d3a7d9ede9bc80915eb7240",
+        ".github/ISSUE_TEMPLATE/question.yml": "c18afd5f37ebc984bd8aa317",
         "bin/lib/deploy-ui.project.sh": "f0f91a40a1982375b5a14c2a",
         "bin/lib/workspace.sh": "693f28fe7648d471320f64f7",
         "docker/entrypoint.sh": "3a65af3ef16329f356538f26",
@@ -1120,7 +1124,8 @@
         "tests/browser/mark-fixture.ts": "8ffcde2825491ceee41afa85",
         "tests/browser/served-build.ts": "c771cccd06ffcfe7d8b07495",
         "tests/agent_mcp.test.mjs": "d9d731d38278be313879c0e8",
-        "tests/ci.test.mjs": "005db34cc988b9b7455ec391",
+        "tests/ci.test.mjs": "6ffac389fd80902acfef5491",
+        "tests/issue_forms.test.mjs": "35af41c982fa325be934fbb5",
         "tests/dev_friend.test.mjs": "c9d52d22bc7cddd9e8ae0ff1",
         "tests/mark_listener.test.mjs": "1fc862b1ac0ec142744d8744",
         "tests/mark_uploads.test.mjs": "54c3c4b88ff900381318d1ba",
@@ -1447,7 +1452,7 @@
         "bin/sync-tables.txt": "8092f86d645538a70e07d2eb",
         "docker/supervisor/supervisord.conf": "171899898320d1d194dc6e70",
         "tests/worktree.test.mjs": "8370b112151d9e044ab9c18d",
-        "tests/ci.test.mjs": "005db34cc988b9b7455ec391",
+        "tests/ci.test.mjs": "6ffac389fd80902acfef5491",
         "tests/worktree_refusals.test.mjs": "46b94d21b2da34c32c40d584",
         "tests/worktree_remove.test.mjs": "4fa9bc924a8688e40df9ab45",
         "tests/sync_prod.rs": "966455862ba341e7f382b517",

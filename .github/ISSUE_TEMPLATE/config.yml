@@ -1,5 +1,11 @@
-blank_issues_enabled: true
+blank_issues_enabled: false
 contact_links:
-    - name: A security or privacy problem
-      url: https://github.com/ekstremedia/turlink/security/advisories/new
-      about: Report it privately. Do not open an issue.
+    - name: Report a security or privacy problem
+      url: https://github.com/ekstremedia/turlink/blob/main/SECURITY.md
+      about: Find the private reporting channel and an alternative contact.
+    - name: Android only
+      url: https://github.com/ekstremedia/turlink-android/issues/new/choose
+      about: Report a problem or request a feature specific to the Android app.
+    - name: iPhone or iPad only
+      url: https://github.com/ekstremedia/turlink-ios/issues/new/choose
+      about: Report a problem or request a feature specific to the iOS app.

@@ -7,19 +7,50 @@ import { Evaluator, Lexer, Parser, data } from '@actions/expressions';
 import { parse } from 'yaml';
 
 const workflow = parse(readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8'));
+const { updates } = parse(readFileSync(new URL('../.github/dependabot.yml', import.meta.url), 'utf8'));
+const updater = (ecosystem) => updates.find((entry) => entry['package-ecosystem'] === ecosystem);
 
 test('Dependabot bundles routine updates and security fixes separately without opting into CI', () => {
-    const { updates } = parse(readFileSync(new URL('../.github/dependabot.yml', import.meta.url), 'utf8'));
-    for (const ecosystem of ['cargo', 'npm', 'github-actions']) {
-        const update = updates.find((entry) => entry['package-ecosystem'] === ecosystem);
+    for (const update of updates) {
         assert.equal(update.schedule.interval, 'monthly');
         assert.ok(!update.labels?.includes('ci'));
+        const limit = update['open-pull-requests-limit'];
+        assert.ok(Number.isInteger(limit) && limit >= 1 && limit <= 3, update['package-ecosystem']);
+    }
+    for (const ecosystem of ['cargo', 'npm', 'github-actions']) {
+        const update = updater(ecosystem);
+        assert.equal(update.directory, '/');
         const groups = Object.values(update.groups);
         const routine = groups.find((group) => (group['applies-to'] ?? 'version-updates') === 'version-updates');
         const security = groups.find((group) => group['applies-to'] === 'security-updates');
         if (ecosystem === 'github-actions') assert.deepEqual(routine.patterns, ['*']);
         else assert.deepEqual(routine['update-types'].toSorted(), ['minor', 'patch']);
         assert.deepEqual(security?.['update-types']?.toSorted(), ['minor', 'patch'], ecosystem);
+    }
+});
+
+test('the framework and cache stay on one release series and deliberate pins get their own review', () => {
+    const cargo = updater('cargo');
+    for (const name of ['laravel-rust', 'laravel-rust-cache']) {
+        const rule = cargo.ignore.find((dependency) => dependency['dependency-name'] === name);
+        assert.deepEqual(rule?.['update-types']?.toSorted(), [
+            'version-update:semver-major',
+            'version-update:semver-minor',
+        ]);
+    }
+    assert.ok(cargo.groups['cargo-minor-patch']['exclude-patterns'].includes('laravel-yr'));
+    for (const pin of ['kart3d', 'vue']) {
+        assert.ok(updater('npm').groups['npm-minor-patch']['exclude-patterns'].includes(pin));
+    }
+});
+
+test('Dependabot checks both Dockerfiles and the Redis image in Compose for version updates', () => {
+    assert.deepEqual(updater('docker')?.directories, ['/', '/docker/postgres']);
+    assert.equal(updater('docker-compose')?.directory, '/');
+    for (const ecosystem of ['docker', 'docker-compose']) {
+        for (const group of Object.values(updater(ecosystem).groups ?? {})) {
+            assert.notEqual(group['applies-to'], 'security-updates');
+        }
     }
 });
 

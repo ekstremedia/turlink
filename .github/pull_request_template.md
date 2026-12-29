@@ -1,8 +1,7 @@
 ## What and why
 
-<!-- What changes, and why. "Closes #123" closes the issue when this is merged. -->
-
-Closes #
+<!-- Explain the change. If it finishes an issue, use "Closes #123". Link partial work without closing the issue. -->
+<!-- Report security or privacy problems privately using SECURITY.md. -->
 
 ## How I checked it
 
@@ -14,4 +13,4 @@ Closes #
 - [ ] I looked at each changed page or screen in light and dark, and at a phone's width
 - [ ] New texts are in all four languages in `lang/`, or I say here which need a translator
 - [ ] The documents that tell of it are changed
-- [ ] There are no real tracks, names, share links or tokens in it
+- [ ] Examples, logs and screenshots contain no real tracks, names, share links or tokens

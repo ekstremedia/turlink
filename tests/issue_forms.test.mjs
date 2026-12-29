@@ -1,0 +1,31 @@
+/** Check the private reporting route before a new form can invite someone to post a real walk. */
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import test from 'node:test';
+import { parse } from 'yaml';
+
+const folder = new URL('../.github/ISSUE_TEMPLATE/', import.meta.url);
+const read = (name) => parse(readFileSync(new URL(name, folder), 'utf8'));
+const security = 'https://github.com/ekstremedia/turlink/blob/main/SECURITY.md';
+
+test('the chooser offers a private contact and directs public reports through the forms', () => {
+    const config = read('config.yml');
+    assert.equal(config.blank_issues_enabled, false);
+    assert.ok(config.contact_links.some(({ url }) => url === security));
+});
+
+test('every form explains privacy before asking for input and leaves CI to a maintainer', () => {
+    const files = readdirSync(folder).filter((name) => name !== 'config.yml');
+    for (const name of ['bug.yml', 'feature.yml', 'question.yml']) assert.ok(files.includes(name), name);
+    for (const name of files) {
+        const { body, labels } = read(name);
+        assert.equal(body[0].type, 'markdown', name);
+        assert.ok(body[0].attributes.value.includes(security), name);
+        assert.match(body[0].attributes.value, /share links/i, name);
+        assert.ok(labels.includes('needs-triage') && !labels.includes('ci'), name);
+        assert.ok(
+            body.some((field) => field.validations?.required),
+            name,
+        );
+    }
+});

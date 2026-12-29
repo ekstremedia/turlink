@@ -36,8 +36,8 @@ The first build takes several minutes. Run `make status` again until `turlink` i
 
 ## Read more
 
-[All documents](docs/README.md) · [Contributing](CONTRIBUTING.md) · [Reporting a security problem](SECURITY.md) ·
-[Code of conduct](CODE_OF_CONDUCT.md)
+[All documents](docs/README.md) · [Getting help](SUPPORT.md) · [Contributing](CONTRIBUTING.md) ·
+[Reporting a security problem](SECURITY.md) · [Code of conduct](CODE_OF_CONDUCT.md)
 
 ## Licence
 

@@ -5,6 +5,8 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Prepare issue forms for bugs, ideas and setup questions. Review container updates and pinned dependencies separately.
+
 - Show the whole map menu on a phone held sideways, including the language and theme controls.
 - Check all five footer links and the three inline scripts on the front page. Measure the forecast after the phone layout settles.
 - Check that a newly hidden point is removed after a lost upload reply, and wait for the radar image to load in map tests.
