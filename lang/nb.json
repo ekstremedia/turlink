@@ -1256,6 +1256,7 @@
     "changelog.android": "Android",
     "changelog.iphone": "iPhone og iPad",
     "changelog.note.gpx_draft": "GPX-verktøyet tar vare på utkastet ditt selv om nettet er dårlig når du fortsetter redigeringen.",
+    "changelog.note.route_changes": "Endringer du ikke har lagret i en rute fra Mine ruter, blir ikke lenger borte når du åpner kartet i en annen fane.",
     "changelog.note.live_choices": "Når du lager en ny direktelenke, velger du selv hva andre får se. Ingen valg er krysset av på forhånd.",
     "changelog.note.landscape_menu": "Når du holder mobilen på siden, ser du hele kartmenyen uten å rulle.",
     "changelog.note.hidden_upload": "Skjulte områder gjelder også når opplastingen av en tur blir avbrutt.",
