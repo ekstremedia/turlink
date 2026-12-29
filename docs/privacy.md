@@ -59,8 +59,8 @@ Uploading a walk shows it to nobody. Live sharing is a separate choice for one w
 (`src/models/live_walk.rs` and `public_walk.rs`).
 
 - Friends see the whole trail, both ends included, and the latest position. Hidden zones still apply.
-- For a link, the owner picks what shows: trail, position, numbers, graphs, name, username, preview picture, and the
-  route being followed, without the parts that touch a hidden zone.
+- For a new live link, nothing is selected in advance. The owner can share the trail, position, numbers, graphs,
+  name, username, preview picture and the route being followed. Parts of that route that touch a hidden zone stay private.
 - It lasts at most eight hours after the owner confirmed it, and ends within 60 seconds if the recorder goes silent.
 - The owner can stop it from any signed-in device. It also ends with the walk, with the friendship, or when the app that
   shares it is signed out.
@@ -74,7 +74,7 @@ Everything goes to our own server, maps and fonts too, except satellite photogra
 
 | Request | What it tells |
 | --- | --- |
-| Map and trails | The pieces of map on the screen, and so the area |
+| Map and trails | The pieces of map on the screen, and so the area. The web map requests archive ranges without account cookies. |
 | Own and friends' trips | A large view, rounded out to 0.25 degrees. A small one as it is, or nothing if a hidden zone reaches in. The same goes for the 10 km around the position |
 | Heatmap | Always a region on that grid |
 | Route finder | The view, rounded out to three decimals. Hidden zones do not change the request. Searches and route tile requests stop during recording, across tabs |

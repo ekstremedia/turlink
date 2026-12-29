@@ -1094,7 +1094,7 @@ async fn public_walk_consent_and_visibility(app: Application) -> laravel::Result
             .header("accept", "application/json")
             .await
             .assert_status(404);
-        for mask in [31, 47, 63, 4, 8, 2, 1, 0] {
+        for mask in [31, 47, 63, 34, 15, 4, 8, 2, 1, 0] {
             let mut body = walk.proof(&state);
             body["confirmation"] = json!(laravel::str::uuid());
             body["public_mask"] = json!(mask);
