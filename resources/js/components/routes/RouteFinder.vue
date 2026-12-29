@@ -1,6 +1,8 @@
 <script lang="ts">
 // The favourites' group of "Mine and shared" is of this chunk, and `map/RouteHost.vue` takes it from here with the views.
 export { default as Favourites } from './RouteFavourites.vue';
+// The followed route keeps its interactive chart after this finder closes, including offline.
+export { default as Profile } from './RouteProfile.vue';
 
 // Which activities were chosen, per map screen, so that closing the finder does not forget them while the page lives.
 import type { Activity } from '../../routes/contract';
@@ -612,7 +614,6 @@ const chosenLine = computed(() => {
         bounds: preview.result.bounds,
         full: state.full ?? undefined,
         ...(preview.community ? { community: true } : {}),
-        outing,
         course,
     };
 });

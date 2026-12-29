@@ -2,8 +2,7 @@
 // and only the final press asks for a GPX containing every recorded point.
 import { accountGeneration, rememberAccount, rememberedAccountId } from '../account';
 import { fileSafe } from '../record/format';
-import { observeViewer } from '../record/observer';
-import { accountOwner } from '../record/types';
+import { observeViewer, removeDeleted } from '../record/observer';
 import { parseListed, parseTrip, type Lines } from '../trips/api';
 import { pointsOf, segmentsOf } from '../trips/reading';
 import type { DeviceWalk } from './device-walks';
@@ -31,16 +30,6 @@ function snapshot() {
         return generation === accountGeneration() && (now === remembered || (now !== null && now === owner));
     };
     return { generation, remembered, current };
-}
-
-/** The server reports a deletion only once. Retry for that exact owner if IndexedDB is busy. */
-export async function removeDeleted(id: number) {
-    try {
-        const { idbStore } = await import('../record/store');
-        await (await idbStore()).removeOwner(accountOwner(id));
-    } catch {
-        setTimeout(() => void removeDeleted(id), 5000);
-    }
 }
 
 /** Stop the whole read on timeout, including a response whose body never finishes. */

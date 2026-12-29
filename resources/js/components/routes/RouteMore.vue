@@ -1,6 +1,6 @@
 <script setup vapor lang="ts">
 // "More" in the trip panel's head (`route-more-menu`): what one does with a route now and then, out of the way of what one reads.
-// A signed-in walker can save a copy of a walk and edit it, and report a route; an administrator opens it in the review; and the
+// A signed-in walker can propose changes to this route, save a separate copy or report a route. An administrator opens it in the review, and the
 // author can be asked to be a friend, where that is offered. A guest has the one way in. It is the screen's small pane
 // (`AppDialog`), under the button that opened it (`at`).
 //
@@ -72,6 +72,10 @@ async function copy() {
     }
 }
 const review = computed(() => path('/admin/reviews') + '?route=' + encodeURIComponent(props.id));
+// Keep both ids in the fragment. Opening the editor writes nothing and never silently switches to a newer line.
+const amend = computed(
+    () => path('/gpx') + '#amend=' + encodeURIComponent(props.id) + '.' + encodeURIComponent(props.revision),
+);
 </script>
 
 <template>
@@ -85,6 +89,15 @@ const review = computed(() => path('/admin/reviews') + '?route=' + encodeURIComp
     >
         <div data-testid="route-more-menu">
             <template v-if="props.viewer">
+                <a
+                    v-if="props.walk"
+                    class="map-menu-row"
+                    data-testid="route-amend"
+                    :href="amend"
+                    @click="emit('close')"
+                >
+                    <AppIcon name="pencil" :size="19" />{{ t('routes.community.amend') }}
+                </a>
                 <button
                     v-if="props.walk"
                     type="button"

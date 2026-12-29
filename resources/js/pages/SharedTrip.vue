@@ -17,7 +17,6 @@
 // (`docs/map-screen.md`, "The page of a share link").
 import { computed, ref } from 'vue';
 import '../../css/shared-trip.css';
-import LanguageSwitcher from '../components/LanguageSwitcher.vue';
 import ServerTripStage from '../components/ServerTripStage.vue';
 import TripPageBar from '../components/TripPageBar.vue';
 import AppIcon from '../components/ui/AppIcon.vue';
@@ -44,7 +43,7 @@ const { t, number, path } = useI18n();
 const code = encodeURIComponent(props.code);
 // Written out, not looked up by a built key, so that the key check sees every text used. A withdrawn code says what the server's
 // own page says (`shared_trip.html`), word for word. A trip that is there with no point to show is the owner's page's sentence.
-const words = {
+const words = computed(() => ({
     loading: t('share.page.loading'),
     failed: t('share.page.failed'),
     gone: t('share.page.unavailable_title'),
@@ -52,7 +51,7 @@ const words = {
     empty: t('trip.page.empty'),
     simplified: (shown: number, total: number) =>
         t('trip.page.simplified', { shown: number(shown), total: number(total) }),
-};
+}));
 
 // There is a route to walk, and a file with a point in it, only while there is a trip to show: not when the cut leaves nothing,
 // nor once the code is dead (a withdrawn code, or a trip with no point), which the stage learns when it reads.
@@ -63,7 +62,7 @@ const walkable = computed(() => !props.trip.too_short && stage.value !== 'gone' 
 
 <template>
     <div class="studio trip" data-testid="shared-page" id="shared-page">
-        <TripPageBar :title="t('share.page.title')">
+        <TripPageBar :languages="languages" :title="t('share.page.title')">
             <a
                 v-if="walkable"
                 class="btn primary"
@@ -111,9 +110,5 @@ const walkable = computed(() => !props.trip.too_short && stage.value !== 'gone' 
                 </template>
             </ServerTripStage>
         </main>
-
-        <footer class="studio-foot wrap">
-            <LanguageSwitcher :languages="languages" />
-        </footer>
     </div>
 </template>

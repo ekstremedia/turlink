@@ -29,6 +29,7 @@ import type { Controller } from '../../record/controller';
 import { chooseLayer, visibleLayer } from '../../record/satellite';
 import AppIcon from '../ui/AppIcon.vue';
 import SaidLine from '../ui/SaidLine.vue';
+import SatellitePrivacy from './SatellitePrivacy.vue';
 import { focusTestId, type ScreenUi } from './screen';
 import WarningDays from './WarningDays.vue';
 
@@ -140,11 +141,18 @@ function full() {
                 :data-testid="`map-layer-${layer}`"
                 :data-state="shownLayer === layer ? 'on' : 'off'"
                 :aria-pressed="shownLayer === layer"
+                :aria-describedby="layer === 'satellite' ? 'map-satellite-notice' : undefined"
                 @click="chooseLayer(ctl, layer)"
             >
                 <AppIcon :name="icon" /><span>{{ t(text) }}</span>
             </button>
         </div>
+        <SatellitePrivacy
+            v-if="ctl.state.satelliteAccess !== 'disabled'"
+            id="map-satellite-notice"
+            class="map-satellite-notice"
+            data-testid="map-satellite-notice"
+        />
         <hr v-if="ctl.state.satelliteAccess !== 'disabled'" class="map-rule" />
         <div role="group" aria-labelledby="map-layers-trips">
             <p id="map-layers-trips" class="map-layers-title">{{ t('map.layers.trips') }}</p>

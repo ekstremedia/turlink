@@ -154,16 +154,6 @@
     overflow-wrap: anywhere;
     text-align: center;
 }
-.walk-satellite-notice {
-    display: grid;
-    gap: 12px;
-}
-.walk-satellite-notice .btn {
-    min-height: 44px;
-    height: auto;
-    padding-block: 8px;
-    white-space: normal;
-}
 
 /* Leave the controls free in both orientations. The full credits scroll beside a fixed OK. */
 .walk-credits {

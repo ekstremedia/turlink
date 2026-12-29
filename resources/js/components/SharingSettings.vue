@@ -62,7 +62,6 @@ const rows = computed<
         label: t('account.settings.link_days'),
         options: lifeOptions.map((days) => ({ value: days, label: lifeText(i18n, days) })),
     },
-    { name: 'share_gpx', label: t('account.settings.gpx') },
     { name: 'accept_friend_requests', label: t('account.settings.friends') },
 ]);
 

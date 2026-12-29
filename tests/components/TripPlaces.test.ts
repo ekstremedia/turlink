@@ -1,5 +1,6 @@
 // The lists of what a file holds besides its line: waypoints and, beside a track, planned routes.
 import { describe, expect, it, vi } from 'vite-plus/test';
+import TripInspector from '../../resources/js/components/TripInspector.vue';
 import TripPlaces from '../../resources/js/components/TripPlaces.vue';
 import type { KeyPlace } from '../../resources/js/gpx/places';
 import type { PlannedRoute, Waypoint } from '../../resources/js/gpx/track';
@@ -9,7 +10,7 @@ import es from '../../lang/es.json';
 import nb from '../../lang/nb.json';
 import nn from '../../lang/nn.json';
 import { fixtureTrack } from '../unit/support';
-import { mountVapor } from './mount';
+import { mountPage, mountVapor, nextTick } from './mount';
 
 const place = (index: number, extra: Partial<Waypoint> = {}): Waypoint => ({
     lon: 8,
@@ -33,6 +34,39 @@ const items = (host: HTMLElement, list: string) =>
     );
 
 describe('TripPlaces', () => {
+    it('reveals the map and puts focus back on the phone’s sheet handle for a file without a line', async () => {
+        const track = await fixtureTrack('waypoints-only');
+        const map = { focusPlace: vi.fn(() => true) };
+        const onToggle = vi.fn();
+        const host = mountPage(TripInspector, {
+            name: 'Stops',
+            track,
+            map,
+            suggestions: [],
+            moreSuggestions: false,
+            speedStyle: 'speed',
+            open: true,
+            onToggle,
+        });
+        host.querySelector<HTMLButtonElement>('[data-places="waypoints"] button')!.click();
+        await nextTick();
+        expect(map.focusPlace).toHaveBeenCalledExactlyOnceWith(track.waypoints[0], expect.any(MouseEvent));
+        expect(onToggle).toHaveBeenCalledOnce();
+        expect(document.activeElement).toBe(host.querySelector('[data-trip="details"]'));
+    });
+
+    it('shows the waypoint at its own location, independent of distance along a track', () => {
+        const waypoint = place(4);
+        const onWaypoint = vi.fn();
+        const host = mountPlaces({ waypoints: [waypoint], routes: [], canShow: true, onWaypoint });
+        const button = host.querySelector<HTMLButtonElement>('[data-places="waypoints"] button')!;
+        expect(button.getAttribute('title')).toBe(nb['gpx.places.show']);
+        button.click();
+        expect(onWaypoint).toHaveBeenCalledExactlyOnceWith(waypoint, expect.any(MouseEvent));
+        const waiting = mountPlaces({ waypoints: [waypoint], routes: [], canShow: false, onWaypoint });
+        expect(waiting.querySelector<HTMLButtonElement>('[data-places="waypoints"] button')!.disabled).toBe(true);
+    });
+
     it('lists the waypoints with their height and description where they have them', () => {
         const host = mountPlaces({
             waypoints: [place(1, { ele: 1200.4, desc: 'Open' }), place(2)],

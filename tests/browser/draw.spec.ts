@@ -62,7 +62,7 @@ function walkedPlaces(count = 4, from = 1000, step = 12): Place[] {
 /** Starts a route to draw and waits for the map (which has no route yet, so the route source is not the sign). */
 async function openBlank(page: Page) {
     await openPage(page);
-    await page.getByRole('button', { name: 'Tegn en ny rute' }).click();
+    await page.getByRole('button', { name: 'Lag en ny rute' }).click();
     await expect(page.locator('[data-map="host"]')).toHaveAttribute('data-map-phase', 'shown', { timeout: 30_000 });
     await expect
         .poll(() => inViewer(page, (v) => v.getState().ready && Boolean(v.getMap())), { timeout: 30_000 })
@@ -192,7 +192,7 @@ test.describe('where a new route starts', () => {
         const canvas = page.locator('[data-map=host] canvas.maplibregl-canvas');
         const profile = page.locator('[data-graphs=chart]');
         const drawButton = tool(page, 'tool-draw');
-        await expect(drawButton.getByText('Tegn rute')).toBeVisible();
+        await expect(drawButton.getByText('Lag rute')).toBeVisible();
         await expect(tool(page, 'finish')).toBeHidden();
         await expect(canvas).toHaveCSS('cursor', 'grab');
         await expect(profile).toContainText('Ruteprofil');
@@ -278,7 +278,7 @@ test.describe('where a new route starts', () => {
             await route.continue();
         });
         try {
-            await page.getByRole('button', { name: 'Tegn en ny rute' }).click();
+            await page.getByRole('button', { name: 'Lag en ny rute' }).click();
             await expect(page.locator('body')).toHaveAttribute('data-lookups', '1');
             await expect(page.locator('[data-map="host"]')).not.toHaveAttribute('data-map-phase', 'shown');
         } finally {

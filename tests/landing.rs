@@ -331,8 +331,8 @@ async fn a_browser_with_the_current_page_gets_an_empty_304(app: Application) {
 /// decision with its reason here, never drift (`docs/performance.md`, "The size pins"). Two thirds is the inlined
 /// stylesheet. The rest is the head, the texts, the icons and three small scripts.
 /// To measure again, read the failure message of this test after lowering a limit.
-/// Last raised for the link to `/changelog`, 58 to 61 bytes.
-const LANDING_MEASURED: [(&str, usize); 4] = [("/", 28_551), ("/nn", 28_570), ("/en", 28_771), ("/es", 28_608)];
+/// The shared header menu and mobile layout add 261 bytes per language, including the ridge fallback override.
+const LANDING_MEASURED: [(&str, usize); 4] = [("/", 28_812), ("/nn", 28_831), ("/en", 29_032), ("/es", 28_869)];
 
 #[laravel::test]
 async fn the_page_stays_small_in_every_language(app: Application) {

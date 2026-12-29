@@ -69,7 +69,9 @@ The icons in `resources/icons.json`, and in the files in `resources/js/` that na
 one of the shapes, and the weather symbols are built on Lucide's cloud and moon. Keep
 [icons.LICENSE.txt](resources/icons.LICENSE.txt), which has both licences.
 
-The weather symbols follow MET Norway's codes, but MET's own icon files are not used. The map's icons in
+The website draws its weather symbols from MET Norway's codes. API clients can also request the
+[Yr weather icons](https://github.com/metno/weathericons) bundled by laravel-yr under the MIT licence.
+Keep the [icon credits and terms](https://api.met.no/doc/License) with them. The map's icons in
 `public/map/sprites/` are drawn by the project (`resources/map/sprite.mjs`).
 
 ## Map data in the tests
@@ -113,6 +115,11 @@ This is not in the repository, but its terms bind whoever runs a site:
   [satellite pictures](docs/map-tiles.md#the-satellite-layer)
 - [Weather, radar and warnings](docs/weather.md#what-the-sources-ask-of-you)
 - [Trails](docs/route-catalogue.md#where-the-routes-come-from) from Kartverket's Turrutebasen, under CC BY 4.0
+
+## The animated map in the guide
+
+The illustration on [Behind TurLink](docs/sources.md#gsap) is our own. Its animation uses [GSAP](https://gsap.com/)
+and CustomEase under the [GSAP Standard licence](https://gsap.com/standard-license/). The site serves both locally.
 
 ## Packages
 

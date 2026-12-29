@@ -95,6 +95,17 @@ async fn the_page_starts_from_the_friendships_and_blocks_of_the_account_and_nobo
     // Somebody else's friendship, which this page must not carry.
     site.befriend(&stranger, &others).await;
 
+    // The profile can show the count before the socket joins, without loading friendship details.
+    for (viewer, waiting) in [(&mari, 1), (&petra, 0), (&fred, 0), (&pelle, 1)] {
+        app.get("/profile")
+            .acting_as(&viewer.user)
+            .await
+            .assert_inertia()
+            .component("account/Profile")
+            .equals("friendRequests", waiting)
+            .missing("friendships");
+    }
+
     let page = app.get("/friends").acting_as(&mari.user).await;
     page.assert_ok();
     let props = page.assert_inertia();

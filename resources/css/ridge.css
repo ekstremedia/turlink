@@ -1,0 +1,105 @@
+/*
+ * One view in two lights on public pages and account screens (partials/summit.html and QuietShell.vue). Each page sets its own
+ * --veil on the two layers, where --base is the colour of that photograph even during a switch.
+ */
+/* Anchor both photos at the saddle where the sun disappears. The phone uses the same point in the 860 px strip from x = 820. */
+.summit {
+    --saddle: 70.5%;
+    --dusk: calc(var(--t-screen) * 7.5) var(--ease);
+    --sunset: url(/images/ridge-sunset.webp);
+    --daylight: url(/images/ridge-daylight.webp);
+    color: var(--ink);
+}
+@media (max-width: 460px) {
+    .summit {
+        --saddle: 57%;
+        --sunset: url(/images/ridge-sunset-phone.webp);
+        --daylight: url(/images/ridge-daylight-phone.webp);
+    }
+}
+@media (min-width: 920px) and (min-resolution: 1.5dppx), (min-width: 1861px) {
+    .summit {
+        --sunset: url(/images/ridge-sunset-hd.webp);
+        --daylight: url(/images/ridge-daylight-hd.webp);
+    }
+}
+/* Each photo carries its own shading and the solid bands outside the crop. Fade the daylight over the whole sunset. */
+/* The shell stylesheet can arrive last on a direct visit. Never load its fallback under these layers. */
+.quiet.summit::before,
+.quiet.summit::after {
+    content: none;
+    background: none;
+}
+.ridge,
+.ridge::before,
+.ridge::after,
+.sun {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+.ridge {
+    z-index: -1;
+    background: var(--base);
+}
+.ridge::before,
+.sun {
+    top: var(--photo-top);
+}
+.ridge::before {
+    content: '';
+    background-position: var(--saddle) 56%;
+    background-size: cover;
+}
+.ridge::after {
+    content: '';
+    background: var(--veil);
+}
+.sunset {
+    --veil-foot: 62%;
+}
+.daylight {
+    --veil-foot: 84%;
+    opacity: 0;
+}
+:root[data-theme='light'] .daylight {
+    opacity: 1;
+}
+/* Load just the chosen photo. After a press the first stays underneath while the other downloads. */
+:root[data-theme='dark'] .sunset::before {
+    background-image: var(--sunset);
+}
+:root[data-theme='light'] .daylight::before {
+    background-image: var(--daylight);
+}
+:root[data-flip] .sunset::before {
+    background-image: var(--sunset), var(--daylight);
+}
+:root[data-flip] .daylight::before {
+    background-image: var(--daylight), var(--sunset);
+}
+/* The disk slips behind the ridge. Keep its glow above both photos so the blue sky never tints it. */
+.sun {
+    z-index: -1;
+    overflow: hidden;
+    mask-image: linear-gradient(black 55%, transparent 56%);
+}
+.sun::before {
+    content: '';
+    position: absolute;
+    top: 56%;
+    left: var(--saddle);
+    height: 48%;
+    aspect-ratio: 1;
+    translate: -50% -39%;
+    background: radial-gradient(closest-side, #fff 6%, #fffacb 7%, #fff0ae99 13%, #ffb03855 33%, transparent);
+}
+:root[data-theme='light'] .sun::before {
+    translate: -36% -106%;
+    opacity: 0;
+}
+:root[data-flip] .daylight,
+:root[data-flip] .sun::before {
+    transition: var(--dusk);
+    transition-property: opacity, translate;
+}

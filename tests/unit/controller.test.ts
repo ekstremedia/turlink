@@ -123,6 +123,7 @@ function setup({
         wake: { acquire: async () => {}, release: () => {} },
         lock: { acquire: async () => true, release: () => {}, held: async () => false },
         now: () => now,
+        steady: () => now,
         uuid: () => `22222222-2222-4222-8222-${String(++uuids).padStart(12, '0')}`,
         random: () => 0.5,
         settings: { ...DEFAULT_SETTINGS, ...settings },
@@ -226,6 +227,62 @@ describe('starting', () => {
             return { ...it, ctl: createController(it.deps), load };
         }
         const settled = () => new Promise((done) => setTimeout(done, 5));
+
+        it.each([2, 35])(
+            'finds the signed-in walk after a late account answer and a %i minute gap',
+            async (minutes) => {
+                const h = setup({ discovered: UNCONFIRMED });
+                const at = T0 - minutes * 60_000;
+                await h.store.putTrip(
+                    tripRecord('mine', ME, {
+                        running: true,
+                        startedAtMs: at,
+                        lastFixMs: at,
+                        nextN: 1,
+                        endedAtMs: undefined,
+                    }),
+                );
+                await h.store.appendFix('mine', { n: 0, t: at, ...START, hidden: false });
+                await h.ctl.init();
+                expect(h.ctl.recorder.state.phase).toBe('idle');
+
+                h.remember(7);
+                await h.ctl.accountFound(ACCOUNT);
+                expect(h.ctl.recorder.state.trip?.uuid).toBe('mine');
+                expect(h.ctl.recorder.state.phase).toBe(minutes > 30 ? 'resume' : 'recording');
+                expect(h.ctl.state.dialog).toEqual(minutes > 30 ? { kind: 'resume', minutes } : null);
+            },
+        );
+
+        it('does not start a second walk when the account appears while Record waits for the core', async () => {
+            const h = await waiting();
+            await h.store.putTrip(tripRecord('mine', ME, { running: true, endedAtMs: undefined }));
+            await h.ctl.init();
+            const press = h.ctl.pressRecord();
+            h.remember(7);
+            const discovering = h.ctl.accountFound(ACCOUNT);
+            await settled();
+            h.load();
+            await Promise.all([press, discovering]);
+            expect(h.ctl.recorder.state.trip?.uuid).toBe('mine');
+            expect((await h.store.trips(ME)).map((trip) => trip.uuid)).toEqual(['mine']);
+        });
+
+        it('leaves the walk alone if the account signs out while recovery waits for the core', async () => {
+            const h = await waiting();
+            await h.store.putTrip(tripRecord('mine', ME, { running: true, endedAtMs: undefined }));
+            await h.ctl.init();
+            h.remember(7);
+            const discovering = h.ctl.accountFound(ACCOUNT);
+            await settled();
+            h.remember(null);
+            await h.ctl.accountFound(GUESTLY);
+            h.load();
+            await discovering;
+            expect(h.ctl.recorder.state.phase).toBe('idle');
+            expect(h.ctl.state.trips).toEqual([]);
+            expect((await h.store.trip('mine'))?.running).toBe(true);
+        });
 
         it('keeps an early press when the account is confirmed during the start, and records under that account', async () => {
             const it = await waiting();
@@ -4148,6 +4205,36 @@ describe('a saved trip’s menu (R31)', () => {
         expect(sent).toEqual([['t1', 'Kveldstur']]);
         expect((await it.store.trip('t1'))!.typedName).toBe('Kveldstur');
         expect(it.ctl.state.trips.find((trip) => trip.uuid === 't1')!.typedName).toBe('Kveldstur');
+    });
+
+    it('keeps the newer name when the trip is renamed while Finish is on its way', async () => {
+        const h = await recording({ discovered: ACCOUNT });
+        await walkOn(h, 3);
+        const { uuid } = h.ctl.recorder.state.trip!;
+        const end = h.server.api.end;
+        const sent = Promise.withResolvers<void>();
+        const deliver = Promise.withResolvers<void>();
+        h.server.api.end = async (...args) => {
+            sent.resolve();
+            await deliver.promise;
+            return end(...args);
+        };
+        h.deps.api.rename = async (id, name) => {
+            h.server.trips.get(id)!.typedName = name;
+            return { status: 200 };
+        };
+
+        h.ctl.openFinish();
+        const saving = h.ctl.saveFinish('Før');
+        await sent.promise;
+        const renaming = h.ctl.trips.rename(uuid, 'Etter');
+        // Give the second request time to overtake the first if the sender lets it.
+        await new Promise((done) => setTimeout(done));
+        deliver.resolve();
+        expect(await saving).toBe('saved');
+        expect(await renaming).toBe('ok');
+        expect(h.server.trips.get(uuid)?.typedName).toBe('Etter');
+        expect(h.ctl.trips.finderRows().mine[0]?.name).toBe('Etter');
     });
 
     it('shows the name a sent trip was given elsewhere, in the list and on the map, and not the one typed at Finish', async () => {

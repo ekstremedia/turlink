@@ -36,22 +36,27 @@ export function createSavedTrips(host: Host) {
      */
     async function renameSaved(uuid: string, name: string): Promise<'ok' | 'invalid' | 'gone' | 'failed'> {
         const version = host.ownerVersion();
-        const held = await deps.store.trip(uuid);
-        if (version !== host.ownerVersion() || (held && held.owner !== owner()) || held?.running) return 'failed';
-        // A trip the device never sent (a guest's, or one still waiting) is only here: the name travels with the end later.
-        if (confirmed() && (!held || held.created)) {
-            const reply = await deps.api.rename(uuid, name);
-            if (version !== host.ownerVersion()) return 'failed';
-            if (reply.status === 404) return 'gone';
-            if (reply.status === 422) return 'invalid';
-            if (reply.status !== 200) return 'failed';
-            // Nothing would take the name of a sent trip to the server later.
-        } else if (!held || held.endSent) return 'failed';
-        if (held) {
-            await deps.store.updateTrip(uuid, { typedName: name });
-            await reloadTrips();
-        }
-        return 'ok';
+        const generation = deps.generation?.();
+        const current = () => version === host.ownerVersion() && generation === deps.generation?.();
+        // Finish can still be sending the previous name. Read what it settled before deciding where to rename.
+        return sync.exclusive(async () => {
+            const held = await deps.store.trip(uuid);
+            if (!current() || (held && held.owner !== owner()) || held?.running) return 'failed';
+            // A trip the device never sent (a guest's, or one still waiting) is only here: the name travels with the end later.
+            if (confirmed() && (!held || held.created)) {
+                const reply = await deps.api.rename(uuid, name);
+                if (!current()) return 'failed';
+                if (reply.status === 404) return 'gone';
+                if (reply.status === 422) return 'invalid';
+                if (reply.status !== 200) return 'failed';
+                // Nothing would take the name of a sent trip to the server later.
+            } else if (!held || held.endSent) return 'failed';
+            if (held) {
+                await deps.store.updateTrip(uuid, { typedName: name });
+                await reloadTrips();
+            }
+            return 'ok';
+        });
     }
 
     /**

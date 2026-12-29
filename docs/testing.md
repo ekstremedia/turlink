@@ -12,6 +12,9 @@ Docker, use the [host setup](#running-the-suite-on-the-host).
 
 ## The kinds of tests
 
+The website and both apps can test their readers against the same
+[API response fixtures](../tests/fixtures/api/README.md). The Rust HTTP tests compare the full response bodies.
+
 | Kind | One file | Needs |
 | --- | --- | --- |
 | Rust, the app (`tests/*.rs`) | `cargo test --test sharing` | PostgreSQL with PostGIS |

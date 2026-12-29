@@ -22,9 +22,9 @@ const { copy, manualCopy, resetCopy } = useClipboardFeedback(
 );
 watch(trip, resetCopy);
 
-function go(place: WalkPlace) {
+function go(place: WalkPlace, event: MouseEvent) {
     cursor.fromGraph(place.along_m);
-    map.value?.focusPlace(place);
+    map.value?.focusPlace(place, event);
 }
 </script>
 
@@ -35,7 +35,7 @@ function go(place: WalkPlace) {
         <h2 v-if="trip.places?.length">{{ t('trip.story.heading') }}</h2>
         <div v-for="p in trip.places" :key="p.uuid" class="walk-stop">
             <div class="walk-stop-head">
-                <button type="button" class="walk-point" @click="go(p)">
+                <button type="button" class="walk-point" @click="go(p, $event)">
                     <PlaceIcon :kind="p.kind" />
                     <span>{{ p.name || t(`trip.story.${p.kind}`) }}</span>
                     <small>{{ p.along_m < 1 ? t('trip.story.start') : distance(p.along_m) }}</small>

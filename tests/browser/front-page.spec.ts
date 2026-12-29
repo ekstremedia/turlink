@@ -307,7 +307,7 @@ async function overPicture(page: Page, part: Locator) {
         const { x, y, width, height } = text.getBoundingClientRect();
         return { ink: getComputedStyle(element).color, clip: { x, y, width, height } };
     });
-    const hidden = await page.addStyleTag({ content: '.quiet-main, .quiet-head { visibility: hidden }' });
+    const hidden = await page.addStyleTag({ content: '.quiet-main, .quiet-head, .quiet-foot { visibility: hidden }' });
     const ground = (await page.screenshot({ clip })).toString('base64');
     await hidden.evaluate((style) => (style as Element).remove());
 
@@ -325,7 +325,10 @@ async function overPicture(page: Page, part: Locator) {
 
             const lin = (v: number) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
             const lum = (r: number, g: number, b: number) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
-            const [r, g, b] = ink!.match(/[\d.]+/g)!.map(Number);
+            // Footer ink is a color-mix. Let the browser convert it and ordinary rgb() to the same scale.
+            context.fillStyle = ink!;
+            context.fillRect(0, 0, 1, 1);
+            const [r, g, b] = context.getImageData(0, 0, 1, 1).data;
             const text = lum(r!, g!, b!);
             let lowest = Infinity;
             for (let at = 0; at < pixels.length; at += 4) {
@@ -535,6 +538,15 @@ for (const width of [390, 1440]) {
     });
 }
 
+test('the Spanish release heading fits between the margins at 200% text', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/es/changelog');
+    await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+    await page.evaluate(() => document.fonts.ready);
+    const heading = page.locator('main h1');
+    expect(await heading.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
+});
+
 // Test the longest introduction and the longest word where they reach furthest across the backdrop.
 for (const theme of ['dark', 'light'] as const) {
     test(`the front page keeps the Spanish intro legible over the ridge in ${theme}`, async ({ page }) => {
@@ -553,6 +565,15 @@ for (const theme of ['dark', 'light'] as const) {
                 .soft(await overPicture(page, page.locator('.quiet-main p')), `${width}px at ${size}% intro`)
                 .toBeGreaterThanOrEqual(4.5);
         }
+    });
+
+    test(`the first footer link clears the ridge at 200% text in ${theme}`, async ({ page }) => {
+        await page.emulateMedia({ colorScheme: theme });
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.goto('/es');
+        await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+        await page.evaluate(() => document.fonts.ready);
+        expect(await overPicture(page, page.locator('.quiet-foot nav a').first())).toBeGreaterThanOrEqual(4.5);
     });
 
     test(`About's introduction and login link can be read over the heart contours in ${theme}`, async ({ page }) => {

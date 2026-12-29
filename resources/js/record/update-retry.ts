@@ -2,9 +2,30 @@
 import type { Reply } from './sync';
 import { validBadges, type Me } from './types';
 
+/**
+ * Persist deadlines as UTC for other pages. Once this page knows a deadline, a backward clock change cannot
+ * lengthen the remaining wait. A new stamp from another tab starts a new observation.
+ */
+export function observedDeadlines<Key>(steady = () => performance.now()) {
+    const observations = new Map<Key, { stamp: number; until: number }>();
+    return (key: Key, stamp: number, now: number) => {
+        if (!stamp) {
+            observations.delete(key);
+            return 0;
+        }
+        const tick = steady();
+        const seen = observations.get(key);
+        if (seen?.stamp !== stamp) {
+            observations.set(key, { stamp, until: tick + Math.max(0, stamp - now) });
+            return stamp;
+        }
+        return Math.min(stamp, now + Math.max(0, Math.ceil(seen.until - tick)));
+    };
+}
+
 // Storage-denied pages still share one balance and server deadline across their subscribers.
 const unpaid = new Map<number, number>();
-const waits = new Map<number, number>();
+const waits = new Map<number, { stamp: number; observe: ReturnType<typeof observedDeadlines<number>> }>();
 const checked = new Map<number, { stamp: number; count: number; until: number }>();
 
 const generations = new Map<number, number>();
@@ -35,43 +56,56 @@ export function accountDeadline(viewer?: number, seconds = 0) {
     if (!viewer) return 0;
     const key = 'turlink-wait-' + viewer;
     const now = Date.now();
-    const requested = now + Math.ceil(seconds * 1000);
-    let until = Math.max(waits.get(viewer) ?? 0, seconds > 0 && Number.isSafeInteger(requested) ? requested : 0);
+    const held = waits.get(viewer);
+    let observe = held?.observe;
+    let longest = 0;
+    let until = 0;
+    // A later refusal from another tab can have an earlier date after a clock change. Compare time left.
+    function consider(stamp: number) {
+        if (!Number.isSafeInteger(stamp) || stamp <= now) return false;
+        observe ??= observedDeadlines<number>();
+        const end = observe(stamp, stamp, now);
+        if (end <= now) return false;
+        if (end > until) {
+            longest = stamp;
+            until = end;
+        }
+        return true;
+    }
+    if (held) consider(held.stamp);
+    if (seconds > 0) consider(now + Math.ceil(seconds * 1000));
     try {
         const stamp = Number(localStorage.getItem(key));
         const previous = checked.get(viewer);
         if (Number.isSafeInteger(stamp) && stamp > 0) {
-            until = Math.max(until, stamp);
+            const active = consider(stamp);
             // A competing tab can replace the legacy timestamp with a shorter one.
-            // Read independent deadlines on a change, and always check again before
-            // releasing an active wait. Ordinary GPS dispatches read one timestamp.
+            // Recheck the independent deadlines when any changes or the longest runs out.
             if (
-                previous?.stamp === stamp &&
-                (!previous.until || (previous.count === localStorage.length && previous.until > now))
-            )
-                until = Math.max(until, previous.until);
-            else {
+                previous?.stamp !== stamp ||
+                previous.count !== localStorage.length ||
+                (previous.until && !consider(previous.until))
+            ) {
                 const prefix = key + ':';
                 for (let i = localStorage.length - 1; i >= 0; i--) {
                     const name = localStorage.key(i);
-                    if (!name?.startsWith(prefix)) continue;
-                    const deadline = Number(name.slice(prefix.length));
-                    if (Number.isSafeInteger(deadline) && deadline > now) until = Math.max(until, deadline);
-                    else localStorage.removeItem(name);
+                    if (name?.startsWith(prefix) && !consider(Number(name.slice(prefix.length))))
+                        localStorage.removeItem(name);
                 }
-                checked.set(viewer, { stamp, count: localStorage.length, until: until > now ? until : 0 });
+                checked.set(viewer, { stamp, count: localStorage.length, until: longest });
             }
+            if (!active && !until) localStorage.removeItem(key);
         }
-        if (until > now && seconds > 0) {
-            localStorage.setItem(key, String(until));
-            localStorage.setItem(key + ':' + until, '1');
+        if (until && seconds > 0) {
+            localStorage.setItem(key, String(longest));
+            localStorage.setItem(key + ':' + longest, '1');
         }
     } catch {
         /* The in-memory maximum still protects this document. */
     }
-    if (until > now) waits.set(viewer, until);
+    if (observe && until) waits.set(viewer, { stamp: longest, observe });
     else waits.delete(viewer);
-    return until > now ? until : 0;
+    return until;
 }
 
 /** Reserve automatic reads for this viewer. Only a timestamp crosses tabs, never a network lock. */
@@ -145,61 +179,7 @@ export async function retryUpdate(
     setTimeout(() => void retryUpdate(current, attempt, delay * 2, cost), Math.max(wait, delay) * 1000);
 }
 
-/** Try the lazy chunk three times. After an outage only a recovery signal starts another burst. */
-export function loadUpdates<T>(
-    current: () => boolean,
-    load: () => Promise<T>,
-    start: (module: T) => () => void,
-    unavailable?: () => void,
-) {
-    let gone = false;
-    let stop: (() => void) | undefined;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const active = () => !gone && current();
-
-    function detach() {
-        document.removeEventListener('visibilitychange', recover);
-        window.removeEventListener('online', recover);
-        window.removeEventListener('turlink:check-updates', recover);
-    }
-    function recover(event: Event) {
-        // Scope hints from ordinary account traffic must never turn into import polling.
-        if (
-            event instanceof CustomEvent ||
-            (event.type === 'visibilitychange' && document.visibilityState !== 'visible')
-        )
-            return;
-        detach();
-        void run();
-    }
-    async function run(attempt = 0) {
-        if (!active()) return;
-        // A stalled import cannot be cancelled. Its late completion belongs only
-        // to this attempt and must not replace a recovered subscriber.
-        const timeout = new Promise<null>((resolve) => {
-            timer = setTimeout(() => resolve(null), 15_000);
-        });
-        const module = await Promise.race([load().catch(() => null), timeout]);
-        clearTimeout(timer);
-        if (!active()) return;
-        if (module) stop = start(module);
-        else if (attempt < 2) timer = setTimeout(() => void run(attempt + 1), (attempt + 1) * 1000);
-        else {
-            unavailable?.();
-            document.addEventListener('visibilitychange', recover);
-            window.addEventListener('online', recover);
-            window.addEventListener('turlink:check-updates', recover);
-        }
-    }
-    void run();
-    return () => {
-        if (gone) return;
-        gone = true;
-        clearTimeout(timer);
-        detach();
-        stop?.();
-    };
-}
+export { loadUpdates } from './load-updates';
 
 /** Re-read both authoritative counts when a socket hint or a competing finder acknowledgement invalidates them. */
 export function readBadges(

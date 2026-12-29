@@ -896,3 +896,48 @@ describe('the texts the server sends each trip page', () => {
         }
     });
 });
+
+it("shows a newly made link in the trip's open share sheet without a socket", async () => {
+    rememberAccount(true);
+    rememberAccountId(7);
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const shares: unknown[] = [];
+    const reads = vi.fn(() => Response.json({ shares }));
+    const updates = vi.fn(() => new Response(null, { status: 204 }));
+    try {
+        serve({
+            [`/account/trips/${UUID}`]: () => Response.json(answer()),
+            [`/account/trips/${UUID}/shares`]: reads,
+            '/account/me': () => Response.json({ user: { id: 7 }, settings: {} }),
+            '/account/friends': () => Response.json({ friendships: [] }),
+            '/account/updates': updates,
+        });
+        const host = mountPage(Trip, ownerProps({ viewerId: 7 }));
+        await settled(() => expect(q(host, '#gpx-trip-title')).not.toBeNull());
+        byId(host, 'trip-share')!.click();
+        await settled(() => {
+            expect(updates).toHaveBeenCalledOnce();
+            expect(reads).toHaveBeenCalledOnce();
+        });
+        expect(byId(host, 'share-links')).toBeNull();
+        shares.push({
+            id: 'new',
+            kind: 'link',
+            code: CODE,
+            url: `https://example.test/t/${CODE}`,
+            hide_ends_m: 200,
+            gpx: false,
+            created_at: '2026-12-01T10:00:00Z',
+            expires_at: null,
+        });
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(byId(host, 'share-links')).not.toBeNull();
+        window.dispatchEvent(new Event('pagehide'));
+        await nextTick();
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(reads).toHaveBeenCalledTimes(2);
+    } finally {
+        vi.useRealTimers();
+        localStorage.clear();
+    }
+});
