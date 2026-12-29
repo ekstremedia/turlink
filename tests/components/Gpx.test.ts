@@ -13,7 +13,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 // and compiling the editor alone can take longer than the assertion on a busy machine.
 import '../../resources/js/components/TripView.vue';
 import '../../resources/js/gpx/file-editor';
-import '../../resources/js/gpx/parse';
+import { journalRecord } from '../../resources/js/gpx/journal-entry';
+import { createReader } from '../../resources/js/gpx/parse';
+import type { WorkerRequest } from '../../resources/js/gpx/parse.worker';
+import { idbStore } from '../../resources/js/gpx/storage';
 import { coreUrl } from '../../resources/js/gpx/core-url';
 import { forgetStyle } from '../../resources/js/gpx/map-style';
 import { tripViewSource } from '../../resources/js/gpx/trip-view';
@@ -1259,6 +1262,76 @@ describe('export and keeping in the page', () => {
         // Neither keeping nor downloading asked the network for anything.
         expect(fetch.mock.calls.length).toBe(requests);
         clicked.mockRestore();
+    });
+});
+
+describe('continuing a kept trip in poor signal', () => {
+    const PARSE = '../../resources/js/gpx/parse';
+    afterEach(() => vi.doUnmock(PARSE));
+    const part = (host: HTMLElement, name: string) => host.querySelector<HTMLElement>(`[data-keep="${name}"]`);
+
+    /** Whether the worker's script and the reader's own chunk reach the page. */
+    let signal = false;
+    /** The page's worker: its script fails to load without a signal, and with one it reads as the real one does. */
+    class PageWorker {
+        onmessage: ((event: MessageEvent) => void) | null = null;
+        onerror: ((event: ErrorEvent) => void) | null = null;
+        private reader = createReader();
+        constructor() {
+            if (!signal) setTimeout(() => this.onerror?.(new ErrorEvent('error', { cancelable: true })));
+        }
+        async postMessage(message: WorkerRequest) {
+            if (!signal || message.type !== 'restore') return;
+            const result = await this.reader.restore(message.bytes, message.journal);
+            this.onmessage?.({ data: { id: message.id, result } } as MessageEvent);
+        }
+        terminate() {}
+    }
+
+    /** A trip kept on an earlier visit with one point deleted, and the page opened again without a signal. */
+    async function keptTrip() {
+        signal = false;
+        const factory = new IDBFactory();
+        vi.stubGlobal('indexedDB', factory);
+        vi.stubGlobal('Worker', PageWorker);
+        vi.doMock(PARSE, () => {
+            throw new TypeError('Failed to fetch dynamically imported module');
+        });
+        const store = idbStore(factory);
+        const bytes = new TextEncoder().encode(fixtureText('loop')).buffer as ArrayBuffer;
+        const journal = journalRecord({ op: 'delete', at: 5 });
+        await store.save({ id: 'kept', name: 'Skogstur.gpx', bytes, journal });
+        const host = mountPage();
+        await vi.waitFor(() => expect(part(host, 'restore')).not.toBeNull());
+        return { host, store };
+    }
+
+    it('says the tool could not start, keeps the trip, and opens it at the next press when the signal is back', async () => {
+        const { host, store } = await keptTrip();
+
+        part(host, 'restore')!.click();
+        await vi.waitFor(() => expect(part(host, 'problem')?.textContent).toBe(nb['gpx.keep.problem.core']));
+
+        expect(await store.load()).toMatchObject({ id: 'kept', name: 'Skogstur.gpx' });
+        expect(part(host, 'offer')!.textContent).toContain('Skogstur.gpx');
+
+        signal = true;
+        part(host, 'restore')!.click();
+        await vi.waitFor(() => expect(text(host, '[data-viewer="status"]')).toContain('Skogstur.gpx'));
+        // The loop has 401 points and one was deleted before the reload.
+        expect(text(host, '[data-viewer="status"]')).toContain('400');
+        expect(await store.load()).toMatchObject({ id: 'kept' });
+    });
+
+    it('keeps the trip when the person leaves the page while it is being opened', async () => {
+        const { host, store } = await keptTrip();
+        part(host, 'restore')!.click();
+
+        app!.unmount();
+        app = undefined;
+        await new Promise((resolve) => setTimeout(resolve, 50));
+
+        expect(await store.load()).toMatchObject({ id: 'kept', name: 'Skogstur.gpx' });
     });
 });
 

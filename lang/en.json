@@ -1254,6 +1254,7 @@
     "changelog.web": "Web",
     "changelog.android": "Android",
     "changelog.iphone": "iPhone and iPad",
+    "changelog.note.gpx_draft": "The GPX tool keeps your draft even if your connection is poor when you continue editing.",
     "changelog.note.live_choices": "When you create a live link, you choose what to share. Nothing is selected in advance.",
     "changelog.note.landscape_menu": "You can see the whole map menu without scrolling when you turn your phone sideways.",
     "changelog.note.hidden_upload": "Hidden zones still apply when a walk upload is interrupted.",

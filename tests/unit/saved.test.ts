@@ -760,6 +760,72 @@ describe('coming back after a reload', () => {
         expect(after.keep.stored.value).not.toBeNull();
     });
 
+    describe("over the page's own parser", () => {
+        const PARSE = '../../resources/js/gpx/parse';
+        afterEach(() => {
+            vi.doUnmock(PARSE);
+            vi.unstubAllGlobals();
+        });
+
+        /** What `Gpx.vue` puts together: the kept trip, the viewer and the real parser over the worker `spawn` makes. */
+        async function reloadedWith(spawn: () => Worker) {
+            const { store } = await editedAndReloaded();
+            vi.stubGlobal('Worker', class {});
+            vi.resetModules();
+            const { createParser } = await import('../../resources/js/gpx/parser');
+            const parser = createParser(spawn);
+            const keep = createSavedCopy(createViewer(parser), i18n, store, { newId: counter(5) });
+            parser.warm();
+            await keep.check();
+            expect(keep.stored.value).not.toBeNull();
+            return { store, keep, parser };
+        }
+
+        it('keeps the copy when neither the worker nor the reader could be fetched', async () => {
+            vi.doMock(PARSE, () => {
+                throw new TypeError('Failed to fetch dynamically imported module');
+            });
+            const lost = { postMessage() {}, terminate() {} } as unknown as Worker;
+            const { store, keep } = await reloadedWith(() => lost);
+            lost.onerror!(new ErrorEvent('error', { cancelable: true }));
+
+            expect(await keep.restore()).toBe(false);
+
+            expect(store.state.copy).not.toBeNull();
+            expect(store.state.removals).toBe(0);
+            expect(keep.stored.value).not.toBeNull();
+            expect(keep.problem.value).toBe(text('gpx.keep.problem.core'));
+        });
+
+        it('keeps the copy when the page goes away while it is being opened', async () => {
+            const slow = { postMessage() {}, terminate() {} } as unknown as Worker;
+            const { store, keep, parser } = await reloadedWith(() => slow);
+
+            const opening = keep.restore();
+            await settle();
+            keep.dispose();
+            parser.dispose();
+
+            expect(await opening).toBe(false);
+            expect(store.state.copy).not.toBeNull();
+            expect(store.state.removals).toBe(0);
+        });
+    });
+
+    it.each(['unreadable', 'no_file', 'too_large', 'a code of a later core'])(
+        'keeps the copy at a code that does not say its content is damaged: %s',
+        async (code) => {
+            const { store, after } = await editedAndReloaded();
+            vi.spyOn(after.viewer, 'restore').mockResolvedValue({ ok: false, code });
+
+            expect(await after.keep.restore()).toBe(false);
+
+            expect(after.keep.problem.value).toBe(text('gpx.keep.problem.core'));
+            expect(store.state.removals).toBe(0);
+            expect(after.keep.stored.value).not.toBeNull();
+        },
+    );
+
     it('keeps the copy and says nothing when another file was opened while it was being opened', async () => {
         const { store, after } = await editedAndReloaded();
         const original = after.viewer.restore;

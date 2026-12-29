@@ -1254,6 +1254,7 @@
     "changelog.web": "Web",
     "changelog.android": "Android",
     "changelog.iphone": "iPhone y iPad",
+    "changelog.note.gpx_draft": "La herramienta GPX conserva tu borrador aunque la conexión sea mala cuando sigues editando.",
     "changelog.note.live_choices": "Al crear un enlace en directo, tú eliges qué compartir. Ninguna opción está marcada de antemano.",
     "changelog.note.landscape_menu": "Al poner el móvil en horizontal, puedes ver todo el menú del mapa sin desplazarte.",
     "changelog.note.hidden_upload": "Las zonas ocultas se respetan aunque se interrumpa la subida de una excursión.",

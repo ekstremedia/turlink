@@ -18,8 +18,8 @@
 //     "Remove from this device" (`remove`) deletes the draft. Only `deleteProject` deletes a named project.
 //   * Nothing fails the open trip. A store that is not there, full, blocked or in the way of another tab is a sentence
 //     (`state`, `announcement`) and the visitor goes on editing in memory; the next edit tries again (except when the
-//     browser has no storage at all). A kept copy that cannot be read, or was made by another version of the tool, is
-//     deleted with a message, never opened and never a crash.
+//     browser has no storage at all). A kept copy that was read and found damaged, or was made by another version of the
+//     tool, is deleted with a message, never opened and never a crash. A tool that could not start keeps it.
 //
 // No request is made and nothing leaves the device. The words are the page's (`gpx.keep.*`).
 import { shallowRef, type ShallowRef } from 'vue';
@@ -32,6 +32,22 @@ import type { I18n } from '../i18n';
  * lost if the page is closed or killed, and a write is a few hundred bytes.
  */
 export const SAVE_DELAY_MS = 250;
+
+/**
+ * What the core says of a file or a journal that it has read and found damaged (`Error::code` in turlink-core, `answer.rs`).
+ * Only then is a kept copy deleted: any other code is about the tool or the page, and says nothing about the copy.
+ */
+const DAMAGED = new Set([
+    'empty',
+    'invalid_xml',
+    'unsupported_doctype',
+    'unsupported_encoding',
+    'not_gpx',
+    'invalid_coordinate',
+    'no_track',
+    'bad_journal',
+    'journal_refused',
+]);
 
 /** Why the trip is not kept: the words the page has (`gpx.keep.reason.*`). */
 export type SaveReason = Extract<StoreProblem, 'unavailable' | 'full' | 'blocked' | 'failed'>;
@@ -565,15 +581,12 @@ export function createSavedCopy(
                 const outcome = await viewer.restore(copy.name, copy.bytes, copy.journal);
                 if (!outcome.ok) {
                     adopting = null;
-                    // The copy is fine and stays when it was not its fault: the core could not run, or the visitor opened
-                    // another file while this one was being opened (`superseded`, which needs no text: they asked for
-                    // the other). Anything else is a copy that does not open.
-                    if (outcome.code === 'core_unavailable' || outcome.code === 'core_crashed') {
-                        problem.value = t('gpx.keep.problem.core');
-                    } else if (outcome.code !== 'superseded') {
+                    // The copy stays when it was not its fault: the core could not run, or the visitor opened another file
+                    // while this one was being opened (`superseded`, which needs no text: they asked for the other).
+                    if (DAMAGED.has(outcome.code)) {
                         problem.value = t('gpx.keep.problem.corrupt');
                         await discard();
-                    }
+                    } else if (outcome.code !== 'superseded') problem.value = t('gpx.keep.problem.core');
                     return false;
                 }
                 // The trip is open: the journal goes on from the kept one.
