@@ -1184,3 +1184,24 @@ async fn a_view_code_is_found_by_an_index_not_a_scan(_app: Application) -> larav
 
     Ok(())
 }
+
+/// Simulate a failed post-commit name lookup by never running it. No reader gets the old place in the meantime.
+#[laravel::test]
+async fn changed_points_retire_an_automatic_place_before_commit(_app: Application) -> laravel::Result<()> {
+    let trip = trip_of(&mari().await?).await?;
+    receive(&trip, past_besseggen(&trip)).await?;
+    let ended = timestamp(T0 + 200_000);
+    db::query!("UPDATE trips SET name = 'Besseggen 18. des.', ended_at = {ended} WHERE id = {trip.id}")
+        .update()
+        .await?;
+    let trip = reload(&trip).await;
+    db::transaction(async |_| trip.delete_stretches(&[(0, 38)], 0.0).await).await?;
+    assert_eq!(reload(&trip).await.name.as_deref(), Some("18. des."));
+    db::query!("UPDATE trips SET name = 'Old automatic name' WHERE id = {trip.id}")
+        .update()
+        .await?;
+    let trip = reload(&trip).await;
+    receive(&trip, walk(&trip, 40, 2)).await?;
+    assert_eq!(reload(&trip).await.name.as_deref(), Some("18. des."));
+    Ok(())
+}

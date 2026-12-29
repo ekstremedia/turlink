@@ -19,6 +19,36 @@ fn submission() -> Value {
 }
 
 #[laravel::test]
+async fn the_daily_submission_limit_tells_the_owner_when_the_oldest_version_expires(
+    app: Application,
+) -> laravel::Result<()> {
+    let site = Site::on(&app, Mount::Api);
+    let owner = site.person("walker").await?;
+    let inbox = "/contributed-routes";
+    let first = site.post(&owner, inbox, submission()).await;
+    first.assert_ok();
+    let id = first.json()["id"].as_str().unwrap().to_owned();
+    db::query!("UPDATE contributed_route_versions SET created_at=now()-interval '23 hours' WHERE route_id={id}::uuid")
+        .update()
+        .await?;
+    for _ in 1..10 {
+        site.post(&owner, inbox, submission()).await.assert_ok();
+    }
+    let refused = site.post(&owner, inbox, submission()).await;
+    refused.assert_status(429);
+    assert_private(&refused, "daily quota");
+    assert_eq!(refused.json(), json!({ "message": "account.error.throttled" }));
+    let wait = refused.header("retry-after").unwrap().parse::<u32>().unwrap();
+    assert!((3590..=3600).contains(&wait), "{wait}");
+
+    db::query!("UPDATE contributed_route_versions SET created_at=now()-interval '24 hours' WHERE route_id={id}::uuid")
+        .update()
+        .await?;
+    site.post(&owner, inbox, submission()).await.assert_ok();
+    Ok(())
+}
+
+#[laravel::test]
 async fn plans_are_private_versioned_and_independent_on_both_mounts(app: Application) -> laravel::Result<()> {
     for mount in MOUNTS {
         let site = Site::on(&app, mount);
@@ -607,4 +637,77 @@ async fn community_words_are_cached_without_accounts_and_only_loaded_on_demand(a
                 .contains("community.editor.sent_note")
         );
     }
+}
+
+/// A copy keeps its licence and the route's identity, but it cannot outlive a deleted byline.
+#[laravel::test]
+async fn copies_lose_the_author_when_an_account_is_erased(app: Application) -> laravel::Result<()> {
+    let site = Site::on(&app, Mount::Api);
+    let author = site.person("original").await?;
+    let user = site.person("visitor").await?;
+    let (id, version) = approved(&site, &author).await?;
+    let plan = site
+        .post(&user, "/route-plans", json!({"copy_id":id,"copy_revision":version}))
+        .await
+        .json();
+    let path = format!("/route-plans/{}", plan["id"].as_str().unwrap());
+    assert_eq!(plan["route"]["credit"]["author"], author.username());
+    let mut send = submission();
+    send["route"] = plan["route"].clone();
+    send["plan_id"] = plan["id"].clone();
+    send["plan_revision"] = json!(1);
+    send["changes"] = json!("New viewpoint");
+    let sent = site.post(&user, "/contributed-routes", send).await;
+    sent.assert_ok();
+    let submission_path = format!("/contributed-routes/{}", sent.json()["id"].as_str().unwrap());
+    for url in [&path, &submission_path] {
+        assert_eq!(
+            site.get(&user, url).await.json()["route"]["credit"]["author"],
+            author.username()
+        );
+    }
+    // The public preview and a second generation of copies use the same source references.
+    let copy_id = sent.json()["id"].as_str().unwrap().to_owned();
+    db::query!("UPDATE contributed_route_versions SET status='accepted' WHERE route_id={copy_id}::uuid")
+        .statement()
+        .await?;
+    let second_version = db::query!(
+        "UPDATE contributed_routes SET published_version=latest_version WHERE id={copy_id}::uuid RETURNING published_version"
+    ).scalar::<i64>().await?.unwrap().to_string();
+    let second = site
+        .post(
+            &user,
+            "/route-plans",
+            json!({"copy_id":copy_id, "copy_revision":second_version}),
+        )
+        .await
+        .json();
+    let second_path = format!("/route-plans/{}", second["id"].as_str().unwrap());
+    assert_eq!(second["route"]["credit"]["original"]["author"], author.username());
+    let stored = db::query!("SELECT route->'credit' FROM route_plans WHERE route->'credit'->>'id'={copy_id}")
+        .scalar::<Value>()
+        .await?
+        .unwrap();
+    assert!(stored.get("author").is_none());
+    assert!(stored["original"].get("author").is_none());
+    let public = format!("/api/routes/{copy_id}");
+    assert_eq!(
+        app.get(&public).await.json()["community"]["credit"]["author"],
+        author.username()
+    );
+    author.user.erase().await?;
+    let nested = site.get(&user, &second_path).await.json()["route"]["credit"].clone();
+    assert_eq!(nested["author"], user.username());
+    assert_eq!(nested["original"]["id"], id);
+    assert!(nested["original"]["author"].is_null());
+    let preview = app.get(&public).await.json();
+    assert_eq!(preview["community"]["credit"]["id"], id);
+    assert!(preview["community"]["credit"]["author"].is_null());
+    for url in [&path, &submission_path] {
+        let credit = site.get(&user, url).await.json()["route"]["credit"].clone();
+        assert_eq!(credit["id"], id);
+        assert_eq!(credit["licence"], plan["route"]["credit"]["licence"]);
+        assert!(credit["author"].is_null());
+    }
+    Ok(())
 }

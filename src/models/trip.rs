@@ -107,6 +107,9 @@ pub struct Trip {
     /// deleted.
     #[default]
     pub next_seq: i32,
+    /// Batches from before the last fenced checkpoint must not reuse a number after a privacy cut.
+    #[default]
+    pub upload_epoch: i32,
     /// The highest `seq` the trip may hold once its end was cut (the lowest `to_seq` given to `Trip::trim`): later
     /// points are acknowledged and not stored. Absent while the end was never cut, and it only ever moves down.
     pub cut_after_seq: Option<i32>,
@@ -481,6 +484,16 @@ impl Trip {
         Ok((trip, inserted > 0))
     }
 
+    /// Under the same row lock as a batch, invalidate outstanding writes before reporting the next number.
+    pub async fn fence_upload(&mut self) -> laravel::Result<()> {
+        let id = self.id;
+        db::query!("UPDATE trips SET upload_epoch = upload_epoch + 1 WHERE id = {id}")
+            .update()
+            .await?;
+        self.upload_epoch += 1;
+        Ok(())
+    }
+
     /// The trip's stored points as the core reads them, in the order of their numbers.
     pub async fn fixes(&self) -> laravel::Result<Vec<Fix>> {
         let stored = TripPoint::fixes_of(self.id).await?;
@@ -667,11 +680,13 @@ impl Trip {
 
         // A walk opened for sharing before the device had a position began at a provisional time. The point numbered 0
         // sets the real one, even if a later point carries an earlier time.
-        let started_at = if start_at_first_point && self.next_seq == 0 {
-            points[0].recorded_at
-        } else {
-            self.started_at
-        };
+        // After a lost reply, the device can remove an entire accepted prefix without reusing its numbers.
+        let started_at =
+            if (start_at_first_point && self.next_seq == 0) || (self.upload_epoch > 0 && self.point_count == 0) {
+                points[0].recorded_at
+            } else {
+                self.started_at
+            };
         let first_fix_ms = self
             .first_fix_ms
             .map_or(batch.earliest_ms, |first| first.min(batch.earliest_ms));
@@ -794,8 +809,18 @@ impl Trip {
         let (last_lat, last_lon) = (newest.map(|fix| fix.lat), newest.map(|fix| fix.lon));
         let now = laravel::now().timestamp();
 
+        // A privacy cut may have removed the provisional start. Sequence order decides, as for a fresh upload.
+        let started_at = if !ended && self.upload_epoch > 0 {
+            fixes.first().map_or(self.started_at, |fix| timestamp(fix.time_ms))
+        } else {
+            self.started_at
+        };
+        // Retire a place from the old line in this transaction. A tile lookup after commit may never finish.
+        let fallback = self.automatic_name(None, Locale::from_code(&self.lang).unwrap_or(Locale::Nb));
         db::query!(
-            "UPDATE trips SET point_count = {point_count}, distance_m = {distance_m}, duration_s = {duration_s},
+            "UPDATE trips SET started_at = {started_at}, name = CASE WHEN NOT name_typed AND name IS NOT NULL AND point_count <> {point_count}
+                      THEN {fallback} ELSE name END,
+                 point_count = {point_count}, distance_m = {distance_m}, duration_s = {duration_s},
                  ascent_m = {ascent_m}, descent_m = {descent_m}, highest_m = {highest_m}, lowest_m = {lowest_m},
                  moving_time_s = {moving_time_s}, pause_time_s = {pause_time_s},
                  average_moving_speed_mps = {average_moving_speed_mps}, west = {west}, south = {south}, east = {east},
@@ -905,9 +930,8 @@ impl Trip {
     /// * A failed lookup writes the date alone, except over a name when no point went
     ///   ([`NamingTrack::unchanged`]).
     /// * The `UPDATE` can fail after the commit. The request is then a `500` for a change that **is** stored, and
-    ///   the retry is safe for the points. It is not for the name after a batch or a delete: the retry changes no
-    ///   point and names nothing, so the old name stays until the trip is named again. A repeated end or
-    ///   [`trim`](Self::trim) does name it.
+    ///   a retry cannot restore deleted points. A changed point count already replaced an automatic place
+    ///   with the date in `refold`. A repeated end or [`trim`](Self::trim) can add a new place.
     /// * `AND NOT name_typed` in the statement is what keeps a name a person typed, even one typed between
     ///   this trip being read and the write; the `name_typed` of `self` only saves the lookup.
     ///
@@ -1128,8 +1152,7 @@ struct Measured {
 impl Measured {
     /// Measures `fixes`, all the points of a trip; `hide_ends_m` is given for one that has ended.
     ///
-    /// On a blocking thread: simplifying a line is quadratic for a track shaped to be hard to thin, which takes
-    /// seconds, and a thread that serves requests must not stand still that long.
+    /// Keep work on the whole track off the thread that serves requests, even with the limit on line thinning.
     async fn of(
         fixes: Arc<[Fix]>,
         last_seq: Option<i32>,

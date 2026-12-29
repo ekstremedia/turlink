@@ -98,7 +98,7 @@ maths is in `record/zones.ts`.
 | `recorder.ts` | A position inside a zone is kept on the device and never queued. If the zones cannot be read, every position counts as inside. |
 | `sync.ts`, before each batch | Reads the zones again and takes out what is inside. This covers a zone that another tab has just made. |
 | `record/dispatch.ts` | A lock shared by all tabs, so that a request and a change of zones never overlap |
-| `hidden-zones.ts` | A new or larger zone cuts every unsent queue. What is already uploaded is removed by `seq` when the person asks for it. |
+| `hidden-zones.ts` | A new or larger zone cuts every unsent queue. Confirmed uploads are cut by `seq` on request. For a lost reply, `sync.ts` first blocks delayed batches and removes newly confirmed hidden points. |
 | `boxForServer` | What the server is told about the view when it is asked for trips. A large box is rounded. A small one is exact, and is not sent when a zone reaches into it. |
 | `regionForServer` | The same for the heatmap: always a region on a grid, which no zone changes |
 | `record/publication.ts` | Live sharing shows only points that the server has acknowledged, and only while the zones are unchanged |

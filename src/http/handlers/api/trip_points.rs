@@ -174,6 +174,8 @@ impl Batch {
 #[laravel::input]
 #[validate(authenticated)]
 struct Origin {
+    #[validate(min_value(0).message("api.error.out_of_range"), invalid = "api.error.invalid")]
+    upload_epoch: Option<i64>,
     live_secret: Option<String>,
     live_revision: Option<String>,
     live_epoch: Option<i64>,
@@ -181,7 +183,7 @@ struct Origin {
     start_at_first_point: Option<bool>,
 }
 
-async fn origin(input: ValidRequest<Batch>) -> laravel::Result<(Batch, Upload)> {
+async fn origin(input: ValidRequest<Batch>) -> laravel::Result<(Batch, Upload, i64)> {
     let (batch, request) = input.into_parts();
     let proof = request.validate::<Origin>().await?;
     Ok((
@@ -192,6 +194,7 @@ async fn origin(input: ValidRequest<Batch>) -> laravel::Result<(Batch, Upload)> 
             epoch: proof.live_epoch,
             start_at_first_point: proof.start_at_first_point.unwrap_or(false),
         },
+        proof.upload_epoch.unwrap_or(0),
     ))
 }
 
@@ -202,7 +205,7 @@ pub async fn store(
     Params(uuid): Params<String>,
     input: ValidRequest<Batch>,
 ) -> laravel::Result<Response> {
-    let (batch, upload) = origin(input).await?;
+    let (batch, upload, epoch) = origin(input).await?;
     // Every rule of the body runs before the path is looked at, so a refused batch says nothing about the trip.
     batch.check_across_points()?;
     let uuid = trip_uuid(&uuid)?;
@@ -211,6 +214,15 @@ pub async fn store(
     let (received, trip, revision) = db::transaction(async |_| {
         let trip = Trip::lock(uuid).await?.or_abort(404)?;
         user.authorize(TripPolicy::update, &trip).await?;
+        if epoch != i64::from(trip.upload_epoch) {
+            return Ok((
+                Received::Gap {
+                    next_seq: trip.next_seq,
+                },
+                trip,
+                None,
+            ));
+        }
         let received = trip
             .receive_from(batch.into_rows(trip.id), hide_ends_m, &upload)
             .await?;
@@ -225,10 +237,13 @@ pub async fn store(
     .await?;
 
     match received {
-        Received::Gap { next_seq } => Ok(private_json(
-            StatusCode::CONFLICT,
-            json!({ "message": text_key("api.error.trip_seq_gap"), "next_seq": next_seq }),
-        )),
+        Received::Gap { next_seq } => {
+            let mut body = json!({ "message": text_key("api.error.trip_seq_gap"), "next_seq": next_seq });
+            if epoch != i64::from(trip.upload_epoch) {
+                body["upload_epoch"] = json!(trip.upload_epoch);
+            }
+            Ok(private_json(StatusCode::CONFLICT, body))
+        }
         Received::Stored {
             accepted,
             next_seq,
@@ -263,12 +278,13 @@ pub async fn store_unshared(
     Query(query): Query<UploadQuery>,
     input: ValidRequest<Batch>,
 ) -> laravel::Result<Response> {
-    let (batch, upload) = origin(input).await?;
+    let (batch, upload, epoch) = origin(input).await?;
     batch.check_across_points()?;
     let uuid = trip_uuid(&uuid)?;
     db::transaction(async |_| {
         let trip = Trip::lock(uuid).await?.or_abort(404)?;
         user.authorize(TripPolicy::update, &trip).await?;
+        laravel::abort_if(epoch != i64::from(trip.upload_epoch), 412)?;
         if batch.points.first().map(|point| point.seq) != Some(i64::from(trip.next_seq)) {
             return Ok(private_json(
                 StatusCode::CONFLICT,

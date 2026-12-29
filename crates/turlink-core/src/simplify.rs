@@ -3,8 +3,8 @@
 //!
 //! # The method
 //!
-//! Douglas-Peucker, run once per segment and **without a tolerance**. Each point gets an *importance*: the
-//! largest tolerance, in metres, at which the algorithm still keeps it. Choosing a tolerance
+//! A depth-limited variant of Douglas-Peucker, run once per segment and **without a tolerance**. Each point
+//! gets an *importance*, the tolerance in metres at which the algorithm first drops it. Choosing a tolerance
 //! ([`keep_above`]) or a number of points ([`keep_most_important`]) is then a filter over those numbers, so the
 //! same pass serves "about 10 m" for a line and "about 2,000 points" for a request.
 //!
@@ -12,8 +12,9 @@
 //!   track is never bridged and never moves, and no point is ever invented. Every point that is kept is one of
 //!   the input's.
 //! * **The importance of a point is never more than its parent's** (the point that split the stretch it was
-//!   found in), so choosing a tolerance gives exactly what Douglas-Peucker would at that tolerance. Without
-//!   that, a tight zigzag could keep a point whose whole stretch the tolerance removes.
+//!   found in). A tolerance drops a whole stretch only when every point lies within it.
+//! * After 32 nested splits, divide any remaining stretch in half, still measuring its farthest point. This
+//!   keeps the same error bound even when peeling off one point at a time would take quadratic work.
 //! * **A distance is to the chord as a segment**, not to the line it lies on, so a walk that returns to where
 //!   it began (a chord of no length) still keeps its far point.
 //! * Metres are measured on a flat local grid around the stretch's first point (a degree of longitude is
@@ -28,7 +29,7 @@ const METRES_PER_DEGREE: f64 = EARTH_RADIUS_M * std::f64::consts::PI / 180.0;
 
 /// How much each of `fixes` matters, in metres (see the module documentation): `f64::INFINITY` for the first
 /// and the last point of a segment (a segment starts at a fix with `new_segment`, and at the first fix), the
-/// tolerance below which the point would be dropped for every other.
+/// tolerance at which the point would be dropped for every other.
 ///
 /// ```
 /// use turlink_core::{Fix, importance};
@@ -55,8 +56,8 @@ pub fn importance(fixes: &[Fix]) -> Vec<f64> {
     importance
 }
 
-/// The indices of the points whose importance is more than `tolerance_m`, in order: the points
-/// Douglas-Peucker keeps at that tolerance. The ends of every segment are always among them.
+/// The indices of the points whose importance is more than `tolerance_m`, in order.
+/// The ends of every segment are always among them.
 pub fn keep_above(importance: &[f64], tolerance_m: f64) -> Vec<usize> {
     importance
         .iter()
@@ -96,17 +97,26 @@ fn importance_of_run(points: &[(f64, f64)]) -> Vec<f64> {
     importance[0] = f64::INFINITY;
     importance[last] = f64::INFINITY;
 
-    // Stretches still to split: first point, last point, and the importance their parent left as the limit.
-    let mut stretches = vec![(0, last, f64::INFINITY)];
-    while let Some((first, last, limit)) = stretches.pop() {
+    // Stretches at one depth have disjoint interiors. Beyond this depth a point is visited at most ceil(log2(n)) more times.
+    const MAX_FARTHEST_DEPTH: usize = 32;
+    let mut stretches = vec![(0, last, f64::INFINITY, 0)];
+    while let Some((first, last, limit, depth)) = stretches.pop() {
         if last <= first + 1 {
             continue;
         }
         let (farthest, metres) = farthest_from_chord(points, first, last);
         let kept = metres.min(limit);
-        importance[farthest] = kept;
-        stretches.push((first, farthest, kept));
-        stretches.push((farthest, last, kept));
+        if kept == 0.0 {
+            continue;
+        }
+        let split = if depth < MAX_FARTHEST_DEPTH {
+            farthest
+        } else {
+            first + (last - first) / 2
+        };
+        importance[split] = kept;
+        stretches.push((first, split, kept, depth + 1));
+        stretches.push((split, last, kept, depth + 1));
     }
 
     importance
@@ -114,6 +124,8 @@ fn importance_of_run(points: &[(f64, f64)]) -> Vec<f64> {
 
 /// The point strictly between `first` and `last` that is farthest from the chord between them, and how far.
 fn farthest_from_chord(points: &[(f64, f64)], first: usize, last: usize) -> (usize, f64) {
+    #[cfg(test)]
+    tests::DISTANCES.update(|count| count + last - first - 1);
     let (lat_a, lon_a) = points[first];
     let to_metres = |(lat, lon): (f64, f64)| {
         // The shortest way round: a walk across the antimeridian is a few metres, not 360 degrees.
@@ -242,6 +254,38 @@ mod tests {
             expected.dedup();
 
             assert_eq!(keep_above(&importance, tolerance), expected, "at {tolerance} m");
+        }
+    }
+
+    thread_local! {
+        pub(super) static DISTANCES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
+
+    #[test]
+    fn thinning_a_long_run_has_a_bounded_number_of_distance_checks_and_keeps_the_tolerance() {
+        let points: Vec<_> = (0..4096)
+            .map(|i| {
+                let side = if i % 2 == 0 { -1.0 } else { 1.0 };
+                fix(
+                    60.0 + f64::from(i) * 0.000_005,
+                    10.0 + side * (20.0 + f64::from(i) * 0.05) / 55_600.0,
+                )
+            })
+            .collect();
+        DISTANCES.set(0);
+        let weights = importance(&points);
+        let checks = DISTANCES.get();
+        assert!(checks <= 48 * points.len(), "{checks} distance checks");
+        let positions: Vec<_> = points.iter().map(|p| (p.lat, p.lon)).collect();
+        for tolerance in [0.0, 10.0, 75.0, 300.0] {
+            let kept = keep_above(&weights, tolerance);
+            assert_eq!(kept.first(), Some(&0));
+            assert_eq!(kept.last(), Some(&(points.len() - 1)));
+            for pair in kept.windows(2) {
+                if pair[1] > pair[0] + 1 {
+                    assert!(farthest_from_chord(&positions, pair[0], pair[1]).1 <= tolerance);
+                }
+            }
         }
     }
 

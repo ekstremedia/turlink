@@ -23,8 +23,7 @@ use super::{Failure, Reason, blocking};
 /// The most bytes of the lines of one answer, before they are compressed.
 pub const MAX_BYTES: usize = 1 << 20;
 
-/// The most places that are thinned as one: choosing among n places can take the square of n. A longer line is cut
-/// there, and keeps the places where it was.
+/// The most places thinned at once. A longer line is split into stretches of this size, keeping their ends.
 const STRETCH_PLACES: usize = 2_000;
 
 /// The lines of one route or outing.

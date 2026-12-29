@@ -110,7 +110,7 @@ its way at a time, and the same batch sent twice changes nothing.
 | `401` | Stops, keeps everything and asks for a sign-in |
 | `401 api.error.account_deleted` | Removes what the device holds for that account, and says so |
 | `404` | Goes on with a walk being recorded as a new trip. Never sends a finished one again (R24) |
-| `409 api.error.trip_seq_gap` | Goes on from the `next_seq` it names |
+| `409 api.error.trip_seq_gap` | Goes on from the `next_seq` it names. An `upload_epoch` in the reply requires a fresh checkpoint first (R21) |
 | `422` that names a field of one point | Drops that point and numbers the rest again |
 | Another `4xx` of a batch | Drops nothing. This walk waits as after a failure, and the others go on |
 | Another `4xx` of the trip itself (`PUT`, `PATCH`) | Marks the trip refused, says so and still offers its GPX |
@@ -226,8 +226,10 @@ already uploaded there is a button of its own. The device then reads the account
 zone and asks the server to delete them by their numbers. The zone itself is never sent. Removing a zone uploads
 nothing.
 
-- After a lost reply the server may have points the device does not know of. The client asks it where it stands before
-  it numbers anything again.
+- After a lost reply the server may have points the device does not know of. An earlier request can still commit after an
+  ordinary read. Before renumbering, use the [upload counter](app-api.md#create-a-trip) to settle that request.
+  Delete newly confirmed hidden points by their original numbers. If the walk has no visible point, keep the local
+  recording and remove its empty server reservation without sending an end time.
 - **[web]** Other tabs are told that the zones have changed, never what they are.
 - A cut leaves one trace. Step and battery counts are not rewritten, so the first point after it can show roughly how
   much was cut.

@@ -263,7 +263,7 @@ network, an operator or a cell is never a field.
 ### Create a trip
 
 `PUT trips/{uuid}` with `{ "started_at_ms": …, "activity": "walking", "utc_offset_s": 3600 }` and a version 4 UUID.
-`201` is new. A repeat is `200` with the trip as it is, and changes nothing. A UUID that belongs to somebody else or was
+`201` is new. A normal repeat is `200` with the trip as it is. A UUID that belongs to somebody else or was
 deleted is `404`. `walking` is the only activity.
 
 If the recording starts or ends inside a hidden zone, send the time of the first or last **uploaded** point. The time
@@ -271,7 +271,20 @@ somebody left home gives the place away too. So wait for the first such point be
 
 Only a walk that is [shared live](#live-walks) before it has a position is created empty, with the time of the request.
 Then send `"start_at_first_point": true` beside `points` in the first batch, and the trip starts at the `t` of `seq` 0.
-No later batch, repeat or ended trip can move the start.
+A privacy cut on a fenced, running upload moves the start to its first remaining point, or the next visible one if empty. If no point remains to upload, delete the empty
+reservation and keep the original on the device. Never send the time the person stopped inside a hidden zone.
+
+**When a batch may still arrive.** Before renumbering points after a lost reply, repeat the PUT with
+`"fence_upload": true`. This one repeat advances an upload counter under the same lock as a batch. Save the positive
+integer `upload_epoch` returned beside `trip` together with `trip.next_seq`. Include it beside `points` in subsequent
+batches. An omitted counter in a points request means zero. A stale batch writes nothing and gets `409` with `next_seq` and `upload_epoch`.
+This counter is independent of live sharing. A regular PUT never advances it.
+
+If the reply is missing either number, wait and try again without cutting or renumbering the uncertain batch.
+For newly confirmed points inside the zone, delete their original numbers before continuing. Only renumber the unsent
+suffix. If the person stops at the last movement while a batch is uncertain, take the same checkpoint before
+deleting the discarded tail. Keep the full range to delete even if the local queue is already shorter.
+A device that has never requested a fence can still upload without sending this field.
 
 ### Send points: the numbering
 
@@ -506,8 +519,9 @@ left. Remove the trip from the screen then. If two shares reach the same friend,
 ### By link or view code (no account)
 
 `GET /api/shared/{code}` answers as above, without the owner's username. A code that never existed, was withdrawn, has
-expired or belongs to a banned account is the same `404`. One address gets 60 of those a minute, and then `429` for
-working codes too, so that nobody can guess.
+expired or belongs to a banned account is the same `404`. One IPv4 address or IPv6 /64 gets 60 failed lookups a
+minute across trip, status, GPX and live links. Each request reserves a place until the answer comes back. Once the
+allowance is used, even a working code gets `429` until it resets.
 
 #### Whether a code still reads
 
@@ -800,7 +814,7 @@ A suggestion is a copy. The trip or plan it was made from stays private, and a p
   from.
 - `PUT` sends a new version with `revision`, `from_index` and `to_index`. It can shorten the line and not extend it, so
   that an end that was left out never shows. The approved version stays public until the new one is approved. Ten
-  versions in 24 hours is the most, and that `429` has no `Retry-After`.
+  versions in 24 hours is the most. A `429` gives the wait in seconds in `Retry-After`.
 - `withdraw` takes the route off the map. `DELETE` erases it.
 
 ### Report a route and read observations

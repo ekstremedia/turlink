@@ -164,6 +164,12 @@ export interface TripRecord {
      * fall under the server's `next_seq` and be ignored. Cleared by any answer that says where the server stands.
      */
     maybeSentTo?: number;
+    /** A checkpoint that prevents an outstanding batch from reusing numbers after a zone cut. */
+    uploadEpoch?: number;
+    /** Accepted ranges removed after a lost reply. A later still-stop may land in any of these gaps. */
+    hiddenRanges?: Array<[number, number]>;
+    /** A still-stop shortened an uncertain batch. Block delayed writes before deleting its tail. */
+    truncatedUpload?: boolean;
     /** The `PATCH` that ends the trip was answered. */
     endSent: boolean;
     /** Stretches of `seq` to delete on the server before anything else (R14, the stretch after the movement ended). */

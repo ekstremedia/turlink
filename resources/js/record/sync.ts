@@ -126,15 +126,27 @@ export interface Reply {
 export interface TripApi {
     put(
         uuid: string,
-        body: { started_at_ms: number; activity: 'walking'; utc_offset_s: number; live_secret?: string },
+        body: {
+            started_at_ms: number;
+            activity: 'walking';
+            utc_offset_s: number;
+            live_secret?: string;
+            fence_upload?: true;
+        },
         retry?: () => Promise<boolean>,
     ): Promise<Reply>;
     points(
         uuid: string,
         points: Array<WirePoint & { seq: number }>,
         origin?:
-            | { live_secret: string; live_revision: string; live_epoch?: number; start_at_first_point?: true }
-            | { start_at_first_point: true },
+            | {
+                  live_secret: string;
+                  live_revision: string;
+                  live_epoch?: number;
+                  start_at_first_point?: true;
+                  upload_epoch?: number;
+              }
+            | { start_at_first_point?: true; upload_epoch?: number },
         retry?: () => Promise<boolean>,
     ): Promise<Reply>;
     /** Only the signed-in web recorder can present a source proof. */
@@ -453,6 +465,9 @@ export function createSync(deps: SyncDeps): Sync {
             device: undefined,
             publication: undefined,
             nextSeq: 0,
+            uploadEpoch: undefined,
+            hiddenRanges: undefined,
+            truncatedUpload: undefined,
             maybeSentTo: undefined,
             endSent: false,
             pendingDeletes: [],
@@ -508,11 +523,12 @@ export function createSync(deps: SyncDeps): Sync {
         if (!forThisAccount(trip)) return 'stop';
 
         if (trip.running && !force && !prepare) {
-            if (mode(trip) !== 'live' || waiting <= 0) return 'done';
+            if (mode(trip) !== 'live' || (waiting <= 0 && !trip.pendingDeletes.length)) return 'done';
             const since = lastTry.get(uuid) ?? trip.startedAtMs;
             // A person waiting to share needs the first allowed point now. Retry deadlines still apply.
             if (
                 !trip.pendingStart &&
+                !trip.pendingDeletes.length &&
                 !(trip.uploadOnce && !trip.putSent) &&
                 waiting < SEND_AT_WAITING &&
                 deps.now() - since < CADENCE_MS
@@ -540,26 +556,30 @@ export function createSync(deps: SyncDeps): Sync {
             walkWaits.delete(uuid);
         };
 
-        // 1. The stretch the person said stop on (R14): delete it on the server before anything else.
-        while (trip.pendingDeletes.length > 0) {
-            const chunk = trip.pendingDeletes.slice(0, RANGES_PER_REQUEST);
-            if (!forThisAccount(trip)) return 'stop';
-            const reply = await deps.api.deletePoints(uuid, chunk.map(([from, to]) => `${from}-${to}`).join(','));
-            if (reply.status !== 200) return handle(reply, 'delete');
-            ok();
-            trip = await patch(uuid, { pendingDeletes: trip.pendingDeletes.slice(chunk.length) });
-        }
+        // Keep each deletion durable until acknowledged, including an uncertain batch caught by a zone change.
+        const deletePending = async (): Promise<Turn | undefined> => {
+            while (trip.pendingDeletes.length > 0) {
+                const chunk = trip.pendingDeletes.slice(0, RANGES_PER_REQUEST);
+                if (!forThisAccount(trip)) return 'stop';
+                const reply = await deps.api.deletePoints(uuid, chunk.map(([from, to]) => `${from}-${to}`).join(','));
+                if (reply.status !== 200) return handle(reply, 'delete');
+                ok();
+                trip = await patch(uuid, { pendingDeletes: trip.pendingDeletes.slice(chunk.length) });
+            }
+        };
+        const paused = trip.truncatedUpload ? undefined : await deletePending();
+        if (paused) return paused;
 
         // 2. Create the trip with the time of its first queued point, then send the queue in batches.
         let numbering = 0;
         let gaps = 0;
-        let reread = false;
+        let reread = !!trip.truncatedUpload;
         // The upload lock serializes points across tabs, so one read before the first batch is enough. Without Web Locks another
         // tab can be throttled between two batches.
         let pointsUntil: number | undefined;
-        while ((prepare && !trip.created) || (await deps.store.queueLength(uuid)) > trip.nextSeq) {
+        while (reread || (prepare && !trip.created) || (await deps.store.queueLength(uuid)) > trip.nextSeq) {
             const entries = await deps.store.queueRange(uuid, trip.nextSeq, BATCH_SIZE);
-            if (!entries.length && (!prepare || trip.created)) break;
+            if (!reread && !entries.length && (!prepare || trip.created)) break;
 
             // The last gate: nothing inside a zone as stored NOW goes up, whatever put it in the queue.
             const { zones, key, upload } = await zoneSnapshot(deps.store);
@@ -571,7 +591,7 @@ export function createSync(deps: SyncDeps): Sync {
             if (entries.some(doomed)) {
                 // Cutting renumbers what follows. When the server may hold points the device does not know of (a reply was lost),
                 // a number below its `next_seq` is ignored and the point that took it is lost: it is asked where it stands first.
-                if (trip.maybeSentTo !== undefined && !reread) reread = true;
+                if (trip.maybeSentTo !== undefined) reread = true;
                 else {
                     await deps.store.queueCut(uuid, trip.nextSeq, doomed);
                     continue;
@@ -579,10 +599,10 @@ export function createSync(deps: SyncDeps): Sync {
             }
 
             if (!trip.created || reread) {
-                // A repeated PUT changes nothing and answers the server's `next_seq`: how a lost reply
-                // and a numbering bug are mended.
+                // A read alone can run ahead of the batch whose reply went missing.
+                const fence = trip.maybeSentTo !== undefined;
                 const firstPoint = trip.nextSeq ? (await deps.store.queueRange(uuid, 0, 1))[0] : entries[0];
-                if (!firstPoint && !prepare) return 'done';
+                if (!firstPoint && !prepare && !fence) return 'done';
                 // Written down before the request goes: a reply that is lost still leaves the server holding the trip, and a
                 // Discard (R13) must then delete it there.
                 if (!trip.putSent) {
@@ -613,8 +633,9 @@ export function createSync(deps: SyncDeps): Sync {
                         uuid,
                         {
                             // The request time reveals no earlier time spent inside a hidden zone.
-                            started_at_ms: firstPoint?.point.t ?? deps.now(),
+                            started_at_ms: fence ? deps.now() : (firstPoint?.point.t ?? deps.now()),
                             activity: 'walking',
+                            ...(fence ? { fence_upload: true } : {}),
                             utc_offset_s: trip.utcOffsetS,
                             ...(trip.device ? { live_secret: trip.device.secret } : {}),
                         },
@@ -622,18 +643,61 @@ export function createSync(deps: SyncDeps): Sync {
                     ),
                 );
                 if (!reply) return 'stop';
-                if (reply.status !== 200 && reply.status !== 201) return handle(reply, 'put');
+                if (reply.status !== 200 && reply.status !== 201) return handle(reply, fence ? 'points' : 'put');
                 ok();
                 reread = false;
-                const serverNext = num((reply.body?.trip as Record<string, unknown> | undefined)?.next_seq);
-                // The server said where it stands: whatever was in doubt is settled.
-                trip = await patch(uuid, {
-                    created: true,
-                    nextSeq: serverNext,
-                    pendingStart: serverNext ? undefined : trip.pendingStart,
-                    maybeSentTo: undefined,
-                    device: live?.acknowledge(trip, reply),
-                });
+                let serverNext = num((reply.body?.trip as Record<string, unknown> | undefined)?.next_seq);
+                let uploadEpoch = trip.uploadEpoch;
+                const pendingDeletes: TripRecord['pendingDeletes'] = [];
+                if (fence) {
+                    const epoch = num(reply.body?.upload_epoch);
+                    const next = (reply.body?.trip as Record<string, unknown> | undefined)?.next_seq;
+                    if (
+                        reply.status !== 200 ||
+                        !Number.isSafeInteger(epoch) ||
+                        epoch <= (uploadEpoch ?? 0) ||
+                        !Number.isSafeInteger(next) ||
+                        serverNext < trip.nextSeq ||
+                        serverNext > trip.maybeSentTo! ||
+                        (!trip.truncatedUpload && serverNext > trip.nextSeq + entries.length)
+                    )
+                        return backOffWalk(uuid);
+                    uploadEpoch = epoch;
+                    // A still-stop already scheduled the removed tail for deletion, including any late arrivals.
+                    if (trip.truncatedUpload) serverNext = Math.min(serverNext, trip.nextSeq + entries.length);
+                    // Sequence numbers the server already accepted must never be assigned to another point.
+                    // Keep the local originals. Remember the last visible point even if DELETE has to be retried.
+                    for (let seq = trip.nextSeq; seq < serverNext; seq++) {
+                        if (!doomed(entries[seq - trip.nextSeq]!)) continue;
+                        const prior = pendingDeletes.at(-1);
+                        if (prior && prior[1] + 1 === seq) prior[1] = seq;
+                        else pendingDeletes.push([seq, seq]);
+                    }
+                }
+                const checkpoint = await deps.store.updateTrip(
+                    uuid,
+                    {
+                        created: true,
+                        nextSeq: serverNext,
+                        pendingStart: serverNext ? undefined : trip.pendingStart || fence || undefined,
+                        maybeSentTo: undefined,
+                        uploadEpoch,
+                        truncatedUpload: undefined,
+                        hiddenRanges: pendingDeletes.length
+                            ? [...(trip.hiddenRanges ?? []), ...pendingDeletes]
+                            : trip.hiddenRanges,
+                        pendingDeletes: [...trip.pendingDeletes, ...pendingDeletes],
+                        device:
+                            pendingDeletes.length || trip.pendingDeletes.length
+                                ? undefined
+                                : live?.acknowledge(trip, reply),
+                    },
+                    fence ? key : undefined,
+                );
+                if (!checkpoint) return 'done';
+                trip = checkpoint;
+                const stopped = await deletePending();
+                if (stopped) return stopped;
                 continue;
             }
             // A forced flush can skip local backoff, but must respect the points route's Retry-After.
@@ -709,7 +773,13 @@ export function createSync(deps: SyncDeps): Sync {
                           deps.api.points(
                               uuid,
                               entries.map((entry, i) => ({ seq: trip.nextSeq + i, ...entry.point })),
-                              trip.pendingStart ? { ...origin, start_at_first_point: true } : origin,
+                              trip.pendingStart || trip.uploadEpoch
+                                  ? {
+                                        ...origin,
+                                        ...(trip.pendingStart ? { start_at_first_point: true } : {}),
+                                        ...(trip.uploadEpoch ? { upload_epoch: trip.uploadEpoch } : {}),
+                                    }
+                                  : origin,
                               permitted,
                           ),
                       );
@@ -748,6 +818,10 @@ export function createSync(deps: SyncDeps): Sync {
             }
             if (reply.retryCancelled) trip = await restore();
             if (reply.status === 409 && ++gaps <= NUMBERING_TRIES + 2) {
+                if (reply.body?.upload_epoch !== undefined) {
+                    reread = true;
+                    continue;
+                }
                 const next = num(reply.body?.next_seq);
                 trip = await patch(uuid, {
                     nextSeq: next,
@@ -765,6 +839,11 @@ export function createSync(deps: SyncDeps): Sync {
                 if (points.size > 0) {
                     // A validation refusal settles this attempt only, including a rejected last point.
                     trip = await restore();
+                    // Never renumber inside a batch whose earlier reply was lost.
+                    if (prior !== undefined && [...points].some((index) => nextSeq + index < prior)) {
+                        reread = true;
+                        continue;
+                    }
                     await deps.store.queueRemove(
                         uuid,
                         [...points].map((index) => trip.nextSeq + index),
@@ -784,7 +863,13 @@ export function createSync(deps: SyncDeps): Sync {
 
         // 3. End it last, with the time of the last point that went up (R19).
         if (!trip.running && !trip.endSent && (await deps.store.queueLength(uuid)) <= trip.nextSeq) {
-            if (trip.pendingStart && trip.putSent && !trip.nextSeq && !trip.maybeSentTo) {
+            // A stop at the last movement can put the end inside an earlier deleted stretch.
+            let visibleEnd = trip.nextSeq;
+            for (const [from, to] of (trip.hiddenRanges ?? []).toReversed()) {
+                if (visibleEnd > to + 1) break;
+                if (visibleEnd > from) visibleEnd = from;
+            }
+            if ((trip.putSent || trip.created) && !visibleEnd && !trip.maybeSentTo) {
                 // Only hidden fixes were recorded. Keep the originals on the device and remove the empty reservation.
                 // Detach it before deletion so a refresh seeing the tombstone cannot remove those originals.
                 await patch(uuid, { created: false });
@@ -806,7 +891,11 @@ export function createSync(deps: SyncDeps): Sync {
                 await patch(uuid, { endSent: true });
                 return 'done';
             }
-            const last = await deps.store.queueLast(uuid);
+            const last =
+                visibleEnd < trip.nextSeq
+                    ? (await deps.store.queueRange(uuid, visibleEnd - 1, 1))[0]
+                    : await deps.store.queueLast(uuid);
+            if (!last) return backOffWalk(uuid);
             // A name the person typed travels with the end, in the same request: the server keeps it (R16, R37).
             const snapshot = await zoneSnapshot(deps.store);
             const permitted = guard(
@@ -819,7 +908,7 @@ export function createSync(deps: SyncDeps): Sync {
                 deps.api.end(
                     uuid,
                     {
-                        ended_at_ms: last?.point.t ?? trip.endedAtMs!,
+                        ended_at_ms: last.point.t,
                         lang: trip.lang,
                         ...(trip.typedName ? { name: trip.typedName } : {}),
                     },

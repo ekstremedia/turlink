@@ -49,8 +49,7 @@ pub struct Cut {
 impl Cut {
     /// Which of `fixes`, a trip's points in order, are left once `hide_ends_m` metres are hidden at each end (empty: none).
     ///
-    /// One walk along the points, for a reader who needs no more than them. [`Cut::of`] adds the numbers and the line, and
-    /// simplifying the line of a track shaped to be hard to thin takes seconds: not for a thread that serves requests.
+    /// One walk along the points for a reader who needs no more than them. [`Cut::of`] adds the numbers and the line.
     pub fn left(fixes: &[Fix], hide_ends_m: i16) -> Range<usize> {
         let hide = f64::from(hide_ends_m);
 
@@ -274,8 +273,7 @@ async fn make(trip_id: u64, missing: &[Missing], fixes: &[Fix]) -> laravel::Resu
     let fixes: Arc<[Fix]> = fixes.into();
     for &Missing { owner_id, hide_ends_m } in missing {
         let owner_id = u64::try_from(owner_id).expect("a row number is not negative");
-        // Folding and simplifying what is left: seconds for a track shaped to be hard to thin, so not on a thread
-        // that serves requests.
+        // A cut can still cover the whole track. Keep its measurements off the thread that serves requests.
         let whole = fixes.clone();
         let cut = task::spawn_blocking(move || Cut::of(&whole, hide_ends_m)).await?;
         let totals = serde_json::to_string(&cut.totals).expect("totals are JSON");

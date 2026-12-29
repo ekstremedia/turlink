@@ -1109,7 +1109,11 @@ describe('a reply that was lost, and a zone made before it is known whether the 
             await it.store.queueAppend(uuid, { n: from + i, point: { t: T0 + (from + i) * 5000, lat, lon: 10 } });
     };
     const lastBatch = (it: ReturnType<typeof setup>) =>
-        it.server.calls.filter((call) => call.kind === 'points').at(-1)!.body as Array<{ seq: number; lat: number }>;
+        it.server.calls.filter((call) => call.kind === 'points').at(-1)!.body as Array<{
+            seq: number;
+            lat: number;
+            t: number;
+        }>;
 
     it('does not cut what the server may hold already: the points after the cut keep their numbers and are not lost', async () => {
         const it = setup();
@@ -1174,6 +1178,104 @@ describe('a reply that was lost, and a zone made before it is known whether the 
         await it.sync.tick();
 
         expect((await it.trip('a')).maybeSentTo).toBe(6);
+    });
+
+    it('fences a shortened walk before deletion and finds the last visible point inside an earlier gap', async () => {
+        const h = setup();
+        await h.seed('a', 4, {
+            created: true,
+            putSent: true,
+            nextSeq: 4,
+            maybeSentTo: 12,
+            truncatedUpload: true,
+            hiddenRanges: [
+                [1, 2],
+                [3, 5],
+                [7, 8],
+            ],
+            pendingDeletes: [[4, 11]],
+        });
+        h.server.refuse({ status: 200, body: { trip: { next_seq: 11 }, upload_epoch: 2 } }, 'put');
+        await h.sync.tick();
+        expect(h.server.kinds()).toEqual(['put', 'delete', 'end']);
+        expect(h.server.trips.get('a')?.endedAtMs).toBe(T0);
+    });
+
+    it.each([
+        { status: 422 },
+        { status: 201, body: { trip: { next_seq: 0 }, upload_epoch: 1 } },
+        { status: 200, body: { trip: { next_seq: 3 }, upload_epoch: 1 } },
+    ])('keeps uncertain points retryable after an inconsistent checkpoint %j', async (reply) => {
+        const h = setup();
+        await h.seed('a', 3, { created: true, putSent: true, maybeSentTo: 2 });
+        h.hooks.gate = async () => () => true;
+        h.server.refuse(reply, 'put');
+        await h.sync.tick();
+        expect(h.server.kinds()).toEqual(['put']);
+        const trip = await h.trip('a');
+        expect(trip.failed).toBeUndefined();
+        expect(trip.maybeSentTo).toBe(2);
+    });
+
+    it('fences a rejected point inside the doubt before renumbering a later fix', async () => {
+        const h = setup();
+        await h.seed('a', 3);
+        h.server.refuse({ status: 0 }, 'points');
+        await h.sync.tick();
+        h.advance(60);
+        h.server.refuse({ status: 422, body: { errors: { 'points.1.lat': ['bad'] } } }, 'points');
+        h.server.refuse({ status: 422, body: { errors: { 'points.1.lat': ['bad'] } } }, 'points');
+        await h.sync.tick();
+        expect(h.server.kinds()).toEqual(['put', 'points', 'points', 'put', 'points', 'points', 'end']);
+        expect(lastBatch(h).map((point) => point.t)).toEqual([T0, T0 + 10_000]);
+    });
+
+    it('retains the cut and its end time across a lost delete response', async () => {
+        const h = setup();
+        await h.seed('a', 0, { created: true, putSent: true, maybeSentTo: 2 });
+        await queueLats(h, 'a', [60, 61]);
+        h.hooks.gate = async () => (place) => place.lat === 61;
+        h.server.refuse({ status: 200, body: { trip: { next_seq: 2 }, upload_epoch: 1 } }, 'put');
+        h.server.refuse({ status: 0 }, 'delete');
+        await h.sync.tick();
+        expect((await h.trip('a')).pendingDeletes).toEqual([[1, 1]]);
+        h.advance(60);
+        await h.another().tick();
+        expect(h.server.kinds()).toEqual(['put', 'delete', 'delete', 'end']);
+        expect(h.server.trips.get('a')?.endedAtMs).toBe(T0);
+    });
+
+    it('defers the cut when an older server cannot guarantee the order of pending uploads', async () => {
+        const h = setup();
+        await h.seed('a', 0, { created: true, putSent: true, maybeSentTo: 3 });
+        await queueLats(h, 'a', [60, 61, 62]);
+        h.hooks.gate = async () => (place) => place.lat === 61;
+        h.server.refuse({ status: 200, body: { trip: { next_seq: 0 } } }, 'put');
+        await h.sync.tick();
+        expect(h.server.kinds()).toEqual(['put']);
+        expect(await h.store.queueLength('a')).toBe(3);
+        expect((await h.trip('a')).maybeSentTo).toBe(3);
+    });
+
+    it('deletes a newly confirmed hidden point before ending and never sends its time', async () => {
+        const h = setup();
+        await h.seed('a', 0, { created: true, putSent: true, maybeSentTo: 2 });
+        await queueLats(h, 'a', [60, 61]);
+        h.hooks.gate = async () => (place) => place.lat === 61;
+        h.server.refuse({ status: 200, body: { trip: { next_seq: 2 }, upload_epoch: 1 } }, 'put');
+        await h.sync.tick();
+        expect(h.server.kinds()).toEqual(['put', 'delete', 'end']);
+        expect(h.server.calls[1]?.body).toBe('1-1');
+        expect(h.server.trips.get('a')?.endedAtMs).toBe(T0);
+    });
+
+    it('discards an empty trip created before a zone removed every queued point', async () => {
+        const h = setup();
+        await h.seed('a', 2, { created: true, putSent: true });
+        h.hooks.gate = async () => () => true;
+        await h.sync.tick();
+        expect(h.server.kinds()).toEqual(['remove']);
+        expect(await h.trip('a')).toMatchObject({ created: false, endSent: true });
     });
 
     it('still sends nothing inside the zone when the batch was lost on the way: the server is asked first, then the cut is made', async () => {
@@ -1898,7 +2000,7 @@ describe('live recorder provenance', () => {
         const send = it.api.points.bind(it.api);
         it.api.points = async (uuid, points, origin) => {
             calls.push({ action: 'points', body: origin });
-            const reply = await send(uuid, points);
+            const reply = await send(uuid, points, origin);
             return { ...reply, body: { ...reply.body, revision: 'ack' } };
         };
         await it.seed('walk', count, { running: true });
@@ -2723,7 +2825,11 @@ describe('live recorder provenance', () => {
             const it = await source();
             await it.sync.shareWalk('walk', audience, decision);
             await it.store.queueAppend('walk', { n: 5, point: { t: it.at(), lat: 61, lon: 10 } });
-            if (prior) await it.store.updateTrip('walk', { maybeSentTo: prior });
+            if (prior) {
+                await it.store.updateTrip('walk', { maybeSentTo: prior });
+                // Neither the rejected retry nor a lost checkpoint can settle the original upload.
+                it.server.refuse({ status: 0 }, 'put');
+            }
             it.hooks.refuse = () => ({ status: 422, body: { errors: { 'points.0.lat': ['bad'] } } });
             await it.sync.flush();
             expect((await it.trip('walk')).maybeSentTo).toBe(prior);

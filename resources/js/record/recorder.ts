@@ -909,7 +909,7 @@ export function createRecorder(deps: RecorderDeps): Recorder {
                 // page does this while no round of the upload is running: `Sync.exclusive`.) Points of the stretch that are
                 // already on the server are deleted there, by seq, before anything else is sent.
                 // After a lost reply the server may hold more than `nextSeq` says (`maybeSentTo`): the delete reaches as far as
-                // that, and a range past what exists is harmless. It covers the doubt, so the marker goes.
+                // that. The uploader blocks any late batch before it deletes that tail.
                 const updated = await deps.store.updateTrip(uuid, (trip) => {
                     const sentTo = Math.max(trip.nextSeq, trip.maybeSentTo ?? 0);
                     return {
@@ -917,7 +917,7 @@ export function createRecorder(deps: RecorderDeps): Recorder {
                         lastFixMs: anchor.t,
                         distanceM,
                         nextSeq: Math.min(trip.nextSeq, first),
-                        maybeSentTo: undefined,
+                        truncatedUpload: trip.maybeSentTo !== undefined && first < trip.maybeSentTo,
                         pendingDeletes:
                             removed > 0 && trip.created && first < sentTo
                                 ? [...trip.pendingDeletes, [first, sentTo - 1]]
