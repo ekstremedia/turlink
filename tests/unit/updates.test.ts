@@ -619,11 +619,16 @@ describe('friends on the map where the server has no socket (a public site answe
     it.each([
         ['lost answer', lost],
         ['5xx', down],
-    ])('are asked for again 1 and 2 seconds after a %s', async (_, answer) => {
+    ])('are asked for again 1 and 2 seconds after a %s, and stay on the map meanwhile', async (_, answer) => {
         const { live, site, lists, pass } = await watching();
+        const asked = async () => {
+            const already = lists();
+            while (lists() === already) await pass(1);
+            expect(live.state.walks).toHaveLength(1);
+        };
         await pass(5);
         site.live = answer;
-        while (live.state.walks.length) await pass(1);
+        await asked();
         const before = lists();
         site.live = undefined;
         await pass(1);
@@ -633,10 +638,11 @@ describe('friends on the map where the server has no socket (a public site answe
 
         // The count starts over after a good answer.
         site.live = answer;
-        while (live.state.walks.length) await pass(1);
+        await asked();
         const again = lists();
         await pass(1);
         expect(lists()).toBe(again + 1);
+        expect(live.state.walks).toHaveLength(1);
         site.live = undefined;
         await pass(2);
         expect(lists()).toBe(again + 2);

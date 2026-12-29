@@ -1193,7 +1193,7 @@ it('retains Hide across a fresh audience epoch only for the same source, walk an
     await live.refresh();
     expect(live.state.hidden.has(row(2).source)).toBe(false);
 });
-it('retries a failed silent lease read within the account allowance, with a bound and no stale display', async () => {
+it('retries a failed silent lease read within the account allowance, with a bound and nothing past the lease', async () => {
     const reserve = vi.fn(() => Date.now());
     const { list } = setup(true, reserve);
     await tick();
@@ -1203,7 +1203,8 @@ it('retries a failed silent lease read within the account allowance, with a boun
     reserve.mockClear();
     list.mockResolvedValueOnce({ status: 503 });
     await vi.advanceTimersByTimeAsync(21050);
-    expect(live.state.walks).toEqual([]);
+    expect(list).toHaveBeenCalledOnce();
+    expect(live.state.walks.length).toBe(2);
     await vi.advanceTimersByTimeAsync(4000);
     expect(live.state.walks.length).toBe(2);
     expect(reserve).toHaveBeenCalledTimes(2);
@@ -1211,6 +1212,82 @@ it('retries a failed silent lease read within the account allowance, with a boun
     await vi.advanceTimersByTimeAsync(90000);
     expect(live.state.walks).toEqual([]);
     expect(list.mock.calls.length).toBeLessThanOrEqual(5);
+});
+
+describe('a read without an answer where the page asks by itself', () => {
+    async function asking() {
+        const it = setup();
+        await tick();
+        live.signal('off');
+        await live.refresh();
+        expect(live.state.walks.length).toBe(2);
+        it.list.mockClear();
+        return it;
+    }
+
+    it.each([0, 502])('leaves the friends on the map while it is tried twice more (%i)', async (status) => {
+        const { list } = await asking();
+        list.mockResolvedValueOnce({ status }).mockResolvedValueOnce({ status });
+        void live.refresh();
+        for (const calls of [1, 2]) {
+            await vi.advanceTimersByTimeAsync(calls === 1 ? 500 : 1000);
+            expect(list).toHaveBeenCalledTimes(calls);
+            expect(live.state.walks.length).toBe(2);
+            expect(live.state.disconnected).toBe(false);
+        }
+        await vi.advanceTimersByTimeAsync(2000);
+        expect(list).toHaveBeenCalledTimes(3);
+        expect(live.state.walks.length).toBe(2);
+    });
+
+    it('keeps the trail of the friend who is shown', async () => {
+        const { list } = await asking();
+        expect(await live.show({ source: row(2).source })).toBe(true);
+        list.mockResolvedValueOnce({ status: 0 });
+        await live.refresh();
+        expect(live.state.trail?.walk.source).toBe(row(2).source);
+    });
+
+    it('takes them away, and says so, when the tries have failed too', async () => {
+        const { list } = await asking();
+        list.mockResolvedValue({ status: 0 });
+        void live.refresh();
+        await vi.advanceTimersByTimeAsync(3500);
+        expect(list).toHaveBeenCalledTimes(3);
+        expect(live.state.walks).toEqual([]);
+        expect(live.state.disconnected).toBe(true);
+    });
+
+    it('never shows one past the lease, however slow the tries are', async () => {
+        const { list } = await asking();
+        const left = Math.max(...live.state.walks.map((walk) => walk.valid_until_ms)) - Date.now();
+        list.mockImplementation(async () => {
+            await new Promise((done) => setTimeout(done, 20_000));
+            return { status: 0 };
+        });
+        void live.refresh();
+        await vi.advanceTimersByTimeAsync(left + 50);
+        expect(list.mock.calls.length).toBeLessThanOrEqual(2);
+        expect(live.state.walks).toEqual([]);
+    });
+
+    it.each([401, 403, 404, 429])('takes them away at once at a refusal (%i)', async (status) => {
+        const { list } = await asking();
+        list.mockResolvedValue({ status });
+        await live.refresh();
+        expect(live.state.walks).toEqual([]);
+    });
+
+    it('takes them away at once when a hint said that something had changed', async () => {
+        const { list } = setup();
+        await tick();
+        live.signal('joined');
+        await live.reconcile();
+        list.mockResolvedValue({ status: 0 });
+        live.signal('changed');
+        await live.reconcile();
+        expect(live.state.walks).toEqual([]);
+    });
 });
 
 it('keeps Hide through an in-flight lease expiry followed by silent renewal, until actual removal', async () => {
@@ -1601,7 +1678,8 @@ it.each(['list', 'detail'])(
             detail.mockResolvedValueOnce({ status: 503 });
         }
         expect(await live.show({ source: row(2).source })).toBe(false);
-        expect(live.state.trail).toBeNull();
+        // A lost list leaves what is shown until it has been asked for again. A lost trail is no longer the newest one.
+        expect(live.state.trail?.walk.source).toBe(stage === 'list' ? row(2).source : undefined);
         await vi.advanceTimersByTimeAsync(1001);
         expect(live.state.trail?.walk.source).toBe(row(2).source);
         expect(live.state.deferred).toBe(false);
