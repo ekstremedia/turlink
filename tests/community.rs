@@ -630,7 +630,8 @@ async fn an_author_list_requires_a_current_named_byline_on_every_public_route(ap
     let mut anonymous = submission();
     anonymous["show_author"] = json!(false);
     let (unnamed, _) = approve_draft(&site, &owner, anonymous).await?;
-    let (withdrawn, _) = approved(&site, &owner).await?;
+    // Each state needs its own submission. Repeating the published one would withdraw it instead.
+    let (withdrawn, _) = approve_draft(&site, &owner, numbered(2)).await?;
     site.post(
         &owner,
         &format!("/contributed-routes/{withdrawn}/withdraw"),
@@ -638,7 +639,7 @@ async fn an_author_list_requires_a_current_named_byline_on_every_public_route(ap
     )
     .await
     .assert_ok();
-    let pending = site.post(&owner, "/contributed-routes", submission()).await.json();
+    let pending = site.post(&owner, "/contributed-routes", numbered(3)).await.json();
     for hidden in [&unnamed[..], &withdrawn, pending["id"].as_str().unwrap(), "bad-id"] {
         app.get(format!("/api/routes/{hidden}/author")).await.assert_status(404);
         app.get(format!("/routes/{hidden}/author")).await.assert_status(404);

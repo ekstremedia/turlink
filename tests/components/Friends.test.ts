@@ -2210,6 +2210,7 @@ it('shows a new incoming request on the open Friends page without a socket', asy
     try {
         const host = mount(fakeApi(), { ...DEFAULT, api: undefined });
         await vi.waitFor(() => expect(updates).toHaveBeenCalledOnce());
+        await press(host, 'friend-add-toggle');
         await type(host, 'nina');
         expect(q(host, 'friend-accept-60')).toBeNull();
         await vi.advanceTimersByTimeAsync(60_000);
