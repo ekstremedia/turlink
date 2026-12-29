@@ -978,7 +978,8 @@ test('the JavaScript and the stylesheets /map loads up front stay at what they w
     // The whole screen but the map: the entry, the page (the recorder, the sync, the zones, the store, the account discovery
     // and the components of the screen) and the helpers they share. The map (MapLibre, the contour code) is fetched when the
     // page has mounted and the module when it is needed: neither is among these files (the test above). What a followed route
-    // shows comes with the page, because it must work offline from the press of Follow: 610,832 / 212,675 / 185,938.
+    // shows comes with the page, because it must work offline from the press of Follow. So does what lets a phone with a slow
+    // clock record, finds a guest's walk again and removes a zone from every trip: 614,909 / 214,361 / 187,326.
     const files = withImports(MAP_PAGE);
     // The controls and model are both on demand. The trip picker may need the list reader alone.
     assert.ok(!files.has(manifest['resources/js/record/publication.ts'].file), '/map loads live consent for a guest');
@@ -997,9 +998,9 @@ test('the JavaScript and the stylesheets /map loads up front stay at what they w
     for (const file of files) assert.ok(!text(file).includes('request_sent'), '/map loads the friends model up front');
     assert.ok(text(manifest[friendsViewKey()].file).includes('request_sent'), 'the lazy panel lacks its model');
     const { raw, gzip, brotli } = weigh(files);
-    assert.ok(raw < 613_887, `/map's JavaScript is ${raw} bytes`);
-    assert.ok(gzip < 213_739, `/map's JavaScript is ${gzip} bytes gzipped`);
-    assert.ok(brotli < 186_868, `/map's JavaScript is ${brotli} bytes with Brotli`);
+    assert.ok(raw < 617_984, `/map's JavaScript is ${raw} bytes`);
+    assert.ok(gzip < 215_433, `/map's JavaScript is ${gzip} bytes gzipped`);
+    assert.ok(brotli < 188_263, `/map's JavaScript is ${brotli} bytes with Brotli`);
 
     const styles = weigh(new Set([...stylesOf('resources/js/app.ts'), ...stylesOf(MAP_PAGE)]));
     // The site's stylesheet, which has the share sheet's rules because the trip page shares them, and the screen's own:
