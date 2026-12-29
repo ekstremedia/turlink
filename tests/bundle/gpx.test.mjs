@@ -598,8 +598,8 @@ test('the weather chip, the forecast panel and the radar stay small', () => {
     let styled = new Set([...stylesOf('resources/js/app.ts'), ...stylesOf(MAP_PAGE)]);
     const total = (files, size) => files.reduce((sum, file) => sum + sizes(file)[size], 0);
     for (const [key, script, gzipped, style, styleGzipped] of [
-        // The one client, the choice of place, the question about the next two hours and the chip: 19,730 / 8,850 and 2,758 / 1,002.
-        [WEATHER_CHIP, 19_830, 8_895, 2_772, 1_007],
+        // Check stored hidden zones before asking for a forecast. With the chip: 19,885 / 8,907 and 2,757 / 1,000.
+        [WEATHER_CHIP, 19_985, 8_952, 2_772, 1_007],
         // The panel, its chart, and the motion in which it grows out of the chip: 24,201 / 9,535 and 13,624 / 3,597 (the raw
         // style has 1.7 % of room).
         [WEATHER_BOX, 24_307, 9_564, 13_860, 3_615],
@@ -1093,9 +1093,9 @@ test('the map chunk is the one big file, and its size is on record', () => {
     assert.ok(sizes(chunk).gzip < 17_152, `the trip map chunk is ${sizes(chunk).gzip} bytes gzipped`);
     const live = manifest[LIVE].file;
     // The walk, the position, the zones, the person's trips, the heatmap, a followed route, the fits and the 3D switch:
-    // 28,982 / 11,797. It imports only types from the trips, for a shared module would make a chunk that `/gpx` loads up front.
+    // 28,934 / 11,886 with the imagery template check before handing a style to the map.
     assert.ok(sizes(live).raw < 29_127, `the live map chunk is ${sizes(live).raw} bytes`);
-    assert.ok(sizes(live).gzip < 11_856, `the live map chunk is ${sizes(live).gzip} bytes gzipped`);
+    assert.ok(sizes(live).gzip < 11_946, `the live map chunk is ${sizes(live).gzip} bytes gzipped`);
     assert.equal(workers.length, 2, "two worker scripts: MapLibre's and the contours'");
     const maplibre = workers.find((file) => /maplibre-gl-worker/.test(file));
     const contours = workers.find((file) => /add-protocol-worker/.test(file));

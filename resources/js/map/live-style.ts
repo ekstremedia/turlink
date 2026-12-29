@@ -12,7 +12,8 @@
 // Satellite credits Mapterhorn although it has no terrain source of its own.
 import type { FilterSpecification, LayerSpecification, SourceSpecification, StyleSpecification } from 'maplibre-gl';
 import { contourLayers, contourSource, CONTOUR_SOURCE } from './contours';
-import { tilesBase, type StyleJson } from './style';
+import type { BaseLayer } from './live-map';
+import { imagerySource, mapArchive, mapResources, tilesBase, type StyleJson } from './style';
 
 /** The part of MapLibre's map that adding the contours needs: a test gives it a fake. */
 export interface LiveStyleMap {
@@ -35,45 +36,45 @@ export interface Terrain {
     credit: string;
 }
 
-/** The file name at the end of a `pmtiles://…/name.pmtiles` address. */
-function archiveName(url: string): string {
-    const name = url.slice(url.lastIndexOf('/') + 1);
-    if (!name.endsWith('.pmtiles')) throw new Error(`the style names a tile source that is not an archive: ${url}`);
-    return name;
-}
-
-/** `path` on this page's origin, unless it is already a full address. */
-const absolute = (origin: string, path: string) => (/^https?:\/\//.test(path) ? path : origin + path);
-
-/** The terrain archive of the outdoor style under `tilesUrl`, as the contour worker reads it. Throws when the style has none. */
+/** The terrain archive of the outdoor style under `tilesUrl`, as the contour worker reads it. */
 export function terrainOf(outdoor: StyleJson, tilesUrl: string, origin: string): Terrain {
-    const terrain = outdoor.sources.terrain;
-    if (!terrain || !('url' in terrain) || typeof terrain.url !== 'string') {
-        throw new Error('the outdoor style has no terrain source');
-    }
+    const terrain = mapArchive('terrain', outdoor.sources.terrain, tilesBase(tilesUrl, origin));
     return {
-        tiles: `pmtiles://${tilesBase(tilesUrl, origin)}/${archiveName(terrain.url)}/{z}/{x}/{y}`,
-        credit: ('attribution' in terrain ? (terrain.attribution ?? '') : '').replace(/^\s*Terrain:\s*/, ''),
+        tiles: terrain.url + '/{z}/{x}/{y}',
+        credit: (terrain.attribution ?? '').replace(/^\s*Terrain:\s*/, ''),
     };
 }
 
-/** The style for plain MapLibre: our archives found under `tilesUrl`, whole addresses for the glyphs and the sprite. */
-export function liveStyle(style: StyleJson, tilesUrl: string, origin: string): StyleSpecification {
-    const base = tilesBase(tilesUrl, origin);
-    const sources = Object.fromEntries(
-        Object.entries(style.sources).map(([id, source]): [string, SourceSpecification] => {
-            // Only our archives move; the imagery stays where Esri serves it.
-            if (!('url' in source) || typeof source.url !== 'string' || !source.url.startsWith('pmtiles://'))
-                return [id, source];
-            return [id, { ...source, url: `pmtiles://${base}/${archiveName(source.url)}` }];
-        }),
-    );
+// A JSON file cannot supply this proof. It belongs only to the exact template checked at fetch time.
+const verified = Symbol('verified imagery');
+
+/** Verify the single imagery template before any map can use the satellite style. */
+export async function verifySatellite(style: StyleJson): Promise<StyleJson> {
+    const [template] = imagerySource(style).tiles;
+    // Pin the SHA-256 of ESRI_IMAGERY_URL in resources/map/style.mjs. No script carries the provider’s address.
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(template));
+    if (btoa(String.fromCharCode(...new Uint8Array(digest))) !== '/EpsaHwCgMaWWkAoquZOXwQPIiaDvKPsiBuThlwR5Go=')
+        throw new Error('unexpected imagery address');
+    const checked = { ...style, [verified]: template };
+    return checked;
+}
+
+/** The chosen layer decides which sources are permitted. Outdoor is the only option for previews. */
+export function liveStyle(
+    style: StyleJson,
+    tilesUrl: string,
+    origin: string,
+    layer: BaseLayer = 'outdoor',
+): StyleSpecification {
+    let imagery: string | undefined;
+    if (layer === 'satellite') {
+        if (!(verified in style) || typeof style[verified] !== 'string') throw new Error('unverified imagery');
+        imagery = style[verified];
+    }
     return {
-        ...(style as unknown as StyleSpecification),
-        sources,
-        layers: style.layers.map((layer) => ({ ...layer })),
-        glyphs: absolute(origin, style.glyphs),
-        sprite: absolute(origin, style.sprite),
+        version: 8,
+        ...mapResources(style, tilesUrl, origin, imagery),
+        layers: style.layers.map((item) => ({ ...item })),
     };
 }
 

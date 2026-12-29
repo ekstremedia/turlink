@@ -20,8 +20,15 @@ written as [Release notes](docs/changelog.md) says.
   requests" and began again at the newest trip, so the oldest were never reached in a large account. It now waits as long
   as the server says, reads one trip a second after that, and shows how far it is. It stops when the zone is removed or
   resized, or when the server goes on refusing, and says how far it came.
+- Explain who can see a name, location or map preview on a shared walk. The updated privacy notice needs a new operator approval before public sign-up can open.
+
 - Prepare issue forms for bugs, ideas and setup questions. Review container updates and pinned dependencies separately.
 
+- Start public live links with every option off. Explain who sees the walker's name before creating a finished-trip link.
+- Check map sources before loading them and leave cookies off style and archive requests.
+- Pause uploads and forecasts when a stored hidden zone is damaged, and keep uncertain points out of cleanup.
+- Disable debug output and require secure session cookies on deployed sites. Keep reset links out of staging logs.
+- Check both nextest downloads before extraction and pin the CI database image by digest.
 - Show the whole map menu on a phone held sideways, including the language and theme controls.
 - Check all five footer links and the three inline scripts on the front page. Measure the forecast after the phone layout settles.
 - Check that a newly hidden point is removed after a lost upload reply, and wait for the radar image to load in map tests.

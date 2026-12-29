@@ -62,6 +62,10 @@ Our base map is offered under the ODbL too. The icons are our own. The map must 
 `npm run map` writes `outdoor.json`, `satellite.json` and the icons from `resources/map/`. Change the generator, never
 the JSON: a test compares them. The mobile apps load the same two styles from the site.
 
+The browser fetches the style without cookies, redirects or a referrer. Before creating the map it checks the
+archives, glyphs, sprite and credits and refuses extra sources. Archive range requests also omit cookies. Keep the
+tile host on this site and serve the files directly, without redirects.
+
 - OpenStreetMap's footpaths are in the tiles but not drawn, because they look like a planned route on top of the map.
   Marked trails come from the [route catalogue](route-catalogue.md).
 - Contour lines are not in the tiles, where they would take hundreds of gigabytes. The browser draws them from the
@@ -87,8 +91,10 @@ The pictures go straight from Esri to the browser, only while the layer is shown
 
 Esri's host may only be written in `resources/map/style.mjs` and the file it makes. A test fails if it turns up
 elsewhere in the code, and browser tests answer it with a stub. To change provider, change the address, the highest zoom
-and the credit there, and the texts in `lang/` that name Esri. The site sends no content security policy. One would need
-this host in `connect-src`.
+and the credit there, and the texts in `lang/` that name Esri. Review the new template on all three clients.
+`verifySatellite` in `resources/js/map/live-style.ts` checks the SHA-256 digest of the exact template using Web Crypto.
+Satellite needs a secure context. Outdoor works without this check. The site sends no content security policy.
+One would need this host in `connect-src`.
 
 ## How the app serves the tiles
 

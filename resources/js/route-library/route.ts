@@ -156,21 +156,17 @@ export function initialCut(along: Float64Array, margin = 200) {
 
 /** Private zones stay on this device. Check the whole line including straight legs crossing a zone. */
 export async function checkZones(route: RouteData, core: RecordCore) {
-    const [{ idbStore }, { cutCircle, validZone }] = await Promise.all([
-        import('../record/store'),
-        import('../record/zones'),
-    ]);
+    const [{ idbStore }, { checkedCut }] = await Promise.all([import('../record/store'), import('../record/zones')]);
     const zones = await (await idbStore()).zones();
     if (!zones.length) return true;
-    // An unreadable check is not an overlap the author can choose to publish.
-    if (!zones.every(validZone)) throw new Error('Invalid zone');
     const lines = route.segments.map((segment) => segment.map(([x, y]): [number, number] => [x, y]));
     let clear = true;
     for (const zone of zones) {
-        const centre = cutCircle(zone);
+        // An unreadable check is not an overlap the author can choose to publish.
+        const centre = checkedCut(zone);
+        if (!centre) throw new Error('Invalid zone');
         const distance = core.distanceToLine(lines, centre);
-        if (!validZone(centre) || distance === null || !Number.isFinite(distance) || distance < 0)
-            throw new Error('Invalid zone distance');
+        if (distance === null || !Number.isFinite(distance) || distance < 0) throw new Error('Invalid zone distance');
         const inside = (place: { lat: number; lon: number }) => {
             const metres = core.distance(centre, place);
             if (!Number.isFinite(metres) || metres < 0) throw new Error('Invalid point distance');

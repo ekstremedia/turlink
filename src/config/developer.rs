@@ -2,7 +2,13 @@
 
 use std::net::{IpAddr, Ipv4Addr};
 
+use laravel::config::app::Environment;
 use laravel::config::{Env, Section};
+
+/// Only development sites and the test suite may use debug pages, HTTP cookies and logged reset links.
+pub(crate) fn is_deployed(environment: &Environment) -> bool {
+    !matches!(environment.as_str(), "local" | "development" | "testing")
+}
 
 /// The test suite runs as `testing` to refresh its database. A test of the developer-only
 /// pages can stand in for a local machine here without changing that.

@@ -14,7 +14,7 @@ import type { Reply } from './sync';
 import type { Store } from './store';
 import { ownerKey } from './store';
 import { GUEST, type Metres, type Owner, type TripRecord, type Zone } from './types';
-import { insideAnyZone, insideCut, stretchesInside } from './zones';
+import { checkedCut, insideAnyZone, insideCut, stretchesInside } from './zones';
 
 /** A guest keeps this many finished trips on the device (R9a). */
 export const GUEST_LIMIT = 3;
@@ -316,6 +316,8 @@ export async function refreshTrips(
  * ignored. Entries in that doubt stay, and the sync's last gate cuts them when it has asked the server where it stands.
  */
 export async function cutUnsent(store: Store, zone: Zone, distance: Metres): Promise<number> {
+    // A damaged zone pauses dispatch. It cannot tell us which entries to discard.
+    if (!checkedCut(zone)) return 0;
     let removed = 0;
     for (const trip of await store.allTrips()) {
         if (trip.endSent) continue;
@@ -394,6 +396,8 @@ export async function cleanZone(
         progress?: (trips: number, total: number) => void;
     } = {},
 ): Promise<Cleaned> {
+    // A damaged zone cannot say what lies inside it.
+    if (!checkedCut(zone)) return { trips: 0, total: 0, cleaned: 0, stopped: 'failed' };
     let refused = false;
     /** The answer to one request, after the waits it takes. */
     async function answer(ask: () => Promise<Reply>): Promise<Reply> {
@@ -430,6 +434,7 @@ export async function cleanZone(
             const track = read.body?.track as { seq: number[]; lat: number[]; lon: number[] } | undefined;
             if (read.status !== 200 || !track) return stop(read);
             const ranges = stretchesInside(track, zone, distance);
+            if (!ranges) return { trips, total, cleaned, stopped: 'failed' };
             for (let at = 0; at < ranges.length; at += RANGES_PER_REQUEST) {
                 const chunk = ranges.slice(at, at + RANGES_PER_REQUEST);
                 const reply = await answer(() => remove(uuid, chunk.map(([from, to]) => `${from}-${to}`).join(',')));

@@ -687,6 +687,13 @@ describe('cleaning uploaded trips of a new zone (R21)', () => {
         return { api, deleted };
     }
 
+    it('does not delete anything when the zone or a distance is unusable', async () => {
+        const { api, deleted } = account({ one: [inside(0), outside(0)] });
+        expect((await cleanZone(api, { ...zone, radius: 2 }, haversine)).stopped).toBe('failed');
+        expect((await cleanZone(api, zone, () => NaN)).stopped).toBe('failed');
+        expect(deleted).toEqual([]);
+    });
+
     it('asks for the points of every trip of the account and deletes the stretches inside the cut circle, by seq', async () => {
         const { api, deleted } = account({
             one: [outside(0), inside(0), inside(10), outside(1), outside(2), inside(20)],
@@ -989,6 +996,14 @@ describe('a zone added when points are queued and not yet sent (R21)', () => {
     }
     const queued = async (store: ReturnType<typeof memoryStore>, uuid: string) =>
         (await store.queueRange(uuid, 0, 100)).map((entry) => ({ n: entry.n, segment: entry.point.new_segment }));
+
+    it('resizing a zone with a damaged centre leaves the queue intact until it can be checked', async () => {
+        const store = memoryStore();
+        await walkWith(store, 'a', ME, [outside(0), inside(0), outside(1)]);
+        const before = await queued(store, 'a');
+        expect(await cutUnsent(store, { ...zone, lat: NaN }, haversine)).toBe(0);
+        expect(await queued(store, 'a')).toEqual(before);
+    });
 
     it('takes out the unsent points inside the cut circle, and the next point kept begins a new segment', async () => {
         const store = memoryStore();

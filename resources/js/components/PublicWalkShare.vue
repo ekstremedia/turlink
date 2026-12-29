@@ -23,8 +23,6 @@ const options = [
     { key: 'username', bit: PUBLIC_PARTS.USERNAME, label: t('friends.public_username') },
     { key: 'card', bit: PUBLIC_PARTS.PICTURE, label: t('friends.public_card') },
 ];
-// A new link shows the username in its preview. Existing links retain only what the recorder approved.
-const defaults = PUBLIC_WALK_PARTS | PUBLIC_PARTS.USERNAME;
 const selected = ref<number[]>([]);
 const settings = ref<HTMLDetailsElement>();
 const copyButton = ref<HTMLButtonElement>();
@@ -32,9 +30,10 @@ const notice = ref('');
 const followRoute = computed(() => (canShareRoute(props.follow) ? props.follow.segments : undefined));
 const includeRoute = ref(false);
 watch(
-    [active, () => owner.value?.generation],
+    [active, () => owner.value?.generation, () => owner.value?.consent_epoch],
     () => {
-        selected.value = options.filter((o) => (active.value || defaults) & o.bit).map((o) => o.bit);
+        // Each new link starts empty. Only a currently active link has choices to restore.
+        selected.value = options.filter((o) => active.value & o.bit).map((o) => o.bit);
         notice.value = '';
     },
     { immediate: true },
