@@ -248,8 +248,8 @@ Each search, preview and line the web client asks for passes one gate, `resource
 and again when the answer comes.
 
 - **None of them is sent while a walk is recorded or paused**, nor when the client cannot tell.
-- The map asks for the path tiles outside the gate. That stops at once when a walk begins in the same tab, but when one
-  begins in another tab, only after the next search or preview here is refused.
+- The map checks the recorder before fetching each path tile, including retries. An address it learnt earlier gives it
+  no permission to fetch tiles during a walk in another tab. A tile request already sent can still finish.
 - Sent: the visible area, rounded outward to about 100 m, the typed text, the activities, and the id of an opened route.
 - While the public list is open, the area is sent again as the map comes to rest. With the map following a person, the
   server therefore gets a coarse trail of where they are.

@@ -234,6 +234,57 @@ test('draws the paths from their tiles, and asks for them with no cookie and no 
     expect(problems).toEqual([]);
 });
 
+test('a second tab holding the recorder lock stops even a forced refresh of known tiles', async ({ page, context }) => {
+    const asked = await catalogue(context);
+    await open(page);
+    const other = await context.newPage();
+    await other.goto('/up');
+    await other.evaluate(
+        () =>
+            new Promise<void>((held) => {
+                void navigator.locks.request('turlink-recording', () => {
+                    held();
+                    return new Promise<void>(() => {});
+                });
+            }),
+    );
+    const before = asked.tiles.length;
+    // Ask for an uncached publication, with the existing source and its original request hook.
+    const changeTiles = (version: string) =>
+        onMap(
+            page,
+            (map, token) =>
+                new Promise<void>((done) => {
+                    // Cached paths can remain on screen. Wait until MapLibre actually processes a tile.
+                    const loaded = (event: any) => {
+                        if (event.sourceId !== 'found-routes' || !event.tile) return;
+                        map.off('sourcedata', loaded);
+                        done();
+                    };
+                    map.on('sourcedata', loaded);
+                    map.getSource('found-routes').setTiles([
+                        location.origin + '/api/routes/map/' + token + '/{z}/{x}/{y}',
+                    ]);
+                }),
+            version,
+        );
+    await changeTiles('blocked');
+    expect(asked.tiles).toHaveLength(before);
+    await other.close();
+    await expect
+        .poll(() =>
+            page.evaluate(
+                async () =>
+                    (await navigator.locks.query()).held?.some((lock) => lock.name === 'turlink-recording') ?? false,
+            ),
+        )
+        .toBe(false);
+    await changeTiles('resumed');
+    await expect.poll(() => asked.tiles.some((tile) => tile.url().includes('/map/resumed/'))).toBe(true);
+    await expect.poll(() => drawn(page)).toEqual(ALL);
+    expect(asked.tiles.some((tile) => tile.url().includes('/map/blocked/'))).toBe(false);
+});
+
 test('names a path under the pointer, opens it on a press, and leaves the map still when nothing happens', async ({
     page,
     context,
