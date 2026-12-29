@@ -234,6 +234,26 @@ describe('startContours', () => {
         await expect(startContours(TILES)).resolves.toBe(false);
     });
 
+    it('asks for the worker script again after it could not be loaded, for the next press or the next trip', async () => {
+        maplibre.importScriptInWorkers.mockRejectedValueOnce(new Error('no signal'));
+        const { startContours } = await freshEngine();
+        // The two that wait for the same script hear of the same failure.
+        const waiting = [startContours(TILES), startContours(TILES)];
+        await expect(Promise.all(waiting)).resolves.toEqual([false, false]);
+        expect(maplibre.importScriptInWorkers).toHaveBeenCalledTimes(1);
+
+        // The signal is back: the script loads, and says so.
+        const again = startContours(TILES);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(maplibre.importScriptInWorkers).toHaveBeenCalledTimes(2);
+        await maplibre.handlers.get('contour-worker')!();
+        await expect(again).resolves.toBe(true);
+
+        // Once it is there it is not loaded again.
+        await expect(startContours(TILES)).resolves.toBe(true);
+        expect(maplibre.importScriptInWorkers).toHaveBeenCalledTimes(2);
+    });
+
     it('does not leave its timer running once the answer is in', async () => {
         const { startContours } = await freshEngine();
 
@@ -242,6 +262,65 @@ describe('startContours', () => {
         await answer;
 
         expect(vi.getTimerCount()).toBe(0);
+    });
+});
+
+describe('whenContours', () => {
+    /** The map asks for its contours in a page whose worker script is lost `times` times. */
+    async function asked(times: number) {
+        for (let i = 0; i < times; i++) maplibre.importScriptInWorkers.mockRejectedValueOnce(new Error('no signal'));
+        const { whenContours } = await freshProtocols();
+        const add = vi.fn();
+        const stop = whenContours(TILES, add);
+        await vi.advanceTimersByTimeAsync(0);
+        return { add, stop };
+    }
+    const freshProtocols = async () => (await freshEngine(), import('../../resources/js/map/protocols'));
+
+    it('adds them once when the worker is there', async () => {
+        const { add } = await asked(0);
+        expect(add).not.toHaveBeenCalled();
+        await maplibre.handlers.get('contour-worker')!();
+        await vi.advanceTimersByTimeAsync(10 * 60_000);
+        expect(add).toHaveBeenCalledTimes(1);
+        expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('asks for a script that did not come again, after five seconds and when the network is back', async () => {
+        const { add } = await asked(2);
+        expect(maplibre.importScriptInWorkers).toHaveBeenCalledTimes(1);
+        await vi.advanceTimersByTimeAsync(5_000);
+        expect(maplibre.importScriptInWorkers).toHaveBeenCalledTimes(2);
+        window.dispatchEvent(new Event('online'));
+        await vi.advanceTimersByTimeAsync(0);
+        expect(maplibre.importScriptInWorkers).toHaveBeenCalledTimes(3);
+        await maplibre.handlers.get('contour-worker')!();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(add).toHaveBeenCalledTimes(1);
+    });
+
+    it('gives a map its contours when the workers come up after the time allowed', async () => {
+        const { add } = await asked(0);
+        await vi.advanceTimersByTimeAsync(16_000);
+        await maplibre.handlers.get('contour-worker')!();
+        await vi.advanceTimersByTimeAsync(5_000);
+        expect(add).toHaveBeenCalledTimes(1);
+        expect(maplibre.importScriptInWorkers).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks for nothing more once the map is gone, and adds nothing to it', async () => {
+        const { add, stop } = await asked(1);
+        stop();
+        window.dispatchEvent(new Event('online'));
+        await vi.advanceTimersByTimeAsync(10 * 60_000);
+        expect(maplibre.importScriptInWorkers).toHaveBeenCalledTimes(1);
+
+        const other = await asked(0);
+        other.stop();
+        await maplibre.handlers.get('contour-worker')!();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(add).not.toHaveBeenCalled();
+        expect(other.add).not.toHaveBeenCalled();
     });
 });
 

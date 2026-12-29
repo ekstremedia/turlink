@@ -81,6 +81,7 @@ let outdoorStyle: typeof style;
 let terrain: ReturnType<typeof engine.terrainOf>;
 let attribution: AttributionControl | undefined;
 let change = 0;
+let stopContours: (() => void) | undefined;
 
 function declineSatellite() {
     if (picker.state.satelliteAccess === 'asking') picker.state.satelliteAccess = 'off';
@@ -154,19 +155,18 @@ function zoom(direction: 'zoomIn' | 'zoomOut') {
     map?.[direction]({ duration: reducedMotion() ? 0 : PANE_MS });
 }
 
-/** Leave the terrain worker asleep until a visitor asks for contour lines. */
-async function applyDetails() {
+/** Leave the terrain worker asleep until a visitor asks for contour lines. They come when it does, while they are wanted. */
+function applyDetails() {
+    stopContours?.();
     if (!map || !ready) return;
     engine.showDetails(map, style.layers, details);
     if (!details.contours || map.getSource(engine.CONTOUR_SOURCE)) return;
-    const up = await engine.startContours(terrain.tiles);
-    if (!map || !ready || !details.contours) return;
-    if (!up) {
-        details.contours = false;
-        return;
-    }
-    engine.followContourWorkers(map);
-    engine.installLiveContours(map, style.layers, terrain.credit);
+    stopContours = engine.whenContours(terrain.tiles, () => {
+        // Another style is on its way: the contours are asked for again when it is there.
+        if (!map || !ready) return;
+        engine.followContourWorkers(map);
+        engine.installLiveContours(map, style.layers, terrain.credit);
+    });
 }
 
 /** The planned route is dashed under the solid walk, even when it is first shared mid-walk. */
@@ -306,7 +306,7 @@ onMounted(async () => {
         map.on('style.load', () => {
             if (!map) return;
             ready = true;
-            if (details.contours || !details.huts || !details.peaks) void applyDetails();
+            if (details.contours || !details.huts || !details.peaks) applyDetails();
             draw();
             drawRoute();
         });
@@ -317,6 +317,7 @@ onMounted(async () => {
 });
 onBeforeUnmount(() => {
     window.removeEventListener('storage', permissionChanged);
+    stopContours?.();
     attribution?.onRemove();
     cancelAnimationFrame(frame);
     marker?.remove();

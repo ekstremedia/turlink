@@ -7,7 +7,7 @@ export type { BaseLayer, LiveMap } from './live-map';
 
 // The publication preview shares the already split map and worker, even when opened from the admin queue.
 export { AttributionControl, LngLatBounds, Map, Marker } from 'maplibre-gl';
-export { registerProtocols, followContourWorkers, startContours } from './protocols';
+export { registerProtocols, followContourWorkers, whenContours } from './protocols';
 export { CONTOUR_SOURCE } from './contours';
 export { installLiveContours, liveStyle, showDetails, terrainOf } from './live-style';
 

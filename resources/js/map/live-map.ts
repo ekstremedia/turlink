@@ -59,7 +59,7 @@ import {
     type MapDetails,
     type Terrain,
 } from './live-style';
-import { followContourWorkers, registerProtocols, startContours, terrainFetcher } from './protocols';
+import { followContourWorkers, registerProtocols, startContours, terrainFetcher, whenContours } from './protocols';
 import { kartStrings, nameMap } from './strings';
 import { terrainFade } from './terrain-fade';
 import {
@@ -328,7 +328,8 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
     };
     registerProtocols();
     const terrain: Terrain = terrainOf(outdoor, tilesUrl, origin);
-    const contoursUp = startContours(terrain.tiles);
+    // Begun now, so that they are ready when the base map has been drawn.
+    void startContours(terrain.tiles);
 
     let layer: BaseLayer = satellite ? 'satellite' : 'outdoor';
     /** The layer last asked for: a slow style fetch that has been overtaken by a later press is dropped. */
@@ -546,13 +547,15 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
      * of them before it shows a road.
      */
     let baseDrawn = false;
+    let stopContours = () => {};
     /**
      * The contour lines and labels over the base layer that is on (once the contour worker is up). A second call does nothing.
      */
     function installContours() {
         if (!baseDrawn) return;
-        void contoursUp.then((up) => {
-            if (!up || gone || !map.getStyle()) return;
+        stopContours();
+        stopContours = whenContours(terrain.tiles, () => {
+            if (!map.getStyle()) return;
             installLiveContours(map, map.getStyle().layers, terrain.credit);
             showDetails(map, styles[layer]!.layers, details);
         });
@@ -1241,6 +1244,7 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
 
         remove() {
             gone = true;
+            stopContours();
             terrainChange.dispose();
             clearTimeout(turned);
             window.removeEventListener('resize', onTurn);

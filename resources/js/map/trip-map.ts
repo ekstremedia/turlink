@@ -73,8 +73,8 @@ export interface StyleMap {
 /** What the real engine supplies. */
 export interface TripMapEngine {
     createViewer(host: HTMLElement, options: RouteViewerOptions): RouteViewer;
-    /** Resolves true when the contour worker is ready to answer tile requests, false if it never will be. */
-    contours: Promise<boolean>;
+    /** Calls `add` when the contour worker is ready to answer tile requests, until the function it returns is called. */
+    contours(add: () => void): () => void;
     /**
      * The ground's height at a place from the terrain tiles the map reads (`terrain-heights.ts`),
      * for the points of a drawn route.
@@ -396,6 +396,7 @@ export function mountTrip(engine: TripMapEngine, options: TripMapOptions): TripM
     let gone = false;
     let restoreCamera: (() => void) | undefined;
     let stopPlacement: (() => void) | undefined;
+    let stopContours: (() => void) | undefined;
     // The trip as it is now: an edit replaces it, and everything below that needs the trip asks for this.
     let shown = track;
     let shownSuggestions = options.suggestions ?? [];
@@ -473,9 +474,9 @@ export function mountTrip(engine: TripMapEngine, options: TripMapOptions): TripM
             }
             suggestLayer.set(shown, shownSuggestions);
         }
-        void engine.contours.then((ready) => {
-            // The map may have been taken away while the worker started.
-            if (ready && !gone && viewer.getMap()) installContours(styleMap, firstLabelLayer(style));
+        stopContours?.();
+        stopContours = engine.contours(() => {
+            if (viewer.getMap()) installContours(styleMap, firstLabelLayer(style));
         });
     });
     const stopState = viewer.on('state', (state) => {
@@ -616,6 +617,7 @@ export function mountTrip(engine: TripMapEngine, options: TripMapOptions): TripM
         },
         destroy() {
             gone = true;
+            stopContours?.();
             stopPlacement?.();
             stopPlacement = undefined;
             restoreCamera = undefined;

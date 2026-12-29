@@ -231,11 +231,22 @@ vi.mock('maplibre-gl', () => ({
 }));
 const followContourWorkers = vi.hoisted(() => vi.fn());
 const terrainFetcher = vi.hoisted(() => vi.fn(() => vi.fn()));
+/** The contour worker: there at once, unless a test holds it back and says itself when it came. */
+const contours = vi.hoisted(() => ({
+    held: false,
+    asks: [] as Array<{ add: () => void; stopped: boolean }>,
+}));
 vi.mock('../../resources/js/map/protocols', () => ({
     followContourWorkers,
     terrainFetcher,
     registerProtocols: vi.fn(),
     startContours: vi.fn(async () => true),
+    whenContours: (_tiles: string, add: () => void) => {
+        const ask = { add, stopped: false };
+        contours.asks.push(ask);
+        if (!contours.held) void Promise.resolve().then(() => !ask.stopped && add());
+        return () => void (ask.stopped = true);
+    },
 }));
 
 const ORIGIN = location.origin;
@@ -282,6 +293,8 @@ const layerIds = () => (world.map.getStyle().layers as Array<{ id: string }>).ma
 const visibility = (id: string) => world.map.getLayoutProperty(id, 'visibility');
 
 beforeEach(() => {
+    contours.held = false;
+    contours.asks.length = 0;
     world.plainMaps = 0;
     vi.stubGlobal('crypto', webcrypto);
     world.viewerCalls.length = 0;
@@ -794,6 +807,20 @@ describe('what is drawn on the viewer’s map', () => {
         world.map.emit('idle');
         expect(visibility('hillshade')).toBe('visible');
         await vi.waitFor(() => expect(layerIds()).toContain('contour-minor'));
+    });
+
+    it('asks for the contours again with "Try again", and for none once the map is gone', async () => {
+        contours.held = true;
+        const { live } = await start();
+        expect(contours.asks).toHaveLength(1);
+
+        live.reload();
+        expect(contours.asks.map(({ stopped }) => stopped)).toEqual([true, false]);
+        contours.asks.at(-1)!.add();
+        expect(layerIds()).toContain('contour-minor');
+
+        live.remove();
+        expect(contours.asks.at(-1)!.stopped).toBe(true);
     });
 
     it('is the style’s hillshade in 2D and kart3d’s own in 3D: the one never shows twice', async () => {

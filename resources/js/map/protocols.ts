@@ -12,6 +12,7 @@ import type { Source } from 'pmtiles';
 import contourWorkerUrl from 'maplibre-contour-worker?url';
 import { readRouteTile } from './route-protocol';
 import { removeContours } from './contours';
+import { createRetry } from './retry';
 import { TERRAIN_MAXZOOM } from './style';
 import type { FetchTile, TerrainImage } from './terrain-heights';
 
@@ -214,6 +215,7 @@ export function followContourWorkers(map: MapLibreMap): void {
 
 /**
  * The handshake with the workers: begun once per page, and it settles whenever the workers do (true), or never if they cannot.
+ * One whose script could not be loaded is forgotten, so that the next ask loads it again.
  */
 let handshake: Promise<boolean> | undefined;
 
@@ -239,7 +241,10 @@ function beginHandshake(terrainTiles: string): Promise<boolean> {
             for (const map of followers) removeContours(map)?.();
             resolve(true);
         });
-        importScriptInWorkers(contourWorkerUrl).catch(() => resolve(false));
+        importScriptInWorkers(contourWorkerUrl).catch(() => {
+            handshake = undefined;
+            resolve(false);
+        });
     });
 }
 
@@ -248,8 +253,8 @@ function beginHandshake(terrainTiles: string): Promise<boolean> {
  * when each has been told where the terrain tiles are. The script asks MapLibre's workers for the
  * terrain tiles through the same `pmtiles://` protocol the map uses, so it needs no address of its
  * own. Resolves false if it does not come up within the time allowed, and the map is then drawn
- * without contours. A "too late" is not remembered: the handshake goes on, and a later call (the
- * next trip) waits for it afresh, so a slow worker costs one trip its contours and not the page.
+ * without contours. Neither is remembered: after a "too late" the handshake goes on, and after a script that could not be
+ * loaded there is a new one, so a later call (the next trip, the next press) may still get its contours.
  */
 export function startContours(terrainTiles: string): Promise<boolean> {
     handshake ??= beginHandshake(terrainTiles);
@@ -260,4 +265,27 @@ export function startContours(terrainTiles: string): Promise<boolean> {
             resolve(up);
         });
     });
+}
+
+/**
+ * Calls `add` once the contour worker is ready, and asks for a worker that did not come again (`retry.ts`) until it is there or
+ * the function this returns is called.
+ */
+export function whenContours(terrainTiles: string, add: () => void): () => void {
+    let stopped = false;
+    const retry = createRetry(ask);
+    function stop() {
+        stopped = true;
+        retry.dispose();
+    }
+    function ask() {
+        void startContours(terrainTiles).then((up) => {
+            if (stopped) return;
+            if (!up) return retry.failed();
+            stop();
+            add();
+        });
+    }
+    ask();
+    return stop;
 }
