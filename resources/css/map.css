@@ -3045,6 +3045,21 @@ dialog.pane::backdrop {
         margin-block: 2px;
     }
 }
+/* A signed-in menu has at least six rows. Keep the language and theme controls in reach below them. */
+@media (min-width: 540px) and (max-height: 510px) {
+    dialog.pane:has(.map-menu-row:nth-child(6)) {
+        top: calc(var(--nav) + var(--safe-top) + 12px);
+        width: 456px;
+        max-height: calc(100dvh - var(--nav) - var(--safe-top) - 24px);
+    }
+    dialog.pane > nav:has(.map-menu-row:nth-child(6)) {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+    }
+    dialog.pane :is(.map-rule, .map-menu-foot) {
+        grid-column: 1 / -1;
+    }
+}
 /* Two columns by the map's own room: beside the finder a wide window leaves it little. The warnings' group (R52) stands over
    the map's details, and in a column of its own where there is room for three; the radar's (R54) under the trips, or under the
    details. Each part is placed by what it is: those two are there only where the site has them. The row that takes the free

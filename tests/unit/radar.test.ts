@@ -361,7 +361,6 @@ describe('what is asked of our server', () => {
 
 describe('the pictures on the map', () => {
     const part = (x: number, size = 20) => ({ x, y: 0, width: size, height: size });
-    const wait = () => vi.waitFor(() => {}).then(() => new Promise((done) => setTimeout(done, 20)));
     let pictures: ReturnType<typeof stubPictures>;
     let on: Array<{ x: number; of: string }>;
     let film: ReturnType<typeof createFilm>;
@@ -376,11 +375,13 @@ describe('the pictures on the map', () => {
     });
     const at = (url: string): Picture => ({ at: 0, url });
     const still = (url: string) => film.show({ from: at(url), to: at(url), share: 0 });
+    // The stub reads the bitmap asynchronously. Wait for the draw before changing what is on show.
+    const shown = (x: number, of: string) => vi.waitFor(() => expect(on.at(-1)).toEqual({ x, of }));
 
     it('are cut to what the map shows, once each, and laid over one another by their shares', async () => {
         film.aim(part(10, 10), part(5));
         still('a');
-        await wait();
+        await shown(5, 'a');
         expect(pictures.cuts.map((cut) => cut.part)).toEqual([[5, 0, 20, 20]]);
         expect(on).toHaveLength(1);
         await film.ahead(['a', 'b']);
@@ -391,7 +392,7 @@ describe('the pictures on the map', () => {
             [0.25, 'lighter'],
         ]);
         still('b');
-        await wait();
+        await shown(5, 'b');
         expect(pictures.cuts).toHaveLength(2);
         film.keep(['b']);
         expect(pictures.cuts.map((cut) => cut.closed)).toEqual([true, false]);
@@ -400,15 +401,15 @@ describe('the pictures on the map', () => {
     it('stay on the map until a new part of them is cut, and need no new one for a small move', async () => {
         film.aim(part(10, 10), part(5));
         still('a');
-        await wait();
+        await shown(5, 'a');
         film.aim(part(12, 10), part(7));
-        await wait();
+        await film.ahead(['a']);
         expect(pictures.cuts).toHaveLength(1);
+        film.keep(['a']);
         film.aim(part(40, 10), part(35));
         expect(on.at(-1)!.x).toBe(5);
         expect(pictures.cuts[0]!.closed).toBe(false);
-        await wait();
-        expect(on.at(-1)!.x).toBe(35);
+        await shown(35, 'a');
         expect(pictures.cuts.map((cut) => cut.closed)).toEqual([true, false]);
     });
 
@@ -419,19 +420,18 @@ describe('the pictures on the map', () => {
         film.aim(part(40, 10), part(35));
         film.show({ from: at('a'), to: at('b'), share: 0.5 });
         expect(on.at(-1)).toEqual({ x: 5, of: 'b' });
-        await wait();
-        expect(on.at(-1)!.x).toBe(35);
+        await shown(35, 'b');
         expect(pictures.cuts.filter((cut) => cut.part[0] === 35)).toHaveLength(3);
     });
 
     it('are drawn without what no radar sees, and with no more pixels than a screen has use for', async () => {
         film.aim(part(10, 10), part(5));
         still('a');
-        await wait();
+        await shown(5, 'a');
         const drawn = chunksOf(pictures.cuts[0]!.file).find(({ name }) => name === 'tRNS')!.data;
         expect([...drawn]).toEqual([0, 191, 209, 224, 0, 1]);
         film.aim(part(0, 3000), part(0, 3000));
-        await wait();
+        await shown(0, 'a');
         const { resizeWidth, resizeHeight } = pictures.cuts.at(-1)!.options as Record<string, number>;
         expect(resizeWidth! * resizeHeight!).toBeLessThanOrEqual(MOST * 1.01);
         expect(resizeWidth! * resizeHeight!).toBeGreaterThan(MOST * 0.98);
@@ -440,12 +440,12 @@ describe('the pictures on the map', () => {
     it('leave what is there when one cannot be had', async () => {
         film.aim(part(10, 10), part(5));
         still('a');
-        await wait();
+        await shown(5, 'a');
         still('gone');
-        await wait();
+        expect(await film.ahead(['a', 'gone', 'b'])).toEqual(['a', 'b']);
         // And it is still said to be the one it is.
         expect(on.map(({ of }) => of)).toEqual(['a']);
-        expect(await film.ahead(['a', 'gone', 'b'])).toEqual(['a', 'b']);
+        expect(pictures.cuts[0]!.closed).toBe(false);
         film.clear();
         expect(pictures.cuts[0]!.closed).toBe(true);
     });

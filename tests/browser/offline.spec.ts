@@ -557,6 +557,13 @@ test('the landing page is not under the worker: no script file, no control, the 
     await page.goto('/gpx');
     await installed(page);
 
+    // Only the theme, rotating heading and language switcher run here. Compare the bare tags and their
+    // contents in order so an unrelated script cannot replace one of them and still pass a count check.
+    const scripts = ['theme', 'changing_words', 'languages'].map((name) => {
+        const partial = readFileSync(`resources/views/partials/${name}.html`, 'utf8');
+        return partial.match(/<script>[\s\S]*?<\/script>/)![0];
+    });
+
     for (const path of ['/', '/nn', '/en', '/es']) {
         const response = await page.goto(path);
         const direct = await request.get(path);
@@ -571,12 +578,10 @@ test('the landing page is not under the worker: no script file, no control, the 
         const seen = await page.evaluate(async () => ({
             controlled: navigator.serviceWorker.controller !== null,
             registration: (await navigator.serviceWorker.getRegistration())?.scope ?? null,
-            scripts: document.scripts.length,
-            scriptFiles: [...document.scripts].filter((script) => script.src).length,
+            scripts: [...document.scripts].map((script) => script.outerHTML),
+            scriptFiles: document.querySelectorAll('script[src]').length,
         }));
-        // Its two scripts are inline (the theme's and the heading's, in `resources/views/partials/`): no file, and nothing
-        // of the worker.
-        expect(seen, path).toEqual({ controlled: false, registration: null, scripts: 2, scriptFiles: 0 });
+        expect(seen, path).toEqual({ controlled: false, registration: null, scripts, scriptFiles: 0 });
     }
 
     // And no copy of it was made. (Offline, the browser's own HTTP cache would still show a landing page it had seen

@@ -341,24 +341,42 @@ for (const path of ['/map', '/nn/map', '/en/map', '/es/map']) {
         ] as const) {
             await page.setViewportSize({ width, height });
             await page.evaluate((percent) => (document.documentElement.style.fontSize = percent + '%'), size);
+            // The phone sheet measures its height again on resize. Wait for the days to stop moving,
+            // then read every box in one layout so the gap cannot span two different sheet heights.
+            await page.waitForFunction(
+                async () => {
+                    const days = document.querySelector('[data-testid="map-weather-days"]');
+                    if (!days) return false;
+                    const top = days.getBoundingClientRect().top;
+                    await new Promise(requestAnimationFrame);
+                    return days.isConnected && days.getBoundingClientRect().top === top;
+                },
+                undefined,
+                { timeout: 3000 },
+            );
             if (SHOTS) await toggle.hover();
             await shot(page, `coverage-${path === '/map' ? 'nb' : path.split('/')[1]}-${width}-${size}`);
-            const text = await words.evaluate((element) => {
+            const { text, button, days, track } = await words.evaluate((element) => {
                 const range = document.createRange();
                 range.selectNodeContents(element);
-                const rect = range.getBoundingClientRect();
+                const box = (selector: string) => {
+                    const { x, y, width, height } = document.querySelector(selector)!.getBoundingClientRect();
+                    return { x, y, width, height };
+                };
                 return {
-                    right: rect.right,
-                    bottom: element.getBoundingClientRect().bottom,
-                    lines: range.getClientRects().length,
+                    text: {
+                        right: range.getBoundingClientRect().right,
+                        bottom: element.getBoundingClientRect().bottom,
+                        lines: range.getClientRects().length,
+                    },
+                    button: box('[data-testid="map-weather-radar"]'),
+                    days: box('[data-testid="map-weather-days"]'),
+                    track: box('[data-testid="map-weather-radar"] i'),
                 };
             });
-            const button = (await toggle.boundingBox())!;
-            const days = (await page.getByTestId('map-weather-days').boundingBox())!;
             const label = `${width}px at ${size}%`;
             expect.soft(button.height, label).toBeGreaterThanOrEqual(44);
             if (width >= 360 && width <= 440) expect.soft(button.width, label).toBeGreaterThanOrEqual(96);
-            const track = (await toggle.locator('i').boundingBox())!;
             expect.soft(width - track.x - track.width, label).toBe(16);
             expect.soft(text.right, label).toBeLessThanOrEqual(button.x);
             if ((width >= 360 || path === '/map') && size === 100) expect.soft(text.lines, label).toBe(1);

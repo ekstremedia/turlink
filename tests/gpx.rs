@@ -401,7 +401,7 @@ async fn the_service_worker_route_follows_the_built_file(app: Application) {
 #[laravel::test]
 async fn the_landing_page_knows_nothing_of_the_app_or_the_worker(app: Application) {
     // The landing page is outside every scope and every manifest: no link, no script file, no worker, in every language.
-    // (Its two inline scripts are the theme's and the heading's; `tests/landing.rs` pins what they may be.)
+    // The theme, heading and language switcher run inline. `tests/landing.rs` pins all three.
     for path in ["/", "/nn", "/en", "/es"] {
         let page = app.get(path).await;
         page.assert_ok();

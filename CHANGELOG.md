@@ -5,6 +5,9 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Show the whole map menu on a phone held sideways, including the language and theme controls.
+- Check all five footer links and the three inline scripts on the front page. Measure the forecast after the phone layout settles.
+- Check that a newly hidden point is removed after a lost upload reply, and wait for the radar image to load in map tests.
 - Find Homebrew’s PostgreSQL tools during full verification and flag missing database settings before the build.
 - Measure the route preview size against the points selected by the bounded simplifier.
 - Give each Docker project its own containers and build images, show when the site is ready and use its database and Redis ports for new worktrees.

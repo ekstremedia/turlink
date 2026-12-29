@@ -1,5 +1,10 @@
 {
-    "web": ["changelog.note.history", "changelog.note.hidden_upload", "changelog.note.walk_name"],
+    "web": [
+        "changelog.note.history",
+        "changelog.note.hidden_upload",
+        "changelog.note.walk_name",
+        "changelog.note.landscape_menu"
+    ],
     "published": [
         {
             "channel": "web",
