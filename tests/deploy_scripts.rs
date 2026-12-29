@@ -765,14 +765,25 @@ fn verify_requires_database_checks_and_its_own_browser_server_before_building() 
         assert!(!run.stdout.contains("TOOL"));
     }
 
-    let url = "postgres://tests@localhost/scratch";
-    let run = dev.run_with(
-        "make",
-        &["-s", "verify"],
-        &[("DATABASE_URL", url), ("TURLINK_URL", "http://localhost:8140")],
-    );
-    assert!(!run.ok && run.stderr.contains("unset TURLINK_URL"), "{}", run.stderr);
-    assert!(!run.stdout.contains("TOOL"));
+    dev.install_postgres_clients();
+    fs::write(
+        dev.dir.join(".env.testing"),
+        "DATABASE_URL=postgres://tests@localhost/scratch\n",
+    )
+    .unwrap();
+    for (name, value) in [
+        ("TURLINK_URL", "http://localhost:8140"),
+        ("TURLINK_URL", ""),
+        ("DATABASE_URL", ""),
+    ] {
+        let run = dev.run_with("make", &["-s", "verify"], &[(name, value)]);
+        assert!(
+            !run.ok && run.stderr.contains(&format!("unset {name}")),
+            "{name}: {}",
+            run.stderr
+        );
+        assert!(!run.stdout.contains("TOOL"));
+    }
 }
 
 #[test]

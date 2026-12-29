@@ -96,8 +96,13 @@ require_development() {
 # Focused browser and sync runs may skip database tests, but a successful make verify must include them.
 require_test_databases() {
 	local tool
-	if [ -n "${TURLINK_URL:-}" ]; then
+	if [ -n "${TURLINK_URL+x}" ]; then
 		echo "verify: unset TURLINK_URL so the browser tests start their own server." >&2
+		return 1
+	fi
+	# An exported empty URL shadows the file for some clients but falls back to it for others.
+	if [ -n "${DATABASE_URL+x}" ] && [ -z "$DATABASE_URL" ]; then
+		echo "verify: unset DATABASE_URL to use .env.testing or supply a test database URL." >&2
 		return 1
 	fi
 	if [ -z "${DATABASE_URL:-}" ] && [ -z "$(read_env DATABASE_URL .env.testing)" ]; then

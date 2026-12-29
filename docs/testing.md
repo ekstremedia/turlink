@@ -48,8 +48,9 @@ The full suite needs both `psql` and `pg_dump`. Use PostgreSQL 19 clients with t
 For individual checks on a Mac, add the tools to the current shell with
 `export PATH="$(brew --prefix libpq)/bin:$PATH"`.
 
-For a manually configured checkout, run `npm ci` and give `.env.testing` a `DATABASE_URL` for a
-[dedicated local test database](#databases). Leave `TURLINK_URL` unset. The full suite starts its own server.
+For a manually configured checkout, keep the local `.env` from [Getting started](getting-started.md), run
+`npm ci` and give `.env.testing` one `DATABASE_URL` for a [dedicated local test database](#databases).
+Run `unset DATABASE_URL TURLINK_URL` in that shell to use the file and the suite’s own browser server.
 If its port is taken, choose another one with `TURLINK_TEST_PORT=18149 make verify`.
 
 ## Which to run
