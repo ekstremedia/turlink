@@ -79,6 +79,9 @@ test('a start and a press are given the time Mark’s tools may take', () => {
     assert.match(routes, /Timeout::after\(PRESS_LIMIT\.seconds\(\)\)/);
     // The slowest press: a setup behind another one.
     assert.ok(request > 2 * setup && request > firstWord + setup);
+    // The page that opens a browser as Mark waits for the answer as long as the server works on it.
+    const page = /const PRESS_LIMIT_MS = ([\d_]+);/.exec(read('resources/js/pages/admin/Mark.vue'))[1];
+    assert.equal(Number(page.replaceAll('_', '')), request * 1000);
 });
 
 test('a restart leaves the driver the time to pause the walk', () => {

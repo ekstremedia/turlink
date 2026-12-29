@@ -129,6 +129,9 @@ function press(method: 'post' | 'put' | 'delete', url: string, data: Record<stri
 const post = (url: string) => press('post', url);
 const remove = (url: string) => press('delete', url);
 
+/** As long as the server gives a press (`PRESS_LIMIT` in `src/routes/admin.rs`): Mark's tools take their time, one after another. */
+const PRESS_LIMIT_MS = 600_000;
+
 async function openAsMark() {
     if (sending.value) return;
     begin();
@@ -139,7 +142,7 @@ async function openAsMark() {
         done();
         return;
     }
-    const { status, data } = await adminRequest('POST', path('/admin/mark/browser'));
+    const { status, data } = await adminRequest('POST', path('/admin/mark/browser'), {}, PRESS_LIMIT_MS);
     done();
     if (status === 200) {
         enter(tab, data.url, data.token);

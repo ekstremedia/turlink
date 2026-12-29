@@ -12,10 +12,25 @@ export interface Answer {
     data: Record<string, any>;
 }
 
-/** Sends JSON to a route of the panel. When the door has closed (`423`), the administrator is taken to it. */
-export async function adminRequest(method: 'GET' | 'POST' | 'PATCH', url: string, body: object = {}): Promise<Answer> {
+/** How long an answer may take. The page is locked while it waits for one, and a network can hang for good. */
+const TIMEOUT_MS = 15_000;
+
+/**
+ * Sends JSON to a route of the panel. When the door has closed (`423`), the administrator is taken to it. An answer that is not here
+ * in full within `timeoutMs` is none (`status: 0`): the server may have done it all the same.
+ */
+export async function adminRequest(
+    method: 'GET' | 'POST' | 'PATCH',
+    url: string,
+    body: object = {},
+    timeoutMs = TIMEOUT_MS,
+): Promise<Answer> {
     const token = csrfToken();
+    // A timer of our own (not `AbortSignal.timeout`) so that it is one a test can drive.
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), timeoutMs);
     let response: Response;
+    let data: Record<string, any> | null;
     try {
         response = await fetch(url, {
             method,
@@ -25,13 +40,16 @@ export async function adminRequest(method: 'GET' | 'POST' | 'PATCH', url: string
                 'Content-Type': 'application/json',
                 ...(token ? { 'X-XSRF-TOKEN': token } : {}),
             },
+            signal: abort.signal,
             // A `GET` carries none.
             ...(method === 'GET' ? {} : { body: JSON.stringify(body) }),
         });
+        data = await response.json().catch(() => null);
     } catch {
         return { status: 0, data: {} };
+    } finally {
+        clearTimeout(timer);
     }
-    const data = (await response.json().catch(() => null)) as Record<string, any> | null;
     if (data === null) {
         // A success cut off before its body is no answer: whoever asked does not know what was done.
         return { status: response.status < 300 ? 0 : response.status, data: {} };

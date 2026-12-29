@@ -5,6 +5,8 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- End a request of the administrators' pages that has no answer after 15 seconds. On a network that hangs, a decision
+  locked its dialog until the page was loaded again, and the reason that was written was lost.
 - Answer a friend request that is accepted twice with the same friendship. After a lost answer the second press got a
   404, and the apps took the new friend off the list.
 

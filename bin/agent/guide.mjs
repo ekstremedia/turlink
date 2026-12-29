@@ -1698,6 +1698,7 @@ export const areas = {
             'tests/components/Admin.test.ts',
             'tests/components/AdminPages.test.ts',
             'tests/components/AdminAccounts.test.ts',
+            'tests/components/AdminReviews.test.ts',
             'tests/browser/admin.spec.ts',
             'tests/bundle/gpx.test.mjs',
             'tests/admin_mark.rs',
