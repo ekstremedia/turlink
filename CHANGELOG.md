@@ -5,6 +5,17 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Take a route once when the answer to it is lost and the walker presses Send or Save again. A second `POST` made a
+  second suggestion or plan, and a second `PUT` was refused as changed by another device. The same content from the same
+  account now gets the first answer again, before the daily limit is counted. On `/gpx`, work done after a lost save
+  goes on from the version that did arrive.
+
+- Save the open route as a new one when it was deleted on another device or in another tab. Save and Save as both said
+  that the route was gone, though all of it came with the request. A credited copy points to the GPX file instead, since
+  only the deleted plan knew whom to credit.
+
+- Name the places of a GPX file whose text is too long to save or publish. The advice was to trim the line, because the
+  server gave every refusal of a route the same key. It now names the title, the description, the places or the line.
 - Name the route after the `#`, beside a place, in the emails about a published route and about a report. An installed
   Android app opens the address and reads only that part, so it showed the map without the route. `/map?r=` in emails
   that were sent before, and in exported GPX files, works on the website as it did.

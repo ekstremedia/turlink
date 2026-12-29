@@ -12,7 +12,7 @@ import AmendmentItem from './AmendmentItem.vue';
 import PreviewMap from './PreviewMap.vue';
 import WalkDate from './WalkDate.vue';
 import { amendmentSummary, changedLine, changedPlaces, historyLines } from './revision-diff';
-import { initialCut, measure, publicationLine, type Place, type Source, type RouteData } from './route';
+import { initialCut, measure, publicationLine, tooLong, type Place, type Source, type RouteData } from './route';
 
 const props = defineProps<{
     source: Source;
@@ -127,10 +127,13 @@ const choices = computed(() => {
 watch(segment, resetTrim, { immediate: true });
 function initialSelection() {
     if (!previous) return [];
-    if (!amendment) return choices.value.slice(0, maxPlaces).map(({ i }) => i);
+    const valid = choices.value.filter(({ place }) => !tooLong(place));
+    if (!amendment) return valid.slice(0, maxPlaces).map(({ i }) => i);
     const added = choices.value.filter(({ i }) => !edits.get(i));
     const room = maxPlaces - (route.places.length - added.length);
-    return [...choices.value.filter(({ i }) => edits.get(i)), ...added.slice(0, room)].map(({ i }) => i);
+    return [...valid.filter(({ i }) => edits.get(i)), ...valid.filter(({ i }) => !edits.get(i)).slice(0, room)].map(
+        ({ i }) => i,
+    );
 }
 const selected = ref(initialSelection());
 const placePages = computed(() => Math.ceil(choices.value.length / pageSize));
@@ -657,12 +660,17 @@ function submit() {
                                     type="checkbox"
                                     v-model="selected"
                                     :value="i"
-                                    :disabled="places.length >= maxPlaces && !edits.get(i) && !selected.includes(i)"
+                                    :disabled="
+                                        tooLong(p) ||
+                                        (places.length >= maxPlaces && !edits.get(i) && !selected.includes(i))
+                                    "
                                 />
                                 <PlaceIcon :kind="p.kind" badge />
                                 <span
                                     >{{ p.name || t(`trip.story.${p.kind}`)
-                                    }}<small v-if="p.note">{{ p.note }}</small></span
+                                    }}<small v-if="tooLong(p)" class="plan-warning">{{
+                                        t('community.editor.long_place')
+                                    }}</small><small v-else-if="p.note">{{ p.note }}</small></span
                                 >
                             </label>
                         </div>

@@ -17,7 +17,9 @@ import {
     fromFile,
     fromWalk,
     checkZones,
+    contentOf,
     planBytes,
+    tooLong,
     type Source,
     type Action,
     type Plan,
@@ -75,6 +77,7 @@ const mode = ref<
     | 'sent'
     | 'saved'
     | 'conflict'
+    | 'gone'
     | 'unavailable'
 >('plans');
 const loading = ref(true);
@@ -92,6 +95,8 @@ function resetWarning() {
     problem.value = '';
 }
 const submitting = ref(false);
+// Versions of an open plan that were sent without an answer. Each may have arrived.
+const unheard = new Set<string>();
 const source = shallowRef<Source>();
 const active = shallowRef<Plan>();
 const result = shallowRef<Plan>();
@@ -104,6 +109,7 @@ function retire() {
     if (life.signal.aborted) return;
     life.abort();
     held.value = undefined;
+    unheard.clear();
     plans.value = [];
     inbox.value = undefined;
     source.value = undefined;
@@ -143,7 +149,7 @@ function submissionError(errors: unknown) {
     if ('join_gaps' in errors) return 'invalid_join';
     if ('recording' in errors || 'source' in errors) return 'stale';
     if ('finish' in errors) return 'loop_gap';
-    if ('changes' in errors || 'submission' in errors) return 'invalid_details';
+    if (['title', 'description', 'changes', 'submission'].some((key) => key in errors)) return 'invalid_details';
     if ('route' in errors) return 'invalid_line';
     if ('body' in errors) return 'stale';
     return 'invalid';
@@ -153,7 +159,9 @@ function alert(status: number, errors?: unknown) {
         status === 409 && source.value?.amendment
             ? 'amend_conflict'
             : status === 404
-              ? 'missing'
+              ? source.value?.plan && source.value.route.credit
+                  ? 'gone_credit'
+                  : 'missing'
               : status === 412 || status === 409
                 ? 'stale'
                 : status === 422
@@ -161,7 +169,10 @@ function alert(status: number, errors?: unknown) {
                   : status === 429
                     ? 'limit'
                     : 'failed';
-    problem.value = t(`community.editor.${key}`);
+    explain(t(`community.editor.${key}`));
+}
+function explain(text: string) {
+    problem.value = text;
     void nextTick(() => message.value?.focus());
 }
 const matching = computed(() => plans.value.filter((p) => !filter.value || matchesSearch(filter.value, p.title)));
@@ -170,6 +181,7 @@ async function list(own: boolean) {
     const mine = ++turn;
     mode.value = own ? 'submissions' : 'plans';
     problem.value = '';
+    source.value = undefined;
     loading.value = true;
     const reply = await session.value!.api.routes('GET', own ? 'contributed-routes' : 'route-plans');
     if (mine !== turn || !current()) return;
@@ -395,6 +407,23 @@ async function allowed(route: RouteData, submission?: { fields: Record<string, u
     void nextTick(() => message.value?.focus());
     return false;
 }
+/** Save the open plan, also when the answer to an earlier save never came. */
+async function update({ id, revision }: Plan, route: RouteData) {
+    const { api } = session.value!;
+    const path = `route-plans/${id}` as const;
+    let reply = await api.routes('PUT', path, { revision, route });
+    // The newer version can be this tab's own. Then nobody else's work is in the way, and this save goes on from it.
+    if (reply.status === 412 && unheard.size) {
+        const { status, body } = await api.routes('GET', path);
+        const latest = body as unknown as Plan;
+        if (status !== 200) reply = { status };
+        else if (unheard.has(id + contentOf(latest.route)))
+            reply = await api.routes('PUT', path, { revision: latest.revision, route });
+    }
+    if (reply.status === 200) unheard.clear();
+    else if (current() && (!reply.status || reply.status >= 500)) unheard.add(id + contentOf(route));
+    return reply;
+}
 async function save(asNew: boolean) {
     if (busy.value || !current() || !source.value || props.plan?.amendment) return;
     const mine = turn;
@@ -404,14 +433,25 @@ async function save(asNew: boolean) {
         const data = source.value;
         const route = { ...data.route, title: title.value.trim() };
         delete route.credit;
+        // Every place is saved, so none can be left out here. Name the first ones to shorten.
+        const long = route.places.filter(tooLong).slice(0, 3);
+        if (long.length) {
+            const names = long.map((p) => (p.name || t(`trip.story.${p.kind}`)).slice(0, 60));
+            return explain(`${names.join(', ')}: ${t('community.editor.long_place')}`);
+        }
         if (!(await allowed(route)) || mine !== turn) return;
         const old = active.value;
         const reply = await (old && !asNew
-            ? session.value!.api.routes('PUT', `route-plans/${old.id}`, { revision: old.revision, route })
+            ? update(old, route)
             : session.value!.api.routes('POST', 'route-plans', { ...data.plan, route }));
         if (!current() || mine !== turn) return;
         if (reply.status === 412 && !asNew) {
             mode.value = 'conflict';
+            return;
+        }
+        // Deleted on another device. The server takes the whole route as a new one, but not a copy it can no longer credit.
+        if (reply.status === 404 && !asNew && !data.route.credit) {
+            mode.value = 'gone';
             return;
         }
         if (reply.status < 200 || reply.status >= 300 || !reply.body?.route) return alert(reply.status);
@@ -427,7 +467,8 @@ async function save(asNew: boolean) {
             emit('saved', result.value);
         }
         if (props.request === 'leave') emit('close', true);
-        else if (props.request === 'save-as' && old) emit('load', result.value, planBytes(result.value.route), current);
+        else if (old && (props.request === 'save-as' || mode.value === 'gone'))
+            emit('load', result.value, planBytes(result.value.route), current);
         else mode.value = 'saved';
     } finally {
         busy.value = false;
@@ -595,12 +636,12 @@ async function saveBeforeLeaving() {
                     </div>
                 </template>
                 <form
-                    v-else-if="mode === 'save' || mode === 'conflict'"
+                    v-else-if="mode === 'save' || mode === 'conflict' || mode === 'gone'"
                     class="route-fields"
-                    @submit.prevent="save(mode === 'conflict' || request !== 'save')"
+                    @submit.prevent="save(mode !== 'save' || request !== 'save')"
                 >
                     <p>{{ t('community.editor.private') }}</p>
-                    <p v-if="mode === 'conflict'" role="alert">{{ t('community.editor.conflict_note') }}</p>
+                    <p v-if="mode !== 'save'" role="alert">{{ t(`community.editor.${mode}_note`) }}</p>
                     <label
                         >{{ t('community.editor.title')
                         }}<input v-model="title" :disabled="busy" required maxlength="120" data-testid="plan-title"

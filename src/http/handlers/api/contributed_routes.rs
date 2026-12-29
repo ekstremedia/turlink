@@ -105,7 +105,12 @@ struct Submission {
 }
 
 impl Submission {
-    fn validate(&self, target: &Target) -> laravel::Result<()> {
+    fn validate(&mut self, target: &Target) -> laravel::Result<()> {
+        // An amendment inherits the published source before validation in Base::resolve.
+        if !matches!(target, Target::Amend(_)) {
+            self.route.credit = None;
+            self.route.validate()?;
+        }
         let today = day(laravel::now().timestamp());
         let valid_day = |s: &str| {
             s.parse::<Date>()
@@ -159,9 +164,58 @@ impl Submission {
         Ok(())
     }
 
+    /// What the walker sends in, which is all of the public snapshot but the credit and what is worked out from the line.
+    /// The snapshot uses an allowlist. References to private records and consent stay out.
+    fn content(&self, user: &User) -> laravel::Result<Value> {
+        let author = self.show_author.then_some(&user.username);
+        let mut content = serde_json::to_value(&self.route)?;
+        let info = json!({
+            "activity":self.activity, "grade":self.grade, "finish":self.finish, "months":self.months,
+            "suitable":self.suitable, "author":author, "month":self.month, "walked_on":self.walked_on, "duration_s":self.duration_s,
+            "access":self.access, "changes":self.changes, "licence":self.licence
+        });
+        if let (Value::Object(route), Value::Object(fields)) = (&mut content, info) {
+            route.extend(fields);
+        }
+        Ok(content)
+    }
+
+    /// On a mountain it is the answer that gets lost, and the walker presses Send again. The same content from the same
+    /// person is then the submission that is already here, as long as nobody has taken it back or refused it. For a new
+    /// version, compare the revision the owner could see just before it, as in owner_route_submissions. A rejected
+    /// edit by another walker has its own number but leaves only its approved base visible to the owner.
+    ///
+    /// The source is left out: a plan or an earlier version decides it, whatever the request says. The owner's own
+    /// submissions are few and have an index, and only those with the same title are compared in full.
+    async fn repeated(&self, owner: u64, existing: Option<Uuid>, content: &Value) -> laravel::Result<Option<Value>> {
+        let (title, terms, plan) = (&self.route.title, &self.terms, self.plan_id);
+        let seen = self.revision;
+        db::query!(
+            "SELECT jsonb_build_object('id', r.id, 'revision', v.revision)
+               FROM contributed_routes r JOIN contributed_route_versions v ON v.id = r.latest_version
+              WHERE r.owner_id = {owner} AND NOT r.withdrawn AND NOT r.removed AND r.deleted_at IS NULL
+                AND v.submitted_by = {owner} AND v.base_revision IS NULL
+                AND v.status <> 'rejected' AND v.terms = {terms} AND v.title = {title}
+                AND CASE WHEN {existing}::uuid IS NULL
+                         THEN v.revision = 1 AND v.metadata->'credit' IS NOT DISTINCT FROM
+                              (SELECT route->'credit' FROM route_plans WHERE id = {plan} AND owner_id = {owner})
+                         ELSE r.id = {existing}::uuid AND {seen} = (
+                              SELECT CASE WHEN p.submitted_by IS DISTINCT FROM {owner} AND p.status <> 'accepted'
+                                          THEN coalesce(p.base_revision, p.revision) ELSE p.revision END
+                                FROM contributed_route_versions p
+                               WHERE p.route_id = r.id AND p.revision < v.revision
+                               ORDER BY p.revision DESC LIMIT 1)
+                    END
+                AND v.snapshot - 'source' - 'credit' - 'checks' - 'distance_m' - 'ascent_m'
+                    = {content}::jsonb - 'source'
+              LIMIT 1"
+        )
+        .scalar::<Value>()
+        .await
+    }
+
     /// Resolve ancestry from stored versions, so renaming a copy cannot drop its licence or attribution.
     async fn resolve(&mut self, owner: u64, existing: Option<Uuid>) -> laravel::Result<i64> {
-        self.route.credit = None;
         let mut revision = 1;
         if let Some(id) = existing {
             laravel::abort_if(self.trip_id.is_some() || self.plan_id.is_some(), 422)?;
@@ -176,12 +230,18 @@ impl Submission {
             self.route.inherit(&parent);
             revision = next_revision(id).await?;
         } else if let Some(plan) = self.plan_id {
-            let (_, parent) = route_plans::read(owner, plan, Some(self.plan_revision.or_abort(422)?)).await?;
-            self.route.inherit(&parent);
+            let seen = self.plan_revision.or_abort(422)?;
+            match route_plans::find(owner, plan).await? {
+                Some((revision, parent)) => {
+                    laravel::abort_if(revision != seen, 412)?;
+                    self.route.inherit(&parent);
+                }
+                // The route itself came along. Only a copy cannot do without its plan, which knew whom to credit.
+                None => laravel::abort_if(self.route.source == "copy", 404)?,
+            }
         } else if self.trip_id.is_none() && !matches!(self.route.source.as_str(), "gpx" | "drawing") {
             invalid!("source" => "api.error.invalid");
         }
-        self.route.validate()?;
         if let Some(credit) = &self.route.credit
             && (self.changes.trim().is_empty() || credit["licence"] != "CC0" && self.licence == "CC0")
         {
@@ -190,22 +250,22 @@ impl Submission {
         Ok(revision)
     }
 
-    /// The public snapshot uses an allowlist. References to private records and consent stay out.
-    async fn prepare_snapshot(&self, user: &User, base: Option<&revisions::Base>) -> laravel::Result<Prepared> {
+    /// Add the credit, any original byline and what the line gives to the content.
+    async fn prepare_snapshot(
+        &self,
+        user: &User,
+        mut snapshot: Value,
+        base: Option<&revisions::Base>,
+    ) -> laravel::Result<Prepared> {
         let fixes = if let Some(trip) = self.trip_id {
             self.recording(user, trip).await?
         } else {
             self.route.fixes()
         };
-        let author = self.show_author.then_some(&user.username);
-        let mut snapshot = serde_json::to_value(&self.route)?;
-        let info = json!({
-            "activity":self.activity, "grade":self.grade, "finish":self.finish, "months":self.months,
-            "suitable":self.suitable, "author":author, "month":self.month, "walked_on":self.walked_on, "duration_s":self.duration_s,
-            "access":self.access, "changes":self.changes, "licence":self.licence
-        });
-        if let (Value::Object(route), Value::Object(fields)) = (&mut snapshot, info) {
-            route.extend(fields);
+        // A copy keeps the source and the credit of its parent, whatever the request called it.
+        snapshot["source"] = json!(self.route.source);
+        if let Some(credit) = &self.route.credit {
+            snapshot["credit"] = credit.clone();
         }
         if let Some(base) = base {
             base.apply(&mut snapshot, &user.username, self.walked)?;
@@ -365,13 +425,21 @@ async fn submit(user: User, target: Target, mut input: Submission) -> laravel::R
     let owner = user.id;
     db::transaction(async |_| {
         lock(&user).await?;
-        let (existing, revision, base) = match target {
-            Target::New => (None, input.resolve(owner, None).await?, None),
-            Target::Owner(id) => (Some(id), input.resolve(owner, Some(id)).await?, None),
-            Target::Amend(id) => {
-                let base = revisions::Base::resolve(&mut input, id).await?;
-                (Some(id), next_revision(id).await?, Some(base))
+        // An amendment normalizes its public places and change summary before we build the snapshot.
+        let (existing, base) = match target {
+            Target::New => (None, None),
+            Target::Owner(id) => (Some(id), None),
+            Target::Amend(id) => (Some(id), Some(revisions::Base::resolve(&mut input, id).await?)),
+        };
+        let content = input.content(&user)?;
+        let revision = if let Target::Amend(id) = target {
+            next_revision(id).await?
+        } else {
+            // Before the daily limit or a check of a plan or walk that may have changed since.
+            if let Some(sent) = input.repeated(owner, existing, &content).await? {
+                return Ok(private_json(StatusCode::OK, sent));
             }
+            input.resolve(owner, existing).await?
         };
         let base_revision = base.as_ref().map(|b| b.revision);
         // Count the submitter's own proposals, including edits to another walker's route.
@@ -392,7 +460,7 @@ async fn submit(user: User, target: Target, mut input: Submission) -> laravel::R
             geom,
             preview,
             follow,
-        } = input.prepare_snapshot(&user, base.as_ref()).await?;
+        } = input.prepare_snapshot(&user, content, base.as_ref()).await?;
         let id = existing.unwrap_or_else(laravel::str::uuid);
         let title = &input.route.title;
         let folded = fold(title);

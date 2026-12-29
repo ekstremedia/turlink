@@ -64,17 +64,51 @@ pub(super) fn text(value: &str, max: usize) -> bool {
     !value.contains('\0') && value.chars().count() <= max
 }
 
+impl Place {
+    /// A file from elsewhere can hold any text. The limits are those of a place on a recorded walk.
+    fn is_valid(&self) -> bool {
+        position(self.lon, self.lat)
+            && matches!(
+                self.kind.as_str(),
+                "parking"
+                    | "bus"
+                    | "toilet"
+                    | "water"
+                    | "shop"
+                    | "hut"
+                    | "shelter"
+                    | "campfire"
+                    | "bench"
+                    | "fishing"
+                    | "swimming"
+                    | "view"
+                    | "caution"
+                    | "danger"
+                    | "other"
+            )
+            && self
+                .name
+                .as_ref()
+                .is_none_or(|s| text(s, 120) && !s.chars().any(char::is_control))
+            && self.note.as_ref().is_none_or(|s| text(s, 500))
+    }
+}
+
 impl RouteData {
-    /// Reject invalid geometry and names before any write or expensive simplification.
+    /// Reject invalid geometry and names before any write or expensive simplification. The key names the part to
+    /// correct: the form gives other advice for a place than for the line.
     pub fn validate(&mut self) -> laravel::Result<()> {
         self.title = self.title.trim().to_owned();
-        if self.title.is_empty()
-            || self.title.chars().any(char::is_control)
-            || !text(&self.title, 120)
-            || !text(&self.description, 4000)
-            || !matches!(self.source.as_str(), "gpx" | "drawing" | "walk" | "copy")
-            || (self.source == "copy") != self.credit.is_some()
-            || self.places.len() > 50
+        if self.title.is_empty() || self.title.chars().any(char::is_control) || !text(&self.title, 120) {
+            invalid!("title" => "api.error.invalid");
+        }
+        if !text(&self.description, 4000) {
+            invalid!("description" => "api.error.invalid");
+        }
+        if self.places.len() > 50 || !self.places.iter().all(Place::is_valid) {
+            invalid!("places" => "api.error.invalid");
+        }
+        if !matches!(self.source.as_str(), "gpx" | "drawing" | "walk" | "copy")
             || self.segments.is_empty()
             || self.segments.iter().any(Vec::is_empty)
             || self.segments.iter().map(Vec::len).sum::<usize>() > 100_000
@@ -83,31 +117,6 @@ impl RouteData {
                 .iter()
                 .flatten()
                 .any(|&(x, y, h)| !position(x, y) || h.is_some_and(|v| !(-12000.0..=12000.0).contains(&v)))
-            || self.places.iter().any(|p| {
-                !position(p.lon, p.lat)
-                    || !matches!(
-                        p.kind.as_str(),
-                        "parking"
-                            | "bus"
-                            | "toilet"
-                            | "water"
-                            | "shop"
-                            | "hut"
-                            | "shelter"
-                            | "campfire"
-                            | "bench"
-                            | "fishing"
-                            | "swimming"
-                            | "view"
-                            | "caution"
-                            | "danger"
-                            | "other"
-                    )
-                    || p.name
-                        .as_ref()
-                        .is_some_and(|s| !text(s, 120) || s.chars().any(char::is_control))
-                    || p.note.as_ref().is_some_and(|s| !text(s, 500))
-            })
         {
             invalid!("route" => "api.error.invalid");
         }
@@ -162,14 +171,23 @@ struct Stored {
     route: Value,
 }
 
-/// The complete document is never looked up by id alone, including when a submission names a parent.
-pub(super) async fn read(owner: u64, id: Uuid, expected: Option<i64>) -> laravel::Result<(i64, RouteData)> {
+/// The complete document is never looked up by id alone, including when a submission names a parent. A plan that was
+/// deleted and one of another account are both missing, and nothing tells them apart.
+pub(super) async fn find(owner: u64, id: Uuid) -> laravel::Result<Option<(i64, RouteData)>> {
     let row = db::query!("SELECT revision, route FROM route_plans WHERE id = {id} AND owner_id = {owner}")
         .select_one_as::<Stored>()
-        .await?
-        .or_abort(404)?;
-    laravel::abort_if(expected.is_some_and(|r| r != row.revision), 412)?;
-    Ok((row.revision, serde_json::from_value(row.route)?))
+        .await?;
+    Ok(match row {
+        Some(row) => Some((row.revision, serde_json::from_value(row.route)?)),
+        None => None,
+    })
+}
+
+/// A plan the request cannot do without, at the revision the client has seen.
+async fn read(owner: u64, id: Uuid, expected: Option<i64>) -> laravel::Result<(i64, RouteData)> {
+    let (revision, route) = find(owner, id).await?.or_abort(404)?;
+    laravel::abort_if(expected.is_some_and(|r| r != revision), 412)?;
+    Ok((revision, route))
 }
 
 /// Source names belong to the version that published them. Resolve them only for a response.
@@ -236,19 +254,34 @@ async fn write(user: User, existing: Option<Uuid>, input: Write) -> laravel::Res
     let owner = user.id;
     db::transaction(async |_| {
         lock(&user).await?;
+        let expected = input.revision.or(input.plan_revision);
+        let parent = input.plan_id;
         let mut data = match (existing, input.copy_id, input.plan_id, input.route) {
             (None, Some(id), None, None) => public_copy(id, input.copy_revision.as_deref().or_abort(422)?).await?,
             (None, None, None, Some(mut data)) => {
+                // Only a published route, or a copy of one, gives the credit that a copy must have.
+                if data.source == "copy" {
+                    invalid!("route" => "api.error.invalid");
+                }
                 data.credit = None;
                 data
             }
+            // Another device can delete the plan that is open here. The work is all in the request and outlives it, except
+            // a copy: only its plan knew whom to credit.
+            (None, None, Some(id), Some(mut data)) => {
+                match find(owner, id).await? {
+                    Some((_, parent)) => data.inherit(&parent),
+                    None => {
+                        laravel::abort_if(data.source == "copy", 404)?;
+                        data.credit = None;
+                    }
+                }
+                data
+            }
             (Some(id), None, None, route) | (None, None, Some(id), route) => {
-                let expected = if existing.is_some() || route.is_none() {
-                    Some(input.revision.or(input.plan_revision).or_abort(422)?)
-                } else {
-                    None
-                };
-                let (_, parent) = read(owner, id, expected).await?;
+                // An update is held to its revision below, where a repeat can be told from a change by somebody else.
+                let seen = expected.or_abort(422)?;
+                let (_, parent) = read(owner, id, existing.is_none().then_some(seen)).await?;
                 if let Some(mut data) = route {
                     data.inherit(&parent);
                     data
@@ -274,30 +307,53 @@ async fn write(user: User, existing: Option<Uuid>, input: Write) -> laravel::Res
             .sum();
         let title = &data.title;
         let route = serde_json::to_value(&data)?;
-        let id = existing.unwrap_or_else(laravel::str::uuid);
-        let revision = if existing.is_some() {
-            db::query!(
+        // The answer to a save gets lost as easily as that to a submission, and the walker presses Save again. The same
+        // content is the plan that is already here, unless it has changed since. The owner's index serves the search, and
+        // the title and the length leave only a true repeat to be compared in full.
+        if let Some(id) = existing {
+            let saved = db::query!(
                 "UPDATE route_plans SET revision = revision + 1, title = {title}, route = {route}::jsonb,
-                distance_m = {distance}, updated_at = now() WHERE id = {id} AND owner_id = {owner} RETURNING revision"
+                distance_m = {distance}, updated_at = now()
+                WHERE id = {id} AND owner_id = {owner} AND revision = {expected} RETURNING revision"
             )
             .scalar::<i64>()
-            .await?
-            .or_abort(404)?
-        } else {
-            let count = db::query!("SELECT count(*) FROM route_plans WHERE owner_id = {owner}")
+            .await?;
+            let revision = match saved {
+                Some(revision) => revision,
+                None => db::query!(
+                    "SELECT revision FROM route_plans
+                    WHERE id = {id} AND owner_id = {owner} AND revision - 1 = {expected} AND route = {route}::jsonb"
+                )
                 .scalar::<i64>()
                 .await?
-                .unwrap_or_default();
-            laravel::abort_if(count >= 500, 422)?;
-            db::query!(
-                "INSERT INTO route_plans(id, owner_id, title, route, distance_m)
-                VALUES({id}, {owner}, {title}, {route}::jsonb, {distance})"
-            )
-            .statement()
-            .await?;
-            1
-        };
-        answer(id, revision, data).await
+                .or_abort(412)?,
+            };
+            return answer(id, revision, data).await;
+        }
+        // A copy of a plan under the same name is not that plan.
+        if let Some(id) = db::query!(
+            "SELECT id FROM route_plans
+            WHERE owner_id = {owner} AND revision = 1 AND title = {title} AND distance_m = {distance}
+              AND id IS DISTINCT FROM {parent}::uuid AND route = {route}::jsonb LIMIT 1"
+        )
+        .scalar::<Uuid>()
+        .await?
+        {
+            return answer(id, 1, data).await;
+        }
+        let count = db::query!("SELECT count(*) FROM route_plans WHERE owner_id = {owner}")
+            .scalar::<i64>()
+            .await?
+            .unwrap_or_default();
+        laravel::abort_if(count >= 500, 422)?;
+        let id = laravel::str::uuid();
+        db::query!(
+            "INSERT INTO route_plans(id, owner_id, title, route, distance_m)
+            VALUES({id}, {owner}, {title}, {route}::jsonb, {distance})"
+        )
+        .statement()
+        .await?;
+        answer(id, 1, data).await
     })
     .await
 }

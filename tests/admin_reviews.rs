@@ -1412,9 +1412,14 @@ async fn each_new_revision_gets_a_receipt_even_without_an_administrator(app: App
     update["route"]["segments"][0].as_array_mut().unwrap().remove(0);
     update["locale"] = json!("en");
     site.put(&owner, &path, update.clone()).await.assert_ok();
+    // An answer that was lost is no reason for another receipt.
+    site.put(&owner, &path, update.clone()).await.assert_ok();
+    update["access"] = json!("Train");
     site.put(&owner, &path, update).await.assert_status(412);
+    let (another, _) = submit(&site, &owner, "Long ridge").await?;
+    assert_eq!(submit(&site, &owner, "Long ridge").await?.0, another);
     let sent = mail.sent::<ReviewNotice>();
-    assert_eq!(sent.len(), 2);
+    assert_eq!(sent.len(), 3);
     assert!(sent.iter().all(|m| m.has_to(&owner.user.email)));
     assert!(sent[0].subject().contains("High ridge"));
     assert!(sent[1].subject().contains("Lower ridge"));

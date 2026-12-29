@@ -75,6 +75,14 @@ export interface Source {
     amendment?: Publication;
 }
 
+/** The server takes this much text for a place (`route_plans.rs`). The place editor stops there, a file from elsewhere need not. */
+export function tooLong({ name, note }: Pick<Place, 'name' | 'note'>) {
+    return !/^.{0,120}$/su.test(name ?? '') || !/^.{0,500}$/su.test(note ?? '');
+}
+
+/** A file can break a name over several lines. The server refuses the breaks, which mean nothing. */
+const oneLine = (name: string) => name.replace(/[\s\p{Cc}]+/gu, ' ').trim();
+
 /** Read precisely the active line and no secondary routes, sensors, times or original GPX bytes. */
 export function fromFile(track: Track, name: string, plan?: Plan): Source {
     const segments = track.starts.map((start, i) => {
@@ -88,13 +96,13 @@ export function fromFile(track: Track, name: string, plan?: Plan): Source {
     return {
         startedAtMs: track.startedAtMs,
         route: {
-            title: track.title || name.replace(/\.gpx$/i, ''),
+            title: oneLine(track.title || name.replace(/\.gpx$/i, '')),
             description: track.description ?? '',
             segments,
             places: track.waypoints.map(({ lat, lon, name, sym, desc }) => ({
                 lat,
                 lon,
-                name,
+                name: name && oneLine(name),
                 kind: sym && kinds.includes(sym) ? sym : 'other',
                 note: desc,
             })),
@@ -223,6 +231,11 @@ export function planBytes(route: RouteData): ArrayBuffer {
         xml.push('</trkseg>');
     }
     return new TextEncoder().encode(xml.join('') + '</trk></gpx>').buffer as ArrayBuffer;
+}
+
+/** What the author can change, to tell whether two versions of a plan are the same. The server adds the names in a credit. */
+export function contentOf({ title, description, segments, places }: RouteData) {
+    return JSON.stringify([title, description, segments, places.map((p) => [p.kind, p.lat, p.lon, p.name, p.note])]);
 }
 
 /** Commands opened from either editor or from the finder’s one-time fragment. */

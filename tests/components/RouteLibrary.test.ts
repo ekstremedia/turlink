@@ -4,7 +4,7 @@ import { h, nextTick, ref, type Component } from 'vue';
 import nb from '../../lang/nb.json';
 import { createRecordCore } from '../../resources/js/record/core';
 import type { RouteApi } from '../../resources/js/record/api';
-import { fromFile, fromWalk, type Plan, type RouteData } from '../../resources/js/route-library/route';
+import { fromFile, fromWalk, planBytes, type Plan, type RouteData } from '../../resources/js/route-library/route';
 import Submission from '../../resources/js/route-library/Submission.vue';
 import RouteLibrary from '../../resources/js/route-library/RouteLibrary.vue';
 import { core, trackFromGpx, trackOf } from '../unit/support';
@@ -60,6 +60,18 @@ const change = async (node: HTMLInputElement, value: string) => {
 const viewer = async () => ({
     state: { value: { status: 'ready', track: await trackOf(route.segments), name: 'Coast.gpx' } },
 });
+/** A file from another service, read by the real GPX engine. */
+const opened = async (data: Partial<RouteData>) => ({
+    state: {
+        value: {
+            status: 'ready',
+            track: await trackFromGpx(new Uint8Array(planBytes({ ...route, ...data }))),
+            name: 'Coast.gpx',
+        },
+    },
+});
+const cairn = { kind: 'other', lat: 60, lon: 10.01, name: 'Cairn', note: 'x'.repeat(501) };
+const bench = { kind: 'bench', lat: 60, lon: 10.01, name: 'Bench', note: 'x'.repeat(500) };
 
 beforeEach(() => {
     api.mockReset();
@@ -550,6 +562,78 @@ describe('submitting a route for review', () => {
         expect(host.querySelector('[role=alert]')).toBeNull();
     });
 
+    it('says why a place from a file cannot be shared, and sends the others', async () => {
+        api.mockResolvedValueOnce({ status: 200, body: { open: true, terms: 'v1', routes: [] } });
+        const wordy = { ...bench, name: 'ø'.repeat(121) };
+        const places = [cairn, bench, wordy];
+        const host = mountPage(RouteLibrary, {
+            request: 'submit',
+            viewer: await opened({ places }),
+            tilesUrl: '/tiles',
+        });
+        await vi.waitFor(() => expect(by(host, 'route-next')).toBeTruthy());
+        await click(by(host, 'publish-step-2'));
+        const options = [...host.querySelectorAll<HTMLInputElement>('.plan-places input')];
+        const why = nb['community.editor.long_place'];
+        expect(options.map((option) => option.disabled)).toEqual([true, false, true]);
+        expect(options.map((option) => option.closest('label')!.textContent!.includes(why))).toEqual([
+            true,
+            false,
+            true,
+        ]);
+        for (const option of options) await click(option);
+        await click(by(host, 'publish-step-3'));
+        await click(by(host, 'route-walked'));
+        await click(by(host, 'route-accepted'));
+        api.mockResolvedValueOnce({ status: 200, body: { id: 'submitted', revision: 1 } });
+        await click(by(host, 'route-next'));
+        await vi.waitFor(() => expect(host.textContent).toContain(nb['community.editor.sent_note']));
+        expect(api).toHaveBeenLastCalledWith(
+            'POST',
+            'contributed-routes',
+            expect.objectContaining({ route: { ...route, places: [bench] } }),
+        );
+    });
+
+    // The server's half, that the same content is taken once, is in tests/community.rs. This is the page's: nothing in
+    // the request may change from one press to the next, or a repeat would be a new suggestion.
+    it('sends exactly the same again after a lost answer, which is how the server knows it', async () => {
+        api.mockResolvedValueOnce({ status: 200, body: { open: true, terms: 'v1', routes: [] } });
+        const host = mountPage(RouteLibrary, { request: 'submit', viewer: await viewer(), tilesUrl: '/tiles' });
+        await vi.waitFor(() => expect(by(host, 'route-next')).toBeTruthy());
+        await click(by(host, 'publish-step-3'));
+        await click(by(host, 'route-walked'));
+        await click(by(host, 'route-accepted'));
+        api.mockResolvedValueOnce({ status: 0 });
+        await click(by(host, 'route-next'));
+        await vi.waitFor(() => expect(host.textContent).toContain(nb['community.editor.failed']));
+        expect(by(host, 'route-accepted').checked).toBe(true);
+        api.mockResolvedValueOnce({ status: 200, body: { id: 'submitted', revision: 1 } });
+        await click(by(host, 'route-next'));
+        await vi.waitFor(() => expect(host.textContent).toContain(nb['community.editor.sent_note']));
+        expect(api).toHaveBeenCalledTimes(3);
+        expect(api.mock.calls[2]).toEqual(api.mock.calls[1]);
+    });
+
+    // The keys are those of `RouteData::validate` (`route_plans.rs`). Each names the part that is to be corrected.
+    it.each([
+        ['title', 'invalid_details'],
+        ['description', 'invalid_details'],
+        ['places', 'invalid_places'],
+        ['route', 'invalid_line'],
+    ] as const)('points to the right step when the server refuses the %s', async (key, advice) => {
+        api.mockResolvedValueOnce({ status: 200, body: { open: true, terms: 'v1', routes: [] } });
+        const host = mountPage(RouteLibrary, { request: 'submit', viewer: await viewer(), tilesUrl: '/tiles' });
+        await vi.waitFor(() => expect(by(host, 'route-next')).toBeTruthy());
+        await click(by(host, 'publish-step-3'));
+        await click(by(host, 'route-walked'));
+        await click(by(host, 'route-accepted'));
+        api.mockResolvedValueOnce({ status: 422, body: { errors: { [key]: ['api.error.invalid'] } } });
+        await click(by(host, 'route-next'));
+        await vi.waitFor(() => expect(host.querySelector('[role=alert]')).toBeTruthy());
+        expect(host.querySelector('[role=alert]')!.textContent!.trim()).toBe(nb[`community.editor.${advice}`]);
+    });
+
     it('keeps what it shows while its dialog fades, and is empty the next time it opens', async () => {
         const request = ref<string | undefined>('save-as');
         const shown = await viewer();
@@ -785,6 +869,33 @@ describe('proposing changes to a published route', () => {
         await click(by(host, 'route-accepted'));
         await click(by(host, 'route-next'));
         expect(send.mock.calls[0]![0].places).toEqual([gate]);
+    });
+    it('keeps a published place when its edit is too long and selects only valid additions', async () => {
+        const gate = { lat: 60, lon: 10, name: 'Gate', note: '', kind: 'parking' };
+        const stop = { ...gate, kind: 'bus', name: 'Village', lon: 10.01 };
+        const send = vi.fn();
+        const host = mountPage(Submission, {
+            source: {
+                amendment: { ...publication, route: { ...publication.route, places: [gate] } },
+                route: {
+                    ...publication.route,
+                    places: [{ ...gate, note: 'x'.repeat(501) }, { ...stop, lat: 60.002, name: 'x'.repeat(121) }, stop],
+                },
+            },
+            core: engine,
+            tilesUrl: '/tiles',
+            busy: false,
+            terms: 'v1',
+            onSubmit: send,
+        });
+        await click(by(host, 'publish-step-2'));
+        const boxes = [...host.querySelectorAll<HTMLInputElement>('.plan-places input')];
+        expect(boxes.map((box) => box.disabled)).toEqual([true, true, false]);
+        expect(boxes.map((box) => box.checked)).toEqual([false, false, true]);
+        await click(by(host, 'publish-step-3'));
+        await click(by(host, 'route-accepted'));
+        await click(by(host, 'route-next'));
+        expect(send.mock.calls[0]![0].places).toEqual([gate, stop]);
     });
     it('reserves all existing places before selecting additions at the fifty-place limit', async () => {
         const gate = { lat: 60, lon: 10, name: 'Gate', note: '', kind: 'parking' };
@@ -1049,7 +1160,263 @@ describe('the submission inbox', () => {
     });
 });
 
+/**
+ * The server of `route_plans.rs`: it knows the save it has already taken, and refuses one that started from an older version.
+ * `lose` says what becomes of the next request on a weak network.
+ */
+function weakServer() {
+    const stored: Plan = structuredClone(project);
+    const server = { stored, lose: '' as '' | 'request' | 'answer' };
+    api.mockImplementation(async (method, path, body) => {
+        expect(path).toBe('route-plans/mine');
+        const { lose } = server;
+        server.lose = '';
+        if (lose === 'request') return { status: 0 };
+        const { revision, route: sent } = (body ?? {}) as { revision: number; route: RouteData };
+        const repeated = revision === stored.revision - 1 && JSON.stringify(sent) === JSON.stringify(stored.route);
+        let status = 200;
+        if (method === 'PUT' && revision === stored.revision) {
+            stored.route = structuredClone(sent);
+            stored.revision++;
+        } else if (method === 'PUT' && !repeated) status = 412;
+        if (lose === 'answer') return { status: 0 };
+        return status === 200 ? { status, body: structuredClone(stored) as never } : { status };
+    });
+    return server;
+}
+
+describe('saving on a weak network', () => {
+    /** The page around the dialog. The person closes it, goes on drawing and opens it again. */
+    async function editor() {
+        const request = ref<string | undefined>();
+        const shown = await viewer();
+        const saved = vi.fn();
+        const host = mountPage({
+            setup: () => () =>
+                h(RouteLibrary as Component, {
+                    request: request.value,
+                    viewer: shown,
+                    plan: project,
+                    tilesUrl: '/tiles',
+                    onSaved: saved,
+                }),
+        });
+        const says = (text: keyof typeof nb) => vi.waitFor(() => expect(host.textContent).toContain(nb[text]));
+        return {
+            host,
+            saved,
+            says,
+            draw: async (last: number) => {
+                const line = [...route.segments[0]!, [last, 60, 50] as [number, number, number]];
+                shown.state.value = { ...shown.state.value, track: await trackOf([line]) };
+            },
+            save: async () => {
+                request.value = undefined;
+                await nextTick();
+                request.value = 'save';
+                await vi.waitFor(() => expect(by(host, 'save-plan')).toBeTruthy());
+                await click(by(host, 'save-plan'));
+            },
+        };
+    }
+    const requests = () => api.mock.calls.map(([method, , body]) => [method, (body as Plan | undefined)?.revision]);
+
+    it('saves what was drawn after a save whose answer was lost, without blaming another device', async () => {
+        const server = weakServer();
+        const page = await editor();
+        await page.draw(10.03);
+        server.lose = 'answer';
+        await page.save();
+        await page.says('community.editor.failed');
+        // The next try does not even get there.
+        await page.draw(10.04);
+        server.lose = 'request';
+        await page.save();
+        await page.says('community.editor.failed');
+        await page.draw(10.05);
+        await page.save();
+        await page.says('community.editor.saved_note');
+        expect(page.host.textContent).not.toContain(nb['community.editor.conflict_note']);
+        expect(server.stored.revision).toBe(4);
+        expect(server.stored.route.segments[0]!.at(-1)).toEqual([10.05, 60, 50]);
+        expect(page.saved).toHaveBeenCalledExactlyOnceWith(server.stored);
+        expect(requests()).toEqual([
+            ['PUT', 2],
+            ['PUT', 2],
+            ['PUT', 2],
+            ['GET', undefined],
+            ['PUT', 3],
+        ]);
+    });
+    it('presses Save again after a lost answer and has one new version', async () => {
+        const server = weakServer();
+        const page = await editor();
+        await page.draw(10.03);
+        server.lose = 'answer';
+        await page.save();
+        await page.says('community.editor.failed');
+        await click(by(page.host, 'save-plan'));
+        await page.says('community.editor.saved_note');
+        expect(server.stored.revision).toBe(3);
+        expect(api.mock.calls[1]).toEqual(api.mock.calls[0]);
+        expect(page.saved).toHaveBeenCalledExactlyOnceWith(server.stored);
+    });
+    it('still stops for another device that saved in the meantime', async () => {
+        const server = weakServer();
+        const page = await editor();
+        await page.draw(10.03);
+        server.lose = 'answer';
+        await page.save();
+        await page.says('community.editor.failed');
+        server.stored.revision++;
+        server.stored.route = { ...route, title: 'From the phone' };
+        await page.draw(10.04);
+        await page.save();
+        await page.says('community.editor.conflict_note');
+        expect(server.stored.route.title).toBe('From the phone');
+        expect(page.saved).not.toHaveBeenCalled();
+    });
+    it('asks to try again, and does not call it a conflict, when the look at the newer version is lost too', async () => {
+        const server = weakServer();
+        const page = await editor();
+        await page.draw(10.03);
+        server.lose = 'answer';
+        await page.save();
+        await page.says('community.editor.failed');
+        await page.draw(10.04);
+        const answer = api.getMockImplementation()!;
+        api.mockImplementation(async (method, path, body) =>
+            method === 'GET' ? { status: 0 } : answer(method, path, body),
+        );
+        await page.save();
+        await page.says('community.editor.failed');
+        expect(page.host.textContent).not.toContain(nb['community.editor.conflict_note']);
+        expect(server.stored.revision).toBe(3);
+    });
+});
+
 describe('the private route library', () => {
+    /** My routes after another device deleted the open plan. `route_plans.rs` still takes the whole route as a new plan. */
+    const deletedElsewhere = (saved = vi.fn()) =>
+        api.mockImplementation(async (method, _path, body) => {
+            const { route: sent } = body as { route: RouteData };
+            if (method === 'PUT' || sent.source === 'copy') return { status: 404 };
+            saved(body);
+            return { status: 200, body: { id: 'rescued', revision: 1, route: sent } };
+        });
+    it('saves the work as a new route when the open one was deleted elsewhere, and goes on from it', async () => {
+        const load = vi.fn();
+        const saved = vi.fn();
+        const host = mountPage(RouteLibrary, {
+            request: 'save',
+            viewer: await viewer(),
+            plan: project,
+            tilesUrl: '/tiles',
+            onLoad: load,
+        });
+        await vi.waitFor(() => expect(by(host, 'save-plan')).toBeTruthy());
+        deletedElsewhere(saved);
+        await change(by(host, 'plan-title'), 'Estuary');
+        await click(by(host, 'save-plan'));
+        await vi.waitFor(() => expect(host.textContent).toContain(nb['community.editor.gone_note']));
+        expect(host.textContent).toContain(nb['community.editor.gone']);
+        expect(host.textContent).not.toContain(nb['community.editor.reload']);
+        expect(by(host, 'plan-title').value).toBe('Estuary');
+        expect(saved).not.toHaveBeenCalled();
+        await click(by(host, 'save-plan'));
+        // The editor holds the new plan from here. Kept on the deleted one, each later save would make another.
+        const renamed = { ...route, title: 'Estuary' };
+        await vi.waitFor(() => expect(load).toHaveBeenCalledOnce());
+        expect(load.mock.calls[0]![0]).toEqual({ id: 'rescued', revision: 1, route: renamed });
+        expect(saved).toHaveBeenCalledExactlyOnceWith({ plan_id: 'mine', plan_revision: 2, route: renamed });
+    });
+    it('still opens the other route after the work was saved as a new one', async () => {
+        const close = vi.fn();
+        const load = vi.fn();
+        const host = mountPage(RouteLibrary, {
+            request: 'leave',
+            viewer: await viewer(),
+            plan: project,
+            tilesUrl: '/tiles',
+            onClose: close,
+            onLoad: load,
+        });
+        const save = () => host.querySelector<HTMLButtonElement>('.plan-actions .primary')!;
+        await vi.waitFor(() => expect(save()).toBeTruthy());
+        deletedElsewhere();
+        await click(save());
+        await vi.waitFor(() => expect(host.textContent).toContain(nb['community.editor.gone_note']));
+        expect(close).not.toHaveBeenCalled();
+        await click(by(host, 'save-plan'));
+        await vi.waitFor(() => expect(close).toHaveBeenCalledExactlyOnceWith(true));
+        expect(load).not.toHaveBeenCalled();
+    });
+    const credit = { id: 'a', revision: '5', title: 'Original path', author: 'Guide', licence: 'CC-BY-4.0' };
+    const copy: Plan = { ...project, route: { ...route, source: 'copy', credit } };
+    it.each(['save', 'save-as', 'submit'] as const)(
+        'points to the GPX file when a credited copy was deleted elsewhere (%s)',
+        async (request) => {
+            const terms = { open: true, terms: 'v1', routes: [] };
+            if (request === 'submit') api.mockResolvedValueOnce({ status: 200, body: terms });
+            const host = mountPage(RouteLibrary, { request, viewer: await viewer(), plan: copy, tilesUrl: '/tiles' });
+            if (request === 'submit') {
+                await vi.waitFor(() => expect(by(host, 'route-next')).toBeTruthy());
+                await click(by(host, 'publish-step-1'));
+                await change(host.querySelector('textarea[required]')!, 'Moved the start');
+                await click(by(host, 'publish-step-3'));
+                await click(by(host, 'route-walked'));
+                await click(by(host, 'route-accepted'));
+            } else await vi.waitFor(() => expect(by(host, 'save-plan')).toBeTruthy());
+            deletedElsewhere();
+            await click(by(host, request === 'submit' ? 'route-next' : 'save-plan'));
+            await vi.waitFor(() => expect(host.querySelector('[role=alert]')).toBeTruthy());
+            // Only the plan knew whom to credit. Saved without it, the route would lose its author and licence.
+            expect(host.querySelector('[role=alert]')!.textContent!.trim()).toBe(nb['community.editor.gone_credit']);
+        },
+    );
+    it('speaks of a lost credit only for the copy that is open, not for another route that is gone', async () => {
+        const host = mountPage(RouteLibrary, {
+            request: 'save',
+            viewer: await viewer(),
+            plan: copy,
+            tilesUrl: '/tiles',
+        });
+        await vi.waitFor(() => expect(by(host, 'save-plan')).toBeTruthy());
+        api.mockResolvedValueOnce({ status: 200, body: { ...copy, revision: 3 } as never });
+        await click(by(host, 'save-plan'));
+        await vi.waitFor(() => expect(host.textContent).toContain(nb['community.editor.saved_note']));
+        const ridge = { id: 'ridge', title: 'Ridge', revision: 1, distance_m: 900, updated_at: '2026-11-27T12:00:00Z' };
+        api.mockResolvedValueOnce({ status: 200, body: { plans: [ridge] } });
+        await click(host.querySelector<HTMLElement>('.plan-actions .outline')!);
+        await vi.waitFor(() => expect(by(host, 'open-plan')).toBeTruthy());
+        api.mockResolvedValueOnce({ status: 404 });
+        await click(by(host, 'open-plan'));
+        await vi.waitFor(() => expect(host.querySelector('[role=alert]')).toBeTruthy());
+        expect(host.querySelector('[role=alert]')!.textContent!.trim()).toBe(nb['community.editor.missing']);
+    });
+    it('names the places that are too long to save, and sends nothing before they are shorter', async () => {
+        const unnamed = { ...cairn, name: null, kind: 'water' };
+        const shown = await opened({ places: [cairn, bench, unnamed] });
+        const host = mountPage(RouteLibrary, { request: 'save', viewer: shown, tilesUrl: '/tiles' });
+        await vi.waitFor(() => expect(by(host, 'save-plan')).toBeTruthy());
+        await click(by(host, 'save-plan'));
+        await vi.waitFor(() => expect(host.querySelector('[role=alert]')).toBeTruthy());
+        expect(host.querySelector('[role=alert]')!.textContent!.trim()).toBe(
+            `Cairn, ${nb['trip.story.water']}: ${nb['community.editor.long_place']}`,
+        );
+        expect(api).not.toHaveBeenCalled();
+        // The places are read again from the editor when the dialog opens the next time.
+        const short = mountPage(RouteLibrary, {
+            request: 'save',
+            viewer: await opened({ places: [bench] }),
+            tilesUrl: '/tiles',
+        });
+        await vi.waitFor(() => expect(by(short, 'save-plan')).toBeTruthy());
+        api.mockResolvedValueOnce({ status: 200, body: { ...project, revision: 1 } });
+        await click(by(short, 'save-plan'));
+        await vi.waitFor(() => expect(short.textContent).toContain(nb['community.editor.saved_note']));
+        expect(api).toHaveBeenLastCalledWith('POST', 'route-plans', { route: { ...route, places: [bench] } });
+    });
     it('loads summaries first, searches by title and never opens a result for a retired account', async () => {
         api.mockResolvedValueOnce({
             status: 200,

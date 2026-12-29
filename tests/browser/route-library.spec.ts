@@ -237,6 +237,79 @@ test('reopen a private plan on a phone, keep the default byline and opt in to th
     expect(plans[0].title).toBe('My park');
 });
 
+test('the open route can still be saved after it was deleted on another device', async ({ page }) => {
+    await openPage(page);
+    await page.locator('#gpx-file').setInputFiles(file);
+    await menu(page, 'cloud-save');
+    await page.getByTestId('save-plan').click();
+    const library = page.getByTestId('route-library');
+    await expect(library).toContainText(t('community.editor.saved_note'));
+    await library.getByRole('button', { name: t('community.editor.plans') }).click();
+    await page.getByTestId('open-plan').click();
+    await expect(page.locator('[data-edit="toggle"]')).toHaveAttribute('aria-pressed', 'true');
+    const plans = async () => (await (await page.request.get('/account/route-plans')).json()).plans;
+    const deleteElsewhere = async () => {
+        const [{ id, revision }] = await plans();
+        const answer = await page.request.delete('/account/route-plans/' + id, {
+            headers: { 'Sec-Fetch-Site': 'same-origin' },
+            data: { revision },
+        });
+        expect(answer.status()).toBe(204);
+        return id;
+    };
+    const opened = await deleteElsewhere();
+    await menu(page, 'save');
+    await page.getByTestId('plan-title').fill('Rescued park');
+    await page.getByTestId('save-plan').click();
+    await expect(library).toContainText(t('community.editor.gone_note'));
+    await expect(page.getByTestId('plan-title')).toHaveValue('Rescued park');
+    await page.getByTestId('save-plan').click();
+    await expect(library).toBeHidden();
+    // From here the page saves over the new plan, and does not make another one each time.
+    await menu(page, 'save');
+    await page.getByTestId('save-plan').click();
+    await expect(library).toContainText(t('community.editor.saved_note'));
+    const kept = await plans();
+    expect(kept).toHaveLength(1);
+    expect(kept[0]).toMatchObject({ title: 'Rescued park', revision: 2 });
+    expect(kept[0].id).not.toBe(opened);
+    // Save as leaves the old plan behind anyway, so nobody needs to hear that it is gone.
+    await library.getByRole('button', { name: t('community.editor.done') }).click();
+    await deleteElsewhere();
+    await menu(page, 'save-as');
+    await page.getByTestId('plan-title').fill('Third park');
+    await page.getByTestId('save-plan').click();
+    await expect(library).toBeHidden();
+    expect(await plans()).toMatchObject([{ title: 'Third park', revision: 1 }]);
+});
+
+test('pressing Send again after a lost answer leaves one suggestion', async ({ page }) => {
+    const id = randomUUID();
+    await seedTrip(page, id, 'Forest path', points);
+    await page.goto('/trips/' + id + '#suggest');
+    const panel = page.getByTestId('submit-route');
+    await panel.getByTestId('publish-step-3').click();
+    await panel.getByTestId('route-walked').check();
+    await panel.getByTestId('route-accepted').check();
+    const answers: number[] = [];
+    await page.route('**/account/contributed-routes', async (route) => {
+        if (route.request().method() !== 'POST') return route.fallback();
+        const response = await route.fetch();
+        answers.push(response.status());
+        // The first one is stored. Only its answer never comes back.
+        return answers.length === 1 ? route.abort() : route.fulfill({ response });
+    });
+    const library = page.getByTestId('route-library');
+    await panel.getByTestId('route-next').click();
+    await expect(library).toContainText(t('community.editor.failed'));
+    await panel.getByTestId('route-next').click();
+    await expect(library).toContainText(t('community.editor.sent_note'));
+    expect(answers).toEqual([200, 200]);
+    const { routes } = await (await page.request.get('/account/contributed-routes')).json();
+    expect(routes).toHaveLength(1);
+    expect(routes[0]).toMatchObject({ title: 'Forest path', status: 'pending', revision: 1 });
+});
+
 test('a timed file suggests the day in Norway and the calendar can be dismissed or cleared', async ({ page }) => {
     await openPage(page);
     const timed = file.buffer.toString().replace('</ele>', '</ele><time>2025-06-20T22:30:00Z</time>');

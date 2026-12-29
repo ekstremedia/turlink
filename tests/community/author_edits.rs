@@ -1,4 +1,4 @@
-//! The public contributor page exposes only the edits already credited in visible route history.
+//! The contributor page and the owner’s inbox see different parts of a route’s edit history.
 
 use super::*;
 
@@ -119,5 +119,45 @@ async fn author_edits_page_within_public_history_and_do_not_move_to_a_reused_nam
         .await?;
     let (borrowed, _) = approved(&site, &owner).await?;
     assert_eq!(author_page(&app, &borrowed, "").await["edits"], json!([]));
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_owner_can_repeat_an_update_across_a_hidden_rejected_edit(app: Application) -> laravel::Result<()> {
+    let site = Site::on(&app, Mount::Api);
+    let owner = site.person("owner").await?;
+    let editor = site.person("editor").await?;
+    let (id, _) = approved(&site, &owner).await?;
+    let path = format!("/contributed-routes/{id}");
+    let mut proposal = submission();
+    proposal["revision"] = json!(1);
+    proposal["route"]["title"] = json!("Editor's suggestion");
+    proposal["changes"] = json!("A clearer title");
+    proposal["month"] = Value::Null;
+    proposal["duration_s"] = Value::Null;
+    site.post(&editor, &format!("{path}/revisions"), proposal)
+        .await
+        .assert_ok();
+
+    let mut update = submission();
+    update["revision"] = json!(1);
+    update["from_index"] = json!(0);
+    update["to_index"] = json!(2);
+    update["route"]["title"] = json!("Owner's title");
+    site.put(&owner, &path, update.clone()).await.assert_status(409);
+    db::query!("UPDATE contributed_route_versions SET status='rejected' WHERE route_id={id}::uuid AND revision=2")
+        .statement()
+        .await?;
+    assert_eq!(site.get(&owner, &path).await.json()["revision"], 1);
+    let first = site.put(&owner, &path, update.clone()).await;
+    first.assert_ok();
+    assert_eq!(first.json()["revision"], 3);
+    let again = site.put(&owner, &path, update.clone()).await;
+    again.assert_ok();
+    assert_eq!(again.json(), first.json());
+
+    // The editor's private revision was never a valid starting point for the owner's update.
+    update["revision"] = json!(2);
+    site.put(&owner, &path, update).await.assert_status(412);
     Ok(())
 }
