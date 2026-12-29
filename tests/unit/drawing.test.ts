@@ -798,13 +798,14 @@ describe('leaving a drawn route', () => {
 // A weak signal: the request for the terrain tile is neither answered nor refused. Every edit waits for the one before it, so
 // one such request held the drawing, undo and the saving for as long as it hung.
 describe('drawing while the terrain does not answer', () => {
-    /** A map whose lookups hang until the test answers them, except at the places it already knows. */
-    function hangingMap(known: (lon: number) => number | undefined = () => undefined) {
+    /** A map whose lookups hang until the test answers them, or are refused at once, except at the places it already knows. */
+    function hangingMap(known: (lon: number) => number | undefined = () => undefined, refuses = false) {
         const waiting: Array<{ lon: number; answer(height: number): void; fail(): void }> = [];
         const map: MapAccess = {
             heightAt(lon) {
                 const height = known(lon);
                 if (height !== undefined) return Promise.resolve(height);
+                if (refuses) return Promise.reject(new Error('offline'));
                 return new Promise((resolve, reject) => {
                     waiting.push({ lon, answer: resolve, fail: () => reject(new Error('gave up')) });
                 });
@@ -917,29 +918,63 @@ describe('drawing while the terrain does not answer', () => {
         expect(noHeight(track().ele).every(Boolean)).toBe(true);
     });
 
-    it.each([
+    /** Two drawn points at 800 metres, and the terrain out of reach from then on: it hangs, or refuses at once. */
+    async function outOfReach(refuses = false) {
+        let known = true;
+        const page = await drawing(hangingMap(() => (known ? 800 : undefined), refuses).map);
+        await page.editing.drawAt(8.8, 61.5);
+        await page.editing.drawAt(8.81, 61.5);
+        known = false;
+        return { ...page, returns: () => void (known = true) };
+    }
+    const changes = [
         ['moved', (editing: Editing) => editing.move(1, 8.812, 61.5)],
         ['nudged', (editing: Editing) => editing.nudge('north')],
-        ['put in between', (editing: Editing) => editing.insertAt(0, 8.805, 61.5)],
         [
             'moved with its whole route',
             (editing: Editing) => editing.moveRoute((lon, lat) => ({ lon, lat: lat + 0.01 })),
         ],
-    ] as const)('does not hold the editor for a point that is %s', async (_what, edit) => {
-        let hangs = false;
-        const { map } = hangingMap(() => (hangs ? undefined : 800));
+    ] as const;
+    const kept = nb['gpx.edit.heights_kept'];
+
+    it.each([...changes, ['put in between', (editing: Editing) => editing.insertAt(0, 8.805, 61.5)]] as const)(
+        'does not hold the editor for a point that is %s, and empties no height',
+        async (_what, edit) => {
+            const { editing, track } = await outOfReach();
+            const before = track();
+
+            const done = edit(editing);
+            await vi.advanceTimersByTimeAsync(TERRAIN_WAIT_MS);
+
+            expect(await done).toBe(true);
+            expect(track()).not.toBe(before);
+            expect(new Set(track().ele)).toEqual(new Set([800]));
+            await rest(editing);
+        },
+    );
+
+    it.each(changes)('keeps the height of a point that is %s with no network, and says so', async (_what, edit) => {
+        const { editing, track, returns } = await outOfReach(true);
+
+        expect(await edit(editing)).toBe(true);
+
+        expect([...track().ele]).toEqual([800, 800]);
+        expect(editing.announcement.value.endsWith(` ${kept}`)).toBe(true);
+        // The next move with the network back reads it as always, and has nothing to add.
+        returns();
+        await editing.move(1, 8.82, 61.5);
+        expect(editing.announcement.value).toBe(nb['gpx.edit.done.move'].replace('{number}', '2'));
+    });
+
+    it('still leaves the height unknown at a place that the terrain says it has none for', async () => {
+        const map = fakeMap((lon) => (lon > 8.85 ? null : 800));
         const { editing, track } = await drawing(map);
         await editing.drawAt(8.8, 61.5);
-        await editing.drawAt(8.81, 61.5);
-        const before = track();
-        hangs = true;
 
-        const done = edit(editing);
-        await vi.advanceTimersByTimeAsync(TERRAIN_WAIT_MS);
+        await editing.move(0, 8.9, 61.5);
 
-        expect(await done).toBe(true);
-        expect(track()).not.toBe(before);
-        await rest(editing);
+        expect(noHeight(track().ele)).toEqual([true]);
+        expect(editing.announcement.value).not.toContain(kept);
     });
 
     it('drops the point when another drawing was opened while it waited', async () => {

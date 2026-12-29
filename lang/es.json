@@ -1040,6 +1040,7 @@
     "gpx.edit.tool.freehand": "A mano alzada",
     "gpx.edit.tip.freehand": "Arrastra para alargar. Une dos extremos tocándolos o dibujando entre ellos. Alt inicia otro trazo.",
     "gpx.edit.changed_points": "Se han cambiado {count} puntos.",
+    "gpx.edit.heights_kept": "Las altitudes que no se pudieron leer del mapa del terreno no han cambiado.",
     "gpx.edit.snap": "Ajustar al camino",
     "gpx.edit.curve": "Curva",
     "gpx.edit.group": "Selección múltiple",

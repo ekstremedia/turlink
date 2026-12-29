@@ -1040,6 +1040,7 @@
     "gpx.edit.tool.freehand": "Frihand",
     "gpx.edit.tip.freehand": "Dra frå ein ende. Kople to endar med klikk eller frihand. Alt gir nytt strøk.",
     "gpx.edit.changed_points": "Endra {count} punkt.",
+    "gpx.edit.heights_kept": "Høgder som ikkje kunne lesast frå terrengkartet, er ikkje endra.",
     "gpx.edit.snap": "Fest til veg",
     "gpx.edit.curve": "Kurve",
     "gpx.edit.group": "Vel fleire",

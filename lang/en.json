@@ -1040,6 +1040,7 @@
     "gpx.edit.tool.freehand": "Freehand",
     "gpx.edit.tip.freehand": "Drag to extend. Click two ends or draw between them to join. Alt starts a new stroke.",
     "gpx.edit.changed_points": "Changed {count} points.",
+    "gpx.edit.heights_kept": "Heights that could not be read from the terrain map are unchanged.",
     "gpx.edit.snap": "Snap to road",
     "gpx.edit.curve": "Curve",
     "gpx.edit.group": "Select more",
