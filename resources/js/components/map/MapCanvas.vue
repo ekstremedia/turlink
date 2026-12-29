@@ -13,7 +13,7 @@ import { localPreview } from '../../mark/access';
 import { icons } from '../../icons';
 import { useI18n } from '../../i18n';
 import type { LiveMap } from '../../map/live';
-import { createRetry } from '../../map/retry';
+import { createRetry, inTime } from '../../map/retry';
 import { resetMapView, type MapCamera, type MapView } from '../../map/view';
 import type { Controller } from '../../record/controller';
 import { visibleLayer } from '../../record/satellite';
@@ -28,6 +28,8 @@ const props = defineProps<{
     tilesUrl: string;
     view: MapView;
     initialCamera?: MapCamera | null;
+    /** A public route is selected, even while its details are collapsed. */
+    previewing?: boolean;
     /** The sheet of the route that is followed is open: a press on the route chooses a goal there (R27). */
     aiming?: boolean;
 }>();
@@ -111,8 +113,9 @@ function shownZones() {
     return open ? state.zones.map(({ lat, lon, radius }) => ({ lat, lon, radius })) : [];
 }
 
-/** My tracks: drawn while the switch is on, and not over a walk being recorded (the walk is the picture then). */
-const showsTracks = () => state.settings.tracks && state.recorder.phase === 'idle';
+/** Keep the saved layer choices intact while a preview or recording has the map. */
+const canShowTracks = () => !props.previewing && state.recorder.phase === 'idle';
+const showsTracks = () => state.settings.tracks && canShowTracks();
 
 /**
  * The owner's finished trips as lines and the footprints at their starts (R41): the device's own, read from its originals
@@ -160,12 +163,12 @@ function trackWords(uuid: string) {
 }
 
 /** The map's tracks are pointed at only when nothing else is being done on the map. */
-const tracksPointable = () =>
-    state.recorder.phase === 'idle' && props.ctl.trips.state.review === null && state.placing === null;
+const tracksPointable = () => canShowTracks() && props.ctl.trips.state.review === null && state.placing === null;
 
 /** The heat the map shows: the cells that were answered last, as trails, while the heatmap is on. Made once for each answer. */
 const heatCells = computed(() => (state.settings.heat ? props.ctl.trips.state.heat.cells : null));
-const heatShown = computed(() => heatCells.value && heatTrails(heatCells.value));
+const trails = computed(() => heatCells.value && heatTrails(heatCells.value));
+const heatShown = computed(() => (props.previewing ? null : trails.value));
 
 /** The trip whose cut the trimmer has drawn on the map. */
 function cutOnMap() {
@@ -242,7 +245,7 @@ onMounted(() => {
 async function load() {
     try {
         cameraUpdatedWhileStarting = false;
-        const { startLiveMap } = await import('../../map/live');
+        const { startLiveMap } = await inTime(import('../../map/live'));
         if (gone) return;
         const startLayer = shownLayer();
         const map = await startLiveMap({
@@ -317,9 +320,7 @@ async function load() {
             },
             fit: (only: Parameters<MapView['fit']>[0]) => map.fit(only),
             room: () => map.room(),
-            // No track is drawn over a walk being recorded, also not for a row (R41).
-            pointTrack: (track: Parameters<MapView['pointTrack']>[0]) =>
-                map.pointTrack(state.recorder.phase === 'idle' ? track : null),
+            pointTrack: (track: Parameters<MapView['pointTrack']>[0]) => map.pointTrack(canShowTracks() ? track : null),
             trimMap: () => map.map ?? null,
             resize: (by: [number, number]) => map.resize(by),
             reload: () => map.reload(),
@@ -405,14 +406,7 @@ watch(
 // The tracks follow the switch, the walk (they go while one exists and return after it) and the list of trips (a saved walk
 // joins them).
 watch(
-    () =>
-        [
-            state.settings.tracks,
-            state.recorder.phase === 'idle',
-            state.trips,
-            props.ctl.trips.state.ghosts,
-            cutOnMap(),
-        ] as const,
+    () => [showsTracks(), state.trips, props.ctl.trips.state.ghosts, cutOnMap()] as const,
     async () => {
         await drawTracks();
         const saved = state.notes.saved;
@@ -425,10 +419,7 @@ watch(
     },
 );
 watch(tracksPointable, (on) => live?.setTrackPointing(on));
-watch(
-    () => state.recorder.phase !== 'idle',
-    (walking) => walking && live?.pointTrack(null),
-);
+watch(canShowTracks, (allowed) => !allowed && live?.pointTrack(null));
 watch(
     () => [state.zones, state.panel, state.placing !== null] as const,
     () => live?.setZones(shownZones()),

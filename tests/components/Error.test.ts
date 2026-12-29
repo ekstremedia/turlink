@@ -14,7 +14,12 @@ vi.mock('@inertiajs/vue3', async () => (await import('./inertia-stub')).inertiaM
 describe('Error page', () => {
     function mount(status: number, messages: Messages | null = nb, locale = 'nb') {
         inertia.reset();
-        return mountPage(Error, { error: { status, message: 'Server Reason' } }, { messages: messages ?? {}, locale });
+        const languages = [{ code: locale, href: '/unknown', name: 'Example' }];
+        return mountPage(
+            Error,
+            { languages, error: { status, message: 'Server Reason' } },
+            { messages: messages ?? {}, locale },
+        );
     }
     /** What the page says in its main part: the status, the text and the links sit in separate elements, so they read joined. */
     const said = (host: HTMLElement) => host.querySelector('main')!.textContent!.replace(/\s+/g, ' ').trim();
@@ -49,6 +54,7 @@ describe('Error page', () => {
     it('wears the site header and leads home in the language of the address', () => {
         const host = mount(404, en, 'en');
 
+        expect(host.querySelector('header .lang a')?.getAttribute('href')).toBe('/unknown');
         expect(host.querySelector('header .brand')?.getAttribute('href')).toBe('/en');
         expect([...host.querySelectorAll('main a')].map((link) => link.getAttribute('href'))).toEqual([
             '/en',

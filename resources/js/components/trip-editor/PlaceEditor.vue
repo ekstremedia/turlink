@@ -31,7 +31,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ reset: [] }>();
 const { t } = useI18n();
-const mode = ref<'closed' | 'pick' | 'position' | 'edit'>('closed');
+const mode = ref<'closed' | 'pick' | 'position' | 'edit' | 'preview'>('closed');
 const anchor = shallowRef<HTMLElement | null>(null);
 const iconAnchor = shallowRef<HTMLElement | null>(null);
 const error = ref('');
@@ -39,6 +39,9 @@ const problem = computed(() => error.value || props.failure);
 const draft = ref<WalkPlace>();
 const near = ref(false);
 const bar = useTemplateRef<HTMLElement>('bar');
+const preview = useTemplateRef<HTMLElement>('preview');
+const showPreview = useMapPopover(() => mode.value === 'preview');
+let changed = false;
 /** The form stays, with what it shows, until its dialog has eased out. */
 const { shown: formShown } = useLeaving(() => mode.value === 'edit', useTemplateRef<HTMLElement>('form'));
 /** The bar stays, with the place it was about, until it has eased out. */
@@ -50,8 +53,8 @@ const label = (kind: string) => (kinds.includes(kind) ? t(`trip.story.${kind}`) 
 let metres: Metres | undefined;
 
 function release() {
-    if (mode.value !== 'position') return;
-    props.map?.place(null);
+    if (mode.value !== 'position' && mode.value !== 'preview') return;
+    if (mode.value === 'position') props.map?.place(null);
     if (props.editing) props.editing.placing.value = false;
 }
 async function save(p: WalkPlace, deleting = false, picked?: { lat: number; lon: number }) {
@@ -89,10 +92,11 @@ function pick(event: MouseEvent) {
     mode.value = 'pick';
 }
 function edit(p: WalkPlace) {
-    if (locked.value) return;
+    if (locked.value || mode.value === 'preview') return;
     // The walk page keeps its list accessible while a new marker is being placed.
     release();
     iconAnchor.value = null;
+    changed = false;
     draft.value = { ...p };
     near.value = (p.edge_m ?? Infinity) < (props.hideEnds ?? 0);
     error.value = '';
@@ -101,9 +105,27 @@ function edit(p: WalkPlace) {
 }
 function changeIcon(kind: string) {
     if (!draft.value) return;
+    changed = true;
     draft.value.kind = kind;
     iconAnchor.value?.focus({ preventScroll: true });
     iconAnchor.value = null;
+}
+/** Looking at a stop must never apply a draft or arm the map to move the marker. */
+async function show(event: MouseEvent) {
+    if (locked.value || !draft.value || !props.map?.focusPlace(draft.value, event)) return;
+    if (!changed) return cancel();
+    mode.value = 'preview';
+    if (props.editing) props.editing.placing.value = true;
+    await nextTick();
+    const panel = preview.value;
+    if (!panel) return;
+    if (props.editing?.mapOnly.value || document.querySelector(':fullscreen, .kart3d-fullscreen-fallback'))
+        showPreview(panel);
+    panel.querySelector('button')?.focus({ preventScroll: true });
+}
+function resume() {
+    release();
+    mode.value = 'edit';
 }
 defineExpose({ pick, edit, mode });
 function cancel() {
@@ -174,10 +196,10 @@ async function position(kind: string, old?: WalkPlace) {
     }
 }
 function key(e: KeyboardEvent) {
-    if (mode.value === 'position' && e.key === 'Escape') {
-        e.preventDefault();
-        cancel();
-    }
+    if (e.key !== 'Escape' || (mode.value !== 'position' && mode.value !== 'preview')) return;
+    e.preventDefault();
+    if (mode.value === 'preview') resume();
+    else cancel();
 }
 window.addEventListener('keydown', key);
 onBeforeUnmount(() => {
@@ -222,26 +244,43 @@ onBeforeUnmount(() => {
             </button>
         </div>
     </div>
+    <div v-if="mode === 'preview'" ref="preview" class="walk-placing comes">
+        <button type="button" class="btn outline" data-testid="resume-place" @click="resume">
+            <AppIcon name="pencil" :size="17" />{{ t('gpx.places.resume') }}
+        </button>
+    </div>
     <AppDialog :open="mode === 'edit'" :title="t('trip.page.place')" @close="cancel">
         <form
             v-if="draft && formShown"
             ref="form"
             class="walk-form"
             data-testid="place-form"
+            @input="changed = true"
             @submit.prevent="save(draft)"
         >
-            <button
-                type="button"
-                class="btn outline walk-icon"
-                data-testid="edit-place-icon"
-                :disabled="locked"
-                :aria-expanded="!!iconAnchor"
-                @click="iconAnchor = $event.currentTarget as HTMLElement"
-            >
-                <PlaceIcon :kind="draft.kind" badge />
-                {{ t('trip.page.icon') }} · {{ label(placeKind(draft.kind)) }}
-                <AppIcon name="chevron-down" :size="18" />
-            </button>
+            <div class="walk-place-tools">
+                <button
+                    type="button"
+                    class="btn outline walk-icon"
+                    data-testid="edit-place-icon"
+                    :disabled="locked"
+                    :aria-expanded="!!iconAnchor"
+                    @click="iconAnchor = $event.currentTarget as HTMLElement"
+                >
+                    <PlaceIcon :kind="draft.kind" badge />
+                    {{ t('trip.page.icon') }} · {{ label(placeKind(draft.kind)) }}
+                    <AppIcon name="chevron-down" :size="18" />
+                </button>
+                <button
+                    type="button"
+                    class="btn outline"
+                    data-testid="show-place"
+                    :disabled="locked || !map"
+                    @click="show"
+                >
+                    <AppIcon name="map-pinned" :size="18" />{{ t('gpx.places.show') }}
+                </button>
+            </div>
             <PlacePicker
                 :anchor="iconAnchor"
                 :selected="placeKind(draft.kind)"

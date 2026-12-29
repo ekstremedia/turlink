@@ -23,6 +23,7 @@ import {
     type Source,
     type Action,
     type Plan,
+    type Publication,
     type Snapshot,
     type RouteData,
 } from './route';
@@ -51,7 +52,9 @@ const emit = defineEmits<{
     close: [proceed?: boolean];
     load: [plan: Plan, bytes: ArrayBuffer, current: () => boolean];
     saved: [plan: Plan];
+    amended: [];
     retire: [];
+    lock: [locked: boolean];
 }>();
 const owner = inject(walkOwner, null);
 const base = useI18n();
@@ -94,7 +97,7 @@ function resetWarning() {
 }
 const submitting = ref(false);
 // Versions of an open plan that were sent without an answer. Each may have arrived.
-const unheard = new Set<string>();
+const unheard = new Map<string, Set<string>>();
 const source = shallowRef<Source>();
 const active = shallowRef<Plan>();
 const result = shallowRef<Plan>();
@@ -114,8 +117,43 @@ function retire() {
     session.value = undefined;
     emit('retire');
 }
+// A plain refusal can be repaired in another tab. The editor keeps the unsaved plan only in memory
+// and unmounts its private views until /account/me has confirmed the original account.
+const lockedTo = ref<number>();
+function expire() {
+    if (!props.plan || !session.value || owner) return retire();
+    turn++;
+    lockedTo.value = session.value.id;
+    session.value = undefined;
+    problem.value = '';
+    loading.value = false;
+    emit('lock', true);
+}
+async function resume() {
+    if (busy.value || !lockedTo.value) return;
+    busy.value = true;
+    problem.value = '';
+    try {
+        const confirmed = await libraryAccount(life.signal, retire, expire);
+        if (life.signal.aborted) return;
+        if (!confirmed || !confirmed.current()) return explain(t('community.editor.login_note'));
+        if (confirmed.id !== lockedTo.value) return retire();
+        session.value = confirmed;
+        lockedTo.value = undefined;
+        // Preserve the title typed in the Save dialog. Never repeat a write without a press.
+        if (!source.value || !['save', 'conflict', 'gone'].includes(mode.value)) emit('close');
+        emit('lock', false);
+    } catch {
+        explain(t('community.editor.failed'));
+    } finally {
+        busy.value = false;
+    }
+}
 function check() {
-    if (session.value && !current()) retire();
+    if (session.value && !current()) {
+        if (session.value.expired?.()) expire();
+        else retire();
+    }
 }
 window.addEventListener('storage', check);
 window.addEventListener('pageshow', check);
@@ -127,7 +165,9 @@ onBeforeUnmount(() => {
 const heading = computed(() => {
     if (!words.value || loading.value || (!owner && (mode.value === 'plans' || mode.value === 'submissions')))
         return base.t('gpx.picture.library');
-    if (mode.value === 'submit') return base.t('gpx.picture.submit');
+    if (mode.value === 'submit')
+        return source.value?.amendment ? base.t('gpx.picture.amend') : base.t('gpx.picture.submit');
+    if (mode.value === 'leave' && props.plan?.amendment) return t('community.editor.discard');
     return t(`community.editor.${mode.value}`);
 });
 function close(proceed = false) {
@@ -152,17 +192,19 @@ function submissionError(errors: unknown) {
 }
 function alert(status: number, errors?: unknown) {
     const key =
-        status === 404
-            ? source.value?.plan && source.value.route.credit
-                ? 'gone_credit'
-                : 'missing'
-            : status === 412 || status === 409
-              ? 'stale'
-              : status === 422
-                ? submissionError(errors)
-                : status === 429
-                  ? 'limit'
-                  : 'failed';
+        status === 409 && source.value?.amendment
+            ? 'amend_conflict'
+            : status === 404
+              ? source.value?.plan && source.value.route.credit
+                  ? 'gone_credit'
+                  : 'missing'
+              : status === 412 || status === 409
+                ? 'stale'
+                : status === 422
+                  ? submissionError(errors)
+                  : status === 429
+                    ? 'limit'
+                    : 'failed';
     explain(t(`community.editor.${key}`));
 }
 function explain(text: string) {
@@ -215,7 +257,7 @@ async function begin(request: Action) {
     try {
         words.value ??= await loadCommunityTexts(base);
         if (mine !== turn || life.signal.aborted) return;
-        session.value ??= await libraryAccount(life.signal, retire);
+        session.value ??= await libraryAccount(life.signal, retire, expire);
         if (mine !== turn) return;
         if (!session.value) {
             mode.value = 'plans';
@@ -223,6 +265,7 @@ async function begin(request: Action) {
         }
         if (!current() || (owner && session.value.id !== owner.id)) return retire();
         if (request.startsWith('plan=')) return await openPlan(request.slice(5));
+        if (request.startsWith('amend=')) return await openPublication(request.slice(6));
         if (request === 'library' || request === 'submissions') return await list(request === 'submissions');
         if (request === 'leave') {
             mode.value = 'leave';
@@ -246,7 +289,7 @@ async function begin(request: Action) {
             core.value = engine;
             source.value = data;
             mode.value = 'submit';
-        } else {
+        } else if (!props.plan?.amendment) {
             mode.value = 'save';
             const data = await fileSource();
             title.value = (
@@ -299,6 +342,33 @@ async function openPlan(id: string) {
     } finally {
         busy.value = false;
     }
+}
+/** Edit the edition the walker actually saw. The editor and its exports retain credit, never private plan permissions. */
+async function openPublication(fragment: string) {
+    const [id, version] = fragment.split('.');
+    const mine = turn;
+    if (!id || !version || !current()) return;
+    const reply = await session.value!.api.routes('GET', `contributed-routes/${encodeURIComponent(id)}/edit`);
+    if (!current() || mine !== turn) return;
+    const publication = reply.body as unknown as Publication;
+    mode.value = 'unavailable';
+    if (reply.status === 409 || reply.status === 403) {
+        problem.value = t(reply.status === 409 ? 'community.editor.amend_pending' : 'community.editor.closed');
+        return;
+    }
+    if (reply.status !== 200 || !publication?.route || publication.id !== id || !Number.isInteger(publication.revision))
+        return alert(reply.status);
+    if (publication.version_id !== version) return alert(412);
+    const { route, revision } = publication;
+    const credit = {
+        id,
+        revision: version,
+        title: route.title,
+        author: route.author,
+        licence: route.licence,
+        original: route.credit,
+    };
+    emit('load', { id, revision, route: { ...route, credit }, amendment: publication }, planBytes(route), current);
 }
 async function edit(row: Listing | string) {
     const id = typeof row === 'string' ? row : row.id;
@@ -379,19 +449,23 @@ async function update({ id, revision }: Plan, route: RouteData) {
     const path = `route-plans/${id}` as const;
     let reply = await api.routes('PUT', path, { revision, route });
     // The newer version can be this tab's own. Then nobody else's work is in the way, and this save goes on from it.
-    if (reply.status === 412 && unheard.size) {
+    if (reply.status === 412 && unheard.has(id)) {
         const { status, body } = await api.routes('GET', path);
         const latest = body as unknown as Plan;
         if (status !== 200) reply = { status };
-        else if (unheard.has(id + contentOf(latest.route)))
+        else if (current() && unheard.get(id)?.has(contentOf(latest.route)))
             reply = await api.routes('PUT', path, { revision: latest.revision, route });
     }
-    if (reply.status === 200) unheard.clear();
-    else if (current() && (!reply.status || reply.status >= 500)) unheard.add(id + contentOf(route));
+    if (reply.status === 200) unheard.delete(id);
+    else if (current() && (!reply.status || reply.status >= 500)) {
+        const versions = unheard.get(id) ?? new Set<string>();
+        versions.add(contentOf(route));
+        unheard.set(id, versions);
+    }
     return reply;
 }
 async function save(asNew: boolean) {
-    if (busy.value || !current() || !source.value) return;
+    if (busy.value || !current() || !source.value || props.plan?.amendment) return;
     const mine = turn;
     busy.value = true;
     problem.value = '';
@@ -433,7 +507,7 @@ async function save(asNew: boolean) {
             emit('saved', result.value);
         }
         if (props.request === 'leave') emit('close', true);
-        else if (old && (props.request === 'save-as' || mode.value === 'gone'))
+        else if (old && (props.request === 'save-as' || mode.value === 'gone' || mode.value === 'conflict'))
             emit('load', result.value, planBytes(result.value.route), current);
         else mode.value = 'saved';
     } finally {
@@ -449,20 +523,36 @@ function confirmZone() {
 async function send(route: RouteData, fields: Record<string, unknown>, confirmed = false) {
     if (!current() || busy.value) return;
     const old = source.value?.version;
+    const amendment = source.value?.amendment;
     const mine = turn;
     busy.value = true;
     problem.value = '';
     try {
+        // Compare the private plan with the complete save. The public line can be shorter and omit private places.
+        const id = source.value?.plan?.plan_id;
+        if (id && unheard.has(id)) {
+            const { status, body } = await session.value!.api.routes('GET', `route-plans/${id}`);
+            if (!current() || mine !== turn) return;
+            if (status !== 200 && status !== 404) return alert(status);
+            const latest = body as unknown as Plan;
+            if (status === 200 && latest?.id === id && latest.route && unheard.get(id)?.has(contentOf(latest.route)))
+                fields = { ...fields, plan_revision: latest.revision };
+        }
         if (!(await allowed(route, { fields, confirmed })) || mine !== turn) return;
         const reply = await session.value!.api.routes(
             old ? 'PUT' : 'POST',
-            old ? `contributed-routes/${old.id}` : 'contributed-routes',
+            amendment
+                ? `contributed-routes/${amendment.id}/revisions`
+                : old
+                  ? `contributed-routes/${old.id}`
+                  : 'contributed-routes',
             { ...fields, route },
         );
         if (!current() || mine !== turn) return;
         if (reply.status < 200 || reply.status >= 300 || !reply.body?.id)
             return alert(reply.status, reply.body?.errors);
         mode.value = 'sent';
+        if (amendment) emit('amended');
     } finally {
         busy.value = false;
     }
@@ -475,7 +565,20 @@ async function saveBeforeLeaving() {
 </script>
 
 <template>
-    <AppDialog :open="!!request" :title="heading" @close="close()">
+    <main v-if="lockedTo" class="plan-desk plan-locked wrap">
+        <h1>{{ t('community.editor.login') }}</h1>
+        <p role="alert">{{ t('community.editor.expired') }}</p>
+        <div class="plan-actions">
+            <a class="btn primary" :href="path('/login')" target="_blank" rel="noopener noreferrer">{{
+                t('community.editor.login')
+            }}</a>
+            <button type="button" class="btn outline" :disabled="busy" data-testid="resume-plan" @click="resume">
+                {{ t('community.editor.resume') }}
+            </button>
+        </div>
+        <p v-if="problem" role="alert" tabindex="-1" ref="message">{{ problem }}</p>
+    </main>
+    <AppDialog v-else :open="!!request" :title="heading" @close="close()">
         <div ref="desk" class="plan-desk" data-testid="route-library" :aria-busy="busy || loading">
             <p v-if="loading" role="status">{{ base.t('gpx.picture.library') }}…</p>
             <template v-else-if="words">
@@ -577,17 +680,20 @@ async function saveBeforeLeaving() {
                         @submit="send"
                         @confirm-zone="confirmZone"
                         @navigate="resetWarning"
-                        @back="list(true)"
+                        @back="source.amendment ? close() : list(true)"
                     />
                     <p v-else>{{ t('community.editor.short') }}</p>
                 </template>
                 <template v-else-if="mode === 'leave'">
-                    <p>{{ t('community.editor.leave_note') }}</p>
+                    <p>{{ plan?.amendment ? t('community.editor.amend_leave') : t('community.editor.leave_note') }}</p>
                     <div class="plan-actions">
                         <button class="btn outline" :disabled="busy" @click="close(true)">
                             {{ t('community.editor.discard') }}
                         </button>
-                        <button class="btn primary" :disabled="busy" @click="saveBeforeLeaving">
+                        <button v-if="plan?.amendment" class="btn primary" @click="close()">
+                            {{ t('community.editor.back') }}
+                        </button>
+                        <button v-else class="btn primary" :disabled="busy" @click="saveBeforeLeaving">
                             {{ t('community.editor.save') }}
                         </button>
                     </div>
@@ -624,10 +730,23 @@ async function saveBeforeLeaving() {
                 </form>
                 <template v-else-if="mode === 'saved' || mode === 'sent'">
                     <p role="status">
-                        {{ mode === 'sent' ? t('community.editor.sent_note') : t('community.editor.saved_note') }}
+                        {{
+                            mode === 'sent'
+                                ? source?.amendment
+                                    ? t('community.editor.amend_sent')
+                                    : t('community.editor.sent_note')
+                                : t('community.editor.saved_note')
+                        }}
                     </p>
                     <div class="plan-actions">
-                        <button type="button" class="btn outline" @click="list(mode === 'sent')">
+                        <a
+                            v-if="mode === 'sent' && source?.amendment"
+                            class="btn outline"
+                            :href="path('/map') + '?r=' + source.amendment.id"
+                        >
+                            {{ t('community.editor.map') }}
+                        </a>
+                        <button v-else type="button" class="btn outline" @click="list(mode === 'sent')">
                             {{ mode === 'sent' ? t('community.editor.submissions') : t('community.editor.plans') }}
                         </button>
                         <button type="button" class="btn primary" @click="close()">

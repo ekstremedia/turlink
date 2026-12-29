@@ -1,6 +1,6 @@
 <script setup vapor lang="ts">
 // The site header of every Vue page, the same as the landing page's (resources/views/landing.html): the
-// brand, the main links, the theme switch, and the account's links. Plain links, because the landing page
+// brand, the main links, the language and theme, and the account's links. Plain links, because the landing page
 // is not an Inertia page and a visit to it must load a document; the account pages are few and small.
 //
 // Which account links show is the document's business (`data-account` on <html>, set by the inline script
@@ -9,12 +9,14 @@
 // true. Below 1180 px the links are in a menu dialog, and "About TurLink" is a dialog at every width.
 import { ref } from 'vue';
 import { useAccountHint } from '../account/hint';
-import { useI18n } from '../i18n';
+import { useI18n, type LanguageLink } from '../i18n';
+import ReadingTools from './ReadingTools.vue';
 import AboutDialog from './ui/AboutDialog.vue';
 import AppDialog from './ui/AppDialog.vue';
 import AppIcon from './ui/AppIcon.vue';
 import BrandMark from './ui/BrandMark.vue';
-import ThemeSwitch from './ui/ThemeSwitch.vue';
+
+defineProps<{ languages: LanguageLink[] }>();
 
 const { t, path } = useI18n();
 const menuOpen = ref(false);
@@ -39,7 +41,7 @@ function showAbout() {
             <button type="button" @click="aboutOpen = true">{{ t('nav.about') }}</button>
         </nav>
         <div class="header-end">
-            <ThemeSwitch />
+            <ReadingTools :languages="languages" />
             <span class="divider"></span>
             <a class="login when-guest" :href="path('/login')">{{ t('nav.login') }}</a>
             <a class="btn outline when-guest" :href="path('/register')">{{ t('nav.register') }}</a>

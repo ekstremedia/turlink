@@ -171,6 +171,33 @@ describe('a map that was lost on the way', () => {
         vi.useRealTimers();
     });
 
+    it('offers another try when a map script hangs and mounts only once when it arrives late', async () => {
+        let release!: () => void;
+        const held = new Promise<void>((resolve) => (release = resolve));
+        const requested = vi.fn();
+        vi.doMock('../../resources/js/map/edit-tools', async () => {
+            requested();
+            await held;
+            return { Dock: undefined };
+        });
+        try {
+            const { host } = mount();
+            await vi.waitFor(() => expect(requested).toHaveBeenCalledTimes(1));
+            await vi.advanceTimersByTimeAsync(30_000);
+            expect(phase(host)).toBe('failed');
+            expect(again(host)).not.toBeNull();
+            again(host)!.click();
+            release();
+            await settle();
+            await vi.advanceTimersByTimeAsync(90_000);
+            expect(phase(host)).toBe('shown');
+            expect(started.calls).toHaveLength(1);
+        } finally {
+            release();
+            vi.doUnmock('../../resources/js/map/edit-tools');
+        }
+    });
+
     it('is there when the connection is back', async () => {
         const { host } = await mountLost();
         window.dispatchEvent(new Event('online'));

@@ -447,7 +447,10 @@ export function createAccountApi({
         readActivity: (id) => request('POST', '/account/activity/' + id + '/read'),
         friends: () => request('GET', '/account/friends'),
         blocks: () => request('GET', '/account/blocks'),
-        ask: (username) => request('POST', '/account/friends', { username }),
+        ask: (username, byline) =>
+            byline === undefined
+                ? request('POST', '/account/friends', { username })
+                : request('POST', '/account/friends/conditional', { username, byline }),
         accept: ({ id, username }) => request('POST', `/account/friends/${id}/conditional/accept`, { username }),
         endFriendship: ({ id, username, state, direction }) =>
             request('DELETE', `/account/friends/${id}/conditional`, {

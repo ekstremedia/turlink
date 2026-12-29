@@ -43,14 +43,12 @@ export interface Spot {
 
 /** What the map has of the chosen result. */
 export interface Chosen {
-    /** The preview's coarse line: drawn where no tile shows the route. */
+    /** The coarse preview line to draw until full detail arrives. */
     lines: Pieces;
     /** The line at full detail, once it has come. */
     full?: Pieces;
     /** The true extent of the whole. */
     bounds: Bounds;
-    /** It is an outing: no tile shows it, and its first and last points have words over or under them. */
-    outing?: boolean;
     /** A walk credited to its contributor in the preview. */
     community?: boolean;
     /** Which way it is walked, of an outing that may be followed: the map's own arrows and names (`course.ts`). */
@@ -302,7 +300,7 @@ export function routeLayer(
         const own = chosen === null ? [] : its ? [chosen, its] : [chosen];
         // Many found by name stand forward by themselves in the paths, which say what is put in front until they do.
         const held = own.length ? own : listed.length ? listed : paths.held();
-        // The chosen one stays in front while another is pointed at: until its full line is here, its path is its line.
+        // Keep the chosen path in front until the preview arrives.
         front = !focus.length ? held : chosen === null || focus.includes(chosen) ? focus : [...focus, ...own];
         paths.front(front, chosen !== null || listed.length > 0 || named);
     }
@@ -311,7 +309,7 @@ export function routeLayer(
     const lined = () => !!line && drawn.length > 0 && !paths.tiny(line.bounds);
     /** Whether a result is to have a dot as things stand; `own` is what `lined` says. */
     function wanted(id: string, own: boolean) {
-        if (id === chosen && (paths.far() || own)) return !own;
+        if (id === chosen && (paths.linesHidden() || own)) return !own;
         return paths.hidden() ? listed.includes(id) || lifted.includes(id) : paths.small(id);
     }
 
@@ -330,6 +328,12 @@ export function routeLayer(
     function arrange() {
         clearTimeout(gathering);
         gathered = seen();
+        // A preview needs at most its own dot. Skip projecting and grouping the rest of the search.
+        if (line && chosen !== null) {
+            gathering = undefined;
+            groups = [];
+            return put(lined());
+        }
         const placed: Array<{ id: string; x: number; y: number }> = [];
         const finish = () => {
             gathering = undefined;
@@ -353,14 +357,6 @@ export function routeLayer(
         take(0);
     }
 
-    /** Only the chosen one's dot anew, among the others as they were gathered: it lies on none, so no place is looked up. */
-    function arrangeChosen() {
-        // What is being worked out has the chosen one's dot when it is done.
-        if (chosen === null || gathering !== undefined) return;
-        groups = groups.map((ids) => ids.filter((id) => id !== chosen)).filter((ids) => ids.length);
-        put(lined());
-    }
-
     /** Adds the chosen one's own dot to the groups, if it is to have one, and hands them to the map. */
     function put(own: boolean) {
         if (chosen !== null && !line?.course && byId.has(chosen) && wanted(chosen, own)) groups.push([chosen]);
@@ -374,12 +370,9 @@ export function routeLayer(
 
     const data = () => ({ type: 'MultiLineString' as const, coordinates: drawn });
 
-    /** The chosen one's full line once it is here; before that the preview's, where no tile shows its path. */
+    /** A preview always supplies its own geometry, even where the catalogue has a tile. */
     function own(): Pieces {
-        const pieces = !line
-            ? []
-            : (line.full ?? (chosen !== null && !line.outing && paths.shows(chosen) ? [] : line.lines));
-        return pieces.filter((piece) => piece.length > 1);
+        return (line?.full ?? line?.lines ?? []).filter((piece) => piece.length > 1);
     }
 
     /** A layer that stands so is left: a style that is touched draws a new frame. */
@@ -696,15 +689,12 @@ export function routeLayer(
         draw(next: Chosen | null) {
             const before = line?.course?.way;
             line = next;
-            paths.detail(next ? chosen : null);
+            paths.focus(!!next && chosen !== null);
             render();
             // The same preview comes again with its full line: what lies over the line stays as it is.
             const turned = next?.course?.way !== before;
             if (turned) live.setCourse('chosen', next?.course ?? null);
-            // With its line drawn the chosen one may need no dot, and without it one again. While the camera is on its way
-            // the others wait for it to stop.
-            if (map.isMoving()) arrangeChosen();
-            else arrange();
+            arrange();
             if (next && unframed) {
                 unframed = false;
                 frame(next.bounds);

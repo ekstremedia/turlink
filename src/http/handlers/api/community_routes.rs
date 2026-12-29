@@ -1,6 +1,8 @@
 //! Public reads of reviewed walks. The database view exposes only the approved version of a visible route.
 //! Keep this projection separate from a private walk, a pending edit and the replaceable national catalogue.
 
+pub mod author;
+
 use std::collections::HashMap;
 
 use laravel::db::{self, FromRow, Json as DbJson};
@@ -9,10 +11,11 @@ use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde::Serialize;
 use serde_json::{Value, json};
+use turlink_core::heights::route_profile;
 
 use super::private_json;
 use super::route_answers::{public_id, refusal, stale};
-use crate::support::community::report_target;
+use crate::support::community::{present_changes, report_target};
 use crate::support::route_catalogue::{
     draw::{self, Ceilings, Extent},
     review::day,
@@ -105,19 +108,22 @@ impl Walk {
     }
 
     fn told(&self, off: bool) -> laravel::Result<Told> {
-        let picture = draw::pictures(
-            &[Extent::of(self.preview.0.iter().copied(), false)],
-            |_| self.preview.0.clone(),
-            &Ceilings::default(),
-        );
         Ok(Told {
             summary: self.summary(off),
-            drawing: picture
-                .drawing
+            drawing: drawing(&self.preview.0)
                 .map(serde_json::value::RawValue::from_string)
                 .transpose()?,
         })
     }
+}
+
+fn drawing(preview: &[[f64; 2]]) -> Option<String> {
+    draw::pictures(
+        &[Extent::of(preview.iter().copied(), false)],
+        |_| preview.to_vec(),
+        &Ceilings::default(),
+    )
+    .drawing
 }
 
 /// One indexed read for every community row on a page or in a saved list.
@@ -176,6 +182,9 @@ pub(super) enum Read {
     Follow(Option<u64>),
 }
 
+// At most 9,999 public points. No preview needs the original recording or the full submission.
+type FollowLine = DbJson<Vec<(f64, f64, Option<f64>)>>;
+
 /// A contributed id works even before an import. The live view must match on both reads in case of withdrawal.
 pub(super) async fn read(id: &str, revision: Option<&str>, read: Read) -> laravel::Result<Option<Response>> {
     let Ok(id) = Uuid::parse_str(id) else {
@@ -192,16 +201,19 @@ pub(super) async fn read(id: &str, revision: Option<&str>, read: Read) -> larave
     let off = switches::off(Switch::Follow).await?.is_some();
     let mut body = json!({"id":id, "revision":current});
     let preview = matches!(read, Read::Preview);
-    let (DbJson(mut details), can_contact, gravatar) = db::query!(
+    let (DbJson(mut details), can_contact, gravatar, heights) = db::query!(
         "SELECT jsonb_build_object('author', metadata->'author', 'licence', metadata->'licence',
             'description', metadata->'description', 'places', metadata->'places', 'duration_s', metadata->'duration_s',
             'ascent_m', metadata->'ascent_m', 'month', metadata->'month', 'walked_on', metadata->'walked_on',
-            'months', metadata->'months',
+            'months', metadata->'months', 'revision', revision,
+            'editor', CASE WHEN NOT EXISTS (SELECT 1 FROM contributed_route_versions v JOIN users e ON e.id = v.submitted_by
+                           WHERE v.id = {version} AND e.banned_at IS NOT NULL) THEN metadata->'editor' END,
             'suitable', metadata->'suitable', 'access', metadata->'access', 'changes', metadata->'changes',
-            'credit', route_credit(metadata->'credit', true)), can_contact, CASE WHEN {preview} THEN gravatar END
+            'credit', route_credit(metadata->'credit', true)), can_contact, CASE WHEN {preview} THEN gravatar END,
+            CASE WHEN {preview} AND metadata->>'ascent_m' IS NOT NULL THEN follow_line END
            FROM public_contributed_routes WHERE id = {version}"
     )
-    .select_one_as::<(DbJson<Value>, bool, Option<Uuid>)>()
+    .select_one_as::<(DbJson<Value>, bool, Option<Uuid>, Option<FollowLine>)>()
     .await?
     .or_abort(404)?;
     body["notice"] = json!(super::route_answers::Notice::community(
@@ -210,6 +222,13 @@ pub(super) async fn read(id: &str, revision: Option<&str>, read: Read) -> larave
     ));
     match read {
         Read::Preview => {
+            present_changes(&mut details);
+            if let Some(DbJson(line)) = heights {
+                let profile = route_profile(&line, walk.distance.round(), walk.finish == "return_same_way");
+                if !profile.is_empty() {
+                    details["profile"] = json!(profile);
+                }
+            }
             if can_contact {
                 details["can_contact"] = json!(true);
                 if let Some(gravatar) = gravatar {
@@ -257,7 +276,7 @@ pub(super) async fn read(id: &str, revision: Option<&str>, read: Read) -> larave
 async fn line(version: i64) -> laravel::Result<(Vec<[f64; 2]>, bool)> {
     #[derive(FromRow)]
     struct Geometry {
-        follow_line: DbJson<Vec<(f64, f64, Option<f64>)>>,
+        follow_line: FollowLine,
         exact: bool,
     }
     let row = db::query!(

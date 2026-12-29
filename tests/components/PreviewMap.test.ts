@@ -2,33 +2,31 @@
 // comes, and it does come. The map's own code is a stand-in; tests/browser/route-library.spec.ts has the real one.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { readFileSync } from 'node:fs';
+import { h, shallowRef, type Component } from 'vue';
+import type { Place } from '../../resources/js/route-library/route';
+import { fakeMap } from '../unit/fake-map';
 import PreviewMap from '../../resources/js/route-library/PreviewMap.vue';
 import { forgetStyle } from '../../resources/js/gpx/map-style';
 import { mountPage, unmountPages } from './mount';
 
-interface MadeMap {
-    said: Record<string, (event: unknown) => void>;
-}
-const made = vi.hoisted(() => ({ maps: [] as MadeMap[], watched: vi.fn() }));
+let view: ReturnType<typeof fakeMap>;
+const loaded = vi.fn();
+const watched = vi.fn();
+const makeMap = vi.fn(function () {
+    return { ...view.map, once: loaded, resize: vi.fn(), remove: vi.fn() };
+});
 vi.mock('../../resources/js/map/live', async () => ({
-    registerProtocols: () => {},
-    watchLostTiles: made.watched,
+    registerProtocols: vi.fn(),
+    compactPreviewCredits: vi.fn(),
+    watchLostTiles: watched,
     isLostTile: (await import('../../resources/js/map/live-style')).isLostTile,
-    Map: class {
-        constructor() {
-            made.maps.push(this);
-        }
-        said: MadeMap['said'] = {};
-        on(type: string, then: (event: unknown) => void) {
-            this.said[type] = then;
-        }
-        once() {}
-        remove() {}
-    },
+    Map: makeMap,
     LngLatBounds: class {
         extend() {}
     },
-    Marker: class {},
+    get Marker() {
+        return (view.live as { Marker: unknown }).Marker;
+    },
 }));
 
 const outdoor = JSON.parse(readFileSync('public/map/outdoor.json', 'utf8')) as object;
@@ -49,8 +47,10 @@ const mount = () =>
 beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
     forgetStyle();
-    made.maps.length = 0;
-    made.watched.mockClear();
+    view = fakeMap();
+    makeMap.mockClear();
+    loaded.mockClear();
+    watched.mockClear();
     online = false;
     vi.stubGlobal(
         'fetch',
@@ -73,25 +73,24 @@ describe('the preview of a route in poor signal', () => {
         expect(host.querySelector('[data-testid="plan-preview"] svg path')).not.toBeNull();
         online = true;
         await vi.advanceTimersByTimeAsync(5_000);
-        await vi.waitFor(() => expect(made.maps).toHaveLength(1));
-        expect(made.watched).toHaveBeenCalledWith(made.maps[0], {
+        await vi.waitFor(() => expect(makeMap).toHaveBeenCalledTimes(1));
+        expect(watched).toHaveBeenCalledWith(makeMap.mock.results[0]!.value, {
             terrain: expect.stringMatching(/^pmtiles:.*terrain.*\/{z}\/{x}\/{y}$/),
         });
         window.dispatchEvent(new Event('online'));
         await vi.advanceTimersByTimeAsync(5 * 60_000);
-        expect(made.maps).toHaveLength(1);
+        expect(makeMap).toHaveBeenCalledTimes(1);
     });
 
     it('writes to the console what goes wrong with the map, and not every tile that was lost', async () => {
         online = true;
         mount();
-        await vi.waitFor(() => expect(made.maps).toHaveLength(1));
+        await vi.waitFor(() => expect(makeMap).toHaveBeenCalledTimes(1));
         const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
-        const { said } = made.maps[0]!;
-        said.error!({ sourceId: 'basemap', tile: {}, error: new TypeError('Failed to fetch') });
+        view.fire('error', { sourceId: 'basemap', tile: {}, error: new TypeError('Failed to fetch') });
         expect(logged).not.toHaveBeenCalled();
         const broken = new Error('layers.water.paint: unknown property');
-        said.error!({ error: broken });
+        view.fire('error', { error: broken });
         expect(logged.mock.calls).toEqual([[broken]]);
         logged.mockRestore();
     });
@@ -104,6 +103,50 @@ describe('the preview of a route in poor signal', () => {
         window.dispatchEvent(new Event('online'));
         await vi.advanceTimersByTimeAsync(5 * 60_000);
         expect(fetch).toHaveBeenCalledTimes(1);
-        expect(made.maps).toHaveLength(0);
+        expect(makeMap).toHaveBeenCalledTimes(0);
     });
+});
+
+it('focuses a change before load, keeps it in view on resize and shows a removed place only while inspecting it', async () => {
+    online = true;
+    const added: Place = { kind: 'hut', lon: 10.002, lat: 60.003, name: 'Cabin', note: '' };
+    const removed: Place = { kind: 'parking', lon: 10.007, lat: 60.008, name: 'Parking', note: '' };
+    const preview = shallowRef<{ showPlace(place: Place): void; fit(): void }>();
+    const host = mountPage({
+        render: () =>
+            h(PreviewMap as unknown as Component, {
+                ref: preview,
+                points: [
+                    [10, 60, null],
+                    [10.01, 60.01, null],
+                ],
+                first: 0,
+                last: 1,
+                places: [added],
+                tilesUrl: '/tiles',
+                label: 'Preview',
+            }),
+    });
+    Object.defineProperties(host.querySelector('.plan-map-canvas')!, {
+        clientWidth: { value: 300 },
+        clientHeight: { value: 180 },
+    });
+    preview.value!.showPlace(added);
+    await vi.waitFor(() => expect(loaded).toHaveBeenCalled());
+    loaded.mock.calls[0]![1]();
+    expect(view.camera).toMatchObject({ lng: added.lon, lat: added.lat });
+    expect(view.camera.zoom).toBeGreaterThanOrEqual(16);
+    expect(view.container.querySelectorAll('.plan-place')).toHaveLength(1);
+    expect(view.container.querySelectorAll('.plan-place-focus')).toHaveLength(1);
+    view.fire('resize');
+    expect(view.moves.at(-1)?.to).toMatchObject({ center: [added.lon, added.lat] });
+
+    preview.value!.showPlace(removed);
+    expect(view.camera).toMatchObject({ lng: removed.lon, lat: removed.lat });
+    expect(view.container.querySelectorAll('.plan-place')).toHaveLength(2);
+    expect(view.container.querySelectorAll('.plan-place-focus')).toHaveLength(1);
+    preview.value!.fit();
+    expect(view.moves.at(-1)?.how).toBe('fit');
+    expect(view.container.querySelectorAll('.plan-place')).toHaveLength(1);
+    expect(view.container.querySelector('.plan-place-focus')).toBeNull();
 });

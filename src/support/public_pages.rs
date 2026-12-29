@@ -25,6 +25,8 @@ pub enum PublicPage {
     Gpx,
     /// The common questions and their answers.
     About,
+    /// Map layers, licences and the technology used by TurLink.
+    Sources,
     /// Released changes on the website and in the apps.
     Changelog,
     /// What happens to personal information on the service.
@@ -35,11 +37,12 @@ pub enum PublicPage {
 
 impl PublicPage {
     /// Every public page, in the order the sitemap has them.
-    pub const ALL: [PublicPage; 7] = [
+    pub const ALL: [PublicPage; 8] = [
         Self::Front,
         Self::Map,
         Self::Gpx,
         Self::About,
+        Self::Sources,
         Self::Changelog,
         Self::Privacy,
         Self::Terms,
@@ -52,6 +55,7 @@ impl PublicPage {
             PublicPage::Map => "/map",
             PublicPage::Gpx => "/gpx",
             PublicPage::About => "/about",
+            PublicPage::Sources => "/kilder",
             PublicPage::Changelog => "/changelog",
             PublicPage::Privacy => "/privacy",
             PublicPage::Terms => "/terms",
@@ -65,6 +69,7 @@ impl PublicPage {
             PublicPage::Map => locale.t("meta.map.title"),
             PublicPage::Gpx => locale.t("meta.gpx.title"),
             PublicPage::About => locale.t("meta.about.title"),
+            PublicPage::Sources => locale.t("meta.sources.title"),
             PublicPage::Changelog => locale.t("meta.changelog.title"),
             PublicPage::Privacy => locale.t("meta.privacy.title"),
             PublicPage::Terms => locale.t("meta.terms.title"),
@@ -78,6 +83,7 @@ impl PublicPage {
             PublicPage::Map => locale.t("meta.map.description"),
             PublicPage::Gpx => locale.t("meta.gpx.description"),
             PublicPage::About => locale.t("meta.about.description"),
+            PublicPage::Sources => locale.t("meta.sources.description"),
             PublicPage::Changelog => locale.t("meta.changelog.description"),
             PublicPage::Privacy => locale.t("meta.privacy.description"),
             PublicPage::Terms => locale.t("meta.terms.description"),

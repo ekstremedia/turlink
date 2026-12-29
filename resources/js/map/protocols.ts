@@ -12,7 +12,7 @@ import type { Source } from 'pmtiles';
 import contourWorkerUrl from 'maplibre-contour-worker?url';
 import { readRouteTile } from './route-protocol';
 import { removeContours } from './contours';
-import { createRetry, TRY_MS } from './retry';
+import { createRetry, inTime, TRY_MS } from './retry';
 import { TERRAIN_MAXZOOM } from './style';
 import type { FetchTile, TerrainImage } from './terrain-heights';
 
@@ -74,7 +74,12 @@ export class LaneSource extends FetchSource {
         const lane = await laneOf(this.archive, asked[0]);
         // Read by `super` before it first waits, so ranges asked for at the same time do not see each other's.
         this.url = `${this.archive}?lane=${lane}`;
-        return super.getBytes(...asked);
+        // The reader shares a header or directory across tiles and gives it no signal. A stalled read has to reject
+        // here for ArchiveCache to forget it. A tile still respects the caller's own cancellation.
+        const [offset, length, caller, etag] = asked;
+        const stop = new AbortController();
+        const signal = caller ? AbortSignal.any([caller, stop.signal]) : stop.signal;
+        return inTime(super.getBytes(offset, length, signal, etag), TRY_MS, stop);
     }
 }
 
@@ -168,17 +173,13 @@ export function statusOf(error: unknown): number {
  */
 export async function tryArchive(url: string): Promise<number> {
     const stop = new AbortController();
-    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
         const read = readTile({ url, type: /\/\d+$/.test(url) ? 'image' : 'json' }, stop);
-        // The reader cannot give up a header, so the clock is beside it.
-        const late = new Promise<number>((resolve) => (timer = setTimeout(resolve, TRY_MS, 0)));
-        return await Promise.race([read.then(() => 200), late]);
+        // Bound the whole try as well as each range it needs.
+        await inTime(read, TRY_MS, stop);
+        return 200;
     } catch (error) {
         return statusOf(error);
-    } finally {
-        clearTimeout(timer);
-        stop.abort();
     }
 }
 
@@ -250,15 +251,7 @@ export function terrainFetcher(
         const url = tileAt(terrainTiles, { z, x, y });
         const request = new AbortController();
         const read = readTile({ url, type: 'image' }, request);
-        let timer: ReturnType<typeof setTimeout> | undefined;
-        // Not the signal alone: the reader waits for the archive's header without it.
-        const late = new Promise<never>((_, reject) => {
-            timer = setTimeout(() => {
-                reject(new Error(`no answer for ${url}`));
-                request.abort();
-            }, TERRAIN_TIMEOUT_MS);
-        });
-        const tile = await Promise.race([read, late]).finally(() => clearTimeout(timer));
+        const tile = await inTime(read, TERRAIN_TIMEOUT_MS, request);
         return tile.data ? decode(new Uint8Array(tile.data as ArrayBuffer)) : null;
     };
 }

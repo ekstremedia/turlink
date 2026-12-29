@@ -120,6 +120,7 @@ function fakeMap(container: HTMLElement, at: { center?: [number, number]; zoom?:
         getLayoutProperty: (id: string, property: string) => layers.find((held) => held.id === id)?.layout?.[property],
         setGlyphs: () => {},
         setSprite: () => {},
+        getSprite: () => [],
         setTerrain: (next: unknown) => void (terrain = next),
         getTerrain: () => terrain,
         setStyle: vi.fn(),

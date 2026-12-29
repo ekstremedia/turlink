@@ -17,6 +17,13 @@ import decodeWebp, { init as initDecoder } from '@jsquash/webp/decode.js';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const read = (path) => readFileSync(join(root, path), 'utf8');
+const plainViews = [
+    'resources/views/landing.html',
+    'resources/views/about.html',
+    'resources/views/tech_stack.html',
+    'resources/views/tech_stack_locked.html',
+    'resources/views/shared_trip.html',
+];
 
 test('the ridge beside the hiker stays put as daylight fades', async () => {
     await initDecoder(
@@ -79,12 +86,15 @@ test('the tokens and the shared parts are one file each, read by both kinds of p
     const app = read('resources/css/app.css');
     const design = read('src/support/design.rs');
 
-    for (const file of ['tokens.css', 'base.css', 'theme.css']) {
+    for (const file of ['tokens.css', 'base.css', 'theme.css', 'reading-tools.css']) {
         assert.match(app, new RegExp(`@import './${file.replace('.', '\\.')}'`), `app.css imports ${file}`);
         assert.ok(design.includes(`include_str!("../../resources/css/${file}")`), `design.rs embeds ${file}`);
     }
-    // Plain pages share the ridge and heart styles without adding them to the Vue bundle.
-    for (const file of ['summit.css', 'page-contours.css', 'landing.css', 'about.css']) {
+    // Load the ridge with the pages that use it, keeping it out of the common Vue stylesheet.
+    for (const file of ['login.css', 'profile-frame.css']) {
+        assert.ok(read(`resources/css/${file}`).includes("@import './ridge.css'"), `${file} imports ridge.css`);
+    }
+    for (const file of ['ridge.css', 'summit.css', 'page-contours.css', 'landing.css', 'about.css']) {
         assert.ok(design.includes(`include_str!("../../resources/css/${file}")`));
         assert.ok(!app.includes(file));
     }
@@ -114,6 +124,8 @@ test('the colours are defined once', () => {
         'tokens.css',
         'base.css',
         'quiet.css',
+        'reading-tools.css',
+        'ridge.css',
         'summit.css',
         'page-contours.css',
         'landing.css',
@@ -122,12 +134,7 @@ test('the colours are defined once', () => {
         'app.css',
     ].filter((file) => /--base:\s*#/.test(read(`resources/css/${file}`)));
     assert.deepEqual(definesBase, ['tokens.css']);
-    for (const view of [
-        'resources/views/landing.html',
-        'resources/views/about.html',
-        'resources/views/tech_stack.html',
-        'resources/views/tech_stack_locked.html',
-    ]) {
+    for (const view of plainViews) {
         assert.ok(!/--base:\s*#/.test(read(view)), `${view} defines no colours`);
     }
     // `/tech-stack` mixes every rock colour from tokens.css rather than writing hex literals.
@@ -172,6 +179,8 @@ test('a file the shared CSS names exists, and is ours', () => {
         'tokens.css',
         'base.css',
         'quiet.css',
+        'reading-tools.css',
+        'ridge.css',
         'summit.css',
         'page-contours.css',
         'landing.css',
@@ -218,7 +227,8 @@ test('the shared icons are one file, read by both kinds of page; the editing too
         'resources/js/components/RestoreOffer.vue',
         'resources/js/components/RestoreNotes.vue',
         'resources/js/components/UpdateNotice.vue',
-        'resources/js/components/LanguageSwitcher.vue',
+        'resources/js/components/ReadingTools.vue',
+        'resources/js/components/LanguageDisclosure.vue',
         'resources/js/components/SiteHeader.vue',
     ];
     for (const file of upFront) {
@@ -230,20 +240,16 @@ test('the shared icons are one file, read by both kinds of page; the editing too
         );
     }
 
-    // Every icon the plain views ask for is there: a missing one would draw nothing.
-    for (const view of [
-        'resources/views/landing.html',
-        'resources/views/about.html',
-        'resources/views/tech_stack.html',
-        'resources/views/tech_stack_locked.html',
-    ]) {
-        const asked = [...read(view).matchAll(/icon\("([a-z0-9-]+)"/g)].map((m) => m[1]);
-        assert.ok(asked.includes('sun') && asked.includes('moon'), `${view} has both theme icons`);
-        assert.equal(
-            asked.includes('chevron-up'),
-            !view.endsWith('/landing.html'),
-            `${view} uses the up arrow only for a footer menu`,
-        );
+    // Expand the shared partial to check its icons alongside each plain view's own requests.
+    const include = '{% include "partials.reading_tools" %}';
+    const tools = read('resources/views/partials/reading_tools.html');
+    for (const view of plainViews) {
+        const html = read(view);
+        const header = html.match(/<header\b[^>]*>[\s\S]*?<\/header>/)?.[0];
+        assert.ok(header?.includes(include), `${view} keeps language and theme in its header`);
+        assert.equal(html.indexOf(include), html.lastIndexOf(include), `${view} includes the controls only once`);
+        const asked = [...html.replace(include, tools).matchAll(/icon\("([a-z0-9-]+)"/g)].map((m) => m[1]);
+        for (const name of ['sun', 'moon', 'check']) assert.ok(asked.includes(name), `${view} uses the ${name} icon`);
         assert.deepEqual(
             asked.filter((name) => !(name in icons)),
             [],
@@ -262,13 +268,7 @@ test('a page says in its own document that it fades in: a stylesheet that arrive
 });
 
 test('both root documents apply the stored theme before they paint', () => {
-    for (const view of [
-        'resources/views/landing.html',
-        'resources/views/about.html',
-        'resources/views/tech_stack.html',
-        'resources/views/tech_stack_locked.html',
-        'resources/views/app.html',
-    ]) {
+    for (const view of [...plainViews, 'resources/views/app.html']) {
         const html = read(view);
         // Only the Friends root binds its viewer before Inertia mounts.
         const root =

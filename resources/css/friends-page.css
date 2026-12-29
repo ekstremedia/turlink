@@ -1,0 +1,120 @@
+/* Standalone Friends shares the profile header. The map panel keeps its compact toolbar. */
+.profile.friends-page > .wrap {
+    max-width: 760px;
+}
+.friends-page .friends-view {
+    position: relative;
+    padding-bottom: 32px;
+}
+.friends-page .friends-tools {
+    padding: calc(var(--band) - var(--head) - 60px) 0 16px;
+    gap: 12px;
+}
+.friends-page h1 {
+    font-size: clamp(1.875rem, 6vw, 2.5rem);
+    letter-spacing: -0.045em;
+    line-height: 1.1;
+}
+.friends-page .friend-add-toggle {
+    padding: 8px 14px;
+    margin-left: auto;
+}
+.friends-page :is(.friends-section, .friend-add-form) {
+    margin: 0 0 var(--space);
+    padding: var(--inset);
+    border: 1px solid var(--line);
+    border-radius: calc(var(--radius) + 4px);
+    background: var(--surface);
+}
+.friends-page .friend-add-form[inert] {
+    inset-inline: 0;
+}
+.friends-page .friends-add .field {
+    margin-top: 0;
+}
+.friends-page .friends-privacy {
+    margin: 12px 0;
+    font-size: 0.91rem;
+}
+.friends-page .friends-add .primary {
+    margin-top: 0;
+}
+.friends-page .friends-status {
+    min-height: 0;
+    margin: 0;
+}
+.friends-page .friends-feedback > :not(:empty) {
+    margin-bottom: var(--space);
+}
+.friends-page .friends-section:has(> #friends-list-title) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+}
+.friends-page .friends-refresh {
+    color: var(--muted);
+    margin: -8px -10px -8px 0;
+}
+.friends-page .friends-section > :is(ul, .case-note) {
+    grid-column: 1 / -1;
+}
+.friends-page .friends-section li:last-child {
+    padding-bottom: 0;
+}
+.friends-page .friend-actions {
+    margin-left: auto;
+    max-width: 100%;
+}
+.friends-page .friend-actions .btn {
+    padding: 6px 12px;
+    font-size: 0.9rem;
+}
+.friends-page .friends-section [data-testid='friends-empty'] {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin: 14px 0 0;
+    padding-top: 16px;
+    border-top: 1px solid var(--line);
+}
+.friends-page [data-testid='friends-empty'] svg {
+    flex: none;
+    box-sizing: content-box;
+    padding: 10px;
+    color: var(--accent);
+    background: var(--selected);
+    border-radius: 50%;
+}
+.friends-page .account-links {
+    margin-top: 0;
+    justify-content: start;
+}
+.friends-page .account-links a {
+    gap: 8px;
+    color: var(--muted);
+}
+.friends-page .account-links a:hover {
+    color: var(--accent);
+}
+@container (min-width: 32rem) {
+    .friends-page .friends-add {
+        display: grid;
+        align-items: start;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 0 14px;
+    }
+    .friends-page .friends-add .field {
+        display: contents;
+    }
+    .friends-page .friends-add :is(label, .field-error, .friends-privacy) {
+        grid-column: 1 / -1;
+    }
+    .friends-page .friends-add .primary {
+        grid-area: 2 / 2;
+        margin-top: 7px;
+        min-height: 48px;
+    }
+    .friends-page .friends-privacy {
+        margin-bottom: 0;
+    }
+}

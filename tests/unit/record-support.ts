@@ -132,7 +132,14 @@ export function fakeServer() {
             answer({ kind: 'points', uuid, body: points }, () => {
                 const one = trip(uuid);
                 if ((proof?.upload_epoch ?? 0) !== (one.uploadEpoch ?? 0))
-                    return { status: 409, body: { next_seq: one.nextSeq, upload_epoch: one.uploadEpoch ?? 0 } };
+                    return {
+                        status: 409,
+                        body: {
+                            message: 'api.error.trip_seq_gap',
+                            next_seq: one.nextSeq,
+                            upload_epoch: one.uploadEpoch ?? 0,
+                        },
+                    };
                 if (points[0]!.seq > one.nextSeq) {
                     return { status: 409, body: { message: 'api.error.trip_seq_gap', next_seq: one.nextSeq } };
                 }

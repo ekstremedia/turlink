@@ -50,6 +50,14 @@
     gap: 7px;
     font-weight: 700;
 }
+.walk-place-tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+.walk-place-tools .btn {
+    flex: 1 0 auto;
+}
 .walk-form .walk-icon {
     justify-content: flex-start;
 }
@@ -282,6 +290,14 @@
     font-size: 0.9rem;
     color: var(--muted);
     cursor: pointer;
+}
+.route-stop {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 44px;
+    align-items: center;
+}
+.route-stop .square {
+    color: var(--accent);
 }
 .route-stops button span {
     flex: 1;

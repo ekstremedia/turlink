@@ -368,11 +368,18 @@ pub async fn destroy(
     let id = trip_uuid(&id)?;
     db::transaction(async |_| {
         lock(&user).await?;
-        read(user.id, id, Some(revision)).await?;
         let owner = user.id;
-        db::query!("DELETE FROM route_plans WHERE id = {id} AND owner_id = {owner}")
-            .delete()
-            .await?;
+        let deleted =
+            db::query!("DELETE FROM route_plans WHERE id = {id} AND owner_id = {owner} AND revision = {revision}")
+                .delete()
+                .await?;
+        if deleted == 0 {
+            // Missing from this account is success. Only a plan still here can have changed elsewhere.
+            let current = db::query!("SELECT revision FROM route_plans WHERE id = {id} AND owner_id = {owner}")
+                .scalar::<i64>()
+                .await?;
+            laravel::abort_if(current.is_some(), 412)?;
+        }
         Ok(no_content())
     })
     .await

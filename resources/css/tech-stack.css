@@ -37,9 +37,7 @@
     max-width: 1120px;
 }
 
-.tech-stack-page > header,
-.tech-stack-page > main,
-.tech-stack-page > footer {
+.tech-stack-page > main {
     position: relative;
     z-index: 1;
 }

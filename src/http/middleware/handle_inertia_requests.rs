@@ -34,8 +34,7 @@ impl HandleInertiaRequests {
 
     /// The middleware of a public page, which is the same for everyone: it sends its own texts
     /// in its own language, asks for no session (so no cookie is set and the page stays
-    /// cacheable) and keeps its document small by leaving the error texts out. A failure on
-    /// such a page renders the error page with the server's own message.
+    /// cacheable). Only an error needs the fallback messages and language links.
     pub fn public_page() -> Self {
         Self {
             audience: Audience::PublicPage,
@@ -55,15 +54,18 @@ impl HandleInertiaRequests {
 
 impl inertia::Middleware for HandleInertiaRequests {
     async fn share(&self, request: &Request) -> laravel::Result<Props> {
-        if self.audience == Audience::PublicPage {
-            return Ok(Props::new());
-        }
-
         let locale = Locale::of_path(request.path());
-        let messages = locale.messages(&["error.", "nav."]);
+        // Page handlers supply their own texts and links. Only the error page needs these defaults.
+        let messages = inertia::lazy(async move || locale.messages(&["error.", "nav.", "common.language"]));
+        let path = request.path().to_owned();
+        let languages = inertia::lazy(async move || {
+            // Do not copy a query string or turn an unknown path into a link to another host.
+            let local = path.strip_prefix(&locale.path("/")).unwrap_or(&path);
+            Locale::switcher(&format!("/{}", local.trim_start_matches(['/', '\\'])))
+        });
         // No `auth` at all, not a `null` one, which the header would read as "logged out".
-        if self.audience == Audience::UnknownAddress {
-            return Ok(props! { locale => locale.code(), messages => messages });
+        if self.audience != Audience::Account {
+            return Ok(props! { locale => locale.code(), messages => messages, languages => languages });
         }
 
         let user: Option<User> = request.user().await?;
@@ -71,6 +73,7 @@ impl inertia::Middleware for HandleInertiaRequests {
         Ok(props! {
             locale => locale.code(),
             messages => messages,
+            languages => languages,
             // Only what the person typed themselves (`User::profile`): no id, nothing of the password.
             auth => json!({ "user": user.as_ref().map(User::profile) }),
         })

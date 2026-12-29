@@ -42,7 +42,7 @@ function submit() {
 </script>
 
 <template>
-    <QuietShell class="enter" :languages="languages">
+    <QuietShell summit class="enter" :languages="languages">
         <template #link>
             <a v-if="auth.user" class="quiet-link" :href="path('/profile')">{{ t('nav.profile') }}</a>
             <a v-else class="quiet-link" :href="path('/login')">{{ t('nav.login') }}</a>

@@ -59,7 +59,7 @@
     --zone: #7a4bd1;
     --ring: #fff;
     --logo-cut: #0e251a;
-    --land: url(/images/dusk.webp);
+    --land: url(/images/ridge-sunset.webp);
     --shadow: 0 16px 55px #051f1736;
     --radius: 12px;
     --side: clamp(22px, 6.4vw, 110px);
@@ -96,17 +96,15 @@
     --danger: #aa2923;
     --on-danger: #fff;
     --logo-cut: #edf4ed;
-    --land: url(/images/morning.webp);
 }
-/*
- * A phone shows a tall strip of the photograph, so it fetches one: the 860 px from 820 to 1680 of the 1860, cut so that 82 %
- * across the strip is 82 % across the whole (`--photo-at` of `quiet.css` shows the same picture of either). A third of the bytes.
- */
+/* Account pages use the original ridge photo in both themes, with a smaller crop on phones. */
 @media (max-width: 460px) {
     :root {
-        --land: url(/images/dusk-phone.webp);
+        --land: url(/images/ridge-sunset-phone.webp);
     }
-    :root[data-theme='light'] {
-        --land: url(/images/morning-phone.webp);
+}
+@media (min-width: 920px) and (min-resolution: 1.5dppx), (min-width: 1861px) {
+    :root {
+        --land: url(/images/ridge-sunset-hd.webp);
     }
 }

@@ -142,7 +142,7 @@ function drop(file: File) {
     return event;
 }
 
-/** The row that opens the example trip. (The first button of the page is the theme switch now.) */
+/** The row that opens the example trip. */
 const exampleButton = (host: HTMLElement) => host.querySelector<HTMLButtonElement>('[data-open="example"]')!;
 
 describe('the page', () => {
@@ -186,11 +186,13 @@ describe('the page', () => {
         expect(host.querySelector('.open-list')!.firstElementChild!.getAttribute('data-keep')).toBe('area');
     });
 
-    it('has the language links and the notice of a new version under the tool, outside the main area', () => {
+    it('keeps language and theme together at the top and reserves the footer for updates', () => {
         const host = mountPage();
 
         const foot = host.querySelector('footer')!;
-        expect(foot.querySelector('nav a[href="/gpx"]')).not.toBeNull();
+        expect(host.querySelector('header .lang a[href="/gpx"]')).not.toBeNull();
+        expect(host.querySelector('header .lang + .theme-control [data-theme-switch]')).not.toBeNull();
+        expect(foot.querySelector('a, [data-theme-switch]')).toBeNull();
         expect(foot.querySelector('[data-update="area"]')).not.toBeNull();
         expect(host.querySelector('main')!.contains(foot)).toBe(false);
     });
@@ -1412,6 +1414,28 @@ describe('drawing a route in the page', () => {
         return { host, fetch };
     }
 
+    it('keeps the final point when a page visit unmounts the editor before the draft timer runs', async () => {
+        vi.stubGlobal('indexedDB', new IDBFactory());
+        const { host } = await drawing();
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        try {
+            edit(host, 'draw-centre').click();
+            await vi.advanceTimersByTimeAsync(1);
+            expect(text(host, '[data-viewer="status"]')).toContain('1 punkt');
+            app!.unmount();
+            app = undefined;
+        } finally {
+            vi.useRealTimers();
+        }
+        const store = idbStore();
+        await vi.waitFor(async () => expect(await store.load()).toMatchObject({ name: 'Tegnet rute' }));
+        const back = mountPage();
+        const restore = () => back.querySelector<HTMLButtonElement>('[data-keep="restore"]');
+        await vi.waitFor(() => expect(restore()).toBeTruthy());
+        restore()!.click();
+        await vi.waitFor(() => expect(text(back, '[data-viewer="status"]')).toContain('1 punkt'));
+    });
+
     it('shows the pen controls on request without inventing totals or readings for an empty route', async () => {
         const { host, fetch } = await drawing();
 
@@ -1527,7 +1551,7 @@ describe('drawing a route in the page', () => {
         vi.stubGlobal('fetch', fetchOf());
         const host = mountPage('en', en);
 
-        expect(draw(host).textContent!.trim()).toBe('Draw a new route');
+        expect(draw(host).textContent!.trim()).toBe('Create a new route');
         draw(host).click();
         await vi.waitFor(() => expect(text(host, '[data-viewer="status"]')).toBe('Drawing “Drawn route”: 0 points.'));
     });

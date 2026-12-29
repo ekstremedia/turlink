@@ -21,7 +21,7 @@ import {
     type Made,
     type Place,
 } from './outings-support';
-import { jumpTo, liveMapReady, sourceData, stubImagery, watchForProblems } from './support';
+import { jumpTo, liveMapReady, mapCentre, pan, sourceData, stubImagery, watchForProblems } from './support';
 
 const nb = JSON.parse(readFileSync('lang/nb.json', 'utf8')) as Record<string, string>;
 
@@ -318,10 +318,27 @@ test('the title opens a terrain profile for a public path without reopening the 
     await openHalf(page, 'route');
     await page.getByTestId('map-goal-end').click();
     await page.getByTestId('map-follow-name').click();
-    const facts = page.getByRole('dialog', { name: loop.name });
+    const facts = page.getByRole('complementary', { name: loop.name });
     await expect(facts.getByTestId('map-profile')).toHaveAttribute('data-state', 'drawn');
     await expect(facts).toContainText(nb['map.follow.terrain']!);
+    await expect(page.locator('dialog[open]')).toHaveCount(0);
+    const canvas = page.getByTestId('map-canvas');
+    const column = (await facts.boundingBox())!;
+    expect(column.x + column.width).toBeLessThanOrEqual((await canvas.boundingBox())!.x + 1);
+    const before = await mapCentre(page);
+    await pan(page, 60);
+    await expect.poll(() => mapCentre(page)).not.toEqual(before);
+    await expect(facts).toBeVisible();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect
+        .poll(async () => {
+            const map = (await canvas.boundingBox())!;
+            const sheet = (await facts.boundingBox())!;
+            return map.height > 140 && map.y + map.height <= sheet.y + 1;
+        })
+        .toBe(true);
     await facts.getByRole('button', { name: nb['nav.close'] }).click();
+    await expect(page.getByTestId('map-follow-name')).toBeFocused();
     await expect(page.getByTestId('map-goal-end')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('map-follow-tell')).toHaveAttribute('aria-checked', 'true');
 });
@@ -341,7 +358,7 @@ test('is followed while a walk is recorded, which has nothing of it', async ({ p
     const title = page.getByTestId('map-follow-name');
     await expect(title).toHaveAccessibleName(ROUND.name);
     await title.click();
-    const facts = page.getByRole('dialog', { name: ROUND.name });
+    const facts = page.getByRole('complementary', { name: ROUND.name });
     await expect(facts).toContainText('© Kartverket');
     await expect(facts).toContainText(nb['routes.details.updated']!);
     await expect(facts).toContainText('2026');
@@ -776,7 +793,7 @@ for (const [kind, width, height] of [
         // A network has a combined length. Its lines do not make a single elevation profile.
         await openHalf(page, 'route');
         await page.getByTestId('map-follow-name').click();
-        const facts = page.getByRole('dialog', { name: NETWORK.name });
+        const facts = page.getByRole('complementary', { name: NETWORK.name });
         await expect(facts).toContainText(nb['routes.details.mapped']!);
         await expect(facts.getByTestId('map-profile')).toHaveCount(0);
         await page.keyboard.press('Escape');

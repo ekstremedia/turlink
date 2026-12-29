@@ -36,8 +36,9 @@
                         <circle cx="39.5" cy="6.5" r="3.7" fill="currentColor"/>
                         <path d="M13 34c4.5-6.2 10.6-3.7 6.4-8.5-1.8-2 .2-3.6 2-4.7-1 1.9-.8 2.9.9 4.1 6.3 4.4.6 6.3-1.6 9.1Z" fill="currentColor"/>
                     </svg>TurLink</a>
-                <a class="quiet-link when-guest" href="{{ login_href }}">{{ t["nav.login"] }}</a>
-                <a class="quiet-link when-account" href="{{ profile_href }}">{{ t["nav.profile"] }}</a>
+                {% block account %}<a class="quiet-link when-guest" href="{{ login_href }}">{{ t["nav.login"] }}</a>
+                <a class="quiet-link when-account" href="{{ profile_href }}">{{ t["nav.profile"] }}</a>{% endblock %}
+                {% include "partials.reading_tools" %}
             </header>
             <main class="quiet-main wrap">
                 {% block reading %}
@@ -53,28 +54,12 @@
                 <p>{{ t["about.upload_a"] }}</p>
                 <h2>{{ t["about.routes_q"] }}</h2>
                 <p>{{ t["about.routes_a"] }}</p>
+                <a class="onward" href="{{ sources_href }}">{{ t["about.sources"] }}</a>
                 <h2>{{ t["about.private_q"] }}</h2>
                 <p>{{ t["about.private_a"] }}</p>
                 {% endblock %}
             </main>
-            <footer class="quiet-foot wrap">
-                <div class="quiet-foot-end">
-                    {# The language lives in the address. Each link works on its own without JavaScript. #}
-                    <details class="lang">
-                        <summary><span class="sr-only">{{ t["common.language"] }}: </span>{% for language in languages if language.code == locale %}{{ language.name }}{% endfor %}{{ icon("chevron-up", 15) }}</summary>
-                        <ul>
-                            {%- for language in languages %}
-                            <li><a href="{{ language.href }}" hreflang="{{ language.code }}" lang="{{ language.code }}"{% if language.code == locale %} aria-current="page"{% endif %}>{{ language.name }}</a></li>
-                            {%- endfor %}
-                        </ul>
-                    </details>
-                    <button type="button" class="square" data-theme-switch>
-                        <span class="when-dark">{{ icon("sun", 21) }}<span class="sr-only">{{ t["nav.theme_light"] }}</span></span>
-                        <span class="when-light">{{ icon("moon", 21) }}<span class="sr-only">{{ t["nav.theme_dark"] }}</span></span>
-                    </button>
-                </div>
-            </footer>
         </div>
-        {% include "partials.languages" %}
+        {% include "partials.languages" %}{% block enhance %}{% endblock %}
     </body>
 </html>

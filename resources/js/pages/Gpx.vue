@@ -26,7 +26,6 @@
 import { router } from '@inertiajs/vue3';
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from 'vue';
 import GpxOpener from '../components/GpxOpener.vue';
-import LanguageSwitcher from '../components/LanguageSwitcher.vue';
 import type { ProjectAction } from '../components/ProjectMenu.vue';
 import RestoreNotes from '../components/RestoreNotes.vue';
 import RestoreOffer from '../components/RestoreOffer.vue';
@@ -49,7 +48,7 @@ import { createViewer, drawingStart } from '../gpx/viewer';
 import { useI18n, type LanguageLink } from '../i18n';
 import { useLeaving } from '../motion';
 
-defineProps<{ languages: LanguageLink[]; tilesUrl: string }>();
+defineProps<{ languages: LanguageLink[]; tilesUrl: string; satelliteEnabled?: boolean }>();
 
 // The trip view (map, inspector with the editing tools, graphs, the export dialog) is loaded when a file begins to open: the
 // request goes out while the file is read and measured, so the trip is there when the numbers are (`gpx/trip-view.ts`). If
@@ -134,6 +133,7 @@ watch(
 );
 // Undo and redo work throughout Edit, except in fields with their own text history.
 function onKey(event: KeyboardEvent) {
+    if (locked.value) return;
     if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 's' && ready.value) {
         event.preventDefault();
         if (!event.repeat && saveable.value && !document.querySelector('dialog[open]'))
@@ -167,6 +167,7 @@ const Library = shallowRef<typeof import('../route-library/RouteLibrary.vue').de
 const request = ref<Action>();
 const plan = shallowRef<Plan>();
 const dirty = ref(false);
+const locked = ref(false);
 provide(accountPlan, { plan, dirty });
 let loadingPlan = false;
 viewer.listen((event) => {
@@ -192,6 +193,7 @@ async function library(action: Action) {
 }
 
 function retire() {
+    locked.value = false;
     request.value = undefined;
     Library.value = undefined;
     pendingOpen = undefined;
@@ -259,6 +261,7 @@ async function projectCommand(action: ProjectAction) {
         if (editing.value?.busy.value) await editing.value.settled();
         if (disposed || ready.value?.file !== file || !saveable.value) return;
     }
+    if (plan.value?.amendment && action !== 'open' && action !== 'leave') return void library('submit');
     if (plan.value && action !== 'open') return void library(action);
     if (action === 'save' && keep.project.value) return void keep.save();
     if (!ProjectMenu.value) {
@@ -288,6 +291,7 @@ async function replaceTrip(open: () => void) {
 }
 
 function chooseFile(file: File) {
+    if (locked.value) return;
     // A drop anywhere in the window supersedes the dialog's pending preview or download.
     walksOpen.value = false;
     replaceTrip(() => void openFile(file));
@@ -341,7 +345,10 @@ onMounted(() => {
     // bare `history.replaceState` here is overwritten when Inertia writes the page it has just mounted.
     const fragment = location.hash.slice(1);
     const account =
-        fragment === 'submissions' || fragment === 'library' || /^(?:plan|revision)=[a-f\d-]{36}$/i.test(fragment);
+        fragment === 'submissions' ||
+        fragment === 'library' ||
+        /^(?:plan|revision)=[a-f\d-]{36}$/i.test(fragment) ||
+        /^amend=[a-f\d-]{36}\.\d{1,20}$/.test(fragment);
     const start = startFrom(location.hash);
     if (start || account)
         router.replace({ url: location.pathname + location.search, preserveScroll: true, preserveState: true });
@@ -355,6 +362,8 @@ onBeforeUnmount(() => {
     document.removeEventListener('visibilitychange', onHide);
     window.removeEventListener('pagehide', onPageHide);
     window.removeEventListener('online', onReturn);
+    // Inertia can replace this page without a visibility change or pagehide. Queue the last edit before disposal.
+    void keep.flush();
     keep.dispose();
     disposed = true;
     editing.value?.dispose();
@@ -436,6 +445,8 @@ const opened = computed(() => {
 <template>
     <div class="studio" :class="{ trip: compact }">
         <StudioToolbar
+            v-if="!locked"
+            :languages="languages"
             :trip="compact"
             :exportable="ready !== null"
             :editable="ready === null || ready.track.edit.editable"
@@ -443,6 +454,7 @@ const opened = computed(() => {
             :saveable="saveable"
             :project="plan?.route.title || keep.project.value?.name"
             :account="!!plan"
+            :amending="!!plan?.amendment"
             @library="library"
             :dirty="keep.projectDirty.value || dirty"
             @project="projectCommand"
@@ -454,7 +466,7 @@ const opened = computed(() => {
         />
         <component
             :is="ProjectMenu"
-            v-if="ProjectMenu"
+            v-if="ProjectMenu && !locked"
             :action="projectAction"
             :keep="keep"
             :name="ready?.track.title || ready?.name || ''"
@@ -465,7 +477,7 @@ const opened = computed(() => {
 
         <component
             :is="WalkImport"
-            v-if="WalkImport"
+            v-if="WalkImport && !locked"
             :open="walksOpen"
             @close="walksOpen = false"
             @import="importWalk"
@@ -479,11 +491,13 @@ const opened = computed(() => {
             :viewer="viewer"
             :plan="plan"
             @saved="savedPlan"
+            @amended="dirty = false"
             @load="loadPlan"
             @close="closeLibrary"
+            @lock="locked = $event"
             @retire="retire"
         />
-        <main class="stage">
+        <main v-if="!locked" class="stage">
             <!-- Both regions stay in the page and only their text changes: a screen reader announces
                  changes to a region that was already there, not one that appears with its text. They are the
                  first status and the first alert of the page, ahead of the kept copy's. With a trip open the
@@ -569,6 +583,7 @@ const opened = computed(() => {
                 :editing="editing"
                 :keep="keep"
                 :tiles-url="tilesUrl"
+                :satellite-enabled="satelliteEnabled"
                 :export-open="exportOpen"
                 @close="exportOpen = false"
             />
@@ -579,7 +594,6 @@ const opened = computed(() => {
 
         <footer class="studio-foot wrap">
             <UpdateNotice :offline="offline" :trip-open="state.status === 'ready' || state.status === 'loading'" />
-            <LanguageSwitcher :languages="languages" />
         </footer>
     </div>
 </template>

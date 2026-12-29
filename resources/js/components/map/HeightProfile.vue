@@ -9,10 +9,12 @@ import { useI18n } from '../../i18n';
 import type { ProfileState } from '../../record/format';
 import { PROFILE_HEIGHT, PROFILE_WIDTH, profilePaths } from '../../record/profile';
 
-const props = defineProps<{ profile: ProfileState }>();
+const props = defineProps<{ profile: ProfileState; fractions?: number[] }>();
 const { t } = useI18n();
 const fade = useId();
-const paths = computed(() => (props.profile.state === 'drawn' ? profilePaths(props.profile.samples) : null));
+const paths = computed(() =>
+    props.profile.state === 'drawn' ? profilePaths(props.profile.samples, props.fractions) : null,
+);
 </script>
 
 <template>

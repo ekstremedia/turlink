@@ -100,7 +100,8 @@ const { shown: recordable, leaving: recordLeaves } = useLeaving(
 function press(half: 'route' | 'walk') {
     // In full screen the bar is in for its news alone, and a sheet is no part of that.
     props.ui.fullscreen = false;
-    props.ui.pair = props.ui.pair === half ? null : half;
+    const active = props.ui.pair === 'details' ? 'route' : props.ui.pair;
+    props.ui.pair = active === half ? null : half;
 }
 
 /** A short buzz where the browser has one (not iOS Safari). */
@@ -133,8 +134,8 @@ onBeforeUnmount(() => props.ctl.trips.stopFollow());
             class="map-half"
             data-testid="map-pair-route"
             :data-long="shown.route.value.length > 10 ? '' : undefined"
-            :aria-expanded="ui.pair === 'route'"
-            aria-controls="map-route-sheet"
+            :aria-expanded="ui.pair === 'route' || ui.pair === 'details'"
+            :aria-controls="ui.pair === 'details' ? 'map-follow-details' : 'map-route-sheet'"
             :style="{ '--chars': shown.route.value.length + (shown.route.points ? 2 : 0) }"
             @click="press('route')"
         >

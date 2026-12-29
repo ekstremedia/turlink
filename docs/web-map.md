@@ -85,6 +85,8 @@ The upload reads nothing but the queue. Three promises follow the walk all the w
 
 - It is never sent under another account than its own. A guest's walk goes to an account only if the person says yes to
   that (R10a). A walk that goes on through a sign-in is the guest's until it ends, and the question comes then.
+  If the page starts without a remembered account, it looks for an interrupted walk again when it learns the account,
+  before starting a new one.
 - Unsent points are never deleted because the server answered `404`.
 - Nothing is sent until the server has confirmed the account in this page load.
 
@@ -125,16 +127,32 @@ Following is in `trips/following.ts`. The route can be a trip, a share link or a
 number, and only the latest may take effect, so a slow answer never replaces what was pressed after it. A link is
 checked once a minute, except while a walk is recorded (`share-watch.ts`). The route goes when the link is withdrawn.
 
+`FollowDetails.vue` opens beside the map or as a phone sheet. The title brings up the facts kept for that line,
+including a walker's published profile and places, without opening the finder or fetching the trip again.
+Only a public catalogue path can use terrain tiles for an estimated profile. The separate **About the trip**
+action opens the full preview or review while the recorder is idle.
+
 The finder (`MapFinder.vue`) has two views. One is the person's own and shared trips, from the trips model. The other
 is the route catalogue, with a model of its own (`routes/finder.ts`) that knows nothing of the screen. The routes on the
 map are vector tiles from our server (`map/route-paths.ts`), described in [route-catalogue.md](route-catalogue.md).
+Walkers' routes come from the search results instead. Pressing a current byline opens `AuthorRoutes.vue`, which
+asks for the latest four publications. A selection opens that exact route even if the search already holds an
+older result. **See all** opens `RouteAuthor.vue` through the selected route's UUID. The URL keeps the title
+search, sort and independent page numbers for routes and edits, so Back restores both lists.
 
 ## Friends on the map
+
+The map and the profile use the same badge for incoming requests. The profile starts with the server's count and
+reads it again from `/account/me` when its private channel joins or changes. The Friends page updates the incoming
+list directly. Only the map panel loads the separate activity feed.
 
 On a developer's site a websocket carries hints and no positions. A hint makes the page ask the server again over HTTP,
 where every read is checked (`record/updates.ts`). A public site has no websocket yet and answers `204`. The page then
 asks by itself: for the friends every 10 seconds, counted from the last question, and for the counts of requests and
 shared trips once a minute. It asks for neither while the page is hidden or a walk is recorded.
+
+On the standalone Friends page and while the owner has the share sheet open on a trip, a `204` starts a list refresh
+once a minute. It uses the same account allowance and waits as a socket hint. Hidden tabs catch up on return.
 
 A read of the friends that gets no answer, or a `5xx`, is tried again after 1 and 2 seconds, and then at the ordinary
 pace. The friends stay on the map during those two tries, but never past the lease that came with the last good answer,
@@ -148,14 +166,22 @@ The positions go when the permission runs out, and when the browser is offline, 
 recorded. Code that copies the picture of the map must respect this. The fade into 3D takes no copy while a friend's
 trail shows.
 
+The recorder measures the time between uploads and the wait for a retry with `performance.now()`. A server's
+`Retry-After` also has a date for other tabs and later visits. Once this page has read it, setting the clock back
+cannot add to the wait. A fresh date from another tab is checked against the time left.
+
 A person's own live sharing is in `trips/live-sharing.ts` and `record/publication.ts`. A renewal without an answer, or with
 a `5xx`, is tried again at every beat until the lease has run out by `performance.now()`, which no change of the clock
 moves. No position is sent meanwhile. A share that ends without the person's Stop leaves `sharingEnded` on the walk, and
-the map says so until the walk is shared again. A round of `sync.ts` begins with the walk that is shared, and a long
-upload of another walk ends the round when that share has to be renewed or stopped. It also ends for work that waits in
-`exclusive`, such as Share or Finish. A running walk's turn sends only what was queued when it began.
+the map says so until the walk is shared again. In each round `sync.ts` sends pending discards first, then uploads
+the shared walk before the older walks. Even when the share already needs another renewal, one request for an older
+walk gets through before the round ends. The next round checks the share again. Work waiting in `exclusive`, such
+as Share or Finish, takes precedence after a request. A running walk's turn sends only what was queued when it began.
 
 ## Addresses
+
+The flag in the navbar changes language in place, keeping the map's current view and any recording. The theme
+switch is beside it. During route following on a phone the navbar is hidden, so the menu also offers both controls.
 
 The address follows the view, so that a copied link opens the same map:
 
@@ -194,6 +220,10 @@ From the bottom up:
 Marked routes lie over the roads and under the names. The position, the footprints and the friends are HTML markers
 above it all.
 
+In a public route preview, `MapCanvas` hides saved tracks, footprints and heat trails without changing the layer
+settings. The finder draws just the preview line until its full geometry arrives. `route-paths.ts` suspends the
+other paths and their pointer handling, keeping the results available for Back.
+
 A layer that is always there goes in `install()` in `live-map.ts`, through `added(source, data)`, with its data in a
 variable of that file. `install()` runs again when the graphics context has been lost.
 
@@ -205,8 +235,8 @@ The base map is made by `resources/map/style.mjs`. `npm run map` writes it to `p
 ([map-tiles.md](map-tiles.md)). The GPX tool and the mobile apps read the same files, so contours, huts and peaks are
 switched on and off in the browser (`showDetails`) and never in the files.
 
-Satellite photographs come from another host, after a yes from the person: R8, and
-[map-tiles.md](map-tiles.md#the-satellite-layer).
+The web maps share `record/satellite.ts`. Choosing Satellite beside the Esri notice grants this browser permission
+to fetch imagery. See R8 and [map-tiles.md](map-tiles.md#the-satellite-layer).
 
 ## 3D
 
@@ -233,15 +263,19 @@ for while the page is hidden. After a `429` it waits a minute, and a `404` is an
 all our maps use it. Something else that came, such as a new reading of a live link, shortens one wait a minute at most
 (`soon`).
 
-- **The map's code and its style** are the page's to ask for again (`MapCanvas.vue`, `TripMap.vue`, `PublicWalkMap.vue`).
-  The first two have "Try again" too. A browser without WebGL gets no other try. A style that hangs is given up after 30
-  seconds, or no later try could begin.
+- **The map's code and style** have 30 seconds to arrive. `MapCanvas.vue` and `TripMap.vue` also offer "Try again".
+  `PublicWalkMap.vue`, `PreviewMap.vue` and `ReviewMap.vue` retry automatically. An administrator can still see the
+  route outline and select a place while waiting. Only the current attempt can create a viewer if a script arrives
+  late. A browser without WebGL gets no other try.
+- **The icons** come from one sheet. Once MapLibre is idle, `watchSprite` checks for the peak symbol and asks for
+  the sheet again if it is missing. It leaves a new style to finish loading before it checks again.
 - **The style of a base layer** that was chosen is `showChosen` in `live-map.ts`. The map stays as it was until it is here.
 - **Tiles**, and an archive whose header could not be read, are `map/lost-tiles.ts`. MapLibre never asks for them again
   while they are in view. They are read first and handed to MapLibre when they can be had, or the coarser picture that
   stands in for them would blink at every try. One is read alone, and the others only when the server works. One that
   failed goes last. `/map` and a trip's map say so when parts are missing after the first try. A live link and the
-  preview of a route say nothing.
+  preview of a route say nothing. `LaneSource` gives each range 15 seconds, including the header and directories
+  that several requests can be waiting for. A timeout releases the shared read from `ArchiveCache`.
 - **The marked routes' tiles** are `map/route-tiles.ts`, which asks the gate of a recorded walk first.
 - **The contour worker** is loaded again by `whenContours` (`map/protocols.ts`).
 

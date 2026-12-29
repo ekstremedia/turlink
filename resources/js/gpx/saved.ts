@@ -500,7 +500,8 @@ export function createSavedCopy(
             if (!copy) throw new StoreError('gone');
             const result = await viewer.restore(copy.name, copy.bytes, copy.journal);
             if (!result.ok) {
-                if (result.code !== 'superseded') problem.value = t('gpx.menu.project_failed');
+                if (result.code === 'newer_journal') problem.value = t('gpx.keep.problem.newer');
+                else if (result.code !== 'superseded') problem.value = t('gpx.menu.project_failed');
                 return false;
             }
             if (!session) return false;
@@ -641,7 +642,8 @@ export function createSavedCopy(
                     if (DAMAGED.has(outcome.code)) {
                         problem.value = t('gpx.keep.problem.corrupt');
                         await enqueue(() => discard(copy));
-                    } else if (outcome.code !== 'superseded') problem.value = t('gpx.keep.problem.core');
+                    } else if (outcome.code === 'newer_journal') problem.value = t('gpx.keep.problem.newer');
+                    else if (outcome.code !== 'superseded') problem.value = t('gpx.keep.problem.core');
                     return false;
                 }
                 // The trip is open: the journal goes on from the kept one.
