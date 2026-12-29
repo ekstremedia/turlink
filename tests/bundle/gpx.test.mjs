@@ -235,8 +235,11 @@ test('the maps are chunks of their own, reached only by a dynamic import from th
     // Only an authorized display with geometry asks for the live map. Public statistics stay map-free.
     const visitor = 'resources/js/components/PublicWalkMap.vue';
     const walk = 'resources/js/pages/PublicWalk.vue';
-    assert.ok(manifest[walk].dynamicImports.includes(visitor));
-    assert.ok(!withImports(walk).has(manifest[visitor].file));
+    // A visitor with an open link needs no password form.
+    for (const part of [visitor, 'resources/js/components/PublicWalkUnlock.vue']) {
+        assert.ok(manifest[walk].dynamicImports.includes(part));
+        assert.ok(!withImports(walk).has(manifest[part].file));
+    }
     assert.deepEqual(reachedBy(LIVE).sort(alphabetical), [MAP_PAGE, preview, visitor].sort(alphabetical));
     for (const key of [MAP, LIVE]) {
         const loadedWith = Object.entries(manifest).filter(([, entry]) => entry.imports?.includes(key));

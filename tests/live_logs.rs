@@ -115,6 +115,44 @@ async fn no_position_secret_or_token_is_logged(app: Application) {
         .await
         .assert_status(401);
 
+    // A second recording, with a password checked once and a separate credential for subsequent polls.
+    let other = format!("/trips/{}", laravel::str::uuid());
+    let start = site
+        .put(
+            &owner,
+            &format!("{other}?revision=1"),
+            json!({ "started_at_ms": T0, "live_secret": secret }),
+        )
+        .await
+        .json();
+    let idle = site.get(&owner, &format!("{other}/live")).await.json();
+    let password = laravel::str::random(21);
+    let locked = site
+        .put(
+            &owner,
+            &format!("{other}/live/public/protected"),
+            json!({
+                "live_secret": secret, "generation": start["generation"], "revision": start["revision"],
+                "next_seq": 0, "epoch": idle["epoch"], "version": idle["version"], "share_from_start": true,
+                "public_mask": 3, "confirmation": laravel::str::uuid(), "password": password,
+            }),
+        )
+        .await
+        .json();
+    let link = locked["public_short_code"].as_str().expect("a locked link");
+    let opened = app
+        .post("/api/public-walk/unlock")
+        .token(link)
+        .json(json!({"password": password}))
+        .await
+        .json();
+    let access = opened["access_token"].as_str().expect("a viewer credential");
+    app.get("/api/public-walk")
+        .token(link)
+        .header("X-Live-Access", access)
+        .await
+        .assert_ok();
+
     // And faults of the database, which are written down.
     db::query!("ALTER TABLE live_chunks RENAME TO live_chunks_gone")
         .statement()
@@ -158,6 +196,9 @@ async fn no_position_secret_or_token_is_logged(app: Application) {
         ("the compact public link credential", short),
         ("the visitor's one-tab id", viewer.as_str()),
         ("the app's token", token.as_str()),
+        ("the protected link", link),
+        ("the link password", password.as_str()),
+        ("the viewer credential", access),
         ("a query", "source=x"),
     ] {
         let lines: Vec<&str> = log.lines().filter(|line| line.contains(wanted)).collect();
