@@ -10,6 +10,7 @@ import '../../resources/js/gpx/file-editor';
 import '../../resources/js/gpx/parse';
 import '../../resources/js/route-library/RouteLibrary.vue';
 import { rememberAccount, rememberAccountId, rememberedAccountId } from '../../resources/js/account';
+import { idbStore } from '../../resources/js/gpx/storage';
 import { coreUrl } from '../../resources/js/gpx/core-url';
 import Gpx from '../../resources/js/pages/Gpx.vue';
 import { mountPage, unmountPages } from './mount';
@@ -123,6 +124,71 @@ async function changedRoute() {
 const warns = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
 
 describe('a route from the account with changes that are not saved', () => {
+    async function refusedSave(message = 'api.error.unauthenticated') {
+        const host = await changedRoute();
+        answers[`/account/route-plans/${id}`] = () => Response.json({ message }, { status: 401 });
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true }));
+        await shows(host, '[data-testid="save-plan"]');
+        press(host, '[data-testid="save-plan"]');
+        await vi.waitFor(() => expect(host.textContent).not.toContain('Coast'));
+        return host;
+    }
+
+    it('keeps unsaved edits private through expiry and saves them after the same person signs back in', async () => {
+        const host = await refusedSave();
+        expect(warns()).toBe(true);
+        expect(await idbStore().load()).toBeNull();
+        expect(host.querySelector('a[href="/login"]')?.getAttribute('target')).toBe('_blank');
+
+        rememberAccount(true);
+        mapOpenedBy(7);
+        await pause();
+        expect(host.textContent).not.toContain('Coast');
+        press(host, '[data-testid="resume-plan"]');
+        await vi.waitFor(() => expect(status(host)).toContain('2 punkter'));
+        expect(warns()).toBe(true);
+        answers[`/account/route-plans/${id}`] = () => Response.json({ id, revision: 3, route });
+        press(host, '[data-testid="save-plan"]');
+        await vi.waitFor(() => expect(warns()).toBe(false));
+        const sent = vi.mocked(fetch).mock.calls.at(-1)!;
+        expect(sent[0]).toBe(`/account/route-plans/${id}`);
+        expect(JSON.parse(String(sent[1]!.body)).route.segments[0]).toHaveLength(2);
+    });
+
+    it('keeps changes hidden after expiry in another tab until the account check succeeds', async () => {
+        const host = await changedRoute();
+        rememberAccount(false, 'expired');
+        window.dispatchEvent(new StorageEvent('storage', { key: 'turlink-account', newValue: null }));
+        await shows(host, '[data-testid="resume-plan"]');
+        answers['/account/me'] = () => Response.error();
+        press(host, '[data-testid="resume-plan"]');
+        await shows(host, '[role="alert"][tabindex]');
+        expect(host.textContent).not.toContain('Coast');
+        expect(warns()).toBe(true);
+        rememberAccount(true);
+        answers['/account/me'] = me;
+        press(host, '[data-testid="resume-plan"]');
+        await vi.waitFor(() => expect(status(host)).toContain('2 punkter'));
+        expect(warns()).toBe(true);
+    });
+
+    it('does not restore the expired route into another account, even with a stale matching hint', async () => {
+        const host = await refusedSave();
+        rememberAccount(true);
+        mapOpenedBy(7);
+        answers['/account/me'] = () => Response.json({ user: { id: 8 } });
+        press(host, '[data-testid="resume-plan"]');
+        await vi.waitFor(() => expect(warns()).toBe(false));
+        expect(host.textContent).not.toContain('Coast');
+        expect(host.querySelector('[data-testid="save-plan"]')).toBeNull();
+    });
+
+    it('retires a deleted account without offering to recover its edits', async () => {
+        const host = await refusedSave('api.error.account_deleted');
+        expect(host.querySelector('[data-testid="resume-plan"]')).toBeNull();
+        expect(warns()).toBe(false);
+    });
+
     it('stays open, changes and all, when the map in another tab confirms the same person', async () => {
         const host = await changedRoute();
         expect(warns()).toBe(true);

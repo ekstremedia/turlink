@@ -2,10 +2,10 @@
 import { accountGeneration, rememberAccount } from '../account';
 import { removeDeleted, walkSession } from '../gpx/walk-import';
 import { createAccountApi } from '../record/api';
-import { observeViewer } from '../record/observer';
+import { isExpiredGeneration, observeViewer } from '../record/observer';
 
 /** Bind reads and writes, including CSRF retries, to the account that opened this dialog. */
-export async function libraryAccount(signal: AbortSignal, retire: () => void) {
+export async function libraryAccount(signal: AbortSignal, retire: () => void, expired = retire) {
     const generation = accountGeneration();
     const session = await walkSession(signal);
     const id = session.id;
@@ -24,9 +24,9 @@ export async function libraryAccount(signal: AbortSignal, retire: () => void) {
             mismatch: retire,
             refused: async () => {
                 if (current()) rememberAccount(false, 'expired');
-                retire();
+                expired();
             },
         },
     });
-    return { current, api, id, username: session.username };
+    return { current, api, id, username: session.username, expired: () => isExpiredGeneration(generation) };
 }

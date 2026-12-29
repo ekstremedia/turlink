@@ -134,6 +134,7 @@ watch(
 );
 // Undo and redo work throughout Edit, except in fields with their own text history.
 function onKey(event: KeyboardEvent) {
+    if (locked.value) return;
     if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 's' && ready.value) {
         event.preventDefault();
         if (!event.repeat && saveable.value && !document.querySelector('dialog[open]'))
@@ -167,6 +168,7 @@ const Library = shallowRef<typeof import('../route-library/RouteLibrary.vue').de
 const request = ref<Action>();
 const plan = shallowRef<Plan>();
 const dirty = ref(false);
+const locked = ref(false);
 provide(accountPlan, { plan, dirty });
 let loadingPlan = false;
 viewer.listen((event) => {
@@ -192,6 +194,7 @@ async function library(action: Action) {
 }
 
 function retire() {
+    locked.value = false;
     request.value = undefined;
     Library.value = undefined;
     pendingOpen = undefined;
@@ -288,6 +291,7 @@ async function replaceTrip(open: () => void) {
 }
 
 function chooseFile(file: File) {
+    if (locked.value) return;
     // A drop anywhere in the window supersedes the dialog's pending preview or download.
     walksOpen.value = false;
     replaceTrip(() => void openFile(file));
@@ -436,6 +440,7 @@ const opened = computed(() => {
 <template>
     <div class="studio" :class="{ trip: compact }">
         <StudioToolbar
+            v-if="!locked"
             :trip="compact"
             :exportable="ready !== null"
             :editable="ready === null || ready.track.edit.editable"
@@ -454,7 +459,7 @@ const opened = computed(() => {
         />
         <component
             :is="ProjectMenu"
-            v-if="ProjectMenu"
+            v-if="ProjectMenu && !locked"
             :action="projectAction"
             :keep="keep"
             :name="ready?.track.title || ready?.name || ''"
@@ -465,7 +470,7 @@ const opened = computed(() => {
 
         <component
             :is="WalkImport"
-            v-if="WalkImport"
+            v-if="WalkImport && !locked"
             :open="walksOpen"
             @close="walksOpen = false"
             @import="importWalk"
@@ -481,9 +486,10 @@ const opened = computed(() => {
             @saved="savedPlan"
             @load="loadPlan"
             @close="closeLibrary"
+            @lock="locked = $event"
             @retire="retire"
         />
-        <main class="stage">
+        <main v-if="!locked" class="stage">
             <!-- Both regions stay in the page and only their text changes: a screen reader announces
                  changes to a region that was already there, not one that appears with its text. They are the
                  first status and the first alert of the page, ahead of the kept copy's. With a trip open the

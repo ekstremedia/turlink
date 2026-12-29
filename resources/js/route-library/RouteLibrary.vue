@@ -52,6 +52,7 @@ const emit = defineEmits<{
     load: [plan: Plan, bytes: ArrayBuffer, current: () => boolean];
     saved: [plan: Plan];
     retire: [];
+    lock: [locked: boolean];
 }>();
 const owner = inject(walkOwner, null);
 const base = useI18n();
@@ -114,8 +115,43 @@ function retire() {
     session.value = undefined;
     emit('retire');
 }
+// A plain refusal can be repaired in another tab. The editor keeps the unsaved plan only in memory
+// and unmounts its private views until /account/me has confirmed the original account.
+const lockedTo = ref<number>();
+function expire() {
+    if (!props.plan || !session.value || owner) return retire();
+    turn++;
+    lockedTo.value = session.value.id;
+    session.value = undefined;
+    problem.value = '';
+    loading.value = false;
+    emit('lock', true);
+}
+async function resume() {
+    if (busy.value || !lockedTo.value) return;
+    busy.value = true;
+    problem.value = '';
+    try {
+        const confirmed = await libraryAccount(life.signal, retire, expire);
+        if (life.signal.aborted) return;
+        if (!confirmed || !confirmed.current()) return explain(t('community.editor.login_note'));
+        if (confirmed.id !== lockedTo.value) return retire();
+        session.value = confirmed;
+        lockedTo.value = undefined;
+        // Preserve the title typed in the Save dialog. Never repeat a write without a press.
+        if (!source.value || !['save', 'conflict', 'gone'].includes(mode.value)) emit('close');
+        emit('lock', false);
+    } catch {
+        explain(t('community.editor.failed'));
+    } finally {
+        busy.value = false;
+    }
+}
 function check() {
-    if (session.value && !current()) retire();
+    if (session.value && !current()) {
+        if (session.value.expired?.()) expire();
+        else retire();
+    }
 }
 window.addEventListener('storage', check);
 window.addEventListener('pageshow', check);
@@ -215,7 +251,7 @@ async function begin(request: Action) {
     try {
         words.value ??= await loadCommunityTexts(base);
         if (mine !== turn || life.signal.aborted) return;
-        session.value ??= await libraryAccount(life.signal, retire);
+        session.value ??= await libraryAccount(life.signal, retire, expire);
         if (mine !== turn) return;
         if (!session.value) {
             mode.value = 'plans';
@@ -475,7 +511,20 @@ async function saveBeforeLeaving() {
 </script>
 
 <template>
-    <AppDialog :open="!!request" :title="heading" @close="close()">
+    <main v-if="lockedTo" class="plan-desk plan-locked wrap">
+        <h1>{{ t('community.editor.login') }}</h1>
+        <p role="alert">{{ t('community.editor.expired') }}</p>
+        <div class="plan-actions">
+            <a class="btn primary" :href="path('/login')" target="_blank" rel="noopener noreferrer">{{
+                t('community.editor.login')
+            }}</a>
+            <button type="button" class="btn outline" :disabled="busy" data-testid="resume-plan" @click="resume">
+                {{ t('community.editor.resume') }}
+            </button>
+        </div>
+        <p v-if="problem" role="alert" tabindex="-1" ref="message">{{ problem }}</p>
+    </main>
+    <AppDialog v-else :open="!!request" :title="heading" @close="close()">
         <div ref="desk" class="plan-desk" data-testid="route-library" :aria-busy="busy || loading">
             <p v-if="loading" role="status">{{ base.t('gpx.picture.library') }}…</p>
             <template v-else-if="words">

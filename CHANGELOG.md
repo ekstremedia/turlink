@@ -5,6 +5,9 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Hide unsaved edits to a private route when the session expires. The same account can sign back in from another tab
+  and continue editing without a reload or a browser-local copy.
+
 - Say in the finder when the trips that friends shared could not be read, with a button to try again. A slow connection has
   15 seconds for the list, and not 2, when nothing shared is on the screen yet.
 - Give the page of a trip and of a share link a button to try again, and try again when the network is back. Stop waiting for
