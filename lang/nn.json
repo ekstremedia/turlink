@@ -1254,6 +1254,7 @@
     "changelog.web": "Nettstaden",
     "changelog.android": "Android",
     "changelog.iphone": "iPhone og iPad",
+    "changelog.note.accept_again": "Mistar du nettet idet du godtek ein venneførespurnad, kan du trygt trykkje Godta ein gong til.",
     "changelog.note.live_choices": "Når du lagar ei ny direktelenkje, vel du sjølv kva andre får sjå. Ingen val er kryssa av på førehand.",
     "changelog.note.landscape_menu": "Når du held mobilen på sida, ser du heile kartmenyen utan å rulle.",
     "changelog.note.hidden_upload": "Skjulte område gjeld òg når opplastinga av ein tur blir avbroten.",

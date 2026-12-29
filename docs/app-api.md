@@ -556,6 +556,10 @@ already asked. `200` returns what was there. **There is one refusal**, `api.erro
 does not exist, your own, a banned account, a block in either direction, and somebody who takes no requests. It never
 says which.
 
+`POST friends/{id}/accept` answers `200` with `friendship`. Send it again if the answer was lost: it is `200` again, with
+the same friendship. For anybody but the person who was asked, and for a request or a friendship that has ended, it is
+`404`.
+
 A new friend can read trips already shared with all friends. Ending a friendship tells nobody. It ends the shares made
 for that friend, and live sharing between the two.
 

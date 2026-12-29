@@ -129,14 +129,7 @@ async fn a_request_is_pending_for_both_until_the_asked_accepts_and_nothing_is_sh
         );
         assert_eq!(badges(&site, &ola).await["friend_requests"], 0);
 
-        // Accepted already: not an incoming pending one any more. And again, asking is a 200 with what is.
-        assert_eq!(
-            site.post(&ola, &format!("/friends/{id}/accept"), json!({}))
-                .await
-                .status()
-                .as_u16(),
-            404
-        );
+        // Asking somebody who is a friend already is a 200 with what is.
         let known = site
             .post(&ola, "/friends", json!({ "username": mari.username() }))
             .await;
@@ -151,6 +144,71 @@ async fn a_request_is_pending_for_both_until_the_asked_accepts_and_nothing_is_sh
         let lines = site.get(&ola, "/trips/lines?bbox=9,59,11,61&friends=1").await.json();
         assert_eq!(lines["features"], json!([]));
         assert_eq!(badges(&site, &ola).await["shared_trips"], 0);
+    }
+
+    Ok(())
+}
+
+/// Where the answer is lost on the way, the person sees the request still waiting and presses Accept again.
+#[laravel::test]
+async fn accepting_again_is_the_same_friendship_for_the_one_who_accepted_alone(app: Application) -> laravel::Result<()> {
+    for mount in MOUNTS {
+        let site = Site::on(&app, mount);
+        let (mari, ola, stranger) = (
+            site.person("mari").await?,
+            site.person("ola").await?,
+            site.person("sigrid").await?,
+        );
+        let ask = async || {
+            let asked = site
+                .post(&mari, "/friends", json!({ "username": ola.username() }))
+                .await;
+            asked.assert_status(201);
+            format!("/friends/{}/accept", asked.json()["friendship"]["id"])
+        };
+        let accept = ask().await;
+        let lost = site.post(&ola, &accept, json!({})).await;
+        lost.assert_ok();
+
+        app.travel(1.minutes());
+        for _ in 0..2 {
+            let again = site.post(&ola, &accept, json!({})).await;
+            again.assert_ok();
+            assert_private(&again, "accepting again");
+            assert_eq!(again.json(), lost.json(), "since when they are friends is not moved");
+        }
+        assert_eq!(friendships(&site, &ola).await.len(), 1);
+        let told = Site::on(&app, Mount::Account).get(&mari, "/activity").await.json();
+        assert_eq!(told["items"].as_array().unwrap().len(), 1, "mari hears of it once: {told}");
+
+        // Nobody else learns that the two are friends, or that there is such a number: the answer is the one for a
+        // friendship that never was.
+        let nothing = site.post(&stranger, "/friends/987654321/accept", json!({})).await;
+        nothing.assert_status(404);
+        for who in [&mari, &stranger] {
+            let refused = site.post(who, &accept, json!({})).await;
+            refused.assert_status(404);
+            assert_eq!(refused.json(), nothing.json());
+        }
+        site.send(None, Method::Post, &accept, Some(json!({})))
+            .await
+            .assert_status(401);
+
+        // Ended since, by either of them, or withdrawn before anybody answered: the old press brings nothing back.
+        let ended = async |who: &Person, accept: &str| {
+            site.delete(who, accept.trim_end_matches("/accept"))
+                .await
+                .assert_status(204);
+            let gone = site.post(&ola, accept, json!({})).await;
+            gone.assert_status(404);
+            assert_eq!(gone.json(), nothing.json());
+            assert_eq!(friendships(&site, &ola).await.len(), 0);
+        };
+        ended(&mari, &accept).await;
+        let accept = ask().await;
+        site.post(&ola, &accept, json!({})).await.assert_ok();
+        ended(&ola, &accept).await;
+        ended(&mari, &ask().await).await;
     }
 
     Ok(())

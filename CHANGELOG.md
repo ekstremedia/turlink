@@ -5,6 +5,9 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Answer a friend request that is accepted twice with the same friendship. After a lost answer the second press got a
+  404, and the apps took the new friend off the list.
+
 - Explain who can see a name, location or map preview on a shared walk. The updated privacy notice needs a new operator approval before public sign-up can open.
 
 - Prepare issue forms for bugs, ideas and setup questions. Review container updates and pinned dependencies separately.
