@@ -29,6 +29,7 @@ import {
     ScaleControl,
     type GeoJSONSource,
     type Map as MapLibreMap,
+    type StyleSpecification,
 } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 // The trip map's rules, named by both maps so that they stay in the one stylesheet the two share with the libraries'.
@@ -54,6 +55,7 @@ import {
     liveStyle,
     showDetails,
     terrainOf,
+    verifySatellite,
     type MapDetails,
     type Terrain,
 } from './live-style';
@@ -292,9 +294,14 @@ function fitPadding(pad: typeof FIT_PADDING.map, host: HTMLElement) {
 
 /** Fetch only the chosen base style. The viewer and recorder share the same local addresses. */
 export async function fetchStyle(layer: BaseLayer): Promise<StyleJson> {
-    const response = await fetch(STYLE_URLS[layer]);
+    const response = await fetch(STYLE_URLS[layer], {
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
+        redirect: 'error',
+    });
     if (!response.ok) throw new Error(`the ${layer} style answered ${response.status}`);
-    return (await response.json()) as StyleJson;
+    const style = (await response.json()) as StyleJson;
+    return layer === 'satellite' ? verifySatellite(style) : style;
 }
 
 /** Start the recording map and expose its style host for the optional local overlay. */
@@ -310,13 +317,16 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
     const origin = location.origin;
     const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    registerProtocols();
     // The outdoor style is always needed (its terrain feeds the contours), the satellite one only when it is chosen.
     const [outdoor, satellite] = await Promise.all([
         fetchStyle('outdoor'),
         options.layer === 'satellite' && options.satelliteAllowed() ? fetchStyle('satellite') : undefined,
     ]);
-    const styles: Partial<Record<BaseLayer, StyleJson>> = { outdoor, satellite };
+    const styles: Partial<Record<BaseLayer, StyleSpecification>> = {
+        outdoor: liveStyle(outdoor, tilesUrl, origin),
+        satellite: satellite && liveStyle(satellite, tilesUrl, origin, 'satellite'),
+    };
+    registerProtocols();
     const terrain: Terrain = terrainOf(outdoor, tilesUrl, origin);
     const contoursUp = startContours(terrain.tiles);
 
@@ -507,7 +517,7 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
      */
     function installBase() {
         if (layer === 'satellite' && !options.satelliteAllowed()) layer = chosen = 'outdoor';
-        const style = liveStyle(styles[layer]!, tilesUrl, origin);
+        const style = styles[layer]!;
         if (style.glyphs) map.setGlyphs(style.glyphs);
         if (typeof style.sprite === 'string') map.setSprite(style.sprite);
         for (const [id, source] of Object.entries(style.sources)) if (!map.getSource(id)) map.addSource(id, source);
@@ -999,7 +1009,7 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
             if (next === 'satellite' && !options.satelliteAllowed()) next = 'outdoor';
             if (next === chosen) return;
             chosen = next;
-            styles[next] ??= await fetchStyle(next);
+            styles[next] ??= liveStyle(await fetchStyle(next), tilesUrl, origin, next);
             if (gone || chosen !== next) return;
             terrainChange.cut();
             const before = layer;

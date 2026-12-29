@@ -5,7 +5,7 @@
 // `pmtiles:///tiles/<file>.pmtiles`, and the glyphs and sprite by a path. Those are right for a
 // page served from the app itself; `TILES_URL` can move the archives (a web server, another host
 // of ours), and MapLibre wants the glyphs and the sprite as absolute URLs. This file rewrites them,
-// and nothing else: the style stays what the generator wrote.
+// after checking the sources against the resources each layer is allowed to load.
 //
 // Everything here is plain data in, plain data out, so a test can check each address without a map.
 import type { LayerSpecification, SourceSpecification } from 'maplibre-gl';
@@ -60,19 +60,84 @@ export function tilesBase(tilesUrl: string, origin: string): string {
     return base.replace(/\/+$/, '');
 }
 
-/** The file name at the end of a `pmtiles://…/name.pmtiles` address. */
-function archiveName(url: string): string {
-    const name = url.slice(url.lastIndexOf('/') + 1);
-    if (!name.endsWith('.pmtiles')) throw new Error(`the style names a tile source that is not an archive: ${url}`);
-    return name;
+/** Map credits are HTML. The generator uses only plain text and links, never embedded resources. */
+function checkCredit(source: SourceSpecification) {
+    if (
+        !('attribution' in source) ||
+        typeof source.attribution !== 'string' ||
+        source.attribution.replace(/<a href="https:\/\/[a-z0-9./-]+" target="_blank">|<\/a>/g, '').includes('<')
+    )
+        throw new Error('unexpected map credit');
 }
 
-/** The source with its archive found under `base` instead of where the style says. */
-function moved(source: SourceSpecification, base: string): SourceSpecification {
-    if (!('url' in source) || typeof source.url !== 'string') {
-        throw new Error('the style has a tile source without a url');
+/** Only an archive of the right kind can move to the operator’s configured tile directory. */
+export function mapArchive(id: 'basemap' | 'terrain', source: SourceSpecification, base: string) {
+    if (
+        !source ||
+        source.type !== (id === 'basemap' ? 'vector' : 'raster-dem') ||
+        !('url' in source) ||
+        typeof source.url !== 'string' ||
+        /^pmtiles:\/\/\/tiles\/(basemap|terrain)-[a-zA-Z0-9_-]+\.pmtiles$/.exec(source.url)?.[1] !== id ||
+        'tiles' in source ||
+        'urls' in source ||
+        'data' in source
+    )
+        throw new Error(`the style’s ${id} source is not an archive`);
+    checkCredit(source);
+    return { ...source, url: 'pmtiles://' + base + '/' + source.url.slice('pmtiles:///tiles/'.length) };
+}
+
+/**
+ * Only one raster template may supply imagery. Check it at fetch time and again against the verified address
+ * when the map takes its own copy, since a changed source must never inherit the original permission.
+ */
+export function imagerySource(style: StyleJson) {
+    const source = style.sources.imagery;
+    if (
+        source?.type !== 'raster' ||
+        !Array.isArray(source.tiles) ||
+        source.tiles.length !== 1 ||
+        typeof source.tiles[0] !== 'string' ||
+        'url' in source ||
+        'urls' in source ||
+        'data' in source
+    )
+        throw new Error('unexpected imagery source');
+    checkCredit(source);
+    return { ...source, tiles: [source.tiles[0]] };
+}
+
+/** Resolve just the resources the generated style needs. Inline layer sources would bypass the source list. */
+export function mapResources(style: StyleJson, tilesUrl: string, origin: string, imagery?: string) {
+    if (
+        style.glyphs !== '/map/glyphs/{fontstack}/{range}.pbf' ||
+        style.sprite !== '/map/sprites/outdoor' ||
+        'imports' in style ||
+        'font-faces' in style
+    )
+        throw new Error('unexpected map resources');
+    const base = tilesBase(tilesUrl, origin);
+    const sources: StyleJson['sources'] = { basemap: mapArchive('basemap', style.sources.basemap, base) };
+    if (imagery) {
+        const source = imagerySource(style);
+        if (source.tiles[0] !== imagery) throw new Error('changed imagery address');
+        sources.imagery = source;
+    } else {
+        sources.terrain = mapArchive('terrain', style.sources.terrain, base);
     }
-    return { ...source, url: `pmtiles://${base}/${archiveName(source.url)}` };
+    if (
+        Object.keys(style.sources).length !== 2 ||
+        style.layers.some(
+            (layer) => 'source' in layer && (typeof layer.source !== 'string' || !Object.hasOwn(sources, layer.source)),
+        )
+    )
+        throw new Error('unexpected map source');
+    return {
+        sources,
+        // Keep the template braces intact when making the URLs absolute.
+        glyphs: origin + style.glyphs,
+        sprite: origin + style.sprite,
+    };
 }
 
 /** Strips the «Terrain:» label the style puts in front of its terrain credit: kart3d adds its own, translated. */
@@ -80,20 +145,16 @@ function withoutLabel(credit: string): string {
     return credit.replace(/^\s*Terrain:\s*/, '');
 }
 
-/** `path` on this page's origin, unless it is already a full address. */
-const absolute = (origin: string, path: string) => (/^https?:\/\//.test(path) ? path : origin + path);
-
 /**
  * The style for a page at `origin` whose tile files are at `tilesUrl` (`TILES_URL`: a path or a full
  * address). Throws, saying what is missing, if the style is not the one this code was written for.
  */
 export function resolveStyle(style: StyleJson, tilesUrl: string, origin: string): ResolvedStyle {
-    const base = tilesBase(tilesUrl, origin);
     const { basemap, terrain } = style.sources;
     if (!basemap || !terrain || !('attribution' in basemap) || !('attribution' in terrain)) {
         throw new Error('the style has no basemap and terrain sources');
     }
-    const sources = Object.fromEntries(Object.entries(style.sources).map(([id, source]) => [id, moved(source, base)]));
+    const { sources, sprite, glyphs } = mapResources(style, tilesUrl, origin);
     // The terrain's credit loses its English label on the source too, as `/map` writes it: the compact credits of a phone
     // show a source's text as it stands.
     const dem = sources.terrain as { attribution?: string };
@@ -102,9 +163,8 @@ export function resolveStyle(style: StyleJson, tilesUrl: string, origin: string)
     return {
         sources,
         layers: style.layers.filter((layer) => layer.type !== 'background'),
-        // `{fontstack}` and `{range}` must stay as they are: building the address with `URL` would escape the braces.
-        glyphs: absolute(origin, style.glyphs),
-        sprite: absolute(origin, style.sprite),
+        glyphs,
+        sprite,
         hillshade: style.layers.filter((layer) => layer.type === 'hillshade').map((layer) => layer.id),
         basemapCredit: basemap.attribution ?? '',
         terrainCredit: dem.attribution,

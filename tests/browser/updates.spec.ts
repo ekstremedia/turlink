@@ -4115,6 +4115,8 @@ test('Share in the recording bar can upload just this walk with Never selected, 
         expect(await stack.sql('SELECT count(*) FROM live_grants')).toBe('0');
         expect(await stack.sql('SELECT count(*) FROM live_sources WHERE public_digest IS NOT NULL')).toBe('0');
         await page.getByTestId('live-public').locator('summary').click();
+        await expect(page.getByTestId('live-public-confirm')).toBeDisabled();
+        await page.getByTestId('live-public-stats').check();
         await page.getByTestId('live-public-confirm').click();
         await expect(page.getByTestId('live-public-copy')).toBeVisible();
         await page.keyboard.press('Escape');
@@ -4155,6 +4157,7 @@ test('a public walk link made before the first GPS fix shows a stationary walker
         await expect(settings).toBeVisible({ timeout: 10000 });
         await settings.click();
         expect(await stack.sql('SELECT count(*) FROM live_sources WHERE public_digest IS NOT NULL')).toBe('0');
+        await page.getByTestId('live-public-position').check();
         await page.getByTestId('live-public-confirm').click();
         await page.getByTestId('live-public-copy').click();
         const url = await page.evaluate(() => navigator.clipboard.readText());
@@ -4163,7 +4166,9 @@ test('a public walk link made before the first GPS fix shows a stationary walker
         const viewer = await browser.newPage();
         try {
             await viewer.goto(url);
-            await expect(viewer.locator('.walk-heading h1')).toHaveText('@' + username);
+            await expect(viewer.locator('.walk-heading h1')).toHaveText('Follow the walk');
+            await expect(viewer.locator('body')).not.toContainText('@' + username);
+            await expect(viewer.getByTestId('walk-friend')).toHaveCount(0);
             await expect(viewer.locator('.walk-state')).toHaveText('Connected');
             const waiting = viewer.getByText('The first update from the walker will appear here automatically.');
             await expect(waiting).toBeVisible();
@@ -4208,9 +4213,13 @@ test('public walk link follows the recorder without login and closes on Stop', a
         await page.getByTestId('map-live-share').click();
         const settings = page.getByTestId('live-public').locator('summary');
         await settings.click();
-        await expect(page.getByTestId('live-public-path')).toBeChecked();
+        await expect(page.getByTestId('live-public-path')).not.toBeChecked();
         await expect(page.getByTestId('live-public-name')).not.toBeChecked();
-        await expect(page.getByTestId('live-public-username')).toBeChecked();
+        await expect(page.getByTestId('live-public-username')).not.toBeChecked();
+        await expect(page.getByTestId('live-public-position')).not.toBeChecked();
+        for (const field of ['path', 'position', 'stats', 'graphs', 'username']) {
+            await page.getByTestId('live-public-' + field).check();
+        }
         await expect(page.getByTestId('live-public-card')).not.toBeChecked();
         const publish = page.waitForResponse((r) => r.url().endsWith('/live/public') && r.request().method() === 'PUT');
         await page.getByTestId('live-public-confirm').click();

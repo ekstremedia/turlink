@@ -6,7 +6,8 @@
         "changelog.note.landscape_menu",
         "changelog.note.live_signal",
         "changelog.note.slow_upload",
-        "changelog.note.friends_stay"
+        "changelog.note.friends_stay",
+        "changelog.note.live_choices"
     ],
     "published": [
         {

@@ -13,8 +13,15 @@ written as [Release notes](docs/changelog.md) says.
 - Ask for the friends on the map every 10 seconds where the server has no websocket, as on a public site, and for the
   counts of requests and shared trips once a minute. A friend left the map after 30 seconds and never came back.
 - Try a failed read of the friends again after 1 and 2 seconds there too, and say "Disconnected" only when a read failed.
+- Explain who can see a name, location or map preview on a shared walk. The updated privacy notice needs a new operator approval before public sign-up can open.
+
 - Prepare issue forms for bugs, ideas and setup questions. Review container updates and pinned dependencies separately.
 
+- Start public live links with every option off. Explain who sees the walker's name before creating a finished-trip link.
+- Check map sources before loading them and leave cookies off style and archive requests.
+- Pause uploads and forecasts when a stored hidden zone is damaged, and keep uncertain points out of cleanup.
+- Disable debug output and require secure session cookies on deployed sites. Keep reset links out of staging logs.
+- Check both nextest downloads before extraction and pin the CI database image by digest.
 - Show the whole map menu on a phone held sideways, including the language and theme controls.
 - Check all five footer links and the three inline scripts on the front page. Measure the forecast after the phone layout settles.
 - Check that a newly hidden point is removed after a lost upload reply, and wait for the radar image to load in map tests.

@@ -18,6 +18,7 @@ import { revokeLive, stillPermitted, uploadDecision, uploadsAllowed } from './br
 import { editPrivacy } from './dispatch';
 import type { Publication } from './publication';
 import { clearAccountUpdates } from './update-retry';
+import { checkedCut } from './zones';
 import type { Fix, Owner, QueueEntry, TripRecord, UploadMode, Zone } from './types';
 
 /** True requires a local walk, false an absent one. Saved and empty walks are removed in the transaction. */
@@ -506,6 +507,8 @@ export async function zoneSnapshot(store: Store) {
         store.zones(),
         deviceUpload(store),
     ]);
+    // Treat a damaged zone like a failed read. Preserve the queue and suspend live publication until repaired.
+    if (!zones.every(checkedCut)) throw new Error('Invalid hidden zone');
     return { zones, upload, key: snapshotKey(revision, zones, upload) };
 }
 

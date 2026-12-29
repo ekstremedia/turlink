@@ -92,8 +92,12 @@ test('a second visit to the map fetches no tile again, and another browser has o
     baseURL,
 }) => {
     const tiles: string[] = [];
+    let tileHadCookie = false;
     const slow = createServer((asked, answer) => {
-        if (asked.url!.startsWith('/tiles/')) tiles.push(`${asked.url} ${asked.headers.range}`);
+        if (asked.url!.startsWith('/tiles/')) {
+            tiles.push(`${asked.url} ${asked.headers.range}`);
+            tileHadCookie ||= !!asked.headers.cookie;
+        }
         setTimeout(() => {
             const { hostname, port } = new URL(baseURL!);
             const onward = request({ hostname, port, path: asked.url, method: asked.method, headers: asked.headers });
@@ -122,8 +126,10 @@ test('a second visit to the map fetches no tile again, and another browser has o
     };
     const [one, other] = [await browser.newContext(), await browser.newContext()];
     try {
+        await one.addCookies([{ name: 'test-browser', value: 'synthetic', url: 'http://localhost' }]);
         const first = await visit(one);
         expect(first.length).toBeGreaterThan(5);
+        expect(tileHadCookie).toBe(false);
         const [lane, range] = [0, 1].map((part) => (line: string) => line.split(' ')[part]!) as [Part, Part];
         // Two ranges that were given the same lane by chance may still cost each other their place.
         const alone = first.filter((line) => first.every((each) => each === line || lane(each) !== lane(line)));

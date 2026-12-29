@@ -138,6 +138,11 @@ describe('private plans and published snapshots', () => {
         const zone = { lat: 60, lon: 10.005, radius: 100, shift: { bearing: 0, fraction: 0.3 } };
         zones.mockResolvedValue([zone, { ...zone, radius: 0 }]);
         await expect(checkZones(route, engine)).rejects.toThrow();
+        zones.mockResolvedValue([{ ...zone, lat: 91 }]);
+        await expect(checkZones(route, engine)).rejects.toThrow();
+        // A valid 1 km zone has a shifted cut radius over 1 km.
+        zones.mockResolvedValue([{ ...zone, radius: 1000 }]);
+        await expect(checkZones(route, engine)).resolves.toBe(false);
         zones.mockResolvedValue([zone]);
         for (const distance of [NaN, null, Infinity])
             await expect(checkZones(route, { ...engine, distanceToLine: () => distance })).rejects.toThrow();

@@ -171,11 +171,30 @@ describe('a stored zone whose numbers are out of range or missing fails closed (
         }
     });
 
-    it('would have the server delete all of a track for a zone that is not whole, not none of it', () => {
+    it('refuses to select points for deletion when the zone cannot be measured', () => {
         const track = { seq: [0, 1, 2], lat: [60, 61, 62], lon: [10, 10, 10] };
         const broken = { id: 1, lat: 60, lon: 10, shift: { bearing: 0, fraction: 0.5 } } as unknown as Zone;
 
-        expect(stretchesInside(track, broken, haversine)).toEqual([[0, 2]]);
+        expect(stretchesInside(track, broken, haversine)).toBeNull();
+        for (const distance of [NaN, Infinity, -1]) {
+            expect(insideCut(zone(200, 0, 100), place, () => distance)).toBe(true);
+            expect(stretchesInside(track, zone(200, 0, 100), () => distance)).toBeNull();
+        }
+    });
+
+    it.each([{ lat: 91 }, { lat: -91 }, { lon: 181 }, { lon: -181 }, { radius: 99 }, { radius: 1001 }])(
+        'withholds points and precise map bounds when stored numbers are out of range (%o)',
+        (damage) => {
+            const broken = { ...zone(200, 90, 100), ...damage };
+            expect(insideCut(broken, { lat: 10, lon: 0 }, haversine)).toBe(true);
+            expect(boxForServer([broken], { west: 0, south: 0, east: 0.01, north: 0.01 })).toBeNull();
+        },
+    );
+
+    it('protects a small view across the date line from a shifted centre', () => {
+        const home = { ...zone(1000, 90, 600), lat: 0, lon: 179.999 };
+        expect(boxForServer([home], { west: -180, east: -179.99, south: 0, north: 0.01 })).toBeNull();
+        expect(insideCut(home, { lat: 0, lon: 0 }, haversine)).toBe(false);
     });
 
     it('does not widen a whole zone: one far from the zone is still outside', () => {

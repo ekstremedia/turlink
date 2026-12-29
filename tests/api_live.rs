@@ -959,6 +959,59 @@ async fn a_revision_the_app_reads_again_keeps_the_walk_shared_and_a_stale_one_en
     Ok(())
 }
 
+/// A batch too large for a poor connection gets no answer. The recorder then asks with a fence what the server has and
+/// goes on in smaller batches. The friend keeps the walk, whether the lost batch arrived or not.
+#[laravel::test]
+async fn a_lost_batch_settled_with_a_fence_goes_on_in_smaller_ones_and_stays_shared(
+    app: Application,
+) -> laravel::Result<()> {
+    let site = Site::on(&app, Mount::Api);
+    for (arrived, names) in [(false, ["walker", "friend"]), (true, ["second", "watcher"])] {
+        let (owner, friend, _, mut mine, state) = shared(&site, names).await?;
+        let epoch = state["consent_epoch"].clone();
+        let lost = mine.batch(&walk(3, 100), Some(&epoch));
+        if arrived {
+            site.post(&owner, &mine.path("/points"), lost.clone()).await.assert_ok();
+        }
+
+        let fence = json!({ "started_at_ms": T0, "fence_upload": true });
+        let settled = site.put(&owner, &mine.path("?revision=1"), fence).await;
+        settled.assert_status(200);
+        let settled = settled.json();
+        assert_eq!(settled["trip"]["next_seq"], if arrived { 103 } else { 3 });
+        assert_eq!(settled["upload_epoch"], 1);
+        assert_eq!(
+            settled["revision"] == mine.revision,
+            !arrived,
+            "a fence alone is no new version"
+        );
+        mine.next = if arrived { 103 } else { 3 };
+        mine.revision = settled["revision"].clone();
+
+        // The lost batch comes late, or once more. It stores nothing and hides nothing.
+        let late = site.post(&owner, &mine.path("/points"), lost).await;
+        late.assert_status(409);
+        assert_eq!(late.json()["upload_epoch"], 1);
+        assert_eq!(late.json()["next_seq"], mine.next);
+        assert!(sees(&site, &friend, &mine).await);
+
+        for count in [50, 25] {
+            let mut smaller = mine.batch(&walk(mine.next, count), Some(&epoch));
+            smaller["upload_epoch"] = json!(1);
+            let stored = site.post(&owner, &mine.path("/points"), smaller).await;
+            stored.assert_ok();
+            assert_eq!(stored.json()["accepted"], count);
+            mine.next += count;
+            assert_eq!(stored.json()["next_seq"], mine.next);
+            mine.revision = stored.json()["revision"].clone();
+            assert!(sees(&site, &friend, &mine).await);
+        }
+        mine.renew(&site, &owner, &state).await.assert_ok();
+        assert!(sees(&site, &friend, &mine).await);
+    }
+    Ok(())
+}
+
 #[laravel::test]
 async fn the_apps_live_routes_refuse_too_much_and_stop_is_never_counted_out(app: Application) -> laravel::Result<()> {
     let site = Site::on(&app, Mount::Api);
@@ -1094,7 +1147,7 @@ async fn public_walk_consent_and_visibility(app: Application) -> laravel::Result
             .header("accept", "application/json")
             .await
             .assert_status(404);
-        for mask in [31, 47, 63, 4, 8, 2, 1, 0] {
+        for mask in [31, 47, 63, 34, 15, 4, 8, 2, 1, 0] {
             let mut body = walk.proof(&state);
             body["confirmation"] = json!(laravel::str::uuid());
             body["public_mask"] = json!(mask);
