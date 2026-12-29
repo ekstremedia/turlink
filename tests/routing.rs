@@ -73,6 +73,7 @@ async fn the_error_page_sends_its_texts_and_its_language(app: Application) {
     let page = response.assert_inertia();
     page.component("Error")
         .equals("locale", "nb")
+        .equals("languages.2.href", "/en/no-such-page")
         .equals("error.status", 404);
 
     // Only what the page shows: the error texts (the statuses the app renders and a generic one) and
@@ -101,12 +102,23 @@ async fn the_error_page_sends_its_texts_and_its_language(app: Application) {
     assert!(
         messages
             .keys()
-            .all(|key| key.starts_with("error.") || key.starts_with("nav.")),
+            .all(|key| key.starts_with("error.") || key.starts_with("nav.") || key == "common.language"),
         "nothing else is sent: {:?}",
         messages.keys().collect::<Vec<_>>()
     );
     assert_eq!(messages["error.404"], "Fant ikke siden.");
     assert_eq!(messages["nav.home"], "Hjem");
+}
+
+/// A missing page stays on this host even when a prefix is followed by a second slash.
+#[laravel::test]
+async fn the_error_page_switches_language_without_repeating_query_data(app: Application) {
+    app.get("/en//example.org/no-page?example=omitted")
+        .await
+        .assert_not_found()
+        .assert_inertia()
+        .equals("languages.0.href", "/example.org/no-page")
+        .equals("languages.3.href", "/es/example.org/no-page");
 }
 
 /// Bots probe unknown addresses all day, so answering one starts no session: a session is a row written for

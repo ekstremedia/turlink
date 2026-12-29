@@ -1,6 +1,7 @@
 //! Submission receipts, administrator alerts and decisions. Jobs carry identifiers only. Re-read the item, account, ban
 //! and administrator status at delivery so old jobs cannot disclose a withdrawn submission.
 
+mod changes;
 mod preview;
 
 use laravel::db::{self, Json};
@@ -12,7 +13,7 @@ use laravel::view::{data, view};
 use crate::models::User;
 use crate::support::{Locale, community, map_link};
 
-/// A new or revised route gets an author receipt and independent administrator alerts after commit.
+/// A new or revised route gets a submitter receipt and independent administrator alerts after commit.
 pub async fn submitted(version_id: i64) -> laravel::Result<()> {
     schedule(Some(version_id), None, "pending").await
 }
@@ -22,7 +23,7 @@ pub async fn reported(id: Uuid) -> laravel::Result<()> {
     schedule(None, Some(id), "pending").await
 }
 
-/// Notify the route author in the language of the submitted version.
+/// Notify the submitter of the decision, and the owner once an edit is public.
 pub(crate) async fn decided(version: i64, status: &'static str) -> laravel::Result<()> {
     schedule(Some(version), None, status).await
 }
@@ -52,15 +53,23 @@ async fn enqueue(version: Option<i64>, report: Option<Uuid>, status: &'static st
         db::query!(
             "SELECT id, 'pending' FROM users WHERE is_admin AND banned_at IS NULL
              UNION ALL
-             SELECT owner_id, 'received' FROM contributed_routes
-              WHERE latest_version = {version} AND owner_id IS NOT NULL"
+             SELECT u.id, 'received' FROM contributed_routes r
+               JOIN contributed_route_versions v ON v.id = r.latest_version
+               JOIN users u ON u.id = CASE WHEN v.base_revision IS NULL THEN r.owner_id ELSE v.submitted_by END
+              WHERE v.id = {version} AND u.banned_at IS NULL"
         )
         .select_as::<(i64, String)>()
         .await?
     } else if let Some(version) = version {
+        // The owner's own edits have a single recipient. A refusal belongs to the editor alone.
         db::query!(
-            "SELECT owner_id, {status}::text FROM contributed_routes
-              WHERE latest_version = {version} AND owner_id IS NOT NULL"
+            "SELECT r.owner_id, {status}::text FROM contributed_routes r
+               JOIN contributed_route_versions v ON v.route_id = r.id
+              WHERE v.id = {version} AND r.owner_id IS NOT NULL
+                AND (v.base_revision IS NULL OR {status} IN ('accepted', 'removed'))
+             UNION
+             SELECT submitted_by, {status}::text FROM contributed_route_versions
+              WHERE id = {version} AND base_revision IS NOT NULL AND submitted_by IS NOT NULL AND {status} <> 'removed'"
         )
         .select_as::<(i64, String)>()
         .await?
@@ -94,7 +103,6 @@ pub struct SendReviewNotice {
 
 #[derive(db::FromRow)]
 struct Event {
-    owner_id: i64,
     locale: String,
     status: String,
     route_id: Uuid,
@@ -103,6 +111,8 @@ struct Event {
     sender: Option<String>,
     distance_m: Option<f64>,
     preview: Option<Json<Vec<(f64, f64)>>>,
+    amendment: bool,
+    changes: Option<Json<changes::Revision>>,
 }
 
 #[job(tries = 4, backoff = [10.seconds(), 60.seconds(), 300.seconds()])]
@@ -118,24 +128,51 @@ impl SendReviewNotice {
         } else {
             &self.status
         };
+        let recipient = self.recipient;
         let event = if let Some(version) = self.version {
+            let approved = expected == "accepted";
+            let removed = expected == "removed";
+            // A new pending edit does not invalidate an approval notice for the published version.
+            // On removal only the owner hears about the decision, with the last public preview.
             db::query!(
-                "SELECT r.owner_id, v.locale, CASE WHEN r.removed THEN 'removed' ELSE v.status END AS status,
-                        r.id AS route_id, v.title, v.reason, CASE WHEN {alert} THEN u.username END AS sender,
-                        (v.metadata->>'distance_m')::float8 AS distance_m, v.preview
-                   FROM contributed_routes r JOIN contributed_route_versions v ON v.id = r.latest_version
-                   JOIN users u ON u.id = r.owner_id
-                  WHERE v.id = {version} AND NOT r.withdrawn AND r.deleted_at IS NULL AND u.banned_at IS NULL"
+                "SELECT CASE WHEN {recipient} = r.owner_id AND v.submitted_by IS DISTINCT FROM r.owner_id
+                            THEN coalesce((SELECT x.locale FROM contributed_route_versions x
+                                            WHERE x.route_id = r.id AND x.status = 'accepted'
+                                              AND (x.base_revision IS NULL OR x.submitted_by = r.owner_id)
+                                            ORDER BY x.revision DESC LIMIT 1), v.locale)
+                            ELSE v.locale END AS locale,
+                        CASE WHEN r.removed THEN 'removed' ELSE v.status END AS status,
+                        r.id AS route_id, shown.title, v.reason,
+                        CASE WHEN {alert} THEN u.username
+                             WHEN {approved} AND v.base_revision IS NOT NULL THEN v.metadata->>'editor' END AS sender,
+                        (shown.metadata->>'distance_m')::float8 AS distance_m, shown.preview,
+                        v.base_revision IS NOT NULL AND NOT r.removed AS amendment,
+                        CASE WHEN base.id IS NOT NULL THEN jsonb_build_object(
+                            'before',base.metadata, 'after',v.metadata,
+                            'previous',base.revision, 'revision',v.revision,
+                            'old_points',ST_NPoints(base.geom), 'points',ST_NPoints(v.geom),
+                            'line_changed',base.snapshot->'segments' IS DISTINCT FROM v.snapshot->'segments'
+                        ) END AS changes
+                   FROM contributed_routes r JOIN contributed_route_versions v ON v.route_id = r.id
+                   JOIN contributed_route_versions shown ON shown.id = CASE WHEN {removed} THEN r.published_version ELSE v.id END
+                   JOIN users owner ON owner.id = r.owner_id AND owner.banned_at IS NULL
+                   JOIN users u ON u.id = CASE WHEN {removed} OR v.base_revision IS NULL THEN r.owner_id ELSE v.submitted_by END
+                   LEFT JOIN contributed_route_versions base ON {approved} AND base.route_id = r.id
+                         AND base.revision = v.base_revision AND base.status = 'accepted'
+                  WHERE v.id = {version} AND NOT r.withdrawn AND r.deleted_at IS NULL AND u.banned_at IS NULL
+                    AND v.id = CASE WHEN {approved} THEN r.published_version ELSE r.latest_version END
+                    AND ({alert} OR u.id = {recipient} OR ({approved} AND r.owner_id = {recipient}))"
             )
             .select_one_as::<Event>()
             .await?
         } else {
             let report = self.report;
             db::query!(
-                "SELECT p.owner_id, p.locale, p.status, p.route_id, NULL::text AS title, p.reason,
-                        NULL::text AS sender, NULL::float8 AS distance_m, NULL::jsonb AS preview
+                "SELECT p.locale, p.status, p.route_id, NULL::text AS title, p.reason,
+                        NULL::text AS sender, NULL::float8 AS distance_m, NULL::jsonb AS preview,
+                        false AS amendment, NULL::jsonb AS changes
                    FROM route_reports p JOIN users u ON u.id = p.owner_id
-                  WHERE p.id = {report}::uuid AND u.banned_at IS NULL"
+                  WHERE p.id = {report}::uuid AND u.banned_at IS NULL AND ({alert} OR p.owner_id = {recipient})"
             )
             .select_one_as::<Event>()
             .await?
@@ -146,11 +183,7 @@ impl SendReviewNotice {
         let Some(user) = User::find(self.recipient as u64).await? else {
             return Ok(());
         };
-        if user.is_banned()
-            || expected != event.status
-            || (alert && !user.is_admin)
-            || (!alert && event.owner_id != self.recipient)
-        {
+        if user.is_banned() || expected != event.status || (alert && !user.is_admin) {
             return Ok(());
         }
         // Only the precomputed, at-most-64-point submitted line is ever drawn. No trip read or public image URL.
@@ -216,6 +249,27 @@ impl Mailable for ReviewNotice {
                 locale.t("mail.reviews.route_review"),
                 format!("/admin/reviews?q={}", event.route_id),
             )
+        } else if event.amendment {
+            let (title, body) = match event.status.as_str() {
+                "pending" => (
+                    locale.t("mail.reviews.edit_received"),
+                    locale.t("mail.reviews.edit_waiting"),
+                ),
+                "accepted" => (
+                    locale.t("mail.reviews.edit_published"),
+                    locale.t("mail.reviews.edit_live"),
+                ),
+                _ => (
+                    locale.t("mail.reviews.edit_reviewed"),
+                    locale.t("mail.reviews.edit_declined"),
+                ),
+            };
+            (
+                title,
+                body,
+                locale.t("mail.reviews.view_route"),
+                format!("/map?r={}", event.route_id),
+            )
         } else if event.status == "pending" {
             (
                 locale.t("mail.reviews.received"),
@@ -271,13 +325,20 @@ impl Mailable for ReviewNotice {
             preview = Some(format!("cid:{cid}"));
             message = message.embed(cid, image.clone());
         }
+        let changes = event.changes.as_ref().map(|Json(revision)| revision.summary(locale));
         Ok(message.view(view(
             "mail.route-review",
             data! {
                 lang => locale.code(), title, body, button, url,
                 name => event.title.as_deref(),
-                sender => event.sender.as_deref(), sender_label => locale.t("mail.reviews.sender"),
+                sender => event.sender.as_deref(),
+                sender_label => if event.amendment && !self.alert {
+                    locale.t("mail.reviews.editor")
+                } else {
+                    locale.t("mail.reviews.sender")
+                },
                 distance => event.distance_m.map(|m| distance(locale, m)),
+                changes,
                 preview, preview_alt => locale.t("mail.reviews.preview"),
                 reason => if self.alert { None } else { event.reason.as_deref() },
                 fallback => locale.t("mail.reset.fallback"),

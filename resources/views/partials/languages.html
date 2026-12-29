@@ -17,7 +17,6 @@
     if(!link||link.lang===root.lang)return
     const url=new URL(link.href)
     const word=d.querySelector('#lock-word')
-    if(word)url.search='locked'
     url.hash=location.hash
     try{
       const res=await fetch(url,{mode:'same-origin',redirect:'error',credentials:'omit'})
@@ -34,7 +33,7 @@
       d.head.querySelectorAll(meta).forEach(el=>el.remove())
       d.head.append(...page.head.querySelectorAll(meta))
       for(const part of ['.quiet-head','main','footer']){
-        d.querySelector(part).replaceChildren(...page.querySelector(part).childNodes)
+        d.querySelector(part)?.replaceChildren(...page.querySelector(part).childNodes)
       }
       if(focused>=0)controls()[focused]?.focus({preventScroll:true})
       d.getElementById(location.hash.slice(1))?.scrollIntoView()

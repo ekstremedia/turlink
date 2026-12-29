@@ -297,7 +297,12 @@ fn the_steps_run_in_an_order_that_never_restarts_onto_a_half_deploy() {
     assert!(position("migrate --force") < position("bin/keep-assets.sh aside"));
     // Vite empties the folder of the files that open pages still ask for.
     // The heading mentions the build before the assets are set aside. Match the command itself.
-    let build = position("[dry-run] npm run build");
+    let build = position(
+        run.stdout
+            .lines()
+            .find(|line| line.contains("[dry-run]") && line.ends_with(" npm run build"))
+            .expect("the dry run must build the frontend"),
+    );
     assert!(position("bin/keep-assets.sh aside") < build);
     assert!(build < position("bin/keep-assets.sh back"));
     assert!(position("bin/keep-assets.sh back") < position("rm -f storage/app/deployed.json"));

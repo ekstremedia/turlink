@@ -166,7 +166,6 @@ test('saved and shared layers stay on Outdoor until this browser permits the pro
     await liveMapReady(page);
     await page.getByTestId('map-layers').click();
     await expect(page.getByTestId('map-layer-outdoor')).toHaveAttribute('data-state', 'on');
-    await page.getByTestId('map-layer-satellite').click();
     await expect(page.getByTestId('map-satellite-notice')).toContainText('Esri');
     const details = page.getByTestId('map-satellite-notice').getByRole('link');
     await expect(details).toHaveAttribute('href', '/privacy#satellite');
@@ -179,13 +178,13 @@ test('saved and shared layers stay on Outdoor until this browser permits the pro
     await privacy.close();
     await expect(page.getByTestId('map-satellite-notice')).toBeVisible();
     expect(await page.evaluate(() => localStorage.getItem('turlink-esri-v1'))).toBeNull();
-    await page.getByTestId('map-satellite-cancel').click();
+    await page.keyboard.press('Escape');
     await page.getByTestId('map-layers').click();
     await expect(page.getByTestId('map-layer-outdoor')).toHaveAttribute('data-state', 'on');
     expect(styles()).toHaveLength(0);
     expect(imagery).toHaveLength(0);
     await page.getByTestId('map-layer-satellite').click();
-    await page.getByTestId('map-satellite-allow').click();
+    await expect(page.getByTestId('map-layer-satellite')).toHaveAttribute('data-state', 'on');
     await expect.poll(() => imagery.length).toBeGreaterThan(0);
     await page.reload();
     await liveMapReady(page);

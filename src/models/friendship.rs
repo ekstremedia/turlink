@@ -34,6 +34,7 @@
 
 use laravel::OrAbort;
 use laravel::db::{self, FromRow};
+use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use serde::Serialize;
 
@@ -100,6 +101,8 @@ pub enum Asked {
 pub enum RequestExpectation {
     /// No friendship or pending request exists.
     Absent,
+    /// No relationship exists and this public route still credits the account being asked.
+    Byline(Uuid),
     /// Only this pending request made to the viewer may be accepted by asking back.
     Incoming(i64),
 }
@@ -132,6 +135,16 @@ impl Friendship {
             created_at: iso(self.created_at),
             accepted_at: self.accepted_at.map(iso),
         }
+    }
+
+    /// The profile needs just the number of incoming requests, covered by the addressee and state index.
+    pub async fn incoming_count(viewer: u64) -> laravel::Result<i64> {
+        Ok(
+            db::query!("SELECT count(*) FROM friendships WHERE addressee_id = {viewer} AND state = 'pending'")
+                .scalar::<i64>()
+                .await?
+                .unwrap_or(0),
+        )
     }
 
     /// Every friendship of `viewer`, pending and accepted, newest first.
@@ -222,6 +235,19 @@ impl Friendship {
     ) -> laravel::Result<Asked> {
         let asker = viewer.id;
         let now = laravel::now().timestamp();
+        // The pair lock pins the exact username. Keep the publication until commit too, including when
+        // a moderator removes it without clearing the published version while we wait for the route lock.
+        if let Some(RequestExpectation::Byline(route)) = expected {
+            let credited = db::query!(
+                "SELECT true FROM contributed_routes r JOIN public_contributed_routes p ON p.id = r.published_version
+                  WHERE r.id = {route} AND r.owner_id = {asked} AND NOT r.removed AND p.can_contact FOR SHARE OF r"
+            )
+            .scalar::<bool>()
+            .await?;
+            if credited != Some(true) {
+                return Ok(Asked::Unavailable);
+            }
+        }
         let existing = Existing::lock(asker, asked).await?;
         if let Some(RequestExpectation::Incoming(id)) = expected {
             laravel::abort_if(
@@ -244,7 +270,13 @@ impl Friendship {
         }
         if let Some(existing) = existing {
             let waiting_for_viewer = existing.state == "pending" && existing.requester_id == asked;
-            laravel::abort_if(matches!(expected, Some(RequestExpectation::Absent)), 412)?;
+            laravel::abort_if(
+                matches!(
+                    expected,
+                    Some(RequestExpectation::Absent | RequestExpectation::Byline(_))
+                ),
+                412,
+            )?;
             if waiting_for_viewer {
                 let id = existing.id;
                 db::query!(

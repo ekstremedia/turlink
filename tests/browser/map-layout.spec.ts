@@ -39,7 +39,7 @@ const WIDTHS = [
 
 /** The parts that must be whole, on the screen and apart from each other: what a person can press or read. (A toast is not: it goes by itself.) */
 const CONTROLS =
-    '.map-header .brand, .map-header button, .map-bar button, .map-bar a, .map-read, .map-tools, .map-scale > *, .map-credits-button > span, ' +
+    '.map-header .brand, .map-header summary, .map-header button, .map-bar button, .map-bar a, .map-read, .map-tools, .map-scale > *, .map-credits-button > span, ' +
     '.map-review, .map-review button, .map-review-controller, .map-review-controller button, .map-half, .map-half > *, .map-sheet, .map-sheet button';
 
 /** What is wrong with where the controls stand now: over each other, over the window's edge, or with words cut off. */
@@ -227,6 +227,49 @@ test('the controls of the navbar stand on one line, and the bar is one, under th
             }
         }
     }
+});
+
+test('the navbar keeps both reading controls reachable over the map and changes language in place', async ({
+    page,
+}) => {
+    await page.goto('/map');
+    await liveMapReady(page);
+    const header = page.getByTestId('map-header');
+    const languages = header.locator('.lang summary');
+    const theme = header.locator('[data-theme-switch]');
+    for (const [width, height] of [
+        [320, 568],
+        [740, 360],
+        [744, 1133],
+        [1440, 900],
+    ] as const) {
+        await page.setViewportSize({ width, height });
+        for (const control of [languages, theme]) {
+            await expect(control).toBeInViewport({ ratio: 1 });
+            const box = (await control.boundingBox())!;
+            expect(Math.min(box.height, box.width)).toBeGreaterThanOrEqual(44);
+        }
+        await languages.click();
+        const list = header.locator('.lang ul');
+        await expect(list).toBeInViewport({ ratio: 1 });
+        const open = (await list.boundingBox())!;
+        const tools = (await page.getByTestId('map-tools').boundingBox())!;
+        expect(open.x + open.width).toBeLessThan(tools.x);
+        await languages.press('Escape');
+        await expect(languages).toBeFocused();
+    }
+    await theme.click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    await page.getByTestId('map-find').click();
+    const finder = page.getByTestId('map-finder');
+    await expect(finder).toBeInViewport();
+    await languages.click();
+    await languages.press('Escape');
+    await expect(finder).toBeInViewport();
+    await languages.click();
+    await header.locator('a[hreflang="es"]').click();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'es');
+    await expect(finder).toBeInViewport();
 });
 
 test('the main button stands on the middle of a wide window', async ({ page }) => {

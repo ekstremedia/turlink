@@ -1,7 +1,7 @@
 // Where the visitor is, on a trip's map: the button that goes there, the dot that marks the place, and the first view of a
 // route to draw.
 //
-// The position is asked for by a press alone ("Show my position", or "Draw a new route"), once for each and never watched, and
+// The position is asked for by a press alone ("Show my position", or "Create a new route"), once for each and never watched, and
 // it is kept nowhere: it places the dot and moves the camera. The live map of `/map` follows a walker and has its own
 // (`live-map.ts`); the two share the dot's look (`css/trip-map.css`).
 //

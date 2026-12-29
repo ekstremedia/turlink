@@ -11,10 +11,12 @@
 // Logging out and deleting are answered with a full page load of the landing page (`inertia.location`), which reads the
 // device's "signed in" hint when it loads. The hint is therefore taken away BEFORE the request leaves, and put back if
 // the server refuses, so the landing page never shows "My profile" to someone who has gone.
+import '../../../css/profile-frame.css';
 import '../../../css/profile.css';
 import { Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue';
 import {
+    accountGeneration,
     errorText,
     focusFirstInvalid,
     rememberAccount,
@@ -37,7 +39,9 @@ import AppIcon from '../../components/ui/AppIcon.vue';
 import AppNotice from '../../components/ui/AppNotice.vue';
 import SaidLine from '../../components/ui/SaidLine.vue';
 import { useI18n, type LanguageLink } from '../../i18n';
+import RequestBadge from '../../components/map/RequestBadge.vue';
 import { useLeaving } from '../../motion';
+import { loadUpdates } from '../../record/load-updates';
 import { foldSection, useLeavingRows } from '../../motion-places';
 
 const props = defineProps<
@@ -47,6 +51,8 @@ const props = defineProps<
         signIns: SignIn[];
         settings: Settings;
         viewerId: number;
+        /** Old history entries may predate the initial count. */
+        friendRequests?: number;
         admin?: boolean;
         emailVerified: boolean;
         gravatarOffered: boolean;
@@ -63,6 +69,26 @@ const props = defineProps<
 const i18n = useI18n();
 const { t, path } = i18n;
 const page = usePage();
+
+const requests = ref(props.friendRequests ?? 0);
+// QuietShell records the sign-in before the subscription captures this browser's generation.
+onMounted(() => {
+    watch(
+        () => props.viewerId,
+        (id, _, cleanup) => {
+            const generation = accountGeneration();
+            requests.value = props.friendRequests ?? 0;
+            cleanup(
+                loadUpdates(
+                    () => props.viewerId === id,
+                    () => import('../../account/friend-requests'),
+                    (module) => module.watchRequests(id, generation, (count) => (requests.value = count)),
+                ),
+            );
+        },
+        { immediate: true },
+    );
+});
 
 // The router only sends a signed-in visitor here, so `user` is there; the type does not know it.
 const user = computed<Profile | null>(() => props.auth.user);
@@ -100,6 +126,9 @@ const notice = computed(() => (saved.value ? t('account.settings.saved') : flash
 const seconds = computed(() => (!saved.value && flashed.value?.endsWith('_passkey') ? 12 : undefined));
 
 const pictureOpen = ref(false);
+const canImport = computed(() => props.gravatarOffered && props.emailVerified);
+const canVerify = computed(() => props.gravatarOffered && !props.emailVerified && props.verificationOffered);
+const codeForm = useTemplateRef<HTMLFormElement>('codeForm');
 const verifying = ref(false);
 const verificationError = ref('');
 const emailCode = ref('');
@@ -115,7 +144,13 @@ function verifyEmail(send: boolean) {
         {
             headers: { 'X-Expected-Account': String(props.viewerId) },
             preserveScroll: true,
-            onSuccess: () => void (emailCode.value = ''),
+            onSuccess: async () => {
+                emailCode.value = '';
+                if (send) {
+                    await nextTick();
+                    codeForm.value?.querySelector('input')?.focus();
+                }
+            },
             onHttpException: ({ status }: { status: number }) => {
                 if (status === 412) router.get(path('/profile'), {}, { replace: true });
                 else verificationError.value = status === 429 ? t('account.error.throttled') : t('error.generic');
@@ -129,12 +164,19 @@ function verifyEmail(send: boolean) {
         },
     );
 }
+/** A code can already be in flight. Take the owner to that field without invalidating their code. */
+async function verifyForPicture() {
+    pictureOpen.value = false;
+    if (!props.verificationPending) return verifyEmail(true);
+    await nextTick();
+    codeForm.value?.querySelector('input')?.focus();
+}
 const pictureBusy = ref(false);
 const pictureError = ref('');
 
 /** A stale profile must never import or delete another account's public photo. */
 function changePicture(method: 'post' | 'delete') {
-    if (pictureBusy.value || (method === 'post' && (!props.emailVerified || !props.gravatarOffered))) return;
+    if (pictureBusy.value || (method === 'post' && !canImport.value)) return;
     pictureBusy.value = true;
     pictureError.value = '';
     const options = {
@@ -364,7 +406,7 @@ function destroy() {
 </script>
 
 <template>
-    <QuietShell class="me" :languages="languages">
+    <QuietShell summit class="profile me" :languages="languages">
         <template #link>
             <a class="quiet-link" :href="path('/map')">{{ t('nav.to_map') }}</a>
         </template>
@@ -423,31 +465,36 @@ function destroy() {
             <SaidLine :text="passkeyError" class="field-error" role="alert" />
         </aside>
 
+        <!-- A fresh document keeps the private lists current when returning through browser history. -->
+        <nav class="me-shortcuts" :aria-label="t('nav.profile')">
+            <a :href="path('/friends')" data-testid="profile-friends">
+                <span class="me-request-icon">
+                    <AppIcon name="user-round" :size="22" />
+                    <RequestBadge :key="viewerId" :count="requests" data-testid="profile-friends-badge" />
+                </span>
+                <span
+                    >{{ t('account.profile.friends')
+                    }}<span class="sr-only" aria-live="polite">
+                        {{ requests ? t('account.profile.requests', { count: i18n.number(requests) }) : '' }}
+                    </span></span
+                >
+            </a>
+            <a :href="path('/stats')" data-testid="profile-stats">
+                <AppIcon name="chart-spline" :size="22" />
+                <span>{{ t('nav.stats') }}</span>
+            </a>
+            <a :href="path('/gpx') + '#library'" data-testid="profile-plans">
+                <AppIcon name="route" :size="22" />
+                <span>{{ t('account.profile.plans') }}</span>
+            </a>
+        </nav>
+
         <div class="me-grid">
             <section class="me-section me-account" aria-labelledby="account-title">
                 <div class="me-section-head">
                     <h2 id="account-title">{{ t('account.profile.account') }}</h2>
                 </div>
                 <ul class="me-rows">
-                    <li>
-                        <!-- A fresh document identifies the private lists as current. Inertia history must verify them again. -->
-                        <a :href="path('/friends')" class="me-row" data-testid="profile-friends">
-                            <span>{{ t('account.profile.friends') }}</span>
-                            <span class="me-value"><AppIcon name="chevron-right" :size="17" /></span>
-                        </a>
-                    </li>
-                    <li>
-                        <a :href="path('/stats')" class="me-row" data-testid="profile-stats">
-                            <span>{{ t('nav.stats') }}</span>
-                            <span class="me-value"><AppIcon name="chevron-right" :size="17" /></span>
-                        </a>
-                    </li>
-                    <li>
-                        <a :href="path('/gpx') + '#library'" class="me-row" data-testid="profile-plans">
-                            <span>{{ t('account.profile.plans') }}</span>
-                            <span class="me-value"><AppIcon name="chevron-right" :size="17" /></span>
-                        </a>
-                    </li>
                     <li>
                         <Link :href="path('/profile/edit')" class="me-row">
                             <span>{{ t('account.field.email') }}</span>
@@ -460,6 +507,7 @@ function destroy() {
                     <li v-if="verificationOffered && !emailVerified">
                         <form
                             v-if="verificationPending"
+                            ref="codeForm"
                             class="me-key comes from-above"
                             data-testid="verify-email"
                             @submit.prevent="verifyEmail(false)"
@@ -650,17 +698,14 @@ function destroy() {
             @close="cancelConfirming"
             @add="confirmedAdd"
         />
-        <AppDialog
-            :open="pictureOpen"
-            :title="gravatar ? t('account.gravatar.on') : t('account.gravatar.off')"
-            @close="pictureOpen = false"
-        >
-            <p class="case-note">{{ t('account.gravatar.info') }}</p>
-            <p v-if="legacyGravatar" class="case-note">{{ t('account.gravatar.legacy') }}</p>
+        <AppDialog :open="pictureOpen" :title="t('account.gravatar.title')" @close="pictureOpen = false">
             <p v-if="!gravatarOffered" class="case-note">{{ t('account.gravatar.disabled') }}</p>
-            <p v-else-if="!emailVerified" class="case-note">{{ t('account.gravatar.verify') }}</p>
+            <p v-else-if="canVerify" class="case-note">{{ t('account.gravatar.verify') }}</p>
+            <p v-else-if="!emailVerified" class="case-note">{{ t('account.gravatar.no_verification') }}</p>
+            <p v-else class="case-note">{{ t('account.gravatar.info') }}</p>
+            <p v-if="legacyGravatar" class="case-note">{{ t('account.gravatar.legacy') }}</p>
             <SaidLine :text="pictureError" class="field-error" role="alert" />
-            <div class="row confirm">
+            <div v-if="gravatar || legacyGravatar || canVerify || canImport" class="row confirm">
                 <button
                     v-if="gravatar || legacyGravatar"
                     type="button"
@@ -671,9 +716,19 @@ function destroy() {
                     {{ legacyGravatar ? t('account.gravatar.discard') : t('account.gravatar.remove') }}
                 </button>
                 <button
+                    v-if="canVerify"
                     type="button"
                     class="btn primary"
-                    :disabled="pictureBusy || !emailVerified || !gravatarOffered"
+                    :disabled="verifying"
+                    @click="verifyForPicture"
+                >
+                    {{ verificationPending ? t('account.gravatar.enter_code') : t('account.gravatar.send_code') }}
+                </button>
+                <button
+                    v-else-if="canImport"
+                    type="button"
+                    class="btn primary"
+                    :disabled="pictureBusy"
                     @click="changePicture('post')"
                 >
                     {{ gravatar ? t('account.gravatar.refresh') : t('account.gravatar.use') }}

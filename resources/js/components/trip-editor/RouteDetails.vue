@@ -128,21 +128,32 @@ function putFile(p: WalkPlace, deleting: boolean) {
         </button>
         <details v-if="count" class="route-stops" :open="count <= 3">
             <summary>{{ t('gpx.places.waypoints') }} ({{ count }})</summary>
-            <button
-                v-for="p in places"
-                :key="p.uuid"
-                class="walk-action"
-                type="button"
-                :data-testid="'manage-' + p.kind"
-                :aria-label="t('trip.page.place') + ' · ' + label(p)"
-                :aria-description="p.note || t('trip.page.note')"
-                :disabled="disabled"
-                @click="picker?.edit(p)"
-            >
-                <PlaceIcon :kind="p.kind" />
-                <span>{{ label(p) }}<small>{{ p.note || '+ ' + t('trip.page.note') }}</small></span>
-                <AppIcon name="pencil" :size="15" />
-            </button>
+            <div v-for="p in places" :key="p.uuid" class="route-stop">
+                <button
+                    class="walk-action"
+                    type="button"
+                    :data-testid="'manage-' + p.kind"
+                    :aria-label="t('trip.page.place') + ' · ' + label(p)"
+                    :aria-description="p.note || t('trip.page.note')"
+                    :disabled="disabled"
+                    @click="picker?.edit(p)"
+                >
+                    <PlaceIcon :kind="p.kind" />
+                    <span>{{ label(p) }}<small>{{ p.note || '+ ' + t('trip.page.note') }}</small></span>
+                    <AppIcon name="pencil" :size="15" />
+                </button>
+                <button
+                    type="button"
+                    class="square"
+                    :data-testid="'show-' + p.kind"
+                    :title="t('gpx.places.show')"
+                    :aria-label="t('gpx.places.show') + ' · ' + label(p)"
+                    :disabled="disabled || !map"
+                    @click="map?.focusPlace(p, $event)"
+                >
+                    <AppIcon name="map-pinned" :size="18" />
+                </button>
+            </div>
             <button v-if="count > shown" type="button" class="walk-action" @click="shown += 50">
                 {{ t('trip.page.more') }}
             </button>

@@ -8,6 +8,8 @@
         "changelog.note.later_walk",
         "changelog.note.slow_clock",
         "changelog.note.walk_password",
+        "changelog.note.friends_form",
+        "changelog.note.profile",
         "changelog.note.history",
         "changelog.note.hidden_upload",
         "changelog.note.walk_name",
@@ -29,7 +31,18 @@
         "changelog.note.open_map",
         "changelog.note.place_text",
         "changelog.note.route_gone",
-        "changelog.note.route_once"
+        "changelog.note.route_once",
+        "changelog.note.sources",
+        "changelog.note.language_flags",
+        "changelog.note.create_route",
+        "changelog.note.route_author",
+        "changelog.note.route_edits",
+        "changelog.note.route_focus",
+        "changelog.note.route_place_changes",
+        "changelog.note.editor_map",
+        "changelog.note.route_profile",
+        "changelog.note.route_authors",
+        "changelog.note.follow_panel"
     ],
     "published": [
         {

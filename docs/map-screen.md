@@ -29,8 +29,8 @@ other parts are drawn over the map. The sizes are in `resources/css/map.css`.
 
 | Part | On a phone, under 744 px | From 744 px |
 | --- | --- | --- |
-| Navbar | Brand, My position, Friends, menu. It is away while a route is followed | The same, and the bar stands in it |
-| The bar | At the foot: Find routes, Record trip, Draw route. A walk's numbers with Pause and Finish take their place, and a followed route splits the bar in two (R27) | In the navbar |
+| Navbar | Brand, My position, Friends, **[web]** language and theme, menu. While following a route the navbar hides and **[web]** the menu offers both choices | The same, and the bar stands in it |
+| The bar | At the foot: Find routes, Record trip, Create route on the web (Draw route in the apps). A walk's numbers with Pause and Finish take their place, and a followed route splits the bar in two (R27) | In the navbar |
 | Tools, top right | Layers, the radar's button (R54), **[web]** 3D, Share this view. Zoom buttons where a mouse needs them, and **[app]** where there is room. Otherwise they are in the layers panel | The same |
 | Weather chip, top left | R46 and R52 | The same |
 | Finder (R39) | Under the map | A column beside it |
@@ -68,9 +68,14 @@ once a minute, not while the page is hidden or a walk is recorded.
 ### R8. Satellite
 
 Satellite is Esri's imagery, and its host is the only foreign host that a client asks. It is asked only while the layer
-is chosen, and its tiles are never kept offline. The site must have it switched on (`SATELLITE_ENABLED`). **[web]** The
-person must also have said yes to a notice in this browser. A saved choice or a shared link is never that yes. Choosing
-Outdoor, or removing everything from the device, withdraws it.
+is chosen, and its tiles are never kept offline. The site must have it switched on (`SATELLITE_ENABLED`).
+
+**[web]** Layers explains what Esri receives and links to the privacy page beside the two maps. Pressing **Satellite**
+gives permission in this browser and switches the map immediately. Opening Layers, a saved setting or a shared link
+cannot grant permission. Choosing **Outdoor** or removing everything from the device withdraws it.
+
+The GPX editor starts each file on Outdoor. Switching layers leaves the camera and the edit in place. Selecting a
+waypoint in the list or choosing **Show on map** in its form pauses playback and centres the map at zoom 16 or closer.
 
 ## Who may do what
 
@@ -364,9 +369,13 @@ opens its sheet.
   been off the route for ten minutes, with no goal and without "Tell me".
 - Another route takes over only when it can be followed. A share that ends takes its own route away and no other.
 
-**[web]** The route's sheet can be hidden, and following goes on. A press on the route's name shows its distance,
-profile, dates and credit, also while a walk is recorded. They were kept when following began, so nothing is asked of
-the server. Heights that come from the terrain map and not from a recording say so.
+**[web]** Press the route's name to see its details beside the map, or in a sheet on a phone. The map stays usable.
+Closing the details or hiding the route's sheet leaves following and recording running. The details use what was
+kept when following began, including the distance, dates, credit, description, places and elevation profile where
+available. They make no route or trip request, even while recording. Label heights estimated from public map terrain.
+
+The separate **About the trip** action opens the full finder preview for a public route or the review for a saved
+trip. It is available only while the recorder is idle and is absent for a share link.
 
 On a loop or an out-and-back the nearest point does not say where along the route somebody is, so the core weighs the
 whole walk. The full rules are the comments at the top of `follow.rs`, `guide.rs` and `ways.rs` in
@@ -460,6 +469,10 @@ outside the panel closes it and still does its own work. The panel has the base 
 begin with like the contour lines. Pressing a switch leaves the panel open and the switch where it is, so that a second
 press undoes the first.
 
+**[web]** When the site offers Satellite, the GPX editor puts the same stacked Layers button first in the map
+toolbar. Its panel offers Outdoor and Satellite side by side, with the current choice marked. Selecting either
+closes this panel. Escape returns to the button. Moving focus outside the panel and its button closes it too.
+
 ### R36. The numbers
 
 They cover the whole walk, hidden stretches included, and are worked out on the device. The bar shows time, distance and
@@ -519,6 +532,28 @@ a hint that it may have changed, unless the server has confirmed it. A list with
 
 What is near is asked for with a box on a grid of 0.05 degrees, never with the person's own place. Nothing is asked of
 the public catalogue while a walk is recorded or paused.
+
+**[web]** Selecting a route hides the other routes, the person's saved tracks and start markers, and the heatmap.
+The details panel shows that route's places and reports on the map. Closing it hides those pins but keeps the
+route line selected. Press the route name to reopen the details and bring back the pins. Going back to the
+list or clearing the selection restores the layers according to the person's current settings.
+
+**[web]** A walker's route shows the byline and any shared walk date under the title, before the figures and
+description. Press the picture or current username to see up to four of that walker's latest credited routes,
+even as a guest. Each row shows a small drawing and its publication date, newest first. Selecting a row opens
+that route on the same map. Anonymous bylines and former usernames have no button.
+
+**[web]** **See all** opens a page with a searchable, sortable route table, totals for the public routes and a
+separate list of publicly credited edits, newest first. A signed-in visitor can send a friend request there
+when the author accepts requests and the two have no existing friendship or request.
+
+A published walker's route with height data shows its elevation profile below Follow. Point at the graph,
+drag a finger across it or use the arrow keys to read distance and elevation and see the corresponding point on the
+map. The camera stays put. With no usable heights, leave the graph out.
+
+A place on the route opens the same details from its map icon or its row under Places. Show its name, kind, note
+and coordinates. Zoom centres the map on the place at zoom 16 or closer. The row also has a shortcut for this.
+Only a press on Google Maps opens a new tab with the coordinates. Keep the route selected throughout.
 
 ### R40. Not ready yet
 

@@ -1,27 +1,49 @@
-<script setup vapor lang="ts">
+<script setup lang="ts">
 // The title opens these facts even while recording. They belong to the followed line alone, so the finder and trip
 // reader stay closed. Only public paths use map terrain. A private or cut track never supplies a terrain lookup.
-import { computed, shallowRef, useTemplateRef, watch } from 'vue';
+// Like RouteHost, use the virtual DOM here to keep Vapor's dynamic component helpers off every page.
+import { computed, shallowRef, useTemplateRef, watch, type Component } from 'vue';
 import { useI18n } from '../../i18n';
 import type { MapView } from '../../map/view';
 import { useLeaving } from '../../motion';
 import { distanceKmText, metresText, profileState, runningTimeText, wholeMetres } from '../../record/format';
 import type { Follow } from '../../trips/types';
-import AppDialog from '../ui/AppDialog.vue';
+import AppIcon from '../ui/AppIcon.vue';
 import HeightProfile from './HeightProfile.vue';
+import { routeFinderSource } from './route-finder-source';
+import { focusTestId } from './screen';
 
 const props = defineProps<{ open: boolean; follow: Follow; view: MapView }>();
 const emit = defineEmits<{ close: [] }>();
 const { t, date, number } = useI18n();
-const { shown } = useLeaving(() => props.open && props.follow, useTemplateRef<HTMLElement>('content'));
+const { shown, leaving } = useLeaving(() => props.open && props.follow, useTemplateRef<HTMLElement>('content'));
 const facts = computed(() => shown.value?.facts);
 const distance = computed(() => facts.value?.distanceM ?? shown.value?.way?.lengthM);
 
-// Only a single path has a direction for a graph. Ignore a late result when the dialog or this follow has ended.
+// The public preview has already loaded the interactive chart. Keep its code off the initial map and private walks.
+const chart = shallowRef<Component>();
+watch(
+    () => props.open,
+    (open) => {
+        if (!open) return;
+        focusTestId('map-follow-details-title');
+        if (props.follow.facts?.profile && !chart.value) {
+            // Even without the optional chart module the retained heights still draw offline.
+            void routeFinderSource
+                .component()
+                .then(({ Profile }) => (chart.value = Profile))
+                .catch(() => {});
+        }
+    },
+    { immediate: true },
+);
+
+// Only a single catalogue path needs terrain. Never replace the heights a walker chose to publish.
+const catalogue = computed(() => props.follow.source === 'outing' && !props.follow.facts?.byline);
 const terrain = shallowRef<number[]>();
 let measured: Follow['segments'] | undefined;
 watch(
-    () => props.open && props.follow.source === 'outing' && props.follow.way && props.follow.segments,
+    () => props.open && catalogue.value && props.follow.way && props.follow.segments,
     async (segments, _, cleanup) => {
         if (!segments || measured === segments) return;
         let closed = false;
@@ -39,12 +61,35 @@ watch(
         if (heights.length) measured = segments;
     },
 );
-const profile = computed(() => profileState(facts.value?.heights ?? terrain.value ?? []));
+const profile = computed(() =>
+    profileState(facts.value?.profile?.map(([, h]) => h) ?? facts.value?.heights ?? terrain.value ?? []),
+);
 </script>
 
 <template>
-    <AppDialog :open="open" :title="follow.name" @close="emit('close')">
-        <div v-if="shown" ref="content" class="map-dialog map-follow-details" data-testid="map-follow-details">
+    <aside
+        v-if="shown"
+        id="map-follow-details"
+        ref="content"
+        class="map-finder map-follow-details"
+        data-testid="map-follow-details"
+        :inert="leaving"
+        aria-labelledby="map-follow-details-title"
+    >
+        <header class="map-finder-title">
+            <h2 id="map-follow-details-title" tabindex="-1" data-testid="map-follow-details-title">{{ shown.name }}</h2>
+            <button
+                type="button"
+                class="square"
+                data-testid="map-follow-details-close"
+                :aria-label="t('nav.close')"
+                @click="emit('close')"
+            >
+                <AppIcon name="x" :size="22" />
+            </button>
+        </header>
+        <div class="map-finder-scroll">
+            <strong v-if="facts?.byline">{{ facts.byline }}</strong>
             <dl class="map-stats map-stats-dialog">
                 <div v-if="distance != null">
                     <dt>{{ facts?.mapped ?? t('map.numbers.distance') }}</dt>
@@ -67,17 +112,33 @@ const profile = computed(() => profileState(facts.value?.heights ?? terrain.valu
                     </dd>
                 </div>
             </dl>
-            <template v-if="shown.way">
+            <component
+                v-if="chart && facts?.profile && shown.way && shown.segments[0]"
+                :is="chart"
+                :samples="facts.profile"
+                :line="shown.segments[0]"
+                :total="facts.distanceM ?? shown.way.lengthM"
+                :returns="!!shown.outing?.returns"
+                :view="view"
+            />
+            <template v-else-if="shown.way">
                 <p v-if="profile.state === 'drawn'">
-                    {{ shown.outing ? t('map.follow.terrain') : t('map.profile.label') }}
+                    {{ catalogue ? t('map.follow.terrain') : t('map.profile.label') }}
                 </p>
-                <HeightProfile v-if="profile.state === 'drawn' || (shown.outing && !terrain)" :profile="profile" />
+                <HeightProfile v-if="profile.state === 'drawn' || (catalogue && !terrain)" :profile="profile" />
                 <p v-else>{{ t('map.follow.no_profile') }}</p>
             </template>
+            <p v-if="facts?.description">{{ facts.description }}</p>
+            <ul v-if="facts?.places?.length">
+                <li v-for="(place, i) in facts.places" :key="i">
+                    <AppIcon name="map-pin" :size="18" />
+                    <span>{{ place.label }}<small v-if="place.note"> · {{ place.note }}</small></span>
+                </li>
+            </ul>
             <p v-if="facts?.startedAtMs">
                 {{ t('map.follow.recorded', { date: date(facts.startedAtMs, { dateStyle: 'long' }) }) }}
             </p>
-            <p v-for="(note, i) in facts?.notes" :key="i">{{ note }}</p>
+            <p class="map-small" v-for="(note, i) in facts?.notes" :key="i">{{ note }}</p>
         </div>
-    </AppDialog>
+    </aside>
 </template>

@@ -221,6 +221,18 @@ const dotAt = (page: Page, ...ns: number[]) =>
     );
 /** A press beside the middle of a dot, within reach of it. */
 async function pressDot(page: Page, ...ns: number[]) {
+    // After Back the source has the dots before MapLibre draws them and accepts a press.
+    await expect
+        .poll(() =>
+            page.evaluate(() => {
+                const host = document.querySelector('[data-map="host"]') as unknown as Record<symbol, any>;
+                const map = host[Symbol.for('turlink.live-map')].map;
+                return map
+                    .queryRenderedFeatures({ layers: ['found-routes-dot'] })
+                    .map((feature: any) => feature.properties.ids);
+            }),
+        )
+        .toContain(idsOf(...ns));
     const { x, y } = await dotAt(page, ...ns);
     await page.mouse.click(x + 5, y);
 }
@@ -1724,16 +1736,17 @@ for (const theme of ['dark', 'light'] as const) {
     });
 }
 
-test('keeps the marks over another base map, in 3D and after a lost graphics context', async ({ page, baseURL }) => {
+test('keeps just the selected route over another base map, in 3D and after a lost graphics context', async ({
+    page,
+    baseURL,
+}) => {
     const { foreign } = await stubImagery(page, baseURL!);
     await catalogue(page);
     await open(page);
     await rowOf(page, 3).click();
     await expect.poll(() => pieces(page)).toEqual(lineAt(ROUTES[2].marker));
     const kept = async () => {
-        // The other routes' dots stay. The chosen one's own line says where it is: it has none.
-        await expect.poll(async () => (await dots(page)).length).toBeGreaterThan(0);
-        await expect.poll(async () => (await dots(page)).join(' ')).not.toContain(idsOf(3));
+        await expect.poll(() => dots(page)).toEqual([]);
         await expect.poll(() => pieces(page)).toEqual(lineAt(ROUTES[2].marker));
     };
 
