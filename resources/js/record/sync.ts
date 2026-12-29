@@ -347,6 +347,8 @@ export function createSync(deps: SyncDeps): Sync {
     let since = 0;
     /** `exclusive` work is being done. */
     let holding = false;
+    /** How much `exclusive` work waits for its turn. */
+    let wanted = 0;
     /** When each walk was last tried: the cadence. */
     const lastTry = new Map<string, number>();
     /** A walk that waits on its own (a numbering that does not mend, a refusal that is not the trip's): failures and the end. */
@@ -598,7 +600,11 @@ export function createSync(deps: SyncDeps): Sync {
         // The upload lock serializes points across tabs, so one read before the first batch is enough. Without Web Locks another
         // tab can be throttled between two batches.
         let pointsUntil: number | undefined;
-        while (reread || (prepare && !trip.created) || (await deps.store.queueLength(uuid)) > trip.nextSeq) {
+        // A walk that is being recorded grows while it is sent. On a slow connection its turn would never end, and Share, Finish
+        // and the other walks wait for that: what comes meanwhile goes in the next turn.
+        const queued = trip.running ? await deps.store.queueLength(uuid) : Infinity;
+        const left = async () => Math.min(await deps.store.queueLength(uuid), queued) > trip.nextSeq;
+        while (reread || (prepare && !trip.created) || (await left())) {
             const doubt = (trip.maybeSentTo ?? 0) - trip.nextSeq;
             // A batch in doubt that is too large for the connection cannot just be followed by a smaller one: it may still arrive.
             // The server is asked what it has, which also keeps that batch out, and what is left goes in smaller ones.
@@ -733,7 +739,7 @@ export function createSync(deps: SyncDeps): Sync {
                 const ended = await confirmShare();
                 if (ended) return ended;
             }
-            if (!force && (await anotherShareWaits(uuid))) return 'stop';
+            if (!force && (await othersWait(uuid))) return 'stop';
             // A forced flush can skip local backoff, but must respect the points route's Retry-After.
             if (pointsUntil === undefined || deps.lock?.localOnly)
                 pointsUntil = await cooldown(deps.store, ownerKey('points-retry', trip.owner));
@@ -1070,11 +1076,13 @@ export function createSync(deps: SyncDeps): Sync {
     /** A batch has arrived in this round. */
     let progress = false;
     /**
-     * Another walk's live share is to be renewed or stopped now: the round ends here, and the next one begins with that walk.
-     * Each round gets one batch through first, for a Stop that the server refuses can stay for long.
+     * Somebody waits for the round to end: work such as Share or Finish, or another walk's live share that is to be renewed or
+     * stopped now. The round ends here, and the next one goes on, with a shared walk first. Each round gets one batch through
+     * first, for a Stop that the server refuses can stay for long.
      */
-    async function anotherShareWaits(uuid: string) {
-        if (!progress) return false;
+    async function othersWait(uuid: string) {
+        if (!progress || holding) return false;
+        if (wanted) return true;
         for (const other of sharedWalks) {
             const trip = other === uuid ? undefined : await deps.store.trip(other);
             if (trip?.publication && (trip.publication.stopping || (await publication())?.due(trip))) return true;
@@ -1315,6 +1323,7 @@ export function createSync(deps: SyncDeps): Sync {
         },
         exclusive<T>(work: () => Promise<T>): Promise<T> {
             const before = running;
+            wanted++;
             const held = async () => {
                 holding = true;
                 try {
@@ -1325,6 +1334,8 @@ export function createSync(deps: SyncDeps): Sync {
             };
             const job = (async () => {
                 await before;
+                // Its turn has come here. Another tab may still hold the lock, and no round begins in this one meanwhile.
+                wanted--;
                 return deps.lock ? ((await deps.lock.run(held, { wait: true })) as T) : held();
             })();
             void occupy(job);

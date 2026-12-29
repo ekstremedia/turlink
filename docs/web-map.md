@@ -146,7 +146,8 @@ A person's own live sharing is in `trips/live-sharing.ts` and `record/publicatio
 a `5xx`, is tried again at every beat until the lease has run out by `performance.now()`, which no change of the clock
 moves. No position is sent meanwhile. A share that ends without the person's Stop leaves `sharingEnded` on the walk, and
 the map says so until the walk is shared again. A round of `sync.ts` begins with the walk that is shared, and a long
-upload of another walk ends the round when that share has to be renewed or stopped.
+upload of another walk ends the round when that share has to be renewed or stopped. It also ends for work that waits in
+`exclusive`, such as Share or Finish. A running walk's turn sends only what was queued when it began.
 
 ## Addresses
 

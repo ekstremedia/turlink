@@ -106,6 +106,10 @@ its way at a time, and the same batch sent twice changes nothing. After a batch 
 half as large, down to 50 points, and they grow again with each that arrives, so that a long queue gets through a slow
 connection.
 
+A walk that is being recorded grows while it is sent, so one turn sends only what was queued when it began. What comes
+meanwhile goes in the next turn. Between two requests the upload gives way to what waits for it, such as Share, Finish or
+the renewal of a live share, and goes on afterwards.
+
 | The server's answer | What the client does |
 | --- | --- |
 | None, or `5xx` | Waits `min(300, 15 · 2^(n-1))` seconds after the nth failure in a row. **[web]** No whole answer within 15 seconds is none (60 for a whole track or a list). A walk shared live does not wait so long: its renewal, and the batch in doubt that the renewal needs, go again at each beat |

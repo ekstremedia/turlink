@@ -3206,6 +3206,64 @@ describe('live recorder provenance', () => {
             expect(h.sync.state.status).toBe('signin');
         });
 
+        /** Each batch takes eight seconds, and the phone records a position every other second or so meanwhile. */
+        const slowly = (h: Awaited<ReturnType<typeof source>>, during: () => void) => {
+            const send = h.api.points.bind(h.api);
+            let sent = 0;
+            h.api.points = async (...args) => {
+                h.advance(8);
+                during();
+                // A turn that never ends is cut off here, so that the test can say so.
+                for (let i = 0; i < 3 && sent < 40; i++) {
+                    const n = await h.store.queueLength('walk');
+                    await h.store.queueAppend('walk', { n, point: { t: h.at(), lat: 61, lon: 10 } });
+                }
+                sent++;
+                return send(...args);
+            };
+            return () => sent;
+        };
+
+        it('starts a share while the walk grows faster than it can be sent', async () => {
+            const h = await source();
+            await h.store.queueAppend('walk', { n: 5, point: { t: h.at(), lat: 61, lon: 10 } });
+            let share: Promise<Reply> | undefined;
+            const sent = slowly(h, () => void (share ??= h.sync.shareWalk('walk', audience, decision)));
+            h.advance(20);
+            await h.sync.tick();
+            expect((await share!).status).toBe(200);
+            expect(sent()).toBe(1);
+        });
+
+        it.each([false, true])('ends a turn of a walk that grows meanwhile, also at a log out (%s)', async (flush) => {
+            const h = await source();
+            await h.store.queueAppend('walk', { n: 5, point: { t: h.at(), lat: 61, lon: 10 } });
+            const sent = slowly(h, () => {});
+            h.advance(20);
+            await (flush ? h.sync.flush() : h.sync.tick());
+            expect(sent()).toBe(1);
+            // What came meanwhile goes in the next turn.
+            h.advance(20);
+            await h.sync.tick();
+            expect((await h.trip('walk')).nextSeq).toBe(9);
+        });
+
+        it('lets go of an older walk’s long queue for work that waits, and goes on with it afterwards', async () => {
+            const h = await source();
+            await h.seed('older', 5000, { startedAtMs: T0 - 1, endedAtMs: T0 });
+            h.api.put = h.server.api.put.bind(h.server.api);
+            let done: Promise<number> | undefined;
+            const sent = slowly(h, () => void (done ??= h.sync.exclusive(async () => sent())));
+            h.advance(20);
+            await h.sync.tick();
+            expect(await done!).toBeLessThanOrEqual(2);
+            for (let i = 0; i < 40; i++) {
+                h.advance(5);
+                await h.sync.tick();
+            }
+            expect(await h.trip('older')).toMatchObject({ endSent: true });
+        });
+
         it('renews between the batches of a long queue on a slow connection', async () => {
             const h = await shared();
             for (let i = 0; i < 1800; i++) await h.fix();
