@@ -3322,20 +3322,13 @@ async fn a_code_is_read_60_times_a_minute_from_one_address_and_the_gpx_has_its_o
     app.freeze_time();
     let site = Site::on(&app, Mount::Api);
     let world = World::build(&site).await?;
-    let unknown = "B".repeat(22);
 
-    // The clock stands still, so a slow machine cannot refill the limit during the burst.
-    app.freeze_time();
     for attempt in 1..=60 {
-        let read = site.absolute(None, Method::Get, &read_path(&unknown), None).await;
-        assert_eq!(read.status().as_u16(), 404, "attempt {attempt}");
+        let read = site.absolute(None, Method::Get, &read_path(&world.link), None).await;
+        assert_eq!(read.status().as_u16(), 200, "attempt {attempt}");
     }
     let refused = site.absolute(None, Method::Get, &read_path(&world.link), None).await;
-    assert_eq!(
-        refused.status().as_u16(),
-        429,
-        "a live code counts the same as a dead one"
-    );
+    refused.assert_status(429);
     assert_eq!(refused.json(), json!({ "message": "account.error.throttled" }));
     assert!(refused.header("retry-after").is_some());
     assert_private(&refused, "throttled");
@@ -3391,7 +3384,7 @@ async fn the_status_of_a_live_code_is_asked_300_times_a_minute_from_one_address_
 
 /// Guessing is no cheaper for the status being there: a dead code counts the same wherever it is tried.
 #[laravel::test]
-async fn dead_codes_are_counted_together_for_the_read_and_the_status(app: Application) -> laravel::Result<()> {
+async fn dead_codes_are_counted_together_for_the_read_the_status_and_the_file(app: Application) -> laravel::Result<()> {
     app.freeze_time();
     let site = Site::on(&app, Mount::Api);
     let world = World::build(&site).await?;
@@ -3399,10 +3392,14 @@ async fn dead_codes_are_counted_together_for_the_read_and_the_status(app: Applic
     let ask = async |path: String| site.absolute(None, Method::Get, &path, None).await.status().as_u16();
 
     for attempt in 0..60 {
-        let path = if attempt % 2 == 0 {
-            read_path(&unknown)
-        } else {
-            status_path(&unknown)
+        if attempt == 59 {
+            // A working code gives back its own reservation and leaves all previous failures in place.
+            assert_eq!(ask(status_path(&world.link)).await, 204);
+        }
+        let path = match attempt % 3 {
+            0 => read_path(&unknown),
+            1 => status_path(&unknown),
+            _ => format!("{}/gpx", read_path(&unknown)),
         };
         assert_eq!(ask(path).await, 404, "attempt {attempt}");
     }
@@ -3410,8 +3407,15 @@ async fn dead_codes_are_counted_together_for_the_read_and_the_status(app: Applic
     for code in [&unknown, &world.link] {
         assert_eq!(ask(read_path(code)).await, 429);
         assert_eq!(ask(status_path(code)).await, 429);
+        let file = app.get(format!("{}/gpx", read_path(code))).await;
+        file.assert_status(429)
+            .assert_header("x-robots-tag", "noindex")
+            .assert_header("referrer-policy", "no-referrer")
+            .assert_header("retry-after", "1");
+        assert_private(&file, "throttled file");
     }
-    // One guess a second comes back, for the two together.
+    app.get("/api/public-walk").token(&unknown).await.assert_status(429);
+    // One guess a second comes back across all routes.
     app.travel(1.seconds());
     assert_eq!(ask(status_path(&unknown)).await, 404);
     assert_eq!(ask(read_path(&unknown)).await, 429);
@@ -3426,6 +3430,25 @@ async fn dead_codes_are_counted_together_for_the_read_and_the_status(app: Applic
     assert_eq!(ask(status_path(&world.link)).await, 204);
 
     Ok(())
+}
+
+/// Many readers can reach the same last slot before the first database lookup is complete.
+#[laravel::test]
+async fn only_one_dead_code_can_use_the_last_slot(app: Application) {
+    app.freeze_time();
+    let unknown = "D".repeat(22);
+    let ask = || app.get(status_path(&unknown)).header("accept", "application/json");
+    for _ in 0..59 {
+        ask().await.assert_status(404);
+    }
+    let (a, b, c, d) = tokio::join!(ask(), ask(), ask(), ask());
+    let mut statuses = [a, b, c, d].map(|reply| reply.status().as_u16());
+    statuses.sort_unstable();
+    assert_eq!(statuses, [404, 429, 429, 429]);
+
+    app.travel(1.seconds());
+    ask().await.assert_status(404);
+    ask().await.assert_status(429);
 }
 
 /// One subscriber has a whole IPv6 /64: another address in it is the same guesser.

@@ -99,8 +99,8 @@ export function findExisting(query) {
 
 /** Read Make and npm definitions and list the optional Mark MCP operations without executing them. */
 export function commands(filter = '', markAvailable = false) {
-    const makefile = ['Makefile', '../turlink-private/maintainer.mk']
-        .filter((path) => existsSync(path))
+    const makefile = ['Makefile', process.env.TURLINK_MAINTAINER_MK]
+        .filter((path) => path && existsSync(path))
         .flatMap((path) => [...readFileSync(path, 'utf8').split('\n').entries()]);
     const scripts = JSON.parse(readFileSync('package.json', 'utf8')).scripts;
     const entries = [];
@@ -138,8 +138,8 @@ export function commands(filter = '', markAvailable = false) {
                 ? 'rewrites tracked files'
                 : {
                       worktree:
-                          'creates a branch, worktree and site with a copy of the local account and trips. Options can add weather settings, Satellite or about 500 MB of local routes and restart that site',
-                      site: 'can write .env, migrate, copy the local account and trips, add requested weather settings, Satellite or about 500 MB of local routes and restart that site',
+                          'creates a branch, worktree and site. Only with=account copies your local account and trips. Options can add weather settings, Satellite or about 500 MB of local routes and restart that site',
+                      site: 'can write .env and migrate. Only with=account copies your local account and trips. Options can add weather settings, Satellite or about 500 MB of local routes and restart that site',
                       'site-routes':
                           'copies the marked routes of the main checkout’s site into one worktree’s database, about 500 MB; only when the work needs them',
                       'site-stop': 'stops the processes of one worktree’s site',

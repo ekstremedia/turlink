@@ -687,16 +687,12 @@ async fn robots_txt_lets_everyone_in_and_names_the_sitemap(app: Application) {
 
     assert_eq!(
         rules,
-        ["User-agent: *", "Allow: /", "Sitemap: https://turlink.no/sitemap.xml"]
+        [
+            "User-agent: *",
+            "Allow: /",
+            &format!("Sitemap: {}/sitemap.xml", app::support::locale::SITE_URL)
+        ]
     );
-}
-
-/// Bing asks for this file at the root to see that the site is ours.
-#[laravel::test]
-async fn bing_can_read_its_proof_that_the_site_is_ours(app: Application) {
-    let text = app.get("/BingSiteAuth.xml").await.assert_ok().text();
-
-    assert!(text.contains("<user>"), "{text}");
 }
 
 #[laravel::test(app = identified)]

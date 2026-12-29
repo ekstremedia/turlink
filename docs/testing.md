@@ -64,7 +64,7 @@ they are pointed at.
 
 ## Made-up data and no outside services
 
-Make up the tracks for a test (`npm run fixtures` writes ours). The only real walks here are the examples in `gpx/`,
+Make up the tracks for a test (`npm run fixtures` writes ours). The only real walks here are the examples in `gpx/` and `public/examples/`,
 shared on purpose. Forecasts, warnings, radar, imagery and mail are faked, and no test may ask the real service.
 
 ## Flaky or broken

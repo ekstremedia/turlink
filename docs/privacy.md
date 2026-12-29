@@ -44,8 +44,11 @@ device that made it. The server sees only a gap in the track.
 - The cut uses a wider circle, moved at random once, so that the ends of many trips do not point at the home.
 - Points inside are never queued, and every batch is checked again just before it is sent.
 - If the zones cannot be read, nothing is sent. A damaged zone cuts everything.
-- A new zone also cuts what waits to be sent. On request, the device removes the area from uploaded trips, by sending
-  the numbers of the points to delete.
+- A new zone also cuts what waits to be sent. If a reply went missing, the device blocks late batches and asks which
+  points arrived. It deletes newly confirmed points in the zone by number before continuing. The zone stays local.
+  A point that arrived before the change can remain visible until this succeeds.
+- Points already acknowledged before the change are removed from uploaded trips only on request. A recording with
+  no visible points stays on the device, and an empty reservation on the server is removed.
 
 See `zones.ts` and `sync.ts` in `resources/js/record/`, and R19 to R21 in [the map's rules](map-screen.md), which the
 apps follow too.
@@ -74,7 +77,7 @@ Everything goes to our own server, maps and fonts too, except satellite photogra
 | Map and trails | The pieces of map on the screen, and so the area |
 | Own and friends' trips | A large view, rounded out to 0.25 degrees. A small one as it is, or nothing if a hidden zone reaches in. The same goes for the 10 km around the position |
 | Heatmap | Always a region on that grid |
-| Route finder | The view, rounded out to three decimals. The routes are public, so hidden zones do not count here |
+| Route finder | The view, rounded out to three decimals. Hidden zones do not change the request. Searches and route tile requests stop during recording, across tabs |
 | A saved or suggested route | Its line. Through a hidden zone it is not saved, and suggested only after a warning |
 | Rain radar, danger warnings | No place. Answers cover the country |
 | Weather | The middle of the map to about a kilometre, in a hidden zone too. Our server asks MET Norway, which never sees the person. [More](weather.md#what-is-sent) |
@@ -104,7 +107,8 @@ until the ban is lifted. Friends keep the finished trips shared with them.
 - A trip goes at once, with its shares. Its id stays for 90 days, so that the owner's other devices delete it too.
 - An account goes at once, with its trips. The hashes of its tokens stay for 90 days, so that its devices are told to
   delete what they hold. A published route stays without author, date and duration, unless the person removes it too. Of
-  a banned account no hashes and no routes are kept.
+  a banned account no hashes and no routes are kept. Copies on the server look up the source author when read, so
+  the name disappears there too. A file somebody already exported cannot be recalled.
 - **Trim trip** on the map, and removing a hidden zone's area, delete the points at once, with their editing history.
   **Cut ends** and the other corrections on the trip's own page can be undone, so the server keeps those points for the
   owner.

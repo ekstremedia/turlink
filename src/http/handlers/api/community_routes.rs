@@ -197,7 +197,7 @@ pub(super) async fn read(id: &str, revision: Option<&str>, read: Read) -> larave
             'ascent_m', metadata->'ascent_m', 'month', metadata->'month', 'walked_on', metadata->'walked_on',
             'months', metadata->'months',
             'suitable', metadata->'suitable', 'access', metadata->'access', 'changes', metadata->'changes',
-            'credit', metadata->'credit'), can_contact, CASE WHEN {preview} THEN gravatar END
+            'credit', route_credit(metadata->'credit', true)), can_contact, CASE WHEN {preview} THEN gravatar END
            FROM public_contributed_routes WHERE id = {version}"
     )
     .select_one_as::<(DbJson<Value>, bool, Option<Uuid>)>()

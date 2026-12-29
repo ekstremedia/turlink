@@ -248,12 +248,34 @@ describe('the paths', () => {
             '/api/routes/map',
             expect.objectContaining({ credentials: 'omit', referrerPolicy: 'no-referrer' }),
         );
-        const tile = `${location.origin}/api/routes/map/dev/10/1/2`;
-        expect(map.asks.transform!(tile)).toEqual({ url: tile, credentials: 'omit', referrerPolicy: 'no-referrer' });
         // Every other request is left as it is.
         expect(map.asks.transform!('https://cache.kartverket.no/1/2/3.png')).toEqual({
             url: 'https://cache.kartverket.no/1/2/3.png',
         });
+        const tile = `${location.origin}/api/routes/map/dev/10/1/2`;
+        const url = String(map.asks.transform!(tile).url);
+        expect(url).toMatch(/^route-tile:\/\//);
+        const { readRouteTile } = await import('../../resources/js/map/route-protocol');
+        const controller = new AbortController();
+        await readRouteTile({ url }, controller);
+        expect(asked).toHaveBeenLastCalledWith(
+            tile,
+            expect.objectContaining({
+                credentials: 'omit',
+                referrerPolicy: 'no-referrer',
+                signal: controller.signal,
+            }),
+        );
+        asked.mockClear();
+        // The URL came before a second tab acquired the recorder lock.
+        gate.open = false;
+        expect((await readRouteTile({ url }, controller)).data.byteLength).toBe(0);
+        gate.open = true;
+        controller.abort();
+        await expect(readRouteTile({ url }, controller)).rejects.toThrow();
+        map.layer.dispose();
+        await expect(readRouteTile({ url }, new AbortController())).rejects.toThrow();
+        expect(asked).not.toHaveBeenCalled();
     });
 
     it('come back under the names after a change of base map and on a style made again', async () => {

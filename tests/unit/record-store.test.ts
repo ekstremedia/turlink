@@ -313,6 +313,17 @@ describe.each(stores)('%s', (_name, open) => {
     });
 
     describe('a walk’s record is changed by field, in one step (`updateTrip`)', () => {
+        it('does not settle an uncertain upload against zones that changed before the write', async () => {
+            const store = await open();
+            await store.putTrip({ ...trip('a'), maybeSentTo: 3 });
+            const stale = await zoneSnapshot(store);
+            await store.putZone(zone);
+            const update = { nextSeq: 3, maybeSentTo: undefined };
+            expect(await store.updateTrip('a', update, stale.key)).toBeUndefined();
+            expect(await store.trip('a')).toMatchObject({ nextSeq: 0, maybeSentTo: 3 });
+            expect(await store.updateTrip('a', update, (await zoneSnapshot(store)).key)).toMatchObject(update);
+        });
+
         it('changes the fields it is given and nothing else, and answers the record as written', async () => {
             const store = await open();
             await store.putTrip({ ...trip('a'), distanceM: 40, nextSeq: 3 });

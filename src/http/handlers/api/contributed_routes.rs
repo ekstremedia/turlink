@@ -57,7 +57,10 @@ pub async fn index(
 pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Response> {
     let (owner, id) = (user.id, trip_uuid(&id)?);
     let route = db::query!(
-        "SELECT jsonb_build_object('id', r.id, 'revision', v.revision, 'route', v.snapshot, 'reason', v.reason,
+        "SELECT jsonb_build_object('id', r.id, 'revision', v.revision, 'route',
+            CASE WHEN v.metadata->'credit' IS NULL THEN v.snapshot
+                 ELSE v.snapshot || jsonb_build_object('credit', route_credit(v.metadata->'credit', true)) END,
+            'reason', v.reason,
         'status', CASE WHEN r.removed THEN 'removed' WHEN r.withdrawn THEN 'withdrawn' ELSE v.status END)
         FROM contributed_routes r JOIN contributed_route_versions v ON v.id = r.latest_version
         WHERE r.id = {id} AND r.owner_id = {owner} AND r.deleted_at IS NULL"
@@ -328,14 +331,18 @@ async fn submit(user: User, existing: Option<Uuid>, mut input: Submission) -> la
     db::transaction(async |_| {
         lock(&user).await?;
         let revision = input.resolve(owner, existing).await?;
-        let count = db::query!(
-            "SELECT count(*) FROM contributed_routes r JOIN contributed_route_versions v ON v.route_id = r.id
-             WHERE r.owner_id = {owner} AND v.created_at > now() - interval '24 hours'"
+        // The tenth newest version must age out before another can be submitted. Round up to a whole second.
+        let wait = db::query!(
+            "SELECT ceil(extract(epoch FROM v.created_at + interval '24 hours' - now()))::bigint
+             FROM contributed_routes r JOIN contributed_route_versions v ON v.route_id = r.id
+             WHERE r.owner_id = {owner} AND v.created_at > now() - interval '24 hours'
+             ORDER BY v.created_at DESC OFFSET 9 LIMIT 1"
         )
         .scalar::<i64>()
-        .await?
-        .unwrap_or_default();
-        laravel::abort_if(count >= 10, 429)?;
+        .await?;
+        if let Some(seconds) = wait {
+            return Err(laravel::abort(429).with_header("retry-after", seconds.to_string()));
+        }
         let Prepared {
             snapshot,
             geom,

@@ -4,7 +4,12 @@ From a clone to a running site on your machine, and then a faster way to edit it
 
 ## Start with Docker
 
-You need Git, Make and Docker with Compose. The rest runs in containers.
+You need Git, Make and Docker with Compose. Use Docker Engine 28 or newer for
+[loopback port bindings](https://docs.docker.com/engine/network/port-publishing/). The rest runs in containers.
+
+Use a checkout you trust. Build scripts run code from it, and the containers mount the checkout, including its
+`.env`. Review unfamiliar pull requests in a separate environment with made-up data and no access to credentials,
+your Docker socket or other local databases.
 
 ```shell
 git clone https://github.com/ekstremedia/turlink.git && cd turlink
@@ -21,7 +26,7 @@ not `127.0.0.1`, because passkeys are tied to the name.
 | Command | What it does |
 | --- | --- |
 | `make deploy NO_PULL=1` | Builds your changes, migrates and restarts |
-| `make restart` | Reads `.env` again |
+| `make restart` | Restarts the containers to read app settings again. For Compose settings such as ports or `DOCKER_MAIL_HOST`, run `make up` |
 | `make cmd c='route:list'` | Runs a command of the app |
 | `make down` | Stops the containers. `make clean` also **deletes the database** |
 
@@ -34,13 +39,21 @@ and open `/en/admin`.
 
 ## Mail
 
-The containers send mail to port 1025 on your machine. The site works with nothing there. To read the mail at
-<http://localhost:8025>, start a catcher:
+The site can run without a mail catcher. To read test mail, first run `make up` as above. Set
+`DOCKER_MAIL_HOST=mailpit` in `.env` and start [Mailpit](https://mailpit.axllent.org/docs/configuration/runtime-options/)
+on the app's [Compose network](https://docs.docker.com/compose/how-tos/networking/). For a checkout called `turlink`
+the default network is `turlink_default`. If you chose another project name, check it with `docker network ls`.
 
 ```shell
-docker run -d --name mailpit -p 127.0.0.1:8025:8025 -p 1025:1025 \
+docker run --rm -d --name mailpit --network turlink_default \
+  -p 127.0.0.1:8025:8025 -p 127.0.0.1:1025:1025 \
   -e MP_SMTP_AUTH_ACCEPT_ANY=1 -e MP_SMTP_AUTH_ALLOW_INSECURE=1 axllent/mailpit
+make up
 ```
+
+The app container reaches `mailpit:1025` directly. A worktree on the host uses `127.0.0.1:1025`. Read the mail at
+<http://127.0.0.1:8025>. Keep both host ports on loopback. The inbox may contain password reset links.
+Run `docker stop mailpit` before `make down` to free the network and discard the test mail.
 
 ## The map
 
@@ -99,10 +112,28 @@ The containers always run the main checkout. To work on a branch beside it, leav
 make worktree name=gpx-preview
 ```
 
-This makes the branch `feat/gpx-preview`, a directory beside this one, databases and a port, and prints the address. It
-needs the tools above and `psql`. The new site has no accounts, and an `.env` of its own where the small map must be set
-again. `make site` and `make site-stop` start and stop it. `make worktree-remove` deletes the directory and its
-databases, not the branch.
+This creates `feat/gpx-preview` from `origin/main` or uses the existing branch. It builds and starts a site in a
+sibling directory with its own databases, port and `.env`. You need the local build tools above, `psql`, `curl`
+and Perl. By default the map reads the main checkout's `storage/tiles`. To use the small map instead, set
+`TILES_PATH=tests/fixtures/tiles` in the new `.env`, then run `make site-stop` and `make site` there.
+
+New sites start with no copied account or marked routes and with satellite imagery off. You can add options to
+`make worktree` or use them later in the worktree, for example `make site with=weather,routes`.
+
+| Option | What it adds |
+| --- | --- |
+| `routes` | The main site's marked trails, about 500 MB. `make site-routes` also copies them. |
+| `weather`, `radar`, `warnings` | The selected services. Weather and radar use the main checkout's `YR_USER_AGENT`. Weather also needs `YR_ENABLED=true` there. |
+| `satellite` | The [satellite layer](map-tiles.md#the-satellite-layer), subject to its licence and each visitor's choice. |
+| `account` | The main site's local account named by `PROD_SYNC_USER` in the main checkout's `.env`, including its password hash, passkey records, map settings and finished trips. An existing copy is left alone. |
+
+Use `with=account` only on a trusted branch with a test account. The copy reads the local database.
+`PROD_SYNC_USER` also selects the Docker site's local login shortcut. A successful `make site with=account` restarts
+a running worktree site to enable that shortcut there. Changed map options also restart the site. Omitting an
+option later leaves copied data and saved settings in place.
+
+Use `make site-status` to see what is running and `make site-stop` to stop it. `make worktree-remove` asks before
+deleting the directory and its databases. The branch stays.
 
 ## When something goes wrong
 
@@ -110,5 +141,5 @@ databases, not the branch.
 | --- | --- |
 | A port is taken | Set `APP_PORT` (and the port in `APP_URL`), `DB_PORT` or `REDIS_PORT` in `.env`, then `make up` |
 | The build is killed | Memory ran out. Set `CARGO_BUILD_JOBS=2` in `.env`, then `make up` |
-| The containers may not write, on Linux | Set `UID` and `GID` as above, then `make clean`, `make build` and `make up` |
+| The containers may not write, on Linux | Set `UID` and `GID` as above, then `make build` and `make up`. Check ownership of existing volumes before deleting any data |
 | `npm ci` or `cargo` may not write, on Linux | Docker made the folders: `sudo chown -R "$USER" node_modules target` |

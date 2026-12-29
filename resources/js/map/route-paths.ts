@@ -43,7 +43,8 @@ import { mapCredit } from '../routes/credit';
 import { pathPointing } from './path-pointing';
 import { AERIAL_DIM, DIM, FADE_MS } from './pointing';
 import type { Spot } from './route-layer';
-import { ABOUT, routeTiles } from './route-tiles';
+import { routeProtocol } from './route-protocol';
+import { routeTiles } from './route-tiles';
 
 type Live = Awaited<ReturnType<typeof import('./live').startLiveMap>>;
 type Map_ = Live['map'];
@@ -232,12 +233,24 @@ export function routePaths(
     /** Whether the lines have the widths of the photograph. */
     let aerial = false;
     let going: ReturnType<typeof setTimeout> | undefined;
+    let withheld = false;
+    const protocol = routeProtocol(async () => {
+        const allowed = await may();
+        if (!allowed) withheld = true;
+        return allowed && catalogue() && !gone;
+    });
     const published = routeTiles({
         map,
         source: SOURCE,
         may,
         wanted: () => catalogue() && !gone,
         found() {
+            // A search admitted after a walk can fill in tiles we withheld even if the address is unchanged.
+            if (withheld && drawn() && catalogue()) {
+                const source = map.getSource<VectorTileSource>(SOURCE)!;
+                if (source.serialize().tiles?.[0] === about()!.tiles) source.setTiles([about()!.tiles]);
+            }
+            withheld = false;
             offer();
             render();
         },
@@ -763,12 +776,7 @@ export function routePaths(
         const added = catalogue() && !!about() && !drawn();
         if (added) {
             const { tiles, minzoom, maxzoom } = about()!;
-            map.setTransformRequest?.((url) =>
-                url.includes(`${ABOUT}/`)
-                    ? // MapLibre hands it to `fetch` as it is, which takes `omit` though its own type does not.
-                      { url, credentials: 'omit' as 'same-origin', referrerPolicy: 'no-referrer' }
-                    : { url },
-            );
+            map.setTransformRequest?.(protocol.transform);
             map.addSource(SOURCE, {
                 type: 'vector',
                 tiles: [tiles],
@@ -1064,6 +1072,7 @@ export function routePaths(
             button.remove();
             map.off('zoom', zoomed);
             map.off('moveend', zoomed);
+            protocol.dispose();
             published.dispose();
             stopAwaiting();
             pointing.dispose();

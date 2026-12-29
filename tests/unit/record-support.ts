@@ -75,6 +75,7 @@ export interface Call {
 
 /** What the fake server holds of one trip. */
 export interface ServerTrip {
+    uploadEpoch?: number;
     nextSeq: number;
     /** The `seq` of every stored point, in the order stored. */
     stored: number[];
@@ -118,11 +119,20 @@ export function fakeServer() {
                 const made = !trips.has(uuid);
                 const one = trip(uuid);
                 if (made) one.startedAtMs = body.started_at_ms;
-                return { status: made ? 201 : 200, body: { trip: { next_seq: one.nextSeq } } };
+                if (body.fence_upload) one.uploadEpoch = (one.uploadEpoch ?? 0) + 1;
+                return {
+                    status: made ? 201 : 200,
+                    body: {
+                        trip: { next_seq: one.nextSeq },
+                        ...(body.fence_upload ? { upload_epoch: one.uploadEpoch } : {}),
+                    },
+                };
             }),
-        points: (uuid, points) =>
+        points: (uuid, points, proof) =>
             answer({ kind: 'points', uuid, body: points }, () => {
                 const one = trip(uuid);
+                if ((proof?.upload_epoch ?? 0) !== (one.uploadEpoch ?? 0))
+                    return { status: 409, body: { next_seq: one.nextSeq, upload_epoch: one.uploadEpoch ?? 0 } };
                 if (points[0]!.seq > one.nextSeq) {
                     return { status: 409, body: { message: 'api.error.trip_seq_gap', next_seq: one.nextSeq } };
                 }

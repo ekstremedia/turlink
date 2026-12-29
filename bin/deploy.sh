@@ -222,41 +222,6 @@ if [ "$DRY_RUN" = 1 ]; then
 	printf "%s--dry-run%s: nothing below this line will actually execute.\n" "$C_BOLD" "$C_RESET"
 fi
 
-has_tty() {
-	{ exec 3<>/dev/tty; } 2>/dev/null || return 1
-	exec 3>&-
-	return 0
-}
-
-# The production restart is `sudo supervisorctl`, and it is the LAST step,
-# after minutes of release build. Find out now, while aborting is free,
-# whether sudo will be able to run then.
-if [ "$PROFILE" = host-prod ]; then
-	if [ "$DRY_RUN" = 1 ]; then
-		printf "  [dry-run] sudo -n true (checking for a cached sudo credential before the slow steps)\n"
-	elif sudo -n true 2>/dev/null; then
-		:
-	elif ! has_tty; then
-		if [ "$FORCE" = 1 ]; then
-			echo "--force: no cached sudo credential and no terminal to prompt on - the restart step will fail unless one appears." >&2
-		else
-			echo "refusing: sudo has no cached credential and /dev/tty is not openable, so the restart (the last step) could not prompt." >&2
-			echo "Run this from a real terminal, or run 'sudo -v' first, then retry." >&2
-			exit 1
-		fi
-	else
-		echo "  note: sudo asks for your password now, so the restart at the end does not have to." >&2
-		sudo -v
-	fi
-fi
-
-if [ "$PROFILE" = host-prod ] && [ "$DRY_RUN" != 1 ] && sudo -n true 2>/dev/null; then
-	(while kill -0 "$$" 2>/dev/null; do
-		sleep 50
-		sudo -n -v 2>/dev/null || true
-	done) </dev/null >/dev/null 2>&1 &
-fi
-
 # The plan: tab, label and a first-run time estimate per step. Later runs
 # use the measured times (deploy-ui.sh keeps them).
 if [ "$PROFILE" = docker ]; then
@@ -433,7 +398,11 @@ case "$PROFILE" in
 host-prod)
 	ui_begin workers "Restarting server and queue worker"
 	clear_deployed_note
-	run E sudo supervisorctl restart turlink-web turlink-queue
+	# Ask only for this restart. Keep the terminal available for the prompt and leave no new
+	# cached credential for a later build. Non-interactive deploys need a rule for this command.
+	ui_suspend
+	run E sudo -k supervisorctl restart turlink-web turlink-queue
+	ui_resume
 	;;
 docker | container)
 	ui_begin workers "Restarting server, workers and local Reverb"

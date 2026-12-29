@@ -1,5 +1,5 @@
 {
-    "web": ["changelog.note.history"],
+    "web": ["changelog.note.history", "changelog.note.hidden_upload", "changelog.note.walk_name"],
     "published": [
         {
             "channel": "web",

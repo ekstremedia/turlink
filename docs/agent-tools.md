@@ -12,9 +12,11 @@ After `npm ci`, the server starts with:
 node bin/agent/server.mjs
 ```
 
-Your agent does this by itself. The repository registers the server as `turlink` for Claude Code (`.mcp.json`), Codex
-(`.codex/config.toml`) and Antigravity (`.agents/mcp_config.json`). Approve it when the agent asks. When its code
-changes, it refuses calls until it is restarted.
+The repository registers this command as `turlink` for Claude Code (`.mcp.json`), Codex (`.codex/config.toml`) and
+Antigravity (`.agents/mcp_config.json`). Review the registrations and the checkout before letting an agent start
+them. A pull request can change the commands or the scripts they run. Examine untrusted changes in isolation
+with synthetic data, without access to credentials, Docker or your local databases. The TurLink server refuses
+calls after its code changes until it is restarted.
 
 | Tool | What it does |
 | --- | --- |
@@ -31,6 +33,11 @@ changes, it refuses calls until it is restarted.
 
 Use the first two before you design something, and `check_plan` before you test.
 
+By default, `project_commands` reads the repository's Makefile and npm scripts. To list local maintainer commands
+as well, set `TURLINK_MAINTAINER_MK` to the absolute path of a trusted makefile in the server's environment.
+Make also includes that file when the variable is set. Keep it unset when reviewing other people's code.
+A makefile can execute commands as soon as Make reads it.
+
 `browser_login` and Mark need a development checkout with a local site running: `APP_URL` is `http://localhost:PORT` or
 `http://127.0.0.1:PORT`, with a port from 1024. The login answers with a link that works once, within 60 seconds. Open
 it in a browser context of its own, one for each account. The link is a credential, so never share it.
@@ -41,16 +48,23 @@ The accounts' passwords come from a seed in `.env.agent-mcp`, which git ignores.
 
 The same files register `postgres`, a [separate server](https://github.com/crystaldba/postgres-mcp) for the schema,
 query plans and timings. It needs [uv](https://docs.astral.sh/uv/) and reads the Docker stack's database on port 5440 as
-`turlink_mcp`. That role cannot write, and sees only what `deployment/postgres/mcp-role.sql` grants. Secrets and
-personal data are kept out. A new table must be granted there or named as kept out, or `cargo test --test mcp_role`
-fails.
+`turlink_mcp`. Use a local database with synthetic data. The read-only role sees migrations and selected user
+metadata, including IDs and account status. See `deployment/postgres/mcp-role.sql` for the exact grants. A new
+table must be granted there or named as kept out, or `cargo test --test mcp_role` fails.
 
-Make the role once, with a password of its own, and run the last command again when a grant changes:
+After migrations, make the role with a password of its own. The first command stores a 48-digit hexadecimal
+password in `~/.pgpass`. Skip it if you already made this entry. To refresh grants, repeat the second command.
 
 ```shell
-echo "127.0.0.1:5440:turlink:turlink_mcp:$(openssl rand -hex 24)" >> ~/.pgpass && chmod 600 ~/.pgpass
-{ printf "\\set pw '%s'\n" "$(awk -F: '$4=="turlink_mcp" {print $5}' ~/.pgpass)"; cat deployment/postgres/mcp-role.sql; } \
-    | docker compose exec -T postgres psql -U turlink -d turlink -v ON_ERROR_STOP=1
+(umask 077 && touch ~/.pgpass && chmod 600 ~/.pgpass && \
+  pw=$(openssl rand -hex 24) && printf '127.0.0.1:5440:turlink:turlink_mcp:%s\n' "$pw" >> ~/.pgpass)
+{
+  awk -F: '/^127[.]0[.]0[.]1:5440:turlink:turlink_mcp:/ && $5 ~ /^[0-9a-f]+$/ && length($5) == 48 {
+    print "\\set pw", $5
+    exit
+  }' ~/.pgpass
+  cat deployment/postgres/mcp-role.sql
+} | docker compose exec -T postgres psql -X -U turlink -d turlink -v ON_ERROR_STOP=1
 ```
 
 ## Mark, the simulated walker

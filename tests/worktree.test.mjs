@@ -65,8 +65,7 @@ test('make worktree makes the branch and the worktree from origin/main and start
     assert.equal(Buffer.from(setting(directory, 'APP_KEY').replace('base64:', ''), 'base64').length, 32);
     assert.equal(setting(directory, 'MAIL_HOST'), '127.0.0.1');
     assert.equal(setting(directory, 'TILES_PATH'), join(main, 'storage/tiles'));
-    // On in every worktree's own site, while the example, and so production, keeps it off.
-    assert.equal(setting(directory, 'SATELLITE_ENABLED'), 'true');
+    assert.equal(setting(directory, 'SATELLITE_ENABLED'), 'false');
     assert.doesNotMatch(readFileSync(join(directory, '.env'), 'utf8'), /MAIN-CHECKOUT/);
 
     assert.deepEqual(databases().slice(3), ['turlink_wgpx_preview', 'turlink_wgpx_preview_test']);
@@ -104,13 +103,34 @@ test('make worktree makes the branch and the worktree from origin/main and start
     assert.match(read('modes.log'), /^(-rw-------\n)+$/);
 });
 
+test('a configured account is left alone unless the caller opts in to copying it', async (t) => {
+    const { main, ok, tool, read } = await scratch(t);
+    const env = join(main, '.env');
+    writeFileSync(env, readFileSync(env, 'utf8') + 'PROD_SYNC_USER=walker\n');
+    ok(tool, 'worktree', { args: ['name=trial'], extra: { with: 'account' } });
+    ok(tool, 'site', { args: ['name=trial'] });
+    assert.doesNotMatch(read('app.log'), /^copy/m);
+    assert.equal(read('login.log'), '');
+});
+
+test('opting in on a running site restarts it with the local login', async (t) => {
+    const { main, ok, tool, read, site } = await scratch(t);
+    const directory = site('trial');
+    const before = running(directory);
+    const env = join(main, '.env');
+    writeFileSync(env, readFileSync(env, 'utf8') + 'PROD_SYNC_USER=walker\n');
+    ok(tool, 'site', { args: ['name=trial', 'with=account'] });
+    assert.notEqual(running(directory).server, before.server);
+    assert.equal(read('login.log'), 'server|walker|unset\n');
+});
+
 test("a site gets the account of the main checkout's site, before it starts", async (t) => {
     const { root, main, ok, tool, read } = await scratch(t);
     const env = readFileSync(join(main, '.env'), 'utf8');
     writeFileSync(join(main, '.env'), `${env}PROD_SYNC_USER=walker\n`);
     // Either would send the copy to another server.
     const extra = { PGHOSTADDR: '203.0.113.9', PGSERVICE: 'elsewhere', PGSERVICEFILE: '/nonexistent' };
-    const setup = ok(tool, 'worktree', { args: ['name=trial'], extra });
+    const setup = ok(tool, 'worktree', { args: ['name=trial', 'with=account'], extra });
     const steps = read('app.log').trim().split('\n');
     assert.match(steps[0], /^migrate\|/);
     // From `turlink` into the site's own database and never the tests', the password in the environment alone.
@@ -132,7 +152,7 @@ test("a site is filled by its own branch's scripts, wherever make is run", async
     git(main, 'push', '-q', 'origin', 'main');
     writeFileSync(join(main, '.env'), `${readFileSync(join(main, '.env'), 'utf8')}PROD_SYNC_USER=walker\n`);
 
-    ok(tool, 'worktree', { args: ['name=trial'] });
+    ok(tool, 'worktree', { args: ['name=trial', 'with=account'] });
     ok(tool, 'site-routes', { args: ['name=trial'] });
     assert.deepEqual(read('app.log').match(/^(own |copy |routes ).*$/gm), [
         'own account turlink turlink_wtrial walker',
@@ -142,15 +162,15 @@ test("a site is filled by its own branch's scripts, wherever make is run", async
 
 test('a site starts without the account when it cannot be copied, and says so', async (t) => {
     const { root, main, ok, tool, read, base } = await scratch(t);
-    const unnamed = ok(tool, 'worktree', { args: ['name=one'] });
+    const unnamed = ok(tool, 'worktree', { args: ['name=one', 'with=account'] });
     assert.match(unnamed.stdout, /note: no account is copied to this site; name yours as PROD_SYNC_USER/);
     assert.doesNotMatch(read('app.log'), /^copy/m);
 
     writeFileSync(join(main, '.env'), `${readFileSync(join(main, '.env'), 'utf8')}PROD_SYNC_USER=walker\n`);
     writeFileSync(join(root, 'copy.fails'), '');
-    const failed = ok(tool, 'worktree', { args: ['name=two'] });
+    const failed = ok(tool, 'worktree', { args: ['name=two', 'with=account'] });
     assert.match(failed.stderr, /copy-account: refused/);
-    assert.match(failed.stdout, /note: this site does not have your account; .*make site tries again/);
+    assert.match(failed.stdout, /note: this site does not have your account; .*make site with=account tries again/);
     assert.match(failed.stdout, new RegExp(`site: http://localhost:${base + 1} `));
     assert.equal(read('login.log'), '', 'missing or failed copies leave local login off');
 });
@@ -238,11 +258,9 @@ test('adding options to a running site changes only that site and preserves othe
     assert.doesNotMatch(read('app.log'), /^routes/m);
 });
 
-test('an older site can enable Satellite explicitly and verifies the switch without fetching imagery', async (t) => {
+test('a site can enable Satellite explicitly and verifies the switch without fetching imagery', async (t) => {
     const { root, tool, site, make, ok, read } = await scratch(t);
     const directory = site('trial');
-    const env = join(directory, '.env');
-    writeFileSync(env, readFileSync(env, 'utf8').replace('SATELLITE_ENABLED=true', 'SATELLITE_ENABLED=false'));
     const before = running(directory);
     ok(tool, 'site', { args: ['name=trial'] });
     assert.equal(setting(directory, 'SATELLITE_ENABLED'), 'false');

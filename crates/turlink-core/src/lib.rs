@@ -44,7 +44,7 @@
 //! | Edits | one undo step each; a changed point is marked | `edit` |
 //! | Drawing | a drawn point has no time, and a height only if the page passes one in | `edit` |
 //! | Recorded trips | a phone's fixes, measured batch by batch | `recorded` |
-//! | Simplified line | Douglas-Peucker to 10 m; the ends of a segment always stay | `simplify` |
+//! | Simplified line | Depth-limited Douglas-Peucker to 10 m, keeping both ends of each segment | `simplify` |
 //! | Following a route | off it beyond 50 m, back within 40 m, two fixes in a row | [`follow`], [`guide`], [`ways`] |
 //! | Arriving | within 30 m of the end, with 90 % of the route behind and enough of it walked | [`follow`] |
 //! | Heatmap cells | squares of 50 m on the Web Mercator plane | [`cells`] |

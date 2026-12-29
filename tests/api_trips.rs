@@ -25,7 +25,6 @@ use laravel::time::ToSpan;
 use serde_json::{Value, json};
 use support::accounts::{PASSWORD, app_with_database_sessions};
 use support::people::{assert_private, assert_refused};
-use turlink_core::{Fix, fold};
 
 /// 2025-12-18 10:00:00 UTC, the moment the contract's examples start.
 const T0: i64 = 1_766_052_000_000;
@@ -249,8 +248,8 @@ fn walk(from: i64, count: i64) -> Vec<Value> {
         .collect()
 }
 
-/// Where point `seq` of a widening zigzag is, `(lat, lon)`: the worst a track can be to thin. The farthest point from
-/// each chord lies next to its end, so every split takes off one point and the work is the square of the count.
+/// Where point `seq` of a widening zigzag is, `(lat, lon)`. Splitting only at the farthest point would
+/// take off one point at a time, so this reaches the core's depth limit.
 fn zigzag(seq: i64) -> (f64, f64) {
     let side = if seq % 2 == 0 { -1.0 } else { 1.0 };
 
@@ -1202,8 +1201,7 @@ async fn points_after_the_end_are_stored_and_the_numbers_and_the_name_are_comput
     Ok(())
 }
 
-/// Ending a trip and sharing it simplify its line, seconds of work for a track shaped to be hard to thin, under the
-/// trip's lock. Not on a thread that serves requests.
+/// Ending and sharing a trip should leave the request thread responsive while the line is simplified.
 #[laravel::test]
 async fn simplifying_a_long_line_does_not_hold_up_the_thread_that_serves_requests(
     app: Application,
@@ -1223,44 +1221,25 @@ async fn simplifying_a_long_line_does_not_hold_up_the_thread_that_serves_request
             .await
             .assert_ok();
     }
-    // What one simplification of this line takes in this build and on this machine: the fastest of three.
-    let fixes: Vec<Fix> = (0..COUNT)
-        .map(|seq| {
-            let (lat, lon) = zigzag(seq);
-            Fix {
-                lat,
-                lon,
-                ele: None,
-                time_ms: T0,
-                new_segment: false,
-            }
-        })
-        .collect();
-    let simplifying = (0..3)
-        .map(|_| {
-            let started = Instant::now();
-            assert!(fold(None, &fixes).is_some());
-            started.elapsed()
-        })
-        .min()
-        .expect("three timings");
-    let enough = simplifying / 2;
+    // The core bounds the number of distance checks. One simplification can now take less than the
+    // timer tick, so measure a noticeable pause on the request thread independently of that work.
+    let enough = Duration::from_millis(50);
 
     let route = format!("/trips/{uuid}");
     let shares = format!("/trips/{uuid}/shares");
     let ended = json!({ "ended_at_ms": T0 + COUNT * 1_000 });
     // Each end computes everything again, also of a trip that had ended.
     let waits = waits_of(200, enough, |_| scene.patch(&route, ended.clone())).await;
-    assert!(waits.last() < Some(&enough), "ending: {waits:?} of {simplifying:?}");
+    assert!(waits.last() < Some(&enough), "ending: {waits:?} (limit {enough:?})");
 
     // The cut a share with friends makes, a new one for each length hidden, on its own and at the end.
     let share = |go: i64| scene.post(&shares, json!({ "kind": "all_friends", "hide_ends_m": 300 + 10 * go }));
     let waits = waits_of(201, enough, share).await;
-    assert!(waits.last() < Some(&enough), "sharing: {waits:?} of {simplifying:?}");
+    assert!(waits.last() < Some(&enough), "sharing: {waits:?} (limit {enough:?})");
     let waits = waits_of(200, enough, |_| scene.patch(&route, ended.clone())).await;
     assert!(
         waits.last() < Some(&enough),
-        "ending a shared trip: {waits:?} of {simplifying:?}"
+        "ending a shared trip: {waits:?} (limit {enough:?})"
     );
 
     Ok(())
@@ -3758,6 +3737,47 @@ async fn only_the_owner_can_change_the_statistics_choice(app: Application) -> la
             scene.patch(&path, json!({"in_stats":bad})).await.assert_status(422);
         }
         assert_eq!(scene.summary(&uuid).await["in_stats"], false);
+    }
+    Ok(())
+}
+
+/// Neither a delayed request nor an old checkpoint can claim the new numbers after a privacy cut.
+#[laravel::test]
+async fn a_fenced_checkpoint_rejects_late_batches(app: Application) -> laravel::Result<()> {
+    for mount in MOUNTS {
+        let scene = Scene::on(&app, mount).await?;
+        let uuid = scene.trip().await;
+        let trip = format!("/trips/{uuid}");
+        let route = format!("{trip}/points");
+        let fence = json!({ "started_at_ms": T0, "fence_upload": true });
+        let first = scene.put(&trip, fence.clone()).await;
+        first.assert_ok();
+        assert_eq!(first.json()["upload_epoch"], 1);
+        assert_eq!(first.json()["trip"]["next_seq"], 0);
+        let late = scene.post(&route, json!({"points": walk(0, 3)})).await;
+        late.assert_status(409);
+        assert_eq!(late.json()["upload_epoch"], 1);
+        assert_eq!(points_stored(&uuid).await, 0);
+
+        let resend = json!({"points": walk(0, 2), "upload_epoch": 1});
+        scene.post(&route, resend.clone()).await.assert_ok();
+        let next = scene.put(&trip, fence).await;
+        assert_eq!(next.json()["trip"]["next_seq"], 2);
+        assert_eq!(next.json()["upload_epoch"], 2);
+        scene.post(&route, resend).await.assert_status(409);
+        assert_eq!(points_stored(&uuid).await, 2);
+        scene
+            .post(&route, json!({"points": walk(2, 1), "upload_epoch": -1}))
+            .await
+            .assert_status(422);
+        scene.delete(&format!("{route}?ranges=0-0")).await.assert_ok();
+        assert_eq!(stored_trip(&uuid).await?.started_at.as_millisecond(), T0 + 5_000);
+        scene.delete(&format!("{route}?ranges=1-1")).await.assert_ok();
+        scene
+            .post(&route, json!({"points": walk(2, 1), "upload_epoch": 2}))
+            .await
+            .assert_ok();
+        assert_eq!(stored_trip(&uuid).await?.started_at.as_millisecond(), T0 + 10_000);
     }
     Ok(())
 }

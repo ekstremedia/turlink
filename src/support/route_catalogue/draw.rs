@@ -6,8 +6,8 @@
 //! kept, and a run that closes on itself keeps enough to stay a ring. **The ceilings are checked on what came
 //! out**: a drawing that does not fit is not made, and a preview that does not fit says that it is partial.
 //!
-//! Choosing can take as many measurements as the square of a run's points, so what it may come to is counted before
-//! anything is laid out ([`Ceilings::picture_work`]). Over that a run is in no picture: it is not thinned another way.
+//! Before laying out a picture, charge each run the square of its point count ([`Ceilings::picture_work`]).
+//! This conservative budget stays the same even with depth-limited thinning. Runs over budget are left out.
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;

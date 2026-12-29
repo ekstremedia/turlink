@@ -130,7 +130,7 @@ export function routeTiles(host: Host) {
             const answer = response.ok ? ((await response.json()) as Partial<About>) : null;
             if (request.signal.aborted) return;
             const { tiles, minzoom, maxzoom } = answer ?? {};
-            if (typeof tiles === 'string' && tiles.startsWith('/') && Number.isInteger(minzoom)) {
+            if (typeof tiles === 'string' && tiles.startsWith(ABOUT + '/') && Number.isInteger(minzoom)) {
                 about = { tiles: location.origin + tiles, minzoom: minzoom!, maxzoom: Number(maxzoom) };
                 if (!gone) host.found();
             }

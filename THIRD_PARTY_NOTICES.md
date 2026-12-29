@@ -3,8 +3,11 @@
 The [MIT licence](LICENSE) covers the project's own work. What is listed here was made by others and keeps its own
 terms. Keep this file, and the licence files it names, in every copy.
 
-The pictures in `public/images/` and the walks in `gpx/` and `public/examples/` are the project's own, and under the
-MIT licence too.
+The project supplies the pictures in `public/images/` under MIT. The TurLink name and logo are excluded, including the
+logo in `public/images/share.jpg`. Replace the branding before running your own site.
+
+The recorded walks in `gpx/` and `public/examples/` are the maintainer's own examples, shared under MIT with permission.
+They include the original times and, in some files, sensor readings.
 
 If you find borrowed material that is missing here, tell us in an issue before you reuse it.
 

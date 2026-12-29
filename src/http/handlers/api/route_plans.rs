@@ -172,14 +172,24 @@ pub(super) async fn read(owner: u64, id: Uuid, expected: Option<i64>) -> laravel
     Ok((row.revision, serde_json::from_value(row.route)?))
 }
 
-/// Open one document with the revision needed for a safe update.
-pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Response> {
-    let id = trip_uuid(&id)?;
-    let (revision, route) = read(user.id, id, None).await?;
+/// Source names belong to the version that published them. Resolve them only for a response.
+async fn answer(id: Uuid, revision: i64, mut route: RouteData) -> laravel::Result<Response> {
+    if let Some(credit) = route.credit.take() {
+        route.credit = db::query!("SELECT route_credit({credit}::jsonb, true)")
+            .scalar::<Value>()
+            .await?;
+    }
     Ok(private_json(
         StatusCode::OK,
         json!({"id":id,"revision":revision,"route":route}),
     ))
+}
+
+/// Open one document with the revision needed for a safe update.
+pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Response> {
+    let id = trip_uuid(&id)?;
+    let (revision, route) = read(user.id, id, None).await?;
+    answer(id, revision, route).await
 }
 
 #[derive(Deserialize)]
@@ -197,7 +207,7 @@ struct Write {
 async fn public_copy(id: Uuid, expected: &str) -> laravel::Result<RouteData> {
     let snapshot = db::query!(
         "SELECT snapshot || jsonb_build_object('source', 'copy', 'credit',
-        jsonb_build_object('id', route_id, 'revision', id::text, 'title', title, 'author', snapshot->'author',
+        jsonb_build_object('id', route_id, 'revision', id::text, 'title', title,
         'licence', snapshot->'licence', 'original', snapshot->'credit'))
         FROM public_contributed_routes WHERE route_id = {id}"
     )
@@ -287,10 +297,7 @@ async fn write(user: User, existing: Option<Uuid>, input: Write) -> laravel::Res
             .await?;
             1
         };
-        Ok(private_json(
-            StatusCode::OK,
-            json!({"id":id,"revision":revision,"route":route}),
-        ))
+        answer(id, revision, data).await
     })
     .await
 }

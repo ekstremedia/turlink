@@ -77,6 +77,8 @@ When a pin fails:
   waiting one has opacity .001, because at 0 it does not count as painted.
 - **Fetch ahead at the sign of a press, not with the page.** Fetched when its menu opened, the share sheet answered a
   press in 32 ms instead of 580. Ask `mayFetchAhead` first (`resources/js/record/ahead.ts`): it respects data saver.
+- **Collect version information at build time.** `/tech-stack` uses recorded dependency and app versions plus a
+  local release record. Opening the page never probes the host, database or cache for installed versions.
 - **Every page pays for what the shared script imports.** Vue's `<Transition>` adds some 8 kB, `<Teleport>` 3 to 5 kB
   and `v-model` on a text field 0.8 kB. Use `resources/css/motion.css`, a `popover`, and `:value` with `@input`.
 
@@ -87,8 +89,8 @@ When a pin fails:
   Ranges now have addresses of their own (`LaneSource` in `resources/js/map/protocols.ts`). How long other files are
   kept is decided in `src/http/middleware/public_files.rs`. Compression is left to the proxy in front of the
   application.
-- **An address is also a line in a log.** Those addresses are mixed with a secret of the device, or a log would tell
-  which tile somebody looked at. Ask what a new address tells before it ships.
+- **A request can reveal a location.** Even with a private lane number, byte ranges and response sizes can
+  identify a tile. Measure with synthetic data and [keep request details out of logs](self-hosting.md#the-proxy).
 
 ### The map
 
@@ -109,6 +111,9 @@ When a pin fails:
   until the keys were read first (`readable_keys` in `src/models/trip_cut.rs`).
 - **Store what every opening would work out.** That took the preview of the largest marked route from 83 to 10 ms. The
   statistics add up stored hours (`trip_hours`), so an account with 5,000 walks gets five years in 34 ms.
+- **Bound the work on long tracks.** After 32 nested splits, the [line simplifier](../crates/turlink-core/src/simplify.rs)
+  halves each remaining stretch and still checks its maximum error. A point is examined at most
+  `32 + ceil(log2(n))` times in a segment of `n` points. The regression test counts distance checks.
 - **Keep heavy counting off a request's thread** with `task::spawn_blocking`. The cells of a heatmap take up to 28 ms,
   in which that thread answers nobody else.
 

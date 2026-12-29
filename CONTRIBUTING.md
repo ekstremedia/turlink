@@ -24,7 +24,19 @@ is best and Norwegian is fine. Security and privacy holes are reported in privat
 5. Run the checks that cover the change. [Testing](docs/testing.md) says which.
 6. Open the pull request, and say what you ran, what you did not run, and what you looked at yourself.
 
-A maintainer reads every pull request, starts the automated checks and merges.
+A maintainer reviews each pull request and adds the `ci` label to start the checks. Subsequent pushes run them
+again while that label remains.
+
+### Reviewing a pull request
+
+Read the diff before you run anything. A Makefile, build script or agent registration can execute code from the
+branch. Run untrusted changes in a disposable environment with made-up data, no credentials and no access to
+your Docker socket or local databases. A [worktree](docs/getting-started.md#a-site-for-a-worktree) shares the
+machine and its services. Keep `with=account` for trusted local branches only.
+
+Extra maintainer commands are optional. Make loads an additional makefile only when you set
+`TURLINK_MAINTAINER_MK`. Pass it the absolute path to a file you trust for that invocation, for example
+`make TURLINK_MAINTAINER_MK="$HOME/.config/turlink/maintainer.mk" help`. Normal development needs no such file.
 
 ## What we look for
 
@@ -70,6 +82,9 @@ These versions are held back on purpose:
 - TypeScript stays on 5.9 until `vue-tsc` supports a newer one.
 - [`kart3d`](https://github.com/ekstremedia/kart3d) is an exact version, because its interface may change between any
   two.
+- [`laravel-yr`](docs/weather.md#tests-and-updates) stays on the reviewed commit of v0.5.0 for compatibility
+  with Laravel for Rust. Keep `laravel-rust-cache` on the same release series as `laravel-rust`. The share-code
+  limiter uses its reservation and refund operations.
 
 ## Licence of what you send
 

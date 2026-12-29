@@ -4,7 +4,8 @@ TurLink handles where people walk, so we take security and privacy problems seri
 
 **Please do not open a public issue.** Use
 [Report a vulnerability](https://github.com/ekstremedia/turlink/security/advisories/new) instead. Only the maintainers
-can read it.
+can read it. If the form is unavailable, use the email address in
+[the site's security contact file](https://turlink.no/.well-known/security.txt).
 
 ## What to include
 

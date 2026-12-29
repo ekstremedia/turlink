@@ -23,6 +23,22 @@ test('Dependabot bundles routine updates and security fixes separately without o
     }
 });
 
+test('the repository can require a full commit for every GitHub Action', () => {
+    for (const job of Object.values(workflow.jobs)) {
+        for (const { uses } of job.steps) {
+            if (uses) assert.match(uses, /@[a-f0-9]{40}$/, uses);
+        }
+    }
+});
+
+test('the weather client points at the exact Git revision that Cargo locks', () => {
+    const manifest = readFileSync(new URL('../Cargo.toml', import.meta.url), 'utf8');
+    const lock = readFileSync(new URL('../Cargo.lock', import.meta.url), 'utf8');
+    const pin = /^laravel-yr = \{ git = "([^"]+)", rev = "([a-f0-9]{40})" \}$/m.exec(manifest);
+    assert.ok(pin, 'pin the provider by revision so a tag update cannot downgrade it');
+    assert.ok(lock.includes(`source = "git+${pin[1]}?rev=${pin[2]}#${pin[2]}"`));
+});
+
 test('only PR label changes and PR updates can trigger CI', () => {
     assert.deepEqual(workflow.on, {
         pull_request: { types: ['labeled', 'synchronize'] },

@@ -15,7 +15,8 @@ In Norwegian (Bokmål and Nynorsk), English and Spanish.
 
 One Rust program serves the pages and a JSON API. The interactive parts are Vue and MapLibre, and the data is in
 PostgreSQL with PostGIS. The maths about tracks is one Rust library that also runs in the browser as WebAssembly.
-[Architecture](docs/architecture.md) follows a walk from the phone to a friend's map.
+[Architecture](docs/architecture.md) follows a walk from the phone to a friend's map. This repository covers the
+website and API. The Android and iPhone apps are maintained separately in private repositories.
 
 ## Run it
 
@@ -38,4 +39,4 @@ The first start compiles everything and takes several minutes. Then open <http:/
 ## Licence
 
 [MIT](LICENSE). Fonts, icons, map data and other borrowed material have [their own terms](THIRD_PARTY_NOTICES.md). The
-licence does not cover the TurLink name and logo, so please give your own copy another name.
+TurLink name and logo are excluded, including the logo in `public/images/share.jpg`. Give your copy its own branding.

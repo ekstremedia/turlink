@@ -15,7 +15,7 @@ shows how the parts fit.
 3. Look for what exists before you write something new. The project's [MCP server](docs/agent-tools.md) finds code by
    subject, names the tests for a change and lists the commands.
 4. Never put a real track, position, share link, token or `.env` in a commit, an issue, a screenshot or a test. Make up
-   the data.
+   the data. The approved example walks in `gpx/` and `public/examples/` may stay. Use synthetic tracks for tests.
 
 ## The bar for every change
 

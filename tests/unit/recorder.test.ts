@@ -621,8 +621,9 @@ describe('a forgotten recording (R14)', () => {
         const after = (await it.store.trip(trip.uuid))!;
         expect(after.pendingDeletes).toEqual([[9, 129]]);
         expect(after.nextSeq).toBe(9);
-        // The delete covers the doubt: it is not carried on.
-        expect(after.maybeSentTo).toBeUndefined();
+        // An earlier request may still arrive. The checkpoint has to come before the deletion.
+        expect(after.maybeSentTo).toBe(130);
+        expect(after.truncatedUpload).toBe(true);
     });
 
     it('asks again only after the person has moved on and stood still again', async () => {

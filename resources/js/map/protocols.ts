@@ -9,6 +9,7 @@ import { FetchSource, PMTiles, Protocol } from 'pmtiles';
 // maplibre-contour's package exports hide its files, and the script MapLibre's workers load is one of
 // them: it is a file served as it is, named through the `maplibre-contour-worker` alias of vite.config.ts.
 import contourWorkerUrl from 'maplibre-contour-worker?url';
+import { readRouteTile } from './route-protocol';
 import { removeContours } from './contours';
 import { TERRAIN_MAXZOOM } from './style';
 import type { FetchTile, TerrainImage } from './terrain-heights';
@@ -102,6 +103,7 @@ export function registerProtocols(): void {
     setWorkerUrl(workerUrl);
     prewarm();
     reader = new Protocol();
+    addProtocol('route-tile', readRouteTile);
     addProtocol('pmtiles', async (params, abortController) => {
         const answer = await readTile(params, abortController);
         // A raster tile the archive does not have (a sea or a border tile of the terrain) comes with no data, which the

@@ -11,8 +11,8 @@ This applies to issues, pull requests, reviews and everywhere else the project i
 
 ## If something is wrong
 
-Tell a maintainer privately through [this form](https://github.com/ekstremedia/turlink/security/advisories/new). It is
-made for security reports, and only maintainers can read it. You can also
+Tell a maintainer privately using the address in
+[the site's contact file](https://turlink.no/.well-known/security.txt). You can also
 [report it to GitHub](https://docs.github.com/en/communities/maintaining-your-safety-on-github/reporting-abuse-or-spam).
 
 Maintainers can edit or remove what breaks these rules, and can block people who go on breaking them.

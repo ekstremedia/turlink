@@ -104,20 +104,26 @@ Another host in `TILES_URL` would see what every visitor looks at, and the [offl
 A versioned name is cached for a year. Fonts and icons are cached for 30 days, so a changed one needs a new name.
 
 Each range is asked for as `?lane=<n>`, since Chrome does not cache parallel ranges of one address. The number is mixed
-with a secret that never leaves the device, so it does not reveal the tile. The sizes of the answers in an access log
-can still show the area somebody looked at, so keep `/tiles/` out of the log.
+with a secret that never leaves the device. The requested range and the size of the answer can still identify a
+tile. A route tile can give away the area in its path alone. Keep all these details out of logs.
 
 ## Host the tiles
 
 A web server does this faster than the app. It must answer ranges with `206`, must not compress, and must not let an
-error be cached for a year. For Apache in front of the app, with only the archives in the directory:
+error be cached for a year. This example belongs in an Apache HTTPS virtual host with only the archives in the tile
+directory. Replace other access logs for this site. This [Apache log format](https://httpd.apache.org/docs/2.4/mod/mod_log_config.html)
+keeps just the time and final status for every request, including weather, account, reset and share links. Check
+[the rest of the proxy](self-hosting.md#the-proxy) for other logs too.
 
 ```apache
-SetEnvIf Request_URI "^/tiles/" no-tile-log
-CustomLog /var/log/apache2/access.log combined env=!no-tile-log
+CustomLog /var/log/apache2/turlink-status.log "%t %>s"
 
+RequestHeader unset X-Forwarded-For
+RequestHeader set X-Forwarded-Proto "https"
+ProxyAddHeaders On
 ProxyPass /tiles/ !
 ProxyPass / http://127.0.0.1:8000/
+ProxyPassReverse / http://127.0.0.1:8000/
 
 Alias /tiles/ /srv/map-tiles/
 RedirectMatch 404 "^/tiles/(.+/|\.)"

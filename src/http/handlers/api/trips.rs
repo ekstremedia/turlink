@@ -83,6 +83,8 @@ pub struct CreateTrip {
 struct Recorder {
     #[validate(regex(r"\A[a-zA-Z0-9_-]{43}\z").message("api.error.invalid"), invalid = "api.error.invalid")]
     live_secret: Option<String>,
+    #[validate(invalid = "api.error.invalid")]
+    fence_upload: Option<bool>,
 }
 
 /// What `PATCH trips/{uuid}` says: every key is optional and only the keys sent change.
@@ -152,7 +154,8 @@ pub async fn store(
     input: ValidRequest<CreateTrip>,
 ) -> laravel::Result<Response> {
     let (form, request) = input.into_parts();
-    let secret = request.validate::<Recorder>().await?.live_secret;
+    let recorder = request.validate::<Recorder>().await?;
+    let fence = recorder.fence_upload.unwrap_or(false);
     // Every rule of the body runs before the path is looked at, so a refused body says nothing about the trip.
     if form.started_at_ms > latest_time_ms() {
         invalid!("started_at_ms" => "api.error.out_of_range");
@@ -169,10 +172,15 @@ pub async fn store(
         form.utc_offset_s
             .map_or(0, |seconds| i32::try_from(seconds).expect("validated to ±50,400")),
     );
-    let (trip, created) = if let Some(secret) = secret {
+    let (trip, created) = if recorder.live_secret.is_some() || fence {
         db::transaction(async |_| {
-            let (trip, created) = create.await?;
-            if created {
+            let (mut trip, created) = create.await?;
+            if fence {
+                trip = Trip::lock(uuid).await?.or_abort(404)?;
+                user.authorize(TripPolicy::update, &trip).await?;
+                trip.fence_upload().await?;
+            }
+            if created && let Some(secret) = recorder.live_secret {
                 live_walk::bind(&trip, &secret).await?;
             }
             Ok((trip, created))
@@ -186,6 +194,9 @@ pub async fn store(
     let status = if created { StatusCode::CREATED } else { StatusCode::OK };
 
     let mut answer = json!({ "trip": trip.summary() });
+    if fence {
+        answer["upload_epoch"] = json!(trip.upload_epoch);
+    }
     if is_on(query.revision.as_deref()) {
         answer["revision"] = json!(trip.revision());
         answer["pristine_upload"] = json!(trip.pristine_upload());

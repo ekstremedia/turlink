@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
-# Copy one account with what it has from one local database into another. `make worktree` and `make site` run it
-# (bin/worktree.sh), so that a worktree's site opens with the account of the main checkout's site and its trips. It
-# never talks to production.
+# Copy one account with what it has from one local database into another. `make worktree` and `make site` only do this
+# with `with=account` (bin/worktree.sh). The data includes authentication records and trips. Use only on trusted
+# code with a synthetic local account. This script never talks to production.
 #
 #   copy-account.sh FROM TO USERNAME
 #

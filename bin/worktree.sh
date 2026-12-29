@@ -431,9 +431,6 @@ write_env() {
 	set_env "$new" MAIL_PASSWORD turlink
 	set_env "$new" MAIL_ENCRYPTION none
 	set_env "$new" TILES_PATH "$main/storage/tiles"
-	# Every worktree site has the whole map. `.env.example` keeps the imagery off, since its terms must be read before a
-	# public site turns it on; the browser still asks before the first photograph is fetched.
-	set_env "$new" SATELLITE_ENABLED true
 	mv "$new" "$dir/.env"
 	umask "$mask"
 	echo "wrote .env: port $port, database $database_name, Redis $redis_first and $((redis_first + 1))"
@@ -537,9 +534,8 @@ copy_from_main() (
 	exec "$script" turlink "$database" "$@"
 )
 
-# The account of the main checkout's own site that PROD_SYNC_USER names, with its trips, so that a new site opens with
-# something to look at (bin/copy-account.sh; nothing here asks production). A site that has the account keeps it
-# as it is. The site works without it, so a copy that fails is told of and the setup goes on.
+# Only with=account can copy the local account and its trips. bin/copy-account.sh leaves an existing
+# copy alone and never asks production. The site still works if the copy fails.
 copy_account() {
 	local account
 	account="$(read_env PROD_SYNC_USER "$main/.env")"
@@ -550,7 +546,7 @@ copy_account() {
 	if copy_from_main copy-account.sh "$account"; then
 		login_user="$account"
 	else
-		echo "note: this site does not have your account; the reason is above, and make site tries again"
+		echo "note: this site does not have your account; the reason is above, and make site with=account tries again"
 	fi
 }
 
@@ -582,8 +578,8 @@ wants() {
 
 # Check before creating a branch or touching an existing site. Never turn on a disabled weather service by accident.
 check_options() {
-	local option='(weather|routes|warnings|radar|satellite)'
-	[[ "$features" =~ ^$option(,$option)*$ ]] || die "use with=weather,routes,warnings,radar,satellite or a comma-separated subset"
+	local option='(weather|routes|warnings|radar|satellite|account)'
+	[[ "$features" =~ ^$option(,$option)*$ ]] || die "use with=weather,routes,warnings,radar,satellite,account or a comma-separated subset"
 	if wants weather; then
 		[ "$(read_env YR_ENABLED "$main/.env")" = true ] || die "weather needs YR_ENABLED=true in the main checkout's .env"
 	fi
@@ -648,7 +644,8 @@ verify_site() {
 	local url="http://localhost:$port" page feature tiles
 	[ "$(curl -sS --max-time 5 -o /dev/null -w '%{http_code}' "$url/")" = 200 ] ||
 		die "the home page did not return HTTP 200; see $dir/target/site/server.log"
-	[ -n "$features" ] || return 0
+	# Only map options have a served switch to check.
+	[ -n "$features" ] && [ "$features" != account ] || return 0
 	page="$(map_page "$port")" || die "the site did not serve /map"
 	for feature in weather radar warnings satellite; do
 		if wants "$feature" && [ "$(map_switch "$feature" "$page")" != on ]; then
@@ -660,7 +657,7 @@ verify_site() {
 		tiles="$(curl -fsS --max-time 5 "$url/api/routes/map")" && [[ "$tiles" == *'"tiles":'* ]] ||
 			die "no route tiles at /api/routes/map; retry with make site-routes"
 	fi
-	echo "verified: $features"
+	if ! wants account || [ -n "${login_user:-}" ]; then echo "verified: $features"; fi
 }
 
 start_site() {
@@ -720,9 +717,11 @@ setup_site() {
 		bare_environment
 		target/release/turlink-web migrate --force
 	)
-	copy_account
+	if wants account; then copy_account; fi
 	if wants routes; then install_routes; fi
 	configure_map
+	# The login shortcut lives in the server process only. A running site must pick it up too.
+	if [ -n "${login_user:-}" ]; then stop_processes; fi
 	start_site
 	verify_site
 	[ -d "$(read_env TILES_PATH "$dir/.env")" ] || echo "note: no map tiles at TILES_PATH, so the map has no base map"

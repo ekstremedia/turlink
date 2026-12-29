@@ -37,7 +37,7 @@ cargo info laravel-rust
 cargo update -p laravel-rust
 ```
 
-3. Keep TurLink's existing `laravel-yr` tag when its provider still works. Since v0.5.0 it accepts
+3. Keep TurLink's existing `laravel-yr` revision when its provider still works. Since v0.5.0 it accepts
    `>=0.6, <1`. Check that TurLink and the provider resolve a single framework version with
    `cargo tree --locked -i laravel-rust --depth 1`. If Cargo resolved two, use
    `cargo update -p laravel-rust@<other-version> --precise <target-version>` to align them.

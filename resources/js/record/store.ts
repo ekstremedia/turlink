@@ -41,11 +41,13 @@ export interface Store {
      * else getting between (one IndexedDB transaction). The recorder, the sync and the zone cut each own different fields of
      * the same record, and a read-then-write of the whole record by one of them could write the others' old values back.
      * `patch` is the fields, or a function of the record as it is now (it must not wait). Nothing is written, and `undefined`
-     * is the answer, when the walk is gone: a deleted walk is never made again by a late write.
+     * is the answer, when the walk is gone or the supplied privacy snapshot has changed. A checkpoint compares
+     * the zones and saves its deletions in the same transaction.
      */
     updateTrip(
         uuid: string,
         patch: Partial<TripRecord> | ((trip: TripRecord) => Partial<TripRecord>),
+        privacyKey?: string,
     ): Promise<TripRecord | undefined>;
     /** A saved delete checks the current walk and session in the same transaction as its originals and queue. */
     deleteTrip(uuid: string, current?: (trip: TripRecord) => boolean): Promise<void | false>;
@@ -561,7 +563,15 @@ export function memoryStore(): Store {
         async putTrip(trip) {
             trips.set(trip.uuid, copy(trip));
         },
-        async updateTrip(uuid, patch) {
+        async updateTrip(uuid, patch, privacyKey) {
+            if (privacyKey !== undefined) {
+                const current = snapshotKey(
+                    meta.get(ZONE_REVISION) as string | undefined,
+                    [...zones.values()].sort((a, b) => a.id - b.id),
+                    meta.get(UPLOAD_DECISION) as Awaited<ReturnType<typeof deviceUpload>> | undefined,
+                );
+                if (current !== privacyKey) return;
+            }
             const found = trips.get(uuid);
             if (!found) return undefined;
             const next: TripRecord = { ...found, ...(typeof patch === 'function' ? patch(copy(found)) : patch) };
@@ -893,14 +903,25 @@ export function idbStore(factory: IDBFactory = indexedDB): Promise<Store> {
             allTrips: () => read('trips', (trips) => trips.getAll()) as Promise<TripRecord[]>,
             trip: (uuid) => read('trips', (trips) => trips.get(uuid)) as Promise<TripRecord | undefined>,
             putTrip: (trip) => transact(['trips'], ({ trips }) => void trips!.put(trip)),
-            updateTrip: (uuid, patch) =>
-                transact(['trips'], async ({ trips }) => {
-                    const found = (await answer(trips!.get(uuid))) as TripRecord | undefined;
-                    if (!found) return undefined;
-                    const next: TripRecord = { ...found, ...(typeof patch === 'function' ? patch(found) : patch) };
-                    trips!.put(next);
-                    return next;
-                }),
+            updateTrip: (uuid, patch, privacyKey) =>
+                transact(
+                    privacyKey === undefined ? ['trips'] : ['trips', 'meta', 'zones'],
+                    async ({ trips, meta, zones }) => {
+                        if (privacyKey !== undefined) {
+                            const [revision, saved, upload] = await Promise.all([
+                                answer(meta!.get(ZONE_REVISION)),
+                                answer(zones!.getAll()),
+                                answer(meta!.get(UPLOAD_DECISION)),
+                            ]);
+                            if (snapshotKey(revision, saved, upload) !== privacyKey) return undefined;
+                        }
+                        const found = (await answer(trips!.get(uuid))) as TripRecord | undefined;
+                        if (!found) return undefined;
+                        const next: TripRecord = { ...found, ...(typeof patch === 'function' ? patch(found) : patch) };
+                        trips!.put(next);
+                        return next;
+                    },
+                ),
             async deleteTrip(uuid, current) {
                 const removed = await transact<boolean>(
                     ['trips', 'fixes', 'queue', 'meta'],
