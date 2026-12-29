@@ -224,7 +224,7 @@ impl Submission {
                     self.route.inherit(&parent);
                 }
                 // The route itself came along. Only a copy cannot do without its plan, which knew whom to credit.
-                None => laravel::abort_if(!matches!(self.route.source.as_str(), "gpx" | "drawing"), 404)?,
+                None => laravel::abort_if(self.route.source == "copy", 404)?,
             }
         } else if self.trip_id.is_none() && !matches!(self.route.source.as_str(), "gpx" | "drawing") {
             invalid!("source" => "api.error.invalid");

@@ -152,12 +152,16 @@ test('the open route can still be saved after it was deleted on another device',
     await page.getByTestId('open-plan').click();
     await expect(page.locator('[data-edit="toggle"]')).toHaveAttribute('aria-pressed', 'true');
     const plans = async () => (await (await page.request.get('/account/route-plans')).json()).plans;
-    const [opened] = await plans();
-    const deleted = await page.request.delete('/account/route-plans/' + opened.id, {
-        headers: { 'Sec-Fetch-Site': 'same-origin' },
-        data: { revision: opened.revision },
-    });
-    expect(deleted.status()).toBe(204);
+    const deleteElsewhere = async () => {
+        const [{ id, revision }] = await plans();
+        const answer = await page.request.delete('/account/route-plans/' + id, {
+            headers: { 'Sec-Fetch-Site': 'same-origin' },
+            data: { revision },
+        });
+        expect(answer.status()).toBe(204);
+        return id;
+    };
+    const opened = await deleteElsewhere();
     await menu(page, 'save');
     await page.getByTestId('plan-title').fill('Rescued park');
     await page.getByTestId('save-plan').click();
@@ -172,7 +176,15 @@ test('the open route can still be saved after it was deleted on another device',
     const kept = await plans();
     expect(kept).toHaveLength(1);
     expect(kept[0]).toMatchObject({ title: 'Rescued park', revision: 2 });
-    expect(kept[0].id).not.toBe(opened.id);
+    expect(kept[0].id).not.toBe(opened);
+    // Save as leaves the old plan behind anyway, so nobody needs to hear that it is gone.
+    await library.getByRole('button', { name: t('community.editor.done') }).click();
+    await deleteElsewhere();
+    await menu(page, 'save-as');
+    await page.getByTestId('plan-title').fill('Third park');
+    await page.getByTestId('save-plan').click();
+    await expect(library).toBeHidden();
+    expect(await plans()).toMatchObject([{ title: 'Third park', revision: 1 }]);
 });
 
 test('pressing Send again after a lost answer leaves one suggestion', async ({ page }) => {

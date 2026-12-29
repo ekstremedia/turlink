@@ -151,6 +151,12 @@ async fn the_open_route_outlives_a_plan_that_was_deleted_elsewhere(app: Applicat
         let mut suggestion = submission();
         suggestion["plan_id"] = opened["id"].clone();
         suggestion["plan_revision"] = json!(1);
+        site.post(&owner, "/contributed-routes", suggestion.clone())
+            .await
+            .assert_ok();
+        // A plan can hold a walk as well. Only a copy needs the plan it came from.
+        suggestion["route"]["source"] = json!("walk");
+        suggestion["route"]["title"] = json!("Granlia on foot");
         site.post(&owner, "/contributed-routes", suggestion).await.assert_ok();
 
         // Another account's plan is missing in just the same way, and gives nothing away.

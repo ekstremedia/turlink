@@ -986,22 +986,6 @@ describe('the private route library', () => {
         expect(load.mock.calls[0]![0]).toEqual({ id: 'rescued', revision: 1, route: renamed });
         expect(saved).toHaveBeenCalledExactlyOnceWith({ plan_id: 'mine', plan_revision: 2, route: renamed });
     });
-    it('saves under another name at once when the open route was deleted elsewhere', async () => {
-        const load = vi.fn();
-        const host = mountPage(RouteLibrary, {
-            request: 'save-as',
-            viewer: await viewer(),
-            plan: project,
-            tilesUrl: '/tiles',
-            onLoad: load,
-        });
-        await vi.waitFor(() => expect(by(host, 'save-plan')).toBeTruthy());
-        deletedElsewhere();
-        await click(by(host, 'save-plan'));
-        await vi.waitFor(() => expect(load).toHaveBeenCalledOnce());
-        expect(load.mock.calls[0]![0]).toEqual({ id: 'rescued', revision: 1, route });
-        expect(api).toHaveBeenCalledOnce();
-    });
     it('still opens the other route after the work was saved as a new one', async () => {
         const close = vi.fn();
         const load = vi.fn();
@@ -1023,11 +1007,11 @@ describe('the private route library', () => {
         await vi.waitFor(() => expect(close).toHaveBeenCalledExactlyOnceWith(true));
         expect(load).not.toHaveBeenCalled();
     });
+    const credit = { id: 'a', revision: '5', title: 'Original path', author: 'Guide', licence: 'CC-BY-4.0' };
+    const copy: Plan = { ...project, route: { ...route, source: 'copy', credit } };
     it.each(['save', 'save-as', 'submit'] as const)(
         'points to the GPX file when a credited copy was deleted elsewhere (%s)',
         async (request) => {
-            const credit = { id: 'a', revision: '5', title: 'Original path', author: 'Guide', licence: 'CC-BY-4.0' };
-            const copy: Plan = { ...project, route: { ...route, source: 'copy', credit } };
             const terms = { open: true, terms: 'v1', routes: [] };
             if (request === 'submit') api.mockResolvedValueOnce({ status: 200, body: terms });
             const host = mountPage(RouteLibrary, { request, viewer: await viewer(), plan: copy, tilesUrl: '/tiles' });
@@ -1046,6 +1030,26 @@ describe('the private route library', () => {
             expect(host.querySelector('[role=alert]')!.textContent!.trim()).toBe(nb['community.editor.gone_credit']);
         },
     );
+    it('speaks of a lost credit only for the copy that is open, not for another route that is gone', async () => {
+        const host = mountPage(RouteLibrary, {
+            request: 'save',
+            viewer: await viewer(),
+            plan: copy,
+            tilesUrl: '/tiles',
+        });
+        await vi.waitFor(() => expect(by(host, 'save-plan')).toBeTruthy());
+        api.mockResolvedValueOnce({ status: 200, body: { ...copy, revision: 3 } as never });
+        await click(by(host, 'save-plan'));
+        await vi.waitFor(() => expect(host.textContent).toContain(nb['community.editor.saved_note']));
+        const ridge = { id: 'ridge', title: 'Ridge', revision: 1, distance_m: 900, updated_at: '2026-11-27T12:00:00Z' };
+        api.mockResolvedValueOnce({ status: 200, body: { plans: [ridge] } });
+        await click(host.querySelector<HTMLElement>('.plan-actions .outline')!);
+        await vi.waitFor(() => expect(by(host, 'open-plan')).toBeTruthy());
+        api.mockResolvedValueOnce({ status: 404 });
+        await click(by(host, 'open-plan'));
+        await vi.waitFor(() => expect(host.querySelector('[role=alert]')).toBeTruthy());
+        expect(host.querySelector('[role=alert]')!.textContent!.trim()).toBe(nb['community.editor.missing']);
+    });
     it('names the places that are too long to save, and sends nothing before they are shorter', async () => {
         const unnamed = { ...cairn, name: null, kind: 'water' };
         const shown = await opened({ places: [cairn, bench, unnamed] });

@@ -855,7 +855,7 @@ A suggestion is a copy. The trip or plan it was made from stays private, and a p
   `return_same_way`), `months`, `suitable`, `access`, `changes`, `show_author`, `licence` (`CC-BY-4.0`, `CC0`), `terms`,
   `locale`, and `accepted` and `walked`, both true. `src/http/handlers/api/contributed_routes.rs` has the rest.
 - Add `trip_id`, `trip_revision`, `from_index` and `to_index`, or `plan_id` and `plan_revision`, to say what it was made
-  from.
+  from. A plan that has been deleted since is no refusal, unless the route is a `copy`.
 - `PUT` sends a new version with `revision`, `from_index` and `to_index`. It can shorten the line and not extend it, so
   that an end that was left out never shows. The approved version stays public until the new one is approved. Ten
   versions in 24 hours is the most, and a repeat does not count. A `429` gives the wait in seconds in `Retry-After`.
