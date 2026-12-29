@@ -7,7 +7,10 @@
         "changelog.note.gpx_draft",
         "changelog.note.route_changes",
         "changelog.note.draw_weak_signal",
-        "changelog.note.live_choices"
+        "changelog.note.live_choices",
+        "changelog.note.signup",
+        "changelog.note.username",
+        "changelog.note.login_register"
     ],
     "published": [
         {

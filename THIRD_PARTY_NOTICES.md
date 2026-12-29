@@ -41,6 +41,15 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
+## ALTCHA
+
+TurLink hosts the [ALTCHA](https://altcha.org/) registration check. The browser runs the worker and the Rust server
+issues the challenge and verifies the answer. Both packages use the [MIT licence text above](#the-starter-kit).
+Keep each copyright notice with that text when distributing a build.
+
+- [ALTCHA widget](https://github.com/altcha-org/altcha) · Copyright (c) 2023-2026 Daniel Regeci, BAU Software s.r.o.
+- [ALTCHA Rust library](https://github.com/altcha-org/altcha-lib-rs) · Copyright (c) 2024 Daniel Regeci
+
 ## Fonts
 
 | Font | Where | Copyright | Licence text |

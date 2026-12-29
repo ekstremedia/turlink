@@ -10,7 +10,19 @@ pub fn create() -> Application {
     configure().create()
 }
 
+/// Create a test builder with synthetic signups for tests of unrelated features.
 pub fn configure() -> ApplicationBuilder {
+    // Tests that register synthetic accounts to exercise something else should not spend CPU on proof of work.
+    configure_with_altcha().with_config(|config, _| {
+        config.set(SyntheticRegistrations);
+    })
+}
+
+/// An in-process test double only. A deployed server has no environment switch or HTTP opt-out.
+pub(crate) struct SyntheticRegistrations;
+
+/// Run the actual registration guard with the same isolated stores as the rest of the HTTP tests.
+pub fn configure_with_altcha() -> ApplicationBuilder {
     crate::configure()
         .for_testing(env!("CARGO_MANIFEST_DIR"))
         .with_envs([

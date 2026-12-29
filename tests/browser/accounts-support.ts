@@ -37,10 +37,11 @@ export async function register(page: Page, texts: (key: string) => string, someo
     const { name = 'Kari Kartleser', username = `t${run}${made.toString(36)}w${worker}`, prefix = '' } = someone;
     made++;
     await page.goto(`${prefix}/register`);
-    // Exact: the show-password button is named "Show password" and also contains the field's label.
-    await page.getByLabel(texts('account.field.name'), { exact: true }).fill(name);
+    // Set the chosen username first so leaving the name does not start an unnecessary availability check.
     await page.getByLabel(texts('account.field.username'), { exact: true }).fill(username);
+    await page.getByLabel(texts('account.field.name'), { exact: true }).fill(name);
     await page.getByLabel(texts('account.field.email'), { exact: true }).fill(`${username}@example.com`);
+    // Exact: the show-password button is named "Show password" and also contains the field's label.
     await page.getByLabel(texts('account.field.password'), { exact: true }).fill(PASSWORD);
     const terms = page.locator('input[name="terms_version"]');
     if (await terms.count()) await terms.check();

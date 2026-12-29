@@ -14,6 +14,14 @@ written as [Release notes](docs/changelog.md) says.
   kept, no other trip is written over it, and removing map tiles leaves it alone.
 - Keep the draft in the GPX tool when its reader could not be fetched, or when the page is left while the draft opens.
   Only a draft that was read and found damaged is deleted. The next try starts a new worker instead of failing for good.
+- Ask for sudo at the start of a production deploy and keep it valid through the build so the restart never waits for a password.
+
+- Link login and signup below each heading. Slide the forms under a stationary header when motion is enabled and keep the automatic check in the background.
+
+- Suggest a username from the full name during signup. Check availability and add four random digits if needed.
+
+- Require a short, single-use ALTCHA check before validating a new account on the website or in the apps.
+
 - Explain who can see a name, location or map preview on a shared walk. The updated privacy notice needs a new operator approval before public sign-up can open.
 
 - Prepare issue forms for bugs, ideas and setup questions. Review container updates and pinned dependencies separately.
