@@ -1058,6 +1058,8 @@ export function createController(deps: ControllerDeps): Controller {
         accountFound,
         dispose: () => {
             disposed = true;
+            // A run over the uploaded trips ends too: this page no longer hears that a zone is changed or an account left.
+            state.cleaning = null;
             displayStop?.();
             void recorder.suspend();
             withdrawals.dispose();

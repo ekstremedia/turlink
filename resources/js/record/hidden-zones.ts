@@ -133,17 +133,20 @@ export function createHiddenZones(host: Host) {
 
     async function clean(zone: Zone, run: NonNullable<ControllerState['cleaning']>) {
         const version = host.ownerVersion();
-        const current = () => version === host.ownerVersion() && confirmed();
+        const current = () => state.cleaning === run && version === host.ownerVersion() && confirmed();
         const before = JSON.stringify(zone);
+        let changed = false;
         /** What is deleted does not come back: nothing more goes for a zone the person has removed or resized since. */
-        const unchanged = () => state.zones.some((one) => JSON.stringify(one) === before);
-        const wanted = () => current() && unchanged();
+        const wanted = (zones: readonly Zone[] = state.zones) => {
+            changed ||= !zones.some((one) => JSON.stringify(one) === before);
+            return !changed && current();
+        };
         if (!(await ensureCore()) || !current()) return;
         const remove = (uuid: string, ranges: string) =>
             sync.exclusive(async () => {
-                if (!wanted()) return { status: 401 };
-                const trip = await deps.store.trip(uuid);
-                if (!wanted()) return { status: 401 };
+                // The stored zones too: a page that slept was not told what another tab did to them.
+                const [trip, zones] = await Promise.all([deps.store.trip(uuid), deps.store.zones()]);
+                if (!wanted(zones) || !wanted()) return { status: 401 };
                 const reply = await deps.api.deletePoints(uuid, ranges, !!trip?.device);
                 const revision = reply.body?.revision;
                 if (current() && trip?.device && reply.status === 200 && typeof revision === 'string') {
@@ -167,7 +170,8 @@ export function createHiddenZones(host: Host) {
             });
         const result = await cleanZone(deps.api, zone, distance, {
             current: wanted,
-            remove,
+            // The device failed: the run stops there and says how far it came, as for the server.
+            remove: (uuid, ranges) => remove(uuid, ranges).catch(() => ({ status: 0 })),
             sleep: (ms) => deps.sleep(ms),
             progress: (looked, total) => Object.assign(run, { looked, total }),
         });
@@ -176,7 +180,7 @@ export function createHiddenZones(host: Host) {
             count: result.cleaned,
             looked: result.trips,
             total: result.total,
-            stopped: result.stopped && !unchanged() ? 'changed' : result.stopped,
+            stopped: result.stopped && changed ? 'changed' : result.stopped,
         };
     }
 

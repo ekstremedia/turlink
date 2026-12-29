@@ -3183,34 +3183,48 @@ describe('the settings and the hidden zones', () => {
     it('shows how far the removal from uploaded trips has come, and where it stopped', async () => {
         const harness = setupMap({ discovered: accountWith(0) });
         const shift = { bearing: 0, fraction: 0.3 };
-        for (const id of [1, 2])
-            await harness.store.putZone({ id, lat: START.lat, lon: START.lon, radius: 200, shift });
-        const { host, ctl } = await settingsScreen(harness);
+        for (const zone of [1, 2])
+            await harness.store.putZone({ id: zone, lat: START.lat, lon: START.lon, radius: 200, shift });
+        const { host } = await settingsScreen(harness);
         const button = (zone: number) => id(host, `map-zone-clean-${zone}`) as HTMLButtonElement;
+        const under = (zone: number) => id(host, `map-zone-${zone}`)!.textContent;
         expect(button(1).disabled).toBe(false);
 
-        ctl.state.cleaning = { id: 1, looked: 0, total: 0 };
-        await settle();
+        // Three trips from home. The server lets the first through and then refuses for as long as it is asked.
+        let list!: () => void;
+        const trips = [{ uuid: 'a' }, { uuid: 'b' }, { uuid: 'c' }];
+        harness.api.list = () =>
+            new Promise((resolve) => (list = () => resolve({ status: 200, body: { trips, full: true } })));
+        const home = { seq: [0], lat: [START.lat], lon: [START.lon] };
+        let refusing = true;
+        harness.api.seqTrack = async (uuid: string) =>
+            refusing && uuid !== 'a' ? { status: 429, retryAfter: 2 } : { status: 200, body: { track: home } };
+        harness.api.deletePoints = async () => ({ status: 200, body: {} });
+
+        await press(button(1));
         // Nothing is known of how many there are before the list has come.
-        expect(id(host, 'map-zone-1')!.textContent).toContain('aldri hvor området ligger');
-        ctl.state.cleaning.total = 300;
-        ctl.state.cleaning.looked = 31;
-        await settle();
-        expect(id(host, 'map-zone-1')!.textContent).toContain('Turer sjekket: 31 av 300.');
-        expect(id(host, 'map-zone-2')!.textContent).not.toContain('Turer sjekket');
+        expect(under(1)).toContain('aldri hvor området ligger');
         expect([button(1).disabled, button(2).disabled]).toEqual([true, true]);
-
-        ctl.state.cleaning = null;
-        ctl.state.notes.cleaned = { count: 31, looked: 31, total: 300, stopped: 'rate-limited' };
-        ctl.openPanel('none');
-        await settle();
-        expect(button(1).disabled).toBe(false);
+        list();
+        for (let wait = 0; wait < 5; wait++) {
+            await vi.waitFor(() => expect(harness.wakes).toHaveLength(1));
+            await settle();
+            expect(under(1)).toContain('Turer sjekket: 1 av 3.');
+            expect(under(2)).not.toContain('Turer sjekket');
+            expect([button(1).disabled, button(2).disabled]).toEqual([true, true]);
+            harness.wakes.shift()!();
+        }
+        await vi.waitFor(() => expect(button(1).disabled).toBe(false));
         expect(host.textContent).toContain(
-            'Turer renset: 31. Turer sjekket: 31 av 300. For mange forespørsler. Prøv igjen om litt.',
+            'Turer renset: 1. Turer sjekket: 1 av 3. For mange forespørsler. Prøv igjen om litt.',
         );
-        ctl.state.notes.cleaned = { count: 300, looked: 300, total: 300 };
-        await settle();
-        expect(id(host, 'map-notes')?.textContent ?? host.textContent).toContain('Turer renset: 300.');
+
+        // The next press gets through, and says only that it is done.
+        refusing = false;
+        await press(button(1));
+        list();
+        await vi.waitFor(() => expect(host.textContent).toContain('Turer renset: 3.'));
+        expect(host.textContent).not.toContain('Turer sjekket');
     });
 
     it('removes everything from the device only after its own confirmation', async () => {

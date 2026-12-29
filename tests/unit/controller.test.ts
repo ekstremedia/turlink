@@ -3337,6 +3337,44 @@ describe('a hidden zone added later reaches what is queued and not yet sent (R21
             expect(it.ctl.state.notes.cleaned).toMatchObject({ count: 2, looked: 2, total: 2 });
         });
 
+        it('asks and deletes nothing more once the page is left: it no longer hears that a zone is removed', async () => {
+            const it = await homes(2, 1);
+            const read = vi.spyOn(it.deps.api, 'seqTrack');
+            const cleaning = it.ctl.cleanZone(it.zone.id);
+            await it.waiting();
+            it.ctl.dispose();
+            it.wake();
+            await Promise.race([cleaning, it.waiting()]);
+            expect(it.wakes).toHaveLength(0);
+            expect(it.deleted).toEqual([]);
+            expect(read).toHaveBeenCalledTimes(1);
+        });
+
+        it('deletes nothing for a zone that the device no longer has, though this page was not told', async () => {
+            const it = await homes(2, 1);
+            const cleaning = it.ctl.cleanZone(it.zone.id);
+            await it.waiting();
+            // Another tab removed it while this page slept: no `storage` event reaches a page that is kept in memory.
+            await it.store.deleteZone(it.zone.id);
+            it.wake();
+            await cleaning;
+            expect(it.deleted).toEqual([]);
+            expect(it.ctl.state.notes.cleaned).toEqual({ count: 0, looked: 0, total: 2, stopped: 'changed' });
+        });
+
+        it('says how far it came when the device cannot be read', async () => {
+            const it = await homes(2, 0);
+            const read = it.store.trip.bind(it.store);
+            it.store.trip = async (uuid) => {
+                if (uuid === 't1') throw new Error('storage');
+                return read(uuid);
+            };
+            await it.ctl.cleanZone(it.zone.id);
+            expect(it.deleted).toEqual(['t0']);
+            expect(it.ctl.state.cleaning).toBeNull();
+            expect(it.ctl.state.notes.cleaned).toEqual({ count: 1, looked: 1, total: 2, stopped: 'failed' });
+        });
+
         it('says how far it came when the server goes on refusing', async () => {
             const it = await homes(3, Infinity);
             const cleaning = it.ctl.cleanZone(it.zone.id);
