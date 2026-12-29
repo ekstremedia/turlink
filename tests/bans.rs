@@ -1187,3 +1187,45 @@ fn local_login_site() -> Application {
         })
         .create()
 }
+
+#[laravel::test(app = site_app)]
+async fn banning_the_recorder_closes_a_password_link_even_for_an_unlocked_tab(app: Application) -> laravel::Result<()> {
+    let admin = administrator("mari").await?;
+    let door = door(&app, &admin).await;
+    let site = Site::on(&app, Mount::Api);
+    let owner = site.person("walker").await?;
+    let (uuid, mut proof) = recorder(&site, &owner).await;
+    let password = laravel::str::random(18);
+    proof["public_mask"] = json!(3);
+    proof["confirmation"] = json!(laravel::str::uuid());
+    proof["password"] = json!(password);
+    let state = site
+        .put(&owner, &format!("/trips/{uuid}/live/public/protected"), proof)
+        .await
+        .json();
+    let code = state["public_short_code"].as_str().unwrap();
+    let unlock = || {
+        app.post("/api/public-walk/unlock")
+            .token(code)
+            .json(json!({"password": password}))
+    };
+    let granted = unlock().await.json();
+    let read = || {
+        app.get("/api/public-walk")
+            .token(code)
+            .header("X-Live-Access", granted["access_token"].as_str().unwrap())
+    };
+    read().await.assert_ok();
+    ban(&app, &door, owner.id(), "").await.assert_redirect();
+    read().await.assert_status(404);
+    unlock().await.assert_status(404);
+    assert_eq!(
+        db::query!("SELECT count(*) FROM live_sources WHERE public_password_hash IS NOT NULL")
+            .scalar::<i64>()
+            .await?,
+        Some(0)
+    );
+    unban(&app, &door, owner.id()).await.assert_redirect();
+    read().await.assert_status(404);
+    Ok(())
+}

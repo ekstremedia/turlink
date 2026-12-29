@@ -617,7 +617,7 @@ it.
 | `PUT trips/{uuid}/live` | Start, or replace who can see it. 30 a minute, with the public link |
 | `POST trips/{uuid}/live/lease` | Renew |
 | `POST trips/{uuid}/live/requests` | Offer it to somebody who is not a friend yet, with a friend request |
-| `PUT trips/{uuid}/live/public` | [A public link](#public-live-walks) |
+| `PUT trips/{uuid}/live/public`, `PUT trips/{uuid}/live/public/protected` | [A public link](#public-live-walks), optionally with a password |
 | `DELETE trips/{uuid}/live`, `DELETE trips/{uuid}/live/{friendship}` | Stop for all, or for one |
 
 **The secret.** Before the walk's first `PUT trips/{uuid}?revision=1`, the device makes 32 random bytes and sends them
@@ -635,11 +635,16 @@ people the person chose. Otherwise ask the person again.
 
 | Sent as well | What it is |
 | --- | --- |
-| `mode` (`selected`, `all`), `friends` | For `PUT`: the exact friendship ids. `all` must name every friend there is, so a future friend is never included |
+| `mode` (`selected`, `all`, `online`), `friends` | For `PUT`: the exact friendship ids. `all` and `online` must name every friend there is, so a future friend is never included |
 | `eligible` | The points that may be shown, `0-3,8-9`, or `-` for none |
 | `confirmation` | A new UUID for each decision, required for a public link. If the answer is lost, a `DELETE` with it stops that decision and no later one |
 | `pulse` | For the lease: the number in the last state |
 | `username`, `operation` | For an offer: whom, and a new UUID |
+
+For `online`, the server first verifies the complete list of accepted friendships, then keeps only those whose
+account fetched `GET live` in the preceding 30 seconds. This is a snapshot. Someone joining later gets no grant,
+and closing the map leaves an existing grant in place. The answer names the chosen subset in `audience`.
+A stale list returns `412`. Nobody online returns `409` and leaves any previous grant unchanged.
 
 `DELETE` needs only `generation` and `epoch`, and for one friend `version`, so any signed-in device can stop it. Repeat
 it until the answer is `204`, and read the state again after a `412`. Without a network, stop renewing, and the walk is
@@ -724,7 +729,22 @@ that picture.
 seconds. The answer holds what the mask allows and `public_route`, and is valid for at most 15 seconds. `reset` and
 `replace_last` work as for friends. Each of the `chunks` is `{ path, stats, graphs }`, where `path` is what a friend
 gets as a chunk. `404` means it is over. `X-Live-Viewer`, a random UUID for each tab, is how `public_viewers` counts
-those watching. Everybody with the link gets that number.
+those watching. Everyone who can view the walk gets that number.
+
+### Password-protected live walks
+
+Use `PUT trips/{uuid}/live/public/protected` with the same proof and a separate `password` in the JSON body.
+Use at least eight Unicode characters, at most 72 UTF-8 bytes, without control characters or leading or trailing whitespace. This
+separate route ensures an older server cannot ignore the password and publish a link. Preview pictures are
+forbidden. Stop an existing link before switching protection or replacing the password. A protected link starts
+without friend grants. The owner sees `public_protected` in the state. A renewal still sends just the mask and
+ordinary proof. Android shares trail and position (mask 3) and sends the password separately from the link.
+
+A valid protected code gives `401` until unlocked. Send `POST /api/public-walk/unlock` with the same bearer code
+and JSON `password`. A match gives `200 { "access_token": "…" }`. Keep this only in memory and send it in
+`X-Live-Access` alongside the original bearer code with each poll. The server checks both for this publication
+on every read. Discard the display on `401` or `404`. Incorrect passwords give `401`, invalid input `422`,
+expired or unknown links `404` and too many attempts `429`. Send no secrets in addresses, previews or logs.
 
 ## Weather
 

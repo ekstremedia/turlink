@@ -372,6 +372,16 @@ anyone with the link can see their name and trip and forward the link. It can ex
 it is withdrawn. It shows finished trips only. The page is never indexed or cached and sends no referrer. Sharing a walk
 live is another thing, with its own consent.
 
+**[Android]** While recording or paused, open live sharing with `map-live-share`. Show the sharing state on
+the map, also while following and in full screen. Keep `map-live-stop` available without finishing the walk.
+In `live-audience`, `live-way` chooses `live-way-friends` or `live-way-link`. Choose `live-online` for the
+[friends online at confirmation](app-api.md#live-consent-for-one-walk), `live-all` or individual
+`live-friend-{id}` controls and press `live-confirm`. In `live-public`, `live-public-protected` requires
+`live-public-password` before `live-public-confirm`. Copy or send the link only on request
+(`live-public-copy`, `live-public-share`, `live-public-notice`). Keep the password separate. Explain that
+the whole walk outside hidden zones, including both ends, can be seen. Stop with `live-stop` before
+switching between friends and a link.
+
 ### R29. Friends
 
 Friends are added by exact username, with a request. Friendship opens only what the other has shared with all friends,

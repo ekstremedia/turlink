@@ -20,6 +20,9 @@ written as [Release notes](docs/changelog.md) says.
   requests" and began again at the newest trip, so the oldest were never reached in a large account. It now waits as long
   as the server says, reads one trip a second after that, and shows how far it is. It stops when the zone is removed or
   resized, or when the server goes on refusing, and says how far it came. It also ends when the page is left.
+- Let a recorder share a live walk with friends online at confirmation or require a password to open its link.
+  The viewer checks access again on every update so Stop also closes an unlocked link.
+
 - Ask for sudo at the start of a production deploy and keep it valid through the build so the restart never waits for a password.
 
 - Link login and signup below each heading. Slide the forms under a stationary header when motion is enabled and keep the automatic check in the background.
