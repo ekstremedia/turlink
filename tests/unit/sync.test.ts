@@ -3223,6 +3223,49 @@ describe('live recorder provenance', () => {
             expect(walk!.sharingEnded).toBe(true);
         });
 
+        it.each([7.5, 10])(
+            'finishes older walks and deletes when each request takes %i seconds and a shared walk keeps growing',
+            async (seconds) => {
+                const h = await shared();
+                await h.seed('older', 800, { startedAtMs: T0 - 1, endedAtMs: T0 });
+                await queueDiscard(h.store, ME, 'discarded');
+                const delay = () => {
+                    h.steadily(seconds * 1000);
+                    h.advance(seconds);
+                };
+                h.hooks.duringRemove = delay;
+                const live = h.api.live!.bind(h.api);
+                const points = h.api.points.bind(h.api);
+                h.api.live = async (...args) => {
+                    delay();
+                    return live(...args);
+                };
+                h.api.points = async (...args) => {
+                    delay();
+                    return points(...args);
+                };
+                h.api.put = async (...args) => {
+                    delay();
+                    return h.server.api.put(...args);
+                };
+                h.api.end = async (...args) => {
+                    delay();
+                    return h.server.api.end(...args);
+                };
+                h.steadily(20_000);
+                h.advance(20);
+                for (let i = 0; i < 6; i++) {
+                    await h.fix();
+                    await h.beats(5);
+                }
+                expect(await pendingDiscards(h.store, ME)).toEqual([]);
+                expect((await h.trip('older')).endSent).toBe(true);
+                expect((await h.trip('walk')).nextSeq).toBe(11);
+                expect(h.actions()).not.toContain('stop');
+                expect(await h.publication()).toMatchObject({ stopping: false });
+            },
+        );
+
         it.each([
             [1, 5000],
             [15, 40],

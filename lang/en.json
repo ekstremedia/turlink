@@ -1279,6 +1279,7 @@
     "changelog.note.rename_after_finish": "You can rename a trip as soon as you save it, even while it is uploading.",
     "changelog.note.late_walk": "An interrupted recording now comes back even if the map opens before you are signed in.",
     "changelog.note.upload_clock": "Your trip keeps uploading if you set the clock back.",
+    "changelog.note.older_trip_upload": "Older trips now upload even when you share a walk live on a slow connection.",
     "changelog.note.renamed_trip": "If you rename a trip on another device, the browser that recorded it now shows the new name too.",
     "changelog.note.later_walk": "A walk you recorded before logging in can be moved to your account, even if you have moved trips before.",
     "changelog.note.slow_clock": "Your walk is recorded even if the clock on your phone is running slow.",

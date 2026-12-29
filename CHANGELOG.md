@@ -10,6 +10,8 @@ written as [Release notes](docs/changelog.md) says.
   that check so it cannot start a second walk.
 - Measure the wait between uploads and after a lost or refused request by elapsed time. Setting the clock back an
   hour used to add an hour to that wait.
+- Give older walks a turn between live updates on slow connections. Sending one position could take long enough
+  for the next renewal to keep every older upload waiting.
 - Say in the finder when the trips that friends shared could not be read, with a button to try again. A slow connection has
   15 seconds for the list, and not 2, when nothing shared is on the screen yet.
 - Give the page of a trip and of a share link a button to try again, and try again when the network is back. Stop waiting for

@@ -1279,6 +1279,7 @@
     "changelog.note.rename_after_finish": "Puedes cambiar el nombre de una ruta en cuanto la guardes, incluso mientras se sube.",
     "changelog.note.late_walk": "La grabación interrumpida se recupera aunque el mapa se abra antes de que inicies sesión.",
     "changelog.note.upload_clock": "La ruta se sigue subiendo aunque atrases el reloj.",
+    "changelog.note.older_trip_upload": "Las rutas anteriores se suben aunque compartas una ruta en directo con una conexión lenta.",
     "changelog.note.renamed_trip": "Si cambias el nombre de una ruta en otro dispositivo, también se ve en el navegador que la grabó.",
     "changelog.note.later_walk": "Una ruta grabada antes de iniciar sesión se puede pasar a tu cuenta, aunque ya hayas pasado otras antes.",
     "changelog.note.slow_clock": "Tu ruta se graba aunque el reloj del móvil vaya atrasado.",

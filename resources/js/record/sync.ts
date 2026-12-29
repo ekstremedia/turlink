@@ -591,7 +591,10 @@ export function createSync(deps: SyncDeps): Sync {
             if (next === 'again') return kept ? giveUp() : sendTrip(await keepAsNew(trip), true, true);
             return next === 'stop' ? 'stop' : 'done';
         };
-        const ok = () => answered(uuid);
+        const ok = () => {
+            answered(uuid);
+            progress = sharedWalks.includes(uuid) ? 'shared' : 'ordinary';
+        };
 
         // Keep each deletion durable until acknowledged, including an uncertain batch caught by a zone change.
         const deletePending = async (): Promise<Turn | undefined> => {
@@ -647,6 +650,7 @@ export function createSync(deps: SyncDeps): Sync {
             }
 
             if (!trip.created || reread) {
+                if (!force && (await othersWait(uuid))) return 'stop';
                 // A read alone can run ahead of the batch whose reply went missing.
                 const fence = trip.maybeSentTo !== undefined;
                 const firstPoint = trip.nextSeq ? (await deps.store.queueRange(uuid, 0, 1))[0] : entries[0];
@@ -851,7 +855,6 @@ export function createSync(deps: SyncDeps): Sync {
                 batchSize = Math.max(SMALLEST_BATCH, Math.ceil(entries.length / 2));
             if (reply.status === 200) {
                 ok();
-                progress = true;
                 batchSize = Math.min(BATCH_SIZE, batchSize * 2);
                 const next = num(reply.body?.next_seq, trip.nextSeq + entries.length);
                 const device = live?.acknowledge(trip, reply, entries.length);
@@ -921,6 +924,7 @@ export function createSync(deps: SyncDeps): Sync {
 
         // 3. End it last, with the time of the last point that went up (R19).
         if (!trip.running && !trip.endSent && (await deps.store.queueLength(uuid)) <= trip.nextSeq) {
+            if (!force && (await othersWait(uuid))) return 'stop';
             // A stop at the last movement can put the end inside an earlier deleted stretch.
             let visibleEnd = trip.nextSeq;
             for (const [from, to] of (trip.hiddenRanges ?? []).toReversed()) {
@@ -1087,16 +1091,17 @@ export function createSync(deps: SyncDeps): Sync {
 
     /** The walks shared live as this round began. A new share waits for the lock that the round holds. */
     let sharedWalks: string[] = [];
-    /** A batch has arrived in this round. */
-    let progress = false;
+    /** Which part of this round has already had an upload acknowledged. Shared walks go first. */
+    let progress: 'shared' | 'ordinary' | undefined;
     /**
-     * Somebody waits for the round to end: work such as Share or Finish, or another walk's live share that is to be renewed or
-     * stopped now. The round ends here, and the next one goes on, with a shared walk first. Each round gets one batch through
-     * first, for a Stop that the server refuses can stay for long.
+     * Yield to Share or Finish after a request. On a slow connection a shared walk can need renewal again by
+     * the time its own points arrive. Give the older walks one request before yielding to that renewal or to
+     * a Stop that the server keeps refusing. Count the create and end too, since each can take as long as a batch.
      */
     async function othersWait(uuid: string) {
         if (!progress || holding) return false;
         if (wanted) return true;
+        if (progress === 'shared' && !sharedWalks.includes(uuid)) return false;
         for (const other of sharedWalks) {
             const trip = other === uuid ? undefined : await deps.store.trip(other);
             if (trip?.publication && (trip.publication.stopping || (await publication())?.due(trip))) return true;
@@ -1120,7 +1125,7 @@ export function createSync(deps: SyncDeps): Sync {
         const owner = deps.owner();
         since = erased(owner);
         sharedWalks = [];
-        progress = false;
+        progress = undefined;
         if (needsSignIn) return change({ status: 'signin', waiting: await countWaiting() });
         // A saved walk can be erased locally while its Stop is still pending.
         // Only the confirmed owner can retry. Never mode still allows withdrawal.
