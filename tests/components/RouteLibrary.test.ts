@@ -799,6 +799,100 @@ describe('the submission inbox', () => {
 });
 
 describe('the private route library', () => {
+    /** My routes after another device deleted the open plan. `route_plans.rs` still takes the whole route as a new plan. */
+    const deletedElsewhere = (saved = vi.fn()) =>
+        api.mockImplementation(async (method, _path, body) => {
+            const { route: sent } = body as { route: RouteData };
+            if (method === 'PUT' || sent.source === 'copy') return { status: 404 };
+            saved(body);
+            return { status: 200, body: { id: 'rescued', revision: 1, route: sent } };
+        });
+    it('saves the work as a new route when the open one was deleted elsewhere, and goes on from it', async () => {
+        const load = vi.fn();
+        const saved = vi.fn();
+        const host = mountPage(RouteLibrary, {
+            request: 'save',
+            viewer: await viewer(),
+            plan: project,
+            tilesUrl: '/tiles',
+            onLoad: load,
+        });
+        await vi.waitFor(() => expect(by(host, 'save-plan')).toBeTruthy());
+        deletedElsewhere(saved);
+        await change(by(host, 'plan-title'), 'Estuary');
+        await click(by(host, 'save-plan'));
+        await vi.waitFor(() => expect(host.textContent).toContain(nb['community.editor.gone_note']));
+        expect(host.textContent).toContain(nb['community.editor.gone']);
+        expect(host.textContent).not.toContain(nb['community.editor.reload']);
+        expect(by(host, 'plan-title').value).toBe('Estuary');
+        expect(saved).not.toHaveBeenCalled();
+        await click(by(host, 'save-plan'));
+        // The editor holds the new plan from here. Kept on the deleted one, each later save would make another.
+        const renamed = { ...route, title: 'Estuary' };
+        await vi.waitFor(() => expect(load).toHaveBeenCalledOnce());
+        expect(load.mock.calls[0]![0]).toEqual({ id: 'rescued', revision: 1, route: renamed });
+        expect(saved).toHaveBeenCalledExactlyOnceWith({ plan_id: 'mine', plan_revision: 2, route: renamed });
+    });
+    it('saves under another name at once when the open route was deleted elsewhere', async () => {
+        const load = vi.fn();
+        const host = mountPage(RouteLibrary, {
+            request: 'save-as',
+            viewer: await viewer(),
+            plan: project,
+            tilesUrl: '/tiles',
+            onLoad: load,
+        });
+        await vi.waitFor(() => expect(by(host, 'save-plan')).toBeTruthy());
+        deletedElsewhere();
+        await click(by(host, 'save-plan'));
+        await vi.waitFor(() => expect(load).toHaveBeenCalledOnce());
+        expect(load.mock.calls[0]![0]).toEqual({ id: 'rescued', revision: 1, route });
+        expect(api).toHaveBeenCalledOnce();
+    });
+    it('still opens the other route after the work was saved as a new one', async () => {
+        const close = vi.fn();
+        const load = vi.fn();
+        const host = mountPage(RouteLibrary, {
+            request: 'leave',
+            viewer: await viewer(),
+            plan: project,
+            tilesUrl: '/tiles',
+            onClose: close,
+            onLoad: load,
+        });
+        const save = () => host.querySelector<HTMLButtonElement>('.plan-actions .primary')!;
+        await vi.waitFor(() => expect(save()).toBeTruthy());
+        deletedElsewhere();
+        await click(save());
+        await vi.waitFor(() => expect(host.textContent).toContain(nb['community.editor.gone_note']));
+        expect(close).not.toHaveBeenCalled();
+        await click(by(host, 'save-plan'));
+        await vi.waitFor(() => expect(close).toHaveBeenCalledExactlyOnceWith(true));
+        expect(load).not.toHaveBeenCalled();
+    });
+    it.each(['save', 'save-as', 'submit'] as const)(
+        'points to the GPX file when a credited copy was deleted elsewhere (%s)',
+        async (request) => {
+            const credit = { id: 'a', revision: '5', title: 'Original path', author: 'Guide', licence: 'CC-BY-4.0' };
+            const copy: Plan = { ...project, route: { ...route, source: 'copy', credit } };
+            const terms = { open: true, terms: 'v1', routes: [] };
+            if (request === 'submit') api.mockResolvedValueOnce({ status: 200, body: terms });
+            const host = mountPage(RouteLibrary, { request, viewer: await viewer(), plan: copy, tilesUrl: '/tiles' });
+            if (request === 'submit') {
+                await vi.waitFor(() => expect(by(host, 'route-next')).toBeTruthy());
+                await click(by(host, 'publish-step-1'));
+                await change(host.querySelector('textarea[required]')!, 'Moved the start');
+                await click(by(host, 'publish-step-3'));
+                await click(by(host, 'route-walked'));
+                await click(by(host, 'route-accepted'));
+            } else await vi.waitFor(() => expect(by(host, 'save-plan')).toBeTruthy());
+            deletedElsewhere();
+            await click(by(host, request === 'submit' ? 'route-next' : 'save-plan'));
+            await vi.waitFor(() => expect(host.querySelector('[role=alert]')).toBeTruthy());
+            // Only the plan knew whom to credit. Saved without it, the route would lose its author and licence.
+            expect(host.querySelector('[role=alert]')!.textContent!.trim()).toBe(nb['community.editor.gone_credit']);
+        },
+    );
     it('names the places that are too long to save, and sends nothing before they are shorter', async () => {
         const unnamed = { ...cairn, name: null, kind: 'water' };
         const shown = await opened({ places: [cairn, bench, unnamed] });

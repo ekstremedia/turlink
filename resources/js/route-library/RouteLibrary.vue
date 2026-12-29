@@ -74,6 +74,7 @@ const mode = ref<
     | 'sent'
     | 'saved'
     | 'conflict'
+    | 'gone'
     | 'unavailable'
 >('plans');
 const loading = ref(true);
@@ -148,7 +149,9 @@ function submissionError(errors: unknown) {
 function alert(status: number, errors?: unknown) {
     const key =
         status === 404
-            ? 'missing'
+            ? source.value?.plan && source.value.route.credit
+                ? 'gone_credit'
+                : 'missing'
             : status === 412 || status === 409
               ? 'stale'
               : status === 422
@@ -168,6 +171,7 @@ async function list(own: boolean) {
     const mine = ++turn;
     mode.value = own ? 'submissions' : 'plans';
     problem.value = '';
+    source.value = undefined;
     loading.value = true;
     const reply = await session.value!.api.routes('GET', own ? 'contributed-routes' : 'route-plans');
     if (mine !== turn || !current()) return;
@@ -390,6 +394,11 @@ async function save(asNew: boolean) {
             mode.value = 'conflict';
             return;
         }
+        // Deleted on another device. The server takes the whole route as a new one, but not a copy it can no longer credit.
+        if (reply.status === 404 && !asNew && !data.route.credit) {
+            mode.value = 'gone';
+            return;
+        }
         if (reply.status < 200 || reply.status >= 300 || !reply.body?.route) return alert(reply.status);
         result.value = reply.body as unknown as Plan;
         if (old && !asNew) {
@@ -403,7 +412,8 @@ async function save(asNew: boolean) {
             emit('saved', result.value);
         }
         if (props.request === 'leave') emit('close', true);
-        else if (props.request === 'save-as' && old) emit('load', result.value, planBytes(result.value.route), current);
+        else if (old && (props.request === 'save-as' || mode.value === 'gone'))
+            emit('load', result.value, planBytes(result.value.route), current);
         else mode.value = 'saved';
     } finally {
         busy.value = false;
@@ -562,12 +572,12 @@ async function saveBeforeLeaving() {
                     </div>
                 </template>
                 <form
-                    v-else-if="mode === 'save' || mode === 'conflict'"
+                    v-else-if="mode === 'save' || mode === 'conflict' || mode === 'gone'"
                     class="route-fields"
-                    @submit.prevent="save(mode === 'conflict' || request !== 'save')"
+                    @submit.prevent="save(mode !== 'save' || request !== 'save')"
                 >
                     <p>{{ t('community.editor.private') }}</p>
-                    <p v-if="mode === 'conflict'" role="alert">{{ t('community.editor.conflict_note') }}</p>
+                    <p v-if="mode !== 'save'" role="alert">{{ t(`community.editor.${mode}_note`) }}</p>
                     <label
                         >{{ t('community.editor.title')
                         }}<input v-model="title" :disabled="busy" required maxlength="120" data-testid="plan-title"

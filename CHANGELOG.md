@@ -5,6 +5,10 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Save the open route as a new one when it was deleted on another device or in another tab. Save and Save as both said
+  that the route was gone, though all of it came with the request. A credited copy points to the GPX file instead, since
+  only the deleted plan knew whom to credit.
+
 - Name the places of a GPX file whose text is too long to save or publish. The advice was to trim the line, because the
   server gave every refusal of a route the same key. It now names the title, the description, the places or the line.
 

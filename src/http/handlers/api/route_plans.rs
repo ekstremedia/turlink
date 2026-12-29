@@ -172,14 +172,23 @@ struct Stored {
     route: Value,
 }
 
-/// The complete document is never looked up by id alone, including when a submission names a parent.
-pub(super) async fn read(owner: u64, id: Uuid, expected: Option<i64>) -> laravel::Result<(i64, RouteData)> {
+/// The complete document is never looked up by id alone, including when a submission names a parent. A plan that was
+/// deleted and one of another account are both missing, and nothing tells them apart.
+pub(super) async fn find(owner: u64, id: Uuid) -> laravel::Result<Option<(i64, RouteData)>> {
     let row = db::query!("SELECT revision, route FROM route_plans WHERE id = {id} AND owner_id = {owner}")
         .select_one_as::<Stored>()
-        .await?
-        .or_abort(404)?;
-    laravel::abort_if(expected.is_some_and(|r| r != row.revision), 412)?;
-    Ok((row.revision, serde_json::from_value(row.route)?))
+        .await?;
+    Ok(match row {
+        Some(row) => Some((row.revision, serde_json::from_value(row.route)?)),
+        None => None,
+    })
+}
+
+/// A plan the request cannot do without, at the revision the client has seen.
+async fn read(owner: u64, id: Uuid, expected: Option<i64>) -> laravel::Result<(i64, RouteData)> {
+    let (revision, route) = find(owner, id).await?.or_abort(404)?;
+    laravel::abort_if(expected.is_some_and(|r| r != revision), 412)?;
+    Ok((revision, route))
 }
 
 /// Source names belong to the version that published them. Resolve them only for a response.
@@ -252,13 +261,21 @@ async fn write(user: User, existing: Option<Uuid>, input: Write) -> laravel::Res
                 data.credit = None;
                 data
             }
+            // Another device can delete the plan that is open here. The work is all in the request and outlives it, except
+            // a copy: only its plan knew whom to credit.
+            (None, None, Some(id), Some(mut data)) => {
+                match find(owner, id).await? {
+                    Some((_, parent)) => data.inherit(&parent),
+                    None => {
+                        laravel::abort_if(data.source == "copy", 404)?;
+                        data.credit = None;
+                    }
+                }
+                data
+            }
             (Some(id), None, None, route) | (None, None, Some(id), route) => {
-                let expected = if existing.is_some() || route.is_none() {
-                    Some(input.revision.or(input.plan_revision).or_abort(422)?)
-                } else {
-                    None
-                };
-                let (_, parent) = read(owner, id, expected).await?;
+                let expected = input.revision.or(input.plan_revision).or_abort(422)?;
+                let (_, parent) = read(owner, id, Some(expected)).await?;
                 if let Some(mut data) = route {
                     data.inherit(&parent);
                     data

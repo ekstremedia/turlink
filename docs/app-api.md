@@ -836,7 +836,9 @@ or a suggestion may be 8 MB, that of a report 16 KiB. An account has at most 500
 
 Every change sends the `revision` it started from, and `412` means that another device was first. `POST route-plans`
 takes `{ route }`, or `{ copy_id, copy_revision }` to copy a published route at full detail (`409` if it has changed).
-`{ plan_id, plan_revision, title }` copies one of your own.
+`{ plan_id, plan_revision, title }` copies one of your own. `{ plan_id, plan_revision, route }` saves the open work as
+another plan, also when the plan it came from has been deleted elsewhere. A `copy` is then a `404`, because only its
+plan knew whom to credit.
 
 ### Submit and manage a suggestion
 

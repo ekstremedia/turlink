@@ -102,6 +102,102 @@ async fn plans_are_private_versioned_and_independent_on_both_mounts(app: Applica
     Ok(())
 }
 
+/// Another device can delete the plan that is open here. What came with the request is still saved, or suggested.
+#[laravel::test]
+async fn the_open_route_outlives_a_plan_that_was_deleted_elsewhere(app: Application) -> laravel::Result<()> {
+    for mount in MOUNTS {
+        let site = Site::on(&app, mount);
+        let owner = site.person("owner").await?;
+        let other = site.person("other").await?;
+        let plans = "/route-plans";
+        let opened = site.post(&owner, plans, json!({"route":route()})).await.json();
+        let path = format!("{plans}/{}", opened["id"].as_str().unwrap());
+        site.send(Some(&owner), Method::Delete, &path, Some(json!({"revision":1})))
+            .await
+            .assert_status(204);
+        let mut work = route();
+        work["title"] = json!("Granlia by the lake");
+        // The page is told that the plan is gone, so that it can offer to save the work as another.
+        site.put(&owner, &path, json!({"revision":1,"route":work}))
+            .await
+            .assert_status(404);
+        let save_as = json!({"plan_id":opened["id"],"plan_revision":1,"route":work});
+        let saved = site.post(&owner, plans, save_as).await;
+        saved.assert_ok();
+        assert_ne!(saved.json()["id"], opened["id"]);
+        assert_eq!(saved.json()["revision"], 1);
+        assert_eq!(saved.json()["route"], work);
+        // Without a route there is nothing to save.
+        for body in [
+            json!({"plan_id":opened["id"],"revision":1,"title":"Copy"}),
+            json!({"plan_id":opened["id"],"plan_revision":1}),
+        ] {
+            site.post(&owner, plans, body).await.assert_status(404);
+        }
+        let mut suggestion = submission();
+        suggestion["plan_id"] = opened["id"].clone();
+        suggestion["plan_revision"] = json!(1);
+        site.post(&owner, "/contributed-routes", suggestion).await.assert_ok();
+
+        // Another account's plan is missing in just the same way, and gives nothing away.
+        let mut private = route();
+        private["description"] = json!("Key under the mat");
+        let theirs = site.post(&other, plans, json!({"route":private})).await.json();
+        work["title"] = json!("Granlia by the mill");
+        let mine = site
+            .post(
+                &owner,
+                plans,
+                json!({"plan_id":theirs["id"],"plan_revision":1,"route":work}),
+            )
+            .await;
+        mine.assert_ok();
+        assert_eq!(mine.json()["route"], work);
+        let list = site.get(&other, plans).await.json();
+        assert_eq!(list["plans"].as_array().unwrap().len(), 1);
+    }
+    Ok(())
+}
+
+/// Saved as a route of their own it would lose the author and the licence. The GPX file of the page keeps both.
+#[laravel::test]
+async fn a_credited_copy_cannot_be_saved_without_the_plan_that_knew_its_source(
+    app: Application,
+) -> laravel::Result<()> {
+    let site = Site::on(&app, Mount::Account);
+    let author = site.person("author").await?;
+    let user = site.person("visitor").await?;
+    let (id, version) = approved(&site, &author).await?;
+    let plan = site
+        .post(&user, "/route-plans", json!({"copy_id":id,"copy_revision":version}))
+        .await
+        .json();
+    let path = format!("/route-plans/{}", plan["id"].as_str().unwrap());
+    site.send(Some(&user), Method::Delete, &path, Some(json!({"revision":1})))
+        .await
+        .assert_status(204);
+    let mut work = plan["route"].clone();
+    let save_as = json!({"plan_id":plan["id"],"plan_revision":1,"route":work});
+    site.post(&user, "/route-plans", save_as).await.assert_status(404);
+    let mut suggestion = submission();
+    suggestion["route"] = work.clone();
+    suggestion["plan_id"] = plan["id"].clone();
+    suggestion["plan_revision"] = json!(1);
+    suggestion["changes"] = json!("Added a viewpoint");
+    site.post(&user, "/contributed-routes", suggestion)
+        .await
+        .assert_status(404);
+    // A credit is never taken from the request.
+    let refused = site.post(&user, "/route-plans", json!({"route":work})).await;
+    refused.assert_status(422);
+    assert_eq!(refused.json()["errors"], json!({"route":["api.error.invalid"]}));
+    work["source"] = json!("gpx");
+    let own = site.post(&user, "/route-plans", json!({"route":work})).await;
+    own.assert_ok();
+    assert!(own.json()["route"].get("credit").is_none());
+    Ok(())
+}
+
 /// The form tells the walker what to correct from the key. A long note must not send anybody off to trim the line.
 #[laravel::test]
 async fn a_refused_route_names_the_part_to_correct(app: Application) -> laravel::Result<()> {

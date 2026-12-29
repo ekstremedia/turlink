@@ -173,8 +173,15 @@ impl Submission {
             self.route.inherit(&parent);
             revision = current.revision + 1;
         } else if let Some(plan) = self.plan_id {
-            let (_, parent) = route_plans::read(owner, plan, Some(self.plan_revision.or_abort(422)?)).await?;
-            self.route.inherit(&parent);
+            let seen = self.plan_revision.or_abort(422)?;
+            match route_plans::find(owner, plan).await? {
+                Some((revision, parent)) => {
+                    laravel::abort_if(revision != seen, 412)?;
+                    self.route.inherit(&parent);
+                }
+                // The route itself came along. Only a copy cannot do without its plan, which knew whom to credit.
+                None => laravel::abort_if(!matches!(self.route.source.as_str(), "gpx" | "drawing"), 404)?,
+            }
         } else if self.trip_id.is_none() && !matches!(self.route.source.as_str(), "gpx" | "drawing") {
             invalid!("source" => "api.error.invalid");
         }

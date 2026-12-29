@@ -141,6 +141,40 @@ test('save a private plan, reopen on a phone and explicitly include the note and
     expect(plans[0].title).toBe('My park');
 });
 
+test('the open route can still be saved after it was deleted on another device', async ({ page }) => {
+    await openPage(page);
+    await page.locator('#gpx-file').setInputFiles(file);
+    await menu(page, 'cloud-save');
+    await page.getByTestId('save-plan').click();
+    const library = page.getByTestId('route-library');
+    await expect(library).toContainText(t('community.editor.saved_note'));
+    await library.getByRole('button', { name: t('community.editor.plans') }).click();
+    await page.getByTestId('open-plan').click();
+    await expect(page.locator('[data-edit="toggle"]')).toHaveAttribute('aria-pressed', 'true');
+    const plans = async () => (await (await page.request.get('/account/route-plans')).json()).plans;
+    const [opened] = await plans();
+    const deleted = await page.request.delete('/account/route-plans/' + opened.id, {
+        headers: { 'Sec-Fetch-Site': 'same-origin' },
+        data: { revision: opened.revision },
+    });
+    expect(deleted.status()).toBe(204);
+    await menu(page, 'save');
+    await page.getByTestId('plan-title').fill('Rescued park');
+    await page.getByTestId('save-plan').click();
+    await expect(library).toContainText(t('community.editor.gone_note'));
+    await expect(page.getByTestId('plan-title')).toHaveValue('Rescued park');
+    await page.getByTestId('save-plan').click();
+    await expect(library).toBeHidden();
+    // From here the page saves over the new plan, and does not make another one each time.
+    await menu(page, 'save');
+    await page.getByTestId('save-plan').click();
+    await expect(library).toContainText(t('community.editor.saved_note'));
+    const kept = await plans();
+    expect(kept).toHaveLength(1);
+    expect(kept[0]).toMatchObject({ title: 'Rescued park', revision: 2 });
+    expect(kept[0].id).not.toBe(opened.id);
+});
+
 test('a timed file suggests the day in Norway and the calendar can be dismissed or cleared', async ({ page }) => {
     await openPage(page);
     const timed = file.buffer.toString().replace('</ele>', '</ele><time>2025-06-20T22:30:00Z</time>');
