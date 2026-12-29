@@ -359,6 +359,8 @@ onBeforeUnmount(() => {
     document.removeEventListener('visibilitychange', onHide);
     window.removeEventListener('pagehide', onPageHide);
     window.removeEventListener('online', onReturn);
+    // Inertia can replace this page without a visibility change or pagehide. Queue the last edit before disposal.
+    void keep.flush();
     keep.dispose();
     disposed = true;
     editing.value?.dispose();

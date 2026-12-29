@@ -1272,6 +1272,7 @@
     "changelog.note.route_reports": "Meldingar om fare på ei rute blir ståande når den som laga ruta, rettar tittelen eller teksten.",
     "changelog.note.accept_again": "Mistar du nettet idet du godtek ein venneførespurnad, kan du trygt trykkje Godta ein gong til.",
     "changelog.note.map_returns": "Mistar du dekninga, blir resten av kartet lasta av seg sjølv når ho er tilbake.",
+    "changelog.note.last_edit": "GPX-verktøyet tek med den siste endringa i utkastet sjølv om du går rett til ei anna side.",
     "changelog.note.plan_copy": "Når du lagrar ein kopi fordi ei rute er endra ein annan stad, held du fram i kopien.",
     "changelog.note.plan_login": "Du kan halde fram med å redigere ei rute i Mine ruter etter at du har logga inn att.",
     "changelog.note.gpx_draft": "GPX-verktøyet tek vare på utkastet ditt sjølv om nettet er dårleg når du held fram med redigeringa.",

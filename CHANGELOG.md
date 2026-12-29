@@ -5,6 +5,8 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Flush the GPX draft when navigating within the site. Leaving the editor during the 250 ms wait lost the last edit.
+
 - Continue editing the new copy after a save conflict in My routes. Later saves now use the copy’s revision.
 
 - Hide unsaved edits to a private route when the session expires. The same account can sign back in from another tab
