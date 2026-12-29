@@ -1168,6 +1168,13 @@ function weakServer() {
     const stored: Plan = structuredClone(project);
     const server = { stored, lose: '' as '' | 'request' | 'answer' };
     api.mockImplementation(async (method, path, body) => {
+        if (path === 'contributed-routes?for_submission=1')
+            return { status: 200, body: { open: true, terms: 'v1', routes: [] } };
+        if (path === 'contributed-routes' && method === 'POST') {
+            return (body as { plan_revision: number }).plan_revision === stored.revision
+                ? { status: 200, body: { id: 'published', revision: 1 } }
+                : { status: 412 };
+        }
         expect(path).toBe('route-plans/mine');
         const { lose } = server;
         server.lose = '';
@@ -1210,6 +1217,16 @@ describe('saving on a weak network', () => {
                 const line = [...route.segments[0]!, [last, 60, 50] as [number, number, number]];
                 shown.state.value = { ...shown.state.value, track: await trackOf([line]) };
             },
+            publish: async () => {
+                request.value = undefined;
+                await nextTick();
+                request.value = 'submit';
+                await vi.waitFor(() => expect(by(host, 'route-next')).toBeTruthy());
+                await click(by(host, 'publish-step-3'));
+                await click(by(host, 'route-walked'));
+                await click(by(host, 'route-accepted'));
+                await click(by(host, 'route-next'));
+            },
             save: async () => {
                 request.value = undefined;
                 await nextTick();
@@ -1220,6 +1237,31 @@ describe('saving on a weak network', () => {
         };
     }
     const requests = () => api.mock.calls.map(([method, , body]) => [method, (body as Plan | undefined)?.revision]);
+
+    it.each([false, true])(
+        'publishes after a lost save only if that save is still current (other edit %s)',
+        async (other) => {
+            const server = weakServer();
+            const page = await editor();
+            await page.draw(10.03);
+            server.lose = 'answer';
+            await page.save();
+            await page.says('community.editor.failed');
+            if (other) {
+                server.stored.route.title = 'Another device';
+                server.stored.revision++;
+            }
+            await page.draw(10.04);
+            await page.publish();
+            await page.says(other ? 'community.editor.stale' : 'community.editor.sent_note');
+            const submissions = api.mock.calls.filter(([method]) => method === 'POST');
+            expect(submissions).toHaveLength(1);
+            expect(submissions[0]![2]).toMatchObject({ plan_id: 'mine', plan_revision: other ? 2 : 3 });
+            // Confirming a newer private revision must never put the trimmed ends back in the public copy.
+            const sent = submissions[0]![2] as { route: RouteData };
+            expect(sent.route.segments[0]!.at(-1)![0]).toBe(10.02);
+        },
+    );
 
     it('saves what was drawn after a save whose answer was lost, without blaming another device', async () => {
         const server = weakServer();
@@ -1472,7 +1514,9 @@ describe('the private route library', () => {
         expect(api).toHaveBeenCalledWith('PUT', 'route-plans/mine', { revision: 2, route: renamed.route });
     });
     it('offers a separate copy on a stale write and never overwrites the newer plan', async () => {
+        const load = vi.fn();
         const host = mountPage(RouteLibrary, {
+            onLoad: load,
             request: 'save',
             viewer: await viewer(),
             plan: project,
@@ -1483,9 +1527,10 @@ describe('the private route library', () => {
         await click(by(host, 'save-plan'));
         await vi.waitFor(() => expect(host.textContent).toContain(nb['community.editor.conflict_note']));
         expect(api).toHaveBeenNthCalledWith(1, 'PUT', 'route-plans/mine', { revision: 2, route });
-        api.mockResolvedValueOnce({ status: 200, body: { ...project, id: 'duplicate' } });
+        const copy = { ...project, id: 'duplicate', revision: 1 };
+        api.mockResolvedValueOnce({ status: 200, body: copy });
         await click(by(host, 'save-plan'));
-        await vi.waitFor(() => expect(host.textContent).toContain(nb['community.editor.saved_note']));
+        await vi.waitFor(() => expect(load).toHaveBeenCalledWith(copy, planBytes(route), expect.any(Function)));
         expect(api).toHaveBeenNthCalledWith(2, 'POST', 'route-plans', { plan_id: 'mine', plan_revision: 2, route });
     });
 });

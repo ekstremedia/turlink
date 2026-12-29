@@ -83,7 +83,12 @@ share the one draft, so editing another trip replaces it. Clearing the site's da
 The page deletes a draft by itself only when it was read and found damaged, when an older version of the tool made it, or
 when a drawn route is undone until nothing is left. A tool that could not start, a storage that does not answer and a
 page older than the draft leave it where it is. Until the storage has said what is kept, the page writes nothing over it.
+An edit command that the page does not yet know also leaves the draft intact, even within a gesture.
 A draft that is found after a change was made is named first, and the next change replaces it.
+
+A route from My routes stays out of both databases. If the session expires, the page hides the editor and holds
+the changes in memory. Sign in to the same account in another tab, then return to the open tab and choose Continue
+editing. The page checks the account with the server again before showing the route.
 
 ## Serving the worker
 

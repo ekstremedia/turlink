@@ -1414,6 +1414,28 @@ describe('drawing a route in the page', () => {
         return { host, fetch };
     }
 
+    it('keeps the final point when a page visit unmounts the editor before the draft timer runs', async () => {
+        vi.stubGlobal('indexedDB', new IDBFactory());
+        const { host } = await drawing();
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        try {
+            edit(host, 'draw-centre').click();
+            await vi.advanceTimersByTimeAsync(1);
+            expect(text(host, '[data-viewer="status"]')).toContain('1 punkt');
+            app!.unmount();
+            app = undefined;
+        } finally {
+            vi.useRealTimers();
+        }
+        const store = idbStore();
+        await vi.waitFor(async () => expect(await store.load()).toMatchObject({ name: 'Tegnet rute' }));
+        const back = mountPage();
+        const restore = () => back.querySelector<HTMLButtonElement>('[data-keep="restore"]');
+        await vi.waitFor(() => expect(restore()).toBeTruthy());
+        restore()!.click();
+        await vi.waitFor(() => expect(text(back, '[data-viewer="status"]')).toContain('1 punkt'));
+    });
+
     it('shows the pen controls on request without inventing totals or readings for an empty route', async () => {
         const { host, fetch } = await drawing();
 

@@ -219,7 +219,7 @@ impl Submission {
         let mut revision = 1;
         if let Some(id) = existing {
             laravel::abort_if(self.trip_id.is_some() || self.plan_id.is_some(), 422)?;
-            let current = previous(owner, id, self.revision.or_abort(422)?).await?;
+            let current = previous(owner, id, self.revision.or_abort(422)?).await?.or_abort(404)?;
             laravel::abort_if(current.removed || current.pending_edit, 409)?;
             let parent: RouteData = serde_json::from_value(current.snapshot)?;
             let cut = parent.segments[0].get(self.cut()?).or_abort(422)?;
@@ -373,14 +373,16 @@ async fn next_revision(id: Uuid) -> laravel::Result<i64> {
     .or_abort(409)
 }
 
-async fn previous(owner: u64, id: Uuid, revision: i64) -> laravel::Result<Previous> {
+async fn previous(owner: u64, id: Uuid, revision: i64) -> laravel::Result<Option<Previous>> {
     // Wait for a competing review or submission before reading the owner's projection in a fresh snapshot.
-    db::query!(
+    let locked = db::query!(
         "SELECT id FROM contributed_routes WHERE owner_id = {owner} AND id = {id} AND deleted_at IS NULL FOR UPDATE"
     )
     .scalar::<Uuid>()
-    .await?
-    .or_abort(404)?;
+    .await?;
+    if locked.is_none() {
+        return Ok(None);
+    }
     let previous = db::query!(
         "SELECT v.revision, v.snapshot, r.removed, v.id AS visible_version,
                 latest.status = 'pending' AND latest.base_revision IS NOT NULL AS pending_edit
@@ -390,9 +392,8 @@ async fn previous(owner: u64, id: Uuid, revision: i64) -> laravel::Result<Previo
         WHERE r.owner_id = {owner} AND r.id = {id} AND r.deleted_at IS NULL"
     )
     .select_one_as::<Previous>()
-    .await?
-    .or_abort(404)?;
-    laravel::abort_if(previous.revision != revision, 412)?;
+    .await?;
+    laravel::abort_if(previous.as_ref().is_some_and(|v| v.revision != revision), 412)?;
     Ok(previous)
 }
 
@@ -573,7 +574,13 @@ pub async fn destroy(
 async fn hide(user: User, id: Uuid, Revision { revision }: Revision, erase: bool) -> laravel::Result<Response> {
     db::transaction(async |_| {
         lock(&user).await?;
-        let visible = previous(user.id, id, revision).await?.visible_version;
+        let answer = || private_json(StatusCode::OK, json!({"id":id,"revision":revision}));
+        let Some(current) = previous(user.id, id, revision).await? else {
+            // A repeated erase and an id outside this account give the same receipt, made only from the request.
+            laravel::abort_if(!erase, 404)?;
+            return Ok(answer());
+        };
+        let visible = current.visible_version;
         let next = next_revision(id).await?;
         db::query!(
             "UPDATE contributed_routes SET withdrawn = true, published_version = NULL, updated_at = now(),
@@ -601,7 +608,7 @@ async fn hide(user: User, id: Uuid, Revision { revision }: Revision, erase: bool
             .delete()
             .await?;
         }
-        Ok(private_json(StatusCode::OK, json!({"id":id,"revision":revision})))
+        Ok(answer())
     })
     .await
 }

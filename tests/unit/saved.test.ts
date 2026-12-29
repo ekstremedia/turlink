@@ -141,6 +141,25 @@ describe('named projects on this device', () => {
     const waypoint = { name: 'Drikke & mat', desc: 'Kaldt <vann> 💧', sym: 'water', lat: 60, lon: 12, ele: null };
     const drawing = { op: 'append', at: 0, lon: 10, lat: 60, ele: 20 } as const;
 
+    it.each([
+        ['one edit', Float64Array.of(99, 0, 0, 0, 0)],
+        ['part of a gesture', Float64Array.of(17, 1, 0, 0, 0, 99, 0, 0, 0, 0)],
+    ] as const)('keeps a draft and project from a newer editor with an unknown command (%s)', async (_, journal) => {
+        const store = idbStore(new IDBFactory());
+        const copy = { id: 'newer', name: 'Coast', savedAt: 1, bytes: bytesOf(fixtureText('loop')), journal };
+        await store.save(copy);
+        await store.library!.save(copy);
+        const { keep } = stack(store);
+        await keep.check();
+
+        expect(await keep.restore()).toBe(false);
+        expect((await store.load())?.journal).toEqual(journal);
+        expect(keep.problem.value).toBe(text('gpx.keep.problem.newer'));
+        expect(await keep.openProject(copy.id)).toBe(false);
+        expect((await store.library!.load(copy.id))?.journal).toEqual(journal);
+        expect(keep.problem.value).toBe(text('gpx.keep.problem.newer'));
+    });
+
     it('never sends an account route or its changes to browser-wide recovery or local projects', async () => {
         const store = memoryStore();
         const { viewer, keep } = stack(store);

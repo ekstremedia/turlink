@@ -882,6 +882,11 @@ lost, send the same request again: a `POST` or a `PUT` that has already been tak
 nothing is stored twice. That holds until the plan is changed again, or until the suggestion is withdrawn, removed or
 declined.
 
+Both `DELETE` requests take `{ revision }`. A plan returns `204`. A suggestion returns `200` with the requested
+`{ id, revision }`. If the route is already absent from your account, including when the ID belongs to someone else,
+the answer is the same. A different revision of a route still in your account gives `412`. Withdrawing a missing
+suggestion gives `404`.
+
 `POST route-plans` takes `{ route }`, or `{ copy_id, copy_revision }` to copy a published route at full detail (`409` if
 it has changed). `{ plan_id, plan_revision, title }` copies one of your own. `{ plan_id, plan_revision, route }` saves
 the open work as another plan, also when the plan it came from has been deleted elsewhere. A `copy` is then a `404`,

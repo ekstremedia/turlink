@@ -24,6 +24,14 @@ dialog:has(> .plan-desk .route-form) {
     font-size: 0.95rem;
     line-height: 1.45;
 }
+.plan-locked {
+    max-width: 600px;
+    margin: auto;
+    padding-block: 24px;
+}
+.plan-locked h1 {
+    margin: 0;
+}
 .plan-desk fieldset,
 .plan-desk h3,
 .plan-desk h4,

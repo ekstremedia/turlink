@@ -5,6 +5,19 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Let a walker retry deleting a plan or suggestion after losing the connection. The server confirms the deletion
+  again when the route is gone from that account, and still refuses to delete a newer revision.
+- Let a walker publish after a save whose answer was lost. Confirm that the saved plan matches before using its
+  revision, and keep the public copy’s shorter line and selected places.
+- Keep a GPX draft with commands only a newer editor understands, including inside a gesture.
+
+- Flush the GPX draft when navigating within the site. Leaving the editor during the 250 ms wait lost the last edit.
+
+- Continue editing the new copy after a save conflict in My routes. Later saves now use the copy’s revision.
+
+- Hide unsaved edits to a private route when the session expires. The same account can sign back in from another tab
+  and continue editing without a reload or a browser-local copy.
+
 - Refresh requests on Friends and links in the open trip share sheet once a minute when the site has no socket.
 
 - Wait for the upload of a trip’s end before renaming it, so the name typed at Finish cannot overwrite the new one.

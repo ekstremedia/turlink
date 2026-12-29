@@ -26,7 +26,7 @@ export interface Parser {
     /**
      * Reads `bytes` and then does the calls of `journal` (`journalRecord` in `journal-entry.ts`) to the trip: a
      * file edited on an earlier visit, with its undo history. Resolves like `parse`; a journal that does not fit the file
-     * is the code `bad_journal` or `journal_refused`.
+     * is `bad_journal` or `journal_refused`, and one with an unknown command is `newer_journal`.
      */
     restore: (bytes: ArrayBuffer, journal: Float64Array) => Promise<ParseResult>;
     /**
