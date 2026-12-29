@@ -5,6 +5,10 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Let a walker publish after a save whose answer was lost. Confirm that the saved plan matches before using its
+  revision, and keep the public copy’s shorter line and selected places.
+- Keep a GPX draft with commands only a newer editor understands, including inside a gesture.
+
 - Flush the GPX draft when navigating within the site. Leaving the editor during the 250 ms wait lost the last edit.
 
 - Continue editing the new copy after a save conflict in My routes. Later saves now use the copy’s revision.

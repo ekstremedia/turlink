@@ -95,7 +95,7 @@ function resetWarning() {
 }
 const submitting = ref(false);
 // Versions of an open plan that were sent without an answer. Each may have arrived.
-const unheard = new Set<string>();
+const unheard = new Map<string, Set<string>>();
 const source = shallowRef<Source>();
 const active = shallowRef<Plan>();
 const result = shallowRef<Plan>();
@@ -415,15 +415,19 @@ async function update({ id, revision }: Plan, route: RouteData) {
     const path = `route-plans/${id}` as const;
     let reply = await api.routes('PUT', path, { revision, route });
     // The newer version can be this tab's own. Then nobody else's work is in the way, and this save goes on from it.
-    if (reply.status === 412 && unheard.size) {
+    if (reply.status === 412 && unheard.has(id)) {
         const { status, body } = await api.routes('GET', path);
         const latest = body as unknown as Plan;
         if (status !== 200) reply = { status };
-        else if (unheard.has(id + contentOf(latest.route)))
+        else if (current() && unheard.get(id)?.has(contentOf(latest.route)))
             reply = await api.routes('PUT', path, { revision: latest.revision, route });
     }
-    if (reply.status === 200) unheard.clear();
-    else if (current() && (!reply.status || reply.status >= 500)) unheard.add(id + contentOf(route));
+    if (reply.status === 200) unheard.delete(id);
+    else if (current() && (!reply.status || reply.status >= 500)) {
+        const versions = unheard.get(id) ?? new Set<string>();
+        versions.add(contentOf(route));
+        unheard.set(id, versions);
+    }
     return reply;
 }
 async function save(asNew: boolean) {
@@ -489,6 +493,16 @@ async function send(route: RouteData, fields: Record<string, unknown>, confirmed
     busy.value = true;
     problem.value = '';
     try {
+        // Compare the private plan with the complete save. The public line can be shorter and omit private places.
+        const id = source.value?.plan?.plan_id;
+        if (id && unheard.has(id)) {
+            const { status, body } = await session.value!.api.routes('GET', `route-plans/${id}`);
+            if (!current() || mine !== turn) return;
+            if (status !== 200 && status !== 404) return alert(status);
+            const latest = body as unknown as Plan;
+            if (status === 200 && latest?.id === id && latest.route && unheard.get(id)?.has(contentOf(latest.route)))
+                fields = { ...fields, plan_revision: latest.revision };
+        }
         if (!(await allowed(route, { fields, confirmed })) || mine !== turn) return;
         const reply = await session.value!.api.routes(
             old ? 'PUT' : 'POST',

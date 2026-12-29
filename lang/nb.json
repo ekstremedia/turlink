@@ -1273,6 +1273,7 @@
     "changelog.note.accept_again": "Mister du nettet idet du godtar en venneforespørsel, kan du trygt trykke Godta en gang til.",
     "changelog.note.map_returns": "Mister du dekningen, lastes resten av kartet av seg selv når den er tilbake.",
     "changelog.note.last_edit": "GPX-verktøyet tar med den siste endringen i utkastet selv om du går rett til en annen side.",
+    "changelog.note.plan_publish": "Du kan sende inn en rute selv om forbindelsen ble brutt da du lagret den.",
     "changelog.note.plan_copy": "Når du lagrer en kopi fordi en rute er endret et annet sted, fortsetter du i kopien.",
     "changelog.note.plan_login": "Du kan fortsette å redigere en rute i Mine ruter etter at du har logget inn igjen.",
     "changelog.note.gpx_draft": "GPX-verktøyet tar vare på utkastet ditt selv om nettet er dårlig når du fortsetter redigeringen.",
