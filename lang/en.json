@@ -1254,6 +1254,7 @@
     "changelog.web": "Web",
     "changelog.android": "Android",
     "changelog.iphone": "iPhone and iPad",
+    "changelog.note.later_walk": "A walk you recorded before logging in can be moved to your account, even if you have moved trips before.",
     "changelog.note.slow_clock": "Your walk is recorded even if the clock on your phone is running slow.",
     "changelog.note.landscape_menu": "You can see the whole map menu without scrolling when you turn your phone sideways.",
     "changelog.note.hidden_upload": "Hidden zones still apply when a walk upload is interrupted.",

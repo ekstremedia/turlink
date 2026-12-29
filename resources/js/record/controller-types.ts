@@ -87,7 +87,7 @@ export interface ControllerDeps {
 export type Dialog =
     | { kind: 'guest-limit'; name: string }
     | { kind: 'zone-offer' }
-    /** The first sign-in's question: `count` of the guest's trips (maybe none) and, where there are any, its favourites. */
+    /** The question of a sign-in: `count` of the guest's trips (maybe none) and, where there are any, its favourites. */
     | { kind: 'adopt'; count: number; favourites?: AskedFavourites }
     | { kind: 'still' }
     | { kind: 'resume'; minutes: number }

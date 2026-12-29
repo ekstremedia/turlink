@@ -1,7 +1,7 @@
 // What the device does with the walks it holds, besides recording and uploading them:
 //
 //   * the guest limit (R9a): a guest keeps their last three trips, and is warned before the fourth;
-//   * the first sign-in (R10a): the guest's trips can be moved into the account, asked once for each account;
+//   * a sign-in (R10a): the guest's trips can be moved into the account, and each account is asked once about each trip;
 //     the guest's favourite marked routes are asked about in the same question, the ones saved since it was last asked;
 //   * trips deleted elsewhere (R24): the account's list says which trips went, and they leave this browser
 //     with everything held for them, the originals included;
@@ -49,18 +49,30 @@ export async function makeRoomForGuest(store: Store): Promise<void> {
     for (const trip of trips.slice(0, Math.max(0, trips.length - (GUEST_LIMIT - 1)))) await store.deleteTrip(trip.uuid);
 }
 
-/** Whether the first sign-in of this account should ask about the guest's trips: some are here, and it was not asked before. */
-export async function shouldAskAdopt(store: Store, owner: Owner): Promise<boolean> {
-    if (await store.meta(ownerKey('adopt-asked', owner))) return false;
-    return (await guestTrips(store)).length > 0;
+/**
+ * The guest's finished trips that this account has not said no to, which are the ones to ask it about. What was declined is
+ * remembered by trip: `adopt-asked`, the note of earlier versions, told only that a question had come, and hid every trip after it.
+ */
+export async function tripsToAdopt(store: Store, owner: Owner): Promise<string[]> {
+    const declined = (await store.meta<string[]>(ownerKey('adopt-declined', owner))) ?? [];
+    return (await guestTrips(store)).map((trip) => trip.uuid).filter((uuid) => !declined.includes(uuid));
 }
 
-/** Moves the guest's finished trips to the account; they go up like any trip. Says how many, and that the question was asked. */
-export async function adopt(store: Store, owner: Owner): Promise<number> {
-    const trips = await guestTrips(store);
-    for (const trip of trips) await store.putTrip({ ...trip, owner });
-    await store.putMeta(ownerKey('adopt-asked', owner), true);
-    return trips.length;
+/** Moves the trips the account was asked about; they go up like any trip. One that was removed since stays removed. */
+export async function adopt(store: Store, owner: Owner, uuids: string[]): Promise<void> {
+    for (const uuid of uuids)
+        await store.updateTrip(uuid, (trip) => (trip.owner === GUEST && finished(trip) ? { owner } : {}));
+}
+
+/** The account said no to these: it is not asked about them again. Trips that are gone from the device leave the list. */
+export async function declineAdopt(store: Store, owner: Owner, uuids: string[]): Promise<void> {
+    const key = ownerKey('adopt-declined', owner);
+    const declined = [...((await store.meta<string[]>(key)) ?? []), ...uuids];
+    const held = (await guestTrips(store)).map((trip) => trip.uuid);
+    await store.putMeta(
+        key,
+        held.filter((uuid) => declined.includes(uuid)),
+    );
 }
 
 /** Where this browser keeps a guest's favourite marked routes, newest first: `routes/favourites.ts` writes them. */

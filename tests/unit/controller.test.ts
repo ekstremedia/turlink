@@ -1788,10 +1788,98 @@ describe('the first sign-in (R10a)', () => {
         await it.ctl.answerAdopt(false);
 
         expect(await it.store.trips(GUEST)).toHaveLength(2);
-        expect(await it.store.meta(ownerKey('adopt-asked', ME))).toBe(true);
         const again = createController(it.deps);
         await again.init();
         expect(again.state.dialog).toBeNull();
+    });
+
+    it.each([
+        ['yes', true],
+        ['no', false],
+    ])('asks about a trip recorded signed out after an earlier %s, and about that one only', async (_, yes) => {
+        const it = setup({ discovered: ACCOUNT });
+        await guestTrips(it.store, 1);
+        await it.ctl.init();
+        await it.ctl.answerAdopt(yes);
+
+        // The login ended, a walk was recorded as a guest, and the same account signs in again.
+        const later = tripRecord('later', GUEST, { startedAtMs: T0 + 86_400_000, endedAtMs: T0 + 90_000_000 });
+        await it.store.putTrip(later);
+        const again = createController(it.deps);
+        await again.init();
+        expect(again.state.dialog).toEqual({ kind: 'adopt', count: 1 });
+        await again.answerAdopt(true);
+        expect((await it.store.trip('later'))!.owner).toBe(ME);
+        // What was said no to stays with the guest.
+        expect((await it.store.trip('g0'))!.owner).toBe(yes ? ME : GUEST);
+    });
+
+    it('remembers every no: a later no does not bring the earlier trips back', async () => {
+        const it = setup({ discovered: ACCOUNT });
+        await guestTrips(it.store, 1);
+        await it.ctl.init();
+        await it.ctl.answerAdopt(false);
+        await it.store.putTrip(tripRecord('later', GUEST));
+        const second = createController(it.deps);
+        await second.init();
+        await second.answerAdopt(false);
+
+        const third = createController(it.deps);
+        await third.init();
+        expect(third.state.dialog).toBeNull();
+        expect(await it.store.trips(GUEST)).toHaveLength(2);
+    });
+
+    it('asks once more where an earlier version only wrote down that it had asked', async () => {
+        const it = setup({ discovered: ACCOUNT });
+        await guestTrips(it.store, 2);
+        await it.store.putMeta(ownerKey('adopt-asked', ME), true);
+        await it.ctl.init();
+        expect(it.ctl.state.dialog).toEqual({ kind: 'adopt', count: 2 });
+        await it.ctl.answerAdopt(false);
+
+        const again = createController(it.deps);
+        await again.init();
+        expect(again.state.dialog).toBeNull();
+    });
+
+    it('takes a no for the account that gave it only', async () => {
+        const it = setup({ discovered: ACCOUNT });
+        await guestTrips(it.store, 1);
+        await it.ctl.init();
+        await it.ctl.answerAdopt(false);
+
+        it.remember(8);
+        const other = createController({ ...it.deps, discovered: accountOf(8) });
+        await other.init();
+        expect(other.state.dialog).toEqual({ kind: 'adopt', count: 1 });
+    });
+
+    it('moves what it asked about: not a walk that ended since, nor one that is gone', async () => {
+        const it = setup({ discovered: ACCOUNT });
+        await guestTrips(it.store, 2);
+        await it.ctl.init();
+        // Another tab, open since before the sign-in, removes a trip and ends a walk while the question is up.
+        await it.store.deleteTrip('g0');
+        await it.store.putTrip(tripRecord('since', GUEST));
+        await it.ctl.answerAdopt(true);
+
+        expect((await it.store.trips(ME)).map((trip) => trip.uuid)).toEqual(['g1']);
+        expect((await it.store.trips(GUEST)).map((trip) => trip.uuid)).toEqual(['since']);
+    });
+
+    it('asks again when the device could not move the trips', async () => {
+        const it = setup({ discovered: ACCOUNT });
+        await guestTrips(it.store, 1);
+        await it.ctl.init();
+        const update = vi.spyOn(it.store, 'updateTrip').mockRejectedValueOnce(new Error('full'));
+        await it.ctl.answerAdopt(true).catch(() => {});
+        update.mockRestore();
+        expect((await it.store.trip('g0'))!.owner).toBe(GUEST);
+
+        const again = createController(it.deps);
+        await again.init();
+        expect(again.state.dialog).toEqual({ kind: 'adopt', count: 1 });
     });
 
     it('is not asked of a guest, or when there is nothing to move', async () => {
@@ -2248,8 +2336,11 @@ describe('what the route catalogue’s gate reads (`gateState`)', () => {
     it('does not count another owner’s stored walk', async () => {
         const it = setup({ discovered: ACCOUNT });
         await it.ctl.init();
-        await it.store.putTrip(tripRecord('g', GUEST, { running: true }));
+        await it.store.putTrip(tripRecord('o', accountOwner(8), { running: true }));
         expect((await it.ctl.gateState()).recording).toBe(false);
+        // A guest's walk goes on under whoever signs in, so that one is a walk being taken.
+        await it.store.putTrip(tripRecord('g', GUEST, { running: true }));
+        expect((await it.ctl.gateState()).recording).toBe(true);
     });
 
     it('counts the stored walk of an account that the page learnt of after it looked for one', async () => {
@@ -3495,6 +3586,157 @@ describe('the account changes while a walk is being recorded (R23)', () => {
         expect(it.server.calls).toEqual([]);
     });
 
+    describe('a guest’s walk (R10a, R15)', () => {
+        /** A guest signs in during a walk, as the page finds out after the login: nobody was confirmed when it began. */
+        async function guestSignsIn(before = 0) {
+            const { it, ctl } = await recordingAs({ kind: 'offline', owner: GUEST, me: null });
+            await guestTrips(it.store, before);
+            it.remember(7);
+            await ctl.accountFound(ACCOUNT);
+            await it.fix(fixAt(10, 40), ctl);
+            return { it, ctl, walk: ctl.recorder.state.trip!.uuid };
+        }
+        /** The same browser after a reload, with the account it remembers now. */
+        const reloaded = (it: Harness, discovered: Discovered = ACCOUNT) =>
+            createController({ ...it.deps, discovered });
+
+        it('is asked about when it ends under an account, and a yes sends it', async () => {
+            const { it, ctl, walk } = await guestSignsIn();
+            // Not while the walk goes on.
+            expect(ctl.state.dialog).toBeNull();
+            ctl.openFinish();
+            expect(await ctl.saveFinish('')).toBe('saved');
+            expect(it.server.calls).toEqual([]);
+            expect(ctl.state.dialog).toEqual({ kind: 'adopt', count: 1 });
+
+            await ctl.answerAdopt(true);
+            expect((await it.store.trip(walk))!.owner).toBe(ME);
+            expect(ctl.state.trips.map((trip) => trip.uuid)).toEqual([walk]);
+            expect(it.server.kinds()).toEqual(['put', 'points', 'end']);
+        });
+
+        it('is asked about also when the account was asked about the others during it', async () => {
+            const { it, ctl, walk } = await guestSignsIn(1);
+            expect(ctl.state.dialog).toEqual({ kind: 'adopt', count: 1 });
+            await ctl.answerAdopt(false);
+            await ctl.stop();
+
+            expect(ctl.state.dialog).toEqual({ kind: 'adopt', count: 1 });
+            await ctl.answerAdopt(true);
+            expect((await it.store.trip(walk))!.owner).toBe(ME);
+            expect((await it.store.trip('g0'))!.owner).toBe(GUEST);
+        });
+
+        it('is asked about without waiting for an upload that does not answer', async () => {
+            const { it, ctl } = await guestSignsIn();
+            await it.store.putTrip(tripRecord('mine', ME));
+            await it.store.queueAppend('mine', { n: 0, point: { t: T0, lat: 60, lon: 10 } });
+            it.deps.api.put = () => new Promise(() => {});
+            void ctl.stop();
+            await vi.waitFor(() => expect(ctl.state.dialog).toEqual({ kind: 'adopt', count: 1 }));
+        });
+
+        it('that ends while nobody is confirmed is asked about once the server has said who it is', async () => {
+            const { it, ctl } = await recordingAs({ kind: 'offline', owner: GUEST, me: null });
+            await ctl.stop();
+            expect(ctl.state.dialog).toBeNull();
+            it.remember(7);
+            await ctl.accountFound(ACCOUNT);
+            expect(ctl.state.dialog).toEqual({ kind: 'adopt', count: 1 });
+        });
+
+        it('that a “still recording?” ended while the account was found is asked about too', async () => {
+            const { it, ctl } = await recordingAs({ kind: 'offline', owner: GUEST, me: null });
+            for (let i = 2; i < 400; i++) await it.fix(fixAt(i * 5, 20 + (i % 2)), ctl);
+            expect(ctl.state.dialog).toEqual({ kind: 'still' });
+            const update = it.store.updateTrip.bind(it.store);
+            let write!: () => void;
+            vi.spyOn(it.store, 'updateTrip').mockImplementationOnce(async (...args) => {
+                await new Promise<void>((resolve) => (write = resolve));
+                return update(...args);
+            });
+            const stopping = ctl.answerStill('stop');
+            await vi.waitFor(() => expect(write).toBeDefined());
+            it.remember(7);
+            await ctl.accountFound(ACCOUNT);
+            write();
+            await stopping;
+            expect(ctl.state.dialog).toEqual({ kind: 'adopt', count: 1 });
+        });
+
+        it('that was discarded asks nothing', async () => {
+            const { it, ctl } = await guestSignsIn();
+            ctl.openFinish();
+            await ctl.requestDiscard();
+            await ctl.confirmDiscard();
+            expect(ctl.state.dialog).toBeNull();
+            expect(await it.store.allTrips()).toEqual([]);
+        });
+
+        it.each([
+            ['confirmed', ACCOUNT],
+            ['not confirmed yet', { kind: 'offline', owner: ME, me: null } as Discovered],
+        ])('goes on when the page is loaded anew under the account, %s', async (_, discovered) => {
+            const { it, ctl, walk } = await guestSignsIn();
+            await ctl.recorder.suspend();
+            it.clock(60);
+            const next = reloaded(it, discovered);
+            expect(await next.gateState()).toEqual({ recording: true });
+            await next.init();
+            expect(next.recorder.state).toMatchObject({ phase: 'recording', trip: { uuid: walk, owner: GUEST } });
+            await it.fix(fixAt(65, 60), next);
+            expect((await it.store.trip(walk))!.nextN).toBe(4);
+
+            await next.accountFound(ACCOUNT);
+            expect(next.recorder.state.phase).toBe('recording');
+            await next.stop();
+            expect(next.state.dialog).toEqual({ kind: 'adopt', count: 1 });
+        });
+
+        it('left for longer than half an hour is asked about first, and then whether to move it', async () => {
+            const { it, ctl, walk } = await guestSignsIn();
+            await ctl.recorder.suspend();
+            it.clock(3600);
+            const next = reloaded(it);
+            await next.init();
+            expect(next.state.dialog).toMatchObject({ kind: 'resume' });
+            await next.answerResume('stop');
+            expect(await it.store.trip(walk)).toMatchObject({ owner: GUEST, running: false });
+            expect(next.state.dialog).toEqual({ kind: 'adopt', count: 1 });
+        });
+
+        it('is left alone while another tab records it', async () => {
+            const { it, walk } = await guestSignsIn();
+            const next = reloaded({
+                ...it,
+                deps: { ...it.deps, lock: { ...it.deps.lock, acquire: async () => false } },
+            });
+            await next.init();
+            expect(next.recorder.state.phase).toBe('idle');
+            expect(next.state.notes.otherTab).toBe(true);
+            expect((await it.store.trip(walk))!.running).toBe(true);
+        });
+
+        it('waits for the account’s own walk, and nobody picks up another account’s', async () => {
+            const { it, ctl, walk } = await guestSignsIn();
+            await ctl.recorder.suspend();
+            const running = { running: true, endedAtMs: undefined, lastFixMs: T0 + 10_000 };
+            await it.store.putTrip(tripRecord('mine', ME, running));
+            await it.store.putTrip(tripRecord('theirs', accountOwner(8), running));
+            const next = reloaded(it);
+            await next.init();
+            expect(next.recorder.state.trip!.uuid).toBe('mine');
+            await next.recorder.suspend();
+
+            await it.store.deleteTrip('mine');
+            await it.store.deleteTrip(walk);
+            const last = reloaded(it);
+            expect(await last.gateState()).toMatchObject({ recording: null });
+            await last.init();
+            expect(last.recorder.state.phase).toBe('idle');
+        });
+    });
+
     it('goes on recording when the account the server names is the walk’s own', async () => {
         const { it, ctl } = await recordingAs({ kind: 'offline', owner: accountOwner(1), me: null });
         await ctl.accountFound(accountOf(1));
@@ -4260,8 +4502,6 @@ describe('the first sign-in and the guest’s favourites (R10a)', () => {
         expect(kept()).toEqual([]);
         expect(h.ctl.state.notes.unmoved).toBeNull();
         expect(await h.store.meta(ownerKey('favourites-asked', ME))).toBe(at(2));
-        // Only favourites: nothing was said about trips, so a later guest walk is still asked about.
-        expect(await h.store.meta(ownerKey('adopt-asked', ME))).toBeUndefined();
     });
 
     it('leaves those the catalogue no longer has with the guest, marked as gone, and does not ask about them again', async () => {
@@ -4292,7 +4532,7 @@ describe('the first sign-in and the guest’s favourites (R10a)', () => {
         keep(1);
         const h = signedIn(moved);
         await guestTrips(h.store, 2);
-        await h.store.putMeta(ownerKey('adopt-asked', ME), true);
+        await h.store.putMeta(ownerKey('adopt-declined', ME), ['g0', 'g1']);
         await h.ctl.init();
         expect(h.ctl.state.dialog).toMatchObject({ count: 0, favourites: { ids: [uuid(1)] } });
         await h.ctl.answerAdopt(true);
@@ -4402,7 +4642,7 @@ describe('the first sign-in and the guest’s favourites (R10a)', () => {
         await h.ctl.answerAdopt(false);
 
         expect(h.asked).toEqual([]);
-        expect(await h.store.meta(ownerKey('adopt-asked', ME))).toBe(true);
+        expect(await h.store.meta(ownerKey('adopt-declined', ME))).toEqual(['g0']);
         expect(await h.store.meta(ownerKey('favourites-asked', ME))).toBe(at(1));
         expect(await h.store.trips(GUEST)).toHaveLength(1);
         expect(await h.store.trips(ME)).toHaveLength(0);
@@ -4473,7 +4713,7 @@ describe('the first sign-in and the guest’s favourites (R10a)', () => {
 it('a switched account cannot inherit a pending adoption prompt or its answer', async () => {
     const h = setup({ discovered: ACCOUNT });
     await guestTrips(h.store, 1);
-    await h.store.putMeta(ownerKey('adopt-asked', accountOwner(8)), true);
+    await h.store.putMeta(ownerKey('adopt-declined', accountOwner(8)), ['g0']);
     await h.ctl.init();
     expect(h.ctl.state.dialog?.kind).toBe('adopt');
     h.deps.rediscover = async () => {
@@ -4577,7 +4817,7 @@ it.each([false, true])(
     },
 );
 
-it('closes Finish after a guest save commits during sign-in without publishing the guest’s name', async () => {
+it('closes Finish after a guest save commits during sign-in without publishing the guest’s name, and asks about the walk', async () => {
     const h = await recording();
     await walkOn(h, 2);
     h.ctl.openFinish();
@@ -4593,7 +4833,7 @@ it('closes Finish after a guest save commits during sign-in without publishing t
     await h.ctl.accountFound(ACCOUNT);
     resume();
     await save;
-    expect(h.ctl.state.dialog).toBeNull();
+    expect(h.ctl.state.dialog).toEqual({ kind: 'adopt', count: 1 });
     expect(h.ctl.state.notes.saved).toBeNull();
     expect(h.ctl.recorder.state.phase).toBe('idle');
     expect(await h.store.trips(GUEST)).toMatchObject([{ running: false, typedName: 'Guest original' }]);

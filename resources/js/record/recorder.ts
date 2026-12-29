@@ -22,7 +22,17 @@
 import { pendingDiscards, queueDiscard } from './discards';
 import { stillStep, type Still } from './still';
 import { clearStop, pendingStopKey, stopKey, type Store } from './store';
-import type { Fix, GeoFix, Metres, Owner, QueueEntry, Settings, TripRecord, WirePoint } from './types';
+import {
+    GUEST,
+    type Fix,
+    type GeoFix,
+    type Metres,
+    type Owner,
+    type QueueEntry,
+    type Settings,
+    type TripRecord,
+    type WirePoint,
+} from './types';
 import { insideAnyZone } from './zones';
 
 /** A fix worse than this is dropped (R18, the app's rule too). */
@@ -193,6 +203,15 @@ const geoFix = (fix: Fix): GeoFix => {
     const { n: _n, hidden: _hidden, gap: _gap, uploadBreak: _uploadBreak, ...rest } = fix;
     return rest;
 };
+
+/**
+ * The walk a page finds still being recorded: the owner's own, and else a guest's. Whoever signs in during a walk goes on
+ * with it as the guest's (R10a), and the page that opens after that must find it too.
+ */
+export async function walkToRecover(store: Store, owner: Owner): Promise<TripRecord | undefined> {
+    const running = async (of: Owner) => (await store.trips(of)).find((trip) => trip.running);
+    return (await running(owner)) ?? (owner === GUEST ? undefined : running(GUEST));
+}
 
 export function createRecorder(deps: RecorderDeps): Recorder {
     const listeners = new Set<() => void>();
@@ -801,16 +820,15 @@ export function createRecorder(deps: RecorderDeps): Recorder {
 
         async recover() {
             if (locked || state.phase !== 'idle') return 'none';
-            const owner = deps.owner();
-            const current = sameOwner(owner);
-            const candidate = (await deps.store.trips(owner)).find((trip) => trip.running);
+            const current = sameOwner(deps.owner());
+            const candidate = await walkToRecover(deps.store, deps.owner());
             if (!candidate || !current()) return 'none';
             if (!(await acquire())) return 'other-tab';
             try {
                 // Another tab may have completed a discard while this one was waiting for the lock.
-                const discards = await pendingDiscards(deps.store, owner);
+                const discards = await pendingDiscards(deps.store, candidate.owner);
                 const running = await deps.store.trip(candidate.uuid);
-                if (!running?.running || running.owner !== owner || !current()) {
+                if (!running?.running || running.owner !== candidate.owner || !current()) {
                     release();
                     return 'none';
                 }

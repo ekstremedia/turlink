@@ -80,7 +80,7 @@ break it easily:
 The upload reads nothing but the queue. Three promises follow the walk all the way:
 
 - It is never sent under another account than its own. A guest's walk goes to an account only if the person says yes to
-  that at the first sign-in.
+  that (R10a). A walk that goes on through a sign-in is the guest's until it ends, and the question comes then.
 - Unsent points are never deleted because the server answered `404`.
 - Nothing is sent until the server has confirmed the account in this page load.
 

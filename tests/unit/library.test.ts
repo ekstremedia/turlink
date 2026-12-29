@@ -7,13 +7,14 @@ import {
     adopt,
     cleanZone,
     cutUnsent,
+    declineAdopt,
     favouritesToAsk,
     forgetGuestFavourites,
     guestForgotten,
     guestLimitReached,
     makeRoomForGuest,
     refreshTrips,
-    shouldAskAdopt,
+    tripsToAdopt,
     type AccountApi,
 } from '../../resources/js/record/library';
 import type { Reply } from '../../resources/js/record/sync';
@@ -73,39 +74,58 @@ describe('the guest limit (R9a)', () => {
     });
 });
 
-describe('the first sign-in (R10a)', () => {
-    it('asks once for each account when the device holds finished guest trips, and not again', async () => {
+describe('the guest’s trips at a sign-in (R10a)', () => {
+    it('asks each account once about each finished trip', async () => {
         const store = memoryStore();
-        expect(await shouldAskAdopt(store, ME)).toBe(false); // nothing to move
-        await store.putTrip(tripRecord('g', GUEST));
-        expect(await shouldAskAdopt(store, ME)).toBe(true);
+        expect(await tripsToAdopt(store, ME)).toEqual([]); // nothing to move
+        await store.putTrip(tripRecord('g1', GUEST));
+        await store.putTrip(tripRecord('now', GUEST, { running: true, endedAtMs: undefined }));
+        expect(await tripsToAdopt(store, ME)).toEqual(['g1']);
 
-        await store.putMeta(ownerKey('adopt-asked', ME), true);
-        expect(await shouldAskAdopt(store, ME)).toBe(false);
-        expect(await shouldAskAdopt(store, accountOwner(8))).toBe(true);
+        await declineAdopt(store, ME, ['g1']);
+        expect(await tripsToAdopt(store, ME)).toEqual([]);
+        expect(await tripsToAdopt(store, accountOwner(8))).toEqual(['g1']);
+
+        await store.updateTrip('now', { running: false, endedAtMs: T0 });
+        expect(await tripsToAdopt(store, ME)).toEqual(['now']);
     });
 
-    it('moves the finished guest trips to the account, queue and all, so that they go up as any trip does', async () => {
+    it('reads the note of an earlier version, that it had asked, as not asked', async () => {
         const store = memoryStore();
-        await store.putTrip(tripRecord('g1', GUEST));
-        await store.putTrip(tripRecord('g2', GUEST));
+        await store.putTrip(tripRecord('g', GUEST));
+        await store.putMeta(ownerKey('adopt-asked', ME), true);
+        expect(await tripsToAdopt(store, ME)).toEqual(['g']);
+    });
+
+    it('moves the trips asked about to the account, queue and all, so that they go up as any trip does', async () => {
+        const store = memoryStore();
+        for (const uuid of ['g1', 'g2', 'other']) await store.putTrip(tripRecord(uuid, GUEST));
         await store.putTrip(tripRecord('now', GUEST, { running: true, endedAtMs: undefined }));
+        await store.putTrip(tripRecord('theirs', accountOwner(8)));
         await store.queueAppend('g1', { n: 0, point: { t: T0, lat: 60, lon: 10 } });
 
-        expect(await adopt(store, ME)).toBe(2);
+        await adopt(store, ME, ['g1', 'g2', 'now', 'theirs', 'gone']);
 
         expect((await store.trips(ME)).map((trip) => trip.uuid).sort()).toEqual(['g1', 'g2']);
-        expect((await store.trips(GUEST)).map((trip) => trip.uuid)).toEqual(['now']);
+        // What was not asked about, a walk that goes on, another account's and one that is gone are left as they are.
+        expect((await store.trips(GUEST)).map((trip) => trip.uuid).sort()).toEqual(['now', 'other']);
+        expect((await store.trips(accountOwner(8))).map((trip) => trip.uuid)).toEqual(['theirs']);
+        expect(await store.trip('gone')).toBeUndefined();
         expect(await store.queueLength('g1')).toBe(1);
-        expect(await store.meta(ownerKey('adopt-asked', ME))).toBe(true);
     });
 
-    it('marks the question as asked when the answer is no, and changes nothing else', async () => {
+    it('remembers a no by trip, for as long as the trip is on the device, and changes nothing else', async () => {
         const store = memoryStore();
-        await store.putTrip(tripRecord('g', GUEST));
-        await store.putMeta(ownerKey('adopt-asked', ME), true);
-        expect(await shouldAskAdopt(store, ME)).toBe(false);
-        expect(await store.trips(GUEST)).toHaveLength(1);
+        await store.putTrip(tripRecord('g1', GUEST));
+        await declineAdopt(store, ME, ['g1']);
+        await store.putTrip(tripRecord('g2', GUEST));
+        await declineAdopt(store, ME, ['g2']);
+        expect(await tripsToAdopt(store, ME)).toEqual([]);
+        expect(await store.trips(GUEST)).toHaveLength(2);
+
+        await store.deleteTrip('g1');
+        await declineAdopt(store, ME, []);
+        expect(await store.meta(ownerKey('adopt-declined', ME))).toEqual(['g2']);
     });
 });
 

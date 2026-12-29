@@ -88,12 +88,19 @@ the oldest trip, to sign in, or to go on, which deletes the oldest.
 Older trips, the heatmap, sharing and friends ask for a sign-in where they are pressed, in the screen's own words and
 never as a bare error.
 
-### R10a. A guest's trips at the first sign-in
+### R10a. A guest's trips at a sign-in
 
-An account that signs in where a guest has trips is asked once whether to move them. Yes is an ordinary upload, cut by
-the hidden zones. No changes nothing and is remembered. The same dialog asks about the guest's favourite routes (R51).
-It comes back only for favourites saved since the last question, and they leave the device only when the server has
-them.
+An account that signs in where a guest has finished trips is asked whether to move them. Yes is an ordinary upload, cut
+by the hidden zones. No changes nothing, and the device remembers for that account which trips were declined. Only trips
+the account has not declined are counted, shown and moved, so each account is asked once about each trip, also one
+recorded after an earlier yes or no. The mark of earlier versions, that the account was asked, counts as not asked.
+
+A guest who signs in during a walk goes on with it as the guest's, and it sends nothing. The question about it comes
+when the walk ends. After a reload or a restart a guest's running walk is found again under the account too (R15), after
+a running walk of the account's own.
+
+The same dialog asks about the guest's favourite routes (R51). It comes back only for favourites saved since the last
+question, and they leave the device only when the server has them.
 
 ## Recording
 

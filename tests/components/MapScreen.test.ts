@@ -502,6 +502,26 @@ describe('recording', () => {
         expect(id(host, 'map-live-share')).toBeNull();
     });
 
+    it('asks about a guest’s walk that is saved after a sign-in, and shows it in the account at a yes', async () => {
+        const screen = await recordingScreen();
+        const { ctl, host, remember } = screen;
+        reading(screen, fixAt(0, 0));
+        reading(screen, fixAt(5, 20));
+        await ctl.recorder.idle();
+        remember(7);
+        await ctl.accountFound(accountWith(0));
+        await settle();
+        expect(id(host, 'map-adopt')).toBeNull();
+
+        await press(id(host, 'map-finish'));
+        await press(id(host, 'map-finish-save'));
+        await vi.waitFor(() => expect(id(host, 'map-adopt')).not.toBeNull());
+        expect(id(host, 'map-adopt')!.textContent).toContain('Denne enheten har 1 tur fra før du logget inn.');
+        await press(id(host, 'map-adopt-yes'));
+        await vi.waitFor(() => expect(ctl.state.trips).toHaveLength(1));
+        expect(id(host, 'map-adopt')).toBeNull();
+    });
+
     it('puts the walk in the place of the actions, waiting for GPS first and without numbers', async () => {
         // The time counts from the walk's start to the page's own clock, and the walk starts at the harness's fixed T0: the
         // clock stands at it, or this test fails from that time of day on.

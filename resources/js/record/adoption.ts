@@ -1,8 +1,8 @@
-// The question of the first sign-in (R10a): whether the guest's trips and favourites on this device become the account's.
+// The question of a sign-in (R10a): whether the guest's trips and favourites on this device become the account's.
 import type { Controller, ControllerState } from './controller-types';
-import { adopt, favouritesToAsk, shouldAskAdopt, type AskedFavourites } from './library';
+import { adopt, declineAdopt, favouritesToAsk, tripsToAdopt, type AskedFavourites } from './library';
 import { ownerKey, type Store } from './store';
-import { GUEST, type Owner } from './types';
+import type { Owner } from './types';
 
 /** What the controller lends it. */
 interface Host {
@@ -20,23 +20,24 @@ interface Host {
 
 export function createAdoption(host: Host) {
     const { state, store, owner, confirmed, reloadTrips, syncNow } = host;
+    /** The trips the question on the screen is about: the answer is about them, whatever has ended or gone since. */
+    let askedTrips: string[] = [];
 
     /**
-     * The first sign-in on this device asks once whether to move the guest's walks (R10a), and every sign-in whether to move
-     * the favourites the account has not been asked about. Of those, nothing while a walk is taken.
+     * Asks whether to move the guest's walks and favourites that this account has not been asked about (R10a): at a sign-in,
+     * and when a guest's walk ends under an account. Nothing about the favourites while a walk is taken.
      */
     async function offerAdoption() {
         const version = host.ownerVersion();
         if (state.dialog || !confirmed()) return;
         const mine = owner();
-        const count = (await shouldAskAdopt(store, mine))
-            ? (await store.trips(GUEST)).filter((trip) => !trip.running).length
-            : 0;
+        const trips = await tripsToAdopt(store, mine);
         let favourites = await favouritesToAsk(store, mine);
         if (favourites && (await host.controller().gateState()).recording === true) favourites = null;
-        if (version !== host.ownerVersion() || state.dialog || !confirmed() || !(count || favourites)) return;
+        if (version !== host.ownerVersion() || state.dialog || !confirmed() || !(trips.length || favourites)) return;
         state.notes.unmoved = null;
-        state.dialog = { kind: 'adopt', count, ...(favourites ? { favourites } : {}) };
+        askedTrips = trips;
+        state.dialog = { kind: 'adopt', count: trips.length, ...(favourites ? { favourites } : {}) };
     }
 
     /** This account is not asked again about the favourites saved up to `until`. An older tab's answer moves nothing back. */
@@ -65,11 +66,7 @@ export function createAdoption(host: Host) {
         if (asked?.kind !== 'adopt' || !confirmed() || !sign) return;
         state.dialog = null;
         const mine = owner();
-        // Only what was asked about: trips that were answered before stay with the guest.
-        if (asked.count) {
-            if (yes) await adopt(store, mine);
-            else await store.putMeta(ownerKey('adopt-asked', mine), true);
-        }
+        if (asked.count) await (yes ? adopt : declineAdopt)(store, mine, askedTrips);
         // A no is kept at once: the page may be left right after it.
         if (asked.favourites && !yes) await favouritesAsked(mine, asked.favourites);
         await reloadTrips();

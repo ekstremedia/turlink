@@ -8,6 +8,10 @@ written as [Release notes](docs/changelog.md) says.
 - Record a walk on a phone whose clock is behind the time of its GPS fixes. Every fix was refused as one from the future
   while the dot on the map moved, and the walk could not be saved. A fix may now be ten minutes ahead of the clock and
   keeps its own time. A note tells when the clock is too wrong to record by.
+- Offer an account every walk a guest recorded on the device. An account was asked once, so a walk recorded signed out
+  after that answer, or one that went on through a sign-in, was in no list and was never sent. The browser now remembers
+  which trips were declined, asks when a guest's walk ends under an account, and finds a guest's running walk again after
+  a reload. Whoever has answered before is asked once more about the trips still on the device.
 - Prepare issue forms for bugs, ideas and setup questions. Review container updates and pinned dependencies separately.
 
 - Show the whole map menu on a phone held sideways, including the language and theme controls.
