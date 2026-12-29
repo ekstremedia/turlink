@@ -17,6 +17,8 @@ written as [Release notes](docs/changelog.md) says.
 - Ask again for the map tiles that a weak signal lost, on every map and without a press. They were left as holes until
   they had been moved out of view. The screen says so while parts are missing, and "Try again" on `/map` keeps what is
   already there.
+- Finish a change to Satellite on `/map` when its style was lost on the way. The map stays as it was, says so, and
+  changes when the signal is back or with "Try again". Satellite was marked as chosen and nothing more happened.
 
 - Explain who can see a name, location or map preview on a shared walk. The updated privacy notice needs a new operator approval before public sign-up can open.
 

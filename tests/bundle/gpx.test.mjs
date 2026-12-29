@@ -1094,9 +1094,9 @@ test('the map chunk is the one big file, and its size is on record', () => {
     assert.ok(sizes(chunk).gzip < 17_152, `the trip map chunk is ${sizes(chunk).gzip} bytes gzipped`);
     const live = manifest[LIVE].file;
     // The walk, the position, the zones, the person's trips, the heatmap, a followed route, the fits and the 3D switch:
-    // 29,129 / 11,993 with the imagery template check before handing a style to the map, and what is said of lost tiles.
-    assert.ok(sizes(live).raw < 29_274, `the live map chunk is ${sizes(live).raw} bytes`);
-    assert.ok(sizes(live).gzip < 12_052, `the live map chunk is ${sizes(live).gzip} bytes gzipped`);
+    // 29,451 / 12,115 with the imagery template check before handing a style to the map, and what a weak signal loses of it.
+    assert.ok(sizes(live).raw < 29_598, `the live map chunk is ${sizes(live).raw} bytes`);
+    assert.ok(sizes(live).gzip < 12_175, `the live map chunk is ${sizes(live).gzip} bytes gzipped`);
     assert.equal(workers.length, 2, "two worker scripts: MapLibre's and the contours'");
     const maplibre = workers.find((file) => /maplibre-gl-worker/.test(file));
     const contours = workers.find((file) => /add-protocol-worker/.test(file));

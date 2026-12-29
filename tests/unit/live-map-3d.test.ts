@@ -1301,6 +1301,104 @@ describe('switching the base layer keeps kart3d’s terrain', () => {
     });
 });
 
+describe('a base layer whose style was lost', () => {
+    let allowed = true;
+    let shown: Awaited<ReturnType<typeof start>>['live'];
+    beforeEach(() => {
+        allowed = true;
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    });
+    afterEach(() => {
+        shown.remove();
+        vi.useRealTimers();
+    });
+    const requests = () => vi.mocked(fetch).mock.calls.length;
+    /** Satellite is pressed on the outdoor map while the network drops the next `times` requests. */
+    async function pressed(times = 1) {
+        const made = await start('outdoor', undefined, undefined, { satelliteAllowed: () => allowed });
+        shown = made.live;
+        for (let i = 0; i < times; i++)
+            vi.mocked(fetch).mockImplementationOnce(() => Promise.reject(new TypeError('Failed to fetch')));
+        await made.live.setLayer('satellite');
+        expect(layerIds(), 'the map stays as it was').toContain('landcover');
+        return { ...made, said: () => made.callbacks.onView.mock.calls.at(-1)![0].tilesFailed };
+    }
+
+    it('says that it did not come, and comes when the network is back', async () => {
+        const { said } = await pressed();
+        expect(said()).toBe(true);
+        window.dispatchEvent(new Event('online'));
+        await vi.waitFor(() => expect(layerIds()).toContain('imagery'));
+        expect(layerIds()).not.toContain('landcover');
+        expect(said()).toBe(false);
+    });
+
+    it('says so also while the tiles of the layer that is there arrive', async () => {
+        const { said } = await pressed();
+        world.map.emit('data', { dataType: 'source', sourceId: 'basemap', tile: {} });
+        world.map.emit('idle');
+        expect(said()).toBe(true);
+    });
+
+    it('comes by itself after a while, and once', async () => {
+        await pressed(2);
+        await vi.advanceTimersByTimeAsync(5_000);
+        expect(layerIds()).not.toContain('imagery');
+        await vi.advanceTimersByTimeAsync(15_000);
+        await vi.waitFor(() => expect(layerIds()).toContain('imagery'));
+        const before = requests();
+        await vi.advanceTimersByTimeAsync(10 * 60_000);
+        expect(requests()).toBe(before);
+    });
+
+    it('comes with "Try again", which takes nothing off the map while it asks', async () => {
+        const { live, said } = await pressed(2);
+        const before = world.map.getSource('basemap');
+        live.reload();
+        expect(said()).toBe(false);
+        expect(world.map.getSource('basemap')).toBe(before);
+        await vi.waitFor(() => expect(said(), 'it did not help').toBe(true));
+        live.reload();
+        await vi.waitFor(() => expect(layerIds()).toContain('imagery'));
+        expect(said()).toBe(false);
+    });
+
+    it('comes when it is chosen again', async () => {
+        const { live } = await pressed();
+        await live.setLayer('satellite');
+        expect(layerIds()).toContain('imagery');
+    });
+
+    it('is not wanted any more when the layer that is there is chosen again', async () => {
+        const { live, said } = await pressed();
+        await live.setLayer('outdoor');
+        expect(said()).toBe(false);
+        const before = requests();
+        window.dispatchEvent(new Event('online'));
+        await vi.advanceTimersByTimeAsync(10 * 60_000);
+        expect(requests()).toBe(before);
+        expect(layerIds()).toContain('landcover');
+    });
+
+    it('is not asked for once the permission has been withdrawn', async () => {
+        const { said } = await pressed();
+        const before = requests();
+        allowed = false;
+        window.dispatchEvent(new Event('online'));
+        await vi.advanceTimersByTimeAsync(10 * 60_000);
+        expect([requests(), said(), layerIds().includes('imagery')]).toEqual([before, false, false]);
+    });
+
+    it('is not asked for once the map is gone', async () => {
+        const { live } = await pressed();
+        const before = requests();
+        live.remove();
+        window.dispatchEvent(new Event('online'));
+        await vi.advanceTimersByTimeAsync(10 * 60_000);
+        expect(requests()).toBe(before);
+    });
+});
+
 describe('a new size', () => {
     it('is taken with the ground where it was: the map pans by what its middle moved, at once', async () => {
         const { live } = await start();

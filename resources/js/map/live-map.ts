@@ -61,6 +61,7 @@ import {
 } from './live-style';
 import { watchLostTiles } from './lost-tiles';
 import { followContourWorkers, registerProtocols, startContours, terrainFetcher, whenContours } from './protocols';
+import { createRetry } from './retry';
 import { kartStrings, nameMap } from './strings';
 import { terrainFade } from './terrain-fade';
 import {
@@ -369,9 +370,12 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
     /** No tile of the base map came (`tile-watch.ts`), and parts of the map are missing still after another try. */
     let noTiles = false;
     let partsMissing = false;
+    /** The chosen layer's style did not come. The map stays as it was until it does. */
+    let styleLost = false;
     /** How the map is turned, in steps that an arrow on the page can be seen to move by. */
     let bearing = 0;
-    const tell = () => options.onView?.({ atMinZoom, atMaxZoom, tilesFailed: noTiles || partsMissing, bearing });
+    const tell = () =>
+        options.onView?.({ atMinZoom, atMaxZoom, tilesFailed: noTiles || partsMissing || styleLost, bearing });
     const tiles = createTileWatch((failed) => {
         noTiles = failed;
         tell();
@@ -1017,25 +1021,49 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
     };
     window.addEventListener('resize', onTurn);
 
+    const styleRetry = createRetry(() => void showChosen());
+    function loseStyle(lost: boolean) {
+        if (lost) styleRetry.failed();
+        else styleRetry.done();
+        if (lost === styleLost) return;
+        styleLost = lost;
+        tell();
+    }
+    /** Puts the layer that was chosen last on the map, once its style is here. */
+    async function showChosen() {
+        // The permission may have been withdrawn since it was chosen.
+        if (chosen === 'satellite' && !options.satelliteAllowed()) chosen = 'outdoor';
+        const next = chosen;
+        try {
+            styles[next] ??= liveStyle(await fetchStyle(next), tilesUrl, origin, next);
+        } catch {
+            // A layer that was chosen since has its own answer.
+            if (!gone && chosen === next) loseStyle(true);
+            return;
+        }
+        if (gone || chosen !== next) return;
+        loseStyle(false);
+        if (next === layer) return;
+        terrainChange.cut();
+        const before = layer;
+        layer = next;
+        // The base layer's parts are swapped on the map the viewer made; the terrain, the tilt
+        // and what is ours are not touched.
+        removeBase(before);
+        installBase();
+        installContours();
+        // What the other layer lacked is not missing any more.
+        askForLost();
+        pointing!.restyled();
+    }
+
     const handle: LiveMap = {
         scaleWidth: SCALE_WIDTH_PX,
         async setLayer(next) {
             if (next === 'satellite' && !options.satelliteAllowed()) next = 'outdoor';
-            if (next === chosen) return;
+            if (next === chosen && !styleLost) return;
             chosen = next;
-            styles[next] ??= liveStyle(await fetchStyle(next), tilesUrl, origin, next);
-            if (gone || chosen !== next) return;
-            terrainChange.cut();
-            const before = layer;
-            layer = next;
-            // The base layer's parts are swapped on the map the viewer made; the terrain, the tilt
-            // and what is ours are not touched.
-            removeBase(before);
-            installBase();
-            installContours();
-            // What the other layer lacked is not missing any more.
-            askForLost();
-            pointing!.restyled();
+            await showChosen();
         },
 
         setDetails(next) {
@@ -1155,7 +1183,12 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
         reload() {
             tiles.reset();
             // What is on the screen stays, and only what is missing is asked for.
-            if (askForLost()) return;
+            const asked = askForLost();
+            if (styleLost) {
+                loseStyle(false);
+                return void showChosen();
+            }
+            if (asked) return;
             // New sources ask for every tile again (kart3d's terrain and ours, the lines and the heat, are left as they are).
             removeBase(layer);
             installBase();
@@ -1259,6 +1292,7 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
 
         remove() {
             gone = true;
+            styleRetry.dispose();
             stopContours();
             terrainChange.dispose();
             clearTimeout(turned);

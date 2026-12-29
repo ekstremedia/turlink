@@ -212,6 +212,7 @@ all our maps use it.
 
 - **The map's code and its style** are the page's to ask for again (`MapCanvas.vue`, `TripMap.vue`, `PublicWalkMap.vue`).
   "Try again" is there too. A browser without WebGL gets no other try.
+- **The style of a base layer** that was chosen is `showChosen` in `live-map.ts`. The map stays as it was until it is here.
 - **Tiles**, and an archive whose header could not be read, are `map/lost-tiles.ts`. MapLibre never asks for them again
   while they are in view. They are read first and handed to MapLibre when they came, or the coarser picture that stands
   in for them would blink at every try. The screen says so when parts are missing after the first try.
