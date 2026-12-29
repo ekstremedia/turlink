@@ -117,13 +117,13 @@ async fn the_gpx_page_stays_small(app: Application) {
     // message for a browser that cannot run the tool.
     // A pin is what was measured plus about 0.5 %, so a bigger number is a decision with its reason here, never drift
     // (`docs/performance.md`, "The size pins").
-    // The offline editor names the waypoint actions and the two kinds of submission. Only the site flag
-    // travels when imagery is disabled. Measured after `npm run build`: 32,477 / 32,503 / 32,146 / 34,399 bytes.
+    // The offline editor also explains how to keep a draft when the storage is slow. Only the site flag
+    // travels when imagery is disabled. Measured after `npm run build`: 32,728 / 32,752 / 32,383 / 34,667 bytes.
     const PINS: [(&str, usize); 4] = [
-        ("/gpx", 32_640),
-        ("/nn/gpx", 32_666),
-        ("/en/gpx", 32_307),
-        ("/es/gpx", 34_571),
+        ("/gpx", 32_892),
+        ("/nn/gpx", 32_916),
+        ("/en/gpx", 32_545),
+        ("/es/gpx", 34_841),
     ];
     let mut sizes = Vec::new();
     for (path, pin) in PINS {
