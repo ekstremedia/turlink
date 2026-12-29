@@ -69,7 +69,7 @@ test('a loop has a way home both ways round, and the goal is not reached where t
         await expect(page.getByTestId(`map-goal-${end}`)).toContainText(t('map.follow.end_start'));
 
     await page.getByTestId('map-follow-name').click();
-    const details = page.getByRole('dialog', { name: 'Rundturen' });
+    const details = page.getByRole('complementary', { name: 'Rundturen' });
     await expect(details).toContainText(t('map.numbers.ascent'));
     await expect(details).toContainText(t('map.numbers.time'));
     await expect(details.getByTestId('map-profile')).toHaveAttribute('data-state', 'drawn');

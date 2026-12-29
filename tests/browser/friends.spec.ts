@@ -461,15 +461,29 @@ test('two accounts befriend: the request, its count on the map’s menu, accepti
     const ola = await person(browser, baseURL!);
     const kari = await person(browser, baseURL!);
 
-    // Ola asks by username: the notice says so, the field keeps the focus, and the request can be taken back.
+    // Ola asks by username. Success closes the form and returns focus to the button.
     // Landing on the private page with a session cookie but no device hint sets it before the action captures its viewer.
     await ola.page.evaluate(() => localStorage.removeItem('turlink-account'));
     await ola.page.goto('/friends');
-    await ola.page.getByTestId('friends-add-field').fill(kari.username.toUpperCase());
+    await ola.page.setViewportSize({ width: 375, height: 667 });
+    const addFriend = ola.page.getByTestId('friend-add-toggle');
+    const peer = ola.page.getByTestId('friends-add-field');
+    await expect(ola.page.getByTestId('friends-empty')).toBeInViewport();
+    await expect(addFriend).toHaveAttribute('aria-expanded', 'false');
+    await expect(peer).toHaveCount(0);
+    await addFriend.click();
+    await expect(addFriend).toHaveAttribute('aria-expanded', 'true');
+    await expect(peer).toBeFocused();
+    await peer.fill(kari.username.toUpperCase());
+    await peer.press('Escape');
+    await expect(peer).toHaveCount(0);
+    await expect(addFriend).toBeFocused();
+    await addFriend.click();
+    await expect(peer).toHaveValue(kari.username.toUpperCase());
     await ola.page.getByTestId('friends-add').click();
     await expect(ola.page.getByTestId('friends-notice')).toHaveText(t('friends.request_sent', 'nb', { name: NAME }));
-    await expect(ola.page.getByTestId('friends-add-field')).toBeFocused();
-    await expect(ola.page.getByTestId('friends-add-field')).toHaveValue('');
+    await expect(addFriend).toBeFocused();
+    await expect(peer).toHaveCount(0);
     await expect(ola.page.getByTestId('friends-requests-out').locator('[data-testid^="friend-cancel-"]')).toBeVisible();
 
     // Kari's map counts the request on the navbar's Friends; the page of friends has it too.
@@ -496,7 +510,9 @@ test('two accounts befriend: the request, its count on the map’s menu, accepti
     await expect(kari.page.getByTestId('map-friends-badge')).toHaveCount(0);
 
     // Asking again for someone who is a friend already says so and doubles nothing.
-    await ola.page.getByTestId('friends-add-field').fill(kari.username);
+    await addFriend.click();
+    await expect(peer).toHaveValue('');
+    await peer.fill(kari.username);
     await ola.page.getByTestId('friends-add').click();
     await expect(ola.page.getByTestId('friends-notice')).toHaveText(t('friends.already', 'nb', { name: NAME }));
     await expect(ola.page.getByTestId('friends-list').locator('li')).toHaveCount(1);
@@ -712,6 +728,7 @@ test('a block ends the friendship, and the blocked one’s refusal reads exactly
     await expect(blocker.page.getByTestId('friends-notice')).toHaveText(t('account.error.throttled'));
     await expect(blocker.page.getByTestId('friends-notice')).toBeFocused();
     await expect(blocker.page.getByTestId('friends-error')).toHaveCount(0);
+    await blocker.page.getByTestId('friend-add-toggle').click();
     await expect(blocker.page.getByTestId('friends-add-field')).not.toHaveAttribute('aria-invalid', 'true');
     await blocker.page.locator('[data-testid^="friend-block-"]').click();
     await expect(
@@ -736,6 +753,7 @@ test('a block ends the friendship, and the blocked one’s refusal reads exactly
     // Asking the one who blocked, and asking a name nobody has, give the same words, in the same place, in every language.
     for (const language of LANGUAGES) {
         await blocked.page.goto(`${prefixOf(language)}/friends`);
+        await blocked.page.getByTestId('friend-add-toggle').click();
         const field = blocked.page.getByTestId('friends-add-field');
         const error = blocked.page.getByTestId('friends-error');
         await field.fill(blocker.username);
@@ -761,6 +779,7 @@ test('a block ends the friendship, and the blocked one’s refusal reads exactly
     await expect(blocker.page.getByTestId('friends-blocked')).toHaveCount(0);
     await expect(blocker.page.getByTestId('friends-empty')).toBeVisible();
     await blocked.page.goto('/friends');
+    await blocked.page.getByTestId('friend-add-toggle').click();
     await blocked.page.getByTestId('friends-add-field').fill(blocker.username);
     await blocked.page.getByTestId('friends-add').click();
     await expect(blocked.page.getByTestId('friends-notice')).toHaveText(
@@ -845,6 +864,10 @@ test.describe('accessibility', () => {
                         await expect(page.getByTestId(list), list).toBeVisible();
                     }
 
+                    const toggle = page.getByTestId('friend-add-toggle');
+                    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+                    await toggle.click();
+                    await expect(page.getByTestId('friends-add-field')).toBeFocused();
                     const stops = await tabThrough(page, { from: 'top' });
                     const named = stops.map(nameOf);
                     expect(named.some((name) => name.startsWith(t('friends.accept', language)))).toBe(true);
@@ -1051,6 +1074,7 @@ test('Settings waits for a pending standalone Ask before an Inertia visit and Ba
         await gate;
         await route.continue();
     });
+    await page.getByTestId('friend-add-toggle').click();
     await page.getByTestId('friends-add-field').fill(recipient.username);
     await page.getByTestId('friends-add').click();
     await expect.poll(() => writes).toBe(1);

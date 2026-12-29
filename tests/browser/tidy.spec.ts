@@ -43,23 +43,35 @@ async function walk(page: Page, size: Size) {
 }
 const press = (page: Page, id: string) => page.getByTestId(id).and(page.locator(':visible')).first().click();
 
+// Every page offers the same two choices before the content, even at double text size.
+async function checkHeader(page: Page) {
+    const tools = page.locator('header .reading-tools');
+    await expect(tools.locator('summary')).toBeVisible();
+    await expect(tools.locator('.lang a')).toHaveCount(4);
+    await expect(tools.locator('[data-theme-switch]')).toBeVisible();
+}
+
 for (const size of SIZES) {
     test(`the open pages, ${size.tag}`, async ({ page }) => {
         const { look, end } = await walk(page, size);
         for (const [state, path] of [
             ['front', '/'],
             ['about', '/about'],
+            ['sources', '/kilder'],
             ['changelog', '/changelog'],
             ['privacy', '/privacy'],
+            ['terms', '/terms'],
             ['login', '/login'],
             ['register', '/register'],
             ['forgot', '/forgot-password'],
+            ['reset', '/reset-password/dead?email=nobody%40example.com'],
             ['gone', '/t/AAAAAAAAAAAAAAAAAAAAAA'],
             ['nowhere', '/nowhere'],
             ['gpx', '/gpx'],
         ] as const) {
             await page.goto(path);
             await expect(page.locator('h1').first()).toBeAttached();
+            await checkHeader(page);
             await look(state);
         }
         end();
@@ -72,6 +84,7 @@ for (const size of SIZES) {
         await outings(page, [ROUND, MARKED, NETWORK]);
         await page.goto('/map');
         await liveMapReady(page);
+        await checkHeader(page);
         await look('map');
         await press(page, 'map-layers');
         await look('layers', '#map-layers-menu');
@@ -137,6 +150,7 @@ for (const size of SIZES) {
             await expect(page.locator('h1').first()).toBeAttached();
             // The trip's page has its heading before it has the trip.
             if (state === 'trip') await mapReady(page);
+            await checkHeader(page);
             await look(state);
         }
         await press(page, 'trip-share');
@@ -160,6 +174,7 @@ for (const size of SIZES) {
         ] as const) {
             await page.goto(path);
             await expect(page.locator('h1').first()).toBeAttached();
+            await checkHeader(page);
             await look(state);
         }
         end();

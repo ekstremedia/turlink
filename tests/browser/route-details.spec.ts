@@ -332,6 +332,53 @@ test('a note beyond the first page edits the original waypoint without duplicati
 for (const width of [1280, 390]) {
     test.describe('moving places at ' + width, () => {
         test.use({ viewport: { width, height: 820 }, hasTouch: width === 390 });
+        test('show an off-route waypoint from the list, dialog or overview without moving it', async ({ page }) => {
+            const stops =
+                '<wpt lat="61.02" lon="8.805"><name>West</name><sym>parking</sym></wpt>' +
+                '<wpt lat="61.06" lon="8.797"><name>East</name><sym>toilet</sym></wpt>';
+            const file = readFileSync(fixture('meridian-line'), 'utf8').replace('<trk>', stops + '<trk>');
+            await openPage(page);
+            await page.getByLabel(ZONE).setInputFiles({
+                name: 'stops.gpx',
+                mimeType: 'application/gpx+xml',
+                buffer: Buffer.from(file),
+            });
+            await mapReady(page);
+            const centred = async (lon: number, lat: number) => {
+                await mapStill(page);
+                const camera = await inViewer(page, (v) => {
+                    const map = v.getMap();
+                    const { lng, lat } = map.getCenter();
+                    return { lon: lng, lat, zoom: map.getZoom() };
+                });
+                expect(metres(camera, { lon, lat })).toBeLessThan(1);
+                expect(camera.zoom).toBeGreaterThanOrEqual(16);
+                await expect(page.getByTestId('placing-place')).toHaveCount(0);
+            };
+            await showEditing(page);
+            const west = page.getByTestId('show-parking');
+            await expect(west).toHaveAccessibleName('Vis på kartet · West');
+            await west.click();
+            await centred(8.805, 61.02);
+            await page.getByTestId('manage-toilet').click();
+            const note = page.getByTestId('place-form').locator('textarea');
+            await note.fill('Keep this draft');
+            await page.getByTestId('show-place').click();
+            await expect(note).toBeHidden();
+            await centred(8.797, 61.06);
+            await page.getByTestId('resume-place').click();
+            await expect(note).toHaveValue('Keep this draft');
+            await page.keyboard.press('Escape');
+            await expect(page.locator('[data-edit="undo"]')).toBeDisabled();
+            await showOverview(page);
+            const sheet = page.locator('[data-trip="details"]');
+            if (width === 390) await sheet.click();
+            await page.locator('[data-places="waypoints"] button').filter({ hasText: 'West' }).click();
+            if (width === 390) await expect(sheet).toHaveAttribute('aria-expanded', 'false');
+            await centred(8.805, 61.02);
+            expect(await markers(page)).toBe(2);
+        });
+
         test('changing a place icon keeps the imported waypoint and can be cancelled or undone', async ({ page }) => {
             const stop =
                 '<wpt lat="61.05" lon="8.8"><ele>175</ele><name>North</name><desc>Gate</desc><sym>Parking Area</sym></wpt>';

@@ -1,7 +1,7 @@
 <script setup vapor lang="ts">
 // One setting of My profile: a row that is the label of its own control, with a native list laid over it (`options`) or a switch
 // at its end. Why a change was refused eases in under the row, tied to the control.
-import { ref, useId } from 'vue';
+import { computed, ref, useId } from 'vue';
 import { useLeaving } from '../motion';
 import AppIcon from './ui/AppIcon.vue';
 
@@ -13,6 +13,7 @@ const props = defineProps<{
 }>();
 const value = defineModel<number | boolean | null>({ required: true });
 
+const choice = computed(() => props.options?.find((option) => option.value === value.value)?.label);
 const errorId = `${useId()}-error`;
 const reason = ref<HTMLElement | null>(null);
 const { shown, leaving } = useLeaving(() => props.error, reason);
@@ -33,7 +34,9 @@ const { shown, leaving } = useLeaving(() => props.error, reason);
                         {{ option.label }}
                     </option>
                 </select>
-                <AppIcon name="chevron-right" :size="17" />
+                <span class="me-value" aria-hidden="true"
+                    >{{ choice }} <AppIcon name="chevron-right" :size="17"
+                /></span>
             </template>
             <input
                 v-else

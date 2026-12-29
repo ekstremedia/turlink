@@ -36,25 +36,19 @@ export function forgetSatellite(state: LayerPicker['state']) {
     }
 }
 
-/** A press can ask for permission. No preference is sent or saved while the question is open. */
+/** Only the layer controls beside the privacy notice can grant access, never a link or a saved layer. */
 export function chooseLayer(ctl: LayerPicker, layer: Settings['layer']) {
     const { state } = ctl;
-    if (layer === 'satellite' && state.satelliteAccess !== 'allowed') {
-        if (state.satelliteAccess === 'off') state.satelliteAccess = 'asking';
-        return;
+    if (layer === 'outdoor') {
+        forgetSatellite(state);
+    } else {
+        if (state.satelliteAccess === 'disabled') return;
+        try {
+            localStorage.setItem(SATELLITE_KEY, 'yes');
+        } catch {
+            // This page still has permission, even if the browser cannot remember the choice.
+        }
+        state.satelliteAccess = 'allowed';
     }
-    if (layer === 'outdoor') forgetSatellite(state);
     ctl.setSetting('layer', layer);
-}
-
-/** Only a direct answer to the notice can save permission on this browser. */
-export function allowSatellite(ctl: LayerPicker) {
-    if (ctl.state.satelliteAccess !== 'asking') return;
-    try {
-        localStorage.setItem(SATELLITE_KEY, 'yes');
-    } catch {
-        // The current page has permission. A later page will ask again.
-    }
-    ctl.state.satelliteAccess = 'allowed';
-    ctl.setSetting('layer', 'satellite');
 }

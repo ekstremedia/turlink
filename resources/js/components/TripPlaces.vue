@@ -14,8 +14,8 @@ import { useI18n } from '../i18n';
 import { formattersFor } from '../units';
 import AppIcon from './ui/AppIcon.vue';
 
-const props = defineProps<{ waypoints: Waypoint[]; routes: PlannedRoute[]; along: KeyPlace[] }>();
-const emit = defineEmits<{ go: [distanceM: number] }>();
+const props = defineProps<{ waypoints: Waypoint[]; routes: PlannedRoute[]; along: KeyPlace[]; canShow?: boolean }>();
+const emit = defineEmits<{ go: [distanceM: number]; waypoint: [place: Waypoint, event: MouseEvent] }>();
 
 // The icons the page already carries: a new one is bytes every visitor loads, for a row that is a word and a number.
 const ICONS = { start: 'map-pinned', peak: 'mountain-snow', finish: 'map-pin' } as const satisfies Record<
@@ -69,9 +69,17 @@ const shownRoutes = computed(() => props.routes.slice(0, SHOWN));
             <h2>{{ t('gpx.places.waypoints') }}</h2>
             <ul>
                 <li v-for="(waypoint, i) in shownWaypoints" :key="i">
-                    <AppIcon name="map-pin" :size="17" />
-                    <span>{{ waypoint.name ?? t('gpx.places.unnamed_waypoint') }}</span>
-                    <small v-if="waypoint.ele !== null">{{ units.height(waypoint.ele) }}</small>
+                    <button
+                        type="button"
+                        :disabled="!canShow"
+                        :title="t('gpx.places.show')"
+                        :aria-description="t('gpx.places.show')"
+                        @click="emit('waypoint', waypoint, $event)"
+                    >
+                        <AppIcon name="map-pinned" :size="17" />
+                        <span>{{ waypoint.name ?? t('gpx.places.unnamed_waypoint') }}</span>
+                        <small v-if="waypoint.ele !== null">{{ units.height(waypoint.ele) }}</small>
+                    </button>
                     <small v-if="waypoint.desc" class="desc">{{ waypoint.desc }}</small>
                 </li>
             </ul>

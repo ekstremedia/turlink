@@ -16,6 +16,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { register } from './accounts-support';
 import { databaseMissing } from './database';
+import { HERE, outings, ROUND, uuid as outingId } from './outings-support';
 import { jumpTo, liveMapReady, sourceData, watchForProblems } from './support';
 import { START, hideStart, projectOnScreen, routeFrom, seedTrip } from './trips-support';
 
@@ -81,6 +82,60 @@ test('the account’s other trips are ghosts with named footprints, and both go 
     await expect(marker).toBeVisible();
     await expect.poll(() => lineCount(page, 'my-tracks')).toBeGreaterThan(0);
     expect(problems.filter((problem) => !/Failed to load resource/.test(problem))).toEqual([]);
+});
+
+test('a selected public route hides tracks, footprints and heat until Back without changing the switches', async ({
+    page,
+    context,
+}) => {
+    needDatabase();
+    await register(page, t);
+    await context.setGeolocation(HERE);
+    await outings(page);
+    // Put the walk on the same stretch so framing the route alone cannot hide the footprints.
+    const id = randomUUID();
+    const [lon, lat] = ROUND.line[0]!;
+    await seedTrip(page, id, 'Skogsturen', routeFrom({ lat, lon }));
+    await openMap(page);
+    await jumpTo(page, { lat, lon }, 13);
+    const layers = page.getByTestId('map-layers');
+    const heat = page.getByTestId('map-layer-heatmap');
+    const marker = page.getByTestId(`map-marker-${id}`);
+    const heatCount = async () => (await sourceData(page, 'heat-cells'))?.features?.length ?? 0;
+    const walksVisible = async () => {
+        await expect(marker).toBeVisible();
+        await expect.poll(() => lineCount(page, 'my-tracks')).toBeGreaterThan(0);
+        await expect.poll(heatCount).toBeGreaterThan(0);
+    };
+    const routeAlone = async () => {
+        await expect.poll(() => sourceData(page, 'found-route')).not.toBeNull();
+        await expect(marker).toHaveCount(0);
+        await expect.poll(() => lineCount(page, 'my-tracks')).toBe(0);
+        await expect.poll(heatCount).toBe(0);
+    };
+    await layers.click();
+    await heat.click();
+    await layers.click();
+    await walksVisible();
+
+    await page.getByTestId('map-find').click();
+    const row = page.getByTestId(`route-row-${outingId(ROUND.n)}`);
+    await row.click();
+    await expect(page.getByTestId('route-preview-title')).toHaveText(ROUND.name);
+    await routeAlone();
+
+    await page.getByTestId('map-finder-close').click();
+    const reopen = page.getByTestId('route-selected-open');
+    await expect(reopen).toBeVisible();
+    await layers.click();
+    await expect(page.getByTestId('map-tracks')).toHaveAttribute('aria-checked', 'true');
+    await expect(heat).toHaveAttribute('aria-checked', 'true');
+    await page.keyboard.press('Escape');
+    await routeAlone();
+    await reopen.click();
+    await page.getByTestId('route-back').click();
+    await expect(row).toBeVisible();
+    await walksVisible();
 });
 
 test('pressing a marker opens the review: the numbers, the line on the map, a handle that moves the dot and play', async ({

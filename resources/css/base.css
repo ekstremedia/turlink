@@ -208,6 +208,7 @@ button,
     margin: 0 auto;
 }
 .mast {
+    container: mast / inline-size;
     justify-content: space-between;
     height: 76px;
     z-index: 4;
@@ -437,52 +438,12 @@ dialog[open]::backdrop,
     color: var(--danger);
 }
 
-/* Four plain links, in the footer of a page: the language is the address, and nothing about the choice is stored. */
-.languages ul {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 0 6px;
-    padding: 4px 0 18px;
-    font-size: 0.875rem;
-}
-.languages a {
-    display: flex;
-    align-items: center;
-    min-height: 44px;
-    padding: 0 10px;
-    border-radius: 9px;
-    color: var(--muted);
-}
-/* All four on one line of a phone, and two and two on the narrowest. */
-@media (max-width: 389.98px) {
-    .languages ul {
-        max-width: 20rem;
-        margin-inline: auto;
-        column-gap: 0;
-    }
-    .languages a {
-        padding-inline: 8px;
-    }
-}
-@media (max-width: 339.98px) {
-    .languages ul {
-        max-width: 13rem;
-    }
-}
-.languages a:hover,
-.languages a[aria-current] {
-    color: var(--ink);
-}
-.languages a[aria-current] {
-    text-decoration: underline;
-    text-underline-offset: 0.25em;
-}
-
-@media (min-width: 530px) {
+@container mast (width >= 28.875rem) {
     .header-end > .btn {
         display: flex;
     }
+}
+@media (min-width: 530px) {
     .landscape::before {
         background-position: 88% 50%;
     }
@@ -508,6 +469,9 @@ dialog[open]::backdrop,
         gap: clamp(36px, 5.4vw, 84px);
         height: 100px;
     }
+}
+/* Keep the menu until the words fit, including when a reader enlarges the text. */
+@container mast (width >= 64.25rem) {
     .header-end {
         gap: 22px;
         margin: 0 0 0 auto;

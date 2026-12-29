@@ -22,6 +22,7 @@
         "tests/browser/**/*.ts",
         "vite.config.ts",
         "vite.sw.config.ts",
+        "vite.sources.config.ts",
         "bin/**/*.ts",
         "playwright.config.ts"
     ]

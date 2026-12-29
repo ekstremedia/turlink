@@ -389,9 +389,11 @@ const activityVersion = ref(0);
 // A verified viewer can close the panel or temporarily lose the lists without new arrivals.
 const listedActivity: Listed = { ids: new Set(), floor: null };
 let activityPages = 1;
-// Recovery can also refresh the panel's badge before passive list updates resume.
-const readCost = () =>
-    !ctl || props.open ? 2 + activityPages + Number(!!ctl && (!listsReady.value || state.needsRefresh)) : 0;
+// The page only reads friends and blocks. The map also lists activity and can need a badge check on recovery.
+function readCost() {
+    if (!ctl) return 2;
+    return props.open ? 2 + activityPages + Number(!listsReady.value || state.needsRefresh) : 0;
+}
 
 const live = computed(() => ctl?.state.live);
 // A guest recording stays on this device if the account check finishes after Record was pressed.
@@ -487,7 +489,7 @@ watch(
             for (const friend of joined)
                 feedback.show({
                     friendship: friend.id,
-                    silent: true,
+                    silent: !!ctl,
                     text: acceptanceText(friend.name || friend.username),
                     icon: 'check',
                     testid: 'friend-accepted-toast',
@@ -849,6 +851,14 @@ async function refresh(manual = false) {
 const incoming = computed(() =>
     state.friendships.filter((friendship) => friendship.state === 'pending' && friendship.direction === 'incoming'),
 );
+// The map announces arrivals through RecentActivity. The page already has the sender in the incoming list.
+const newRequest = ref<Friendship>();
+if (!ctl)
+    watch(incoming, (rows, before) => {
+        const seen = new Set(before.map((row) => row.id));
+        const fresh = rows.find((row) => !seen.has(row.id));
+        if (fresh || !rows.some((row) => row.id === newRequest.value?.id)) newRequest.value = fresh;
+    });
 const outgoing = computed(() =>
     state.friendships.filter((friendship) => friendship.state === 'pending' && friendship.direction === 'outgoing'),
 );
@@ -871,7 +881,7 @@ const fieldId = useId();
 const username = ref('');
 const submitted = ref('');
 // A route author is a temporary suggestion. Preserve a name already typed in the ordinary Friends form.
-const adding = ref(!ctl);
+const adding = ref(false);
 let savedDraft = '';
 let savedOpen = false;
 watch(
@@ -932,7 +942,8 @@ async function toggleAdd() {
         adding.value = !adding.value;
         if (!adding.value) withWalk.value = false;
     });
-    if (adding.value && props.open) field.value?.focus();
+    if (!ctl) focusAdd();
+    else if (adding.value && props.open) field.value?.focus();
 }
 // The opening read must verify the viewer before the form shows a name or takes focus.
 watch(
@@ -1135,10 +1146,12 @@ async function add() {
     }
     if (outcome === 'done' && username.value.trim().toLowerCase() === typed) {
         username.value = '';
-        if (ctl && props.open && !props.friendDraft && !ctl.state.recorder?.trip && adding.value) await toggleAdd();
+        // A map draft or live sharing offer can still need the field after adding a friend.
+        if (adding.value && (!ctl || (props.open && !props.friendDraft && !ctl.state.recorder?.trip)))
+            await toggleAdd();
     }
     if (outcome === 'signed-out') return settle(outcome);
-    // Leave errors in the field. The map returns to the list after a successful request.
+    // A refusal leaves the field open. After a successful request focus returns to the button.
     await nextTick();
     if (focus === focusVersion && (!ctl || props.open) && !onClose()) focusAdd();
 }
@@ -1181,10 +1194,12 @@ async function confirmed() {
         class="friends-view"
         data-testid="friends-page"
     >
-        <h1 v-if="!ctl">{{ t('friends.title') }}</h1>
-        <!-- RecentActivity already announces the acceptance to screen readers. -->
+        <p v-if="!ctl && listsReady" class="sr-only" role="status" data-testid="friend-request-announcement">
+            <span v-if="newRequest && i18n.has('friends.activity_request')" :key="newRequest.id">{{
+                t('friends.activity_request', { name: newRequest.name + ' (@' + newRequest.username + ')' })
+            }}</span>
+        </p>
         <AppToast v-if="listsReady" :class="ctl ? 'dialog-toasts' : 'page-toasts'" :messages="feedback.messages" />
-        <p v-if="!ctl" class="case-note" data-testid="friends-explain">{{ t('friends.explain') }}</p>
 
         <component
             :is="liveView.default"
@@ -1202,21 +1217,29 @@ async function confirmed() {
                 feedback.show({ text: t('friends.public_copied'), icon: 'check', testid: 'live-public-copied-toast' })
             "
         />
-        <div v-if="ctl" class="friends-tools">
+        <div class="friends-tools">
+            <h1 v-if="!ctl">{{ t('friends.title') }}</h1>
             <button
                 ref="addToggle"
                 type="button"
-                class="btn plain friend-add-toggle"
+                class="btn friend-add-toggle"
+                :class="ctl ? 'plain' : adding ? 'outline' : 'primary'"
+                :disabled="!ctl && state.working && !reading"
                 data-testid="friend-add-toggle"
                 :aria-expanded="adding"
                 @click="toggleAdd"
             >
-                <AppIcon name="user-plus" :size="18" />
-                {{ i18n.has('friends.add_friend') ? t('friends.add_friend') : t('friends.add') }}
-                <AppIcon name="chevron-down" :size="16" />
+                <template v-if="!ctl && adding">
+                    <AppIcon name="x" :size="18" />{{ t('friends.confirm_no') }}
+                </template>
+                <template v-else>
+                    <AppIcon name="user-plus" :size="18" />
+                    {{ i18n.has('friends.add_friend') ? t('friends.add_friend') : t('friends.add') }}
+                    <AppIcon v-if="ctl" name="chevron-down" :size="16" />
+                </template>
             </button>
             <button
-                v-if="!state.needsRefresh && !state.badgesFailed"
+                v-if="ctl && !state.needsRefresh && !state.badgesFailed"
                 type="button"
                 class="btn plain friends-refresh"
                 data-testid="friends-refresh"
@@ -1226,9 +1249,15 @@ async function confirmed() {
                 <AppIcon name="history" :size="16" />{{ t('friends.retry') }}
             </button>
         </div>
-        <div v-if="formVisible" ref="addForm" :class="{ 'comes from-above friend-add-form': ctl }" :inert="folding">
+        <div v-if="formVisible" ref="addForm" class="comes from-above friend-add-form" :inert="folding">
             <!-- No browser validation: its bubbles speak the browser's language, and the page has its own texts. -->
-            <form novalidate autocomplete="off" class="friends-add" @submit.prevent="add">
+            <form
+                novalidate
+                autocomplete="off"
+                class="friends-add"
+                @submit.prevent="add"
+                @keydown.esc="!ctl && !state.working && toggleAdd()"
+            >
                 <div class="field" :class="{ invalid: refusal }">
                     <label :for="fieldId">{{ t('friends.add_label') }}</label>
                     <span class="control">
@@ -1289,6 +1318,9 @@ async function confirmed() {
                     {{ t('friends.live_offer') }}
                 </label>
                 <p v-if="withWalk" class="case-note">{{ t('friends.live_consent') }}</p>
+                <p v-if="!ctl" class="friends-privacy" data-testid="friends-explain">
+                    <AppIcon name="shield-check" :size="18" />{{ t('friends.explain') }}
+                </p>
                 <button
                     type="submit"
                     class="btn primary full"
@@ -1302,7 +1334,11 @@ async function confirmed() {
                 </button>
             </form>
         </div>
-        <p v-if="ctl && (formVisible || drawnIn.length)" class="friends-privacy" data-testid="friends-explain">
+        <p
+            v-if="ctl ? formVisible || drawnIn.length : !formVisible && drawnIn.length"
+            class="friends-privacy"
+            data-testid="friends-explain"
+        >
             <AppIcon name="shield-check" :size="18" />{{ t('friends.explain') }}
         </p>
 
@@ -1329,8 +1365,8 @@ async function confirmed() {
             <button
                 type="button"
                 class="btn outline"
-                v-if="!ctl || state.needsRefresh || state.badgesFailed"
-                :data-testid="state.needsRefresh || state.badgesFailed ? 'friends-retry' : 'friends-refresh'"
+                v-if="state.needsRefresh || state.badgesFailed"
+                data-testid="friends-retry"
                 :disabled="state.working"
                 @click="refresh(true)"
             >
@@ -1354,7 +1390,7 @@ async function confirmed() {
                     :data-row="friendship.id"
                     :data-friendship="friendship.id"
                 >
-                    <div class="friend-text" :data-initial="ctl ? initial(friendship) : undefined">
+                    <div class="friend-text" :data-initial="initial(friendship)">
                         <strong>{{ friendship.name }}</strong>
                         <small>@{{ friendship.username }}</small>
                     </div>
@@ -1411,7 +1447,7 @@ async function confirmed() {
                     :data-row="friendship.id"
                     :data-friendship="friendship.id"
                 >
-                    <div class="friend-text" :data-initial="ctl ? initial(friendship) : undefined">
+                    <div class="friend-text" :data-initial="initial(friendship)">
                         <strong>{{ friendship.name }}</strong>
                         <small>@{{ friendship.username }}</small>
                     </div>
@@ -1441,6 +1477,18 @@ async function confirmed() {
                 {{ t('friends.list') }}
                 <span v-if="ctl" class="friend-total">({{ i18n.number(accepted.length) }})</span>
             </h2>
+            <button
+                v-if="!ctl && !state.needsRefresh && !state.badgesFailed"
+                type="button"
+                class="square friends-refresh"
+                data-testid="friends-refresh"
+                :title="t('friends.retry')"
+                :aria-label="t('friends.retry')"
+                :disabled="state.working"
+                @click="refresh(true)"
+            >
+                <AppIcon name="history" :size="19" />
+            </button>
             <ul v-if="drawnFriends.length" ref="listFriends">
                 <li
                     v-for="{ row: friendship, leaving } in drawnFriends"
@@ -1460,7 +1508,7 @@ async function confirmed() {
                         :disabled="disabled"
                         @show="show({ source: $event })"
                     />
-                    <div v-else class="friend-text" :data-initial="ctl ? initial(friendship) : undefined">
+                    <div v-else class="friend-text" :data-initial="initial(friendship)">
                         <strong>{{ friendship.name }}</strong>
                         <small>@{{ friendship.username }}</small>
                     </div>
@@ -1530,7 +1578,9 @@ async function confirmed() {
                     </div>
                 </li>
             </ul>
-            <p v-else class="case-note" data-testid="friends-empty">{{ t('friends.empty') }}</p>
+            <p v-else class="case-note" data-testid="friends-empty">
+                <AppIcon v-if="!ctl" name="user-round" :size="24" />{{ t('friends.empty') }}
+            </p>
             <p
                 v-if="ctl?.state.recorder?.phase === 'idle' && accepted.length && i18n.has('friends.map_help')"
                 class="friends-privacy"
@@ -1557,7 +1607,7 @@ async function confirmed() {
                     :inert="leaving"
                     :data-row="block.id"
                 >
-                    <div class="friend-text" :data-initial="ctl ? initial(block) : undefined">
+                    <div class="friend-text" :data-initial="initial(block)">
                         <strong>{{ block.name }}</strong>
                         <small>@{{ block.username }}</small>
                     </div>
@@ -1578,11 +1628,11 @@ async function confirmed() {
         </section>
 
         <RecentActivity
-            v-if="!props.api && i18n.has('friends.activity') && listsReady && (!ctl || open)"
+            v-if="ctl && open && !props.api && i18n.has('friends.activity') && listsReady"
             :api="client"
             :version="activityVersion"
             :listed="listedActivity"
-            :compact="!!ctl"
+            compact
             @depth="activityPages = $event"
             @empty-focus="focusAdd"
         />
@@ -1604,7 +1654,10 @@ async function confirmed() {
                 {{ t('friends.settings') }}
             </button>
             <a v-else-if="ctl" :href="path('/profile')" data-testid="friends-settings">{{ t('friends.settings') }}</a>
-            <Link v-else :href="path('/profile')" data-testid="friends-settings">{{ t('friends.settings') }}</Link>
+            <Link v-else :href="path('/profile')" data-testid="friends-settings">
+                <AppIcon name="shield-check" :size="19" />{{ t('friends.settings')
+                }}<AppIcon name="chevron-right" :size="16" />
+            </Link>
         </p>
     </div>
 

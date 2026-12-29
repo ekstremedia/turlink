@@ -88,6 +88,9 @@ describe('what the worker answers', () => {
             '/build/assets/maplibre-gl-worker-Cz3vIE41.mjs',
             '/build/assets/parse.worker-D4qqk2oB.js',
             '/build/assets/Error-Dz4r_pwp.js',
+            '/build/assets/no-ABCDEF_0.svg',
+            '/build/assets/gb-ABCDEF-1.svg',
+            '/build/assets/es-ABCDEF12.svg',
         ]) {
             expect(kind(ask(path)), path).toBe('immutable');
             expect(kind(ask(path), workers), path).toBe('immutable');
@@ -152,6 +155,9 @@ describe('what the worker lets through untouched', () => {
             '/build/assets/',
             '/build/assets/notes.txt',
             '/build/assets/app.js',
+            '/build/assets/gb.svg',
+            '/build/assets/no-abc123.svg',
+            '/build/assets/other-ABCDEF12.svg',
             '/examples/other.gpx',
             '/icons/other.png',
             '/map/other.json',

@@ -144,7 +144,7 @@ function submit() {
 </script>
 
 <template>
-    <QuietShell class="enter enter-login" :languages="languages">
+    <QuietShell summit class="enter enter-login" :languages="languages">
         <!-- No browser validation: its bubbles speak the browser's language, and the page has its own texts. -->
         <form novalidate @submit.prevent="submit">
             <h1>{{ t('account.login.title') }}</h1>
