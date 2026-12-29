@@ -30,6 +30,10 @@ Copy `.env.example` to `.env`. In production these matter most:
 | `MAIL_MAILER` | `smtp`, with the other `MAIL_*` settings. Without it, no password can be reset by email. |
 | `CONTACT_EMAIL`, `LEGAL_*` | Who runs the site and where, and how it handles personal data. Write these yourself. |
 
+Only `local`, `development` and `testing` may show debug details, use HTTP session cookies or send password resets
+to a log. In every other environment TurLink turns debug off and enforces `Secure` and `HttpOnly` on the session
+cookie, even if settings copied from a development machine say otherwise. Use HTTPS and a real mail transport.
+
 `CONTACT_EMAIL`, `LEGAL_OPERATOR` and `LEGAL_HOSTING_*` show on `/privacy` as soon as they are set. Without
 `CONTACT_EMAIL`, `/.well-known/security.txt` answers `404`. Registration stays closed until the other legal settings are
 filled in too, and `./target/release/turlink-web privacy:check` lists what is missing.
@@ -95,5 +99,7 @@ serving the site publicly. Keep the public proxy disconnected throughout setup.
 
 ## Backup
 
-Back up the database and `.env`, which holds `APP_KEY`. Tiles and routes can be fetched again. A restored backup brings
-back what people have deleted since it was made. Delete that again.
+Back up the database and `.env`, which holds `APP_KEY`. The database includes readable accounts and tracks.
+Encrypt the backups and keep the recovery key separately, outside the backup location and source tree.
+Restrict access and test restores with the public proxy disconnected. Tiles and routes can be fetched again.
+A restored backup brings back what people have deleted since it was made. Delete that again before reconnecting.

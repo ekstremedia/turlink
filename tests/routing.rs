@@ -5,6 +5,45 @@ use std::path::{Path, PathBuf};
 
 use laravel::testing::prelude::*;
 
+/// A deployment may inherit local options from a copied environment file.
+#[test]
+fn deployed_sites_keep_debug_details_and_sign_in_cookies_private() {
+    for environment in ["production", "staging", "Production", "preview", ""] {
+        let app = app::configure()
+            .for_testing(env!("CARGO_MANIFEST_DIR"))
+            .with_envs([
+                ("APP_ENV", environment),
+                ("APP_DEBUG", "true"),
+                ("APP_URL", "http://localhost"),
+                ("SESSION_SECURE_COOKIE", "false"),
+                ("SESSION_HTTP_ONLY", "false"),
+            ])
+            .create();
+        let config = app.config();
+        assert!(!config.app.debug, "{environment}");
+        assert_eq!(config.session.secure, Some(true), "{environment}");
+        assert!(config.session.http_only, "{environment}");
+    }
+}
+
+#[test]
+fn development_and_tests_can_still_use_http_and_choose_debug_mode() {
+    for environment in ["local", "development", "testing"] {
+        for debug in ["true", "false"] {
+            let app = app::configure()
+                .for_testing(env!("CARGO_MANIFEST_DIR"))
+                .with_envs([
+                    ("APP_ENV", environment),
+                    ("APP_DEBUG", debug),
+                    ("SESSION_SECURE_COOKIE", "false"),
+                ])
+                .create();
+            assert_eq!(app.config().app.debug, debug == "true", "{environment}");
+            assert_eq!(app.config().session.secure, Some(false), "{environment}");
+        }
+    }
+}
+
 /// `make deploy` and the server install script wait for `/up` after a restart.
 #[laravel::test]
 async fn the_health_route_answers(app: Application) {

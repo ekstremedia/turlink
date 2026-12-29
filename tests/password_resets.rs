@@ -40,13 +40,13 @@ fn site_app() -> Application {
         .create()
 }
 
-/// A production site with these mail settings. It has no throwaway database (`refresh_database` refuses in
+/// A deployed site with these mail settings. It has no throwaway database (`refresh_database` refuses in
 /// production), so its tests ask only for what is answered without one.
-fn production(mail: [(&'static str, &'static str); 2]) -> Application {
+fn deployed(environment: &str, mail: [(&'static str, &'static str); 2]) -> Application {
     app::configure()
         .for_testing(env!("CARGO_MANIFEST_DIR"))
         .with_envs([
-            ("APP_ENV", "production"),
+            ("APP_ENV", environment),
             ("APP_URL", SITE),
             ("CACHE_STORE", "memory"),
             ("FEATURE_STORE", "memory"),
@@ -59,11 +59,15 @@ fn production(mail: [(&'static str, &'static str); 2]) -> Application {
 
 /// Before anyone has set a mailer: mail goes to the log.
 fn production_without_a_mailer() -> Application {
-    production([("MAIL_MAILER", "log"), ("MAIL_HOST", "")])
+    deployed("production", [("MAIL_MAILER", "log"), ("MAIL_HOST", "")])
+}
+
+fn staging_without_a_mailer() -> Application {
+    deployed("staging", [("MAIL_MAILER", "log"), ("MAIL_HOST", "")])
 }
 
 fn production_with_a_mailer() -> Application {
-    production([("MAIL_MAILER", "smtp"), ("MAIL_HOST", "mail.invalid")])
+    deployed("production", [("MAIL_MAILER", "smtp"), ("MAIL_HOST", "mail.invalid")])
 }
 
 async fn stored_password(user: &User) -> laravel::Result<String> {
@@ -1315,6 +1319,12 @@ async fn production_offers_nothing_while_its_mail_only_goes_to_the_log(app: Appl
             .assert_not_found();
     }
     mail.assert_nothing_sent();
+}
+
+#[laravel::test(app = staging_without_a_mailer)]
+async fn staging_also_keeps_reset_links_out_of_logs(app: Application) {
+    app.get("/login").await.assert_inertia().equals("canReset", false);
+    app.get("/forgot-password").await.assert_not_found();
 }
 
 #[laravel::test(app = production_with_a_mailer)]
