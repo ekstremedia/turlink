@@ -2719,13 +2719,17 @@ describe('live recorder provenance', () => {
             const net = { lost: [] as string[], late: [] as string[], status: 0 };
             const live = h.api.live!.bind(h.api);
             const points = h.api.points.bind(h.api);
+            let leasedUntil = 0;
             h.api.live = async (...args) => {
                 const [, action, body] = args;
-                if (net.lost.includes(action)) {
+                // A lease that has run out is not renewed (`renew` in `live_walk.rs`).
+                const tooLate = action === 'lease' && steady >= leasedUntil;
+                if (net.lost.includes(action) || tooLate) {
                     h.calls.push({ action, body });
-                    return { status: net.status };
+                    return { status: net.lost.includes(action) ? net.status : 412 };
                 }
                 const reply = await live(...args);
+                if (action !== 'audience' && reply.status === 200) leasedUntil = steady + h.state.leaseMs;
                 // The server names the epoch of the last confirmation in every answer.
                 if (reply.body) reply.body.consent_epoch = h.state.epoch;
                 return net.late.includes(action) ? { status: 0 } : reply;
