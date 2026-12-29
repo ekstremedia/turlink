@@ -83,7 +83,7 @@ export interface Viewer {
      * Opens a trip kept on the device: `bytes` is the file as it was opened then and `journal` the calls made to it
      * since (`journalRecord` in `journal-entry.ts`), which are done again so that the trip comes back with its undo history.
      * Shown as `name`. A trip that cannot be restored leaves the viewer idle and says why (`code`: what is wrong with the
-     * file, `bad_journal` or `journal_refused`, or `core_unavailable` and `core_crashed` when the core could not run).
+     * file, `bad_journal`, `journal_refused`, `newer_journal`, or `core_unavailable` and `core_crashed` if the core failed).
      */
     restore: (name: string, bytes: ArrayBuffer, journal: Float64Array) => Promise<RestoreOutcome>;
     /** Writes the open trip as the bytes of a GPX file. */

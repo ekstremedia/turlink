@@ -181,8 +181,8 @@ pub unsafe extern "C" fn tl_edit_text(ptr: *mut u8, len: usize) -> usize {
 /// how the page restores edits it kept across a reload (the file's bytes were opened with [`tl_open`] first).
 /// The journal is `len` bytes at `ptr`, 40 for each header (`op, at, lon, lat, ele` as little-endian `f64`s, `ele`
 /// NaN for none; see [`answer::Session::replay`]). Returns the answer's length: a whole answer when every call was
-/// made, and a refusal (`bad_journal` or `journal_refused`) when one was not, after which the trip can no longer be
-/// edited. Takes ownership of the bytes like [`tl_open`]; before any file was opened it returns 0.
+/// made. A refusal closes the editor. Keep a `newer_journal` for a later editor. A `bad_journal` or `journal_refused`
+/// means damage. Takes ownership of the bytes like [`tl_open`] and returns 0 before any file was opened.
 ///
 /// # Safety
 ///

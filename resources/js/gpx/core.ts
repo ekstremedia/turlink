@@ -129,7 +129,7 @@ export interface Session {
     /**
      * Does the calls of a journal (`journalRecord`) on the file as it was opened, one after the
      * other, and answers once with the trip as it is then. A journal that does not fit this file is refused
-     * (`bad_journal`, `journal_refused`) and the session is of no more use: close it and open the file again.
+     * (`bad_journal`, `journal_refused`). Keep a `newer_journal` for a newer editor. Close the session on any refusal.
      */
     replay(journal: Float64Array): ParseResult;
     /** The trip as it is now as a GPX file's bytes. Never throws. */
@@ -400,7 +400,7 @@ export async function openGpx(module: WebAssembly.Module, input: TripInput): Pro
  * Opens the file in `bytes` and does the calls of `journal` on it: the trip as an earlier visit left it, with its
  * undo history. The result is the open file with its session, or why not: the code of what is wrong with the file
  * (it is read as any file is), `bad_journal` or `journal_refused` when the journal does not fit it (the instance is
- * closed), or `core_unavailable` and `core_crashed` as in `openGpx`.
+ * closed), `newer_journal` for a command from a later editor, or `core_unavailable` and `core_crashed` as in `openGpx`.
  */
 export async function restoreGpx(
     module: WebAssembly.Module,

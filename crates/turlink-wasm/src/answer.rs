@@ -235,9 +235,9 @@ impl Session {
     /// after the other, exactly as the visitor made them, so the history, the marks and the suggestions turned down
     /// come out the same; only the numbers of the trip are worked out once, at the end, which is what makes it fast.
     ///
-    /// A journal that does not fit the file (a length that is not a whole number of calls, a code that is not
-    /// one, a call the trip refuses) is refused as `bad_journal` or `journal_refused`, and the session is then
-    /// closed to edits: it is half replayed and must be opened again.
+    /// A journal that does not fit the file is refused as `bad_journal` or `journal_refused`. An edit from a
+    /// later tool is `newer_journal`, so the page can keep it. In all three cases the session closes to edits
+    /// because a half replayed trip must be opened again.
     pub fn replay(&mut self, journal: &[u8]) {
         self.output = Vec::new();
         let Some(editor) = self.editor.as_mut() else {
@@ -554,6 +554,19 @@ fn run_text(editor: &mut Editor, calls: &[Record], single: bool) -> Result<usize
     Ok(calls.len() - tail.len() / JOURNAL_CALL_BYTES)
 }
 
+/// Edit codes run from 1 through EDIT_DELETE_WAYPOINT. Only check refused headers, never the following
+/// text bytes. A malformed call of a known edit (including an invalid endpoint) is still damage.
+fn replay_refusal(headers: &[Record]) -> &'static str {
+    if headers
+        .iter()
+        .any(|call| decode(call).is_ok_and(|(op, ..)| op > EDIT_DELETE_WAYPOINT))
+    {
+        "newer_journal"
+    } else {
+        "journal_refused"
+    }
+}
+
 /// Replay scalar edits, text and groups without measuring intermediate states.
 fn replay_calls(editor: &mut Editor, journal: &[u8]) -> Result<(), &'static str> {
     let (mut calls, rest) = journal.as_chunks::<JOURNAL_CALL_BYTES>();
@@ -564,13 +577,13 @@ fn replay_calls(editor: &mut Editor, journal: &[u8]) -> Result<(), &'static str>
         let (op, at, lon, lat, ele) = decode(call)?;
         if op == EDIT_GESTURE {
             let (group, next) = tail.split_at_checked(at).ok_or("bad_journal")?;
-            run_gesture(editor, group).map_err(|_| "journal_refused")?;
+            run_gesture(editor, group).map_err(|_| replay_refusal(group))?;
             calls = next;
         } else if matches!(op, EDIT_DETAILS | EDIT_WAYPOINT | EDIT_DELETE_WAYPOINT) {
             let used = run_text(editor, calls, false).map_err(|_| "journal_refused")?;
             calls = &calls[used..];
         } else {
-            run_call(editor, op, at, lon, lat, ele).map_err(|_| "journal_refused")?;
+            run_call(editor, op, at, lon, lat, ele).map_err(|_| replay_refusal(std::slice::from_ref(call)))?;
             calls = tail;
         }
     }
@@ -1859,7 +1872,12 @@ mod tests {
             (journal(&[(0, 0, 0.0, 0.0)]), "journal_refused"),
             (journal(&[(EDIT_GESTURE, 2, 0.0, 0.0)]), "bad_journal"),
             (journal(&[(EDIT_GESTURE, 0, 0.0, 0.0)]), "journal_refused"),
-            (journal(&[(99, 0, 0.0, 0.0)]), "journal_refused"),
+            (journal(&[(99, 0, 0.0, 0.0)]), "newer_journal"),
+            (
+                journal(&[(EDIT_GESTURE, 1, 0.0, 0.0), (99, 0, 0.0, 0.0)]),
+                "newer_journal",
+            ),
+            (journal(&[(EDIT_CONNECT, 3, 2.5, 0.0)]), "journal_refused"),
             (journal(&[(EDIT_DELETE, 999, 0.0, 0.0)]), "journal_refused"),
             (journal(&[(EDIT_UNDO, 0, 0.0, 0.0)]), "journal_refused"),
             (
