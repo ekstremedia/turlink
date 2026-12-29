@@ -1257,6 +1257,7 @@
     "changelog.note.landscape_menu": "You can see the whole map menu without scrolling when you turn your phone sideways.",
     "changelog.note.live_signal": "You can lose signal for a short while without your live walk ending. If sharing does stop, you’re told.",
     "changelog.note.slow_upload": "A long walk now uploads even when your signal is weak.",
+    "changelog.note.friends_stay": "Friends who share their walk with you now stay on your map and move as they go.",
     "changelog.note.hidden_upload": "Hidden zones still apply when a walk upload is interrupted.",
     "changelog.note.walk_name": "When you remove part of a walk, its automatic name updates too.",
     "changelog.note.history": "You can see what’s changed since your last visit without signing in.",

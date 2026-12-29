@@ -1257,6 +1257,7 @@
     "changelog.note.landscape_menu": "Når du holder mobilen på siden, ser du hele kartmenyen uten å rulle.",
     "changelog.note.live_signal": "Du kan miste dekningen en kort stund uten at delingen av turen stopper. Stopper den likevel, får du beskjed.",
     "changelog.note.slow_upload": "En lang tur blir lastet opp også når dekningen er dårlig.",
+    "changelog.note.friends_stay": "Venner som deler turen sin med deg, blir nå værende på kartet og flytter seg mens de går.",
     "changelog.note.hidden_upload": "Skjulte områder gjelder også når opplastingen av en tur blir avbrutt.",
     "changelog.note.walk_name": "Når du fjerner deler av en tur, oppdateres det automatiske turnavnet.",
     "changelog.note.history": "Se hva som har endret seg siden sist, uten å logge inn.",

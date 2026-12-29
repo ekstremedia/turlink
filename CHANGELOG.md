@@ -10,6 +10,9 @@ written as [Release notes](docs/changelog.md) says.
   walker's Stop, the map says so.
 - Send the points of a long walk in smaller batches after one that ran out of time, and in larger ones again after each that
   arrives. The same 500 points were sent again and again on a slow connection, and nothing behind them got through.
+- Ask for the friends on the map every 10 seconds where the server has no websocket, as on a public site, and for the
+  counts of requests and shared trips once a minute. A friend left the map after 30 seconds and never came back.
+- Try a failed read of the friends again after 1 and 2 seconds there too, and say "Disconnected" only when a read failed.
 - Prepare issue forms for bugs, ideas and setup questions. Review container updates and pinned dependencies separately.
 
 - Show the whole map menu on a phone held sideways, including the language and theme controls.

@@ -1261,7 +1261,7 @@ for (const connected of [true, false])
             try {
                 await other.waitForLoadState('networkidle');
                 // Refused once. The other tab asks again as the wait ends, and a second refusal there would start a second wait
-                // in the middle of this tab's reads (without a socket, a live read that meets a wait is not asked again).
+                // in the middle of this tab's reads.
                 await other.route(
                     '**/account/friends',
                     (route) =>
@@ -3680,7 +3680,9 @@ test('a real recording offers its trail without another GPS fix and withdraws it
         console.log('Acceptance HTTP to headers (ms)', (receipt.at - (await acceptanceStarted)).toFixed(2));
         await pendingBadges;
         try {
-            await expect(marker.locator('small')).toHaveText(/Disconnected/);
+            // The page asks by itself without a socket, so a friend it has just read is not disconnected.
+            await expect(marker.locator('small')).toHaveText(/ago/);
+            await expect(marker.locator('small')).not.toHaveText(/Disconnected/);
             await expect.poll(() => camera.evaluate((log) => log.fits)).toBe(1);
             await expect(viewer.getByTestId('map-friends-panel')).toBeHidden();
         } finally {
@@ -3702,7 +3704,9 @@ test('a real recording offers its trail without another GPS fix and withdraws it
             )
             .toBe(true);
         const reads = events.paths.slice(start).filter((path) => path.startsWith('/account/live'));
-        expect(reads).toHaveLength(2);
+        // The list and the one trail. The page's own question, every ten seconds, can fall in between.
+        expect(reads.length).toBeGreaterThanOrEqual(2);
+        expect(reads.length).toBeLessThanOrEqual(4);
         const geometry = async (page = viewer) => {
             const data = (await sourceData(page, 'live-friend')) as { coordinates?: number[][][] } | null;
             return data?.coordinates?.map((line) =>

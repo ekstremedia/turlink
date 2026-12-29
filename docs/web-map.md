@@ -127,7 +127,14 @@ map are vector tiles from our server (`map/route-paths.ts`), described in [route
 ## Friends on the map
 
 On a developer's site a websocket carries hints and no positions. A hint makes the page ask the server again over HTTP,
-where every read is checked (`record/updates.ts`). A public site has no websocket yet, and the page asks on its own.
+where every read is checked (`record/updates.ts`). A public site has no websocket yet and answers `204`. The page then
+asks by itself: for the friends every 10 seconds, counted from the last question, and for the counts of requests and
+shared trips once a minute. It asks for neither while the page is hidden or a walk is recorded.
+
+A read of the friends that gets no answer, or a `5xx`, is tried again after 1 and 2 seconds, and then at the ordinary
+pace. The friends leave the map meanwhile. "Disconnected" means that a socket was lost, or that the last question
+failed where the page asks by itself.
+
 `trips/live-friends.ts` holds the answer in memory only: one list that allows every marker, and one trail at a time. It
 never enters the device's store, the page's props or the address.
 

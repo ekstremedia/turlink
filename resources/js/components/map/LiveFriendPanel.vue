@@ -89,7 +89,7 @@ watch(
                 <dd v-else>{{ t('map.live.age', { seconds: fixAge(walk)! }) }}</dd>
             </div>
         </dl>
-        <SaidLine :text="!live.state.connected && t('map.live.disconnected')" role="status" />
+        <SaidLine :text="live.state.disconnected && t('map.live.disconnected')" role="status" />
         <button
             type="button"
             class="btn primary"

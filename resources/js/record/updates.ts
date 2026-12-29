@@ -16,6 +16,9 @@ import {
 
 type Reconcile = (fresh: Fresh) => Promise<void>;
 
+/** How often the map reads the counts of friend requests and shared trips where no socket hints at a new one. */
+const COUNTS_MS = 60_000;
+
 /** Private map refreshes never load a closed Friends panel or mark the finder seen. */
 export function watchMap(
     ctl: Controller,
@@ -32,6 +35,7 @@ export function watchMap(
     const api = createAccountApi({ observe: () => observeSession(ctl) });
     const reserveReads = accountBudget(id);
     let connected = false;
+    let polled = false;
     let hinted = false;
     const allowed = () => current() && !displayRefused(account, generation);
     let live = createLive?.(ctl, api, allowed, id, reserveReads);
@@ -45,6 +49,7 @@ export function watchMap(
             (module) => {
                 live = module.createLiveFriends(ctl, api, allowed, id, reserveReads);
                 live.state.connected = connected;
+                if (polled) live.signal('off');
                 ctl.state.live = live;
                 delete ctl.state.liveUnavailable;
                 return () => {};
@@ -53,6 +58,24 @@ export function watchMap(
                 ctl.state.liveUnavailable = true;
             },
         );
+    // A public site has no socket to hint at a new request or trip, so the counts are read again by themselves. Not during
+    // a walk, which asks for nothing but its own.
+    let counting: ReturnType<typeof setInterval> | undefined;
+    let counted = Date.now();
+    const countAgain = async () => {
+        const wanted = () => allowed() && !document.hidden && ctl.state.recorder.phase === 'idle';
+        if (!wanted()) return;
+        counted = Date.now();
+        const fresh: Fresh = Object.assign(wanted, {
+            reserve: reserveReads,
+            remaining: () => accountDeadline(id) - Date.now(),
+        });
+        if (await admit(fresh)) await readBadges(account.me, () => api.me(), fresh).counts;
+    };
+    const seen = () => {
+        if (polled && Date.now() - counted >= COUNTS_MS) void countAgain();
+    };
+    document.addEventListener('visibilitychange', seen);
     const close = listen(
         api,
         allowed,
@@ -85,6 +108,11 @@ export function watchMap(
         },
         {
             signal(event) {
+                if (event === 'off') {
+                    polled = true;
+                    counting ??= setInterval(() => void countAgain(), COUNTS_MS);
+                    return live?.signal(event);
+                }
                 connected = event !== 'lost';
                 hinted = connected;
                 // A newer check may belong to the Friends panel. Only this viewer’s socket can retire it.
@@ -108,6 +136,8 @@ export function watchMap(
     );
     return () => {
         close();
+        clearInterval(counting);
+        document.removeEventListener('visibilitychange', seen);
         unload?.();
         live?.dispose();
         if (live && ctl.state.live === live) delete ctl.state.live;
@@ -119,8 +149,8 @@ const HINT_MS = 250;
 
 /** What only some listeners need. */
 interface ListenOptions {
-    /** Hears of the socket itself: it was lost, it joined the channel, or a hint arrived. */
-    signal?: (event: 'lost' | 'joined' | 'changed') => void;
+    /** Hears of the socket itself: it was lost, it joined the channel, a hint arrived, or the server has none. */
+    signal?: (event: 'lost' | 'joined' | 'changed' | 'off') => void;
     /** Hears how many seconds the server asked the whole account to wait. */
     throttle?: (seconds: number) => void;
     /** How many requests one `reconcile` makes. All of them are reserved before it starts. */
@@ -274,6 +304,7 @@ export function listen(
         if (!owns()) return;
         if (answer.status === 204) {
             disabled = true;
+            signal?.('off');
             return;
         }
         const channel = answer.body?.channel;

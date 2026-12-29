@@ -62,7 +62,8 @@ and no cookie. Who is looking is found afterwards with `GET /account/me`, and on
 
 New friend requests are counted on Friends and newly shared trips on Find routes. No client sends push notifications for
 them. The server emails about a friend request when mail is set up. **[web]** The first count is quiet. A request that
-arrives while the page is open shows a message that opens Friends.
+arrives while the page is open shows a message that opens Friends. Where the server has no websocket the counts are read
+once a minute, not while the page is hidden or a walk is recorded.
 
 ### R8. Satellite
 
