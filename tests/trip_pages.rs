@@ -249,12 +249,15 @@ async fn an_expired_a_withdrawn_and_an_unknown_code_answer_one_translated_page_i
         never
             .assert_see(&format!("lang=\"{lang}\""))
             .assert_see("id=\"shared-unavailable\"")
+            .assert_see(r#"href="/es/t/unavailable""#)
             .assert_see("class=\"walk-contours\"")
             .assert_see("id=\"heart\"")
             .assert_header_missing("set-cookie")
             .assert_header_contains("x-robots-tag", "noindex")
             .assert_header_contains("referrer-policy", "no-referrer")
             .assert_header_contains("cache-control", "no-store");
+
+        assert!(!never.text().contains(&unknown));
 
         for (what, code) in [
             ("expired", &world.day_link),
@@ -356,13 +359,14 @@ async fn the_trip_pages_send_no_text_of_a_drawn_route(app: Application) -> larav
 /// hidden end never fetches).
 #[laravel::test]
 async fn the_trip_pages_stay_small_in_every_language(app: Application) -> laravel::Result<()> {
-    // Measured after `npm run build`: 16,568 / 16,563 / 16,586 / 17,538 bytes for the owner's page and
-    // 10,280 / 10,276 / 10,390 / 10,841 for the code's.
+    // Both pages include the waypoint actions. The owner's page also shares the publication button's labels.
+    // Measured after `npm run build`: 16,749 / 16,751 / 16,756 / 17,715 bytes for the owner's page and
+    // 10,358 / 10,359 / 10,461 / 10,914 for the code's.
     const PINS: [(&str, usize, usize); 4] = [
-        ("", 16_651, 10_332),
-        ("/nn", 16_646, 10_328),
-        ("/en", 16_669, 10_442),
-        ("/es", 17_626, 10_896),
+        ("", 16_833, 10_410),
+        ("/nn", 16_835, 10_411),
+        ("/en", 16_840, 10_514),
+        ("/es", 17_804, 10_969),
     ];
     let site = Site::on(&app, Mount::Account);
     let owner = site.person("mari").await?;

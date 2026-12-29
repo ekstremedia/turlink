@@ -308,6 +308,9 @@ test('names a path under the pointer, opens it on a press, and leaves the map st
     await expect(title(page)).toHaveText(A.name);
     // The title can stand before the preview is asked for.
     await expect.poll(() => asked.previews).toEqual([A.id]);
+    await expect.poll(() => ours(page)).toContain('found-route');
+    await expect.poll(() => drawn(page)).toEqual([]);
+    await expect(label(page)).toBeHidden();
     await page.getByTestId('route-back').click();
 
     // One that is in no list, by its path alone.

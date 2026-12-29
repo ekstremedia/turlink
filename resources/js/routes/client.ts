@@ -572,3 +572,34 @@ export function createRouteClient({
         },
     };
 }
+
+/** A public byline preview or a page of history. No account or map area goes with it. */
+export async function readRoutePage<T>(
+    id: string,
+    page: { part: 'author'; limit: number } | { part: 'history'; before?: number },
+    may: () => Promise<boolean>,
+    controller: AbortController,
+    accepts: Check<T>,
+): Promise<T | undefined> {
+    const { signal } = controller;
+    const timer = setTimeout(() => controller.abort(), DEADLINE_MS);
+    try {
+        if (!(await may()) || signal.aborted) return;
+        const query = page.part === 'author' ? '?limit=' + page.limit : page.before ? '?before=' + page.before : '';
+        const url = PATH + '/' + encodeURIComponent(id) + '/' + page.part + query;
+        const reply = await fetch(url, {
+            signal,
+            mode: 'same-origin',
+            credentials: 'omit',
+            redirect: 'error',
+            cache: 'no-store',
+            referrerPolicy: 'no-referrer',
+        });
+        const body: unknown = reply.ok && (await readJson(reply, CEILINGS.preview));
+        if (accepts(body) && (await may()) && !signal.aborted) return body;
+    } catch {
+        // An unavailable page can be requested again from the same preview.
+    } finally {
+        clearTimeout(timer);
+    }
+}

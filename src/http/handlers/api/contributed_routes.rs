@@ -1,5 +1,7 @@
 //! Submission is a copy, never a grant on a private trip. Owners can replace, withdraw or erase it.
 //! Moderation holds a separate pointer to the last accepted revision until another is approved.
+pub mod revisions;
+
 use laravel::db;
 use laravel::http::{Response, StatusCode};
 use laravel::prelude::*;
@@ -41,8 +43,8 @@ pub async fn index(
             'status', CASE WHEN r.removed THEN 'removed' WHEN r.withdrawn THEN 'withdrawn' ELSE v.status END,
             'published', r.published_version IS NOT NULL AND NOT r.removed AND NOT r.withdrawn,
             'preview', v.preview, 'distance_m', v.metadata->'distance_m', 'updated_at', r.updated_at AT TIME ZONE 'UTC')
-            FROM contributed_routes r JOIN contributed_route_versions v ON v.id = r.latest_version
-            WHERE r.owner_id = {owner} AND r.deleted_at IS NULL ORDER BY r.updated_at DESC, r.id"
+            FROM owner_route_submissions r JOIN contributed_route_versions v ON v.id = r.visible_version
+            WHERE r.owner_id = {owner} ORDER BY r.updated_at DESC, r.id"
         )
         .select_as::<Value>()
         .await?
@@ -62,8 +64,8 @@ pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<S
                  ELSE v.snapshot || jsonb_build_object('credit', route_credit(v.metadata->'credit', true)) END,
             'reason', v.reason,
         'status', CASE WHEN r.removed THEN 'removed' WHEN r.withdrawn THEN 'withdrawn' ELSE v.status END)
-        FROM contributed_routes r JOIN contributed_route_versions v ON v.id = r.latest_version
-        WHERE r.id = {id} AND r.owner_id = {owner} AND r.deleted_at IS NULL"
+        FROM owner_route_submissions r JOIN contributed_route_versions v ON v.id = r.visible_version
+        WHERE r.id = {id} AND r.owner_id = {owner}"
     )
     .scalar::<Value>()
     .await?
@@ -103,7 +105,7 @@ struct Submission {
 }
 
 impl Submission {
-    fn validate(&self) -> laravel::Result<()> {
+    fn validate(&self, target: &Target) -> laravel::Result<()> {
         let today = day(laravel::now().timestamp());
         let valid_day = |s: &str| {
             s.parse::<Date>()
@@ -119,7 +121,8 @@ impl Submission {
         if self.duration_s.is_some_and(|s| !(1..=31_536_000).contains(&s)) {
             invalid!("duration_s" => "api.error.invalid");
         }
-        if !self.walked
+        // Only an edit of the published version can qualify for the places-only exception in Base::apply.
+        if (!self.walked && !matches!(target, Target::Amend(_)))
             || !self.accepted
             || self.terms != TERMS
             || !matches!(self.locale.as_str(), "nb" | "nn" | "en" | "es")
@@ -163,7 +166,7 @@ impl Submission {
         if let Some(id) = existing {
             laravel::abort_if(self.trip_id.is_some() || self.plan_id.is_some(), 422)?;
             let current = previous(owner, id, self.revision.or_abort(422)?).await?;
-            laravel::abort_if(current.removed, 409)?;
+            laravel::abort_if(current.removed || current.pending_edit, 409)?;
             let parent: RouteData = serde_json::from_value(current.snapshot)?;
             let cut = parent.segments[0].get(self.cut()?).or_abort(422)?;
             laravel::abort_if(
@@ -171,7 +174,7 @@ impl Submission {
                 422,
             )?;
             self.route.inherit(&parent);
-            revision = current.revision + 1;
+            revision = next_revision(id).await?;
         } else if let Some(plan) = self.plan_id {
             let (_, parent) = route_plans::read(owner, plan, Some(self.plan_revision.or_abort(422)?)).await?;
             self.route.inherit(&parent);
@@ -188,7 +191,7 @@ impl Submission {
     }
 
     /// The public snapshot uses an allowlist. References to private records and consent stay out.
-    async fn prepare_snapshot(&self, user: &User) -> laravel::Result<Prepared> {
+    async fn prepare_snapshot(&self, user: &User, base: Option<&revisions::Base>) -> laravel::Result<Prepared> {
         let fixes = if let Some(trip) = self.trip_id {
             self.recording(user, trip).await?
         } else {
@@ -203,6 +206,9 @@ impl Submission {
         });
         if let (Value::Object(route), Value::Object(fields)) = (&mut snapshot, info) {
             route.extend(fields);
+        }
+        if let Some(base) = base {
+            base.apply(&mut snapshot, &user.username, self.walked)?;
         }
         let returning = self.finish == "return_same_way";
         laravel::task::spawn_blocking(move || prepare(fixes, snapshot, returning))
@@ -292,13 +298,36 @@ struct Previous {
     revision: i64,
     snapshot: Value,
     removed: bool,
+    pending_edit: bool,
+    visible_version: i64,
+}
+
+async fn next_revision(id: Uuid) -> laravel::Result<i64> {
+    // Erasing a former editor can remove declined drafts. Never reuse a number below the withdrawal boundary.
+    db::query!(
+        "SELECT greatest(history_from, (SELECT max(revision) + 1 FROM contributed_route_versions WHERE route_id = {id}))
+           FROM contributed_routes WHERE id = {id}"
+    )
+    .scalar::<i64>()
+    .await?
+    .or_abort(409)
 }
 
 async fn previous(owner: u64, id: Uuid, revision: i64) -> laravel::Result<Previous> {
+    // Wait for a competing review or submission before reading the owner's projection in a fresh snapshot.
+    db::query!(
+        "SELECT id FROM contributed_routes WHERE owner_id = {owner} AND id = {id} AND deleted_at IS NULL FOR UPDATE"
+    )
+    .scalar::<Uuid>()
+    .await?
+    .or_abort(404)?;
     let previous = db::query!(
-        "SELECT v.revision, v.snapshot, r.removed FROM contributed_routes r
-        JOIN contributed_route_versions v ON v.id = r.latest_version
-        WHERE r.owner_id = {owner} AND r.id = {id} AND r.deleted_at IS NULL FOR UPDATE OF r"
+        "SELECT v.revision, v.snapshot, r.removed, v.id AS visible_version,
+                latest.status = 'pending' AND latest.base_revision IS NOT NULL AS pending_edit
+           FROM contributed_routes r JOIN owner_route_submissions o ON o.id = r.id
+           JOIN contributed_route_versions v ON v.id = o.visible_version
+           JOIN contributed_route_versions latest ON latest.id = r.latest_version
+        WHERE r.owner_id = {owner} AND r.id = {id} AND r.deleted_at IS NULL"
     )
     .select_one_as::<Previous>()
     .await?
@@ -309,7 +338,7 @@ async fn previous(owner: u64, id: Uuid, revision: i64) -> laravel::Result<Previo
 
 /// Start a new, private review.
 pub async fn store(Authenticated(user): Authenticated<User>, request: Request) -> laravel::Result<Response> {
-    submit(user, None, body(&request)?).await
+    submit(user, Target::New, body(&request)?).await
 }
 
 /// A resubmission can shorten the public copy. It can never reveal a previously hidden end.
@@ -318,25 +347,40 @@ pub async fn update(
     Params(id): Params<String>,
     request: Request,
 ) -> laravel::Result<Response> {
-    submit(user, Some(trip_uuid(&id)?), body(&request)?).await
+    submit(user, Target::Owner(trip_uuid(&id)?), body(&request)?).await
 }
 
-async fn submit(user: User, existing: Option<Uuid>, mut input: Submission) -> laravel::Result<Response> {
+enum Target {
+    New,
+    Owner(Uuid),
+    Amend(Uuid),
+}
+
+async fn submit(user: User, target: Target, mut input: Submission) -> laravel::Result<Response> {
     laravel::abort_if(
         !laravel::feature::active(crate::features::contributed_routes_open).await?,
         403,
     )?;
-    input.validate()?;
+    input.validate(&target)?;
     let owner = user.id;
     db::transaction(async |_| {
         lock(&user).await?;
-        let revision = input.resolve(owner, existing).await?;
-        // The tenth newest version must age out before another can be submitted. Round up to a whole second.
+        let (existing, revision, base) = match target {
+            Target::New => (None, input.resolve(owner, None).await?, None),
+            Target::Owner(id) => (Some(id), input.resolve(owner, Some(id)).await?, None),
+            Target::Amend(id) => {
+                let base = revisions::Base::resolve(&mut input, id).await?;
+                (Some(id), next_revision(id).await?, Some(base))
+            }
+        };
+        let base_revision = base.as_ref().map(|b| b.revision);
+        // Count the submitter's own proposals, including edits to another walker's route.
+        // Round up the time until the tenth newest submission leaves the rolling window.
         let wait = db::query!(
-            "SELECT ceil(extract(epoch FROM v.created_at + interval '24 hours' - now()))::bigint
-             FROM contributed_routes r JOIN contributed_route_versions v ON v.route_id = r.id
-             WHERE r.owner_id = {owner} AND v.created_at > now() - interval '24 hours'
-             ORDER BY v.created_at DESC OFFSET 9 LIMIT 1"
+            "SELECT ceil(extract(epoch FROM created_at + interval '24 hours' - now()))::bigint
+             FROM contributed_route_versions
+             WHERE submitted_by = {owner} AND created_at > now() - interval '24 hours'
+             ORDER BY created_at DESC OFFSET 9 LIMIT 1"
         )
         .scalar::<i64>()
         .await?;
@@ -348,7 +392,7 @@ async fn submit(user: User, existing: Option<Uuid>, mut input: Submission) -> la
             geom,
             preview,
             follow,
-        } = input.prepare_snapshot(&user).await?;
+        } = input.prepare_snapshot(&user, base.as_ref()).await?;
         let id = existing.unwrap_or_else(laravel::str::uuid);
         let title = &input.route.title;
         let folded = fold(title);
@@ -360,10 +404,10 @@ async fn submit(user: User, existing: Option<Uuid>, mut input: Submission) -> la
         }
         let version = db::query!(
             "INSERT INTO contributed_route_versions
-             (route_id, revision, snapshot, title, folded, activity, geom, preview, follow_line, locale, terms)
+             (route_id, revision, snapshot, title, folded, activity, geom, preview, follow_line, locale, terms, submitted_by, base_revision)
              VALUES({id}, {revision}, {snapshot}::jsonb, {title}, {folded}, {activity},
              ST_SetSRID(ST_GeomFromGeoJSON({geom}::text), 4326),
-             {preview}::jsonb, {follow}::jsonb, {locale}, {terms}) RETURNING id"
+             {preview}::jsonb, {follow}::jsonb, {locale}, {terms}, {owner}, {base_revision}) RETURNING id"
         )
         .scalar::<i64>()
         .await?
@@ -461,9 +505,11 @@ pub async fn destroy(
 async fn hide(user: User, id: Uuid, Revision { revision }: Revision, erase: bool) -> laravel::Result<Response> {
     db::transaction(async |_| {
         lock(&user).await?;
-        previous(user.id, id, revision).await?;
+        let visible = previous(user.id, id, revision).await?.visible_version;
+        let next = next_revision(id).await?;
         db::query!(
-            "UPDATE contributed_routes SET withdrawn = true, published_version = NULL, updated_at = now()
+            "UPDATE contributed_routes SET withdrawn = true, published_version = NULL, updated_at = now(),
+                    latest_version = {visible}, history_from = {next}
               WHERE id = {id}"
         )
         .statement()

@@ -17,9 +17,15 @@ export interface FavouritesGroup {
     texts: Messages;
 }
 
+/** The public finder and the two views that can still be shown outside its tab. */
+interface RouteViews {
+    default: Component;
+    Favourites: Component;
+    Profile: Component;
+}
+
 export const routeFinderSource = {
-    component: (): Promise<{ default: Component; Favourites: Component }> =>
-        import('../routes/RouteFinder.vue') as unknown as Promise<{ default: Component; Favourites: Component }>,
+    component: (): Promise<RouteViews> => import('../routes/RouteFinder.vue') as unknown as Promise<RouteViews>,
     /** The views' texts in the page's language; `fresh` drops a try that is still out. */
     texts: (path: I18n['path'], fresh = false): Promise<Messages> => textsOnce(path('/map/route-texts'), fresh),
 };

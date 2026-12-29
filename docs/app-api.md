@@ -602,6 +602,11 @@ takes `incoming_id` to answer a request that is waiting. The `DELETE` of a frien
 `cancel` or `remove`. `POST blocks/conditional` takes `expected`: `{ id, state, direction }`, or `null` for no
 relationship.
 
+To ask from a route, send `POST friends/conditional` with `username` and `byline` (the public route UUID).
+This can only create a new request. The route must still credit that account under that name. A missing
+publication, a mismatched or malformed byline, or sending both `byline` and `incoming_id` gives the same
+`422 api.error.friend_unavailable`. Never retry a failed byline request with the username alone.
+
 ## Live walks
 
 ### Live consent for one walk
@@ -851,6 +856,9 @@ Yes uploads each with the ordinary routes: `PUT`, batches, `PATCH`.
 | --- | --- | --- |
 | `GET`, `POST route-plans`, `GET`, `PUT`, `DELETE route-plans/{id}` | 30 `POST` and `PUT` a minute | A private library of routes |
 | `GET`, `POST contributed-routes`, `GET`, `PUT`, `DELETE contributed-routes/{id}`, `POST contributed-routes/{id}/withdraw` | 20 `POST` and `PUT` an hour | Routes suggested for everybody |
+| `GET contributed-routes/{id}/edit` | | Read the published version to edit |
+| `POST contributed-routes/{id}/revisions` | Shares the 20 submissions an hour above | Suggest changes to an existing public route |
+| `GET /api/routes/{id}/history?before=` | 120 a minute | Approved versions, newest first |
 | `POST route-reports` | 20 an hour | Something is wrong with a route |
 | `GET /api/routes/{id}/reports?revision=` | 120 a minute | Approved observations |
 
@@ -875,9 +883,32 @@ A suggestion is a copy. The trip or plan it was made from stays private, and a p
 - Add `trip_id`, `trip_revision`, `from_index` and `to_index`, or `plan_id` and `plan_revision`, to say what it was made
   from.
 - `PUT` sends a new version with `revision`, `from_index` and `to_index`. It can shorten the line and not extend it, so
-  that an end that was left out never shows. The approved version stays public until the new one is approved. Ten
-  versions in 24 hours is the most. A `429` gives the wait in seconds in `Retry-After`.
+  that an end that was left out never shows. The approved version stays public until the new one is approved.
+- Each account can submit ten versions in 24 hours, including proposed edits to other people's routes.
+  A `429` gives the wait in seconds in `Retry-After`.
 - `withdraw` takes the route off the map. `DELETE` erases it.
+
+### Suggest changes to a published route
+
+Anyone signed in can suggest changes to a walker's published route while its owner has an account and submissions
+are open. The editor gets the approved copy alone. The uploader keeps ownership and control of withdrawal and deletion.
+
+1. Read `GET contributed-routes/{id}/edit`. It returns `id`, `version_id` (the map's string `community_revision`),
+   `revision` (the route's integer version number) and `route`. The uploader receives the same public copy as any editor.
+2. Send the modified geometry, places and details to `POST contributed-routes/{id}/revisions` in the submission
+   format above. Include `revision`, a public summary in `changes` and `show_author: true` to credit the editor.
+   When only `places` differ from the approved snapshot, send `walked: false` and `accepted: true` to confirm the
+   accuracy and publication of those places. A new route, edited geometry or other route details require both
+   confirmations. The server makes that comparison again before accepting the proposal.
+   The GPX editor generates a line per change and appends the editor's optional note within the 1,000-character limit.
+   Omit recording and plan references, cut indexes, dates and duration. The server preserves the original byline,
+   walk date, duration, licence and source credit. The response contains the same `id` and a new `revision`.
+3. A changed base returns `412`. A pending proposal or an unchanged route returns `409`. The original remains
+   visible through review. A refusal leaves the publication intact and the reason goes only to the sender.
+
+The public history returns `{ revisions, more }` with up to 50 entries. Each has `revision`, `published_at`,
+`editor` (nullable) and `changes`. Pass the last ordinal as `before` to read the next page. It omits rejected
+and pending versions, old geometry and private review details. Withdrawn routes return `404`.
 
 ### Report a route and read observations
 
@@ -896,6 +927,7 @@ walkers have contributed. No token is read, so a guest and an account get the sa
 | --- | --- | --- |
 | `POST /api/routes/search` | 180 | Find routes |
 | `GET /api/routes/{id}?revision=&part=` | 120 | One route, to look at |
+| `GET /api/routes/{id}/author?before=&limit=` | 120 | Public routes credited to the same walker |
 | `GET /api/routes/{id}/geometry?revision=&section=` | 30 | The line to follow |
 | `GET /api/routes/{id}/line?revision=` | 60 | The whole line, to draw |
 | `GET /api/routes/map` | 120 | Where the map tiles are |
@@ -913,8 +945,31 @@ everything you show from an answer.
 They are rows with `community_revision`, in a search with `source` `walkers` or `all`. Use that as `revision` when you
 open one, and say that a walker made it. They come first and are not in the map tiles, so draw a row's `walker_path`.
 `walker_elsewhere: true` is a match outside the box. The preview adds `community`: the description, places, months, who
-it suits, author, licence and what was changed. There a key can be `null`. A walker's route names itself in `route_id`,
-and its preview says `covers_route: true`. A row does not, because the map tiles have no path of it.
+it suits, author, licence, revision number, editor and what was changed. There a key can be `null`.
+A walker's route names itself in `route_id`, and its preview says `covers_route: true`. A row does not, because the map
+tiles have no path of it.
+
+Offer the author's other routes only when `community.author` has a name and `community.can_contact` is true. When
+the person presses the byline, read `GET /api/routes/{id}/author` with the public route UUID. Every route in the
+list must have the same owner and credit that owner's current username, including the route in the address.
+A missing or ineligible route returns `404`, as does a cursor outside this list.
+
+The answer is `{ author, routes, more }`. The optional `limit` is an integer from 1 to 20, default 20. An invalid
+limit gives `422`. The map asks for `?limit=4` to show the latest four. The selected route keeps its place in
+the list, so it may be on a later page. Each row has `id`, `title`, `published_at` (UTC), `activity`, `grade`, `licence`,
+`distance_m`, `ascent_m` (nullable) and `drawing` in the same 240-unit square as a search result. `published_at`
+is the time of first approval, starting over after a withdrawal. The newest publication comes first, with ties
+broken by descending route UUID. An edit updates the details and keeps the route's place.
+
+While `more` is true, keep the same address and set `before` to the final route UUID on the
+preceding page. Discard an answer if `author` differs from the byline that opened it. Responses are
+`private, no-store`. Open a chosen route by its own UUID without a search revision or part.
+
+When at least two heights are available at distinct distances, `community.profile` contains 2 to 192 pairs of
+`[distance_m, elevation_m]` in increasing distance order. The distances refer to the published `total_m` and include
+the return for `return_same_way`. An end with no elevation may be missing. Draw the profile against distance and
+locate the cursor on the selected version’s public line. On the way back, trace the line in reverse. A search or
+favourite never includes a profile.
 
 ### Search
 

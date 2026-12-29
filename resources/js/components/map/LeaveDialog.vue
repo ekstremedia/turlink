@@ -1,6 +1,6 @@
 <script setup vapor lang="ts">
 // "Leave the map?" (`map-leave`, R34): asked before a link that would leave the page while a walk is recorded or paused (the
-// brand, Draw route, the pages in the menu; the screen's one click handler finds them all, and lets the language links by,
+// brand, Create route, the pages in the menu; the screen's one click handler finds them all, and lets the language links by,
 // because the recording goes on in the new language), and before Log out, which ends the walk. Stay closes the question and
 // changes nothing, and so do Escape and the close button, and the focus goes back to what asked (`ui.returnTo`); "Leave the map"
 // (or "Log out") reports what was asked (`leave`) and the screen follows it. The walk is kept either way, and recovery after a

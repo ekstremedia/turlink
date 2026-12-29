@@ -16,6 +16,7 @@ import { ZONE_MAX_M, ZONE_MIN_M } from '../../record/zones';
 import AppDialog from '../ui/AppDialog.vue';
 import AppIcon from '../ui/AppIcon.vue';
 import ThemeSwitch from '../ui/ThemeSwitch.vue';
+import SatellitePrivacy from './SatellitePrivacy.vue';
 
 const props = defineProps<{ ctl: Controller; languages: LanguageLink[] }>();
 const i18n = useI18n();
@@ -82,11 +83,17 @@ function onRadius(id: number, event: Event) {
 
             <label v-if="state.satelliteAccess !== 'disabled'" class="map-field">
                 <span>{{ t('map.settings.layer') }}</span>
-                <select data-testid="map-setting-layer" :value="visibleLayer(state)" @change="onLayer">
+                <select
+                    data-testid="map-setting-layer"
+                    aria-describedby="map-setting-satellite-notice"
+                    :value="visibleLayer(state)"
+                    @change="onLayer"
+                >
                     <option value="outdoor">{{ t('map.layers.outdoor') }}</option>
                     <option value="satellite">{{ t('map.layers.satellite') }}</option>
                 </select>
             </label>
+            <SatellitePrivacy v-if="state.satelliteAccess !== 'disabled'" id="map-setting-satellite-notice" />
 
             <label class="map-field map-check">
                 <input

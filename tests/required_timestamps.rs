@@ -150,10 +150,12 @@ async fn no_time_of_our_own_tables_accepts_null(_app: Application) -> laravel::R
 }
 
 async fn no_time_accepts_null() -> laravel::Result<()> {
+    // PostgreSQL reports a view's columns as nullable even when their source columns are required.
     let nullable = db::query!(
         "SELECT table_name || '.' || column_name FROM information_schema.columns
           WHERE table_schema = current_schema() AND column_name IN ('created_at', 'updated_at')
-            AND is_nullable = 'YES' AND table_name NOT IN ('features', 'job_batches', 'public_contributed_routes')
+            AND is_nullable = 'YES' AND table_name NOT IN ('features', 'job_batches')
+            AND table_name IN (SELECT tablename FROM pg_tables WHERE schemaname = current_schema())
           ORDER BY 1"
     )
     .select_as::<String>()

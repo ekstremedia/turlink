@@ -36,8 +36,10 @@ export interface Plan {
     id: string;
     revision: number;
     route: RouteData;
+    /** A transient draft of a public route, never the id of a private plan to overwrite. */
+    amendment?: Publication;
 }
-/** A revision of a published suggestion may only shorten the original line. */
+/** A submitted snapshot, including its public details and credit. */
 export interface Snapshot extends RouteData {
     activity: string;
     grade: string;
@@ -53,6 +55,13 @@ export interface Snapshot extends RouteData {
     licence: string;
     changes: string;
 }
+/** An approved edition, pinned to both the map version and the route's own revision number. */
+export interface Publication {
+    id: string;
+    revision: number;
+    version_id: string;
+    route: Snapshot;
+}
 /** Only a synced recording can send an owner revision and point indexes. */
 export interface Source {
     /** Local suggestion for the public calendar day. The timestamp is never part of RouteData. */
@@ -63,6 +72,7 @@ export interface Source {
     recording?: { along: number[]; times: number[]; hide: number };
     plan?: { plan_id: string; plan_revision: number };
     version?: { id: string; revision: number; route: Snapshot };
+    amendment?: Publication;
 }
 
 /** Read precisely the active line and no secondary routes, sensors, times or original GPX bytes. */
@@ -91,7 +101,11 @@ export function fromFile(track: Track, name: string, plan?: Plan): Source {
             source: plan?.route.source ?? (track.edit.drawn ? 'drawing' : 'gpx'),
             ...(plan?.route.credit ? { credit: plan.route.credit } : {}),
         },
-        ...(plan ? { plan: { plan_id: plan.id, plan_revision: plan.revision } } : {}),
+        ...(plan?.amendment
+            ? { amendment: plan.amendment }
+            : plan
+              ? { plan: { plan_id: plan.id, plan_revision: plan.revision } }
+              : {}),
     };
 }
 
@@ -221,4 +235,5 @@ export type Action =
     | 'copy'
     | 'leave'
     | `plan=${string}`
+    | `amend=${string}`
     | `revision=${string}`;

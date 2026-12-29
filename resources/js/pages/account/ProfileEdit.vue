@@ -5,11 +5,12 @@
 //
 // A new email address also asks for the password, in a field that is there only while the address differs from the
 // account's. The server decides: its refusal shows the field whatever the page took the address to be.
+import '../../../css/profile-frame.css';
 import { Link, useForm } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
 import { errorText, focusFirstInvalid, useLostConnection, type AuthProps } from '../../account';
 import AccountFields from '../../components/AccountFields.vue';
-import AccountShell from '../../components/AccountShell.vue';
+import QuietShell from '../../components/QuietShell.vue';
 import ForgotPasswordLink from '../../components/ForgotPasswordLink.vue';
 import TextField from '../../components/TextField.vue';
 import { useI18n, type LanguageLink } from '../../i18n';
@@ -71,66 +72,70 @@ function changePassword() {
 </script>
 
 <template>
-    <AccountShell :languages="languages">
-        <!-- No browser validation: its bubbles speak the browser's language, and the page has its own texts. -->
-        <form novalidate @submit.prevent="submit">
-            <h1>{{ t('account.edit.title') }}</h1>
-            <p class="case-note">{{ t('account.edit.intro') }}</p>
-            <AccountFields
-                v-model:name="form.name"
-                v-model:username="form.username"
-                v-model:email="form.email"
-                :error="error"
-            />
-            <div v-if="passwordShown" ref="passwordPart" class="comes from-above" :inert="passwordLeaving">
+    <QuietShell summit class="profile me-editor" :languages="languages">
+        <template #link>
+            <Link :href="path('/profile')" class="quiet-link">{{ t('nav.profile') }}</Link>
+        </template>
+        <h1>{{ t('account.edit.title') }}</h1>
+        <div class="me-forms">
+            <!-- No browser validation: its bubbles speak the browser's language, and the page has its own texts. -->
+            <form novalidate @submit.prevent="submit">
+                <h2>{{ t('account.edit.details') }}</h2>
+                <AccountFields
+                    v-model:name="form.name"
+                    v-model:username="form.username"
+                    v-model:email="form.email"
+                    :error="error"
+                />
+                <div v-if="passwordShown" ref="passwordPart" class="comes from-above" :inert="passwordLeaving">
+                    <TextField
+                        v-model="form.current_password"
+                        name="current_password"
+                        type="password"
+                        :label="t('account.edit.password')"
+                        icon="lock-keyhole"
+                        :placeholder="t('account.placeholder.password')"
+                        :error="error('current_password')"
+                    />
+                    <ForgotPasswordLink v-if="canReset" />
+                </div>
+
+                <div class="account-links">
+                    <button type="submit" class="btn primary" :disabled="form.processing">
+                        {{ t('account.edit.submit') }}
+                    </button>
+                    <Link :href="path('/profile')">{{ t('account.edit.cancel') }}</Link>
+                </div>
+                <SaidLine :text="lost && t('error.generic')" class="field-error" role="alert" />
+            </form>
+
+            <form data-form="password" novalidate @submit.prevent="changePassword">
+                <h2>{{ t('account.change_password.title') }}</h2>
+                <p class="case-note">{{ t('account.change_password.text') }}</p>
                 <TextField
-                    v-model="form.current_password"
+                    v-model="passwords.current_password"
                     name="current_password"
                     type="password"
-                    :label="t('account.edit.password')"
+                    :label="t('account.change_password.current')"
                     icon="lock-keyhole"
                     :placeholder="t('account.placeholder.password')"
-                    :error="error('current_password')"
+                    :error="errorText(i18n, passwords.errors.current_password)"
                 />
                 <ForgotPasswordLink v-if="canReset" />
-            </div>
-
-            <button type="submit" class="btn primary full" :disabled="form.processing">
-                {{ t('account.edit.submit') }}
-            </button>
-            <SaidLine :text="lost && t('error.generic')" class="field-error" role="alert" />
-            <p class="account-links">
-                <Link :href="path('/profile')">{{ t('account.edit.cancel') }}</Link>
-            </p>
-        </form>
-
-        <!-- `settings-view`: the rule and the heading of a section of its own, under the profile's form. -->
-        <form class="settings-view" data-form="password" novalidate @submit.prevent="changePassword">
-            <h2>{{ t('account.change_password.title') }}</h2>
-            <p class="case-note">{{ t('account.change_password.text') }}</p>
-            <TextField
-                v-model="passwords.current_password"
-                name="current_password"
-                type="password"
-                :label="t('account.change_password.current')"
-                icon="lock-keyhole"
-                :placeholder="t('account.placeholder.password')"
-                :error="errorText(i18n, passwords.errors.current_password)"
-            />
-            <ForgotPasswordLink v-if="canReset" />
-            <TextField
-                v-model="passwords.password"
-                name="password"
-                type="password"
-                :label="t('account.change_password.new')"
-                icon="lock-keyhole"
-                :placeholder="t('account.placeholder.new_password')"
-                :error="errorText(i18n, passwords.errors.password)"
-            />
-            <button type="submit" class="btn outline full" :disabled="passwords.processing">
-                {{ t('account.change_password.submit') }}
-            </button>
-            <SaidLine :text="passwordLost && t('error.generic')" class="field-error" role="alert" />
-        </form>
-    </AccountShell>
+                <TextField
+                    v-model="passwords.password"
+                    name="password"
+                    type="password"
+                    :label="t('account.change_password.new')"
+                    icon="lock-keyhole"
+                    :placeholder="t('account.placeholder.new_password')"
+                    :error="errorText(i18n, passwords.errors.password)"
+                />
+                <button type="submit" class="btn outline full" :disabled="passwords.processing">
+                    {{ t('account.change_password.submit') }}
+                </button>
+                <SaidLine :text="passwordLost && t('error.generic')" class="field-error" role="alert" />
+            </form>
+        </div>
+    </QuietShell>
 </template>
