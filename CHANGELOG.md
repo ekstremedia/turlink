@@ -5,6 +5,9 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Keep a live share when a renewal gets no answer or a server error. It is tried again until the lease the server gave has run
+  out by the device's own steady clock, and a batch without an answer goes again in time for it. When a share ends without the
+  walker's Stop, the map says so.
 - Prepare issue forms for bugs, ideas and setup questions. Review container updates and pinned dependencies separately.
 
 - Show the whole map menu on a phone held sideways, including the language and theme controls.

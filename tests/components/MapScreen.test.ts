@@ -2581,6 +2581,41 @@ describe('the notes', () => {
             'Kontoen ble byttet mens du tok opp',
         );
     });
+
+    it('says that live sharing ended by itself, in full screen too, until it is closed or the walk is shared again', async () => {
+        const { owner } = accountWith(0);
+        const screen = await mountScreen(setupMap({ discovered: accountWith(0) }));
+        const walk = tripRecord('walk', owner, { running: true, endedAtMs: undefined });
+        const note = () => id(screen.host, 'map-note-sharing-ended');
+        const show = async (extra: Partial<typeof walk>) => {
+            screen.ctl.state.trips = [{ ...walk, ...extra }];
+            await settle();
+        };
+        await show({});
+        expect(note()).toBeNull();
+        await goFullScreen(screen.host);
+        await show({ sharingEnded: true });
+        expect(note()!.textContent).toContain(nb['map.live.ended']);
+        // A new choice that waits for its answer has not ended yet.
+        await show({ sharingEnded: true, publication: { preparing: true } as never });
+        expect(note()).toBeNull();
+        await show({ sharingEnded: true });
+        expect(note()).not.toBeNull();
+        await show({});
+        expect(note()).toBeNull();
+
+        // Closed, it stays closed. A later end of a share is told of again.
+        await show({ sharingEnded: true });
+        await press(note()!.querySelector('button'));
+        expect(note()).toBeNull();
+        await show({});
+        await show({ sharingEnded: true });
+        expect(note()).not.toBeNull();
+
+        // A finished walk is shared with nobody, so there is nothing to choose again.
+        await show({ sharingEnded: true, running: false });
+        expect(note()).toBeNull();
+    });
 });
 
 describe('forgotten and resumed recordings', () => {

@@ -135,7 +135,10 @@ The positions go when the permission runs out, and when the browser is offline, 
 recorded. Code that copies the picture of the map must respect this. The fade into 3D takes no copy while a friend's
 trail shows.
 
-A person's own live sharing is in `trips/live-sharing.ts` and `record/publication.ts`.
+A person's own live sharing is in `trips/live-sharing.ts` and `record/publication.ts`. A renewal without an answer, or with
+a `5xx`, is tried again at every beat until the lease has run out by `performance.now()`, which no change of the clock
+moves. No position is sent meanwhile. A share that ends without the person's Stop leaves `sharingEnded` on the walk, and
+the map says so until the walk is shared again.
 
 ## Addresses
 

@@ -111,6 +111,8 @@ export interface TripRecord {
     publication?: import('./publication').Publication;
     /** An explicit Stop cancels decisions queued before any publication existed. */
     cancelledConsent?: string;
+    /** The live share of this walk ended without the person's Stop: the map says so until the walk is shared again. */
+    sharingEnded?: true;
     uuid: string;
     owner: Owner;
     startedAtMs: number;

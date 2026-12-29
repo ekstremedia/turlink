@@ -3,7 +3,7 @@
 // which keeps the contract's numbering, so a test can say "the reply was lost" and see that nothing is stored twice.
 import { clearAccountUpdates } from '../../resources/js/record/update-retry';
 import { createAccountApi } from '../../resources/js/record/api';
-import { describe, expect, it, vi } from 'vite-plus/test';
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import {
     BATCH_SIZE,
     CADENCE_MS,
@@ -1969,11 +1969,16 @@ describe('live recorder provenance', () => {
         const lock = sharedLock();
         const it = setup({ lock, mode: once, confirmed: once ? () => true : undefined });
         const calls: Array<{ action: string; body: unknown }> = [];
-        const state = { online: true, uncertain: false, epoch: 0 };
+        const state = { online: true, uncertain: false, epoch: 0, pulse: 0, leaseMs: 60_000 };
         it.api.live = async (_, action, body) => {
             calls.push({ action, body });
             if (!state.online) return { status: 0 };
             if (action === 'stop') return { status: (body as { epoch: number }).epoch === state.epoch ? 204 : 412 };
+            // Each renewal raises the pulse, so that a repeated one does nothing (`renew` in `live_walk.rs`).
+            if (action === 'lease' && (body as { pulse: number }).pulse !== state.pulse++) {
+                state.pulse--;
+                return { status: 412 };
+            }
             if (action === 'replace' || action === 'request') {
                 if (state.uncertain) return { status: 0 };
                 state.epoch++;
@@ -1984,7 +1989,10 @@ describe('live recorder provenance', () => {
                     ...audience,
                     epoch: state.epoch,
                     active: true,
-                    pulse: 0,
+                    pulse: state.pulse,
+                    server_ms: it.at(),
+                    source_until_ms: it.at() + state.leaseMs,
+                    grant_until_ms: it.at() + 8 * 3600_000,
                     ...(action === 'replace'
                         ? { consent_epoch: state.epoch, audience: [{ id: 7, state: 'accepted' }] }
                         : {}),
@@ -2388,7 +2396,7 @@ describe('live recorder provenance', () => {
         expect(it.calls.at(-1)!.body).toMatchObject({ live_revision: 'ack', live_epoch: 1 });
     });
 
-    it('refuses an unreadable zone list and an ambiguous prefix even after ordinary numbering recovers', async () => {
+    it('refuses an unreadable zone list, and a prefix in doubt until the same batch has settled it', async () => {
         const it = await source();
         it.hooks.gate = async () => null;
         expect((await it.sync.shareWalk('walk', audience, decision)).status).toBe(412);
@@ -2399,8 +2407,17 @@ describe('live recorder provenance', () => {
         expect((await it.sync.shareWalk('walk', audience, decision)).status).toBe(412);
         await it.sync.flush();
         expect((await it.trip('walk')).nextSeq).toBe(6);
-        expect((await it.sync.shareWalk('walk', audience, decision)).status).toBe(412);
         expect(it.calls.map((c) => c.action)).toEqual(['points', 'points', 'points']);
+        expect((await it.sync.shareWalk('walk', audience, decision)).status).toBe(200);
+    });
+
+    it('refuses a prefix that the server counts otherwise, even after ordinary numbering recovers', async () => {
+        const it = await source();
+        await it.store.queueAppend('walk', { n: 5, point: { t: it.at(), lat: 61, lon: 10 } });
+        it.server.refuse({ status: 409, body: { next_seq: 4 } }, 'points');
+        await it.sync.flush();
+        expect((await it.trip('walk')).nextSeq).toBe(6);
+        expect((await it.sync.shareWalk('walk', audience, decision)).status).toBe(412);
     });
 
     it('stops before reconnect uploads after a resize in another tab, preserving stored points', async () => {
@@ -2583,6 +2600,351 @@ describe('live recorder provenance', () => {
         it.advance(2);
         await it.another().tick();
         expect(it.calls.at(-1)?.action).toBe('stop');
+    });
+
+    describe('on a connection that comes and goes', () => {
+        afterEach(() => void vi.restoreAllMocks());
+
+        /**
+         * A walk shared live in a page that stays open. `beats` is the page's own clock, a round every five seconds. `lost`
+         * says which requests get no answer (or `status`), `late` which are carried out with the answer lost on the way back.
+         */
+        async function shared() {
+            let steady = 5_000_000;
+            vi.spyOn(performance, 'now').mockImplementation(() => steady);
+            const h = await source();
+            const net = { lost: [] as string[], late: [] as string[], status: 0 };
+            const live = h.api.live!.bind(h.api);
+            const points = h.api.points.bind(h.api);
+            h.api.live = async (...args) => {
+                const [, action, body] = args;
+                if (net.lost.includes(action)) {
+                    h.calls.push({ action, body });
+                    return { status: net.status };
+                }
+                const reply = await live(...args);
+                // The server names the epoch of the last confirmation in every answer.
+                if (reply.body) reply.body.consent_epoch = h.state.epoch;
+                return net.late.includes(action) ? { status: 0 } : reply;
+            };
+            h.api.points = async (...args) => {
+                if (net.lost.includes('points')) {
+                    h.calls.push({ action: 'points', body: args[2] });
+                    return { status: net.status };
+                }
+                const reply = await points(...args);
+                return net.late.includes('points') ? { status: 0 } : reply;
+            };
+            expect((await h.sync.shareWalk('walk', audience, decision)).status).toBe(200);
+            h.calls.length = 0;
+            const beats = async (seconds: number) => {
+                for (let i = 0; i < seconds; i += 5) {
+                    steady += 5000;
+                    h.advance(5);
+                    await h.sync.tick();
+                }
+            };
+            const fix = async () => {
+                const n = await h.store.queueLength('walk');
+                await h.store.queueAppend('walk', { n, point: { t: h.at(), lat: 61, lon: 10 } });
+            };
+            return {
+                ...h,
+                net,
+                beats,
+                fix,
+                steadily: (ms: number) => void (steady += ms),
+                actions: () => h.calls.map((call) => call.action),
+                publication: async () => (await h.trip('walk')).publication,
+            };
+        }
+        const everything = ['audience', 'lease', 'stop', 'points'];
+
+        it.each([
+            ['audience', 0],
+            ['audience', 502],
+            ['lease', 0],
+            ['lease', 503],
+        ] as const)(
+            'keeps the share when a renewal’s %s gets %i, and renews at the next beat',
+            async (action, status) => {
+                const h = await shared();
+                h.net.lost = [action];
+                h.net.status = status;
+                await h.beats(20);
+                expect(h.actions()).toContain(action);
+                h.net.lost = [];
+                h.calls.length = 0;
+                await h.beats(5);
+                expect(h.actions()).toEqual(['audience', 'lease']);
+                expect(await h.publication()).toMatchObject({ epoch: 1, stopping: false });
+                // Nothing happened that the walker should hear of.
+                expect((await h.trip('walk')).sharingEnded).toBeUndefined();
+            },
+        );
+
+        it('keeps the share when the server renewed it and the answer was lost', async () => {
+            const h = await shared();
+            h.net.late = ['lease'];
+            await h.beats(20);
+            expect(h.state.pulse).toBe(1);
+            h.net.late = [];
+            await h.beats(5);
+            expect(h.state.pulse).toBe(2);
+            expect(h.actions()).not.toContain('stop');
+        });
+
+        it.each([false, true])(
+            'keeps the share when a late renewal arrives before its repeat (the look after the 412 lost: %s)',
+            async (lost) => {
+                const h = await shared();
+                const send = h.api.live!.bind(h.api);
+                let looks = 0;
+                h.api.live = async (...args) => {
+                    // The renewal whose answer never came is carried out between the look and the repeat.
+                    if (args[1] === 'lease' && !h.state.pulse) h.state.pulse++;
+                    if (args[1] === 'audience' && ++looks === 2 && lost) return { status: 0 };
+                    return send(...args);
+                };
+                await h.beats(20);
+                expect(h.actions().at(-1)).toBe(lost ? 'lease' : 'audience');
+                await h.beats(5);
+                expect(h.actions().at(-1)).toBe('lease');
+                expect(h.actions()).not.toContain('stop');
+                expect(await h.publication()).toMatchObject({ stopping: false });
+            },
+        );
+
+        it('sends no position while the audience is not confirmed, and sends it when it is', async () => {
+            const h = await shared();
+            h.net.lost = ['audience'];
+            await h.beats(15);
+            await h.fix();
+            await h.beats(25);
+            expect(h.actions()).not.toContain('points');
+            h.net.lost = [];
+            h.calls.length = 0;
+            await h.beats(5);
+            expect(h.actions()).toEqual(['audience', 'lease', 'points']);
+            expect(h.calls.at(-1)!.body).toMatchObject({ live_epoch: 1 });
+        });
+
+        it('ends the share when no renewal got through before the lease was over, and tells the walker', async () => {
+            const h = await shared();
+            h.net.lost = everything;
+            await h.beats(55);
+            expect(await h.publication()).toMatchObject({ stopping: false });
+            expect((await h.trip('walk')).sharingEnded).toBeUndefined();
+            await h.beats(5);
+            expect(await h.publication()).toMatchObject({ stopping: true });
+            expect((await h.trip('walk')).sharingEnded).toBe(true);
+
+            // With the network back the share is withdrawn first. What waited goes to the walker's account alone.
+            await h.fix();
+            h.net.lost = [];
+            h.calls.length = 0;
+            await h.beats(20);
+            expect(h.actions()).toEqual(['stop', 'points']);
+            expect(h.calls.at(-1)!.body).not.toHaveProperty('live_epoch');
+            expect(await h.publication()).toBeUndefined();
+            expect((await h.trip('walk')).sharingEnded).toBe(true);
+
+            // Sharing again, by the walker's own choice, is what ends the notice.
+            const again = await h.sync.shareWalk('walk', { ...audience, epoch: 1 }, decision);
+            expect(again.status).toBe(200);
+            expect((await h.trip('walk')).sharingEnded).toBeUndefined();
+        });
+
+        it('never holds a lease longer than the server gave it', async () => {
+            const h = await shared();
+            h.state.leaseMs = 30_000;
+            await h.beats(20);
+            expect(h.actions().at(-1)).toBe('lease');
+            h.net.lost = everything;
+            await h.beats(25);
+            expect(await h.publication()).toMatchObject({ stopping: false });
+            await h.beats(5);
+            expect(await h.publication()).toMatchObject({ stopping: true });
+        });
+
+        it.each([-3600, 3600])('is renewed on time when the wall clock jumps %i s', async (jump) => {
+            const h = await shared();
+            h.advance(jump);
+            await h.beats(20);
+            expect(h.actions()).toContain('lease');
+            h.net.lost = everything;
+            await h.beats(35);
+            expect(await h.publication()).toMatchObject({ stopping: false });
+        });
+
+        it('Stop is fenced at once while a renewal hangs, and is the next request that goes', async () => {
+            const h = await shared();
+            const send = h.api.live!.bind(h.api);
+            let lose!: (reply: Reply) => void;
+            h.api.live = (...args) =>
+                args[1] === 'audience' ? new Promise((resolve) => (lose = resolve)) : send(...args);
+            await h.beats(15);
+            await h.fix();
+            const round = h.beats(5);
+            await vi.waitFor(() => expect(lose).toBeDefined());
+            const stop = h.sync.stopSharing('walk');
+            await vi.waitFor(async () => expect((await h.publication())?.stopping).toBe(true));
+            lose({ status: 0 });
+            await round;
+            expect((await stop).status).toBe(204);
+            expect(h.actions()[0]).toBe('stop');
+            expect(h.actions()).not.toContain('lease');
+            expect(h.calls.filter((call) => (call.body as { live_epoch?: number })?.live_epoch)).toEqual([]);
+            expect(await h.publication()).toBeUndefined();
+            // The walker did this. There is nothing to tell.
+            expect((await h.trip('walk')).sharingEnded).toBeUndefined();
+        });
+
+        it('ends the share, and asks nothing more, when the account changes while a renewal is lost', async () => {
+            const h = await shared();
+            const send = h.api.live!.bind(h.api);
+            h.api.live = async (...args) => {
+                if (args[1] !== 'audience') return send(...args);
+                h.signInAs(accountOwner(8));
+                return { status: 0 };
+            };
+            await h.beats(30);
+            expect(h.actions()).toEqual([]);
+            expect(await h.publication()).toMatchObject({ stopping: true });
+            h.signInAs(ME);
+            await h.beats(5);
+            expect(h.actions()).toEqual(['stop']);
+        });
+
+        it('ends the share at once when a hidden zone changed while a renewal was lost', async () => {
+            const h = await shared();
+            const send = h.api.live!.bind(h.api);
+            h.api.live = async (...args) => {
+                if (args[1] !== 'audience') return send(...args);
+                await h.store.putZone({
+                    id: 1,
+                    lat: 60,
+                    lon: 10,
+                    radius: 200,
+                    shift: { bearing: 0, fraction: 0.5 },
+                });
+                return { status: 0 };
+            };
+            await h.beats(20);
+            expect(h.actions()).toEqual(['stop']);
+            expect((await h.trip('walk')).sharingEnded).toBe(true);
+        });
+
+        it('tells the walker when nobody may follow any more, but not when the walk is finished', async () => {
+            const h = await shared();
+            const send = h.api.live!.bind(h.api);
+            h.api.live = async (...args) => {
+                const reply = await send(...args);
+                return args[1] === 'audience' ? { ...reply, body: { ...reply.body, active: false } } : reply;
+            };
+            await h.beats(20);
+            expect((await h.trip('walk')).sharingEnded).toBe(true);
+
+            const done = await shared();
+            await done.store.updateTrip('walk', { running: false, endedAtMs: done.at() });
+            await done.beats(5);
+            expect(done.actions()).toContain('stop');
+            expect((await done.trip('walk')).sharingEnded).toBeUndefined();
+        });
+
+        it.each([
+            [0, true],
+            [422, undefined],
+        ])('tells the walker when a change of who may follow gets %i: %s', async (status, told) => {
+            const h = await shared();
+            h.net.lost = ['replace'];
+            h.net.status = status;
+            const again = { ...audience, epoch: 1 };
+            expect((await h.sync.shareWalk('walk', again, { mode: 'selected', friends: [7, 8] })).status).toBe(status);
+            // Nobody knows who may follow after a lost answer, so nobody may. A refusal leaves the share as it was.
+            expect((await h.trip('walk')).sharingEnded).toBe(told);
+            expect((await h.publication())!.stopping).toBe(!!told);
+            await h.beats(20);
+            expect(h.actions().includes('stop')).toBe(!!told);
+            expect((await h.trip('walk')).sharingEnded).toBe(told);
+        });
+
+        it('sends a batch in doubt again in time for the renewal that waits for it', async () => {
+            const h = await shared();
+            await h.beats(10);
+            await h.fix();
+            // Half a minute without coverage. The ordinary wait after two lost batches alone would outlast the lease.
+            h.net.lost = everything;
+            await h.beats(35);
+            expect(h.actions()).toContain('points');
+            h.net.lost = [];
+            h.calls.length = 0;
+            await h.beats(5);
+            expect(h.actions()).toEqual(['points', 'audience', 'lease']);
+            await h.beats(40);
+            expect(await h.publication()).toMatchObject({ stopping: false });
+            expect((await h.trip('walk')).nextSeq).toBe(6);
+        });
+
+        it('does not lengthen the wait of other walks by what it repeats for a renewal', async () => {
+            const h = await shared();
+            await h.beats(10);
+            await h.fix();
+            h.net.lost = everything;
+            await h.beats(40);
+            expect(h.sync.state.retryAtMs! - h.at()).toBeLessThanOrEqual(30_000);
+        });
+
+        it('waits out a throttle of the points before it repeats a batch for a renewal', async () => {
+            const h = await shared();
+            await h.beats(10);
+            await h.fix();
+            h.net.lost = ['points'];
+            await h.beats(5);
+            expect(h.actions()).toEqual(['points']);
+            h.net.status = 429;
+            const send = h.api.points.bind(h.api);
+            h.api.points = async (...args) => ({ ...(await send(...args)), routeLimited: true, retryAfter: 20 });
+            await h.beats(5);
+            h.calls.length = 0;
+            await h.beats(15);
+            expect(h.actions()).toEqual([]);
+        });
+
+        it('goes on when a batch was stored and its answer lost: the same batch settles it, with nothing added', async () => {
+            const h = await shared();
+            await h.beats(10);
+            await h.fix();
+            h.net.late = ['points'];
+            await h.beats(5);
+            expect(h.server.trips.get('walk')!.stored).toHaveLength(6);
+            h.net.late = [];
+            await h.fix();
+            const sent: number[] = [];
+            const send = h.api.points.bind(h.api);
+            h.api.points = (...args) => (sent.push(args[1].length), send(...args));
+            await h.beats(25);
+            expect(sent).toEqual([1, 1]);
+            expect(h.actions()).not.toContain('stop');
+            expect(h.actions()).toContain('lease');
+            expect(h.server.trips.get('walk')!.stored).toHaveLength(7);
+            expect((await h.trip('walk')).device).toMatchObject({ confirmed: 7, revision: 'ack' });
+        });
+
+        it('renews between the batches of a long queue on a slow connection', async () => {
+            const h = await shared();
+            for (let i = 0; i < 1800; i++) await h.fix();
+            const send = h.api.points.bind(h.api);
+            // Each batch takes twelve seconds to send.
+            h.api.points = async (...args) => {
+                h.steadily(12_000);
+                h.advance(12);
+                return send(...args);
+            };
+            await h.beats(5);
+            expect((await h.trip('walk')).nextSeq).toBe(1805);
+            expect(h.actions()).toEqual(['points', 'points', 'audience', 'lease', 'points', 'points']);
+        });
     });
 
     it('checks the persisted mode even when a tab misses the settings signal', async () => {

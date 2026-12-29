@@ -4,7 +4,8 @@
 // is wrong comes in by itself; the others wait until it ends (R38). They say what the person may not guess: the location is
 // refused (and how to allow it), the browser records only while the page is open with the screen on, the connection is gone and
 // what waits for it, an upload that needs a sign-in, a walk that was kept as a new trip because it was deleted elsewhere, an
-// account that was deleted, a delete that waits for the network, and that the map's tiles all failed (with a "Try again" button).
+// account that was deleted, a delete that waits for the network, live sharing that ended without the person's Stop, and that the
+// map's tiles all failed (with a "Try again" button).
 // A walk just saved that ends in a drive or a long standstill is offered the trimmer, once it is sent (R45). Others show the
 // walk's numbers. The trip saved and the walk discarded are the toast's (`AppToast.vue`). Each carries the contract's id where it
 // has one. A live region, so a screen reader hears a note that arrives.
@@ -143,6 +144,14 @@ const notes = computed<Note[]>(() => {
                 text: recorded(walk),
             });
     }
+    // Whoever walks must know that nobody follows them any more. A new choice that waits for its answer says so itself.
+    if (state.trips.some((trip) => trip.running && trip.sharingEnded && !trip.publication?.preparing))
+        list.push({
+            id: 'sharing-ended',
+            testid: 'map-note-sharing-ended',
+            text: t('map.live.ended'),
+            closable: true,
+        });
     if (state.notes.logoutFailed)
         list.push({
             id: 'logout',

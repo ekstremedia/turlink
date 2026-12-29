@@ -622,6 +622,8 @@ hidden within 60 seconds.
   the walk, and it can then not be shared again.
 - A rename changes the revision. Read it with `PUT trips/{uuid}?revision=1` before the next batch.
 - Renew every 20 seconds, also in a pause. The lease lasts 60. Send uploads and renewals one at a time.
+- A lost answer or a `5xx` does not end the sharing. Try again until the lease has run out by a clock that nobody can set,
+  and send no position before a renewal is confirmed. Tell the person when the sharing ended without their Stop.
 
 What friends see is a copy made for display: the trail simplified to 5 m and the last position, never heights, speed or
 sensors. `src/models/live_projection.rs` makes it.

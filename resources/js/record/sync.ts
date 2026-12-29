@@ -333,6 +333,9 @@ export function createSync(deps: SyncDeps): Sync {
     /** The round (or exclusive work) in progress here, which a second call joins or waits for. It never rejects. */
     let running: Promise<void> | null = null;
     let failures = 0;
+    /** The wait after lost replies, which the first good answer ends. */
+    let networkUntil = 0;
+    /** The wait that the server asked for (429). */
     let blockedUntil = 0;
     let needsSignIn = false;
     /** The owner's erasures as the round began: a throttle that outlives the account is not written down. */
@@ -360,10 +363,20 @@ export function createSync(deps: SyncDeps): Sync {
 
     /** Waits as for a lost reply: `min(300, 15 x 2^(n-1))` seconds after the n-th failure in a row, then sends again. */
     function backOff(): 'stop' {
-        failures++;
-        blockedUntil = deps.now() + backoffSeconds(failures) * 1000;
-        change({ status: 'waiting', retryAtMs: blockedUntil });
+        // A batch that goes again inside the wait, for a live share, is not one more failure in a row.
+        if (networkUntil <= deps.now()) {
+            failures++;
+            networkUntil = deps.now() + backoffSeconds(failures) * 1000;
+        }
+        change({ status: 'waiting', retryAtMs: Math.max(networkUntil, blockedUntil) });
         return 'stop';
+    }
+
+    /** The server answered well: the network is up, and this walk's own wait is over. */
+    function answered(uuid: string) {
+        failures = 0;
+        networkUntil = 0;
+        walkWaits.delete(uuid);
     }
 
     /**
@@ -498,16 +511,20 @@ export function createSync(deps: SyncDeps): Sync {
         if (prepare && (!live || !prepare())) return 'done';
         // Only the first PUT can bind the recorder credential. Wait for it when uploading to enable sharing.
         if (creating && trip.uploadOnce && !live && deps.mode() !== 'live') return 'done';
-        if (trip.publication) {
+        /** Nothing is sent for a walk that is shared live before its audience is confirmed. Returns how the turn ends if not. */
+        const confirmShare = async (): Promise<Turn | undefined> => {
             if (!live) return 'done';
-            if (!(await live.check(trip))) {
-                const until = Math.max(await accountDelay(trip.owner), sharedDelay(trip.owner));
-                if (until <= deps.now()) return 'done';
-                change({ status: 'waiting', retryAtMs: until });
-                return 'stop';
+            if (await live.check(trip)) {
+                trip = (await deps.store.trip(uuid)) ?? trip;
+                return;
             }
-            trip = (await deps.store.trip(uuid)) ?? trip;
-        }
+            const until = Math.max(await accountDelay(trip.owner), sharedDelay(trip.owner));
+            if (until <= deps.now()) return 'done';
+            change({ status: 'waiting', retryAtMs: until });
+            return 'stop';
+        };
+        const unconfirmed = trip.publication && (await confirmShare());
+        if (unconfirmed) return unconfirmed;
         const preference = mode(trip, await deviceUpload(deps.store));
         if (
             preference === 'never' ||
@@ -527,6 +544,7 @@ export function createSync(deps: SyncDeps): Sync {
             const since = lastTry.get(uuid) ?? trip.startedAtMs;
             // A person waiting to share needs the first allowed point now. Retry deadlines still apply.
             if (
+                !repeatsForShare(trip, live) &&
                 !trip.pendingStart &&
                 !trip.pendingDeletes.length &&
                 !(trip.uploadOnce && !trip.putSent) &&
@@ -550,11 +568,7 @@ export function createSync(deps: SyncDeps): Sync {
             if (next === 'again') return kept ? giveUp() : sendTrip(await keepAsNew(trip), true, true);
             return next === 'stop' ? 'stop' : 'done';
         };
-        /** The server answered well: the network is up, and this walk's own wait is over. */
-        const ok = () => {
-            failures = 0;
-            walkWaits.delete(uuid);
-        };
+        const ok = () => answered(uuid);
 
         // Keep each deletion durable until acknowledged, including an uncertain batch caught by a zone change.
         const deletePending = async (): Promise<Turn | undefined> => {
@@ -578,7 +592,14 @@ export function createSync(deps: SyncDeps): Sync {
         // tab can be throttled between two batches.
         let pointsUntil: number | undefined;
         while (reread || (prepare && !trip.created) || (await deps.store.queueLength(uuid)) > trip.nextSeq) {
-            const entries = await deps.store.queueRange(uuid, trip.nextSeq, BATCH_SIZE);
+            // A walk that is or can be shared live proves that every point came from here. A batch without an answer therefore
+            // goes again exactly as it was: with more in it, nobody could say which of the two the server has.
+            const doubt = trip.running && trip.device ? (trip.maybeSentTo ?? 0) - trip.nextSeq : 0;
+            const entries = await deps.store.queueRange(
+                uuid,
+                trip.nextSeq,
+                doubt > 0 ? Math.min(doubt, BATCH_SIZE) : BATCH_SIZE,
+            );
             if (!reread && !entries.length && (!prepare || trip.created)) break;
 
             // The last gate: nothing inside a zone as stored NOW goes up, whatever put it in the queue.
@@ -699,6 +720,11 @@ export function createSync(deps: SyncDeps): Sync {
                 const stopped = await deletePending();
                 if (stopped) return stopped;
                 continue;
+            }
+            // A long queue on a slow connection must not outlast the lease it is shown under.
+            if (trip.maybeSentTo === undefined && live?.due(trip)) {
+                const ended = await confirmShare();
+                if (ended) return ended;
             }
             // A forced flush can skip local backoff, but must respect the points route's Retry-After.
             if (pointsUntil === undefined || deps.lock?.localOnly)
@@ -953,8 +979,7 @@ export function createSync(deps: SyncDeps): Sync {
             const reply = await deps.api.deleteTrip(uuid);
             if (!still()) return 'stop';
             if ((reply.status >= 200 && reply.status < 300) || reply.status === 404) {
-                failures = 0;
-                walkWaits.delete(uuid);
+                answered(uuid);
                 await settleDiscard(deps.store, owner, uuid);
                 if (still()) deps.onEvent?.({ type: 'discarded', uuid });
                 continue;
@@ -1021,6 +1046,24 @@ export function createSync(deps: SyncDeps): Sync {
         return true;
     }
 
+    /**
+     * A live share is renewed only when the server is known to have every batch. One that got no answer therefore goes again at
+     * each beat once the renewal is due, for the wait after a lost connection can be longer than the lease.
+     */
+    const repeatsForShare = (trip: TripRecord, live?: Awaited<ReturnType<typeof publication>>) =>
+        trip.maybeSentTo !== undefined && !!live?.due(trip);
+
+    /** One walk's turn. A walk that went away under it (deleted, or moved by another tab) is left. */
+    async function turn(trip: TripRecord, force: boolean): Promise<Turn> {
+        try {
+            return await sendTrip(trip, force);
+        } catch (error) {
+            // Anything else is the store's.
+            if (!(error instanceof Gone)) throw error;
+            return 'done';
+        }
+    }
+
     /** One round over the owner's walks, oldest first. The caller holds the lock. */
     async function round(force: boolean) {
         const owner = deps.owner();
@@ -1038,12 +1081,18 @@ export function createSync(deps: SyncDeps): Sync {
         // Ordinary network backoff does not postpone a withdrawal. Publication
         // enforces the account Retry-After independently, including across tabs.
         const accountWait = Math.max(await accountDelay(owner), sharedDelay(owner));
-        let waitUntil = Math.max(accountWait, force ? 0 : blockedUntil);
+        const paused = () => (force ? 0 : Math.max(blockedUntil, networkUntil));
+        let waitUntil = Math.max(accountWait, paused());
         if ((!uploads || waitUntil > deps.now()) && owner !== GUEST && confirmedAccount()) {
-            for (const trip of ordinary ? await deps.store.trips(owner) : exceptions)
-                if (trip.publication) await (await publication())?.check(trip);
-            // Renewal or withdrawal may just have started an account-wide cooldown.
-            if (uploads || discards) waitUntil = Math.max(waitUntil, await accountDelay(owner), sharedDelay(owner));
+            const throttled = Math.max(accountWait, force ? 0 : blockedUntil) > deps.now();
+            for (const trip of ordinary ? await deps.store.trips(owner) : exceptions) {
+                if (!trip.publication) continue;
+                const live = await publication();
+                if (uploads && !throttled && repeatsForShare(trip, live)) await turn(trip, false);
+                else await live?.check(trip);
+            }
+            // Renewal or withdrawal may just have started an account-wide cooldown, and an answer ends the network's wait.
+            if (uploads || discards) waitUntil = Math.max(paused(), await accountDelay(owner), sharedDelay(owner));
         }
         if (!uploads && !discards) return change({ status: 'idle', waiting: await countWaiting() });
         if (waitUntil > deps.now()) return change({ status: 'waiting', retryAtMs: waitUntil });
@@ -1055,14 +1104,7 @@ export function createSync(deps: SyncDeps): Sync {
         const trips = (stopped || !uploads ? [] : (candidates ?? (await deps.store.trips(owner))))
             .filter((trip) => !trip.failed && (ordinary || trip.publication || mode(trip, device) === 'live'))
             .sort((a, b) => a.startedAtMs - b.startedAtMs);
-        for (const trip of trips) {
-            try {
-                if ((await sendTrip(trip, force)) === 'stop') break;
-            } catch (error) {
-                // A walk that went away under the round (deleted, or moved by another tab) is left; anything else is the store's.
-                if (!(error instanceof Gone)) throw error;
-            }
-        }
+        for (const trip of trips) if ((await turn(trip, force)) === 'stop') break;
         const waiting = await countWaiting();
         // A stop sets its own status. Otherwise the round ended well, unless a walk is waiting on its
         // own: that is shown as a pause.
@@ -1109,7 +1151,8 @@ export function createSync(deps: SyncDeps): Sync {
                 if (owner === GUEST || !active() || needsSignIn || !deps.api.live || !deps.lock || deps.lock.localOnly)
                     return;
                 since = erased(owner);
-                if (Math.max(blockedUntil, await accountDelay(owner), sharedDelay(owner)) > deps.now()) return;
+                const wait = Math.max(blockedUntil, networkUntil, await accountDelay(owner), sharedDelay(owner));
+                if (wait > deps.now()) return;
                 const trip = await deps.store.trip(uuid);
                 if (
                     !trip?.running ||

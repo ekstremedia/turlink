@@ -85,7 +85,8 @@ function newDevice(): Device {
 }
 
 /** A repeated create can only acknowledge an empty walk. A partial or ambiguous upload
- * settles ordinary numbering but cannot certify what is stored at those numbers. */
+ * settles ordinary numbering but cannot certify what is stored at those numbers.
+ * The exact repeat of a batch that was stored, with its answer lost, is confirmed with nothing accepted. */
 function acknowledge(trip: TripRecord, reply: Reply, sent?: number): Device | undefined {
     const device = trip.device;
     const revision = reply.body?.revision;
@@ -101,9 +102,39 @@ function acknowledge(trip: TripRecord, reply: Reply, sent?: number): Device | un
         return { ...device, generation, revision };
     }
     const confirmed = device.confirmed + sent;
-    if (reply.body?.accepted !== sent || reply.body?.next_seq !== confirmed) return;
+    const accepted = reply.body?.accepted;
+    if ((accepted !== sent && accepted !== 0) || reply.body?.next_seq !== confirmed) return;
     return { ...device, revision, confirmed };
 }
+
+/** The server shows a walk this long after the last renewal it took. */
+const LEASE_MS = 60_000;
+/** A share is renewed this long after it was last confirmed, which leaves time for several tries. */
+const RENEW_MS = 20_000;
+/**
+ * When the lease of each decision runs out, by this page's steady clock, which no change of the wall clock moves. Only the page
+ * that records may renew, and a share does not outlive it, so nothing of this is stored.
+ */
+const leases = new Map<string, number>();
+
+/** Counts the lease of an answer from when it was asked for (`asked`): the server began to count later than that. */
+function hold(authority: string, asked: number, body: Reply['body']) {
+    const { server_ms: now, source_until_ms: source, grant_until_ms: grant } = body ?? {};
+    const ends = [source, grant].filter((until) => typeof until === 'number');
+    leases.set(
+        authority,
+        asked + Math.min(LEASE_MS, ...(typeof now === 'number' ? ends.map((until) => until - now) : [])),
+    );
+}
+
+/** What is left of the lease, in milliseconds. One that this page has not seen given counts from now. */
+function leaseLeft({ authority }: Publication) {
+    if (!leases.has(authority)) leases.set(authority, performance.now() + LEASE_MS);
+    return leases.get(authority)! - performance.now();
+}
+
+/** No answer, or a server that could not give one: it says nothing of the share. */
+const lost = ({ status }: Reply) => status === 0 || status >= 500;
 
 type Target = Pick<TripRecord, 'owner' | 'uuid'>;
 const refused: Reply = { status: 412 };
@@ -297,7 +328,8 @@ export function publisher(
         return reply;
     }
 
-    async function stop(trip: TripRecord): Promise<Reply> {
+    /** `lapsed`: the share ends without the person's Stop. */
+    async function stop(trip: TripRecord, lapsed = false): Promise<Reply> {
         const publication = trip.publication;
         if (!publication || !api.live) return refused;
         const { epoch, generation } = publication;
@@ -305,7 +337,8 @@ export function publisher(
             held.owner === trip.owner &&
             held.publication?.epoch === epoch &&
             held.publication.generation === generation;
-        const fenced = await fenceWithdrawal(store, trip.uuid, trip.owner, epoch);
+        const fenced = await fenceWithdrawal(store, trip.uuid, trip.owner, epoch, lapsed);
+        leases.delete(publication.authority);
         if (publication.authority) await revokeLive(trip.uuid, publication.authority);
         if (!fenced || !same(fenced)) return refused;
         const reply = await withdraw(trip, publication);
@@ -319,9 +352,14 @@ export function publisher(
         return reply;
     }
 
+    /** Whether the share is to be confirmed now, by the clock that says so first. */
+    const due = ({ publication: live }: TripRecord) =>
+        !!live && !live.stopping && (live.renewAt <= deps.now() || leaseLeft(live) <= LEASE_MS - RENEW_MS);
+
     return {
         acknowledge,
         newDevice,
+        due,
         stop,
         withdraw,
         audience: (trip: TripRecord, inspection?: () => boolean) =>
@@ -352,7 +390,7 @@ export function publisher(
                 // An offer preserves earlier viewers. Never broaden their history
                 // when a device edit was missed while the sheet was open.
                 if (!(await allowed(trip, trip.publication))) {
-                    await stop(trip);
+                    await stop(trip, true);
                     return refused;
                 }
                 // Refuse an old sheet before it can replace the pending-stop record for a newer decision.
@@ -392,7 +430,7 @@ export function publisher(
                 fence,
                 permit,
                 authority,
-                renewAt: deps.now() + 20_000,
+                renewAt: deps.now() + RENEW_MS,
                 stopping: true,
                 preparing: true,
                 priorEpoch: observed.epoch,
@@ -400,10 +438,11 @@ export function publisher(
                 confirmation: 'username' in decision ? decision.operation : crypto.randomUUID(),
             };
             // A crash or unknown reply leaves a stop for the attempted epoch, never permission to renew it.
+            // Those who could follow before lose the walk then too, which the person is told.
             const held = await store.updateTrip(uuid, (now) =>
                 now.publication?.stopping || now.owner !== trip.owner || now.cancelledConsent !== cancelledConsent
                     ? {}
-                    : { publication },
+                    : { publication, ...(now.publication ? { sharingEnded: true as const } : {}) },
             );
             if (
                 !held?.publication?.preparing ||
@@ -421,7 +460,7 @@ export function publisher(
             const settle = (next?: Publication) =>
                 store.updateTrip(uuid, (now) =>
                     now.publication?.preparing && now.publication.epoch === publication.epoch
-                        ? { publication: next }
+                        ? { publication: next, ...(next && !next.stopping ? { sharingEnded: undefined } : {}) }
                         : {},
                 );
             if (!(await permitted())) {
@@ -435,6 +474,7 @@ export function publisher(
                     : 'public_mask' in decision
                       ? { public_mask: decision.public_mask, ...(route ? { public_route: route } : {}) }
                       : { mode: decision.mode, friends: decision.friends };
+            const asked = performance.now();
             const reply = await request(
                 held,
                 'username' in decision ? 'request' : 'public_mask' in decision ? 'publish' : 'replace',
@@ -532,24 +572,31 @@ export function publisher(
                     priorConsent: undefined,
                 });
                 if (!saved?.publication || saved.publication.stopping) return refused;
+                hold(authority, asked, reply.body);
             } else if (reply.status >= 400 && reply.status < 500) {
                 await settle(trip.publication);
             } else await settle({ ...publication, preparing: false });
             return reply;
         },
-        /** Revoke before reconnect upload. No GPS is needed to renew during a pause. */
+        /**
+         * Revoke before reconnect upload. No GPS is needed to renew during a pause. A request with no answer is tried again at
+         * the next beat, until the lease is over. Nothing is sent meanwhile: `false` says the audience is not confirmed.
+         */
         async check(trip: TripRecord): Promise<boolean> {
             const live = trip.publication;
             if (!live) return true;
             if (!api.live || !current(trip)) return false;
-            const revoke = async () => [204, 404].includes((await stop(trip)).status);
+            const revoke = async () => [204, 404].includes((await stop(trip, true)).status);
             if (live.stopping || !trip.device || !(await unchanged(trip, live))) return revoke();
             const owner = await holder(trip, live);
             if (owner === 'other') return false;
-            if (!owner) return revoke();
-            if (live.renewAt > deps.now() || trip.maybeSentTo !== undefined) return true;
+            if (!owner || leaseLeft(live) <= 0) return revoke();
+            // The proof of a renewal is what the server has. A batch without an answer goes again first (`sync.ts`).
+            if (!due(trip) || trip.maybeSentTo !== undefined) return true;
             const result = await request(trip, 'audience');
             if (result.status === 429) return false;
+            // No answer is also what a request gets that was held back here, so what allows the share is read again.
+            if (lost(result) && (await allowed(trip, live))) return false;
             const state = result.body;
             if (
                 result.status !== 200 ||
@@ -582,30 +629,35 @@ export function publisher(
                 () => inRecorder(trip, live),
                 trip,
             );
+            const asked = performance.now();
             const lease = await request(
                 trip,
                 'lease',
                 { ...fields, pulse: state.pulse, ...(live.publicMask ? { public_mask: live.publicMask } : {}) },
                 permitted,
             );
-            if (lease.status === 429) return false;
+            if (lease.status === 429 || (lost(lease) && (await permitted()))) return false;
             if (lease.status === 412 && (await allowed(trip, live))) {
-                // A viewer may leave after the read. Retry a changed audience on the next beat.
+                // A viewer may leave after the read, and a renewal whose answer was lost may count only now.
+                // Retry a changed audience on the next beat.
                 const latest = await request(trip, 'audience');
-                if (latest.status === 429) return false;
+                if (latest.status === 429 || (lost(latest) && (await allowed(trip, live)))) return false;
                 if (
                     latest.status === 200 &&
                     latest.body?.generation === live.generation &&
                     latest.body.consent_epoch === live.epoch &&
                     latest.body.active === true &&
-                    (latest.body.epoch !== state.epoch || latest.body.version !== state.version)
+                    (latest.body.epoch !== state.epoch ||
+                        latest.body.version !== state.version ||
+                        latest.body.pulse !== state.pulse)
                 )
                     return false;
             }
             if (lease.status !== 200 || !(await allowed(trip, live))) return revoke();
+            hold(live.authority, asked, lease.body);
             const saved = await store.updateTrip(trip.uuid, (now) =>
                 now.publication?.epoch === live.epoch && !now.publication.stopping
-                    ? { publication: { ...live, renewAt: deps.now() + 20_000 } }
+                    ? { publication: { ...live, renewAt: deps.now() + RENEW_MS } }
                     : {},
             );
             return !!saved?.publication && !saved.publication.stopping;
@@ -616,6 +668,7 @@ export function publisher(
             const send =
                 publication &&
                 !publication.stopping &&
+                leaseLeft(publication) > 0 &&
                 publication.zones &&
                 publication.zones === (await stamp(zones)) &&
                 mode(trip) === 'live' &&
