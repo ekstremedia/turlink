@@ -26,6 +26,10 @@ publish.workspace = true
 name = "app"
 
 [dependencies]
+# Self-hosted registration proofs. Two purpose-specific signing keys are derived from APP_KEY.
+altcha = "1.1.0"
+hkdf = "0.13"
+rand = "0.10"
 laravel-rust = { version = "0.7", features = ["database-postgres", "redis", "reverb"] }
 # The same cache as Throttle. Only this crate exposes the bucket that can return a reserved attempt.
 laravel-cache = { package = "laravel-rust-cache", version = "0.7" }
