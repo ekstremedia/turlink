@@ -783,6 +783,16 @@ async fn the_tiles_limit_is_3000_a_minute_for_each_address(app: Application) {
     ask([10, 0, 0, 1]).await.assert_status(429);
 }
 
+#[laravel::test]
+async fn tile_requests_from_the_same_ipv6_network_share_one_allowance(app: Application) {
+    app.freeze_time();
+    let address = format!("/api/routes/map/{}/5/0/0", "0".repeat(32));
+    let ask = async |net: u16, host: u16| app.get(&address).with_ip([0x2001, 0xdb8, 0, net, 0, 0, 0, host]).await;
+    ask(1, 1).await.assert_header("x-ratelimit-remaining", "2999");
+    ask(1, 2).await.assert_header("x-ratelimit-remaining", "2998");
+    ask(2, 1).await.assert_header("x-ratelimit-remaining", "2999");
+}
+
 #[test]
 fn the_addresses_that_are_counted_are_bounded_and_those_near_the_limit_stay() {
     const SECOND: i64 = 1_000_000_000;

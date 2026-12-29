@@ -104,21 +104,21 @@ pub fn routes(route: &mut Router) {
     // A trip read by its code: no token, no cookie, and the answer is `private, no-store` because a withdrawn
     // share must die at once. Counted per address (there is no account), the file apart from the page's data.
     route.get("/shared/{code}", shared::show).middleware((
+        keep_private,
         Throttle::per_minute(60).bucket("shared-read"),
         count_dead_codes,
-        CacheHeaders::new().private().no_store(),
     ));
-    // Whether the code still reads, asked once a minute by every page that has the trip open. The count is its own, so
-    // that open pages take no read from the people behind the same address, and `count_dead_codes` is shared with the
-    // read, so that it gives nobody more guesses. `keep_private` is outside both, for their `429`.
+    // Open pages check the status once a minute without spending a read. A failed lookup counts across
+    // the read, the status, the file and the live link. Keep the limits' 429 responses private too.
     route.get("/shared/{code}/status", shared_status::show).middleware((
         keep_private,
         Throttle::per_minute(300).bucket("shared-status"),
         count_dead_codes,
     ));
     route.get("/shared/{code}/gpx", shared_gpx::show).middleware((
+        keep_private,
         Throttle::per_minute(60).bucket("shared-gpx"),
-        CacheHeaders::new().private().no_store(),
+        count_dead_codes,
     ));
 
     // The route catalogue is the same for everyone: no token is read, so a guest and an account get the same.

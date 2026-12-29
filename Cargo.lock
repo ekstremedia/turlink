@@ -3058,7 +3058,7 @@ dependencies = [
 [[package]]
 name = "laravel-yr"
 version = "0.5.0"
-source = "git+https://github.com/ekstremedia/laravel-yr-rust?tag=v0.5.0#a022e471cc0bf2ece1b0e87da5e635d90b597854"
+source = "git+https://github.com/ekstremedia/laravel-yr-rust?rev=a022e471cc0bf2ece1b0e87da5e635d90b597854#a022e471cc0bf2ece1b0e87da5e635d90b597854"
 dependencies = [
  "flate2",
  "laravel-rust",
@@ -5262,6 +5262,7 @@ dependencies = [
  "image",
  "image-webp",
  "laravel-rust",
+ "laravel-rust-cache",
  "laravel-yr",
  "lettre",
  "libc",

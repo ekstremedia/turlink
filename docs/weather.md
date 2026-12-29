@@ -90,8 +90,10 @@ Make it again when the log says "MET's set of radars has changed":
 No test asks MET or NVE. The Rust tests fake the client and refuse stray requests. The browser tests answer the routes
 themselves (`tests/browser/weather-support.ts`).
 
-The client for MET is [laravel-yr](https://github.com/ekstremedia/laravel-yr-rust), pinned by its git tag in
-`Cargo.toml`. After changing the tag, run:
+The MET client [laravel-yr](https://github.com/ekstremedia/laravel-yr-rust) is pinned in `Cargo.toml` to the full
+commit of v0.5.0. An automated update once chose an older tag that required a different Laravel version. To upgrade,
+check the release against our Laravel version and set `rev` to the reviewed commit. Then run the commands below
+and check that `Cargo.lock` records the same commit.
 
 ```shell
 cargo update -p laravel-yr

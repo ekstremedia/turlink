@@ -35,5 +35,5 @@ multiple-versions = "warn"
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
-# Our own MET Norway package, public: pinned to a tag, and by git until it is on crates.io.
+# Our own MET Norway package, public: pinned to a Git revision until it is on crates.io.
 allow-git = ["https://github.com/ekstremedia/laravel-yr-rust"]

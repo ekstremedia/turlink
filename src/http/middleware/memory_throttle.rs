@@ -29,6 +29,7 @@ pub struct MemoryThrottle {
 }
 
 impl MemoryThrottle {
+    /// Allow at most `max` requests a minute, with room for the usual number of networks.
     pub fn per_minute(max: u32) -> Self {
         Self::new(max, Duration::from_secs(60), ADDRESSES)
     }
@@ -50,6 +51,11 @@ impl MemoryThrottle {
     /// Counts one request made at `now`: how many the address has left, or how long until it has one again. A
     /// request that is refused costs nothing.
     pub fn take(&self, address: IpAddr, now: i64) -> Result<u32, Duration> {
+        // Match the framework's IPv6 /64 without allocating a string for every tile.
+        let address = match address.to_canonical() {
+            IpAddr::V6(ip) => IpAddr::V6((ip.to_bits() & (u128::MAX << 64)).into()),
+            v4 => v4,
+        };
         let mut full_at = self.full_at.lock().unwrap_or_else(PoisonError::into_inner);
         let taken = full_at.get(&address).map_or(now, |&at| at.max(now)) + self.interval;
         let over = taken - now - self.span;

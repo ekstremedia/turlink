@@ -27,6 +27,8 @@ name = "app"
 
 [dependencies]
 laravel-rust = { version = "0.7", features = ["database-postgres", "redis", "reverb"] }
+# The same cache as Throttle. Only this crate exposes the bucket that can return a reserved attempt.
+laravel-cache = { package = "laravel-rust-cache", version = "0.7" }
 # Relay only WebSocket upgrades to the loopback DEV broker through the existing listener.
 hyper = { version = "1", features = ["client", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
@@ -94,8 +96,9 @@ image-webp = "0.2"
 
 # MET Norway's forecasts and warnings, fetched by MET's rules (`GET /api/weather`, `GET /api/warnings`;
 # docs/app-api.md, "Weather" and "Warnings"). Our own package,
-# public on GitHub and not yet on crates.io, so it is pinned to a tag (`deny.toml` allows that one source). MIT.
-laravel-yr = { git = "https://github.com/ekstremedia/laravel-yr-rust", tag = "v0.5.0" }
+# public on GitHub and not yet on crates.io. Pin the commit of v0.5.0: the Cargo updater has
+# substituted an older tag with an incompatible framework requirement. See docs/weather.md. MIT.
+laravel-yr = { git = "https://github.com/ekstremedia/laravel-yr-rust", rev = "a022e471cc0bf2ece1b0e87da5e635d90b597854" }
 
 # The radar on the map (`src/support/radar/`): `hdf5-reader` reads MET's NetCDF-4 files through a storage of our own, so
 # that 1.6 MB of 12 is fetched, and `png` writes our picture (a palette of six, a quarter smaller than lossless WebP). Both
