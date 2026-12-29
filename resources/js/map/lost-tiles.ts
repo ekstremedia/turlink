@@ -85,7 +85,7 @@ function watchSprite(map: MapLibreMap) {
         if (missing()) retry.failed();
         else retry.done();
     });
-    map.once('remove', retry.dispose);
+    map.once('remove', () => retry.dispose());
 }
 
 /** Watches `map` until it is removed. */

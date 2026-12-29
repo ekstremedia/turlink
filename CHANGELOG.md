@@ -35,6 +35,8 @@ written as [Release notes](docs/changelog.md) says.
   reason that was written was lost.
 - Answer a friend request that is accepted twice with the same friendship. After a lost answer the second press got a
   404, and the apps took the new friend off the list.
+- Recover missing icons on all maps and keep the selected place when a review map comes back. A stalled script or
+  archive request now times out so a new attempt can begin.
 - Ask the server again for a map archive's header or directory that could not be read. One lost answer was kept for the
   life of the page, so the map stayed blank until it was reloaded.
 - Load the contour lines' worker again after a lost try, on every map. "Contour lines" on a live link stays on and the

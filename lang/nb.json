@@ -1271,7 +1271,7 @@
     "changelog.note.mail_route": "Knappen i e-posten om en rute eller en melding åpner nå ruta også i Android-appen.",
     "changelog.note.route_reports": "Meldinger om fare på en rute blir stående når den som laget ruta, retter tittelen eller teksten.",
     "changelog.note.accept_again": "Mister du nettet idet du godtar en venneforespørsel, kan du trygt trykke Godta en gang til.",
-    "changelog.note.map_returns": "Mister du dekningen, lastes resten av kartet av seg selv når den er tilbake.",
+    "changelog.note.map_returns": "Kartet og symbolene som manglet, lastes av seg selv når du får dekning igjen.",
     "changelog.note.gpx_draft": "GPX-verktøyet tar vare på utkastet ditt selv om nettet er dårlig når du fortsetter redigeringen.",
     "changelog.note.route_changes": "Endringer du ikke har lagret i en rute fra Mine ruter, blir ikke lenger borte når du åpner kartet i en annen fane.",
     "changelog.note.draw_weak_signal": "Du kan tegne videre på en rute selv om dekningen er dårlig. Hvis høyden til et punkt ikke kan hentes, tegnes punktet uten.",
