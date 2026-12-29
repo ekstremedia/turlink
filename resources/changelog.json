@@ -1,5 +1,6 @@
 {
     "web": [
+        "changelog.note.renamed_trip",
         "changelog.note.later_walk",
         "changelog.note.slow_clock",
         "changelog.note.history",

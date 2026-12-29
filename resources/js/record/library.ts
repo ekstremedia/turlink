@@ -126,6 +126,25 @@ export function forgetGuestFavourites(): void {
 export type Ruler = () => Promise<Metres | null>;
 
 /**
+ * Where the `server_time` of the last list that was read whole is kept. Earlier versions kept it as `lastSync` and passed over
+ * names: without that mark the whole list is read once more, and what was renamed meanwhile is caught up with.
+ */
+export const LAST_LIST = 'lastList';
+
+/**
+ * Gives this device's copy of a sent walk the name the server has for it (R16): the name typed here went with the end, so the
+ * server's is the later word. `walk` is the copy from before the server was asked. One that was named again since is newer than
+ * the answer and stays, and the next answer settles it.
+ */
+export async function followName(store: Store, walk: TripRecord, summary: unknown): Promise<void> {
+    const { name } = (summary ?? {}) as { name?: unknown };
+    if (!walk.endSent || typeof name !== 'string' || !name || name === (walk.typedName ?? walk.name)) return;
+    await store.updateTrip(walk.uuid, (now) =>
+        now.typedName === walk.typedName && now.name === walk.name ? { name, typedName: undefined } : {},
+    );
+}
+
+/**
  * Brings this device's copy of a sent walk in step with the server's summary of it. A cut ("Trim turen"), made here or
  * anywhere else, moves the start later or the end earlier, and nothing else does; the fixes outside a moved end are marked
  * cut and the numbers are the summary's. An end that did not move is left alone, and a mark once made stays. Says whether
@@ -135,12 +154,10 @@ export async function followCut(store: Store, walk: TripRecord, summary: unknown
     const {
         started_at_ms: from,
         ended_at_ms: to,
-        name,
         totals,
     } = (summary ?? {}) as {
         started_at_ms?: unknown;
         ended_at_ms?: unknown;
-        name?: unknown;
         totals?: Record<string, unknown>;
     };
     if (walk.running || !walk.endSent || typeof from !== 'number' || typeof to !== 'number') return false;
@@ -179,7 +196,7 @@ export async function followCut(store: Store, walk: TripRecord, summary: unknown
     };
     // Every list names a cut walk again: nothing is written, or read again, while it says the same.
     if (JSON.stringify(cut) === JSON.stringify(walk.cut)) return false;
-    await store.updateTrip(walk.uuid, { cut, ...(typeof name === 'string' && name ? { name } : {}) });
+    await store.updateTrip(walk.uuid, { cut });
     return true;
 }
 
@@ -203,7 +220,8 @@ export interface Refreshed {
  * `confirmed` is asked after the list was read and before anything is removed: the account may have changed in another tab
  * meanwhile, and a list read as one account says nothing of the walks of another.
  *
- * A walk the list names whose ends were cut since (here or elsewhere) is marked so on this device (`followCut`).
+ * A walk the list names whose ends were cut since (here or elsewhere) is marked so on this device (`followCut`), and one that
+ * was renamed has its new name (`followName`).
  */
 export async function refreshTrips(
     store: Store,
@@ -212,7 +230,8 @@ export async function refreshTrips(
     confirmed: () => boolean = () => true,
     ruler: Ruler = async () => null,
 ): Promise<Refreshed> {
-    const since = await store.meta<string>(ownerKey('lastSync', owner));
+    const since = await store.meta<string>(ownerKey(LAST_LIST, owner));
+    const before = new Map((await store.trips(owner)).map((trip) => [trip.uuid, trip]));
     /** The trips the list named, with the summaries it gave of them. */
     const present = new Map<string, unknown>();
     const deleted = new Set<string>();
@@ -245,13 +264,14 @@ export async function refreshTrips(
     if (!confirmed()) return { status: 0, removed: [] };
 
     const removed: string[] = [];
-    /** A walk whose cut could not be judged: `since` stays where it is, so that the next list names it again. */
+    /** A walk whose name or cut could not be followed: `since` stays where it is, so that the next list names it again. */
     let unjudged = false;
     for (const trip of await store.trips(owner)) {
         if (trip.running) continue;
         const summary = present.get(trip.uuid);
         // One walk that cannot be judged must not stop the rest of the list.
         if (summary && trip.created) {
+            await followName(store, before.get(trip.uuid) ?? trip, summary).catch(() => (unjudged = true));
             const { edit_version, updated_at } = summary as { edit_version?: number; updated_at?: string };
             if (edit_version && trip.endSent) {
                 if (trip.cut?.version !== edit_version || trip.cut.updated !== updated_at)
@@ -275,7 +295,7 @@ export async function refreshTrips(
         await store.deleteTrip(trip.uuid);
         removed.push(trip.uuid);
     }
-    if (serverTime && !unjudged) await store.putMeta(ownerKey('lastSync', owner), serverTime);
+    if (serverTime && !unjudged) await store.putMeta(ownerKey(LAST_LIST, owner), serverTime);
     return { status: 200, removed };
 }
 

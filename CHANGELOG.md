@@ -12,6 +12,10 @@ written as [Release notes](docs/changelog.md) says.
   after that answer, or one that went on through a sign-in, was in no list and was never sent. The browser now remembers
   which trips were declined, asks when a guest's walk ends under an account, and finds a guest's running walk again after
   a reload. Whoever has answered before is asked once more about the trips still on the device.
+- Show a walk's new name on the browser that recorded it, after a rename on the site or another device. The name held in
+  that browser always won. A name typed here still wins until the end of the walk is sent. The browser reads the whole
+  list of trips once more, for renames it has passed over. A sent trip is not renamed while the account is unconfirmed,
+  because nothing would send the name.
 - Prepare issue forms for bugs, ideas and setup questions. Review container updates and pinned dependencies separately.
 
 - Show the whole map menu on a phone held sideways, including the language and theme controls.

@@ -4,6 +4,7 @@
 import { afterEach, describe, expect, it } from 'vite-plus/test';
 import {
     GUEST_LIMIT,
+    LAST_LIST,
     adopt,
     cleanZone,
     cutUnsent,
@@ -18,13 +19,31 @@ import {
     type AccountApi,
 } from '../../resources/js/record/library';
 import type { Reply } from '../../resources/js/record/sync';
-import { memoryStore, ownerKey } from '../../resources/js/record/store';
-import { GUEST, accountOwner, type Zone } from '../../resources/js/record/types';
+import { memoryStore, ownerKey, type Store } from '../../resources/js/record/store';
+import { GUEST, accountOwner, type TripRecord, type Zone } from '../../resources/js/record/types';
 import { uncut } from '../../resources/js/record/tracks';
+import { nameOfDevice } from '../../resources/js/trips/reading';
 import { cutCircle } from '../../resources/js/record/zones';
 import { START, T0, haversine, tripRecord } from './record-support';
 
 const ME = accountOwner(7);
+
+/** A server that answers `GET trips` with these pages. */
+function listing(
+    pages: Array<Record<string, unknown>>,
+    asked: Array<Record<string, string | undefined>> = [],
+): AccountApi {
+    let page = 0;
+    return {
+        list: async (query) => {
+            asked.push(query);
+            const body = pages[page++]!;
+            return { status: 200, body };
+        },
+        seqTrack: async () => ({ status: 404 }),
+        deletePoints: async () => ({ status: 404 }),
+    };
+}
 
 describe('the guest limit (R9a)', () => {
     async function guestWith(
@@ -71,6 +90,141 @@ describe('the guest limit (R9a)', () => {
         const roomy = await guestWith(2);
         await makeRoomForGuest(roomy);
         expect(await roomy.trips(GUEST)).toHaveLength(2);
+    });
+});
+
+describe('a walk renamed elsewhere', () => {
+    const shown = async (store: Store, uuid = 'w') => nameOfDevice((await store.trip(uuid))!, (key) => key);
+    /** What `GET trips` says of a trip after `PATCH trips/{uuid}` or the editor's `details`: the same ends, another name. */
+    const summary = (name: string | null, more = {}) => ({
+        uuid: 'w',
+        name,
+        started_at_ms: T0,
+        ended_at_ms: T0 + 15_000,
+        updated_at: '2026-12-18T12:00:00.000Z',
+        totals: { point_count: 4, distance_m: 120, duration_s: 15 },
+        ...more,
+    });
+    /** A sent walk of four fixes, held under `names`. */
+    async function held(names: Partial<TripRecord>) {
+        const store = memoryStore();
+        await store.putTrip(
+            tripRecord('w', ME, {
+                created: true,
+                endSent: true,
+                nextN: 4,
+                nextSeq: 4,
+                endedAtMs: T0 + 15_000,
+                ...names,
+            }),
+        );
+        for (let n = 0; n < 4; n++)
+            await store.appendFix('w', { n, t: T0 + n * 5000, lat: 60, lon: 10 + n * 0.001, hidden: false });
+        return store;
+    }
+
+    it.each([
+        ['no name', {}],
+        ['a name the server gave', { name: 'Tur' }],
+        ['a name typed here', { typedName: 'Tur', name: 'Tur' }],
+        ['a name typed here after it was sent', { typedName: 'Tur', name: 'Åsen' }],
+    ])('has its new name here too, over %s, and the originals as they were', async (_, names) => {
+        const store = await held(names);
+        const before = await store.fixes('w');
+        await refreshTrips(store, listing([{ trips: [summary('Rundt vannet')], server_time: 'T' }]), ME);
+        expect(await shown(store)).toBe('Rundt vannet');
+        expect(await store.fixes('w')).toEqual(before);
+    });
+
+    it('has it together with a corrected line and with a cut', async () => {
+        const corrected = await held({ typedName: 'Tur', name: 'Tur' });
+        const trip = summary('Rundt vannet', { edit_version: 1 });
+        const api = listing([{ trips: [trip], server_time: 'T' }]);
+        const at = [0, 1, 3];
+        api.seqTrack = async () => ({
+            status: 200,
+            body: {
+                trip,
+                track: {
+                    seq: at,
+                    t: at.map((n) => T0 + n * 5000),
+                    lat: at.map(() => 60),
+                    lon: at.map((n) => 10 + n * 0.001),
+                    starts: [],
+                },
+            },
+        });
+        await refreshTrips(corrected, api, ME);
+        expect(await shown(corrected)).toBe('Rundt vannet');
+        expect((await corrected.trip('w'))!.cut).toMatchObject({ version: 1, removed: [2] });
+
+        const cut = await held({ typedName: 'Tur', name: 'Tur' });
+        const shorter = summary('Rundt vannet', { ended_at_ms: T0 + 10_000 });
+        await refreshTrips(cut, listing([{ trips: [shorter], server_time: 'T' }]), ME);
+        expect(await shown(cut)).toBe('Rundt vannet');
+        expect((await cut.trip('w'))!.cut).toMatchObject({ toN: 2 });
+    });
+
+    it('has it though its corrected line cannot be read now', async () => {
+        const store = await held({ typedName: 'Tur' });
+        const api = listing([{ trips: [summary('Rundt vannet', { edit_version: 1 })], server_time: 'T' }]);
+        api.seqTrack = async () => ({ status: 0 });
+        await refreshTrips(store, api, ME);
+        expect(await shown(store)).toBe('Rundt vannet');
+    });
+
+    it('keeps the name typed here while its end is not sent, and the name it has when the server has none', async () => {
+        const waiting = await held({ typedName: 'Min tur', endSent: false });
+        await refreshTrips(waiting, listing([{ trips: [summary('Rundt vannet')], server_time: 'T' }]), ME);
+        expect(await shown(waiting)).toBe('Min tur');
+
+        for (const name of [null, '']) {
+            const store = await held({ typedName: 'Min tur' });
+            await refreshTrips(store, listing([{ trips: [summary(name)], server_time: 'T' }]), ME);
+            expect(await shown(store)).toBe('Min tur');
+        }
+    });
+
+    it('keeps a name given here while the list was on its way: the next list settles it', async () => {
+        const store = await held({ name: 'Tur' });
+        const pages = [
+            { trips: [summary('Tur fra listen')], server_time: 'T1' },
+            { trips: [summary('Navn herfra')], server_time: 'T2' },
+        ];
+        const asked: unknown[] = [];
+        const api = listing(pages, asked as never);
+        const list = api.list.bind(api);
+        api.list = async (query) => {
+            const reply = await list(query);
+            if (asked.length === 1) await store.updateTrip('w', { typedName: 'Navn herfra' });
+            return reply;
+        };
+        await refreshTrips(store, api, ME);
+        expect(await shown(store)).toBe('Navn herfra');
+        await refreshTrips(store, api, ME);
+        expect(asked).toEqual([{}, { since: 'T1' }]);
+        expect(await shown(store)).toBe('Navn herfra');
+    });
+
+    it('keeps what it has without a network, and after a refusal', async () => {
+        for (const status of [0, 429, 500]) {
+            const store = await held({ typedName: 'Tur' });
+            const api = { ...listing([]), list: async () => ({ status }) };
+            expect((await refreshTrips(store, api, ME)).status).toBe(status);
+            expect(await shown(store)).toBe('Tur');
+        }
+    });
+
+    it('reads the whole list once, for the names an earlier version passed over', async () => {
+        const store = await held({ typedName: 'Tur' });
+        await store.putMeta(ownerKey('lastSync', ME), '2026-12-18T10:00:00.000Z');
+        const asked: Array<Record<string, string | undefined>> = [];
+        const page = { trips: [summary('Rundt vannet')], full: true, server_time: '2026-12-18T11:00:00.000Z' };
+        const api = listing([page, { trips: [], full: false, server_time: '2026-12-18T12:00:00.000Z' }], asked);
+        await refreshTrips(store, api, ME);
+        await refreshTrips(store, api, ME);
+        expect(asked).toEqual([{}, { since: '2026-12-18T11:00:00.000Z' }]);
+        expect(await shown(store)).toBe('Rundt vannet');
     });
 });
 
@@ -178,23 +332,6 @@ describe('the first sign-in’s question about the guest’s favourites', () => 
 });
 
 describe('trips deleted elsewhere leave this browser (R24)', () => {
-    /** A server that answers `GET trips` with these pages. */
-    function listing(
-        pages: Array<Record<string, unknown>>,
-        asked: Array<Record<string, string | undefined>> = [],
-    ): AccountApi {
-        let page = 0;
-        return {
-            list: async (query) => {
-                asked.push(query);
-                const body = pages[page++]!;
-                return { status: 200, body };
-            },
-            seqTrack: async () => ({ status: 404 }),
-            deletePoints: async () => ({ status: 404 }),
-        };
-    }
-
     async function device() {
         const store = memoryStore();
         // On the server, ended: a, b. Made here and never uploaded: fresh. Being recorded: live.
@@ -219,12 +356,12 @@ describe('trips deleted elsewhere leave this browser (R24)', () => {
         expect(result).toEqual({ status: 200, removed: ['a'] });
         expect((await store.trips(ME)).map((trip) => trip.uuid).sort()).toEqual(['b', 'fresh', 'live']);
         expect(await store.fixes('a')).toEqual([]);
-        expect(await store.meta(ownerKey('lastSync', ME))).toBe('2026-12-18T10:00:00.000Z');
+        expect(await store.meta(ownerKey(LAST_LIST, ME))).toBe('2026-12-18T10:00:00.000Z');
     });
 
     it('asks since the last answer, and removes the trips the tombstones name, and no others', async () => {
         const store = await device();
-        await store.putMeta(ownerKey('lastSync', ME), '2026-12-18T10:00:00.000Z');
+        await store.putMeta(ownerKey(LAST_LIST, ME), '2026-12-18T10:00:00.000Z');
         const asked: Array<Record<string, string | undefined>> = [];
         const result = await refreshTrips(
             store,
@@ -248,12 +385,12 @@ describe('trips deleted elsewhere leave this browser (R24)', () => {
         expect(asked).toEqual([{ since: '2026-12-18T10:00:00.000Z' }]);
         expect(result).toEqual({ status: 200, removed: ['a'] });
         expect((await store.trips(ME)).map((trip) => trip.uuid).sort()).toEqual(['b', 'fresh', 'live']);
-        expect(await store.meta(ownerKey('lastSync', ME))).toBe('2026-12-18T11:00:00.000Z');
+        expect(await store.meta(ownerKey(LAST_LIST, ME))).toBe('2026-12-18T11:00:00.000Z');
     });
 
     it('never removes a walk being recorded or one the server has not been told of, even if it is named or missing', async () => {
         const store = await device();
-        await store.putMeta(ownerKey('lastSync', ME), 'EARLIER');
+        await store.putMeta(ownerKey(LAST_LIST, ME), 'EARLIER');
         await refreshTrips(
             store,
             listing([
@@ -293,7 +430,7 @@ describe('trips deleted elsewhere leave this browser (R24)', () => {
 
         expect(asked).toEqual([{}, { cursor: 'c1' }]);
         expect(result.removed).toEqual([]);
-        expect(await store.meta(ownerKey('lastSync', ME))).toBe('FIRST');
+        expect(await store.meta(ownerKey(LAST_LIST, ME))).toBe('FIRST');
     });
 
     /** An ended walk with `count` queued points, of which `sent` are on the server: `extra` changes the record. */
@@ -398,7 +535,7 @@ describe('trips deleted elsewhere leave this browser (R24)', () => {
 
     it('never removes a walk with unsent fixes, even when the list says it was deleted: it stays, marked, with its originals', async () => {
         const store = memoryStore();
-        await store.putMeta(ownerKey('lastSync', ME), 'EARLIER');
+        await store.putMeta(ownerKey(LAST_LIST, ME), 'EARLIER');
         await endedWalk(store, 'unsent', 5, 2);
         await endedWalk(store, 'sent', 5, 5);
         const result = await refreshTrips(
@@ -424,7 +561,7 @@ describe('trips deleted elsewhere leave this browser (R24)', () => {
 
     it('removes a walk the upload marked gone once nothing of it is unsent, though the list no longer names it (the tombstone was before `since`)', async () => {
         const store = memoryStore();
-        await store.putMeta(ownerKey('lastSync', ME), 'LATER');
+        await store.putMeta(ownerKey(LAST_LIST, ME), 'LATER');
         await endedWalk(store, 'gone', 3, 3, { failed: 'gone' });
         const result = await refreshTrips(
             store,
@@ -439,7 +576,7 @@ describe('trips deleted elsewhere leave this browser (R24)', () => {
 
     it('clears `gone` of a walk the list names as present: the server has it, so it is no longer gone (nothing is removed)', async () => {
         const store = memoryStore();
-        await store.putMeta(ownerKey('lastSync', ME), 'LATER');
+        await store.putMeta(ownerKey(LAST_LIST, ME), 'LATER');
         await endedWalk(store, 'back', 3, 3, { failed: 'gone' });
         await endedWalk(store, 'back-unsent', 3, 1, { failed: 'gone' });
         const result = await refreshTrips(
@@ -458,7 +595,7 @@ describe('trips deleted elsewhere leave this browser (R24)', () => {
 
     it('does not clear `gone` when the list names the walk as present and deleted at once: the tombstone wins', async () => {
         const store = memoryStore();
-        await store.putMeta(ownerKey('lastSync', ME), 'LATER');
+        await store.putMeta(ownerKey(LAST_LIST, ME), 'LATER');
         await endedWalk(store, 'both', 3, 1, { failed: 'gone' });
         await refreshTrips(
             store,
@@ -471,7 +608,7 @@ describe('trips deleted elsewhere leave this browser (R24)', () => {
 
     it('keeps a walk the upload marked gone while something of it is unsent, also when the server never had it (the first PUT was a 404)', async () => {
         const store = memoryStore();
-        await store.putMeta(ownerKey('lastSync', ME), 'LATER');
+        await store.putMeta(ownerKey(LAST_LIST, ME), 'LATER');
         await endedWalk(store, 'never-created', 3, 0, { failed: 'gone' });
         const result = await refreshTrips(
             store,
@@ -494,7 +631,7 @@ describe('trips deleted elsewhere leave this browser (R24)', () => {
 
         expect(result).toEqual({ status: 0, removed: [] });
         expect(await store.trips(ME)).toHaveLength(4);
-        expect(await store.meta(ownerKey('lastSync', ME))).toBeUndefined();
+        expect(await store.meta(ownerKey(LAST_LIST, ME))).toBeUndefined();
     });
 
     it('removes nothing, and remembers nothing, when the answer is not a 200', async () => {
@@ -512,7 +649,7 @@ describe('trips deleted elsewhere leave this browser (R24)', () => {
             expect(result).toEqual({ status, removed: [] });
         }
         expect(await store.trips(ME)).toHaveLength(4);
-        expect(await store.meta(ownerKey('lastSync', ME))).toBeUndefined();
+        expect(await store.meta(ownerKey(LAST_LIST, ME))).toBeUndefined();
     });
 });
 

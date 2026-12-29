@@ -1254,6 +1254,7 @@
     "changelog.web": "Web",
     "changelog.android": "Android",
     "changelog.iphone": "iPhone y iPad",
+    "changelog.note.renamed_trip": "Si cambias el nombre de una ruta en otro dispositivo, también se ve en el navegador que la grabó.",
     "changelog.note.later_walk": "Una ruta grabada antes de iniciar sesión se puede pasar a tu cuenta, aunque ya hayas pasado otras antes.",
     "changelog.note.slow_clock": "Tu ruta se graba aunque el reloj del móvil vaya atrasado.",
     "changelog.note.landscape_menu": "Al poner el móvil en horizontal, puedes ver todo el menú del mapa sin desplazarte.",

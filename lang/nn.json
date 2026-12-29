@@ -1254,6 +1254,7 @@
     "changelog.web": "Nettstaden",
     "changelog.android": "Android",
     "changelog.iphone": "iPhone og iPad",
+    "changelog.note.renamed_trip": "Gjev du ein tur nytt namn på ei anna eining, får han det òg i nettlesaren som tok han opp.",
     "changelog.note.later_walk": "Ein tur du tok opp før du logga inn, kan flyttast til kontoen din òg når du har flytta turar før.",
     "changelog.note.slow_clock": "Turen blir teken opp sjølv om klokka på telefonen går for sakte.",
     "changelog.note.landscape_menu": "Når du held mobilen på sida, ser du heile kartmenyen utan å rulle.",

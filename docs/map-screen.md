@@ -167,8 +167,13 @@ for location "all the time".
 
 ### R16. A trip's name
 
-The server names a trip when it ends, in the language the device sends with the end. A name the person typed is theirs
-and is never replaced. A trip that has not ended has no name. A guest's trip is named after its date, on the device.
+The server names a trip when it ends, in the language the device sends with the end. A name the person typed is theirs,
+and the server never replaces it by itself. A trip that has not ended has no name. A guest's trip is named after its
+date, on the device.
+
+A walk that has been sent can be renamed and corrected on the site or another device. The server's name and line then win
+on the device that recorded it too, at its next sync. A change made on the device that has not been sent yet stays.
+Without a network the device shows the last version it knows. The recorded originals on the device are never changed.
 
 ### R17. Asking for the location
 

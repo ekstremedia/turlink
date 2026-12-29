@@ -3955,6 +3955,44 @@ describe('a saved trip’s menu (R31)', () => {
         expect(it.ctl.state.trips.find((trip) => trip.uuid === 't1')!.typedName).toBe('Kveldstur');
     });
 
+    it('shows the name a sent trip was given elsewhere, in the list and on the map, and not the one typed at Finish', async () => {
+        const it = await recording({ discovered: ACCOUNT });
+        await walkOn(it, 3);
+        it.ctl.openFinish();
+        expect(await it.ctl.saveFinish('Kveldstur')).toBe('saved');
+        const { uuid } = it.ctl.state.trips[0]!;
+        expect(it.server.trips.get(uuid)).toMatchObject({ typedName: 'Kveldstur' });
+        const names = (ctl: typeof it.ctl) => ctl.trips.finderRows().mine.map((row) => row.name);
+
+        const trip = { uuid, name: 'Rundt vannet', started_at_ms: T0, ended_at_ms: T0 + 10_000, totals: {} };
+        it.deps.api.list = async () => ({ status: 0 });
+        const offline = createController(it.deps);
+        await offline.init();
+        await offline.refreshServerTrips();
+        expect(names(offline)).toEqual(['Kveldstur']);
+
+        it.deps.api.list = async () => ({ status: 200, body: { trips: [trip], full: true, server_time: 'T' } });
+        const again = createController(it.deps);
+        await again.init();
+        await again.refreshServerTrips();
+        expect(names(again)).toEqual(['Rundt vannet']);
+        expect(again.trips.tracksKey()).toContain('Rundt vannet');
+    });
+
+    it('does not say that a sent trip was renamed when the account is not confirmed: nothing would send the name', async () => {
+        const it = setup({ discovered: { kind: 'offline', owner: ME, me: null } });
+        const asked = vi.fn(async () => ({ status: 200 }));
+        it.deps.api.rename = asked;
+        await saved(it, ME, 't1', { created: true, endSent: true, name: 'Før' });
+        expect(await it.ctl.trips.rename('t1', 'Etter')).toBe('failed');
+        expect((await it.store.trip('t1'))!.typedName).toBeUndefined();
+        // One whose end is still to be sent takes the name with it.
+        await it.store.putTrip(tripRecord('t2', ME, { created: true }));
+        expect(await it.ctl.trips.rename('t2', 'Etter')).toBe('ok');
+        expect((await it.store.trip('t2'))!.typedName).toBe('Etter');
+        expect(asked).not.toHaveBeenCalled();
+    });
+
     it('keeps the old name when the server says the trip is gone, is refused or is unreachable', async () => {
         const it = setup({ discovered: ACCOUNT });
         await saved(it, ME, 't1', { created: true, name: 'Før' });

@@ -339,9 +339,9 @@ name does not tell where somebody lives. **At 0 it looks at the whole track.** I
 `GET trips?limit=&cursor=&since=` answers `{ trips, deleted, full, server_time, next_cursor }`, newest first.
 
 To keep a copy up to date, send the `server_time` from the first page of the last complete read as `since`, with every
-page. `trips` then holds what has changed and `deleted`, on the first page, what is gone, as `{ uuid, deleted_at }`.
-With `full: true` you get the whole list, because `since` was missing or older than the 90 days that deletions are
-remembered. Read every page, then drop what was not in it.
+page. `trips` then holds what has changed, renamed and corrected trips too, and `deleted`, on the first page, what is
+gone, as `{ uuid, deleted_at }`. With `full: true` you get the whole list, because `since` was missing or older than the
+90 days that deletions are remembered. Read every page, then drop what was not in it.
 
 ### One trip and its track
 
