@@ -134,6 +134,16 @@ impl Friendship {
         }
     }
 
+    /// The profile needs just the number of incoming requests, covered by the addressee and state index.
+    pub async fn incoming_count(viewer: u64) -> laravel::Result<i64> {
+        Ok(
+            db::query!("SELECT count(*) FROM friendships WHERE addressee_id = {viewer} AND state = 'pending'")
+                .scalar::<i64>()
+                .await?
+                .unwrap_or(0),
+        )
+    }
+
     /// Every friendship of `viewer`, pending and accepted, newest first.
     pub async fn of(viewer: u64) -> laravel::Result<Vec<Friendship>> {
         db::query!(

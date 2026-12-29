@@ -127,6 +127,10 @@ map are vector tiles from our server (`map/route-paths.ts`), described in [route
 
 ## Friends on the map
 
+The map and the profile use the same badge for incoming requests. The profile starts with the server's count and
+reads it again from `/account/me` when its private channel joins or changes. The Friends page updates the incoming
+list directly. Only the map panel loads the separate activity feed.
+
 On a developer's site a websocket carries hints and no positions. A hint makes the page ask the server again over HTTP,
 where every read is checked (`record/updates.ts`). A public site has no websocket yet, and the page asks on its own.
 `trips/live-friends.ts` holds the answer in memory only: one list that allows every marker, and one trail at a time. It
@@ -139,6 +143,9 @@ trail shows.
 A person's own live sharing is in `trips/live-sharing.ts` and `record/publication.ts`.
 
 ## Addresses
+
+The flag in the navbar changes language in place, keeping the map's current view and any recording. The theme
+switch is beside it. During route following on a phone the navbar is hidden, so the menu also offers both controls.
 
 The address follows the view, so that a copied link opens the same map:
 

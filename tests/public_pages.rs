@@ -56,8 +56,9 @@ const SIGNED_IN: [&str; 5] = ["/stats", "/profile", "/profile/", "/friends", "/t
 /// With the same photo layers and colour fade as the front page, 23,609 / 23,612 / 23,721 / 23,847.
 /// The shared language switch and synchronized theme colours bring this to 25,758 / 25,770 / 25,812 / 25,911.
 /// Inlining the heart and removing the two ridge layers measures 35,598 / 35,610 / 35,652 / 35,751.
+/// The shared header with inline flags and a check for the chosen language measures 36,715 / 36,721 / 36,921 / 36,784.
 /// No photo is requested, even after a theme change (tests/browser/front-page.spec.ts).
-const ABOUT_BYTES: usize = 35_930;
+const ABOUT_BYTES: usize = 37_106;
 
 /// Every public page in every language: the page, the language and the address.
 fn addresses() -> Vec<(PublicPage, Locale, String)> {

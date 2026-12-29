@@ -211,19 +211,19 @@ test('the Overview/Edit switch is a group of two buttons, named, and one of them
 const welcomeOrder = (account: boolean) => [
     expect.stringContaining('brand'),
     ...(account ? [expect.stringContaining('when-account')] : []),
-    expect.any(String), // the theme switch
     'tool=help',
+    expect.stringContaining('square'), // the language menu
+    expect.any(String), // the theme switch
     'sr-only', // the drop zone's own input
     ...(account ? ['open=library'] : []),
     'open=draw',
     'open=walks',
     'open=example',
-    ...Array.from({ length: 4 }, () => ''), // the language links
 ];
 
 for (const language of LANGUAGES) {
     for (const theme of ['dark', 'light'] as const) {
-        test(`${language.code}, ${theme}: the welcome screen is eleven stops, each visible, named, ringed and ${TARGET} px, and its text is 4.5:1`, async ({
+        test(`${language.code}, ${theme}: the welcome screen is eight stops, each visible, named, ringed and ${TARGET} px, and its text is 4.5:1`, async ({
             page,
         }) => {
             await page.addInitScript((theme) => localStorage.setItem('turlink-theme', theme), theme);
@@ -260,6 +260,7 @@ test('the drop zone shows the focus of its hidden input, and Enter on the rows w
     const zone = page.locator('.drop-zone');
     await expect(zone).toHaveCSS('outline-style', 'none');
 
+    await page.keyboard.press('Tab');
     await page.keyboard.press('Tab');
     await page.keyboard.press('Tab');
     await page.keyboard.press('Tab');
@@ -448,7 +449,8 @@ for (const theme of ['dark', 'light'] as const) {
 
 test('the language links are four named links, the current one marked', async ({ page }) => {
     await openPage(page, '/en/gpx');
-    const links = page.getByRole('navigation', { name: 'Language' }).getByRole('link');
+    await page.locator('.toolbar .lang > summary').click();
+    const links = page.locator('.toolbar .lang a');
     await expect(links).toHaveText(['Norsk bokmål', 'Nynorsk', 'English', 'Español']);
     await expect(links.nth(2)).toHaveAttribute('aria-current', 'page');
     for (const [i, lang] of ['nb', 'nn', 'en', 'es'].entries())
@@ -648,7 +650,7 @@ test.describe('the trip view on a phone (390 px)', () => {
             await expect(page.locator('[data-total]').first()).toBeVisible();
 
             // The sheet is down: what the inspector shows is the name, three metrics and the graphs, and the toolbar's
-            // buttons are the brand, the theme, export and the menu.
+            // controls include export, the file menu, language and theme.
             let stops = await tabThrough(page, { from: 'top' });
             expect(mapFaults(stops)).toEqual([]);
             await expect(page.locator('.maplibregl-ctrl-attrib-button')).toHaveAccessibleName('Kartdata');

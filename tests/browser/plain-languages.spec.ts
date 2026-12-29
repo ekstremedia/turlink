@@ -62,6 +62,26 @@ test('the Norwegian flag keeps both written languages distinct and returns focus
     await expect(menu.locator('a[aria-current]')).toHaveText('Nynorsk');
 });
 
+test('About shows the chosen flag and opens a menu of named flags', async ({ page }) => {
+    await page.goto('/en/about');
+    const menu = page.locator('header details.lang');
+    const trigger = menu.locator('summary.square');
+    await expect(trigger).toHaveAccessibleName(/Language.*English/);
+    await expect(trigger.locator('[data-flag="gb"] svg')).toBeVisible();
+    await trigger.press('Enter');
+    const links = menu.getByRole('link');
+    await expect(links).toHaveText(['Norsk bokmål', 'Nynorsk', 'English', 'Español']);
+    await expect(links.locator('svg.flag[aria-hidden="true"]:visible')).toHaveCount(4);
+    const selected = menu.locator('a[aria-current="page"]');
+    await expect(selected.locator('svg:not(.flag)')).toBeVisible();
+    await links.filter({ hasText: 'Nynorsk' }).click();
+    await expect(page).toHaveURL('/nn/about');
+    await expect(trigger.locator('[data-flag="no"] svg')).toBeVisible();
+    await expect(trigger).toBeFocused();
+    await expect(menu.locator('ul')).toBeHidden();
+    await expect(selected).toHaveText('Nynorsk');
+});
+
 test('a failed header language switch reopens the menu for a retry', async ({ page }) => {
     await page.goto('/');
     await page.route('**/es', (route) => route.abort(), { times: 1 });
@@ -84,6 +104,9 @@ test('the notices, questions and technology pages keep their address suffix and 
         ['/tech-stack?locked', 'Esta página está bloqueada'],
     ] as const) {
         await page.goto(address === '/about' ? '/about?unrelated=1' : address);
+        await expect(page.locator('header .reading-tools .lang summary')).toBeVisible();
+        await expect(page.locator('header .reading-tools [data-theme-switch]')).toBeVisible();
+        await expect(page.locator('footer .lang, footer [data-theme-switch]')).toHaveCount(0);
         const shell = await page.locator('.quiet').elementHandle();
         if (address.endsWith('?locked')) await page.locator('#lock-word').fill('draft');
         const title = await page.title();
@@ -94,6 +117,7 @@ test('the notices, questions and technology pages keep their address suffix and 
         expect(await shell!.evaluate((node) => node.isConnected)).toBe(true);
         await expect(page).not.toHaveTitle(title);
         await expect(page.locator('.lang [aria-current]')).toHaveAttribute('lang', 'es');
+        await expect(page.locator('.lang summary [data-flag="es"] svg')).toBeVisible();
         await expect(page.locator('.lang')).not.toHaveAttribute('open');
         if (address.endsWith('?locked')) {
             await expect(page.locator('#lock-word')).toHaveValue('draft');
@@ -159,4 +183,20 @@ test('a failed translation keeps the current page and its form available for ano
     await page.locator('.lang a[hreflang="es"]').click();
     await expect(page).toHaveURL('/es/tech-stack?locked');
     await expect(page.locator('#lock-word')).toHaveValue('a draft');
+});
+
+test.describe('without JavaScript', () => {
+    test.use({ javaScriptEnabled: false, viewport: { width: 320, height: 568 } });
+
+    test('an unavailable trip has ordinary language links that never carry the share code', async ({ page }) => {
+        const response = await page.goto('/t/invalid-share');
+        expect(response?.status()).toBe(404);
+        const menu = page.locator('header .lang');
+        await expect(menu.locator('summary')).toHaveAccessibleName(/Norsk bokmål/);
+        await choose(page, 'es');
+        await expect(page).toHaveURL('/es/t/unavailable');
+        await expect(page.locator('html')).toHaveAttribute('lang', 'es');
+        await expect(page.locator('#shared-unavailable h1')).toBeVisible();
+        await expect(menu.locator('summary')).toHaveAccessibleName(/Español/);
+    });
 });

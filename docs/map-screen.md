@@ -29,7 +29,7 @@ other parts are drawn over the map. The sizes are in `resources/css/map.css`.
 
 | Part | On a phone, under 744 px | From 744 px |
 | --- | --- | --- |
-| Navbar | Brand, My position, Friends, menu. It is away while a route is followed | The same, and the bar stands in it |
+| Navbar | Brand, My position, Friends, **[web]** language and theme, menu. While following a route the navbar hides and **[web]** the menu offers both choices | The same, and the bar stands in it |
 | The bar | At the foot: Find routes, Record trip, Draw route. A walk's numbers with Pause and Finish take their place, and a followed route splits the bar in two (R27) | In the navbar |
 | Tools, top right | Layers, the radar's button (R54), **[web]** 3D, Share this view. Zoom buttons where a mouse needs them, and **[app]** where there is room. Otherwise they are in the layers panel | The same |
 | Weather chip, top left | R46 and R52 | The same |

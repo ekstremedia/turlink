@@ -26,7 +26,6 @@
 import { router } from '@inertiajs/vue3';
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from 'vue';
 import GpxOpener from '../components/GpxOpener.vue';
-import LanguageSwitcher from '../components/LanguageSwitcher.vue';
 import type { ProjectAction } from '../components/ProjectMenu.vue';
 import RestoreNotes from '../components/RestoreNotes.vue';
 import RestoreOffer from '../components/RestoreOffer.vue';
@@ -431,6 +430,7 @@ const opened = computed(() => {
 <template>
     <div class="studio" :class="{ trip: compact }">
         <StudioToolbar
+            :languages="languages"
             :trip="compact"
             :exportable="ready !== null"
             :editable="ready === null || ready.track.edit.editable"
@@ -574,7 +574,6 @@ const opened = computed(() => {
 
         <footer class="studio-foot wrap">
             <UpdateNotice :offline="offline" :trip-open="state.status === 'ready' || state.status === 'loading'" />
-            <LanguageSwitcher :languages="languages" />
         </footer>
     </div>
 </template>
