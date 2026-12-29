@@ -514,6 +514,29 @@ describe('the favourites in "Mine and shared"', () => {
         });
     });
 
+    it('opens a walker’s route once, though it names itself as its route', async () => {
+        const walkers = { kind: 'outing', route_id: uuid(1), community_revision: '4' };
+        localStorage.setItem('turlink-account', '1');
+        localStorage.setItem('turlink-account-id', '7');
+        const harness = setupMap({ discovered: accountWith(0) });
+        const favourites = [kept(1, { result: summary(1, walkers) })];
+        let reads = 0;
+        harness.api.favourites = async () => {
+            reads++;
+            return { status: 200, body: { favourites, notice } };
+        };
+        const { host } = await mine(harness);
+        await vi.waitFor(() => expect(keptRows(host)).toHaveLength(1));
+        const before = reads;
+        // The same answer for each time it is asked: one is all it takes.
+        for (let more = 0; more < 5; more++) server.queue.push(reply(preview(walkers)));
+        await press(id(host, `route-kept-${uuid(1)}`));
+        await vi.waitFor(() => expect(id(host, 'route-favourite')).not.toBeNull());
+        await settle();
+        expect(previews()).toHaveLength(1);
+        expect(reads).toBe(before);
+    });
+
     it('come with the route views, also when those are fetched again by Try again', async () => {
         keep(kept(1));
         const refusals: Array<(why: Error) => void> = [];
