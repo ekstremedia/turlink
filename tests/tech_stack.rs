@@ -5,14 +5,12 @@ use std::fs;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::path::Path;
 use std::process::Command;
-use std::time::{Duration, Instant};
 
 use app::config::developer::Developer;
 use app::config::tech_stack::{TechStack, fold_word};
 use app::support::Locale;
 use app::support::tech_stack::{
-    self, Deployed, ServiceVersions, VERSIONS, app_versions, build_layers, deployed_info_from, is_prerelease, lock,
-    parse_postgres_version, parse_redis_info_version, probe_services_uncached, uses_redis,
+    Deployed, VERSIONS, app_versions, build_layers, deployed_info_from, is_prerelease, lock, uses_redis,
 };
 use laravel::config::{Config, Env};
 use laravel::http::StatusCode;
@@ -191,19 +189,10 @@ fn prerelease_versions_mark_themselves() {
 
 #[test]
 fn layers_follow_request_order_and_translate_in_every_locale() {
-    let services = ServiceVersions {
-        postgres: Some("19.0".to_owned()),
-        postgis: Some("3.6.0".to_owned()),
-        redis: None,
-    };
-
     for locale in Locale::ALL {
-        let layers = build_layers(locale, false, None, &services);
+        let layers = build_layers(locale, false);
         let ids: Vec<_> = layers.iter().map(|layer| layer.id).collect();
-        assert_eq!(
-            ids,
-            vec!["frameworks", "frontend", "backend", "webserver", "database", "apps"]
-        );
+        assert_eq!(ids, vec!["frameworks", "frontend", "backend", "database", "apps"]);
 
         for layer in &layers {
             assert!(
@@ -227,7 +216,7 @@ fn layers_follow_request_order_and_translate_in_every_locale() {
         );
     }
 
-    let english = build_layers(Locale::En, false, None, &services);
+    let english = build_layers(Locale::En, false);
     let frameworks = english.iter().find(|l| l.id == "frameworks").unwrap();
     let vue = &frameworks.parts[1];
     assert_eq!(vue.prefix, None);
@@ -268,7 +257,7 @@ fn redis_is_included_only_when_configured_for_cache_session_or_queue() {
     let db_only = Config::from_env(&env);
     assert!(!uses_redis(&db_only));
 
-    let layers_without_redis = build_layers(Locale::En, uses_redis(&db_only), None, &ServiceVersions::default());
+    let layers_without_redis = build_layers(Locale::En, uses_redis(&db_only));
     let data_layer = layers_without_redis.iter().find(|l| l.id == "database").unwrap();
     assert_eq!(data_layer.parts.len(), 1);
     assert_eq!(data_layer.parts[0].items[0].name, "PostgreSQL");
@@ -291,21 +280,21 @@ fn redis_is_included_only_when_configured_for_cache_session_or_queue() {
         let config = Config::from_env(&env);
         assert!(uses_redis(&config), "expected Redis to be detected for {pair:?}");
 
-        let services = ServiceVersions {
-            postgres: Some("19.0".to_owned()),
-            postgis: Some("3.6.0".to_owned()),
-            redis: Some("8.0.0".to_owned()),
-        };
-        let layers = build_layers(Locale::En, true, None, &services);
+        let layers = build_layers(Locale::En, true);
         let data = layers.iter().find(|l| l.id == "database").unwrap();
         assert_eq!(data.parts.len(), 2);
         assert_eq!(data.parts[1].items[0].name, "Redis");
-        assert_eq!(data.parts[1].items[0].version.as_deref(), Some("8.0.0"));
+        assert!(
+            data.parts
+                .iter()
+                .flat_map(|part| &part.items)
+                .all(|item| item.version.is_none())
+        );
     }
 }
 
 #[test]
-fn missing_or_broken_deployed_json_leaves_release_and_door_versions_out() {
+fn only_the_release_tag_and_date_are_read_from_old_deployments() {
     let dir = tempfile::tempdir().expect("tempdir");
 
     let missing = dir.path().join("does-not-exist.json");
@@ -319,11 +308,6 @@ fn missing_or_broken_deployed_json_leaves_release_and_door_versions_out() {
     fs::write(&empty, r#"{"tag": "  ", "date": "", "nginx": null}"#).unwrap();
     assert_eq!(deployed_info_from(&empty), None);
 
-    let layers_missing = build_layers(Locale::En, false, None, &ServiceVersions::default());
-    let door_missing = layers_missing.iter().find(|l| l.id == "webserver").unwrap();
-    assert_eq!(door_missing.parts[0].items[0].version, None);
-    assert_eq!(door_missing.parts[0].items[1].version, None);
-
     let valid = dir.path().join("deployed.json");
     fs::write(
         &valid,
@@ -336,67 +320,14 @@ fn missing_or_broken_deployed_json_leaves_release_and_door_versions_out() {
         Deployed {
             tag: Some("v2026.12.24.6".to_owned()),
             date: Some("2026-12-24".to_owned()),
-            nginx: Some("1.2.3".to_owned()),
-            apache: Some("4.5.6".to_owned()),
         }
     );
     assert_eq!(info.release(), Some(("v2026.12.24.6", "2026-12-24")));
 
-    let layers_valid = build_layers(Locale::En, false, Some(&info), &ServiceVersions::default());
-    let door_valid = layers_valid.iter().find(|l| l.id == "webserver").unwrap();
-    assert_eq!(door_valid.parts[0].items[0].version.as_deref(), Some("1.2.3"));
-    assert_eq!(door_valid.parts[0].items[1].version.as_deref(), Some("4.5.6"));
-}
-
-#[test]
-fn runtime_version_parsers_extract_clean_versions() {
     assert_eq!(
-        parse_postgres_version("19.0 (Debian 19.0-1.pgdg120+1)"),
-        Some("19.0".to_owned())
+        serde_json::to_value(info).unwrap(),
+        serde_json::json!({"tag": "v2026.12.24.6", "date": "2026-12-24"})
     );
-    assert_eq!(parse_postgres_version("   "), None);
-
-    let redis_info = "# Server\r\nredis_version:8.0.2\r\nredis_mode:standalone\r\n";
-    assert_eq!(parse_redis_info_version(redis_info), Some("8.0.2".to_owned()));
-    assert_eq!(parse_redis_info_version("# Server\r\n"), None);
-}
-
-fn app_with_unreachable_database() -> Application {
-    // Port 1 refuses connections immediately without needing a running PostgreSQL server.
-    app::configure()
-        .for_testing(env!("CARGO_MANIFEST_DIR"))
-        .with_envs([
-            ("APP_ENV", "testing"),
-            ("DATABASE_URL", "postgres://postgres@127.0.0.1:1/nonexistent"),
-            ("CACHE_STORE", "memory"),
-            ("SESSION_DRIVER", "memory"),
-            ("QUEUE_CONNECTION", "sync"),
-            ("REDIS_URL", "redis://127.0.0.1:1"),
-            ("OTEL_SDK_DISABLED", "true"),
-        ])
-        .create()
-}
-
-#[laravel::test(app = app_with_unreachable_database)]
-async fn unreachable_database_omits_versions_without_hanging(_app: Application) {
-    let started = Instant::now();
-    let services = probe_services_uncached(false).await;
-    let elapsed = started.elapsed();
-
-    assert_eq!(services.postgres, None);
-    assert_eq!(services.postgis, None);
-    assert_eq!(services.redis, None);
-    assert!(
-        elapsed < tech_stack::PROBE_TIMEOUT + Duration::from_millis(500),
-        "probe took too long: {elapsed:?}"
-    );
-
-    let layers = build_layers(Locale::En, false, None, &services);
-    let data = layers.iter().find(|l| l.id == "database").unwrap();
-    assert_eq!(data.parts[0].items[0].name, "PostgreSQL");
-    assert_eq!(data.parts[0].items[0].version, None);
-    assert_eq!(data.parts[0].items[1].name, "PostGIS");
-    assert_eq!(data.parts[0].items[1].version, None);
 }
 
 // ---------------------------------------------------------------------------
@@ -496,20 +427,7 @@ fn assert_keep_private(response: &TestResponse) {
 }
 
 fn assert_no_tech_stack_leaks(locale: Locale, html: &str, context: &str) {
-    // Synthetic service versions that do not collide with SVG coordinates (e.g. `m19.07` in the
-    // theme toggle's sun icon).
-    let services = ServiceVersions {
-        postgres: Some("19.4".to_owned()),
-        postgis: Some("3.6.0".to_owned()),
-        redis: Some("8.0.0".to_owned()),
-    };
-    let deployed = Deployed {
-        tag: Some("v2026.12.24.6".to_owned()),
-        date: Some("2026-12-24".to_owned()),
-        nginx: Some("1.2.3".to_owned()),
-        apache: Some("4.5.6".to_owned()),
-    };
-    let layers = build_layers(locale, true, Some(&deployed), &services);
+    let layers = build_layers(locale, true);
 
     for layer in &layers {
         for part in &layer.parts {
@@ -1030,7 +948,7 @@ fn assert_self_contained_html(address: &str, kind: &str, response: &TestResponse
     assert!(!html.contains("\"></svg>"), "{kind} {address}: an icon is empty");
 
     let allowed_outbound: Vec<&str> = if kind == "open" {
-        build_layers(Locale::En, true, None, &ServiceVersions::default())
+        build_layers(Locale::En, true)
             .into_iter()
             .flat_map(|layer| layer.parts)
             .flat_map(|part| part.items)
@@ -1077,7 +995,8 @@ async fn open_page_renders_every_layer_and_part_in_every_language(app: Applicati
             "{path}: missing bottom-line footnote"
         );
 
-        let expected = build_layers(locale, false, None, &ServiceVersions::default());
+        assert!(!html.contains("nginx") && !html.contains("Apache"));
+        let expected = build_layers(locale, false);
         let mut cursor = 0usize;
         for layer in &expected {
             let marker = format!(r#"<section class="stack-layer" data-layer="{}">"#, layer.id);

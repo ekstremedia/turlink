@@ -253,7 +253,7 @@ fn a_production_env_deploys_as_production() {
     assert!(run.stdout.contains("./target/release/turlink-web migrate --force"));
     assert!(
         run.stdout
-            .contains("sudo supervisorctl restart turlink-web turlink-queue")
+            .contains("sudo -k supervisorctl restart turlink-web turlink-queue")
     );
     assert!(run.stdout.contains("http://127.0.0.1:8000/up"));
 }
@@ -284,6 +284,10 @@ fn the_steps_run_in_an_order_that_never_restarts_onto_a_half_deploy() {
     assert!(position("npm run build") < position("rm -f storage/app/deployed.json"));
     assert!(position("rm -f storage/app/deployed.json") < position("supervisorctl restart"));
     assert!(position("supervisorctl restart") < position("/up"));
+    assert_eq!(run.stdout.matches("[dry-run] sudo ").count(), 1);
+    assert!(position("npm run build") < position("[dry-run] sudo "));
+    let deploy = fs::read_to_string(repo().join("bin/deploy.sh")).unwrap();
+    assert!(!deploy.contains("sudo -v") && !deploy.contains("sudo -n -v"));
 }
 
 /// A deploy on a machine without the Rust target for the WebAssembly core stops before it builds
@@ -1096,7 +1100,7 @@ fn run_release(checkout: &Checkout, tools_dir: &Path, args: &[&str]) -> Run {
 }
 
 #[test]
-fn a_release_writes_deployed_json_with_tag_date_and_web_server_versions() {
+fn a_release_records_only_the_tag_and_date_without_probing_web_servers() {
     let checkout = Checkout::with_env(PRODUCTION_ENV);
     checkout.supervise(&checkout.dir);
     let tools = checkout.dir.join("tools");
@@ -1108,17 +1112,9 @@ fn a_release_writes_deployed_json_with_tag_date_and_web_server_versions() {
         "gh",
         "#!/bin/sh\ncase \"$1 $2\" in\n  'api '*) echo 0000000000000000 ;;\n  'release view') exit 1 ;;\n  'release create') echo \"TOOL gh $*\" ;;\n  *) exit 1 ;;\nesac\n",
     );
-    // `nginx -v` writes to stderr; `apache2 -v` writes to stdout.
-    write_stub(
-        &tools,
-        "nginx",
-        "#!/bin/sh\necho 'nginx version: nginx/1.2.3 (Ubuntu)' >&2\n",
-    );
-    write_stub(
-        &tools,
-        "apache2",
-        "#!/bin/sh\nprintf 'Server version: Apache/4.5.6 (Ubuntu)\\nServer built:   2026-01-02T03:04:05\\n'\n",
-    );
+    for command in ["nginx", "apache2"] {
+        write_stub(&tools, command, "#!/bin/sh\ntouch probed\n");
+    }
 
     let run = run_release(&checkout, &tools, &[]);
     assert!(run.ok, "{}{}", run.stdout, run.stderr);
@@ -1134,8 +1130,9 @@ fn a_release_writes_deployed_json_with_tag_date_and_web_server_versions() {
             .contains(&format!("TOOL node bin/publish-changelog.mjs {tag}"))
     );
     assert_eq!(date.len(), 10, "{date}");
-    assert_eq!(deployed.nginx.as_deref(), Some("1.2.3"));
-    assert_eq!(deployed.apache.as_deref(), Some("4.5.6"));
+    assert!(!checkout.dir.join("probed").exists());
+    let json: serde_json::Value = serde_json::from_slice(&fs::read(&deployed_path).unwrap()).unwrap();
+    assert_eq!(json, serde_json::json!({"tag": tag, "date": date}));
 
     // Atomic write leaves no temporary file behind.
     let leftovers: Vec<_> = fs::read_dir(checkout.dir.join("storage/app"))
@@ -1160,9 +1157,6 @@ fn a_repeated_release_refreshes_deployed_json_with_the_existing_tag() {
         "gh",
         "#!/bin/sh\ncase \"$*\" in\n  *'.target_commitish'*) echo abcdef1234567890 ;;\n  *'.tag_name'*) echo v2026.11.05.3 ;;\n  'release create'*) echo 'UNEXPECTED create' >&2; exit 1 ;;\n  *) exit 1 ;;\nesac\n",
     );
-    write_stub(&tools, "nginx", "#!/bin/sh\necho 'nginx version: nginx/1.2.3' >&2\n");
-    write_stub(&tools, "apache2", "#!/bin/sh\necho 'Server version: Apache/4.5.6'\n");
-
     let run = run_release(&checkout, &tools, &[]);
     assert!(run.ok, "{}{}", run.stdout, run.stderr);
     assert!(run.stdout.contains("already the latest release"), "{}", run.stdout);
@@ -1172,35 +1166,6 @@ fn a_repeated_release_refreshes_deployed_json_with_the_existing_tag() {
     assert!(run.stdout.contains("TOOL node bin/publish-changelog.mjs v2026.11.05.3"));
     assert_eq!(deployed.tag.as_deref(), Some("v2026.11.05.3"));
     assert_eq!(deployed.date.as_deref(), Some("2026-11-05"));
-    assert_eq!(deployed.nginx.as_deref(), Some("1.2.3"));
-    assert_eq!(deployed.apache.as_deref(), Some("4.5.6"));
-}
-
-#[test]
-fn a_release_without_nginx_or_apache_leaves_those_versions_out() {
-    let checkout = Checkout::with_env(PRODUCTION_ENV);
-    checkout.supervise(&checkout.dir);
-    let tools = checkout.dir.join("tools");
-    fs::create_dir_all(&tools).unwrap();
-
-    write_stub(&tools, "git", "#!/bin/sh\necho abcdef1234567890\n");
-    write_stub(
-        &tools,
-        "gh",
-        "#!/bin/sh\ncase \"$1 $2\" in\n  'api '*) echo 0000000000000000 ;;\n  'release view') exit 1 ;;\n  'release create') exit 0 ;;\n  *) exit 1 ;;\nesac\n",
-    );
-    // Failing commands behave the same as missing binaries: the versions are omitted.
-    write_stub(&tools, "nginx", "#!/bin/sh\nexit 127\n");
-    write_stub(&tools, "apache2", "#!/bin/sh\nexit 1\n");
-
-    let run = run_release(&checkout, &tools, &[]);
-    assert!(run.ok, "{}{}", run.stdout, run.stderr);
-
-    let deployed = app::support::tech_stack::deployed_info_from(&checkout.dir.join("storage/app/deployed.json"))
-        .expect("deployed.json written without nginx/apache");
-    assert!(deployed.release().is_some());
-    assert_eq!(deployed.nginx, None);
-    assert_eq!(deployed.apache, None);
 }
 
 #[test]

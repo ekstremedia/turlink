@@ -4,14 +4,12 @@
 //! no cookies, no script files, no stylesheet files and nothing from other hosts.
 //!
 //! - `GET` returns the locked view (`public, max-age=300`, ETag, `X-Robots-Tag: noindex`) without
-//!   ever calling `tech_stack::layers()` or passing any open-page text. On a developer's own site
+//!   ever calling `tech_stack::build_layers()` or passing any open-page text. On a developer's own site
 //!   (`dev_site::serves(host)`), `GET` opens directly with `keep_private` headers unless `?locked`
 //!   is in the query string.
 //! - `POST` counts the attempt in memory (10 tries per 60 s per IPv4 address or IPv6 `/64`) BEFORE
 //!   looking at the word, so it works even when the database is down. Every `POST` response (`200`,
 //!   `422`, `429`) renders our own view and carries `keep_private` headers from the route middleware.
-
-use std::net::{IpAddr, Ipv6Addr};
 
 use laravel::config::Section;
 use laravel::head::{self, Head, OgType};
@@ -53,7 +51,6 @@ pub async fn cache_locked(request: Request, next: Next) -> laravel::Result<Respo
 pub async fn show(locale: Locale, request: Request) -> Response {
     if is_dev_open(&request) {
         return open_page(locale, true, false)
-            .await
             .with_header("cache-control", "private, no-store")
             .with_header("x-robots-tag", "noindex")
             .with_header("referrer-policy", "no-referrer");
@@ -74,7 +71,7 @@ pub async fn unlock(
 ) -> Response {
     // Count every POST before reading or checking the word.
     let now = i64::try_from(laravel::now().timestamp().as_nanosecond()).unwrap_or(i64::MAX);
-    if let Err(wait) = throttle.take(network_ip(request.ip()), now) {
+    if let Err(wait) = throttle.take(request.ip(), now) {
         let retry_after = (wait.as_secs_f64().ceil() as u64).max(1);
         return locked_page(locale, StatusCode::TOO_MANY_REQUESTS, Some("too_many"), false)
             .with_header(RETRY_AFTER, retry_after.to_string());
@@ -86,13 +83,13 @@ pub async fn unlock(
     };
 
     if submitted.as_deref().is_some_and(|word| config.matches(word)) {
-        return open_page(locale, false, true).await;
+        return open_page(locale, false, true);
     }
 
     locked_page(locale, StatusCode::UNPROCESSABLE_ENTITY, Some("wrong"), true)
 }
 
-/// Renders the locked view. Never calls `tech_stack::layers()` and passes only `tech_stack.lock.*`
+/// Renders the locked view. Never calls `tech_stack::build_layers()` and passes only `tech_stack.lock.*`
 /// (plus the minimal chrome labels for the brand, language switcher and theme toggle).
 fn locked_page(locale: Locale, status: StatusCode, error: Option<&str>, invalid: bool) -> Response {
     head::merge(
@@ -127,17 +124,15 @@ fn locked_page(locale: Locale, status: StatusCode, error: Option<&str>, invalid:
     .into_response()
 }
 
-/// Renders the open `/tech-stack` view with all six layers and optional latest-release line.
+/// Renders the open `/tech-stack` view with an optional latest-release line.
 ///
 /// `show_languages` is `true` only on a developer's `GET` (a language link is a
 /// `GET`, which would lock the page again after a `POST`). `animate_open` is `true` only on a
 /// `POST` right-word unlock so a developer's direct `GET` opens at once without the reveal.
-async fn open_page(locale: Locale, show_languages: bool, animate_open: bool) -> Response {
-    // Read `deployed.json` once so the door layer and latest-release line always share one snapshot.
+fn open_page(locale: Locale, show_languages: bool, animate_open: bool) -> Response {
     let redis_enabled = tech_stack::uses_redis(&laravel::config());
-    let services = tech_stack::probe_services(redis_enabled).await;
     let deployed = tech_stack::deployed_info();
-    let layers = tech_stack::build_layers(locale, redis_enabled, deployed.as_ref(), &services);
+    let layers = tech_stack::build_layers(locale, redis_enabled);
     let (release_tag, release_date) = deployed
         .as_ref()
         .and_then(tech_stack::Deployed::release)
@@ -168,18 +163,6 @@ async fn open_page(locale: Locale, show_languages: bool, animate_open: bool) -> 
         },
     )
     .into_response()
-}
-
-/// Cuts an IPv6 address to its `/64` network prefix so an IPv6 subscriber cannot bypass the
-/// per-network limit by rotating interface identifiers; IPv4 addresses stay exact.
-fn network_ip(ip: IpAddr) -> IpAddr {
-    match ip.to_canonical() {
-        IpAddr::V4(v4) => IpAddr::V4(v4),
-        IpAddr::V6(v6) => {
-            let prefix = u128::from(v6) & !u128::from(u64::MAX);
-            IpAddr::V6(Ipv6Addr::from(prefix))
-        }
-    }
 }
 
 /// Returns `true` when this request should render the developer-site open page on `GET`.

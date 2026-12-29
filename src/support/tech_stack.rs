@@ -1,6 +1,6 @@
 //! The facts shown on `/tech-stack`: compile-time library versions, app versions from
-//! `resources/tech-stack/apps.json`, deploy metadata from `storage/app/deployed.json`, and
-//! one-shot runtime probes of PostgreSQL, PostGIS and Redis.
+//! `resources/tech-stack/apps.json` and release details from `storage/app/deployed.json`.
+//! The page never queries installed services for their versions.
 //!
 //! Compile-time versions are extracted in `build.rs` from `Cargo.lock`, `package-lock.json` and
 //! `rustc --version`, so a removed dependency stops the build instead of leaving stale copy.
@@ -8,26 +8,20 @@
 use std::fs;
 use std::path::Path;
 use std::sync::LazyLock;
-use std::time::Duration;
 
 use laravel::config::Config;
 use laravel::config::cache::StoreConfig;
 use laravel::config::queue::ConnectionConfig;
 use laravel::config::session::Driver as SessionDriver;
-use laravel::{db, redis};
 use serde::{Deserialize, Serialize};
-use tokio::sync::OnceCell;
 
 use crate::support::Locale;
 
 #[path = "tech_stack_lock.rs"]
 pub mod lock;
 
-/// Where `bin/release.sh` writes the latest deploy's tag, date and reverse-proxy versions.
+/// Where `bin/release.sh` writes the latest deploy's tag and date.
 pub const DEPLOYED_PATH: &str = "storage/app/deployed.json";
-
-/// Upper bound on any runtime version probe so an unreachable database or Redis never stalls the page.
-pub const PROBE_TIMEOUT: Duration = Duration::from_millis(500);
 
 /// Compile-time versions emitted by `build.rs` from `rustc`, `Cargo.lock` and `package-lock.json`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -66,10 +60,10 @@ pub const VERSIONS: BuildVersions = BuildVersions {
     kart3d: env!("TURLINK_VERSION_KART3D"),
 };
 
-/// One category card of the TurLink stack (`frameworks`, `frontend`, `backend`, `webserver`, `database`, `apps`).
+/// One category card of the TurLink stack (`frameworks`, `frontend`, `backend`, `database`, `apps`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Layer {
-    /// Stable identifier for layout, CSS and tests (`frameworks`, `frontend`, `backend`, `webserver`, `database`, `apps`).
+    /// Stable identifier for layout, CSS and tests (`frameworks`, `frontend`, `backend`, `database`, `apps`).
     pub id: &'static str,
     /// Translated heading for the layer.
     pub name: String,
@@ -104,7 +98,7 @@ pub struct PartItem {
     pub url: Option<&'static str>,
 }
 
-/// Release and reverse-proxy metadata written by `bin/release.sh` to `storage/app/deployed.json`.
+/// Release metadata written by `bin/release.sh` to `storage/app/deployed.json`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Deployed {
     /// Release tag, such as `"v2026.12.24.6"`.
@@ -113,12 +107,6 @@ pub struct Deployed {
     /// Release date, such as `"2026-12-24"`.
     #[serde(default)]
     pub date: Option<String>,
-    /// nginx version reported on the server, if available.
-    #[serde(default)]
-    pub nginx: Option<String>,
-    /// Apache version reported on the server, if available.
-    #[serde(default)]
-    pub apache: Option<String>,
 }
 
 impl Deployed {
@@ -131,27 +119,10 @@ impl Deployed {
         let normalized = Self {
             tag: trim_non_empty(self.tag),
             date: trim_non_empty(self.date),
-            nginx: trim_non_empty(self.nginx),
-            apache: trim_non_empty(self.apache),
         };
-        if normalized.tag.is_none()
-            && normalized.date.is_none()
-            && normalized.nginx.is_none()
-            && normalized.apache.is_none()
-        {
-            None
-        } else {
-            Some(normalized)
-        }
+        normalized.release()?;
+        Some(normalized)
     }
-}
-
-/// Runtime versions probed from live backing services.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct ServiceVersions {
-    pub postgres: Option<String>,
-    pub postgis: Option<String>,
-    pub redis: Option<String>,
 }
 
 /// Shipped mobile app versions recorded in `resources/tech-stack/apps.json`.
@@ -181,10 +152,6 @@ static APPS: LazyLock<AppVersions> = LazyLock::new(|| {
     serde_json::from_str(include_str!("../../resources/tech-stack/apps.json"))
         .expect("resources/tech-stack/apps.json must be valid JSON")
 });
-
-static POSTGRES_VERSION: OnceCell<String> = OnceCell::const_new();
-static POSTGIS_VERSION: OnceCell<String> = OnceCell::const_new();
-static REDIS_VERSION: OnceCell<String> = OnceCell::const_new();
 
 /// Returns the recorded mobile app versions embedded from `resources/tech-stack/apps.json`.
 pub fn app_versions() -> &'static AppVersions {
@@ -235,44 +202,23 @@ pub fn deployed_info_from(path: &Path) -> Option<Deployed> {
     parsed.normalized()
 }
 
-/// Builds the six tech-stack layers for `locale`, probing live services (cached on first real answer)
-/// and reading `storage/app/deployed.json`.
-pub async fn layers(locale: Locale) -> Vec<Layer> {
-    let redis_enabled = uses_redis(&laravel::config());
-    let services = probe_services(redis_enabled).await;
-    let deployed = deployed_info();
-    build_layers(locale, redis_enabled, deployed.as_ref(), &services)
-}
-
-/// Pure layer assembly from explicit configuration, deploy metadata and probed service versions.
-///
-/// Grouped into six clear architectural categories: frameworks, frontend, backend, web server,
-/// database and mobile apps.
-pub fn build_layers(
-    locale: Locale,
-    include_redis: bool,
-    deployed: Option<&Deployed>,
-    services: &ServiceVersions,
-) -> Vec<Layer> {
+/// Builds the translated layers from the application build and configuration alone.
+pub fn build_layers(locale: Locale, include_redis: bool) -> Vec<Layer> {
     let apps = app_versions();
     let our_own = locale.t("tech_stack.our_own");
 
     let mut database_parts = vec![part_items(
         None,
         vec![
-            item(
-                "PostgreSQL",
-                services.postgres.clone(),
-                Some("https://www.postgresql.org/"),
-            ),
-            item("PostGIS", services.postgis.clone(), Some("https://postgis.net/")),
+            item("PostgreSQL", None, Some("https://www.postgresql.org/")),
+            item("PostGIS", None, Some("https://postgis.net/")),
         ],
         locale.t("tech_stack.part.postgres"),
     )];
     if include_redis {
         database_parts.push(part(
             "Redis",
-            services.redis.clone(),
+            None,
             Some("https://redis.io/"),
             locale.t("tech_stack.part.redis"),
         ));
@@ -398,27 +344,6 @@ pub fn build_layers(
             ],
         },
         Layer {
-            id: "webserver",
-            name: locale.t("tech_stack.layer.webserver").to_owned(),
-            recorded_at: None,
-            parts: vec![part_items(
-                None,
-                vec![
-                    item(
-                        "nginx",
-                        deployed.and_then(|d| d.nginx.clone()),
-                        Some("https://nginx.org/"),
-                    ),
-                    item(
-                        "Apache",
-                        deployed.and_then(|d| d.apache.clone()),
-                        Some("https://httpd.apache.org/"),
-                    ),
-                ],
-                locale.t("tech_stack.part.door"),
-            )],
-        },
-        Layer {
             id: "database",
             name: locale.t("tech_stack.layer.database").to_owned(),
             recorded_at: None,
@@ -466,108 +391,6 @@ pub fn build_layers(
             ],
         },
     ]
-}
-
-/// Probes PostgreSQL, PostGIS and (when `include_redis` is true) Redis concurrently, caching only
-/// real answers in process-wide `OnceCell`s so a transient outage is retried on the next request.
-pub async fn probe_services(include_redis: bool) -> ServiceVersions {
-    let pg_fut = async {
-        POSTGRES_VERSION
-            .get_or_try_init(|| async { probe_postgres_once().await.ok_or(()) })
-            .await
-            .ok()
-            .cloned()
-    };
-    let postgis_fut = async {
-        POSTGIS_VERSION
-            .get_or_try_init(|| async { probe_postgis_once().await.ok_or(()) })
-            .await
-            .ok()
-            .cloned()
-    };
-    let redis_fut = async {
-        if !include_redis {
-            return None;
-        }
-        REDIS_VERSION
-            .get_or_try_init(|| async { probe_redis_once().await.ok_or(()) })
-            .await
-            .ok()
-            .cloned()
-    };
-
-    let (postgres, postgis, redis) = tokio::join!(pg_fut, postgis_fut, redis_fut);
-    ServiceVersions {
-        postgres,
-        postgis,
-        redis,
-    }
-}
-
-/// Probes live services without reading or populating the process-wide caches (for isolated tests).
-pub async fn probe_services_uncached(include_redis: bool) -> ServiceVersions {
-    let (postgres, postgis, redis) = tokio::join!(probe_postgres_once(), probe_postgis_once(), async {
-        if include_redis { probe_redis_once().await } else { None }
-    });
-    ServiceVersions {
-        postgres,
-        postgis,
-        redis,
-    }
-}
-
-async fn probe_postgres_once() -> Option<String> {
-    let raw = tokio::time::timeout(PROBE_TIMEOUT, async {
-        db::query!("SELECT current_setting('server_version')")
-            .select_one_as::<String>()
-            .await
-            .ok()
-            .flatten()
-    })
-    .await
-    .ok()??;
-    parse_postgres_version(&raw)
-}
-
-async fn probe_postgis_once() -> Option<String> {
-    let raw = tokio::time::timeout(PROBE_TIMEOUT, async {
-        db::query!("SELECT PostGIS_Lib_Version()")
-            .select_one_as::<String>()
-            .await
-            .ok()
-            .flatten()
-    })
-    .await
-    .ok()??;
-    trim_non_empty(Some(raw))
-}
-
-async fn probe_redis_once() -> Option<String> {
-    let info = tokio::time::timeout(PROBE_TIMEOUT, async {
-        let conn = redis::default_connection().ok()?;
-        let info: String = conn.command("INFO").arg("server").await.ok()?;
-        Some(info)
-    })
-    .await
-    .ok()??;
-    parse_redis_info_version(&info)
-}
-
-/// Extracts the numeric version prefix from PostgreSQL's `current_setting('server_version')`.
-pub fn parse_postgres_version(raw: &str) -> Option<String> {
-    raw.split_whitespace()
-        .next()
-        .filter(|s| !s.is_empty())
-        .map(str::to_owned)
-}
-
-/// Extracts `redis_version` from a Redis `INFO server` response.
-pub fn parse_redis_info_version(info: &str) -> Option<String> {
-    info.lines()
-        .find_map(|line| line.trim().strip_prefix("redis_version:"))
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_owned)
 }
 
 fn item(name: impl Into<String>, version: Option<String>, url: Option<&'static str>) -> PartItem {

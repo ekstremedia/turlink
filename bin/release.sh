@@ -60,28 +60,12 @@ release_date_for_tag() {
 	fi
 }
 
-nginx_version() {
-	command -v nginx >/dev/null 2>&1 || return 0
-	local out
-	out="$(nginx -v 2>&1)" || return 0
-	printf '%s\n' "$out" | sed -nE 's/.*nginx\/([0-9][0-9A-Za-z._-]*).*/\1/p' | head -n 1
-}
-
-apache_version() {
-	command -v apache2 >/dev/null 2>&1 || return 0
-	local out
-	out="$(apache2 -v 2>&1)" || return 0
-	printf '%s\n' "$out" | sed -nE 's/.*Apache\/([0-9][0-9A-Za-z._-]*).*/\1/p' | head -n 1
-}
-
-# Atomically record the release tag, date and reverse-proxy versions for
+# Atomically record the release tag and date for
 # `/tech-stack` (`src/support/tech_stack.rs`). Never stops a deploy or release.
 write_deployed_note() {
 	local tag="$1"
-	local rel_date nginx apache dir tmp
+	local rel_date dir tmp
 	rel_date="$(release_date_for_tag "$tag")"
-	nginx="$(nginx_version)"
-	apache="$(apache_version)"
 	dir="storage/app"
 	tmp="$dir/deployed.json.tmp.$$"
 
@@ -91,12 +75,6 @@ write_deployed_note() {
 			printf '{\n'
 			printf '  "tag": "%s",\n' "$(json_escape "$tag")"
 			printf '  "date": "%s"' "$(json_escape "$rel_date")"
-			if [ -n "$nginx" ]; then
-				printf ',\n  "nginx": "%s"' "$(json_escape "$nginx")"
-			fi
-			if [ -n "$apache" ]; then
-				printf ',\n  "apache": "%s"' "$(json_escape "$apache")"
-			fi
 			printf '\n}\n'
 		} >"$tmp"
 		mv -f "$tmp" "$dir/deployed.json"

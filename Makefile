@@ -47,10 +47,11 @@ help:
 	@echo "  context      Show the workspace, branch, changes and other worktrees"
 	@echo "  worktree     Make a branch, a worktree beside the main checkout and a running site of its own"
 	@echo "               (name=gpx-preview). Needs the main checkout's Docker stack up."
-	@echo "               Optional with=weather,routes (also warnings,radar,satellite)"
+	@echo "               Optional with=weather,routes (also warnings,radar,satellite,account)"
 	@echo "  site         Set up or resume this worktree's site (or name=)."
-	@echo "               Optional with=weather,routes (also warnings,radar,satellite)."
-	@echo "               Only changed settings restart the site"
+	@echo "               Optional with=weather,routes (also warnings,radar,satellite,account)."
+	@echo "               Use with=account only in a trusted branch to copy your local account and trips"
+	@echo "               Changed settings or a successful account copy restart the site"
 	@echo "  site-routes  Copy the marked routes of the main checkout's site to that worktree's (or name=);"
 	@echo "               a new site has none, and no search finds any"
 	@echo "  site-stop    Stop that worktree's site processes and no others (name= for another worktree)"
@@ -391,13 +392,13 @@ sync-prod: docker-only
 # kind of file changed; templates are read at runtime and cached until a
 # restart, so they need no build (the lang/ texts are compiled in: prod-rust). The restart is sudo, as in a deploy.
 prod-restart: native-only
-	sudo supervisorctl restart turlink-web turlink-queue
+	sudo -k supervisorctl restart turlink-web turlink-queue
 	$(wait_for_up)
 
 prod-rust: native-only
 	cargo build --release --locked
 	$(BIN) migrate --force
-	sudo supervisorctl restart turlink-web turlink-queue
+	sudo -k supervisorctl restart turlink-web turlink-queue
 	$(wait_for_up)
 
 prod-assets: native-only
@@ -426,5 +427,7 @@ lc = $(shell printf '%s' '$1' | tr '[:upper:]' '[:lower:]')
 deploy:
 	@./bin/deploy.sh $(if $(filter-out 0 no false,$(call lc,$(FORCE))),--force) $(if $(filter-out 0 no false,$(call lc,$(NO_PULL))),--no-pull) $(if $(filter-out 0 no false,$(call lc,$(DRY))),--dry-run) $(if $(filter-out 0 no false,$(call lc,$(PLAIN))),--plain)
 
-# The maintainer's own targets, from a private repository that is cloned beside this one. Without it nothing is missing.
--include ../turlink-private/maintainer.mk
+# Local commands are opt-in. A neighbouring checkout must never add recipes on its own.
+ifdef TURLINK_MAINTAINER_MK
+include $(TURLINK_MAINTAINER_MK)
+endif

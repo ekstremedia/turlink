@@ -5,7 +5,7 @@
 import { expect, test } from '@playwright/test';
 import { TARGET, axeViolations, faults, lowContrast, nameOf, tabThrough } from './accessibility';
 
-const LAYER_IDS = ['frameworks', 'frontend', 'backend', 'webserver', 'database', 'apps'] as const;
+const LAYER_IDS = ['frameworks', 'frontend', 'backend', 'database', 'apps'] as const;
 // Matches `tests/browser/start-app.sh` so the real POST unlock flow runs end to end.
 const UNLOCK_WORD = process.env.TECH_STACK_PASSWORD || 'tech-stack-browser-test';
 

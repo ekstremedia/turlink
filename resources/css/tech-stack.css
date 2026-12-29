@@ -200,9 +200,6 @@
 .stack-layer[data-layer='backend'] {
     --trail-tone: var(--route);
 }
-.stack-layer[data-layer='webserver'] {
-    --trail-tone: var(--here);
-}
 .stack-layer[data-layer='database'] {
     --trail-tone: var(--positive);
 }
@@ -541,14 +538,11 @@ a.stack-chip:hover .stack-ext {
     .is-opening .stack-layer[data-layer='backend'] {
         --layer-i: 2;
     }
-    .is-opening .stack-layer[data-layer='webserver'] {
+    .is-opening .stack-layer[data-layer='database'] {
         --layer-i: 3;
     }
-    .is-opening .stack-layer[data-layer='database'] {
-        --layer-i: 4;
-    }
     .is-opening .stack-layer[data-layer='apps'] {
-        --layer-i: 5;
+        --layer-i: 4;
     }
 
     .is-opening .stack-part-version,
