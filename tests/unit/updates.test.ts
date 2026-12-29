@@ -709,6 +709,39 @@ describe('friends on the map where the server has no socket (a public site answe
         expect(live.state.walks).toEqual([]);
     });
 
+    it('leave no timer behind when the map is left while an answer is on its way', async () => {
+        const { site, lists, pass } = await watching();
+        let answer!: (response: Response) => void;
+        site.live = () => new Promise((resolve) => (answer = resolve));
+        await pass(10);
+        const before = lists();
+        stop();
+        answer(Response.json({ walks: [] }));
+        await pass(30);
+        expect(lists()).toBe(before);
+        expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('come with one read of the counts after a long wait that the server asked for, and none when the map is left', async () => {
+        const { calls, pass } = await watching();
+        const me = () => calls.filter((url) => url === '/account/me').length;
+        const before = me();
+        const wait = (seconds: number) =>
+            window.dispatchEvent(new CustomEvent('turlink:check-updates', { detail: { wait: seconds } }));
+        wait(290);
+        await pass(280);
+        expect(me()).toBe(before);
+        await pass(15);
+        expect(me()).toBe(before + 1);
+
+        wait(290);
+        await pass(120);
+        stop();
+        await pass(600);
+        expect(me()).toBe(before + 1);
+        expect(vi.getTimerCount()).toBe(0);
+    });
+
     it('come with new friend requests and shared trips: the counts are read once a minute while the map is seen', async () => {
         const { ctl, calls, site, pass, refreshShared } = await watching();
         const me = () => calls.filter((url) => url === '/account/me').length;

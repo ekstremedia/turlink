@@ -794,6 +794,8 @@ export function createLiveFriends(
      */
     function poll(delay = Math.max(0, askedAt + POLL_MS - performance.now())) {
         clearTimeout(polling);
+        // An answer that was on its way when the map was left ends up here too.
+        if (disposed) return;
         polling = setTimeout(() => {
             poll(POLL_MS);
             // An answer that is on its way, or a retry that is due, comes first. The person's own walk asks on its own.

@@ -62,15 +62,23 @@ export function watchMap(
     // a walk, which asks for nothing but its own.
     let counting: ReturnType<typeof setInterval> | undefined;
     let counted = Date.now();
+    let asking = false;
+    let left = false;
     const countAgain = async () => {
-        const wanted = () => allowed() && !document.hidden && ctl.state.recorder.phase === 'idle';
-        if (!wanted()) return;
+        const wanted = () => !left && allowed() && !document.hidden && ctl.state.recorder.phase === 'idle';
+        // One that waits for its turn, or for the server's "too many requests", stands for those that come after it.
+        if (asking || !wanted()) return;
+        asking = true;
         counted = Date.now();
         const fresh: Fresh = Object.assign(wanted, {
             reserve: reserveReads,
             remaining: () => accountDeadline(id) - Date.now(),
         });
-        if (await admit(fresh)) await readBadges(account.me, () => api.me(), fresh).counts;
+        try {
+            if (await admit(fresh)) await readBadges(account.me, () => api.me(), fresh).counts;
+        } finally {
+            asking = false;
+        }
     };
     const seen = () => {
         if (polled && Date.now() - counted >= COUNTS_MS) void countAgain();
@@ -135,6 +143,7 @@ export function watchMap(
         },
     );
     return () => {
+        left = true;
         close();
         clearInterval(counting);
         document.removeEventListener('visibilitychange', seen);
