@@ -4,12 +4,14 @@
 // READ-ONLY (no editing tools, no kept-copy line, no export), what a trip that is not there says, and the words in each language.
 // The server's side of the same pages is `tests/trip_pages.rs`; the real browser's is `tests/browser/sharing.spec.ts`.
 import { readFileSync } from 'node:fs';
+import type { Component } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import * as device from '../../resources/js/record/store';
 import { accountOwner } from '../../resources/js/record/types';
 import { rememberAccount, rememberAccountId } from '../../resources/js/account';
 import { coreUrl } from '../../resources/js/gpx/core-url';
 import { forgetStyle } from '../../resources/js/gpx/map-style';
+import { tripViewSource } from '../../resources/js/gpx/trip-view';
 import SharedTrip from '../../resources/js/pages/SharedTrip.vue';
 import Trip from '../../resources/js/pages/Trip.vue';
 import en from '../../lang/en.json';
@@ -103,7 +105,15 @@ const sharedProps = (trip = {}, extra = {}) => ({
     languages: LANGUAGES,
     tilesUrl: '/tiles',
     code: CODE,
-    trip: { name: 'Rundt vannet', owner: 'Kari', hidden_m: 200, gpx: false, too_short: false, ...trip },
+    trip: {
+        name: 'Rundt vannet',
+        owner: 'Kari',
+        hidden_m: 200,
+        gpx: false,
+        too_short: false,
+        own_view: false,
+        ...trip,
+    },
     ...extra,
 });
 
@@ -600,6 +610,26 @@ describe('the page of a share code, /t/{code}', () => {
             expect(asked.map(([url]) => url)).not.toContain(`/api/shared/${CODE}`);
         });
 
+        it.each([
+            ['runs out', 204, 40],
+            ['has run out', 404, undefined],
+        ])('stays before its owner in the apps when the code that opened it %s', async (_when, now, left) => {
+            const asked = serve({
+                [`/api/shared/${CODE}`]: () =>
+                    Response.json(answer(), { headers: { 'X-Share-Remaining-Ms': String(left ?? 1) } }),
+                [STATUS]: status(now, left),
+            });
+            const host = mountPage(SharedTrip, sharedProps({ hidden_m: 0, own_view: true }));
+            await settled(() => expect(q(host, '#gpx-trip-title')).not.toBeNull());
+
+            shownAgain();
+            await new Promise((done) => setTimeout(done, 60));
+            expect(q(host, '#gpx-trip-title')!.textContent).toBe('Rundt vannet');
+            expect(q(host, '[data-trip-page="gone"]')).toBeNull();
+            // Nobody can withdraw it, so nothing is asked.
+            expect(timesAsked(asked)).toBe(0);
+        });
+
         it('asks no more once the page is left', async () => {
             const asked = serve({ ...readCode(), [STATUS]: status(204) });
             const host = mountPage(SharedTrip, sharedProps());
@@ -619,6 +649,135 @@ describe('the page of a share code, /t/{code}', () => {
 
         expect(q(host, '[role="alert"] p')!.textContent).toBe(nb['share.page.failed']);
         expect(q(host, '[data-trip-page="gone"]')).toBeNull();
+    });
+});
+
+describe('a trip page that could not show its trip', () => {
+    const PAGES = [
+        { what: 'the owner’s page', url: `/account/trips/${UUID}`, said: nb['trip.page.failed'] },
+        { what: 'a code’s page', url: `/api/shared/${CODE}`, said: nb['share.page.failed'] },
+    ];
+    const mount = (url: string) =>
+        url.startsWith('/account') ? mountPage(Trip, ownerProps()) : mountPage(SharedTrip, sharedProps());
+    const retry = (host: HTMLElement) => byId(host, 'trip-retry');
+    const online = () => void window.dispatchEvent(new Event('online'));
+    const reads = (asked: Array<[string, unknown]>, url: string) => asked.filter(([one]) => one === url).length;
+    afterEach(() => vi.restoreAllMocks());
+
+    /** A page whose first read is lost, on the error; what it answers from then on is the test's. */
+    async function lost(
+        url: string,
+        first: () => Response = () => {
+            throw new TypeError('Failed to fetch');
+        },
+    ) {
+        const routes = { [url]: first };
+        const asked = serve(routes);
+        const host = mount(url);
+        await settled(() => expect(retry(host)).not.toBeNull());
+        return { host, routes, asked };
+    }
+
+    it.each(PAGES)('has a button that reads it again: $what', async ({ url, said }) => {
+        const { host, routes, asked } = await lost(url);
+        expect(q(host, '[role="alert"] p')!.textContent).toBe(said);
+
+        routes[url] = () => Response.json(answer());
+        const button = retry(host)!;
+        button.click();
+        // Pressed twice, and the network comes back at the same moment: still one read.
+        button.click();
+        online();
+        await settled(() => expect(q(host, '#gpx-trip-title')).not.toBeNull());
+        expect(reads(asked, url)).toBe(2);
+        expect(q(host, '[role="alert"] p')).toBeNull();
+        expect(retry(host)).toBeNull();
+    });
+
+    it.each(PAGES)('reads it again by itself when the network is back: $what', async ({ url }) => {
+        const { host, routes } = await lost(url, () => new Response('{}', { status: 502 }));
+        routes[url] = () => Response.json(answer());
+        online();
+        await settled(() => expect(q(host, '#gpx-trip-title')).not.toBeNull());
+        expect(q(host, '[role="alert"] p')).toBeNull();
+    });
+
+    it('offers the button again when the next read is lost too, and stops at a trip that has gone meanwhile', async () => {
+        const url = PAGES[1]!.url;
+        const { host, routes } = await lost(url);
+        retry(host)!.click();
+        await nextTick();
+        expect(retry(host)).toBeNull();
+        await settled(() => expect(retry(host)).not.toBeNull());
+
+        routes[url] = () => new Response('{}', { status: 404 });
+        retry(host)!.click();
+        await settled(() => expect(q(host, '[data-trip-page="gone"]')).not.toBeNull());
+        expect(retry(host)).toBeNull();
+    });
+
+    it('asks nothing when the network is back and the trip is there, nor once the page is left', async () => {
+        const url = `/api/shared/${CODE}`;
+        const asked = serve({ [url]: () => Response.json(answer()) });
+        const host = mountPage(SharedTrip, sharedProps());
+        await settled(() => expect(q(host, '#gpx-trip-title')).not.toBeNull());
+        online();
+        await nextTick();
+        expect(reads(asked, url)).toBe(1);
+
+        unmountPages();
+        const left = await lost(url);
+        unmountPages();
+        online();
+        await nextTick();
+        expect(reads(left.asked, url)).toBe(1);
+    });
+
+    it('asks nothing for an account that has signed out in another tab', async () => {
+        rememberAccount(true);
+        rememberAccountId(7);
+        try {
+            const url = `/account/trips/${UUID}`;
+            const asked = serve({ [url]: () => new Response('{}', { status: 503 }) });
+            const host = mountPage(Trip, ownerProps({ viewerId: 7 }));
+            await settled(() => expect(retry(host)).not.toBeNull());
+            rememberAccount(false);
+            window.dispatchEvent(new Event('storage'));
+            await nextTick();
+            online();
+            await nextTick();
+            expect(reads(asked, url)).toBe(1);
+            expect(retry(host)).toBeNull();
+        } finally {
+            localStorage.clear();
+        }
+    });
+
+    it.each(PAGES)('fetches only the view again when that is what was lost: $what', async ({ url, said }) => {
+        const load = vi.spyOn(tripViewSource, 'load').mockRejectedValue(new TypeError('Failed to fetch'));
+        const asked = serve({ [url]: () => Response.json(answer()) });
+        const host = mount(url);
+        await settled(() => expect(retry(host)).not.toBeNull());
+        // These pages have no file that could be opened again.
+        expect(q(host, '[role="alert"] p')!.textContent).toBe(said);
+        expect(reads(asked, url)).toBe(1);
+
+        let arrive = () => {};
+        load.mockImplementation(async () => {
+            await new Promise<void>((done) => (arrive = done));
+            return { default: (await import('../../resources/js/components/TripView.vue')).default as Component };
+        });
+        retry(host)!.click();
+        await nextTick();
+        // A slow answer is waited for in so many words, not with an empty page.
+        expect(q(host, '[data-trip-page="status"]')!.textContent).toBe(q(host, 'h1')!.textContent!.trim());
+        expect(q(host, '[data-trip-page="status"]')!.textContent).not.toBe('');
+        expect(retry(host)).toBeNull();
+        arrive();
+        await settled(() => expect(q(host, '#gpx-trip-title')).not.toBeNull());
+        expect(q(host, '[data-trip-page="status"]')!.textContent).toBe('');
+        expect(q(host, '[role="alert"] p')).toBeNull();
+        expect(reads(asked, url)).toBe(1);
     });
 });
 
@@ -710,6 +869,24 @@ describe('the texts the server sends each trip page', () => {
             }
         },
     );
+
+    it.each([
+        ['trip_pages', Trip, ownerProps],
+        ['shared_page', SharedTrip, sharedProps],
+    ] as const)('has the words and the button of a trip that could not be shown (%s)', async (handler, Page, props) => {
+        const prefixes = sentBy(`src/http/handlers/${handler}.rs`);
+        const { proxy, asked } = watched(catalog(nb, prefixes));
+        serve({
+            [`/account/trips/${UUID}`]: () => new Response('{}', { status: 503 }),
+            [`/api/shared/${CODE}`]: () => new Response('{}', { status: 503 }),
+        });
+
+        const host = mountPage(Page, props(), { messages: proxy });
+        await settled(() => expect(byId(host, 'trip-retry')).not.toBeNull());
+
+        expect(unsent(asked, prefixes)).toEqual([]);
+        expect(byId(host, 'trip-retry')!.textContent!.trim()).toBe(nb['trip.page.retry']);
+    });
 
     it('sends far fewer `gpx.` texts than the whole tool has (the page is a read-only view)', () => {
         const all = Object.keys(nb).filter((key) => key.startsWith('gpx.')).length;

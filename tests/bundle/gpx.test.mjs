@@ -379,10 +379,10 @@ test('trip view and editor load independently and readers skip the entire editin
 
 test('the trip view chunk stays at the size it was measured at, plus about 0.5 %', () => {
     // The map host, the inspector, the graphs, the play row and the export dialog. The page's up-front JavaScript is small
-    // because they are here, with the option to retry a lost map: 40,461 / 14,503.
+    // because they are here, with retries for the map and the trip: 40,805 / 14,620.
     const { raw, gzip } = sizes(manifest[TRIP_VIEW].file);
-    assert.ok(raw < 40_664, `the trip view chunk is ${raw} bytes`);
-    assert.ok(gzip < 14_576, `the trip view chunk is ${gzip} bytes gzipped`);
+    assert.ok(raw < 41_010, `the trip view chunk is ${raw} bytes`);
+    assert.ok(gzip < 14_694, `the trip view chunk is ${gzip} bytes gzipped`);
 });
 
 test('the phone and profile stylesheets are fetched with the page that needs them, at the size they were measured at', () => {
@@ -985,7 +985,7 @@ test('the JavaScript and the stylesheets /map loads up front stay at what they w
     // page has mounted and the module when it is needed: neither is among these files (the test above). What a followed route
     // shows comes with the page, because it must work offline from the press of Follow. This includes the repairs for
     // slow clocks, guest walks and hidden zones, the shared language and theme controls and the profile's request badge.
-    // Map retries start here even if the map itself never arrived. Measured 621,748 / 217,569 / 190,055 (Node 22).
+    // Retry and reload actions work even if the map never arrived. Measured 623,222 / 218,138 / 190,412 (Node 22).
     const files = withImports(MAP_PAGE);
     // The controls and model are both on demand. The trip picker may need the list reader alone.
     assert.ok(!files.has(manifest['resources/js/record/publication.ts'].file), '/map loads live consent for a guest');
@@ -1004,9 +1004,9 @@ test('the JavaScript and the stylesheets /map loads up front stay at what they w
     for (const file of files) assert.ok(!text(file).includes('request_sent'), '/map loads the friends model up front');
     assert.ok(text(manifest[friendsViewKey()].file).includes('request_sent'), 'the lazy panel lacks its model');
     const { raw, gzip, brotli } = weigh(files);
-    assert.ok(raw < 624_857, `/map's JavaScript is ${raw} bytes`);
-    assert.ok(gzip < 218_657, `/map's JavaScript is ${gzip} bytes gzipped`);
-    assert.ok(brotli < 191_006, `/map's JavaScript is ${brotli} bytes with Brotli`);
+    assert.ok(raw < 626_339, `/map's JavaScript is ${raw} bytes`);
+    assert.ok(gzip < 219_229, `/map's JavaScript is ${gzip} bytes gzipped`);
+    assert.ok(brotli < 191_365, `/map's JavaScript is ${brotli} bytes with Brotli`);
 
     const styles = weigh(new Set([...stylesOf('resources/js/app.ts'), ...stylesOf(MAP_PAGE)]));
     // The site's stylesheet, which has the share sheet's rules because the trip page shares them, and the screen's own:
@@ -1036,8 +1036,8 @@ test('trip and contributor pages load no map, WebAssembly, worker or trip view u
     const budgets = {
         // With bounded waits for a local draft. Story and publication load on demand: 385,635 / 139,414 / 122,641.
         'resources/js/pages/Trip.vue': { raw: 387_564, gzip: 140_112, brotli: 123_255 },
-        // The shared link keeps the language and theme controls in its toolbar. Measured 329,931 / 117,717 / 103,105.
-        'resources/js/pages/SharedTrip.vue': { raw: 331_581, gzip: 118_018, brotli: 103_513 },
+        // The shared link can retry a lost view or story. Measured 331,049 / 118,232 / 103,539.
+        'resources/js/pages/SharedTrip.vue': { raw: 332_705, gzip: 118_824, brotli: 104_057 },
         // The contributor table needs only the small SVG drawings. Account requests load on demand: 326,691 / 115,778 / 101,477.
         'resources/js/pages/RouteAuthor.vue': { raw: 328_325, gzip: 116_357, brotli: 101_985 },
         // A walk shared live. The friendship controls, the password form and the map are on demand: 329,908 / 117,436 / 102,888.
@@ -1157,7 +1157,7 @@ test('the registration code is small and the page that waits for it is little bi
 
 test('the worker is one small file, with no map, no parser and no other host in it', () => {
     // The worker lists the three local flags so the language menu also works offline. The browser checks this file on
-    // every visit. Measured 14,460 / 5,707 with the larger gzip from Node 22.
+    // every visit. Measured 14,500 / 5,720 with the larger gzip from Node 22.
     // What needs the network anyway is not on its list: a walk's actions and story, the route library and the calendar.
     assert.doesNotMatch(text(WORKER), /WalkActions-|TripStory-|RouteLibrary-|PreviewMap-|Stats-|GpxSatellite-/);
     assert.ok(sizes(WORKER).raw < 14_533, `the worker is ${sizes(WORKER).raw} bytes`);

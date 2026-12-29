@@ -3,6 +3,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use laravel::http::Method;
 use laravel::testing::prelude::*;
 
 /// A deployment may inherit local options from a copied environment file.
@@ -363,4 +364,14 @@ async fn the_texts_under_map_keep_their_own_policy(app: Application) {
             .assert_header_contains("cache-control", "no-cache")
             .assert_header_present("etag");
     }
+}
+
+/// A map that cannot fetch a part of itself asks for its own script with HEAD, and offers a reload on a 404 alone
+/// (`MapNotes.vue`). A 405 here would leave it saying "try again" for ever.
+#[laravel::test]
+async fn a_page_can_ask_whether_a_file_of_its_build_is_still_there(app: Application) {
+    app.request(Method::HEAD, "/build/assets/no-such-12345678.js")
+        .await
+        .assert_not_found();
+    app.request(Method::HEAD, "/favicon.svg").await.assert_ok();
 }

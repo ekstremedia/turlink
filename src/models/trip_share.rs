@@ -80,6 +80,9 @@ pub struct Sharing {
     pub access: &'static str,
     /// An open viewer must retire its authorized geometry even if the socket goes away.
     pub expires_at: Option<Timestamp>,
+    /// It was read by a `view` code, which an app opens its owner's own trip with. The code stops opening the page after
+    /// ten minutes, and a page that is open by then keeps the trip: nobody has withdrawn it.
+    pub own_view: bool,
 }
 
 /// An observed direct grant, without any share links or unrelated recipients.
@@ -515,6 +518,7 @@ impl TripShare {
             gpx: row.gpx,
             access: "friend",
             expires_at: row.expires_at,
+            own_view: false,
         }))
     }
 
@@ -528,6 +532,7 @@ impl TripShare {
             trip_id: i64,
             hide_ends_m: i16,
             gpx: bool,
+            own_view: bool,
         }
 
         // A text that cannot be a code opens nothing, and is not asked about: PostgreSQL takes no NUL in a text, which
@@ -538,7 +543,7 @@ impl TripShare {
 
         let now = laravel::now().timestamp();
         let row = db::query!(
-            "SELECT s.trip_id, s.hide_ends_m, s.gpx, s.expires_at
+            "SELECT s.trip_id, s.hide_ends_m, s.gpx, s.expires_at, s.kind = 'view' AS own_view
                FROM trip_shares s
                JOIN trips t ON t.id = s.trip_id AND t.ended_at IS NOT NULL
                JOIN users u ON u.id = t.user_id AND u.banned_at IS NULL
@@ -559,6 +564,7 @@ impl TripShare {
                     gpx: row.gpx,
                     access: "link",
                     expires_at: row.expires_at,
+                    own_view: row.own_view,
                 },
             )
         }))

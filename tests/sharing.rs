@@ -748,7 +748,9 @@ async fn check_codes(site: &Site<'_>, world: &World, moment: Moment) {
                     .equals("code", code.as_str())
                     .equals("trip.owner", world.owner.user.name.as_str())
                     .equals("trip.hidden_m", hide as i64)
-                    .equals("trip.gpx", gpx);
+                    .equals("trip.gpx", gpx)
+                    // Only the owner's view code may leave the trip on an open page after its end.
+                    .equals("trip.own_view", code == world.view);
                 // The page carries no point of the trip: not a hidden latitude, not a height.
                 for hidden in 1..*left_of(hide).start() {
                     assert!(

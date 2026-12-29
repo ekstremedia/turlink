@@ -29,6 +29,7 @@ import type { FollowFacts } from '../../resources/js/trips/types';
 import { observeSession } from '../../resources/js/record/observer';
 import type { FollowStatus, GoalChoice } from '../../resources/js/record/core';
 import { GUEST, type GeoFix } from '../../resources/js/record/types';
+import { followsNothing } from '../unit/browse-fakes';
 import { START, T0, fixAt, tripRecord } from '../unit/record-support';
 import { inertia } from './inertia-stub';
 import { answer, NOON } from '../unit/weather-support';
@@ -5349,6 +5350,71 @@ describe('Shared with me and the friend’s trip in review', () => {
         expect(id(none.host, 'map-finder-shared')).toBeNull();
     });
 
+    it('says that the shared trips could not be read, beside one’s own, and "Try again" brings them', async () => {
+        const harness = setupMap({ discovered: accountWith(5) });
+        await savedWalk(harness, 'w1', 6, { endSent: true });
+        harness.api.sharedTrips = async () => ({ status: 503 });
+        const { host } = await mountScreen(harness);
+        await press(id(host, 'map-find'));
+        await openMine(host);
+
+        expect(id(host, 'map-trip-w1')).not.toBeNull();
+        expect(id(host, 'map-finder-unread')!.textContent).toContain(nb['map.finder.shared_unread']);
+        // Said of the person's own trips only when those are what is missing.
+        expect(id(host, 'map-finder-unread')!.textContent).not.toContain(nb['map.finder.unread']);
+
+        harness.api.sharedTrips = async () => ({
+            status: 200,
+            body: { trips: [sharedTrip('sh1', 'Ola')], server_time: 'T' },
+        });
+        await press(id(host, 'map-finder-retry'));
+        expect(id(host, 'map-trip-sh1')).not.toBeNull();
+        expect(id(host, 'map-finder-unread')).toBeNull();
+    });
+
+    it('does not say that there are no trips when it could not read the shared ones', async () => {
+        const harness = setupMap({ discovered: accountWith(5) });
+        harness.api.sharedTrips = async () => ({ status: 0 });
+        const { host } = await mountScreen(harness);
+        await press(id(host, 'map-find'));
+        await openMine(host);
+
+        expect(id(host, 'map-finder-unread')).not.toBeNull();
+        expect(host.textContent).not.toContain(nb['map.trips.empty']);
+    });
+
+    it('does not say that there are no trips while the shared ones are on the way', async () => {
+        const harness = setupMap({ discovered: accountWith(5) });
+        let arrive = () => {};
+        harness.api.sharedTrips = () =>
+            new Promise((done) => (arrive = () => done({ status: 200, body: { trips: [], server_time: 'T' } })));
+        const { host } = await mountScreen(harness);
+        await press(id(host, 'map-find'));
+        await openMine(host);
+        expect(id(host, 'map-finder-mine-view')!.textContent).not.toContain(nb['map.trips.empty']);
+        expect(id(host, 'map-finder-unread')).toBeNull();
+
+        arrive();
+        await settle();
+        expect(id(host, 'map-finder-mine-view')!.textContent).toContain(nb['map.trips.empty']);
+    });
+
+    it('says that the shared trips are missing when the connection takes them from the open finder', async () => {
+        const { host, ctl } = await withShared(sharedTrip('sh1', 'Ola'));
+        await press(id(host, 'map-find'));
+        await openMine(host);
+        expect(id(host, 'map-trip-sh1')).not.toBeNull();
+
+        // What the page does at `offline` (`pages/Map.vue`).
+        ctl.trips.concealShared();
+        await settle();
+        expect(id(host, 'map-trip-sh1')).toBeNull();
+        expect(id(host, 'map-finder-unread')!.textContent).toContain(nb['map.finder.shared_unread']);
+        await press(id(host, 'map-finder-retry'));
+        expect(id(host, 'map-trip-sh1')).not.toBeNull();
+        expect(id(host, 'map-finder-unread')).toBeNull();
+    });
+
     it('opens a friend’s trip in review: the cut trip with "Shared by", and a menu with GPX only, nothing to change or delete', async () => {
         const { host, harness } = await openFriendTrip(true);
 
@@ -5507,6 +5573,167 @@ it('reports a failed discard marker after the finish dialog was closed and keeps
     await settle();
     expect(host.textContent).toContain(nb['map.error.storage']);
     expect(id(host, 'map-finish')).not.toBeNull();
+});
+
+describe('a page whose build has been replaced on the server', () => {
+    const reload = vi.fn();
+    /** What the server answers about this page's own script, and each question it got. */
+    let own: (signal: AbortSignal) => Promise<Response> | Response;
+    let asked: Array<[string, RequestInit | undefined]> = [];
+    beforeEach(() => {
+        asked = [];
+        own = () => new Response(null, { status: 404 });
+        reload.mockClear();
+        vi.stubGlobal('location', { href: location.href, origin: location.origin, hash: '', reload });
+        vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+            if (init?.method !== 'HEAD') return Response.json({});
+            asked.push([url, init]);
+            return own(init.signal!);
+        });
+    });
+    afterEach(() => vi.unstubAllGlobals());
+
+    /** What Vite says of every part that could not be fetched, before the import is refused. */
+    const lost = () => window.dispatchEvent(new Event('vite:preloadError', { cancelable: true }));
+    let there = false;
+    const withoutCore = () => {
+        there = false;
+        return setupMap({
+            follows: () => {
+                if (there) return followsNothing;
+                lost();
+                throw new TypeError('Failed to fetch dynamically imported module');
+            },
+        });
+    };
+    const notes = (host: HTMLElement) => host.querySelector('.map-walk-notes')!;
+
+    it('says at Record that there is a new version and loads it, in place of "try again" for ever', async () => {
+        const { ctl, host } = await mountScreen(withoutCore());
+        await press(id(host, 'map-record'));
+
+        expect(ctl.recorder.state.phase).toBe('idle');
+        expect(id(host, 'map-note-replaced')!.textContent).toContain(nb['map.error.replaced']);
+        expect(notes(host).textContent).not.toContain(nb['map.error.core']);
+        // The script itself is asked for, past the copy that this browser keeps for a year.
+        expect(asked).toEqual([
+            [
+                expect.stringContaining('MapNotes'),
+                { method: 'HEAD', cache: 'no-store', signal: expect.any(AbortSignal) },
+            ],
+        ]);
+        expect(reload).not.toHaveBeenCalled();
+        await press(id(host, 'map-reload'));
+        expect(reload).toHaveBeenCalledTimes(1);
+    });
+
+    it('says it again at the next press when the note was closed', async () => {
+        const { host } = await mountScreen(withoutCore());
+        await press(id(host, 'map-record'));
+        await press(id(host, 'map-note-replaced')!.querySelector<HTMLElement>('.map-note-close'));
+        expect(notes(host).textContent).toBe('');
+        await press(id(host, 'map-record'));
+        expect(id(host, 'map-note-replaced')).not.toBeNull();
+    });
+
+    it.each([
+        ['the script is still there', () => new Response(null, { status: 200 })],
+        ['the server is down', () => new Response(null, { status: 502 })],
+        ['the answer is lost', () => Promise.reject(new TypeError('Failed to fetch'))],
+        ['the answer does not come', () => new Promise<Response>(() => {})],
+    ])('never sends a person away from the map on a guess: %s', async (_, answer) => {
+        own = answer;
+        const { ctl, host } = await mountScreen(withoutCore());
+        await press(id(host, 'map-record'));
+        expect(notes(host).textContent).toContain(nb['map.error.core']);
+        expect(id(host, 'map-reload')).toBeNull();
+
+        // The next press does start the walk.
+        there = true;
+        await press(id(host, 'map-record'));
+        await press(id(host, 'map-zone-offer-skip'));
+        expect(ctl.recorder.state.phase).toBe('recording');
+        expect(notes(host).textContent).not.toContain(nb['map.error.core']);
+    });
+
+    it('asks again at a later press when the first question hung until it was given up', async () => {
+        const limit = new AbortController();
+        const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(limit.signal);
+        try {
+            own = (signal) =>
+                new Promise((_, refuse) => signal.addEventListener('abort', () => refuse(signal.reason as Error)));
+            const { host } = await mountScreen(withoutCore());
+            await press(id(host, 'map-record'));
+            await press(id(host, 'map-record'));
+            // One at a time.
+            expect(asked).toHaveLength(1);
+            limit.abort();
+            await settle();
+            expect(id(host, 'map-reload')).toBeNull();
+
+            own = () => new Response(null, { status: 404 });
+            await press(id(host, 'map-record'));
+            expect(asked).toHaveLength(2);
+            expect(id(host, 'map-reload')).not.toBeNull();
+        } finally {
+            timeout.mockRestore();
+        }
+    });
+
+    it('asks nothing without a network', async () => {
+        const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+        try {
+            const { host } = await mountScreen(withoutCore());
+            await press(id(host, 'map-record'));
+            expect(notes(host).textContent).toContain(nb['map.error.core_offline']);
+            // A press that fails again is answered again, also when the note was closed.
+            await press(notes(host).querySelector<HTMLElement>('.map-note-close'));
+            expect(notes(host).textContent).toBe('');
+            await press(id(host, 'map-record'));
+            expect(notes(host).textContent).toContain(nb['map.error.core_offline']);
+            expect(asked).toEqual([]);
+        } finally {
+            online.mockRestore();
+        }
+    });
+
+    it('says it for any other part of the page, but not in the middle of a walk', async () => {
+        const { ctl, host } = await mountScreen();
+        await press(id(host, 'map-record'));
+        await press(id(host, 'map-zone-offer-skip'));
+        expect(ctl.recorder.state.phase).toBe('recording');
+        // The weather, the finder, the friends: each is a file of the same build.
+        lost();
+        lost();
+        await settle();
+        expect(asked).toHaveLength(1);
+        expect(id(host, 'map-note-replaced')).toBeNull();
+
+        await ctl.stop();
+        await ctl.confirmDiscard();
+        await settle();
+        expect(ctl.recorder.state.phase).toBe('idle');
+        expect(id(host, 'map-note-replaced')).not.toBeNull();
+    });
+
+    it('does not offer a reload that would lose the walks a browser keeps in memory alone', async () => {
+        const { ctl, host } = await mountScreen(withoutCore(), { storage: 'memory' });
+        ctl.state.trips = [tripRecord('33333333-3333-4333-8333-000000000001', GUEST)];
+        await press(id(host, 'map-record'));
+        expect(id(host, 'map-reload')).toBeNull();
+        expect(notes(host).textContent).toContain(nb['map.error.core']);
+        ctl.state.trips = [];
+        await settle();
+        expect(id(host, 'map-reload')).not.toBeNull();
+    });
+
+    it('stops listening when the screen goes', async () => {
+        await mountScreen();
+        unmountPages();
+        lost();
+        await settle();
+        expect(asked).toEqual([]);
+    });
 });
 
 it('says that starting needs the network, lets the note be closed, and takes it away when the connection is back', async () => {

@@ -195,9 +195,17 @@ async fn the_page_of_a_code_is_the_vue_page_with_what_the_server_decides_and_no_
             .equals("trip.hidden_m", 200)
             .equals("trip.gpx", true)
             .equals("trip.too_short", false)
+            // The page asks while it is open whether a link still reads, and takes the trip away when it does not.
+            .equals("trip.own_view", false)
             .has("tilesUrl")
             .has("languages")
             .has("messages");
+        // What the page says when a part of it is lost on the way, also for a trip without stops of its own.
+        let messages = page.assert_inertia().page().props["messages"].clone();
+        for key in ["share.page.failed", "trip.page.retry", "trip.story.failed"] {
+            assert!(messages[key].is_string(), "{prefix}: {key}");
+        }
+        assert!(messages["trip.story.parking"].is_null(), "{prefix}");
         // The sharer's name and nothing else of them: no username, no email.
         assert!(!page.text().contains(&world.owner.user.email), "{prefix}");
         assert!(!page.text().contains(world.owner.username()), "{prefix}");
@@ -226,7 +234,9 @@ async fn the_page_of_a_code_is_the_vue_page_with_what_the_server_decides_and_no_
         .await
         .assert_inertia()
         .equals("trip.hidden_m", 0)
-        .equals("trip.gpx", false);
+        .equals("trip.gpx", false)
+        // The owner's own trip in an app stays on the screen when the ten minutes of the code are over.
+        .equals("trip.own_view", true);
 
     Ok(())
 }
@@ -359,14 +369,14 @@ async fn the_trip_pages_send_no_text_of_a_drawn_route(app: Application) -> larav
 /// hidden end never fetches).
 #[laravel::test]
 async fn the_trip_pages_stay_small_in_every_language(app: Application) -> laravel::Result<()> {
-    // Both pages include the waypoint actions. The owner's page also shares the publication button's labels.
-    // Measured after `npm run build`: 16,749 / 16,751 / 16,756 / 17,715 bytes for the owner's page and
-    // 10,358 / 10,359 / 10,461 / 10,914 for the code's.
+    // Both pages carry the retry and failure messages for the view and story, even when the view never loads.
+    // Measured after `npm run build`: 16,947 / 16,947 / 16,954 / 17,928 bytes for the owner's page and
+    // 10,465 / 10,469 / 10,570 / 11,032 for the code's.
     const PINS: [(&str, usize, usize); 4] = [
-        ("", 16_833, 10_410),
-        ("/nn", 16_835, 10_411),
-        ("/en", 16_840, 10_514),
-        ("/es", 17_804, 10_969),
+        ("", 17_032, 10_518),
+        ("/nn", 17_032, 10_522),
+        ("/en", 17_039, 10_623),
+        ("/es", 18_018, 11_088),
     ];
     let site = Site::on(&app, Mount::Account);
     let owner = site.person("mari").await?;

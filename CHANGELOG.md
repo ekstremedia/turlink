@@ -5,6 +5,14 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Say in the finder when the trips that friends shared could not be read, with a button to try again. A slow connection has
+  15 seconds for the list, and not 2, when nothing shared is on the screen yet.
+- Give the page of a trip and of a share link a button to try again, and try again when the network is back. Stop waiting for
+  a shared trip that the server has not begun to answer after 30 seconds. Keep the trip on the screen when only the file with
+  its description and stops is lost, and list the stops without it.
+- Keep a person's own trip in the apps' 3D view after the ten minutes of its code. The code itself still ends then.
+- Keep the scripts and styles of earlier builds on the live site for a week, so that a map left open through a release can
+  still record. When they are gone, the map says that there is a new version and offers to load it.
 - Take a route once when the answer to it is lost and the walker presses Send or Save again. A second `POST` made a
   second suggestion or plan, and a second `PUT` was refused as changed by another device. The same content from the same
   account now gets the first answer again, before the daily limit is counted. On `/gpx`, work done after a lost save

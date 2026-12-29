@@ -60,12 +60,13 @@ pub async fn show(locale: Locale, code: String, tiles: Section<Tiles>) -> larave
         props! {
             locale => locale.code(),
             // Only what a READ-ONLY trip view shows (see `trip_pages.rs`: the same `gpx.` families, none of the editor's,
-            // the kept copy's or the export's), `trip.page.empty` and `.simplified` which the stage says, and `nav.` only
-            // what the page's bar shows (the brand's name and the theme switch). `tests/components/TripPages.test.ts` keeps
-            // this list honest.
+            // the kept copy's or the export's), `trip.page.empty`, `.retry` and `.simplified` which the stage says,
+            // `trip.story.failed` for a trip that has a description alone, and `nav.` only what the page's bar shows (the
+            // brand's name and the theme switch). `tests/components/TripPages.test.ts` keeps this list honest.
             messages => without_drawn_route_texts(locale.messages(&[
-                "share.page.", "trip.page.empty", "trip.page.simplified", "gpx.details.", "gpx.graph.", "gpx.totals.",
-                "gpx.places.", if trip.has_places { "trip.story." } else { "trip.story.heading" }, "gpx.map.", "gpx.trip.", "gpx.speed_style.", "gpx.error.view_failed", "units.", "common.",
+                "share.page.", "trip.page.empty", "trip.page.retry", "trip.page.simplified", "gpx.details.", "gpx.graph.",
+                "gpx.totals.", "gpx.places.", if trip.has_places { "trip.story." } else { "trip.story.failed" }, "gpx.map.",
+                "gpx.trip.", "gpx.speed_style.", "units.", "common.",
                 "nav.home_label", "nav.theme_", "nav.close",
             ])),
             languages => Locale::switcher(&format!("/t/{code}")),
@@ -79,6 +80,7 @@ pub async fn show(locale: Locale, code: String, tiles: Section<Tiles>) -> larave
                 "hidden_m": sharing.hide_ends_m,
                 "gpx": sharing.gpx,
                 "too_short": too_short,
+                "own_view": sharing.own_view,
             }),
         },
     )

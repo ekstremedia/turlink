@@ -1,5 +1,5 @@
 // A server trip can supply extra inspector content without importing account code into the GPX tool.
-import type { Component, InjectionKey, ShallowRef } from 'vue';
+import type { Component, InjectionKey, Ref, ShallowRef } from 'vue';
 import type { TripCursor } from '../gpx/cursor';
 import type { TripMap } from '../map/trip-map';
 import type { TripAnswer } from './server-trip';
@@ -24,6 +24,10 @@ export interface Story {
     map: ShallowRef<TripMap | null>;
     cursor: TripCursor;
     panel: ShallowRef<Component | null>;
+    /** The panel could not be fetched: until it is there the inspector says so, and lists the stops as it does for any file. */
+    panelFailed: Ref<boolean>;
+    /** Fetches the panel again. */
+    loadPanel(): void;
     actions?: Component;
     manage: ShallowRef<((place: WalkPlace) => void) | null>;
 }

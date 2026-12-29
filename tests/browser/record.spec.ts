@@ -298,6 +298,26 @@ test.describe('with the location allowed', () => {
         expect(problems).toEqual([]);
     });
 
+    test('a page from before a release says that there is a new version when its files are gone, and loads it', async ({
+        page,
+    }) => {
+        await openMap(page);
+        // The next build has other names: what this page has not fetched yet is a 404 from now on, and so is its own script.
+        const build = '**/build/assets/**';
+        await page.route(build, (route) => route.fulfill({ status: 404, body: '' }));
+        const note = page.getByTestId('map-note-replaced');
+        await page.getByTestId('map-record').click();
+        await expect(note).toContainText(t('map.error.replaced'));
+        await expect(page.getByText(t('map.error.core'))).toHaveCount(0);
+        await expect(page.getByTestId('map-numbers')).toHaveCount(0);
+
+        await page.unroute(build);
+        await page.getByTestId('map-reload').click();
+        await expect(note).toHaveCount(0);
+        await liveMapReady(page);
+        await startRecording(page);
+    });
+
     test('a walk that loses the position says so and goes on in a segment of its own, with the stretch between not counted', async ({
         page,
         context,

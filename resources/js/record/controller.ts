@@ -150,6 +150,8 @@ export function createController(deps: ControllerDeps): Controller {
 
     async function ensureCore(): Promise<RecordCore | null> {
         if (core && !core.broken()) return core;
+        // Taken back while it is tried, so that a press that fails again is answered again, also after the note was closed.
+        state.notes.core = false;
         try {
             core = await deps.core();
             state.notes.core = false;

@@ -298,9 +298,11 @@ watch(
     () => trips.state.finder,
     (finder) => finder !== 'loading' && (unread.value = finder === 'failed'),
 );
+/** Something is not in the lists that may be there: the person's own trips, or those of friends. */
+const missing = computed(() => unread.value || trips.state.sharedUnread);
 /** "Try again". The button goes with a good answer, and the field has the focus then. */
 async function readAgain() {
-    await trips.loadFinder();
+    await trips.loadFinder(true);
     await nextTick();
     if (document.activeElement === document.body) search.value?.focus({ preventScroll: true });
 }
@@ -579,8 +581,10 @@ watch(
                         :query="query"
                         @told="(told: PanelFavourites) => (kept = told)"
                     />
-                    <div v-if="unread" data-testid="map-finder-unread">
-                        <p class="map-empty" role="status">{{ t('map.finder.unread') }}</p>
+                    <div v-if="missing" data-testid="map-finder-unread">
+                        <p class="map-empty" role="status">
+                            {{ unread ? t('map.finder.unread') : t('map.finder.shared_unread') }}
+                        </p>
                         <button type="button" class="map-add" data-testid="map-finder-retry" @click="readAgain">
                             {{ t('map.note.tiles_retry') }}
                         </button>
@@ -622,7 +626,11 @@ watch(
                     <p v-if="shownCount === 0 && total > 0" class="map-empty" data-testid="map-finder-empty">
                         {{ t('map.finder.empty') }}
                     </p>
-                    <p v-else-if="total === 0 && !noneNearby && !unread" class="map-empty">
+                    <!-- Not before the lists have come: on a slow connection that is a while. -->
+                    <p
+                        v-else-if="total === 0 && !noneNearby && !missing && trips.state.finder !== 'loading'"
+                        class="map-empty"
+                    >
                         {{ t('map.trips.empty') }}
                     </p>
 

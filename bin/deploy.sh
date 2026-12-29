@@ -10,7 +10,8 @@
 #
 # Ordering: validate sudo (production only) -> pull -> WebAssembly toolchain
 # check -> npm ci -> cargo build --release -> migrate --force -> npm run build
-# (which builds the WebAssembly core first) -> restart server and queue worker
+# (which builds the WebAssembly core first; in production the files of earlier
+# builds are kept for a week) -> restart server and queue worker
 # -> health check
 # [-> record the release on GitHub, production only]
 # [-> list the App, Postgres and Redis addresses, docker profile only].
@@ -434,8 +435,31 @@ run X cargo build --release --locked
 ui_begin migrate "Running database migrations"
 run X "./$BINARY" migrate --force
 
+# Vite empties public/build, and pages that are open still ask for its files.
+# They are put aside and put back beside the new ones, also when the build
+# fails or is stopped: the server that goes on then needs them too. Only the
+# live site has pages that other people keep open.
+ASSETS_ASIDE=0
+keep_assets() {
+	run E bash bin/keep-assets.sh "$1" ||
+		warn "the files of the earlier build were not kept (see the log); pages that are open now may need a reload"
+}
+put_back_assets() {
+	if [ "$ASSETS_ASIDE" = 1 ]; then
+		keep_assets back
+		# Only now: stopped in the middle of it, the exit does it again.
+		ASSETS_ASIDE=0
+	fi
+}
+
 ui_begin build "Building frontend assets (npm run build)"
+if [ "$PROFILE" = host-prod ]; then
+	ui_on_exit_add put_back_assets
+	ASSETS_ASIDE=1
+	keep_assets aside
+fi
 run X npm run build
+put_back_assets
 
 # Drop any stale release note before restarting so an unrecorded or failed
 # release leaves the "Latest release" line off `/tech-stack` instead of

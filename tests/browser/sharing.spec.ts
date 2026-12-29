@@ -418,6 +418,43 @@ test('a link withdrawn while its page is open: the page says what the server’s
     await friend.close();
 });
 
+test('what is lost on the way to a shared trip is fetched again: the trip from its button, its story beside it', async ({
+    page,
+    browser,
+    baseURL,
+}) => {
+    needDatabase();
+    await register(page, t);
+    const uuid = randomUUID();
+    await seedTrip(page, uuid, 'Dårlig dekning', routeFrom(START));
+    const described = await page.request.patch(`/account/trips/${uuid}`, {
+        headers: { 'X-XSRF-TOKEN': await xsrf(page), Accept: 'application/json' },
+        data: { description: 'Følg stranda.' },
+    });
+    expect(described.status(), await described.text()).toBe(200);
+    const link = await makeLink(page, uuid, { hide_ends_m: 0, gpx: false, expires_in_days: null });
+
+    const friend = await cleanContext(browser, baseURL!, '198.51.100.74');
+    const there = await friend.newPage();
+    const [read, story] = [`**/api/shared/${link.code}`, '**/build/assets/TripStory-*.js'];
+    await there.route(read, (route) => route.abort());
+    await there.route(story, (route) => route.abort());
+    await there.goto(`/t/${link.code}`);
+    await expect(there.locator('[data-trip-page="error"]')).toContainText(t('share.page.failed'));
+
+    await there.unroute(read);
+    await there.getByTestId('trip-retry').click();
+    await tripShown(there);
+    await expect(there.locator('[data-trip-page="error"] p')).toHaveCount(0);
+    await expect(there.getByTestId('trip-story-lost')).toContainText(t('trip.story.failed'));
+
+    await there.unroute(story);
+    await there.getByTestId('trip-story-retry').click();
+    await expect(there.getByTestId('trip-story')).toContainText('Følg stranda.');
+    await expect(there.getByTestId('trip-story-lost')).toHaveCount(0);
+    await friend.close();
+});
+
 test('"Walk the same trip" opens the map and follows the cut route of the code, with no account', async ({
     page,
     browser,
@@ -617,6 +654,42 @@ test.describe('a link that ends while its trip is on somebody’s screen', () =>
         await there.clock.fastForward('01:00:00');
         await expectGone(there, 'Et døgn');
         await friend.close();
+    });
+
+    test('the owner’s own trip in an app stays when the ten minutes of its code are over', async ({
+        page,
+        browser,
+        baseURL,
+    }) => {
+        needDatabase();
+        await register(page, t);
+        const uuid = randomUUID();
+        await seedTrip(page, uuid, 'Min egen', routeFrom(START));
+        const made = await page.request.post(`/account/trips/${uuid}/view`, {
+            headers: { 'X-XSRF-TOKEN': await xsrf(page), Accept: 'application/json' },
+        });
+        expect(made.status(), await made.text()).toBe(201);
+        const { code } = (await made.json()) as { code: string };
+        // The app's web view has no session of its own.
+        const app = await cleanContext(browser, baseURL!, '198.51.100.75');
+        const there = await app.newPage();
+        await there.clock.install();
+        const statuses = statusesOf(there);
+        await there.goto(`/t/${code}`);
+        await tripShown(there);
+
+        expire(code);
+        await pass(there, 11);
+        await setHidden(there, true);
+        await setHidden(there, false);
+        await there.waitForTimeout(300);
+        await expect(there.locator('#gpx-trip-title')).toHaveText('Min egen');
+        await expect(there.locator('[data-trip-page="gone"]')).toHaveCount(0);
+        expect(statuses).toEqual([]);
+        // The code itself is dead: it opens nothing a second time.
+        expect((await there.request.get(`/api/shared/${code}`)).status()).toBe(404);
+        expect((await there.reload())!.status()).toBe(404);
+        await app.close();
     });
 
     test('a page that only says the trip is too short goes too', async ({ page, browser, baseURL }) => {

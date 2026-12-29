@@ -64,6 +64,10 @@ break it easily:
 - The map's chunk may import only types from `trips/`. A shared module makes the bundler cut out a runtime chunk, which
   `/gpx` then loads up front.
 
+A map left open through a release still asks for the files of its own build. The live site keeps them for a week
+(`bin/keep-assets.sh`). After that `MapNotes.vue` hears Vite's `vite:preloadError`, asks whether its own script is still
+there, and offers a reload if it is not. In poor signal it never does, because a reload could lose the map.
+
 ## From Record to a synced walk
 
 1. `pressRecord` in the controller loads the core. It stops if the browser has refused the position.

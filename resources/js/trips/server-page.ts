@@ -14,6 +14,12 @@ import type { Reply } from '../record/sync';
 import type { Viewer } from '../gpx/viewer';
 import { gpxFromTrack, parseServerTrip, type TripAnswer } from './server-trip';
 
+/**
+ * How long a read waits for the server to begin its answer. A lost connection often hangs instead of failing, and a browser gives
+ * it minutes: this long, and the page can offer to try again. A long trip that is on its way is not hurried.
+ */
+const ANSWER_MS = 30_000;
+
 export type ServerPageState = 'loading' | 'ready' | 'gone' | 'empty' | 'failed';
 
 export interface ServerPage {
@@ -36,6 +42,11 @@ export interface ServerPageOptions {
     /** What a trip with no name of its own is shown as. */
     fallbackName: string;
     fetch?: typeof fetch;
+    /**
+     * The reader owns the trip, so it stays though what it was read by runs out: the apps open the 3D view of one's own trip
+     * with a code that works for ten minutes, which is time to open the page and says nothing of how long to look at it.
+     */
+    ownView?: boolean;
     /** Owner pages share the sheet's expected-account and one-shot deletion guard. */
     readOwner?: () => Promise<Reply>;
 }
@@ -45,12 +56,15 @@ export function createServerPage({
     credentials,
     viewer,
     fallbackName,
+    ownView = false,
     fetch: send = fetch,
     readOwner,
 }: ServerPageOptions): ServerPage {
     const state = shallowRef<ServerPageState>('loading');
     const trip = shallowRef<TripAnswer | null>(null);
     let gone = false;
+    /** The read that is on its way: given up when nothing answers it, or when the page is left. */
+    let reading: AbortController | undefined;
     const clock = createShareClock(() => {
         gone = true;
         trip.value = null;
@@ -65,16 +79,20 @@ export function createServerPage({
             return reply.status === 200 ? parseServerTrip(reply.body) : null;
         }
         const started = Date.now();
+        const mine = (reading = new AbortController());
+        const limit = setTimeout(() => mine.abort(), ANSWER_MS);
         let response: Response;
         try {
-            response = await send(url, { headers: { Accept: 'application/json' }, credentials });
+            response = await send(url, { headers: { Accept: 'application/json' }, credentials, signal: mine.signal });
         } catch {
             return null;
+        } finally {
+            clearTimeout(limit);
         }
         if (response.status === 404) return 'gone';
         if (!response.ok) return null;
         const remaining = response.headers?.get('X-Share-Remaining-Ms');
-        clock.hear(remaining == null ? Infinity : shareDeadline(started, remaining), started);
+        clock.hear(remaining == null || ownView ? Infinity : shareDeadline(started, remaining), started);
         try {
             return parseServerTrip(await response.json());
         } catch {
@@ -108,6 +126,7 @@ export function createServerPage({
         dispose() {
             clock.stop();
             gone = true;
+            reading?.abort();
         },
     };
 }

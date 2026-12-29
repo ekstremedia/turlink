@@ -242,6 +242,8 @@ export interface TripsState {
     away: Record<string, number>;
     /** `failed`: the account's trips could not be read, so what is missing from the lists is not known. */
     finder: 'idle' | 'loading' | 'ready' | 'failed';
+    /** What friends shared could not be read, or could not be confirmed in time: some or all of it is missing from `shared`. */
+    sharedUnread: boolean;
     review: Review | null;
     follow: Follow | null;
     /** How many times a route ended because its link was withdrawn or ran out: the screen says each in the toast. */
@@ -308,8 +310,11 @@ export interface Trips {
     trackDelete(uuid: string): void;
     /** After an upload, refresh the heat if a walk was sent or one of the queued deletes was acknowledged. */
     uploaded(waiting: readonly string[]): Promise<void>;
-    /** The finder opened: reads the list, the pictures and what is nearby. */
-    loadFinder(): Promise<void>;
+    /**
+     * The finder opened: reads the list, the pictures and what is nearby. `again`: it was open and "Try again" was pressed, so
+     * what it says is missing stays said until it is there.
+     */
+    loadFinder(again?: boolean): Promise<void>;
     /** A list that arrives after the finder closes was never shown. */
     cancelSeen(): void;
     /** Invalidate older reads immediately without extending the first unresolved permission deadline. */

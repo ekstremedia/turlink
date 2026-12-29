@@ -110,6 +110,12 @@ function showWaypoint(waypoint: Waypoint, event: MouseEvent) {
 
         <component v-if="story?.actions" :is="story.actions" :track="track" />
         <component v-if="story?.panel.value" :is="story.panel.value" :distance="units.distance" />
+        <div v-else-if="story?.panelFailed.value" class="story-lost comes" data-testid="trip-story-lost">
+            <p role="status">{{ t('trip.story.failed') }}</p>
+            <button type="button" class="btn outline" data-testid="trip-story-retry" @click="story.loadPanel()">
+                {{ t('trip.page.retry') }}
+            </button>
+        </div>
 
         <!-- The same box in both views: the editing tools' live region is in it, and a region that is made anew when
              editing is switched on would not be read. -->
@@ -128,7 +134,7 @@ function showWaypoint(waypoint: Waypoint, event: MouseEvent) {
                 :more-suggestions="moreSuggestions"
             />
             <TripPlaces
-                v-if="!on && !story?.trip.value?.places?.length"
+                v-if="!on && (story?.panelFailed.value || !story?.trip.value?.places?.length)"
                 :waypoints="track.waypoints"
                 :routes="track.routes"
                 :along="along"

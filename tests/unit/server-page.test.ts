@@ -39,10 +39,24 @@ function fakeViewer(after: ViewerState = { status: 'ready' } as ViewerState) {
     };
 }
 
-const page = (send: typeof fetch, viewer: ReturnType<typeof fakeViewer>['viewer'], fallbackName = 'Tur') =>
-    createServerPage({ url: '/account/trips/u', credentials: 'same-origin', viewer, fallbackName, fetch: send });
+const page = (
+    send: typeof fetch,
+    viewer: ReturnType<typeof fakeViewer>['viewer'],
+    fallbackName = 'Tur',
+    more: { ownView?: boolean } = {},
+) =>
+    createServerPage({
+        url: '/account/trips/u',
+        credentials: 'same-origin',
+        viewer,
+        fallbackName,
+        fetch: send,
+        ...more,
+    });
 
 describe('createServerPage', () => {
+    afterEach(() => vi.useRealTimers());
+
     it('reads the address it is given, with the credentials it is given, and opens the trip under its name', async () => {
         const send = vi.fn(async () => reply(200, answer()));
         const { viewer, opened } = fakeViewer();
@@ -54,6 +68,7 @@ describe('createServerPage', () => {
         expect(send).toHaveBeenCalledWith('/account/trips/u', {
             headers: { Accept: 'application/json' },
             credentials: 'same-origin',
+            signal: expect.any(AbortSignal),
         });
         expect(opened).toHaveLength(1);
         expect(opened[0]).toMatchObject({ name: 'Storetoppen' });
@@ -77,6 +92,7 @@ describe('createServerPage', () => {
         expect(send).toHaveBeenCalledWith('/api/shared/ExampleCode0000000000x', {
             headers: { Accept: 'application/json' },
             credentials: 'omit',
+            signal: expect.any(AbortSignal),
         });
     });
 
@@ -158,6 +174,49 @@ describe('createServerPage', () => {
         expect(server.state.value).toBe('loading');
     });
 
+    /** A connection that hangs: nothing comes until the page gives the read up. */
+    const hanging = () =>
+        vi.fn(
+            (_url: unknown, init?: RequestInit) =>
+                new Promise<Response>((_, refuse) =>
+                    init!.signal!.addEventListener('abort', () => refuse(new DOMException('gone', 'AbortError'))),
+                ),
+        );
+
+    it('says failed when nothing answers for half a minute, so that a person can try again', async () => {
+        vi.useFakeTimers();
+        const send = hanging();
+        const server = page(send as unknown as typeof fetch, fakeViewer().viewer);
+        const loading = server.load();
+        await vi.advanceTimersByTimeAsync(29_999);
+        expect(server.state.value).toBe('loading');
+        await vi.advanceTimersByTimeAsync(1);
+        await loading;
+        expect(server.state.value).toBe('failed');
+    });
+
+    it('waits for a long trip that is on its way, however slow the connection is', async () => {
+        vi.useFakeTimers();
+        const slow = { ok: true, status: 200, json: () => new Promise((done) => setTimeout(done, 90_000, answer())) };
+        const server = page((async () => slow) as unknown as typeof fetch, fakeViewer().viewer);
+        const loading = server.load();
+        await vi.advanceTimersByTimeAsync(90_000);
+        await loading;
+        expect(server.state.value).toBe('ready');
+    });
+
+    it('gives the read up when the page is left, and leaves no timer', async () => {
+        vi.useFakeTimers();
+        const send = hanging();
+        const server = page(send as unknown as typeof fetch, fakeViewer().viewer);
+        const loading = server.load();
+        server.dispose();
+        await loading;
+        expect(send.mock.calls[0]![1]!.signal!.aborted).toBe(true);
+        expect(vi.getTimerCount()).toBe(0);
+        expect(server.state.value).toBe('loading');
+    });
+
     it('can try again after a failure', async () => {
         const send = vi
             .fn()
@@ -190,8 +249,8 @@ it.each(['NaN', 'Infinity', '1e7', '-1', '25.3', '9007199254740991', ''])(
 );
 
 describe('the end of the share, once the page shows the trip', () => {
-    const opened = async (send: typeof fetch) => {
-        const server = page(send, fakeViewer().viewer);
+    const opened = async (send: typeof fetch, more: { ownView?: boolean } = {}) => {
+        const server = page(send, fakeViewer().viewer, 'Tur', more);
         await server.load();
         expect(server.state.value).toBe('ready');
         return server;
@@ -229,6 +288,15 @@ describe('the end of the share, once the page shows the trip', () => {
         expect(server.state.value).toBe('gone');
         expect(server.trip.value).toBeNull();
         expect(opened).toEqual([]);
+    });
+
+    it('does not come for the owner, whose view code only opens the page', async () => {
+        vi.useFakeTimers();
+        const server = await opened(lasting('600000'), { ownView: true });
+        expect(vi.getTimerCount()).toBe(0);
+        await vi.advanceTimersByTimeAsync(3_600_000);
+        expect(server.state.value).toBe('ready');
+        expect(server.trip.value).not.toBeNull();
     });
 
     it('leaves no timer when the page is left', async () => {

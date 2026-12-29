@@ -303,6 +303,7 @@ pub async fn show(
             gpx: false,
             access: "link",
             expires_at: None,
+            own_view: false,
         };
         if !wanted.fields.is_empty() || query.revision.is_some() || trip.ended_at.is_none() {
             invalid!("preview_m" => "api.error.invalid");
