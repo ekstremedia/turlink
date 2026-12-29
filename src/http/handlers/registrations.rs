@@ -122,6 +122,7 @@ pub async fn create(locale: Locale) -> laravel::Result<Page> {
         "account/Register",
         props! {
             open => features::can_register().await?,
+            altchaRequired => crate::support::registration_proof::required(),
             termsVersion => legal::published().then_some(legal::VERSION),
             messages => locale.messages(&[
                 "legal.accept",

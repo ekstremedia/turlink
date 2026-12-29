@@ -8,9 +8,10 @@
 #
 # Usage: bin/deploy.sh [--dry-run|-n] [--no-pull] [--force] [--plain] [--help]
 #
-# Ordering: pull -> WebAssembly toolchain check -> npm ci -> cargo build
-# --release -> migrate --force -> npm run build (which builds the WebAssembly
-# core first) -> restart server and queue worker -> health check
+# Ordering: validate sudo (production only) -> pull -> WebAssembly toolchain
+# check -> npm ci -> cargo build --release -> migrate --force -> npm run build
+# (which builds the WebAssembly core first) -> restart server and queue worker
+# -> health check
 # [-> record the release on GitHub, production only]
 # [-> list the App, Postgres and Redis addresses, docker profile only].
 #
@@ -75,6 +76,9 @@ Usage: bin/deploy.sh [--dry-run|-n] [--no-pull] [--force] [--plain] [--help]
 
 The profile is resolved from THIS checkout's .env (APP_ENV and the host of
 APP_URL) and cannot be overridden from the environment or from make.
+
+Production asks for sudo before the pull if needed. The pull and build
+require setpriv from util-linux. The restart never prompts.
 EOF
 }
 
@@ -222,6 +226,45 @@ if [ "$DRY_RUN" = 1 ]; then
 	printf "%s--dry-run%s: nothing below this line will actually execute.\n" "$C_BOLD" "$C_RESET"
 fi
 
+# A release build can outlast the sudo ticket. Only the initial validation may
+# prompt, before the live view takes the terminal or the checkout changes.
+SUDO_REFRESH_PID=''
+SUDO_TICKET_CREATED=0
+finish_sudo() {
+	if [ -n "$SUDO_REFRESH_PID" ]; then
+		ui_kill_tree "$SUDO_REFRESH_PID"
+		wait "$SUDO_REFRESH_PID" 2>/dev/null || true
+		SUDO_REFRESH_PID=''
+	fi
+	# Leave a ticket the operator already had alone.
+	if [ "$SUDO_TICKET_CREATED" = 1 ]; then
+		sudo -k
+		SUDO_TICKET_CREATED=0
+	fi
+}
+
+if [ "$PROFILE" = host-prod ]; then
+	if [ "$DRY_RUN" = 1 ]; then
+		printf "  [dry-run] sudo -v (if needed, refreshed with sudo -n -v until restart)\n"
+	else
+		if ! command -v setpriv >/dev/null; then
+			echo "refusing: production builds need setpriv from util-linux." >&2
+			exit 1
+		fi
+		if ! sudo -n -v 2>/dev/null; then
+			sudo -v
+			SUDO_TICKET_CREATED=1
+			trap finish_sudo EXIT
+			if ! sudo -n -v; then
+				echo "refusing: sudo cannot cache authorization for the restart." >&2
+				exit 1
+			fi
+		fi
+		# ui_init replaces the EXIT trap. Keep cleanup on failure and Ctrl-C.
+		ui_on_exit_add finish_sudo
+	fi
+fi
+
 # The plan: tab, label and a first-run time estimate per step. Later runs
 # use the measured times (deploy-ui.sh keeps them).
 if [ "$PROFILE" = docker ]; then
@@ -251,6 +294,14 @@ if [ "$DRY_RUN" != 1 ]; then
 	else
 		ui_init 0 "$APP_HOST" "$PROFILE" "$(short_head)"
 	fi
+	if [ "$PROFILE" = host-prod ]; then
+		(
+			while sleep 45 && kill -0 "$$" 2>/dev/null; do
+				sudo -n -v || break
+			done
+		) </dev/null >/dev/null 2>&1 3>&- 4>&- &
+		SUDO_REFRESH_PID=$!
+	fi
 fi
 
 # run MODE CMD... - X runs where the app lives (inside the container on the
@@ -258,6 +309,11 @@ fi
 run() {
 	local mode="$1"
 	shift
+	# Pull hooks, dependencies and the newly built binary must not be able to
+	# use the terminal's sudo ticket. Linux passes this restriction to children.
+	if [ "$PROFILE" = host-prod ] && [ "$1" != sudo ]; then
+		set -- setpriv --no-new-privs "$@"
+	fi
 	if [ "$mode" = X ] && [ "$PROFILE" = docker ]; then
 		if [ "$DRY_RUN" = 1 ]; then
 			printf "  [dry-run] docker compose exec -T %s %s\n" "$APP_SERVICE" "$*"
@@ -274,7 +330,7 @@ run() {
 PULL_WARNING=''
 pull_latest() {
 	if [ "$DRY_RUN" = 1 ]; then
-		printf "  [dry-run] git pull --ff-only (if it cannot pull, it warns and deploys the code on disk)\n"
+		run E git pull --ff-only "(if it cannot pull, it warns and deploys the code on disk)"
 		return 0
 	fi
 	if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
@@ -286,7 +342,7 @@ pull_latest() {
 		local upstream
 		if ! upstream="$(git rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null)"; then
 			PULL_WARNING="this branch has no upstream - deployed the code on disk without pulling"
-		elif ! capture git pull --ff-only; then
+		elif ! run E git pull --ff-only; then
 			PULL_WARNING="git pull --ff-only from $upstream failed (see the log) - deployed the code on disk"
 		fi
 	fi
@@ -398,11 +454,8 @@ case "$PROFILE" in
 host-prod)
 	ui_begin workers "Restarting server and queue worker"
 	clear_deployed_note
-	# Ask only for this restart. Keep the terminal available for the prompt and leave no new
-	# cached credential for a later build. Non-interactive deploys need a rule for this command.
-	ui_suspend
-	run E sudo -k supervisorctl restart turlink-web turlink-queue
-	ui_resume
+	run E sudo -n supervisorctl restart turlink-web turlink-queue
+	finish_sudo
 	;;
 docker | container)
 	ui_begin workers "Restarting server, workers and local Reverb"

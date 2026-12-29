@@ -38,6 +38,14 @@ cookie, even if settings copied from a development machine say otherwise. Use HT
 `CONTACT_EMAIL`, `/.well-known/security.txt` answers `404`. Registration stays closed until the other legal settings are
 filled in too, and `./target/release/turlink-web privacy:check` lists what is missing.
 
+The website and apps use self-hosted ALTCHA for new accounts. Every instance needs the same generated `APP_KEY`
+and a shared cache that supports atomic inserts (`CACHE_STORE=database` by default, or Redis). Keep entries for
+at least five minutes so a proof can only be used once. A missing or short key stops challenge issuance.
+No additional service, secret or third-party script is needed. Serve the form over HTTPS or on localhost.
+
+If you distribute mobile apps, release versions that support [the signup check](app-api.md#register-app-only)
+before upgrading the server. Older clients can still sign in. For a new account, update the app or use the website.
+
 Some facts about turlink.no are in the code. Change them before you open the site: `SITE_URL` in
 `src/support/locale.rs` and the addresses in `public/robots.txt`. Read the texts under `legal.` in `lang/` too. They say
 how turlink.no treats data, and they name Norwegian authorities. If a search engine needs proof of ownership, verify

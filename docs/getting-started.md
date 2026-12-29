@@ -29,7 +29,8 @@ make status
 The first build takes several minutes. Follow it with `make logs` (Ctrl+C stops following the log). Run
 `make status` again until the `turlink` service is healthy. Open <http://localhost:8140> in your browser.
 Passkeys are tied to the name `localhost`. To check the API, open <http://localhost:8140/api/auth/terms>.
-It returns the version of the terms as JSON.
+The JSON response includes the terms version (`null` on a fresh local site), whether signup requires ALTCHA
+and whether the server offers username suggestions.
 
 | Command | What it does |
 | --- | --- |
@@ -59,8 +60,16 @@ Keep the project name for the life of this checkout so that `make down` reaches 
 
 ## Make an account
 
-Register at `/en/register`. To become [an administrator](administration.md), run `make cmd c='admin:grant <username>'`
-and open `/en/admin`.
+Open `/en/register` or follow **Create account** below the login heading. Use made-up details for a local test.
+Leave the username blank and move out of the name field to try a suggestion. For example, `Åse Nord` gives
+`aasenord`, with four random digits added if it is taken. You can replace it before signing up. Other people
+can find you by username.
+
+The browser runs the signup check in the background. Use `localhost` or HTTPS. In your profile you can change
+your name, username and email. Changing your email requires your current password.
+
+To become [an administrator](administration.md), run `make cmd c='admin:grant <username>'` with the username
+you chose and open `/en/admin`.
 
 ## Mail
 

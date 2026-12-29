@@ -26,6 +26,10 @@ import { easing, mountPage, mountVapor, nextTick, unmountPages } from './mount';
 
 vi.mock('@inertiajs/vue3', async () => (await import('./inertia-stub')).inertiaModule);
 
+const registrationProof = vi.hoisted(() => vi.fn<(controller: AbortController) => Promise<string>>());
+const availableUsername = vi.hoisted(() => vi.fn<(username: string, controller: AbortController) => Promise<string>>());
+vi.mock('../../resources/js/account/registration', () => ({ registrationProof, availableUsername }));
+
 // The browser's WebAuthn is not in jsdom: the pages are tested against the helper's answers, and the helper itself
 // against a stubbed `navigator.credentials` (`tests/unit/passkeys.test.ts`). Without a test saying otherwise the
 // browser has no passkeys, which is what jsdom is.
@@ -53,6 +57,8 @@ const MARI = { name: 'Mari Eksempel', username: 'mari', email: 'mari@example.com
 const SETTINGS = { share_hide_ends_m: 200, share_gpx: false, share_link_days: 30, accept_friend_requests: true };
 
 beforeEach(() => {
+    registrationProof.mockReset();
+    availableUsername.mockReset();
     passkeyApi.supported.mockReset().mockReturnValue(false);
     passkeyApi.autofill.mockReset().mockResolvedValue(false);
     passkeyApi.login.mockReset();
@@ -249,12 +255,186 @@ describe('SiteHeader', () => {
 });
 
 describe('Register', () => {
-    const mount = (locale = 'nb', open = true, termsVersion: string | null = null) =>
+    const mount = (locale = 'nb', open = true, termsVersion: string | null = null, altchaRequired = false) =>
         mountPage(
             Register,
-            { languages: LANGUAGES, auth: { user: null }, open, termsVersion },
+            { languages: LANGUAGES, auth: { user: null }, open, termsVersion, altchaRequired },
             { locale, ...(locale === 'en' ? { messages: en } : {}) },
         );
+
+    it.each([
+        ['  Åse Nord ', 'aasenord'],
+        ['A\u030Ase Nord', 'aasenord'],
+        ['MØÆ ß', 'moaess'],
+        ['Anne--Líse Nord', 'annelisenord'],
+        ['...Straße_42...', 'strasse42'],
+        ['ABCDEFGHIJKLMNOPQRSTUVW-xyz', 'abcdefghijklmnopqrstuvwx'],
+        ['ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwx'],
+        ['Bo Nord', 'bonord'],
+        ['B Ø', ''],
+        ['山田 太郎', ''],
+        ['  ', ''],
+    ])('suggests an editable username locally after leaving the name %s', async (name, expected) => {
+        const host = mount();
+        const input = field(host, 'name')!;
+        const username = field(host, 'username')!;
+        input.focus();
+        await type(input, name);
+        expect(username.value).toBe('');
+        username.focus();
+        await nextTick();
+        expect(username.value).toBe(expected);
+        expect(input.value).toBe(name);
+        expect(availableUsername).not.toHaveBeenCalled();
+        expect(registrationProof).not.toHaveBeenCalled();
+        expect(inertia.visits).toHaveLength(0);
+    });
+
+    it('keeps a username the person entered or deliberately cleared', async () => {
+        const host = mount('nb', true, null, true);
+        const input = field(host, 'name')!;
+        const username = field(host, 'username')!;
+        for (const choice of ['walker_42', '']) {
+            await type(username, choice);
+            input.focus();
+            await type(input, 'Mari Eksempel');
+            username.focus();
+            await nextTick();
+            expect(username.value).toBe(choice);
+        }
+        expect(availableUsername).not.toHaveBeenCalled();
+        registrationProof.mockResolvedValueOnce('signup-proof');
+        await submit(host);
+        expect(inertia.visits[0]!.data.username).toBe('');
+    });
+
+    it('shows the full-name suggestion immediately and fills an available alternative only while untouched', async () => {
+        const host = mount('nb', true, null, true);
+        const pending = Promise.withResolvers<string>();
+        availableUsername.mockReturnValueOnce(pending.promise);
+        const name = field(host, 'name')!;
+        const username = field(host, 'username')!;
+        name.focus();
+        await type(name, 'Åse Nord');
+        expect(availableUsername).not.toHaveBeenCalled();
+        username.focus();
+        await nextTick();
+        expect(username.value).toBe('aasenord');
+        expect(availableUsername).toHaveBeenCalledExactlyOnceWith('aasenord', expect.any(AbortController));
+        pending.resolve('aasenord0482');
+        await nextTick();
+        await nextTick();
+        expect(username.value).toBe('aasenord0482');
+        name.focus();
+        await type(name, 'Another name');
+        username.focus();
+        await nextTick();
+        expect(username.value).toBe('aasenord0482');
+        expect(availableUsername).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['edit', 'clear', 'rename', 'submit', 'leave'])(
+        'cancels the username check on %s and ignores a late result',
+        async (action) => {
+            const host = mount('nb', true, null, true);
+            const pending = Promise.withResolvers<string>();
+            availableUsername.mockReturnValueOnce(pending.promise);
+            const name = field(host, 'name')!;
+            const username = field(host, 'username')!;
+            name.focus();
+            await type(name, 'Åse Nord');
+            username.focus();
+            await nextTick();
+            const controller = availableUsername.mock.calls[0]![1];
+            if (action === 'edit') await type(username, 'walker_42');
+            if (action === 'clear') await type(username, '');
+            if (action === 'rename') await type(name, 'Kari Nord');
+            if (action === 'submit') {
+                registrationProof.mockResolvedValueOnce('signup-proof');
+                await submit(host);
+                expect(inertia.visits[0]!.data).toMatchObject({ username: 'aasenord', altcha: 'signup-proof' });
+            }
+            if (action === 'leave') unmountPages();
+            expect(controller.signal.aborted).toBe(true);
+            const before = username.value;
+            pending.resolve('aasenord0482');
+            await nextTick();
+            await nextTick();
+            expect(username.value).toBe(before);
+        },
+    );
+
+    it('skips very short suggestions and lets registration validate a local suggestion when offline', async () => {
+        const host = mount('nb', true, null, true);
+        const name = field(host, 'name')!;
+        const username = field(host, 'username')!;
+        name.focus();
+        await type(name, 'Li');
+        username.focus();
+        await nextTick();
+        expect(availableUsername).not.toHaveBeenCalled();
+        availableUsername.mockRejectedValueOnce(new Error('offline'));
+        name.focus();
+        await type(name, 'Li Nord');
+        username.focus();
+        await nextTick();
+        expect(username.value).toBe('linord');
+        expect(host.querySelector('[role="alert"]')).toBeNull();
+        registrationProof.mockResolvedValueOnce('signup-proof');
+        await submit(host);
+        expect(inertia.visits[0]!.data).toMatchObject({ username: 'linord', altcha: 'signup-proof' });
+    });
+
+    it('asks for one local check only on submit and sends a fresh result after a refusal', async () => {
+        const host = mount('en', true, null, true);
+        const pending = Promise.withResolvers<string>();
+        registrationProof.mockReturnValueOnce(pending.promise).mockResolvedValueOnce('another-proof');
+        expect(host.querySelector('.enter-note')!.textContent!.trim()).toBe(en['account.register.private']);
+        expect(host.textContent).not.toMatch(/altcha/i);
+        await type(field(host, 'email'), 'test@example.com');
+        expect(registrationProof).not.toHaveBeenCalled();
+        await submit(host);
+        await submit(host);
+        expect(registrationProof).toHaveBeenCalledTimes(1);
+        expect(submitButton(host).disabled).toBe(true);
+        expect(submitButton(host).textContent).toContain(en['account.register.checking']);
+        expect(host.textContent).not.toMatch(/altcha/i);
+        expect(inertia.visits).toHaveLength(0);
+        pending.resolve('first-proof');
+        await nextTick();
+        expect(inertia.visits[0]!.data.altcha).toBe('first-proof');
+        expect(submitButton(host).disabled).toBe(true);
+        inertia.visits[0]!.refuse({ altcha: 'account.error.altcha' });
+        await nextTick();
+        expect(host.querySelector('[role="alert"]')!.textContent).toBe(en['account.error.altcha']);
+        await submit(host);
+        expect(inertia.visits[1]!.data).toMatchObject({ email: 'test@example.com', altcha: 'another-proof' });
+    });
+
+    it('keeps the form local after a failed check and lets the person retry', async () => {
+        const host = mount('nb', true, null, true);
+        registrationProof.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce('fresh-proof');
+        await type(field(host, 'username'), 'walker');
+        await submit(host);
+        await nextTick();
+        expect(inertia.visits).toHaveLength(0);
+        expect(host.querySelector('[role="alert"]')!.textContent).toBe(nb['account.error.altcha']);
+        expect(submitButton(host).disabled).toBe(false);
+        await submit(host);
+        expect(inertia.visits[0]!.data).toMatchObject({ username: 'walker', altcha: 'fresh-proof' });
+    });
+
+    it('cancels the check when leaving and ignores a late result', async () => {
+        const host = mount('nb', true, null, true);
+        const pending = Promise.withResolvers<string>();
+        registrationProof.mockReturnValueOnce(pending.promise);
+        await submit(host);
+        unmountPages();
+        expect(registrationProof.mock.calls[0]![0].signal.aborted).toBe(true);
+        pending.resolve('late-proof');
+        await nextTick();
+        expect(inertia.visits).toHaveLength(0);
+    });
 
     it('links both documents without asking anyone to agree to a draft', () => {
         const host = mount('en');
@@ -291,20 +471,30 @@ describe('Register', () => {
         expect(inertia.visits[2]!.data.terms_version).toBe('');
     });
 
-    it('offers the other page in its header, and not itself', () => {
-        const links = [...mount('nb', true).querySelectorAll('.quiet-head .quiet-link')];
-
-        expect(links.map((link) => [link.getAttribute('href'), link.textContent])).toEqual([['/login', 'Logg inn']]);
+    it.each([
+        ['nb', true, nb, '/login'],
+        ['nb', false, nb, '/login'],
+        ['en', true, en, '/en/login'],
+        ['en', false, en, '/en/login'],
+    ] as const)('offers login below the signup heading in %s (open: %s)', (locale, open, messages, href) => {
+        const host = mount(locale, open);
+        const prompt = host.querySelector(`${open ? 'form' : '.enter-dead'} > h1 + .enter-switch`);
+        expect(prompt).not.toBeNull();
+        expect(prompt!.textContent).toContain(messages['account.register.has_account']);
+        const link = prompt!.querySelector('a')!;
+        expect(link.getAttribute('href')).toBe(href);
+        expect(link.textContent!.trim()).toBe(messages['nav.login']);
+        expect(host.querySelectorAll('.quiet-head a')).toHaveLength(1);
+        expect(host.querySelector('.quiet-head .brand')!.getAttribute('href')).toBe(locale === 'en' ? '/en' : '/');
     });
 
-    it('says so, with the way to log in and no form, while registration is closed', () => {
+    it('explains why there is no form while registration is closed', () => {
         const host = mount('nb', false);
 
         expect(host.querySelector('h1')!.textContent).toBe('Opprett konto');
         expect(host.textContent).toContain(nb['account.error.registration_closed']);
         expect(host.querySelector('form')).toBeNull();
         expect(host.querySelector('input')).toBeNull();
-        expect(host.querySelector('.quiet-head .quiet-link')!.getAttribute('href')).toBe('/login');
     });
 
     it('has the four fields, each with its label, and a button that creates the account', () => {
@@ -341,6 +531,7 @@ describe('Register', () => {
 
         await submit(host);
 
+        expect(registrationProof).not.toHaveBeenCalled();
         expect(inertia.visits).toHaveLength(1);
         expect(inertia.visits[0]).toMatchObject({
             method: 'post',
@@ -379,7 +570,6 @@ describe('Register', () => {
     it('speaks English when the page is in English', async () => {
         const host = mount('en');
         expect(host.querySelector('h1')!.textContent).toBe('Create account');
-        expect(host.querySelector('.quiet-head .quiet-link')!.getAttribute('href')).toBe('/en/login');
 
         await submit(host);
         expect(inertia.visits[0]!.url).toBe('/en/register');
@@ -520,7 +710,7 @@ describe('Login', () => {
     const mount = (locale = 'nb', canRegister = true) =>
         mountPage(
             Login,
-            { languages: LANGUAGES, canRegister, auth: { user: null } },
+            { languages: LANGUAGES, canRegister, canReset: false, auth: { user: null } },
             { locale, ...(locale === 'en' ? { messages: en } : {}) },
         );
 
@@ -536,18 +726,29 @@ describe('Login', () => {
         expect(field(host, 'password')!.getAttribute('autocomplete')).toBe('current-password');
         expect(host.querySelector('input[name="name"]')).toBeNull();
         expect(submitButton(host).textContent!.trim()).toBe('Logg inn');
-        expect(host.querySelector('main')!.textContent).not.toContain('Opprett konto');
     });
 
-    it('leads to a new account from the header, only while the site takes new accounts', () => {
-        const links = (host: HTMLElement) =>
-            [...host.querySelectorAll('.quiet-head a')].map((a) => [a.getAttribute('href'), a.textContent!.trim()]);
+    it.each([
+        ['nb', nb, '/register'],
+        ['en', en, '/en/register'],
+    ] as const)('offers signup below the login heading and before the fields in %s', (locale, messages, href) => {
+        const host = mount(locale);
+        const prompt = host.querySelector('form > h1 + .enter-switch');
+        expect(prompt).not.toBeNull();
+        expect(prompt!.nextElementSibling).toBe(host.querySelector('form .field-group'));
+        expect(prompt!.textContent).toContain(messages['account.login.no_account']);
+        const link = prompt!.querySelector('a')!;
+        expect(link.getAttribute('href')).toBe(href);
+        expect(link.textContent!.trim()).toBe(messages['nav.register']);
+        expect(host.querySelectorAll('.quiet-head a')).toHaveLength(1);
+        expect(host.querySelector('.quiet-head .brand')!.getAttribute('href')).toBe(locale === 'en' ? '/en' : '/');
+    });
 
-        expect(links(mount('en'))).toEqual([
-            ['/en', 'TurLink'],
-            ['/en/register', 'Create account'],
-        ]);
-        expect(links(mount('en', false))).toEqual([['/en', 'TurLink']]);
+    it('omits the signup prompt and link when registration is closed', () => {
+        const host = mount('en', false);
+        expect(host.querySelector('.enter-switch')).toBeNull();
+        expect(host.querySelector('a[href="/en/register"]')).toBeNull();
+        expect(host.querySelector('form')!.textContent).not.toContain(en['account.login.no_account']);
     });
 
     it('sends the email and the password to /login in the language of the page', async () => {
@@ -3037,7 +3238,14 @@ describe('ProfileEdit', () => {
 });
 
 describe('A form that gets no answer', () => {
-    const props = { languages: LANGUAGES, open: true, canRegister: true, canReset: true, auth: { user: null } };
+    const props = {
+        languages: LANGUAGES,
+        open: true,
+        altchaRequired: false,
+        canRegister: true,
+        canReset: true,
+        auth: { user: null },
+    };
     const said = (host: HTMLElement) =>
         [...host.querySelectorAll('[role="alert"]')].map((alert) => alert.textContent).filter(Boolean);
 

@@ -22,12 +22,14 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { CallToolResultSchema } from '@modelcontextprotocol/sdk/types.js';
 import { expect, type Browser, type Page } from '@playwright/test';
+import { solveRegistration } from '../../bin/agent/registration';
 import { agentDockerEnvironment, agentWorkspace } from './agent-workspace';
 import { databaseMissing, databaseName, psqlConnection, readMarker } from './database';
 import { openFinder, stopFollowing } from './follow-support';
 import { steadyGeolocation } from './geolocation';
 import { installMarkTestRoute, installNamedMarkTestRoute, markTestWaypoints } from './mark-fixture';
 import { own, stop, test } from './owned';
+import { signupProof } from './registration-support';
 import { liveMapReady, mapCentre, sourceData, stubImagery, liveLayers } from './support';
 import { projectOnScreen, seedTrip } from './trips-support';
 
@@ -203,7 +205,7 @@ const direct = new Agent({ keepAlive: false });
 /** Only the disposable app receives the fixture credentials. Never follow redirects. */
 async function localApp(
     origin: string,
-    path: '/up' | '/api/auth/login' | '/api/auth/register' | '/api/me',
+    path: '/up' | '/api/auth/login' | '/api/auth/altcha' | '/api/auth/register' | '/api/me',
     fields?: Record<string, string>,
     token?: string,
 ) {
@@ -214,7 +216,7 @@ async function localApp(
                 agent: direct,
                 hostname: '127.0.0.1',
                 port: new URL(origin).port,
-                method: path === '/up' ? 'GET' : path === '/api/me' ? 'DELETE' : 'POST',
+                method: path === '/api/me' ? 'DELETE' : fields ? 'POST' : 'GET',
                 path,
                 signal: AbortSignal.timeout(5000),
                 headers: {
@@ -1079,7 +1081,12 @@ test('Mark setup finishes private walks on the disposable server and keeps accou
             email: 'other-tester@example.com',
             password: randomBytes(24).toString('hex'),
         };
-        const registration = await localApp(origin, '/api/auth/register', other);
+        const challenge = await localApp(origin, '/api/auth/altcha');
+        expect(challenge.status).toBe(200);
+        const registration = await localApp(origin, '/api/auth/register', {
+            ...other,
+            altcha: await solveRegistration(JSON.parse(challenge.data)),
+        });
         expect(registration.status).toBe(201);
         const { user } = JSON.parse(registration.data);
         await expect(run('ensure')).rejects.toThrow(/original worktree.*fresh disposable database/);
@@ -1101,6 +1108,7 @@ test('Mark plays one side of the demo and preserves manual direct shares on repe
                     username: peer,
                     email: peer + '@example.com',
                     name: 'Synthetic walking partner',
+                    altcha: await signupProof(page),
                     password: randomBytes(24).toString('hex'),
                 },
                 maxRedirects: 0,
@@ -1110,7 +1118,7 @@ test('Mark plays one side of the demo and preserves manual direct shares on repe
                 relationship: 'outgoing',
                 outcome: 'requested',
                 pointsSent: 963,
-                httpRequests: 17,
+                httpRequests: 18,
             });
             await page.goto('/en/friends');
             await expect(page.getByTestId('friends-requests-in')).toContainText('mark_skog');
@@ -1333,6 +1341,7 @@ test('ordinary friend grants serialize with guarded removal and blocking in eith
                         username,
                         email: username + '@example.com',
                         name: 'Synthetic walker',
+                        altcha: await signupProof(page),
                         password: randomBytes(24).toString('hex'),
                     },
                     maxRedirects: 0,
@@ -1514,6 +1523,7 @@ test('DEV replay uses only the selected cut while the viewer records and clears 
                         username: peer,
                         email: peer + '@example.com',
                         name: 'Synthetic viewer',
+                        altcha: await signupProof(page),
                         password: randomBytes(22).toString('hex'),
                     },
                     maxRedirects: 0,
@@ -1982,7 +1992,7 @@ test('DEV replay rejects lookalikes and cancels outstanding reads on a cross-tab
             try {
                 const registered = await page.request.post('/register', {
                     headers,
-                    form: { name: 'Viewer', username: name, email, password },
+                    form: { name: 'Viewer', username: name, email, password, altcha: await signupProof(page) },
                     maxRedirects: 0,
                 });
                 expect([302, 303]).toContain(registered.status());

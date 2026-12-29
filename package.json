@@ -32,6 +32,7 @@
         "@inertiajs/vue3": "^3.12.0",
         "@tailwindcss/vite": "^4.3.5",
         "@vitejs/plugin-vue": "6.1.2",
+        "altcha": "3.9.2",
         "kart3d": "0.1.0",
         "maplibre-contour": "0.2.0",
         "maplibre-gl": "6.23.1",

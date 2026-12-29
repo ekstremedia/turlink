@@ -21,6 +21,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { agentDockerEnvironment, agentWorkspace } from '../browser/agent-workspace.ts';
 import { installMarkTestRoute, installNamedMarkTestRoute } from '../browser/mark-fixture.ts';
+import { checkSignupProof, signupChallenge } from './registration.mjs';
 
 export function tripReply(res, status, data) {
     res.writeHead(status).end(data === undefined ? undefined : JSON.stringify(data));
@@ -339,6 +340,12 @@ export async function scenario(
         requests.push(req.url);
         if (await respond?.(req, res)) return;
         if (req.url === '/gpx') return res.end('<script src="/build/assets/app.js"></script>');
+        if (req.url === '/api/auth/altcha') {
+            assert.equal(req.method, 'GET');
+            assert.equal(req.headers.cookie, undefined);
+            if (state.registrationClosed) return res.writeHead(404).end();
+            return tripReply(res, 200, await signupChallenge());
+        }
         if (req.url === '/account/me') {
             if (!req.headers.cookie) return res.writeHead(401).end('{"message":"api.error.unauthenticated"}');
             return res.end(JSON.stringify({ user: account && { id: 7, ...account, ...state.identity } }));
@@ -380,6 +387,8 @@ export async function scenario(
                     .end('{"message":"account.error.credentials","errors":{"email":["account.error.credentials"]}}');
         } else {
             assert.equal(req.url, '/register');
+            if (state.registrationClosed) assert.equal(fields.altcha, undefined);
+            else await checkSignupProof(fields.altcha);
             assert.equal(fields.username, 'mark_skog');
             assert.match(fields.email, /^mark_[0-9a-f]+@example\.com$/);
             if (state.refusal) return res.writeHead(state.refusal.status).end(state.refusal.body);

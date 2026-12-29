@@ -5,6 +5,7 @@ import { once } from 'node:events';
 import { closeSync, constants, existsSync, fstatSync, openSync, readFileSync, writeFileSync } from 'node:fs';
 import { Agent, createServer, request } from 'node:http';
 import { checkServedBuild } from '../../tests/browser/served-build.ts';
+import { solveRegistration } from './registration.ts';
 
 const loopbackAgent = new Agent({ proxyEnv: null });
 
@@ -321,6 +322,7 @@ function registrationResult(reply) {
     )
         return 'collision';
     const [field, [key]] = fields[0];
+    if (fields.length === 1 && field === 'altcha' && key === 'account.error.altcha') return 'refused';
     if (
         fields.length === 1 &&
         key.startsWith(`account.error.${field}_`) &&
@@ -353,9 +355,25 @@ export async function login(
     let insertFailed = false;
     if (loginError(response) === 'account.error.credentials') {
         if (!provision) return { unverified: true };
+        // Only the developer site's existing Mark setup can register while public signup is closed (no challenge).
+        // Finish this read before recording that a registration may have been sent.
+        const challenge = await localRequest(origin, '/api/auth/altcha', { checkServer, signal });
+        if (challenge.status === 200) {
+            try {
+                account.altcha = await solveRegistration(parseJson(challenge.body), signal);
+            } catch {
+                signal?.throwIfAborted();
+                throw new LocalSessionError('Could not complete the local registration challenge.');
+            }
+        } else if (challenge.status !== 404) {
+            throw new LocalSessionError(`Registration challenge failed (HTTP ${challenge.status}).`, challenge.status);
+        } else if (persona !== 'mark') {
+            return { error: 'Registration is closed. Open it on /admin.' };
+        }
+        signal?.throwIfAborted();
         beforeRegister?.();
         try {
-            response = await localRequest(origin, '/register', { form: account, checkServer });
+            response = await localRequest(origin, '/register', { form: account, checkServer, signal });
         } catch (error) {
             if (error instanceof LocalSessionError && definitiveRefusal(error.status)) registrationRefused?.();
             throw error;

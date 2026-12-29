@@ -46,7 +46,7 @@ const markModules = [
 ].map((name) => 'bin/agent/' + name + '.mjs');
 const modules = ['server', 'session', 'checks', 'discovery', 'guide', 'review']
     .map((name) => 'bin/agent/' + name + '.mjs')
-    .concat('tests/browser/served-build.ts');
+    .concat('bin/agent/registration.ts', 'tests/browser/served-build.ts');
 const version = (path) => existsSync(path) && digest(readFileSync(path, 'utf8'));
 const loaded = modules.map(version);
 const markActions = [

@@ -60,6 +60,7 @@ If its port is taken, choose another one with `TURLINK_TEST_PORT=18149 make veri
 | Who may read a trip | `cargo test --test sharing` |
 | The trip API | `cargo test --test api_trips --test trips` |
 | A public page | `cargo test --test public_pages --test landing` |
+| Signup, username suggestions or the switch to login | `cargo test --test registration`, `npm run test:components -- tests/unit/registration.test.ts tests/components/Account.test.ts`, `account.spec.ts` |
 | A text | `cargo test --test locales`, `npm test` |
 | A table | `cargo test --test sync_tables --test mcp_role --test required_timestamps` |
 | Track maths | `cargo test -p turlink-core`, `npm test` |
