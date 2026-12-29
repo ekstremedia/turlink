@@ -216,6 +216,7 @@ all our maps use it.
 - **Tiles**, and an archive whose header could not be read, are `map/lost-tiles.ts`. MapLibre never asks for them again
   while they are in view. They are read first and handed to MapLibre when they came, or the coarser picture that stands
   in for them would blink at every try. The screen says so when parts are missing after the first try.
+- **The marked routes' tiles** are `map/route-tiles.ts`, which asks the gate of a recorded walk first.
 - **The contour worker** is loaded again by `whenContours` (`map/protocols.ts`).
 
 ## Mistakes that are easy to make

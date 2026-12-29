@@ -17,6 +17,8 @@ written as [Release notes](docs/changelog.md) says.
 - Ask again for the map tiles that a weak signal lost, on every map and without a press. They were left as holes until
   they had been moved out of view. The screen says so while parts are missing, and "Try again" on `/map` keeps what is
   already there.
+- Ask again for the marked routes' tiles in the same way. They waited for the browser to say that the network was back,
+  which a phone in the mountains often never does.
 - Finish a change to Satellite on `/map` when its style was lost on the way. The map stays as it was, says so, and
   changes when the signal is back or with "Try again". Satellite was marked as chosen and nothing more happened.
 - Keep the archives of an old map edition for months, and never point their names at the new files. Pages and apps that
