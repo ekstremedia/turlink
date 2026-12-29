@@ -18,7 +18,7 @@ mod review_mail;
 
 use app::community_mail::{ReviewNotice, SendReviewNotice};
 use app::models::User;
-use app::support::Locale;
+use app::support::{Locale, map_link};
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use laravel::{db, mail, queue};
@@ -1015,7 +1015,17 @@ async fn notifications_wait_for_commit_and_deliver_only_the_intended_content(app
     assert_eq!(sent.len(), 3);
     assert!(sent[2].has_to(owner.user.email.as_str()));
     assert_eq!(sent[2].subject(), Locale::Es.t("mail.reviews.published"));
-    assert!(sent[2].html().unwrap().contains(&format!("/es/map?r={id}")));
+    // An installed app opens the address and reads only what is after the `#`: a place, and the route beside it.
+    let on_map = map_link::to_route(id.parse().unwrap(), [10.0, 60.0, 10.01, 60.01]);
+    assert!(on_map.starts_with("/map#13.2/60.005/10.005&r="), "{on_map}");
+    let leads_to_the_map = |message: &mail::SentEmail<ReviewNotice>, language: &str| {
+        let html = message.html().unwrap();
+        let address = format!("{language}{on_map}");
+        assert!(html.contains(&address.replace('&', "&amp;")), "{html}");
+        assert!(message.text().unwrap().contains(&address));
+        assert!(!html.contains("map?r="));
+    };
+    leads_to_the_map(&sent[2], "/es");
     assert!(!sent[2].html().unwrap().contains("<i>Synthetic</i>"));
     assert!(sent[2].text().is_some());
     let report = site
@@ -1040,6 +1050,7 @@ async fn notifications_wait_for_commit_and_deliver_only_the_intended_content(app
     assert!(sent[3].html().unwrap().contains("kind=reports"));
     assert!(sent[4].has_to(owner.user.email.as_str()));
     assert_eq!(sent[4].subject(), Locale::Nn.t("mail.reviews.report"));
+    leads_to_the_map(&sent[4], "/nn");
     for message in &sent[3..] {
         assert!(message.attachments().is_empty());
         for body in [message.html().unwrap(), message.text().unwrap()] {
@@ -1048,6 +1059,31 @@ async fn notifications_wait_for_commit_and_deliver_only_the_intended_content(app
             assert!(!body.contains(owner.username()));
         }
     }
+
+    // A route that is off the map has no place to open at. The address still names it, and the website says that it is
+    // gone.
+    let late = site
+        .post(
+            &owner,
+            "/route-reports",
+            json!({"route_id":id,"revision":version.to_string(),
+            "category":"info","message":"Muddy","observed_on":"2025-01-01","locale":"en"}),
+        )
+        .await;
+    late.assert_status(201);
+    site.post(
+        &owner,
+        &format!("/contributed-routes/{id}/withdraw"),
+        json!({"revision":1}),
+    )
+    .await
+    .assert_ok();
+    post(&app, &a, "reports", json!({"id":late.json()["id"],"action":"resolve"}))
+        .await
+        .assert_ok();
+    let sent = mail.sent::<ReviewNotice>();
+    assert_eq!(sent.len(), 7);
+    assert!(sent[6].html().unwrap().contains(&format!("/en/map?r={id}")));
     Ok(())
 }
 

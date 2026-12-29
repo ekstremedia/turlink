@@ -1258,6 +1258,7 @@
     "changelog.web": "Web",
     "changelog.android": "Android",
     "changelog.iphone": "iPhone y iPad",
+    "changelog.note.mail_route": "El botón del correo sobre una ruta o un aviso ahora también abre la ruta en la aplicación de Android.",
     "changelog.note.route_reports": "Los avisos de peligro siguen en la ruta cuando su autor corrige el título o la descripción.",
     "changelog.note.accept_again": "Si pierdes la conexión al aceptar una solicitud de amistad, puedes volver a pulsar Aceptar sin problema.",
     "changelog.note.live_choices": "Al crear un enlace en directo, tú eliges qué compartir. Ninguna opción está marcada de antemano.",

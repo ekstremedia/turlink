@@ -83,8 +83,8 @@ People can submit a route for everybody, and report on published ones. Both wait
   it still applies, dismiss it and ask the sender to report it again.
 
 With a real mailer, administrators get an email about each submission, and the sender one about the decision. For a
-report it holds neither text nor place. For a route it holds the title, a drawing of the line and, to administrators,
-the sender's username.
+report it holds neither its text nor its place, only a link to the route. For a route it holds the title, a drawing of
+the line and, to administrators, the sender's username.
 
 ## The log
 

@@ -1,5 +1,6 @@
 {
     "web": [
+        "changelog.note.mail_route",
         "changelog.note.route_reports",
         "changelog.note.accept_again",
         "changelog.note.history",

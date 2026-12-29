@@ -1,10 +1,10 @@
 //! Resolving a public route to the exact ground a walker reported. A catalogue identity may survive a reroute.
-use laravel::db;
+use laravel::db::{self, Json};
 use laravel::prelude::*;
 use laravel::str::Uuid;
 
 use super::route_catalogue::{
-    publish,
+    publish, rows,
     selection::{self, Selected},
 };
 
@@ -47,6 +47,28 @@ pub async fn has_line(id: Uuid, line: &str) -> laravel::Result<bool> {
         .scalar::<bool>()
         .await?
         .unwrap_or(false))
+}
+
+/// `[west, south, east, north]` around a route as it is public now, whichever source it is from. `None` when it is not
+/// shown.
+pub async fn bounds(id: Uuid) -> laravel::Result<Option<[f64; 4]>> {
+    let walk = db::query!(
+        "SELECT jsonb_build_array(ST_XMin(geom), ST_YMin(geom), ST_XMax(geom), ST_YMax(geom))
+           FROM public_contributed_routes WHERE route_id = {id}::uuid"
+    )
+    .scalar::<Json<[f64; 4]>>()
+    .await?;
+    if let Some(Json(bounds)) = walk {
+        return Ok(Some(bounds));
+    }
+    publish::read(laravel::now().timestamp(), async |publication| {
+        let Some(publication) = publication else {
+            return Ok(None);
+        };
+        let shown = rows::of(&publication, &[id]).await?.remove(&id);
+        Ok(shown.map(|shown| shown.told.summary.bounds))
+    })
+    .await
 }
 
 fn require_revision(asked: &str, current: i64) -> laravel::Result<()> {

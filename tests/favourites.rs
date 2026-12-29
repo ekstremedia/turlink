@@ -1105,6 +1105,16 @@ async fn official_report_targets_survive_only_the_same_published_ground(app: App
     let url = format!("{url}?revision={current}");
     assert_eq!(app.get(&url).await.json()["reports"][0]["message"], "Fallen tree");
 
+    // A mail about the report opens the map there, for whichever of them it is about.
+    for id in [marked, outing] {
+        let preview = app.get(format!("/api/routes/{id}")).await.json();
+        assert_eq!(
+            json!(app::support::community::bounds(id).await?),
+            preview["result"]["bounds"]
+        );
+    }
+    assert_eq!(app::support::community::bounds(Uuid::new_v4()).await?, None);
+
     // The outing was looked at again and goes the same way, so the bridge is still gone. Another way is not that one.
     let walked = format!("/api/routes/{outing}/reports?revision={current}");
     assert_eq!(app.get(&walked).await.json()["reports"][0]["message"], "Bridge gone");

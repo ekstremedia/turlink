@@ -1258,6 +1258,7 @@
     "changelog.web": "Web",
     "changelog.android": "Android",
     "changelog.iphone": "iPhone and iPad",
+    "changelog.note.mail_route": "The button in an email about a route or a report now opens the route in the Android app too.",
     "changelog.note.route_reports": "Hazard reports now stay on a route when its author corrects the title or the description.",
     "changelog.note.accept_again": "If you lose your connection while accepting a friend request, you can safely press Accept again.",
     "changelog.note.live_choices": "When you create a live link, you choose what to share. Nothing is selected in advance.",

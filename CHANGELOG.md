@@ -5,6 +5,9 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Name the route after the `#`, beside a place, in the emails about a published route and about a report. An installed
+  Android app opens the address and reads only that part, so it showed the map without the route. `/map?r=` in emails
+  that were sent before, and in exported GPX files, works on the website as it did.
 - Keep reports on a walker's route, and on a reviewed outing, when a new version has the same line. They were bound to the
   version, so a corrected title took published warnings away and left waiting reports that could never be approved. The
   reviewer is now told which line a report is about, and how many published reports a new line takes off the route.

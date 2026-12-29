@@ -13,6 +13,7 @@ import {
     writeView,
     type MapViewLink,
 } from '../../resources/js/map/view-link';
+import examples from '../fixtures/map-links.json';
 
 const ROUTE_UUID = '550e8400-e29b-41d4-a716-446655440000';
 const WALK_CODE = 'AbCdEfGhIjKlMnOpQrStUv';
@@ -183,6 +184,27 @@ describe('route UUID base62 encoding', () => {
         expect(readView('#14.2/61.5/8.8&r=7n42DGM5Tflk9n8mt7Fhc8').view).toEqual(baseView({ route: null }));
         expect(readView('#14.2/61.5/8.8&r=bad').view).toEqual(baseView({ route: null }));
         expect(writeView(baseView({ route: 'not-a-uuid' }))).toBe('#14.2/61.5/8.8');
+    });
+});
+
+describe('the addresses that the server writes in a mail', () => {
+    // The camera of a small phone, less what the route's panel covers.
+    const [width, height] = [300, 300];
+    const across = (lon: number) => (lon + 180) / 360;
+    const down = (lat: number) => (1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2;
+
+    it.each(examples)('opens the route and shows all of it: $about', ({ route, bounds, link }) => {
+        const address = new URL(link, 'https://example.test');
+        expect(address.pathname + address.search).toBe('/map');
+        const { view } = readView(address.hash);
+        expect(view).toMatchObject({ route, mode: '2d', layer: 'outdoor' });
+
+        const world = 512 * 2 ** view!.zoom;
+        const [west, south, east, north] = bounds as [number, number, number, number];
+        for (const lon of [west, east])
+            expect(Math.abs(across(lon) - across(view!.lon)) * world).toBeLessThan(width / 2);
+        for (const lat of [south, north])
+            expect(Math.abs(down(lat) - down(view!.lat)) * world).toBeLessThan(height / 2);
     });
 });
 
