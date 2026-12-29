@@ -198,6 +198,64 @@ test('the links below the headings switch between login and signup in the curren
     }
 });
 
+test('login slides left for signup and returns from the left, unless motion is reduced', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.goto('/login');
+    // Hold the snapshots as soon as the browser creates them, even if a slow frame takes longer than the slide.
+    await page.evaluate(() => {
+        const start = document.startViewTransition.bind(document);
+        document.startViewTransition = (update) => {
+            const transition = start(update);
+            void transition.ready.then(() => {
+                for (const animation of document.getAnimations()) {
+                    animation.pause();
+                    animation.currentTime = Number(animation.effect!.getComputedTiming().duration) / 2;
+                }
+            });
+            return transition;
+        };
+    });
+    for (const [from, to, direction] of [
+        ['login', 'register', -1],
+        ['register', 'login', 1],
+    ] as const) {
+        await page.locator('.enter-switch a').click();
+        await expect(page).toHaveURL(`/${to}`);
+        await page.waitForFunction(() =>
+            document.getAnimations().some((animation) => animation.playState === 'paused'),
+        );
+        const motion = await page.evaluate(
+            ({ from, to }) => {
+                const offset = (pseudo: string) => getComputedStyle(document.documentElement, pseudo).translate;
+                const layer = (name: string) =>
+                    Number.parseInt(
+                        getComputedStyle(document.documentElement, `::view-transition-group(${name})`).zIndex,
+                    ) || 0;
+                return {
+                    old: offset(`::view-transition-old(auth-${from})`),
+                    next: offset(`::view-transition-new(auth-${to})`),
+                    background: offset('::view-transition-new(root)'),
+                    aboveGround: ['brand', 'auth-login', 'auth-register'].every(
+                        (name) => layer(name) > layer('auth-ground'),
+                    ),
+                };
+            },
+            { from, to },
+        );
+        expect(parseFloat(motion.old) * direction).toBeGreaterThan(0);
+        expect(parseFloat(motion.next) * direction).toBeLessThan(0);
+        expect(motion.background).toBe('none');
+        expect(motion.aboveGround).toBe(true);
+        await page.evaluate(() => document.getAnimations().forEach((animation) => animation.play()));
+        await page.waitForFunction(() => document.getAnimations().length === 0);
+    }
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.locator('.enter-switch a').press('Enter');
+    await expect(page.locator('input[name="name"]')).toBeVisible();
+    expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
+});
+
 test('ALTCHA runs locally on submit and a failed check can be retried without posting the form', async ({
     page,
     baseURL,

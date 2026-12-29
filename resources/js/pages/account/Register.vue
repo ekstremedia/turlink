@@ -102,7 +102,7 @@ async function submit() {
 </script>
 
 <template>
-    <QuietShell class="enter" :class="{ 'enter-long': open }" :languages="languages">
+    <QuietShell class="enter enter-register" :class="{ 'enter-long': open }" :languages="languages">
         <!-- No browser validation: its bubbles speak the browser's language, and the page has its own texts. -->
         <form v-if="open" novalidate @submit.prevent="submit">
             <h1>{{ t('account.register.title') }}</h1>
