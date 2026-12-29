@@ -4,12 +4,13 @@
 // language. While registration is closed (`features::registration_open`) the page says so and has no form. The two documents are
 // offered before anything is asked for.
 import '../../../css/login.css';
-import { Link, useForm } from '@inertiajs/vue3';
+import { useForm } from '@inertiajs/vue3';
 import { onBeforeUnmount, ref, shallowRef } from 'vue';
 import { errorText, focusFirstInvalid, rememberAccountId, useLostConnection, type AuthProps } from '../../account';
 import { availableUsername, registrationProof } from '../../account/registration';
 import FieldRow from '../../components/FieldRow.vue';
 import QuietShell from '../../components/QuietShell.vue';
+import AuthSwitch from '../../components/ui/AuthSwitch.vue';
 import LegalLine from '../../components/ui/LegalLine.vue';
 import SaidLine from '../../components/ui/SaidLine.vue';
 import { useI18n, type LanguageLink } from '../../i18n';
@@ -102,12 +103,10 @@ async function submit() {
 
 <template>
     <QuietShell class="enter" :class="{ 'enter-long': open }" :languages="languages">
-        <template #link>
-            <Link class="quiet-link" :href="path('/login')">{{ t('nav.login') }}</Link>
-        </template>
         <!-- No browser validation: its bubbles speak the browser's language, and the page has its own texts. -->
         <form v-if="open" novalidate @submit.prevent="submit">
             <h1>{{ t('account.register.title') }}</h1>
+            <AuthSwitch to="login">{{ t('account.register.has_account') }}</AuthSwitch>
             <p class="enter-intro">{{ t('account.register.intro') }}</p>
             <LegalLine />
             <!-- The server has the rules (`src/rules.rs`): the lengths only stop the typing where it would refuse. -->
@@ -148,10 +147,7 @@ async function submit() {
                     :error="error('password')"
                 />
             </div>
-            <p class="enter-note">
-                {{ t('account.register.private') }}
-                <template v-if="altchaRequired"> {{ t('account.register.altcha') }}</template>
-            </p>
+            <p class="enter-note">{{ t('account.register.private') }}</p>
             <label v-if="termsVersion" class="enter-terms">
                 <input
                     v-model="form.terms_version"
@@ -180,6 +176,7 @@ async function submit() {
         </form>
         <div v-else class="enter-dead">
             <h1>{{ t('account.register.title') }}</h1>
+            <AuthSwitch to="login">{{ t('account.register.has_account') }}</AuthSwitch>
             <p class="enter-intro">{{ t('account.error.registration_closed') }}</p>
             <LegalLine />
         </div>

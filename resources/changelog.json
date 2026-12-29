@@ -6,7 +6,8 @@
         "changelog.note.landscape_menu",
         "changelog.note.live_choices",
         "changelog.note.signup",
-        "changelog.note.username"
+        "changelog.note.username",
+        "changelog.note.login_register"
     ],
     "published": [
         {

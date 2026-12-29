@@ -28,7 +28,7 @@ type Code = keyof typeof LANGUAGES;
 
 const texts: Record<string, Record<string, string>> = {};
 /** A text of the site in a language: read from the language file, so that the tests say what a visitor reads. */
-function t(code: Code | 'en', key: string, values: Record<string, string> = {}): string {
+function t(code: Code | 'en' | 'nn', key: string, values: Record<string, string> = {}): string {
     texts[code] ??= JSON.parse(readFileSync(`lang/${code}.json`, 'utf8'));
     const text = texts[code]![key];
     if (text === undefined) throw new Error(`no text ${key} in ${code}`);
@@ -184,6 +184,20 @@ for (const code of Object.keys(LANGUAGES) as Code[]) {
     });
 }
 
+test('the links below the headings switch between login and signup in the current language', async ({ page }) => {
+    for (const code of ['nb', 'nn', 'en', 'es'] as const) {
+        const prefix = code === 'nb' ? '' : `/${code}`;
+        await page.goto(`${prefix}/login`);
+        const prompt = page.locator('form > h1 + .enter-switch');
+        await expect(prompt).toContainText(t(code, 'account.login.no_account'));
+        await prompt.getByRole('link', { name: t(code, 'nav.register') }).click();
+        await expect(page).toHaveURL(`${prefix}/register`);
+        await expect(prompt).toContainText(t(code, 'account.register.has_account'));
+        await prompt.getByRole('link', { name: t(code, 'nav.login') }).click();
+        await expect(page).toHaveURL(`${prefix}/login`);
+    }
+});
+
 test('ALTCHA runs locally on submit and a failed check can be retried without posting the form', async ({
     page,
     baseURL,
@@ -210,7 +224,8 @@ test('ALTCHA runs locally on submit and a failed check can be retried without po
     });
 
     await page.goto('/register');
-    await expect(page.getByText(t('nb', 'account.register.altcha'))).toBeVisible();
+    await expect(page.locator('.enter-note')).toHaveText(t('nb', 'account.register.private'));
+    await expect(page.locator('form')).not.toContainText(/altcha/i);
     await field(page, 'nb', 'account.field.username').fill(who.username);
     await field(page, 'nb', 'account.field.name').fill(who.name);
     await field(page, 'nb', 'account.field.email').fill(who.email);
@@ -366,7 +381,7 @@ test('the profile and its edit page are closed to a visitor who is not signed in
 test('on a phone the account links are in the menu, and follow whether this device is signed in', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 800 });
     const who = someone('nb');
-    // The site header's menu, on a page that is not there. The quiet pages (the landing page, Log in, Register, My profile) have one link instead.
+    // The site header's menu, on a page that is not there. The quiet account pages have no such menu.
     const menu = page.locator('dialog[open]');
     const link = (key: string) => menu.getByRole('link', { name: t('nb', key) });
     const openMenu = async () => {

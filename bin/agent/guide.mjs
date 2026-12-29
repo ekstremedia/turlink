@@ -110,6 +110,7 @@ export const areas = {
             'resources/js/components/TextField.vue',
             'resources/js/components/FieldRow.vue',
             'resources/js/components/QuietShell.vue',
+            'resources/js/components/ui/AuthSwitch.vue',
             'resources/js/pages/account/Login.vue',
             'resources/css/login.css',
             'tests/components/autofill.ts',

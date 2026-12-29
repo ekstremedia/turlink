@@ -389,7 +389,8 @@ describe('Register', () => {
         const host = mount('en', true, null, true);
         const pending = Promise.withResolvers<string>();
         registrationProof.mockReturnValueOnce(pending.promise).mockResolvedValueOnce('another-proof');
-        expect(host.textContent).toContain(`${en['account.register.private']} ${en['account.register.altcha']}`);
+        expect(host.querySelector('.enter-note')!.textContent!.trim()).toBe(en['account.register.private']);
+        expect(host.textContent).not.toMatch(/altcha/i);
         await type(field(host, 'email'), 'test@example.com');
         expect(registrationProof).not.toHaveBeenCalled();
         await submit(host);
@@ -397,6 +398,7 @@ describe('Register', () => {
         expect(registrationProof).toHaveBeenCalledTimes(1);
         expect(submitButton(host).disabled).toBe(true);
         expect(submitButton(host).textContent).toContain(en['account.register.checking']);
+        expect(host.textContent).not.toMatch(/altcha/i);
         expect(inertia.visits).toHaveLength(0);
         pending.resolve('first-proof');
         await nextTick();
@@ -469,20 +471,30 @@ describe('Register', () => {
         expect(inertia.visits[2]!.data.terms_version).toBe('');
     });
 
-    it('offers the other page in its header, and not itself', () => {
-        const links = [...mount('nb', true).querySelectorAll('.quiet-head .quiet-link')];
-
-        expect(links.map((link) => [link.getAttribute('href'), link.textContent])).toEqual([['/login', 'Logg inn']]);
+    it.each([
+        ['nb', true, nb, '/login'],
+        ['nb', false, nb, '/login'],
+        ['en', true, en, '/en/login'],
+        ['en', false, en, '/en/login'],
+    ] as const)('offers login below the signup heading in %s (open: %s)', (locale, open, messages, href) => {
+        const host = mount(locale, open);
+        const prompt = host.querySelector(`${open ? 'form' : '.enter-dead'} > h1 + .enter-switch`);
+        expect(prompt).not.toBeNull();
+        expect(prompt!.textContent).toContain(messages['account.register.has_account']);
+        const link = prompt!.querySelector('a')!;
+        expect(link.getAttribute('href')).toBe(href);
+        expect(link.textContent!.trim()).toBe(messages['nav.login']);
+        expect(host.querySelectorAll('.quiet-head a')).toHaveLength(1);
+        expect(host.querySelector('.quiet-head .brand')!.getAttribute('href')).toBe(locale === 'en' ? '/en' : '/');
     });
 
-    it('says so, with the way to log in and no form, while registration is closed', () => {
+    it('explains why there is no form while registration is closed', () => {
         const host = mount('nb', false);
 
         expect(host.querySelector('h1')!.textContent).toBe('Opprett konto');
         expect(host.textContent).toContain(nb['account.error.registration_closed']);
         expect(host.querySelector('form')).toBeNull();
         expect(host.querySelector('input')).toBeNull();
-        expect(host.querySelector('.quiet-head .quiet-link')!.getAttribute('href')).toBe('/login');
     });
 
     it('has the four fields, each with its label, and a button that creates the account', () => {
@@ -558,7 +570,6 @@ describe('Register', () => {
     it('speaks English when the page is in English', async () => {
         const host = mount('en');
         expect(host.querySelector('h1')!.textContent).toBe('Create account');
-        expect(host.querySelector('.quiet-head .quiet-link')!.getAttribute('href')).toBe('/en/login');
 
         await submit(host);
         expect(inertia.visits[0]!.url).toBe('/en/register');
@@ -699,7 +710,7 @@ describe('Login', () => {
     const mount = (locale = 'nb', canRegister = true) =>
         mountPage(
             Login,
-            { languages: LANGUAGES, canRegister, auth: { user: null } },
+            { languages: LANGUAGES, canRegister, canReset: false, auth: { user: null } },
             { locale, ...(locale === 'en' ? { messages: en } : {}) },
         );
 
@@ -715,18 +726,29 @@ describe('Login', () => {
         expect(field(host, 'password')!.getAttribute('autocomplete')).toBe('current-password');
         expect(host.querySelector('input[name="name"]')).toBeNull();
         expect(submitButton(host).textContent!.trim()).toBe('Logg inn');
-        expect(host.querySelector('main')!.textContent).not.toContain('Opprett konto');
     });
 
-    it('leads to a new account from the header, only while the site takes new accounts', () => {
-        const links = (host: HTMLElement) =>
-            [...host.querySelectorAll('.quiet-head a')].map((a) => [a.getAttribute('href'), a.textContent!.trim()]);
+    it.each([
+        ['nb', nb, '/register'],
+        ['en', en, '/en/register'],
+    ] as const)('offers signup below the login heading and before the fields in %s', (locale, messages, href) => {
+        const host = mount(locale);
+        const prompt = host.querySelector('form > h1 + .enter-switch');
+        expect(prompt).not.toBeNull();
+        expect(prompt!.nextElementSibling).toBe(host.querySelector('form .field-group'));
+        expect(prompt!.textContent).toContain(messages['account.login.no_account']);
+        const link = prompt!.querySelector('a')!;
+        expect(link.getAttribute('href')).toBe(href);
+        expect(link.textContent!.trim()).toBe(messages['nav.register']);
+        expect(host.querySelectorAll('.quiet-head a')).toHaveLength(1);
+        expect(host.querySelector('.quiet-head .brand')!.getAttribute('href')).toBe(locale === 'en' ? '/en' : '/');
+    });
 
-        expect(links(mount('en'))).toEqual([
-            ['/en', 'TurLink'],
-            ['/en/register', 'Create account'],
-        ]);
-        expect(links(mount('en', false))).toEqual([['/en', 'TurLink']]);
+    it('omits the signup prompt and link when registration is closed', () => {
+        const host = mount('en', false);
+        expect(host.querySelector('.enter-switch')).toBeNull();
+        expect(host.querySelector('a[href="/en/register"]')).toBeNull();
+        expect(host.querySelector('form')!.textContent).not.toContain(en['account.login.no_account']);
     });
 
     it('sends the email and the password to /login in the language of the page', async () => {

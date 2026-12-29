@@ -22,11 +22,12 @@ import { PasskeyError, autofillSupported, loginWithPasskey, passkeysSupported } 
 import FieldRow from '../../components/FieldRow.vue';
 import QuietShell from '../../components/QuietShell.vue';
 import AppIcon from '../../components/ui/AppIcon.vue';
+import AuthSwitch from '../../components/ui/AuthSwitch.vue';
 import SaidLine from '../../components/ui/SaidLine.vue';
 import { useI18n, type LanguageLink } from '../../i18n';
 
 /**
- * `canRegister`: the site takes new accounts now (`features::registration_open`), so the header leads to one.
+ * `canRegister`: offer signup above the fields when the site accepts new accounts (`features::can_register`).
  * `canReset`: it can send the link for a forgotten password (`reset_by_email_offered`).
  */
 defineProps<
@@ -144,12 +145,10 @@ function submit() {
 
 <template>
     <QuietShell class="enter" :languages="languages">
-        <template v-if="canRegister" #link>
-            <Link class="quiet-link" :href="path('/register')">{{ t('nav.register') }}</Link>
-        </template>
         <!-- No browser validation: its bubbles speak the browser's language, and the page has its own texts. -->
         <form novalidate @submit.prevent="submit">
             <h1>{{ t('account.login.title') }}</h1>
+            <AuthSwitch v-if="canRegister" to="register">{{ t('account.login.no_account') }}</AuthSwitch>
             <div class="field-group">
                 <FieldRow
                     v-model="form.email"
