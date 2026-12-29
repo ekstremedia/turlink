@@ -67,8 +67,8 @@ function watched({ satelliteAllowed = (): boolean => true } = {}) {
     };
     maps.push(map);
     const missing = vi.fn();
-    const again = watchLostTiles(map as never, { terrain: TERRAIN, satelliteAllowed, onMissing: missing });
-    return { map, missing, again };
+    const { again, whole } = watchLostTiles(map as never, { terrain: TERRAIN, satelliteAllowed, onMissing: missing });
+    return { map, missing, again, whole };
 }
 /** Time goes, and what was asked for in it is answered. */
 const after = (ms: number) => vi.advanceTimersByTimeAsync(ms);
@@ -122,19 +122,33 @@ describe('a tile that was lost', () => {
         network.answer = () => 200;
         window.dispatchEvent(new Event('online'));
         await after(0);
-        expect(map.refreshTiles.mock.calls).toEqual([['basemap', [HELD, NEXT]]]);
+        expect(map.refreshTiles.mock.calls).toEqual([['basemap', expect.arrayContaining([HELD, NEXT])]]);
+        map.came('basemap', HELD);
+        expect(missing.mock.calls, 'one of the two is not here yet').toEqual([[true]]);
+        map.came('basemap', NEXT);
         expect(missing.mock.calls).toEqual([[true], [false]]);
     });
 
-    it.each([500, 503])('is asked for again after a %i, the others beside it at once', async (status) => {
+    it.each([500, 503])('is asked for once a round of a server that says %i, however many were lost', async (status) => {
         const { map } = watched();
-        network.answer = () => (asked.mock.calls.length === 1 ? status : 200);
-        map.lose('basemap', HELD, new Error(`Bad response code: ${status}`));
-        map.lose('basemap', NEXT, new Error(`Bad response code: ${status}`));
+        network.answer = () => status;
+        for (let i = 0; i < 40; i++)
+            map.lose('basemap', { ...HELD, x: HELD.x + i }, new Error(`Bad response code: ${status}`));
+        await after(5_000 + 15_000 + 45_000);
+        expect(asked).toHaveBeenCalledTimes(3);
+        expect(map.refreshTiles).not.toHaveBeenCalled();
+    });
+
+    it('that cannot be made does not stand in the way of the others', async () => {
+        const { map } = watched();
+        const broken = tileAt(`${ARCHIVE}/{z}/{x}/{y}`, HELD);
+        network.answer = (url) => (url === broken ? 500 : 200);
+        map.lose('basemap', HELD);
+        map.lose('basemap', NEXT);
         await after(5_000);
-        expect(map.refreshTiles.mock.calls).toEqual([['basemap', [NEXT]]]);
+        expect(map.refreshTiles).not.toHaveBeenCalled();
         await after(15_000);
-        expect(map.refreshTiles).toHaveBeenLastCalledWith('basemap', [HELD]);
+        expect(map.refreshTiles.mock.calls).toEqual([['basemap', [NEXT]]]);
     });
 
     it('is not asked for again after a 404, at the start or later', async () => {
@@ -239,6 +253,49 @@ describe('a tile that was lost', () => {
         await after(5_000 + 15_000 + 45_000 + 60_000);
         expect(map.refreshTiles).toHaveBeenCalledTimes(4);
     });
+
+    it('that comes and cannot be drawn is not asked for sooner because others come and are drawn', async () => {
+        const { map } = watched();
+        // The others beat the news that this one failed, each time.
+        map.refreshTiles.mockImplementation(() => {
+            map.came('basemap', NEXT);
+            setTimeout(() => map.lose('basemap', HELD, new Error('Unimplemented type: 4')), 1);
+        });
+        map.lose('basemap');
+        await after(10 * 60_000);
+        // 5, 15, 45 and then every 60 seconds.
+        expect(map.refreshTiles.mock.calls.length).toBeLessThanOrEqual(12);
+    });
+});
+
+describe('what is said of it', () => {
+    it('goes once the view has nothing missing, and does not come and go while the map is moved in between', async () => {
+        const { map, missing, whole } = watched();
+        network.answer = () => 0;
+        map.lose('basemap');
+        expect(whole()).toBe(false);
+        await after(5_000);
+        // A pan without a network: the hole leaves the view and the next tile is lost before the map comes to rest.
+        map.left('basemap');
+        map.lose('basemap', NEXT);
+        map.emit('idle');
+        expect(missing.mock.calls).toEqual([[true]]);
+
+        map.left('basemap', NEXT);
+        map.emit('idle');
+        expect(missing.mock.calls).toEqual([[true], [false]]);
+        expect(whole()).toBe(true);
+    });
+
+    it('is not that the map is whole while its archive is gone from the server', () => {
+        const { map, whole, again } = watched();
+        map.lose('basemap', HELD, new Error('Bad response code: 404'));
+        map.emit('idle');
+        expect(whole()).toBe(false);
+        expect(again(), 'there is nothing to ask for').toBe(false);
+        map.left('basemap');
+        expect(whole()).toBe(true);
+    });
 });
 
 describe('the contour lines', () => {
@@ -266,6 +323,15 @@ describe('the imagery', () => {
         expect(map.refreshTiles, 'the pictures that are there would go').not.toHaveBeenCalled();
         network.answer = () => 200;
         await after(15_000);
+        expect(map.refreshTiles.mock.calls).toEqual([['imagery']]);
+    });
+
+    it('does not wait for a picture that its host does not have', async () => {
+        const { map } = watched();
+        map.lose('imagery');
+        map.lose('imagery', NEXT);
+        network.answer = (url) => (url.endsWith(String(NEXT.x)) ? 404 : 200);
+        await after(5_000);
         expect(map.refreshTiles.mock.calls).toEqual([['imagery']]);
     });
 
@@ -310,6 +376,7 @@ describe('a source whose archive could not be read', () => {
         network.answer = () => 200;
         await after(15_000);
         expect(source.setUrl.mock.calls).toEqual([[source.url]]);
+        map.emit('data', { dataType: 'source', sourceId: 'basemap', sourceDataType: 'metadata' });
         expect(missing).toHaveBeenLastCalledWith(false);
         expect(map.refreshTiles).not.toHaveBeenCalled();
     });

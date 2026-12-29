@@ -420,6 +420,7 @@ describe('a trip’s map in poor signal', () => {
         expect(missing.mock.calls).toEqual([[true]]);
         await vi.advanceTimersByTimeAsync(15_000);
         expect(map.refreshTiles.mock.calls).toEqual([['basemap', [at]]]);
+        emit('data', { dataType: 'source', sourceId: 'basemap', tile: { tileID: { canonical: at } } });
         expect(missing.mock.calls).toEqual([[true], [false]]);
 
         // Taken away with another tile lost: nobody asks for it.

@@ -32,8 +32,16 @@ interface Options {
     terrain: string;
     /** Whether the imagery's host may be asked now. Without it, never. */
     satelliteAllowed?: () => boolean;
-    /** Something is still missing after another try, or nothing is any more. */
+    /** Something is still missing after another try, or all that was missing has come. */
     onMissing?: (missing: boolean) => void;
+}
+
+/** What the map's own part of the page can ask of the watch. */
+interface LostTiles {
+    /** Asks for what is missing now, and says whether anything is ("Try again"). */
+    again(): boolean;
+    /** Whether the view lacks nothing, not even a tile whose archive is gone from the server. */
+    whole(): boolean;
 }
 
 const keyOf = (sourceId: string, at?: At) => (at ? `${sourceId}/${at.z}/${at.x}/${at.y}` : sourceId);
@@ -49,10 +57,18 @@ function isFetched(source: Source | undefined): source is Fetched {
     );
 }
 
-/** Watches `map` until it is removed. The function it returns asks for what is missing now; it says whether anything is. */
-export function watchLostTiles(map: MapLibreMap, options: Options): () => boolean {
+/** Whether a status says that the server works, so that it can be asked for more. */
+const works = (status: number) => status > 0 && status < 500 && status !== 429;
+
+/** Watches `map` until it is removed. */
+export function watchLostTiles(map: MapLibreMap, options: Options): LostTiles {
     const { terrain, satelliteAllowed = () => false, onMissing = () => {} } = options;
+    /** What did not arrive. The first is the next to be tried. */
     const lost = new Map<string, Part>();
+    /** What could be had and the map loads now: it may still fail there. */
+    const given = new Set<string>();
+    /** What a 404 was the answer to. */
+    const nowhere = new Set<string>();
     const retry = createRetry(() => void ask());
     let asking = false;
     let missing = false;
@@ -64,9 +80,19 @@ export function watchLostTiles(map: MapLibreMap, options: Options): () => boolea
         onMissing(now);
     }
 
-    /** It is here, it is nowhere, or nobody looks at it any more. */
+    /** It is here, or it has left the view. */
     function drop(key: string) {
-        if (lost.delete(key) && !lost.size) tell(false);
+        for (const kept of [lost, given, nowhere]) kept.delete(key);
+    }
+
+    /**
+     * Says that all of it came, if it did, and the next loss waits five seconds again. What was only given to the map does not
+     * count, or one that it cannot draw would be loaded over and over between others that come.
+     */
+    function settle() {
+        if (lost.size || given.size) return;
+        tell(false);
+        retry.done();
     }
 
     /** Whether `source` is still on the map and may be asked. */
@@ -90,22 +116,39 @@ export function watchLostTiles(map: MapLibreMap, options: Options): () => boolea
             for (const [key] of parts) drop(key);
             return false;
         }
-        // The first alone: with no network the others need not try.
+        // The first alone: with no network, or a server that has enough to do, the others are not tried.
         const answers = [await read(parts[0]![1])];
-        if (answers[0] && answers[0] !== 429 && may(source))
+        if (works(answers[0]!) && may(source))
             answers.push(...(await Promise.all(parts.slice(1).map(([, part]) => read(part)))));
         if (!may(source)) return false;
-        for (const [i, [key]] of parts.entries()) if (answers[i] === 404) drop(key);
-        const here = parts.filter(([key], i) => answers[i] === 200 && lost.has(key));
+
+        const here: typeof parts = [];
+        let failed = 0;
+        for (const [i, [key, part]] of parts.entries()) {
+            // It may have come, or left the view, while the answer was on its way.
+            if (lost.get(key) !== part || answers[i] === undefined) continue;
+            if (answers[i] === 200) here.push([key, part]);
+            else if (answers[i] === 404) {
+                lost.delete(key);
+                nowhere.add(key);
+            } else {
+                failed++;
+                // Last in the next round: one that never can be had must not stand in the way of the others.
+                lost.delete(key);
+                lost.set(key, part);
+            }
+        }
         // The imagery is read again with what is on the screen (`hand`), so only when all of it can be had.
-        const enough = source.type === 'raster' ? parts.length : 1;
-        if (here.length >= enough) hand(source, here);
+        if (here.length && !(source.type === 'raster' && failed)) hand(source, here);
         return answers.includes(429);
     }
 
     /** Has the map load what can be had again. */
     function hand(source: Fetched, parts: Array<[string, Part]>) {
-        for (const [key] of parts) drop(key);
+        for (const [key] of parts) {
+            lost.delete(key);
+            given.add(key);
+        }
         const places = parts.flatMap(([, { at }]) => at ?? []);
         if (places.length < parts.length) source.setUrl(source.url!);
         // MapLibre 6.23 cannot draw a raster tile that is refreshed by its place and has no picture yet, and never ends the load
@@ -118,10 +161,14 @@ export function watchLostTiles(map: MapLibreMap, options: Options): () => boolea
         if (asking || gone) return;
         asking = true;
         let limited = false;
-        for (const source of new Set([...lost.values()].map((part) => part.source)))
-            limited = (await askFor(source)) || limited;
-        asking = false;
-        if (gone || !lost.size) return;
+        try {
+            for (const source of new Set([...lost.values()].map((part) => part.source)))
+                limited = (await askFor(source)) || limited;
+        } finally {
+            asking = false;
+        }
+        if (gone) return;
+        if (!lost.size) return settle();
         // kart3d has words of its own for its terrain.
         tell([...lost.values()].some(({ source }) => !source.id.startsWith('kart3d-')));
         retry.failed(limited);
@@ -130,37 +177,48 @@ export function watchLostTiles(map: MapLibreMap, options: Options): () => boolea
     map.on('error', (event) => {
         const { sourceId = '', tile, error } = event as unknown as TileEvent;
         const source = map.getSource(sourceId);
-        const status = statusOf(error);
-        // A 404 is an answer: there is no such tile, or no such archive any more.
-        if (gone || !isFetched(source) || status === 404) return;
+        if (gone || !isFetched(source)) return;
         const at = tile?.tileID?.canonical;
         if (!at && (tile || source.tiles)) return;
-        lost.set(keyOf(sourceId, at), { source, at: at && { z: at.z, x: at.x, y: at.y } });
+        const key = keyOf(sourceId, at);
+        const status = statusOf(error);
+        drop(key);
+        // A 404 is an answer: there is no such tile, or no such archive any more.
+        if (status === 404) return void nowhere.add(key);
+        lost.set(key, { source, at: at && { z: at.z, x: at.x, y: at.y } });
         retry.failed(status === 429);
     });
     map.on('data', (event) => {
         const { sourceId = '', tile, sourceDataType } = event as unknown as TileEvent;
-        if (!lost.size && !tile) return;
         if ((!tile && sourceDataType !== 'metadata') || !isFetched(map.getSource(sourceId))) return;
         drop(keyOf(sourceId, tile?.tileID?.canonical));
+        settle();
         // One that came says that the network works, for the others too.
         if (lost.size) retry.soon();
-        else retry.done();
     });
-    // It has left the view.
+    // It has left the view. What takes its place may be lost too, so nothing is said before the map is at rest.
     map.on('dataabort', (event) => {
         const { sourceId = '', tile } = event as unknown as TileEvent;
         if (tile?.tileID) drop(keyOf(sourceId, tile.tileID.canonical));
+    });
+    map.on('idle', () => {
+        // The map has no load on its way, so one that it said nothing more of has left the view.
+        given.clear();
+        settle();
     });
     map.once('remove', () => {
         gone = true;
         retry.dispose();
     });
 
-    return () => {
-        if (!lost.size) return false;
-        tell(false);
-        void ask();
-        return true;
+    return {
+        again() {
+            nowhere.clear();
+            if (!lost.size) return false;
+            tell(false);
+            void ask();
+            return true;
+        },
+        whole: () => !lost.size && !given.size && !nowhere.size,
     };
 }

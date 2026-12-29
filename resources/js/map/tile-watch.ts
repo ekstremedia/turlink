@@ -23,11 +23,12 @@ export function createTileWatch(report: (failed: boolean) => void) {
         /**
          * The map has nothing more to load: if tiles were asked for since the last time, at least `TILES_LOST_MIN` of them failed
          * and none came, the map cannot load; if any came, the connection is fine; a handful of failures alone say nothing. An
-         * idle with no tile asked for (a map that did not move) changes nothing.
+         * idle with no tile asked for (a map that did not move) changes nothing, unless the view is known to be `whole`: one
+         * that was moved back to where its tiles are kept asks for none.
          */
-        idle() {
-            if (lost + loaded === 0) return;
-            const now = loaded === 0 && lost >= TILES_LOST_MIN ? true : loaded > 0 ? false : failed;
+        idle(whole = false) {
+            if (!whole && lost + loaded === 0) return;
+            const now = whole || loaded > 0 ? false : lost >= TILES_LOST_MIN || failed;
             lost = loaded = 0;
             if (now === failed) return;
             failed = now;

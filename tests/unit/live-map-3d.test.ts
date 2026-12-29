@@ -994,7 +994,14 @@ describe('the view the page judges against the hidden zones (R19 to R21)', () =>
 });
 
 describe('the tile watch and kart3d’s own status line', () => {
-    const lost = (sourceId: string) => world.map.emit('error', { sourceId, tile: {}, error: new Error('lost') });
+    const lost = (sourceId: string, x = 0) =>
+        world.map.emit('error', {
+            sourceId,
+            tile: { tileID: { canonical: { z: 13, x: 4294 + x, y: 2310 } } },
+            error: new Error('lost'),
+        });
+    // The watch over the lost tiles would ask for them again.
+    afterEach(() => world.map.emit('remove'));
 
     it('does not take kart3d’s terrain tiles for the map’s: a terrain that does not come is kart3d’s status line, not "the map could not be loaded"', async () => {
         const { callbacks } = await start();
@@ -1015,10 +1022,24 @@ describe('the tile watch and kart3d’s own status line', () => {
 
     it('still says the map could not be loaded when the style’s own tiles all fail', async () => {
         const { callbacks } = await start();
-        for (let i = 0; i < 4; i++) lost('basemap');
+        for (let i = 0; i < 4; i++) lost('basemap', i);
         world.map.emit('idle');
 
         expect(callbacks.onView).toHaveBeenLastCalledWith(expect.objectContaining({ tilesFailed: true }));
+    });
+
+    it('says so no more on a view that lacks nothing, though it asked for no tile: the map was moved back', async () => {
+        const { callbacks } = await start();
+        for (let i = 0; i < 4; i++) lost('basemap', i);
+        world.map.emit('idle');
+        for (let i = 0; i < 4; i++)
+            world.map.emit('dataabort', {
+                sourceId: 'basemap',
+                tile: { tileID: { canonical: { z: 13, x: 4294 + i, y: 2310 } } },
+            });
+        world.map.emit('idle');
+
+        expect(callbacks.onView).toHaveBeenLastCalledWith(expect.objectContaining({ tilesFailed: false }));
     });
 });
 
@@ -1104,6 +1125,8 @@ describe('the tiles that a weak signal lost', () => {
         window.dispatchEvent(new Event('online'));
         await vi.advanceTimersByTimeAsync(0);
         expect(source.setUrl).toHaveBeenCalledWith(source.url);
+        expect(failed(callbacks), 'it is asked for, and not here yet').toBe(true);
+        world.map.emit('data', { dataType: 'source', sourceId: 'basemap', sourceDataType: 'metadata' });
         expect(failed(callbacks)).toBe(false);
     });
 

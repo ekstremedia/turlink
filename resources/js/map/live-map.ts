@@ -803,7 +803,7 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
     /** Sent with a camera call that looks somewhere, as a person's own moves carry `originalEvent` (`looked`, below). */
     const looks = { looks: true };
     if (options.camera?.mode === '3d') applyCamera(options.camera);
-    const askForLost = watchLostTiles(map, {
+    const lostTiles = watchLostTiles(map, {
         terrain: terrain.tiles,
         satelliteAllowed: () => options.satelliteAllowed(),
         onMissing: (missing) => {
@@ -824,7 +824,7 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
         };
         if (dataType === 'source' && tile !== undefined && watched(sourceId)) tiles.loaded();
     });
-    map.on('idle', () => tiles.idle());
+    map.on('idle', () => tiles.idle(lostTiles.whole()));
 
     const showWalked = () => redraw(WALKED_SOURCE, linesData(followWalked));
     const showZones = () => redraw(ZONE_SOURCE, zoneData());
@@ -1053,7 +1053,7 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
         installBase();
         installContours();
         // What the other layer lacked is not missing any more.
-        askForLost();
+        lostTiles.again();
         pointing!.restyled();
     }
 
@@ -1183,7 +1183,7 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
         reload() {
             tiles.reset();
             // What is on the screen stays, and only what is missing is asked for.
-            const asked = askForLost();
+            const asked = lostTiles.again();
             if (styleLost) {
                 loseStyle(false);
                 return void showChosen();
