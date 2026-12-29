@@ -959,6 +959,59 @@ async fn a_revision_the_app_reads_again_keeps_the_walk_shared_and_a_stale_one_en
     Ok(())
 }
 
+/// A batch too large for a poor connection gets no answer. The recorder then asks with a fence what the server has and
+/// goes on in smaller batches. The friend keeps the walk, whether the lost batch arrived or not.
+#[laravel::test]
+async fn a_lost_batch_settled_with_a_fence_goes_on_in_smaller_ones_and_stays_shared(
+    app: Application,
+) -> laravel::Result<()> {
+    let site = Site::on(&app, Mount::Api);
+    for (arrived, names) in [(false, ["walker", "friend"]), (true, ["second", "watcher"])] {
+        let (owner, friend, _, mut mine, state) = shared(&site, names).await?;
+        let epoch = state["consent_epoch"].clone();
+        let lost = mine.batch(&walk(3, 100), Some(&epoch));
+        if arrived {
+            site.post(&owner, &mine.path("/points"), lost.clone()).await.assert_ok();
+        }
+
+        let fence = json!({ "started_at_ms": T0, "fence_upload": true });
+        let settled = site.put(&owner, &mine.path("?revision=1"), fence).await;
+        settled.assert_status(200);
+        let settled = settled.json();
+        assert_eq!(settled["trip"]["next_seq"], if arrived { 103 } else { 3 });
+        assert_eq!(settled["upload_epoch"], 1);
+        assert_eq!(
+            settled["revision"] == mine.revision,
+            !arrived,
+            "a fence alone is no new version"
+        );
+        mine.next = if arrived { 103 } else { 3 };
+        mine.revision = settled["revision"].clone();
+
+        // The lost batch comes late, or once more. It stores nothing and hides nothing.
+        let late = site.post(&owner, &mine.path("/points"), lost).await;
+        late.assert_status(409);
+        assert_eq!(late.json()["upload_epoch"], 1);
+        assert_eq!(late.json()["next_seq"], mine.next);
+        assert!(sees(&site, &friend, &mine).await);
+
+        for count in [50, 25] {
+            let mut smaller = mine.batch(&walk(mine.next, count), Some(&epoch));
+            smaller["upload_epoch"] = json!(1);
+            let stored = site.post(&owner, &mine.path("/points"), smaller).await;
+            stored.assert_ok();
+            assert_eq!(stored.json()["accepted"], count);
+            mine.next += count;
+            assert_eq!(stored.json()["next_seq"], mine.next);
+            mine.revision = stored.json()["revision"].clone();
+            assert!(sees(&site, &friend, &mine).await);
+        }
+        mine.renew(&site, &owner, &state).await.assert_ok();
+        assert!(sees(&site, &friend, &mine).await);
+    }
+    Ok(())
+}
+
 #[laravel::test]
 async fn the_apps_live_routes_refuse_too_much_and_stop_is_never_counted_out(app: Application) -> laravel::Result<()> {
     let site = Site::on(&app, Mount::Api);
@@ -1494,9 +1547,11 @@ async fn an_older_public_walk_gains_an_indexed_short_link_when_saved(app: Applic
     ] {
         let digest = (key == old).then(|| ApiToken::hash(key));
         let short_digest = (key == short).then(|| ApiToken::hash(key));
+        let locked = digest.as_ref().map(|d| format!("locked:{d}"));
+        let locked_short = short_digest.as_ref().map(|d| format!("locked:{d}"));
         let plan = db::query!(
             "EXPLAIN (ANALYZE,COSTS OFF) SELECT trip_id FROM live_sources
-              WHERE (public_digest={digest} OR public_short_digest={short_digest}) AND public_mask<>0"
+              WHERE (public_digest IN ({digest},{locked}) OR public_short_digest IN ({short_digest},{locked_short})) AND public_mask<>0"
         )
         .select_as::<String>()
         .await?
@@ -1647,5 +1702,183 @@ async fn public_walk_picture_needs_separate_consent_and_retires_on_a_new_choice(
     }
     mine.stop(&site, &owner, &state).await.assert_status(204);
     app.get(old.unwrap()).await.assert_status(404);
+    Ok(())
+}
+
+#[laravel::test]
+async fn online_is_the_snapshot_of_recent_map_readers_among_all_accepted_friends(
+    app: Application,
+) -> laravel::Result<()> {
+    let site = Site::on(&app, Mount::Api);
+    let owner = site.person("recorder").await?;
+    let here = site.person("here").await?;
+    let away = site.person("away").await?;
+    let other = site.person("other").await?;
+    let first = site.befriend(&owner, &here).await;
+    let second = site.befriend(&owner, &away).await;
+    let walk = Walk::start(&site, &owner).await;
+    let path = walk.path("/live");
+    let mut choice = walk.choice(&walk.state(&site, &owner).await, &[first, second]);
+    choice["mode"] = json!("online");
+    site.get(&away, "/live").await.assert_ok();
+    app.travel(31.seconds());
+    site.get(&other, "/live").await.assert_ok();
+    site.put(&owner, &path, choice.clone()).await.assert_status(409);
+    assert_eq!(walk.state(&site, &owner).await["active"], false);
+    Site::on(&app, Mount::Account).get(&here, "/live").await.assert_ok();
+    let mut stale = choice.clone();
+    stale["friends"] = json!([first]);
+    site.put(&owner, &path, stale).await.assert_status(412);
+    let answer = site.put(&owner, &path, choice).await;
+    answer.assert_ok();
+    assert_eq!(answer.json()["audience"], json!([{"id":first,"state":"accepted"}]));
+    assert!(sees(&site, &here, &walk).await);
+    assert!(!sees(&site, &away, &walk).await);
+    assert!(!sees(&site, &other, &walk).await);
+    walk.renew(&site, &owner, &answer.json()).await.assert_ok();
+    assert!(!sees(&site, &away, &walk).await);
+    site.delete(&here, &format!("/friends/{first}"))
+        .await
+        .assert_status(204);
+    assert!(!sees(&site, &here, &walk).await);
+    Ok(())
+}
+
+#[laravel::test]
+async fn password_links_require_the_same_publication_on_every_read(app: Application) -> laravel::Result<()> {
+    let site = Site::on(&app, Mount::Api);
+    let owner = site.person("recorder").await?;
+    let mut walk = Walk::start(&site, &owner).await;
+    walk.upload(&site, &owner, 3, None).await;
+    let path = walk.path("/live/public/protected");
+    let view = "/api/public-walk";
+    let unlock = "/api/public-walk/unlock";
+    let password = laravel::str::random(16);
+    let prepare = |state: &Value| {
+        let mut choice = public_choice(&walk, state);
+        choice["public_mask"] = json!(3);
+        choice["eligible"] = json!("0-0,2-2");
+        choice["password"] = json!(password);
+        choice
+    };
+    let choice = prepare(&walk.state(&site, &owner).await);
+    for bad in [
+        json!(null),
+        json!("short"),
+        json!("x".repeat(73)),
+        json!(" trim me please"),
+        json!("invalid\nline"),
+    ] {
+        let mut invalid = choice.clone();
+        invalid["password"] = bad;
+        site.put(&owner, &path, invalid).await.assert_status(422);
+    }
+    let mut preview = choice.clone();
+    preview["public_mask"] = json!(67);
+    site.put(&owner, &path, preview).await.assert_status(422);
+    site.put(&owner, &walk.path("/live/public"), choice.clone())
+        .await
+        .assert_status(422);
+    let published = site.put(&owner, &path, choice).await;
+    published.assert_ok();
+    assert!(!published.text().contains(&password));
+    let state = published.json();
+    assert_eq!(state["public_protected"], true);
+    assert!(state["public_preview"].is_null());
+    let code = state["public_short_code"].as_str().unwrap();
+    let legacy = state["public_code"].as_str().unwrap();
+    for link in [code, legacy] {
+        let denied = app.get(view).token(link).await;
+        denied.assert_status(401);
+        assert_private(&denied, "locked");
+        assert!(!denied.text().contains("position"));
+    }
+    let payload = json!({"password": password});
+    app.post(unlock).json(payload.clone()).await.assert_status(404);
+    app.post(unlock)
+        .token(code)
+        .json(json!({"password":"wrong choice"}))
+        .await
+        .assert_status(401);
+    let unlocked = app.post(unlock).token(code).json(payload.clone()).await;
+    unlocked.assert_ok();
+    assert_private(&unlocked, "unlocked");
+    let body = unlocked.json();
+    let token = body["access_token"].as_str().unwrap();
+    let read = |link: &str| app.get(view).token(link).header("X-Live-Access", token);
+    app.get(view)
+        .token(code)
+        .header("X-Live-Access", code)
+        .await
+        .assert_status(401);
+    let display = read(code).await.json();
+    assert!(display["position"].is_object());
+    assert!(display.get("name").is_none() && display.get("username").is_none());
+    assert!(display["chunks"][0]["stats"].is_null());
+    let mut renewal = walk.proof(&state);
+    renewal["pulse"] = state["pulse"].clone();
+    renewal["public_mask"] = json!(3);
+    site.post(&owner, &walk.path("/live/lease"), renewal).await.assert_ok();
+    read(code).await.assert_ok();
+    let now = walk.state(&site, &owner).await;
+    assert_eq!(now["public_protected"], true);
+    assert!(now.get("public_short_code").is_none());
+    site.put(&owner, &walk.path("/live/public"), public_choice(&walk, &now))
+        .await
+        .assert_status(412);
+    walk.stop(&site, &owner, &now).await.assert_status(204);
+    read(code).await.assert_status(404);
+    app.post(unlock)
+        .token(code)
+        .json(payload.clone())
+        .await
+        .assert_status(404);
+    let next = site
+        .put(&owner, &path, prepare(&walk.state(&site, &owner).await))
+        .await
+        .json();
+    let replacement = next["public_short_code"].as_str().unwrap();
+    assert!(replacement != code);
+    read(replacement).await.assert_status(401);
+    read(code).await.assert_status(404);
+    Ok(())
+}
+
+#[laravel::test]
+async fn password_attempts_share_one_limit_across_both_codes_and_addresses(app: Application) -> laravel::Result<()> {
+    let site = Site::on(&app, Mount::Api);
+    let owner = site.person("recorder").await?;
+    let walk = Walk::start(&site, &owner).await;
+    let mut choice = public_choice(&walk, &walk.state(&site, &owner).await);
+    let password = laravel::str::random(20);
+    choice["password"] = json!(password);
+    let state = site
+        .put(&owner, &walk.path("/live/public/protected"), choice)
+        .await
+        .json();
+    let unlock = "/api/public-walk/unlock";
+    for i in 0..10 {
+        let key = if i % 2 == 0 { "public_short_code" } else { "public_code" };
+        app.post(unlock)
+            .token(state[key].as_str().unwrap())
+            .json(json!({"password":"wrong password"}))
+            .await
+            .assert_status(401);
+    }
+    let short = state["public_short_code"].as_str().unwrap();
+    let response = app
+        .post(unlock)
+        .with_ip([192, 0, 2, 23])
+        .token(short)
+        .json(json!({"password": password}))
+        .await;
+    response.assert_status(429);
+    assert_private(&response, "unlock limit");
+    app.travel(61.seconds());
+    app.post(unlock)
+        .token(short)
+        .json(json!({"password": password}))
+        .await
+        .assert_ok();
     Ok(())
 }

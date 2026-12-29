@@ -1323,6 +1323,19 @@ describe('the review', () => {
         ]);
     });
 
+    it('opens a trip of the device under the name it has now, also when it was opened under another before', async () => {
+        const it = await setup(true);
+        const fixes = [0, 1].map((n) => ({ n, t: T0 + n * 5000, lat: 60 + n * 0.001, lon: 10, hidden: false }));
+        it.set.fixes = { d: fixes };
+        it.set.device = [tripRecord('d', OWNER, { name: 'Tur' })];
+        await it.trips.openReview('d');
+        expect(it.trips.state.review!.trip!.name).toBe('Tur');
+        // The account's list has told of a new one since.
+        it.set.device = [tripRecord('d', OWNER, { name: 'Rundt vannet' })];
+        await it.trips.openReview('d');
+        expect(it.trips.state.review!.trip!.name).toBe('Rundt vannet');
+    });
+
     // R48: a bump of three fixes, 5 s apart, is gone from a recording; without the times it would be 40 m of ascent.
     const bumpy = [100, 100, 100, 100, 100, 140, 140, 140, 100, 100, 100];
 

@@ -17,6 +17,37 @@ written as [Release notes](docs/changelog.md) says.
 - Keep the draft in the GPX tool when its reader could not be fetched, or when the page is left while the draft opens.
   Only a draft that was read and found damaged is deleted, and not one that another tab has kept in its place meanwhile. The
   next try starts a new worker instead of failing for good.
+- Keep a live share when a renewal gets no answer or a server error. It is tried again until the lease the server gave has run
+  out by the device's own steady clock, and a batch without an answer goes again in time for it. When a share ends without the
+  walker's Stop, the map says so.
+- End the upload's turn for a walk that is being recorded with the points that were queued when it began, and let Share, Finish
+  and other waiting work in between two batches. On a slow connection new points came faster than they were sent, so the turn
+  never ended and Share gave no answer.
+- Renew or stop a live share before the rest of a long upload of older walks. They held the upload lock, on a slow connection
+  for longer than the lease.
+- Send the points of a long walk in smaller batches after one that ran out of time, and in larger ones again after each that
+  arrives. The same 500 points were sent again and again on a slow connection, and nothing behind them got through.
+- Ask for the friends on the map every 10 seconds where the server has no websocket, as on a public site, and for the
+  counts of requests and shared trips once a minute. A friend left the map after 30 seconds and never came back.
+- Try a failed read of the friends again after 1 and 2 seconds there too, and say "Disconnected" only when a read failed.
+- Record a walk on a phone whose clock is behind the time of its GPS fixes. Every fix was refused as one from the future
+  while the dot on the map moved, and the walk could not be saved. A fix may now be ten minutes ahead of the clock and
+  keeps its own time. A note tells when the clock is too wrong to record by.
+- Offer an account every walk a guest recorded on the device. An account was asked once, so a walk recorded signed out
+  after that answer, or one that went on through a sign-in, was in no list and was never sent. The browser now remembers
+  which trips were declined, asks when a guest's walk ends under an account, and finds a guest's running walk again after
+  a reload. Whoever has answered before is asked once more about the trips still on the device.
+- Show a walk's new name on the browser that recorded it, after a rename on the site or another device. The name held in
+  that browser always won. A name typed here still wins until the end of the walk is sent. The browser reads the whole
+  list of trips once more, for renames it has passed over. A sent trip is not renamed while the account is unconfirmed,
+  because nothing would send the name.
+- Remove a hidden zone from every uploaded trip, however many there are. The run ended at the server's first "too many
+  requests" and began again at the newest trip, so the oldest were never reached in a large account. It now waits as long
+  as the server says, reads one trip a second after that, and shows how far it is. It stops when the zone is removed or
+  resized, or when the server goes on refusing, and says how far it came. It also ends when the page is left.
+- Let a recorder share a live walk with friends online at confirmation or require a password to open its link.
+  The viewer checks access again on every update so Stop also closes an unlocked link.
+
 - Ask for sudo at the start of a production deploy and keep it valid through the build so the restart never waits for a password.
 
 - Link login and signup below each heading. Slide the forms under a stationary header when motion is enabled and keep the automatic check in the background.

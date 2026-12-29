@@ -9,7 +9,7 @@ import type { Discovered } from './account';
 import type { AccountClient, FavouriteApi } from './api';
 import type { RecordCore } from './core';
 import type { ProfileState } from './format';
-import type { AskedFavourites } from './library';
+import type { AskedFavourites, Cleaned } from './library';
 import type { UnsentChoices } from './map-choices';
 import type { Geo, Recorder, RecorderState } from './recorder';
 import type { Store } from './store';
@@ -87,7 +87,7 @@ export interface ControllerDeps {
 export type Dialog =
     | { kind: 'guest-limit'; name: string }
     | { kind: 'zone-offer' }
-    /** The first sign-in's question: `count` of the guest's trips (maybe none) and, where there are any, its favourites. */
+    /** The question of a sign-in: `count` of the guest's trips (maybe none) and, where there are any, its favourites. */
     | { kind: 'adopt'; count: number; favourites?: AskedFavourites }
     | { kind: 'still' }
     | { kind: 'resume'; minutes: number }
@@ -142,8 +142,11 @@ export interface Notes {
      * `endsIn` is set when it ends in a drive or a long standstill, until the offer to cut that off is taken (R45).
      */
     saved: { uuid: string; name: string; local: boolean; walk?: WalkSummary; endsIn?: 'drive' | 'standstill' } | null;
-    /** How many trips a zone cleaning touched, and why it stopped early. */
-    cleaned: { count: number; stopped?: 'rate-limited' | 'signin' | 'failed' } | null;
+    /**
+     * How many trips a zone cleaning touched, how far through them it came, and why it stopped early (`changed`: the zone was
+     * removed or resized meanwhile).
+     */
+    cleaned: { count: number; looked: number; total: number; stopped?: Cleaned['stopped'] | 'changed' } | null;
     /** A walk was discarded and nothing has started since (R13). */
     discarded: boolean;
     /** The yes to the guest's favourites did not move them: the account's list is full, or it failed. Asked again. */
@@ -188,6 +191,8 @@ export interface ControllerState {
     panel: 'none' | 'settings' | 'finder';
     /** A hidden zone being placed on the map: the settings are closed to show it, and the radius is what the circle shows. */
     placing: { radius: number } | null;
+    /** The zone that is being removed from uploaded trips, and how many trips are gone through; `total` is 0 until it is known. */
+    cleaning: { id: number; looked: number; total: number } | null;
     /**
      * The share sheet the review asked for: the trip's uuid, or null. The screen asks (`askShare`) and the PAGE brings the sheet
      * (`pages/Map.vue`, `ShareHost.vue`: its code and texts are fetched only then); `failures` counts the times it could not, and
@@ -270,7 +275,7 @@ export interface Controller {
     addZone(place: { lat: number; lon: number; radius: number; name?: string }): Promise<Zone | undefined>;
     resizeZone(id: number, radius: number): Promise<Zone | undefined>;
     removeZone(id: number): Promise<void>;
-    /** "Remove this area from trips already uploaded". */
+    /** "Remove this area from trips already uploaded". It takes minutes where there are many: `state.cleaning` tells how far. */
     cleanZone(id: number): Promise<void>;
     exportTrip(uuid: string): Promise<void>;
     /**

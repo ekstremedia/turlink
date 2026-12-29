@@ -79,7 +79,7 @@ function start() {
     const state = reactive({
         rendererFailed: false,
         concealed: false,
-        connected: true,
+        disconnected: false,
         now: 1,
         walks: [one],
         trail: null as Trail | null,
@@ -110,6 +110,16 @@ it('the card is out of reach until the friend is chosen, and stays in the page t
     state.focused = null;
     expect(dot()!.getAttribute('aria-label')).toBe('Mark');
     expect([card.inert, card.hidden]).toEqual([true, false]);
+});
+
+it('the card says that the connection is gone only while it is', () => {
+    const { state, dot } = start();
+    const said = () => dot()!.querySelector('small')!.textContent;
+    expect(said()).not.toContain('map.live.disconnected');
+    state.disconnected = true;
+    expect(said()).toContain('map.live.disconnected');
+    state.disconnected = false;
+    expect(said()).not.toContain('map.live.disconnected');
 });
 
 it('a friend who stops sharing fades off the map, and is out of reach meanwhile', async () => {

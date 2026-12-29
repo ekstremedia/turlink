@@ -300,7 +300,7 @@ function accessibleName(element: Element): string {
 
 /** The device gives a reading, as the browser's `watchPosition` does. */
 const reading = (harness: Harness, fix: GeoFix) => {
-    // Match the recording device's wall clock to each synthetic fix. The GPS gate rejects future timestamps.
+    // Match the recording device's wall clock to each synthetic fix, as on a phone with the right time.
     harness.clock((fix.t - T0) / 1000);
     harness.fix(fix);
 };
@@ -502,6 +502,26 @@ describe('recording', () => {
         expect(id(host, 'map-live-share')).toBeNull();
     });
 
+    it('asks about a guest’s walk that is saved after a sign-in, and shows it in the account at a yes', async () => {
+        const screen = await recordingScreen();
+        const { ctl, host, remember } = screen;
+        reading(screen, fixAt(0, 0));
+        reading(screen, fixAt(5, 20));
+        await ctl.recorder.idle();
+        remember(7);
+        await ctl.accountFound(accountWith(0));
+        await settle();
+        expect(id(host, 'map-adopt')).toBeNull();
+
+        await press(id(host, 'map-finish'));
+        await press(id(host, 'map-finish-save'));
+        await vi.waitFor(() => expect(id(host, 'map-adopt')).not.toBeNull());
+        expect(id(host, 'map-adopt')!.textContent).toContain('Denne enheten har 1 tur fra før du logget inn.');
+        await press(id(host, 'map-adopt-yes'));
+        await vi.waitFor(() => expect(ctl.state.trips).toHaveLength(1));
+        expect(id(host, 'map-adopt')).toBeNull();
+    });
+
     it('puts the walk in the place of the actions, waiting for GPS first and without numbers', async () => {
         // The time counts from the walk's start to the page's own clock, and the walk starts at the harness's fixed T0: the
         // clock stands at it, or this test fails from that time of day on.
@@ -520,6 +540,26 @@ describe('recording', () => {
         expect(id(host, 'map-status')!.getAttribute('role')).toBe('status');
         expect(id(host, 'map-pause')!.dataset.state).toBe('recording');
         expect(id(host, 'map-browser-note')!.textContent).toContain('bare opp mens denne siden er åpen');
+    });
+
+    it('says that the clock is wrong when it keeps every fix out of the walk, and not after it is put right', async () => {
+        vi.useFakeTimers({ toFake: ['Date'], now: T0 });
+        const screen = await recordingScreen();
+        const { host, ctl } = screen;
+        // The phone is an hour behind the satellites: the dot moves, and nothing can be recorded.
+        for (let second = 0; second < 60; second += 5) screen.fix(fixAt(3600 + second, second));
+        await ctl.recorder.idle();
+        await settle();
+        expect(ctl.state.position).not.toBeNull();
+        expect(id(host, 'map-status')!.dataset.state).toBe('waiting');
+        expect(id(host, 'map-clock-note')!.textContent).toContain('Klokken på enheten går feil');
+
+        reading(screen, fixAt(3665, 65));
+        await ctl.recorder.idle();
+        await settle();
+        expect(id(host, 'map-status')!.dataset.state).toBe('recording');
+        expect(ctl.recorder.state.error).toBeUndefined();
+        expect(id(host, 'map-clock-note')?.inert ?? true).toBe(true);
     });
 
     it('shows time, distance and ascent in the contract’s shapes once there are fixes, and height with its profile in the finish dialog', async () => {
@@ -2581,6 +2621,41 @@ describe('the notes', () => {
             'Kontoen ble byttet mens du tok opp',
         );
     });
+
+    it('says that live sharing ended by itself, in full screen too, until it is closed or the walk is shared again', async () => {
+        const { owner } = accountWith(0);
+        const screen = await mountScreen(setupMap({ discovered: accountWith(0) }));
+        const walk = tripRecord('walk', owner, { running: true, endedAtMs: undefined });
+        const note = () => id(screen.host, 'map-note-sharing-ended');
+        const show = async (extra: Partial<typeof walk>) => {
+            screen.ctl.state.trips = [{ ...walk, ...extra }];
+            await settle();
+        };
+        await show({});
+        expect(note()).toBeNull();
+        await goFullScreen(screen.host);
+        await show({ sharingEnded: true });
+        expect(note()!.textContent).toContain(nb['map.live.ended']);
+        // A new choice that waits for its answer has not ended yet.
+        await show({ sharingEnded: true, publication: { preparing: true } as never });
+        expect(note()).toBeNull();
+        await show({ sharingEnded: true });
+        expect(note()).not.toBeNull();
+        await show({});
+        expect(note()).toBeNull();
+
+        // Closed, it stays closed. A later end of a share is told of again.
+        await show({ sharingEnded: true });
+        await press(note()!.querySelector('button'));
+        expect(note()).toBeNull();
+        await show({});
+        await show({ sharingEnded: true });
+        expect(note()).not.toBeNull();
+
+        // A finished walk is shared with nobody, so there is nothing to choose again.
+        await show({ sharingEnded: true, running: false });
+        expect(note()).toBeNull();
+    });
 });
 
 describe('forgotten and resumed recordings', () => {
@@ -3138,6 +3213,53 @@ describe('the settings and the hidden zones', () => {
         const account = await settingsScreen(accountHarness);
         expect(id(account.host, 'map-zone-clean-1')).not.toBeNull();
         expect(id(account.host, 'map-zones')!.textContent).toContain('aldri hvor området ligger');
+    });
+
+    it('shows how far the removal from uploaded trips has come, and where it stopped', async () => {
+        const harness = setupMap({ discovered: accountWith(0) });
+        const shift = { bearing: 0, fraction: 0.3 };
+        for (const zone of [1, 2])
+            await harness.store.putZone({ id: zone, lat: START.lat, lon: START.lon, radius: 200, shift });
+        const { host } = await settingsScreen(harness);
+        const button = (zone: number) => id(host, `map-zone-clean-${zone}`) as HTMLButtonElement;
+        const under = (zone: number) => id(host, `map-zone-${zone}`)!.textContent;
+        expect(button(1).disabled).toBe(false);
+
+        // Three trips from home. The server lets the first through and then refuses for as long as it is asked.
+        let list!: () => void;
+        const trips = [{ uuid: 'a' }, { uuid: 'b' }, { uuid: 'c' }];
+        harness.api.list = () =>
+            new Promise((resolve) => (list = () => resolve({ status: 200, body: { trips, full: true } })));
+        const home = { seq: [0], lat: [START.lat], lon: [START.lon] };
+        let refusing = true;
+        harness.api.seqTrack = async (uuid: string) =>
+            refusing && uuid !== 'a' ? { status: 429, retryAfter: 2 } : { status: 200, body: { track: home } };
+        harness.api.deletePoints = async () => ({ status: 200, body: {} });
+
+        await press(button(1));
+        // Nothing is known of how many there are before the list has come.
+        expect(under(1)).toContain('aldri hvor området ligger');
+        expect([button(1).disabled, button(2).disabled]).toEqual([true, true]);
+        list();
+        for (let wait = 0; wait < 5; wait++) {
+            await vi.waitFor(() => expect(harness.wakes).toHaveLength(1));
+            await settle();
+            expect(under(1)).toContain('Turer sjekket: 1 av 3.');
+            expect(under(2)).not.toContain('Turer sjekket');
+            expect([button(1).disabled, button(2).disabled]).toEqual([true, true]);
+            harness.wakes.shift()!();
+        }
+        await vi.waitFor(() => expect(button(1).disabled).toBe(false));
+        expect(host.textContent).toContain(
+            'Turer renset: 1. Turer sjekket: 1 av 3. For mange forespørsler. Prøv igjen om litt.',
+        );
+
+        // The next press gets through, and says only that it is done.
+        refusing = false;
+        await press(button(1));
+        list();
+        await vi.waitFor(() => expect(host.textContent).toContain('Turer renset: 3.'));
+        expect(host.textContent).not.toContain('Turer sjekket');
     });
 
     it('removes everything from the device only after its own confirmation', async () => {

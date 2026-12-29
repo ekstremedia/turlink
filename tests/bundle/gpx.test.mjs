@@ -235,8 +235,11 @@ test('the maps are chunks of their own, reached only by a dynamic import from th
     // Only an authorized display with geometry asks for the live map. Public statistics stay map-free.
     const visitor = 'resources/js/components/PublicWalkMap.vue';
     const walk = 'resources/js/pages/PublicWalk.vue';
-    assert.ok(manifest[walk].dynamicImports.includes(visitor));
-    assert.ok(!withImports(walk).has(manifest[visitor].file));
+    // A visitor with an open link needs no password form.
+    for (const part of [visitor, 'resources/js/components/PublicWalkUnlock.vue']) {
+        assert.ok(manifest[walk].dynamicImports.includes(part));
+        assert.ok(!withImports(walk).has(manifest[part].file));
+    }
     assert.deepEqual(reachedBy(LIVE).sort(alphabetical), [MAP_PAGE, preview, visitor].sort(alphabetical));
     for (const key of [MAP, LIVE]) {
         const loadedWith = Object.entries(manifest).filter(([, entry]) => entry.imports?.includes(key));
@@ -979,7 +982,9 @@ test('the JavaScript and the stylesheets /map loads up front stay at what they w
     // The whole screen but the map: the entry, the page (the recorder, the sync, the zones, the store, the account discovery
     // and the components of the screen) and the helpers they share. The map (MapLibre, the contour code) is fetched when the
     // page has mounted and the module when it is needed: neither is among these files (the test above). What a followed route
-    // shows comes with the page, because it must work offline from the press of Follow: 610,832 / 212,675 / 185,938.
+    // shows comes with the page, because it must work offline from the press of Follow. So does what lets a phone with a slow
+    // clock record, finds a guest's walk again and removes a zone from every trip, and what keeps a live share and a long
+    // upload going on a connection that comes and goes: 616,255 / 214,864 / 187,611.
     const files = withImports(MAP_PAGE);
     // The controls and model are both on demand. The trip picker may need the list reader alone.
     assert.ok(!files.has(manifest['resources/js/record/publication.ts'].file), '/map loads live consent for a guest');
@@ -998,9 +1003,9 @@ test('the JavaScript and the stylesheets /map loads up front stay at what they w
     for (const file of files) assert.ok(!text(file).includes('request_sent'), '/map loads the friends model up front');
     assert.ok(text(manifest[friendsViewKey()].file).includes('request_sent'), 'the lazy panel lacks its model');
     const { raw, gzip, brotli } = weigh(files);
-    assert.ok(raw < 613_887, `/map's JavaScript is ${raw} bytes`);
-    assert.ok(gzip < 213_739, `/map's JavaScript is ${gzip} bytes gzipped`);
-    assert.ok(brotli < 186_868, `/map's JavaScript is ${brotli} bytes with Brotli`);
+    assert.ok(raw < 619_336, `/map's JavaScript is ${raw} bytes`);
+    assert.ok(gzip < 215_938, `/map's JavaScript is ${gzip} bytes gzipped`);
+    assert.ok(brotli < 188_549, `/map's JavaScript is ${brotli} bytes with Brotli`);
 
     const styles = weigh(new Set([...stylesOf('resources/js/app.ts'), ...stylesOf(MAP_PAGE)]));
     // The site's stylesheet, which has the share sheet's rules because the trip page shares them, and the screen's own:
@@ -1031,8 +1036,8 @@ test('the trip pages (/trips/{uuid}, /t/{code}) load no map, no WebAssembly, no 
         'resources/js/pages/Trip.vue': { raw: 386_007, gzip: 139_288, brotli: 122_549 },
         // The same page without the sheet and the owner's tools: 329,195 / 117,430 / 102,998.
         'resources/js/pages/SharedTrip.vue': { raw: 329_735, gzip: 118_018, brotli: 103_513 },
-        // A walk shared live. The friendship controls and the map are on demand: 328,877 / 116,827 / 102,504.
-        'resources/js/pages/PublicWalk.vue': { raw: 330_522, gzip: 117_412, brotli: 103_017 },
+        // A walk shared live. The friendship controls, the password form and the map are on demand: 329,908 / 117,436 / 102,888.
+        'resources/js/pages/PublicWalk.vue': { raw: 331_558, gzip: 118_023, brotli: 103_402 },
     };
     for (const [page, budget] of Object.entries(budgets)) {
         const files = new Set([...withImports('resources/js/app.ts'), ...withImports(page)]);
