@@ -128,20 +128,24 @@ async fn the_landing_page_links_to_the_map_and_the_tool_in_the_same_language(app
 #[laravel::test]
 async fn the_landing_switcher_is_four_plain_links_to_the_same_page(app: Application) {
     for (path, current, _) in LANDING {
-        let response = app.get(path).await;
+        let html = app.get(path).await.text();
 
         for locale in Locale::ALL {
-            let aria = if locale.code() == current {
-                r#" aria-current="page""#
-            } else {
-                ""
-            };
-            response.assert_see_html(&format!(
-                r#"<a href="{}" hreflang="{code}" lang="{code}"{aria}>{}</a>"#,
-                locale.path("/"),
-                locale.name(),
-                code = locale.code(),
-            ));
+            let code = locale.code();
+            let aria = if code == current { r#" aria-current="page""# } else { "" };
+            let opening = format!(
+                r#"<a href="{}" hreflang="{code}" lang="{code}"{aria}>"#,
+                locale.path("/")
+            );
+            let label = html
+                .split_once(&opening)
+                .and_then(|(_, rest)| rest.split_once("</a>"))
+                .map(|(label, _)| label)
+                .unwrap_or_else(|| panic!("{path} is missing {opening}"));
+            assert!(label.contains(locale.name()), "{path} has no name for {code}");
+            assert!(label.contains(r#"class="flag""#), "{path} has no flag for {code}");
+            // Only the current language adds a check after its name.
+            assert_eq!(label.matches("<svg ").count(), 1 + usize::from(code == current));
         }
     }
 }

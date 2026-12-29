@@ -11,6 +11,21 @@
 .editing-walk .map-host .kart3d-bottom {
     padding-top: 68px;
 }
+/* A walk opened on desktop keeps its full credits when the window narrows. The line can
+   wrap to two rows beside the inspector or three on a phone. Leave 12px above it for the dock. */
+@media (max-width: 1139px) {
+    .editing-walk .map-host:has(.kart3d-credits) .drawing-dock {
+        bottom: 52px;
+    }
+}
+@media (max-width: 479px) {
+    .editing-walk .map-host:has(.kart3d-credits) .drawing-dock {
+        bottom: 70px;
+    }
+    .editing-walk .map-host:has(.kart3d-credits) .tool-edge {
+        bottom: 134px;
+    }
+}
 .walk-history,
 .walk-stat,
 .walk-pick,
@@ -236,17 +251,7 @@
         padding-inline: 10px;
     }
 }
-@media (max-width: 479px) {
-    .editing-walk .bar-start {
-        display: none;
-    }
-    .editing-walk .bar-end {
-        width: 100%;
-        justify-content: space-between;
-    }
-}
-
-@media (max-width: 399px) {
+@container bar (max-width: 38rem) {
     .walk-close svg {
         display: block;
     }

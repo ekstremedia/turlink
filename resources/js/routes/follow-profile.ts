@@ -2,7 +2,7 @@
 import { TERRAIN_MAXZOOM } from '../map/style';
 import { createHeightSource, lonLatToTile, type FetchTile } from '../map/terrain-heights';
 import type { Lines } from '../trips/api';
-import { metresApart } from '../trips/drawn';
+import { profileLine } from './profile-line';
 
 type Point = Lines[number][number];
 
@@ -13,31 +13,12 @@ const PARALLEL_TILES = 2;
 
 /** Equal distances along the drawn path, including each end even when the line repeats a vertex. */
 function samples(line: Point[], returns: boolean): Point[] {
-    const distances = new Float64Array(line.length);
-    for (let i = 1; i < line.length; i++) {
-        const a = line[i - 1]!;
-        const b = line[i]!;
-        if (Math.abs(a[0] - b[0]) > 180) return [];
-        distances[i] = distances[i - 1]! + metresApart(a, b);
-    }
-    const length = distances[line.length - 1]!;
-    if (!Number.isFinite(length) || length <= 0) return [];
+    const profile = profileLine(line);
+    if (!profile) return [];
 
     // About three terrain pixels per interval on shorter paths. The way back shares the same budget.
-    const intervals = Math.min(returns ? MAX_INTERVALS / 2 : MAX_INTERVALS, Math.ceil(length / 30));
-    const points: Point[] = [line[0]!];
-    let end = 1;
-    for (let i = 1; i < intervals; i++) {
-        const at = (length * i) / intervals;
-        while (distances[end]! < at) end++;
-        const start = distances[end - 1]!;
-        const share = (at - start) / (distances[end]! - start);
-        const [lon, lat] = line[end - 1]!;
-        const [x, y] = line[end]!;
-        points.push([lon + (x - lon) * share, lat + (y - lat) * share]);
-    }
-    points.push(line.at(-1)!);
-    return points;
+    const intervals = Math.min(returns ? MAX_INTERVALS / 2 : MAX_INTERVALS, Math.ceil(profile.length / 30));
+    return Array.from({ length: intervals + 1 }, (_, i) => profile.at(i / intervals));
 }
 
 /** Group the samples before the first request, so an over-budget path costs no terrain reads. */

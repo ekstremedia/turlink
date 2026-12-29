@@ -1,7 +1,7 @@
 // The state of the map screen that is the SCREEN's and not the recorder's: full screen, the layers panel, the menu and the About
 // dialog, the link that would leave the page while a walk is kept, the toast. The walk, the account, the settings and the finder
 // are the controller's (`record/controller.ts`); this is what a pane asks of its neighbours (the tools open the layers
-// panel, the menu button the menu, the bar's Draw route and the menu's links ask the leave question) without importing them.
+// panel, the menu button the menu, the bar's Create route and the menu's links ask the leave question) without importing them.
 import { nextTick, onBeforeUnmount, reactive, ref, watch, type InjectionKey, type Ref } from 'vue';
 
 import type { WeatherPlace } from '../../weather/place';
@@ -54,8 +54,8 @@ export interface LinkedRoute {
 export interface ScreenUi {
     /** Full screen (R38): the map and its buttons alone; the rest has slid out and waits. Not the browser's fullscreen API. */
     fullscreen: boolean;
-    /** Which half of the bar has its sheet open, while a route is followed. */
-    pair: 'route' | 'walk' | null;
+    /** The active sheet while following, including the route's retained details beside the map. */
+    pair: 'route' | 'details' | 'walk' | null;
     layersOpen: boolean;
     /** The site has the danger warnings switched on (`WARNINGS_ENABLED`): the layers panel offers them (R52). */
     warnings: boolean;

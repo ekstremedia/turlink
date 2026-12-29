@@ -29,7 +29,7 @@ const languages = [
         title: 'Åpne og rett GPX-filer på kartet',
         example: 'Prøv eksempelturen',
         zone: ZONE,
-        draw: 'Tegn en ny rute',
+        draw: 'Lag en ny rute',
     },
     {
         path: '/nn/gpx',
@@ -39,7 +39,7 @@ const languages = [
         title: 'Opne og rett GPX-filer på kartet',
         example: 'Prøv eksempelturen',
         zone: 'Vel GPX-fil eller slepp fila her',
-        draw: 'Teikn ei ny rute',
+        draw: 'Lag ei ny rute',
     },
     {
         path: '/en/gpx',
@@ -49,7 +49,7 @@ const languages = [
         title: 'Open and edit GPX files on a map',
         example: 'Try the example trip',
         zone: 'Choose a GPX file or drop the file here',
-        draw: 'Draw a new route',
+        draw: 'Create a new route',
     },
     {
         path: '/es/gpx',
@@ -59,7 +59,7 @@ const languages = [
         title: 'Abre y edita archivos GPX en un mapa',
         example: 'Probar la ruta de ejemplo',
         zone: ZONE_ES,
-        draw: 'Dibujar una ruta nueva',
+        draw: 'Crear una ruta nueva',
     },
 ];
 
@@ -144,7 +144,8 @@ test('the whole GPX welcome panel and languages fit on laptops and phones with e
             if (width === 1728) expect(await panel.boundingBox(), size).toEqual(firstVisit);
             expect.soft(await page.evaluate(() => document.documentElement.scrollHeight), size).toBe(height);
             await expect(panel, size).toBeInViewport({ ratio: 1 });
-            await expect(page.locator('.studio-foot .languages'), size).toBeInViewport({ ratio: 1 });
+            await expect(page.locator('.toolbar .lang > summary'), size).toBeInViewport({ ratio: 1 });
+            await expect(page.locator('.toolbar [data-theme-switch]'), size).toBeInViewport({ ratio: 1 });
             if (width <= 390) {
                 const toolbar = await page.locator('.toolbar').boundingBox();
                 const top = (await panel.boundingBox())!.y - toolbar!.height;
@@ -216,8 +217,11 @@ test('the language switcher links to the same page in each language, and stores 
 }) => {
     const problems = watchForProblems(page, baseURL!);
 
-    await page.goto('/gpx');
-    const nav = page.getByRole('navigation', { name: 'Språk' });
+    await openPage(page);
+    const nav = page.locator('.toolbar .lang');
+    const toggle = nav.locator('summary');
+    await expect(toggle).toHaveAccessibleName('Språk: Norsk bokmål');
+    await toggle.click();
     await expect(nav.getByRole('link')).toHaveText(['Norsk bokmål', 'Nynorsk', 'English', 'Español']);
     await expect(nav.getByRole('link', { name: 'Norsk bokmål' })).toHaveAttribute('aria-current', 'page');
 
@@ -225,16 +229,16 @@ test('the language switcher links to the same page in each language, and stores 
 
     await expect(page).toHaveURL('/en/gpx');
     await expect(page.getByRole('button', { name: 'Try the example trip' })).toBeVisible();
-    await expect(
-        page.getByRole('navigation', { name: 'Language' }).getByRole('link', { name: 'English' }),
-    ).toHaveAttribute('aria-current', 'page');
+    await expect(toggle).toHaveAccessibleName('Language: English');
+    await toggle.click();
+    await expect(nav.getByRole('link', { name: 'English' })).toHaveAttribute('aria-current', 'page');
 
     // Nothing about the choice is kept: no cookie, no browser storage.
     expect(await context.cookies()).toEqual([]);
     expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);
 
     // The way back is a link too, and the page there is Bokmål again.
-    await page.getByRole('navigation', { name: 'Language' }).getByRole('link', { name: 'Norsk bokmål' }).click();
+    await nav.getByRole('link', { name: 'Norsk bokmål' }).click();
     await expect(page).toHaveURL('/gpx');
     await expect(page.getByRole('button', { name: 'Prøv eksempelturen' })).toBeVisible();
 
@@ -320,10 +324,12 @@ for (const [width, height] of [
             await page.evaluate(() => document.fonts.ready);
             expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(height);
             const found = [];
-            for (const words of ['Åpne en GPX-fil', 'Utforsk sporet', 'Filen åpnes lokalt', 'Español']) {
+            for (const words of ['Åpne en GPX-fil', 'Utforsk sporet', 'Filen åpnes lokalt']) {
                 const box = await page.locator('#app').getByText(words).boundingBox();
                 found.push([words, Math.round(box!.x), Math.round(box!.y)]);
             }
+            const flag = (await page.locator('.toolbar .lang summary').boundingBox())!;
+            found.push(['flag', Math.round(flag.x), Math.round(flag.y)]);
             return found;
         };
 
@@ -356,6 +362,9 @@ test('without scripts the tool says first that it needs them, and the map says w
     const heading = await page.getByRole('heading', { name: 'Åpne en GPX-fil' }).boundingBox();
     expect(sentence!.y).toBeGreaterThanOrEqual(0);
     expect(sentence!.y + sentence!.height).toBeLessThan(heading!.y);
+    await page.locator('.toolbar .lang > summary').click();
+    await page.getByRole('link', { name: 'English' }).click();
+    await expect(page).toHaveURL('/en/gpx');
 
     await page.goto('/map');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Kart og opptak');

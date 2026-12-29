@@ -1,0 +1,192 @@
+{# An invented mountain above its contours and tile grid. A complete still image without the optional animation. #}
+<svg viewBox="0 -48 540 468" aria-hidden="true" class="guide-scene" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+        <path id="ascent" d="M241 251c-58-32 77-13 21-41s77-17 6-43-32-15-8-35-14-12-3-34l9-25" pathLength="1"/>
+        <linearGradient id="meadow" x2=".65" y2="1">
+            <stop stop-color="#aed694"/><stop offset="1" stop-color="#5ca980"/>
+        </linearGradient>
+        <linearGradient id="stone" x2=".2" y2="1">
+            <stop stop-color="#b9d7c9"/><stop offset="1" stop-color="#498574"/>
+        </linearGradient>
+        <linearGradient id="lake" x2=".2" y2="1">
+            <stop stop-color="#63babe"/><stop offset="1" stop-color="#277e88"/>
+        </linearGradient>
+        <radialGradient id="moonlight">
+            <stop stop-color="#a7e4ff" stop-opacity=".34"/><stop offset="1" stop-color="#94ddff" stop-opacity="0"/>
+        </radialGradient>
+        <linearGradient id="dawn" x2=".3" y2=".9">
+            <stop stop-color="#ffdc84"/><stop offset="1" stop-color="#ed9145"/>
+        </linearGradient>
+        <path id="tile" d="M34 181Q24 176 34 171L260 74Q270 70 280 74L506 171Q516 176 506 181L280 283Q270 287 260 283Z"/>
+        <clipPath id="tile-edge"><use href="#tile"/></clipPath>
+        <g id="pine">
+            <path fill="#23584e" d="M-1 1v-13h2V1z"/>
+            <path fill="#23634f" d="M0-37-8-19h3L-12-6 0-3 12-6 5-19h3Z"/>
+            <path fill="#154b42" d="M0-37v34l12-3-7-13h3Z"/>
+        </g>
+        <g id="grove">
+            <use href="#pine" transform="translate(-13 -4) scale(.7)"/>
+            <use href="#pine" transform="translate(13 -3) scale(.84)"/>
+            <use href="#pine" transform="translate(0 4) scale(1.13)"/>
+        </g>
+        <linearGradient id="cloud-edge">
+            <stop stop-color="white" stop-opacity="0"/><stop offset=".08" stop-color="white"/>
+            <stop offset=".92" stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/>
+        </linearGradient>
+        <mask id="windward" maskUnits="userSpaceOnUse" x="0" y="0" width="540" height="140">
+            <path fill="url(#cloud-edge)" d="M0 0h540v140H0z"/>
+        </mask>
+        <path id="cloud-bank" d="M0 41q5-12 22-11 6-18 28-13 21-32 52-9 22-4 34 17 20-6 29 7 18-2 24 9Z"/>
+        <path id="spark" d="M0-6Q1-1 5 0 1 1 0 6-1 1-5 0-1-1 0-6"/>
+        {# Liquid precipitation below the snow line. Groups of dashes travel one repeat at a time. #}
+        <clipPath id="valley"><path d="M26 66H180l16 50h138l22-50h151v123l-218 86H228L26 186Z"/></clipPath>
+        <path id="shower" d="M-42-9l129 245M-25-27l129 245M-5-1l129 245M11-37l129 245M26-11l129 245M44-29l129 245M57-6l129 245M82-25l129 245"/>
+        <clipPath id="summit"><path d="M161 6H333l43 93-94 44-109-38Z"/></clipPath>
+        <g id="flurry">
+            <circle cx="135" cy="12" r="2"/><circle cx="162" cy="34" r="2.6"/><circle cx="182" cy="22" r="1.5"/>
+            <circle cx="193" cy="45" r="2"/><circle cx="212" cy="15" r="2.4"/><circle cx="227" cy="30" r="1.8"/>
+            <circle cx="249" cy="5" r="2.2"/><circle cx="265" cy="42" r="1.6"/><circle cx="287" cy="27" r="2.6"/>
+            <circle cx="304" cy="10" r="1.8"/><circle cx="323" cy="36" r="2.3"/><circle cx="346" cy="19" r="2.1"/>
+            <circle cx="370" cy="45" r="1.6"/>
+        </g>
+        <g id="mesh" fill="none" stroke="#8cccb5" stroke-width="1.2">
+            <path d="M-210 166 78 296m-228-156 288 130M-90 114l288 130M-30 88l288 130M30 62l288 130M90 36l288 130M150 10l288 130M210-16l288 130M270-42l288 130"/>
+        </g>
+        <g id="rock-lines" fill="none" stroke="#d2e7b6" stroke-width="1.4">
+            <path d="M14 129Q100 93 165 157T296 176 468 109 541 148"/>
+            <path d="M9 137Q96 107 160 166T303 185 460 123 542 154"/>
+            <path d="M11 146Q91 121 154 175T309 194 456 136 543 163"/>
+            <path d="M14 155Q86 135 149 184T315 202 450 150 541 175"/>
+            <path d="M8 166Q80 151 143 193T321 211 444 164 544 188"/>
+            <path d="M7 175Q80 164 137 203T327 220 442 178 548 201"/>
+            <path d="M9 188Q76 176 131 213T333 229 439 191 544 215"/>
+            <path d="M9 199Q71 189 125 223T340 237 438 205 546 227"/>
+            <path d="M8 211Q70 203 119 233T345 246 436 219 548 243"/>
+            <path d="M9 223Q63 217 113 243T350 255 435 233 546 254"/>
+            <path d="M9 235Q61 227 109 253T356 264 433 247 549 266"/>
+        </g>
+    </defs>
+
+    <ellipse cx="270" cy="331" rx="172" ry="49" fill="#031e1d" opacity=".1"/>
+    <g class="grid-sheet">
+        <g transform="translate(0 106)">
+            <use href="#tile" y="7" fill="#103b36" stroke="#568c7a" stroke-width="1.5"/>
+            <use href="#tile" fill="#174a46" stroke="#87bfa4" stroke-width="2"/>
+            <g clip-path="url(#tile-edge)" opacity=".64"><use href="#mesh" y="116"/><use href="#mesh" transform="translate(540 116) scale(-1 1)"/></g>
+        </g>
+    </g>
+    <g transform="translate(0 53)">
+        <use href="#tile" y="8" fill="#154c44" stroke="#66a08a"/>
+        <use href="#tile" fill="#347968" stroke="#98cda2" stroke-width="2"/>
+        <g clip-path="url(#tile-edge)"><use href="#rock-lines" opacity=".76"/></g>
+    </g>
+    <g class="clear-sky">
+        <circle class="day-sun" cx="370" cy="83" r="54" fill="url(#dawn)"/>
+        <g class="night-moon">
+            <circle cx="371" cy="56" r="96" fill="url(#moonlight)"/>
+            <path d="M384 10a47 47 0 1 0 28 70 43 43 0 0 1-28-70Z" fill="#fff5cb"/>
+        </g>
+        <g class="stars" fill="#f8f7dc">
+            <use href="#spark" x="274" y="-7"/><use href="#spark" x="100" y="44"/><use href="#spark" x="200" y="29"/>
+            <use href="#spark" x="304" y="45"/><use href="#spark" x="436" y="53"/>
+            <path d="M170 2h.1M393-13h.1M75 68h.1m59-39h.1m35 34h.1m46-14h.1m97-29h.1m88 28h.1m64-14h.1" stroke="#fff4d7" stroke-linecap="round" stroke-width="3"/>
+        </g>
+        <g class="clouds" fill="currentColor">
+            <path d="M80 92h79c0-6-5-10-11-10l-6 1a18 18 0 0 0-35-4 13 13 0 0 0-18 7q-8 0-9 6"/>
+            <path d="M385 94h85q-3-7-13-7c-4-10-12-14-22-10-8-18-29-13-31 4q-15-1-19 13"/>
+            <path d="M122 54h39m-94 49h44m303 1h25" stroke="currentColor" stroke-linecap="round" stroke-width="3"/>
+        </g>
+    </g>
+    <g class="squall" mask="url(#windward)">
+        <g class="storm-bank" fill="#627e92">
+            <use href="#cloud-bank" transform="translate(49 22) scale(1.16 1.24)"/>
+            <use href="#cloud-bank" transform="translate(179 9) scale(1.13 1.35)"/>
+            <use href="#cloud-bank" transform="translate(301 34) scale(.99 1.08)"/>
+        </g>
+        <g class="storm-front" fill="#405e73">
+            <use href="#cloud-bank" x="42" y="49"/>
+            <use href="#cloud-bank" x="300" y="55"/>
+            <path d="M53 99h62m303 5h60M91 110h44" fill="none" stroke="#81a3ad" stroke-width="3" stroke-linecap="round"/>
+        </g>
+    </g>
+    <g class="landscape">
+        <g class="terrain">
+            <use href="#tile" y="9" fill="#235846"/>
+            <use href="#tile" fill="url(#meadow)" stroke="#d1e5ae" stroke-width="2"/>
+            <g clip-path="url(#tile-edge)">
+                <use href="#rock-lines" opacity=".5"/>
+                <path fill="#84bd83" d="M111 243q34-41 70-24t71 7c40-9 47 13 84-1l64-39 126 8-232 100Z"/>
+                <path class="river" stroke="url(#lake)" stroke-linejoin="round" stroke-width="0" fill="url(#lake)" d="M328 164q44-16 103-3l82 9-61 39-42-7c-52-13-44 19-80 28s-8 28-63 31q-27 2-22 19l-23-9q1-16 42-18c38-2 23-19 51-29 35-13 45-24 23-28-56-8-60-21-10-32"/>
+                <path class="reflection" stroke="#c1eeee" stroke-width="2" d="M352 182h29m10-8h30m-45 15h19m31 3h21m-136 46h11"/>
+                <path fill="#4d936e" d="M-10 170q39 17 105 6t94 51c-64-28-59 15-35 30L-3 236Z"/>
+                <g class="squall" stroke="#e4ffff" fill="none" stroke-linecap="round">
+                    <path class="rapids" stroke-width="2.8" stroke-dasharray="11 12 3 16" d="M423 186q-50-11-66 17c-7 15-38 17-50 34s-24 20-41 20q-26 1-33 18"/>
+                    <path class="rapids" stroke-width="1.7" stroke-dasharray="2 9 7 24" d="M450 193q-54-13-76 2c-9 5-9 17-34 26s-24 22-43 30M282 259q-28 0-40 16"/>
+                    <path stroke-width="2" d="M352 194q3-4 7 0 4-4 8-1M328 227q3-4 6 0t7 0M282 255q4-4 7-1t7 0"/>
+                </g>
+                <g fill="url(#lake)" stroke="#b7eaf2" stroke-width="1.4">
+                    <g class="puddle">
+                        <path d="M103 196q7-6 20-5c26 2 26 9 5 9q-28 1-25-4Z"/>
+                        <ellipse class="ripple" cx="121" cy="195" rx="10" ry="2.7"/>
+                    </g>
+                    <g class="puddle">
+                        <path d="M178 242q5-5 16-5c8 0 7 3 16 3q12 2 0 6-25 3-32-4Z"/>
+                        <ellipse class="ripple" cx="197" cy="242" rx="9" ry="2.5"/>
+                    </g>
+                    <g class="puddle">
+                        <path d="M282 203q7-4 22-2t10 6q-30 5-32-4Z"/>
+                        <ellipse class="ripple" cx="300" cy="204" rx="7" ry="2"/>
+                    </g>
+                </g>
+            </g>
+            <path fill="#4b8d79" d="m65 171 52-52 29 8 40-52 78 93-72 22-39-16-21 15Z"/>
+            <path fill="#88b8a0" d="m65 171 52-52-8 21 37-13 40-52-28 63-38 10-12 17Z"/>
+            <path fill="#306959" d="m244 158 74-68 18 3 31-22 63 72 32 19-92-4-80 26Z"/>
+            <path fill="#81ad95" d="m287 162 43-57 37-34-23 38 23-9-33 47Z"/>
+            <path fill="url(#stone)" d="m108 186 53-43 51-70 18-5 36-42 104 131-50 21-44-9-35 26-59-18Z"/>
+            <path fill="#316a60" d="m266 26 34 36 14 32 31 34 25 29-50 21-30-35-10-35 1-21Z"/>
+            <path fill="#619982" d="m230 68-24 43-44 32-54 43 42-7 44-20 25-36 28-28-20 6Z"/>
+            <path fill="#a7ceac" d="m182 177 34-20 36-51 14-80-28 92Z"/>
+            <path fill="#ecf5e5" d="m178 119 34-46 18-5 36-42 34 36 14 32-28-22 4 21-24-20-16 33-1-29-24 12 5-21Z"/>
+            <path fill="#b8d9d3" d="m266 26 34 36 14 32-28-22 4 21-24-20 12-6Z"/>
+            <path fill="#deeee0" d="m158 111 28-36 20 24-16-7-6 11-3-10Zm178-18 31-22 25 28-20-9-12 7 3-13Z"/>
+            <g class="snowpack" fill="#f4fbff">
+                <path d="m157 143 55-70 18-5 36-42 34 36 14 32 31 34-37-22 6 13-33-20 2 13-15-16-21 37 3-32-23 13 4-17-35 34 4-15Z"/>
+                <path d="m145 129 41-54 34 42-32-14-11 17-2-11Zm179-22 43-36 47 54-41-22-17 24 6-25Z"/>
+            </g>
+            <g transform="translate(94 185) scale(.75)"><use class="pines" href="#grove"/></g>
+            <g transform="translate(151 176) scale(.82)"><use class="pines" href="#grove"/></g>
+            <g transform="translate(393 153) scale(.72)"><use class="pines" href="#grove"/></g>
+            <g transform="translate(430 155) scale(.58)"><use class="pines" href="#pine"/></g>
+            <g transform="translate(379 219) scale(.78)"><use class="pines" href="#grove"/></g>
+            <g transform="translate(409 207) scale(.61)"><use class="pines" href="#pine"/></g>
+            <g transform="translate(185 232)"><use class="pines" href="#grove"/></g>
+            <g transform="translate(152 216) scale(.7)"><use class="pines" href="#pine"/></g>
+            <g transform="translate(324 201) scale(.73)"><use class="pines" href="#pine"/></g>
+        </g>
+        <g class="squall" clip-path="url(#valley)" fill="none" stroke-linecap="round" stroke-width="2.4">
+            <g class="rain" stroke-dasharray="10 62">
+                <use href="#shower" x="46" y="62"/><use href="#shower" x="198" y="79"/><use href="#shower" x="350" y="71"/>
+            </g>
+            <g class="drizzle" opacity=".65" stroke-dasharray="6 66">
+                <use href="#shower" x="14" y="59"/><use href="#shower" x="165" y="63"/><use href="#shower" x="316" y="72"/>
+            </g>
+        </g>
+        <g class="squall" clip-path="url(#summit)" fill="#fff" stroke="#829cae" stroke-width=".45">
+            <g class="snowfall">
+                <use href="#flurry" x="-30" y="-48"/><use href="#flurry"/><use href="#flurry" x="30" y="48"/><use href="#flurry" x="60" y="96"/>
+            </g>
+        </g>
+        <use class="footpath" href="#ascent" stroke-dasharray="1 2" stroke-dashoffset="0" stroke-linecap="round" fill="none" stroke="#ffcf62" stroke-width="6"/>
+        <circle cx="241" cy="251" r="7" fill="#155447" stroke="#ffda7b" stroke-width="4"/>
+        <g class="walker" fill="none" stroke-dasharray="0 2" stroke-linecap="round" opacity="0">
+            <use href="#ascent" stroke="#155447" stroke-width="14"/>
+            <use href="#ascent" stroke="#fff3bd" stroke-width="8"/>
+        </g>
+        <g class="summit-flag">
+            <path d="M266 73V35" stroke="#174639" stroke-width="3" stroke-linecap="round"/>
+            <path class="pennant" d="M267 36h30l-7 8 7 8h-30Z" fill="#ee7438"/>
+            <circle cx="266" cy="73" r="4" fill="#fff3bd"/>
+        </g>
+    </g>
+</svg>

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { register } from './accounts-support';
 import { databaseMissing } from './database';
-import { openPage } from './support';
+import { mapReady, openPage, placementTarget } from './support';
 import { hideStart, routeFrom, seedTrip, START } from './trips-support';
 
 const labels: Record<string, string> = JSON.parse(readFileSync('lang/nb.json', 'utf8'));
@@ -48,20 +48,24 @@ async function fits(page: Page) {
         .toEqual([0, 0]);
 }
 
-async function review(page: Page, hasNote = false) {
+async function review(page: Page, { includeNote = false, anonymous = false } = {}) {
     const panel = page.getByTestId('submit-route');
     await expect(panel.getByTestId('submission-title')).toBeVisible();
     await fits(page);
     await panel.getByTestId('route-next').click();
-    await expect(panel.getByTestId('route-author')).not.toBeChecked();
-    if (hasNote) {
+    const author = panel.getByTestId('route-author');
+    await expect(author).toBeChecked();
+    if (anonymous) await author.uncheck();
+    if (includeNote) {
         const place = panel.locator('.plan-places input');
         await expect(place).not.toBeChecked();
         await place.check();
-        await panel.getByTestId('route-author').check();
     }
     await fits(page);
     await panel.getByTestId('route-next').click();
+    await expect(panel.locator('.publish-summary')).toContainText(
+        t(anonymous ? 'community.editor.anonymous_label' : 'community.editor.byline'),
+    );
     await fits(page);
     const submit = panel.getByTestId('route-next');
     await expect(submit).toBeDisabled();
@@ -84,7 +88,99 @@ test.beforeEach(async ({ page }) => {
     await register(page, t);
 });
 
-test('save a private plan, reopen on a phone and explicitly include the note and byline', async ({ page }) => {
+test('suggest a new marker on an existing route without creating a private copy', async ({ page }) => {
+    const id = randomUUID();
+    const path = '/account/contributed-routes/' + id;
+    const toilet = { ...points[4]!, name: 'North', note: 'By the path', kind: 'toilet' };
+    const route = {
+        title: 'Park',
+        description: '',
+        segments: [points.map(({ lon, lat }, i) => [lon, lat, i])],
+        places: [toilet],
+        source: 'walk',
+        activity: 'walking',
+        grade: 'easy',
+        finish: 'one_way',
+        months: [6],
+        suitable: [],
+        access: '',
+        author: 'TrailGuide',
+        licence: 'CC-BY-4.0',
+        walked_on: '2025-07-01',
+        duration_s: 1240,
+        changes: '',
+    };
+    await page.route(path + '/edit', (r) => r.fulfill({ json: { id, version_id: '93', revision: 3, route } }));
+    await page.route(path + '/revisions', (r) => r.fulfill({ json: { id } }));
+    await page.goto('/gpx#amend=' + id + '.93');
+    await mapReady(page);
+    await expect(page.locator('[data-edit="toggle"]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('[data-tool=save]')).toHaveCount(0);
+    const publish = page.locator('[data-tool=submit]:visible');
+    await expect(publish).toHaveAccessibleName(t('gpx.picture.amend'));
+    await page.getByTestId('add-place').click();
+    await page.getByTestId('kind-parking').click();
+    const target = await placementTarget(page);
+    await page.mouse.click(target.x, target.y);
+    await expect(page.getByTestId('placing-place')).toBeHidden();
+    await publish.click();
+    const panel = page.getByTestId('submit-route');
+    const next = panel.getByTestId('route-next');
+    await next.click();
+    await expect(next).toBeEnabled();
+    await expect(panel.getByTestId('submission-date')).toHaveCount(0);
+    await expect(panel.getByTestId('amendment-changes')).toHaveValue('');
+    await expect(panel).not.toContainText(t('community.editor.invalid_details'));
+    const changes = '• ' + t('community.editor.amend_added').replace('{items}', t('trip.story.parking').toLowerCase());
+    await expect(panel.getByTestId('amendment-summary').getByRole('listitem')).toHaveText([changes]);
+    const map = panel.getByTestId('plan-preview');
+    const pin = map.locator('.plan-place-focus');
+    await panel.getByTestId('amendment-place').click();
+    await expect(pin).toBeInViewport({ ratio: 1 });
+    await expect
+        .poll(() =>
+            pin.evaluate((el) => {
+                const marker = el.getBoundingClientRect();
+                const view = el.closest('.plan-map')!.getBoundingClientRect();
+                return Math.hypot(
+                    marker.x + marker.width / 2 - view.x - view.width / 2,
+                    marker.y + marker.height / 2 - view.y - view.height / 2,
+                );
+            }),
+        )
+        .toBeLessThan(2);
+    await map.locator('.plan-map-fit').click();
+    await expect(pin).toHaveCount(0);
+    await next.click();
+    await expect(panel.getByTestId('route-author')).toHaveCount(0);
+    await expect(panel).toContainText('TrailGuide');
+    await expect(panel.locator('.plan-places input:checked')).toHaveCount(1);
+    await expect(panel.locator('.plan-places')).not.toContainText(toilet.name);
+    await expect(map.locator('.plan-place')).toHaveCount(2);
+    await next.click();
+    await expect(panel.getByTestId('amendment-summary')).toHaveText(changes);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(map).toBeHidden();
+    await panel.getByTestId('amendment-place').click();
+    await expect(pin).toBeInViewport({ ratio: 1 });
+    await expect(panel).toContainText(t('community.editor.amend_places_terms').replace('{licence}', route.licence));
+    await expect(panel.getByTestId('route-walked')).toHaveCount(0);
+    await expect(panel).not.toContainText('community.editor.');
+    await expect(next).toBeDisabled();
+    await panel.getByTestId('route-accepted').check();
+    const [request] = await Promise.all([page.waitForRequest(path + '/revisions'), next.click()]);
+    expect(request.method()).toBe('POST');
+    const data = request.postDataJSON();
+    expect(data).toMatchObject({ changes, revision: 3, accepted: true, walked: false, route: { title: 'Park' } });
+    expect(data.route.segments[0]).toHaveLength(points.length);
+    expect(data.route.places).toMatchObject([{ kind: 'toilet', name: toilet.name }, { kind: 'parking' }]);
+    expect(data).not.toHaveProperty('plan_id');
+    expect(data).not.toHaveProperty('trip_id');
+    await expect(page.getByTestId('route-library').getByRole('link')).toHaveAttribute('href', '/map?r=' + id);
+    expect((await (await page.request.get('/account/route-plans')).json()).plans).toHaveLength(0);
+});
+
+test('reopen a private plan on a phone, keep the default byline and opt in to the note', async ({ page }) => {
     await openPage(page);
     await page.locator('#gpx-file').setInputFiles(file);
     await menu(page, 'cloud-save');
@@ -119,7 +215,7 @@ test('save a private plan, reopen on a phone and explicitly include the note and
     await expect(date).toHaveAttribute('value', yesterday!);
     const description = 'A forest path by the lake. '.repeat(12).trim();
     await page.getByTestId('submission-description').fill(description);
-    const published = await review(page, true);
+    const published = await review(page, { includeNote: true });
     expect(published.author).toBeTruthy();
     await page
         .getByTestId('route-library')
@@ -254,7 +350,7 @@ test('suggest a trimmed continuous part of an owner walk without editing its rec
     await page.locator('.publish-extra summary').click();
     await expect(page.getByTestId('submission-title')).toHaveValue('Forest path');
     await expect(page.getByTestId('submission-date')).toHaveAttribute('value', '');
-    const published = await review(page);
+    const published = await review(page, { anonymous: true });
     expect(published.source).toBe('walk');
     expect(published.walked_on).toBeNull();
     expect(published.author).toBeNull();

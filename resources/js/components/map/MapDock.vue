@@ -1,7 +1,7 @@
 <script setup vapor lang="ts">
 // The three actions (`map-dock`): Find routes (opens the finder and closes it again, a double press being one, is tinted while it
 // is open, and carries the number of trips friends have shared, R7), Record trip (the main button: amber, a record mark, the same
-// in both themes) and Draw route, which on the web opens the `/gpx` tool with a new route to draw (`/gpx#draw`, in the page's
+// in both themes) and Create route, which on the web opens the `/gpx` tool with a new route to draw (`/gpx#draw`, in the page's
 // language: a link, so it asks first while a walk is kept, R34). It is one half of the bar; the walk (`MapController.vue`) is the
 // other, in the same place, and the two trade places (R43). `on` is whether it is the actions' turn: not while a walk is recorded
 // or paused, in the review, or while a zone is being placed.

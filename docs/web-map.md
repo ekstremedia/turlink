@@ -121,11 +121,24 @@ Following is in `trips/following.ts`. The route can be a trip, a share link or a
 number, and only the latest may take effect, so a slow answer never replaces what was pressed after it. A link is
 checked once a minute, except while a walk is recorded (`share-watch.ts`). The route goes when the link is withdrawn.
 
+`FollowDetails.vue` opens beside the map or as a phone sheet. The title brings up the facts kept for that line,
+including a walker's published profile and places, without opening the finder or fetching the trip again.
+Only a public catalogue path can use terrain tiles for an estimated profile. The separate **About the trip**
+action opens the full preview or review while the recorder is idle.
+
 The finder (`MapFinder.vue`) has two views. One is the person's own and shared trips, from the trips model. The other
 is the route catalogue, with a model of its own (`routes/finder.ts`) that knows nothing of the screen. The routes on the
 map are vector tiles from our server (`map/route-paths.ts`), described in [route-catalogue.md](route-catalogue.md).
+Walkers' routes come from the search results instead. Pressing a current byline opens `AuthorRoutes.vue`, which
+asks for the latest four publications. A selection opens that exact route even if the search already holds an
+older result. **See all** opens `RouteAuthor.vue` through the selected route's UUID. The URL keeps the title
+search, sort and independent page numbers for routes and edits, so Back restores both lists.
 
 ## Friends on the map
+
+The map and the profile use the same badge for incoming requests. The profile starts with the server's count and
+reads it again from `/account/me` when its private channel joins or changes. The Friends page updates the incoming
+list directly. Only the map panel loads the separate activity feed.
 
 On a developer's site a websocket carries hints and no positions. A hint makes the page ask the server again over HTTP,
 where every read is checked (`record/updates.ts`). A public site has no websocket yet and answers `204`. The page then
@@ -152,6 +165,9 @@ upload of another walk ends the round when that share has to be renewed or stopp
 `exclusive`, such as Share or Finish. A running walk's turn sends only what was queued when it began.
 
 ## Addresses
+
+The flag in the navbar changes language in place, keeping the map's current view and any recording. The theme
+switch is beside it. During route following on a phone the navbar is hidden, so the menu also offers both controls.
 
 The address follows the view, so that a copied link opens the same map:
 
@@ -190,6 +206,10 @@ From the bottom up:
 Marked routes lie over the roads and under the names. The position, the footprints and the friends are HTML markers
 above it all.
 
+In a public route preview, `MapCanvas` hides saved tracks, footprints and heat trails without changing the layer
+settings. The finder draws just the preview line until its full geometry arrives. `route-paths.ts` suspends the
+other paths and their pointer handling, keeping the results available for Back.
+
 A layer that is always there goes in `install()` in `live-map.ts`, through `added(source, data)`, with its data in a
 variable of that file. `install()` runs again when the graphics context has been lost.
 
@@ -201,8 +221,8 @@ The base map is made by `resources/map/style.mjs`. `npm run map` writes it to `p
 ([map-tiles.md](map-tiles.md)). The GPX tool and the mobile apps read the same files, so contours, huts and peaks are
 switched on and off in the browser (`showDetails`) and never in the files.
 
-Satellite photographs come from another host, after a yes from the person: R8, and
-[map-tiles.md](map-tiles.md#the-satellite-layer).
+The web maps share `record/satellite.ts`. Choosing Satellite beside the Esri notice grants this browser permission
+to fetch imagery. See R8 and [map-tiles.md](map-tiles.md#the-satellite-layer).
 
 ## 3D
 

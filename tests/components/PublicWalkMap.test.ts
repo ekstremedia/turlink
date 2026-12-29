@@ -347,16 +347,11 @@ describe('the tiles that were lost', () => {
     });
 
     it('are the imagery’s only while the visitor allows its host', async () => {
-        // jsdom has no dialogs.
-        HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
-            this.open = true;
-        };
         const { host, map } = await open({ satelliteEnabled: true });
         press(host, 'walk-layers');
         await nextTick();
+        expect(host.querySelector('[data-testid="map-satellite-notice"]')!.textContent).toContain('Esri');
         press(host, 'walk-layer-satellite');
-        await nextTick();
-        document.querySelector<HTMLElement>('[data-testid="map-satellite-allow"]')!.click();
         await vi.waitFor(() => expect(map.getSource('imagery')).toBeDefined());
         map.emit('style.load');
 

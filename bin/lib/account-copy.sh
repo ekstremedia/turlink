@@ -45,6 +45,11 @@ account_plan() {
 		$1 == "ours" && has[$2 "." $3] { names[$2] = names[$2] (names[$2] == "" ? "" : ", ") $3 }
 		END {
 			if (names["route_favourites"] == "") names["route_identities"] = ""
+			# The source may already hold private edits even when the destination lacks these columns.
+			if (has["contributed_route_versions.base_revision"]) {
+				key["contributed_route_versions"] = "versions"
+				key["public_contributed_routes"] = "public_versions"
+			}
 			for (i = 1; i <= n; i++) if (names[order[i]] != "") print order[i], key[order[i]], names[order[i]]
 		}'
 }
@@ -60,7 +65,7 @@ account_staging() {
 # account_export PLAN prints the psql script that reads the account named by the variable `account`: one read-only
 # snapshot, a COPY block for each table, and a last line that counts the rows apart, so that a cut answer shows.
 account_export() {
-	local table key names rows order counted=''
+	local table key names rows order fields source counted=''
 	local trips="SELECT id FROM trips WHERE user_id = :owner AND ended_at IS NOT NULL"
 	local routes="SELECT id FROM contributed_routes WHERE owner_id = :owner"
 	printf '%s\n' '\set VERBOSITY terse' \
@@ -72,12 +77,28 @@ account_export() {
 		'\if :unknown' "\\echo '-- no such account'" '\quit' '\endif'
 	while read -r table key names; do
 		order=''
+		fields="$names"
+		source="$table"
 		case "$key" in
 		account) rows="id = :owner" ;;
 		user_id | owner_id) rows="$key = :owner" ;;
 		trip_id) rows="trip_id IN ($trips)" ;;
 		route_id) rows="route_id IN ($routes)" ;;
 		public) rows="route_id NOT IN ($routes)" ;;
+		versions | public_versions)
+			if [ "$key" = versions ]; then
+				rows="route_id IN ($routes) AND (base_revision IS NULL OR submitted_by = :owner OR status = 'accepted')"
+			else
+				rows="route_id NOT IN ($routes)"
+			fi
+			# The destination cannot check a ban once the editor's account number is left behind.
+			source="$table LEFT JOIN (SELECT v.id AS banned_edit FROM contributed_route_versions v
+				JOIN users u ON u.id = v.submitted_by WHERE u.banned_at IS NOT NULL) b ON b.banned_edit = $table.id"
+			fields=$(awk -F ', ' 'BEGIN { OFS = ", " }
+				{ for (i = 1; i <= NF; i++) if ($i == "snapshot" || $i == "metadata")
+					$i = "CASE WHEN banned_edit IS NULL THEN " $i " ELSE " $i " - \047editor\047 END"
+				  print }' <<<"$names")
+			;;
 		favourite) rows="public_id IN (SELECT public_id FROM route_favourites WHERE user_id = :owner)" ;;
 		*)
 			echo "account-copy: whose are the rows of $table by $key?" >&2
@@ -89,7 +110,7 @@ account_export() {
 		trip_points) order=' ORDER BY trip_id, seq' ;; # a walk's points lie together on the disk
 		esac
 		printf '%s\n' "\\echo 'COPY sync_$table ($names) FROM stdin;'" \
-			"COPY (SELECT $names FROM $table WHERE $rows$order) TO STDOUT;" \
+			"COPY (SELECT $fields FROM $source WHERE $rows$order) TO STDOUT;" \
 			"\\echo '\\\\.'"
 		counted="$counted || ' $table=' || (SELECT count(*) FROM $table WHERE $rows)"
 	done <<<"$1"

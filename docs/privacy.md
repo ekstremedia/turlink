@@ -14,6 +14,22 @@ Without an account, a walk stays in the browser, which keeps the last three. A s
 (the default), after it, or never. With after or never, they can still let one walk upload, to share it live. An opened
 GPX file stays in the browser, unless the person saves it to the account or suggests it as a route.
 
+A public route credits the original uploader by default. They can clear the username checkbox before submitting it.
+Anyone, including a guest, can open a current byline to see that uploader's public routes credited to the
+same name. Only those publications count towards the route total, distance and known climb. The server checks
+the owner and current username for each route. Anonymous routes, former usernames and private walks stay out.
+Reusing a username never transfers another person's publications or edits.
+
+Anyone signed in can propose changes to an approved route using only its public line and places. Until approval the
+proposal is for the editor and reviewers. Approval adds the editor's username and explanation to the public history,
+even if the original route has an anonymous byline. Previous lines and moderation reasons stay out of public history.
+The contributor page lists edits separately, only while the public history credits the editor's current username
+and the submitting account matches. Deleting an editor's account removes their username from edits to other
+people's routes and cancels pending edits.
+
+Only a signed-in visitor sees their own friendship or request status on this page. A friend request from the
+page checks the public byline again before sending, so it cannot go to a new holder of the username.
+
 ## Who can read a trip
 
 Only `TripPolicy` in `src/models/trip.rs` decides.
@@ -88,10 +104,14 @@ Everything goes to our own server, maps and fonts too, except satellite photogra
 | A saved or suggested route | Its line. Through a hidden zone it is not saved, and suggested only after a warning |
 | Rain radar, danger warnings | No place. Answers cover the country |
 | Weather | The middle of the map to about a kilometre, in a hidden zone too. Our server asks MET Norway, which never sees the person. [More](weather.md#what-is-sent) |
-| Satellite photographs | Esri gets the IP address and the tiles viewed, once the person allows it in this browser |
+| Satellite photographs | Esri gets the IP address and the tiles viewed while Satellite is on |
 | Profile picture | Gravatar gets a hash of a verified email from our server, when its owner asks for a picture |
 
 The last four are off by default. Trips, heat and the route finder ask for nothing while a walk is recorded.
+
+On the web, Layers explains what Esri receives before the person chooses a map. Selecting **Satellite** gives
+permission and shows the imagery immediately. The browser remembers permission for later visits and shared links.
+Opening Layers alone sends nothing to Esri. Choosing **Outdoor** withdraws permission across tabs.
 
 ## Signing in
 

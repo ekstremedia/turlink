@@ -1,0 +1,480 @@
+[
+    {
+        "id": "maps",
+        "entries": [
+            {
+                "id": "outdoor",
+                "links": [["sources.link.open_the_map", "map"]]
+            },
+            {
+                "id": "openstreetmap",
+                "links": [
+                    ["sources.openstreetmap.title", "https://www.openstreetmap.org/about"],
+                    ["sources.link.openstreetmap_contributors", "https://www.openstreetmap.org/copyright"],
+                    ["sources.link.odbl_1_0", "https://opendatacommons.org/licenses/odbl/1-0/"]
+                ]
+            },
+            {
+                "id": "openmaptiles",
+                "links": [
+                    ["sources.link.openmaptiles", "https://openmaptiles.org/"],
+                    ["sources.link.cc_by_4_0", "https://creativecommons.org/licenses/by/4.0/"],
+                    ["sources.link.bsd_3_clause", "https://github.com/openmaptiles/openmaptiles/blob/master/LICENSE.md"]
+                ]
+            },
+            {
+                "id": "geofabrik",
+                "links": [
+                    ["sources.link.norway_extract", "https://download.geofabrik.de/europe/norway.html"],
+                    ["sources.link.odbl_1_0", "https://opendatacommons.org/licenses/odbl/1-0/"]
+                ]
+            },
+            {
+                "id": "natural-earth",
+                "links": [
+                    ["sources.natural-earth.title", "https://www.naturalearthdata.com/"],
+                    ["sources.link.public_domain", "https://www.naturalearthdata.com/about/terms-of-use/"]
+                ]
+            },
+            {
+                "id": "satellite",
+                "links": [
+                    [
+                        "sources.link.world_imagery_esri",
+                        "https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9"
+                    ],
+                    ["sources.link.esri_terms", "https://www.esri.com/en-us/legal/terms/master-agreement"],
+                    ["sources.link.privacy", "privacy#satellite"]
+                ]
+            }
+        ]
+    },
+    {
+        "id": "terrain",
+        "entries": [
+            {
+                "id": "mapterhorn",
+                "links": [
+                    ["sources.mapterhorn.title", "https://mapterhorn.com/"],
+                    ["sources.link.sources_and_licences", "https://mapterhorn.com/attribution/"]
+                ]
+            },
+            {
+                "id": "contours",
+                "links": [["sources.link.maplibre_contour", "https://github.com/onthegomap/maplibre-contour"]]
+            },
+            {
+                "id": "kartverket",
+                "links": [
+                    ["sources.link.kartverket", "https://www.kartverket.no/api-og-data/terrengdata"],
+                    ["sources.link.cc_by_4_0", "https://creativecommons.org/licenses/by/4.0/"]
+                ]
+            },
+            {
+                "id": "svalbard",
+                "links": [
+                    [
+                        "sources.link.norwegian_polar_institute",
+                        "https://data.npolar.no/dataset/dce53a47-c726-4845-85c3-a65b46fe2fea"
+                    ],
+                    ["sources.link.cc_by_4_0", "https://creativecommons.org/licenses/by/4.0/"]
+                ]
+            },
+            {
+                "id": "sweden",
+                "links": [
+                    [
+                        "sources.link.lantmateriet",
+                        "https://geotorget.lantmateriet.se/geodataprodukter/markhojdmodell-nedladdning-api"
+                    ],
+                    ["sources.link.cc0_1_0", "https://creativecommons.org/publicdomain/zero/1.0/"]
+                ]
+            },
+            {
+                "id": "finland",
+                "links": [
+                    [
+                        "sources.link.national_land_survey_of_finland",
+                        "https://www.maanmittauslaitos.fi/en/maps-and-spatial-data/datasets-and-interfaces/product-descriptions/elevation-model-2-m"
+                    ],
+                    ["sources.link.cc_by_4_0", "https://creativecommons.org/licenses/by/4.0/"]
+                ]
+            },
+            {
+                "id": "copernicus",
+                "links": [
+                    [
+                        "sources.link.glo_30_licence",
+                        "https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM"
+                    ]
+                ]
+            }
+        ]
+    },
+    {
+        "id": "routes",
+        "entries": [
+            {
+                "id": "turrutebasen",
+                "links": [
+                    ["sources.link.kartverket", "https://www.kartverket.no/api-og-data/vilkar-for-bruk"],
+                    [
+                        "sources.turrutebasen.title",
+                        "https://data.norge.no/nb/datasets/7872ef3d-f9b7-3743-9efe-42fff216133d/turrutebasen"
+                    ],
+                    ["sources.link.cc_by_4_0", "https://creativecommons.org/licenses/by/4.0/"]
+                ]
+            },
+            {
+                "id": "community-routes",
+                "links": [
+                    ["sources.link.cc_by_4_0", "https://creativecommons.org/licenses/by/4.0/"],
+                    ["sources.link.cc0_1_0", "https://creativecommons.org/publicdomain/zero/1.0/"]
+                ]
+            },
+            {
+                "id": "trips",
+                "links": [["sources.link.terms_of_service", "terms"]]
+            },
+            {
+                "id": "heatmap",
+                "links": [["sources.link.open_the_map", "map"]]
+            },
+            {
+                "id": "gpx",
+                "links": [
+                    ["sources.link.gpx_1_1", "https://www.topografix.com/gpx.asp"],
+                    ["sources.link.gpx_tool", "gpx"]
+                ]
+            },
+            {
+                "id": "google-maps",
+                "links": [
+                    ["sources.google-maps.title", "https://developers.google.com/maps/documentation/urls/get-started"]
+                ]
+            }
+        ]
+    },
+    {
+        "id": "weather",
+        "entries": [
+            {
+                "id": "met-norway",
+                "links": [
+                    ["sources.met-norway.title", "https://www.met.no/en"],
+                    ["sources.link.data_policy", "https://api.met.no/doc/License"],
+                    ["sources.link.cc_by_4_0", "https://creativecommons.org/licenses/by/4.0/"],
+                    ["sources.link.nlod_2_0", "https://data.norge.no/nlod/en/2.0"]
+                ]
+            },
+            {
+                "id": "yr",
+                "links": [["sources.link.yr_no", "https://www.yr.no/"]]
+            },
+            {
+                "id": "locationforecast",
+                "links": [
+                    [
+                        "sources.locationforecast.title",
+                        "https://api.met.no/weatherapi/locationforecast/2.0/documentation"
+                    ],
+                    ["sources.link.cc_by_4_0", "https://creativecommons.org/licenses/by/4.0/"],
+                    ["sources.link.nlod_2_0", "https://data.norge.no/nlod/en/2.0"]
+                ]
+            },
+            {
+                "id": "nowcast",
+                "links": [
+                    ["sources.nowcast.title", "https://api.met.no/weatherapi/nowcast/2.0/documentation"],
+                    ["sources.link.cc_by_4_0", "https://creativecommons.org/licenses/by/4.0/"],
+                    ["sources.link.nlod_2_0", "https://data.norge.no/nlod/en/2.0"]
+                ]
+            },
+            {
+                "id": "radar",
+                "links": [
+                    ["sources.link.met_norway_thredds", "https://thredds.met.no/thredds/catalog/catalog.html"],
+                    ["sources.link.cc_by_4_0", "https://creativecommons.org/licenses/by/4.0/"],
+                    ["sources.link.nlod", "https://api.met.no/doc/License"]
+                ]
+            },
+            {
+                "id": "opera",
+                "links": [["sources.opera.title", "https://www.eumetnet.eu/observations/weather-radar-network/"]]
+            },
+            {
+                "id": "laravel-yr",
+                "links": [
+                    ["sources.laravel-yr.title", "https://github.com/ekstremedia/laravel-yr-rust"],
+                    ["sources.link.mit", "https://github.com/ekstremedia/laravel-yr-rust/blob/main/LICENSE.md"],
+                    ["sources.link.yr_weather_icons_mit", "https://github.com/metno/weathericons"]
+                ]
+            }
+        ]
+    },
+    {
+        "id": "warnings",
+        "entries": [
+            {
+                "id": "varsom",
+                "links": [
+                    ["sources.link.varsom_no", "https://www.varsom.no/"],
+                    ["sources.link.about_varsom", "https://www.varsom.no/om-varsom/"],
+                    ["sources.link.nlod", "https://api.nve.no/terms-of-use"]
+                ]
+            },
+            {
+                "id": "avalanche",
+                "links": [
+                    ["sources.link.varsom_no", "https://www.varsom.no/snoskred/varsling/"],
+                    ["sources.link.nve", "https://api.nve.no/doc/snoeskredvarsel/"],
+                    ["sources.link.nlod", "https://api.nve.no/terms-of-use"]
+                ]
+            },
+            {
+                "id": "flood",
+                "links": [
+                    ["sources.link.varsom_no", "https://www.varsom.no/flom-og-jordskred/varsling/"],
+                    ["sources.link.nve", "https://api.nve.no/doc/flomvarsling/"],
+                    [
+                        "sources.link.warning_areas",
+                        "https://gis3.nve.no/map/rest/services/Mapservices/VARSEL_PUBLISERT/MapServer"
+                    ],
+                    ["sources.link.nlod", "https://api.nve.no/terms-of-use"]
+                ]
+            },
+            {
+                "id": "landslide",
+                "links": [
+                    ["sources.link.varsom_no", "https://www.varsom.no/flom-og-jordskred/varsling/"],
+                    ["sources.link.nve", "https://api.nve.no/doc/jordskredvarsling/"],
+                    [
+                        "sources.link.warning_areas",
+                        "https://gis3.nve.no/map/rest/services/Mapservices/VARSEL_PUBLISERT/MapServer"
+                    ],
+                    ["sources.link.nlod", "https://api.nve.no/terms-of-use"]
+                ]
+            },
+            {
+                "id": "metalerts",
+                "links": [
+                    ["sources.metalerts.title", "https://api.met.no/weatherapi/metalerts/2.0/documentation"],
+                    ["sources.link.cc_by_4_0", "https://creativecommons.org/licenses/by/4.0/"],
+                    ["sources.link.nlod_2_0", "https://data.norge.no/nlod/en/2.0"]
+                ]
+            }
+        ]
+    },
+    {
+        "id": "mapping",
+        "entries": [
+            {
+                "id": "planetiler",
+                "links": [["sources.planetiler.title", "https://github.com/onthegomap/planetiler"]]
+            },
+            {
+                "id": "pmtiles",
+                "links": [["sources.pmtiles.title", "https://docs.protomaps.com/pmtiles/"]]
+            },
+            {
+                "id": "maplibre",
+                "links": [["sources.maplibre.title", "https://maplibre.org/maplibre-gl-js/docs/"]]
+            },
+            {
+                "id": "kart3d",
+                "links": [["sources.kart3d.title", "https://github.com/ekstremedia/kart3d"]]
+            },
+            {
+                "id": "terra-draw",
+                "links": [["sources.terra-draw.title", "https://github.com/JamesLMilner/terra-draw"]]
+            }
+        ]
+    },
+    {
+        "id": "server",
+        "entries": [
+            {
+                "id": "rust",
+                "links": [["sources.rust.title", "https://rust-lang.org/"]]
+            },
+            {
+                "id": "laravel-rust",
+                "links": [["sources.laravel-rust.title", "https://laravel.com/rust"]]
+            },
+            {
+                "id": "axum",
+                "links": [["sources.axum.title", "https://github.com/tokio-rs/axum"]]
+            },
+            {
+                "id": "tokio",
+                "links": [["sources.tokio.title", "https://tokio.rs/"]]
+            },
+            {
+                "id": "postgresql",
+                "links": [["sources.postgresql.title", "https://www.postgresql.org/"]]
+            },
+            {
+                "id": "postgis",
+                "links": [["sources.postgis.title", "https://postgis.net/"]]
+            },
+            {
+                "id": "webauthn",
+                "links": [
+                    ["sources.link.webauthn", "https://www.w3.org/TR/webauthn-2/"],
+                    ["sources.link.webauthn_rs", "https://github.com/kanidm/webauthn-rs"]
+                ]
+            },
+            {
+                "id": "altcha",
+                "links": [
+                    ["sources.altcha.title", "https://altcha.org/"],
+                    ["sources.link.widget", "https://github.com/altcha-org/altcha"],
+                    ["sources.link.rust", "https://github.com/altcha-org/altcha-lib-rs"],
+                    ["sources.link.mit", "https://github.com/altcha-org/altcha/blob/main/LICENSE.txt"]
+                ]
+            },
+            {
+                "id": "lettre",
+                "links": [["sources.lettre.title", "https://lettre.rs/"]]
+            },
+            {
+                "id": "nginx",
+                "links": [["sources.nginx.title", "https://nginx.org/"]]
+            },
+            {
+                "id": "apache",
+                "links": [["sources.link.apache", "https://httpd.apache.org/"]]
+            }
+        ]
+    },
+    {
+        "id": "browser",
+        "entries": [
+            {
+                "id": "vue",
+                "links": [["sources.vue.title", "https://vuejs.org/guide/introduction.html"]]
+            },
+            {
+                "id": "inertia",
+                "links": [["sources.inertia.title", "https://inertiajs.com/"]]
+            },
+            {
+                "id": "typescript",
+                "links": [["sources.typescript.title", "https://www.typescriptlang.org/"]]
+            },
+            {
+                "id": "webassembly",
+                "links": [["sources.webassembly.title", "https://webassembly.org/"]]
+            },
+            {
+                "id": "indexeddb",
+                "links": [["sources.indexeddb.title", "https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API"]]
+            },
+            {
+                "id": "service-worker",
+                "links": [
+                    [
+                        "sources.link.service_worker_api",
+                        "https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API"
+                    ]
+                ]
+            },
+            {
+                "id": "gravatar",
+                "links": [["sources.gravatar.title", "https://docs.gravatar.com/sdk/images/"]]
+            },
+            {
+                "id": "tailwind",
+                "links": [["sources.tailwind.title", "https://tailwindcss.com/"]]
+            },
+            {
+                "id": "vite",
+                "links": [["sources.vite.title", "https://viteplus.dev/"]]
+            },
+            {
+                "id": "gsap",
+                "links": [
+                    ["sources.gsap.title", "https://gsap.com/"],
+                    ["sources.link.licence", "https://gsap.com/standard-license/"]
+                ]
+            }
+        ]
+    },
+    {
+        "id": "apps",
+        "entries": [
+            {
+                "id": "android",
+                "links": [
+                    ["sources.link.kotlin", "https://kotlinlang.org/"],
+                    ["sources.link.jetpack_compose", "https://developer.android.com/compose"]
+                ]
+            },
+            {
+                "id": "ios",
+                "links": [
+                    ["sources.link.swift", "https://www.swift.org/"],
+                    ["sources.link.swiftui", "https://developer.apple.com/documentation/swiftui/"]
+                ]
+            },
+            {
+                "id": "maplibre-native",
+                "links": [["sources.maplibre-native.title", "https://github.com/maplibre/maplibre-native"]]
+            }
+        ]
+    },
+    {
+        "id": "design",
+        "entries": [
+            {
+                "id": "dm-sans",
+                "links": [
+                    ["sources.dm-sans.title", "https://github.com/googlefonts/dm-fonts"],
+                    ["sources.link.sil_ofl_1_1", "https://openfontlicense.org/open-font-license-official-text/"]
+                ]
+            },
+            {
+                "id": "manrope",
+                "links": [
+                    ["sources.manrope.title", "https://github.com/googlefonts/manrope"],
+                    ["sources.link.sil_ofl_1_1", "https://openfontlicense.org/open-font-license-official-text/"]
+                ]
+            },
+            {
+                "id": "noto-sans",
+                "links": [
+                    ["sources.link.map_fonts", "https://github.com/openmaptiles/fonts"],
+                    ["sources.link.sil_ofl_1_1", "https://openfontlicense.org/open-font-license-official-text/"]
+                ]
+            },
+            {
+                "id": "lucide",
+                "links": [
+                    ["sources.link.lucide", "https://lucide.dev/"],
+                    ["sources.link.isc_mit", "https://lucide.dev/license"]
+                ]
+            }
+        ]
+    },
+    {
+        "id": "licences",
+        "entries": [
+            {
+                "id": "odbl",
+                "links": [["sources.odbl.title", "https://opendatacommons.org/licenses/odbl/summary/"]]
+            },
+            {
+                "id": "cc-by",
+                "links": [["sources.cc-by.title", "https://creativecommons.org/licenses/by/4.0/"]]
+            },
+            {
+                "id": "cc0",
+                "links": [["sources.cc0.title", "https://creativecommons.org/publicdomain/zero/1.0/"]]
+            },
+            {
+                "id": "nlod",
+                "links": [["sources.nlod.title", "https://data.norge.no/nlod/"]]
+            }
+        ]
+    }
+]

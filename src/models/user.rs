@@ -392,9 +392,23 @@ impl User {
             // Before any walk: a logout holds its token while it waits for the walk that token keeps shared.
             ApiToken::lock_all_of(id).await?;
             live_walk::stop_all(id).await?;
+            Self::retire_proposals(id).await?;
             Self::end_sign_ins(id).await
         })
         .await
+    }
+
+    /// A departed editor must not permanently block other changes to somebody else's published route.
+    async fn retire_proposals(id: u64) -> laravel::Result<()> {
+        db::query!(
+            "UPDATE contributed_routes r SET latest_version = r.published_version
+               FROM contributed_route_versions v
+              WHERE v.id = r.latest_version AND v.submitted_by = {id} AND r.owner_id <> {id}
+                AND v.base_revision IS NOT NULL AND v.status <> 'accepted' AND r.published_version IS NOT NULL"
+        )
+        .statement()
+        .await?;
+        Ok(())
     }
 
     /// Opens a closed account again and erases the note. Sign-ins end once more: a request that was being
@@ -481,6 +495,20 @@ impl User {
             .await?;
             // Removing a banned account must never bring its routes back into public view.
             let remove = remove_routes || banned;
+            Self::retire_proposals(id).await?;
+            db::query!(
+                "DELETE FROM contributed_route_versions v USING contributed_routes r
+                  WHERE r.id = v.route_id AND r.owner_id <> {id} AND v.submitted_by = {id}
+                    AND v.base_revision IS NOT NULL AND v.status <> 'accepted'"
+            )
+            .delete()
+            .await?;
+            db::query!(
+                "UPDATE contributed_route_versions SET snapshot = snapshot - 'editor'
+                  WHERE submitted_by = {id} AND base_revision IS NOT NULL AND status = 'accepted'"
+            )
+            .statement()
+            .await?;
             db::query!(
                 "UPDATE contributed_routes SET latest_version = published_version
                    WHERE owner_id = {id} AND published_version IS NOT NULL"

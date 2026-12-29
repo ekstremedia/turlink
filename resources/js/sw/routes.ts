@@ -9,8 +9,8 @@
 //   page      the tool's own document, only as a navigation and only at this registration's own address (`/gpx`, `/nn/gpx`, ...).
 //             `/gpx?x` and `/gpx/share/x` are not it, though the registration's scope (a path PREFIX) covers them.
 //   manifest  this language's web app manifest.
-//   immutable the build's hashed scripts, styles and the WebAssembly module: `/build/assets/<name>-<hash>.<ext>`. The name
-//             changes with the content, so a copy kept is never out of date.
+//   immutable the build's hashed scripts, styles, language flags and WebAssembly module. Their names change with
+//             the content, so a copy kept is never out of date.
 //   static    the few unhashed files of ours the tool needs to open offline: the example trip, the app's icons, the start
 //             screen's two pictures, the site's three fonts, the map's style and sprite, and its label glyphs.
 //   tile      a closed byte range of a versioned PMTiles archive under `/tiles/`, plain (no conditional header, not
@@ -52,6 +52,9 @@ const PASS: Route = { kind: 'pass' };
 
 /** `<name>-<hash>.<ext>` in the build's assets: the hash is eight or more characters of base64url, as Vite writes it. */
 const HASHED = /^\/build\/assets\/[\w.@-]+-[\w-]{8,}\.(?:js|mjs|css|wasm)$/;
+
+/** The language menu needs its three bundled flags even when it first opens offline. */
+const FLAG = /^\/build\/assets\/(?:es|gb|no)-[\w-]{8,}\.svg$/;
 
 /** The unhashed files of ours the tool opens with (the list the build precaches, `bin/sw-plan.ts`), and the glyph files. */
 const STATIC = [
@@ -96,7 +99,7 @@ export function classify(asked: Asked, role: Role, origin: string): Route {
 
     if (role.kind === 'page' && asked.mode === 'navigate' && path === role.path) return { kind: 'page' };
     if (role.kind === 'page' && path === manifestPath(role.path)) return { kind: 'manifest' };
-    if (HASHED.test(path)) return { kind: 'immutable' };
+    if (HASHED.test(path) || FLAG.test(path)) return { kind: 'immutable' };
     if (STATIC.some((rule) => rule.test(path))) return { kind: 'static' };
 
     // `cache: 'reload'` is the page saying "not from any copy": the network answers it, whatever the kept ranges hold. (Not

@@ -1,12 +1,11 @@
 <script setup lang="ts">
-// The frame of every page of `/admin`: the site header, the panel's own menu, the page (the default slot) and the
-// language links. A new module adds one entry to `modules`. The panel's styles are `admin.css`, imported here so that
+// The frame of every page of `/admin`: the site header, the panel's own menu, and the page itself (the default slot).
+// A new module adds one entry to `modules`. The panel's styles are `admin.css`, imported here so that
 // they are fetched with its chunks and the site's stylesheet does not grow.
 import '../../../css/admin.css';
 import { Link, usePage } from '@inertiajs/vue3';
 import { computed } from 'vue';
 import { useI18n, type LanguageLink } from '../../i18n';
-import LanguageSwitcher from '../LanguageSwitcher.vue';
 import SiteHeader from '../SiteHeader.vue';
 import AppIcon from '../ui/AppIcon.vue';
 import AppNotice from '../ui/AppNotice.vue';
@@ -46,7 +45,7 @@ const open = (href: string) =>
 
 <template>
     <div class="admin">
-        <SiteHeader />
+        <SiteHeader :languages="languages" />
         <main class="admin-main wrap">
             <nav class="admin-nav" :aria-label="t('admin.nav.label')">
                 <Link
@@ -59,9 +58,6 @@ const open = (href: string) =>
             </nav>
             <slot />
         </main>
-        <footer class="wrap">
-            <LanguageSwitcher :languages="languages" />
-        </footer>
         <AppNotice :text="notice" :occasion="page.flash" />
     </div>
 </template>

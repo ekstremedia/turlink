@@ -50,7 +50,7 @@ pub async fn cache_locked(request: Request, next: Next) -> laravel::Result<Respo
 /// requested), and the cacheable locked page everywhere else.
 pub async fn show(locale: Locale, request: Request) -> Response {
     if is_dev_open(&request) {
-        return open_page(locale, true, false)
+        return open_page(locale, false)
             .with_header("cache-control", "private, no-store")
             .with_header("x-robots-tag", "noindex")
             .with_header("referrer-policy", "no-referrer");
@@ -61,7 +61,7 @@ pub async fn show(locale: Locale, request: Request) -> Response {
 
 /// Checks the submitted word on `POST /tech-stack`:
 /// - 11th try in 60 s from the same IPv4 address or IPv6 `/64` -> `429` + `Retry-After`
-/// - right word -> `200` with the open page, without the language switcher ([`open_page`] says why)
+/// - right word -> `200` with the open page and language links back to the translated lock
 /// - wrong, empty, missing or overlong word -> `422` with the locked page (`aria-invalid` + `autofocus`)
 pub async fn unlock(
     locale: Locale,
@@ -83,7 +83,7 @@ pub async fn unlock(
     };
 
     if submitted.as_deref().is_some_and(|word| config.matches(word)) {
-        return open_page(locale, false, true);
+        return open_page(locale, true);
     }
 
     locked_page(locale, StatusCode::UNPROCESSABLE_ENTITY, Some("wrong"), true)
@@ -109,7 +109,7 @@ fn locked_page(locale: Locale, status: StatusCode, error: Option<&str>, invalid:
         data! {
             locale => locale.code(),
             t => locale.messages(&["tech_stack.lock.", "nav.home_label", "nav.theme_", "common.language"]),
-            languages => Locale::switcher("/tech-stack"),
+            languages => Locale::switcher("/tech-stack?locked"),
             css => TECH_STACK_CSS.as_str(),
             contours => CONTOUR_HEART,
             icons => &*ICONS,
@@ -126,10 +126,9 @@ fn locked_page(locale: Locale, status: StatusCode, error: Option<&str>, invalid:
 
 /// Renders the open `/tech-stack` view with an optional latest-release line.
 ///
-/// `show_languages` is `true` only on a developer's `GET` (a language link is a
-/// `GET`, which would lock the page again after a `POST`). `animate_open` is `true` only on a
-/// `POST` right-word unlock so a developer's direct `GET` opens at once without the reveal.
-fn open_page(locale: Locale, show_languages: bool, animate_open: bool) -> Response {
+/// A successful POST gets the reveal and ordinary links back to a fresh lock in each language.
+/// Only a developer's GET can translate the open page in place.
+fn open_page(locale: Locale, animate_open: bool) -> Response {
     let redis_enabled = tech_stack::uses_redis(&laravel::config());
     let deployed = tech_stack::deployed_info();
     let layers = tech_stack::build_layers(locale, redis_enabled);
@@ -150,8 +149,7 @@ fn open_page(locale: Locale, show_languages: bool, animate_open: bool) -> Respon
         data! {
             locale => locale.code(),
             t => locale.messages(&["tech_stack.open.", "nav.home_label", "nav.theme_", "common.language"]),
-            languages => Locale::switcher("/tech-stack"),
-            show_languages => show_languages,
+            languages => Locale::switcher(if animate_open { "/tech-stack?locked" } else { "/tech-stack" }),
             animate_open => animate_open,
             css => TECH_STACK_CSS.as_str(),
             contours => CONTOUR_HEART,
