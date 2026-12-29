@@ -2416,18 +2416,23 @@ describe('what the route catalogue’s gate reads (`gateState`)', () => {
         expect((await it.ctl.gateState()).recording).toBe(true);
     });
 
-    it('counts the stored walk of an account that the page learnt of after it looked for one', async () => {
-        const it = setup();
-        await it.store.putTrip(tripRecord('m', ME, { running: true }));
-        await it.ctl.init();
-        expect((await it.ctl.gateState()).recording).toBe(false);
+    it.each([true, false])(
+        'counts the stored walk after late sign-in whether this tab can recover it or not (%s)',
+        async (available) => {
+            const it = setup();
+            await it.store.putTrip(tripRecord('m', ME, { running: true }));
+            await it.ctl.init();
+            expect((await it.ctl.gateState()).recording).toBe(false);
 
-        it.remember(7);
-        await it.ctl.accountFound(ACCOUNT);
+            it.deps.lock.acquire = async () => available;
+            it.remember(7);
+            await it.ctl.accountFound(ACCOUNT);
 
-        expect(it.ctl.state.recorder.phase).toBe('idle');
-        expect((await it.ctl.gateState()).recording).toBe(true);
-    });
+            expect(it.ctl.state.recorder.phase).toBe(available ? 'recording' : 'idle');
+            expect(it.ctl.state.notes.otherTab).toBe(!available);
+            expect((await it.ctl.gateState()).recording).toBe(true);
+        },
+    );
 
     it('cannot say when the stored walks cannot be read', async () => {
         const it = setup();

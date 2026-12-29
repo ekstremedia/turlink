@@ -62,6 +62,7 @@
     "access": "Bus",
     "author": "author_api",
     "credit": null,
+    "editor": null,
     "months": [
       5,
       6
@@ -78,12 +79,23 @@
     "changes": "",
     "licence": "CC-BY-4.0",
     "ascent_m": 0.0,
+    "revision": 1,
     "suitable": [
       "children"
     ],
     "walked_on": "2024-02-29",
     "duration_s": 800,
     "description": "Over the hill",
+    "profile": [
+      [
+        229.26625828350683,
+        23.5
+      ],
+      [
+        1250.0,
+        25.0
+      ]
+    ],
     "can_contact": true
   }
 }
