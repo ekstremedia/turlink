@@ -5,6 +5,12 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Link login and signup below each heading. Slide the forms under a stationary header when motion is enabled and keep the automatic check in the background.
+
+- Suggest a username from the full name during signup. Check availability and add four random digits if needed.
+
+- Require a short, single-use ALTCHA check before validating a new account on the website or in the apps.
+
 - Explain who can see a name, location or map preview on a shared walk. The updated privacy notice needs a new operator approval before public sign-up can open.
 
 - Prepare issue forms for bugs, ideas and setup questions. Review container updates and pinned dependencies separately.

@@ -9,7 +9,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { axeViolations, faults, judge, lowContrast, nameOf, tabThrough } from './accessibility';
-import { PASSWORD, register } from './accounts-support';
+import { documentationAddress, PASSWORD, register } from './accounts-support';
 import { databaseMissing } from './database';
 import { watchForProblems } from './support';
 
@@ -28,7 +28,7 @@ type Code = keyof typeof LANGUAGES;
 
 const texts: Record<string, Record<string, string>> = {};
 /** A text of the site in a language: read from the language file, so that the tests say what a visitor reads. */
-function t(code: Code | 'en', key: string, values: Record<string, string> = {}): string {
+function t(code: Code | 'en' | 'nn', key: string, values: Record<string, string> = {}): string {
     texts[code] ??= JSON.parse(readFileSync(`lang/${code}.json`, 'utf8'));
     const text = texts[code]![key];
     if (text === undefined) throw new Error(`no text ${key} in ${code}`);
@@ -47,7 +47,7 @@ function someone(code: Code) {
 /** Fills a field by its label (exact: the show-password button is named "Show password" and also contains it). */
 const field = (page: Page, code: Code, key: string) => page.getByLabel(t(code, key), { exact: true });
 
-async function logIn(page: Page, code: Code, who: ReturnType<typeof someone>, password = PASSWORD) {
+async function logIn(page: Page, code: Code, who: { prefix: string; email: string }, password = PASSWORD) {
     await page.goto(`${who.prefix}/login`);
     await field(page, code, 'account.field.email').fill(who.email);
     await field(page, code, 'account.field.password').fill(password);
@@ -96,11 +96,22 @@ for (const code of Object.keys(LANGUAGES) as Code[]) {
         await page.getByRole('button', { name: t(code, 'account.edit.submit') }).click();
         await expect(page.getByText(t(code, 'account.error.username_format'))).toBeVisible();
         await expect(field(page, code, 'account.field.username')).toBeFocused();
-        await field(page, code, 'account.field.username').fill(who.username);
-        await field(page, code, 'account.field.name').fill(who.renamed);
+        const updated = { ...someone(code), name: who.renamed };
+        await field(page, code, 'account.field.username').fill(updated.username);
+        await field(page, code, 'account.field.name').fill(updated.name);
+        const current = field(page, code, 'account.edit.password');
+        await expect(current).toBeHidden();
+        await field(page, code, 'account.field.email').fill(updated.email);
+        await current.fill('not the password');
+        await page.getByRole('button', { name: t(code, 'account.edit.submit') }).click();
+        await expect(page.getByText(t(code, 'account.error.password_wrong'))).toBeVisible();
+        await expect(current).toHaveValue('');
+        await current.fill(PASSWORD);
         await page.getByRole('button', { name: t(code, 'account.edit.submit') }).click();
         await expect(page).toHaveURL(`${who.prefix}/profile`);
-        await expect(page.getByRole('heading', { level: 1 })).toHaveText(who.renamed);
+        await expect(page.getByRole('heading', { level: 1 })).toHaveText(updated.name);
+        await expect(page.locator('[data-detail="username"]')).toHaveText(`@${updated.username}`);
+        await expect(page.locator('[data-detail="email"]')).toHaveText(updated.email);
         await expect(page.getByRole('status')).toHaveText(t(code, 'account.notice.saved'));
 
         // The password has a form of its own on the edit page. This browser stays signed in (the logout below is a
@@ -131,16 +142,18 @@ for (const code of Object.keys(LANGUAGES) as Code[]) {
         await expect(page).toHaveURL(`${who.prefix}/login`);
 
         // A wrong password is refused with one answer, and the form keeps the email and drops the password.
-        await logIn(page, code, who, 'not the password');
+        await logIn(page, code, updated, 'not the password');
         await expect(page.getByText(t(code, 'account.error.credentials'))).toBeVisible();
-        await expect(field(page, code, 'account.field.email')).toHaveValue(who.email);
+        await expect(field(page, code, 'account.field.email')).toHaveValue(updated.email);
         await expect(field(page, code, 'account.field.password')).toHaveValue('');
         expect(await hint(page)).toBeNull();
 
-        // Logging in leads to the profile, which now shows the new name.
-        await logIn(page, code, who, changed);
+        // The new address signs in, and all three changes survive a new session.
+        await logIn(page, code, updated, changed);
         await expect(page).toHaveURL(`${who.prefix}/profile`);
-        await expect(page.getByRole('heading', { level: 1 })).toHaveText(who.renamed);
+        await expect(page.getByRole('heading', { level: 1 })).toHaveText(updated.name);
+        await expect(page.locator('[data-detail="username"]')).toHaveText(`@${updated.username}`);
+        await expect(page.locator('[data-detail="email"]')).toHaveText(updated.email);
         expect(await hint(page)).not.toBeNull();
 
         // Delete asks for the password: a wrong one changes nothing, the right one ends the account.
@@ -159,7 +172,7 @@ for (const code of Object.keys(LANGUAGES) as Code[]) {
         expect(await hint(page)).toBeNull();
 
         // The account is gone: its credentials no longer work.
-        await logIn(page, code, who);
+        await logIn(page, code, updated, changed);
         await expect(page.getByText(t(code, 'account.error.credentials'))).toBeVisible();
 
         // The browser logs the 409 of Inertia's "load this address as a page" that answers logout and delete: those two.
@@ -170,6 +183,185 @@ for (const code of Object.keys(LANGUAGES) as Code[]) {
         expect(problems.filter((problem) => !answers409.includes(problem) && !left.test(problem))).toEqual([]);
     });
 }
+
+test('the links below the headings switch between login and signup in the current language', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    for (const code of ['nb', 'nn', 'en', 'es'] as const) {
+        const prefix = code === 'nb' ? '' : `/${code}`;
+        await page.goto(`${prefix}/login`);
+        const prompt = page.locator('form > h1 + .enter-switch');
+        await expect(prompt).toContainText(t(code, 'account.login.no_account'));
+        await page.evaluate(() => document.fonts.ready);
+        const brand = page.locator('.quiet-head .brand');
+        const position = await brand.boundingBox();
+        await prompt.getByRole('link', { name: t(code, 'nav.register') }).click();
+        await expect(page).toHaveURL(`${prefix}/register`);
+        await expect(prompt).toContainText(t(code, 'account.register.has_account'));
+        expect(await brand.boundingBox()).toEqual(position);
+        await prompt.getByRole('link', { name: t(code, 'nav.login') }).click();
+        await expect(page).toHaveURL(`${prefix}/login`);
+        await expect(prompt).toContainText(t(code, 'account.login.no_account'));
+        expect(await brand.boundingBox()).toEqual(position);
+    }
+});
+
+test('login slides left for signup and returns from the left, unless motion is reduced', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.goto('/login');
+    // Hold the snapshots as soon as the browser creates them, even if a slow frame takes longer than the slide.
+    await page.evaluate(() => {
+        const start = document.startViewTransition.bind(document);
+        document.startViewTransition = (update) => {
+            const transition = start(update);
+            void transition.ready.then(() => {
+                for (const animation of document.getAnimations()) {
+                    animation.pause();
+                    animation.currentTime = Number(animation.effect!.getComputedTiming().duration) / 2;
+                }
+            });
+            return transition;
+        };
+    });
+    for (const [from, to, direction] of [
+        ['login', 'register', -1],
+        ['register', 'login', 1],
+    ] as const) {
+        await page.locator('.enter-switch a').click();
+        await expect(page).toHaveURL(`/${to}`);
+        await page.waitForFunction(() =>
+            document.getAnimations().some((animation) => animation.playState === 'paused'),
+        );
+        const motion = await page.evaluate(
+            ({ from, to }) => {
+                const offset = (pseudo: string) => getComputedStyle(document.documentElement, pseudo).translate;
+                const layer = (name: string) =>
+                    Number.parseInt(
+                        getComputedStyle(document.documentElement, `::view-transition-group(${name})`).zIndex,
+                    ) || 0;
+                return {
+                    old: offset(`::view-transition-old(auth-${from})`),
+                    next: offset(`::view-transition-new(auth-${to})`),
+                    background: offset('::view-transition-new(root)'),
+                    aboveGround: ['brand', 'auth-login', 'auth-register'].every(
+                        (name) => layer(name) > layer('auth-ground'),
+                    ),
+                };
+            },
+            { from, to },
+        );
+        expect(parseFloat(motion.old) * direction).toBeGreaterThan(0);
+        expect(parseFloat(motion.next) * direction).toBeLessThan(0);
+        expect(motion.background).toBe('none');
+        expect(motion.aboveGround).toBe(true);
+        await page.evaluate(() => document.getAnimations().forEach((animation) => animation.play()));
+        await page.waitForFunction(() => document.getAnimations().length === 0);
+    }
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.locator('.enter-switch a').press('Enter');
+    await expect(page.locator('input[name="name"]')).toBeVisible();
+    expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
+});
+
+test('ALTCHA runs locally on submit and a failed check can be retried without posting the form', async ({
+    page,
+    baseURL,
+}) => {
+    const who = someone('nb');
+    const origin = new URL(baseURL!).origin;
+    const external: string[] = [];
+    let checks = 0;
+    let registrations = 0;
+    await page
+        .context()
+        .setExtraHTTPHeaders({ 'X-Forwarded-For': documentationAddress(test.info().workerIndex, made) });
+    await page.context().route('**/*', (route) => {
+        const request = route.request();
+        const url = new URL(request.url());
+        if (url.origin !== origin) {
+            external.push(url.origin);
+            return route.abort();
+        }
+        if (url.pathname === '/register' && request.method() === 'POST') registrations++;
+        // Disconnect the first challenge only. The retry runs the real worker and reaches the real verifier.
+        if (url.pathname === '/api/auth/altcha' && ++checks === 1) return route.abort('internetdisconnected');
+        return route.continue();
+    });
+
+    await page.goto('/register');
+    await expect(page.locator('.enter-note')).toHaveText(t('nb', 'account.register.private'));
+    await expect(page.locator('form')).not.toContainText(/altcha/i);
+    await field(page, 'nb', 'account.field.username').fill(who.username);
+    await field(page, 'nb', 'account.field.name').fill(who.name);
+    await field(page, 'nb', 'account.field.email').fill(who.email);
+    await field(page, 'nb', 'account.field.password').fill(PASSWORD);
+    const terms = page.locator('input[name="terms_version"]');
+    if (await terms.count()) await terms.check();
+    const submit = page.getByRole('button', { name: t('nb', 'account.register.submit') });
+    expect(checks).toBe(0);
+    await submit.click();
+    await expect(page.getByRole('alert')).toHaveText(t('nb', 'account.error.altcha'));
+    expect(checks).toBe(1);
+    expect(registrations).toBe(0);
+    await expect(field(page, 'nb', 'account.field.email')).toHaveValue(who.email);
+
+    await submit.click();
+    await expect(page).toHaveURL('/profile', { timeout: 30_000 });
+    expect(checks).toBe(2);
+    expect(registrations).toBe(1);
+    expect(external).toEqual([]);
+});
+
+test('leaving the signup name fills only an untouched empty username', async ({ page }) => {
+    await page.goto('/register');
+    const name = field(page, 'nb', 'account.field.name');
+    const username = field(page, 'nb', 'account.field.username');
+    await name.fill('Åse Nord');
+    await expect(username).toHaveValue('');
+    await name.press('Tab');
+    await expect(username).toBeFocused();
+    await expect(username).toHaveValue('aasenord');
+    for (const choice of ['walker_42', '']) {
+        await username.fill(choice);
+        await name.fill('Kari Eksempel');
+        await name.press('Tab');
+        await expect(username).toHaveValue(choice);
+    }
+});
+
+test('a taken full-name suggestion gets four digits and signup uses its own fresh proof', async ({ page }) => {
+    const occupied = someone('nb').username.padEnd(24, 'x');
+    await register(page, (key) => t('nb', key), { username: occupied });
+    await page.context().clearCookies();
+    await page.goto('/register');
+    const name = field(page, 'nb', 'account.field.name');
+    const username = field(page, 'nb', 'account.field.username');
+    let challenges = 0;
+    page.on('request', (request) => {
+        if (new URL(request.url()).pathname === '/api/auth/altcha') challenges++;
+    });
+    const lookup = page.waitForResponse('**/api/auth/username');
+    await name.fill(`${occupied.slice(0, 5).toUpperCase()} ${occupied.slice(5)}`);
+    await name.press('Tab');
+    const response = await lookup;
+    expect(response.status()).toBe(200);
+    const request = response.request();
+    expect(request.method()).toBe('POST');
+    expect(Object.keys(request.postDataJSON()).sort()).toEqual(['altcha', 'username']);
+    expect(request.postDataJSON().username).toBe(occupied);
+    await expect(username).toHaveValue(new RegExp(`^${occupied.slice(0, 20)}[0-9]{4}$`));
+    expect(challenges).toBe(1);
+
+    const offered = await username.inputValue();
+    await field(page, 'nb', 'account.field.email').fill(someone('nb').email);
+    await field(page, 'nb', 'account.field.password').fill(PASSWORD);
+    const terms = page.locator('input[name="terms_version"]');
+    if (await terms.count()) await terms.check();
+    await page.getByRole('button', { name: t('nb', 'account.register.submit') }).click();
+    await expect(page).toHaveURL('/profile', { timeout: 30_000 });
+    await expect(page.locator('[data-detail="username"]')).toHaveText(`@${offered}`);
+    expect(challenges).toBe(2);
+});
 
 test('an empty register form says what is missing, in the language of the page, and puts the cursor on the first field', async ({
     page,
@@ -189,16 +381,17 @@ test('an empty register form says what is missing, in the language of the page, 
 });
 
 test('Register is all in sight without scrolling, on a phone and on a computer', async ({ page }) => {
-    for (const [width, height, whole] of [
-        [390, 844, true],
-        [360, 740, true],
-        [1280, 800, true],
-        [1366, 768, true],
+    for (const [width, height, whole, path] of [
+        [390, 844, true, '/register'],
+        [360, 740, true, '/register'],
+        [1280, 800, true, '/register'],
+        [1280, 800, true, '/en/register'],
+        [1366, 768, true, '/register'],
         // The smallest iPhone with its browser's bars showing: the button is in sight, and the foot line a little below.
-        [375, 667, false],
+        [375, 667, false, '/register'],
     ] as const) {
         await page.setViewportSize({ width, height });
-        await page.goto('/register');
+        await page.goto(path);
         for (const part of ['h1', '.legal-line', '.field-group', 'main form button[type="submit"]'])
             await expect(page.locator(part).first(), `${part} at ${width}`).toBeInViewport({ ratio: 1 });
         const over = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight);
@@ -253,7 +446,7 @@ test('the profile and its edit page are closed to a visitor who is not signed in
 test('on a phone the account links are in the menu, and follow whether this device is signed in', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 800 });
     const who = someone('nb');
-    // The site header's menu, on a page that is not there. The quiet pages (the landing page, Log in, Register, My profile) have one link instead.
+    // The site header's menu, on a page that is not there. The quiet account pages have no such menu.
     const menu = page.locator('dialog[open]');
     const link = (key: string) => menu.getByRole('link', { name: t('nb', key) });
     const openMenu = async () => {
