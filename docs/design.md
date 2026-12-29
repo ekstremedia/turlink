@@ -50,6 +50,15 @@ A review names the rule by its number.
     fades while more remains. On a phone they open over the full width, and the controls that give them room fade out
     and come back.
 
+## Login and signup
+
+Put the link to the other form directly below the heading. Keep the language when switching forms. Hide the
+signup link when registration is closed.
+
+Signup slides in from the right and login from the left. Keep the header and the photograph in place while
+the forms move. On a short phone, give both pages the same compact header and let the longer form scroll.
+With reduced motion, switch immediately. The links also work in browsers without view transitions.
+
 ## The sizes
 
 | | Width × height in px |
@@ -81,6 +90,7 @@ One person makes the change and another judges it.
 | The map's parts in 18 sizes and four languages | `tests/browser/map-layout.spec.ts` |
 | Colours, contrast, durations | `tests/design_sources.test.mjs`, `tests/browser/accessibility.spec.ts` |
 | Movement halfway and on reversal | `tests/browser/motion.spec.ts`, `tests/browser/radar.spec.ts` |
+| Header position on the way to signup and back at 375 × 667, in all four languages | `tests/browser/account.spec.ts` |
 | How fast the GPX tool shows a trip. No test measures rule 11 | `tests/browser/speed.spec.ts` |
 
 They find what can be measured. That a screen is calm is seen in the pictures alone.

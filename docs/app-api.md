@@ -24,7 +24,8 @@ What the map shows and when it asks is in [map-screen.md](map-screen.md). What t
 | Limit | 120 requests a minute for each account | 120 more, counted apart |
 
 For development, [start a local site](getting-started.md) and try `curl -fsS http://localhost:8140/api/auth/terms`.
-It returns the current terms version without signing in. Use the port printed by `make up` if you changed it.
+Without signing in you can read the terms version and the [signup options](#register-app-only). The version
+can be `null` on a local site. Use the port printed by `make up` if you changed it.
 
 The live site is `https://turlink.no`, so an app calls `https://turlink.no/api/me`. Paths below are on both mounts
 unless they begin with `/api` or `/account`. Everything that needs no account is under `/api` only.
@@ -173,15 +174,19 @@ POST /api/auth/register
 
 #### Username suggestions
 
-When the person leaves the name field, suggest a username only if the field is empty and untouched. Use the full
+When the person leaves the name field, suggest a username only if the username field is empty and untouched. Use the full
 name in lowercase, convert `å` to `aa`, `æ` to `ae`, `ø` to `o` and `ß` to `ss`, then remove accents and keep only
 ASCII letters and digits. Take the first 24 characters. Leave fewer than three characters for the person to fill in.
 For example, `Åse Nord` becomes `aasenord`. A person may still type a username with underscores.
 
 When both flags are true, send only `{ "username": "aasenord", "altcha": "…" }` as JSON to
-`POST /api/auth/username`. No credentials are needed. The server checks for a free name and returns
-`200 { "username": "aasenord" }`. If taken, it tries the first 20 characters followed by four random digits.
-It checks the alternatives in the same query and returns `422 account.error.username_taken` if all are taken.
+`POST /api/auth/username`. No credentials are needed. The body limit is 8,192 bytes. This endpoint accepts
+only 3 to 24 lowercase ASCII letters or digits. Skip this check for a username the person typed.
+
+The server checks the proposal and up to eight alternatives in one query. Each alternative takes up to the
+first 20 characters and adds four random digits. The response gives the first available name, for example
+`200 { "username": "aasenord" }`, without reserving it. If all are taken, the response is `422 account.error.username_taken`.
+
 Never replace a manual edit, a cleared field or a newer form with a late answer. On older servers or if the check
 fails, the local suggestion stays editable. The final registration always rechecks uniqueness.
 
