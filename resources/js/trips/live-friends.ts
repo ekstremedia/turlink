@@ -354,18 +354,21 @@ export function createLiveFriends(
             }
         }
         acceptance = undefined;
+        const transient = reply?.status === 0 || (reply?.status ?? 0) >= 500;
+        const again = transient && retries < 2 ? 1000 * 2 ** retries++ : 0;
+        // A lost answer says nothing of the permission, which holds until its lease has run out (`arm`). A hint before it does.
+        const kept = again > 0 && !detail && followed() && !state.rechecking;
         if (detail && reply?.status !== 401) {
             // The bulk read independently authorized every other marker.
             state.walks = state.walks.filter((walk) => !sameWalk(walk, detail));
             state.trail = null;
             settleDisplay();
             arm();
-        } else clear();
+        } else if (!kept) clear();
         cancelCamera();
-        state.failed = true;
+        state.failed = !kept;
         if (reply?.status === 429) throttle(reply.retryAfter ?? 60);
-        const transient = reply?.status === 0 || (reply?.status ?? 0) >= 500;
-        const delay = Math.max(limit() - Date.now(), transient && retries < 2 ? 1000 * 2 ** retries++ : 0);
+        const delay = Math.max(limit() - Date.now(), again);
         if (followed() && delay > 0) scheduleRenewal(delay);
         // A wait alone: no reply is a wait that stood before the read. A network or server error is never asked again.
         else if ((!reply || reply.status === 429) && limit() > Date.now()) askAfterWait();

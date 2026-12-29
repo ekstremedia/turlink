@@ -79,7 +79,8 @@ written as [Release notes](docs/changelog.md) says.
   arrives. The same 500 points were sent again and again on a slow connection, and nothing behind them got through.
 - Ask for the friends on the map every 10 seconds where the server has no websocket, as on a public site, and for the
   counts of requests and shared trips once a minute. A friend left the map after 30 seconds and never came back.
-- Try a failed read of the friends again after 1 and 2 seconds there too, and say "Disconnected" only when a read failed.
+- Try a failed read of the friends again after 1 and 2 seconds there too, with the friends still on the map within the time
+  their last answer allows, and say "Disconnected" only when the tries have failed.
 - Record a walk on a phone whose clock is behind the time of its GPS fixes. Every fix was refused as one from the future
   while the dot on the map moved, and the walk could not be saved. A fix may now be ten minutes ahead of the clock and
   keeps its own time. A note tells when the clock is too wrong to record by.

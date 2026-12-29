@@ -137,8 +137,9 @@ asks by itself: for the friends every 10 seconds, counted from the last question
 shared trips once a minute. It asks for neither while the page is hidden or a walk is recorded.
 
 A read of the friends that gets no answer, or a `5xx`, is tried again after 1 and 2 seconds, and then at the ordinary
-pace. The friends leave the map meanwhile. "Disconnected" means that a socket was lost, or that the last question
-failed where the page asks by itself.
+pace. The friends stay on the map during those two tries, but never past the lease that came with the last good answer,
+and not if a hint had said that something changed. Any other refusal takes them away at once. "Disconnected" means that a
+socket was lost, or that the tries failed too where the page asks by itself.
 
 `trips/live-friends.ts` holds the answer in memory only: one list that allows every marker, and one trail at a time. It
 never enters the device's store, the page's props or the address.

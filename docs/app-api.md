@@ -686,6 +686,8 @@ A walk in `GET live` has `friendship_id`, `uuid`, `source`, `name`, `username`, 
 - With `reset: true`, replace the trail. Otherwise remove the last chunk if `replace_last` is true, and add the new
   ones. `join` says that a chunk continues the one before. Draw no line across anything else.
 - Ask every 10 seconds while the map is visible. Keep positions in memory only.
+- After no answer or a `5xx`, try again after 1 and 2 seconds. Leave the friends on the map meanwhile, within that time,
+  and take them away when both tries have failed.
 
 **Hidden zones never leave the device**, so the device alone keeps them out of a live walk. Friends see everything else,
 both ends too: the setting that hides the ends does not apply, and the client must say so first. An app ends live
