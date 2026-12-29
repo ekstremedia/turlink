@@ -151,7 +151,9 @@ async fn a_request_is_pending_for_both_until_the_asked_accepts_and_nothing_is_sh
 
 /// Where the answer is lost on the way, the person sees the request still waiting and presses Accept again.
 #[laravel::test]
-async fn accepting_again_is_the_same_friendship_for_the_one_who_accepted_alone(app: Application) -> laravel::Result<()> {
+async fn accepting_again_is_the_same_friendship_for_the_one_who_accepted_alone(
+    app: Application,
+) -> laravel::Result<()> {
     for mount in MOUNTS {
         let site = Site::on(&app, mount);
         let (mari, ola, stranger) = (
@@ -179,7 +181,11 @@ async fn accepting_again_is_the_same_friendship_for_the_one_who_accepted_alone(a
         }
         assert_eq!(friendships(&site, &ola).await.len(), 1);
         let told = Site::on(&app, Mount::Account).get(&mari, "/activity").await.json();
-        assert_eq!(told["items"].as_array().unwrap().len(), 1, "mari hears of it once: {told}");
+        assert_eq!(
+            told["items"].as_array().unwrap().len(),
+            1,
+            "mari hears of it once: {told}"
+        );
 
         // Nobody else learns that the two are friends, or that there is such a number: the answer is the one for a
         // friendship that never was.
