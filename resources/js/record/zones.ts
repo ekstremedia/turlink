@@ -84,11 +84,20 @@ function finite(value: unknown): value is number {
     return typeof value === 'number' && Number.isFinite(value);
 }
 
-/**
- * Whether a stored zone has a place and a radius to cut by. One that has not (a record damaged on the device) cuts everything.
- */
-export function validZone(zone: LatLon & { radius: number }): boolean {
-    return finite(zone.lat) && finite(zone.lon) && finite(zone.radius) && zone.radius > 0;
+/** Check the stored circle before shifting it. A valid shifted circle can exceed 1 km or cross the date line. */
+export function checkedCut(zone: Zone) {
+    if (
+        !finite(zone.lat) ||
+        Math.abs(zone.lat) > 90 ||
+        !finite(zone.lon) ||
+        Math.abs(zone.lon) > 180 ||
+        !finite(zone.radius) ||
+        zone.radius < ZONE_MIN_M ||
+        zone.radius > ZONE_MAX_M
+    )
+        return null;
+    const cut = cutCircle(zone);
+    return finite(cut.lat) && finite(cut.lon) ? cut : null;
 }
 
 /**
@@ -96,9 +105,10 @@ export function validZone(zone: LatLon & { radius: number }): boolean {
  * with a NaN every comparison is false, and a zone that cuts nothing would let the trip it was made for go up.
  */
 export function insideCut(zone: Zone, place: LatLon, distance: Metres): boolean {
-    if (!validZone(zone)) return true;
-    const cut = cutCircle(zone);
-    return distance(cut, place) <= cut.radius;
+    const cut = checkedCut(zone);
+    if (!cut) return true;
+    const metres = distance(cut, place);
+    return !finite(metres) || metres <= cut.radius;
 }
 
 /** A view whose SHORTER side is up to this long, in metres, names a place (a strip of 26 by 1 km is a street); only a view that
@@ -168,16 +178,16 @@ export function zonesReach(zones: readonly Zone[], box: Box): boolean {
 
 /** Whether the cut circle of `zone`, with a safety margin, reaches into `box`. */
 function reaches(zone: Zone, box: Box): boolean {
-    if (!validZone(zone)) return true;
-    const cut = cutCircle(zone);
+    const cut = checkedCut(zone);
+    if (!cut) return true;
     // The nearest point of the box to the circle's centre: the circle reaches in when that is within the radius.
-    const nearest = {
-        lat: Math.min(box.north, Math.max(box.south, cut.lat)),
-        lon: Math.min(box.east, Math.max(box.west, cut.lon)),
-    };
-    const north = (nearest.lat - cut.lat) * FLAT_M_PER_DEGREE;
-    const east = (nearest.lon - cut.lon) * FLAT_M_PER_DEGREE * Math.cos((cut.lat * Math.PI) / 180);
-    return Math.hypot(north, east) <= cut.radius * 1.05 + 50;
+    const north = (Math.min(box.north, Math.max(box.south, cut.lat)) - cut.lat) * FLAT_M_PER_DEGREE;
+    // Use the copy of the zone nearest the box, including when the map wraps across the date line.
+    const delta = cut.lon - (box.east + box.west) / 2;
+    const gap = Math.abs(delta - 360 * Math.round(delta / 360)) - (box.east - box.west) / 2;
+    const east = Math.max(0, gap) * FLAT_M_PER_DEGREE * Math.cos((cut.lat * Math.PI) / 180);
+    const metres = Math.hypot(north, east);
+    return !finite(metres) || metres <= cut.radius * 1.05 + 50;
 }
 
 /** Whether any of the zones cuts `place`. */
@@ -196,12 +206,17 @@ export interface SeqTrack {
  * The stretches of an uploaded track that `zone` would have cut, as `[from, to]` pairs of `seq` (both ends included), one for
  * each run of points that follow each other inside the cut circle: what `DELETE trips/{uuid}/points?ranges=` is told (R21).
  * The pairs speak in `seq`, which is not the index when a stretch was deleted before.
+ * An uncertain cut withholds an upload but must never authorize a deletion. Return null to stop cleanup.
  */
-export function stretchesInside(track: SeqTrack, zone: Zone, distance: Metres): Array<[number, number]> {
+export function stretchesInside(track: SeqTrack, zone: Zone, distance: Metres): Array<[number, number]> | null {
+    const circle = checkedCut(zone);
+    if (!circle) return null;
     const ranges: Array<[number, number]> = [];
     let from: number | null = null;
     for (let i = 0; i < track.seq.length; i++) {
-        const cut = insideCut(zone, { lat: track.lat[i]!, lon: track.lon[i]! }, distance);
+        const metres = distance(circle, { lat: track.lat[i]!, lon: track.lon[i]! });
+        if (!finite(metres) || metres < 0) return null;
+        const cut = metres <= circle.radius;
         if (cut && from === null) from = track.seq[i]!;
         if (!cut && from !== null) {
             ranges.push([from, track.seq[i - 1]!]);

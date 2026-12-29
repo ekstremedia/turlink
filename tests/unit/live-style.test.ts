@@ -2,7 +2,8 @@
 // deployment keeps its files, the terrain found for the contours whichever style is on, and the contour lines in the right
 // place in each. The real style files are read, so a change to the style generator that breaks this page fails here.
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vite-plus/test';
+import { webcrypto } from 'node:crypto';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { CONTOUR_SOURCE } from '../../resources/js/map/contours';
 import {
     accuracyRing,
@@ -10,9 +11,10 @@ import {
     isLostTile,
     liveStyle,
     terrainOf,
+    verifySatellite,
     type LiveStyleMap,
 } from '../../resources/js/map/live-style';
-import type { StyleJson } from '../../resources/js/map/style';
+import { resolveStyle, type StyleJson } from '../../resources/js/map/style';
 
 const outdoor = JSON.parse(readFileSync('public/map/outdoor.json', 'utf8')) as StyleJson;
 const satellite = JSON.parse(readFileSync('public/map/satellite.json', 'utf8')) as StyleJson;
@@ -40,6 +42,10 @@ describe('the terrain', () => {
 });
 
 describe('a style for the live map', () => {
+    beforeEach(() => {
+        vi.stubGlobal('crypto', webcrypto);
+    });
+    afterEach(() => vi.unstubAllGlobals());
     it('moves our archives under TILES_URL and makes the glyphs and sprite whole addresses', () => {
         const style = liveStyle(outdoor, '/tiles', ORIGIN);
         expect(style.sources.basemap).toMatchObject({
@@ -52,13 +58,15 @@ describe('a style for the live map', () => {
         expect(style.sprite).toBe('https://turlink.test/map/sprites/outdoor');
     });
 
-    it('keeps the background, which plain MapLibre draws and kart3d does not', () => {
+    it('keeps the background, which plain MapLibre draws and kart3d does not', async () => {
         expect(liveStyle(outdoor, '/tiles', ORIGIN).layers[0]).toMatchObject({ type: 'background' });
-        expect(liveStyle(satellite, '/tiles', ORIGIN).layers[0]).toMatchObject({ type: 'background' });
+        expect(liveStyle(await verifySatellite(satellite), '/tiles', ORIGIN, 'satellite').layers[0]).toMatchObject({
+            type: 'background',
+        });
     });
 
-    it('leaves the satellite imagery where Esri serves it, and moves only our own archive', () => {
-        const style = liveStyle(satellite, '/tiles', ORIGIN);
+    it('leaves the satellite imagery where Esri serves it, and moves only our own archive', async () => {
+        const style = liveStyle(await verifySatellite(satellite), '/tiles', ORIGIN, 'satellite');
         expect(style.sources.imagery).toEqual(satellite.sources.imagery);
         expect(style.sources.basemap).toMatchObject({
             url: expect.stringMatching(/^pmtiles:\/\/https:\/\/turlink\.test\/tiles\//),
@@ -72,12 +80,67 @@ describe('a style for the live map', () => {
         expect(JSON.stringify(outdoor)).toBe(before);
     });
 
+    it('does not infer permission from the contents of a style, even after verifying its template', async () => {
+        const checked = await verifySatellite(satellite);
+        expect(() => liveStyle(checked, '/tiles', ORIGIN)).toThrow();
+        expect(() => liveStyle(satellite, '/tiles', ORIGIN, 'satellite')).toThrow();
+        expect(() => liveStyle(outdoor, '/tiles', ORIGIN, 'satellite')).toThrow();
+        const changed = {
+            ...checked,
+            sources: { ...checked.sources, imagery: { type: 'raster', tiles: ['https://other.test/'] } },
+        } as StyleJson;
+        expect(() => liveStyle(changed, '/tiles', ORIGIN, 'satellite')).toThrow();
+    });
+
+    it('requires one exact template and refuses extra imagery addresses or missing Web Crypto', async () => {
+        const imagery = satellite.sources.imagery as { tiles: string[] };
+        const [template] = imagery.tiles;
+        for (const extra of [
+            { tiles: [template + '?v=1'] },
+            { tiles: [template, template] },
+            { url: 'https://other.test/tiles.json' },
+            { urls: [template] },
+            { type: 'vector' },
+        ]) {
+            const sources = { ...satellite.sources, imagery: { ...imagery, ...extra } } as StyleJson['sources'];
+            await expect(verifySatellite({ ...satellite, sources })).rejects.toThrow();
+        }
+        vi.stubGlobal('crypto', {});
+        await expect(verifySatellite(satellite)).rejects.toThrow();
+    });
+
+    it('rejects unapproved resources in both the live and trip maps', () => {
+        const basemap = outdoor.sources.basemap;
+        const altered = [
+            { sprite: 'https://other.test/sprite' },
+            { glyphs: '//other.test/{fontstack}/{range}.pbf' },
+            { sprite: '/other/sprite' },
+            { imports: [{ url: 'https://other.test/style' }] },
+            { 'font-faces': {} },
+            { layers: [{ id: 'inline', type: 'raster', source: satellite.sources.imagery }] },
+            { sources: { ...outdoor.sources, extra: satellite.sources.imagery } },
+            ...[
+                { url: 'pmtiles://https://other.test/basemap-1.pmtiles' },
+                { url: 'pmtiles:///tiles/../basemap-1.pmtiles' },
+                { url: 'pmtiles:///tiles/terrain-1.pmtiles' },
+                { type: 'raster' },
+                { data: 'https://other.test/a' },
+                { tiles: ['https://other.test/{z}/{x}/{y}'] },
+                { attribution: '<img src="https://other.test/credit">' },
+            ].map((change) => ({ sources: { ...outdoor.sources, basemap: { ...basemap, ...change } } })),
+        ];
+        for (const change of altered) {
+            const style = { ...outdoor, ...change } as StyleJson;
+            for (const render of [liveStyle, resolveStyle]) expect(() => render(style, '/tiles', ORIGIN)).toThrow();
+        }
+    });
+
     it('turns a source that is not an archive and not raster into a refusal that names it', () => {
         const broken = {
             ...outdoor,
             sources: { ...outdoor.sources, basemap: { type: 'vector', tiles: ['x'] } },
         } as unknown as StyleJson;
-        expect(() => liveStyle(broken, '/tiles', ORIGIN)).not.toThrow(); // a source with no archive url is passed through
+        expect(() => liveStyle(broken, '/tiles', ORIGIN)).toThrow(/basemap/);
         const bad = {
             ...outdoor,
             sources: { ...outdoor.sources, basemap: { type: 'vector', url: 'pmtiles:///tiles/nothing.txt' } },

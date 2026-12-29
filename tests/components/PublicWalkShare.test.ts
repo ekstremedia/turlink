@@ -64,17 +64,30 @@ function setup({ mask = 0, known = false, friends = false } = {}) {
 }
 
 describe('planned route consent', () => {
-    it('shows the username choice before creating a link and keeps display names separate', async () => {
+    it('requires an explicit choice of what to show before creating a public link', async () => {
         const { host, live } = setup();
         settings(host).open = true;
-        const username = part<HTMLInputElement>(host, 'username');
-        expect(username.checked).toBe(true);
-        expect(part<HTMLInputElement>(host, 'name').checked).toBe(false);
-        expect(part(host, 'preview').textContent).toContain(nb['friends.public_username']);
-        await click(username);
+        for (const field of ['path', 'position', 'stats', 'graphs', 'name', 'username', 'card', 'route']) {
+            expect(part<HTMLInputElement>(host, field).checked).toBe(false);
+        }
+        expect(part(host, 'confirm').disabled).toBe(true);
+        await click(part(host, 'confirm'));
+        expect(live.share).not.toHaveBeenCalled();
+        await click(part(host, 'stats'));
         expect(part(host, 'preview').textContent).not.toContain(nb['friends.public_username']);
         await click(part(host, 'confirm'));
-        expect(live.share).toHaveBeenCalledWith(expect.anything(), { public_mask: 15 });
+        expect(live.share).toHaveBeenCalledWith(expect.anything(), { public_mask: 4 });
+    });
+
+    it('only sends the selected identity and location fields', async () => {
+        const { host, live } = setup();
+        settings(host).open = true;
+        await click(part(host, 'username'));
+        expect(part(host, 'confirm').disabled).toBe(true);
+        await click(part(host, 'position'));
+        expect(part(host, 'preview').textContent).toContain(nb['friends.public_username']);
+        await click(part(host, 'confirm'));
+        expect(live.share).toHaveBeenCalledWith(expect.anything(), { public_mask: 34 });
     });
 
     it('never adds a username when editing an existing link and refuses identity alone', async () => {
@@ -103,11 +116,12 @@ describe('planned route consent', () => {
     it('publishes a route only on request and remembers the same line when the panel reopens', async () => {
         const { host, follow, live, open } = setup();
         settings(host).open = true;
+        await click(part(host, 'stats'));
         expect(part(host, 'revoke')).toBeNull();
         expect(route(host).checked).toBe(false);
         expect(part(host, 'preview').textContent).not.toContain(nb['friends.public_route']);
         await click(part(host, 'confirm'));
-        expect(live.share.mock.calls[0][1]).toEqual({ public_mask: 47 });
+        expect(live.share.mock.calls[0][1]).toEqual({ public_mask: 4 });
         expect(settings(host).open).toBe(false);
         expect(document.activeElement).toBe(part(host, 'copy'));
         settings(host).open = true;
@@ -126,7 +140,7 @@ describe('planned route consent', () => {
         expect(route(again).checked).toBe(false);
         expect(again.textContent).toContain(nb['friends.public_route_remove']);
         await click(part(again, 'confirm'));
-        expect(live.share.mock.calls[2][1]).toEqual({ public_mask: 47 });
+        expect(live.share.mock.calls[2][1]).toEqual({ public_mask: 4 });
     });
 
     it.each(['friend', 'link'])('drops an unsaved choice when switching to a %s route', async (source) => {
@@ -134,6 +148,7 @@ describe('planned route consent', () => {
         follow.source = 'outing';
         await nextTick();
         settings(host).open = true;
+        await click(part(host, 'stats'));
         await click(route(host));
         follow.source = source === 'link' ? 'link' : 'trip';
         follow.shared = source === 'friend';
@@ -141,12 +156,13 @@ describe('planned route consent', () => {
         expect(route(host)).toBeNull();
         expect(part(host, 'preview').textContent).not.toContain(nb['friends.public_route']);
         await click(part(host, 'confirm'));
-        expect(live.share.mock.calls[0][1]).toEqual({ public_mask: 47 });
+        expect(live.share.mock.calls[0][1]).toEqual({ public_mask: 4 });
     });
 
     it('keeps settings open and reports a refused route without silently publishing less', async () => {
         const { host, live } = setup();
         settings(host).open = true;
+        await click(part(host, 'stats'));
         await click(route(host));
         live.share.mockResolvedValueOnce({ status: 412 });
         await click(part(host, 'confirm'));

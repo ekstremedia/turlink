@@ -200,7 +200,9 @@ its radius grows by the same length. It always covers the circle that was drawn,
 on its edge is cut.
 
 It fails closed. A zone whose shift is damaged gets the widest one, to the north, and a fraction outside the range is
-brought into it. A zone with no usable centre or radius cuts every place.
+brought into it. A stored latitude outside ±90°, longitude outside ±180° or radius outside 100 to 1,000 m
+is unusable. A damaged zone keeps new fixes local and pauses uploads and forecasts until repaired or removed.
+Keep pending points on the device. Never use a failed zone check as permission to delete an uploaded track.
 
 Every client tests these rows, for a made-up zone at 60, 10:
 
@@ -338,7 +340,8 @@ whole walk. The full rules are the comments at the top of `follow.rs`, `guide.rs
 
 ### R28. A share link
 
-A link is a random address, `/t/{code}`, that works without an account. It can expire, and it stops working the moment
+A link is a random address, `/t/{code}`, that works without an account. Before making one, tell the walker that
+anyone with the link can see their name and trip and forward the link. It can expire, and it stops working the moment
 it is withdrawn. It shows finished trips only. The page is never indexed or cached and sends no referrer. Sharing a walk
 live is another thing, with its own consent.
 
@@ -389,6 +392,8 @@ panel. It is there for the signed-in owner of the walk. A walk that began signed
   device only. A change of the setting takes it back, and the hidden zones hold as always.
 - **Uploading shows the walk to nobody.** Who may see it is a choice of its own. Stopping the sharing does not stop the
   upload.
+- **A new public link starts with no choices selected.** The walker must select what to show and confirm.
+  Editing a link shows only its current permissions. The trail itself can reveal a location without a position marker.
 - **A link can be given out before the first position.** The walk is then created empty, and the viewer waits on the
   same page. An empty page says that the first update comes by itself, and not why there is none. An empty walk is
   removed from the account when it is discarded, when the position is refused, or when hidden zones took every fix.

@@ -113,3 +113,6 @@ A pull request runs them (`.github/workflows/ci.yml`) once a maintainer adds the
 while it has the label. The dependency job checks advisories, licences, duplicates and sources in `Cargo.lock`.
 To run it locally, install `cargo-deny` once with `cargo install --locked cargo-deny@0.22.2` and run
 `cargo deny check`. This command fetches the advisory database.
+
+Both CI jobs that use PostGIS pin the same image digest. Update them together after checking the published image.
+When changing nextest, verify both Linux archive digests against the release and update the Dockerfile and CI together.

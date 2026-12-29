@@ -3,6 +3,8 @@
 
 use laravel::http::{HeaderValue, Next, Request, Response, middleware};
 
+use crate::config::developer::is_deployed;
+
 /// Keeps the reset page's address, which holds the token, out of the session: as `_previous.url` it would lie
 /// readable in the `sessions` table for as long as the link works. `StartSession` remembers every page but an
 /// XHR and a prefetch, after the handler has run, and can be told nothing else; so the request is marked as a
@@ -18,12 +20,11 @@ pub async fn unremembered_reset_page(mut request: Request, next: Next) -> Respon
     next.run(request).await
 }
 
-/// Not on a production site whose mail goes to the log (the default until a mailer is set): the page would say
-/// that a mail was sent while a working link lay in the log file. A developer's site offers it either way.
+/// On a deployed site, never offer to send a working reset link to the log.
 pub fn reset_by_email_offered() -> bool {
     let config = laravel::config();
 
-    !(config.app.env.is_production() && config.mail.default.eq_ignore_ascii_case("log"))
+    !is_deployed(&config.app.env) || !config.mail.default.eq_ignore_ascii_case("log")
 }
 
 /// Answers `404` on the reset's pages and forms while it is not offered.

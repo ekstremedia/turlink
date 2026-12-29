@@ -14,7 +14,7 @@ import type { Reply } from './sync';
 import type { Store } from './store';
 import { ownerKey } from './store';
 import { GUEST, type Metres, type Owner, type TripRecord, type Zone } from './types';
-import { insideAnyZone, insideCut, stretchesInside } from './zones';
+import { checkedCut, insideAnyZone, insideCut, stretchesInside } from './zones';
 
 /** A guest keeps this many finished trips on the device (R9a). */
 export const GUEST_LIMIT = 3;
@@ -284,6 +284,8 @@ export async function refreshTrips(
  * ignored. Entries in that doubt stay, and the sync's last gate cuts them when it has asked the server where it stands.
  */
 export async function cutUnsent(store: Store, zone: Zone, distance: Metres): Promise<number> {
+    // A damaged zone pauses dispatch. It cannot tell us which entries to discard.
+    if (!checkedCut(zone)) return 0;
     let removed = 0;
     for (const trip of await store.allTrips()) {
         if (trip.endSent) continue;
@@ -340,6 +342,7 @@ export async function cleanZone(
     current = () => true,
     remove: AccountApi['deletePoints'] = api.deletePoints.bind(api),
 ): Promise<Cleaned> {
+    if (!checkedCut(zone)) return { trips: 0, cleaned: 0, stopped: 'failed' };
     const found = await allTrips(api, current);
     if ('stopped' in found) return { trips: 0, cleaned: 0, stopped: found.stopped };
 
@@ -363,6 +366,7 @@ export async function cleanZone(
         looked++;
         const track = (read.body as { track: { seq: number[]; lat: number[]; lon: number[] } }).track;
         const ranges = stretchesInside(track, zone, distance);
+        if (!ranges) return { trips: looked, cleaned, stopped: 'failed' };
         for (let at = 0; at < ranges.length; at += RANGES_PER_REQUEST) {
             const chunk = ranges.slice(at, at + RANGES_PER_REQUEST);
             if (!current()) return { trips: looked, cleaned, stopped: 'signin' };

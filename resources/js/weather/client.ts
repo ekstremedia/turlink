@@ -25,6 +25,7 @@
 // rain's renewal every few minutes is not such a moment: it judges the zones first, and takes the cell off only where
 // they no longer allow it.
 import type { Zone } from '../record/types';
+import { checkedCut } from '../record/zones';
 import { FORGET_EVENT, ZONES_EVENT } from './forget';
 import { createMemory } from './memory';
 import { KEPT_AFTER_MS, nextHourAt, parseAnswer, type Answer, type Shown } from './model';
@@ -80,7 +81,12 @@ export interface WeatherDeps {
     showStart: (rain: Rain | null) => void;
 }
 
-export function createWeather({ zones, walking, show, showStart }: WeatherDeps) {
+export function createWeather({ zones: readZones, walking, show, showStart }: WeatherDeps) {
+    // Check again when the request leaves, including after the map's settling delay.
+    async function zones() {
+        const known = await readZones();
+        return known?.every(checkedCut) ? known : null;
+    }
     let looked: Looked | null = null;
     /** Counts the looks, so that a slow read of the zones does not answer for an older one. */
     let turn = 0;

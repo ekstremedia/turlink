@@ -794,6 +794,8 @@ describe('the words', () => {
         const host = await open(fakeApi([link('a')]), messages, locale);
 
         expect(host.querySelector('h2')!.textContent).toBe(messages['share.sheet.title']);
+        const identity = { nb: 'navnet ditt', nn: 'namnet ditt', en: 'your name', es: 'tu nombre' };
+        expect(q(host, 'share-link-intro')!.textContent).toContain(identity[locale as keyof typeof identity]);
         expect(q(host, 'share-make')!.textContent!.trim()).toBe(messages['share.sheet.make']);
         for (const control of host.querySelectorAll<HTMLElement>('select, input, button')) {
             const name =

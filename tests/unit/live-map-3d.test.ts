@@ -5,8 +5,9 @@
 // switching the base layer never calls `setStyle` (which would wipe kart3d's terrain). What kart3d itself does in a real
 // browser (the terrain and the pitch) is `tests/browser/live-3d.spec.ts`.
 import { readFileSync } from 'node:fs';
+import { webcrypto } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
-import { liveStyle, terrainOf } from '../../resources/js/map/live-style';
+import { terrainOf } from '../../resources/js/map/live-style';
 import { HEAT_LAYERS, HEAT_SOURCE } from '../../resources/js/map/heat-layers';
 import { heatTrails } from '../../resources/js/trips/heat-trails';
 import { EASE, PANE_MS, SCREEN_MS, SMALL_MS } from '../../resources/js/motion';
@@ -282,6 +283,7 @@ const visibility = (id: string) => world.map.getLayoutProperty(id, 'visibility')
 
 beforeEach(() => {
     world.plainMaps = 0;
+    vi.stubGlobal('crypto', webcrypto);
     world.viewerCalls.length = 0;
     world.viewer = null;
     world.map = null;
@@ -1022,7 +1024,28 @@ describe('switching the base layer keeps kart3d’s terrain', () => {
         expect(asked()).toContain('/map/satellite.json');
         const options = JSON.stringify(world.viewerCalls[0]!.options);
         expect(options).not.toContain('arcgisonline');
-        expect(liveStyle(satellite, '/tiles', ORIGIN).sources.imagery).toBeDefined();
+        expect(world.map.getSource('imagery').serialize()).toEqual(satellite.sources.imagery);
+        for (const layer of ['outdoor', 'satellite']) {
+            expect(fetch).toHaveBeenCalledWith('/map/' + layer + '.json', {
+                credentials: 'omit',
+                referrerPolicy: 'no-referrer',
+                redirect: 'error',
+            });
+        }
+    });
+
+    it('refuses changed map resources before starting the viewer', async () => {
+        const style = { ...outdoor, sprite: 'https://other.test/sprite' };
+        vi.mocked(fetch).mockResolvedValueOnce(Response.json(style));
+        await expect(start()).rejects.toThrow();
+        expect(world.viewerCalls).toHaveLength(0);
+
+        const imagery = { ...satellite.sources.imagery, tiles: ['https://other.test/{z}/{x}/{y}'] };
+        vi.mocked(fetch)
+            .mockResolvedValueOnce(Response.json(outdoor))
+            .mockResolvedValueOnce(Response.json({ ...satellite, sources: { ...satellite.sources, imagery } }));
+        await expect(start('satellite')).rejects.toThrow();
+        expect(world.viewerCalls).toHaveLength(0);
     });
 
     it('keeps the provider out even for a direct Satellite request without permission', async () => {

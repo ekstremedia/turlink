@@ -6,7 +6,7 @@ use laravel::time::ToSpan;
 use laravel::{Application, inertia};
 use laravel_yr::{YrConfig, YrServiceProvider};
 
-use crate::config::developer::Developer;
+use crate::config::developer::{Developer, is_deployed};
 use crate::config::mail::Smtp;
 use crate::config::tech_stack::TechStack;
 use crate::http::errors::api_error_keys;
@@ -34,6 +34,13 @@ pub fn configure() -> ApplicationBuilder {
             providers.add(YrServiceProvider);
         })
         .with_config(|config, env| {
+            // A copied development setting must not expose request details or sign-in cookies on a public site.
+            if is_deployed(&config.app.env) {
+                config.app.debug = false;
+                config.session.secure = Some(true);
+                config.session.http_only = true;
+            }
+
             // Off until `YR_ENABLED` says otherwise, so that every existing `.env` keeps starting and nothing is
             // sent to MET before a person has read its terms.
             config.section_mut::<YrConfig>().enabled = env.get("YR_ENABLED").unwrap_or(false);

@@ -51,6 +51,13 @@ function setup(zones: Zone[] | null = []) {
 }
 
 describe('the request', () => {
+    it('withholds even a rounded forecast when a stored zone is damaged', async () => {
+        const net = stubFetch(answer());
+        const screen = setup([{ id: 1, lat: 91, lon: 10, radius: 200, shift: { bearing: 0, fraction: 0.5 } }]);
+        await screen.look(PEAK);
+        expect(net.calls).toEqual([]);
+    });
+
     it('carries no cookie and no referrer, stays on our origin and names only the cell', async () => {
         const net = stubFetch(answer());
         const screen = setup();

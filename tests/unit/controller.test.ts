@@ -3577,6 +3577,20 @@ describe('a hidden zone made in another tab (R19, R21)', () => {
         expect((await it.store.trip('of-a'))!.failed).toBeUndefined();
     });
 
+    it('pauses uploads without losing queued points until a damaged zone is repaired', async () => {
+        const it = setup({ discovered: ACCOUNT });
+        await unsentWalk(it, 'of-a', ME);
+        await it.store.putZone({ ...HOME, lat: 91 });
+        await it.ctl.init();
+        await it.ctl.sync.flush();
+        expect(it.server.calls).toEqual([]);
+        expect(await it.store.queueLength('of-a')).toBe(3);
+        await it.store.putZone({ ...HOME, lat: 30 });
+        await it.ctl.zonesChanged();
+        await it.ctl.sync.flush();
+        expect(it.server.trips.get('of-a')!.stored).toEqual([0, 1, 2]);
+    });
+
     it('needs no ruler when there are no zones', async () => {
         const it = setup({ discovered: ACCOUNT });
         await unsentWalk(it, 'of-a', ME);
