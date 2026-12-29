@@ -14,7 +14,9 @@ pub static LANDING_CSS: LazyLock<String> = LazyLock::new(|| {
     compact(concat!(
         include_str!("../../resources/css/tokens.css"),
         include_str!("../../resources/css/base.css"),
+        include_str!("../../resources/css/reading-tools.css"),
         include_str!("../../resources/css/quiet.css"),
+        include_str!("../../resources/css/ridge.css"),
         include_str!("../../resources/css/summit.css"),
         include_str!("../../resources/css/landing.css"),
     ))
@@ -29,6 +31,7 @@ pub static UNAVAILABLE_CSS: LazyLock<String> = LazyLock::new(|| {
         include_str!("../../resources/css/tokens.css"),
         include_str!("../../resources/css/theme.css"),
         include_str!("../../resources/css/base.css"),
+        include_str!("../../resources/css/reading-tools.css"),
         include_str!("../../resources/css/contour-message.css"),
     ))
 });
@@ -38,11 +41,21 @@ pub static ABOUT_CSS: LazyLock<String> = LazyLock::new(|| {
     compact(concat!(
         include_str!("../../resources/css/tokens.css"),
         include_str!("../../resources/css/base.css"),
+        include_str!("../../resources/css/reading-tools.css"),
         include_str!("../../resources/css/quiet.css"),
         include_str!("../../resources/css/theme.css"),
         include_str!("../../resources/css/page-contours.css"),
         include_str!("../../resources/css/about.css"),
     ))
+});
+
+/// The sources guide adds a topic index and an illustrated map to the reading layout.
+pub static SOURCES_CSS: LazyLock<String> = LazyLock::new(|| {
+    format!(
+        "{}{}",
+        ABOUT_CSS.as_str(),
+        compact(include_str!("../../resources/css/sources.css"))
+    )
 });
 
 /// The release list adds its rules only on the history page.
@@ -59,7 +72,9 @@ pub static LEGAL_CSS: LazyLock<String> = LazyLock::new(|| {
     compact(concat!(
         include_str!("../../resources/css/tokens.css"),
         include_str!("../../resources/css/base.css"),
+        include_str!("../../resources/css/reading-tools.css"),
         include_str!("../../resources/css/quiet.css"),
+        include_str!("../../resources/css/ridge.css"),
         include_str!("../../resources/css/summit.css"),
         include_str!("../../resources/css/about.css"),
         include_str!("../../resources/css/legal.css"),
@@ -72,6 +87,7 @@ pub static TECH_STACK_CSS: LazyLock<String> = LazyLock::new(|| {
     compact(concat!(
         include_str!("../../resources/css/tokens.css"),
         include_str!("../../resources/css/base.css"),
+        include_str!("../../resources/css/reading-tools.css"),
         include_str!("../../resources/css/quiet.css"),
         include_str!("../../resources/css/theme.css"),
         include_str!("../../resources/css/page-contours.css"),

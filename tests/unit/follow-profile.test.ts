@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { TERRAIN_MAXZOOM } from '../../resources/js/map/style';
 import type { FetchTile } from '../../resources/js/map/terrain-heights';
 import { terrainProfile } from '../../resources/js/routes/follow-profile';
+import { profileLine } from '../../resources/js/routes/profile-line';
 import type { Lines } from '../../resources/js/trips/api';
 
 const fetchTile = vi.fn<FetchTile>();
@@ -14,6 +15,72 @@ const path = (width = 0.5): Lines => [[point(2100.25), point(2100.25 + width)]];
 
 beforeEach(() => {
     fetchTile.mockReset().mockResolvedValue(slope);
+});
+
+describe('profileLine', () => {
+    it('locates the pointer by metres along both arms of a bend, independent of vertex spacing', () => {
+        // At 60° north the eastward arm is a quarter of the walk.
+        const path = profileLine([
+            [10, 60],
+            [10.02, 60],
+            [10.02, 60.03],
+        ])!;
+        expect(path.length).toBeCloseTo(4447.8, 1);
+        expect(path.at(0.125)[0]).toBeCloseTo(10.01, 8);
+        expect(path.at(0.125)[1]).toBe(60);
+        expect(path.at(0.5)[0]).toBe(10.02);
+        expect(path.at(0.5)[1]).toBeCloseTo(60.01, 8);
+    });
+
+    it('handles stops at the start, at an exact sample distance and at the end', () => {
+        const path = profileLine([
+            [0, 0],
+            [0, 0],
+            [1, 0],
+            [1, 0],
+            [1, 0],
+            [1, 1],
+            [1, 1],
+        ])!;
+        expect(path.at(0)).toEqual([0, 0]);
+        expect(path.at(0.5)).toEqual([1, 0]);
+        expect(path.at(0.75)).toEqual([1, 0.5]);
+        expect(path.at(1)).toEqual([1, 1]);
+        expect(path.at(-0.1)).toEqual([0, 0]);
+        expect(path.at(1.1)).toEqual([1, 1]);
+    });
+
+    it('refuses unusable coordinates, no distance and a path across the date line', () => {
+        const invalid: Lines = [
+            [],
+            [[1, 1]],
+            [
+                [1, 1],
+                [1, 1],
+            ],
+            [
+                [NaN, 0],
+                [0, 0],
+            ],
+            [
+                [0, 0],
+                [0, Infinity],
+            ],
+            [
+                [0, 0],
+                [0, 91],
+            ],
+            [
+                [181, 0],
+                [179, 0],
+            ],
+            [
+                [179, 0],
+                [-179, 0],
+            ],
+        ];
+        for (const line of invalid) expect(profileLine(line)).toBeNull();
+    });
 });
 
 describe('terrainProfile', () => {

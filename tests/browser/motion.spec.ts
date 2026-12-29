@@ -487,7 +487,7 @@ for (const [motion, fades] of [
 test('the drawing dock opens from the short toolbar without stretching the pen on a phone', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await openPage(page);
-    await page.getByRole('button', { name: 'Tegn en ny rute' }).click();
+    await page.getByRole('button', { name: 'Lag en ny rute' }).click();
     const dock = page.locator('[data-edit=dock]');
     await expect(dock.locator('[data-edit=tool-pan]')).toHaveAttribute('aria-pressed', 'true');
     await expect.poll(() => progress(dock)).toBe(1);

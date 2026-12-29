@@ -59,7 +59,7 @@ pub async fn index(locale: Locale, Query(listing): Query<Listing>, tiles: Sectio
         page => format!("/admin/actions?page={page}"),
     };
 
-    let mut messages = locale.messages(&[
+    let mut prefixes = vec![
         "admin.nav.",
         "admin.log.",
         "admin.action.",
@@ -67,24 +67,11 @@ pub async fn index(locale: Locale, Query(listing): Query<Listing>, tiles: Sectio
         "account.field.",
         "nav.",
         "common.",
-    ]);
+    ];
     if rows.iter().any(|row| row.route_title.is_some()) {
-        messages.extend(locale.messages(&[
-            "admin.reviews.",
-            "map.profile.",
-            "trip.story.",
-            "community.editor.activity.",
-            "community.editor.grade.",
-            "community.editor.finish.",
-            "community.editor.suitable.",
-            "community.editor.preview",
-            "community.editor.places",
-            "community.editor.title",
-            "community.editor.description",
-            "community.editor.date",
-            "community.editor.time",
-        ]));
+        prefixes.extend_from_slice(super::reviews::SNAPSHOT_PREFIXES);
     }
+    let mut messages = locale.messages(&prefixes);
     // Only a developer's own site writes rows of Mark's, so a log without one on its page is not sent their
     // names. The rows decide and not the address: a developer's database keeps them under any host name.
     if !rows.iter().any(|row| row.action.starts_with("mark_")) {

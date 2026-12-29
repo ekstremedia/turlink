@@ -1,7 +1,7 @@
 <script setup vapor lang="ts">
-// One route or outing, in the list's place (`route-preview`): the trip panel. From the top: the name with its activity, grade and
+// One route or outing, in the list's place (`route-preview`): the trip panel. From the top: the name and byline with the activity, grade and
 // shape; the figures in one row; what one must know first, with the warnings the line runs into; the one button that follows it,
-// or why it cannot be followed; the description and who wrote it; rows that open in place (`RouteFold.vue`) for no warnings, the
+// or why it cannot be followed; the description; rows that open in place (`RouteFold.vue`) for no warnings, the
 // places and the messages from walkers; and last what the page does not do, and whose the data is. The bar over it is the panel's
 // (`RouteHead.vue`): the way back, the star, "More" (`RouteMore.vue`) and ✕.
 //
@@ -19,7 +19,10 @@ import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { useI18n } from '../../i18n';
 import { PANE_MS, useLeaving } from '../../motion';
 import { glide } from '../../motion-places';
-import { placeKind, placePaths } from '../../place-icons';
+import { placeKind } from '../../place-icons';
+import PlaceIcon from '../PlaceIcon.vue';
+import RoutePlaceDialog from './RoutePlaceDialog.vue';
+import RouteProfile from './RouteProfile.vue';
 import { metresText } from '../../record/format';
 import '../../routes/panel-icons';
 import AppIcon from '../ui/AppIcon.vue';
@@ -48,6 +51,8 @@ import RouteCredit from './RouteCredit.vue';
 import RouteFacts from './RouteFacts.vue';
 import RouteFold from './RouteFold.vue';
 import RouteHead from './RouteHead.vue';
+import RouteHistory from './RouteHistory.vue';
+import AuthorRoutes from './AuthorRoutes.vue';
 import RouteMessages from './RouteMessages.vue';
 import RouteMore from './RouteMore.vue';
 import RouteRow from './RouteRow.vue';
@@ -152,9 +157,9 @@ const season = computed(() =>
 );
 const suitable = computed(() => walk.value?.suitable.map((item) => t(`routes.community.${item}`)).join(' · '));
 const places = computed(() =>
-    (walk.value?.places ?? []).map(({ name, note, kind }) => {
+    (walk.value?.places ?? []).map(({ name, note, kind, lat, lon }) => {
         const known = placeKind(kind);
-        return { name: name || t(`trip.story.${known}`), note, drawing: placePaths[known] };
+        return { name: name?.trim() || t(`trip.story.${known}`), note, kind: known, lat, lon };
     }),
 );
 const isRoute = computed(() => full.value?.kind === 'route');
@@ -346,6 +351,26 @@ const warnedSaid = computed(() => {
 
 /** "More" is there with what it acts on: the version on show, before the person. */
 const acts = computed(() => !!(props.visible && props.may && state.preview && state.previewStatus === 'ready'));
+// Both the row and its marker refer to the same place on this version of the route.
+const authorOpen = ref(false);
+const selectedPlace = ref<number | null>(null);
+const placeShown = computed(() => (selectedPlace.value === null ? undefined : places.value[selectedPlace.value]));
+watch([walk, acts], () => {
+    selectedPlace.value = null;
+    authorOpen.value = false;
+});
+function visitRoute(id: string, title: string) {
+    authorOpen.value = false;
+    if (acts.value && id !== state.preview?.result.id) props.model.select(id, title, true);
+}
+function locate(index: number | null) {
+    const place = index === null ? undefined : places.value[index];
+    selectedPlace.value = null;
+    const camera = props.view?.camera();
+    if (place && camera)
+        props.view?.setCamera({ ...camera, lat: place.lat, lon: place.lon, zoom: Math.max(16, camera.zoom) });
+}
+
 const at = shallowRef<DOMRect | null>(null);
 const more = computed(() =>
     acts.value
@@ -411,6 +436,44 @@ const note = computed(() => {
             @back="emit('back')"
         />
         <h2 ref="heading" tabindex="-1" data-testid="route-preview-title">{{ title }}</h2>
+        <div v-if="walk" class="route-byline" data-testid="route-author">
+            <button
+                v-if="acts && walk.author && walk.can_contact"
+                type="button"
+                class="walker-identity"
+                data-testid="route-author-open"
+                aria-haspopup="dialog"
+                :title="t('routes.author.open', { name: walk.author })"
+                :aria-label="t('routes.author.open', { name: walk.author })"
+                @click="authorOpen = true"
+            >
+                <UserAvatar
+                    class="walker-avatar"
+                    :photo="walk.gravatar"
+                    :initials="walk.author.slice(0, 1).toUpperCase()"
+                />
+                <span>
+                    <strong>{{ walk.author }}</strong>, {{ t('routes.preview.walker') }}
+                    <time v-if="walk.walked_on || walk.month" :datetime="walk.walked_on || walk.month || undefined">{{
+                        walkedOn(walk, i18n)
+                    }}</time>
+                </span>
+                <AppIcon name="chevron-down" :size="18" />
+            </button>
+            <div v-else class="walker-identity">
+                <span class="walker-avatar" aria-hidden="true">
+                    <template v-if="walk.author">{{ walk.author.slice(0, 1).toUpperCase() }}</template>
+                    <AppIcon v-else name="user-round" :size="18" />
+                </span>
+                <span>
+                    <strong>{{ walk.author ?? t('routes.community.anonymous') }}</strong>,
+                    {{ t('routes.preview.walker') }}
+                    <time v-if="walk.walked_on || walk.month" :datetime="walk.walked_on || walk.month || undefined">{{
+                        walkedOn(walk, i18n)
+                    }}</time>
+                </span>
+            </div>
+        </div>
         <p v-if="result" class="route-preview-facts"><RouteFacts :facts="facts" /></p>
 
         <!-- One place says how the fetch goes, always there so that a change of it is read out. -->
@@ -506,6 +569,15 @@ const note = computed(() => {
             </p>
             <p v-if="going" class="route-going" data-testid="route-preview-going">{{ going }}</p>
 
+            <RouteProfile
+                v-if="walk?.profile && view && acts && state.preview.result.total_m"
+                :key="state.preview.result.id + '/' + state.preview.revision"
+                :samples="walk.profile"
+                :line="state.full?.[0] ?? state.preview.preview.lines[0] ?? []"
+                :total="state.preview.result.total_m"
+                :returns="state.preview.result.finish === 'return_same_way'"
+                :view="view"
+            />
             <p v-if="walk?.description" class="route-words-of" data-testid="route-description">
                 {{ walk.description }}
             </p>
@@ -517,23 +589,6 @@ const note = computed(() => {
             <p v-if="suitable" class="route-more-of">
                 <strong>{{ t('routes.community.suitable') }}</strong> {{ suitable }}
             </p>
-            <div v-if="walk" class="walker-identity" data-testid="route-author">
-                <UserAvatar
-                    v-if="walk.author"
-                    class="walker-avatar"
-                    :photo="walk.can_contact ? walk.gravatar : undefined"
-                    :initials="walk.author.slice(0, 1).toUpperCase()"
-                />
-                <span v-else class="walker-avatar" aria-hidden="true"><AppIcon name="user-round" :size="18" /></span>
-                <p>
-                    <strong>{{ walk.author ?? t('routes.community.anonymous') }}</strong>,
-                    {{ t('routes.preview.walker') }}
-                    <time v-if="walk.walked_on || walk.month" :datetime="walk.walked_on || walk.month || undefined">{{
-                        walkedOn(walk, i18n)
-                    }}</time>
-                </p>
-            </div>
-
             <RouteWarnings v-if="warned && (warned.none || warned.notes.length)" :said="warned" />
             <RouteFold
                 v-if="places.length"
@@ -543,25 +598,32 @@ const note = computed(() => {
                         ? t('routes.preview.place')
                         : t('routes.preview.places', { count: number(places.length) })
                 "
+                class="route-places"
                 :line="places.map(({ name }) => name).join(', ')"
                 testid="route-places"
             >
-                <p v-for="(place, index) in places" :key="index" class="walker-place">
-                    <svg
-                        width="21"
-                        height="21"
-                        viewBox="0 0 24 24"
-                        stroke="currentColor"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        stroke-width="2"
-                        fill="none"
-                        aria-hidden="true"
+                <div v-for="(place, index) in places" :key="index" class="walker-place">
+                    <button
+                        type="button"
+                        class="walker-place-open"
+                        data-testid="route-place-open"
+                        aria-haspopup="dialog"
+                        @click="selectedPlace = index"
                     >
-                        <path :d="place.drawing" />
-                    </svg>
-                    <span>{{ place.name }}<small v-if="place.note"> · {{ place.note }}</small></span>
-                </p>
+                        <PlaceIcon :kind="place.kind" badge />
+                        <span><strong>{{ place.name }}</strong><small v-if="place.note">{{ place.note }}</small></span>
+                    </button>
+                    <button
+                        type="button"
+                        class="square"
+                        data-testid="route-place-locate"
+                        :aria-label="t('routes.preview.place_locate', { name: place.name })"
+                        :title="t('routes.preview.place_locate', { name: place.name })"
+                        @click="locate(index)"
+                    >
+                        <AppIcon name="locate" :size="19" />
+                    </button>
+                </div>
             </RouteFold>
             <RouteMessages
                 v-if="acts && view && may"
@@ -570,7 +632,16 @@ const note = computed(() => {
                 :zones-now="zonesNow"
                 :view="view"
                 :preview="state.preview"
+                @place="selectedPlace = $event"
                 :viewer="viewer"
+                :may="may"
+            />
+            <RouteHistory
+                v-if="acts && walk && may"
+                :key="'history/' + state.preview.result.id + '/' + state.preview.revision"
+                :id="state.preview.result.id"
+                :revision="walk.revision"
+                :editor="walk.editor"
                 :may="may"
             />
 
@@ -578,7 +649,12 @@ const note = computed(() => {
                 <p v-if="followable" data-testid="route-follow-note">{{ note }}</p>
                 <template v-if="walk">
                     <p v-if="original">{{ original }}</p>
-                    <p v-if="walk.changes">{{ walk.changes }}</p>
+                    <p
+                        v-if="walk.changes && (!acts || !walk.revision || walk.revision === 1)"
+                        class="whitespace-pre-line"
+                    >
+                        {{ walk.changes }}
+                    </p>
                     <p>
                         <a class="route-licence" :href="licence" target="_blank" rel="noreferrer">{{
                             licenceName(walk.licence)
@@ -589,6 +665,22 @@ const note = computed(() => {
             <RouteCredit v-if="credit && !walk" :credit="credit" dated :added="full?.added_on" />
         </div>
         <RouteCredit v-else-if="credit" :credit="credit" dated />
+        <AuthorRoutes
+            v-if="acts && may && state.preview && walk?.author && walk.can_contact"
+            :key="state.preview.result.id + '/' + state.preview.revision"
+            :open="authorOpen"
+            :author="walk.author"
+            :id="state.preview.result.id"
+            :may="may"
+            @close="authorOpen = false"
+            @select="visitRoute"
+        />
+        <RoutePlaceDialog
+            v-if="places.length"
+            :place="placeShown"
+            @close="selectedPlace = null"
+            @zoom="locate(selectedPlace)"
+        />
         <RouteMore
             v-if="acts && state.preview && may"
             :id="state.preview.result.id"

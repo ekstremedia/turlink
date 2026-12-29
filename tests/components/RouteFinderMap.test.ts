@@ -113,16 +113,15 @@ describe('the map', () => {
     it('has a dot for each spot, and a press on one opens its preview with the line, the whole route framed', async () => {
         const harness = setupMap();
         const release = vi.spyOn(harness.ctl, 'releaseFollow');
-        const { host, fake, pressDot, strong } = await drawn({ harness });
+        const { host, fake, pressDot } = await drawn({ harness });
 
         await pressDot([3]);
         await vi.waitFor(() => expect(fake.line()).toBeDefined());
 
         expect(title(host)).toBe('Runde 3');
         expect(release).toHaveBeenCalled();
-        // Its own line says where it is: no dot of its own, and the other one steps back.
-        expect([fake.dots(), strong()]).toEqual([[[uuid(1), uuid(2)].join(' ')], [false, false]]);
-        expect(fake.layers.get('found-routes-dot')!['circle-opacity']).toBe(0.5);
+        // Only the preview belongs on the map until Back.
+        expect(fake.dots()).toEqual([]);
         expect(server.asked.filter((asked) => asked.url.includes(uuid(3))).map(({ url }) => url)).toEqual([
             `/api/routes/${uuid(3)}?revision=12&part=0`,
             `/api/routes/${uuid(3)}/line?revision=12`,
@@ -225,7 +224,7 @@ describe('the map', () => {
         }
 
         it('is the outing’s row: a press opens it, the pointer lifts it, and the row lights the path', async () => {
-            const { host, click, hover, lit } = await drawn(101, [row(1, outing(1, 101)), row(2)]);
+            const { host, fake, click, hover, lit } = await drawn(101, [row(1, outing(1, 101)), row(2)]);
             const its = () => id(host, `route-row-${uuid(1)}`)!;
             hover();
             await vi.waitFor(() => expect(its().classList.contains('trip-lifted')).toBe(true));
@@ -235,13 +234,14 @@ describe('the map', () => {
             expect(server.asked.at(-1)!.url).toContain(`/api/routes/${uuid(1)}`);
             expect(server.asked.some(({ url }) => url.includes(uuid(101)))).toBe(false);
             await press(id(host, 'route-back'));
+            fake.fire('render');
             await vi.waitFor(() => expect(lit()).toEqual([]));
             its().dispatchEvent(new Event('pointerenter'));
             await vi.waitFor(() => expect(lit()).toEqual([uuid(1), uuid(101)]));
         });
 
         it('leads to the outing also where neither is in the list, and to a choice where there are several', async () => {
-            const { host, click, lit } = await drawn(109, [row(1)]);
+            const { host, fake, click, lit } = await drawn(109, [row(1)]);
             const told = (n: number, more: object = {}) => {
                 const { id: of, covers_route, finish, total_m } = outing(n, 109, more) as Record<string, unknown>;
                 return { id: of, covers_route, finish, total_m };
@@ -255,6 +255,7 @@ describe('the map', () => {
             expect(id(host, 'route-chooser')).toBeNull();
             expect(document.activeElement).toBe(id(host, 'route-preview-title'));
             await press(id(host, 'route-back'));
+            fake.fire('render');
 
             server.queue.push(
                 reply(preview({ id: uuid(109), outings: [told(5), told(6, { finish: 'one_way', total_m: 2100 })] })),
@@ -291,8 +292,8 @@ describe('the map', () => {
             expect(server.asked.some(({ url }) => url.includes(`/api/routes/${uuid(109)}`))).toBe(true);
         });
 
-        it('stays in front while an outing of a part of it is chosen, looked at and left again', async () => {
-            const { host, click, lit } = await drawn(109, [row(1)]);
+        it('restores the highlighted path in the chooser after previewing part of it', async () => {
+            const { host, fake, click, lit } = await drawn(109, [row(1)]);
             const { id: of, covers_route, finish, total_m } = outing(5, 109, { covers_route: false });
             const outings = [{ id: of, covers_route, finish, total_m }];
             server.queue.push(reply(preview({ id: uuid(109), outings })));
@@ -307,7 +308,9 @@ describe('the map', () => {
             server.queue.push(reply(preview({ ...outing(5, 109, { covers_route: false }), name: 'Delen' })));
             await press(its);
             await vi.waitFor(() => expect(title(host)).toBe('Delen'));
+            expect(lit()).toEqual([]);
             await press(id(host, 'route-back'));
+            fake.fire('render');
             await vi.waitFor(() => expect(id(host, 'route-chooser')).not.toBeNull());
             await vi.waitFor(() => expect(lit()).toEqual([uuid(109)]));
         });
@@ -410,11 +413,20 @@ describe('the map', () => {
         expect(cross.dataset.testid).toBe('map-finder-close');
     });
 
-    it('returns the camera also after going by way of another marker’s chooser', async () => {
-        const { host, fake, pressDot } = await drawn();
+    it('ignores a stale hit on a hidden cluster and restores it with the camera on Back', async () => {
+        const { host, fake, pressDot, dot } = await drawn();
+        const hit = dot([1, 2]);
+        const cluster = fake.features[0]!;
         await pressDot([3]);
         await vi.waitFor(() => expect(fake.line()).toBeDefined());
 
+        fake.features.splice(0, Infinity, cluster);
+        fake.fire('click', hit);
+        await settle();
+        expect(title(host)).toBe('Runde 3');
+        expect(id(host, 'route-chooser')).toBeNull();
+        await press(id(host, 'route-back'));
+        await vi.waitFor(() => expect(fake.dots()).toHaveLength(2));
         await pressDot([1, 2]);
         await press(id(host, 'route-chooser-back'));
 

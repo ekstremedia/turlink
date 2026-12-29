@@ -1,15 +1,15 @@
 <script setup lang="ts">
 // The Inertia error page: every HTTP error, including unknown URLs, renders through this
-// component (`HandleInertiaRequests::error_page`). The text is the `error.<status>` key, then
-// `error.generic`; a page that did not send the error texts (a failure on a public page) shows
-// the server's own message, with no header and no way home, because it has no text to name them with.
+// component. The middleware supplies the header and translated errors. A minimal response
+// without these props can still display the server's message.
 import { computed } from 'vue';
 import WalkContours from '../components/WalkContours.vue';
 import AppIcon from '../components/ui/AppIcon.vue';
 import SiteHeader from '../components/SiteHeader.vue';
-import { useI18n } from '../i18n';
+import { useI18n, type LanguageLink } from '../i18n';
 
 const props = defineProps<{
+    languages?: LanguageLink[];
     error: {
         status: number;
         message: string;
@@ -27,7 +27,7 @@ const text = computed(() => {
 
 <template>
     <div class="contour-page">
-        <SiteHeader v-if="has('nav.main')" />
+        <SiteHeader v-if="languages && has('nav.main')" :languages="languages" />
         <main class="flex flex-1 flex-col">
             <WalkContours>
                 <span class="status-code">{{ error.status }}</span>

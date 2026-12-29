@@ -76,7 +76,7 @@
     border-top: none;
     padding-top: 6px;
 }
-.map-friends-panel .friend-text[data-initial] {
+.friend-text[data-initial] {
     grid-template-columns: auto minmax(0, 1fr);
     align-items: center;
     column-gap: 10px;
@@ -116,9 +116,6 @@
 .map-friends-panel [data-testid='friends-activity'] li {
     color: var(--muted);
     font-size: 0.9rem;
-}
-.account-panel .friends-view > .account-links {
-    justify-content: flex-start;
 }
 .map-friends-panel .account-links {
     margin-top: 12px;

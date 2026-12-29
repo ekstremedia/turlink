@@ -13,6 +13,7 @@ import {
     page,
     searches,
 } from './route-finder-support';
+import { previewAnswer } from '../../resources/js/routes/contract';
 import { easing, nextTick } from './mount';
 import { accountWith, setupMap } from './map-support';
 import { shareSheetSource } from '../../resources/js/components/map/share-sheet-source';
@@ -53,6 +54,21 @@ const route = {
         attribution: 'TurLink',
     },
 };
+const authorUrl = '/api/routes/' + uuid(1) + '/author';
+const recent = authorUrl + '?limit=4';
+const authorReads = () => server.asked.map(({ url }) => url).filter((url) => url.startsWith(authorUrl));
+const published = {
+    id: uuid(3),
+    title: '<b>Runden</b>',
+    published_at: '2026-12-12T10:00:00Z',
+    distance_m: 870,
+    ascent_m: 80,
+    activity: 'walking',
+    grade: 'easy',
+    licence: 'CC0',
+    drawing: [[0, 0, 240, 240]],
+};
+
 async function open(account: boolean | 'admin' = false, details: object = {}) {
     HTMLDialogElement.prototype.showModal = function () {
         this.setAttribute('open', '');
@@ -92,20 +108,23 @@ describe('walker routes', () => {
         expect(block.style.getPropertyValue('--high')).toBe('172px');
     });
 
-    it('reads from the name to the walk’s figures, the button, what it is like and who walked it', async () => {
+    it('credits the walker and dates the walk just below the title, before the figures and description', async () => {
         const host = await open(true, { author: 'lina', can_contact: true, ascent_m: 34.75, duration_s: 3900 });
         const panel = id(host, 'route-preview')!;
         const author = id(host, 'route-author')!;
-        expect(author.querySelector('strong')?.textContent).toBe('lina');
+        const button = id(author, 'route-author-open')!;
+        expect(button).toBeInstanceOf(HTMLButtonElement);
+        expect(button.textContent).toContain('lina');
+        expect(button.querySelector('.walker-avatar')?.textContent?.trim()).toBe('L');
         expect(author.textContent).toContain(nb['routes.preview.walker']);
-        expect(author.querySelector('[aria-hidden="true"]')?.textContent?.trim()).toBe('L');
+        expect(author.querySelector('time')?.dateTime).toBe('2025-03');
         expect(author.querySelector('.walker-avatar img')).toBeNull();
         const stats = id(panel, 'route-details')!;
         expect(stats.querySelectorAll('dl > div')).toHaveLength(3);
         expect(text(stats, 'route-details-length')).toContain('640 m');
         expect(text(stats, 'route-details-ascent')).toContain('35 m');
         expect(text(stats, 'route-details-time')).toContain('1 t 5 min');
-        const order = ['title', 'details', 'description', 'author', 'places', 'messages'].map((what) =>
+        const order = ['title', 'author', 'details', 'description', 'places', 'messages'].map((what) =>
             id(host, what === 'title' ? 'route-preview-title' : `route-${what}`)!,
         );
         for (const [at, part] of order.slice(1).entries())
@@ -138,9 +157,85 @@ describe('walker routes', () => {
     it.each([
         { author: null, can_contact: true },
         { author: 'lina', can_contact: false },
-    ])('does not fetch a photo for an anonymous or historic byline %o', async (credit) => {
+        { author: 'lina', can_contact: undefined },
+    ])('keeps an anonymous or historic byline private and inactive %o', async (credit) => {
         const host = await open(false, { ...credit, gravatar: uuid(42) });
+        expect(text(host, 'route-author')).toContain(credit.author ?? nb['routes.community.anonymous']);
+        expect(id(host, 'route-author-open')).toBeNull();
         expect(host.querySelector('.walker-avatar img')).toBeNull();
+        expect(authorReads()).toEqual([]);
+    });
+
+    it('lists the four newest routes for a guest and links to the full list without paging the dialog', async () => {
+        const host = await open(false, { author: 'lina', can_contact: true });
+        const button = id(host, 'route-author-open')!;
+        expect(button.querySelector('.walker-avatar')).not.toBeNull();
+        expect(button.textContent).toContain('lina');
+        expect(authorReads()).toEqual([]);
+        // This route is in the search results too. Open it directly, without the search's old revision or part.
+        const older = {
+            ...published,
+            id: uuid(2),
+            title: 'Brua',
+            published_at: '2026-12-01T10:00:00Z',
+            ascent_m: null,
+        };
+        // An older server can still answer with a whole page. The current route need not be among the latest four.
+        const routes = [published, older, ...[4, 5, 1].map((n) => ({ ...older, id: uuid(n), title: 'Tur ' + n }))];
+        server.queue.push(reply({ author: 'lina', routes, more: true }));
+        await press(button);
+        const dialog = () => id(host, 'route-author-dialog');
+        await vi.waitFor(() => expect(dialog()?.closest('dialog')?.open).toBe(true));
+        const rows = () => [...dialog()!.querySelectorAll('button[data-testid="author-route"]')];
+        await vi.waitFor(() => expect(rows()).toHaveLength(4));
+        expect(rows()[0]!.textContent).toContain(published.title);
+        expect(rows()[0]!.querySelector('b')).toBeNull();
+        expect(rows()[1]!.textContent).toContain(older.title);
+        expect(rows()[3]!.textContent).toContain('Tur 5');
+        expect(dialog()!.querySelector('[aria-current]')).toBeNull();
+        expect(id(dialog()!, 'author-routes-more')).toBeNull();
+        expect(id(dialog()!, 'author-routes-all')?.getAttribute('href')).toBe('/routes/' + uuid(1) + '/author');
+        expect(authorReads()).toEqual([recent]);
+
+        server.queue.push(
+            reply({
+                ...route,
+                result: { ...route.result, id: older.id, route_id: older.id, name: older.title },
+                community: { ...route.community, author: 'lina', can_contact: true },
+            }),
+        );
+        await press(rows()[1]);
+        await vi.waitFor(() => expect(text(host, 'route-preview-title')).toBe(older.title));
+        await vi.waitFor(() => expect(id(host, 'route-details')).not.toBeNull());
+        expect(server.asked.map(({ url }) => url)).toContain('/api/routes/' + older.id);
+        expect(dialog()?.closest('dialog')?.open).toBeFalsy();
+    });
+
+    it('withholds the list and the page link when the byline no longer matches', async () => {
+        const host = await open(false, { author: 'lina', can_contact: true });
+        server.queue.push(reply({ author: 'someone_else', routes: [published], more: false }));
+        await press(id(host, 'route-author-open'));
+        await vi.waitFor(() => expect(id(host, 'author-routes-retry')).not.toBeNull());
+        expect(id(host, 'author-route')).toBeNull();
+        expect(id(host, 'author-routes-all')).toBeNull();
+    });
+
+    it('keeps the route in place if the author list fails and retries only on request', async () => {
+        const host = await open(true, { author: 'lina', can_contact: true });
+        const title = text(host, 'route-preview-title');
+        server.queue.push(reply({}, 503));
+        await press(id(host, 'route-author-open'));
+        await vi.waitFor(() => expect(id(host, 'author-routes-retry')).not.toBeNull());
+        expect(id(host, 'author-route')).toBeNull();
+        expect(text(host, 'route-preview-title')).toBe(title);
+        expect(authorReads()).toEqual([recent]);
+        server.queue.push(reply({ author: 'lina', routes: [published], more: false }));
+        await press(id(host, 'author-routes-retry'));
+        await vi.waitFor(() => expect(text(host, 'author-route')).toContain(published.title));
+        expect(id(host, 'author-routes-retry')).toBeNull();
+        expect(document.activeElement).toBe(id(host, 'author-route'));
+        expect(id(host, 'author-routes-all')?.getAttribute('href')).toBe('/routes/' + uuid(1) + '/author');
+        expect(authorReads()).toEqual([recent, recent]);
     });
 
     it('opens Friends with just the author, waits for an explicit request and returns to the route', async () => {
@@ -258,6 +353,7 @@ describe('walker routes', () => {
         await press(id(host, 'route-more'));
         expect(id(host, 'route-more-login')!.getAttribute('href')).toBe('/login');
         expect(id(host, 'route-copy')).toBeNull();
+        expect(id(host, 'route-amend')).toBeNull();
         expect(id(host, 'route-report-open')).toBeNull();
         await press(id(host, 'route-back'));
         await press(id(host, 'route-activities'));
@@ -270,6 +366,7 @@ describe('walker routes', () => {
         const host = await open(true);
         post.mockResolvedValueOnce({ status: 409 });
         await press(id(host, 'route-more'));
+        expect(id(host, 'route-amend')!.getAttribute('href')).toBe('/gpx#amend=' + uuid(1) + '.93');
         await press(id(host, 'route-copy'));
         await vi.waitFor(() =>
             expect(post).toHaveBeenCalledWith('POST', 'route-plans', { copy_id: uuid(1), copy_revision: '93' }),
@@ -406,7 +503,113 @@ describe('walker routes', () => {
         const host = await open();
         const headings = [...id(host, 'route-preview')!.querySelectorAll('h3')].map((one) => one.textContent);
         expect(headings.some((one) => one!.includes(nb['routes.preview.place']))).toBe(true);
-        expect(headings).toHaveLength(2);
+        expect(headings).toContain(nb['routes.community.history']);
+        expect(headings).toHaveLength(3);
+    });
+
+    it('shows the latest editor separately and reads older editions only on request, even as a guest', async () => {
+        const host = await open(false, { revision: 4, author: 'author', editor: 'editor' });
+        const history = '/api/routes/' + uuid(1) + '/history';
+        const reads = () => server.asked.map(({ url }) => url).filter((url) => url.startsWith(history));
+        const toggle = id(host, 'route-history-toggle')!;
+        expect(text(host, 'route-author')).toContain('author');
+        expect(toggle.textContent).toContain('editor');
+        expect(reads()).toEqual([]);
+        const entry = {
+            revision: 4,
+            editor: 'editor',
+            published_at: '2026-12-19T12:00:00Z',
+            changes: '<b>Parking</b>',
+        };
+        server.queue.push(reply({ more: true, revisions: [entry] }));
+        await press(toggle);
+        await vi.waitFor(() => expect(text(host, 'route-history')).toContain(entry.changes));
+        expect(id(host, 'route-history')!.querySelector('b')).toBeNull();
+        expect(reads()).toEqual([history]);
+        server.queue.push(reply({ more: false, revisions: [{ ...entry, revision: 1, editor: null, changes: '' }] }));
+        await press(id(host, 'route-history-more'));
+        await vi.waitFor(() => expect(text(host, 'route-history')).toContain(nb['routes.community.anonymous']));
+        expect(id(host, 'route-history-more')).toBeNull();
+        await press(toggle);
+        await press(toggle);
+        expect(reads()).toEqual([history, history + '?before=4']);
+    });
+
+    it('refuses to mix edits from a newer publication into an older preview', async () => {
+        const host = await open(true, { revision: 2 });
+        server.queue.push(
+            reply({
+                more: false,
+                revisions: [
+                    { revision: 3, editor: 'other', published_at: '2026-12-19T12:00:00Z', changes: 'Newer text' },
+                ],
+            }),
+        );
+        await press(id(host, 'route-history-toggle'));
+        await vi.waitFor(() => expect(text(host, 'route-history')).toContain(nb['routes.community.history_error']));
+        expect(text(host, 'route-history')).not.toContain('Newer text');
+    });
+
+    it('opens a place without a name from the list, with the same note and kind as the pin', async () => {
+        const host = await open();
+        expect(id(host, 'route-profile')).toBeNull();
+        await press(id(host, 'route-places-toggle'));
+        await press(id(host, 'route-place-open'));
+        expect(text(host, 'route-place-dialog')).toContain('Parkering');
+        expect(text(host, 'route-place-dialog')).toContain('Ved elva');
+        expect(id(host, 'route-place-locate')?.getAttribute('aria-label')).toContain('Parkering');
+        await press(id(host, 'route-place-zoom'));
+        expect(id(host, 'route-place-dialog')?.hasAttribute('open')).toBeFalsy();
+    });
+
+    it('rejects a malformed or unordered profile before drawing it', () => {
+        const check = (profile: unknown) => previewAnswer({ ...route, community: { ...route.community, profile } });
+        expect(
+            check([
+                [0, -3],
+                [500, 6],
+            ]),
+        ).toBe(true);
+        expect(check([[0, 0]])).toBe(false);
+        expect(
+            check([
+                [1, 1],
+                [1, 2],
+            ]),
+        ).toBe(false);
+        expect(
+            check([
+                [100, 3],
+                [25, 4],
+            ]),
+        ).toBe(false);
+        expect(
+            check([
+                [0, 1],
+                [1, Infinity],
+            ]),
+        ).toBe(false);
+        expect(check(Array.from({ length: 193 }, (_, i) => [i, 1]))).toBe(false);
+    });
+
+    it('reads height by distance across an unevenly sampled route and clears it on exit', async () => {
+        const host = await open(false, {
+            profile: [
+                [0, 20],
+                [160, 100],
+                [640, 40],
+            ],
+        });
+        const handle = id(host, 'route-profile-handle') as HTMLInputElement;
+        expect(text(host, 'route-profile-readout')).toContain('100');
+        vi.spyOn(handle, 'getBoundingClientRect').mockReturnValue(new DOMRect(5, 0, 200, 80));
+        handle.dispatchEvent(new MouseEvent('pointermove', { clientX: 130 }));
+        await nextTick();
+        expect(text(host, 'route-profile-readout')).toContain('400 m');
+        expect(text(host, 'route-profile-readout')).toContain('70 m');
+        handle.dispatchEvent(new MouseEvent('pointerleave'));
+        await nextTick();
+        expect(text(host, 'route-profile-readout')).toContain('100');
     });
 
     it('opens a row in place and closes it again, and what is closed is out of reach', async () => {

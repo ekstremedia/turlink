@@ -2,9 +2,12 @@
 // picture. Every value is text, never markup: a source name is shown as it is written, but for its underscores (`shownName`).
 // A code with no text here is left out, so no code of the server reaches the screen.
 import type { I18n } from '../i18n';
+import { placeKind } from '../place-icons';
 import { listDistanceText, metresText } from '../record/format';
 import type { FollowFacts } from '../trips/types';
 import { hasLines, type FollowReason, type LineAnswer, type LinesAnswer, type PreviewAnswer } from './contract';
+import { pathOf } from './drawing';
+export { pathOf } from './drawing';
 import { catalogueDay, creditOf } from './credit';
 import { metresBetween, type Place, type Row, type Unlisted } from './finder';
 
@@ -194,17 +197,6 @@ const isFar = ([lon, lat]: [number, number], position: Place | null) =>
 export const whyNot = (reason: FollowReason, { t, has }: I18n): string =>
     has(reason) ? t(reason) : t('routes.state.unavailable');
 
-/** A row's small picture as one SVG path in the source's square of 240; a part of one point is a dot. */
-export function pathOf(drawing: number[][] | undefined): string {
-    return (drawing ?? [])
-        .map((line) => {
-            let path = `M${line[0]} ${line[1]}`;
-            for (let at = 2; at + 1 < line.length; at += 2) path += `L${line[at]} ${line[at + 1]}`;
-            return line.length > 2 ? path : `${path}h0`;
-        })
-        .join('');
-}
-
 /**
  * Pieces so short and far apart that a row would show specks: under 60 units (10 px) of line in all, the route's sign says more.
  */
@@ -254,12 +246,17 @@ export function followFacts(
 ): FollowFacts {
     const { t, date } = i18n;
     if (community) {
-        const { author, licence, credit, changes, ascent_m, duration_s } = community;
+        const { author, licence, credit, changes, ascent_m, duration_s, description, profile, places } = community;
         const by = [author ?? t('routes.community.anonymous'), walkedOn(community, i18n)].filter(Boolean).join(' · ');
         return {
             ascentM: ascent_m,
+            distanceM: result.total_m ?? line.total_m,
             durationS: duration_s,
-            notes: [by, basedOn(credit, t), changes, licence.replaceAll('-', ' ')].filter(Boolean),
+            byline: by,
+            description,
+            profile,
+            places: places.map(({ name, kind, note }) => ({ label: name || t(`trip.story.${placeKind(kind)}`), note })),
+            notes: [basedOn(credit, t), changes, licence.replaceAll('-', ' ')].filter(Boolean),
         };
     }
     const { attribution, sourceDate } = creditOf(notice);

@@ -172,7 +172,7 @@ export interface ControllerState {
     sync: SyncState;
     settings: Settings;
     /** Access to third-party imagery, independent of any account or view-link layer preference. */
-    satelliteAccess: 'disabled' | 'off' | 'asking' | 'allowed';
+    satelliteAccess: 'disabled' | 'off' | 'allowed';
     /**
      * Layer and detail overrides from an opened `/map` view link: kept beside `settings` so they are never written to
      * `localStorage` or the account, and survive `choices.adopt`. Pressing a switch saves that one setting and clears

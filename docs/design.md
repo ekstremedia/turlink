@@ -31,7 +31,9 @@ A review names the rule by its number.
    dialog's way back. The answers of a dialog or a sheet are in sight without scrolling, on a phone on its side too. A
    warning is read first, so there the answer waits below it. Only a long question in letters twice as large may scroll
    to its answers. Colours, corners and durations come from `resources/css/tokens.css`, and the colours drawn on the
-   map from `map-tokens.css`.
+   map from `map-tokens.css`. Keep the language flag and theme switch together in the header. Use `ReadingTools.vue`
+   or the plain view’s `partials/reading_tools.html`. When following a route hides the header on a phone, keep both
+   choices in the map menu.
 7. **Few words.** Each thing is said once, in one short sentence. An icon that people know needs no words beside it,
    only a tooltip and a name for screen readers. A person is shown once, by the display name they share, or else by
    their username.
