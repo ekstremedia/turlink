@@ -20,7 +20,8 @@ written as [Release notes](docs/changelog.md) says.
 - Pin CI actions and the weather client by commit, and limit elevation to deployment steps that need it.
 
 - A page with what is new, in four languages and without signing in. The apps read the same list.
-- A walker's route opens from the favourites again. It was loaded over and over until the server refused.
+- A walker's route opens from the favourites again, also in the apps that are installed. It was loaded over and over until
+  the server refused.
 - The panel for the simulated friend Mark keeps its answer to a press for at least five seconds, so that it can be read.
 
 ## v2026.12.29

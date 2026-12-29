@@ -395,6 +395,9 @@ async fn copies_keep_credit_and_updates_wait_for_review(app: Application) -> lar
     let (id, version) = approved(&site, &author).await?;
     let details = app.get(format!("/api/routes/{id}")).await.json();
     assert_eq!(details["community"]["walked_on"], "2024-02-29");
+    // Its own route, and all of it: an app that has it as a favourite would else look for a route to open in its place.
+    assert_eq!(details["result"]["route_id"], id);
+    assert_eq!(details["result"]["covers_route"], true);
     let copy = json!({"copy_id":id,"copy_revision":version});
     let saved = site.post(&user, "/route-plans", copy.clone()).await;
     saved.assert_ok();
