@@ -6,6 +6,7 @@
         "changelog.note.landscape_menu",
         "changelog.note.gpx_draft",
         "changelog.note.route_changes",
+        "changelog.note.draw_weak_signal",
         "changelog.note.live_choices"
     ],
     "published": [

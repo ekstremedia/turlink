@@ -45,6 +45,9 @@ const NUDGE_LARGE_M = 10;
 /** How far the buttons that draw "a point to the north" put it from the end of the route, in metres. */
 export const DRAW_STEP_M = 100;
 
+/** How long an edit waits for the terrain's height before it is made without one. Every later edit waits behind it. */
+export const TERRAIN_WAIT_MS = 5_000;
+
 /**
  * What the map, which is loaded on its own and later, gives the editor: the ground's height at a place (from the terrain
  * tiles, `null` where there is none), and the place at the middle of the map. The editor holds no map code, so a visitor
@@ -246,6 +249,8 @@ export function createEditing(
     const focusedSuggestion = shallowRef<number | null>(null);
     const breakNext = shallowRef(false);
     let map: MapAccess | null = null;
+    /** Lookups that ran out of time and are still out. Until they end no other edit waits: a stroke asks many times. */
+    let overdue = 0;
 
     function say(text: string) {
         announcement.value = text;
@@ -397,15 +402,31 @@ export function createEditing(
 
     /**
      * What the terrain says about the height at a place: `ele` is the ground's height, or null when there is none (no map
-     * yet, or the terrain has no tile there). `unread` is a lookup that FAILED (the network): the height is not known for now,
-     * which is not the same as the terrain having none, and is told differently. The call journalled is what is made, with
-     * no height either way, so a replay gives the same trip without any terrain.
+     * yet, or the terrain has no tile there). `unread` is a lookup that FAILED or did not answer in time (the network): the
+     * height is not known for now, which is not the same as the terrain having none, and is told differently. The call
+     * journalled is what is made, with no height either way, so a replay gives the same trip without any terrain.
      */
     async function lookup(lon: number, lat: number): Promise<{ ele: number | null; unread: boolean }> {
+        let timer: ReturnType<typeof setTimeout> | undefined;
         try {
-            return { ele: (await map?.heightAt(lon, lat)) ?? null, unread: false };
+            const height = map?.heightAt(lon, lat);
+            // With no wait a height that the map already has still comes first: it needs no turn of the event loop.
+            const wait = overdue ? 0 : TERRAIN_WAIT_MS;
+            const late = new Promise<never>((_, reject) => {
+                timer = setTimeout(() => {
+                    if (wait && height) {
+                        const answered = () => void overdue--;
+                        overdue++;
+                        height.then(answered, answered);
+                    }
+                    reject(new Error('the terrain did not answer in time'));
+                }, wait);
+            });
+            return { ele: (await Promise.race([height, late])) ?? null, unread: false };
         } catch {
             return { ele: null, unread: true };
+        } finally {
+            clearTimeout(timer);
         }
     }
 

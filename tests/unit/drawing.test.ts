@@ -1,8 +1,14 @@
 // Drawing a route with the editor over the REAL core: the first point of a blank route, the heights read from the terrain (and no
 // height where there is none), the drawn route's totals with no time in them, the end-of-segment rule, a segment of its own,
 // split and merge and what the visitor is told, one undo for each point, and the keyboard's ways of pointing at a place.
-import { describe, expect, it, vi } from 'vite-plus/test';
-import { createEditing, DRAW_STEP_M, type Editing, type MapAccess } from '../../resources/js/gpx/editing';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
+import {
+    createEditing,
+    DRAW_STEP_M,
+    TERRAIN_WAIT_MS,
+    type Editing,
+    type MapAccess,
+} from '../../resources/js/gpx/editing';
 import { createTripCursor } from '../../resources/js/gpx/cursor';
 import { journalEntry } from '../../resources/js/gpx/journal-entry';
 import { createViewer } from '../../resources/js/gpx/viewer';
@@ -786,5 +792,166 @@ describe('leaving a drawn route', () => {
         expect(editing.tool.value).toBe('select');
         expect(editing.breakNext.value).toBe(false);
         expect(editing.on.value).toBe(false);
+    });
+});
+
+// A weak signal: the request for the terrain tile is neither answered nor refused. Every edit waits for the one before it, so
+// one such request held the drawing, undo and the saving for as long as it hung.
+describe('drawing while the terrain does not answer', () => {
+    /** A map whose lookups hang until the test answers them, except at the places it already knows. */
+    function hangingMap(known: (lon: number) => number | undefined = () => undefined) {
+        const waiting: Array<{ lon: number; answer(height: number): void; fail(): void }> = [];
+        const map: MapAccess = {
+            heightAt(lon) {
+                const height = known(lon);
+                if (height !== undefined) return Promise.resolve(height);
+                return new Promise((resolve, reject) => {
+                    waiting.push({ lon, answer: resolve, fail: () => reject(new Error('gave up')) });
+                });
+            },
+            centre: () => ({ lon: 8.8, lat: 61.5 }),
+        };
+        return { map, waiting };
+    }
+    const unread = (n: number) => nb['gpx.draw.done.append_unread'].replace('{number}', String(n));
+    /** Lets the core, which runs beside the clock, finish what was asked of it. */
+    const rest = (editing: Editing) => vi.waitFor(() => expect(editing.busy.value).toBe(0));
+    const noHeight = (ele: ArrayLike<number>) => Array.from(ele).map((height) => Number.isNaN(height));
+
+    beforeEach(() => void vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }));
+    afterEach(() => void vi.useRealTimers());
+
+    it('draws the points without a height, says that it could not be read, and is free again', async () => {
+        const { editing, track } = await drawing(hangingMap().map);
+
+        void editing.drawAt(8.8, 61.5);
+        void editing.drawAt(8.81, 61.5);
+        await vi.advanceTimersByTimeAsync(TERRAIN_WAIT_MS - 1);
+        expect(track().pointCount).toBe(0);
+        expect(editing.busy.value).toBe(2);
+        await vi.advanceTimersByTimeAsync(1);
+        // The second waited behind the first, and does not wait as long once more.
+        await vi.waitFor(() => expect(track().pointCount).toBe(1));
+        await vi.advanceTimersByTimeAsync(0);
+        await rest(editing);
+
+        expect(track().pointCount).toBe(2);
+        expect(noHeight(track().ele)).toEqual([true, true]);
+        expect(editing.announcement.value).toBe(unread(2));
+        await editing.settled();
+        expect(await editing.undo()).toBe(true);
+        expect(track().pointCount).toBe(1);
+    });
+
+    it('takes a height that comes late but in time', async () => {
+        const { map, waiting } = hangingMap();
+        const { editing, track } = await drawing(map);
+
+        void editing.drawAt(8.8, 61.5);
+        await vi.advanceTimersByTimeAsync(TERRAIN_WAIT_MS - 1000);
+        waiting[0]!.answer(900);
+        await rest(editing);
+
+        expect([...track().ele]).toEqual([900]);
+        // Its own limit went with the answer: nothing is left that could go off.
+        expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('leaves the point as it was drawn when the answer comes afterwards, and waits for the terrain again', async () => {
+        const { map, waiting } = hangingMap();
+        const { editing, track } = await drawing(map);
+        void editing.drawAt(8.8, 61.5);
+        await vi.advanceTimersByTimeAsync(TERRAIN_WAIT_MS);
+        await rest(editing);
+
+        waiting[0]!.answer(900);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(noHeight(track().ele)).toEqual([true]);
+
+        void editing.drawAt(8.81, 61.5);
+        await vi.advanceTimersByTimeAsync(TERRAIN_WAIT_MS - 1000);
+        expect(track().pointCount).toBe(1);
+        waiting[1]!.answer(910);
+        await rest(editing);
+        expect(track().ele[1]).toBe(910);
+    });
+
+    it('waits for the terrain again once the request that hung has been given up', async () => {
+        const { map, waiting } = hangingMap();
+        const { editing, track } = await drawing(map);
+        void editing.drawAt(8.8, 61.5);
+        await vi.advanceTimersByTimeAsync(TERRAIN_WAIT_MS);
+        await rest(editing);
+
+        waiting[0]!.fail();
+        await vi.advanceTimersByTimeAsync(0);
+        void editing.drawAt(8.81, 61.5);
+        await vi.advanceTimersByTimeAsync(1000);
+        waiting[1]!.answer(910);
+        await rest(editing);
+
+        expect(track().ele[1]).toBe(910);
+    });
+
+    it('still uses the heights that the map has while another place hangs', async () => {
+        const { map } = hangingMap((lon) => (lon > 8.805 ? 700 : undefined));
+        const { editing, track } = await drawing(map);
+        void editing.drawAt(8.8, 61.5);
+        void editing.drawAt(8.81, 61.5);
+        await vi.advanceTimersByTimeAsync(TERRAIN_WAIT_MS);
+        await rest(editing);
+
+        expect(noHeight(track().ele)).toEqual([true, false]);
+        expect(track().ele[1]).toBe(700);
+    });
+
+    it('waits once for a whole freehand stroke, not once for every few points of it', async () => {
+        const { editing, track } = await drawing(hangingMap().map);
+        editing.setTool('freehand');
+
+        void editing.reshape(Array.from({ length: 40 }, (_, i) => ({ lon: 8.8 + i * 0.001, lat: 61.5 })));
+        await vi.advanceTimersByTimeAsync(TERRAIN_WAIT_MS + 100);
+        await rest(editing);
+
+        expect(track().pointCount).toBe(40);
+        expect(noHeight(track().ele).every(Boolean)).toBe(true);
+    });
+
+    it.each([
+        ['moved', (editing: Editing) => editing.move(1, 8.812, 61.5)],
+        ['nudged', (editing: Editing) => editing.nudge('north')],
+        ['put in between', (editing: Editing) => editing.insertAt(0, 8.805, 61.5)],
+        [
+            'moved with its whole route',
+            (editing: Editing) => editing.moveRoute((lon, lat) => ({ lon, lat: lat + 0.01 })),
+        ],
+    ] as const)('does not hold the editor for a point that is %s', async (_what, edit) => {
+        let hangs = false;
+        const { map } = hangingMap(() => (hangs ? undefined : 800));
+        const { editing, track } = await drawing(map);
+        await editing.drawAt(8.8, 61.5);
+        await editing.drawAt(8.81, 61.5);
+        const before = track();
+        hangs = true;
+
+        const done = edit(editing);
+        await vi.advanceTimersByTimeAsync(TERRAIN_WAIT_MS);
+
+        expect(await done).toBe(true);
+        expect(track()).not.toBe(before);
+        await rest(editing);
+    });
+
+    it('drops the point when another drawing was opened while it waited', async () => {
+        const { editing, track, viewer } = await drawing(hangingMap().map);
+        const drawn = editing.drawAt(8.8, 61.5);
+        await vi.advanceTimersByTimeAsync(1000);
+        await viewer.openDrawing('En annen rute');
+
+        await vi.advanceTimersByTimeAsync(TERRAIN_WAIT_MS);
+
+        expect(await drawn).toBe(false);
+        expect(track().pointCount).toBe(0);
+        await rest(editing);
     });
 });

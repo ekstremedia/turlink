@@ -36,7 +36,13 @@ vi.mock('@inertiajs/vue3', async () => (await import('./inertia-stub')).inertiaM
 // destroyed. The import and the style request are made together, when the map component is mounted, so
 // "no style request, no map component" is what "none of the map's code is loaded" looks like here (the
 // bundle test pins it in the built files).
-const map = vi.hoisted(() => ({ started: [] as unknown[], destroyed: 0, tracks: [] as unknown[] }));
+const map = vi.hoisted(() => ({
+    started: [] as unknown[],
+    destroyed: 0,
+    tracks: [] as unknown[],
+    // The terrain under a drawn point: 1 000 m.
+    height: async (): Promise<number | null> => 1000,
+}));
 vi.mock('../../resources/js/map', () => {
     return {
         startTripMap: (options: unknown) => {
@@ -45,8 +51,8 @@ vi.mock('../../resources/js/map', () => {
                 destroy: () => void map.destroyed++,
                 setTrack: (track: unknown) => void map.tracks.push(track),
                 setSuggestions: () => {},
-                // The terrain under a drawn point: 1 000 m, and the middle of the map in Jotunheimen.
-                heightAt: async () => 1000,
+                heightAt: () => map.height(),
+                // The middle of the map is in Jotunheimen.
                 centre: () => ({ lon: 8.8, lat: 61.5 }),
             };
         },
@@ -1443,6 +1449,35 @@ describe('drawing a route in the page', () => {
         ).toEqual(['elevation']);
         expect(host.querySelector('[data-graph="computed-note"]')).not.toBeNull();
         expect(map.tracks.at(-1)).toMatchObject({ pointCount: 3 });
+    });
+
+    it('goes on drawing, and can undo and save, when the terrain does not answer', async () => {
+        vi.stubGlobal('indexedDB', new IDBFactory());
+        const { host } = await drawing();
+        const terrain = vi.spyOn(map, 'height').mockImplementation(() => new Promise(() => {}));
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        try {
+            edit(host, 'draw-centre').click();
+            await vi.advanceTimersByTimeAsync(4_000);
+            expect(text(host, '[data-viewer="status"]')).toBe('Tegner «Tegnet rute»: 0 punkter.');
+
+            await vi.waitFor(
+                () => expect(text(host, '[data-viewer="status"]')).toBe('Tegner «Tegnet rute»: 1 punkt.'),
+                { timeout: 2_000 },
+            );
+            expect(host.textContent).toContain(nb['gpx.draw.done.append_unread'].replace('{number}', '1'));
+            // The next point does not wait as long once more.
+            edit(host, 'draw-east').click();
+            await vi.waitFor(() => expect(text(host, '[data-viewer="status"]')).toContain('2 punkter'));
+            expect(edit(host, 'undo').disabled).toBe(false);
+            await vi.waitFor(
+                () => expect(text(host, '[data-keep="state"]')).toContain('Lagret på denne enheten: Tegnet rute'),
+                { timeout: 5_000 },
+            );
+        } finally {
+            vi.useRealTimers();
+            terrain.mockRestore();
+        }
     });
 
     it('downloads the route as a track with no time in it, under a name of its own', async () => {

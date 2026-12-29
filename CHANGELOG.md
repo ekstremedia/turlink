@@ -5,6 +5,8 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Go on drawing a route when the terrain does not answer. A point waited for its height without a limit, and every later
+  point, undo and the saving waited behind it. After five seconds it is drawn without a height, and the page says so.
 - Keep unsaved changes to a route from the account when the map opens in another tab. The map writes down who is signed in,
   and the page took the same person for somebody else and reloaded. The list of recorded walks closed the same way.
 - Keep a GPX draft that a newer version of the tool has made. A page from before a release says so instead of deleting it.
