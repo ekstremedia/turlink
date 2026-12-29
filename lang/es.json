@@ -1256,6 +1256,7 @@
     "changelog.iphone": "iPhone y iPad",
     "changelog.note.landscape_menu": "Al poner el móvil en horizontal, puedes ver todo el menú del mapa sin desplazarte.",
     "changelog.note.live_signal": "Puedes quedarte sin cobertura un momento sin que se deje de compartir tu ruta en directo. Si se deja de compartir, te avisamos.",
+    "changelog.note.slow_upload": "Una ruta larga se sube aunque tengas mala cobertura.",
     "changelog.note.hidden_upload": "Las zonas ocultas se respetan aunque se interrumpa la subida de una excursión.",
     "changelog.note.walk_name": "Al eliminar parte de una excursión, también se actualiza su nombre automático.",
     "changelog.note.history": "Puedes ver qué ha cambiado desde tu última visita sin iniciar sesión.",

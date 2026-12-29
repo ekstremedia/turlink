@@ -4,7 +4,8 @@
         "changelog.note.hidden_upload",
         "changelog.note.walk_name",
         "changelog.note.landscape_menu",
-        "changelog.note.live_signal"
+        "changelog.note.live_signal",
+        "changelog.note.slow_upload"
     ],
     "published": [
         {

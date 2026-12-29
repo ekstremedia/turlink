@@ -72,7 +72,7 @@ break it easily:
 4. Each position is written to IndexedDB before the next is taken: first the original (`fixes`), then the upload queue
    (`queue`) if it is outside every hidden zone, then the trip. A crash loses one position at most.
 5. After a pause, a reload or a zone, the next queued point carries `new_segment`. No distance is counted across it.
-6. `sync.ts` creates the trip, sends the points in batches of 500, and sends the end last. It runs every 15 seconds, or
+6. `sync.ts` creates the trip, sends the points in batches of 500 or fewer, and sends the end last. It runs every 15 seconds, or
    as soon as 500 points wait. A point's `seq` is its place in the queue.
 7. Save and Discard are in `finishing.ts`. A discarded walk is deleted on the server before any points are sent.
 

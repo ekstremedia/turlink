@@ -620,6 +620,8 @@ hidden within 60 seconds.
   is shared it also sends `live_epoch`, the state's `consent_epoch`.
 - If an answer is lost, send exactly the same batch again. A batch from another writer or under an old revision hides
   the walk, and it can then not be shared again.
+- A lost batch that is too large for the connection can go in smaller ones. First repeat the `PUT` with `revision=1` and
+  `fence_upload`. Its `next_seq` says whether the batch was stored, and its `revision` is the one to go on from.
 - A rename changes the revision. Read it with `PUT trips/{uuid}?revision=1` before the next batch.
 - Renew every 20 seconds, also in a pause. The lease lasts 60. Send uploads and renewals one at a time.
 - A lost answer or a `5xx` does not end the sharing. Try again until the lease has run out by a clock that nobody can set,

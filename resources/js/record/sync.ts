@@ -10,7 +10,8 @@
 //
 // What each refusal does (one place, `refused`):
 //   * the network, a 5xx      wait `min(300, 15 x 2^(n-1))` s after the n-th failure in a row, then the same again; the whole
-//                             round waits, for the network is the same for every walk;
+//                             round waits, for the network is the same for every walk. After a batch that got no answer the
+//                             next one is half as large, so that a long queue gets through a slow connection;
 //   * 429                     wait `Retry-After` seconds (a minute when it says none); the count of failures is left as it was;
 //   * 401                     stop and ask for a sign-in; everything stays, and nothing is sent until the page is loaded again
 //                             (a new sign-in is a new page load: `record/account.ts` asks `/account/me` before anything goes);
@@ -87,6 +88,8 @@ import {
 export const CADENCE_MS = 15_000;
 /** A batch has at most this many points (the contract's limit). */
 export const BATCH_SIZE = 500;
+/** A batch is never made smaller than this on a slow connection. */
+const SMALLEST_BATCH = 50;
 /** This many waiting, and a running walk is sent without waiting for the cadence. */
 const SEND_AT_WAITING = BATCH_SIZE;
 /** After this many tries in a row at mending the numbering the walk waits, as after a failure. It is never given up for it. */
@@ -337,6 +340,8 @@ export function createSync(deps: SyncDeps): Sync {
     let networkUntil = 0;
     /** The wait that the server asked for (429). */
     let blockedUntil = 0;
+    /** How many points the next batch may have: half of one that ran out of time, and twice as many after each that arrived. */
+    let batchSize = BATCH_SIZE;
     let needsSignIn = false;
     /** The owner's erasures as the round began: a throttle that outlives the account is not written down. */
     let since = 0;
@@ -592,13 +597,17 @@ export function createSync(deps: SyncDeps): Sync {
         // tab can be throttled between two batches.
         let pointsUntil: number | undefined;
         while (reread || (prepare && !trip.created) || (await deps.store.queueLength(uuid)) > trip.nextSeq) {
+            const doubt = (trip.maybeSentTo ?? 0) - trip.nextSeq;
+            // A batch in doubt that is too large for the connection cannot just be followed by a smaller one: it may still arrive.
+            // The server is asked what it has, which also keeps that batch out, and what is left goes in smaller ones.
+            if (doubt > batchSize) reread = true;
             // A walk that is or can be shared live proves that every point came from here. A batch without an answer therefore
             // goes again exactly as it was: with more in it, nobody could say which of the two the server has.
-            const doubt = trip.running && trip.device ? (trip.maybeSentTo ?? 0) - trip.nextSeq : 0;
+            const exactly = doubt > 0 && (reread || (trip.running && trip.device));
             const entries = await deps.store.queueRange(
                 uuid,
                 trip.nextSeq,
-                doubt > 0 ? Math.min(doubt, BATCH_SIZE) : BATCH_SIZE,
+                exactly ? Math.min(doubt, BATCH_SIZE) : batchSize,
             );
             if (!reread && !entries.length && (!prepare || trip.created)) break;
 
@@ -819,8 +828,11 @@ export function createSync(deps: SyncDeps): Sync {
                 }
                 return 'done';
             }
+            if (reply.status === 0 && !reply.retryCancelled)
+                batchSize = Math.max(SMALLEST_BATCH, Math.ceil(entries.length / 2));
             if (reply.status === 200) {
                 ok();
+                batchSize = Math.min(BATCH_SIZE, batchSize * 2);
                 const next = num(reply.body?.next_seq, trip.nextSeq + entries.length);
                 const device = live?.acknowledge(trip, reply, entries.length);
                 trip = await patch(uuid, (now) => {

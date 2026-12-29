@@ -545,6 +545,97 @@ describe('the backoff and the refusals', () => {
     });
 });
 
+describe('a long queue on a slow connection', () => {
+    /** The sizes of the batches as they were tried. One of more than `most` points runs out of time before it has arrived. */
+    function slow(it: Pick<ReturnType<typeof setup>, 'api'>, most: number, status = 0) {
+        const tried: number[] = [];
+        const send = it.api.points.bind(it.api);
+        it.api.points = async (...args) => {
+            tried.push(args[1].length);
+            return args[1].length > most ? { status } : send(...args);
+        };
+        return tried;
+    }
+
+    it('gets there: a batch that ran out of time is followed by one half as large', async () => {
+        const it = setup();
+        await it.seed('a', 1300);
+        const tried = slow(it, 200);
+        for (let minute = 0; minute < 60 && !(await it.trip('a')).endSent; minute++) {
+            it.advance(60);
+            await it.sync.tick();
+        }
+        expect(await it.trip('a')).toMatchObject({ nextSeq: 1300, endSent: true });
+        expect(it.server.trips.get('a')!.stored).toEqual(Array.from({ length: 1300 }, (_, i) => i));
+        expect(tried.slice(0, 4)).toEqual([500, 250, 125, 250]);
+    });
+
+    it('goes down to 50 points and no further, and grows again after each success', async () => {
+        const it = setup();
+        await it.seed('a', 2000);
+        const tried = slow(it, 0);
+        for (let i = 0; i < 6; i++) {
+            it.advance(301);
+            await it.sync.tick();
+        }
+        expect(tried).toEqual([500, 250, 125, 63, 50, 50]);
+
+        tried.length = 0;
+        it.api.points = it.server.api.points.bind(it.server.api);
+        const again = slow(it, 500);
+        it.advance(301);
+        await it.sync.tick();
+        expect(again).toEqual([50, 100, 200, 400, 500, 500, 250]);
+    });
+
+    it('asks what the server has before it sends less, so that a late batch cannot take the numbers', async () => {
+        const it = setup();
+        await it.seed('a', 600);
+        const tried = slow(it, 300);
+        // The whole batch arrives after the device gave up on it.
+        const late = it.api.points.bind(it.api);
+        it.api.points = async (...args) => {
+            const reply = await late(...args);
+            if (args[1].length === 500) await it.server.api.points(...args);
+            return reply;
+        };
+        await it.sync.tick();
+        expect((await it.trip('a')).nextSeq).toBe(0);
+        it.advance(16);
+        await it.sync.tick();
+        expect(it.server.kinds()).toEqual(['put', 'points', 'put', 'points', 'end']);
+        expect(tried).toEqual([500, 100]);
+        expect(it.server.trips.get('a')!.stored).toHaveLength(600);
+    });
+
+    it('keeps the doubt when that question gets no answer either', async () => {
+        const it = setup();
+        await it.seed('a', 600);
+        const tried = slow(it, 300);
+        await it.sync.tick();
+        it.server.refuse({ status: 0 }, 'put');
+        it.advance(16);
+        await it.sync.tick();
+        expect(await it.trip('a')).toMatchObject({ nextSeq: 0, maybeSentTo: 500 });
+        it.advance(31);
+        await it.sync.tick();
+        expect(tried).toEqual([500, 250, 350]);
+        it.advance(61);
+        await it.sync.tick();
+        expect(await it.trip('a')).toMatchObject({ nextSeq: 600, endSent: true });
+    });
+
+    it.each([503, 429])('sends as much as before after a %i, which says nothing of the size', async (status) => {
+        const it = setup();
+        await it.seed('a', 600);
+        const tried = slow(it, 300, status);
+        await it.sync.tick();
+        it.advance(61);
+        await it.sync.tick();
+        expect(tried).toEqual([500, 500]);
+    });
+});
+
 describe('a plain 401 and a deleted account (R24)', () => {
     it('stops, keeps everything, asks for a sign-in once, and sends nothing until the person has signed in again', async () => {
         const it = setup();
@@ -2003,7 +2094,8 @@ describe('live recorder provenance', () => {
             expect(body.live_secret).toMatch(/^[a-zA-Z0-9_-]{43}$/);
             expect((await it.trip(uuid)).device?.secret).toBe(body.live_secret);
             const reply = await it.server.api.put(uuid, body);
-            return { ...reply, body: { ...reply.body, generation: 'row', revision: 'empty' } };
+            const revision = it.server.trips.get(uuid)?.nextSeq ? 'ack' : 'empty';
+            return { ...reply, body: { ...reply.body, generation: 'row', revision } };
         };
         const send = it.api.points.bind(it.api);
         it.api.points = async (uuid, points, origin) => {
@@ -2929,6 +3021,47 @@ describe('live recorder provenance', () => {
             expect(h.actions()).toContain('lease');
             expect(h.server.trips.get('walk')!.stored).toHaveLength(7);
             expect((await h.trip('walk')).device).toMatchObject({ confirmed: 7, revision: 'ack' });
+        });
+
+        it.each([false, true])(
+            'sends less after a batch that ran out of time, and the walk stays shared (it had arrived: %s)',
+            async (arrived) => {
+                const h = await shared();
+                for (let i = 0; i < 1300; i++) await h.fix();
+                const send = h.api.points.bind(h.api);
+                const tried: number[] = [];
+                h.api.points = async (...args) => {
+                    tried.push(args[1].length);
+                    if (args[1].length <= 200) return send(...args);
+                    // The device gives up after fifteen seconds (`record/api.ts`).
+                    h.steadily(15_000);
+                    h.advance(15);
+                    if (arrived) await send(...args);
+                    return { status: 0 };
+                };
+                await h.beats(300);
+                expect((await h.trip('walk')).nextSeq).toBe(1305);
+                expect(h.server.trips.get('walk')!.stored).toHaveLength(1305);
+                expect(Math.max(...tried.slice(1))).toBeLessThan(500);
+                expect(h.actions()).not.toContain('stop');
+                expect(await h.publication()).toMatchObject({ epoch: 1, stopping: false });
+                expect((await h.trip('walk')).device).toMatchObject({ confirmed: 1305, revision: 'ack' });
+                const batches = h.calls.filter((call) => call.action === 'points');
+                expect(batches.every((call) => (call.body as { live_epoch?: number }).live_epoch === 1)).toBe(true);
+            },
+        );
+
+        it('takes no proof from an answer that counts neither all of the batch nor nothing of it', async () => {
+            const h = await shared();
+            for (let i = 0; i < 100; i++) await h.fix();
+            h.net.lost = ['points'];
+            await h.beats(5);
+            h.net.lost = [];
+            h.server.have('walk', 40);
+            await h.beats(20);
+            expect((await h.trip('walk')).nextSeq).toBe(105);
+            expect(h.actions()).toContain('stop');
+            expect((await h.trip('walk')).sharingEnded).toBe(true);
         });
 
         it('renews between the batches of a long queue on a slow connection', async () => {

@@ -101,7 +101,9 @@ them.
 
 Every fix is written to the device before it is queued, so nothing the network does can delay or lose one. The queue is
 sent in numbered batches of at most 500 points, about every 15 seconds or as soon as 500 wait. A walk has one batch on
-its way at a time, and the same batch sent twice changes nothing.
+its way at a time, and the same batch sent twice changes nothing. After a batch that ran out of time the next new one is
+half as large, down to 50 points, and they grow again with each that arrives, so that a long queue gets through a slow
+connection.
 
 | The server's answer | What the client does |
 | --- | --- |

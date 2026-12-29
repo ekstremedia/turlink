@@ -84,8 +84,8 @@ function newDevice(): Device {
     return { secret, confirmed: 0 };
 }
 
-/** A repeated create can only acknowledge an empty walk. A partial or ambiguous upload
- * settles ordinary numbering but cannot certify what is stored at those numbers.
+/** A repeated create can only acknowledge an empty walk, or say whether the one batch in doubt was stored.
+ * A partial or ambiguous upload settles ordinary numbering but cannot certify what is stored at those numbers.
  * The exact repeat of a batch that was stored, with its answer lost, is confirmed with nothing accepted. */
 function acknowledge(trip: TripRecord, reply: Reply, sent?: number): Device | undefined {
     const device = trip.device;
@@ -93,12 +93,11 @@ function acknowledge(trip: TripRecord, reply: Reply, sent?: number): Device | un
     if (!device || device.confirmed !== trip.nextSeq || typeof revision !== 'string') return;
     if (sent === undefined) {
         const generation = reply.body?.generation;
-        if (
-            typeof generation !== 'string' ||
-            (reply.body?.trip as { next_seq?: number })?.next_seq !== 0 ||
-            device.confirmed !== 0
-        )
-            return;
+        const next = (reply.body?.trip as { next_seq?: number })?.next_seq;
+        if (typeof generation !== 'string') return;
+        if (device.generation === generation && next !== undefined && [trip.nextSeq, trip.maybeSentTo].includes(next))
+            return { ...device, revision, confirmed: next };
+        if (next !== 0 || device.confirmed !== 0) return;
         return { ...device, generation, revision };
     }
     const confirmed = device.confirmed + sent;
