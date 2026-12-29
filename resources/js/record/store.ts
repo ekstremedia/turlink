@@ -104,7 +104,7 @@ export interface Store {
     removeAll(): Promise<void>;
 }
 
-/** The meta key of an owner's value: `lastSync:a42`. `removeOwner` removes these. */
+/** The meta key of an owner's value: `lastList:a42`. `removeOwner` removes these. */
 export const ownerKey = (name: string, owner: Owner) => `${name}:${owner}`;
 
 // A failed device write cannot shorten the server's Retry-After for the open page.
