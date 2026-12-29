@@ -61,7 +61,7 @@ import {
 } from './live-style';
 import { watchLostTiles } from './lost-tiles';
 import { followContourWorkers, registerProtocols, startContours, terrainFetcher, whenContours } from './protocols';
-import { createRetry } from './retry';
+import { createRetry, STYLE_MS } from './retry';
 import { kartStrings, nameMap } from './strings';
 import { terrainFade } from './terrain-fade';
 import {
@@ -300,6 +300,7 @@ export async function fetchStyle(layer: BaseLayer): Promise<StyleJson> {
         credentials: 'omit',
         referrerPolicy: 'no-referrer',
         redirect: 'error',
+        signal: AbortSignal.timeout(STYLE_MS),
     });
     if (!response.ok) throw new Error(`the ${layer} style answered ${response.status}`);
     const style = (await response.json()) as StyleJson;

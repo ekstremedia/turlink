@@ -1188,6 +1188,7 @@ describe('switching the base layer keeps kart3d’s terrain', () => {
                 credentials: 'omit',
                 referrerPolicy: 'no-referrer',
                 redirect: 'error',
+                signal: expect.any(AbortSignal),
             });
         }
     });

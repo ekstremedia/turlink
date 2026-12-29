@@ -9,6 +9,8 @@ const WAITS_MS = [5_000, 15_000, 45_000, 60_000];
 const LIMIT_MS = 60_000;
 /** How long one try may take. A connection that hangs says nothing, and would stand in the way of every later try. */
 export const TRY_MS = 15_000;
+/** The same for a style, which is fetched beside the map's own code on a slow line. */
+export const STYLE_MS = 30_000;
 
 /** The clock of one map's missing parts. */
 export interface Retry {

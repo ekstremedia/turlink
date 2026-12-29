@@ -81,7 +81,15 @@ describe('starting', () => {
         await settle();
 
         expect(fetched.mock.calls).toEqual([
-            ['/map/outdoor.json', { credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error' }],
+            [
+                '/map/outdoor.json',
+                {
+                    credentials: 'omit',
+                    referrerPolicy: 'no-referrer',
+                    redirect: 'error',
+                    signal: expect.any(AbortSignal),
+                },
+            ],
         ]);
         expect(started.calls[0]).toMatchObject({
             host: host.querySelector('[data-map="host"]'),
