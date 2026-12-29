@@ -15,6 +15,14 @@ written as [Release notes](docs/changelog.md) says.
 - Ask for the friends on the map every 10 seconds where the server has no websocket, as on a public site, and for the
   counts of requests and shared trips once a minute. A friend left the map after 30 seconds and never came back.
 - Try a failed read of the friends again after 1 and 2 seconds there too, and say "Disconnected" only when a read failed.
+- Ask for sudo at the start of a production deploy and keep it valid through the build so the restart never waits for a password.
+
+- Link login and signup below each heading. Slide the forms under a stationary header when motion is enabled and keep the automatic check in the background.
+
+- Suggest a username from the full name during signup. Check availability and add four random digits if needed.
+
+- Require a short, single-use ALTCHA check before validating a new account on the website or in the apps.
+
 - Explain who can see a name, location or map preview on a shared walk. The updated privacy notice needs a new operator approval before public sign-up can open.
 
 - Prepare issue forms for bugs, ideas and setup questions. Review container updates and pinned dependencies separately.

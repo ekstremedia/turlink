@@ -17,6 +17,7 @@ pub mod passkeys;
 pub mod place_names;
 pub mod public_pages;
 pub mod radar;
+pub(crate) mod registration_proof;
 pub mod retention;
 pub mod route_catalogue;
 pub(crate) mod security_mail;

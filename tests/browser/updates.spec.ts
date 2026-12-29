@@ -11,6 +11,7 @@ import { expect, type Browser, type BrowserContext, type Page, type Request } fr
 import { BASE_URL, databaseMissing, databaseName, readMarker } from './database';
 import { openFinder } from './follow-support';
 import { own, stop, test } from './owned';
+import { signupProof } from './registration-support';
 import { jumpTo, liveMapReady, sourceData } from './support';
 import { untidy } from './tidy';
 import { xsrf, seedTrip, routeFrom, START, projectOnScreen } from './trips-support';
@@ -144,7 +145,8 @@ function people(browser: Browser, origin: string) {
             const password = random();
             const email = username + '@example.com';
             const account = await page.request.post('/api/auth/register', {
-                data: { name: 'Synthetic tester', username, email, password },
+                data: { name: 'Synthetic tester', username, email, password, altcha: await signupProof(page) },
+                maxRedirects: 0,
             });
             expect(account.status()).toBe(201);
             const { token, user } = await account.json();
