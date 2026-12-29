@@ -194,9 +194,10 @@ for (const owner of ['native', 'docker']) {
 
 for (const [during, expected] of Object.entries({
     login: ['/login'],
-    registration: ['/login', '/register'],
-    retry: ['/login', '/register', '/login'],
-    identity: ['/login', '/register', '/login', '/account/me'],
+    challenge: ['/login', '/api/auth/altcha'],
+    registration: ['/login', '/api/auth/altcha', '/register'],
+    retry: ['/login', '/api/auth/altcha', '/register', '/login'],
+    identity: ['/login', '/api/auth/altcha', '/register', '/login', '/account/me'],
 })) {
     test(`a same-origin listener swap during ${during} receives no further credentials or cookies`, async (t) => {
         const { configure, manifest, requests, state, command, replaceListener } = await scenario(t, {

@@ -252,15 +252,19 @@ fn a_production_env_deploys_as_production() {
         return;
     }
 
-    let run = Checkout::with_env(PRODUCTION_ENV).dry_run(&[], &[]);
+    let checkout = Checkout::with_env(PRODUCTION_ENV);
+    write_stub(&checkout.dir.join("bin"), "sudo", "#!/bin/sh\ntouch prompted\nexit 1\n");
+    let path = format!("{}/bin:/usr/bin:/bin", checkout.dir.display());
+    let run = checkout.dry_run(&[], &[("PATH", &path)]);
 
     assert!(run.ok, "{}", run.stderr);
+    assert!(!checkout.dir.join("prompted").exists());
     assert!(run.stdout.contains("profile=host-prod"), "{}", run.stdout);
     assert!(run.stdout.contains("cargo build --release --locked"));
     assert!(run.stdout.contains("./target/release/turlink-web migrate --force"));
     assert!(
         run.stdout
-            .contains("sudo -k supervisorctl restart turlink-web turlink-queue")
+            .contains("sudo -n supervisorctl restart turlink-web turlink-queue")
     );
     assert!(run.stdout.contains("http://127.0.0.1:8000/up"));
 }
@@ -280,6 +284,7 @@ fn the_steps_run_in_an_order_that_never_restarts_onto_a_half_deploy() {
 
     // The migrations are compiled into the binary, so it is built first; the
     // restart comes only after everything else succeeded.
+    assert!(position("sudo -v") < position("git pull"));
     assert!(position("git pull") < position("npm ci"));
     // The WebAssembly toolchain is checked after the pull (the pull may bring the need for it) and
     // before anything is installed or built.
@@ -291,10 +296,140 @@ fn the_steps_run_in_an_order_that_never_restarts_onto_a_half_deploy() {
     assert!(position("npm run build") < position("rm -f storage/app/deployed.json"));
     assert!(position("rm -f storage/app/deployed.json") < position("supervisorctl restart"));
     assert!(position("supervisorctl restart") < position("/up"));
-    assert_eq!(run.stdout.matches("[dry-run] sudo ").count(), 1);
-    assert!(position("npm run build") < position("[dry-run] sudo "));
-    let deploy = fs::read_to_string(repo().join("bin/deploy.sh")).unwrap();
-    assert!(!deploy.contains("sudo -v") && !deploy.contains("sudo -n -v"));
+}
+
+/// Exercise the real production path without a terminal, privileges, a server or a network.
+/// Stand in for a slow compilation by waiting for a renewal during the build.
+fn production_deploy(scenario: &str) -> (Run, String) {
+    let checkout = Checkout::with_env(PRODUCTION_ENV);
+    checkout.supervise(&checkout.dir);
+    checkout.install_wasm_target();
+    let tools = checkout.dir.join("tools");
+    let release = checkout.dir.join("target/release");
+    fs::create_dir(&tools).unwrap();
+    fs::create_dir_all(&release).unwrap();
+    if scenario == "cached" {
+        fs::write(checkout.dir.join("ticket"), "").unwrap();
+    }
+    write_stub(&release, "turlink-web", "#!/bin/sh\nexit 0\n");
+    write_stub(&tools, "curl", "#!/bin/sh\nexit 0\n");
+    write_stub(&tools, "sleep", "#!/bin/sh\nexec /bin/sleep 0.02\n");
+    write_stub(
+        &tools,
+        "sudo",
+        r#"#!/bin/sh
+echo "sudo $*" >>calls
+case "$*" in
+    -v) [ "$SCENARIO" != auth ] && touch ticket ;;
+    '-n -v')
+        [ -f ticket ] && [ "$SCENARIO" != uncached ] || exit 1
+        if [ -f building ]; then touch renewed; fi ;;
+    '-n supervisorctl restart turlink-web turlink-queue') test -f renewed && [ "$SCENARIO" != restart ] ;;
+    -k) rm -f ticket ;;
+    *) exit 1 ;;
+esac
+"#,
+    );
+    write_stub(
+        &tools,
+        "setpriv",
+        r#"#!/bin/sh
+[ "$1" = --no-new-privs ] || exit 1
+shift
+echo "$*" >>calls
+if [ "$1" = cargo ]; then
+    [ "$SCENARIO" != build ] || exit 1
+    touch building
+    tries=0
+    until [ -f renewed ]; do
+        tries=$((tries + 1))
+        [ "$tries" -lt 100 ] || exit 1
+        /bin/sleep 0.02
+    done
+fi
+exec "$@"
+"#,
+    );
+    write_stub(
+        &tools,
+        "git",
+        "#!/bin/sh\ncase \"$1\" in rev-parse) echo main ;; esac\n",
+    );
+    let path = format!("{}:{}/bin:/usr/bin:/bin", tools.display(), checkout.dir.display());
+    let run = checkout.run_with(
+        "make",
+        &["deploy", "PLAIN=1"],
+        &[
+            ("HOME", checkout.dir.to_str().unwrap()),
+            ("PATH", &path),
+            ("SCENARIO", scenario),
+        ],
+    );
+    let calls = fs::read_to_string(checkout.dir.join("calls")).unwrap_or_default();
+    assert_eq!(checkout.dir.join("ticket").exists(), scenario == "cached", "{calls}");
+    (run, calls)
+}
+
+#[test]
+fn production_asks_once_before_pulling_and_renews_until_the_noninteractive_restart() {
+    if skipped_in_container("production_asks_once_before_pulling_and_renews_until_the_noninteractive_restart") {
+        return;
+    }
+    let (run, calls) = production_deploy("success");
+    assert!(run.ok, "{calls}\n{}{}", run.stdout, run.stderr);
+    let mut remaining = calls.as_str();
+    for step in [
+        "sudo -v",
+        "git pull --ff-only",
+        "bash bin/build-wasm.sh --check",
+        "npm ci",
+        "cargo build",
+        "sudo -n -v",
+        "./target/release/turlink-web migrate --force",
+        "npm run build",
+        "sudo -n supervisorctl restart turlink-web turlink-queue",
+        "sudo -k",
+    ] {
+        remaining = remaining
+            .split_once(step)
+            .unwrap_or_else(|| panic!("expected {step} in:\n{calls}"))
+            .1;
+    }
+    assert_eq!(calls.matches("sudo -v").count(), 1, "{calls}");
+    assert_eq!(calls.matches("supervisorctl").count(), 1, "{calls}");
+    assert!(remaining.trim().is_empty(), "{calls}");
+}
+
+#[test]
+fn production_keeps_an_existing_sudo_ticket_without_prompting() {
+    if skipped_in_container("production_keeps_an_existing_sudo_ticket_without_prompting") {
+        return;
+    }
+    let (run, calls) = production_deploy("cached");
+    assert!(run.ok, "{calls}\n{}{}", run.stdout, run.stderr);
+    assert!(!calls.contains("sudo -v") && !calls.contains("sudo -k"), "{calls}");
+    assert!(calls.contains("sudo -n supervisorctl"), "{calls}");
+}
+
+#[test]
+fn production_stops_on_refusal_and_drops_its_sudo_ticket_on_failure() {
+    if skipped_in_container("production_stops_on_refusal_and_drops_its_sudo_ticket_on_failure") {
+        return;
+    }
+    for scenario in ["auth", "uncached"] {
+        let (run, calls) = production_deploy(scenario);
+        assert!(!run.ok && calls.contains("sudo -v"), "{calls}");
+        assert!(
+            !calls.contains("git pull") && !run.stdout.contains("TOOL npm"),
+            "{calls}"
+        );
+    }
+    let (run, calls) = production_deploy("build");
+    assert!(!run.ok && calls.contains("cargo build"), "{calls}");
+    assert!(!calls.contains("supervisorctl"), "{calls}");
+    let (run, calls) = production_deploy("restart");
+    assert!(!run.ok && calls.contains("sudo -n supervisorctl"), "{calls}");
+    assert_eq!(calls.matches("sudo -v").count(), 1, "{calls}");
 }
 
 /// A deploy on a machine without the Rust target for the WebAssembly core stops before it builds

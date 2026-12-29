@@ -5,7 +5,10 @@
         "changelog.note.walk_name",
         "changelog.note.landscape_menu",
         "changelog.note.live_choices",
-        "changelog.note.map_returns"
+        "changelog.note.map_returns",
+        "changelog.note.signup",
+        "changelog.note.username",
+        "changelog.note.login_register"
     ],
     "published": [
         {

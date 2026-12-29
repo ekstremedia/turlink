@@ -29,6 +29,8 @@ pub mod passkey_sessions;
 pub mod passkeys;
 pub mod radar;
 pub mod radar_pictures;
+pub mod registration_challenges;
+pub mod registration_usernames;
 pub mod registrations;
 mod route_answers;
 mod route_cursor;

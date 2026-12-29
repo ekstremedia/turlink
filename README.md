@@ -15,6 +15,9 @@ In Norwegian (Bokmål and Nynorsk), English and Spanish.
 
 One Rust program serves the pages and a JSON API. The interactive parts are Vue and MapLibre, and the data is in
 PostgreSQL with PostGIS. The maths about tracks is one Rust library that also runs in the browser as WebAssembly.
+Registration uses [ALTCHA](https://altcha.org/) to slow automated sign-ups. TurLink serves the browser code and checks
+the answer itself.
+
 [Architecture](docs/architecture.md) follows a walk from the phone to a friend's map. This repository covers the
 website and API. The Android and iPhone apps are maintained separately in private repositories.
 

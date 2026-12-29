@@ -26,6 +26,11 @@
             transparent 24%
         );
 }
+/* Give both forms the same crop so the hiker stays in one place during a swipe. */
+.quiet.enter-login,
+.quiet.enter-register {
+    --photo-top: min(26rem, 50svh);
+}
 .enter .quiet-main {
     padding: 22px 0 24px;
 }
@@ -74,10 +79,10 @@
     gap: 10px;
     min-height: 44px;
     margin-top: 8px;
+    text-wrap: balance;
 }
-/* Four fields and what is said of them: the photograph begins under the words, and moves down as they grow. */
+/* Keep the longer form's text on solid ground even when the type is enlarged. */
 .quiet.enter-long {
-    --photo-top: 32.5rem;
     --veil:
         linear-gradient(
             180deg,
@@ -97,6 +102,79 @@
     z-index: -1;
     inset: -100vh calc(50% - 50vw) 0;
     background: linear-gradient(0deg, transparent, var(--base) 4.5rem);
+}
+/* Keep the other way in next to the heading, with room for the link to wrap onto its own line. */
+.enter h1:has(+ .enter-switch) {
+    margin-bottom: 4px;
+}
+.enter-switch {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 6px;
+    margin-bottom: 12px;
+    color: var(--quiet-ink);
+}
+.enter-switch .quiet-link {
+    color: var(--accent);
+    white-space: normal;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+}
+.enter-switch .quiet-link:hover {
+    text-decoration-thickness: 2px;
+}
+/* Separate snapshots keep the forms at their natural heights. The extra 8% leaves a gap as they
+   slide past each other. Login sits to the left of signup. Timing comes from base.css. */
+@media (prefers-reduced-motion: no-preference) {
+    :root:active-view-transition-type(auth-switch) .enter-login form {
+        view-transition-name: auth-login;
+    }
+    :root:active-view-transition-type(auth-switch) .enter-register :is(form, .enter-dead) {
+        view-transition-name: auth-register;
+    }
+    :root:active-view-transition-type(auth-switch) .enter-long form::before {
+        view-transition-name: auth-ground;
+    }
+    /* The long form's background covers the header too. Keep the mark and both forms above it. */
+    :root:active-view-transition-type(auth-switch)::view-transition-group(brand),
+    ::view-transition-group(auth-login),
+    ::view-transition-group(auth-register) {
+        z-index: 1;
+    }
+    ::view-transition-group(auth-login) {
+        --away: -108%;
+    }
+    ::view-transition-group(auth-register) {
+        --away: 108%;
+    }
+    ::view-transition-old(auth-login),
+    ::view-transition-old(auth-register) {
+        animation-name: auth-out;
+    }
+    ::view-transition-new(auth-login),
+    ::view-transition-new(auth-register) {
+        animation-name: auth-in;
+    }
+}
+/* On a phone the forms slide off screen. On a wide page they fade out over the photograph. */
+@media (max-width: 480px) {
+    ::view-transition-group(auth-login),
+    ::view-transition-group(auth-register) {
+        --away-opacity: 0.6;
+    }
+}
+@keyframes auth-out {
+    to {
+        translate: var(--away);
+        opacity: var(--away-opacity, 0);
+    }
+}
+@keyframes auth-in {
+    from {
+        translate: var(--away);
+        opacity: var(--away-opacity, 0);
+    }
 }
 /* The way to a new password, at the end of the fields it belongs to; its target is 44 px. */
 .enter-forgot {
@@ -229,7 +307,6 @@
             );
     }
     .quiet.enter-long {
-        --photo-top: 39rem;
         --veil:
             linear-gradient(
                 180deg,
@@ -293,8 +370,6 @@
     .enter-long .quiet-main {
         padding-block: 4px 16px;
     }
-}
-@media (max-height: 790px) {
     .enter-long h1 {
         margin-bottom: 14px;
         font-size: min(2.75rem, 15vw);
@@ -302,9 +377,21 @@
     .enter-long .enter-note {
         margin-top: 8px;
     }
-}
-@media (max-height: 700px) {
     .enter-long .field-row {
         --row: 3.375rem;
+    }
+}
+@media (max-height: 700px) {
+    /* Keep the brand in the same place when the two forms slide past each other. */
+    .quiet.enter-login,
+    .quiet.enter-register {
+        --head: 60px;
+    }
+    .enter-long .quiet-main {
+        padding-bottom: 6px;
+    }
+    .enter-long .enter-terms,
+    .enter-long .btn.big {
+        margin-top: 0;
     }
 }

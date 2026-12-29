@@ -23,6 +23,13 @@ written as [Release notes](docs/changelog.md) says.
   changes when the signal is back or with "Try again". Satellite was marked as chosen and nothing more happened.
 - Keep the archives of an old map edition for months, and never point their names at the new files. Pages and apps that
   stay open go on asking for the edition they began with.
+- Ask for sudo at the start of a production deploy and keep it valid through the build so the restart never waits for a password.
+
+- Link login and signup below each heading. Slide the forms under a stationary header when motion is enabled and keep the automatic check in the background.
+
+- Suggest a username from the full name during signup. Check availability and add four random digits if needed.
+
+- Require a short, single-use ALTCHA check before validating a new account on the website or in the apps.
 
 - Explain who can see a name, location or map preview on a shared walk. The updated privacy notice needs a new operator approval before public sign-up can open.
 
