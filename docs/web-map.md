@@ -85,6 +85,8 @@ The upload reads nothing but the queue. Three promises follow the walk all the w
 
 - It is never sent under another account than its own. A guest's walk goes to an account only if the person says yes to
   that (R10a). A walk that goes on through a sign-in is the guest's until it ends, and the question comes then.
+  If the page starts without a remembered account, it looks for an interrupted walk again when it learns the account,
+  before starting a new one.
 - Unsent points are never deleted because the server answered `404`.
 - Nothing is sent until the server has confirmed the account in this page load.
 

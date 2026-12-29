@@ -227,6 +227,62 @@ describe('starting', () => {
         }
         const settled = () => new Promise((done) => setTimeout(done, 5));
 
+        it.each([2, 35])(
+            'finds the signed-in walk after a late account answer and a %i minute gap',
+            async (minutes) => {
+                const h = setup({ discovered: UNCONFIRMED });
+                const at = T0 - minutes * 60_000;
+                await h.store.putTrip(
+                    tripRecord('mine', ME, {
+                        running: true,
+                        startedAtMs: at,
+                        lastFixMs: at,
+                        nextN: 1,
+                        endedAtMs: undefined,
+                    }),
+                );
+                await h.store.appendFix('mine', { n: 0, t: at, ...START, hidden: false });
+                await h.ctl.init();
+                expect(h.ctl.recorder.state.phase).toBe('idle');
+
+                h.remember(7);
+                await h.ctl.accountFound(ACCOUNT);
+                expect(h.ctl.recorder.state.trip?.uuid).toBe('mine');
+                expect(h.ctl.recorder.state.phase).toBe(minutes > 30 ? 'resume' : 'recording');
+                expect(h.ctl.state.dialog).toEqual(minutes > 30 ? { kind: 'resume', minutes } : null);
+            },
+        );
+
+        it('does not start a second walk when the account appears while Record waits for the core', async () => {
+            const h = await waiting();
+            await h.store.putTrip(tripRecord('mine', ME, { running: true, endedAtMs: undefined }));
+            await h.ctl.init();
+            const press = h.ctl.pressRecord();
+            h.remember(7);
+            const discovering = h.ctl.accountFound(ACCOUNT);
+            await settled();
+            h.load();
+            await Promise.all([press, discovering]);
+            expect(h.ctl.recorder.state.trip?.uuid).toBe('mine');
+            expect((await h.store.trips(ME)).map((trip) => trip.uuid)).toEqual(['mine']);
+        });
+
+        it('leaves the walk alone if the account signs out while recovery waits for the core', async () => {
+            const h = await waiting();
+            await h.store.putTrip(tripRecord('mine', ME, { running: true, endedAtMs: undefined }));
+            await h.ctl.init();
+            h.remember(7);
+            const discovering = h.ctl.accountFound(ACCOUNT);
+            await settled();
+            h.remember(null);
+            await h.ctl.accountFound(GUESTLY);
+            h.load();
+            await discovering;
+            expect(h.ctl.recorder.state.phase).toBe('idle');
+            expect(h.ctl.state.trips).toEqual([]);
+            expect((await h.store.trip('mine'))?.running).toBe(true);
+        });
+
         it('keeps an early press when the account is confirmed during the start, and records under that account', async () => {
             const it = await waiting();
             const reading = it.ctl.init();

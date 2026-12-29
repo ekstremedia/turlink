@@ -6,6 +6,8 @@ written as [Release notes](docs/changelog.md) says.
 ## Unreleased
 
 - Wait for the upload of a trip’s end before renaming it, so the name typed at Finish cannot overwrite the new one.
+- Look for the account’s interrupted walk when sign-in finishes after the map has opened. A press of Record waits for
+  that check so it cannot start a second walk.
 - Say in the finder when the trips that friends shared could not be read, with a button to try again. A slow connection has
   15 seconds for the list, and not 2, when nothing shared is on the screen yet.
 - Give the page of a trip and of a share link a button to try again, and try again when the network is back. Stop waiting for
