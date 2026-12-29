@@ -13,7 +13,14 @@ const viewer = vi.hoisted(() => ({
 }));
 vi.mock('../../resources/js/record/core', () => ({ recordCore: async () => ({ distance: () => 100 }) }));
 vi.mock('../../resources/js/map', () => {
-    const map = { on() {}, resize() {}, getZoom: () => 10, jumpTo: viewer.jump };
+    const map = {
+        on() {},
+        resize() {},
+        getLayer() {},
+        getSource() {},
+        getZoom: () => 10,
+        jumpTo: viewer.jump,
+    };
     return {
         createEngine: () => ({
             createViewer() {
@@ -67,6 +74,8 @@ const mount = () =>
         },
         tilesUrl: '/tiles',
         place: 0,
+        previous: false,
+        moves: [],
     });
 
 beforeEach(() => {
