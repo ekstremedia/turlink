@@ -85,6 +85,8 @@ The upload reads nothing but the queue. Three promises follow the walk all the w
 
 - It is never sent under another account than its own. A guest's walk goes to an account only if the person says yes to
   that (R10a). A walk that goes on through a sign-in is the guest's until it ends, and the question comes then.
+  If the page starts without a remembered account, it looks for an interrupted walk again when it learns the account,
+  before starting a new one.
 - Unsent points are never deleted because the server answered `404`.
 - Nothing is sent until the server has confirmed the account in this page load.
 
@@ -161,12 +163,17 @@ The positions go when the permission runs out, and when the browser is offline, 
 recorded. Code that copies the picture of the map must respect this. The fade into 3D takes no copy while a friend's
 trail shows.
 
+The recorder measures the time between uploads and the wait for a retry with `performance.now()`. A server's
+`Retry-After` also has a date for other tabs and later visits. Once this page has read it, setting the clock back
+cannot add to the wait. A fresh date from another tab is checked against the time left.
+
 A person's own live sharing is in `trips/live-sharing.ts` and `record/publication.ts`. A renewal without an answer, or with
 a `5xx`, is tried again at every beat until the lease has run out by `performance.now()`, which no change of the clock
 moves. No position is sent meanwhile. A share that ends without the person's Stop leaves `sharingEnded` on the walk, and
-the map says so until the walk is shared again. A round of `sync.ts` begins with the walk that is shared, and a long
-upload of another walk ends the round when that share has to be renewed or stopped. It also ends for work that waits in
-`exclusive`, such as Share or Finish. A running walk's turn sends only what was queued when it began.
+the map says so until the walk is shared again. In each round `sync.ts` sends pending discards first, then uploads
+the shared walk before the older walks. Even when the share already needs another renewal, one request for an older
+walk gets through before the round ends. The next round checks the share again. Work waiting in `exclusive`, such
+as Share or Finish, takes precedence after a request. A running walk's turn sends only what was queued when it began.
 
 ## Addresses
 

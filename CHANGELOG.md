@@ -5,6 +5,13 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Wait for the upload of a trip’s end before renaming it, so the name typed at Finish cannot overwrite the new one.
+- Look for the account’s interrupted walk when sign-in finishes after the map has opened. A press of Record waits for
+  that check so it cannot start a second walk.
+- Measure the wait between uploads and after a lost or refused request by elapsed time. Setting the clock back an
+  hour used to add an hour to that wait.
+- Give older walks a turn between live updates on slow connections. Sending one position could take long enough
+  for the next renewal to keep every older upload waiting.
 - Check the website’s test server and readers against the API’s own answers for empty shared trips, signup,
   late uploads and walkers’ routes. The same six examples are available to both apps.
 - Say in the finder when the trips that friends shared could not be read, with a button to try again. A slow connection has

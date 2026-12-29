@@ -142,6 +142,7 @@ const refused: Reply = { status: 412 };
 export function publisher(
     deps: SyncDeps,
     mode: (trip: TripRecord, device?: Awaited<ReturnType<typeof zoneSnapshot>>['upload']) => UploadMode,
+    observe: (key: string, stamp: number, now: number) => number,
 ) {
     const { store, api } = deps;
     const current = (trip: Target) => deps.owner() === trip.owner && (deps.accountConfirmed?.() ?? true);
@@ -171,7 +172,10 @@ export function publisher(
         if (!api.live) return refused;
         const { owner } = trip;
         const since = erased(owner);
-        const stored = (name: string) => cooldown(store, ownerKey(name, owner));
+        const stored = async (name: string) => {
+            const key = ownerKey(name, owner);
+            return observe(key, await cooldown(store, key), deps.now());
+        };
         const until = Math.max(
             await stored('live-retry'),
             action === 'request' ? await stored('live-lookup-retry') : 0,
@@ -184,14 +188,12 @@ export function publisher(
         };
         const reply = permitted ? await dispatch(permitted, send) : await send();
         if (!reply) return { status: 0 };
-        if (reply.status === 429)
-            await rememberCooldown(
-                store,
-                reply.routeLimited ? 'live-lookup-retry' : 'live-retry',
-                owner,
-                deps.now() + (reply.retryAfter ?? 60) * 1000,
-                since,
-            );
+        if (reply.status === 429) {
+            const name = reply.routeLimited ? 'live-lookup-retry' : 'live-retry';
+            const stamp = deps.now() + (reply.retryAfter ?? 60) * 1000;
+            observe(ownerKey(name, owner), stamp, deps.now());
+            await rememberCooldown(store, name, owner, stamp, since);
+        }
         return reply;
     }
 
