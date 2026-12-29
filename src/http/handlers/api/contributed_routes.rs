@@ -182,23 +182,30 @@ impl Submission {
 
     /// On a mountain it is the answer that gets lost, and the walker presses Send again. The same content from the same
     /// person is then the submission that is already here, as long as nobody has taken it back or refused it. For a new
-    /// version it is the one that came right after the revision the client names.
+    /// version, compare the revision the owner could see just before it, as in owner_route_submissions. A rejected
+    /// edit by another walker has its own number but leaves only its approved base visible to the owner.
     ///
     /// The source is left out: a plan or an earlier version decides it, whatever the request says. The owner's own
     /// submissions are few and have an index, and only those with the same title are compared in full.
     async fn repeated(&self, owner: u64, existing: Option<Uuid>, content: &Value) -> laravel::Result<Option<Value>> {
         let (title, terms, plan) = (&self.route.title, &self.terms, self.plan_id);
-        let seen = existing.map_or(Some(0), |_| self.revision);
+        let seen = self.revision;
         db::query!(
             "SELECT jsonb_build_object('id', r.id, 'revision', v.revision)
                FROM contributed_routes r JOIN contributed_route_versions v ON v.id = r.latest_version
               WHERE r.owner_id = {owner} AND NOT r.withdrawn AND NOT r.removed AND r.deleted_at IS NULL
                 AND v.submitted_by = {owner} AND v.base_revision IS NULL
-                AND v.status <> 'rejected' AND v.terms = {terms} AND v.title = {title} AND v.revision - 1 = {seen}
+                AND v.status <> 'rejected' AND v.terms = {terms} AND v.title = {title}
                 AND CASE WHEN {existing}::uuid IS NULL
-                         THEN v.metadata->'credit' IS NOT DISTINCT FROM
+                         THEN v.revision = 1 AND v.metadata->'credit' IS NOT DISTINCT FROM
                               (SELECT route->'credit' FROM route_plans WHERE id = {plan} AND owner_id = {owner})
-                         ELSE r.id = {existing}::uuid END
+                         ELSE r.id = {existing}::uuid AND {seen} = (
+                              SELECT CASE WHEN p.submitted_by IS DISTINCT FROM {owner} AND p.status <> 'accepted'
+                                          THEN coalesce(p.base_revision, p.revision) ELSE p.revision END
+                                FROM contributed_route_versions p
+                               WHERE p.route_id = r.id AND p.revision < v.revision
+                               ORDER BY p.revision DESC LIMIT 1)
+                    END
                 AND v.snapshot - 'source' - 'credit' - 'checks' - 'distance_m' - 'ascent_m'
                     = {content}::jsonb - 'source'
               LIMIT 1"
