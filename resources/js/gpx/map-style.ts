@@ -27,7 +27,7 @@ export function fetchStyle(): Promise<StyleJson> {
 }
 
 async function load(): Promise<StyleJson> {
-    const response = await fetch(STYLE_URL);
+    const response = await fetch(STYLE_URL, { credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error' });
     if (!response.ok) throw new Error(`the style answered ${response.status}`);
     return (await response.json()) as StyleJson;
 }

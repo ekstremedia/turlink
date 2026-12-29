@@ -98,6 +98,21 @@ describe('the address a byte range is asked for under', () => {
     beforeEach(() => localStorage.clear());
     afterEach(() => vi.restoreAllMocks());
 
+    it('keeps account cookies off the initial tile range and the retry for a short archive', async () => {
+        const { LaneSource } = await import('../../resources/js/map/protocols');
+        const fetch = vi
+            .fn()
+            .mockResolvedValueOnce(new Response(null, { status: 416, headers: { 'content-range': 'bytes */1' } }))
+            .mockResolvedValueOnce(answer());
+        vi.stubGlobal('fetch', fetch);
+        try {
+            await new LaneSource(ARCHIVE).getBytes(0, 100);
+            expect(fetch.mock.calls.map(([, init]) => init.credentials)).toEqual(['omit', 'omit']);
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    });
+
     it('differs between ranges asked for at the same time, and is the same on the next visit', async () => {
         const { lanes } = await visit(...TILE_STARTS);
         // In whatever order their lanes were worked out.

@@ -102,8 +102,12 @@ async function changeLayer(next: BaseLayer) {
         const chosen =
             next === 'outdoor'
                 ? outdoorStyle
-                : engine.liveStyle(await engine.fetchStyle(next), props.tilesUrl, location.origin);
+                : engine.liveStyle(await engine.fetchStyle(next), props.tilesUrl, location.origin, next);
         if (!map || turn !== change || layer.value !== next) return;
+        if (next === 'satellite' && (!props.satelliteEnabled || picker.state.satelliteAccess !== 'allowed')) {
+            layer.value = 'outdoor';
+            return;
+        }
         ready = false;
         drawn = undefined;
         style = chosen;

@@ -14,7 +14,9 @@ describe('fetchStyle', () => {
         const [first, second] = await Promise.all([fetchStyle(), fetchStyle()]);
         const later = await fetchStyle();
 
-        expect(fetched.mock.calls).toEqual([[STYLE_URL]]);
+        expect(fetched.mock.calls).toEqual([
+            [STYLE_URL, { credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error' }],
+        ]);
         expect(second).toBe(first);
         expect(later).toBe(first);
     });

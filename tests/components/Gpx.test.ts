@@ -794,8 +794,13 @@ describe('the page', () => {
         await vi.waitFor(() => expect(map.started).toHaveLength(1));
 
         expect(requests.mock.calls.map(([url]) => url).sort()).toEqual([CORE, STYLE].sort());
-        // Nothing but a plain GET of those two addresses: no body, no options.
-        for (const call of requests.mock.calls) expect(call).toHaveLength(1);
+        // Both requests are bodyless GETs. The style also refuses redirects and sends no credentials or referrer.
+        expect(requests).toHaveBeenCalledWith(CORE);
+        expect(requests).toHaveBeenCalledWith(STYLE, {
+            credentials: 'omit',
+            referrerPolicy: 'no-referrer',
+            redirect: 'error',
+        });
         expect(XMLHttpRequest).not.toHaveBeenCalled();
     });
 
@@ -827,7 +832,11 @@ describe('the page', () => {
         choose(host, fileOf('loop.gpx', fixtureText('loop')));
         await vi.waitFor(() => expect(map.started).toHaveLength(1));
 
-        expect(fetched).toHaveBeenCalledWith(STYLE);
+        expect(fetched).toHaveBeenCalledWith(STYLE, {
+            credentials: 'omit',
+            referrerPolicy: 'no-referrer',
+            redirect: 'error',
+        });
         expect(host.querySelector('[data-map="host"]')).not.toBeNull();
     });
 

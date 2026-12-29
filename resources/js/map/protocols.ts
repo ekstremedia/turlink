@@ -60,7 +60,9 @@ async function laneOf(archive: string, offset: number): Promise<number> {
  */
 export class LaneSource extends FetchSource {
     constructor(private readonly archive: string) {
-        super(archive);
+        // A tile range reveals the area in view. Never attach the signed-in browser's cookies.
+        // @ts-expect-error PMTiles 4.5 forwards this to fetch on both attempts but omits 'omit' from its type.
+        super(archive, undefined, 'omit');
     }
     /** What MapLibre's addresses and the reader's own cache know the archive by. */
     override getKey() {
