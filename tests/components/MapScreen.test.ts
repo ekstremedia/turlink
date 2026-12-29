@@ -5046,6 +5046,38 @@ describe('Shared with me and the friend’s trip in review', () => {
         expect(host.textContent).not.toContain(nb['map.trips.empty']);
     });
 
+    it('does not say that there are no trips while the shared ones are on the way', async () => {
+        const harness = setupMap({ discovered: accountWith(5) });
+        let arrive = () => {};
+        harness.api.sharedTrips = () =>
+            new Promise((done) => (arrive = () => done({ status: 200, body: { trips: [], server_time: 'T' } })));
+        const { host } = await mountScreen(harness);
+        await press(id(host, 'map-find'));
+        await openMine(host);
+        expect(id(host, 'map-finder-mine-view')!.textContent).not.toContain(nb['map.trips.empty']);
+        expect(id(host, 'map-finder-unread')).toBeNull();
+
+        arrive();
+        await settle();
+        expect(id(host, 'map-finder-mine-view')!.textContent).toContain(nb['map.trips.empty']);
+    });
+
+    it('says that the shared trips are missing when the connection takes them from the open finder', async () => {
+        const { host, ctl } = await withShared(sharedTrip('sh1', 'Ola'));
+        await press(id(host, 'map-find'));
+        await openMine(host);
+        expect(id(host, 'map-trip-sh1')).not.toBeNull();
+
+        // What the page does at `offline` (`pages/Map.vue`).
+        ctl.trips.concealShared();
+        await settle();
+        expect(id(host, 'map-trip-sh1')).toBeNull();
+        expect(id(host, 'map-finder-unread')!.textContent).toContain(nb['map.finder.shared_unread']);
+        await press(id(host, 'map-finder-retry'));
+        expect(id(host, 'map-trip-sh1')).not.toBeNull();
+        expect(id(host, 'map-finder-unread')).toBeNull();
+    });
+
     it('opens a friend’s trip in review: the cut trip with "Shared by", and a menu with GPX only, nothing to change or delete', async () => {
         const { host, harness } = await openFriendTrip(true);
 

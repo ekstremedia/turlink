@@ -143,6 +143,8 @@ export function createTrips(deps: TripsDeps): Trips {
     let sharedVersion = 0;
     /** `state.shared` is the server's whole last answer, and was not emptied since because nobody could confirm it. */
     let sharedKnown = false;
+    /** Reads of that list on their way. One that was overtaken leaves it to the others to say what is missing. */
+    let sharedReads = 0;
     let seenRequested = false;
     let reviewing: AbortController | undefined;
     let followingRead: { uuid: string; request: AbortController } | undefined;
@@ -393,12 +395,12 @@ export function createTrips(deps: TripsDeps): Trips {
         if (deps.walking()) pendingFollow = followingFriend;
         sharedVersion++;
         // A deadline that had nothing to take away gives way to a new one: it must not cut a later read short.
-        if (sharedDeadline?.shown) {
-            // Replacing the subscriber for the same account changes the viewer guard, never the expiry.
-            sharedDeadline.current = current;
-            sharedExpired();
-            return;
-        }
+        if (!sharedDeadline?.shown) return startSharedDeadline(current);
+        // Replacing the subscriber for the same account changes the viewer guard, never the expiry.
+        sharedDeadline.current = current;
+        sharedExpired();
+    }
+    function startSharedDeadline(current: () => boolean) {
         clearTimeout(sharedDeadline?.timer);
         const shown = showsShared();
         const limit = shown ? SHOWN_SHARED_MS : UNSHOWN_SHARED_MS;
@@ -449,12 +451,12 @@ export function createTrips(deps: TripsDeps): Trips {
             state.followHidden = 0;
             state.sharedUnread = false;
             state.dropped++;
-        }
+        } else if (state.shared.length) state.sharedUnread = true;
         state.shared = [];
         clearFriendHeat();
     }
 
-    /** Nobody could say what friends share now: what was shown goes, and the finder says why it is missing. */
+    /** Nobody could say what friends share now, also if nothing of it was listed: the finder says that it is missing. */
     function loseShared() {
         concealShared();
         state.sharedUnread = true;
@@ -496,7 +498,9 @@ export function createTrips(deps: TripsDeps): Trips {
                 if (key !== uuid) evictShared(key);
             }
             listedRights = new Map([[uuid, listedRights.get(uuid)!]]);
-            state.shared = state.shared.filter((row) => row.uuid === uuid);
+            const followed = state.shared.filter((row) => row.uuid === uuid);
+            if (followed.length < state.shared.length) state.sharedUnread = true;
+            state.shared = followed;
             sharedKnown = false;
             const latest = await revision;
             if (observed !== sharedVersion || !current() || sharedExpired()) return false;
@@ -529,8 +533,13 @@ export function createTrips(deps: TripsDeps): Trips {
         const observedVersions = new Map(versions);
         const observedDeadlines = new Map(expires);
         const started = Date.now();
-        const reply = await deps.api.sharedTrips();
-        if (mine !== epoch || observed !== sharedVersion || !current() || !viewer() || sharedExpired()) return false;
+        sharedReads++;
+        const reply = await deps.api.sharedTrips().finally(() => sharedReads--);
+        if (mine !== epoch || observed !== sharedVersion || !current() || !viewer() || sharedExpired()) {
+            // A hint without a read of its own overtook it. A later read that brings the list takes this back.
+            if (mine === epoch && !sharedReads && !sharedKnown) state.sharedUnread = true;
+            return false;
+        }
         if (reply.status !== 200 || !Array.isArray(reply.body?.trips)) {
             loseShared();
             return reply.retryAfter ?? 0;
@@ -594,9 +603,11 @@ export function createTrips(deps: TripsDeps): Trips {
     /** Whether what is nearby was worked out for a position: the first fix after the finder opened does it if it was not. */
     let nearbyKnown = false;
 
-    async function loadFinder() {
+    async function loadFinder(again = false) {
         const asked = ++finderAsked;
         state.finder = 'loading';
+        // What was taken away while the finder was closed is being asked for now, and nobody has to press for it.
+        if (!again) state.sharedUnread = false;
         const position = deps.position();
         nearbyKnown = position !== null;
         const online = deps.signedIn();
@@ -614,10 +625,7 @@ export function createTrips(deps: TripsDeps): Trips {
                 }),
                 // The newest trips anywhere, for the rows' pictures; then, if there are more, the ones round the position.
                 askWorld().then(() => (position && mine === epoch ? askNearby(position) : null)),
-                loadShared().then((outcome) => {
-                    // Overtaken by a hint or a check that brought no list either: a later one that does takes this back.
-                    if (outcome === false && mine === epoch && !sharedKnown) state.sharedUnread = true;
-                }),
+                loadShared(),
             );
         }
         const device = deps.device
@@ -657,6 +665,7 @@ export function createTrips(deps: TripsDeps): Trips {
             (!opening || state.review === opening) &&
             !stale?.aborted;
         const checked = listedRights;
+        const hinted = sharedVersion;
         const observedDeadline = expires.get(uuid);
         // A walk cut since it was read (here, in another tab, or elsewhere) is read again.
         const kept = loaded.get(uuid);
@@ -688,6 +697,9 @@ export function createTrips(deps: TripsDeps): Trips {
                     else release();
                 }
                 permissions.set(uuid, trip.authorization.grant);
+                // It was read before the last hint, and is something to take away now if nobody confirms it.
+                if (hinted !== sharedVersion && sharedDeadline && !sharedDeadline.shown)
+                    startSharedDeadline(sharedDeadline.current);
                 confirmDeadline(uuid, observedDeadline, trip.authorization.until);
                 if (!current()) return null;
             }

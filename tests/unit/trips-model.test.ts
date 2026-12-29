@@ -2890,6 +2890,25 @@ describe('current rights to a friend’s finished walk', () => {
         expect(h.trips.state).toMatchObject({ shared: [], sharedUnread: false });
     });
 
+    it.each<[string, Reply, boolean]>([
+        ['brings the list', list(trip), false],
+        ['is lost too', { status: 503 }, true],
+    ])('waits for the read that overtook the finder’s before it says anything: %s', async (_what, reply, unread) => {
+        const h = await setup(true);
+        const release: Array<(reply: Reply) => void> = [];
+        h.deps.api.sharedTrips = () => new Promise((done) => release.push(done));
+        const read = h.trips.loadFinder();
+        await vi.advanceTimersByTimeAsync(0);
+        const other = h.trips.refreshShared(() => true);
+        release[0]!(list(trip));
+        await read;
+        expect(h.trips.state).toMatchObject({ finder: 'ready', shared: [], sharedUnread: false });
+        release[1]!(reply);
+        await other;
+        expect(h.trips.state.sharedUnread).toBe(unread);
+        expect(h.trips.state.shared).toHaveLength(unread ? 0 : 1);
+    });
+
     it('says it of a list that a later check took away, and takes it back when one brings it again', async () => {
         const h = await ready();
         h.set.sharedList = { status: 502 };
@@ -2899,6 +2918,64 @@ describe('current rights to a friend’s finished walk', () => {
         await h.trips.refreshShared(() => true);
         expect(h.trips.state.shared).toHaveLength(1);
         expect(h.trips.state.sharedUnread).toBe(false);
+    });
+
+    it('says it of a list that went with the connection, and of a new opening only when that is not answered', async () => {
+        const h = await ready();
+        h.trips.concealShared();
+        expect(h.trips.state).toMatchObject({ shared: [], sharedUnread: true });
+
+        // Closed and opened again: it is on its way. "Try again" keeps saying it until it is there.
+        let release!: (reply: Reply) => void;
+        h.deps.api.sharedTrips = () => new Promise((done) => (release = done));
+        const opened = h.trips.loadFinder();
+        expect(h.trips.state.sharedUnread).toBe(false);
+        release({ status: 503 });
+        await opened;
+        expect(h.trips.state.sharedUnread).toBe(true);
+        const pressed = h.trips.loadFinder(true);
+        expect(h.trips.state.sharedUnread).toBe(true);
+        await vi.advanceTimersByTimeAsync(0);
+        release(list(trip));
+        await pressed;
+        expect(h.trips.state.sharedUnread).toBe(false);
+        expect(h.trips.state.shared).toHaveLength(1);
+    });
+
+    it('says nothing when the connection goes and friends share nothing', async () => {
+        const h = await setup(true);
+        await h.trips.loadFinder();
+        h.trips.concealShared();
+        expect(h.trips.state.sharedUnread).toBe(false);
+    });
+
+    it('says that the other shared trips are missing when a walk keeps only the one that is followed', async () => {
+        const h = await setup(true);
+        h.set.sharedList = { ...list(trip, { ...trip, uuid: 'other' }), sharedRevision: revision };
+        h.set.trip = detail;
+        await h.trips.loadFinder();
+        expect(await h.trips.startFollow(trip.uuid)).toBe(true);
+        h.set.walking = true;
+        await h.trips.refreshShared(() => true, Promise.resolve(revision));
+        expect(h.trips.state.follow).not.toBeNull();
+        expect(h.trips.state.shared.map((row) => row.uuid)).toEqual([trip.uuid]);
+        expect(h.trips.state.sharedUnread).toBe(true);
+    });
+
+    it('takes a trip that was read before a hint away as soon as any other, though nothing was shown at the hint', async () => {
+        const h = await setup(true);
+        let release!: (reply: Reply) => void;
+        h.deps.api.trip = () => new Promise((done) => (release = done));
+        const opening = h.trips.openReview(trip.uuid);
+        await vi.advanceTimersByTimeAsync(0);
+        h.trips.sharedHint(() => true);
+        release(detail);
+        await opening;
+        expect(h.trips.state.review?.status).toBe('ready');
+        await vi.advanceTimersByTimeAsync(1_999);
+        expect(h.trips.state.review).not.toBeNull();
+        await vi.advanceTimersByTimeAsync(1);
+        expect(h.trips.state.review).toBeNull();
     });
 
     it.each<[string, (h: Setup) => void]>([

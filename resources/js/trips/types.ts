@@ -304,8 +304,11 @@ export interface Trips {
     trackDelete(uuid: string): void;
     /** After an upload, refresh the heat if a walk was sent or one of the queued deletes was acknowledged. */
     uploaded(waiting: readonly string[]): Promise<void>;
-    /** The finder opened: reads the list, the pictures and what is nearby. */
-    loadFinder(): Promise<void>;
+    /**
+     * The finder opened: reads the list, the pictures and what is nearby. `again`: it was open and "Try again" was pressed, so
+     * what it says is missing stays said until it is there.
+     */
+    loadFinder(again?: boolean): Promise<void>;
     /** A list that arrives after the finder closes was never shown. */
     cancelSeen(): void;
     /** Invalidate older reads immediately without extending the first unresolved permission deadline. */
