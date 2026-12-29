@@ -481,6 +481,115 @@ describe('the screen and its ids', () => {
     });
 });
 
+describe('a map whose code or style was lost at the start', () => {
+    const missing = (host: HTMLElement) => id(host, 'map-canvas')!.querySelector('[role="alert"]');
+    /** The screen on a weak network: what `startLiveMap` throws when `/map/outdoor.json` did not come, `times` times. */
+    async function lostScreen(times = 1) {
+        const { startLiveMap } = await import('../../resources/js/map/live');
+        for (let i = 0; i < times; i++) vi.mocked(startLiveMap).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+        const screen = await mountScreen();
+        expect(missing(screen.host)?.textContent).toBe(nb['map.error.no_map']);
+        expect(map.started).toHaveLength(0);
+        return screen;
+    }
+    afterEach(async () => {
+        vi.useRealTimers();
+        // A try that a test did not come to is not the next test's.
+        vi.mocked((await import('../../resources/js/map/live')).startLiveMap).mockReset();
+    });
+
+    it('starts when the signal is back', async () => {
+        const { host } = await lostScreen();
+        window.dispatchEvent(new Event('online'));
+        await settle();
+        expect(map.started).toHaveLength(1);
+        expect(missing(host)).toBeNull();
+        // The page's own state is on it, as on a map that came at once.
+        expect(map.positions).not.toHaveLength(0);
+    });
+
+    it('starts by itself after five seconds, and the sentence stands still until then', async () => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+        const { host } = await lostScreen(2);
+        const said = missing(host);
+        await vi.advanceTimersByTimeAsync(5_000);
+        await settle();
+        expect(missing(host), 'a new element would be read aloud again').toBe(said);
+        await vi.advanceTimersByTimeAsync(15_000);
+        await settle();
+        expect(map.started).toHaveLength(1);
+        expect(missing(host)).toBeNull();
+    });
+
+    it('starts with "Try again", and never twice', async () => {
+        const { host } = await lostScreen();
+        const button = id(host, 'map-start-again')!;
+        expect(button.textContent!.trim()).toBe(nb['map.note.tiles_retry']);
+        button.focus();
+        button.click();
+        button.click();
+        window.dispatchEvent(new Event('online'));
+        await settle();
+        expect(map.started).toHaveLength(1);
+        expect(id(host, 'map-start-again')).toBeNull();
+        expect(document.activeElement, 'the focus is on the map, not lost with the button').toBe(
+            id(host, 'map-canvas'),
+        );
+        window.dispatchEvent(new Event('online'));
+        await settle();
+        expect(map.started).toHaveLength(1);
+    });
+
+    it('says so again when "Try again" did not help', async () => {
+        const { host } = await lostScreen(2);
+        const said = missing(host);
+        await press(id(host, 'map-start-again'));
+        expect(missing(host)?.textContent).toBe(nb['map.error.no_map']);
+        expect(missing(host), 'read aloud anew').not.toBe(said);
+        expect(id(host, 'map-start-again')).not.toBeNull();
+    });
+
+    it('shows live friends when it comes after all, also when they gave up on it', async () => {
+        const { ctl } = await lostScreen(2);
+        const installs: Array<Promise<unknown>> = [];
+        const renderer = vi.fn(async (install: (current: () => boolean) => Promise<void>) => {
+            installs.push(install(() => true).catch((error: unknown) => error));
+            await installs.at(-1);
+        });
+        Object.assign(ctl.state, { live: { state: {}, renderer, rendererFailure: vi.fn(), cancelCamera: vi.fn() } });
+        await settle();
+        expect(renderer).toHaveBeenCalledTimes(1);
+        expect(await installs[0]).toBeInstanceOf(Error);
+
+        window.dispatchEvent(new Event('online'));
+        await settle();
+        expect(map.started).toHaveLength(1);
+        expect(renderer).toHaveBeenCalledTimes(2);
+    });
+
+    it('offers no other try to a browser without WebGL', async () => {
+        const { startLiveMap } = await import('../../resources/js/map/live');
+        vi.mocked(startLiveMap).mockImplementationOnce(async (options) => {
+            (options as unknown as { onProblem(problem: string): void }).onProblem('no-webgl');
+            throw new Error('the browser gave no WebGL');
+        });
+        const { host } = await mountScreen();
+        expect(missing(host)?.textContent).toBe(nb['map.error.no_map']);
+        expect(id(host, 'map-start-again')).toBeNull();
+        window.dispatchEvent(new Event('online'));
+        await settle();
+        expect(map.started).toHaveLength(0);
+    });
+
+    it('asks for nothing once the page is left', async () => {
+        await lostScreen();
+        unmountPages();
+        window.dispatchEvent(new Event('online'));
+        await settle();
+        expect(map.started).toHaveLength(0);
+    });
+});
+
 describe('recording', () => {
     async function recordingScreen() {
         const harness = setupMap();
