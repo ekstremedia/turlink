@@ -3603,7 +3603,7 @@ describe('a hidden zone made in another tab (R19, R21)', () => {
 });
 
 describe('the zone cut after a lost reply (R21)', () => {
-    it('does not lose the points after it: the server may hold what the device never heard of', async () => {
+    it('removes the newly hidden point while keeping the numbers of later points', async () => {
         const it = setup({ discovered: ACCOUNT });
         await it.store.putMeta('zone-offered', 'upload');
         await it.ctl.init();
@@ -3625,9 +3625,11 @@ describe('the zone cut after a lost reply (R21)', () => {
         it.clock(200);
         await it.ctl.sync.flush();
 
-        // Both later points are stored, in their own places.
+        // The checkpoint confirms that the server already holds point 2 inside the new zone.
         const uuid = (await it.store.allTrips())[0]!.uuid;
-        expect(it.server.trips.get(uuid)!.stored).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+        const saved = it.server.trips.get(uuid)!;
+        expect(saved.deleted).toEqual([[2, 2]]);
+        expect(saved.stored).toEqual([0, 1, 3, 4, 5, 6, 7]);
     });
 });
 

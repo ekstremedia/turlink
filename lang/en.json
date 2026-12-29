@@ -1254,6 +1254,7 @@
     "changelog.web": "Web",
     "changelog.android": "Android",
     "changelog.iphone": "iPhone and iPad",
+    "changelog.note.landscape_menu": "You can see the whole map menu without scrolling when you turn your phone sideways.",
     "changelog.note.hidden_upload": "Hidden zones still apply when a walk upload is interrupted.",
     "changelog.note.walk_name": "When you remove part of a walk, its automatic name updates too.",
     "changelog.note.history": "You can see what’s changed since your last visit without signing in.",

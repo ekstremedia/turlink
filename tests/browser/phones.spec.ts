@@ -192,10 +192,35 @@ test('the menu and the layers panel show every row on a phone on its side', asyn
     await page.getByTestId('map-menu').click();
     await expect(page.locator('dialog[open]')).toBeInViewport({ ratio: 1 });
     expect(await cut(page, 'dialog[open]')).toBeLessThanOrEqual(0);
+    await expect(page.getByTestId('map-theme')).toBeInViewport({ ratio: 1 });
     await page.keyboard.press('Escape');
     await page.getByTestId('map-layers').click();
     await expect(page.getByTestId('map-layers-menu')).toBeInViewport({ ratio: 1 });
     expect(await cut(page, '.map-layers-menu')).toBeLessThanOrEqual(0);
+});
+
+test('the signed-in menu keeps the language and theme controls in sight in landscape', async ({ page }) => {
+    await account(page);
+    for (const [width, height] of [
+        [568, 320],
+        [740, 360],
+    ] as const) {
+        await page.setViewportSize({ width, height });
+        await page.goto('/es/map');
+        await liveMapReady(page);
+        await page.getByTestId('map-menu').click();
+        await expect(page.getByTestId('map-menu-stats')).toBeVisible();
+        const menu = page.locator('dialog[open]');
+        await expect(menu).toBeInViewport({ ratio: 1 });
+        const pane = (await menu.boundingBox())!;
+        const header = (await page.getByTestId('map-header').boundingBox())!;
+        expect(pane.y - header.y - header.height).toBe(12);
+        expect(width - pane.x - pane.width).toBe(12);
+        expect(await cut(page, 'dialog[open]')).toBe(0);
+        expect(await menu.evaluate((pane) => pane.scrollWidth - pane.clientWidth)).toBe(0);
+        for (const id of ['map-language-nb', 'map-language-es', 'map-theme'])
+            await expect(page.getByTestId(id)).toBeInViewport({ ratio: 1 });
+    }
 });
 
 /** That a button is whole in the window, and in the dialog or the sheet it belongs to. */
@@ -463,25 +488,32 @@ test('the landing page keeps the brand, account link, one flag and theme icon in
     }
 });
 
-test('at 360 px the four footer links fit together below the map button', async ({ page }) => {
+test('at 360 px all five footer links wrap below the map button without overlapping', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 800 });
     const boxes = (parts: string) =>
         page.locator(parts).evaluateAll((all) =>
             all.map((one) => {
-                const { left, right, top } = one.getBoundingClientRect();
-                return { left, right, top };
+                const { left, right, top, bottom, width, height } = one.getBoundingClientRect();
+                return { left, right, top, bottom, width, height };
             }),
         );
-    for (const path of ['/', '/nn', '/en']) {
+    for (const path of ['/', '/nn', '/en', '/es']) {
         await page.goto(path);
-        const foot = await boxes('.quiet-foot nav > *');
-        expect(foot).toHaveLength(4);
-        expect(new Set(foot.map(({ top }) => Math.round(top))).size, path).toBe(1);
-        expect(foot.at(-1)!.right).toBeLessThanOrEqual(360);
+        const foot = await boxes('.quiet-foot nav > a');
+        expect(foot).toHaveLength(5);
+        expect(new Set(foot.map(({ top }) => Math.round(top))).size, path).toBeLessThanOrEqual(2);
         const [button] = await boxes('.quiet-main .btn');
         expect(foot[0]!.top - button!.top).toBeGreaterThanOrEqual(56);
-        for (const [i, one] of foot.slice(1).entries())
-            expect(one.left - foot[i]!.right, path).toBeGreaterThanOrEqual(9);
+        for (const [i, one] of foot.entries()) {
+            expect(Math.min(one.width, one.height), path).toBeGreaterThanOrEqual(44);
+            expect(one.left, path).toBeGreaterThanOrEqual(0);
+            expect(one.right, path).toBeLessThanOrEqual(360);
+            expect(one.bottom, path).toBeLessThanOrEqual(800);
+            const previous = foot[i - 1];
+            if (!previous) continue;
+            if (one.top === previous.top) expect(one.left - previous.right, path).toBeGreaterThanOrEqual(9);
+            else expect(one.top, path).toBeGreaterThanOrEqual(previous.bottom);
+        }
     }
     await page.goto('/gpx');
     const languages = await boxes('.languages a');

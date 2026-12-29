@@ -91,3 +91,28 @@ require_development() {
 		;;
 	esac
 }
+
+# The full suite writes made-up accounts. Its server and databases must be disposable.
+# Focused browser and sync runs may skip database tests, but a successful make verify must include them.
+require_test_databases() {
+	local tool
+	if [ -n "${TURLINK_URL+x}" ]; then
+		echo "verify: unset TURLINK_URL so the browser tests start their own server." >&2
+		return 1
+	fi
+	# An exported empty URL shadows the file for some clients but falls back to it for others.
+	if [ -n "${DATABASE_URL+x}" ] && [ -z "$DATABASE_URL" ]; then
+		echo "verify: unset DATABASE_URL to use .env.testing or supply a test database URL." >&2
+		return 1
+	fi
+	if [ -z "${DATABASE_URL:-}" ] && [ -z "$(read_env DATABASE_URL .env.testing)" ]; then
+		echo "verify: set DATABASE_URL in .env.testing or run docker compose exec turlink make verify (see docs/testing.md)." >&2
+		return 1
+	fi
+	for tool in psql pg_dump; do
+		if ! command -v "$tool" >/dev/null; then
+			echo "verify: $tool is missing. Install PostgreSQL client tools or run docker compose exec turlink make verify (see docs/testing.md)." >&2
+			return 1
+		fi
+	done
+}

@@ -142,6 +142,13 @@ impl Checkout {
             .into()
     }
 
+    /// Stand-ins for the PostgreSQL programs that the full suite needs on PATH.
+    fn install_postgres_clients(&self) {
+        for tool in ["psql", "pg_dump"] {
+            std::os::unix::fs::symlink("/usr/bin/false", self.dir.join("bin").join(tool)).unwrap();
+        }
+    }
+
     /// Make the stand-in `rustc` report the WebAssembly target's standard library as installed.
     fn install_wasm_target(&self) {
         let libdir = self.dir.join("wasm-libdir");
@@ -749,8 +756,84 @@ fn a_missing_supervisor_directory_blocks_both_development_and_production() {
 }
 
 #[test]
+fn verify_requires_database_checks_and_its_own_browser_server_before_building() {
+    let dev = Checkout::with_env(LOCAL_ENV);
+    for contents in ["", "DATABASE_URL=\n"] {
+        fs::write(dev.dir.join(".env.testing"), contents).unwrap();
+        let run = dev.run("make", &["-s", "verify"]);
+        assert!(!run.ok && run.stderr.contains(".env.testing"), "{}", run.stderr);
+        assert!(!run.stdout.contains("TOOL"));
+    }
+
+    dev.install_postgres_clients();
+    fs::write(
+        dev.dir.join(".env.testing"),
+        "DATABASE_URL=postgres://tests@localhost/scratch\n",
+    )
+    .unwrap();
+    for (name, value) in [
+        ("TURLINK_URL", "http://localhost:8140"),
+        ("TURLINK_URL", ""),
+        ("DATABASE_URL", ""),
+    ] {
+        let run = dev.run_with("make", &["-s", "verify"], &[(name, value)]);
+        assert!(
+            !run.ok && run.stderr.contains(&format!("unset {name}")),
+            "{name}: {}",
+            run.stderr
+        );
+        assert!(!run.stdout.contains("TOOL"));
+    }
+}
+
+#[test]
+fn verify_finds_the_worktree_database_tools_or_reports_what_is_missing() {
+    use std::os::unix::fs::symlink;
+    let dev = Checkout::with_env(LOCAL_ENV);
+    let bins = dev.dir.join("bin");
+    // Keep the host's PostgreSQL installation out of the fixture.
+    for tool in ["bash", "grep", "head", "cut", "tr", "dirname"] {
+        let path = ["/bin", "/usr/bin"]
+            .map(|dir| Path::new(dir).join(tool))
+            .into_iter()
+            .find(|file| file.exists())
+            .unwrap();
+        symlink(path, bins.join(tool)).unwrap();
+    }
+    let clients = dev.dir.join("clients");
+    fs::create_dir(&clients).unwrap();
+    let verify = || {
+        dev.run_with(
+            "make",
+            &["-s", "verify"],
+            &[
+                ("DATABASE_URL", "postgres://tests@localhost/scratch"),
+                ("TURLINK_PSQL_DIRS", clients.to_str().unwrap()),
+                ("PATH", bins.to_str().unwrap()),
+            ],
+        )
+    };
+    symlink("/usr/bin/make", bins.join("make")).unwrap();
+    for tool in ["psql", "pg_dump"] {
+        let missing = verify();
+        assert!(!missing.ok && missing.stderr.contains(tool), "{}", missing.stderr);
+        assert!(!missing.stdout.contains("TOOL"));
+        symlink("/usr/bin/false", clients.join(tool)).unwrap();
+    }
+    let run = verify();
+    assert!(run.ok, "{}", run.stderr);
+    assert!(run.stdout.contains("TOOL npm run test:browser"));
+}
+
+#[test]
 fn verify_runs_the_entire_suite_in_a_local_checkout() {
     let dev = Checkout::with_env(LOCAL_ENV);
+    dev.install_postgres_clients();
+    fs::write(
+        dev.dir.join(".env.testing"),
+        "DATABASE_URL=postgres://tests@localhost/scratch\n",
+    )
+    .unwrap();
     assert!(dev.run("make", &["docker-only"]).ok);
     let run = dev.run("make", &["-s", "verify"]);
     assert!(run.ok, "{}", run.stderr);
@@ -837,6 +920,7 @@ fn a_development_copy_on_the_server_requires_an_isolated_test_database_and_conte
     let live = Checkout::with_env(PRODUCTION_ENV);
     let dev = Checkout::with_env(LOCAL_ENV);
     dev.supervise(&live.dir);
+    dev.install_postgres_clients();
     let file = dev.dir.join(".env.testing");
     for url in ["", "postgres://site_owner@127.0.0.1/turlink"] {
         fs::write(&file, format!("DATABASE_URL={url}\n")).unwrap();

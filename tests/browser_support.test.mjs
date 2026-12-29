@@ -355,7 +355,8 @@ test('start-app.sh reads the database from .env.testing when the environment nam
         const bin = fakePsql(root);
         writeFileSync(
             join(root, '.env.testing'),
-            'APP_ENV=testing\nDATABASE_URL="postgres://t:t@127.0.0.1:5432/turlink_test"\n',
+            // The first assignment is the one checked by make verify and used by the Rust tests.
+            'APP_ENV=testing\nDATABASE_URL="postgres://t:t@127.0.0.1:5432/turlink_test"\nDATABASE_URL=\n',
         );
         const run = spawnSync(join(root, 'tests/browser/start-app.sh'), {
             encoding: 'utf8',

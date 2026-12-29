@@ -1254,6 +1254,7 @@
     "changelog.web": "Nettstedet",
     "changelog.android": "Android",
     "changelog.iphone": "iPhone og iPad",
+    "changelog.note.landscape_menu": "Når du holder mobilen på siden, ser du hele kartmenyen uten å rulle.",
     "changelog.note.hidden_upload": "Skjulte områder gjelder også når opplastingen av en tur blir avbrutt.",
     "changelog.note.walk_name": "Når du fjerner deler av en tur, oppdateres det automatiske turnavnet.",
     "changelog.note.history": "Se hva som har endret seg siden sist, uten å logge inn.",

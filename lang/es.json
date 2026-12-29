@@ -1254,6 +1254,7 @@
     "changelog.web": "Web",
     "changelog.android": "Android",
     "changelog.iphone": "iPhone y iPad",
+    "changelog.note.landscape_menu": "Al poner el móvil en horizontal, puedes ver todo el menú del mapa sin desplazarte.",
     "changelog.note.hidden_upload": "Las zonas ocultas se respetan aunque se interrumpa la subida de una excursión.",
     "changelog.note.walk_name": "Al eliminar parte de una excursión, también se actualiza su nombre automático.",
     "changelog.note.history": "Puedes ver qué ha cambiado desde tu última visita sin iniciar sesión.",

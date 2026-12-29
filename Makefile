@@ -58,8 +58,8 @@ help:
 	@echo "  site-status  Print the worktree's address, database, running processes and served map switches"
 	@echo "  worktree-remove  List, ask, then remove the worktree (or name=), its processes and its"
 	@echo "               turlink_w databases; the branch stays"
-	@echo "  verify       Run every check here, which takes a while; needs the local tools and a test"
-	@echo "               database (docs/testing.md)"
+	@echo "  verify       Run the full local suite with a test database, psql and pg_dump"
+	@echo "               (docs/testing.md). Run cargo deny check separately"
 	@echo "  mark         Set up Mark, a simulated walker for friends and live walks: docs/agent-tools.md"
 	@echo ""
 	@echo "Containers:"
@@ -237,12 +237,17 @@ mark-reset:
 mark-reset-apply:
 	@node bin/agent/dev-friend.mjs reset --apply
 
+# Use the same Homebrew fallback as make worktree. Keep explicitly installed clients first on PATH.
+TURLINK_PSQL_DIRS ?= /opt/homebrew/opt/libpq/bin /usr/local/opt/libpq/bin
+libpq_bin := $(dir $(firstword $(wildcard $(addsuffix /psql,$(TURLINK_PSQL_DIRS)))))
+verify: export PATH := $(PATH)$(addprefix :,$(libpq_bin))
+
 # Run on the host or inside the development container. Stop on first failure.
 # A check should never rewrite another contributor's work. The browser tests drive the
 # built app, so both builds come right before them (and never a stale server: the suite
 # starts its own from the binary built here).
 verify:
-	@bash -eu -c '. bin/lib/workspace.sh; require_development'
+	@bash -eu -c '. bin/lib/workspace.sh; require_development; require_test_databases'
 	npm run test:guide
 	cargo fmt --all --check
 	cargo clippy --workspace --all-targets -- -D warnings

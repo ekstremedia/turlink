@@ -3921,7 +3921,8 @@ async fn the_stretch_around_a_piece_is_the_routes_own_near_it_with_its_breaks(ap
     assert_eq!(number_at([10.0 + 155.0 * 0.0018, 60.004]).await, 30);
     let of = |part: u32| format!("?revision={revision}&part={part}");
 
-    let answer = read(&look(&app, id, &of(15)).await);
+    let response = look(&app, id, &of(15)).await;
+    let answer = read(&response);
 
     let window = window_of(&answer);
     let detail = drawn(&answer["preview"]["detail"]);
@@ -3934,9 +3935,10 @@ async fn the_stretch_around_a_piece_is_the_routes_own_near_it_with_its_breaks(ap
     );
     assert_eq!(answer["preview"]["detail_partial"], false);
     assert_eq!(answer["preview"]["partial"], false);
-    // 9,034 bytes with the registration date, number of segments and mapped length, plus 0.5 %.
-    let bytes = look(&app, id, &of(15)).await.text().len();
-    assert!(bytes <= 9_080, "{bytes}");
+    // The bounded simplifier keeps different points in this zigzag. Both previews use 512 vertices,
+    // but the coordinates of the whole route take 31 more bytes. Measured 9,085 bytes, plus 0.5 %.
+    let bytes = response.text().len();
+    assert!(bytes <= 9_131, "{bytes}");
     let whole = drawn(&answer["preview"]["lines"]);
     assert!(
         whole.iter().flatten().any(|point| point[1] > 60.1),

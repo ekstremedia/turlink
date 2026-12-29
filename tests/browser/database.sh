@@ -36,10 +36,10 @@ check() {
 }
 
 # The URL of the development database, from the environment first (the Docker stack, CI) and then from
-# `.env.testing`, which `make verify` already needs outside Docker.
+# the first assignment in `.env.testing`, just as in the verification guard and the Rust tests.
 url="${DATABASE_URL:-}"
 if [ -z "$url" ] && [ -f .env.testing ]; then
-	url="$(sed -n 's/^DATABASE_URL=//p' .env.testing | tail -1 | tr -d "\"'")"
+	url="$(sed -n '/^DATABASE_URL=/{s/^DATABASE_URL=//p;q;}' .env.testing | tr -d "\"'")"
 fi
 
 if [ -z "$url" ]; then

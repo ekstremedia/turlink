@@ -1,7 +1,14 @@
 # Testing
 
-Run the checks that cover your change and name them in the pull request. `make verify` runs everything and takes a
-while.
+Run the checks that cover your change and name them in the pull request. To run the full local suite, follow the
+[Docker setup](getting-started.md#start-with-docker), wait until the app is healthy and run this command.
+
+```shell
+docker compose exec turlink make verify
+```
+
+This can take a while. The [dependency check](#automated-checks) runs separately. To check a branch outside
+Docker, use the [host setup](#running-the-suite-on-the-host).
 
 ## The kinds of tests
 
@@ -24,8 +31,27 @@ npm run types:check
 npm run check                      # npm run check:fix repairs what it can
 ```
 
-In the Docker stack, `make test` runs the Rust tests, `make check` the static checks, and
-`docker compose exec turlink make verify` everything.
+In the Docker stack, `make test` runs the Rust tests and `make check` runs the static checks.
+
+## Running the suite on the host
+
+A [worktree site](getting-started.md#a-site-for-a-worktree) sets up the test database, `.env.testing` and
+dependencies for you. Inside that worktree, use the following commands.
+
+```shell
+npx playwright install --only-shell chromium    # once, unless CHROME names a headless shell
+make verify
+```
+
+The full suite needs both `psql` and `pg_dump`. Use PostgreSQL 19 clients with the Docker stack. On macOS,
+`brew install libpq` supplies both. `make verify` checks the usual Homebrew locations after your PATH.
+For individual checks on a Mac, add the tools to the current shell with
+`export PATH="$(brew --prefix libpq)/bin:$PATH"`.
+
+For a manually configured checkout, keep the local `.env` from [Getting started](getting-started.md), run
+`npm ci` and give `.env.testing` one `DATABASE_URL` for a [dedicated local test database](#databases).
+Run `unset DATABASE_URL TURLINK_URL` in that shell to use the file and the suite’s own browser server.
+If its port is taken, choose another one with `TURLINK_TEST_PORT=18149 make verify`.
 
 ## Which to run
 
@@ -58,8 +84,8 @@ npx playwright install --only-shell chromium     # once, or webkit
 npm run build && cargo build --release --locked
 ```
 
-They read `DATABASE_URL` from the environment or `.env.testing`, not from `.env`. Without it or `psql`, the specs that
-need an account skip and say why. **Never point `TURLINK_URL` at a public site:** the specs write accounts to whatever
+They read `DATABASE_URL` from the environment or `.env.testing`. A standalone browser or sync test run can skip
+database checks if the URL or `psql` is missing. `make verify` checks for these before starting a build. **Never point `TURLINK_URL` at a public site:** the specs write accounts to whatever
 they are pointed at.
 
 ## Made-up data and no outside services
@@ -84,4 +110,6 @@ failure asks whether the bytes are worth it. If they are, raise the number and w
 ## Automated checks
 
 A pull request runs them (`.github/workflows/ci.yml`) once a maintainer adds the label `ci`, and again at each push
-while it has the label.
+while it has the label. The dependency job checks advisories, licences, duplicates and sources in `Cargo.lock`.
+To run it locally, install `cargo-deny` once with `cargo install --locked cargo-deny@0.22.2` and run
+`cargo deny check`. This command fetches the advisory database.
