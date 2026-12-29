@@ -158,6 +158,8 @@ const HINT_MS = 250;
 
 /** What only some listeners need. */
 interface ListenOptions {
+    /** Standalone Friends and the open trip sheet need fresh lists when the server has no socket. */
+    pollLists?: boolean;
     /** Hears of the socket itself: it was lost, it joined the channel, a hint arrived, or the server has none. */
     signal?: (event: 'lost' | 'joined' | 'changed' | 'off') => void;
     /** Hears how many seconds the server asked the whole account to wait. */
@@ -175,11 +177,13 @@ export function listen(
     api: UpdatesApi,
     current: () => boolean,
     reconcile: Reconcile,
-    { signal, throttle, cost = () => 3, viewer, reserveReads = accountBudget(viewer) }: ListenOptions = {},
+    { signal, throttle, pollLists, cost = () => 3, viewer, reserveReads = accountBudget(viewer) }: ListenOptions = {},
 ) {
     let disposed = false;
     let suspended = false;
     let disabled = false;
+    let polling: ReturnType<typeof setInterval> | undefined;
+    let missed = false;
     let parked = false;
     let joined = false;
     let attempt = 0;
@@ -237,6 +241,7 @@ export function listen(
         revision++;
         const connection = attempt;
         if (reading === connection || !active() || document.hidden) return;
+        missed = false;
         reading = connection;
         try {
             while (active() && !document.hidden && connection === attempt && !delayed()) {
@@ -314,6 +319,13 @@ export function listen(
         if (answer.status === 204) {
             disabled = true;
             signal?.('off');
+            // The map has its own narrower reads. Never supersede a running read or its wait for Retry-After.
+            if (pollLists) {
+                polling ??= setInterval(() => {
+                    if (document.hidden || navigator.onLine === false) missed = true;
+                    else if (reading === undefined && active()) void changed();
+                }, COUNTS_MS);
+            }
             return;
         }
         const channel = answer.body?.channel;
@@ -386,7 +398,7 @@ export function listen(
             void connect();
             return;
         }
-        if (disabled && event.type !== 'online' && !(event instanceof CustomEvent)) return;
+        if (disabled && event.type === 'visibilitychange' && (!missed || navigator.onLine === false)) return;
         if (event instanceof CustomEvent) {
             const { scope: hint, wait } = event.detail;
             if (wait > 0) {
@@ -445,6 +457,7 @@ export function listen(
     void connect();
     return () => {
         disposed = true;
+        clearInterval(polling);
         reset();
         document.removeEventListener('visibilitychange', recover);
         window.removeEventListener('online', recover);

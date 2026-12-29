@@ -174,8 +174,9 @@ function people(browser: Browser, origin: string) {
                     maxRedirects: 0,
                 });
                 expect(answer.status()).toBe(302);
-                await view.goto('/profile');
-                await expect(view).toHaveURL(origin + '/profile');
+                // Start signed in on a page without its own subscription, including for tests that open a raw socket.
+                await view.goto('/profile/edit');
+                await expect(view).toHaveURL(origin + '/profile/edit');
             }
             await login(page);
             async function anotherSession() {
@@ -263,6 +264,7 @@ async function exercise(browser: Browser, origin: string, stack?: Stack) {
         const noCsrf = await view.request.post('/account/updates/auth', { data });
         expect(noCsrf.status()).toBe(403);
         expect(noCsrf.headers()['x-csrf-error']).toBe('token-mismatch');
+        await sender.page.getByTestId('friend-add-toggle').click();
         const field = sender.page.getByTestId('friends-add-field');
         await field.fill(recipient.username);
         const response = sender.page.waitForResponse(
@@ -316,6 +318,49 @@ test('a private request updates both open map badges over the verified socket', 
     await isolated(browser, async (stack) => {
         stack.worker();
         await exercise(browser, stack.origin, stack);
+    });
+});
+
+test('Profile and Friends update an incoming request in two open tabs without a refresh', async ({ browser }) => {
+    await isolated(browser, async (stack, group) => {
+        stack.worker();
+        const sender = await group.person();
+        const recipient = await group.person();
+        const friends = recipient.page;
+        const listEvents = observe(friends);
+        await friends.goto('/friends');
+        await expect.poll(listEvents.joined, JOINING).toBe(1);
+        const opened = friends.waitForEvent('popup');
+        await friends.evaluate(() => {
+            window.open('about:blank');
+        });
+        const profile = await opened;
+        const badgeEvents = observe(profile);
+        await profile.setViewportSize({ width: 375, height: 667 });
+        await profile.goto('/profile');
+        await expect.poll(badgeEvents.joined, JOINING).toBe(1);
+        const badge = profile.getByTestId('profile-friends-badge');
+        const incoming = friends.getByTestId('friends-requests-in');
+        await expect(badge).toHaveCount(0);
+        await expect(incoming).toHaveCount(0);
+
+        await request(sender, recipient);
+        await expect(incoming).toContainText(sender.username);
+        await expect(badge).toHaveText('1');
+        await expect(badge).toBeVisible();
+        expect(listEvents.changes()).toHaveLength(1);
+        expect(badgeEvents.changes()).toHaveLength(1);
+        await expect(friends.getByTestId('friends-activity')).toHaveCount(0);
+        expect(listEvents.paths).not.toContain('/account/activity');
+
+        // An outstanding request must also count on a fresh visit, before any new change arrives.
+        await profile.reload();
+        await expect.poll(badgeEvents.joined, JOINING).toBe(2);
+        await expect(badge).toHaveText('1');
+        await incoming.locator('[data-testid^="friend-accept-"]').click();
+        await expect(friends.getByTestId('friends-list')).toContainText(sender.username);
+        await expect(incoming).toHaveCount(0);
+        await expect(badge).toHaveCount(0);
     });
 });
 
@@ -464,7 +509,7 @@ async function request(sender: Person, recipient: Person) {
     expect(response.status()).toBe(201);
 }
 
-/** A subscriber that never cooperates with client teardown. Keep the connection alive on /profile. */
+/** A subscriber that never cooperates with client teardown. Keep the connection alive on /profile/edit. */
 async function hold(page: Page) {
     const events = observe(page);
     const connection = await page.evaluateHandle(async () => {
@@ -1320,6 +1365,7 @@ test('a private business refusal renews a visible Friends subscription', async (
                 `UPDATE sessions SET last_activity = now() - interval '3 hours' WHERE user_id = ${recipient.id} RETURNING 1`,
             ),
         ).toBe('1');
+        await page.getByTestId('friend-add-toggle').click();
         await page.getByTestId('friends-add-field').fill('nobody_synthetic');
         const refusal = page.waitForResponse((res) => res.url().endsWith('/account/friends') && res.status() === 422);
         await page.getByTestId('friends-add').click();
@@ -1384,7 +1430,7 @@ test('activity and effective cuts stay current on two maps and Friends, without 
         await expect(peers.getByTestId('map-friends-badge')).toHaveText('1');
         await map.locator('[data-testid^="friend-accept-"]').click();
         await expect(peers.getByTestId('map-friends-badge')).toHaveCount(0);
-        await expect(owner.page.getByTestId('friends-activity')).toContainText(friend.username);
+        await expect(owner.page.getByTestId('friends-list')).toContainText(friend.username);
         await expect(feed).toHaveCount(0);
         const uuid = randomUUID();
         await seedTrip(owner.page, uuid, 'Synthetic walk', routeFrom(START));
@@ -1628,9 +1674,7 @@ test('a later friendship inherits an expiry and a closed finder never acknowledg
     });
 });
 
-test('exhausted passive reads conceal retired actions and activity until the same viewer recovers', async ({
-    browser,
-}) => {
+test('exhausted passive reads conceal retired friend requests until the same viewer recovers', async ({ browser }) => {
     await isolated(browser, async (stack, group) => {
         stack.worker();
         const sender = await group.person();
@@ -1640,7 +1684,7 @@ test('exhausted passive reads conceal retired actions and activity until the sam
         const events = observe(page);
         await page.goto('/friends');
         await expect.poll(events.joined, JOINING).toBe(1);
-        await expect(page.getByTestId('friends-activity')).toContainText(sender.username);
+        await expect(page.getByTestId('friends-requests-in')).toContainText(sender.username);
         const id = (await (await sender.page.request.get('/account/friends')).json()).friendships[0].id;
         await page.route('**/account/friends', (route) => route.abort());
         const cancel = await sender.page.request.delete('/account/friends/' + id, {
@@ -1648,12 +1692,12 @@ test('exhausted passive reads conceal retired actions and activity until the sam
         });
         expect(cancel.status()).toBe(204);
         await expect(page.getByTestId('friends-retry')).toBeVisible({ timeout: 9000 });
-        await expect(page.getByTestId('friends-activity')).toHaveCount(0);
+        await expect(page.getByTestId('friends-requests-in')).toHaveCount(0);
         await expect(page.locator('[data-testid^="friend-accept-"]')).toHaveCount(0);
         await page.unroute('**/account/friends');
         await page.getByTestId('friends-retry').click();
         await expect(page.getByTestId('friends-refresh')).toBeVisible();
-        await expect(page.getByTestId('friends-activity')).toHaveCount(0);
+        await expect(page.getByTestId('friends-requests-in')).toHaveCount(0);
     });
 });
 
@@ -1688,7 +1732,7 @@ test('owner deletion waits before a concurrent grant takes its owner foreign key
     });
 });
 
-test('a worker losing the broker retries the committed activity without its enqueue job', async ({ browser }) => {
+test('a worker losing the broker retries the committed friend request without its enqueue job', async ({ browser }) => {
     await isolated(browser, async (stack, group, broker) => {
         const sender = await group.person();
         const recipient = await group.person();
@@ -1705,8 +1749,8 @@ test('a worker losing the broker retries the committed activity without its enqu
             .toBe('2');
         stack.reverb();
         await expect.poll(() => stack.sql('SELECT count(*) FROM update_outbox'), { timeout: 10000 }).toBe('0');
-        await expect(page.getByTestId('friends-activity')).toContainText(sender.username);
-        await expect(page.getByTestId('friends-activity').locator('li')).toHaveCount(1);
+        await expect(page.getByTestId('friends-requests-in')).toContainText(sender.username);
+        await expect(page.getByTestId('friends-requests-in').locator('li')).toHaveCount(1);
     });
 });
 
@@ -2059,8 +2103,9 @@ test('activity announces new names once, wraps at 320px and retains focus and ol
         const page = viewer.page;
         const events = observe(page);
         await page.setViewportSize({ width: 320, height: 720 });
-        await page.goto('/friends');
+        await page.goto('/map');
         await expect.poll(events.joined, JOINING).toBe(1);
+        await page.getByTestId('map-friends').click();
         const live = page.getByTestId('activity-announcement');
         await expect(live).toHaveText('');
         await stack.sql(`SET turlink.updates='on'; WITH peers AS (
@@ -2133,7 +2178,7 @@ test('activity announces new names once, wraps at 320px and retains focus and ol
         await feed.locator('li').first().getByRole('button').focus();
         await stack.sql("SET turlink.updates='on'; DELETE FROM friendships");
         await expect(feed).toHaveCount(0);
-        await expect(page.getByTestId('friends-add-field')).toBeFocused();
+        await expect(page.getByTestId('friend-add-toggle')).toBeFocused();
     });
 });
 

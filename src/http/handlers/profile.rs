@@ -12,7 +12,7 @@ use laravel::validation::{Rule, Rules, Sometimes, ValidatesRequest, invalid};
 
 use crate::http::middleware::browser::{Browser, COOKIE};
 use crate::http::middleware::reset_by_email_offered;
-use crate::models::{MapLayer, Passkey, SignIn, Standing, User};
+use crate::models::{Friendship, MapLayer, Passkey, SignIn, Standing, User};
 use crate::rules::UsernameFormat;
 use crate::support::Locale;
 use crate::support::clashes::refuse_clash;
@@ -310,6 +310,7 @@ pub struct DeleteProfile {
 pub async fn show(locale: Locale, session: Session, Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
     head::merge(private_head(locale.t("account.profile.title")));
     let (gravatar, legacy_gravatar) = super::gravatars::current(user.id).await?;
+    let friend_requests = Friendship::incoming_count(user.id).await?;
     let passkeys = Passkey::of(user.id).await?;
     let sign_ins = SignIn::of_browser(user.id, Browser::row(&session), locale).await?;
 
@@ -339,6 +340,7 @@ pub async fn show(locale: Locale, session: Session, Authenticated(user): Authent
             ]),
             languages => Locale::switcher("/profile"),
             viewerId => user.id,
+            friendRequests => friend_requests,
             emailVerified => user.email_verified_at.is_some(),
             gravatarOffered => laravel::config().section::<crate::config::gravatar::Gravatar>().lookups,
             verificationOffered => reset_by_email_offered(),

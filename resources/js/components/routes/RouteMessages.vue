@@ -15,7 +15,7 @@ import {
 } from 'vue';
 import { useI18n } from '../../i18n';
 import type { MapView } from '../../map/view';
-import { placeBadge, placeKind } from '../../place-icons';
+import { drawRoutePins } from '../../map/route-pins';
 import type { Zone } from '../../record/types';
 import { zonesReach } from '../../record/zones';
 import { readJson, DEADLINE_MS } from '../../routes/client';
@@ -25,6 +25,7 @@ import { useLeaving } from '../../motion';
 import RouteFold from './RouteFold.vue';
 import SaidLine from '../ui/SaidLine.vue';
 
+const emit = defineEmits<{ place: [index: number] }>();
 const props = defineProps<{
     preview: PreviewAnswer;
     view: MapView;
@@ -103,35 +104,16 @@ onMounted(async () => {
 watchEffect((cleanup) => {
     const map = props.view.live()?.map;
     if (!map?.project || !map.getContainer) return;
-    const pins = [
-        ...(walk?.places ?? []),
-        ...reports.value.flatMap(({ lat, lon, category }) =>
-            lat === null || lon === null ? [] : [{ lat, lon, kind: category === 'danger' ? 'danger' : 'caution' }],
+    cleanup(
+        drawRoutePins(
+            map,
+            walk?.places ?? [],
+            reports.value,
+            pin.value,
+            picking.value ? undefined : (index) => emit('place', index),
+            (kind) => t(`trip.story.${kind}`),
         ),
-        ...(pin.value ? [{ ...pin.value, kind: 'other' }] : []),
-    ].map(({ lat, lon, kind }) => {
-        const marker = placeBadge(placeKind(kind))?.canvas;
-        if (marker) {
-            marker.className = 'walker-pin';
-            marker.setAttribute('aria-hidden', 'true');
-            map.getContainer().append(marker);
-        }
-        return { lat, lon, marker };
-    });
-    if (!pins.length) return;
-    const draw = () => {
-        for (const { lat, lon, marker } of pins) {
-            if (!marker) continue;
-            const { x, y } = map.project([lon, lat]);
-            marker.style.transform = 'translate(' + Math.round(x - 15) + 'px,' + Math.round(y - 15) + 'px)';
-        }
-    };
-    draw();
-    map.on('move', draw);
-    cleanup(() => {
-        map.off('move', draw);
-        for (const item of pins) item.marker?.remove();
-    });
+    );
 });
 
 // Consume just the location press, leaving pan and zoom available while the walker chooses a spot.

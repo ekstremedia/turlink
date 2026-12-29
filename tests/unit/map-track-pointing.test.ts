@@ -250,6 +250,22 @@ describe('the row of a trip', () => {
 });
 
 describe('the pointer on the map', () => {
+    it('leaves a selected route’s place button in front of a track at the same position', () => {
+        const { host, move, pointing, label, front } = start();
+        const button = document.createElement('button');
+        button.className = 'route-place-pin';
+        host.append(button);
+        move(400, 300);
+        expect(pointing.over()).toBe(true);
+        move(400, 300, button);
+        expect(pointing.over()).toBe(false);
+        vi.advanceTimersByTime(LEAVE_MS);
+        expect(label()).toBeNull();
+        expect(front()).toEqual([]);
+        move(400, 300);
+        expect(pointing.over()).toBe(true);
+    });
+
     it('brings a line forward with a hand and a label, tells the page, and lets go a moment after it has left', () => {
         const { fake, told, front, move, label, pointing } = start();
         move(400, 305);

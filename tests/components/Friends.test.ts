@@ -120,7 +120,7 @@ describe('the lists', () => {
         const host = mount(fakeApi());
 
         expect(host.querySelector('h1')!.textContent).toBe(nb['friends.title']);
-        expect(q(host, 'friends-explain')!.textContent).toBe(nb['friends.explain']);
+        expect(q(host, 'friends-explain')!.textContent!.trim()).toBe(nb['friends.explain']);
         // A request that came: accept, decline, block. One that went: only to take it back. A friend: remove and block.
         expect(q(host, 'friend-accept-21')).not.toBeNull();
         expect(q(host, 'friend-decline-21')).not.toBeNull();
@@ -166,25 +166,58 @@ describe('the lists', () => {
 });
 
 describe('asking by username', () => {
-    it('sends the name in lower case, clears the field, says what was done and keeps the focus in the field', async () => {
+    it('opens the add form on request and returns focus to the toggle without losing a draft', async () => {
+        const host = mount(fakeApi(), { friendships: [], blocks: [] });
+        const toggle = q(host, 'friend-add-toggle')!;
+        expect(toggle).not.toBeNull();
+        expect(toggle.getAttribute('aria-expanded')).toBe('false');
+        expect(q(host, 'friends-add-field')).toBeNull();
+        expect(q(host, 'friends-explain')).toBeNull();
+
+        await press(host, 'friend-add-toggle');
+        expect(toggle.getAttribute('aria-expanded')).toBe('true');
+        expect(q(host, 'friends-explain')!.textContent!.trim()).toBe(nb['friends.explain']);
+        expect(q(host, 'friends-explain')!.closest('form')).toBe(host.querySelector('form'));
+        expect(document.activeElement).toBe(q(host, 'friends-add-field'));
+        await type(host, 'draft');
+
+        await press(host, 'friend-add-toggle');
+        expect(toggle.getAttribute('aria-expanded')).toBe('false');
+        expect(q(host, 'friends-add-field')).toBeNull();
+        expect(q(host, 'friends-explain')).toBeNull();
+        expect(document.activeElement).toBe(toggle);
+
+        await press(host, 'friend-add-toggle');
+        expect((q(host, 'friends-add-field') as HTMLInputElement).value).toBe('draft');
+        expect(document.activeElement).toBe(q(host, 'friends-add-field'));
+    });
+
+    it('sends the lower-case name, clears the draft and returns focus to the collapsed toggle', async () => {
         const api = fakeApi();
         const host = mount(api);
+        await press(host, 'friend-add-toggle');
+        expectNoAutofill(q(host, 'friends-add-field')!);
         await type(host, ' Nina ');
+        q(host, 'friends-add')!.focus();
 
         await submit(host);
 
         expect(api.ask).toHaveBeenCalledWith('nina');
-        expectNoAutofill(q(host, 'friends-add-field')!);
-        expect((q(host, 'friends-add-field') as HTMLInputElement).value).toBe('');
         expect(q(host, 'friends-notice')!.textContent!.trim()).toBe('Forespørselen til NINA Eksempel er sendt.');
         expect(q(host, 'friend-cancel-30')).not.toBeNull();
-        expect(document.activeElement).toBe(q(host, 'friends-add-field'));
+        expect(q(host, 'friends-add-field')).toBeNull();
+        expect(q(host, 'friend-add-toggle')?.getAttribute('aria-expanded')).toBe('false');
+        expect(document.activeElement).toBe(q(host, 'friend-add-toggle'));
+
+        await press(host, 'friend-add-toggle');
+        expect((q(host, 'friends-add-field') as HTMLInputElement).value).toBe('');
     });
 
     it('celebrates a sent request becoming a friendship once, even when the next list is identical', async () => {
         const api = fakeApi();
         const host = mount(api);
         expect(q(host, 'friend-accepted-toast')).toBeNull();
+        await press(host, 'friend-add-toggle');
         await type(host, 'nina');
         await submit(host);
         api.friends.mockResolvedValue({ status: 200, body: { friendships: [wire(30, 'nina')] } });
@@ -194,7 +227,7 @@ describe('asking by username', () => {
             expect(q(host, 'friend-accepted-toast')?.textContent).toContain(
                 'NINA Eksempel godtok venneforespørselen din.',
             );
-            expect(q(host, 'friend-accepted-toast')?.closest('[aria-hidden="true"]')).not.toBeNull();
+            expect(q(host, 'friend-accepted-toast')?.closest('[aria-hidden="true"]')).toBeNull();
             expect(q(host, 'friends-notice')?.textContent?.trim()).toBe('');
             await vi.advanceTimersByTimeAsync(5000);
             await settle();
@@ -223,6 +256,7 @@ describe('asking by username', () => {
         const api = fakeApi();
         const host = mount(api);
 
+        await press(host, 'friend-add-toggle');
         await submit(host);
 
         expect(api.ask).not.toHaveBeenCalled();
@@ -239,10 +273,13 @@ describe('asking by username', () => {
             const api = fakeApi();
             api.ask.mockResolvedValue(unavailable);
             const host = mount(api, DEFAULT, messages, locale);
+            await press(host, 'friend-add-toggle');
             await type(host, 'nobody_here');
+            q(host, 'friends-add')!.focus();
 
             await submit(host);
 
+            expect(q(host, 'friend-add-toggle')?.getAttribute('aria-expanded')).toBe('true');
             const error = q(host, 'friends-error')!;
             expect(error.textContent).toBe(messages['api.error.friend_unavailable']);
             expect(error.getAttribute('role')).toBe('alert');
@@ -262,6 +299,7 @@ describe('asking by username', () => {
             const api = fakeApi();
             api.ask.mockResolvedValue(unavailable);
             const host = mount(api);
+            await press(host, 'friend-add-toggle');
             await type(host, name);
             await submit(host);
             // The typed name is the one thing that differs, and is the person's own text; nothing the page says depends on it.
@@ -276,6 +314,7 @@ describe('asking by username', () => {
         const api = fakeApi();
         api.ask.mockResolvedValueOnce(unavailable);
         const host = mount(api);
+        await press(host, 'friend-add-toggle');
         await type(host, 'nobody_here');
         await submit(host);
         expect(q(host, 'friends-error')).not.toBeNull();
@@ -284,6 +323,7 @@ describe('asking by username', () => {
         await submit(host);
 
         expect(q(host, 'friends-error')).toBeNull();
+        await press(host, 'friend-add-toggle');
         expect(q(host, 'friends-add-field')!.getAttribute('aria-invalid')).toBeNull();
     });
 });
@@ -442,6 +482,7 @@ describe('removing and blocking ask first', () => {
         api.block.mockResolvedValue(unavailable);
         const host = mount(api);
 
+        await press(host, 'friend-add-toggle');
         await press(host, 'friend-block-1');
         await press(host, 'friend-confirm-yes');
 
@@ -487,6 +528,7 @@ describe('removing and blocking ask first', () => {
         let answer: (reply: Reply) => void = () => {};
         api.ask.mockImplementation(() => new Promise<Reply>((resolve) => (answer = resolve)));
         const host = mount(api);
+        await press(host, 'friend-add-toggle');
         await press(host, 'friend-remove-1');
         expect((q(host, 'friend-confirm-yes') as HTMLButtonElement).disabled).toBe(false);
 
@@ -537,11 +579,18 @@ describe('the words', () => {
         ['nn', nn],
         ['en', en],
         ['es', es],
-    ])("are the page's language (%s), and every button has a name", (locale, messages) => {
+    ])("are the page's language (%s), and every button has a name", async (locale, messages) => {
         const host = mount(fakeApi(), DEFAULT, messages, locale);
 
         expect(host.querySelector('h1')!.textContent).toBe(messages['friends.title']);
+        expect(q(host, 'friend-add-toggle')!.textContent!.trim()).toBe(messages['friends.add_friend']);
+        const refresh = q(host, 'friends-refresh')!;
+        expect(refresh.getAttribute('aria-label')).toBe(messages['friends.retry']);
+        expect(refresh.textContent?.trim()).toBe('');
+        await press(host, 'friend-add-toggle');
+        expect(q(host, 'friend-add-toggle')!.textContent!.trim()).toBe(messages['friends.confirm_no']);
         expect(q(host, 'friends-add')!.textContent!.trim()).toBe(messages['friends.add']);
+        expect(host.querySelectorAll('[data-testid="friends-explain"]')).toHaveLength(1);
         for (const control of host.querySelectorAll<HTMLElement>('button, input')) {
             const name =
                 control.getAttribute('aria-label') ??
@@ -565,6 +614,7 @@ describe('retiring a private page', () => {
                 api.ask.mockImplementation(() => new Promise((resolve) => (complete = resolve)));
                 const host = mount(api);
                 if (when === 'while submitting') {
+                    await press(host, 'friend-add-toggle');
                     await type(host, 'nina');
                     await submit(host);
                     localStorage.setItem('turlink-account-id', '8');
@@ -618,6 +668,7 @@ it('keeps focus in a new draft while the previously pressed row disappears', asy
     let release!: (reply: Reply) => void;
     api.accept.mockImplementation(() => new Promise((resolve) => (release = resolve)));
     const host = mount(api);
+    await press(host, 'friend-add-toggle');
     await press(host, 'friend-accept-21');
     const field = q(host, 'friends-add-field')!;
     field.focus();
@@ -649,6 +700,15 @@ it('delivers a delayed deleted-account notice even after moving to another Inert
     }
 });
 
+// The socket can discover its channel on either side of the pending response.
+function mismatchedViewer(rediscover: () => Promise<Response>) {
+    vi.stubGlobal('fetch', async (url: string) => {
+        if (url === '/account/updates') return new Response(null, { status: 204 });
+        if (url === '/account/me') return rediscover();
+        return Response.json({}, { status: 412, headers: { 'X-Account-Mismatch': '1' } });
+    });
+}
+
 it('forgets only the superseded viewer and delivers a rediscovery deletion after navigation', async () => {
     rememberAccount(true);
     rememberAccountId(7);
@@ -656,14 +716,7 @@ it('forgets only the superseded viewer and delivers a rediscovery deletion after
     const remove = vi.spyOn(store, 'removeOwner');
     const open = vi.spyOn(device, 'idbStore').mockResolvedValue(store);
     let release!: (response: Response) => void;
-    vi.stubGlobal(
-        'fetch',
-        vi
-            .fn()
-            .mockResolvedValueOnce(Response.json({ items: [] }))
-            .mockResolvedValueOnce(Response.json({}, { status: 412, headers: { 'X-Account-Mismatch': '1' } }))
-            .mockImplementation(() => new Promise<Response>((resolve) => (release = resolve))),
-    );
+    mismatchedViewer(() => new Promise<Response>((resolve) => (release = resolve)));
     try {
         const host = mount(fakeApi(), { ...DEFAULT, api: undefined });
         await press(host, 'friend-accept-21');
@@ -687,6 +740,7 @@ it('announces a delayed denial separately while the next username is being draft
     let answer!: (reply: Reply) => void;
     api.ask.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
     const host = mount(api);
+    await press(host, 'friend-add-toggle');
     await type(host, 'previous');
     await submit(host);
     await type(host, 'next_name');
@@ -709,6 +763,7 @@ it.each([true, false])(
         vi.stubGlobal('fetch', check);
         try {
             const host = mount(api);
+            await press(host, 'friend-add-toggle');
             await type(host, 'nina');
             await submit(host);
             window.dispatchEvent(new Event('pagehide'));
@@ -717,16 +772,21 @@ it.each([true, false])(
             window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
             await vi.waitFor(() => expect(check).toHaveBeenCalledOnce());
             release(accepted ? { status: 201, body: { friendship: wire(30, 'nina', 'pending') } } : unavailable);
-            await vi.waitFor(() => expect(q(host, 'friends-add-field')).not.toBeNull());
-            expect(document.activeElement).not.toBe(q(host, 'friends-add-field'));
+            await vi.waitFor(() => expect(q(host, 'friend-add-toggle')).not.toBeNull());
+            expect(document.activeElement).not.toBe(q(host, 'friend-add-toggle'));
             expect(api.friends).toHaveBeenCalledOnce();
             expect(api.blocks).toHaveBeenCalledOnce();
             expect(api.ask).toHaveBeenCalledOnce();
-            if (accepted)
+            if (accepted) {
+                expect(q(host, 'friends-add-field')).toBeNull();
                 expect(q(host, 'friends-notice')?.textContent?.trim()).toBe(
                     'Forespørselen til NINA Eksempel er sendt.',
                 );
-            else expect(q(host, 'friends-error')?.textContent?.trim()).toBe(nb['api.error.friend_unavailable']);
+            } else {
+                expect(q(host, 'friends-add-field')).not.toBeNull();
+                expect(document.activeElement).not.toBe(q(host, 'friends-add-field'));
+                expect(q(host, 'friends-error')?.textContent?.trim()).toBe(nb['api.error.friend_unavailable']);
+            }
         } finally {
             vi.unstubAllGlobals();
         }
@@ -734,14 +794,7 @@ it.each([true, false])(
 );
 
 it('keeps the throttling text when rediscovering a changed session', async () => {
-    vi.stubGlobal(
-        'fetch',
-        vi
-            .fn()
-            .mockResolvedValueOnce(Response.json({ items: [] }))
-            .mockResolvedValueOnce(Response.json({}, { status: 412, headers: { 'X-Account-Mismatch': '1' } }))
-            .mockResolvedValueOnce(Response.json({ message: 'account.error.throttled' }, { status: 429 })),
-    );
+    mismatchedViewer(async () => Response.json({ message: 'account.error.throttled' }, { status: 429 }));
     try {
         const host = mount(fakeApi(), { ...DEFAULT, api: undefined });
         await press(host, 'friend-accept-21');
@@ -798,6 +851,7 @@ it.each(['identity', 'lists'])(
         vi.stubGlobal('fetch', me);
         try {
             const host = mount(api);
+            await press(host, 'friend-add-toggle');
             await type(host, 'nina');
             await submit(host);
             await type(host, 'private_draft');
@@ -830,6 +884,7 @@ it('restores standalone lists and draft on history verification after a manual r
     );
     try {
         const host = mount(api);
+        await press(host, 'friend-add-toggle');
         await type(host, 'private_draft');
         await press(host, 'friends-refresh');
         expect(q(host, 'friends-retry')).not.toBeNull();
@@ -1119,6 +1174,7 @@ it.each(['the same viewer', 'another viewer'])(
             document.dispatchEvent(new Event('visibilitychange'));
         };
         try {
+            await press(host, 'friend-add-toggle');
             await type(host, 'nina');
             await submit(host);
             see('hidden');
@@ -1142,6 +1198,41 @@ it.each(['the same viewer', 'another viewer'])(
     },
 );
 
+it('refreshes the standalone request list from a private hint without reading the activity feed', async () => {
+    const updates = await import('../../resources/js/record/updates');
+    const listen = vi.spyOn(updates, 'listen').mockReturnValue(() => {});
+    const rows = [wire(31, 'petra', 'pending', 'incoming')];
+    const reads: string[] = [];
+    vi.stubGlobal('fetch', async (url: string) => {
+        reads.push(url);
+        if (url === '/account/friends') return Response.json({ friendships: rows });
+        if (url === '/account/blocks') return Response.json({ blocks: [] });
+        return Response.json({ items: [] });
+    });
+    try {
+        const host = mount(fakeApi(), { api: undefined, friendships: [], blocks: [] });
+        await vi.waitFor(() => expect(listen).toHaveBeenCalledOnce());
+        const [, current, refresh, options] = listen.mock.calls[0]!;
+        expect(q(host, 'friends-requests-in')).toBeNull();
+        await refresh(current);
+        await settle();
+        expect(q(host, 'friends-requests-in')?.textContent).toContain('@petra');
+        expect(q(host, 'friend-accept-31')).not.toBeNull();
+        expect(reads.sort()).toEqual(['/account/blocks', '/account/friends']);
+        expect(options?.cost?.()).toBe(2);
+        expect(q(host, 'activity-announcement')).toBeNull();
+        expect(q(host, 'friend-request-announcement')?.textContent).toContain('@petra');
+        rows.length = 0;
+        await refresh(current);
+        await settle();
+        expect(q(host, 'friends-requests-in')).toBeNull();
+        expect(q(host, 'friend-request-announcement')?.textContent).toBe('');
+    } finally {
+        listen.mockRestore();
+        vi.unstubAllGlobals();
+    }
+});
+
 describe('announcing activity', () => {
     const item = (id: number, name: string) => ({
         id,
@@ -1154,8 +1245,13 @@ describe('announcing activity', () => {
     const batch = (count: number, name: string) =>
         nb['friends.activity_new'].replace('{count}', String(count)).replace('{message}', said(name));
 
-    /** The private page over the real client, with the server's activity held in `server`. */
+    /** The map panel over the real client, with the server's activity held in `server`. */
     async function withActivity(messages: Record<string, string> = nb, items: unknown[] = [], next?: number) {
+        const { default: FriendsView } = await import('../../resources/js/components/FriendsView.vue');
+        const me = { user: { id: 7 }, badges: { friend_requests: 0, shared_trips: 0 } };
+        const ctl = { state: { account: { kind: 'account', me }, recorder: { phase: 'idle' } } };
+        rememberAccount(true);
+        rememberAccountId(7);
         const server = { items, next: next ?? null, reads: 0 };
         vi.stubGlobal('fetch', async (url: string) => {
             if (url.startsWith('/account/activity')) {
@@ -1164,9 +1260,10 @@ describe('announcing activity', () => {
             }
             if (url === '/account/friends') return Response.json({ friendships: [] });
             if (url === '/account/blocks') return Response.json({ blocks: [] });
-            return Response.json({});
+            return Response.json(me);
         });
-        const host = mount(fakeApi(), { ...DEFAULT, api: undefined }, messages);
+        const host = mountPage(FriendsView, { viewerId: 7, open: true, ctl }, { messages });
+        await vi.waitFor(() => expect(server.reads).toBeGreaterThan(0));
         await settle();
         const region = () => q(host, 'activity-announcement')!;
         /** One refresh of the page, with the list the server has by then. */
@@ -1179,7 +1276,10 @@ describe('announcing activity', () => {
         }
         return { host, region, arrive };
     }
-    afterEach(() => vi.unstubAllGlobals());
+    afterEach(() => {
+        rememberAccount(false);
+        vi.unstubAllGlobals();
+    });
 
     it('announces an activity that committed late, with a lower number than one already announced', async () => {
         const { region, arrive } = await withActivity();
@@ -2094,3 +2194,33 @@ it.each(['unchanged', 'withdrawn', 'failed'])(
         }
     },
 );
+
+it('shows a new incoming request on the open Friends page without a socket', async () => {
+    rememberAccount(true);
+    rememberAccountId(7);
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const updates = vi.fn(() => new Response(null, { status: 204 }));
+    const friends = vi.fn(() => Response.json({ friendships: [wire(60, 'mona', 'pending', 'incoming')] }));
+    vi.stubGlobal('fetch', async (url: string) => {
+        if (url === '/account/updates') return updates();
+        if (url === '/account/friends') return friends();
+        if (url === '/account/blocks') return Response.json({ blocks: [] });
+        return Response.json({ items: [], next: null });
+    });
+    try {
+        const host = mount(fakeApi(), { ...DEFAULT, api: undefined });
+        await vi.waitFor(() => expect(updates).toHaveBeenCalledOnce());
+        await type(host, 'nina');
+        expect(q(host, 'friend-accept-60')).toBeNull();
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(q(host, 'friend-accept-60')).not.toBeNull();
+        expect((q(host, 'friends-add-field') as HTMLInputElement).value).toBe('nina');
+        unmountPages();
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(friends).toHaveBeenCalledOnce();
+    } finally {
+        vi.useRealTimers();
+        vi.unstubAllGlobals();
+        localStorage.clear();
+    }
+});

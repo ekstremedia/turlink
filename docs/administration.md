@@ -74,8 +74,15 @@ It prints a new password once and signs the account out everywhere. Passkeys sta
 
 People can submit a route for everybody, and report on published ones. Both wait at `/admin/reviews`, oldest first.
 
-- Open a route and mark it as reviewed before you approve it, or approve up to 25 at once from the list.
-- Declining a route or taking one down needs a reason, which the author reads.
+- Open the current version and choose **Approve and publish**. This records the review and approval together.
+  The list also lets you approve up to 25 routes at once.
+- For a change to a published route, compare it with the version the editor started with. The dashed line shows the
+  other path. The comparison remains available from the decision in the log.
+- New, changed and removed places have separate groups. Select an entry to zoom to its position. Unchanged
+  places stay with the route details.
+- Each moved place shows the distance in metres. Choose **Show move on map** to see **Before** and **After**
+  together, joined by a dashed line. If moving one place is the only change, the map opens on it automatically.
+- Declining a proposal sends the reason to the editor. Taking a route down sends the reason to its owner.
 - A report can be published, resolved, or dismissed with a reason. A report about privacy can never be published.
 - A report belongs to the line it was made for. It stays when the author only corrects the text. Before you approve a
   version with another line, the page says how many published reports leave the route.
@@ -85,6 +92,8 @@ People can submit a route for everybody, and report on published ones. Both wait
 With a real mailer, administrators get an email about each submission, and the sender one about the decision. For a
 report it holds neither its text nor its place, only a link to the route. For a route it holds the title, a drawing of
 the line and, to administrators, the sender's username.
+When an edit is published, the editor and the original uploader each receive the change summary and a comparison.
+An uploader who edits their own route gets one message.
 
 ## The log
 

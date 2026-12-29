@@ -186,6 +186,7 @@ export function createController(deps: ControllerDeps): Controller {
         store: deps.store,
         api: deps.api,
         now: deps.now,
+        steady: deps.steady,
         owner,
         mode: () => (deps.zonesAvailable === false ? 'never' : uploadMode()),
         storedMode: deps.storedMode,
@@ -335,6 +336,8 @@ export function createController(deps: ControllerDeps): Controller {
     /** From the press on Log out until it failed, or the page is gone: a walk started meanwhile would be cut short. */
     let leaving: false | 'ending' | 'left' = false;
     let starting: ReturnType<typeof recorder.start> | undefined;
+    /** A late account answer may already have a walk of its own. Let it take the tab lock before a new start. */
+    let finding: Promise<void> | undefined;
 
     /** Asked for as a walk starts or comes back, so that one saved with no network is judged too (`suggestTrim`, R45). */
     const fetchTrimCode = () => {
@@ -357,7 +360,11 @@ export function createController(deps: ControllerDeps): Controller {
         if (state.panel === 'finder') state.panel = 'none';
         trips.closeReview();
         const [startedBy, startedAs] = [person, owner()];
-        const start = () => (starting = recorder.start());
+        const start = async () => {
+            if (finding) await finding;
+            if (startedBy !== person || leaving || disposed) return 'busy';
+            return (starting = recorder.start());
+        };
         let result = await start();
         // The account was confirmed while the start waited for the tab's lock or the store. Nothing had begun, so it begins now.
         if (result === 'busy' && startedBy === person && startedAs !== owner() && !leaving) result = await start();
@@ -559,15 +566,39 @@ export function createController(deps: ControllerDeps): Controller {
         void checkAccount();
     }
 
+    /** A remembered walk at startup, or one that only belongs to the account we have just discovered. */
+    async function recoverWalk() {
+        const version = ownerVersion;
+        if (recorder.state.phase !== 'idle' || !(await ensureCore()) || version !== ownerVersion || disposed || leaving)
+            return;
+        fetchTrimCode();
+        const found = await recorder.recover();
+        if (version !== ownerVersion || disposed) return;
+        if (found === 'ask') state.dialog = { kind: 'resume', minutes: recorder.state.gapMinutes ?? 0 };
+        if (found === 'other-tab') state.notes.otherTab = true;
+        // A walk found paused asks nothing, except for the reminder it is due (once, also across a closed page).
+        if (found === 'paused') controller.tick();
+    }
+
     async function accountFound(found: Discovered) {
         // Still no answer, or the same account again: nothing to change.
         if (found.kind === 'offline') return;
         // Back can show a page that was left: its account is asked for again, and then it is a page like any other.
         if (leaving === 'left') leaving = false;
-        await setAccount(found);
-        if (found.kind === 'deleted') state.notes.accountDeleted = true;
-        await reloadTrips();
-        if (found.kind !== 'account') return;
+        const read = async () => {
+            await setAccount(found);
+            if (found.kind === 'deleted') state.notes.accountDeleted = true;
+            await reloadTrips();
+            // At startup only the guest's walks may have been visible. Never replace one already in progress.
+            if (found.owner === owner() && signedIn() && state.trips.some((trip) => trip.running)) await recoverWalk();
+        };
+        const reading = (finding = read());
+        try {
+            await reading;
+        } finally {
+            if (finding === reading) finding = undefined;
+        }
+        if (found.kind !== 'account' || owner() !== found.owner) return;
         await offerAdoption();
         void refreshServerTrips();
         await syncNow();
@@ -855,14 +886,7 @@ export function createController(deps: ControllerDeps): Controller {
             state.permission = await deps.geo.permission();
             if (state.permission === 'granted') showPosition();
 
-            if ((await walkToRecover(deps.store, owner())) && (await ensureCore())) {
-                fetchTrimCode();
-                const found = await recorder.recover();
-                if (found === 'ask') state.dialog = { kind: 'resume', minutes: recorder.state.gapMinutes ?? 0 };
-                if (found === 'other-tab') state.notes.otherTab = true;
-                // A walk found paused asks nothing, except for the reminder it is due (once, also across a closed page).
-                if (found === 'paused') controller.tick();
-            }
+            if (await walkToRecover(deps.store, owner())) await recoverWalk();
             await offerAdoption();
             await reloadTrips();
             state.ready = true;

@@ -324,30 +324,46 @@ test('the administrators’ pages fit a small phone: the table, and both buttons
         }
 });
 
-test('the GPX tool’s bar: the brand lies over nothing on a small phone, also with large text (L7)', async ({
+test('the GPX tool’s bar: the brand and controls stay clear on a phone and a laptop with large text (L7)', async ({
     page,
 }) => {
+    await page.addInitScript(() => localStorage.setItem('turlink-account', '1'));
+    await page.setViewportSize({ width: 320, height: 700 });
+    await page.goto('/gpx');
+    await page.setInputFiles('#gpx-file', fixture('spikes-timed'));
+    await mapReady(page);
     for (const [width, size] of [
         [320, '100%'],
         [390, '100%'],
         [390, '200%'],
+        [540, '130%'],
+        [920, '100%'],
+        [1024, '200%'],
     ] as const) {
         await page.setViewportSize({ width, height: 700 });
-        await page.goto('/gpx');
-        await page.setInputFiles('#gpx-file', fixture('spikes-timed'));
-        await mapReady(page);
         await page.evaluate((size) => (document.documentElement.style.fontSize = size), size);
         const at = await page.locator('.toolbar').evaluate((bar) => {
-            const parts = [...bar.querySelectorAll('.brand, .mode, .bar-end > *')]
+            const parts = [...bar.querySelectorAll('.brand, .file-menu, .mode, .bar-end > *')]
                 .filter((one) => one.checkVisibility())
                 .map((one) => one.getBoundingClientRect())
                 .filter((box) => box.width > 0);
             return {
-                over: parts.slice(1).filter((box, i) => box.left < parts[i]!.right - 0.5).length,
+                over: parts.filter((box, i) =>
+                    parts
+                        .slice(i + 1)
+                        .some(
+                            (other) =>
+                                box.left < other.right - 0.5 &&
+                                other.left < box.right - 0.5 &&
+                                box.top < other.bottom - 0.5 &&
+                                other.top < box.bottom - 0.5,
+                        ),
+                ).length,
                 wide: document.documentElement.scrollWidth - innerWidth,
+                clipped: bar.querySelector('.brand')!.scrollWidth > parts[0]!.width + 1,
             };
         });
-        expect(at, `${width} ${size}`).toEqual({ over: 0, wide: 0 });
+        expect(at, `${width} ${size}`).toEqual({ over: 0, wide: 0, clipped: false });
     }
 });
 

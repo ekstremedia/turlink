@@ -1,0 +1,493 @@
+/* The illustrated public guide. The reading layout keeps its contours behind the top sheet. */
+.answers .quiet-main:has(.guide) {
+    padding-top: 0;
+}
+.answers .guide {
+    max-width: none;
+    overflow-wrap: anywhere;
+}
+.guide [hidden] {
+    display: none;
+}
+/* Reserve the field's space on first paint, even if the enhancement script is still arriving. */
+@media (scripting: enabled) {
+    .guide .guide-search[hidden] {
+        display: flex;
+        visibility: hidden;
+    }
+}
+.guide-hero {
+    display: grid;
+    grid-template-columns: 1.15fr 1fr;
+    align-items: center;
+    gap: 4%;
+    padding: 1rem 0 3rem;
+}
+.guide h1 {
+    font-size: clamp(2.75rem, 5.4vw, 5rem);
+    letter-spacing: -0.055em;
+    text-wrap: balance;
+}
+.guide h1 + p {
+    max-width: 31rem;
+    color: var(--quiet-ink);
+    text-wrap: pretty;
+}
+.guide-search {
+    max-width: 26rem;
+    min-height: 52px;
+    margin-top: 1.75rem;
+    padding-inline: 16px 6px;
+    background: var(--surface);
+}
+.guide-search input::placeholder {
+    color: var(--muted);
+}
+.guide-art {
+    width: min(100%, 32rem);
+    justify-self: center;
+}
+.guide-scene {
+    display: block;
+    width: 100%;
+}
+.scene-controls {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 1rem;
+    color: var(--muted);
+}
+.scene-controls label {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    cursor: pointer;
+    font-size: 0.9375rem;
+    font-weight: 700;
+}
+.north {
+    margin: 0;
+    width: 18px;
+    height: 18px;
+    accent-color: var(--accent);
+    cursor: pointer;
+}
+.scene-controls label:has(:checked),
+.scene-controls label:hover {
+    color: var(--accent);
+}
+/* The sky inherits the page's theme. The trail stays bright in either light. */
+.clouds {
+    color: #e2f0da;
+}
+:root[data-theme='dark'] .clouds {
+    color: #85aebe;
+}
+:root[data-theme='dark'] .terrain {
+    filter: hue-rotate(35deg) saturate(0.85) brightness(0.88);
+}
+:root[data-theme='dark'] .day-sun,
+:root[data-theme='light'] .night-moon {
+    translate: -30px 102px;
+    opacity: 0;
+}
+:root[data-theme='light'] .stars,
+.squall,
+.snowpack,
+.guide-art:has(:checked) :is(.clear-sky, .summit-flag) {
+    opacity: 0;
+}
+.rain,
+.drizzle {
+    stroke: #b3e1fa;
+}
+:root[data-theme='light'] :is(.rain, .drizzle) {
+    stroke: #5587a5;
+}
+.guide-art:has(:checked) :is(.squall, .snowpack) {
+    opacity: 1;
+}
+.guide-art:has(:checked) .terrain {
+    filter: saturate(0.63) hue-rotate(26deg) brightness(0.8);
+}
+:root[data-theme='dark'] .guide-art:has(:checked) .terrain {
+    filter: saturate(0.72) hue-rotate(45deg) brightness(0.73);
+}
+.puddle,
+.ripple {
+    transform-box: fill-box;
+    transform-origin: center;
+}
+.puddle {
+    scale: 0;
+}
+.guide-art:has(:checked) .puddle {
+    scale: 1;
+}
+.guide-art:has(:checked) .river {
+    stroke-width: 9px;
+}
+/* Ease the strength of the gusts without resetting the trees' sway cycle. */
+@property --gust {
+    syntax: '<number>';
+    inherits: false;
+    initial-value: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+    :root[data-flip] :is(.day-sun, .night-moon) {
+        transition:
+            translate calc(var(--t-screen) * 2.5) var(--ease),
+            opacity calc(var(--t-screen) * 2) var(--ease);
+    }
+    :root[data-flip][data-theme='dark'] .night-moon,
+    :root[data-flip][data-theme='light'] .day-sun {
+        transition-delay: calc(var(--t-screen) * 2);
+    }
+    .clouds,
+    .terrain,
+    .stars,
+    .clear-sky,
+    .squall,
+    .snowpack {
+        transition-duration: calc(var(--t-screen) * 3);
+        transition-timing-function: var(--ease);
+        transition-property: opacity, filter, color;
+    }
+    .guide-art.in-view .clouds path {
+        animation: breeze calc(var(--t-screen) * 34) var(--ease) infinite alternate;
+    }
+    .guide-art.in-view .reflection {
+        animation: shimmer calc(var(--t-screen) * 12) var(--ease) infinite alternate;
+    }
+    :root[data-theme='dark'] .guide-art.in-view .stars use {
+        animation: twinkle calc(var(--t-screen) * 9) var(--ease) infinite alternate;
+    }
+    .guide-art.in-view .stars use:nth-child(even) {
+        animation-delay: calc(var(--t-screen) * -5);
+    }
+    .storm-bank,
+    .storm-front {
+        translate: -125px;
+        transition: translate calc(var(--t-screen) * 3) var(--ease);
+    }
+    .guide-art:has(:checked) :is(.storm-bank, .storm-front) {
+        translate: 0;
+    }
+    .guide-art:has(:checked) :is(.snowpack, .squall[clip-path]),
+    .guide-art.clearing .clear-sky {
+        transition-delay: var(--t-screen);
+    }
+    /* The front keeps travelling downwind. A few lighter drops outlast the heavy shower. */
+    .guide-art.clearing :is(.storm-front, .storm-bank) {
+        translate: 114px;
+    }
+    .guide-art.clearing .squall[clip-path] {
+        transition-duration: calc(var(--t-screen) * 5);
+    }
+    .rain,
+    .drizzle {
+        transition:
+            opacity calc(var(--t-screen) * 3) var(--ease),
+            translate calc(var(--t-screen) * 4) var(--ease);
+    }
+    .guide-art.clearing .rain {
+        translate: 58px 110px;
+        opacity: 0;
+    }
+    .guide-art.clearing .drizzle {
+        translate: 36px 68px;
+    }
+    .pines {
+        transition: --gust calc(var(--t-screen) * 4) var(--ease);
+    }
+    .guide-art:has(:checked) .pines {
+        --gust: 1;
+    }
+    .river {
+        transition: stroke-width calc(var(--t-screen) * 4) var(--ease) var(--t-screen);
+    }
+    .puddle {
+        transition: scale calc(var(--t-screen) * 5) var(--ease) calc(var(--t-screen) * 2);
+    }
+    /* Keep the drops falling through the fade. Each rain stroke travels one dash, each flurry one row. */
+    .guide-art.in-view:is(:has(:checked), .clearing) {
+        .rapids {
+            animation: current calc(var(--t-screen) * 2) linear infinite;
+        }
+        .ripple {
+            animation: raindrop calc(var(--t-screen) * 3) var(--ease) infinite;
+        }
+        .puddle:nth-child(even) .ripple {
+            animation-delay: calc(var(--t-screen) * -1.5);
+        }
+        .rain,
+        .drizzle {
+            animation: downpour calc(var(--t-screen) * 1.3) linear infinite;
+        }
+        .drizzle {
+            animation-duration: calc(var(--t-screen) * 2);
+        }
+        .snowfall {
+            animation: flurries calc(var(--t-screen) * 4) linear infinite;
+        }
+        .storm-front {
+            animation: gust calc(var(--t-screen) * 10) var(--ease) infinite alternate;
+        }
+        /* Each group is positioned at its roots. Animate the visible instance, leaving its placement intact. */
+        .pines {
+            animation: sway calc(var(--t-screen) * 5) var(--ease) infinite;
+        }
+        .terrain > g:nth-child(odd) .pines {
+            animation-delay: calc(var(--t-small) * -1);
+            animation-duration: calc(var(--t-screen) * 6);
+        }
+    }
+}
+@keyframes breeze {
+    to {
+        translate: 19px -3px;
+    }
+}
+@keyframes shimmer {
+    to {
+        translate: -7px;
+        opacity: 0.45;
+    }
+}
+@keyframes twinkle {
+    to {
+        opacity: 0.28;
+    }
+}
+@keyframes current {
+    to {
+        stroke-dashoffset: -42;
+    }
+}
+@keyframes raindrop {
+    from {
+        scale: 0.15;
+    }
+    to {
+        scale: 1.25;
+        opacity: 0;
+    }
+}
+@keyframes downpour {
+    to {
+        stroke-dashoffset: -72;
+    }
+}
+@keyframes flurries {
+    to {
+        translate: 30px 48px;
+    }
+}
+@keyframes gust {
+    to {
+        transform: translateX(20px);
+    }
+}
+@keyframes sway {
+    0%,
+    100% {
+        transform: skewX(calc(-4deg * var(--gust)));
+    }
+    32% {
+        transform: skewX(calc(-20deg * var(--gust)));
+    }
+    56% {
+        transform: skewX(calc(-9deg * var(--gust)));
+    }
+    72% {
+        transform: skewX(calc(-14deg * var(--gust)));
+    }
+}
+/* Keep the summit bare until the walk starts. If the script never arrives, reveal the still map. */
+@media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+    .guide-art:has(.replay[hidden]) :is(.footpath, .summit-flag) {
+        animation: wait-for-walk var(--t-screen) var(--ease) calc(var(--t-screen) * 3) backwards;
+    }
+}
+@keyframes wait-for-walk {
+    from {
+        opacity: 0;
+    }
+}
+.replay {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    background: var(--surface);
+    color: var(--muted);
+    border-radius: 50%;
+    border: 1px solid var(--edge);
+}
+.guide-index {
+    display: grid;
+    grid-template-columns: minmax(13rem, 22%) minmax(0, 1fr);
+    align-items: start;
+    gap: 6%;
+    border-top: 1px solid var(--edge);
+    padding-top: 2.25rem;
+}
+.guide-index > div {
+    grid-column: -2 / -1;
+}
+.guide-index nav {
+    display: grid;
+    align-content: start;
+}
+.guide-index nav strong {
+    margin-bottom: 0.8rem;
+    color: var(--muted);
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+}
+.guide-index a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    min-width: 44px;
+    gap: 0.7rem;
+}
+.guide-index nav a {
+    color: var(--quiet-ink);
+    padding: 6px 0;
+}
+.guide-index nav span,
+.guide h2 span {
+    flex: none;
+    white-space: nowrap;
+    color: var(--faint);
+    font: 700 0.875rem var(--font);
+    letter-spacing: 0;
+    font-variant-numeric: tabular-nums;
+}
+.guide-index nav a[aria-current],
+.guide-index nav a[aria-current] span,
+.guide-index a:hover,
+.replay:hover,
+.guide h2 span {
+    color: var(--accent);
+}
+.guide-index nav a[aria-current] {
+    font-weight: 700;
+}
+.guide section,
+.guide article {
+    scroll-margin-top: 16px;
+}
+.guide section {
+    margin-bottom: 3rem;
+}
+.guide h2 {
+    margin: 0 0 1.125rem;
+    font-size: clamp(1.65rem, 2.5vw, 2.25rem);
+}
+.guide h2 span {
+    font-size: 1rem;
+}
+.entries {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+    column-gap: 2.5rem;
+}
+.guide article {
+    padding: 1rem 0 1.125rem;
+    border-top: 1px solid var(--line);
+}
+.guide article:target {
+    border-color: var(--accent);
+    background: linear-gradient(var(--selected), transparent);
+    padding-inline: 1rem;
+    margin-inline: -1rem;
+}
+.guide h3 {
+    font-size: 1.25rem;
+    line-height: 1.3;
+}
+.guide h3 svg {
+    color: var(--faint);
+}
+.guide :target h3 svg,
+.guide h3 a:hover svg {
+    color: var(--accent);
+}
+.guide article p {
+    margin: 0;
+    font-size: 1rem;
+    line-height: 1.55;
+    color: var(--quiet-ink);
+    text-wrap: pretty;
+}
+.reading {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 1rem;
+    margin-top: 4px;
+}
+.reading a {
+    gap: 4px;
+    color: var(--accent);
+    font-size: 0.925rem;
+    font-weight: 700;
+}
+.reading a:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+}
+@media (min-width: 56rem) and (min-height: 36rem) {
+    .guide-index nav {
+        position: sticky;
+        top: 1.5rem;
+    }
+}
+@media (max-width: 55.999rem) {
+    .guide-index {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 1.75rem;
+    }
+    .guide-index nav {
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+        column-gap: 1rem;
+    }
+    .guide-index nav strong {
+        grid-column: 1 / -1;
+    }
+    .guide-index nav a {
+        border-bottom: 1px solid var(--line);
+    }
+}
+@media (max-width: 44rem) {
+    .guide article:target {
+        padding-inline: 12px;
+        margin-inline: -12px;
+    }
+    .guide-hero {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 1rem;
+        padding-bottom: 1.5rem;
+    }
+    .guide h1 + p {
+        font-size: 1.1rem;
+    }
+    .guide-art {
+        width: min(85%, 19rem);
+        grid-row: 1;
+    }
+    .guide-index nav {
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+        font-size: 0.9375rem;
+    }
+    .guide-index nav a {
+        gap: 0.4rem;
+    }
+    .guide-index {
+        padding-top: 1.5rem;
+    }
+}

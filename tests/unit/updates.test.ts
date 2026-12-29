@@ -1571,3 +1571,35 @@ it('preserves the longest account wait after a concurrent shorter write and no s
         clearAccountUpdates(id + 1);
     }
 });
+
+it('only polls visible standalone lists without a socket, observing account waits and disposal', async () => {
+    const updates = vi.fn(async () => ({ status: 204 }));
+    const refresh = vi.fn(async () => {});
+    stop = listen({ updates, authorize: vi.fn() }, () => true, refresh, { pollLists: true, viewer: 7 });
+    await vi.advanceTimersByTimeAsync(59_999);
+    expect(refresh).not.toHaveBeenCalled();
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    try {
+        await vi.advanceTimersByTimeAsync(60_001);
+        expect(refresh).not.toHaveBeenCalled();
+        accountDeadline(7, 15);
+        hidden.mockReturnValue(false);
+        document.dispatchEvent(new Event('visibilitychange'));
+        await vi.advanceTimersByTimeAsync(14_999);
+        expect(refresh).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(1);
+        expect(refresh).toHaveBeenCalledOnce();
+        window.dispatchEvent(new Event('pagehide'));
+        await vi.advanceTimersByTimeAsync(120_000);
+        expect(refresh).toHaveBeenCalledOnce();
+        window.dispatchEvent(new Event('pageshow'));
+        await vi.advanceTimersByTimeAsync(0);
+        expect(refresh).toHaveBeenCalledTimes(2);
+        stop();
+        await vi.advanceTimersByTimeAsync(120_000);
+        expect(refresh).toHaveBeenCalledTimes(2);
+        expect(updates).toHaveBeenCalledOnce();
+    } finally {
+        hidden.mockRestore();
+    }
+});

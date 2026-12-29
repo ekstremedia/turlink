@@ -32,6 +32,8 @@ export const PLACEHOLDER_LAYER = `kart3d-basemap-${PLACEHOLDER_ID}`;
  */
 export const PLACEHOLDER_TILE =
     'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=';
+/** The icon sheet of both base layers, including the peak symbol at either pixel density. */
+export const SPRITE = '/map/sprites/outdoor';
 /** The highest zoom in the terrain archive (`docs/map-tiles.md`: world z0-6, Norway z7-12). A test reads it from the file. */
 export const TERRAIN_MAXZOOM = 12;
 /** Tile edge of the terrain archive, in pixels (the style says it too; kart3d needs it as its own option). */
@@ -111,7 +113,7 @@ export function imagerySource(style: StyleJson) {
 export function mapResources(style: StyleJson, tilesUrl: string, origin: string, imagery?: string) {
     if (
         style.glyphs !== '/map/glyphs/{fontstack}/{range}.pbf' ||
-        style.sprite !== '/map/sprites/outdoor' ||
+        style.sprite !== SPRITE ||
         'imports' in style ||
         'font-faces' in style
     )

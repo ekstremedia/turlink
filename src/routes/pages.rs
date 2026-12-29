@@ -18,8 +18,8 @@ use crate::config::tiles::Tiles;
 use crate::config::warnings::Warnings;
 use crate::http::handlers::map_texts::Texts;
 use crate::http::handlers::{
-    about, changelog, examples, gpx, gravatars, landing, legal, map, map_texts, shared_page, sitemap, tech_stack,
-    tiles, updates, well_known, worker,
+    about, changelog, examples, gpx, gravatars, landing, legal, map, map_texts, shared_page, sitemap, sources,
+    tech_stack, tiles, updates, well_known, worker,
 };
 use crate::http::middleware::{HandleInertiaRequests, MemoryThrottle, keep_private, keep_tiles};
 use crate::support::Locale;
@@ -52,6 +52,15 @@ pub fn routes(route: &mut Router, tech_stack_enabled: bool) {
         route
             .get(&locale.path("/about"), async move || about::show(locale))
             .middleware(CacheHeaders::new().public().max_age(5.minutes()).etag());
+
+        // Revalidate the guide so links and licence changes reach returning readers.
+        route
+            .get(&locale.path(PublicPage::Sources.path()), async move || {
+                sources::show(locale)
+            })
+            .middleware(CacheHeaders::new().public().no_cache().etag());
+
+        route.permanent_redirect(&locale.path("/sources"), &locale.path(PublicPage::Sources.path()));
 
         // What is new, on the page as soon as a release has published it.
         route

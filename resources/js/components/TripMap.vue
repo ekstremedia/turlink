@@ -24,7 +24,7 @@ import { fetchStyle } from '../gpx/map-style';
 import { useI18n } from '../i18n';
 import { useLeaving } from '../motion';
 import type { TripMap, TripMapStatus } from '../map';
-import { createRetry } from '../map/retry';
+import { createRetry, inTime } from '../map/retry';
 
 // `suggestions` are the likely GPS spikes of `track`: the map marks them (see `map/suggest-layer.ts`).
 import { storyKey } from '../trips/story';
@@ -40,6 +40,7 @@ const props = defineProps<{
     /** Omit this on a read-only overview or share. A saved walk supplies its restricted editing commands. */
     editing?: Editing;
     tilesUrl: string;
+    satelliteEnabled?: boolean;
     /** The play row under the map, which the map's flyover is given to (R49). */
     playback?: Playback;
 }>();
@@ -47,6 +48,7 @@ const props = defineProps<{
 const i18n = useI18n();
 const { t } = i18n;
 const Dock = shallowRef<typeof import('./EditDock.vue').default>();
+const Satellite = shallowRef<typeof import('./GpxSatellite.vue').default>();
 const editingOn = props.editing?.on ?? ref(false);
 
 const host = ref<HTMLElement>();
@@ -120,7 +122,7 @@ async function start() {
     loading = true;
     let loaded: Awaited<ReturnType<typeof load>>;
     try {
-        loaded = await load();
+        loaded = await inTime(load());
     } catch {
         lost.value = true;
         phase.value = 'failed';
@@ -189,6 +191,17 @@ onMounted(() => {
     void start();
 });
 
+// Imagery needs a connection. A file opened offline can gain the control once the browser reconnects.
+watch([phase, online], async ([state, connected]) => {
+    if (state !== 'shown' || !connected || !props.satelliteEnabled || status.value?.noWebgl || Satellite.value) return;
+    try {
+        const component = await import('./GpxSatellite.vue');
+        if (!gone) Satellite.value = component.default;
+    } catch {
+        // A missing optional chunk must not prevent the local map or editor from working.
+    }
+});
+
 // An edit gives the page a new trip of the same file: the map draws it without moving the camera.
 watch(
     () => props.track,
@@ -238,6 +251,7 @@ onBeforeUnmount(() => {
         >
             <!-- kart3d takes this host fullscreen. The dock mounts after the map has claimed its canvas. -->
             <component :is="Dock" v-if="editingOn && Dock && editing" :editing="editing" :track="track" />
+            <component :is="Satellite" v-if="Satellite && host && map" :host="host" :trip="map" />
         </div>
         <!-- One region for everything said about the map, there from the start, so a screen reader
              announces what appears in it. It sits on the map's lower left, above the play controls once the

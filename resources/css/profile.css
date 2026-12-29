@@ -1,65 +1,15 @@
-/*
- * My profile: the quiet page (`quiet.css`) with its photograph as a band at the top, the person at the foot of it, and rows with
- * hairlines between them. Imported by `Profile.vue`. The page is `.quiet.me`, and its properties are set on both classes: which
- * of the two files comes first is the bundler's choice. Every rule is under the page's own names, because a stylesheet stays in
- * the document when Inertia goes on to another page.
- */
-/* The page is drawn by its script. Its photograph is asked for as soon as this sheet is there,
-   so that the two arrive together. */
-#app:empty {
-    background: var(--land) 0 0 / 0 0 no-repeat;
-}
+@import './request-badge.css';
+
+/* Profile details and shortcuts sit above the settings. The editor shares the same frame (profile-frame.css). */
 .quiet.me {
-    --head: 68px;
-    --band: 196px;
-    --row: 54px;
-    --photo-size: max(1000px, 160vw) auto;
-    --photo-at: 85.2% 22.4%;
-    --veil-side: 50%;
-    /* Behind the header, where the sunset is: the link there is text, and needs 4.5:1. The morning sky needs less. */
-    --veil-top: 66%;
-    --veil:
-        linear-gradient(
-            0deg,
-            var(--base),
-            color-mix(in srgb, var(--base) 80%, transparent) 30%,
-            color-mix(in srgb, var(--base) 46%, transparent) 50%,
-            color-mix(in srgb, var(--base) 14%, transparent) 63%,
-            color-mix(in srgb, var(--base) var(--veil-top), transparent) 80%,
-            color-mix(in srgb, var(--base) var(--veil-top), transparent)
-        ),
-        linear-gradient(90deg, color-mix(in srgb, var(--base) var(--veil-side), transparent), transparent 62%);
-}
-:root[data-theme='light'] .quiet.me {
-    --veil-side: 62%;
-    --veil-top: 34%;
-}
-/* The phone's strip of the photograph (`tokens.css`) at the scale the whole one has: 860 of its 1860 px. */
-@media (max-width: 460px) {
-    .quiet.me {
-        --photo-size: max(462.4px, 74vw) auto;
-        --photo-at: 100% 22.4%;
-    }
-}
-/* The photograph is a band at the top that fades into the page, not the page's background. */
-.me::before,
-.me::after {
-    bottom: auto;
-    height: var(--band);
-}
-.me::before {
-    top: 0;
-    background: var(--land) var(--photo-at) / var(--photo-size) no-repeat;
+    --row: 52px;
 }
 .me-who {
     display: flex;
-    align-items: center;
     gap: 16px;
-    /* It stands at the foot of the band. A name of two lines grows the block, never out of it. */
-    min-height: calc(var(--band) - var(--head) - 12px);
-    padding-top: 12px;
-    align-content: flex-end;
     align-items: flex-end;
+    min-height: calc(var(--band) - var(--head) - 10px);
+    padding-top: 54px;
 }
 .me-picture {
     position: relative;
@@ -119,7 +69,7 @@
     min-height: 60px;
 }
 .me-name h1 {
-    font-size: min(1.6875rem, 8.4vw);
+    font-size: min(1.625rem, 7vw);
     line-height: 1.12;
     letter-spacing: -0.045em;
     overflow-wrap: anywhere;
@@ -133,15 +83,22 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 0 12px;
-    margin-top: 3px;
+    overflow-wrap: anywhere;
+    margin-top: 4px;
+    color: var(--muted);
     font-size: 0.9375rem;
     line-height: 1.4;
+}
+.me-name [data-detail='username'] {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
 }
 .me-private {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
 }
 .me-edit {
     flex: none;
@@ -151,34 +108,73 @@
     gap: 9px;
     min-width: 44px;
     height: 44px;
-    margin: 0 -13px 8px 0;
+    margin: 0 0 8px;
+    border-radius: 50%;
+    border: 1px solid var(--edge);
+    background: color-mix(in srgb, var(--surface) 68%, transparent);
     font-size: 1rem;
     font-weight: 700;
 }
 .me-edit:hover {
     color: var(--accent);
 }
+.me-shortcuts {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin-block: 20px var(--space);
+    padding-block: 12px;
+    border-radius: calc(var(--radius) + 4px);
+    background: var(--raised);
+}
+.me-shortcuts a {
+    min-height: 48px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    gap: 6px;
+    font-size: min(0.90625rem, 4.1vw);
+    line-height: 1.25;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+    padding-inline: 5px;
+}
+.me-request-icon {
+    display: flex;
+    position: relative;
+}
+.me-request-icon .map-request-count {
+    top: -7px;
+    right: -13px;
+    box-shadow: 0 0 0 2px var(--raised);
+}
+.me-shortcuts a + a {
+    border-left: 1px solid var(--line);
+}
+.me-shortcuts svg,
+.me-shortcuts a:hover,
+button.me-row:hover {
+    color: var(--accent);
+}
 .me-grid {
     display: grid;
-    gap: 20px;
-    margin-top: 18px;
-    padding-bottom: 12px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space);
+}
+.me-settings {
+    min-width: 0;
 }
 .me-section {
-    min-width: 0;
+    padding: 10px var(--inset) 6px;
 }
 .me-section-head {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    min-height: 44px;
-}
-.me-section h2 {
-    font-size: 1.1875rem;
-    line-height: 1.2;
+    min-height: 40px;
 }
 .me-measurements {
-    margin-top: 24px;
+    margin-top: var(--space);
     scroll-margin-top: 16px;
 }
 .me-measurements > p {
@@ -188,22 +184,13 @@
     color: var(--muted);
 }
 .me-measurements .control {
-    width: 6rem;
+    width: min(6rem, 45%);
     margin: 0;
     padding: 0;
 }
 .me-measurements input {
     text-align: end;
     font-variant-numeric: tabular-nums;
-}
-/* On a phone the account's rows need no heading: they follow the name. The heading stays for a screen reader. */
-.me-account .me-section-head {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    min-height: 0;
-    overflow: hidden;
-    clip-path: inset(50%);
 }
 .me-rows > li + li {
     border-top: 1px solid var(--line);
@@ -214,7 +201,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
+    gap: 12px;
     width: 100%;
     min-height: var(--row);
     padding-block: 6px;
@@ -228,57 +215,63 @@ a.me-row:hover > span:first-child,
     color: var(--accent);
 }
 .me-row > span:first-child {
-    flex: none;
-    max-width: 70%;
-}
-/* A value in a select lies over the row, so the label leaves it its room. */
-.me-row:has(select) > span:first-child {
-    max-width: calc(100% - 6.5em);
+    overflow-wrap: anywhere;
 }
 .me-value {
     min-width: 0;
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     color: var(--muted);
+    text-align: end;
+    overflow-wrap: anywhere;
 }
-.me-value > span {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+.me-account a.me-row:has([data-detail='email']) {
+    flex-wrap: wrap;
+    gap: 2px 12px;
 }
-/* A chevron's drawing is narrower than its box: this puts its point on the page's right edge, over the switches. */
+.me-account [data-detail='email'] {
+    font-size: 0.9375rem;
+    text-align: left;
+}
+.me-account .me-value:has([data-detail='email']) {
+    max-width: 100%;
+}
+@media (max-width: 420px) {
+    .me-account .me-value:has([data-detail='email']) {
+        flex-basis: 100%;
+        justify-content: space-between;
+    }
+    .me-account a.me-row:has([data-detail='email']) {
+        padding-block: 8px 12px;
+    }
+}
 .me-value > svg {
+    flex: none;
     margin-right: -6px;
 }
-/* A value that is changed where it stands: a native select over the row, drawn as its text and a chevron. */
+/* Render the value in the flow so long translations and large text have room to wrap.
+   The native select still handles the full row, including keyboard input. */
 .me-row select {
     position: absolute;
     inset: 0;
+    z-index: 1;
     width: 100%;
     height: 100%;
-    padding: 0 19px 0 45%;
-    border: 0;
-    background: transparent;
-    color: var(--muted);
+    opacity: 0;
     font: inherit;
-    text-align: right;
-    text-align-last: right;
-    appearance: none;
     cursor: pointer;
 }
-.me-row select:hover {
-    color: var(--ink);
+.me-row:has(select:focus-visible) {
+    outline: 2px solid var(--focus);
+    border-radius: 8px;
 }
-.me-row select option {
-    background: var(--surface);
-    color: var(--ink);
+.me-row select + .me-value {
+    flex: none;
+    max-width: 47%;
 }
-.me-row:has(select) > svg {
-    margin-right: -6px;
-    color: var(--muted);
-    pointer-events: none;
+.me-row select:hover + .me-value {
+    color: var(--ink);
 }
 /* The switch, 38 by 22. The same one is in the map's layers panel (`.map-layer i` in map.css). */
 .me .switch {
@@ -309,10 +302,6 @@ a.me-row:hover > span:first-child,
 }
 .me .switch:checked::after {
     translate: 16px 0;
-}
-/* The list covers its row, and so does its ring. The switch has its own. */
-.me-row select:focus-visible {
-    border-radius: 8px;
 }
 /* Passkeys and the sign-ins: a section that folds (`me-folding`). On a phone its head is a row with the count that folds the
    list out; from 700 px it is a heading, with "Add" beside the passkeys', and the list is always there. `is-shut` therefore
@@ -380,10 +369,11 @@ a.me-row:hover > span:first-child,
 .me-devices .me-key {
     gap: 12px;
 }
-/* A long device name wraps; the words of a button do not. */
+/* Even a translated logout action must leave room for the device name. */
 .me-more {
     flex: none;
-    white-space: nowrap;
+    max-width: 50%;
+    overflow-wrap: anywhere;
 }
 .me-more:disabled {
     opacity: 0.5;
@@ -405,13 +395,22 @@ a.me-row:hover > span:first-child,
 }
 .me-outs {
     display: flex;
-    gap: 20px;
+    gap: 0 20px;
+    flex-wrap: wrap;
 }
 /* Logging out got no answer: said on a line of its own above the buttons. */
-.me .quiet-foot > :is(.field-error, nav) {
+.me .quiet-foot > .field-error {
     width: 100%;
 }
+.me .quiet-foot {
+    gap: 0 20px;
+    padding: 6px 0 22px;
+}
+.me .quiet-foot nav {
+    flex-wrap: wrap;
+}
 .me .quiet-foot nav a {
+    white-space: normal;
     min-width: 44px;
 }
 .me-out.remove {
@@ -444,9 +443,26 @@ a.me-row:hover > span:first-child,
     .me-grid {
         gap: 0;
     }
-    .me-folding {
+    /* Fold the sign-in lists into the account group on a phone. */
+    .quiet.profile .me-account {
+        padding-bottom: 0;
+        border-bottom: 0;
+        border-radius: 16px 16px 0 0;
+    }
+    .quiet.profile .me-folding {
         position: relative;
+        padding-block: 0;
+        border-top: 0;
+        border-radius: 0;
+    }
+    .me-folding h2 {
         border-top: 1px solid var(--line);
+    }
+    .quiet.profile .me-passkeys {
+        border-bottom: 0;
+    }
+    .quiet.profile .me-devices {
+        border-radius: 0 0 16px 16px;
     }
     /* The list comes from above and goes back there (R43), and is out of the page once it has gone. On its way out it takes no
        room: what stands under it glides up meanwhile (`foldSection`). */
@@ -467,11 +483,11 @@ a.me-row:hover > span:first-child,
             translate: 0 -14px;
         }
     }
-    .me-folding:not(.is-shut) {
+    .profile .me-folding:not(.is-shut) {
         padding-bottom: 10px;
     }
     .me-settings {
-        margin-top: 20px;
+        margin-top: var(--space);
     }
     .me .wide-only {
         display: none;
@@ -493,31 +509,17 @@ a.me-row:hover > span:first-child,
         align-items: center;
         min-height: 44px;
     }
-    .me-add {
-        justify-content: flex-end;
-        position: absolute;
-        top: 0;
-        right: 0;
+    .me-passkeys h2 {
+        padding-right: 7rem;
     }
-    .quiet.me {
-        --head: 84px;
-        --band: 560px;
-        --row: 58px;
-        --photo-size: max(1560px, 190vw) auto;
-        --photo-at: 83.6% 66.9%;
-        --veil: linear-gradient(
-            0deg,
-            var(--base),
-            color-mix(in srgb, var(--base) 88%, transparent) 14%,
-            transparent 38%,
-            transparent 72%,
-            color-mix(in srgb, var(--base) var(--veil-top), transparent) 90%,
-            color-mix(in srgb, var(--base) var(--veil-top), transparent)
-        );
+    .me-add {
+        position: absolute;
+        top: 10px;
+        right: var(--inset);
     }
     .me-who {
         gap: 22px;
-        min-height: calc(var(--band) - var(--head) - 24px);
+        min-height: calc(var(--band) - var(--head) - 18px);
     }
     .me-avatar {
         width: 80px;
@@ -528,22 +530,35 @@ a.me-row:hover > span:first-child,
         min-height: 80px;
     }
     .me-name h1 {
-        font-size: 2.875rem;
+        font-size: 2.5rem;
     }
     .me-name h1.is-long {
         font-size: 2rem;
     }
     .me-name p {
         margin-top: 6px;
-        font-size: 1.0625rem;
+        font-size: 1rem;
     }
     .me-edit {
         margin: 0 0 18px;
+        padding: 0 16px;
+        border-radius: 10px;
     }
+    /* Clear the badge when the label moves alongside its icon. */
+    .me-shortcuts a {
+        flex-direction: row;
+        gap: 21px;
+        font-size: 1rem;
+    }
+}
+@container (width >= 45rem) {
     .me-grid {
-        grid-template: 'account sharing' auto 'keys sharing' auto 'devices sharing' 1fr / minmax(0, 1fr) minmax(0, 1fr);
-        gap: 36px 60px;
-        margin-top: 48px;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-rows: auto auto 1fr;
+        grid-template-areas:
+            'account sharing'
+            'keys sharing'
+            'devices sharing';
         align-items: start;
     }
     .me-account {
@@ -558,47 +573,21 @@ a.me-row:hover > span:first-child,
     .me-devices {
         grid-area: devices;
     }
-    .me-account .me-section-head {
-        position: static;
-        width: auto;
-        height: auto;
-        min-height: 44px;
-        overflow: visible;
-        clip-path: none;
-    }
-    .me-section h2 {
-        font-size: 1.3125rem;
-    }
-    .me .quiet-foot button.me-out {
-        font-size: 0.9375rem;
-    }
-    .me-outs {
-        gap: 30px;
-    }
 }
-@media (min-width: 920px) and (orientation: landscape) {
-    .quiet.me {
-        --head: 92px;
-        --band: 320px;
-        --photo-size: cover;
-        --photo-at: 50% 5%;
-        --veil:
-            linear-gradient(
-                0deg,
-                var(--base),
-                color-mix(in srgb, var(--base) 80%, transparent) 30%,
-                color-mix(in srgb, var(--base) 46%, transparent) 50%,
-                color-mix(in srgb, var(--base) 14%, transparent) 63%,
-                color-mix(in srgb, var(--base) var(--veil-top), transparent) 80%,
-                color-mix(in srgb, var(--base) var(--veil-top), transparent)
-            ),
-            linear-gradient(90deg, color-mix(in srgb, var(--base) var(--veil-side), transparent), transparent 62%);
+@container (width < 18rem) {
+    .me-shortcuts {
+        grid-template-columns: minmax(0, 1fr);
+        padding: 0 var(--inset);
     }
-    .me-grid {
-        grid-template: 'account sharing keys' auto 'devices sharing keys' 1fr / minmax(0, 1fr) minmax(0, 1fr) minmax(
-                0,
-                1fr
-            );
-        gap: 32px clamp(40px, 5vw, 84px);
+    .me-shortcuts a {
+        flex-direction: row;
+        gap: 21px;
+        justify-content: start;
+        font-size: 0.90625rem;
+        padding-block: 8px;
+    }
+    .me-shortcuts a + a {
+        border: 0;
+        border-top: 1px solid var(--line);
     }
 }

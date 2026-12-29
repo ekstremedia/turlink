@@ -52,10 +52,10 @@ async function drawing(messages: Record<string, string> = nb, map: typeof slope 
 describe('the button that starts a route', () => {
     it('says what it does in each language and reports a press, with no file chosen', () => {
         for (const [messages, text] of [
-            [nb, 'Tegn en ny rute'],
-            [nn, 'Teikn ei ny rute'],
-            [en, 'Draw a new route'],
-            [es, 'Dibujar una ruta nueva'],
+            [nb, 'Lag en ny rute'],
+            [nn, 'Lag ei ny rute'],
+            [en, 'Create a new route'],
+            [es, 'Crear una ruta nueva'],
         ] as const) {
             const onDraw = vi.fn();
             const onFile = vi.fn();

@@ -1,4 +1,8 @@
 //! Synthetic walks only. Exercise both guards and keep submitted snapshots distinct from live trips.
+#[path = "community/author_edits.rs"]
+mod author_edits;
+#[path = "community/author_friend.rs"]
+mod author_friend;
 mod support;
 
 use laravel::db;
@@ -18,6 +22,13 @@ fn submission() -> Value {
         "licence":"CC-BY-4.0","changes":"","accepted":true,"walked":true,"locale":"nb","terms":"2026-12-26-v2"})
 }
 
+/// Distinct suggestions count towards the daily limit even when the geometry is the same.
+fn numbered(n: u8) -> Value {
+    let mut input = submission();
+    input["route"]["title"] = json!(format!("Granlia {n}"));
+    input
+}
+
 #[laravel::test]
 async fn the_daily_submission_limit_tells_the_owner_when_the_oldest_version_expires(
     app: Application,
@@ -25,12 +36,6 @@ async fn the_daily_submission_limit_tells_the_owner_when_the_oldest_version_expi
     let site = Site::on(&app, Mount::Api);
     let owner = site.person("walker").await?;
     let inbox = "/contributed-routes";
-    // Each is a route of its own. The same one again would be the same suggestion.
-    let numbered = |n: u8| {
-        let mut input = submission();
-        input["route"]["title"] = json!(format!("Granlia {n}"));
-        input
-    };
     let first = site.post(&owner, inbox, numbered(1)).await;
     first.assert_ok();
     let id = first.json()["id"].as_str().unwrap().to_owned();
@@ -57,6 +62,37 @@ async fn the_daily_submission_limit_tells_the_owner_when_the_oldest_version_expi
         .update()
         .await?;
     site.post(&owner, inbox, numbered(11)).await.assert_ok();
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_proposed_correction_uses_the_editors_daily_allowance_and_returns_a_retry_time(
+    app: Application,
+) -> laravel::Result<()> {
+    let site = Site::on(&app, Mount::Api);
+    let owner = site.person("owner").await?;
+    let editor = site.person("editor").await?;
+    let (id, _) = approved(&site, &owner).await?;
+    let inbox = "/contributed-routes";
+    for n in 1..=9 {
+        site.post(&editor, inbox, numbered(n)).await.assert_ok();
+    }
+    let mut edit = submission();
+    edit["route"]["title"] = json!("Revised title");
+    edit["changes"] = json!("Corrected title");
+    edit["revision"] = json!(1);
+    edit["month"] = Value::Null;
+    edit["duration_s"] = Value::Null;
+    site.post(&editor, &format!("{inbox}/{id}/revisions"), edit)
+        .await
+        .assert_ok();
+    let refused = site.post(&editor, inbox, submission()).await;
+    refused.assert_status(429);
+    let wait = refused.header("retry-after").unwrap().parse::<u32>().unwrap();
+    assert!((1..=86400).contains(&wait));
+    for n in 1..=9 {
+        site.post(&owner, inbox, numbered(n)).await.assert_ok();
+    }
     Ok(())
 }
 
@@ -531,6 +567,10 @@ async fn approved(site: &Site<'_>, owner: &Person) -> laravel::Result<(String, S
     let mut draft = submission();
     draft["month"] = Value::Null;
     draft["walked_on"] = json!("2024-02-29");
+    approve_draft(site, owner, draft).await
+}
+
+async fn approve_draft(site: &Site<'_>, owner: &Person, draft: Value) -> laravel::Result<(String, String)> {
     let sent = site.post(owner, "/contributed-routes", draft).await;
     sent.assert_ok();
     let id = sent.json()["id"].as_str().unwrap().to_owned();
@@ -544,6 +584,297 @@ async fn approved(site: &Site<'_>, owner: &Person) -> laravel::Result<(String, S
     .await?
     .unwrap();
     Ok((id, version.to_string()))
+}
+
+/// A walker's own route in the finder and in a favourite. The database assigns the version and the UUID.
+#[laravel::test]
+async fn a_walkers_route_in_the_shared_api_answers(app: Application) -> laravel::Result<()> {
+    let site = Site::on(&app, Mount::Api);
+    let author = site.person("author").await?;
+    let (id, version) = approved(&site, &author).await?;
+    let search = app
+        .post("/api/routes/search")
+        .json(json!({"source":"all", "box":[9.95,59.95,10.05,60.05]}))
+        .await;
+    search.assert_ok();
+    let preview = app.get(format!("/api/routes/{id}?revision={version}")).await;
+    preview.assert_ok();
+    let mut search = search.json();
+    let mut preview = preview.json();
+    let example = json!("20000000-0000-4000-8000-000000000002");
+    assert_eq!(preview["id"], id);
+    assert_eq!(preview["revision"], version);
+    preview["id"] = example.clone();
+    preview["revision"] = json!("17");
+    for row in [&mut search["results"][0], &mut preview["result"]] {
+        assert_eq!(row["id"], id);
+        assert_eq!(row["route_id"], id);
+        assert_eq!(row["community_revision"], version);
+        row["id"] = example.clone();
+        row["route_id"] = example.clone();
+        row["community_revision"] = json!("17");
+    }
+    support::answers::check("walker-search", search);
+    support::answers::check("walker-preview", preview);
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_author_list_requires_a_current_named_byline_on_every_public_route(app: Application) -> laravel::Result<()> {
+    let site = Site::on(&app, Mount::Api);
+    let owner = site.person("owner").await?;
+    let other = site.person("other").await?;
+    let (id, _) = approved(&site, &owner).await?;
+    let url = format!("/api/routes/{id}/author");
+    let (foreign, _) = approved(&site, &other).await?;
+    let mut anonymous = submission();
+    anonymous["show_author"] = json!(false);
+    let (unnamed, _) = approve_draft(&site, &owner, anonymous).await?;
+    let (withdrawn, _) = approved(&site, &owner).await?;
+    site.post(
+        &owner,
+        &format!("/contributed-routes/{withdrawn}/withdraw"),
+        json!({"revision":1}),
+    )
+    .await
+    .assert_ok();
+    let pending = site.post(&owner, "/contributed-routes", submission()).await.json();
+    for hidden in [&unnamed[..], &withdrawn, pending["id"].as_str().unwrap(), "bad-id"] {
+        app.get(format!("/api/routes/{hidden}/author")).await.assert_status(404);
+        app.get(format!("/routes/{hidden}/author")).await.assert_status(404);
+        app.get(format!("{url}?before={hidden}")).await.assert_status(404);
+    }
+    app.get(format!("{url}?before={foreign}")).await.assert_status(404);
+    let list = app.get(&url).await;
+    list.assert_ok().assert_header_missing("set-cookie");
+    assert_private(&list, "public author");
+    let body = list.json();
+    assert_eq!(body["author"], owner.username());
+    assert_eq!(body["more"], false);
+    assert_eq!(body["routes"].as_array().unwrap().len(), 1);
+    let row = &body["routes"][0];
+    assert_eq!(row["id"], id);
+    assert_eq!(row["title"], "Granlia");
+    assert!(row["distance_m"].as_f64().unwrap() > 1000.0);
+    assert!(row["ascent_m"].is_number());
+    assert_eq!(row["activity"], "walking");
+    assert_eq!(row["grade"], "medium");
+    assert_eq!(row["licence"], "CC-BY-4.0");
+    assert!(row["drawing"][0].as_array().unwrap().iter().all(Value::is_number));
+    assert!(app::support::time::parse_iso(row["published_at"].as_str().unwrap()).is_some());
+    assert_eq!(row.as_object().unwrap().len(), 9);
+    assert_eq!(body.as_object().unwrap().len(), 3);
+    let page = author_page(&app, &id, "").await;
+    assert_eq!(page["routes"], body["routes"]);
+    assert_eq!(page["stats"]["routes"], 1);
+    assert_eq!(page["matched"], 1);
+    assert_eq!(
+        page["stats"]["distance_m"],
+        row["distance_m"].as_f64().unwrap().round() as i64
+    );
+    assert_eq!(
+        page["stats"]["ascent_m"],
+        row["ascent_m"].as_f64().unwrap().round() as i64
+    );
+    assert!(page.get("owner_id").is_none());
+    // A new holder of a former username never inherits the earlier byline.
+    let account = owner.id();
+    db::query!("UPDATE users SET username='new_name' WHERE id={account}")
+        .statement()
+        .await?;
+    let renamed = other.id();
+    let taken = owner.username();
+    db::query!("UPDATE users SET username={taken} WHERE id={renamed}")
+        .statement()
+        .await?;
+    app.get(&url).await.assert_status(404);
+    app.get(format!("/routes/{id}/author")).await.assert_status(404);
+    let (current, _) = approved(&site, &other).await?;
+    let fresh = app.get(format!("/api/routes/{current}/author")).await.json();
+    assert_eq!(fresh["author"], taken);
+    assert_eq!(fresh["routes"].as_array().unwrap().len(), 1);
+    assert_eq!(fresh["routes"][0]["id"], current);
+    let page = author_page(&app, &current, "").await;
+    assert_eq!(page["routes"], fresh["routes"]);
+    assert_eq!(page["stats"]["routes"], 1);
+    Ok(())
+}
+
+async fn author_page(app: &Application, id: &str, query: &str) -> Value {
+    let page = app.get(format!("/routes/{id}/author{query}")).await;
+    page.assert_ok().assert_inertia().component("RouteAuthor");
+    Value::Object(page.assert_inertia().page().props.clone())
+}
+
+#[laravel::test]
+async fn author_table_filters_folded_titles_sorts_each_column_and_keeps_the_public_totals(
+    app: Application,
+) -> laravel::Result<()> {
+    let site = Site::on(&app, Mount::Api);
+    let owner = site.person("owner").await?;
+    let (id, _) = approved(&site, &owner).await?;
+    let mut draft = submission();
+    draft["route"]["title"] = json!("Åsfjellet");
+    draft["route"]["segments"][0][2] = json!([10.03, 60.03, 190.0]);
+    draft["grade"] = json!("demanding");
+    draft["activity"] = json!("cycling");
+    let (second, _) = approve_draft(&site, &owner, draft).await?;
+    db::query!("UPDATE contributed_route_versions SET reviewed_at='2025-02-01' WHERE route_id={id}::uuid")
+        .statement()
+        .await?;
+    db::query!("UPDATE contributed_route_versions SET reviewed_at='2025-03-01' WHERE route_id={second}::uuid")
+        .statement()
+        .await?;
+    let all = author_page(&app, &id, "").await;
+    assert_eq!(all["routes"][0]["id"], second);
+    assert_eq!(all["matched"], 2);
+    let found = author_page(&app, &id, "?q=AASFJELL").await;
+    assert_eq!(found["matched"], 1);
+    assert_eq!(found["routes"], json!([all["routes"][0]]));
+    let empty = author_page(&app, &id, "?q=nomatch").await;
+    assert_eq!(empty["matched"], 0);
+    assert_eq!(empty["routes"], json!([]));
+    for filtered in [found, empty] {
+        assert_eq!(filtered["stats"], all["stats"]);
+    }
+    for sort in ["title", "activity", "grade", "distance", "ascent", "date"] {
+        let asc = author_page(&app, &id, &format!("?sort={sort}&dir=asc")).await;
+        let desc = author_page(&app, &id, &format!("?sort={sort}&dir=desc")).await;
+        let first = if matches!(sort, "title" | "activity") {
+            &second
+        } else {
+            &id
+        };
+        assert_eq!(asc["routes"][0]["id"], *first, "{sort}");
+        assert_eq!(desc["routes"][1]["id"], *first, "{sort}");
+    }
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_authors_routes_page_by_first_approval_then_id_even_after_an_edit(app: Application) -> laravel::Result<()> {
+    let site = Site::on(&app, Mount::Api);
+    let owner = site.person("author").await?;
+    let editor = site.person("editor").await?;
+    let (id, _) = approved(&site, &owner).await?;
+    let account = owner.id();
+    // Make a tie across a page boundary without depending on the hourly allowance for submissions.
+    db::query!("UPDATE contributed_route_versions SET reviewed_at='2025-01-01' WHERE route_id={id}::uuid")
+        .statement()
+        .await?;
+    db::query!(
+        "INSERT INTO contributed_routes (id, owner_id) SELECT gen_random_uuid(), {account} FROM generate_series(1,21)"
+    )
+    .statement()
+    .await?;
+    db::query!(
+        "INSERT INTO contributed_route_versions
+         (route_id,revision,snapshot,title,folded,activity,geom,preview,follow_line,status,locale,terms,reviewed_at)
+         SELECT r.id,1,v.snapshot,v.title,v.folded,v.activity,v.geom,v.preview,v.follow_line,'accepted',v.locale,v.terms,'2025-02-01'
+           FROM contributed_routes r CROSS JOIN contributed_route_versions v
+          WHERE v.route_id={id}::uuid AND r.owner_id={account} AND r.latest_version IS NULL"
+    ).statement().await?;
+    db::query!(
+        "UPDATE contributed_routes r SET latest_version=v.id, published_version=v.id
+           FROM contributed_route_versions v WHERE v.route_id=r.id AND r.owner_id={account} AND r.latest_version IS NULL"
+    ).statement().await?;
+    let url = format!("/api/routes/{id}/author");
+    let first = app.get(&url).await.json();
+    let routes = first["routes"].as_array().unwrap();
+    assert_eq!(routes.len(), 20);
+    assert_eq!(first["more"], true);
+    let recent = app.get(format!("{url}?limit=4")).await.json();
+    assert_eq!(recent["routes"], json!(routes[..4]));
+    assert_eq!(recent["more"], true);
+    let cursor = routes[3]["id"].as_str().unwrap();
+    let next = app.get(format!("{url}?before={cursor}&limit=4")).await.json();
+    assert_eq!(next["routes"], json!(routes[4..8]));
+    for invalid in ["0", "21", "example"] {
+        app.get(format!("{url}?limit={invalid}")).await.assert_status(422);
+    }
+    let before = routes.last().unwrap()["id"].as_str().unwrap();
+    let mut edit = submission();
+    edit["route"]["title"] = json!("Edited title");
+    edit["changes"] = json!("Corrected title");
+    edit["revision"] = json!(1);
+    edit["month"] = Value::Null;
+    edit["duration_s"] = Value::Null;
+    site.post(&editor, &format!("/contributed-routes/{id}/revisions"), edit)
+        .await
+        .assert_ok();
+    db::query!(
+        "UPDATE contributed_route_versions SET status='accepted', reviewed_at='2025-03-01'
+                 WHERE route_id={id}::uuid AND revision=2"
+    )
+    .statement()
+    .await?;
+    db::query!("UPDATE contributed_routes SET published_version=latest_version WHERE id={id}::uuid")
+        .statement()
+        .await?;
+    let second = app.get(format!("{url}?before={before}")).await.json();
+    assert_eq!(second["author"], owner.username());
+    assert_eq!(second["more"], false);
+    assert_eq!(second["routes"].as_array().unwrap().len(), 2);
+    let mut tied: Vec<_> = routes.iter().map(|r| r["id"].as_str().unwrap()).collect();
+    tied.push(second["routes"][0]["id"].as_str().unwrap());
+    assert!(tied.windows(2).all(|pair| pair[0] > pair[1]));
+    let last = &second["routes"][1];
+    assert_eq!(last["id"], id);
+    assert_eq!(last["title"], "Edited title");
+    assert_eq!(last["published_at"], "2025-01-01T00:00:00.000Z");
+    let page = author_page(&app, &id, "?page=2").await;
+    assert_eq!(page["matched"], 22);
+    assert_eq!(page["stats"]["routes"], 22);
+    assert_eq!(page["routes"], second["routes"]);
+    let stale = author_page(&app, &id, "?page=999").await;
+    assert_eq!(stale["filters"]["page"], 2);
+    assert_eq!(stale["routes"], page["routes"]);
+    let found = author_page(&app, &id, "?q=edited").await;
+    assert_eq!(found["routes"], json!([last]));
+    assert_eq!(found["matched"], 1);
+    assert_eq!(found["stats"]["routes"], 22);
+    let end = app.get(format!("{url}?before={id}")).await.json();
+    assert_eq!(end, json!({"author":owner.username(), "more":false, "routes":[]}));
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_public_profile_uses_only_the_approved_walk_and_includes_the_return(
+    app: Application,
+) -> laravel::Result<()> {
+    let site = Site::on(&app, Mount::Api);
+    let author = site.person("hiker").await?;
+    let mut draft = submission();
+    draft["finish"] = json!("return_same_way");
+    draft["route"]["segments"][0][0][2] = json!(32.0);
+    let (id, _) = approve_draft(&site, &author, draft.clone()).await?;
+    let url = format!("/api/routes/{id}");
+    let reply = app.get(&url).await.json();
+    let samples = reply["community"]["profile"].as_array().unwrap();
+    assert_eq!(samples.len(), 5);
+    assert_eq!(samples[0], json!([0.0, 32.0]));
+    let total = samples[4][0].as_f64().unwrap();
+    assert_eq!(total.round() as i64, reply["result"]["total_m"].as_i64().unwrap());
+    assert_eq!(samples[2], json!([total / 2.0, 25.0]));
+    assert_eq!(samples[4], json!([total, 32.0]));
+
+    draft["route"]["segments"][0][1][2] = json!(777.0);
+    draft["revision"] = json!(1);
+    draft["changes"] = json!("Correct a height");
+    draft["month"] = Value::Null;
+    draft["duration_s"] = Value::Null;
+    site.post(&author, &format!("/contributed-routes/{id}/revisions"), draft)
+        .await
+        .assert_ok();
+    let current = app.get(&url).await.json();
+    assert_eq!(current["community"]["profile"], reply["community"]["profile"]);
+
+    let mut flat = submission();
+    flat["route"]["segments"] = json!([[[10.0, 60.0, null], [10.01, 60.01, null]]]);
+    let (id, _) = approve_draft(&site, &author, flat).await?;
+    let absent = app.get(format!("/api/routes/{id}")).await.json();
+    assert!(absent["community"].as_object().unwrap().get("profile").is_none());
+    Ok(())
 }
 
 #[laravel::test]
@@ -1114,6 +1445,7 @@ async fn deleting_an_account_keeps_only_the_chosen_anonymous_edition(app: Applic
             .scalar::<Value>()
             .await?;
         assert_eq!(public.is_none(), remove);
+        app.get(format!("/api/routes/{id}/author")).await.assert_status(404);
         if let Some(snapshot) = public {
             for key in ["author", "month", "walked_on", "duration_s", "checks", "segments"] {
                 assert!(snapshot.get(key).is_none(), "{key}");
@@ -1139,6 +1471,7 @@ async fn an_account_ban_and_removal_cannot_leave_a_hidden_route_public(app: Appl
     let mut author = site.person("author").await?;
     let (id, _) = approved(&site, &author).await?;
     author.user.ban(None).await?;
+    app.get(format!("/api/routes/{id}/author")).await.assert_status(404);
     assert_eq!(
         db::query!("SELECT id FROM public_contributed_routes WHERE route_id={id}::uuid")
             .scalar::<i64>()
@@ -1262,7 +1595,15 @@ async fn copies_lose_the_author_when_an_account_is_erased(app: Application) -> l
         app.get(&public).await.json()["community"]["credit"]["author"],
         author.username()
     );
+    let edit = format!("{submission_path}/edit");
+    assert_eq!(
+        site.get(&user, &edit).await.json()["route"]["credit"]["author"],
+        author.username()
+    );
     author.user.erase().await?;
+    let edit_credit = site.get(&user, &edit).await.json()["route"]["credit"].clone();
+    assert_eq!(edit_credit["id"], id);
+    assert!(edit_credit["author"].is_null());
     let nested = site.get(&user, &second_path).await.json()["route"]["credit"].clone();
     assert_eq!(nested["author"], user.username());
     assert_eq!(nested["original"]["id"], id);
