@@ -36,8 +36,12 @@ filled in too, and `./target/release/turlink-web privacy:check` lists what is mi
 
 Some facts about turlink.no are in the code. Change them before you open the site: `SITE_URL` in
 `src/support/locale.rs` and the addresses in `public/robots.txt`. Read the texts under `legal.` in `lang/` too. They say
-how turlink.no treats data, and they name Norwegian authorities. Delete `public/BingSiteAuth.xml`, which proves to Bing
-who owns turlink.no.
+how turlink.no treats data, and they name Norwegian authorities. If a search engine needs proof of ownership, verify
+your domain independently through DNS. Keep verification files out of the repository.
+
+The optional `/tech-stack` page shows build and release details. It reads dependency versions recorded at build time,
+mobile app versions from the repository and any release record in `storage/app/deployed.json`. It does not probe the
+host, database or cache for versions. Leave `TECH_STACK_PASSWORD` unset to keep it locked in production.
 
 ## Build and update
 
@@ -69,21 +73,25 @@ in `deployment/supervisor/`, with paths to change. Stop them with `SIGTERM`, and
 - It must run on the same machine. The app believes forwarded headers from `127.0.0.1` and `::1` only.
 - It must set `X-Forwarded-For` and `X-Forwarded-Proto`, and drop those a visitor sends.
 - `/tiles/` needs byte ranges and no compression. [Host the tiles](map-tiles.md#host-the-tiles) has an example.
-- Keep out of the access log what shows where people look, or opens something: `/tiles/`, the query strings under
-  `/api/` and `/account/`, and the codes in `/t/`, `/api/shared/` and `/reset-password/`.
+- Disable request logging or keep only the time and final response status on **every** route. Map and trail tile
+  addresses, byte ranges and response sizes can reveal an area. Weather queries contain positions. Paths and
+  referrers can contain account details, share codes or password reset links. Omit URLs, headers, bodies and sizes.
+- Check both HTTP and HTTPS hosts, any global access logs, error logs and monitoring services. Test with made-up
+  requests to a tile, a forecast and a private link. Confirm that none of their details appear in the logs.
 
 ## The first account
 
-In production, registration starts closed and only an administrator can open it. So make the first account before the
-site has run in production:
+In production, registration starts closed and only an administrator can open it. Create the first account before
+serving the site publicly. Keep the public proxy disconnected throughout setup.
 
-1. Start the server with `APP_ENV=local` and `APP_URL=http://localhost:8000`.
+1. Start the server with `APP_ENV=local`, `APP_DEBUG=false`, `SERVER_HOST=127.0.0.1` and `APP_URL=http://localhost:8000`.
 2. Reach it through an SSH tunnel, `ssh -L 8000:127.0.0.1:8000 example.org`, and register at
    `http://localhost:8000/register`.
 3. Run `./target/release/turlink-web admin:grant <username>`.
-4. Set both settings back and restart.
-
-This also turns the registration switch on. Turn it off in [`/admin`](administration.md) if you want no new accounts.
+4. While the tunnel is open, check registration and route submissions in [`/admin`](administration.md). The local
+   defaults are open and the database remembers each switch. Turn off any you want closed.
+5. Set `APP_ENV=production` and restore your public HTTPS `APP_URL`. Keep debug off and restart both processes.
+   Reconnect the proxy only when the production settings are in effect.
 
 ## Backup
 

@@ -809,7 +809,10 @@ test('commands come from the current definitions without evaluating the Makefile
         setup.map((entry) => entry.command),
         ['make worktree', 'make site'],
     );
-    for (const entry of setup) assert.match(entry.risk, /weather settings.*local routes.*restart that site/);
+    for (const entry of setup) {
+        assert.match(entry.risk, /weather settings.*local routes.*restart that site/);
+        assert.match(entry.risk, /with=account/);
+    }
     const removal = (await read('project_commands', { filter: 'make worktree-remove' }))[0];
     assert.match(removal.risk, /^deletes data.*only for a worktree you made or when the maintainer asks/);
     assert.equal((await read('project_commands', { filter: 'make test' }))[0].scope, 'docker');
@@ -858,6 +861,25 @@ test('commands come from the current definitions without evaluating the Makefile
         ['make preview', 'npm run preview'],
     );
     assert.ok(!existsSync(resolve(cwd, 'ran')));
+});
+
+test('Make and the command list both require an explicit maintainer file', async (t) => {
+    const { cwd } = await connect(t);
+    for (const file of ['Makefile', 'package.json']) copyFileSync(file, resolve(cwd, file));
+    const path = resolve(cwd, 'local.mk');
+    writeFileSync(path, 'local-task:\n\t@echo "ran"\n');
+    for (const [file, found] of [
+        ['', false],
+        [path, true],
+    ]) {
+        const options = { cwd, encoding: 'utf8', env: { PATH: process.env.PATH, TURLINK_MAINTAINER_MK: file } };
+        const list = "import { commands } from './bin/agent/discovery.mjs'; console.log(commands().make)";
+        assert.equal(
+            execFileSync(process.execPath, ['--input-type=module', '-e', list], options).includes('local-task'),
+            found,
+        );
+        assert.equal(spawnSync('make', ['-n', 'local-task'], options).status === 0, found);
+    }
 });
 
 test('check_plan handles staging, renames, new files and proposed changes while respecting the workspace guard', async (t) => {

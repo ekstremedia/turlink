@@ -35,3 +35,6 @@ Thumbs.db
 # resources/css, resources/icons.json, public/fonts and public/images.
 /*.zip
 /TurLink*.html
+
+# Domain verification belongs to the site operator.
+/public/BingSiteAuth.xml

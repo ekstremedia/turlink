@@ -9,3 +9,6 @@ storage
 .claude/settings.local.json
 .gemini/settings.json
 .git
+
+# Domain verification belongs to the site operator.
+public/BingSiteAuth.xml

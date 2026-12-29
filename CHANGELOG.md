@@ -5,6 +5,14 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Protect hidden stretches when an upload reply is lost, and keep the end time of an entirely hidden walk on the device.
+- Retire automatic place names when points are removed. Look up a copied route's author only while the account exists.
+- Check recording in every tab before fetching route tiles. Link exported GPX credits to the current site.
+- Bound the work to simplify long, irregular tracks and share the failed-code limit across public reads.
+- Return a retry time for daily submissions and count IPv6 requests by network.
+- Make account copies, satellite imagery and maintainer tools opt-in. Keep host versions and site verification out of the distribution.
+- Pin CI actions and the weather client by commit, and limit elevation to deployment steps that need it.
+
 - A page with what is new, in four languages and without signing in. The apps read the same list.
 - The panel for the simulated friend Mark keeps its answer to a press for at least five seconds, so that it can be read.
 
