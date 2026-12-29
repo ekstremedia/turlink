@@ -109,7 +109,6 @@ impl RouteData {
             invalid!("places" => "api.error.invalid");
         }
         if !matches!(self.source.as_str(), "gpx" | "drawing" | "walk" | "copy")
-            || (self.source == "copy") != self.credit.is_some()
             || self.segments.is_empty()
             || self.segments.iter().any(Vec::is_empty)
             || self.segments.iter().map(Vec::len).sum::<usize>() > 100_000
@@ -255,9 +254,15 @@ async fn write(user: User, existing: Option<Uuid>, input: Write) -> laravel::Res
     let owner = user.id;
     db::transaction(async |_| {
         lock(&user).await?;
+        let expected = input.revision.or(input.plan_revision);
+        let parent = input.plan_id;
         let mut data = match (existing, input.copy_id, input.plan_id, input.route) {
             (None, Some(id), None, None) => public_copy(id, input.copy_revision.as_deref().or_abort(422)?).await?,
             (None, None, None, Some(mut data)) => {
+                // Only a published route, or a copy of one, gives the credit that a copy must have.
+                if data.source == "copy" {
+                    invalid!("route" => "api.error.invalid");
+                }
                 data.credit = None;
                 data
             }
@@ -274,8 +279,9 @@ async fn write(user: User, existing: Option<Uuid>, input: Write) -> laravel::Res
                 data
             }
             (Some(id), None, None, route) | (None, None, Some(id), route) => {
-                let expected = input.revision.or(input.plan_revision).or_abort(422)?;
-                let (_, parent) = read(owner, id, Some(expected)).await?;
+                // An update is held to its revision below, where a repeat can be told from a change by somebody else.
+                let seen = expected.or_abort(422)?;
+                let (_, parent) = read(owner, id, existing.is_none().then_some(seen)).await?;
                 if let Some(mut data) = route {
                     data.inherit(&parent);
                     data
@@ -301,30 +307,53 @@ async fn write(user: User, existing: Option<Uuid>, input: Write) -> laravel::Res
             .sum();
         let title = &data.title;
         let route = serde_json::to_value(&data)?;
-        let id = existing.unwrap_or_else(laravel::str::uuid);
-        let revision = if existing.is_some() {
-            db::query!(
+        // The answer to a save gets lost as easily as that to a submission, and the walker presses Save again. The same
+        // content is the plan that is already here, unless it has changed since. The owner's index serves the search, and
+        // the title and the length leave only a true repeat to be compared in full.
+        if let Some(id) = existing {
+            let saved = db::query!(
                 "UPDATE route_plans SET revision = revision + 1, title = {title}, route = {route}::jsonb,
-                distance_m = {distance}, updated_at = now() WHERE id = {id} AND owner_id = {owner} RETURNING revision"
+                distance_m = {distance}, updated_at = now()
+                WHERE id = {id} AND owner_id = {owner} AND revision = {expected} RETURNING revision"
             )
             .scalar::<i64>()
-            .await?
-            .or_abort(404)?
-        } else {
-            let count = db::query!("SELECT count(*) FROM route_plans WHERE owner_id = {owner}")
+            .await?;
+            let revision = match saved {
+                Some(revision) => revision,
+                None => db::query!(
+                    "SELECT revision FROM route_plans
+                    WHERE id = {id} AND owner_id = {owner} AND revision - 1 = {expected} AND route = {route}::jsonb"
+                )
                 .scalar::<i64>()
                 .await?
-                .unwrap_or_default();
-            laravel::abort_if(count >= 500, 422)?;
-            db::query!(
-                "INSERT INTO route_plans(id, owner_id, title, route, distance_m)
-                VALUES({id}, {owner}, {title}, {route}::jsonb, {distance})"
-            )
-            .statement()
-            .await?;
-            1
-        };
-        answer(id, revision, data).await
+                .or_abort(412)?,
+            };
+            return answer(id, revision, data).await;
+        }
+        // A copy of a plan under the same name is not that plan.
+        if let Some(id) = db::query!(
+            "SELECT id FROM route_plans
+            WHERE owner_id = {owner} AND revision = 1 AND title = {title} AND distance_m = {distance}
+              AND id IS DISTINCT FROM {parent}::uuid AND route = {route}::jsonb LIMIT 1"
+        )
+        .scalar::<Uuid>()
+        .await?
+        {
+            return answer(id, 1, data).await;
+        }
+        let count = db::query!("SELECT count(*) FROM route_plans WHERE owner_id = {owner}")
+            .scalar::<i64>()
+            .await?
+            .unwrap_or_default();
+        laravel::abort_if(count >= 500, 422)?;
+        let id = laravel::str::uuid();
+        db::query!(
+            "INSERT INTO route_plans(id, owner_id, title, route, distance_m)
+            VALUES({id}, {owner}, {title}, {route}::jsonb, {distance})"
+        )
+        .statement()
+        .await?;
+        answer(id, 1, data).await
     })
     .await
 }

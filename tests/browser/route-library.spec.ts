@@ -175,6 +175,33 @@ test('the open route can still be saved after it was deleted on another device',
     expect(kept[0].id).not.toBe(opened.id);
 });
 
+test('pressing Send again after a lost answer leaves one suggestion', async ({ page }) => {
+    const id = randomUUID();
+    await seedTrip(page, id, 'Forest path', points);
+    await page.goto('/trips/' + id + '#suggest');
+    const panel = page.getByTestId('submit-route');
+    await panel.getByTestId('publish-step-3').click();
+    await panel.getByTestId('route-walked').check();
+    await panel.getByTestId('route-accepted').check();
+    const answers: number[] = [];
+    await page.route('**/account/contributed-routes', async (route) => {
+        if (route.request().method() !== 'POST') return route.fallback();
+        const response = await route.fetch();
+        answers.push(response.status());
+        // The first one is stored. Only its answer never comes back.
+        return answers.length === 1 ? route.abort() : route.fulfill({ response });
+    });
+    const library = page.getByTestId('route-library');
+    await panel.getByTestId('route-next').click();
+    await expect(library).toContainText(t('community.editor.failed'));
+    await panel.getByTestId('route-next').click();
+    await expect(library).toContainText(t('community.editor.sent_note'));
+    expect(answers).toEqual([200, 200]);
+    const { routes } = await (await page.request.get('/account/contributed-routes')).json();
+    expect(routes).toHaveLength(1);
+    expect(routes[0]).toMatchObject({ title: 'Forest path', status: 'pending', revision: 1 });
+});
+
 test('a timed file suggests the day in Norway and the calendar can be dismissed or cleared', async ({ page }) => {
     await openPage(page);
     const timed = file.buffer.toString().replace('</ele>', '</ele><time>2025-06-20T22:30:00Z</time>');

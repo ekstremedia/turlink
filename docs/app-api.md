@@ -834,11 +834,15 @@ or a suggestion may be 8 MB, that of a report 16 KiB. An account has at most 500
 `name` of at most 120 characters on one line and a `note` of at most 500. A `422` names the part to correct: `title`,
 `description`, `places`, or `route` for the line.
 
-Every change sends the `revision` it started from, and `412` means that another device was first. `POST route-plans`
-takes `{ route }`, or `{ copy_id, copy_revision }` to copy a published route at full detail (`409` if it has changed).
-`{ plan_id, plan_revision, title }` copies one of your own. `{ plan_id, plan_revision, route }` saves the open work as
-another plan, also when the plan it came from has been deleted elsewhere. A `copy` is then a `404`, because only its
-plan knew whom to credit.
+Every change sends the `revision` it started from, and `412` means that another device was first. When an answer is
+lost, send the same request again: a `POST` or a `PUT` that has already been taken gets its first answer again, and
+nothing is stored twice. That holds until the plan is changed again, or until the suggestion is withdrawn, removed or
+declined.
+
+`POST route-plans` takes `{ route }`, or `{ copy_id, copy_revision }` to copy a published route at full detail (`409` if
+it has changed). `{ plan_id, plan_revision, title }` copies one of your own. `{ plan_id, plan_revision, route }` saves
+the open work as another plan, also when the plan it came from has been deleted elsewhere. A `copy` is then a `404`,
+because only its plan knew whom to credit.
 
 ### Submit and manage a suggestion
 
@@ -854,7 +858,7 @@ A suggestion is a copy. The trip or plan it was made from stays private, and a p
   from.
 - `PUT` sends a new version with `revision`, `from_index` and `to_index`. It can shorten the line and not extend it, so
   that an end that was left out never shows. The approved version stays public until the new one is approved. Ten
-  versions in 24 hours is the most. A `429` gives the wait in seconds in `Retry-After`.
+  versions in 24 hours is the most, and a repeat does not count. A `429` gives the wait in seconds in `Retry-After`.
 - `withdraw` takes the route off the map. `DELETE` erases it.
 
 ### Report a route and read observations

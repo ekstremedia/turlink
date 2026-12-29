@@ -1268,6 +1268,7 @@
     "changelog.note.history": "Puedes ver qué ha cambiado desde tu última visita sin iniciar sesión.",
     "changelog.note.place_text": "Al guardar o publicar una ruta de un archivo GPX, TurLink te indica qué lugar tiene demasiado texto.",
     "changelog.note.route_gone": "Puedes guardar los cambios de una ruta aunque se haya eliminado en otro dispositivo.",
+    "changelog.note.route_once": "Si falla la conexión al guardar o enviar una ruta, puedes volver a intentarlo sin miedo. La ruta no se enviará dos veces.",
     "changelog.note.layers": "Toca Capas una vez para ver las opciones y otra vez para cerrar el menú.",
     "changelog.note.statistics": "Consulta la distancia que has recorrido a lo largo del tiempo y las calorías que se estima que has quemado en tus rutas.",
     "changelog.note.heat": "El mapa de calor vuelve a mostrar los senderos que has recorrido.",

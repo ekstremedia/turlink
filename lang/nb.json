@@ -1268,6 +1268,7 @@
     "changelog.note.history": "Se hva som har endret seg siden sist, uten å logge inn.",
     "changelog.note.place_text": "Du får vite hvilket sted i en GPX-fil som har for lang tekst når du lagrer eller publiserer ruten.",
     "changelog.note.route_gone": "Du kan lagre det du har endret på en rute, selv om ruten er slettet på en annen enhet.",
+    "changelog.note.route_once": "Hvis nettet svikter når du lagrer eller sender inn en rute, kan du trygt prøve igjen. Ruten blir ikke sendt to ganger.",
     "changelog.note.layers": "Trykk én gang på Kartlag for å se valgene, og én gang til for å lukke menyen.",
     "changelog.note.statistics": "Se hvor langt du har gått over tid, og få et anslag på hvor mange kalorier du har brukt på tur.",
     "changelog.note.heat": "Varmekartet viser igjen stiene du har gått.",

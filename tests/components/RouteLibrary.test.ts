@@ -593,6 +593,24 @@ describe('submitting a route for review', () => {
         );
     });
 
+    it('sends exactly the same again after a lost answer, which is how the server knows it', async () => {
+        api.mockResolvedValueOnce({ status: 200, body: { open: true, terms: 'v1', routes: [] } });
+        const host = mountPage(RouteLibrary, { request: 'submit', viewer: await viewer(), tilesUrl: '/tiles' });
+        await vi.waitFor(() => expect(by(host, 'route-next')).toBeTruthy());
+        await click(by(host, 'publish-step-3'));
+        await click(by(host, 'route-walked'));
+        await click(by(host, 'route-accepted'));
+        api.mockResolvedValueOnce({ status: 0 });
+        await click(by(host, 'route-next'));
+        await vi.waitFor(() => expect(host.textContent).toContain(nb['community.editor.failed']));
+        expect(by(host, 'route-accepted').checked).toBe(true);
+        api.mockResolvedValueOnce({ status: 200, body: { id: 'submitted', revision: 1 } });
+        await click(by(host, 'route-next'));
+        await vi.waitFor(() => expect(host.textContent).toContain(nb['community.editor.sent_note']));
+        expect(api).toHaveBeenCalledTimes(3);
+        expect(api.mock.calls[2]).toEqual(api.mock.calls[1]);
+    });
+
     // The keys are those of `RouteData::validate` (`route_plans.rs`). Each names the part that is to be corrected.
     it.each([
         ['title', 'invalid_details'],
@@ -795,6 +813,141 @@ describe('the submission inbox', () => {
         await vi.waitFor(() => expect(host.textContent).toContain(nb['community.editor.status.withdrawn']));
         expect(api).toHaveBeenNthCalledWith(2, 'POST', 'contributed-routes/park/withdraw', { revision: 4 });
         expect(host.querySelector('a')).toBeNull();
+    });
+});
+
+/**
+ * The server of `route_plans.rs`: it knows the save it has already taken, and refuses one that started from an older version.
+ * `lose` says what becomes of the next request on a weak network.
+ */
+function weakServer() {
+    const stored: Plan = structuredClone(project);
+    const server = { stored, lose: '' as '' | 'request' | 'answer' };
+    api.mockImplementation(async (method, path, body) => {
+        expect(path).toBe('route-plans/mine');
+        const { lose } = server;
+        server.lose = '';
+        if (lose === 'request') return { status: 0 };
+        const { revision, route: sent } = (body ?? {}) as { revision: number; route: RouteData };
+        const repeated = revision === stored.revision - 1 && JSON.stringify(sent) === JSON.stringify(stored.route);
+        let status = 200;
+        if (method === 'PUT' && revision === stored.revision) {
+            stored.route = structuredClone(sent);
+            stored.revision++;
+        } else if (method === 'PUT' && !repeated) status = 412;
+        if (lose === 'answer') return { status: 0 };
+        return status === 200 ? { status, body: structuredClone(stored) as never } : { status };
+    });
+    return server;
+}
+
+describe('saving on a weak network', () => {
+    /** The page around the dialog. The person closes it, goes on drawing and opens it again. */
+    async function editor() {
+        const request = ref<string | undefined>();
+        const shown = await viewer();
+        const saved = vi.fn();
+        const host = mountPage({
+            setup: () => () =>
+                h(RouteLibrary as Component, {
+                    request: request.value,
+                    viewer: shown,
+                    plan: project,
+                    tilesUrl: '/tiles',
+                    onSaved: saved,
+                }),
+        });
+        const says = (text: keyof typeof nb) => vi.waitFor(() => expect(host.textContent).toContain(nb[text]));
+        return {
+            host,
+            saved,
+            says,
+            draw: async (last: number) => {
+                const line = [...route.segments[0]!, [last, 60, 50] as [number, number, number]];
+                shown.state.value = { ...shown.state.value, track: await trackOf([line]) };
+            },
+            save: async () => {
+                request.value = undefined;
+                await nextTick();
+                request.value = 'save';
+                await vi.waitFor(() => expect(by(host, 'save-plan')).toBeTruthy());
+                await click(by(host, 'save-plan'));
+            },
+        };
+    }
+    const requests = () => api.mock.calls.map(([method, , body]) => [method, (body as Plan | undefined)?.revision]);
+
+    it('saves what was drawn after a save whose answer was lost, without blaming another device', async () => {
+        const server = weakServer();
+        const page = await editor();
+        await page.draw(10.03);
+        server.lose = 'answer';
+        await page.save();
+        await page.says('community.editor.failed');
+        // The next try does not even get there.
+        await page.draw(10.04);
+        server.lose = 'request';
+        await page.save();
+        await page.says('community.editor.failed');
+        await page.draw(10.05);
+        await page.save();
+        await page.says('community.editor.saved_note');
+        expect(page.host.textContent).not.toContain(nb['community.editor.conflict_note']);
+        expect(server.stored.revision).toBe(4);
+        expect(server.stored.route.segments[0]!.at(-1)).toEqual([10.05, 60, 50]);
+        expect(page.saved).toHaveBeenCalledExactlyOnceWith(server.stored);
+        expect(requests()).toEqual([
+            ['PUT', 2],
+            ['PUT', 2],
+            ['PUT', 2],
+            ['GET', undefined],
+            ['PUT', 3],
+        ]);
+    });
+    it('presses Save again after a lost answer and has one new version', async () => {
+        const server = weakServer();
+        const page = await editor();
+        await page.draw(10.03);
+        server.lose = 'answer';
+        await page.save();
+        await page.says('community.editor.failed');
+        await click(by(page.host, 'save-plan'));
+        await page.says('community.editor.saved_note');
+        expect(server.stored.revision).toBe(3);
+        expect(api.mock.calls[1]).toEqual(api.mock.calls[0]);
+        expect(page.saved).toHaveBeenCalledExactlyOnceWith(server.stored);
+    });
+    it('still stops for another device that saved in the meantime', async () => {
+        const server = weakServer();
+        const page = await editor();
+        await page.draw(10.03);
+        server.lose = 'answer';
+        await page.save();
+        await page.says('community.editor.failed');
+        server.stored.revision++;
+        server.stored.route = { ...route, title: 'From the phone' };
+        await page.draw(10.04);
+        await page.save();
+        await page.says('community.editor.conflict_note');
+        expect(server.stored.route.title).toBe('From the phone');
+        expect(page.saved).not.toHaveBeenCalled();
+    });
+    it('asks to try again, and does not call it a conflict, when the look at the newer version is lost too', async () => {
+        const server = weakServer();
+        const page = await editor();
+        await page.draw(10.03);
+        server.lose = 'answer';
+        await page.save();
+        await page.says('community.editor.failed');
+        await page.draw(10.04);
+        const answer = api.getMockImplementation()!;
+        api.mockImplementation(async (method, path, body) =>
+            method === 'GET' ? { status: 0 } : answer(method, path, body),
+        );
+        await page.save();
+        await page.says('community.editor.failed');
+        expect(page.host.textContent).not.toContain(nb['community.editor.conflict_note']);
+        expect(server.stored.revision).toBe(3);
     });
 });
 

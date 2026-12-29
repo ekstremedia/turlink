@@ -17,6 +17,7 @@ import {
     fromFile,
     fromWalk,
     checkZones,
+    contentOf,
     planBytes,
     tooLong,
     type Source,
@@ -92,6 +93,8 @@ function resetWarning() {
     problem.value = '';
 }
 const submitting = ref(false);
+// Versions of an open plan that were sent without an answer. Each may have arrived.
+const unheard = new Set<string>();
 const source = shallowRef<Source>();
 const active = shallowRef<Plan>();
 const result = shallowRef<Plan>();
@@ -104,6 +107,7 @@ function retire() {
     if (life.signal.aborted) return;
     life.abort();
     held.value = undefined;
+    unheard.clear();
     plans.value = [];
     inbox.value = undefined;
     source.value = undefined;
@@ -369,6 +373,23 @@ async function allowed(route: RouteData, submission?: { fields: Record<string, u
     void nextTick(() => message.value?.focus());
     return false;
 }
+/** Save the open plan, also when the answer to an earlier save never came. */
+async function update({ id, revision }: Plan, route: RouteData) {
+    const { api } = session.value!;
+    const path = `route-plans/${id}` as const;
+    let reply = await api.routes('PUT', path, { revision, route });
+    // The newer version can be this tab's own. Then nobody else's work is in the way, and this save goes on from it.
+    if (reply.status === 412 && unheard.size) {
+        const { status, body } = await api.routes('GET', path);
+        const latest = body as unknown as Plan;
+        if (status !== 200) reply = { status };
+        else if (unheard.has(id + contentOf(latest.route)))
+            reply = await api.routes('PUT', path, { revision: latest.revision, route });
+    }
+    if (reply.status === 200) unheard.clear();
+    else if (current() && (!reply.status || reply.status >= 500)) unheard.add(id + contentOf(route));
+    return reply;
+}
 async function save(asNew: boolean) {
     if (busy.value || !current() || !source.value) return;
     const mine = turn;
@@ -387,7 +408,7 @@ async function save(asNew: boolean) {
         if (!(await allowed(route)) || mine !== turn) return;
         const old = active.value;
         const reply = await (old && !asNew
-            ? session.value!.api.routes('PUT', `route-plans/${old.id}`, { revision: old.revision, route })
+            ? update(old, route)
             : session.value!.api.routes('POST', 'route-plans', { ...data.plan, route }));
         if (!current() || mine !== turn) return;
         if (reply.status === 412 && !asNew) {

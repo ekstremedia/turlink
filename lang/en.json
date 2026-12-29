@@ -1268,6 +1268,7 @@
     "changelog.note.history": "You can see what’s changed since your last visit without signing in.",
     "changelog.note.place_text": "When you save or publish a route from a GPX file, TurLink tells you which place has too much text.",
     "changelog.note.route_gone": "You can save your changes to a route even if it has been deleted on another device.",
+    "changelog.note.route_once": "If the connection fails while you save or submit a route, you can safely try again. The route won’t be sent twice.",
     "changelog.note.layers": "Tap Layers once to see your options and again to close the menu.",
     "changelog.note.statistics": "See how far you’ve walked over time and get an estimate of the calories you burned on your walks.",
     "changelog.note.heat": "The heatmap once again shows the trails you’ve walked.",

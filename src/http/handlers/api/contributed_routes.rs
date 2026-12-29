@@ -103,7 +103,10 @@ struct Submission {
 }
 
 impl Submission {
-    fn validate(&self) -> laravel::Result<()> {
+    fn validate(&mut self) -> laravel::Result<()> {
+        // Only a published route gives a credit, and `resolve` finds it.
+        self.route.credit = None;
+        self.route.validate()?;
         let today = day(laravel::now().timestamp());
         let valid_day = |s: &str| {
             s.parse::<Date>()
@@ -156,9 +159,50 @@ impl Submission {
         Ok(())
     }
 
+    /// What the walker sends in, which is all of the public snapshot but the credit and what is worked out from the line.
+    /// The snapshot uses an allowlist. References to private records and consent stay out.
+    fn content(&self, user: &User) -> laravel::Result<Value> {
+        let author = self.show_author.then_some(&user.username);
+        let mut content = serde_json::to_value(&self.route)?;
+        let info = json!({
+            "activity":self.activity, "grade":self.grade, "finish":self.finish, "months":self.months,
+            "suitable":self.suitable, "author":author, "month":self.month, "walked_on":self.walked_on, "duration_s":self.duration_s,
+            "access":self.access, "changes":self.changes, "licence":self.licence
+        });
+        if let (Value::Object(route), Value::Object(fields)) = (&mut content, info) {
+            route.extend(fields);
+        }
+        Ok(content)
+    }
+
+    /// On a mountain it is the answer that gets lost, and the walker presses Send again. The same content from the same
+    /// person is then the submission that is already here, as long as nobody has taken it back or refused it. For a new
+    /// version it is the one that came right after the revision the client names.
+    ///
+    /// The source is left out: a plan or an earlier version decides it, whatever the request says. The owner's own
+    /// submissions are few and have an index, and only those with the same title are compared in full.
+    async fn repeated(&self, owner: u64, existing: Option<Uuid>, content: &Value) -> laravel::Result<Option<Value>> {
+        let (title, terms, plan) = (&self.route.title, &self.terms, self.plan_id);
+        let seen = existing.map_or(Some(0), |_| self.revision);
+        db::query!(
+            "SELECT jsonb_build_object('id', r.id, 'revision', v.revision)
+               FROM contributed_routes r JOIN contributed_route_versions v ON v.id = r.latest_version
+              WHERE r.owner_id = {owner} AND NOT r.withdrawn AND NOT r.removed AND r.deleted_at IS NULL
+                AND v.status <> 'rejected' AND v.terms = {terms} AND v.title = {title} AND v.revision - 1 = {seen}
+                AND CASE WHEN {existing}::uuid IS NULL
+                         THEN v.metadata->'credit' IS NOT DISTINCT FROM
+                              (SELECT route->'credit' FROM route_plans WHERE id = {plan} AND owner_id = {owner})
+                         ELSE r.id = {existing}::uuid END
+                AND v.snapshot - 'source' - 'credit' - 'checks' - 'distance_m' - 'ascent_m'
+                    = {content}::jsonb - 'source'
+              LIMIT 1"
+        )
+        .scalar::<Value>()
+        .await
+    }
+
     /// Resolve ancestry from stored versions, so renaming a copy cannot drop its licence or attribution.
     async fn resolve(&mut self, owner: u64, existing: Option<Uuid>) -> laravel::Result<i64> {
-        self.route.credit = None;
         let mut revision = 1;
         if let Some(id) = existing {
             laravel::abort_if(self.trip_id.is_some() || self.plan_id.is_some(), 422)?;
@@ -185,7 +229,6 @@ impl Submission {
         } else if self.trip_id.is_none() && !matches!(self.route.source.as_str(), "gpx" | "drawing") {
             invalid!("source" => "api.error.invalid");
         }
-        self.route.validate()?;
         if let Some(credit) = &self.route.credit
             && (self.changes.trim().is_empty() || credit["licence"] != "CC0" && self.licence == "CC0")
         {
@@ -194,22 +237,17 @@ impl Submission {
         Ok(revision)
     }
 
-    /// The public snapshot uses an allowlist. References to private records and consent stay out.
-    async fn prepare_snapshot(&self, user: &User) -> laravel::Result<Prepared> {
+    /// Add the credit and what the line gives to the content.
+    async fn prepare_snapshot(&self, user: &User, mut snapshot: Value) -> laravel::Result<Prepared> {
         let fixes = if let Some(trip) = self.trip_id {
             self.recording(user, trip).await?
         } else {
             self.route.fixes()
         };
-        let author = self.show_author.then_some(&user.username);
-        let mut snapshot = serde_json::to_value(&self.route)?;
-        let info = json!({
-            "activity":self.activity, "grade":self.grade, "finish":self.finish, "months":self.months,
-            "suitable":self.suitable, "author":author, "month":self.month, "walked_on":self.walked_on, "duration_s":self.duration_s,
-            "access":self.access, "changes":self.changes, "licence":self.licence
-        });
-        if let (Value::Object(route), Value::Object(fields)) = (&mut snapshot, info) {
-            route.extend(fields);
+        // A copy keeps the source and the credit of its parent, whatever the request called it.
+        snapshot["source"] = json!(self.route.source);
+        if let Some(credit) = &self.route.credit {
+            snapshot["credit"] = credit.clone();
         }
         let returning = self.finish == "return_same_way";
         laravel::task::spawn_blocking(move || prepare(fixes, snapshot, returning))
@@ -337,6 +375,11 @@ async fn submit(user: User, existing: Option<Uuid>, mut input: Submission) -> la
     let owner = user.id;
     db::transaction(async |_| {
         lock(&user).await?;
+        // Before anything that a repeat could fail on: the daily limit, a plan or a walk that has changed since.
+        let content = input.content(&user)?;
+        if let Some(sent) = input.repeated(owner, existing, &content).await? {
+            return Ok(private_json(StatusCode::OK, sent));
+        }
         let revision = input.resolve(owner, existing).await?;
         // The tenth newest version must age out before another can be submitted. Round up to a whole second.
         let wait = db::query!(
@@ -355,7 +398,7 @@ async fn submit(user: User, existing: Option<Uuid>, mut input: Submission) -> la
             geom,
             preview,
             follow,
-        } = input.prepare_snapshot(&user).await?;
+        } = input.prepare_snapshot(&user, content).await?;
         let id = existing.unwrap_or_else(laravel::str::uuid);
         let title = &input.route.title;
         let folded = fold(title);

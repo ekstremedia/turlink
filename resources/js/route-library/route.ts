@@ -219,6 +219,11 @@ export function planBytes(route: RouteData): ArrayBuffer {
     return new TextEncoder().encode(xml.join('') + '</trk></gpx>').buffer as ArrayBuffer;
 }
 
+/** What the author can change, to tell whether two versions of a plan are the same. The server adds the names in a credit. */
+export function contentOf({ title, description, segments, places }: RouteData) {
+    return JSON.stringify([title, description, segments, places.map((p) => [p.kind, p.lat, p.lon, p.name, p.note])]);
+}
+
 /** Commands opened from either editor or from the finder’s one-time fragment. */
 export type Action =
     | 'submissions'
