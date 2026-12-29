@@ -15,8 +15,10 @@ written as [Release notes](docs/changelog.md) says.
 - Load the map of an opened trip or file again in the same way, with the edits made meanwhile. A reload of `/gpx` could
   cost edits that were not kept yet.
 - Ask again for the map tiles that a weak signal lost, on every map and without a press. They were left as holes until
-  they had been moved out of view. The screen says so while parts are missing, and "Try again" on `/map` keeps what is
-  already there.
+  they had been moved out of view. `/map` and the map of a trip say so while parts are missing, and "Try again" on `/map`
+  keeps what is already there. A server that has too much to do is asked for one lost tile a round.
+- Give up a map style that has not come after 30 seconds, so that the next try can begin.
+- Keep the focus on the map when "Try again" goes away because the map or its tiles came by themselves.
 - Ask again for the marked routes' tiles in the same way. They waited for the browser to say that the network was back,
   which a phone in the mountains often never does.
 - Finish a change to Satellite on `/map` when its style was lost on the way. The map stays as it was, says so, and

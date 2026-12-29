@@ -67,8 +67,8 @@ function watched({ satelliteAllowed = (): boolean => true } = {}) {
     };
     maps.push(map);
     const missing = vi.fn();
-    const { again, whole } = watchLostTiles(map as never, { terrain: TERRAIN, satelliteAllowed, onMissing: missing });
-    return { map, missing, again, whole };
+    const watch = watchLostTiles(map as never, { terrain: TERRAIN, satelliteAllowed, onMissing: missing });
+    return { map, missing, again: () => watch.again(), whole: () => watch.whole() };
 }
 /** Time goes, and what was asked for in it is answered. */
 const after = (ms: number) => vi.advanceTimersByTimeAsync(ms);
