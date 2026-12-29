@@ -1034,8 +1034,8 @@ test('the trip pages (/trips/{uuid}, /t/{code}) load no map, no WebAssembly, no 
         'resources/js/pages/Trip.vue': { raw: 386_007, gzip: 139_288, brotli: 122_549 },
         // The same page without the sheet and the owner's tools: 329,195 / 117,430 / 102,998.
         'resources/js/pages/SharedTrip.vue': { raw: 329_735, gzip: 118_018, brotli: 103_513 },
-        // A walk shared live. The friendship controls and the map are on demand: 328,877 / 116,827 / 102,504.
-        'resources/js/pages/PublicWalk.vue': { raw: 330_522, gzip: 117_412, brotli: 103_017 },
+        // A walk shared live. The friendship controls, the password form and the map are on demand: 329,908 / 117,436 / 102,888.
+        'resources/js/pages/PublicWalk.vue': { raw: 331_558, gzip: 118_023, brotli: 103_402 },
     };
     for (const [page, budget] of Object.entries(budgets)) {
         const files = new Set([...withImports('resources/js/app.ts'), ...withImports(page)]);
