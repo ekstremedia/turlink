@@ -20,16 +20,19 @@ website and API. The Android and iPhone apps are maintained separately in privat
 
 ## Run it
 
-With Docker:
+If you already run TurLink here, [choose a different name and ports](docs/getting-started.md#a-second-clone)
+before `make up`. For a first Docker installation, run these commands.
 
 ```shell
 git clone https://github.com/ekstremedia/turlink.git && cd turlink
 cp .env.example .env
 make up
+make status
 ```
 
-The first start compiles everything and takes several minutes. Then open <http://localhost:8140>.
-[Getting started](docs/getting-started.md) has the rest, such as a first account and a small map.
+The first build takes several minutes. Run `make status` again until `turlink` is healthy, then open
+<http://localhost:8140>. Follow the build with `make logs`.
+[Getting started](docs/getting-started.md) covers a second clone, a first account and a small map.
 
 ## Read more
 
