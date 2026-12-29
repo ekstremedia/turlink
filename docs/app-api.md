@@ -97,7 +97,8 @@ carry no key. Show a general sentence for them.
 
 | Route | Limit | |
 | --- | --- | --- |
-| `GET /api/auth/terms` | | The version of the terms to agree to |
+| `GET /api/auth/terms` | | The terms version and whether signup requires ALTCHA |
+| `GET /api/auth/altcha` | 10 a minute | A fresh, signed registration challenge |
 | `POST /api/auth/register` | 20 an hour | A new account and its first token |
 | `POST /api/auth/login` | 30 a minute | `{ email, password, device }` gives `{ token, user }` |
 | `POST /api/auth/passkey/options`, `POST /api/auth/passkey` | 60, 10 a minute | Sign in with a passkey: [passkeys.md](passkeys.md) |
@@ -148,16 +149,26 @@ never a default or what the client changed by itself, or one device decides for 
 ```
 POST /api/auth/register
 { "name": "Kari", "username": "kari", "email": "kari@example.com", "password": "…", "device": "My phone",
-  "terms_version": "…", "terms_locale": "nb" }
+  "terms_version": "…", "terms_locale": "nb", "altcha": "…" }
 201 { "token": "tl_…", "user": { … } }
 ```
 
 - `name` is at most 95 characters, `username` 3 to 24 of `a-z`, `0-9` and `_`, `email` at most 255 characters, and
   `password` at least 8 characters and at most 72 bytes. `device` names the sign-in and is optional.
-- `GET /api/auth/terms` gives `{ "version": … }`. Show those terms, and send the version as it was given with the
-  language the person read. If it has changed since, the answer is `422 account.error.terms`. While `version` is `null`,
-  leave both out.
-- When registration is closed, the answer is `422 account.error.registration_closed` on `email`.
+- Read `GET /api/auth/terms` afresh when opening registration. It gives `{ "version": …, "altcha_required": true }`.
+  Offer `/privacy` and `/terms` in the language shown (`nb` has no prefix, otherwise `/nn`, `/en` or `/es`). Ask for
+  agreement to the terms and send the accepted version and language. On `422 account.error.terms`, reload and ask
+  again. When `version` is `null` on a development site, omit both fields.
+- When `altcha_required` is true, request `GET /api/auth/altcha` on submission. These two reads need no credentials
+  and must never be cached. Older servers omit the flag and need no proof.
+- Solve the signed [ALTCHA v2](https://altcha.org/) challenge on the device with the official client library.
+  It uses PBKDF2/SHA-256, cost 2,000 and a 32-byte key. It expires in five minutes. Send `altcha` as standard
+  padded Base64 of the UTF-8 JSON `{ "challenge": …, "solution": { "counter": …, "derivedKey": … } }` (at most
+  4,096 encoded bytes). Keep the challenge unchanged. Device timing and interaction data are unnecessary.
+- A proof is spent before checking account fields, even on a validation error. Fetch a new one for every retry.
+  A missing, invalid, expired or spent proof returns `422` with `errors.altcha[0] = "account.error.altcha"`.
+- When registration is closed, the challenge returns `404` and signup returns `422 account.error.registration_closed`
+  on `email`. The website and apps share the limit of 20 signup attempts an hour per address.
 
 ### Welcome and friend request emails
 

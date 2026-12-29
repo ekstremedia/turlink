@@ -26,6 +26,9 @@ import { easing, mountPage, mountVapor, nextTick, unmountPages } from './mount';
 
 vi.mock('@inertiajs/vue3', async () => (await import('./inertia-stub')).inertiaModule);
 
+const registrationProof = vi.hoisted(() => vi.fn<(controller: AbortController) => Promise<string>>());
+vi.mock('../../resources/js/account/registration', () => ({ registrationProof }));
+
 // The browser's WebAuthn is not in jsdom: the pages are tested against the helper's answers, and the helper itself
 // against a stubbed `navigator.credentials` (`tests/unit/passkeys.test.ts`). Without a test saying otherwise the
 // browser has no passkeys, which is what jsdom is.
@@ -53,6 +56,7 @@ const MARI = { name: 'Mari Eksempel', username: 'mari', email: 'mari@example.com
 const SETTINGS = { share_hide_ends_m: 200, share_gpx: false, share_link_days: 30, accept_friend_requests: true };
 
 beforeEach(() => {
+    registrationProof.mockReset();
     passkeyApi.supported.mockReset().mockReturnValue(false);
     passkeyApi.autofill.mockReset().mockResolvedValue(false);
     passkeyApi.login.mockReset();
@@ -249,12 +253,61 @@ describe('SiteHeader', () => {
 });
 
 describe('Register', () => {
-    const mount = (locale = 'nb', open = true, termsVersion: string | null = null) =>
+    const mount = (locale = 'nb', open = true, termsVersion: string | null = null, altchaRequired = false) =>
         mountPage(
             Register,
-            { languages: LANGUAGES, auth: { user: null }, open, termsVersion },
+            { languages: LANGUAGES, auth: { user: null }, open, termsVersion, altchaRequired },
             { locale, ...(locale === 'en' ? { messages: en } : {}) },
         );
+
+    it('asks for one local check only on submit and sends a fresh result after a refusal', async () => {
+        const host = mount('en', true, null, true);
+        const pending = Promise.withResolvers<string>();
+        registrationProof.mockReturnValueOnce(pending.promise).mockResolvedValueOnce('another-proof');
+        expect(host.textContent).toContain(`${en['account.register.private']} ${en['account.register.altcha']}`);
+        await type(field(host, 'email'), 'test@example.com');
+        expect(registrationProof).not.toHaveBeenCalled();
+        await submit(host);
+        await submit(host);
+        expect(registrationProof).toHaveBeenCalledTimes(1);
+        expect(submitButton(host).disabled).toBe(true);
+        expect(submitButton(host).textContent).toContain(en['account.register.checking']);
+        expect(inertia.visits).toHaveLength(0);
+        pending.resolve('first-proof');
+        await nextTick();
+        expect(inertia.visits[0]!.data.altcha).toBe('first-proof');
+        expect(submitButton(host).disabled).toBe(true);
+        inertia.visits[0]!.refuse({ altcha: 'account.error.altcha' });
+        await nextTick();
+        expect(host.querySelector('[role="alert"]')!.textContent).toBe(en['account.error.altcha']);
+        await submit(host);
+        expect(inertia.visits[1]!.data).toMatchObject({ email: 'test@example.com', altcha: 'another-proof' });
+    });
+
+    it('keeps the form local after a failed check and lets the person retry', async () => {
+        const host = mount('nb', true, null, true);
+        registrationProof.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce('fresh-proof');
+        await type(field(host, 'username'), 'walker');
+        await submit(host);
+        await nextTick();
+        expect(inertia.visits).toHaveLength(0);
+        expect(host.querySelector('[role="alert"]')!.textContent).toBe(nb['account.error.altcha']);
+        expect(submitButton(host).disabled).toBe(false);
+        await submit(host);
+        expect(inertia.visits[0]!.data).toMatchObject({ username: 'walker', altcha: 'fresh-proof' });
+    });
+
+    it('cancels the check when leaving and ignores a late result', async () => {
+        const host = mount('nb', true, null, true);
+        const pending = Promise.withResolvers<string>();
+        registrationProof.mockReturnValueOnce(pending.promise);
+        await submit(host);
+        unmountPages();
+        expect(registrationProof.mock.calls[0]![0].signal.aborted).toBe(true);
+        pending.resolve('late-proof');
+        await nextTick();
+        expect(inertia.visits).toHaveLength(0);
+    });
 
     it('links both documents without asking anyone to agree to a draft', () => {
         const host = mount('en');
@@ -341,6 +394,7 @@ describe('Register', () => {
 
         await submit(host);
 
+        expect(registrationProof).not.toHaveBeenCalled();
         expect(inertia.visits).toHaveLength(1);
         expect(inertia.visits[0]).toMatchObject({
             method: 'post',
@@ -3037,7 +3091,14 @@ describe('ProfileEdit', () => {
 });
 
 describe('A form that gets no answer', () => {
-    const props = { languages: LANGUAGES, open: true, canRegister: true, canReset: true, auth: { user: null } };
+    const props = {
+        languages: LANGUAGES,
+        open: true,
+        altchaRequired: false,
+        canRegister: true,
+        canReset: true,
+        auth: { user: null },
+    };
     const said = (host: HTMLElement) =>
         [...host.querySelectorAll('[role="alert"]')].map((alert) => alert.textContent).filter(Boolean);
 

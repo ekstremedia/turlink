@@ -5,8 +5,10 @@ import { chmodSync, existsSync, readFileSync, rmSync, statSync, symlinkSync, wri
 import { createServer } from 'node:http';
 import test from 'node:test';
 import { devFriend } from '../bin/agent/dev-friend.mjs';
+import { solveRegistration } from '../bin/agent/registration.ts';
 import { accountJson } from '../bin/agent/session.mjs';
 import { scenario } from './support/mark-scenario.mjs';
+import { signupChallenge } from './support/registration.mjs';
 
 function reservations(state, origin) {
     const { fixtureVersion, initializedAt, fixtures } = state[origin];
@@ -83,8 +85,57 @@ test('only a complete single credentials refusal can start registration', async 
         { errors: { email: [key] } },
     ]) {
         await assert.rejects(command('ensure'), /Sign-in failed/);
+        assert.ok(!requests.includes('/api/auth/altcha'));
         assert.ok(!requests.includes('/register'));
     }
+});
+
+test('a refused or unsupported challenge cannot send a signup or mark it pending', async (t) => {
+    let fail;
+    const { configure, manifest, requests, path, run, command, removeAccount } = await scenario(t, {
+        respond(req, res) {
+            if (!fail || req.url !== '/api/auth/altcha') return false;
+            fail(res);
+            return true;
+        },
+    });
+    configure();
+    manifest();
+    await run('ensure');
+    const record = path('.env.mark-state');
+    const original = readFileSync(record);
+    removeAccount();
+    const challenge = await signupChallenge();
+    for (fail of [
+        (res) => res.writeHead(429).end(),
+        (res) => res.writeHead(302, { Location: '/elsewhere' }).end(),
+        (res) => res.writeHead(200).end('invalid'),
+        (res) => res.end(JSON.stringify({ ...challenge, parameters: { ...challenge.parameters, cost: 2001 } })),
+        (res) => res.end(JSON.stringify({ ...challenge, parameters: { ...challenge.parameters, keyLength: 8 } })),
+        (res) => res.end(JSON.stringify({ ...challenge, parameters: { ...challenge.parameters, keySignature: '' } })),
+    ]) {
+        requests.length = 0;
+        await assert.rejects(command('ensure'), /throttled|challenge|valid JSON/);
+        assert.deepEqual(requests, ['/gpx', '/account/me', '/login', '/api/auth/altcha']);
+        assert.deepEqual(readFileSync(record), original);
+    }
+});
+
+test('stopping setup before or during ALTCHA produces no proof', async () => {
+    const challenge = await signupChallenge();
+    const controller = new AbortController();
+    const pending = solveRegistration(challenge, controller.signal);
+    controller.abort();
+    await assert.rejects(pending, { name: 'AbortError' });
+    await assert.rejects(solveRegistration(challenge, controller.signal), { name: 'AbortError' });
+});
+
+test('the developer site can still set up Mark while public registration is closed', async (t) => {
+    const { configure, manifest, state, run } = await scenario(t);
+    configure();
+    manifest();
+    state.registrationClosed = true;
+    assert.equal((await run('ensure')).created, true);
 });
 
 test('Node’s environment proxy never receives the account requests', async (t) => {
@@ -155,6 +206,7 @@ test('a two-field uniqueness collision retries once and rechecks identity and hi
         '/gpx',
         '/account/me',
         '/login',
+        '/api/auth/altcha',
         '/register',
         '/login',
         '/account/me',
@@ -204,7 +256,7 @@ test('a mixed 422 after same-ID recreation preserves prior reservations until an
     removeAccount();
     state.concurrent = 'mixed';
     await assert.rejects(command('ensure'), /Registration failed/);
-    assert.deepEqual(requests.slice(-2), ['/login', '/register']);
+    assert.deepEqual(requests.slice(-3), ['/login', '/api/auth/altcha', '/register']);
     const pending = { ...previous[origin], registrationPending: true };
     assert.deepEqual(read()[origin], pending);
     state.trips = [{ uuid: previousIds[0] }];
@@ -259,7 +311,14 @@ test('an insert race permits one verified sign-in and requires a complete histor
         await assert.rejects(command('ensure'), /Could not verify Mark’s trip history/);
         assert.ok(!existsSync(path('.env.mark-state')));
     }
-    assert.deepEqual(requests.slice(2, 7), ['/login', '/register', '/login', '/account/me', '/account/trips?limit=1']);
+    assert.deepEqual(requests.slice(2, 8), [
+        '/login',
+        '/api/auth/altcha',
+        '/register',
+        '/login',
+        '/account/me',
+        '/account/trips?limit=1',
+    ]);
     assert.equal(requests.filter((route) => route === '/register').length, 1);
     state.history = undefined;
     assert.equal((await run('ensure')).stateCreated, true);
@@ -306,7 +365,7 @@ test('refuses collisions, lost state with history, and mismatched verified ident
     manifest();
     state.collision = true;
     await assert.rejects(command('ensure'), /original worktree.*fresh disposable database/);
-    assert.deepEqual(requests.slice(-3), ['/login', '/register', '/login']);
+    assert.deepEqual(requests.slice(-4), ['/login', '/api/auth/altcha', '/register', '/login']);
     assert.ok(!existsSync(path('.env.mark-state')));
     state.collision = false;
     state.concurrent = true;
@@ -342,6 +401,14 @@ test('definite registration refusals preserve prior state and ambiguous server e
         [
             422,
             JSON.stringify({
+                message: 'account.error.altcha',
+                errors: { altcha: ['account.error.altcha'] },
+            }),
+            /Registration failed \(HTTP 422\)/,
+        ],
+        [
+            422,
+            JSON.stringify({
                 message: 'account.error.name_required',
                 errors: { name: ['account.error.name_required'] },
             }),
@@ -363,17 +430,17 @@ test('definite registration refusals preserve prior state and ambiguous server e
             assert.ok(!error.stderr.includes(secret));
             return true;
         });
-        assert.deepEqual(requests.slice(-2), ['/login', '/register']);
+        assert.deepEqual(requests.slice(-3), ['/login', '/api/auth/altcha', '/register']);
         assert.equal(readFileSync(record, 'utf8'), old);
     }
     state.refusal = undefined;
     state.collision = true;
     await assert.rejects(command('ensure'), /original worktree.*fresh disposable database/);
-    assert.deepEqual(requests.slice(-3), ['/login', '/register', '/login']);
+    assert.deepEqual(requests.slice(-4), ['/login', '/api/auth/altcha', '/register', '/login']);
     assert.equal(readFileSync(record, 'utf8'), old);
     state.refusal = { status: 500, body: secret };
     await assert.rejects(command('ensure'), /Registration failed \(HTTP 500\)/);
-    assert.deepEqual(requests.slice(-3), ['/login', '/register', '/login']);
+    assert.deepEqual(requests.slice(-4), ['/login', '/api/auth/altcha', '/register', '/login']);
     const pending = Object.values(JSON.parse(readFileSync(record, 'utf8')))[0];
     assert.equal(pending.registrationPending, true);
 });

@@ -5,7 +5,7 @@ use laravel::validation::invalid;
 
 use crate::features;
 use crate::http::handlers::admin::mark::MARK;
-use crate::support::dev_site;
+use crate::support::{dev_site, registration_proof};
 
 /// Who the form says is signing up.
 #[laravel::input]
@@ -14,14 +14,31 @@ struct SignUp {
     email: Option<String>,
 }
 
+/// Parse the proof separately so an unverified request never reaches the account fields.
+#[laravel::input]
+struct SubmittedProof {
+    altcha: String,
+}
+
 /// Refuses to create an account while registration is closed: the site's form goes back to its page, which says
 /// so, and an app gets a `422` with the key. It runs before the form's rules, which look names and addresses
 /// up and would tell which of them have an account. Simulated Mark's own sign-up on a developer's site passes
 /// ([`sets_up_mark`]).
 #[middleware]
 pub async fn while_registration_is_open(mut request: Request, next: Next) -> laravel::Result<Response> {
-    if !features::can_register().await? && !sets_up_mark(&mut request).await? {
-        invalid!(email => "account.error.registration_closed");
+    if !features::can_register().await? {
+        if !sets_up_mark(&mut request).await? {
+            invalid!(email => "account.error.registration_closed");
+        }
+    } else if registration_proof::required() {
+        // Check before validation looks up a name or address, and before any registration transaction starts.
+        request.load_input().await?;
+        let Ok(proof) = request.parse::<SubmittedProof>() else {
+            invalid!(altcha => "account.error.altcha");
+        };
+        if !registration_proof::consume(&proof.altcha).await? {
+            invalid!(altcha => "account.error.altcha");
+        }
     }
 
     Ok(next.run(request).await)

@@ -9,11 +9,15 @@ use serde_json::json;
 use crate::config::legal;
 use crate::http::handlers::api::tokens::{self, Proof};
 use crate::http::handlers::registrations::Register;
+use crate::support::registration_proof;
 
 /// What an app should offer before registration. Never reuse an older release's answer.
 pub async fn terms() -> Response {
     let version = legal::published().then_some(legal::VERSION);
-    Response::new(Json(json!({ "version": version }))).with_header("cache-control", "no-store")
+    Response::new(Json(
+        json!({ "version": version, "altcha_required": registration_proof::required() }),
+    ))
+    .with_header("cache-control", "no-store")
 }
 
 /// Makes the account and answers `201 { token, user }`. Email verification is requested separately.

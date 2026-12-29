@@ -101,6 +101,8 @@ pub fn configure() -> ApplicationBuilder {
             app.mail().extend("friend-demo", async |_, _| Ok(CatcherTransport));
         })
         .with_errors(|errors, _| {
+            // A signup proof belongs only to the current attempt, including on validation errors.
+            errors.dont_flash(["altcha"]);
             errors.respond(api_error_keys);
         })
         .with_middleware(|middleware, _| {

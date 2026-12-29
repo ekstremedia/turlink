@@ -88,6 +88,11 @@ The last four are off by default. Trips, heat and the route finder ask for nothi
 
 ## Signing in
 
+When someone creates an account, their device solves an ALTCHA challenge from this site. The challenge contains
+random values and an expiry time. The device returns the proof with the form. No account details, location or
+device activity go to a CAPTCHA provider. To prevent reuse the server caches the random challenge identifier
+for five minutes. The existing request limits apply separately.
+
 Each app and browser holds a random token, and the database only its SHA-256. The profile lists them, and each can be
 ended alone. One unused for 400 days stops working. A new password ends all the others.
 

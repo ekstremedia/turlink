@@ -293,8 +293,6 @@
     .enter-long .quiet-main {
         padding-block: 4px 16px;
     }
-}
-@media (max-height: 790px) {
     .enter-long h1 {
         margin-bottom: 14px;
         font-size: min(2.75rem, 15vw);
@@ -302,9 +300,16 @@
     .enter-long .enter-note {
         margin-top: 8px;
     }
+    .enter-long form:has(.enter-terms) .field-row {
+        --row: 3.375rem;
+    }
 }
 @media (max-height: 700px) {
     .enter-long .field-row {
         --row: 3.375rem;
+    }
+    .enter-long .enter-terms,
+    .enter-long .btn.big {
+        margin-top: 0;
     }
 }

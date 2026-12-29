@@ -12,6 +12,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { areas, guide } from '../bin/agent/guide.mjs';
 import { handoff } from '../bin/agent/session.mjs';
 import { agentDockerEnvironment, agentWorkspace } from './browser/agent-workspace.ts';
+import { checkSignupProof, signupChallenge } from './support/registration.mjs';
 
 async function connect(t, { markFixture } = {}) {
     const cwd = agentWorkspace();
@@ -335,7 +336,9 @@ test('a throttled login or mismatched account never releases a link, echoes a re
 test('a closed registration switch says where to open it instead of blaming the app', async (t) => {
     const origin = await app(t, (req, res) => {
         if (req.url === '/account/me') return res.writeHead(401).end('{"message":"api.error.unauthenticated"}');
-        const key = `account.error.${req.url === '/login' ? 'credentials' : 'registration_closed'}`;
+        if (req.url === '/api/auth/altcha') return res.writeHead(404).end();
+        assert.equal(req.url, '/login');
+        const key = 'account.error.credentials';
         res.writeHead(422).end(JSON.stringify({ message: key, errors: { email: [key] } }));
     });
     const { env, call } = await connect(t);
@@ -350,6 +353,7 @@ test('a closed registration switch says where to open it instead of blaming the 
 test('separate personas get stable credentials and only the verified session reaches the browser', async (t) => {
     let account;
     const origin = await app(t, async (req, res) => {
+        if (req.url === '/api/auth/altcha') return res.end(JSON.stringify(await signupChallenge()));
         if (req.url === '/account/me') {
             if (!req.headers.cookie) return res.writeHead(401).end('{"message":"api.error.unauthenticated"}');
             assert.equal(req.headers.cookie, 'turlink_session=example');
@@ -366,6 +370,7 @@ test('separate personas get stable credentials and only the verified session rea
             assert.equal(fields.password, account.password);
         } else {
             assert.equal(req.url, '/register');
+            await checkSignupProof(fields.altcha);
             account = { ...fields, id: 7 };
         }
         res.writeHead(302, { 'Set-Cookie': ['turlink_browser=long', 'turlink_session=example; HttpOnly'] }).end();
@@ -1262,19 +1267,20 @@ test('a connected MCP follows the active branch in its own checkout', async (t) 
 
 test('a long-lived client requests a restart when loaded code changes', async (t) => {
     for (const [module, markAvailable] of [
-        ['mark-route', true],
-        ['mark-walk', true],
+        ['mark-route.mjs', true],
+        ['mark-walk.mjs', true],
         // Loaded through dev-friend, and shared with the administrators' panel.
-        ['mark-lock', true],
-        ['guide', true],
-        ['guide', false],
+        ['mark-lock.mjs', true],
+        ['guide.mjs', true],
+        ['guide.mjs', false],
+        ['registration.ts', true],
     ]) {
         await t.test(`${module} with Mark ${markAvailable ? 'available' : 'absent'}`, async (t) => {
             const { cwd, call, read } = await connect(t, {
                 markFixture: markAvailable ? undefined : (root) => rmSync(resolve(root, 'mark-peer.mjs')),
             });
             assert.ok((await read('project_guide')).areas.includes('accounts'));
-            writeFileSync(resolve(cwd, 'bin/agent', module + '.mjs'), 'throw new Error("must never run")');
+            writeFileSync(resolve(cwd, 'bin/agent', module), 'throw new Error("must never run")');
             const tools = [
                 ['project_guide', {}],
                 ['browser_login', {}],

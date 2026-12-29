@@ -9,7 +9,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { axeViolations, faults, judge, lowContrast, nameOf, tabThrough } from './accessibility';
-import { PASSWORD, register } from './accounts-support';
+import { documentationAddress, PASSWORD, register } from './accounts-support';
 import { databaseMissing } from './database';
 import { watchForProblems } from './support';
 
@@ -171,6 +171,54 @@ for (const code of Object.keys(LANGUAGES) as Code[]) {
     });
 }
 
+test('ALTCHA runs locally on submit and a failed check can be retried without posting the form', async ({
+    page,
+    baseURL,
+}) => {
+    const who = someone('nb');
+    const origin = new URL(baseURL!).origin;
+    const external: string[] = [];
+    let checks = 0;
+    let registrations = 0;
+    await page
+        .context()
+        .setExtraHTTPHeaders({ 'X-Forwarded-For': documentationAddress(test.info().workerIndex, made) });
+    await page.context().route('**/*', (route) => {
+        const request = route.request();
+        const url = new URL(request.url());
+        if (url.origin !== origin) {
+            external.push(url.origin);
+            return route.abort();
+        }
+        if (url.pathname === '/register' && request.method() === 'POST') registrations++;
+        // Disconnect the first challenge only. The retry runs the real worker and reaches the real verifier.
+        if (url.pathname === '/api/auth/altcha' && ++checks === 1) return route.abort('internetdisconnected');
+        return route.continue();
+    });
+
+    await page.goto('/register');
+    await expect(page.getByText(t('nb', 'account.register.altcha'))).toBeVisible();
+    await field(page, 'nb', 'account.field.name').fill(who.name);
+    await field(page, 'nb', 'account.field.username').fill(who.username);
+    await field(page, 'nb', 'account.field.email').fill(who.email);
+    await field(page, 'nb', 'account.field.password').fill(PASSWORD);
+    const terms = page.locator('input[name="terms_version"]');
+    if (await terms.count()) await terms.check();
+    const submit = page.getByRole('button', { name: t('nb', 'account.register.submit') });
+    expect(checks).toBe(0);
+    await submit.click();
+    await expect(page.getByRole('alert')).toHaveText(t('nb', 'account.error.altcha'));
+    expect(checks).toBe(1);
+    expect(registrations).toBe(0);
+    await expect(field(page, 'nb', 'account.field.email')).toHaveValue(who.email);
+
+    await submit.click();
+    await expect(page).toHaveURL('/profile', { timeout: 30_000 });
+    expect(checks).toBe(2);
+    expect(registrations).toBe(1);
+    expect(external).toEqual([]);
+});
+
 test('an empty register form says what is missing, in the language of the page, and puts the cursor on the first field', async ({
     page,
 }) => {
@@ -189,16 +237,17 @@ test('an empty register form says what is missing, in the language of the page, 
 });
 
 test('Register is all in sight without scrolling, on a phone and on a computer', async ({ page }) => {
-    for (const [width, height, whole] of [
-        [390, 844, true],
-        [360, 740, true],
-        [1280, 800, true],
-        [1366, 768, true],
+    for (const [width, height, whole, path] of [
+        [390, 844, true, '/register'],
+        [360, 740, true, '/register'],
+        [1280, 800, true, '/register'],
+        [1280, 800, true, '/en/register'],
+        [1366, 768, true, '/register'],
         // The smallest iPhone with its browser's bars showing: the button is in sight, and the foot line a little below.
-        [375, 667, false],
+        [375, 667, false, '/register'],
     ] as const) {
         await page.setViewportSize({ width, height });
-        await page.goto('/register');
+        await page.goto(path);
         for (const part of ['h1', '.legal-line', '.field-group', 'main form button[type="submit"]'])
             await expect(page.locator(part).first(), `${part} at ${width}`).toBeInViewport({ ratio: 1 });
         const over = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight);

@@ -16,6 +16,8 @@ For work on an account, a sign-in, a trip or who may see it, wherever the code i
 - **A recent sign-in** is asked for before a passkey is added (`src/http/middleware/recent_sign_in.rs`). Call
   `recent_sign_in::record` only where a password or a passkey has just been checked.
 - **Sign-up** needs both the administrator's switch and approved legal notices (`features::can_register`).
+  Both public registration routes use `while_registration_is_open` to spend a fresh ALTCHA proof before any
+  account lookup. Keep the signed profile in `support::registration_proof` compatible with all three clients.
 - **A deleted account's devices** are told that it is gone. Only a hash of their tokens is kept, for 90 days.
 
 ## Passkeys

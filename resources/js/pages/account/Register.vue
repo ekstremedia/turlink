@@ -5,26 +5,51 @@
 // offered before anything is asked for.
 import '../../../css/login.css';
 import { Link, useForm } from '@inertiajs/vue3';
+import { onBeforeUnmount, ref, shallowRef } from 'vue';
 import { errorText, focusFirstInvalid, rememberAccountId, useLostConnection, type AuthProps } from '../../account';
+import { registrationProof } from '../../account/registration';
 import FieldRow from '../../components/FieldRow.vue';
 import QuietShell from '../../components/QuietShell.vue';
 import LegalLine from '../../components/ui/LegalLine.vue';
 import SaidLine from '../../components/ui/SaidLine.vue';
 import { useI18n, type LanguageLink } from '../../i18n';
 
-defineProps<{ languages: LanguageLink[]; open: boolean; termsVersion: string | null } & AuthProps>();
+const props = defineProps<
+    { languages: LanguageLink[]; open: boolean; termsVersion: string | null; altchaRequired: boolean } & AuthProps
+>();
 
 const i18n = useI18n();
 const { t, path } = i18n;
-const form = useForm({ name: '', username: '', email: '', password: '', terms_version: '' });
+const form = useForm({ name: '', username: '', email: '', password: '', terms_version: '', altcha: '' });
 // A new account is about to be signed in: nobody the map page remembered is this browser's account any more.
 rememberAccountId(null);
 
 const error = (field: keyof typeof form.errors) => errorText(i18n, form.errors[field]);
 
 const { lost, offline } = useLostConnection();
-function submit() {
-    form.post(path('/register'), { ...offline, onError: focusFirstInvalid });
+const checking = shallowRef<AbortController>();
+const checkFailed = ref(false);
+onBeforeUnmount(() => checking.value?.abort());
+
+async function submit() {
+    if (checking.value || form.processing || !props.open) return;
+    if (props.altchaRequired) {
+        const attempt = new AbortController();
+        checking.value = attempt;
+        checkFailed.value = lost.value = false;
+        form.clearErrors('altcha');
+        try {
+            const proof = await registrationProof(attempt);
+            if (attempt.signal.aborted || !props.open) return;
+            form.altcha = proof;
+        } catch {
+            checkFailed.value = true;
+            return;
+        } finally {
+            checking.value = undefined;
+        }
+    }
+    form.post(path('/register'), { ...offline, onError: focusFirstInvalid, onFinish: () => form.reset('altcha') });
 }
 </script>
 
@@ -73,7 +98,10 @@ function submit() {
                     :error="error('password')"
                 />
             </div>
-            <p class="enter-note">{{ t('account.register.private') }}</p>
+            <p class="enter-note">
+                {{ t('account.register.private') }}
+                <template v-if="altchaRequired"> {{ t('account.register.altcha') }}</template>
+            </p>
             <label v-if="termsVersion" class="enter-terms">
                 <input
                     v-model="form.terms_version"
@@ -88,9 +116,16 @@ function submit() {
                 {{ t('legal.accept', { version: termsVersion }) }}
             </label>
             <SaidLine :text="error('terms_version')" id="terms-error" class="field-error" role="alert" />
+            <SaidLine
+                :text="checkFailed ? t('account.error.altcha') : error('altcha')"
+                class="field-error"
+                role="alert"
+            />
             <SaidLine :text="lost && t('error.generic')" class="field-error" role="alert" />
-            <button type="submit" class="btn primary big full" :disabled="form.processing">
-                {{ t('account.register.submit') }}
+            <button type="submit" class="btn primary big full" :disabled="form.processing || !!checking">
+                <span aria-live="polite">{{
+                    checking ? t('account.register.checking') : t('account.register.submit')
+                }}</span>
             </button>
         </form>
         <div v-else class="enter-dead">
