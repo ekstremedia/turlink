@@ -62,7 +62,8 @@ and no cookie. Who is looking is found afterwards with `GET /account/me`, and on
 
 New friend requests are counted on Friends and newly shared trips on Find routes. No client sends push notifications for
 them. The server emails about a friend request when mail is set up. **[web]** The first count is quiet. A request that
-arrives while the page is open shows a message that opens Friends.
+arrives while the page is open shows a message that opens Friends. Where the server has no websocket the counts are read
+once a minute, not while the page is hidden or a walk is recorded.
 
 ### R8. Satellite
 
@@ -113,11 +114,17 @@ question, and they leave the device only when the server has them.
 
 Every fix is written to the device before it is queued, so nothing the network does can delay or lose one. The queue is
 sent in numbered batches of at most 500 points, about every 15 seconds or as soon as 500 wait. A walk has one batch on
-its way at a time, and the same batch sent twice changes nothing.
+its way at a time, and the same batch sent twice changes nothing. After a batch that ran out of time the next new one is
+half as large, down to 50 points, and they grow again with each that arrives, so that a long queue gets through a slow
+connection.
+
+A walk that is being recorded grows while it is sent, so one turn sends only what was queued when it began. What comes
+meanwhile goes in the next turn. Between two requests the upload gives way to what waits for it, such as Share, Finish or
+the renewal of a live share, and goes on afterwards.
 
 | The server's answer | What the client does |
 | --- | --- |
-| None, or `5xx` | Waits `min(300, 15 · 2^(n-1))` seconds after the nth failure in a row. **[web]** No whole answer within 15 seconds is none (60 for a whole track or a list) |
+| None, or `5xx` | Waits `min(300, 15 · 2^(n-1))` seconds after the nth failure in a row. **[web]** No whole answer within 15 seconds is none (60 for a whole track or a list). A walk shared live does not wait so long: its renewal, and the batch in doubt that the renewal needs, go again at each beat |
 | `429` | Waits for its `Retry-After` |
 | `401` | Stops, keeps everything and asks for a sign-in |
 | `401 api.error.account_deleted` | Removes what the device holds for that account, and says so |
@@ -438,6 +445,9 @@ panel. It is there for the signed-in owner of the walk. A walk that began signed
   device only. A change of the setting takes it back, and the hidden zones hold as always.
 - **Uploading shows the walk to nobody.** Who may see it is a choice of its own. Stopping the sharing does not stop the
   upload.
+- **A short loss of signal does not end the sharing.** The browser goes on asking for up to 60 seconds after the server
+  last confirmed it, and sends no new position before it is confirmed again. If the sharing ends without the walker's
+  Stop, a note says so, in full screen too. It stays until it is closed or the walk is shared again.
 - **A new public link starts with no choices selected.** The walker must select what to show and confirm.
   Editing a link shows only its current permissions. The trail itself can reveal a location without a position marker.
 - **A link can be given out before the first position.** The walk is then created empty, and the viewer waits on the

@@ -661,8 +661,14 @@ hidden within 60 seconds.
   is shared it also sends `live_epoch`, the state's `consent_epoch`.
 - If an answer is lost, send exactly the same batch again. A batch from another writer or under an old revision hides
   the walk, and it can then not be shared again.
+- A lost batch that is too large for the connection can go in smaller ones. First repeat the `PUT` with `revision=1` and
+  `fence_upload`. Its `next_seq` says whether the batch was stored, and its `revision` is the one to go on from.
 - A rename changes the revision. Read it with `PUT trips/{uuid}?revision=1` before the next batch.
-- Renew every 20 seconds, also in a pause. The lease lasts 60. Send uploads and renewals one at a time.
+- Renew every 20 seconds, also in a pause. The lease lasts 60. Send uploads and renewals one at a time, and let a long
+  upload stand back for a renewal or a stop. A walk that is being recorded grows while it is sent, so end its turn with
+  what was queued when it began.
+- A lost answer or a `5xx` does not end the sharing. Try again until the lease has run out by a clock that nobody can set,
+  and send no position before a renewal is confirmed. Tell the person when the sharing ended without their Stop.
 
 What friends see is a copy made for display: the trail simplified to 5 m and the last position, never heights, speed or
 sensors. `src/models/live_projection.rs` makes it.
@@ -678,6 +684,8 @@ A walk in `GET live` has `friendship_id`, `uuid`, `source`, `name`, `username`, 
 - With `reset: true`, replace the trail. Otherwise remove the last chunk if `replace_last` is true, and add the new
   ones. `join` says that a chunk continues the one before. Draw no line across anything else.
 - Ask every 10 seconds while the map is visible. Keep positions in memory only.
+- After no answer or a `5xx`, try again after 1 and 2 seconds. Leave the friends on the map meanwhile, within that time,
+  and take them away when both tries have failed.
 
 **Hidden zones never leave the device**, so the device alone keeps them out of a live walk. Friends see everything else,
 both ends too: the setting that hides the ends does not apply, and the client must say so first. An app ends live

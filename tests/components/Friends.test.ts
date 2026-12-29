@@ -927,6 +927,31 @@ it('keeps the sharing choices readable with an earlier catalogue and no friends 
     expect(host.textContent).not.toContain('friends.live_');
 });
 
+it('says that the friends on the map are disconnected only while they are', async () => {
+    const { default: LiveWalks } = await import('../../resources/js/components/LiveWalks.vue');
+    // A public site has no socket, so `connected` is never true there.
+    const state = reactive({
+        owner: null,
+        walks: [{ source: 's' }],
+        connected: false,
+        polled: true,
+        disconnected: false,
+    });
+    const live = { state, eligible: () => true, canShow: () => true };
+    const host = mountPage(
+        LiveWalks,
+        { live, recording: false, disabled: false, friendships: [] },
+        { locale: 'en', messages: en },
+    );
+    expect(host.textContent).not.toContain(en['map.live.disconnected']);
+    state.disconnected = true;
+    await settle();
+    expect(host.textContent).toContain(en['map.live.disconnected']);
+    state.walks = [];
+    await settle();
+    expect(host.textContent).not.toContain(en['map.live.disconnected']);
+});
+
 it('offers one named recipient once and keeps sharing off until confirmation', async () => {
     const { default: LiveWalks } = await import('../../resources/js/components/LiveWalks.vue');
     const owner = reactive({ active: false, version: 'a', audience: [] as { id: number; state: string }[] });

@@ -159,7 +159,7 @@ export function overlay(
         pick.card.inert = !open;
         if (pick.name.textContent !== name) pick.name.textContent = name;
         const distance = open && liveDistance(state.trail, walk, number);
-        const details = [distance, age, !state.connected && t('map.live.disconnected')].filter(Boolean).join(' · ');
+        const details = [distance, age, state.disconnected && t('map.live.disconnected')].filter(Boolean).join(' · ');
         if (pick.details.textContent !== details) pick.details.textContent = details;
     }
 
@@ -220,7 +220,7 @@ export function overlay(
         () => [
             state.rendererFailed,
             state.concealed,
-            state.connected,
+            state.disconnected,
             state.now,
             state.walks,
             state.trail,

@@ -5,6 +5,20 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Keep a live share when a renewal gets no answer or a server error. It is tried again until the lease the server gave has run
+  out by the device's own steady clock, and a batch without an answer goes again in time for it. When a share ends without the
+  walker's Stop, the map says so.
+- End the upload's turn for a walk that is being recorded with the points that were queued when it began, and let Share, Finish
+  and other waiting work in between two batches. On a slow connection new points came faster than they were sent, so the turn
+  never ended and Share gave no answer.
+- Renew or stop a live share before the rest of a long upload of older walks. They held the upload lock, on a slow connection
+  for longer than the lease.
+- Send the points of a long walk in smaller batches after one that ran out of time, and in larger ones again after each that
+  arrives. The same 500 points were sent again and again on a slow connection, and nothing behind them got through.
+- Ask for the friends on the map every 10 seconds where the server has no websocket, as on a public site, and for the
+  counts of requests and shared trips once a minute. A friend left the map after 30 seconds and never came back.
+- Try a failed read of the friends again after 1 and 2 seconds there too, with the friends still on the map within the time
+  their last answer allows, and say "Disconnected" only when the tries have failed.
 - Selecting a route on the map hides the other routes, saved tracks, footprints and heatmap until you return to the list.
 - Hover over a route marker or focus it with the keyboard to see its name, type and note.
 - Route corrections keep unchanged places automatically. Editors and reviewers can zoom to each change, and

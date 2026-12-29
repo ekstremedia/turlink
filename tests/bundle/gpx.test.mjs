@@ -985,7 +985,7 @@ test('the JavaScript and the stylesheets /map loads up front stay at what they w
     // page has mounted and the module when it is needed: neither is among these files (the test above). What a followed route
     // shows comes with the page, because it must work offline from the press of Follow. This includes the repairs for
     // slow clocks, guest walks and hidden zones, the shared language and theme controls and the profile's request badge.
-    // Measured 616,810 / 215,416 / 188,141 with the larger gzip from Node 22.
+    // The live share and long upload must survive a lost connection too. Measured 620,097 / 216,905 / 189,449 (Node 22).
     const files = withImports(MAP_PAGE);
     // The controls and model are both on demand. The trip picker may need the list reader alone.
     assert.ok(!files.has(manifest['resources/js/record/publication.ts'].file), '/map loads live consent for a guest');
@@ -1004,9 +1004,9 @@ test('the JavaScript and the stylesheets /map loads up front stay at what they w
     for (const file of files) assert.ok(!text(file).includes('request_sent'), '/map loads the friends model up front');
     assert.ok(text(manifest[friendsViewKey()].file).includes('request_sent'), 'the lazy panel lacks its model');
     const { raw, gzip, brotli } = weigh(files);
-    assert.ok(raw < 619_895, `/map's JavaScript is ${raw} bytes`);
-    assert.ok(gzip < 216_494, `/map's JavaScript is ${gzip} bytes gzipped`);
-    assert.ok(brotli < 189_082, `/map's JavaScript is ${brotli} bytes with Brotli`);
+    assert.ok(raw < 623_198, `/map's JavaScript is ${raw} bytes`);
+    assert.ok(gzip < 217_990, `/map's JavaScript is ${gzip} bytes gzipped`);
+    assert.ok(brotli < 190_397, `/map's JavaScript is ${brotli} bytes with Brotli`);
 
     const styles = weigh(new Set([...stylesOf('resources/js/app.ts'), ...stylesOf(MAP_PAGE)]));
     // The site's stylesheet, which has the share sheet's rules because the trip page shares them, and the screen's own:

@@ -959,6 +959,59 @@ async fn a_revision_the_app_reads_again_keeps_the_walk_shared_and_a_stale_one_en
     Ok(())
 }
 
+/// A batch too large for a poor connection gets no answer. The recorder then asks with a fence what the server has and
+/// goes on in smaller batches. The friend keeps the walk, whether the lost batch arrived or not.
+#[laravel::test]
+async fn a_lost_batch_settled_with_a_fence_goes_on_in_smaller_ones_and_stays_shared(
+    app: Application,
+) -> laravel::Result<()> {
+    let site = Site::on(&app, Mount::Api);
+    for (arrived, names) in [(false, ["walker", "friend"]), (true, ["second", "watcher"])] {
+        let (owner, friend, _, mut mine, state) = shared(&site, names).await?;
+        let epoch = state["consent_epoch"].clone();
+        let lost = mine.batch(&walk(3, 100), Some(&epoch));
+        if arrived {
+            site.post(&owner, &mine.path("/points"), lost.clone()).await.assert_ok();
+        }
+
+        let fence = json!({ "started_at_ms": T0, "fence_upload": true });
+        let settled = site.put(&owner, &mine.path("?revision=1"), fence).await;
+        settled.assert_status(200);
+        let settled = settled.json();
+        assert_eq!(settled["trip"]["next_seq"], if arrived { 103 } else { 3 });
+        assert_eq!(settled["upload_epoch"], 1);
+        assert_eq!(
+            settled["revision"] == mine.revision,
+            !arrived,
+            "a fence alone is no new version"
+        );
+        mine.next = if arrived { 103 } else { 3 };
+        mine.revision = settled["revision"].clone();
+
+        // The lost batch comes late, or once more. It stores nothing and hides nothing.
+        let late = site.post(&owner, &mine.path("/points"), lost).await;
+        late.assert_status(409);
+        assert_eq!(late.json()["upload_epoch"], 1);
+        assert_eq!(late.json()["next_seq"], mine.next);
+        assert!(sees(&site, &friend, &mine).await);
+
+        for count in [50, 25] {
+            let mut smaller = mine.batch(&walk(mine.next, count), Some(&epoch));
+            smaller["upload_epoch"] = json!(1);
+            let stored = site.post(&owner, &mine.path("/points"), smaller).await;
+            stored.assert_ok();
+            assert_eq!(stored.json()["accepted"], count);
+            mine.next += count;
+            assert_eq!(stored.json()["next_seq"], mine.next);
+            mine.revision = stored.json()["revision"].clone();
+            assert!(sees(&site, &friend, &mine).await);
+        }
+        mine.renew(&site, &owner, &state).await.assert_ok();
+        assert!(sees(&site, &friend, &mine).await);
+    }
+    Ok(())
+}
+
 #[laravel::test]
 async fn the_apps_live_routes_refuse_too_much_and_stop_is_never_counted_out(app: Application) -> laravel::Result<()> {
     let site = Site::on(&app, Mount::Api);
@@ -1395,25 +1448,31 @@ async fn public_walk_counts_recent_tabs_for_one_grant_without_changing_consent(
     Ok(())
 }
 
-fn shared_cache() -> Application {
-    app::testing::configure()
-        .with_envs([("CACHE_STORE", "database")])
-        .create()
+/// The short link a tab opens and the cache key shared by all tabs watching it.
+async fn counted_link(site: &Site<'_>, owner: &Person) -> laravel::Result<(Walk, String, String)> {
+    let walk = Walk::start(site, owner).await;
+    let choice = public_choice(&walk, &walk.state(site, owner).await);
+    let answer = site.put(owner, &walk.path("/live/public"), choice).await;
+    answer.assert_ok();
+    let short = answer.json()["public_short_code"].as_str().unwrap().to_owned();
+    let nonce = db::query!("SELECT public_nonce FROM live_sources")
+        .scalar::<String>()
+        .await?
+        .unwrap();
+    Ok((walk, short, format!("public-walk:{}", ApiToken::hash(&nonce))))
 }
 
-#[laravel::test(app = shared_cache)]
-async fn public_walk_counts_stay_bounded_and_a_busy_cache_never_denies_readers(
-    app: Application,
-) -> laravel::Result<()> {
+/// The count is optional after 50 ms. Exercise its bounds and expiry with the in-memory cache so they
+/// do not depend on how long PostgreSQL takes to answer under load.
+#[laravel::test]
+async fn public_walk_counts_stay_bounded_and_expire(app: Application) -> laravel::Result<()> {
     let site = Site::on(&app, Mount::Api);
     let owner = site.person("tabs").await?;
-    let walk = Walk::start(&site, &owner).await;
-    let choice = public_choice(&walk, &walk.state(&site, &owner).await);
-    let state = site.put(&owner, &walk.path("/live/public"), choice).await.json();
-    let short = state["public_short_code"].as_str().unwrap();
+    let (walk, short, key) = counted_link(&site, &owner).await?;
+    app.freeze_time();
     let poll = || {
         app.get("/api/public-walk")
-            .token(short)
+            .token(&short)
             .header("x-live-viewer", laravel::str::uuid().to_string())
     };
     let (first, second) = task::join!(poll(), poll());
@@ -1421,25 +1480,43 @@ async fn public_walk_counts_stay_bounded_and_a_busy_cache_never_denies_readers(
     second.assert_ok();
     assert_eq!(walk.state(&site, &owner).await["public_viewers"], 2);
 
-    let nonce = db::query!("SELECT public_nonce FROM live_sources")
-        .scalar::<String>()
-        .await?
-        .unwrap();
-    let key = format!("public-walk:{}", ApiToken::hash(&nonce));
-    let lock = cache::lock(&format!("{key}:lock"), 5.seconds())?;
-    assert!(lock.acquire().await?);
-    let busy = poll().await;
-    busy.assert_ok();
-    assert!(busy.json().get("public_viewers").is_none());
-    lock.release().await?;
     let until = laravel::now().timestamp().as_millisecond() + 15_000;
     let full = (0..1000)
         .map(|n| (ApiToken::hash(&n.to_string()), until))
         .collect::<std::collections::HashMap<_, _>>();
     cache::put(&key, full, 15.seconds()).await?;
-    assert_eq!(poll().await.json()["public_viewers"], 1000);
+    let bounded = poll().await;
+    bounded.assert_ok();
+    assert_eq!(bounded.json()["public_viewers"], 1000);
     app.travel(16.seconds());
-    assert_eq!(poll().await.json()["public_viewers"], 1);
+    let fresh = poll().await;
+    fresh.assert_ok();
+    assert_eq!(fresh.json()["public_viewers"], 1);
+    Ok(())
+}
+
+fn shared_cache() -> Application {
+    app::testing::configure()
+        .with_envs([("CACHE_STORE", "database")])
+        .create()
+}
+
+#[laravel::test(app = shared_cache)]
+async fn public_walk_with_a_busy_cache_never_denies_readers(app: Application) -> laravel::Result<()> {
+    let site = Site::on(&app, Mount::Api);
+    let owner = site.person("busy").await?;
+    let (_, short, key) = counted_link(&site, &owner).await?;
+    app.freeze_time();
+    let lock = cache::lock(&format!("{key}:lock"), 5.seconds())?;
+    assert!(lock.acquire().await?);
+    let busy = app
+        .get("/api/public-walk")
+        .token(&short)
+        .header("x-live-viewer", laravel::str::uuid().to_string())
+        .await;
+    lock.release().await?;
+    busy.assert_ok();
+    assert!(busy.json().get("public_viewers").is_none());
     Ok(())
 }
 
