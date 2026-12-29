@@ -1,7 +1,7 @@
 // What the device does with the walks it holds, besides recording and uploading them:
 //
 //   * the guest limit (R9a): a guest keeps their last three trips, and is warned before the fourth;
-//   * the first sign-in (R10a): the guest's trips can be moved into the account, asked once for each account;
+//   * a sign-in (R10a): the guest's trips can be moved into the account, and each account is asked once about each trip;
 //     the guest's favourite marked routes are asked about in the same question, the ones saved since it was last asked;
 //   * trips deleted elsewhere (R24): the account's list says which trips went, and they leave this browser
 //     with everything held for them, the originals included;
@@ -49,18 +49,30 @@ export async function makeRoomForGuest(store: Store): Promise<void> {
     for (const trip of trips.slice(0, Math.max(0, trips.length - (GUEST_LIMIT - 1)))) await store.deleteTrip(trip.uuid);
 }
 
-/** Whether the first sign-in of this account should ask about the guest's trips: some are here, and it was not asked before. */
-export async function shouldAskAdopt(store: Store, owner: Owner): Promise<boolean> {
-    if (await store.meta(ownerKey('adopt-asked', owner))) return false;
-    return (await guestTrips(store)).length > 0;
+/**
+ * The guest's finished trips that this account has not said no to, which are the ones to ask it about. What was declined is
+ * remembered by trip: `adopt-asked`, the note of earlier versions, told only that a question had come, and hid every trip after it.
+ */
+export async function tripsToAdopt(store: Store, owner: Owner): Promise<string[]> {
+    const declined = (await store.meta<string[]>(ownerKey('adopt-declined', owner))) ?? [];
+    return (await guestTrips(store)).map((trip) => trip.uuid).filter((uuid) => !declined.includes(uuid));
 }
 
-/** Moves the guest's finished trips to the account; they go up like any trip. Says how many, and that the question was asked. */
-export async function adopt(store: Store, owner: Owner): Promise<number> {
-    const trips = await guestTrips(store);
-    for (const trip of trips) await store.putTrip({ ...trip, owner });
-    await store.putMeta(ownerKey('adopt-asked', owner), true);
-    return trips.length;
+/** Moves the trips the account was asked about; they go up like any trip. One that was removed since stays removed. */
+export async function adopt(store: Store, owner: Owner, uuids: string[]): Promise<void> {
+    for (const uuid of uuids)
+        await store.updateTrip(uuid, (trip) => (trip.owner === GUEST && finished(trip) ? { owner } : {}));
+}
+
+/** The account said no to these: it is not asked about them again. Trips that are gone from the device leave the list. */
+export async function declineAdopt(store: Store, owner: Owner, uuids: string[]): Promise<void> {
+    const key = ownerKey('adopt-declined', owner);
+    const declined = [...((await store.meta<string[]>(key)) ?? []), ...uuids];
+    const held = (await guestTrips(store)).map((trip) => trip.uuid);
+    await store.putMeta(
+        key,
+        held.filter((uuid) => declined.includes(uuid)),
+    );
 }
 
 /** Where this browser keeps a guest's favourite marked routes, newest first: `routes/favourites.ts` writes them. */
@@ -114,6 +126,25 @@ export function forgetGuestFavourites(): void {
 export type Ruler = () => Promise<Metres | null>;
 
 /**
+ * Where the `server_time` of the last list that was read whole is kept. Earlier versions kept it as `lastSync` and passed over
+ * names: without that mark the whole list is read once more, and what was renamed meanwhile is caught up with.
+ */
+export const LAST_LIST = 'lastList';
+
+/**
+ * Gives this device's copy of a sent walk the name the server has for it (R16): the name typed here went with the end, so the
+ * server's is the later word. `walk` is the copy from before the server was asked. One that was named again since is newer than
+ * the answer and stays, and the next answer settles it.
+ */
+export async function followName(store: Store, walk: TripRecord, summary: unknown): Promise<void> {
+    const { name } = (summary ?? {}) as { name?: unknown };
+    if (!walk.endSent || typeof name !== 'string' || !name || name === (walk.typedName ?? walk.name)) return;
+    await store.updateTrip(walk.uuid, (now) =>
+        now.typedName === walk.typedName && now.name === walk.name ? { name, typedName: undefined } : {},
+    );
+}
+
+/**
  * Brings this device's copy of a sent walk in step with the server's summary of it. A cut ("Trim turen"), made here or
  * anywhere else, moves the start later or the end earlier, and nothing else does; the fixes outside a moved end are marked
  * cut and the numbers are the summary's. An end that did not move is left alone, and a mark once made stays. Says whether
@@ -123,12 +154,10 @@ export async function followCut(store: Store, walk: TripRecord, summary: unknown
     const {
         started_at_ms: from,
         ended_at_ms: to,
-        name,
         totals,
     } = (summary ?? {}) as {
         started_at_ms?: unknown;
         ended_at_ms?: unknown;
-        name?: unknown;
         totals?: Record<string, unknown>;
     };
     if (walk.running || !walk.endSent || typeof from !== 'number' || typeof to !== 'number') return false;
@@ -167,7 +196,7 @@ export async function followCut(store: Store, walk: TripRecord, summary: unknown
     };
     // Every list names a cut walk again: nothing is written, or read again, while it says the same.
     if (JSON.stringify(cut) === JSON.stringify(walk.cut)) return false;
-    await store.updateTrip(walk.uuid, { cut, ...(typeof name === 'string' && name ? { name } : {}) });
+    await store.updateTrip(walk.uuid, { cut });
     return true;
 }
 
@@ -191,7 +220,8 @@ export interface Refreshed {
  * `confirmed` is asked after the list was read and before anything is removed: the account may have changed in another tab
  * meanwhile, and a list read as one account says nothing of the walks of another.
  *
- * A walk the list names whose ends were cut since (here or elsewhere) is marked so on this device (`followCut`).
+ * A walk the list names whose ends were cut since (here or elsewhere) is marked so on this device (`followCut`), and one that
+ * was renamed has its new name (`followName`).
  */
 export async function refreshTrips(
     store: Store,
@@ -200,7 +230,8 @@ export async function refreshTrips(
     confirmed: () => boolean = () => true,
     ruler: Ruler = async () => null,
 ): Promise<Refreshed> {
-    const since = await store.meta<string>(ownerKey('lastSync', owner));
+    const since = await store.meta<string>(ownerKey(LAST_LIST, owner));
+    const before = new Map((await store.trips(owner)).map((trip) => [trip.uuid, trip]));
     /** The trips the list named, with the summaries it gave of them. */
     const present = new Map<string, unknown>();
     const deleted = new Set<string>();
@@ -233,13 +264,14 @@ export async function refreshTrips(
     if (!confirmed()) return { status: 0, removed: [] };
 
     const removed: string[] = [];
-    /** A walk whose cut could not be judged: `since` stays where it is, so that the next list names it again. */
+    /** A walk whose name or cut could not be followed: `since` stays where it is, so that the next list names it again. */
     let unjudged = false;
     for (const trip of await store.trips(owner)) {
         if (trip.running) continue;
         const summary = present.get(trip.uuid);
         // One walk that cannot be judged must not stop the rest of the list.
         if (summary && trip.created) {
+            await followName(store, before.get(trip.uuid) ?? trip, summary).catch(() => (unjudged = true));
             const { edit_version, updated_at } = summary as { edit_version?: number; updated_at?: string };
             if (edit_version && trip.endSent) {
                 if (trip.cut?.version !== edit_version || trip.cut.updated !== updated_at)
@@ -263,7 +295,7 @@ export async function refreshTrips(
         await store.deleteTrip(trip.uuid);
         removed.push(trip.uuid);
     }
-    if (serverTime && !unjudged) await store.putMeta(ownerKey('lastSync', owner), serverTime);
+    if (serverTime && !unjudged) await store.putMeta(ownerKey(LAST_LIST, owner), serverTime);
     return { status: 200, removed };
 }
 
@@ -297,26 +329,27 @@ export async function cutUnsent(store: Store, zone: Zone, distance: Metres): Pro
 
 /** What `cleanZone` did. */
 export interface Cleaned {
-    /** Trips of the account that were looked at. */
+    /** Trips of the account that it is done with, out of `total`. Before the list has come nothing is known of how many. */
     trips: number;
+    total: number;
     /** Trips that had a stretch to delete. */
     cleaned: number;
     /** Why it stopped before the end, if it did: it can be run again. */
     stopped?: 'rate-limited' | 'signin' | 'failed';
 }
 
-/** Every trip of the account, newest first, by paging the list. `null` is a refusal that stops the work. */
+/** Every trip of the account, newest first, by paging the list through `answer`, which waits where the server says so. */
 async function allTrips(
     api: AccountApi,
-    current: () => boolean,
+    answer: (ask: () => Promise<Reply>) => Promise<Reply>,
 ): Promise<{ uuids: string[]; corrected: Set<string> } | { stopped: NonNullable<Cleaned['stopped']> }> {
     const uuids: string[] = [];
     const corrected = new Set<string>();
     let cursor: string | undefined;
     do {
-        if (!current()) return { stopped: 'signin' };
-        const reply = await api.list(cursor ? { cursor } : {});
-        if (reply.status !== 200) return { stopped: stoppedBy(reply) };
+        const query = cursor ? { cursor } : {};
+        const reply = await answer(() => api.list(query));
+        if (reply.status !== 200 || !reply.body) return { stopped: stoppedBy(reply) };
         const body = reply.body as { trips?: Array<{ uuid: string; edit_version?: number }>; next_cursor?: string };
         body.trips?.forEach((trip) => {
             uuids.push(trip.uuid);
@@ -330,50 +363,87 @@ async function allTrips(
 const stoppedBy = (reply: Reply): NonNullable<Cleaned['stopped']> =>
     reply.status === 429 ? 'rate-limited' : reply.status === 401 ? 'signin' : 'failed';
 
+/** This many waits in a row without another answer than `429`, and the cleaning gives up (R21). */
+const MAX_WAITS = 5;
+/** The wait after a `429` that does not say how long. */
+const DEFAULT_WAIT_S = 60;
+/** Once refused, one trip is read in this time: the account's requests are shared with the upload of a walk in progress. */
+const PACE_MS = 1000;
+
 /**
  * "Remove from uploaded trips" (R21): finds, for every trip of the account, the points inside the zone's cut circle from the
  * server's own copy (a trip recorded on another device has no originals here) and deletes those stretches by `seq`. The
- * zone never leaves the device; the requests hold numbers. It stops at a `429` or a `401` and says how far it got.
+ * zone never leaves the device; the requests hold numbers.
+ *
+ * An account can have more trips than the server answers for in a minute. At a `429` it waits as long as the server says and
+ * repeats the same request. It ends early at a `401`, a failure, or when `current` says no, and tells how far it came.
  */
 export async function cleanZone(
     api: AccountApi,
     zone: Zone,
     distance: Metres,
-    current = () => true,
-    remove: AccountApi['deletePoints'] = api.deletePoints.bind(api),
+    {
+        current = () => true,
+        remove = api.deletePoints.bind(api),
+        sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+        progress,
+    }: {
+        /** Asked before every request: whether the account and the zone are still those it was begun for. */
+        current?: () => boolean;
+        /** Deletes the stretches. A lock it takes is given back with its answer, so it is not held during a wait. */
+        remove?: AccountApi['deletePoints'];
+        sleep?: (ms: number) => Promise<void>;
+        progress?: (trips: number, total: number) => void;
+    } = {},
 ): Promise<Cleaned> {
-    if (!checkedCut(zone)) return { trips: 0, cleaned: 0, stopped: 'failed' };
-    const found = await allTrips(api, current);
-    if ('stopped' in found) return { trips: 0, cleaned: 0, stopped: found.stopped };
+    // A damaged zone cannot say what lies inside it.
+    if (!checkedCut(zone)) return { trips: 0, total: 0, cleaned: 0, stopped: 'failed' };
+    let refused = false;
+    /** The answer to one request, after the waits it takes. */
+    async function answer(ask: () => Promise<Reply>): Promise<Reply> {
+        for (let waits = 0; ; waits++) {
+            if (!current()) return { status: 401 };
+            const reply = await ask();
+            if (reply.status !== 429 || waits === MAX_WAITS) return reply;
+            refused = true;
+            await sleep((reply.retryAfter ?? DEFAULT_WAIT_S) * 1000);
+        }
+    }
 
-    let looked = 0;
+    const found = await allTrips(api, answer);
+    if ('stopped' in found) return { trips: 0, total: 0, cleaned: 0, stopped: found.stopped };
+
+    const total = found.uuids.length;
+    let trips = 0;
     let cleaned = 0;
+    const stop = (reply: Reply): Cleaned => ({ trips, total, cleaned, stopped: stoppedBy(reply) });
     for (const uuid of found.uuids) {
-        if (!current()) return { trips: looked, cleaned, stopped: 'signin' };
+        progress?.(trips, total);
+        if (refused) await sleep(PACE_MS);
         const corrected = found.corrected.has(uuid);
-        let read = await api.seqTrack(uuid, corrected ? 'cleanup' : undefined);
+        let read = await answer(() => api.seqTrack(uuid, corrected ? 'cleanup' : undefined));
         // The first edit can land after the list read. Reserve throttled history reads for edited trips.
         if (
             !corrected &&
             read.status === 200 &&
             (read.body?.trip as { edit_version?: number } | undefined)?.edit_version
-        ) {
-            if (!current()) return { trips: looked, cleaned, stopped: 'signin' };
-            read = await api.seqTrack(uuid, 'cleanup');
+        )
+            read = await answer(() => api.seqTrack(uuid, 'cleanup'));
+        // A `404`, here or to a delete, is a trip that is gone since the list was read: nothing is left to clean in it.
+        if (read.status !== 404) {
+            const track = read.body?.track as { seq: number[]; lat: number[]; lon: number[] } | undefined;
+            if (read.status !== 200 || !track) return stop(read);
+            const ranges = stretchesInside(track, zone, distance);
+            if (!ranges) return { trips, total, cleaned, stopped: 'failed' };
+            for (let at = 0; at < ranges.length; at += RANGES_PER_REQUEST) {
+                const chunk = ranges.slice(at, at + RANGES_PER_REQUEST);
+                const reply = await answer(() => remove(uuid, chunk.map(([from, to]) => `${from}-${to}`).join(',')));
+                if (reply.status === 404) break;
+                if (reply.status !== 200) return stop(reply);
+            }
+            if (ranges.length > 0) cleaned++;
         }
-        if (read.status === 404) continue; // gone since the list was read
-        if (read.status !== 200) return { trips: looked, cleaned, stopped: stoppedBy(read) };
-        looked++;
-        const track = (read.body as { track: { seq: number[]; lat: number[]; lon: number[] } }).track;
-        const ranges = stretchesInside(track, zone, distance);
-        if (!ranges) return { trips: looked, cleaned, stopped: 'failed' };
-        for (let at = 0; at < ranges.length; at += RANGES_PER_REQUEST) {
-            const chunk = ranges.slice(at, at + RANGES_PER_REQUEST);
-            if (!current()) return { trips: looked, cleaned, stopped: 'signin' };
-            const reply = await remove(uuid, chunk.map(([from, to]) => `${from}-${to}`).join(','));
-            if (reply.status !== 200) return { trips: looked, cleaned, stopped: stoppedBy(reply) };
-        }
-        if (ranges.length > 0) cleaned++;
+        trips++;
     }
-    return { trips: looked, cleaned, stopped: undefined };
+    return { trips, total, cleaned, stopped: undefined };
 }

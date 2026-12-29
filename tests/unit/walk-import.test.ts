@@ -49,6 +49,72 @@ describe('the walk picker session', () => {
         expect(guest.current()).toBe(false);
     });
 
+    it('stays with the person that the server named when the map writes down their id, and with nobody else', async () => {
+        rememberAccount(true);
+        request.mockResolvedValueOnce(Response.json({ user: { id: 5 } }));
+        const viewer = await walkSession(signal);
+        expect(viewer.current()).toBe(true);
+
+        rememberAccountId(5);
+        expect(viewer.current()).toBe(true);
+        rememberAccountId(6);
+        expect(viewer.current()).toBe(false);
+        rememberAccountId(5);
+        rememberAccountId(null);
+        expect(viewer.current()).toBe(false);
+    });
+
+    it('accepts an id written down while it asks only if the server names the same one', async () => {
+        rememberAccount(true);
+        request.mockImplementation(async () => {
+            rememberAccountId(5);
+            return Response.json({ user: { id: 5 } });
+        });
+        expect((await walkSession(signal)).id).toBe(5);
+
+        localStorage.clear();
+        rememberAccount(true);
+        request.mockImplementation(async () => {
+            rememberAccountId(6);
+            return Response.json({ user: { id: 5 } });
+        });
+        await expect(walkSession(signal)).rejects.toBeInstanceOf(WalkSessionChanged);
+    });
+
+    it('is a guest no longer once an id is written down, also while it asks', async () => {
+        rememberAccount(true);
+        request.mockImplementation(async () => expired());
+        const guest = await walkSession(signal);
+        rememberAccount(true);
+        rememberAccountId(5);
+        expect(guest.current()).toBe(false);
+
+        request.mockImplementation(async () => {
+            login(6);
+            return expired();
+        });
+        await expect(walkSession(signal)).rejects.toBeInstanceOf(WalkSessionChanged);
+        expect(rememberedAccountId()).toBe(6);
+    });
+
+    it('finishes a read when its own person is written down meanwhile, and stops it for another', async () => {
+        rememberAccount(true);
+        request.mockImplementation(async () => {
+            rememberAccountId(5);
+            return Response.json({ trips: [trip] });
+        });
+        expect((await walkPage(5, null, signal)).walks).toHaveLength(1);
+
+        localStorage.clear();
+        rememberAccount(true);
+        request.mockImplementation(async () => {
+            rememberAccountId(6);
+            return Response.json({ trips: [trip] });
+        });
+        await expect(walkPage(5, null, signal)).rejects.toBeInstanceOf(WalkSessionChanged);
+        expect(rememberedAccountId()).toBe(6);
+    });
+
     it('retires an expired session without removing any of its saved recordings', async () => {
         login(5);
         request.mockResolvedValueOnce(Response.json({ user: { id: 5 } })).mockResolvedValueOnce(expired());

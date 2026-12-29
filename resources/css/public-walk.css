@@ -109,6 +109,12 @@
     flex: 1 1 7rem;
     min-width: 0;
 }
+.walk-unlock .btn {
+    white-space: normal;
+    margin-top: 16px;
+    padding-block: 8px;
+}
+.walk-unlock h1,
 .walk-heading h1:not(.sr-only) {
     font: 700 clamp(1.125rem, 3vw, 1.4rem)/1.2 var(--display);
     margin-block: 2px;

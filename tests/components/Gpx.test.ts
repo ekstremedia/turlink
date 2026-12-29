@@ -13,7 +13,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 // and compiling the editor alone can take longer than the assertion on a busy machine.
 import '../../resources/js/components/TripView.vue';
 import '../../resources/js/gpx/file-editor';
-import '../../resources/js/gpx/parse';
+import { journalRecord } from '../../resources/js/gpx/journal-entry';
+import { createReader } from '../../resources/js/gpx/parse';
+import type { WorkerRequest } from '../../resources/js/gpx/parse.worker';
+import { DATABASE, idbStore } from '../../resources/js/gpx/storage';
 import { coreUrl } from '../../resources/js/gpx/core-url';
 import { forgetStyle } from '../../resources/js/gpx/map-style';
 import { tripViewSource } from '../../resources/js/gpx/trip-view';
@@ -33,7 +36,13 @@ vi.mock('@inertiajs/vue3', async () => (await import('./inertia-stub')).inertiaM
 // destroyed. The import and the style request are made together, when the map component is mounted, so
 // "no style request, no map component" is what "none of the map's code is loaded" looks like here (the
 // bundle test pins it in the built files).
-const map = vi.hoisted(() => ({ started: [] as unknown[], destroyed: 0, tracks: [] as unknown[] }));
+const map = vi.hoisted(() => ({
+    started: [] as unknown[],
+    destroyed: 0,
+    tracks: [] as unknown[],
+    // The terrain under a drawn point: 1 000 m.
+    height: async (): Promise<number | null> => 1000,
+}));
 vi.mock('../../resources/js/map', () => {
     return {
         startTripMap: (options: unknown) => {
@@ -42,8 +51,8 @@ vi.mock('../../resources/js/map', () => {
                 destroy: () => void map.destroyed++,
                 setTrack: (track: unknown) => void map.tracks.push(track),
                 setSuggestions: () => {},
-                // The terrain under a drawn point: 1 000 m, and the middle of the map in Jotunheimen.
-                heightAt: async () => 1000,
+                heightAt: () => map.height(),
+                // The middle of the map is in Jotunheimen.
                 centre: () => ({ lon: 8.8, lat: 61.5 }),
             };
         },
@@ -1264,6 +1273,126 @@ describe('export and keeping in the page', () => {
     });
 });
 
+describe('continuing a kept trip in poor signal', () => {
+    const PARSE = '../../resources/js/gpx/parse';
+    afterEach(() => vi.doUnmock(PARSE));
+    const part = (host: HTMLElement, name: string) => host.querySelector<HTMLElement>(`[data-keep="${name}"]`);
+
+    /** Whether the worker's script and the reader's own chunk reach the page. */
+    let signal = false;
+    /** The page's worker: its script fails to load without a signal, and with one it reads as the real one does. */
+    class PageWorker {
+        onmessage: ((event: MessageEvent) => void) | null = null;
+        onerror: ((event: ErrorEvent) => void) | null = null;
+        private reader = createReader();
+        constructor() {
+            if (!signal) setTimeout(() => this.onerror?.(new ErrorEvent('error', { cancelable: true })));
+        }
+        async postMessage(message: WorkerRequest) {
+            if (!signal || message.type !== 'restore') return;
+            const result = await this.reader.restore(message.bytes, message.journal);
+            this.onmessage?.({ data: { id: message.id, result } } as MessageEvent);
+        }
+        terminate() {}
+    }
+
+    /** A trip kept on an earlier visit with one point deleted, and the page opened again without a signal. */
+    async function keptTrip() {
+        signal = false;
+        const factory = new IDBFactory();
+        vi.stubGlobal('indexedDB', factory);
+        vi.stubGlobal('Worker', PageWorker);
+        vi.doMock(PARSE, () => {
+            throw new TypeError('Failed to fetch dynamically imported module');
+        });
+        const store = idbStore(factory);
+        const bytes = new TextEncoder().encode(fixtureText('loop')).buffer as ArrayBuffer;
+        const journal = journalRecord({ op: 'delete', at: 5 });
+        await store.save({ id: 'kept', name: 'Skogstur.gpx', bytes, journal });
+        const host = mountPage();
+        await vi.waitFor(() => expect(part(host, 'restore')).not.toBeNull());
+        return { host, store };
+    }
+
+    it('says the tool could not start, keeps the trip, and opens it at the next press when the signal is back', async () => {
+        const { host, store } = await keptTrip();
+
+        part(host, 'restore')!.click();
+        await vi.waitFor(() => expect(part(host, 'problem')?.textContent).toBe(nb['gpx.keep.problem.core']));
+
+        expect(await store.load()).toMatchObject({ id: 'kept', name: 'Skogstur.gpx' });
+        expect(part(host, 'offer')!.textContent).toContain('Skogstur.gpx');
+
+        signal = true;
+        part(host, 'restore')!.click();
+        await vi.waitFor(() => expect(text(host, '[data-viewer="status"]')).toContain('Skogstur.gpx'));
+        // The loop has 401 points and one was deleted before the reload.
+        expect(text(host, '[data-viewer="status"]')).toContain('400');
+        expect(await store.load()).toMatchObject({ id: 'kept' });
+    });
+
+    it('keeps the trip when the person leaves the page while it is being opened', async () => {
+        const { host, store } = await keptTrip();
+        part(host, 'restore')!.click();
+
+        app!.unmount();
+        app = undefined;
+        await new Promise((resolve) => setTimeout(resolve, 50));
+
+        expect(await store.load()).toMatchObject({ id: 'kept', name: 'Skogstur.gpx' });
+    });
+});
+
+describe('a kept trip that the page could not find at first', () => {
+    const part = (host: HTMLElement, name: string) => host.querySelector<HTMLElement>(`[data-keep="${name}"]`);
+
+    /** A trip kept on an earlier visit, in a browser that cannot open the draft's database until `storage.works`. */
+    async function hidden() {
+        const factory = new IDBFactory();
+        const storage = { works: true };
+        const open = factory.open.bind(factory);
+        const opens = vi.spyOn(factory, 'open').mockImplementation((name, version) => {
+            if (!storage.works && name === DATABASE) throw new DOMException('Internal error', 'UnknownError');
+            return open(name, version);
+        });
+        vi.stubGlobal('indexedDB', factory);
+        const store = idbStore(factory);
+        const bytes = new TextEncoder().encode(fixtureText('loop')).buffer as ArrayBuffer;
+        await store.save({ id: 'kept', name: 'Skogstur.gpx', bytes, journal: journalRecord({ op: 'delete', at: 5 }) });
+        storage.works = false;
+        opens.mockClear();
+        const host = mountPage();
+        await vi.waitFor(() => expect(opens).toHaveBeenCalledWith(DATABASE, 1));
+        await new Promise((resolve) => setTimeout(resolve));
+        expect(part(host, 'offer')).toBeNull();
+        return { host, store, storage };
+    }
+
+    it.each([
+        ['the page is shown again', () => document.dispatchEvent(new Event('visibilitychange'))],
+        ['the network returns', () => window.dispatchEvent(new Event('online'))],
+    ])('is offered when %s', async (_, happens) => {
+        const { host, storage } = await hidden();
+        storage.works = true;
+
+        happens();
+
+        await vi.waitFor(() => expect(part(host, 'offer')?.textContent).toContain('Skogstur.gpx'));
+    });
+
+    it('is named beside another trip before a change replaces it', async () => {
+        const { host, store, storage } = await hidden();
+        storage.works = true;
+
+        choose(host, fileOf('Kysttur.gpx', fixtureText('loop')));
+
+        await vi.waitFor(() =>
+            expect(part(host, 'state')?.textContent).toBe(nb['gpx.keep.replaces'].replace('{name}', 'Skogstur.gpx')),
+        );
+        expect(await store.load()).toMatchObject({ name: 'Skogstur.gpx' });
+    });
+});
+
 describe('drawing a route in the page', () => {
     const edit = (host: HTMLElement, name: string) => host.querySelector<HTMLButtonElement>(`[data-edit="${name}"]`)!;
     const draw = (host: HTMLElement) => host.querySelector<HTMLButtonElement>('[data-open="draw"]')!;
@@ -1322,6 +1451,35 @@ describe('drawing a route in the page', () => {
         ).toEqual(['elevation']);
         expect(host.querySelector('[data-graph="computed-note"]')).not.toBeNull();
         expect(map.tracks.at(-1)).toMatchObject({ pointCount: 3 });
+    });
+
+    it('goes on drawing, and can undo and save, when the terrain does not answer', async () => {
+        vi.stubGlobal('indexedDB', new IDBFactory());
+        const { host } = await drawing();
+        const terrain = vi.spyOn(map, 'height').mockImplementation(() => new Promise(() => {}));
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        try {
+            edit(host, 'draw-centre').click();
+            await vi.advanceTimersByTimeAsync(4_000);
+            expect(text(host, '[data-viewer="status"]')).toBe('Tegner «Tegnet rute»: 0 punkter.');
+
+            await vi.waitFor(
+                () => expect(text(host, '[data-viewer="status"]')).toBe('Tegner «Tegnet rute»: 1 punkt.'),
+                { timeout: 2_000 },
+            );
+            expect(host.textContent).toContain(nb['gpx.draw.done.append_unread'].replace('{number}', '1'));
+            // The next point does not wait as long once more.
+            edit(host, 'draw-east').click();
+            await vi.waitFor(() => expect(text(host, '[data-viewer="status"]')).toContain('2 punkter'));
+            expect(edit(host, 'undo').disabled).toBe(false);
+            await vi.waitFor(
+                () => expect(text(host, '[data-keep="state"]')).toContain('Lagret på denne enheten: Tegnet rute'),
+                { timeout: 5_000 },
+            );
+        } finally {
+            vi.useRealTimers();
+            terrain.mockRestore();
+        }
     });
 
     it('downloads the route as a track with no time in it, under a name of its own', async () => {

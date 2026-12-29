@@ -104,7 +104,7 @@ export interface Store {
     removeAll(): Promise<void>;
 }
 
-/** The meta key of an owner's value: `lastSync:a42`. `removeOwner` removes these. */
+/** The meta key of an owner's value: `lastList:a42`. `removeOwner` removes these. */
 export const ownerKey = (name: string, owner: Owner) => `${name}:${owner}`;
 
 // A failed device write cannot shorten the server's Retry-After for the open page.
@@ -379,8 +379,9 @@ const withdrawing = new Set<string>();
 const withdrawalKey = (uuid: string) => stopKey(uuid) + ':sharing';
 
 /** Fence dispatch synchronously. A failed trip write leaves the browser fallback
- * in force across reloads and an in-memory fence if both device stores refused. */
-export async function fenceWithdrawal(store: Store, uuid: string, owner: Owner, epoch?: number) {
+ * in force across reloads and an in-memory fence if both device stores refused.
+ * `lapsed` is a share that ends without the person's Stop: a walk still being recorded remembers it, to say so. */
+export async function fenceWithdrawal(store: Store, uuid: string, owner: Owner, epoch?: number, lapsed = false) {
     withdrawing.add(uuid);
     try {
         localStorage.setItem(withdrawalKey(uuid), '1');
@@ -397,6 +398,11 @@ export async function fenceWithdrawal(store: Store, uuid: string, owner: Owner, 
             return trip.publication
                 ? {
                       cancelledConsent,
+                      ...(!lapsed
+                          ? { sharingEnded: undefined }
+                          : trip.running && !trip.publication.stopping
+                            ? { sharingEnded: true as const }
+                            : {}),
                       publication: {
                           ...trip.publication,
                           stopping: true,

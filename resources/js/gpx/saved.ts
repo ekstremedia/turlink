@@ -18,8 +18,9 @@
 //     "Remove from this device" (`remove`) deletes the draft. Only `deleteProject` deletes a named project.
 //   * Nothing fails the open trip. A store that is not there, full, blocked or in the way of another tab is a sentence
 //     (`state`, `announcement`) and the visitor goes on editing in memory; the next edit tries again (except when the
-//     browser has no storage at all). A kept copy that cannot be read, or was made by another version of the tool, is
-//     deleted with a message, never opened and never a crash.
+//     browser has no storage at all). A kept copy that was read and found damaged, or was made by an older version of the
+//     tool, is deleted with a message, never opened and never a crash. It stays when the tool could not start, and when a
+//     newer version made it: an old page, which the service worker may serve in poor signal, is not to delete new work.
 //
 // No request is made and nothing leaves the device. The words are the page's (`gpx.keep.*`).
 import { shallowRef, type ShallowRef } from 'vue';
@@ -32,6 +33,22 @@ import type { I18n } from '../i18n';
  * lost if the page is closed or killed, and a write is a few hundred bytes.
  */
 export const SAVE_DELAY_MS = 250;
+
+/**
+ * What the core says of a file or a journal that it has read and found damaged (`Error::code` in turlink-core, `answer.rs`).
+ * Only then is a kept copy deleted: any other code is about the tool or the page, and says nothing about the copy.
+ */
+const DAMAGED = new Set([
+    'empty',
+    'invalid_xml',
+    'unsupported_doctype',
+    'unsupported_encoding',
+    'not_gpx',
+    'invalid_coordinate',
+    'no_track',
+    'bad_journal',
+    'journal_refused',
+]);
 
 /** Why the trip is not kept: the words the page has (`gpx.keep.reason.*`). */
 export type SaveReason = Extract<StoreProblem, 'unavailable' | 'full' | 'blocked' | 'failed'>;
@@ -109,6 +126,8 @@ interface Session {
     journal: Journal;
     /** The visitor has changed the trip (turning a suggestion down does not count). */
     edited: boolean;
+    /** It was changed after the page had found out what is kept, so the line had said what the change would replace. */
+    warned: boolean;
     /** The journal has calls the store does not have. */
     dirty: boolean;
     example: boolean;
@@ -159,6 +178,8 @@ export interface SavedCopy {
     quiet: ShallowRef<boolean>;
     /** Looks for a kept trip (at page load) so that it can be offered. Never throws. */
     check(): Promise<void>;
+    /** Looks again if the storage could not say at the last look: the page is shown again, or the network is back. */
+    checkAgain(): Promise<void>;
     /** Opens the kept trip with its edits. Resolves true when it is shown. */
     restore(): Promise<boolean>;
     /** Deletes the automatic draft and cached tiles. Named projects can be removed individually. */
@@ -222,6 +243,10 @@ export function createSavedCopy(
     let work: Promise<unknown> = Promise.resolve();
     // The browser has no storage at all: no use trying on every edit.
     let unavailable = false;
+    // The storage has not said what is kept: not yet, or it could not. That is not "nothing", so nothing is written over it.
+    let unsure = true;
+    // The look that is under way. A file can be opened before the first one has its answer.
+    let looking: Promise<void> | null = null;
     // Which state was last announced, so that "saved" is said when it is news and not once a second.
     let announced: SaveState['kind'] = 'idle';
 
@@ -247,9 +272,15 @@ export function createSavedCopy(
         return found === 'unavailable' || found === 'full' || found === 'blocked' ? found : 'failed';
     };
 
+    /** The copy itself was read, and no page can open it. */
+    const isUseless = (error: unknown): error is StoreError & { problem: 'version' | 'corrupt' } =>
+        error instanceof StoreError && (error.problem === 'version' || error.problem === 'corrupt');
+
+    const isNewer = (error: unknown) => error instanceof StoreError && error.problem === 'newer';
+
     /** Runs `job` after the writes and removals before it; what it throws is its caller's to see. */
     function enqueue<T>(job: () => Promise<T>): Promise<T> {
-        const done = work.then(job);
+        const done = work.then(() => job());
         work = done.catch(() => {});
         return done;
     }
@@ -269,6 +300,13 @@ export function createSavedCopy(
             if (mine.removed || !mine.dirty) return;
             // The file is written once; the bytes may have gone already when another tab replaced it (nothing to write then).
             if (!mine.stored && !mine.bytes) throw new StoreError('failed');
+            if (unsure) await look();
+            // Every change so far was made before the page knew of another kept trip. The line names that one now, and only a
+            // change after this replaces it: leaving the page, which is how to go back to the kept trip, must not.
+            if (stored.value && !mine.stored && !mine.warned) {
+                if (session === mine) setState({ kind: 'unedited' });
+                return;
+            }
             mine.dirty = false;
             const journal = mine.journal.snapshot();
             await store.save({
@@ -290,7 +328,9 @@ export function createSavedCopy(
                 // that the page knows what is kept now.
                 mine.removed = true;
                 if (session === mine) setState({ kind: 'gone' });
-                stored.value = await enqueue(() => store.info()).catch(() => null);
+                unsure = true;
+                stored.value = null;
+                await enqueue(look).catch(() => {});
                 return;
             }
             // Not written: the next change, or the page being hidden, tries again.
@@ -334,6 +374,7 @@ export function createSavedCopy(
         // kept with that one), and after it, it is kept like the rest.
         if (event.command.op !== 'reject') session.edited = true;
         if (!session.edited || session.example) return;
+        session.warned ||= !unsure;
         session.dirty = true;
         if (unavailable) return setState({ kind: 'failed', reason: 'unavailable' });
         if (state.value.kind !== 'saving') setState({ kind: 'saving' });
@@ -375,6 +416,7 @@ export function createSavedCopy(
             stored: taken !== null,
             journal: new Journal(),
             edited: taken !== null,
+            warned: false,
             dirty: false,
             example: from === 'example',
             removed: false,
@@ -384,6 +426,8 @@ export function createSavedCopy(
             // The journal it comes back with is the one to go on from: `restore` puts it in.
             return setState({ kind: 'saved' });
         }
+        // The line must know what this trip replaces before the first change does it.
+        if (unsure) void check();
         // With no storage at all (found when the page looked for a kept trip) nothing will be kept, and the line must not
         // promise it. Set without a sentence: nothing has gone wrong yet, and the first edit says it.
         if (unavailable) return void (state.value = { kind: 'failed', reason: 'unavailable' });
@@ -495,15 +539,63 @@ export function createSavedCopy(
         }
     }
 
-    /** Deletes the kept copy for good, after what was wrong with it: no message of its own if that fails too. */
-    async function discard() {
+    /**
+     * A job that deletes the kept copy for good, after what was wrong with it: no message of its own if that fails too. With
+     * `read`, the copy whose content was found damaged, one that another tab has kept since then stays.
+     */
+    async function discard(read?: StoredInfo) {
         try {
-            await enqueue(() => store.remove());
+            const now = read && (await store.info());
+            if (now && (now.id !== read.id || now.savedAt !== read.savedAt)) return void (stored.value = now);
+            await store.remove();
         } catch {
             // Not removable either: nothing more can be done, and the offer is withdrawn all the same.
         }
         stored.value = null;
     }
+
+    /**
+     * A job that asks the storage what is kept. A copy that no page can open goes at once, with a message, before the open trip
+     * can be written in its place. Throws when the storage cannot say, and the page is then as unsure as it was.
+     */
+    async function look() {
+        try {
+            stored.value = await store.info();
+        } catch (error) {
+            if (!isUseless(error)) throw error;
+            problem.value = t(`gpx.keep.problem.${error.problem}`);
+            await discard();
+        }
+        unsure = unavailable = false;
+    }
+
+    async function lookForAll() {
+        if (store.hasStorage && !(await enqueue(store.hasStorage))) {
+            projects.value = [];
+            stored.value = null;
+            unsure = false;
+        } else {
+            const { library } = store;
+            if (library) {
+                try {
+                    projects.value = await enqueue(() => library.list());
+                } catch {
+                    // An unavailable library must not prevent recovery of the automatic draft.
+                }
+            }
+            try {
+                await enqueue(look);
+            } catch (error) {
+                unavailable = reasonOf(error) === 'unavailable';
+                unsure = !stored.value;
+                if (isNewer(error)) problem.value = t('gpx.keep.problem.newer');
+            }
+        }
+        // A trip that was changed meanwhile is kept now, or its line says what it would replace.
+        if (!unsure) void write();
+    }
+
+    const check = () => (looking ??= lookForAll().finally(() => void (looking = null)));
 
     return {
         state,
@@ -524,30 +616,9 @@ export function createSavedCopy(
         announcement,
         said,
         quiet,
-        async check() {
-            if (store.hasStorage && !(await enqueue(store.hasStorage))) {
-                projects.value = [];
-                stored.value = null;
-                return;
-            }
-            const { library } = store;
-            if (library) {
-                try {
-                    projects.value = await enqueue(() => library.list());
-                } catch {
-                    // An unavailable library must not prevent recovery of the automatic draft.
-                }
-            }
-            try {
-                stored.value = await enqueue(() => store.info());
-            } catch (error) {
-                const found = error instanceof StoreError ? error.problem : 'failed';
-                if (found === 'unavailable') unavailable = true;
-                if (found === 'version' || found === 'corrupt') {
-                    problem.value = t(`gpx.keep.problem.${found}`);
-                    await discard();
-                }
-            }
+        check,
+        checkAgain: async () => {
+            if (unsure) await check();
         },
         async restore() {
             if (restoring.value || saving.value || !stored.value) return false;
@@ -565,15 +636,12 @@ export function createSavedCopy(
                 const outcome = await viewer.restore(copy.name, copy.bytes, copy.journal);
                 if (!outcome.ok) {
                     adopting = null;
-                    // The copy is fine and stays when it was not its fault: the core could not run, or the visitor opened
-                    // another file while this one was being opened (`superseded`, which needs no text: they asked for
-                    // the other). Anything else is a copy that does not open.
-                    if (outcome.code === 'core_unavailable' || outcome.code === 'core_crashed') {
-                        problem.value = t('gpx.keep.problem.core');
-                    } else if (outcome.code !== 'superseded') {
+                    // The copy stays when it was not its fault: the core could not run, or the visitor opened another file
+                    // while this one was being opened (`superseded`, which needs no text: they asked for the other).
+                    if (DAMAGED.has(outcome.code)) {
                         problem.value = t('gpx.keep.problem.corrupt');
-                        await discard();
-                    }
+                        await enqueue(() => discard(copy));
+                    } else if (outcome.code !== 'superseded') problem.value = t('gpx.keep.problem.core');
                     return false;
                 }
                 // The trip is open: the journal goes on from the kept one.
@@ -582,12 +650,13 @@ export function createSavedCopy(
                 return true;
             } catch (error) {
                 adopting = null;
-                const found = error instanceof StoreError ? error.problem : 'failed';
-                if (found === 'version' || found === 'corrupt') {
-                    problem.value = t(`gpx.keep.problem.${found}`);
-                    await discard();
+                if (isUseless(error)) {
+                    problem.value = t(`gpx.keep.problem.${error.problem}`);
+                    await enqueue(discard);
                 } else {
-                    problem.value = t('gpx.keep.problem.read', { reason: t(`gpx.keep.reason.${reasonOf(error)}`) });
+                    problem.value = isNewer(error)
+                        ? t('gpx.keep.problem.newer')
+                        : t('gpx.keep.problem.read', { reason: t(`gpx.keep.reason.${reasonOf(error)}`) });
                 }
                 return false;
             } finally {
@@ -596,8 +665,9 @@ export function createSavedCopy(
         },
         async remove() {
             if (removing.value || saving.value) return false;
-            // The example can offer tile cleanup only. Another tab may have saved a walk since we checked.
-            const tilesOnly = session?.example;
+            // The example can offer tile cleanup only. Another tab may have saved a walk since we checked. While the storage
+            // cannot say what is kept, only the tiles were shown, so nobody has been asked about a trip.
+            const tilesOnly = session?.example || unsure;
             if (tilesOnly && (stored.value || !tilesKept.value)) return false;
             removing.value = true;
             clearTimer();

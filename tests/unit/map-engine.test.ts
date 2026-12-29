@@ -481,9 +481,32 @@ describe('terrainFetcher', () => {
         await expect(terrainFetcher(TILES, vi.fn())(12, 1, 1)).rejects.toThrow('offline');
     });
 
+    it('gives up a tile that never comes, ends the request, and asks again the next time', async () => {
+        archive.tilev4.mockReset().mockReturnValueOnce(new Promise(() => {}));
+        archive.tilev4.mockResolvedValue({ data: new Uint8Array([1]).buffer });
+        const { registerProtocols, terrainFetcher } = await freshEngine();
+        registerProtocols();
+        const fetchTile = terrainFetcher(TILES, async () => pixels);
+        const failed = vi.fn();
+
+        const hanging = fetchTile(12, 1, 1).catch(failed);
+        await vi.advanceTimersByTimeAsync(9_999);
+        expect(failed).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(1);
+        await hanging;
+
+        expect(failed).toHaveBeenCalledOnce();
+        expect(archive.tilev4.mock.calls[0]![1].signal.aborted).toBe(true);
+        expect(await fetchTile(12, 1, 1)).toBe(pixels);
+        // A tile that came in time leaves no limit behind.
+        expect(vi.getTimerCount()).toBe(0);
+        expect(archive.tilev4.mock.calls[1]![1].signal.aborted).toBe(false);
+    });
+
     it('fails when the map has not been set up yet, which a lookup turns into no height', async () => {
         const { terrainFetcher } = await freshEngine();
 
         await expect(terrainFetcher(TILES, vi.fn())(12, 1, 1)).rejects.toThrow('not registered');
+        expect(vi.getTimerCount()).toBe(0);
     });
 });
