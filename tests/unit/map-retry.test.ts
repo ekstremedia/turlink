@@ -73,6 +73,32 @@ describe('something that did not come', () => {
         expect(again).toHaveBeenCalledTimes(4);
     });
 
+    // The readings of a live link come every five seconds, also while its map cannot be had at all.
+    it('is asked for early once a minute at most, whatever comes beside it', () => {
+        const asked: number[] = [];
+        again.mockImplementation(() => {
+            asked.push(performance.now());
+            retry.failed();
+        });
+        retry.failed();
+        for (let second = 0; second < 10 * 60; second += 5) {
+            vi.advanceTimersByTime(5_000);
+            retry.soon();
+        }
+        // The clock alone makes twelve in ten minutes.
+        expect(asked.length).toBeLessThanOrEqual(12 + 10);
+        const inOneMinute = asked.map((from) => asked.filter((at) => at >= from && at < from + 60_000).length);
+        expect(Math.max(...inOneMinute.slice(4))).toBeLessThanOrEqual(2);
+    });
+
+    it('does not wait longer when the device’s clock is set back', () => {
+        retry.failed(true);
+        vi.setSystemTime(Date.now() - 3_600_000);
+        online();
+        vi.advanceTimersByTime(60_000);
+        expect(again).toHaveBeenCalledTimes(1);
+    });
+
     it('waits a minute when the server said there were too many requests', () => {
         retry.failed();
         retry.failed(true);

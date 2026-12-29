@@ -1040,7 +1040,7 @@ describe('the tiles that a weak signal lost', () => {
     /** The map with one hole among tiles that came, on a phone that says all the time that it is connected. */
     async function holed(layer: 'outdoor' | 'satellite' = 'outdoor', satelliteAllowed = () => true) {
         const made = await start(layer, undefined, undefined, { satelliteAllowed });
-        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
         for (let i = 0; i < 4; i++) came('basemap');
         lose(layer === 'satellite' ? 'imagery' : 'basemap');
         world.map.emit('idle');
@@ -1092,7 +1092,7 @@ describe('the tiles that a weak signal lost', () => {
 
     it('are said to be missing when it is the whole base map', async () => {
         const { callbacks } = await start();
-        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
         const source = world.map.getSource('basemap');
         source.tiles = undefined;
         const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -1306,7 +1306,7 @@ describe('a base layer whose style was lost', () => {
     let shown: Awaited<ReturnType<typeof start>>['live'];
     beforeEach(() => {
         allowed = true;
-        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
     });
     afterEach(() => {
         shown.remove();

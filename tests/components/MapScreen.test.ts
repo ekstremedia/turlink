@@ -509,7 +509,7 @@ describe('a map whose code or style was lost at the start', () => {
     });
 
     it('starts by itself after five seconds, and the sentence stands still until then', async () => {
-        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
         const { host } = await lostScreen(2);
         const said = missing(host);
         await vi.advanceTimersByTimeAsync(5_000);

@@ -131,7 +131,7 @@ async function shown(host: HTMLElement) {
 }
 
 beforeEach(() => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
     forgetStyle();
     // A new page load for the map's own code, which starts the contour worker once.
     vi.resetModules();

@@ -40,7 +40,7 @@ const mount = () =>
     });
 
 beforeEach(() => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
     forgetStyle();
     made.maps.length = 0;
     made.watched.mockClear();

@@ -156,7 +156,7 @@ describe('a map that was lost on the way', () => {
         expect(note(host, 'failed')!.textContent).toContain(nb['gpx.map.failed']);
         return { host, fetched, shown };
     }
-    beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] }));
+    beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] }));
     afterEach(() => {
         // Before the clock is real again, so that no try is left on it.
         unmountPages();

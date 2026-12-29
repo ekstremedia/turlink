@@ -12,7 +12,7 @@ import type { Source } from 'pmtiles';
 import contourWorkerUrl from 'maplibre-contour-worker?url';
 import { readRouteTile } from './route-protocol';
 import { removeContours } from './contours';
-import { createRetry } from './retry';
+import { createRetry, TRY_MS } from './retry';
 import { TERRAIN_MAXZOOM } from './style';
 import type { FetchTile, TerrainImage } from './terrain-heights';
 
@@ -155,9 +155,6 @@ export interface At {
 /** The address of the tile at a place, from an address with `{z}`, `{x}` and `{y}` in it. */
 export const tileAt = (address: string, { z, x, y }: At) =>
     address.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y));
-
-/** How long a try may take that only finds out whether something can be had. */
-const TRY_MS = 15_000;
 
 /** The HTTP status a failed read stands for, 0 where nothing answered. PMTiles 4.5 has it in its message alone. */
 export function statusOf(error: unknown): number {

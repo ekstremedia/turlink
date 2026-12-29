@@ -7,12 +7,17 @@
 const WAITS_MS = [5_000, 15_000, 45_000, 60_000];
 /** How long a server that said "too many requests" is left alone. The answers that say so carry no other time (PMTiles). */
 const LIMIT_MS = 60_000;
+/** How long one try may take. A connection that hangs says nothing, and would stand in the way of every later try. */
+export const TRY_MS = 15_000;
 
 /** The clock of one map's missing parts. */
 export interface Retry {
     /** It did not come: it is asked for again when it is time. `limited`: the server said there were too many requests. */
     failed(limited?: boolean): void;
-    /** The network seems to work, or another part was lost: what is missing is asked for within five seconds. */
+    /**
+     * The network seems to work: what is missing is asked for within five seconds. It shortens one wait a minute at most, since
+     * it may be said every few seconds beside something that cannot be had at all.
+     */
     soon(): void;
     /** Nothing is missing any more. */
     done(): void;
@@ -25,18 +30,22 @@ export function createRetry(again: () => void): Retry {
     let missing = false;
     let waits = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    /** When the timer rings. */
+    /** When the timer rings. By the page's own clock, as the others here: the time of day may be set back. */
     let at = 0;
     /** No try before this, after a limit. */
     let limitedUntil = 0;
+    /** No wait is shortened before this. */
+    let hintedUntil = 0;
     /** The time came while nobody looked. */
     let overdue = false;
     let gone = false;
 
     function wait(ms: number) {
         clearTimeout(timer);
-        at = Math.max(Date.now() + ms, limitedUntil);
-        timer = setTimeout(ask, at - Date.now());
+        const now = performance.now();
+        const left = Math.max(ms, limitedUntil - now);
+        at = now + left;
+        timer = setTimeout(ask, left);
     }
 
     function ask() {
@@ -50,7 +59,7 @@ export function createRetry(again: () => void): Retry {
         if (!missing) return;
         waits = 0;
         // The connection has nothing to do with a limit.
-        if (Date.now() < limitedUntil) wait(0);
+        if (performance.now() < limitedUntil) wait(0);
         else ask();
     }
 
@@ -72,11 +81,14 @@ export function createRetry(again: () => void): Retry {
         failed(limited = false) {
             if (gone) return;
             missing = true;
-            if (limited) limitedUntil = Date.now() + LIMIT_MS;
+            if (limited) limitedUntil = performance.now() + LIMIT_MS;
             if (limited || (timer === undefined && !overdue)) wait(WAITS_MS[Math.min(waits++, WAITS_MS.length - 1)]!);
         },
         soon() {
-            if (timer !== undefined && at - Date.now() > WAITS_MS[0]!) wait(WAITS_MS[0]!);
+            const now = performance.now();
+            if (timer === undefined || at - now <= WAITS_MS[0]! || now < hintedUntil) return;
+            hintedUntil = now + WAITS_MS.at(-1)!;
+            wait(WAITS_MS[0]!);
         },
         done,
         dispose() {

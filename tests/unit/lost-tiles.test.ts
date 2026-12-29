@@ -74,7 +74,7 @@ function watched({ satelliteAllowed = (): boolean => true } = {}) {
 const after = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
 beforeEach(() => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
     vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden);
     hidden = false;
     network.answer = () => 200;
