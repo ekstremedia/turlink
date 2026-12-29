@@ -19,6 +19,8 @@ const library = vi.hoisted(() => ({
     scripts: vi.fn((_url: string) => Promise.resolve()),
     handlers: new Map<string, () => Promise<void>>(),
     webgl: true,
+    /** How often a map was refused for want of WebGL. */
+    refused: 0,
 }));
 
 vi.mock('maplibre-gl', () => ({
@@ -30,7 +32,10 @@ vi.mock('maplibre-gl', () => ({
         refreshTiles = vi.fn();
         fitBounds = vi.fn();
         constructor(readonly options: { container: HTMLElement; style: any }) {
-            if (!library.webgl) throw new Error('Failed to initialize WebGL');
+            if (!library.webgl) {
+                library.refused++;
+                throw new Error('Failed to initialize WebGL');
+            }
             library.maps.push(this);
             this.setStyle(options.style);
         }
@@ -137,6 +142,7 @@ beforeEach(() => {
     vi.resetModules();
     library.maps.length = 0;
     library.webgl = true;
+    library.refused = 0;
     library.handlers.clear();
     library.scripts.mockReset();
     library.scripts.mockResolvedValue(undefined);
@@ -224,7 +230,8 @@ describe('a first load that was lost', () => {
         await reading();
         window.dispatchEvent(new Event('online'));
         await vi.advanceTimersByTimeAsync(5 * 60_000);
-        expect(requests()).toBe(1);
+        // The style is kept, so its requests would not tell.
+        expect([library.refused, requests()]).toEqual([1, 1]);
         expect(alert(host)).not.toBeNull();
     });
 });
