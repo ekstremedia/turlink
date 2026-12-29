@@ -5,6 +5,8 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Ask for sudo at the start of a production deploy and keep it valid through the build so the restart never waits for a password.
+
 - Link login and signup below each heading. Slide the forms under a stationary header when motion is enabled and keep the automatic check in the background.
 
 - Suggest a username from the full name during signup. Check availability and add four random digits if needed.
