@@ -4,10 +4,10 @@ import { h, nextTick, ref, type Component } from 'vue';
 import nb from '../../lang/nb.json';
 import { createRecordCore } from '../../resources/js/record/core';
 import type { RouteApi } from '../../resources/js/record/api';
-import { fromWalk, type Plan, type RouteData } from '../../resources/js/route-library/route';
+import { fromWalk, planBytes, type Plan, type RouteData } from '../../resources/js/route-library/route';
 import Submission from '../../resources/js/route-library/Submission.vue';
 import RouteLibrary from '../../resources/js/route-library/RouteLibrary.vue';
-import { core, trackOf } from '../unit/support';
+import { core, trackFromGpx, trackOf } from '../unit/support';
 import { easing, mountPage } from './mount';
 
 const api = vi.hoisted(() => vi.fn<RouteApi['routes']>());
@@ -59,6 +59,18 @@ const change = async (node: HTMLInputElement, value: string) => {
 const viewer = async () => ({
     state: { value: { status: 'ready', track: await trackOf(route.segments), name: 'Coast.gpx' } },
 });
+/** A file from another service, read by the real GPX engine. */
+const opened = async (data: Partial<RouteData>) => ({
+    state: {
+        value: {
+            status: 'ready',
+            track: await trackFromGpx(new Uint8Array(planBytes({ ...route, ...data }))),
+            name: 'Coast.gpx',
+        },
+    },
+});
+const cairn = { kind: 'other', lat: 60, lon: 10.01, name: 'Cairn', note: 'x'.repeat(501) };
+const bench = { kind: 'bench', lat: 60, lon: 10.01, name: 'Bench', note: 'x'.repeat(500) };
 
 beforeEach(() => {
     api.mockReset();
@@ -548,6 +560,58 @@ describe('submitting a route for review', () => {
         expect(host.querySelector('[role=alert]')).toBeNull();
     });
 
+    it('says why a place from a file cannot be shared, and sends the others', async () => {
+        api.mockResolvedValueOnce({ status: 200, body: { open: true, terms: 'v1', routes: [] } });
+        const wordy = { ...bench, name: 'ø'.repeat(121) };
+        const places = [cairn, bench, wordy];
+        const host = mountPage(RouteLibrary, {
+            request: 'submit',
+            viewer: await opened({ places }),
+            tilesUrl: '/tiles',
+        });
+        await vi.waitFor(() => expect(by(host, 'route-next')).toBeTruthy());
+        await click(by(host, 'publish-step-2'));
+        const options = [...host.querySelectorAll<HTMLInputElement>('.plan-places input')];
+        const why = nb['community.editor.long_place'];
+        expect(options.map((option) => option.disabled)).toEqual([true, false, true]);
+        expect(options.map((option) => option.closest('label')!.textContent!.includes(why))).toEqual([
+            true,
+            false,
+            true,
+        ]);
+        for (const option of options) await click(option);
+        await click(by(host, 'publish-step-3'));
+        await click(by(host, 'route-walked'));
+        await click(by(host, 'route-accepted'));
+        api.mockResolvedValueOnce({ status: 200, body: { id: 'submitted', revision: 1 } });
+        await click(by(host, 'route-next'));
+        await vi.waitFor(() => expect(host.textContent).toContain(nb['community.editor.sent_note']));
+        expect(api).toHaveBeenLastCalledWith(
+            'POST',
+            'contributed-routes',
+            expect.objectContaining({ route: { ...route, places: [bench] } }),
+        );
+    });
+
+    // The keys are those of `RouteData::validate` (`route_plans.rs`). Each names the part that is to be corrected.
+    it.each([
+        ['title', 'invalid_details'],
+        ['description', 'invalid_details'],
+        ['places', 'invalid_places'],
+        ['route', 'invalid_line'],
+    ] as const)('points to the right step when the server refuses the %s', async (key, advice) => {
+        api.mockResolvedValueOnce({ status: 200, body: { open: true, terms: 'v1', routes: [] } });
+        const host = mountPage(RouteLibrary, { request: 'submit', viewer: await viewer(), tilesUrl: '/tiles' });
+        await vi.waitFor(() => expect(by(host, 'route-next')).toBeTruthy());
+        await click(by(host, 'publish-step-3'));
+        await click(by(host, 'route-walked'));
+        await click(by(host, 'route-accepted'));
+        api.mockResolvedValueOnce({ status: 422, body: { errors: { [key]: ['api.error.invalid'] } } });
+        await click(by(host, 'route-next'));
+        await vi.waitFor(() => expect(host.querySelector('[role=alert]')).toBeTruthy());
+        expect(host.querySelector('[role=alert]')!.textContent!.trim()).toBe(nb[`community.editor.${advice}`]);
+    });
+
     it('keeps what it shows while its dialog fades, and is empty the next time it opens', async () => {
         const request = ref<string | undefined>('save-as');
         const shown = await viewer();
@@ -735,6 +799,29 @@ describe('the submission inbox', () => {
 });
 
 describe('the private route library', () => {
+    it('names the places that are too long to save, and sends nothing before they are shorter', async () => {
+        const unnamed = { ...cairn, name: null, kind: 'water' };
+        const shown = await opened({ places: [cairn, bench, unnamed] });
+        const host = mountPage(RouteLibrary, { request: 'save', viewer: shown, tilesUrl: '/tiles' });
+        await vi.waitFor(() => expect(by(host, 'save-plan')).toBeTruthy());
+        await click(by(host, 'save-plan'));
+        await vi.waitFor(() => expect(host.querySelector('[role=alert]')).toBeTruthy());
+        expect(host.querySelector('[role=alert]')!.textContent!.trim()).toBe(
+            `Cairn, ${nb['trip.story.water']}: ${nb['community.editor.long_place']}`,
+        );
+        expect(api).not.toHaveBeenCalled();
+        // The places are read again from the editor when the dialog opens the next time.
+        const short = mountPage(RouteLibrary, {
+            request: 'save',
+            viewer: await opened({ places: [bench] }),
+            tilesUrl: '/tiles',
+        });
+        await vi.waitFor(() => expect(by(short, 'save-plan')).toBeTruthy());
+        api.mockResolvedValueOnce({ status: 200, body: { ...project, revision: 1 } });
+        await click(by(short, 'save-plan'));
+        await vi.waitFor(() => expect(short.textContent).toContain(nb['community.editor.saved_note']));
+        expect(api).toHaveBeenLastCalledWith('POST', 'route-plans', { route: { ...route, places: [bench] } });
+    });
     it('loads summaries first, searches by title and never opens a result for a retired account', async () => {
         api.mockResolvedValueOnce({
             status: 200,

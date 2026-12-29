@@ -102,6 +102,49 @@ async fn plans_are_private_versioned_and_independent_on_both_mounts(app: Applica
     Ok(())
 }
 
+/// The form tells the walker what to correct from the key. A long note must not send anybody off to trim the line.
+#[laravel::test]
+async fn a_refused_route_names_the_part_to_correct(app: Application) -> laravel::Result<()> {
+    let site = Site::on(&app, Mount::Account);
+    let owner = site.person("owner").await?;
+    let place = |name: &str, note: &str| json!({"kind":"other","name":name,"note":note,"lon":10.001,"lat":60.002});
+    // The longest that fits, counted in letters and not in bytes, with the line breaks a note may have.
+    let longest = place(&"ø".repeat(120), &"å\n".repeat(250));
+    for (key, field, value) in [
+        ("title", "title", json!("Coast\nwalk")),
+        ("title", "title", json!("ø".repeat(121))),
+        ("title", "title", json!(" ")),
+        ("description", "description", json!("ø".repeat(4001))),
+        ("places", "places", json!([longest, place("Cairn", &"å".repeat(501))])),
+        ("places", "places", json!([place(&"ø".repeat(121), "")])),
+        ("places", "places", json!([place("By the\nquay", "")])),
+        ("places", "places", json!(vec![place("Cairn", ""); 51])),
+        (
+            "route",
+            "segments",
+            json!([[[10.0, 60.0, 20_000.0], [10.01, 60.01, null]]]),
+        ),
+    ] {
+        let mut plan = json!({"route":route()});
+        let mut proposal = submission();
+        plan["route"][field] = value.clone();
+        proposal["route"][field] = value;
+        for (path, body) in [("/route-plans", plan), ("/contributed-routes", proposal)] {
+            let refused = site.post(&owner, path, body).await;
+            refused.assert_status(422);
+            assert_eq!(
+                refused.json()["errors"],
+                json!({ key: ["api.error.invalid"] }),
+                "{path} {field}"
+            );
+        }
+    }
+    let mut fits = submission();
+    fits["route"]["places"] = json!([longest]);
+    site.post(&owner, "/contributed-routes", fits).await.assert_ok();
+    Ok(())
+}
+
 #[laravel::test]
 async fn only_the_owner_gets_the_small_preview_and_the_submit_form_skips_the_list(
     app: Application,

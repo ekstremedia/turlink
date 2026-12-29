@@ -18,6 +18,7 @@ import {
     fromWalk,
     checkZones,
     planBytes,
+    tooLong,
     type Source,
     type Action,
     type Plan,
@@ -139,7 +140,7 @@ function submissionError(errors: unknown) {
     if ('join_gaps' in errors) return 'invalid_join';
     if ('recording' in errors || 'source' in errors) return 'stale';
     if ('finish' in errors) return 'loop_gap';
-    if ('changes' in errors || 'submission' in errors) return 'invalid_details';
+    if (['title', 'description', 'changes', 'submission'].some((key) => key in errors)) return 'invalid_details';
     if ('route' in errors) return 'invalid_line';
     if ('body' in errors) return 'stale';
     return 'invalid';
@@ -155,7 +156,10 @@ function alert(status: number, errors?: unknown) {
                 : status === 429
                   ? 'limit'
                   : 'failed';
-    problem.value = t(`community.editor.${key}`);
+    explain(t(`community.editor.${key}`));
+}
+function explain(text: string) {
+    problem.value = text;
     void nextTick(() => message.value?.focus());
 }
 const matching = computed(() => plans.value.filter((p) => !filter.value || matchesSearch(filter.value, p.title)));
@@ -370,6 +374,12 @@ async function save(asNew: boolean) {
         const data = source.value;
         const route = { ...data.route, title: title.value.trim() };
         delete route.credit;
+        // Every place is saved, so none can be left out here. Name the first ones to shorten.
+        const long = route.places.filter(tooLong).slice(0, 3);
+        if (long.length) {
+            const names = long.map((p) => (p.name || t(`trip.story.${p.kind}`)).slice(0, 60));
+            return explain(`${names.join(', ')}: ${t('community.editor.long_place')}`);
+        }
         if (!(await allowed(route)) || mine !== turn) return;
         const old = active.value;
         const reply = await (old && !asNew

@@ -830,6 +830,10 @@ A route is `{ title, description, source, segments, places }`: `source` is `gpx`
 `copy`), and `segments` are lists of `[lon, lat, height or null]` with at most 100,000 points in all. The body of a plan
 or a suggestion may be 8 MB, that of a report 16 KiB. An account has at most 500 plans.
 
+`title` has 1 to 120 characters on one line and `description` at most 4,000. A route has at most 50 places, each with a
+`name` of at most 120 characters on one line and a `note` of at most 500. A `422` names the part to correct: `title`,
+`description`, `places`, or `route` for the line.
+
 Every change sends the `revision` it started from, and `412` means that another device was first. `POST route-plans`
 takes `{ route }`, or `{ copy_id, copy_revision }` to copy a published route at full detail (`409` if it has changed).
 `{ plan_id, plan_revision, title }` copies one of your own.

@@ -5,6 +5,9 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Name the places of a GPX file whose text is too long to save or publish. The advice was to trim the line, because the
+  server gave every refusal of a route the same key. It now names the title, the description, the places or the line.
+
 - Ask for sudo at the start of a production deploy and keep it valid through the build so the restart never waits for a password.
 
 - Link login and signup below each heading. Slide the forms under a stationary header when motion is enabled and keep the automatic check in the background.

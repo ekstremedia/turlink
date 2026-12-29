@@ -10,7 +10,7 @@ import AppIcon from '../components/ui/AppIcon.vue';
 import PlaceIcon from '../components/PlaceIcon.vue';
 import PreviewMap from './PreviewMap.vue';
 import WalkDate from './WalkDate.vue';
-import { initialCut, measure, publicationLine, type Source, type RouteData } from './route';
+import { initialCut, measure, publicationLine, tooLong, type Source, type RouteData } from './route';
 
 const props = defineProps<{
     source: Source;
@@ -561,12 +561,14 @@ function submit() {
                                     type="checkbox"
                                     v-model="selected"
                                     :value="i"
-                                    :disabled="selected.length >= maxPlaces && !selected.includes(i)"
+                                    :disabled="tooLong(p) || (selected.length >= maxPlaces && !selected.includes(i))"
                                 />
                                 <PlaceIcon :kind="p.kind" badge />
                                 <span
                                     >{{ p.name || t(`trip.story.${p.kind}`)
-                                    }}<small v-if="p.note">{{ p.note }}</small></span
+                                    }}<small v-if="tooLong(p)" class="plan-warning">{{
+                                        t('community.editor.long_place')
+                                    }}</small><small v-else-if="p.note">{{ p.note }}</small></span
                                 >
                             </label>
                         </div>

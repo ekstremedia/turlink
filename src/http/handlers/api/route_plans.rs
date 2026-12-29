@@ -64,17 +64,52 @@ pub(super) fn text(value: &str, max: usize) -> bool {
     !value.contains('\0') && value.chars().count() <= max
 }
 
+impl Place {
+    /// A file from elsewhere can hold any text. The limits are those of a place on a recorded walk.
+    fn is_valid(&self) -> bool {
+        position(self.lon, self.lat)
+            && matches!(
+                self.kind.as_str(),
+                "parking"
+                    | "bus"
+                    | "toilet"
+                    | "water"
+                    | "shop"
+                    | "hut"
+                    | "shelter"
+                    | "campfire"
+                    | "bench"
+                    | "fishing"
+                    | "swimming"
+                    | "view"
+                    | "caution"
+                    | "danger"
+                    | "other"
+            )
+            && self
+                .name
+                .as_ref()
+                .is_none_or(|s| text(s, 120) && !s.chars().any(char::is_control))
+            && self.note.as_ref().is_none_or(|s| text(s, 500))
+    }
+}
+
 impl RouteData {
-    /// Reject invalid geometry and names before any write or expensive simplification.
+    /// Reject invalid geometry and names before any write or expensive simplification. The key names the part to
+    /// correct: the form gives other advice for a place than for the line.
     pub fn validate(&mut self) -> laravel::Result<()> {
         self.title = self.title.trim().to_owned();
-        if self.title.is_empty()
-            || self.title.chars().any(char::is_control)
-            || !text(&self.title, 120)
-            || !text(&self.description, 4000)
-            || !matches!(self.source.as_str(), "gpx" | "drawing" | "walk" | "copy")
+        if self.title.is_empty() || self.title.chars().any(char::is_control) || !text(&self.title, 120) {
+            invalid!("title" => "api.error.invalid");
+        }
+        if !text(&self.description, 4000) {
+            invalid!("description" => "api.error.invalid");
+        }
+        if self.places.len() > 50 || !self.places.iter().all(Place::is_valid) {
+            invalid!("places" => "api.error.invalid");
+        }
+        if !matches!(self.source.as_str(), "gpx" | "drawing" | "walk" | "copy")
             || (self.source == "copy") != self.credit.is_some()
-            || self.places.len() > 50
             || self.segments.is_empty()
             || self.segments.iter().any(Vec::is_empty)
             || self.segments.iter().map(Vec::len).sum::<usize>() > 100_000
@@ -83,31 +118,6 @@ impl RouteData {
                 .iter()
                 .flatten()
                 .any(|&(x, y, h)| !position(x, y) || h.is_some_and(|v| !(-12000.0..=12000.0).contains(&v)))
-            || self.places.iter().any(|p| {
-                !position(p.lon, p.lat)
-                    || !matches!(
-                        p.kind.as_str(),
-                        "parking"
-                            | "bus"
-                            | "toilet"
-                            | "water"
-                            | "shop"
-                            | "hut"
-                            | "shelter"
-                            | "campfire"
-                            | "bench"
-                            | "fishing"
-                            | "swimming"
-                            | "view"
-                            | "caution"
-                            | "danger"
-                            | "other"
-                    )
-                    || p.name
-                        .as_ref()
-                        .is_some_and(|s| !text(s, 120) || s.chars().any(char::is_control))
-                    || p.note.as_ref().is_some_and(|s| !text(s, 500))
-            })
         {
             invalid!("route" => "api.error.invalid");
         }
