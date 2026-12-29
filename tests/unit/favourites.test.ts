@@ -645,6 +645,19 @@ describe('what the group is told', () => {
         expect(favourites.outlived(preview(1).result)).toBeUndefined();
     });
 
+    it('answers nothing in the place of a walker’s route, which names itself as its route', async () => {
+        const walkers = { kind: 'outing', route_id: uuid(1), community_revision: '4' } as const;
+        const guest = page();
+        await guest.favourites.set(preview(1, walkers), true);
+        expect(guest.favourites.outlived(preview(1, walkers).result)).toBeUndefined();
+
+        const { favourites, asked, queue } = page(account(7));
+        queue.push(list(saved(1, { result: summary(1, walkers) })));
+        await favourites.load();
+        expect(favourites.outlived(preview(1, walkers).result)).toBeUndefined();
+        expect(asked).toEqual(['GET']);
+    });
+
     it('answers the route a lapsed outing’s favourite is kept under, and calls neither gone', async () => {
         const { favourites } = page();
         await favourites.set(preview(2, { kind: 'outing', route_id: uuid(1), covers_route: true }), true);
