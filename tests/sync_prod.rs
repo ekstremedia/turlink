@@ -625,6 +625,89 @@ fn only_the_accounts_own_and_what_is_public_cross_the_wire() {
     );
 }
 
+/// A route belongs to its uploader. Another walker's proposal and moderation reason stay with the editor.
+#[test]
+fn route_edits_keep_private_drafts_and_banned_bylines_off_the_wire() {
+    let Some(lab) = Lab::new() else { return };
+    lab.sql(
+        "production",
+        r#"
+INSERT INTO users (id, name, email, password, username, banned_at, created_at, updated_at)
+    VALUES (779, 'Former editor', 'former@example.test', 'unused', 'former_editor', now(), now(), now());
+-- A banned editor's approved change to the account's own route and to somebody else's public route.
+UPDATE contributed_route_versions SET base_revision = 1, submitted_by = 779, status = 'accepted',
+    snapshot = snapshot || '{"editor":"former_editor"}' WHERE id IN (502, 505);
+UPDATE contributed_route_versions SET title = 'Public update', snapshot = snapshot || '{"title":"Public update"}' WHERE id = 505;
+UPDATE contributed_route_versions SET status = 'accepted', reason = NULL WHERE id = 503;
+UPDATE contributed_routes SET published_version = latest_version WHERE latest_version IN (502, 503, 505);
+INSERT INTO contributed_route_versions
+    (id, route_id, revision, snapshot, title, folded, activity, geom, preview, follow_line, status, locale, terms,
+     base_revision, submitted_by, reason)
+SELECT e.id, p.route_id, e.revision, jsonb_build_object('title', e.title), e.title, lower(e.title), p.activity,
+       p.geom, p.preview, p.follow_line, e.status, p.locale, p.terms, p.revision, e.editor, e.reason
+  FROM (VALUES (508, 502, 3, 778, 'rejected', 'Foreign refusal', 'Hidden reason'),
+               (509, 502, 4, 778, 'pending', 'Foreign draft', NULL),
+               (510, 503, 2, 777, 'pending', 'My proposal', NULL)) e(id, parent, revision, editor, status, title, reason)
+  JOIN contributed_route_versions p ON p.id = e.parent;
+UPDATE contributed_routes SET latest_version = CASE latest_version WHEN 502 THEN 509 ELSE 510 END
+ WHERE latest_version IN (502, 503);
+"#,
+    );
+    let check_copy = || {
+        let run = lab.sync(&[]);
+        assert!(run.ok, "{}", run.text);
+        let wire = fs::read_to_string(lab.dir.join("wire")).unwrap();
+        for private in ["Foreign refusal", "Hidden reason", "Foreign draft", "former_editor"] {
+            assert!(!wire.contains(private), "{private} left the source");
+        }
+        assert!(wire.contains("My proposal"));
+        assert_eq!(
+            lab.sql(
+                "local",
+                "SELECT v.title, v.snapshot ? 'editor' FROM contributed_routes r
+                   JOIN contributed_route_versions v ON v.id = r.latest_version
+                  WHERE r.id::text ~ '(f1|f2|f3)$' ORDER BY r.id"
+            ),
+            "Own route again|f\nMy proposal|f\nPublic update|f\n"
+        );
+    };
+    check_copy();
+    assert_eq!(
+        lab.sql(
+            "local",
+            "SELECT v.submitted_by, v.title FROM owner_route_submissions r
+               JOIN contributed_route_versions v ON v.id = r.visible_version WHERE v.status = 'pending' AND r.owner_id = 5"
+        ),
+        "5|My proposal\n",
+        "a pending change by the owner is still theirs to review here"
+    );
+    // The destination's column list must never decide whether to protect the source's drafts.
+    lab.sql(
+        "local",
+        "ALTER TABLE contributed_route_versions DROP COLUMN base_revision CASCADE, DROP COLUMN submitted_by CASCADE",
+    );
+    check_copy();
+}
+
+#[test]
+fn a_source_before_collaborative_edits_still_copies_its_owners_drafts() {
+    let Some(lab) = Lab::new() else { return };
+    lab.sql(
+        "production",
+        "ALTER TABLE contributed_route_versions DROP COLUMN base_revision CASCADE, DROP COLUMN submitted_by CASCADE",
+    );
+    let run = lab.sync(&[]);
+    assert!(run.ok, "{}", run.text);
+    assert_eq!(
+        lab.sql(
+            "local",
+            "SELECT title FROM contributed_route_versions WHERE title = 'Own route again'"
+        ),
+        "Own route again\n"
+    );
+    assert_eq!(lab.sql("local", PUBLISHED), lab.sql("production", PUBLISHED));
+}
+
 #[test]
 fn a_trip_is_new_changed_the_same_or_gone() {
     let Some(lab) = Lab::new() else { return };

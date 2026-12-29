@@ -6,7 +6,7 @@ import { useI18n, type LanguageLink } from '../i18n';
 import { closeWhenLeft } from './map/dismiss';
 import AppIcon from './ui/AppIcon.vue';
 
-const props = defineProps<{ languages: LanguageLink[]; flags?: boolean }>();
+const props = defineProps<{ languages: LanguageLink[]; toolbar?: boolean }>();
 const i18n = useI18n();
 const { t } = i18n;
 
@@ -26,18 +26,17 @@ function escape() {
 <template>
     <details
         ref="root"
-        :class="flags ? 'walk-language' : 'lang'"
+        :class="toolbar ? 'walk-language' : 'lang'"
         :open="open"
         @toggle="open = ($event.target as HTMLDetailsElement).open"
         @focusout="focusOut"
         @keydown.esc="escape"
     >
-        <summary :class="{ square: flags }" :title="flags ? t('common.language') : undefined">
-            <span :class="{ 'sr-only': flags }">
-                <span class="sr-only">{{ t('common.language') }}: </span
-                >{{ props.languages.find((language) => language.code === i18n.locale)?.name }}
-            </span>
-            <AppIcon v-if="!flags" name="chevron-up" :size="15" />
+        <summary class="square" :title="t('common.language')">
+            <span class="sr-only"
+                >{{ t('common.language') }}:
+                {{ props.languages.find((language) => language.code === i18n.locale)?.name }}</span
+            >
         </summary>
         <ul>
             <li v-for="language in props.languages" :key="language.code">
@@ -47,7 +46,7 @@ function escape() {
                     @click="changeLanguage($event, escape)"
                     :lang="language.code"
                     :aria-current="language.code === i18n.locale ? 'page' : undefined"
-                    >{{ language.name }}<AppIcon v-if="flags && language.code === i18n.locale" name="check" :size="17"
+                    >{{ language.name }}<AppIcon v-if="language.code === i18n.locale" name="check" :size="17"
                 /></a>
             </li>
         </ul>

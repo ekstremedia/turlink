@@ -8,7 +8,7 @@ import { useAdminDates } from '../../admin';
 import { adminRequest } from '../../admin-requests';
 import AdminShell from '../../components/admin/AdminShell.vue';
 import AdminTable from '../../components/admin/AdminTable.vue';
-import type { Proposal } from '../../components/admin/ReviewSnapshot.vue';
+import type { Proposal } from '../../route-library/revision-diff';
 import AppDialog from '../../components/ui/AppDialog.vue';
 import { useI18n, type LanguageLink } from '../../i18n';
 import { useLeaving } from '../../motion';
@@ -27,10 +27,11 @@ interface Entry {
     revision?: number;
 }
 
-/** A historical snapshot has no comparison or decision controls. */
+/** A historical snapshot is read-only, including any earlier version used in the review. */
 interface Detail {
     route: Proposal;
-    owner: number | null;
+    previous: Proposal | null;
+    base_revision?: number | null;
     terms: string;
     agreed: string;
     reason: string | null;
@@ -153,9 +154,9 @@ const address = (page: number) => path('/admin/actions') + (page > 1 ? `?page=${
                     <span v-else>{{ t('admin.log.deleted', { id: seen.row.admin_id }) }}</span>
                     <strong>{{ t(`admin.action.${seen.row.action}`) }}</strong>
                     <Link
-                        v-if="seen.detail?.owner && seen.row.account"
+                        v-if="seen.row.user_id && seen.row.account"
                         class="admin-link"
-                        :href="path(`/admin/users/${seen.detail.owner}`)"
+                        :href="path(`/admin/users/${seen.row.user_id}`)"
                         >@{{ seen.row.account }}</Link
                     >
                     <span v-else-if="!seen.row.account && seen.row.user_id !== null">{{
@@ -169,7 +170,8 @@ const address = (page: number) => path('/admin/actions') + (page > 1 ? `?page=${
                     v-if="seen.detail && ReviewSnapshot"
                     :is="ReviewSnapshot"
                     :proposed="seen.detail.route"
-                    :previous="null"
+                    :previous="seen.detail.previous"
+                    :base-revision="seen.detail.base_revision"
                     :tiles-url="tilesUrl"
                 >
                     <p>

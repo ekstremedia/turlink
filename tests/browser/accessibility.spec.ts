@@ -271,7 +271,7 @@ test('the drop zone shows the focus of its hidden input, and Enter on the rows w
     expect(box.height).toBeGreaterThanOrEqual(TARGET);
 
     await page.keyboard.press('Tab');
-    await expect(page.getByRole('button', { name: 'Tegn en ny rute' })).toBeFocused();
+    await expect(page.getByRole('button', { name: 'Lag en ny rute' })).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(page.getByRole('button', { name: 'Importer en tur jeg har gått' })).toBeFocused();
     await page.keyboard.press('Tab');
@@ -331,8 +331,8 @@ for (const language of LANGUAGES) {
             await expect(page.locator('html')).toHaveAttribute('lang', language.code);
 
             const stops = await tabThrough(page, { from: 'top' });
-            // Brand, account, flag, theme, map and five footer links.
-            expect(stops.length, stops.map((stop) => `${stop.tag} ${stop.where} ${nameOf(stop)}`).join('\n')).toBe(10);
+            // Brand, account, flag, theme, map and six footer links.
+            expect(stops.length, stops.map((stop) => `${stop.tag} ${stop.where} ${nameOf(stop)}`).join('\n')).toBe(11);
             expect(faults(stops)).toEqual([]);
             expect(await lowContrast(page, 'body')).toEqual([]);
             expect(await axeViolations(page)).toEqual([]);
@@ -381,8 +381,8 @@ for (const language of LANGUAGES) {
             await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
 
             const stops = await tabThrough(page, { from: 'top' });
-            // The brand and one link, the map, the tool, the language and the theme.
-            expect(stops.length, stops.map((stop) => `${stop.tag} ${stop.where} ${nameOf(stop)}`).join('\n')).toBe(6);
+            // The brand and one link, the map, the tool, the route source, the language and the theme.
+            expect(stops.length, stops.map((stop) => `${stop.tag} ${stop.where} ${nameOf(stop)}`).join('\n')).toBe(7);
             expect(faults(stops)).toEqual([]);
             expect(await axeViolations(page)).toEqual([]);
             for (const width of [320, 390, 1440]) {

@@ -90,8 +90,7 @@
     gap: 8px;
     margin-left: auto;
 }
-.quiet-foot nav > *,
-.lang > summary {
+.quiet-foot nav > * {
     display: inline-flex;
     align-items: center;
     min-height: 44px;
@@ -111,21 +110,20 @@
     .quiet-foot-end {
         gap: 0;
     }
-    .lang > summary {
-        gap: 3px;
-    }
 }
 /* The theme icon's right edge is the page's right edge, not the edge of its 44 px target. */
-.quiet-foot-end .square {
+.quiet-foot-end > .square {
     margin-right: -13px;
     color: var(--quiet-ink);
 }
-/* The language: its own name on a disclosure, the four languages in a list that opens upwards. No script. */
+/* The header opens down and the footer up. Both keep all four names in the list. */
 .lang {
     position: relative;
 }
-.lang > summary {
-    gap: 5px;
+.lang > summary.square {
+    display: grid;
+    place-items: center;
+    color: var(--quiet-ink);
     list-style: none;
     cursor: pointer;
 }
@@ -143,36 +141,53 @@
     .lang[open]::details-content {
         opacity: 1;
     }
-    .lang > summary > svg {
-        transition: rotate var(--t-small) var(--ease);
-    }
 }
-.lang[open] > summary > svg {
-    rotate: 180deg;
+.lang .flag {
+    display: block;
+    flex: none;
+    width: 24px;
+    border-radius: 3px;
+    box-shadow: 0 0 0 1px var(--line);
+}
+.quiet-head .lang ul {
+    top: 48px;
+    bottom: auto;
 }
 .lang ul {
     position: absolute;
-    right: -14px;
+    right: 0;
     bottom: 48px;
     z-index: 5;
-    min-width: 148px;
-    padding: 6px 0;
+    width: max-content;
+    max-width: calc(100vw - 88px);
+    max-height: calc(100svh - var(--head));
+    overflow: auto;
+    padding: 6px;
     background: var(--surface);
     border: 1px solid var(--line);
-    border-radius: 12px;
+    border-radius: var(--radius);
     box-shadow: var(--shadow);
 }
 .lang li a {
     display: flex;
     align-items: center;
+    gap: 10px;
     min-height: 44px;
-    padding: 0 14px;
+    padding: 6px 10px;
+    border-radius: 8px;
     font-size: 0.94rem;
+    overflow-wrap: anywhere;
+}
+.lang a svg:not(.flag) {
+    flex: none;
+    margin-inline-start: auto;
 }
 .lang li a:hover {
     background: var(--line);
 }
 .lang li a[aria-current] {
+    background: var(--selected);
+    color: var(--accent);
     font-weight: 700;
 }
 /* The large button of a quiet page: one per page. */
@@ -201,8 +216,7 @@
     .quiet-foot-end {
         gap: 16px;
     }
-    .quiet-foot nav > *,
-    .lang > summary {
+    .quiet-foot nav > * {
         font-size: 0.875rem;
     }
 }

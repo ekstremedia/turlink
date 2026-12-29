@@ -384,6 +384,25 @@ dialog:has(> .plan-desk .route-form) .modal-head h2 {
     font-size: 1.15rem;
     margin-bottom: 4px;
 }
+.amendment-place {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    min-height: 44px;
+    gap: 12px;
+    text-align: left;
+    color: var(--ink);
+    border-bottom: 1px solid var(--line);
+}
+.amendment-place svg,
+.amendment-place:is(:hover, :focus-visible) {
+    color: var(--accent);
+}
+.amendment-place:is(:hover, :focus-visible) span {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
 .publish-content [data-step='3'] .plan-check {
     align-items: flex-start;
     padding-block: 8px;
@@ -517,7 +536,8 @@ dialog:has(> .plan-desk .route-form) .modal-head h2 {
         padding: 8px 16px;
         scrollbar-gutter: auto;
     }
-    .publish-content:has([data-step]:not([data-step='0'], [data-warning])) .publish-preview,
+    .publish-content:has([data-step]:not([data-step='0'], [data-warning])) .publish-preview:not(.inspecting-place),
+    .publish-preview.inspecting-place > :not(.plan-map),
     .publish-steps li:not([aria-current]) b,
     .publish-preview .route-caption span {
         display: none;

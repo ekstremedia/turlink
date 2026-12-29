@@ -326,7 +326,7 @@ const profiles = computed(() =>
                 <span>{{ t('walk.details') }}</span>
                 <AppIcon name="chevron-right" :size="16" />
             </button>
-            <LanguageDisclosure :languages="languages" flags />
+            <LanguageDisclosure :languages="languages" toolbar />
         </TripPageBar>
         <main class="walk-layout" :class="{ split: mapped, folded: !shown }">
             <component

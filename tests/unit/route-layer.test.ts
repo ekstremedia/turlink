@@ -241,14 +241,14 @@ describe('the line of the chosen one', () => {
         expect(fake.line()).toEqual(COARSE);
     });
 
-    it('takes the chosen one’s dot once the base map is ready for its line', () => {
+    it('shows just the chosen line once the base map is ready', () => {
         const fake = setup({ installed: false });
         fake.layer.spots(SPOTS);
         fake.layer.choose('c');
         fake.layer.draw(LONG);
         fake.ring();
         fake.fire('idle');
-        expect([fake.line(), fake.dots()]).toEqual([COARSE, ['a b']]);
+        expect([fake.line(), fake.dots()]).toEqual([COARSE, []]);
     });
 
     it('is put on again after a style that lost it', () => {
@@ -334,16 +334,17 @@ describe('the way the chosen one is walked', () => {
         expect(fake.courses).toHaveLength(2);
     });
 
-    it('takes the place of its dot, as a line with no way does, which comes back as the line goes', () => {
+    it('hides the list’s dots with or without a course, and restores them on return', () => {
         const fake = setup();
         fake.layer.spots(SPOTS);
         fake.layer.choose('c');
         expect(fake.dots()).toEqual(['a b', 'c']);
         fake.layer.draw({ ...LONG, course });
-        expect(fake.dots()).toEqual(['a b']);
+        expect(fake.dots()).toEqual([]);
         fake.layer.draw(LONG);
-        expect(fake.dots()).toEqual(['a b']);
+        expect(fake.dots()).toEqual([]);
         fake.layer.draw(null);
+        fake.layer.choose(null);
         expect(fake.dots()).toEqual(['a b', 'c']);
     });
 
@@ -422,7 +423,7 @@ describe('the camera', () => {
         fake.layer.choose('path');
         fake.gesture({ center: [11, 61] });
         fake.layer.choose('c', 'path');
-        fake.layer.draw({ ...LONG, outing: true });
+        fake.layer.draw(LONG);
         expect([fake.moves, fake.camera.lng]).toEqual([[], 11]);
         // Another one is another press.
         fake.layer.choose('a', 'other');
@@ -449,7 +450,7 @@ describe('the camera', () => {
         const fake = setup();
         fake.layer.choose('path');
         fake.layer.choose('c', 'path');
-        fake.layer.draw({ ...LONG, outing: true });
+        fake.layer.draw(LONG);
         expect(fake.moves.map((move) => move.how)).toEqual(['fit']);
     });
 
@@ -588,7 +589,7 @@ describe('the camera', () => {
             const fake = setup(size);
             if (listed) fake.layer.spots([{ ...SPOTS[0]!, kind: listed, bounds: LONG.bounds }]);
             fake.layer.choose('a');
-            fake.layer.draw({ ...LONG, outing: listed === 'outing' });
+            fake.layer.draw(LONG);
             expect(fake.moves).toHaveLength(1);
             return fake.moves[0]!.options.padding;
         };

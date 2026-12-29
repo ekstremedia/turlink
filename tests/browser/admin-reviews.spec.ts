@@ -3,8 +3,9 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { encodeRouteId } from '../../resources/js/map/view-link';
-import { liveMapReady } from './support';
+import { liveMapReady, metres, type Place } from './support';
 import { register } from './accounts-support';
+import { axeViolations } from './accessibility';
 import { administrator } from './administrator';
 import { databaseMissing, psqlConnection, readMarker } from './database';
 import { xsrf } from './trips-support';
@@ -27,43 +28,96 @@ const pathWidth = (page: Page, id: string) =>
         return width;
     }, id);
 
+/** Both the pin dialog and the route's place list should leave the same route selected at the chosen point. */
+async function centredOnPlace(page: Page, place: Place, title: string) {
+    await expect(page.getByTestId('route-place-dialog')).toBeHidden();
+    await expect
+        .poll(async () => {
+            const camera = await page.getByTestId('map-canvas').evaluate((element) => {
+                const live = (element as any)[Symbol.for('turlink.live-map')];
+                return live.map.isMoving() ? null : live.camera();
+            });
+            return camera && camera.zoom >= 16 && metres(camera, place) < 1;
+        })
+        .toBe(true);
+    await expect(page.getByTestId('route-preview-title')).toHaveText(title);
+}
+
+/** Follow the published elevation profile with the pointer, then reach its final 18 m point by keyboard. */
+async function inspectProfile(page: Page) {
+    const handle = page.getByTestId('route-profile-handle');
+    const point = page.getByTestId('route-profile-point');
+    const readout = page.getByTestId('route-profile-readout');
+    await expect(handle).toHaveAttribute('type', 'range');
+    await handle.scrollIntoViewIfNeeded();
+    const { width, height } = (await handle.boundingBox())!;
+    await handle.hover({ position: { x: 2, y: height / 2 } });
+    await expect(point).toBeInViewport();
+    await expect(readout).toContainText(/\d/);
+    const first = (await point.boundingBox())!;
+    const text = await readout.innerText();
+    await handle.hover({ position: { x: width - 2, y: height / 2 } });
+    await expect(readout).not.toHaveText(text);
+    await expect
+        .poll(async () => {
+            const last = await point.boundingBox();
+            return last ? Math.hypot(last.x - first.x, last.y - first.y) : 0;
+        })
+        .toBeGreaterThan(10);
+    await page.mouse.move(0, 0);
+    await expect(point).toBeHidden();
+    await handle.focus();
+    await expect(point).toBeVisible();
+    await handle.press('Home');
+    await expect(readout).toContainText(/\b20\s*m\b/);
+    await handle.press('End');
+    await expect(readout).toContainText(/\b18\s*m\b/);
+    await handle.press('Tab');
+    await expect(point).toBeHidden();
+}
+
 /** A synthetic contribution with a recognisable line and an off-centre place. */
-async function submit(sender: Page, title: string, showAuthor = false, heights = true): Promise<string> {
+async function proposal(sender: Page, title: string, showAuthor: boolean, heights: boolean) {
     const options = await sender.request.get('/account/contributed-routes');
     expect(options.ok()).toBe(true);
     const { terms } = await options.json();
+    return {
+        route: {
+            title,
+            description: 'Synthetic review text',
+            source: 'drawing',
+            segments: [
+                [
+                    [10, 60, heights ? 20 : null],
+                    [10.001, 60.002, heights ? 26 : null],
+                    [10.004, 60.003, heights ? 18 : null],
+                ],
+            ],
+            places: [{ kind: 'parking', lat: 60.002, lon: 10.001, name: 'North', note: 'Visible in preview' }],
+        },
+        activity: 'walking',
+        grade: 'easy',
+        finish: 'one_way',
+        months: [6],
+        suitable: [],
+        access: '',
+        show_author: showAuthor,
+        month: null,
+        duration_s: null,
+        licence: 'CC0',
+        changes: '',
+        locale: 'nb',
+        terms,
+        walked: true,
+        accepted: true,
+    };
+}
+
+async function submit(sender: Page, title: string, showAuthor = false, heights = true): Promise<string> {
+    const data = await proposal(sender, title, showAuthor, heights);
     const submitted = await sender.request.post('/account/contributed-routes', {
         headers: { 'X-XSRF-TOKEN': await xsrf(sender) },
-        data: {
-            route: {
-                title,
-                description: 'Synthetic review text',
-                source: 'drawing',
-                segments: [
-                    [
-                        [10, 60, heights ? 20 : null],
-                        [10.001, 60.002, heights ? 26 : null],
-                        [10.004, 60.003, heights ? 18 : null],
-                    ],
-                ],
-                places: [{ kind: 'parking', lat: 60.002, lon: 10.001, name: 'North', note: 'Visible in preview' }],
-            },
-            activity: 'walking',
-            grade: 'easy',
-            finish: 'one_way',
-            months: [6],
-            suitable: [],
-            access: '',
-            show_author: showAuthor,
-            month: null,
-            duration_s: null,
-            licence: 'CC0',
-            changes: '',
-            locale: 'nb',
-            terms,
-            walked: true,
-            accepted: true,
-        },
+        data,
     });
     expect(submitted.ok()).toBe(true);
     const { id } = await submitted.json();
@@ -218,15 +272,11 @@ test('select a known route directly, find the approval and open its editor or ad
     }
 });
 
-test('inspect the map and notes, mark the current version, then approve the checked row', async ({
-    page,
-    browser,
-    baseURL,
-}) => {
+test('inspect the map and notes, then approve the checked row from the list', async ({ page, browser, baseURL }) => {
     test.skip(!!databaseMissing() || !readMarker(), 'The admin test needs the suite database.');
     test.setTimeout(90_000);
     const sender = await browser.newPage({ baseURL });
-    const reader = await browser.newPage({ baseURL });
+    const reader = await browser.newPage({ baseURL, hasTouch: true });
     try {
         const handle = await register(sender, t);
         const title = `Granlia ${handle}`;
@@ -321,7 +371,6 @@ test('inspect the map and notes, mark the current version, then approve the chec
         await expect(place).toHaveAttribute('aria-pressed', 'true');
         await expect.poll(offset).toBeLessThan(2);
         await expect(dialog.getByRole('button', { name: t('admin.reviews.reject') })).toBeEnabled();
-        await dialog.getByRole('button', { name: t('admin.reviews.mark') }).click();
         await expect(dialog.getByRole('button', { name: t('admin.reviews.approve') })).toBeEnabled();
         await page.keyboard.press('Escape');
         await checkbox.check();
@@ -387,6 +436,8 @@ test('inspect the map and notes, mark the current version, then approve the chec
         await result.click();
         const preview = reader.getByTestId('route-preview');
         await expect(preview).toContainText(t('routes.community.anonymous'));
+        await expect(preview.getByTestId('route-author-open')).toHaveCount(0);
+        await expect(preview.getByTestId('route-author').getByRole('button')).toHaveCount(0);
         await expect(preview).toContainText('Visible in preview');
 
         // A second walker sees the actual catalogue response. No route or account request is stubbed.
@@ -398,6 +449,17 @@ test('inspect the map and notes, mark the current version, then approve the chec
         await expect(preview).toContainText('Synthetic review text');
         await expect(preview).toContainText('Visible in preview');
         await expect(preview.getByTestId('route-author')).toContainText(t('routes.preview.walker'));
+        await reader.getByTestId('route-profile-handle').tap({ position: { x: 80, y: 20 } });
+        await expect(reader.getByTestId('route-profile-point')).toBeInViewport();
+        await reader.getByTestId('route-places-toggle').tap();
+        await expect(reader.getByTestId('route-profile-point')).toBeHidden();
+        await reader.getByTestId('route-place-open').tap();
+        const publicPlace = reader.getByTestId('route-place-dialog');
+        await expect(publicPlace).toContainText('North');
+        await expect(publicPlace).toContainText('Visible in preview');
+        await expect(publicPlace.getByTestId('route-place-zoom')).toBeInViewport({ ratio: 1 });
+        await reader.keyboard.press('Escape');
+        await expect(publicPlace).toBeHidden();
         await reader.getByTestId('route-more').click();
         await reader.getByTestId('route-more-report').click();
         await reader.getByTestId('route-report-category').selectOption('danger');
@@ -435,5 +497,328 @@ test('inspect the map and notes, mark the current version, then approve the chec
     } finally {
         await reader.close();
         await sender.close();
+    }
+});
+
+test('compare a second walker’s corrections to the published route before and after approval', async ({
+    page,
+    browser,
+    baseURL,
+}) => {
+    test.skip(!!databaseMissing() || !readMarker(), 'The admin test needs the suite database.');
+    test.setTimeout(90_000);
+    const { username } = await administrator(page);
+    const title = 'Brook ' + username;
+    const id = await submit(page, title, true);
+    await page.goto('/admin/reviews?q=' + username);
+    const dialog = page.getByRole('dialog');
+    const approve = async () => {
+        await dialog.getByRole('button', { name: t('admin.reviews.approve') }).click();
+        await expect(page.getByText(t('admin.reviews.done.approve'), { exact: true })).toBeVisible();
+    };
+    await page.getByRole('button', { name: title, exact: true }).click();
+    await expect(dialog.getByTestId('plan-preview')).toBeVisible();
+    await expect(dialog.getByTestId('review-compare')).toHaveCount(0);
+    await approve();
+
+    // These first publications fall between the two versions of Brook. A correction must not bump it to the top.
+    const newer = 'Pines ' + username;
+    const anonymous = 'Meadow ' + username;
+    await submit(page, newer, true);
+    await submit(page, anonymous);
+    await page.goto('/admin/reviews?q=' + username);
+    for (const name of [newer, anonymous]) {
+        await page.locator('tbody tr').filter({ hasText: name }).getByRole('checkbox').check();
+    }
+    await page.getByRole('button', { name: t('admin.reviews.bulk').replace('{count}', '2') }).click();
+    await dialog.getByRole('button', { name: t('admin.reviews.approve') }).click();
+    await expect(page.getByText(t('admin.reviews.done.approve'), { exact: true })).toBeVisible();
+
+    const editor = await browser.newPage({ baseURL });
+    try {
+        const handle = await register(editor, t);
+        const data = await proposal(editor, title, true, true);
+        data.route.description = 'Cross the brook at the bridge.';
+        data.route.segments[0]![1] = [10.0012, 60.0021, 26];
+        const bridge = { kind: 'toilet', name: 'Bridge', lat: 60.0021, lon: 10.0012, note: 'Open daily' };
+        data.route.places[0]!.lon += 0.00004;
+        data.route.places.push(bridge);
+        const result = await editor.request.post(`/account/contributed-routes/${id}/revisions`, {
+            headers: { 'X-XSRF-TOKEN': await xsrf(editor) },
+            data: { ...data, revision: 1, changes: 'Corrected a bend and added a toilet.' },
+        });
+        expect(result.ok()).toBe(true);
+        await page.goto('/admin/reviews?q=' + handle);
+        await page.getByRole('button', { name: title, exact: true }).click();
+        await expect(dialog.getByRole('link', { name: '@' + handle, exact: true })).toBeVisible();
+        await expect(dialog).toContainText(t('admin.reviews.owner').replace('{name}', '@' + username));
+        await expect(dialog).toContainText(t('admin.reviews.editor').replace('{name}', '@' + handle));
+        const added = dialog.getByTestId('review-new-place');
+        await expect(added).toContainText(bridge.name);
+        await expect(added).toContainText(bridge.note);
+        await added.click();
+        await expect(dialog.getByTestId('review-inspection')).toContainText(bridge.name);
+        const moved = dialog.getByTestId('review-move');
+        await expect(moved).toContainText(/North.*2\s*m/);
+        await moved.click();
+        const before = dialog.getByTestId('review-move-before');
+        const after = dialog.getByTestId('review-move-after');
+        await expect(before).toBeInViewport();
+        await expect(after).toBeInViewport();
+        await expect(before).toHaveText(t('admin.reviews.before'));
+        await expect(after).toHaveText(t('admin.reviews.after'));
+        const from = (await before.boundingBox())!;
+        const to = (await after.boundingBox())!;
+        expect(Math.abs(to.x - from.x)).toBeGreaterThan(15);
+        await dialog.getByTestId('review-fit').click();
+        await expect(after).toBeHidden();
+        const compare = dialog.getByTestId('review-compare');
+        await compare.click();
+        const diff = dialog.getByTestId('review-diff');
+        await expect(diff).toContainText('Synthetic review text');
+        await expect(diff).toContainText(data.route.description);
+        await expect(diff.getByTestId('review-place-change')).toHaveCount(2);
+        await expect(diff).toContainText(t('admin.reviews.added'));
+        await expect(diff).toContainText(t('admin.reviews.dashed_before'));
+        await expect(dialog.getByTestId('review-fit')).toBeVisible();
+        await diff.getByTestId('review-focus-change').click();
+        await dialog.getByRole('button', { name: t('admin.reviews.base_version').replace('{n}', '1') }).click();
+        await expect(diff).toContainText(t('admin.reviews.dashed_after'));
+        await expect(dialog.getByTestId('review-pin')).toHaveCount(1);
+        await diff.getByRole('button', { name: /Bridge/ }).click();
+        await expect(dialog.getByTestId('review-inspection')).toContainText('Bridge');
+        await expect(dialog.getByTestId('review-pin')).toHaveCount(2);
+        await page.setViewportSize({ width: 375, height: 740 });
+        expect(await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+        await approve();
+        await page.goto('/admin/reviews?route=' + id);
+        await compare.click();
+        await expect(diff).toContainText('Open daily');
+        await expect(dialog).toContainText(t('admin.reviews.version').replace('{n}', '2'));
+        await editor.goto('/map?r=' + id);
+        await liveMapReady(editor);
+        await expect(editor.getByTestId('route-author')).toContainText(username);
+        await editor.getByTestId('route-author-open').click();
+        await expect(editor.getByTestId('route-author-dialog')).toBeVisible();
+        await editor.keyboard.press('Escape');
+        await expect(editor.getByTestId('route-author-dialog')).toBeHidden();
+        await expect(editor.getByTestId('route-preview-title')).toHaveText(title);
+        await inspectProfile(editor);
+        // Intercept the handoff synchronously: no location or request can leave the browser.
+        await editor.evaluate(() => {
+            window.open = (...args) => {
+                Object.assign(window, { opened: args });
+                return null;
+            };
+        });
+        const opened = () => editor.evaluate(() => Reflect.get(window, 'opened'));
+        const place = editor.getByTestId('route-place-dialog');
+        const badge = editor
+            .getByTestId('route-place-pin')
+            .and(editor.getByRole('button', { name: bridge.name, exact: true }));
+        await expect(badge).toBeVisible();
+        await editor.getByTestId('map-finder-close').click();
+        await expect(editor.getByTestId('route-selected-open')).toHaveText(title);
+        await expect(editor.getByTestId('route-place-pin')).toHaveCount(0);
+        await editor.getByTestId('route-selected-open').click();
+        await expect(badge).toBeVisible();
+        // The badge still lets a pan start there. Hold it still before release so the map has no momentum.
+        await badge.hover();
+        const tip = editor.getByTestId('route-place-tooltip');
+        await expect(tip).toBeInViewport({ ratio: 1 });
+        await expect(tip).toContainText(bridge.name);
+        await expect(tip).toContainText(t('trip.story.toilet'));
+        await expect(tip).toContainText(bridge.note);
+        await expect(badge).not.toHaveAttribute('title');
+        const box = (await badge.boundingBox())!;
+        await editor.mouse.down();
+        await expect(tip).toBeHidden();
+        await editor.mouse.move(box.x + box.width / 2 + 65, box.y + box.height / 2, { steps: 8 });
+        await editor.waitForTimeout(200);
+        await editor.mouse.up();
+        await expect.poll(async () => (await badge.boundingBox())!.x - box.x).toBeGreaterThan(40);
+        await expect(place).toBeHidden();
+        await badge.click();
+        await expect(tip).toBeHidden();
+        await expect(place).toContainText(bridge.name);
+        await expect(place).toContainText(bridge.note);
+        expect(await opened()).toBeUndefined();
+        await place.getByTestId('route-place-google').click();
+        expect(await opened()).toEqual([
+            'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(bridge.lat + ',' + bridge.lon),
+            '_blank',
+            'noopener,noreferrer',
+        ]);
+        await place.getByTestId('route-place-zoom').click();
+        await centredOnPlace(editor, bridge, title);
+
+        const parking = data.route.places[0]!;
+        await editor.getByTestId('route-places-toggle').click();
+        const list = editor.getByTestId('route-places');
+        await list.getByTestId('route-place-open').filter({ hasText: parking.name }).click();
+        await expect(place).toContainText(parking.name);
+        await expect(place).toContainText(parking.note);
+        await editor.keyboard.press('Escape');
+        await expect(place).toBeHidden();
+        await list.getByTestId('route-place-locate').first().click();
+        await centredOnPlace(editor, parking, title);
+        const history = editor.getByTestId('route-history-toggle');
+        await expect(history).toContainText(handle);
+        await history.click();
+        await expect(editor.getByTestId('route-history')).toContainText('Corrected a bend and added a toilet.');
+        await expect(editor.getByTestId('route-history')).toContainText(username);
+
+        // Return through the actual map menu, including the published version id in the editor link.
+        await editor.getByTestId('route-more').click();
+        await editor.getByTestId('route-amend').click();
+        const publish = editor.locator('[data-tool=submit]:visible');
+        await expect(publish).toHaveAccessibleName(t('gpx.picture.amend'));
+        await publish.click();
+        const form = editor.getByTestId('submit-route');
+        const next = form.getByTestId('route-next');
+        await next.click();
+        await expect(form.getByTestId('submission-description')).toHaveValue(data.route.description);
+        await form.getByTestId('submission-description').fill('Use the footbridge on the left.');
+        await form.getByTestId('amendment-changes').fill('Clarified which bridge to take.');
+        await next.click();
+        await expect(form.locator('.plan-places input')).toHaveCount(0);
+        await next.click();
+        await form.getByTestId('route-walked').check();
+        await form.getByTestId('route-accepted').check();
+        const [response] = await Promise.all([
+            editor.waitForResponse(`/account/contributed-routes/${id}/revisions`),
+            next.click(),
+        ]);
+        expect(await response.json()).toMatchObject({ id, revision: 3 });
+        expect((await (await editor.request.get('/account/route-plans')).json()).plans).toEqual([]);
+        const published = await (await editor.request.get(`/api/routes/${id}/history`)).json();
+        expect(published.revisions.map((entry: { revision: number }) => entry.revision)).toEqual([2, 1]);
+    } finally {
+        await editor.close();
+    }
+
+    // A guest on a phone sees the creator's credited routes, including the approved edit by another walker.
+    const guest = await browser.newPage({ baseURL, viewport: { width: 390, height: 844 }, hasTouch: true });
+    try {
+        await guest.goto('/map?r=' + id);
+        await liveMapReady(guest);
+        const author = guest.getByTestId('route-author');
+        const details = guest.getByTestId('route-details');
+        await expect(author).toContainText(username);
+        await expect(details).toBeVisible();
+        await expect.poll(async () => (await author.boundingBox())!.y < (await details.boundingBox())!.y).toBe(true);
+        await author.getByTestId('route-author-open').tap();
+        const routes = guest.getByTestId('route-author-dialog');
+        const rows = routes.getByTestId('author-route');
+        await expect(rows).toHaveCount(2);
+        await expect(rows).toContainText([newer, title]);
+        await expect(routes).not.toContainText(anonymous);
+        for (const row of await rows.all()) await expect(row.locator('svg').first()).toBeVisible();
+        expect(await routes.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+        await rows.first().tap();
+        await expect(routes).toBeHidden();
+        await expect(guest.getByTestId('route-preview-title')).toHaveText(newer);
+        await expect(author).toContainText(username);
+        await guest.getByTestId('route-follow').tap();
+        await guest.getByTestId('map-pair-route').tap();
+        await guest.getByTestId('map-follow-name').tap();
+        const panel = guest.getByTestId('map-follow-details');
+        await expect(panel).toBeVisible();
+        await expect(panel).toContainText(username);
+        await expect(panel).toContainText('Visible in preview');
+        await expect(guest.locator('dialog[open]')).toHaveCount(0);
+        await panel.getByTestId('route-profile-handle').tap({ position: { x: 80, y: 20 } });
+        await expect(guest.getByTestId('route-profile-point')).toBeVisible();
+    } finally {
+        await guest.close();
+    }
+});
+
+test('a byline previews four routes, then opens the searchable collection, public edits and a guarded request', async ({
+    page,
+    browser,
+    baseURL,
+}) => {
+    test.skip(!!databaseMissing() || !readMarker(), 'The contributor page needs the suite database.');
+    const username = await register(page, t);
+    const titles = ['North ridge', 'Alder grove', 'Birch lake', 'Elm woods', 'Cedar hill'];
+    const ids = [];
+    for (const title of titles) ids.push(await submit(page, title, true));
+    await submit(page, 'Uncredited trail');
+    const anchor = ids[0]!;
+    // Assign distinct first publication dates to this synthetic walker's routes, independent of test speed.
+    const publish = () => {
+        const db = psqlConnection(readMarker()!.url);
+        try {
+            execFileSync('psql', [db.url, '-Xq', '-v', 'ON_ERROR_STOP=1', '-v', 'owner=' + username], {
+                env: db.env,
+                input: `UPDATE contributed_route_versions v SET status='accepted', reviewed_at=now() - interval '1 day' + v.id * interval '1 second'
+                          FROM contributed_routes r JOIN users u ON r.owner_id=u.id
+                         WHERE r.id=v.route_id AND u.username=:'owner' AND v.id=r.latest_version AND v.status<>'accepted';
+                        UPDATE contributed_routes r SET published_version=latest_version FROM users u
+                         WHERE r.owner_id=u.id AND u.username=:'owner';`,
+            });
+        } finally {
+            db.remove();
+        }
+    };
+    publish();
+    const data = await proposal(page, titles[0]!, true, true);
+    data.route.description = 'A new bridge near the shelter.';
+    const revision = await page.request.post('/account/contributed-routes/' + anchor + '/revisions', {
+        headers: { 'X-XSRF-TOKEN': await xsrf(page) },
+        data: { ...data, revision: 1, changes: 'Updated the description of the bridge.' },
+    });
+    expect(revision.ok()).toBe(true);
+    publish();
+    const reader = await browser.newPage({ baseURL, viewport: { width: 1440, height: 900 } });
+    try {
+        await register(reader, t);
+        await reader.goto('/map?r=' + anchor);
+        await liveMapReady(reader);
+        await reader.getByTestId('route-author-open').click();
+        await expect(reader.getByTestId('author-route')).toContainText(titles.slice(1).reverse());
+        await expect(reader.getByTestId('author-route')).toHaveCount(4);
+        await reader.getByTestId('author-routes-all').click();
+        await expect(reader).toHaveURL('/routes/' + anchor + '/author');
+        const rows = reader.getByTestId('author-result');
+        await expect(rows).toHaveCount(5);
+        await expect(rows.first()).toContainText('Cedar hill');
+        await expect(reader.getByTestId('author-stats').locator('dd').first()).toHaveText('5');
+        await expect(reader.getByTestId('author-page')).not.toContainText('Uncredited trail');
+        await expect(reader.getByTestId('author-edit')).toContainText('Updated the description of the bridge.');
+        await expect(reader.getByTestId('author-edit').locator('a')).toHaveAttribute('href', '/map?r=' + anchor);
+        expect(await axeViolations(reader, 'main')).toEqual([]);
+        await reader.getByTestId('sort-title').click();
+        await expect(rows.first()).toContainText('Alder grove');
+        await reader.getByTestId('sort-title').click();
+        await expect(rows.first()).toContainText('North ridge');
+        const search = reader.getByTestId('author-search');
+        await expect(reader.locator('.author-search svg circle')).toBeVisible();
+        await search.fill('north ');
+        await expect(rows).toHaveCount(1);
+        await expect(search).toHaveValue('north ');
+        await search.pressSequentially('ridge');
+        await expect(reader).toHaveURL(/q=north\+ridge/);
+        await expect(rows).toHaveCount(1);
+        await search.fill('no such walk');
+        await expect(rows).toHaveCount(0);
+        await expect(reader.getByText(t('contributor.no_routes'))).toBeVisible();
+        await search.clear();
+        await expect(rows).toHaveCount(5);
+        await reader.getByTestId('author-add').click();
+        await expect(reader.getByTestId('author-relationship')).toHaveText(t('contributor.sent'));
+        await reader.reload();
+        await expect(reader.getByTestId('author-relationship')).toHaveText(t('contributor.sent'));
+        await reader.setViewportSize({ width: 320, height: 568 });
+        await reader.goto('/es/routes/' + anchor + '/author');
+        await expect(rows).toHaveCount(5);
+        await reader.getByRole('combobox').selectOption('title');
+        await expect(rows.first()).toContainText('Alder grove');
+        expect(await reader.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+        await rows.first().getByRole('link').click();
+        await expect(reader.getByTestId('route-preview-title')).toHaveText('Alder grove');
+    } finally {
+        await reader.close();
     }
 });

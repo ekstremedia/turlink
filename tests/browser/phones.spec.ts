@@ -202,6 +202,7 @@ test('the menu and the layers panel show every row on a phone on its side', asyn
 test('the signed-in menu keeps the language and theme controls in sight in landscape', async ({ page }) => {
     await account(page);
     for (const [width, height] of [
+        [480, 320],
         [568, 320],
         [740, 360],
     ] as const) {

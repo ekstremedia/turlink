@@ -13,7 +13,7 @@ use laravel::testing::prelude::*;
 
 /// Every address a GET answers that is not a public page, and why it is not in the sitemap. An address that ends in `/` covers
 /// all under it. A page here that anyone can open must answer `noindex`, or be of no use to somebody who searches.
-const NOT_LISTED: [(&str, &str); 30] = [
+const NOT_LISTED: [(&str, &str); 32] = [
     ("/{fallback}", "the 404 of every address there is not"),
     ("/_workflow/", "the framework's own"),
     ("/api/", "the apps' JSON"),
@@ -23,6 +23,10 @@ const NOT_LISTED: [(&str, &str); 30] = [
     ("/avatars/", "opted-in profile photos, noindex"),
     ("/broadcasting/", "the live connection's own"),
     ("/community-texts", "localized JSON loaded by the route library"),
+    (
+        "/routes/{id}/author",
+        "a current public byline with viewer-specific friend actions, noindex",
+    ),
     ("/map/", "texts the map fetches: JSON, not pages"),
     ("/.well-known/", "app associations and the public security contact"),
     ("/tiles/", "the map's files"),
@@ -38,6 +42,7 @@ const NOT_LISTED: [(&str, &str); 30] = [
     ("/w", "per-walk link, noindex"),
     ("/live", "earlier per-walk links, noindex"),
     ("/t/", "a shared trip is for those who have its link: noindex"),
+    ("/sources", "permanent redirect to /kilder"),
     ("/tech-stack", "hidden on purpose: noindex"),
     ("/login", "a form; nobody searches for it who does not know the site"),
     ("/register", "a form, and closed at times"),
@@ -56,8 +61,9 @@ const SIGNED_IN: [&str; 5] = ["/stats", "/profile", "/profile/", "/friends", "/t
 /// With the same photo layers and colour fade as the front page, 23,609 / 23,612 / 23,721 / 23,847.
 /// The shared language switch and synchronized theme colours bring this to 25,758 / 25,770 / 25,812 / 25,911.
 /// Inlining the heart and removing the two ridge layers measures 35,598 / 35,610 / 35,652 / 35,751.
+/// The language menu includes four inline flags and a check. The largest page measures 37,224 bytes.
 /// No photo is requested, even after a theme change (tests/browser/front-page.spec.ts).
-const ABOUT_BYTES: usize = 35_930;
+const ABOUT_BYTES: usize = 37_411;
 
 /// Every public page in every language: the page, the language and the address.
 fn addresses() -> Vec<(PublicPage, Locale, String)> {
@@ -218,6 +224,7 @@ async fn every_public_page_can_be_read_without_scripts(app: Application) {
             PublicPage::Map => ["map.title", "meta.map.description"],
             PublicPage::Gpx => ["gpx.open.heading", "gpx.intro"],
             PublicPage::Changelog => ["changelog.heading", "changelog.intro"],
+            PublicPage::Sources => ["sources.heading", "sources.intro"],
             PublicPage::About => ["about.heading", "about.intro"],
             PublicPage::Privacy => ["legal.privacy.heading", "legal.privacy.intro"],
             PublicPage::Terms => ["legal.terms.heading", "legal.terms.intro"],
@@ -765,4 +772,57 @@ async fn the_public_history_is_the_same_on_the_home_page_and_in_settings(app: Ap
         assert!(!feed.text().contains("changelog.note."));
     }
     app.get("/api/changelog/fr").await.assert_status(404);
+}
+
+/// Readers can bookmark any entry in any language without running the search or the illustration.
+#[laravel::test]
+async fn sources_are_public_cacheable_and_have_the_same_permalinks_in_every_language(app: Application) {
+    let mut first = None;
+    for locale in Locale::ALL {
+        let path = locale.path("/kilder");
+        app.get(locale.path("/sources"))
+            .await
+            .assert_status(301)
+            .assert_header("location", &path);
+        app.get(locale.path("/"))
+            .await
+            .assert_see_html(&format!(r#"href="{path}""#));
+        let page = app.get(&path).await;
+        page.assert_ok()
+            .assert_header_missing("set-cookie")
+            .assert_header("cache-control", "public, no-cache")
+            .assert_dont_see_html("/tech-stack")
+            .assert_dont_see_html("php.net")
+            .assert_dont_see_html("<iframe");
+        app.get(&path)
+            .header("if-none-match", page.header("etag").unwrap())
+            .await
+            .assert_status(304);
+
+        let html = without_scripts(&page.text());
+        let mut ids = BTreeSet::new();
+        for part in html.split(r#"<article id=""#).skip(1) {
+            let (id, content) = part.split_once('"').unwrap();
+            let entry = content.split_once("</article>").unwrap().0;
+            assert!(ids.insert(id.to_owned()), "duplicate #{id}");
+            assert!(entry.contains(&format!(r##"href="#{id}""##)), "{id}");
+            assert!(entry.contains(locale.t(&format!("sources.{id}.text"))), "{id}");
+            assert!(entry.contains("class=\"reading\""), "{id}");
+        }
+        for id in [
+            "openstreetmap",
+            "openmaptiles",
+            "mapterhorn",
+            "satellite",
+            "yr",
+            "varsom",
+            "laravel-rust",
+            "rust",
+            "gsap",
+        ] {
+            assert!(ids.contains(id), "missing #{id}");
+        }
+        assert_eq!(first.get_or_insert_with(|| ids.clone()), &ids);
+    }
+    app.get("/fr/kilder").await.assert_status(404);
 }

@@ -16,6 +16,11 @@ describe('the profile’s path', () => {
         expect(drawn).toHaveLength(3);
     });
 
+    it('uses each published point’s distance along the route when available', () => {
+        const drawn = points(profilePaths([100, 120, 110], [0, 0.25, 1]).line);
+        expect(drawn[1]![0]).toBe(PROFILE_WIDTH / 4);
+    });
+
     it('puts the lowest sample at 83 % of the height from the top and the highest at 13 %', () => {
         const drawn = points(profilePaths([100, 150, 125]).line);
         expect(drawn[0]![1]).toBeCloseTo(PROFILE_HEIGHT * 0.83, 6);

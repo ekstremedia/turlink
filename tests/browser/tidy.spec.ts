@@ -49,6 +49,7 @@ for (const size of SIZES) {
         for (const [state, path] of [
             ['front', '/'],
             ['about', '/about'],
+            ['sources', '/kilder'],
             ['changelog', '/changelog'],
             ['privacy', '/privacy'],
             ['login', '/login'],

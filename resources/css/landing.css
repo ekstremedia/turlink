@@ -35,29 +35,9 @@
     justify-content: center;
     font-size: min(1rem, 4.4vw);
 }
-.front-tools {
-    display: flex;
-    margin-right: -12px;
-}
-.front-tools summary {
-    display: flex;
-    justify-content: center;
-}
-.front-tools svg {
-    display: block;
-}
-.front-tools [data-flag] svg {
-    width: 24px;
-    border-radius: 3px;
-}
-.front-tools .lang ul {
-    top: 48px;
-    bottom: auto;
-    right: -44px;
-    width: max-content;
-    max-width: 100cqi;
-    max-height: calc(100svh - var(--head));
-    overflow: auto;
+.front .quiet-foot-end {
+    gap: 0;
+    margin-left: 0;
 }
 @media (max-width: 699px) {
     .front .brand {

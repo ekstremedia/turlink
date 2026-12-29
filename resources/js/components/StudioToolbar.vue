@@ -37,6 +37,7 @@ const props = defineProps<{
     saveable: boolean;
     project?: string;
     account?: boolean;
+    amending?: boolean;
     dirty: boolean;
 }>();
 const emit = defineEmits<{
@@ -135,6 +136,7 @@ function tryExample() {
             </button>
             <template v-else>
                 <button
+                    v-if="!amending"
                     type="button"
                     class="btn outline project-save"
                     data-tool="save"
@@ -145,7 +147,12 @@ function tryExample() {
                 >
                     {{ t('gpx.menu.save') }}
                 </button>
-                <PublishRoute data-tool="submit" :disabled="!saveable" @click="library('submit')" />
+                <PublishRoute
+                    data-tool="submit"
+                    :amending="amending"
+                    :disabled="!saveable"
+                    @click="library('submit')"
+                />
                 <button
                     type="button"
                     class="btn primary export"
@@ -189,15 +196,17 @@ function tryExample() {
             <button type="button" data-menu="walks" @click="choose('walks')">
                 <AppIcon name="route" />{{ t('gpx.open.walks') }}
             </button>
-            <button type="button" data-menu="save" :disabled="!saveable" @click="projectCommand('save')">
-                <AppIcon name="check" />{{ t('gpx.menu.save') }}
-            </button>
-            <button type="button" data-menu="save-as" :disabled="!saveable" @click="projectCommand('save-as')">
-                <AppIcon name="pencil" />{{ t('gpx.menu.save_as') }}
-            </button>
-            <button type="button" data-menu="copy" :disabled="!saveable" @click="projectCommand('copy')">
-                <AppIcon name="route" />{{ t('gpx.menu.copy') }}
-            </button>
+            <template v-if="!amending">
+                <button type="button" data-menu="save" :disabled="!saveable" @click="projectCommand('save')">
+                    <AppIcon name="check" />{{ t('gpx.menu.save') }}
+                </button>
+                <button type="button" data-menu="save-as" :disabled="!saveable" @click="projectCommand('save-as')">
+                    <AppIcon name="pencil" />{{ t('gpx.menu.save_as') }}
+                </button>
+                <button type="button" data-menu="copy" :disabled="!saveable" @click="projectCommand('copy')">
+                    <AppIcon name="route" />{{ t('gpx.menu.copy') }}
+                </button>
+            </template>
             <button type="button" data-menu="draw" @click="choose('draw')">
                 <AppIcon name="pen-line" />{{ t('gpx.open.draw') }}
             </button>

@@ -4,19 +4,20 @@ import { h, nextTick, ref, type Component } from 'vue';
 import nb from '../../lang/nb.json';
 import { createRecordCore } from '../../resources/js/record/core';
 import type { RouteApi } from '../../resources/js/record/api';
-import { fromWalk, type Plan, type RouteData } from '../../resources/js/route-library/route';
+import { fromFile, fromWalk, type Plan, type RouteData } from '../../resources/js/route-library/route';
 import Submission from '../../resources/js/route-library/Submission.vue';
 import RouteLibrary from '../../resources/js/route-library/RouteLibrary.vue';
-import { core, trackOf } from '../unit/support';
+import { core, trackFromGpx, trackOf } from '../unit/support';
 import { easing, mountPage } from './mount';
 
 const api = vi.hoisted(() => vi.fn<RouteApi['routes']>());
 const current = vi.hoisted(() => vi.fn(() => true));
 const zones = vi.hoisted(() => vi.fn());
+const showPlace = vi.hoisted(() => vi.fn());
 vi.mock('../../resources/js/route-library/PreviewMap.vue', () => ({
     default: {
         name: 'PreviewMap',
-        methods: { fit: vi.fn(), focusGap: vi.fn() },
+        methods: { fit: vi.fn(), focusGap: vi.fn(), showPlace },
         render() {
             return null;
         },
@@ -151,7 +152,7 @@ describe('submitting a route for review', () => {
             expect.objectContaining({ segments: [original.segments.flat()], places: [] }),
             expect.objectContaining({
                 walked_on: null,
-                show_author: false,
+                show_author: true,
                 join_gaps: true,
                 from_index: 0,
                 to_index: 5,
@@ -253,7 +254,7 @@ describe('submitting a route for review', () => {
         expect(pin()?.checked).toBe(false);
         await click(pin()!);
         expect(host.textContent).not.toContain('Hide');
-        expect(by(host, 'route-author').checked).toBe(false);
+        expect(by(host, 'route-author').checked).toBe(true);
         await click(by(host, 'route-author'));
         for (let n = 0; n < 2; n++) await click(host.querySelector<HTMLButtonElement>('.publish-actions .outline')!);
         await change(by(host, 'publish-start'), '2');
@@ -262,8 +263,10 @@ describe('submitting a route for review', () => {
         await click(by(host, 'route-next'));
         await click(by(host, 'route-next'));
         expect(pin()?.checked).toBe(false);
+        expect(by(host, 'route-author').checked).toBe(false);
         await click(pin()!);
         await click(by(host, 'route-next'));
+        expect(host.querySelector('.publish-summary')?.textContent).toContain(nb['community.editor.anonymous_label']);
         expect(by(host, 'route-next').disabled).toBe(true);
         expect(by(host, 'route-walked').checked).toBe(false);
         expect(by(host, 'route-accepted').checked).toBe(false);
@@ -283,7 +286,7 @@ describe('submitting a route for review', () => {
             to_index: 3,
             trip_id: 'trip',
             trip_revision: 'v1',
-            show_author: true,
+            show_author: false,
             walked: true,
             accepted: true,
             terms: 'terms-1',
@@ -447,7 +450,7 @@ describe('submitting a route for review', () => {
         expect(by(host, 'route-next').disabled).toBe(false);
     });
 
-    it('requires a change note on a credited copy, locks its licence and requests fresh consent for a byline', async () => {
+    it('requires a change note on a credited copy, locks its licence and requests fresh consent after opting out', async () => {
         const credit = { id: 'a', revision: '5', title: 'Original path', author: 'Guide', licence: 'CC-BY-4.0' };
         const submit = vi.fn();
         const host = mountPage(Submission, {
@@ -467,11 +470,10 @@ describe('submitting a route for review', () => {
         expect(host.querySelector('.muted-line a')?.getAttribute('href')).toBe(
             'https://creativecommons.org/licenses/by/4.0/',
         );
-        expect(by(host, 'route-author').checked).toBe(false);
-        await click(by(host, 'route-author'));
         expect(by(host, 'route-author').checked).toBe(true);
         expect(host.textContent).toContain(nb['community.editor.copy_rights']);
         await click(by(host, 'route-next'));
+        expect(host.querySelector('.publish-summary')?.textContent).toContain(nb['community.editor.byline']);
         await click(by(host, 'route-walked'));
         await click(by(host, 'route-accepted'));
         await click(host.querySelector<HTMLButtonElement>('.publish-actions .outline')!);
@@ -645,6 +647,318 @@ describe('submitting a route for review', () => {
     });
 });
 
+describe('proposing changes to a published route', () => {
+    const publication = {
+        id: 'park',
+        version_id: '93',
+        revision: 3,
+        route: {
+            ...route,
+            source: 'walk',
+            author: 'original',
+            activity: 'walking',
+            grade: 'medium',
+            finish: 'one_way',
+            months: [5],
+            suitable: ['children'],
+            access: 'Public bridge',
+            licence: 'CC0',
+            walked_on: '2025-07-01',
+            // A published time under half a minute rounds to zero. It is never an editable duration here.
+            duration_s: 20,
+            changes: 'An older edit',
+        },
+    };
+    it('preserves the full precision, missing heights, markers and upstream credit of a published copy', async () => {
+        const point = { lat: 60.00123456789123, lon: 10.00987654321234 };
+        const credit = { id: 'hill', revision: '31', title: 'Hill', author: 'Guide', licence: 'CC0' };
+        const snapshot = {
+            ...publication.route,
+            source: 'copy',
+            credit,
+            places: [{ ...point, kind: 'parking', name: 'West', note: 'In summer' }],
+            segments: [
+                [
+                    [10.0001234567891, 60.00543210987654, null],
+                    [point.lon, point.lat, 213.1234567890123],
+                    [10.0109876543218, 60.0097654321987, -0.12345678901234],
+                ],
+            ],
+        };
+        const loaded = vi.fn();
+        api.mockResolvedValueOnce({ status: 200, body: { ...publication, route: snapshot } });
+        mountPage(RouteLibrary, { request: 'amend=park.93', tilesUrl: '/tiles', onLoad: loaded });
+        await vi.waitFor(() => expect(loaded).toHaveBeenCalledOnce());
+        const [plan, bytes] = loaded.mock.calls[0]!;
+        const track = await trackFromGpx(new Uint8Array(bytes));
+        const edited = fromFile(track, 'park.gpx', plan);
+        expect(edited.route.segments).toEqual(snapshot.segments);
+        expect(edited.route.places).toEqual(snapshot.places);
+        expect(edited.route.credit).toMatchObject({ id: 'park', revision: '93', original: credit });
+        expect(edited.amendment?.route.credit).toEqual(credit);
+        expect(edited.plan).toBeUndefined();
+    });
+    it('lists changes to the final cut and selected markers without copying their notes or positions', async () => {
+        const pin = { lat: 60, lon: 10, name: null, note: null, kind: 'toilet' };
+        const parking = { lat: 60, lon: 10.01, name: 'Gate', note: 'Open in summer', kind: 'parking' };
+        const send = vi.fn();
+        const host = mountPage(Submission, {
+            source: {
+                amendment: { ...publication, route: { ...publication.route, places: [pin] } },
+                route: {
+                    ...publication.route,
+                    places: [{ ...pin, name: '', note: '' }, parking, { ...parking, name: '', lon: 10.02 }],
+                },
+            },
+            core: engine,
+            tilesUrl: '/tiles',
+            busy: false,
+            terms: 'v1',
+            onSubmit: send,
+        });
+        const summary = () => Array.from(by(host, 'amendment-summary').children, (li) => li.textContent);
+        await click(by(host, 'publish-step-1'));
+        expect(summary()).toEqual(['• La til parkering (Gate).', '• La til parkering.']);
+        await click(by(host, 'amendment-place'));
+        expect(showPlace).toHaveBeenLastCalledWith(parking);
+        await change(by(host, 'amendment-changes'), '  ');
+        expect(by(host, 'route-next').disabled).toBe(false);
+        await click(by(host, 'publish-step-3'));
+        expect(summary()).toEqual(['• La til parkering (Gate).', '• La til parkering.']);
+        expect(by(host, 'route-walked')).toBeNull();
+        await click(by(host, 'publish-step-2'));
+        const boxes = host.querySelectorAll<HTMLInputElement>('.plan-places input');
+        expect(boxes).toHaveLength(2);
+        expect([...boxes].every((box) => box.checked)).toBe(true);
+        await click(boxes[0]!);
+        await click(boxes[1]!);
+        await click(by(host, 'publish-step-3'));
+        expect(summary()).toEqual(['• Ingen endringer.']);
+        await click(by(host, 'publish-step-0'));
+        await change(by(host, 'publish-start'), '1');
+        await click(by(host, 'publish-step-1'));
+        await change(by(host, 'submission-title'), 'Shorter route');
+        expect(summary()).toEqual(['• Endret rutetrasé.', '• Endret tittel.']);
+        await click(by(host, 'publish-step-2'));
+        await click(host.querySelector('.plan-places input')!);
+        await click(by(host, 'publish-step-3'));
+        const lines = ['• La til parkering (Gate).', '• Endret rutetrasé.', '• Endret tittel.'];
+        expect(summary()).toEqual(lines);
+        expect(by(host, 'amendment-summary').querySelectorAll('button')).toHaveLength(1);
+        await click(by(host, 'route-accepted'));
+        expect(by(host, 'route-next').disabled).toBe(true);
+        await click(by(host, 'route-walked'));
+        await click(by(host, 'route-next'));
+        expect(send).toHaveBeenCalledWith(
+            expect.objectContaining({
+                places: [{ ...pin, name: '', note: '' }, parking],
+                segments: [route.segments[0]!.slice(1)],
+            }),
+            expect.objectContaining({ changes: lines.join('\n') }),
+        );
+    });
+    it('restores deselected edits and lets the reviewer locate a removed pin without putting it back', async () => {
+        const gate = { lat: 60, lon: 10, name: 'Gate', note: '', kind: 'parking' };
+        const hut = { ...gate, kind: 'hut', name: 'Lake', lon: 10.01 };
+        const moved = { ...gate, lat: 60.01 };
+        const send = vi.fn();
+        const host = mountPage(Submission, {
+            source: {
+                amendment: { ...publication, route: { ...publication.route, places: [gate, hut] } },
+                route: { ...publication.route, places: [moved] },
+            },
+            core: engine,
+            tilesUrl: '/tiles',
+            busy: false,
+            terms: 'v1',
+            onSubmit: send,
+        });
+        await click(by(host, 'publish-step-1'));
+        await click(by(host, 'amendment-place'));
+        expect(showPlace).toHaveBeenLastCalledWith(moved);
+        await click(by(host, 'publish-step-2'));
+        await click(host.querySelector<HTMLInputElement>('.plan-places input')!);
+        await click(by(host, 'publish-step-3'));
+        expect(by(host, 'amendment-summary').querySelectorAll('button')).toHaveLength(1);
+        await click(by(host, 'amendment-place'));
+        expect(showPlace).toHaveBeenLastCalledWith(hut);
+        await click(by(host, 'route-accepted'));
+        await click(by(host, 'route-next'));
+        expect(send.mock.calls[0]![0].places).toEqual([gate]);
+    });
+    it('reserves all existing places before selecting additions at the fifty-place limit', async () => {
+        const gate = { lat: 60, lon: 10, name: 'Gate', note: '', kind: 'parking' };
+        const old = Array.from({ length: 50 }, (_, i) => ({ ...gate, lon: 10 + i / 1000 }));
+        const send = vi.fn();
+        const host = mountPage(Submission, {
+            source: {
+                amendment: { ...publication, route: { ...publication.route, places: old } },
+                route: { ...publication.route, title: 'Revised', places: [{ ...gate, lon: 11 }, ...old] },
+            },
+            core: engine,
+            tilesUrl: '/tiles',
+            busy: false,
+            terms: 'v1',
+            onSubmit: send,
+        });
+        await click(by(host, 'publish-step-2'));
+        const boxes = host.querySelectorAll<HTMLInputElement>('.plan-places input');
+        expect(boxes).toHaveLength(1);
+        expect(boxes[0]!.disabled).toBe(true);
+        expect(boxes[0]!.checked).toBe(false);
+        await click(by(host, 'publish-step-3'));
+        await click(by(host, 'route-walked'));
+        await click(by(host, 'route-accepted'));
+        await click(by(host, 'route-next'));
+        expect(send.mock.calls[0]![0].places).toEqual(old);
+    });
+    it('shows renamed and moved markers, preserving a long note and whole history lines under the limit', async () => {
+        const gate = { lat: 60, lon: 10, kind: 'parking', name: 'Gate', note: null };
+        const stop = { lat: 60, lon: 10.01, kind: 'bus', name: 'Village', note: null };
+        const extras = Array.from({ length: 6 }, (_, i) => ({ ...gate, lon: 10.02 + i / 100, name: 'A'.repeat(120) }));
+        const send = vi.fn();
+        const host = mountPage(Submission, {
+            source: {
+                amendment: { ...publication, route: { ...publication.route, places: [gate, stop] } },
+                route: {
+                    ...publication.route,
+                    places: [{ ...gate, name: 'Bridge' }, { ...stop, lat: 60.001 }, ...extras],
+                },
+            },
+            core: engine,
+            tilesUrl: '/tiles',
+            busy: false,
+            terms: 'v1',
+            onSubmit: send,
+        });
+        await click(by(host, 'publish-step-1'));
+        const note = 'x'.repeat(by(host, 'amendment-changes').maxLength);
+        await change(by(host, 'amendment-changes'), note);
+        await click(by(host, 'publish-step-3'));
+        const lines = Array.from(
+            by(host, 'amendment-summary').children,
+            (li) => (li.querySelector('summary') ?? li).textContent,
+        );
+        const remaining = by(host, 'amendment-remaining');
+        expect(remaining.children).toHaveLength(5);
+        await click(remaining.closest('details')!.querySelector('summary')!);
+        expect(remaining.closest('details')!.open).toBe(true);
+        await click(remaining.querySelectorAll('button')[4]!);
+        expect(showPlace).toHaveBeenLastCalledWith(extras[5]);
+        expect(lines).toEqual([
+            '• Endret parkering (Gate) → parkering (Bridge).',
+            '• Flyttet busstopp (Village).',
+            '• La til parkering (' + 'A'.repeat(120) + ').',
+            '… og 5 til',
+        ]);
+        expect(by(host, 'route-walked')).toBeNull();
+        await click(by(host, 'route-accepted'));
+        await click(by(host, 'route-next'));
+        const { changes } = send.mock.calls[0]![1];
+        expect(changes).toBe(lines.join('\n') + '\n\n' + note);
+        expect(changes.length).toBeLessThanOrEqual(1000);
+    });
+    it.each([null, 'original'])(
+        'opens the full published line and submits a marker on that route (author %s)',
+        async (author) => {
+            const loaded = vi.fn();
+            const amended = vi.fn();
+            api.mockResolvedValueOnce({
+                status: 200,
+                body: { ...publication, route: { ...publication.route, author } },
+            });
+            mountPage(RouteLibrary, { request: 'amend=park.93', tilesUrl: '/tiles', onLoad: loaded });
+            await vi.waitFor(() => expect(loaded).toHaveBeenCalledOnce());
+            expect(api).toHaveBeenCalledWith('GET', 'contributed-routes/park/edit');
+            const [plan, bytes] = loaded.mock.calls[0]!;
+            expect(plan.amendment).toMatchObject({ id: 'park', revision: 3 });
+            expect(plan.route.credit).toMatchObject({ id: 'park', author, licence: 'CC0' });
+            expect(new TextDecoder().decode(bytes)).toContain('<name>Coast</name>');
+            const file = await viewer();
+            const track = file.state.value.track;
+            const pin = { kind: 'toilet', lat: 60, lon: 10.01, name: 'Facilities', note: 'Open in summer' };
+            file.state.value.track = { ...track, waypoints: [{ ...pin, sym: pin.kind, desc: pin.note, ele: null }] };
+            api.mockResolvedValueOnce({ status: 200, body: { open: true, terms: 'v3', routes: [] } });
+            const host = mountPage(RouteLibrary, {
+                request: 'submit',
+                plan,
+                viewer: file,
+                tilesUrl: '/tiles',
+                onAmended: amended,
+            });
+            await vi.waitFor(() => expect(by(host, 'route-next')).toBeTruthy());
+            expect(by(host, 'publish-start').value).toBe('0');
+            expect(by(host, 'publish-end').value).toBe('2');
+            await click(by(host, 'route-next'));
+            expect(by(host, 'amendment-changes').value).toBe('');
+            expect(by(host, 'amendment-changes').required).toBe(false);
+            expect(by(host, 'submission-date')).toBeNull();
+            expect(host.querySelector('input[type=number]')).toBeNull();
+            expect(by(host, 'route-next').disabled).toBe(false);
+            expect(host.textContent).not.toContain(nb['community.editor.invalid_details']);
+            const automatic = '• La til toalett (Facilities).';
+            const changes = author ? automatic + '\n\nOpen daily' : automatic;
+            expect(by(host, 'amendment-summary').textContent).toBe(automatic);
+            if (author) await change(by(host, 'amendment-changes'), '  Open daily  ');
+            await click(by(host, 'route-next'));
+            expect(by(host, 'route-author')).toBeNull();
+            expect(host.querySelector('select')).toBeNull();
+            expect(host.textContent).toContain(
+                nb['community.editor.amend_credit'].replace(
+                    '{author}',
+                    author ?? nb['community.editor.anonymous_label'],
+                ),
+            );
+            expect(host.querySelector<HTMLInputElement>('.plan-places input')!.checked).toBe(true);
+            await click(by(host, 'route-next'));
+            expect(by(host, 'amendment-summary').textContent).toBe(automatic);
+            if (author) expect(host.textContent).toContain('Open daily');
+            expect(host.textContent).toContain(nb['community.editor.amend_places_terms'].replace('{licence}', 'CC0'));
+            expect(by(host, 'route-next').disabled).toBe(true);
+            expect(by(host, 'route-walked')).toBeNull();
+            await click(by(host, 'route-accepted'));
+            api.mockResolvedValueOnce({ status: 409 });
+            await click(by(host, 'route-next'));
+            await vi.waitFor(() => expect(host.textContent).toContain(nb['community.editor.amend_conflict']));
+            expect(amended).not.toHaveBeenCalled();
+            api.mockResolvedValueOnce({ status: 200, body: { id: 'park' } });
+            await click(by(host, 'route-next'));
+            await vi.waitFor(() => expect(amended).toHaveBeenCalledOnce());
+            const data = api.mock.lastCall![2] as Record<string, unknown>;
+            expect(data).toMatchObject({ accepted: true, walked: false });
+            expect(api).toHaveBeenLastCalledWith(
+                'POST',
+                'contributed-routes/park/revisions',
+                expect.objectContaining({
+                    revision: 3,
+                    changes,
+                    show_author: true,
+                    licence: 'CC0',
+                    grade: 'medium',
+                    months: [5],
+                    suitable: ['children'],
+                    route: { ...route, source: 'walk', places: [pin] },
+                }),
+            );
+            for (const key of ['plan_id', 'trip_id', 'from_index', 'to_index', 'walked_on', 'duration_s', 'month'])
+                expect(data).not.toHaveProperty(key);
+            expect(host.querySelector('a')?.getAttribute('href')).toBe('/map?r=park');
+        },
+    );
+    it.each([
+        [409, 'community.editor.amend_pending'],
+        [403, 'community.editor.closed'],
+        [200, 'community.editor.stale'],
+    ] as const)('never opens a stale, busy or disabled route as a private copy (%s)', async (status, key) => {
+        const loaded = vi.fn();
+        api.mockResolvedValueOnce({ status, body: publication });
+        const host = mountPage(RouteLibrary, { request: 'amend=park.92', tilesUrl: '/tiles', onLoad: loaded });
+        await vi.waitFor(() => expect(host.textContent).toContain(nb[key]));
+        expect(loaded).not.toHaveBeenCalled();
+        expect(api).toHaveBeenCalledOnce();
+    });
+});
+
 describe('the submission inbox', () => {
     const entry = {
         id: 'park',
@@ -690,6 +1004,7 @@ describe('the submission inbox', () => {
             const day = dateFields.walked_on ?? dateFields.month ?? '';
             expect(by(host, 'submission-date').value).toBe(day);
             await click(by(host, 'route-next'));
+            expect(by(host, 'route-author').checked).toBe(false);
             await click(by(host, 'route-next'));
             expect(host.querySelector('.publish-summary time')?.getAttribute('datetime') ?? '').toBe(day);
             await click(by(host, 'route-walked'));

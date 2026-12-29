@@ -1367,7 +1367,7 @@ describe('drawing a route in the page', () => {
         vi.stubGlobal('fetch', fetchOf());
         const host = mountPage('en', en);
 
-        expect(draw(host).textContent!.trim()).toBe('Draw a new route');
+        expect(draw(host).textContent!.trim()).toBe('Create a new route');
         draw(host).click();
         await vi.waitFor(() => expect(text(host, '[data-viewer="status"]')).toBe('Drawing “Drawn route”: 0 points.'));
     });

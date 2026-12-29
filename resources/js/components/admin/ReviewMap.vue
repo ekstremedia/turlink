@@ -2,8 +2,8 @@
 // Read-only flyover of the proposal currently on screen. No account, trip, geolocation or share request is involved.
 import '../../map-icons';
 import type { RouteViewer, Strings } from 'kart3d/route';
-import type { Marker } from 'maplibre-gl';
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
+import type { Map as MapLibre, Marker } from 'maplibre-gl';
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import { useI18n } from '../../i18n';
 import { fetchStyle } from '../../gpx/map-style';
 import { createPlayback } from '../../gpx/playback';
@@ -11,15 +11,25 @@ import { nearestPoint } from '../../gpx/track';
 import type { RecordCore } from '../../record/core';
 import { distanceKmText, metresText, profileState } from '../../record/format';
 import { measure } from '../../route-library/measure';
+import type { LineChange, PlaceMove, Proposal } from '../../route-library/revision-diff';
 import { routePath } from '../../trips/geometry';
 import AppIcon from '../ui/AppIcon.vue';
 import HeightProfile from '../map/HeightProfile.vue';
 import PlaceIcon from '../PlaceIcon.vue';
+import ReviewMove from './ReviewMove.vue';
 import TripPlayRow from '../TripPlayRow.vue';
-import type { Proposal } from './ReviewSnapshot.vue';
 
-const props = defineProps<{ route: Proposal; tilesUrl: string; place: number | null }>();
-const emit = defineEmits<{ place: [index: number | null] }>();
+const props = defineProps<{
+    route: Proposal;
+    tilesUrl: string;
+    place: number | null;
+    comparison?: LineChange | null;
+    previous: boolean;
+    moves: PlaceMove[];
+}>();
+const emit = defineEmits<{ place: [index: number | null]; distances: [metres: number[]] }>();
+const pinIndex = (move: PlaceMove) => move[props.previous ? 'before' : 'after'].index;
+const moving = computed(() => props.moves.find((move) => pinIndex(move) === props.place));
 const { t, locale, number } = useI18n();
 const labels = shallowRef<Strings>();
 const playback = createPlayback();
@@ -107,7 +117,11 @@ function scrub(event: Event) {
 }
 
 /** The list and the pin both recenter on every press, even after a pan away from the selected place. */
-function showPlace(index: number) {
+function showMove(index: number) {
+    showPlace(pinIndex(props.moves[index]!));
+}
+
+function showPlace(index: number, scroll = true) {
     emit('place', index);
     const place = props.route.places[index];
     const map = viewer?.getMap();
@@ -116,10 +130,75 @@ function showPlace(index: number) {
     // Seeking the flyover would move its camera to the track and undo the reviewer's zoom.
     viewer?.pause();
     cursor.value = closestPoint(place.lon, place.lat);
-    map.jumpTo({ center: [place.lon, place.lat], zoom: Math.max(map.getZoom(), 16) });
+    const move = props.moves.find((item) => pinIndex(item) === index);
+    if (move) {
+        const a = move.before.place;
+        const b = move.after.place;
+        map.fitBounds(
+            [Math.min(a.lon, b.lon), Math.min(a.lat, b.lat), Math.max(a.lon, b.lon), Math.max(a.lat, b.lat)],
+            {
+                padding: { top: 72, bottom: 72, left: 52, right: 98 },
+                maxZoom: 20,
+                animate: false,
+            },
+        );
+    } else map.jumpTo({ center: [place.lon, place.lat], zoom: Math.max(map.getZoom(), 16) });
+    if (scroll) host.value?.scrollIntoView({ block: 'nearest' });
+}
+
+// The other version is a dashed overlay only. It never replaces the route used by playback or measurement.
+function showComparison(map: MapLibre) {
+    const id = 'review-comparison';
+    if (!props.comparison) {
+        if (map.getLayer(id)) map.removeLayer(id);
+        if (map.getSource(id)) map.removeSource(id);
+        return;
+    }
+    const other = props.previous ? props.comparison.after : props.comparison.before;
+    if (!map.getSource(id))
+        map.addSource(id, {
+            type: 'geojson',
+            data: { type: 'LineString', coordinates: other.map(([lon, lat]) => [lon, lat]) },
+        });
+    if (!map.getLayer(id))
+        map.addLayer({
+            id,
+            source: id,
+            type: 'line',
+            paint: { 'line-color': '#a03513', 'line-width': 4, 'line-dasharray': [2, 1.5] },
+        });
+}
+watch(
+    () => props.comparison,
+    () => {
+        const map = viewer?.getMap();
+        if (ready.value && map) showComparison(map);
+    },
+);
+
+/** Include removed points when framing a correction, even if they lie outside the new line. */
+function showChanges() {
+    const map = viewer?.getMap();
+    if (!props.comparison || !ready.value || !map) return;
+    overview = false;
+    viewer?.pause();
+    emit('place', null);
+    let west = Infinity;
+    let south = Infinity;
+    let east = -Infinity;
+    let north = -Infinity;
+    for (const line of [props.comparison.before, props.comparison.after]) {
+        for (const [lon, lat] of line) {
+            west = Math.min(west, lon);
+            south = Math.min(south, lat);
+            east = Math.max(east, lon);
+            north = Math.max(north, lat);
+        }
+    }
+    map.fitBounds([west, south, east, north], { padding: 48, maxZoom: 19, animate: false });
     host.value?.scrollIntoView({ block: 'nearest' });
 }
-defineExpose({ showPlace });
+defineExpose({ showPlace, showChanges, showMove });
 
 onMounted(async () => {
     try {
@@ -147,6 +226,11 @@ onMounted(async () => {
         const words = kartStrings(locale);
         labels.value = words;
         engine = core;
+        if (props.moves.length)
+            emit(
+                'distances',
+                props.moves.map((move) => core.distance(move.before.place, move.after.place)),
+            );
         const distance = measure(points, core.distance);
         along.value = distance;
         const style = resolveStyle(styleJson, props.tilesUrl, location.origin);
@@ -176,6 +260,7 @@ onMounted(async () => {
         active.onStyleLoad(({ map }) => {
             installStyle(map, style, locale);
             setHillshade(map, style.hillshade, active.getState().mode);
+            showComparison(map);
             void mapEngine.contours.then((ok) => {
                 if (ok && !disposed && active.getMap()) installContours(map, firstLabelLayer(style));
             });
@@ -199,7 +284,7 @@ onMounted(async () => {
                 pins.push(new Marker({ element: pinHosts[index]! }).setLngLat([place.lon, place.lat]).addTo(map));
             }
             ready.value = true;
-            if (props.place !== null) showPlace(props.place);
+            if (props.place !== null) showPlace(props.place, false);
         });
     } catch {
         failed.value = true;
@@ -224,6 +309,7 @@ onBeforeUnmount(() => {
                     <button
                         type="button"
                         class="review-pin"
+                        :class="{ 'review-pin-compared': moving && place === i }"
                         data-testid="review-pin"
                         :aria-pressed="place === i"
                         :title="pin.name || t(`trip.story.${pin.kind}`)"
@@ -235,6 +321,7 @@ onBeforeUnmount(() => {
                 </div>
             </div>
             <template v-if="ready && labels">
+                <ReviewMove v-if="moving && viewer?.getMap()" :map="viewer.getMap()!" :move="moving" />
                 <div class="review-tools" role="group" :aria-label="labels.mapControlsLabel">
                     <button
                         type="button"

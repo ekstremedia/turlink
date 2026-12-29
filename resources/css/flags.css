@@ -1,0 +1,20 @@
+/* LanguageDisclosure uses local flags. Both Norwegian written standards share a flag and keep their own names. */
+:is(.lang, .walk-language) :is(summary, a)::before {
+    content: '';
+    flex: none;
+    width: 24px;
+    height: 17px;
+    border-radius: 3px;
+    box-shadow: 0 0 0 1px var(--line);
+    background: url('./flags/no.svg') center / cover;
+}
+:is(.lang, .walk-language) :is(summary, a):lang(en)::before {
+    background-image: url('./flags/gb.svg');
+}
+:is(.lang, .walk-language) :is(summary, a):lang(es)::before {
+    background-image: url('./flags/es.svg');
+}
+:is(.lang, .walk-language) a svg {
+    flex: none;
+    margin-inline-start: auto;
+}

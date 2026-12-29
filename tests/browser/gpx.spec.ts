@@ -29,7 +29,7 @@ const languages = [
         title: 'Åpne og rett GPX-filer på kartet',
         example: 'Prøv eksempelturen',
         zone: ZONE,
-        draw: 'Tegn en ny rute',
+        draw: 'Lag en ny rute',
     },
     {
         path: '/nn/gpx',
@@ -39,7 +39,7 @@ const languages = [
         title: 'Opne og rett GPX-filer på kartet',
         example: 'Prøv eksempelturen',
         zone: 'Vel GPX-fil eller slepp fila her',
-        draw: 'Teikn ei ny rute',
+        draw: 'Lag ei ny rute',
     },
     {
         path: '/en/gpx',
@@ -49,7 +49,7 @@ const languages = [
         title: 'Open and edit GPX files on a map',
         example: 'Try the example trip',
         zone: 'Choose a GPX file or drop the file here',
-        draw: 'Draw a new route',
+        draw: 'Create a new route',
     },
     {
         path: '/es/gpx',
@@ -59,7 +59,7 @@ const languages = [
         title: 'Abre y edita archivos GPX en un mapa',
         example: 'Probar la ruta de ejemplo',
         zone: ZONE_ES,
-        draw: 'Dibujar una ruta nueva',
+        draw: 'Crear una ruta nueva',
     },
 ];
 

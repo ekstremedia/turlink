@@ -62,6 +62,26 @@ test('the Norwegian flag keeps both written languages distinct and returns focus
     await expect(menu.locator('a[aria-current]')).toHaveText('Nynorsk');
 });
 
+test('the guide shows the chosen flag and opens a menu of named flags', async ({ page }) => {
+    await page.goto('/en/kilder');
+    const menu = page.locator('header details.lang');
+    const trigger = menu.locator('summary.square');
+    await expect(trigger).toHaveAccessibleName(/Language.*English/);
+    await expect(trigger.locator('[data-flag="gb"] svg')).toBeVisible();
+    await trigger.press('Enter');
+    const links = menu.getByRole('link');
+    await expect(links).toHaveText(['Norsk bokmål', 'Nynorsk', 'English', 'Español']);
+    await expect(links.locator('svg.flag[aria-hidden="true"]:visible')).toHaveCount(4);
+    const selected = menu.locator('a[aria-current="page"]');
+    await expect(selected.locator('svg:not(.flag)')).toBeVisible();
+    await links.filter({ hasText: 'Nynorsk' }).click();
+    await expect(page).toHaveURL('/nn/kilder');
+    await expect(trigger.locator('[data-flag="no"] svg')).toBeVisible();
+    await expect(trigger).toBeFocused();
+    await expect(menu.locator('ul')).toBeHidden();
+    await expect(selected).toHaveText('Nynorsk');
+});
+
 test('a failed header language switch reopens the menu for a retry', async ({ page }) => {
     await page.goto('/');
     await page.route('**/es', (route) => route.abort(), { times: 1 });
@@ -78,6 +98,7 @@ test('the notices, questions and technology pages keep their address suffix and 
     for (const [address, label] of [
         ['/about', '¿Qué es TurLink?'],
         ['/changelog', 'Novedades'],
+        ['/kilder#satellite', 'Detrás de TurLink'],
         ['/privacy#satellite', 'Privacidad en tus rutas'],
         ['/terms', 'Condiciones de uso'],
         ['/tech-stack', 'Con qué está hecho TurLink'],
@@ -94,6 +115,7 @@ test('the notices, questions and technology pages keep their address suffix and 
         expect(await shell!.evaluate((node) => node.isConnected)).toBe(true);
         await expect(page).not.toHaveTitle(title);
         await expect(page.locator('.lang [aria-current]')).toHaveAttribute('lang', 'es');
+        await expect(page.locator('.lang summary [data-flag="es"] svg')).toBeVisible();
         await expect(page.locator('.lang')).not.toHaveAttribute('open');
         if (address.endsWith('?locked')) {
             await expect(page.locator('#lock-word')).toHaveValue('draft');

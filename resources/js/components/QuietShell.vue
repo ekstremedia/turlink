@@ -5,6 +5,7 @@
 // landing page is the same page as a plain view (resources/views/landing.html); the other account
 // screens stand in `AccountShell`.
 import '../../css/quiet.css';
+import '../../css/flags.css';
 import { useAccountHint } from '../account/hint';
 import { useI18n, type LanguageLink } from '../i18n';
 import LanguageDisclosure from './LanguageDisclosure.vue';

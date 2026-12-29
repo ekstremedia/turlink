@@ -27,7 +27,7 @@ const host = ref<HTMLDivElement>();
 const ready = ref(false);
 let map: MapLibre | undefined;
 let Bounds: typeof LngLatBounds;
-let focus: number | null = null;
+let focus: number | Place | undefined;
 let wheeling = false;
 let pendingFrame = false;
 let marker: typeof Marker;
@@ -56,25 +56,42 @@ function frameSelection(ms: number) {
         pendingFrame = true;
         return;
     }
-    const leg = focus !== null && focus > props.first && focus <= props.last ? focus : null;
+    if (typeof focus === 'object') {
+        map.easeTo({ center: [focus.lon, focus.lat], zoom: Math.max(map.getZoom(), 17), duration: ms });
+        return;
+    }
+    const leg = focus !== undefined && focus > props.first && focus <= props.last ? focus : null;
     const points = leg !== null ? coordinates.value.slice(leg - 1, leg + 1) : kept.value;
     map.fitBounds(boundsOf(points), { padding: 32, maxZoom: leg === null ? 16 : 19, duration: ms, linear: true });
+}
+
+function select(next?: number | Place) {
+    const redraw = typeof focus === 'object' || typeof next === 'object';
+    focus = next;
+    if (map && ready.value && redraw) paintPins(map);
+    frameSelection(duration());
 }
 
 /** Inspect the straight line between the samples on either side of a recording break. */
 function focusGap(index: number) {
     if (!props.joins?.includes(index) || index <= props.first || index > props.last) return;
-    focus = index;
-    frameSelection(duration());
+    select(index);
+}
+
+/** Show a change even if its marker has been removed from the submitted route. */
+function showPlace(place: Place) {
+    // Reveal the map on phones without losing the reader's place beside a sticky desktop map.
+    host.value?.scrollIntoView?.({ block: 'nearest' });
+    map?.resize();
+    select(place);
 }
 
 /** Return to the currently selected route, including any new trims. */
 function fit() {
-    focus = null;
-    frameSelection(duration());
+    select();
 }
 
-defineExpose({ fit, focusGap });
+defineExpose({ fit, focusGap, showPlace });
 
 function paint() {
     if (!map || !ready.value) return;
@@ -87,6 +104,10 @@ function paint() {
             map.getSource<GeoJSONSource>('join-ends')?.setData({ type: 'MultiPoint', coordinates: legs.flat() });
         }
     }
+    paintPins(map);
+}
+
+function paintPins(map: MapLibre) {
     for (const pin of pins) pin.remove();
     pins = [];
     for (const [i, point] of [kept.value[0], kept.value.at(-1)].entries()) {
@@ -95,10 +116,20 @@ function paint() {
         element.className = i ? 'plan-pin plan-end' : 'plan-pin';
         pins.push(new marker({ element }).setLngLat(point).addTo(map));
     }
-    for (const p of props.places) {
+    const selected = typeof focus === 'object' ? focus : null;
+    // A removed place is a temporary preview marker. Never change what will be published.
+    const places = selected
+        ? [
+              ...props.places.filter(
+                  (p) => p.lon !== selected.lon || p.lat !== selected.lat || p.kind !== selected.kind,
+              ),
+              selected,
+          ]
+        : props.places;
+    for (const p of places) {
         const kind = placeKind(p.kind);
         const element = document.createElement('span');
-        element.className = 'plan-place';
+        element.className = p === selected ? 'plan-place plan-place-focus' : 'plan-place';
         element.style.background = placeColour(kind);
         const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
         svg.setAttribute('viewBox', '0 0 24 24');
@@ -145,7 +176,7 @@ onMounted(async () => {
         map.on('resize', () => frameSelection(0));
         map.once('load', () => {
             if (!map || disposed) return;
-            if (focus !== null) frameSelection(0);
+            if (focus !== undefined) frameSelection(0);
             if (host.value) engine.compactPreviewCredits(host.value);
             if (coordinates.value.length < 2) {
                 ready.value = true;

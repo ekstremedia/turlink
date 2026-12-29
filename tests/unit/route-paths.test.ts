@@ -634,11 +634,11 @@ describe('a name search that finds many', () => {
         expect(Math.max(...tasks)).toBeLessThanOrEqual(1500);
     });
 
-    it('gives the chosen one no dot where its line has come between two slices', async () => {
+    it('cancels gathering dots when a preview arrives between two slices and restores them on Back', async () => {
         const map = setup();
         await map.open(NAMED);
         const outing = spot('o1', 9.9, 300, { kind: 'outing' });
-        // The camera is on its way to it, so that its line cannot have the dots gathered anew.
+        // The preview arrives during the camera move to the outing.
         map.state.slow = true;
         map.layer.spots([...small(1200), outing]);
         map.layer.choose('o1');
@@ -648,10 +648,15 @@ describe('a name search that finds many', () => {
                 [10.2, 60],
             ],
         ];
-        map.layer.draw({ lines: line, bounds: outing.bounds!, outing: true });
+        map.layer.draw({ lines: line, bounds: outing.bounds! });
         vi.advanceTimersByTime(1000);
-        expect(marked(map)).toHaveLength(1200);
-        expect(marked(map)).not.toContain('o1');
+        expect(marked(map)).toEqual([]);
+        map.arrive();
+        map.layer.draw(null);
+        map.layer.choose(null);
+        map.fire('render');
+        vi.advanceTimersByTime(1000);
+        expect(marked(map).sort()).toEqual([...ids(1200), 'o1'].sort());
     });
 
     it('has the dots right once the map rests, though a row is pointed at and it moves between two slices', async () => {
@@ -1087,19 +1092,21 @@ describe('the path of a route that has outings in the list', () => {
         expect(map.front()).toEqual(['all', 'r']);
     });
 
-    it('is lit while its outing is looked at that is in no list, whose own line is drawn', async () => {
+    it('is lit for an unlisted outing until the outing’s own line arrives', async () => {
         const map = setup();
         await map.open();
         map.layer.choose('all', 'r');
+        expect(map.front()).toEqual(['all', 'r']);
         const lines = [
             [
                 [9.7, 60],
                 [9.9, 60],
             ],
         ];
-        map.layer.draw({ lines, bounds: [9.7, 59.99, 9.9, 60.01], outing: true });
-        expect(map.front()).toEqual(['all', 'r']);
+        map.layer.draw({ lines, bounds: [9.7, 59.99, 9.9, 60.01] });
+        expect(map.front()).toEqual([]);
         expect(map.line()).toEqual(lines);
+        map.layer.draw(null);
         map.layer.choose(null);
         expect(map.front()).toEqual([]);
     });
@@ -1388,23 +1395,23 @@ describe('the chosen one', () => {
     const own = (map: ReturnType<typeof setup>) =>
         (map.sources.get('found-route')?.data as { coordinates: unknown } | undefined)?.coordinates;
 
-    it('is its path until the full line comes, which lies over it, as wide', async () => {
+    it('shows its preview alone until the full line arrives at the same width', async () => {
         const map = setup();
         await map.open();
         map.layer.spots([spot('a', 9.7)]);
         map.layer.choose('a');
+        expect(map.front()).toEqual(['a']);
         map.layer.draw(chosen);
-        expect([own(map), map.front()]).toEqual([undefined, ['a']]);
+        expect([own(map), map.front()]).toEqual([LINE, []]);
 
         const full = [[...LINE[0]!, [9.91, 60.001]]];
         map.layer.draw({ ...chosen, full });
-        expect([own(map), map.front()]).toEqual([full, ['a']]);
-        // As wide as the path under it, and above everything.
+        expect([own(map), map.front()]).toEqual([full, []]);
         expect(map.layers.get('found-route')!['line-width']).toEqual(widthOfFront(map));
         expect(map.order.at(-1)).toBe('found-route');
     });
 
-    it('stays in front while another is pointed at', async () => {
+    it('stays in front while another is pointed at before the preview arrives', async () => {
         const map = setup();
         await map.open();
         map.layer.spots([spot('a', 9.7)]);
@@ -1415,7 +1422,7 @@ describe('the chosen one', () => {
         expect(map.front()).toEqual(['a', 'b']);
     });
 
-    it('is drawn from the preview where no path shows it: an outing, no tiles, or farther out than they go', async () => {
+    it('keeps the preview of an outing or marked route at any zoom, even with the overview closed', async () => {
         const map = setup();
         await map.open();
         map.layer.spots([spot('a', 9.7), spot('walk', 9.7, 200, { kind: 'outing' })]);
@@ -1426,13 +1433,13 @@ describe('the chosen one', () => {
         map.layer.choose('a');
         map.layer.draw({ ...chosen, lines: [...LINE] });
         vi.advanceTimersByTime(1000);
-        expect(own(map)).toBeUndefined();
+        expect(own(map)).toEqual(LINE);
         // Too far out for the paths.
         map.gesture({ zoom: 7 });
         expect(own(map)).toEqual(LINE);
         map.gesture({ zoom: 14 });
         vi.advanceTimersByTime(1000);
-        expect(own(map)).toBeUndefined();
+        expect(own(map)).toEqual(LINE);
         // The paths go, as on a walk.
         map.layer.paths(null);
         vi.advanceTimersByTime(1000);
@@ -1643,20 +1650,10 @@ describe('a map too far out for the paths', () => {
         expect(visibility(map)).toEqual(all('none'));
     });
 
-    it('changes the strengths and the chosen line at the border while the map moves, the dots once it stops', async () => {
+    it('changes the overview strengths at the border while the map moves, the dots once it stops', async () => {
         const map = setup();
         map.layer.spots(SPOTS);
         await map.open();
-        map.layer.choose('big');
-        map.layer.draw({
-            lines: [
-                [
-                    [9.8, 60],
-                    [10, 60],
-                ],
-            ],
-            bounds: [9.8, 60, 10, 60.001],
-        });
         vi.advanceTimersByTime(1000);
         const dots = () => map.sources.get('found-dots')?.data;
         /** The map passes a zoom on its way. */
@@ -1672,17 +1669,16 @@ describe('a map too far out for the paths', () => {
             map.fire('moveend');
         };
         const near = dots();
-        expect([map.dotted(), map.line()]).toEqual([['tiny'], undefined]);
+        expect(map.dotted()).toEqual(['tiny']);
 
         passes(FAR);
-        // The paths have faded and the chosen one's own line has taken its path's place; the dots are as they were.
-        expect([map.opacity('found-routes'), map.line()?.length, dots() === near]).toEqual([0, 1, true]);
+        expect([map.opacity('found-routes'), dots() === near]).toEqual([0, true]);
         stops();
         expect(map.dotted()).toEqual([]);
 
         const out = dots();
         passes(14);
-        expect([map.opacity('found-routes'), map.line(), dots() === out]).toEqual([0.5, undefined, true]);
+        expect([map.opacity('found-routes'), dots() === out]).toEqual([1, true]);
         stops();
         expect(map.dotted()).toEqual(['tiny']);
     });
@@ -1696,8 +1692,7 @@ describe('a map too far out for the paths', () => {
         ],
         bounds: [9.8, 60, 10, 60.001],
     };
-    /** The map out too far, a route's preview open and its whole line not come. */
-    async function previewed() {
+    it('keeps the preview alone across the zoom boundary and waits for tiles when returning to the list', async () => {
         const map = setup();
         map.layer.spots(SPOTS);
         await map.open();
@@ -1706,42 +1701,41 @@ describe('a map too far out for the paths', () => {
         map.gesture({ zoom: FAR });
         vi.advanceTimersByTime(1000);
         expect(map.line()).toHaveLength(1);
-        return map;
-    }
-
-    it('raises the lines’ strength once their tiles are there, and keeps the chosen one’s own line until then', async () => {
-        const map = await previewed();
         const listening = map.listening();
         map.state.loading = true;
         map.gesture({ zoom: 14 });
+        expect([visibility(map), lines(map), map.line()]).toEqual([all('none'), OURS.map(() => 0), PREVIEW.lines]);
+        map.layer.draw(null);
+        map.layer.choose(null);
         map.fire('render');
-        expect([visibility(map), lines(map), map.line()?.length]).toEqual([all('visible'), OURS.map(() => 0), 1]);
+        expect([visibility(map), lines(map)]).toEqual([all('visible'), OURS.map(() => 0)]);
 
         map.state.loading = false;
         map.fire('render');
-        expect([map.opacity('found-routes'), map.front()]).toEqual([0.5, ['big']]);
+        expect([map.opacity('found-routes'), map.front()]).toEqual([1, []]);
         vi.advanceTimersByTime(PANE_MS);
         expect([map.line(), map.listening()]).toEqual([undefined, listening]);
     });
 
-    it('lets the lines come as their tiles do after a second and a half, the chosen one’s own waiting on', async () => {
-        const map = await previewed();
+    it('lets the lines come as their tiles do after a second and a half', async () => {
+        const map = await far();
+        const listening = map.listening();
         map.state.loading = true;
         map.gesture({ zoom: 14 });
         vi.advanceTimersByTime(1499);
         expect(map.opacity('found-routes')).toBe(0);
         vi.advanceTimersByTime(1);
         map.fire('render');
-        expect([map.opacity('found-routes'), map.line()?.length]).toEqual([0.5, 1]);
+        expect(map.opacity('found-routes')).toBe(1);
+        expect(map.listening()).toBeGreaterThan(listening);
 
         map.state.loading = false;
         map.fire('render');
-        vi.advanceTimersByTime(PANE_MS);
-        expect(map.line()).toBeUndefined();
+        expect(map.listening()).toBe(listening);
     });
 
     it('waits for nothing once the map is out again or the view is gone', async () => {
-        const map = await previewed();
+        const map = await far();
         const listening = map.listening();
         map.state.loading = true;
         map.gesture({ zoom: 14 });
@@ -1837,8 +1831,8 @@ describe('a map too far out for the paths', () => {
         map.layer.spots(SPOTS);
         await map.open();
         map.layer.choose('big');
-        map.layer.draw({ ...PREVIEW, outing: true });
-        expect(left(map)[0]).toEqual(['found-dots', 'found-routes', 'found-route']);
+        map.layer.draw(PREVIEW);
+        expect(left(map)[0]).toEqual(['found-routes', 'found-route']);
         map.state.lost = true;
         map.layer.dispose();
         vi.advanceTimersByTime(1000);
@@ -1937,17 +1931,17 @@ describe('a map too far out for the paths', () => {
         const open = outing ? 'walk' : 'big';
         if (outing) map.layer.spots([...SPOTS, spot('walk', 9.8, 200, { kind: 'outing' })]);
         map.layer.choose(open);
-        map.layer.draw({ ...PREVIEW, outing });
+        map.layer.draw(PREVIEW);
         // Out past the scale's 3 km, and in again, to before the tiles are there.
         map.gesture({ zoom: FAR });
         vi.advanceTimersByTime(1000);
         map.state.loading = true;
         map.gesture({ zoom: 14 });
-        // While the paths are on their way, a name search's other hits keep their dots.
-        expect([map.line()?.length, map.dotted()]).toEqual([1, outing ? ['big', 'tiny'] : ['tiny']]);
+        // The name search stays in the list, with no extra markers over the preview.
+        expect([map.line()?.length, map.dotted()]).toEqual([1, []]);
         // Too small on the screen to be seen: the dot says where it is.
-        map.layer.draw({ ...PREVIEW, outing, bounds: [9.8, 60, 9.801, 60.001] });
-        expect(map.dotted()).toContain(open);
+        map.layer.draw({ ...PREVIEW, bounds: [9.8, 60, 9.801, 60.001] });
+        expect(map.dotted()).toEqual([open]);
     });
 
     it('takes the chosen one’s dot as soon as its line is drawn, and gives it back as the line goes', async () => {
@@ -1956,7 +1950,7 @@ describe('a map too far out for the paths', () => {
         await map.open();
         map.layer.choose('walk');
         expect(map.dotted()).toEqual(['walk']);
-        map.layer.draw({ ...PREVIEW, outing: true });
+        map.layer.draw(PREVIEW);
         expect(map.dotted()).toEqual([]);
         map.layer.draw(null);
         expect(map.dotted()).toEqual(['walk']);
@@ -2032,7 +2026,7 @@ describe('a map too far out for the paths', () => {
         expect(map.dotted()).toEqual([]);
     });
 
-    it('changes no dot but the open one’s as its line is drawn while the camera is on its way', async () => {
+    it('hides all dots without projecting other results during the camera move to a preview', async () => {
         const map = setup();
         map.layer.spots([spot('walk', 9.8, 200, { kind: 'outing' }), ...SPOTS]);
         await map.open();
@@ -2042,12 +2036,14 @@ describe('a map too far out for the paths', () => {
         const looked = vi.spyOn(map.map, 'project');
         // A zoom in passing, at which the other results would be gathered in another way.
         map.camera.zoom = FAR;
-        map.layer.draw({ ...PREVIEW, outing: true });
-        expect(map.dotted()).toEqual(['tiny']);
+        map.layer.draw(PREVIEW);
+        expect(map.dotted()).toEqual([]);
         // The line's two corners, to see how large it is: no result's place.
         expect(looked).toHaveBeenCalledTimes(2);
+        map.arrive();
         map.layer.draw(null);
-        expect(map.dotted()).toEqual(['tiny', 'walk']);
+        map.layer.choose(null);
+        expect(map.dotted()).toEqual(['walk', 'tiny']);
     });
 
     it('touches nothing of a style that stands as it should, near or far: a touch is a frame, and a frame an idle', async () => {
@@ -2464,6 +2460,46 @@ describe('approved walker paths', () => {
         expect(update).toHaveBeenCalledOnce();
         map.layer.spots([]);
         expect(map.sources.has('found-walkers')).toBe(false);
+    });
+
+    it('suspends both overviews and their hit tests while a walker route is open, then restores the list', async () => {
+        const map = setup();
+        await map.open();
+        const selected = walk();
+        map.layer.spots([selected, spot('other', 9.7), spot('tiny', 9.9, 2)]);
+        const update = vi.spyOn(map.sources.get('found-walkers')!, 'setData');
+        const overview = ['found-routes', 'found-walkers'];
+        const visible = () => overview.map((id) => map.map.getLayoutProperty(id, 'visibility'));
+        map.features.push(path('other'));
+        map.hover(on());
+        expect(map.label()).not.toBeNull();
+        map.layer.choose(selected.id);
+        const lines = [selected.walker!.line];
+        map.layer.draw({ lines, bounds: selected.bounds!, community: true });
+        expect(map.line()).toEqual(lines);
+        expect(map.label()).toBeNull();
+        expect(map.dotted()).toEqual([]);
+        expect(overview.map(map.opacity)).toEqual([0, 0]);
+
+        // Even during the fade, a press over a path belongs to the map.
+        const queries = map.tests.length;
+        map.fire('click', on());
+        vi.advanceTimersByTime(FADE_MS);
+        expect(visible()).toEqual(['none', 'none']);
+        map.hover(on());
+        map.fire('click', on());
+        expect(map.tests).toHaveLength(queries);
+        expect(map.pressed).toEqual([]);
+
+        map.layer.draw(null);
+        map.layer.choose(null);
+        map.fire('render');
+        expect(visible()).toEqual(['visible', 'visible']);
+        expect(overview.map(map.opacity)).toEqual([1, 1]);
+        expect(map.dotted()).toEqual(['tiny']);
+        expect(update).not.toHaveBeenCalled();
+        map.fire('click', on());
+        expect(map.pressed).toEqual([['other']]);
     });
 
     it('replaces or removes walker paths changed while the graphics context was away', async () => {

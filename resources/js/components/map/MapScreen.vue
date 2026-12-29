@@ -31,8 +31,7 @@ import { encodeRouteId, readView, writeView, type MapViewLink } from '../../map/
 import { createViewWriter } from '../../map/view-writer';
 import { useLeaving } from '../../motion';
 import type { Controller } from '../../record/controller';
-import { allowSatellite, SATELLITE_KEY, satelliteAccess, visibleLayer } from '../../record/satellite';
-import AppDialog from '../ui/AppDialog.vue';
+import { SATELLITE_KEY, satelliteAccess, visibleLayer } from '../../record/satellite';
 import AppToast from '../ui/AppToast.vue';
 import SaidLine from '../ui/SaidLine.vue';
 import FinishDialog from './FinishDialog.vue';
@@ -65,7 +64,6 @@ import {
     type Leaving,
     type Sharing,
 } from './screen';
-import SatellitePrivacy from './SatellitePrivacy.vue';
 import SettingsPanel from './SettingsPanel.vue';
 import { useStage } from './stage';
 import WalkSheet from './WalkSheet.vue';
@@ -110,15 +108,6 @@ function onPermissionChange(event: StorageEvent) {
         state.satelliteAccess === 'allowed'
     )
         state.satelliteAccess = 'off';
-}
-
-/** The question stays drawn until its dialog has eased out. */
-const { shown: satelliteAsked } = useLeaving(
-    () => state.satelliteAccess === 'asking',
-    useTemplateRef<HTMLElement>('satelliteNotice'),
-);
-function declineSatellite() {
-    if (state.satelliteAccess === 'asking') state.satelliteAccess = 'off';
 }
 
 const cameraOf = (link: MapViewLink): MapCamera => ({
@@ -531,7 +520,7 @@ useStage(
     view,
     () => ui.fullscreen,
     () => [
-        finding.value,
+        finding.value || half.value === 'details',
         sheet.value,
         hasPane.value,
         hasBar.value,
@@ -539,7 +528,7 @@ useStage(
         called.value,
         docked.value && half.value,
     ],
-    () => !!ui.previewRoute || !!selectedFriend(),
+    () => !!ui.previewRoute || !!selectedFriend() || half.value === 'details',
 );
 // The one opened last stays. At once (`sync`), so that the screen changes its layout once.
 watch(
@@ -553,7 +542,10 @@ watch(
 );
 // So it is with the bar's sheets: the forecast and the finder on a phone, and the forecast's panel, have the same room.
 watch(
-    () => [ui.weatherOpen, docked.value && state.panel === 'finder', !!selectedFriend()].some(Boolean),
+    () =>
+        [ui.weatherOpen, (docked.value || ui.pair === 'details') && state.panel === 'finder', !!selectedFriend()].some(
+            Boolean,
+        ),
     (other) => other && (ui.pair = null),
     { flush: 'sync' },
 );
@@ -577,11 +569,15 @@ watch(
 // The next route may have other rows, a route that branches has no ends: the sheet goes with the one it was opened on.
 watch(
     () => props.ctl.trips.state.follow?.segments,
-    () => ui.pair === 'route' && (ui.pair = null),
+    () => (ui.pair === 'route' || ui.pair === 'details') && (ui.pair = null),
     { flush: 'sync' },
 );
 /** Return to the half of the bar that opened these details, keeping the route and walk active. */
 function hideSheet() {
+    if (half.value === 'details') {
+        ui.pair = 'route';
+        return focusTestId('map-follow-name');
+    }
     focusTestId(`map-pair-${half.value}`);
     ui.pair = null;
 }
@@ -896,7 +892,7 @@ onBeforeUnmount(() => {
         class="map-screen"
         :class="{
             immersive: ui.fullscreen,
-            finding,
+            finding: finding || half === 'details',
             forecasting: sheet,
             'has-pane': hasPane,
             'no-bar': !hasBar,
@@ -928,7 +924,7 @@ onBeforeUnmount(() => {
             :ctl="ctl"
             :ui="ui"
             :view="view"
-            :open="half === 'route'"
+            :open="half === 'route' || half === 'details'"
             @about="aboutFollowed"
             @hide="hideSheet"
             @stop="stopFollowing"
@@ -958,6 +954,7 @@ onBeforeUnmount(() => {
                 :tiles-url="tilesUrl"
                 :view="view"
                 :initial-camera="initialCamera"
+                :previewing="!!ui.previewRoute"
                 :aiming="half === 'route' && !!ctl.trips.state.follow?.way"
                 @interact="onMapInteract"
                 @settled="onMapSettled"
@@ -1027,22 +1024,6 @@ onBeforeUnmount(() => {
         />
         <MapMenu :ctl="ctl" :ui="ui" :languages="languages" :friends="bare" :find="following && !walking" />
         <SettingsPanel :ctl="ctl" :languages="languages" />
-        <AppDialog
-            v-if="satelliteAsked"
-            :open="state.satelliteAccess === 'asking'"
-            :title="t('map.layers.satellite')"
-            @close="declineSatellite"
-        >
-            <div ref="satelliteNotice" class="map-dialog" data-testid="map-satellite-notice">
-                <SatellitePrivacy />
-                <button type="button" class="btn" data-testid="map-satellite-cancel" @click="declineSatellite">
-                    {{ t('map.layers.satellite_cancel') }}
-                </button>
-                <button type="button" class="btn" data-testid="map-satellite-allow" @click="allowSatellite(ctl)">
-                    {{ t('map.layers.satellite_allow') }}
-                </button>
-            </div>
-        </AppDialog>
         <MapDialogs :ctl="ctl" />
         <FinishDialog :ctl="ctl" :now="now" />
         <LeaveDialog :ui="ui" @leave="leave" />

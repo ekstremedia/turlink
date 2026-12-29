@@ -522,7 +522,6 @@ test('a viewer chooses Satellite explicitly and keeps the same walk, camera and 
     await id('layers').click();
     await id('peaks').click();
     await expect(id('layer-outdoor')).toHaveAttribute('aria-pressed', 'true');
-    await id('layer-satellite').click();
     await expect(page.getByTestId('map-satellite-notice')).toContainText('Esri');
     const details = page.getByTestId('map-satellite-notice').getByRole('link');
     await expect(details).toHaveAttribute('href', '/en/privacy#satellite');
@@ -535,13 +534,12 @@ test('a viewer chooses Satellite explicitly and keeps the same walk, camera and 
     await privacy.close();
     await expect(page.getByTestId('map-satellite-notice')).toBeVisible();
     expect(await page.evaluate(() => localStorage.getItem('turlink-esri-v1'))).toBeNull();
-    await pictures(page, 'satellite-permission');
-    await page.getByTestId('map-satellite-cancel').click();
+    await pictures(page, 'satellite-layers');
+    await id('layers').click();
     expect(styles).toBe(0);
     expect(imagery).toEqual([]);
     await id('layers').click();
     await id('layer-satellite').click();
-    await page.getByTestId('map-satellite-allow').click();
     await expect.poll(() => imagery.length).toBeGreaterThan(0);
     await expect(id('credits-box')).toContainText('Esri');
     await expect(id('credits-box').locator('.maplibregl-ctrl-attrib')).toHaveCSS(
@@ -562,7 +560,7 @@ test('a viewer chooses Satellite explicitly and keeps the same walk, camera and 
     expect(await page.evaluate(() => localStorage.getItem('turlink-esri-v1'))).toBeNull();
     expect(await canvas!.evaluate((element) => element.isConnected)).toBe(true);
     await id('layers').click();
-    await id('layer-satellite').click();
+    await expect(id('layer-outdoor')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('map-satellite-notice')).toBeVisible();
     expect(styles).toBe(1);
     expect(foreign).toEqual([]);

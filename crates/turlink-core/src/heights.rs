@@ -172,9 +172,113 @@ pub fn ascent_of_runs<'a>(runs: impl IntoIterator<Item = &'a [HeightFix]>) -> Op
     total
 }
 
+/// Up to 192 points of a route profile, each [distance in metres, height in metres].
+/// The input is the route's display line of (longitude, latitude, optional height). Fit its distances
+/// to the original route length, including the way back when the same path is walked twice.
+pub fn route_profile(line: &[(f64, f64, Option<f64>)], length_m: f64, returning: bool) -> Vec<[f64; 2]> {
+    let mut distance = 0.0;
+    let mut samples = Vec::<[f64; 2]>::with_capacity(line.len());
+    for (i, &(lon, lat, height)) in line.iter().enumerate() {
+        if i > 0 {
+            let (x, y, _) = line[i - 1];
+            distance += crate::distance_between((y, x), (lat, lon));
+        }
+        if let Some(height) = height.filter(|h| h.is_finite())
+            && samples.last().is_none_or(|last| distance > last[0])
+        {
+            samples.push([distance, height]);
+        }
+    }
+    if samples.len() < 2 || !length_m.is_finite() || length_m <= 0.0 {
+        return Vec::new();
+    }
+    let limit = if returning { 96 } else { 192 };
+    if samples.len() > limit {
+        // Keep both extremes per distance interval, even when a summit and a dip are consecutive.
+        let first = samples[0];
+        let last = samples[samples.len() - 1];
+        let intervals = (limit - 2) / 2;
+        let width = (last[0] - first[0]) / intervals as f64;
+        let interval = |p: &[f64; 2]| (((p[0] - first[0]) / width) as usize).min(intervals - 1);
+        let mut kept = Vec::with_capacity(limit);
+        kept.push(first);
+        for group in samples[1..samples.len() - 1].chunk_by(|a, b| interval(a) == interval(b)) {
+            let low = *group.iter().min_by(|a, b| a[1].total_cmp(&b[1])).unwrap();
+            let high = *group.iter().max_by(|a, b| a[1].total_cmp(&b[1])).unwrap();
+            if low[0] > high[0] {
+                kept.extend([high, low]);
+            } else {
+                kept.push(low);
+                if high[0] > low[0] {
+                    kept.push(high);
+                }
+            }
+        }
+        kept.push(last);
+        samples = kept;
+    }
+    let outward = if returning { length_m / 2.0 } else { length_m };
+    for point in &mut samples {
+        point[0] = point[0] / distance * outward;
+    }
+    if returning {
+        for i in (0..samples.len()).rev() {
+            let [at, height] = samples[i];
+            if at < outward {
+                samples.push([length_m - at, height]);
+            }
+        }
+    }
+    samples
+}
+
 #[cfg(test)]
 mod tests {
-    use super::climb;
+    use super::{climb, route_profile};
+
+    #[test]
+    fn route_profile_keeps_the_ends_and_neighbouring_extremes_in_travel_order() {
+        let mut line: Vec<_> = (0..9999).map(|i| (i as f64 / 10000.0, 0.0, Some(7.0))).collect();
+        line[1800].2 = Some(456.0);
+        line[1801].2 = Some(-12.0);
+        for returning in [false, true] {
+            let samples = route_profile(&line, 1000.0, returning);
+            assert!((2..=192).contains(&samples.len()));
+            assert_eq!(samples[0], [0.0, 7.0]);
+            assert!(samples.windows(2).all(|pair| pair[0][0] < pair[1][0]));
+            assert!(
+                samples
+                    .windows(2)
+                    .any(|pair| pair[0][1] == 456.0 && pair[1][1] == -12.0)
+            );
+            let end = samples.last().unwrap();
+            assert_eq!(*end, [1000.0, 7.0]);
+            if returning {
+                assert_eq!(samples[samples.len() / 2], [500.0, 7.0]);
+            }
+        }
+    }
+
+    #[test]
+    fn route_profile_keeps_distance_across_unknown_heights_and_skips_stationary_fixes() {
+        let line = [
+            (0.0, 0.0, None),
+            (1.0, 0.0, Some(7.0)),
+            (1.0, 0.0, Some(8.0)),
+            (2.0, 0.0, None),
+            (3.0, 0.0, Some(0.0)),
+            (4.0, 0.0, None),
+        ];
+        for length in 0..=4 {
+            assert!(route_profile(&line[..length], 400.0, false).is_empty());
+        }
+        let samples = route_profile(&line, 400.0, false);
+        assert_eq!(samples.len(), 2);
+        assert!((samples[0][0] - 100.0).abs() < 1e-6);
+        assert!((samples[1][0] - 300.0).abs() < 1e-6);
+        assert_eq!(samples[0][1], 7.0);
+        assert_eq!(samples[1][1], 0.0);
+    }
 
     #[test]
     fn a_climb_counts_only_in_steps_of_the_threshold() {

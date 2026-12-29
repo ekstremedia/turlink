@@ -5,6 +5,27 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Selecting a route on the map hides the other routes, saved tracks, footprints and heatmap until you return to the list.
+- Hover over a route marker or focus it with the keyboard to see its name, type and note.
+- Route corrections keep unchanged places automatically. Editors and reviewers can zoom to each change, and
+  reviewers can approve and publish in one step.
+- Select a route author's name to see their four latest publications. **See all** opens their searchable, sortable
+  public routes, totals and approved edits. Signed-in visitors can send a friend request when the author allows it.
+- Open route details in a side panel while following a walk.
+- Where Satellite is enabled, select it in Layers on the map or in the GPX editor to switch immediately. The Esri
+  privacy notice appears next to the choice.
+- Reviewers can zoom to a moved place and see the old and proposed locations together.
+- The GPX editor can centre the map on a waypoint.
+- Trace a published route’s elevation profile on the map. Open a place from its marker or the route panel to zoom in
+  or view it in Google Maps.
+- Signed-in walkers can propose edits to a published route. The editor lists the changes automatically and accepts an
+  optional note. Place-only edits need a single confirmation. Reviewers can compare versions, and approval notifies both the original uploader and the editor.
+- New route submissions show the author's username by default. Authors can opt out, and revisions keep the previous choice.
+- The map and GPX editor now use “Create route” and “Create a new route”.
+- Language menus now show the current flag and open to a list of flags and full language names.
+- Added a searchable guide to map layers, licences, weather and technology with permanent links and a matching repository guide.
+  Turn on Northern Norway to see a storm sweep the flag off the summit.
+
 - Record a walk on a phone whose clock is behind the time of its GPS fixes. Every fix was refused as one from the future
   while the dot on the map moved, and the walk could not be saved. A fix may now be ten minutes ahead of the clock and
   keeps its own time. A note tells when the clock is too wrong to record by.

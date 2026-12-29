@@ -1068,12 +1068,12 @@ async fn both_tech_stack_pages_fulfill_the_bottom_line_promises(app: Application
 
 /// Measured sizes of the locked and open documents, uncompressed. The test allows 0.5 % more. Both carry their styles,
 /// the theme transition and the contour heart inline. The locked one also has the language switch that keeps the typed
-/// word, which the page opened by a `POST` has not.
+/// word. The flags and selected check add about 1.4 kB to the locked page. The open POST has no menu.
 const TECH_STACK_LOCKED_MEASURED: [(&str, usize); 4] = [
-    ("/tech-stack", 43_608),
-    ("/nn/tech-stack", 43_602),
-    ("/en/tech-stack", 43_609),
-    ("/es/tech-stack", 43_654),
+    ("/tech-stack", 44_955),
+    ("/nn/tech-stack", 44_943),
+    ("/en/tech-stack", 45_108),
+    ("/es/tech-stack", 44_917),
 ];
 
 const TECH_STACK_OPEN_MEASURED: [(&str, usize); 4] = [

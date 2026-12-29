@@ -1,5 +1,7 @@
 /* A live visitor can resize the map or fold away the details without remounting it.
    Size both tracks independently of the canvas, including after a change of orientation. */
+@import './flags.css';
+
 .studio.walk-page {
     --pad: clamp(10px, 2.3vw, 28px);
     --bar: 60px;
@@ -228,7 +230,7 @@
 .walk-graph figcaption {
     font-variant-numeric: tabular-nums;
 }
-/* The flags are local artwork. Both Norwegian written standards share a flag and keep their own names. */
+/* The toolbar opens its language list downwards, above the map. */
 .walk-language {
     position: relative;
 }
@@ -240,21 +242,6 @@
 }
 .walk-language summary::-webkit-details-marker {
     display: none;
-}
-.walk-language :is(summary, a)::before {
-    content: '';
-    flex: none;
-    width: 24px;
-    height: 17px;
-    border-radius: 3px;
-    box-shadow: 0 0 0 1px var(--line);
-    background: url('./flags/no.svg') center / cover;
-}
-.walk-language :is(summary, a):lang(en)::before {
-    background-image: url('./flags/gb.svg');
-}
-.walk-language :is(summary, a):lang(es)::before {
-    background-image: url('./flags/es.svg');
 }
 .walk-language ul {
     position: absolute;
@@ -280,10 +267,6 @@
     border-radius: 8px;
     font-size: 0.9375rem;
     overflow-wrap: anywhere;
-}
-.walk-language a svg {
-    flex: none;
-    margin-inline-start: auto;
 }
 .walk-language a:hover {
     background: var(--line);

@@ -61,20 +61,7 @@
                 </form>
             </main>
             <footer class="quiet-foot wrap">
-                <div class="quiet-foot-end">
-                    <details class="lang">
-                        <summary><span class="sr-only">{{ t["common.language"] }}: </span>{% for language in languages if language.code == locale %}{{ language.name }}{% endfor %}{{ icon("chevron-up", 15) }}</summary>
-                        <ul>
-                            {%- for language in languages %}
-                            <li><a href="{{ language.href }}" hreflang="{{ language.code }}" lang="{{ language.code }}"{% if language.code == locale %} aria-current="page"{% endif %}>{{ language.name }}</a></li>
-                            {%- endfor %}
-                        </ul>
-                    </details>
-                    <button type="button" class="square" data-theme-switch>
-                        <span class="when-dark">{{ icon("sun", 21) }}<span class="sr-only">{{ t["nav.theme_light"] }}</span></span>
-                        <span class="when-light">{{ icon("moon", 21) }}<span class="sr-only">{{ t["nav.theme_dark"] }}</span></span>
-                    </button>
-                </div>
+                {% include "partials.reading_tools" %}
             </footer>
         </div>
         {% include "partials.languages" %}

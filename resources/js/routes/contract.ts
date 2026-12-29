@@ -184,10 +184,22 @@ function nullable<T>(check: Check<T>): Check<T | null> {
     return (value): value is T | null => value === null || check(value);
 }
 
+/** A point on the published height profile. Distance and height are in metres. */
+export type ProfileSample = [distance: number, height: number];
+
+const sample = (value: unknown): value is ProfileSample =>
+    Array.isArray(value) && value.length === 2 && value.every(number) && value[0] >= 0;
+const samples = list(sample, 192, 2);
+const profile: Check<ProfileSample[]> = (value): value is ProfileSample[] =>
+    samples(value) && value.every(([at], i) => !i || at > value[i - 1]![0]);
+
 const community = shape({
+    profile: optional(profile),
     can_contact: optional(flag),
     gravatar: optional(publicId),
     author: nullable(text),
+    editor: optional(nullable(text)),
+    revision: optional(count),
     licence: oneOf('CC0', 'CC-BY-4.0'),
     description: text,
     places: list(shape({ name: nullable(text), note: nullable(text), kind: text, lon: number, lat: number }), 50),
@@ -201,6 +213,48 @@ const community = shape({
     changes: text,
     credit: nullable(shape({ title: text, author: nullable(text), licence: text })),
 });
+
+const publicationTime = (value: unknown): value is string => text(value) && Number.isFinite(Date.parse(value));
+
+/** A page of currently public routes attributed to one named creator, newest publication first. */
+export const authorAnswer = shape({
+    author: text,
+    more: flag,
+    routes: list(
+        shape({
+            id: publicId,
+            title: text,
+            published_at: publicationTime,
+            distance_m: number,
+            ascent_m: nullable(number),
+            activity,
+            grade: oneOf('easy', 'medium', 'demanding', 'expert'),
+            licence: oneOf('CC0', 'CC-BY-4.0'),
+            drawing: list(list(number, 2048, 2), 128),
+        }),
+        20,
+        1,
+    ),
+});
+/** One row in a creator's route list. */
+export type AuthorRoute = Checked<typeof authorAnswer>['routes'][number];
+
+/** Approved editions only. The server returns up to 50 at a time, newest first. */
+export const historyAnswer = shape({
+    more: flag,
+    revisions: list(
+        shape({
+            revision: count,
+            editor: nullable(text),
+            published_at: publicationTime,
+            changes: text,
+        }),
+        50,
+        1,
+    ),
+});
+/** Public credit and change note for one edition. */
+export type RouteRevision = Checked<typeof historyAnswer>['revisions'][number];
 
 /** Public, reviewed notes for the exact version in an open preview. */
 export const reportAnswer = shape({

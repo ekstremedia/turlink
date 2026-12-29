@@ -574,6 +574,9 @@ html:has(.map-screen) {
     margin-inline: 7px;
     container-type: inline-size;
 }
+.map-satellite-notice {
+    margin: 6px 7px 0;
+}
 .map-base {
     justify-content: center;
     gap: 9px;
@@ -1633,8 +1636,51 @@ hr.map-layers-zoom {
 .map-dialog > .map-profile {
     color: color-mix(in srgb, var(--walk) 72%, var(--ink));
 }
-.map-follow-details > .map-profile {
+/* Retained follow facts use the finder's column or bottom row. The map and the two halves stay interactive. */
+.map-follow-details .map-finder-scroll {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding-top: 16px;
+    overflow-wrap: anywhere;
+}
+.map-follow-details .map-finder-scroll > * {
+    flex: none;
+    margin-block: 0;
+}
+.map-follow-details .map-profile {
     color: color-mix(in srgb, var(--follow) 72%, var(--ink));
+}
+.map-follow-details ul {
+    border-top: 1px solid var(--line);
+}
+.map-follow-details li {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    padding-block: 10px;
+    border-bottom: 1px solid var(--line);
+}
+.map-follow-details li svg {
+    color: var(--accent);
+    flex: none;
+}
+.map-follow-details small {
+    color: var(--muted);
+}
+.map-follow-details .map-small,
+.map-follow-details .map-finder-scroll > p {
+    white-space: pre-line;
+}
+@media (max-width: 743.98px) {
+    .map-finder.map-follow-details {
+        height: min(50dvh, 100dvh - var(--dock) - var(--safe-bottom) - var(--safe-top) - 140px);
+    }
+    /* On close, let the route sheet claim its own height before the map is resized. */
+    .map-follow-details[inert] {
+        position: absolute;
+        inset: auto 0 0;
+    }
 }
 .map-sheet-walk .map-profile {
     height: 44px;
@@ -3046,7 +3092,7 @@ dialog.pane::backdrop {
     }
 }
 /* A signed-in menu has at least six rows. Keep the language and theme controls in reach below them. */
-@media (min-width: 540px) and (max-height: 510px) {
+@media (min-width: 480px) and (max-height: 510px) {
     dialog.pane:has(.map-menu-row:nth-child(6)) {
         top: calc(var(--nav) + var(--safe-top) + 12px);
         width: 456px;
@@ -3069,14 +3115,24 @@ dialog.pane::backdrop {
         .map-layers-menu {
             --free: minmax(min-content, 1fr);
             display: grid;
-            grid-template: 'bases details' auto 'trips details' var(
+            grid-template: 'bases privacy' auto 'trips details' var(
                     --free
                 ) 'weather details' auto 'more details' auto 'foot foot' auto / 1fr 1fr;
             column-gap: 14px;
-            width: min(560px, 100cqw - var(--beside) - 2 * var(--inset));
+            width: min(680px, 100cqw - var(--beside) - 2 * var(--inset));
+            padding-block: 3px;
         }
         .map-layers-menu:has(> [aria-labelledby='map-layers-warnings']) {
-            grid-template: 'bases warnings' auto 'trips warnings' auto 'weather details' auto 'more details' auto 'foot details' auto / 1fr 1fr;
+            grid-template: 'bases privacy' auto 'trips warnings' auto 'weather details' auto 'more details' auto 'foot details' auto / 1fr 1fr;
+        }
+        /* Put the notice next to the controls on a short screen so it takes no extra row. */
+        .map-bases {
+            grid-area: bases;
+            align-self: center;
+        }
+        .map-satellite-notice {
+            grid-area: privacy;
+            margin-top: 0;
         }
         /* Without Satellite there is no group of maps, and the weather moves up: no hole over the first group. */
         .map-layers-menu:has(> [aria-labelledby='map-layers-warnings']):not(:has(> .map-bases)) {
@@ -3108,7 +3164,6 @@ dialog.pane::backdrop {
         .map-layers-foot {
             grid-area: foot;
             align-self: start;
-            margin-top: 6px;
         }
     }
     /* A map this wide has room for the words of three: every row is then in sight. The first is the widest, for Full screen
@@ -3117,15 +3172,13 @@ dialog.pane::backdrop {
     @container (min-width: 740px) {
         .map-screen:not(.bare) .map-layers-menu:has(> [aria-labelledby='map-layers-warnings']) {
             grid-template:
-                'bases warnings details' auto 'trips warnings details' auto 'more warnings details' var(
+                'bases privacy privacy' auto 'trips warnings details' auto 'more warnings details' var(
                     --free
                 ) 'foot warnings weather' auto /
-                minmax(0, 1.14fr) minmax(0, 1.05fr) minmax(0, 0.95fr);
+                minmax(0, 1.14fr) minmax(238px, 1.05fr) minmax(0, 0.95fr);
+            /* Leave 174px for the days, 44px for the button, a 6px gap and the row's two 7px insets. */
+            column-gap: 8px;
             width: min(720px, 100cqw - var(--beside) - 2 * var(--inset));
-            padding-block: 3px;
-        }
-        .map-screen:not(.bare) .map-layers-menu:has(> [aria-labelledby='map-layers-warnings']) > .map-layers-foot {
-            margin-top: 0;
         }
     }
 }

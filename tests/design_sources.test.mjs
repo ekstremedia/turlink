@@ -237,13 +237,12 @@ test('the shared icons are one file, read by both kinds of page; the editing too
         'resources/views/tech_stack.html',
         'resources/views/tech_stack_locked.html',
     ]) {
-        const asked = [...read(view).matchAll(/icon\("([a-z0-9-]+)"/g)].map((m) => m[1]);
-        assert.ok(asked.includes('sun') && asked.includes('moon'), `${view} has both theme icons`);
-        assert.equal(
-            asked.includes('chevron-up'),
-            !view.endsWith('/landing.html'),
-            `${view} uses the up arrow only for a footer menu`,
+        const template = read(view).replace('{% include "partials.reading_tools" %}', () =>
+            read('resources/views/partials/reading_tools.html'),
         );
+        const asked = [...template.matchAll(/icon\("([a-z0-9-]+)"/g)].map((m) => m[1]);
+        assert.ok(asked.includes('sun') && asked.includes('moon'), `${view} has both theme icons`);
+        assert.ok(asked.includes('check'), `${view} marks the current language`);
         assert.deepEqual(
             asked.filter((name) => !(name in icons)),
             [],

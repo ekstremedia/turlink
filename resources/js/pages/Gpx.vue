@@ -49,7 +49,7 @@ import { createViewer, drawingStart } from '../gpx/viewer';
 import { useI18n, type LanguageLink } from '../i18n';
 import { useLeaving } from '../motion';
 
-defineProps<{ languages: LanguageLink[]; tilesUrl: string }>();
+defineProps<{ languages: LanguageLink[]; tilesUrl: string; satelliteEnabled?: boolean }>();
 
 // The trip view (map, inspector with the editing tools, graphs, the export dialog) is loaded when a file begins to open: the
 // request goes out while the file is read and measured, so the trip is there when the numbers are (`gpx/trip-view.ts`). If
@@ -259,6 +259,7 @@ async function projectCommand(action: ProjectAction) {
         if (editing.value?.busy.value) await editing.value.settled();
         if (disposed || ready.value?.file !== file || !saveable.value) return;
     }
+    if (plan.value?.amendment && action !== 'open' && action !== 'leave') return void library('submit');
     if (plan.value && action !== 'open') return void library(action);
     if (action === 'save' && keep.project.value) return void keep.save();
     if (!ProjectMenu.value) {
@@ -337,7 +338,10 @@ onMounted(() => {
     // bare `history.replaceState` here is overwritten when Inertia writes the page it has just mounted.
     const fragment = location.hash.slice(1);
     const account =
-        fragment === 'submissions' || fragment === 'library' || /^(?:plan|revision)=[a-f\d-]{36}$/i.test(fragment);
+        fragment === 'submissions' ||
+        fragment === 'library' ||
+        /^(?:plan|revision)=[a-f\d-]{36}$/i.test(fragment) ||
+        /^amend=[a-f\d-]{36}\.\d{1,20}$/.test(fragment);
     const start = startFrom(location.hash);
     if (start || account)
         router.replace({ url: location.pathname + location.search, preserveScroll: true, preserveState: true });
@@ -438,6 +442,7 @@ const opened = computed(() => {
             :saveable="saveable"
             :project="plan?.route.title || keep.project.value?.name"
             :account="!!plan"
+            :amending="!!plan?.amendment"
             @library="library"
             :dirty="keep.projectDirty.value || dirty"
             @project="projectCommand"
@@ -474,6 +479,7 @@ const opened = computed(() => {
             :viewer="viewer"
             :plan="plan"
             @saved="savedPlan"
+            @amended="dirty = false"
             @load="loadPlan"
             @close="closeLibrary"
             @retire="retire"
@@ -564,6 +570,7 @@ const opened = computed(() => {
                 :editing="editing"
                 :keep="keep"
                 :tiles-url="tilesUrl"
+                :satellite-enabled="satelliteEnabled"
                 :export-open="exportOpen"
                 @close="exportOpen = false"
             />

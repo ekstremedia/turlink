@@ -25,6 +25,7 @@ import en from '../../lang/en.json';
 import nb from '../../lang/nb.json';
 import { rememberAccount, rememberAccountId } from '../../resources/js/account';
 import type { Discovered } from '../../resources/js/record/account';
+import type { FollowFacts } from '../../resources/js/trips/types';
 import { observeSession } from '../../resources/js/record/observer';
 import type { FollowStatus, GoalChoice } from '../../resources/js/record/core';
 import { GUEST, type GeoFix } from '../../resources/js/record/types';
@@ -450,8 +451,9 @@ describe('the screen and its ids', () => {
         expect(accessibleName(locate)).toContain('Vis posisjonen min: følger deg. Min posisjon ± 23');
     });
 
-    it('links Draw route to the GPX tool’s new route and Home from the brand, in the page’s language', async () => {
+    it('links Create route to the GPX tool’s new route and Home from the brand, in the page’s language', async () => {
         const { host } = await mountScreen();
+        expect(accessibleName(id(host, 'map-draw')!)).toBe('Lag rute');
         expect(id(host, 'map-draw')!.getAttribute('href')).toBe('/gpx#draw');
         expect(id(host, 'map-home')!.getAttribute('href')).toBe('/');
     });
@@ -2261,10 +2263,12 @@ describe('the layers', () => {
         expect(map.started[0]).toMatchObject({ layer: 'outdoor' });
         await press(id(screen.host, 'map-layers'));
         expect(id(screen.host, 'map-layer-outdoor')!.dataset.state).toBe('on');
-        await press(id(screen.host, 'map-layer-satellite'));
-        expect(id(screen.host, 'map-satellite-notice')!.textContent).toContain('Esri');
+        const notice = id(screen.host, 'map-satellite-notice')!;
+        expect(notice.textContent).toContain('Esri');
+        expect(notice.closest('[data-testid="map-layers-menu"]')).not.toBeNull();
+        expect(id(screen.host, 'map-layer-satellite')!.getAttribute('aria-describedby')).toBe(notice.id);
         expect(map.layers).toEqual([]);
-        await press(id(screen.host, 'map-satellite-cancel'));
+        await press(id(screen.host, 'map-layers'));
         expect(map.layers).toEqual([]);
         expect(localStorage.getItem('turlink-esri-v1')).toBeNull();
         expect(screen.log.saved).toEqual([]);
@@ -2278,18 +2282,18 @@ describe('the layers', () => {
         expect(map.started[0]).toMatchObject({ layer: 'outdoor' });
         await press(id(host, 'map-layers'));
         expect(id(host, 'map-layer-satellite')).toBeNull();
+        expect(id(host, 'map-satellite-notice')).toBeNull();
         expect(id(host, 'map-layer-heatmap')).not.toBeNull();
     });
 
-    it('shows Outdoor on and Satellite off, remembers a choice on the device and tells the map', async () => {
+    it('switches to Satellite on a single press, remembers it and withdraws on Outdoor or a storage event', async () => {
         const screen = await mountScreen();
         await press(id(screen.host, 'map-layers'));
         expect(id(screen.host, 'map-layer-outdoor')!.dataset.state).toBe('on');
         expect(id(screen.host, 'map-layer-satellite')!.dataset.state).toBe('off');
 
         await press(id(screen.host, 'map-layer-satellite'));
-        expect(map.layers).toEqual([]);
-        await press(id(screen.host, 'map-satellite-allow'));
+        expect(id(screen.host, 'map-satellite-notice')!.closest('dialog, [role="dialog"]')).toBeNull();
         expect(localStorage.getItem('turlink-esri-v1')).toBe('yes');
         expect(id(screen.host, 'map-layer-satellite')!.dataset.state).toBe('on');
         expect(id(screen.host, 'map-layer-outdoor')!.dataset.state).toBe('off');
@@ -2298,11 +2302,28 @@ describe('the layers', () => {
         await press(id(screen.host, 'map-layer-outdoor'));
         expect(localStorage.getItem('turlink-esri-v1')).toBeNull();
         await press(id(screen.host, 'map-layer-satellite'));
-        expect(map.layers).toEqual(['satellite', 'outdoor']);
-        await press(id(screen.host, 'map-satellite-allow'));
+        expect(map.layers).toEqual(['satellite', 'outdoor', 'satellite']);
         window.dispatchEvent(new StorageEvent('storage', { key: 'turlink-esri-v1', newValue: null }));
         await settle();
         expect(map.layers).toEqual(['satellite', 'outdoor', 'satellite', 'outdoor']);
+    });
+
+    it('keeps an explicit choice local to this page when browser storage is blocked', async () => {
+        const { host } = await mountScreen();
+        await openLayers(host);
+        const blocked = () => {
+            throw new Error('No storage');
+        };
+        vi.stubGlobal('localStorage', { getItem: blocked, setItem: blocked, removeItem: blocked });
+        try {
+            await press(id(host, 'map-layer-satellite'));
+            expect(map.layers).toEqual(['satellite']);
+            await press(id(host, 'map-layer-outdoor'));
+            expect(map.layers).toEqual(['satellite', 'outdoor']);
+        } finally {
+            vi.unstubAllGlobals();
+        }
+        expect(localStorage.getItem('turlink-esri-v1')).toBeNull();
     });
 
     it('forgets imagery consent together with device data', async () => {
@@ -3025,12 +3046,12 @@ describe('the settings and the hidden zones', () => {
         expect(screen.log.saved.at(-1)).toMatchObject({ screen: false });
 
         const layer = id(screen.host, 'map-setting-layer') as unknown as HTMLSelectElement;
+        expect(document.getElementById(layer.getAttribute('aria-describedby')!)?.textContent).toContain('Esri');
+        expect(map.layers).toEqual([]);
         layer.value = 'satellite';
         layer.dispatchEvent(new Event('change', { bubbles: true }));
         await settle();
-        expect(layer.value).toBe('outdoor');
-        expect(map.layers).toEqual([]);
-        await press(id(screen.host, 'map-satellite-allow'));
+        expect(layer.value).toBe('satellite');
         expect(screen.log.saved.at(-1)).toMatchObject({ layer: 'satellite' });
         expect(map.layers).toEqual(['satellite']);
     });
@@ -4113,7 +4134,7 @@ describe('following', () => {
     });
 
     /** Follows a public outing whose start is where the device's first fix is. */
-    async function followOuting(ctl: ReturnType<typeof setupMap>['ctl']) {
+    async function followOuting(ctl: ReturnType<typeof setupMap>['ctl'], facts?: FollowFacts) {
         const line: Array<Array<[number, number]>> = [
             [
                 [START.lon, START.lat],
@@ -4124,6 +4145,7 @@ describe('following', () => {
             id: 'o1',
             revision: '7',
             name: 'Turen over fjellet',
+            facts,
             start: line[0]![0]!,
             marks: [{ at: line[0]![0]!, text: 'Start' }],
             credit: '© Kartverket',
@@ -4171,6 +4193,43 @@ describe('following', () => {
         await press(id(host, 'map-pair-route'));
         // Nothing is asked of the catalogue on a walk (R39).
         expect(id(host, 'map-follow-about')).toBeNull();
+    });
+
+    it('keeps the map usable while inspecting a followed public route and returns to its sheet on Escape', async () => {
+        const harness = setupMap({ follows: scripted([{}]).follows });
+        const { host, ctl } = await mountScreen(harness);
+        await followOuting(ctl, {
+            byline: 'Northwalker',
+            description: 'Follow the river.',
+            places: [{ label: 'Bridge', note: 'Open daily' }],
+            profile: [
+                [0, 20],
+                [400, 60],
+                [1100, 18],
+            ],
+        });
+        await press(id(host, 'map-pair-route'));
+        await press(id(host, 'map-follow-name'));
+        const panel = id(host, 'map-follow-details')!;
+        expect(panel.closest('dialog')).toBeNull();
+        expect(panel.tagName).toBe('ASIDE');
+        expect(panel.textContent).toContain('Northwalker');
+        expect(panel.textContent).toContain('Follow the river.');
+        expect(panel.textContent).toContain('Bridge');
+        expect(panel.textContent).toContain('Open daily');
+        expect(id(host, 'map-canvas')!.closest('[inert]')).toBeNull();
+        expect(ctl.state.panel).toBe('none');
+        await vi.waitFor(() => expect(id(panel, 'route-profile-handle')).not.toBeNull());
+        id(panel, 'route-profile-handle')!.focus();
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+        await settle();
+        expect(id(host, 'map-follow-details')).toBeNull();
+        expect(document.activeElement).toBe(id(host, 'map-follow-name'));
+        expect(ctl.trips.state.follow?.uuid).toBe('o1');
+        await press(id(host, 'map-follow-name'));
+        await press(id(host, 'map-follow-details-close'));
+        expect(document.activeElement).toBe(id(host, 'map-follow-name'));
+        expect(ctl.trips.state.follow?.uuid).toBe('o1');
     });
 
     it('says when there is no position, before anything of the route', async () => {

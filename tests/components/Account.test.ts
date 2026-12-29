@@ -598,7 +598,9 @@ describe('QuietShell', () => {
         expect(host.querySelector('.quiet-head .brand')!.getAttribute('href')).toBe('/');
         expect(host.querySelectorAll('.quiet-head a')).toHaveLength(1);
         expect(host.querySelector('.quiet-foot [data-theme-switch]')).not.toBeNull();
-        expect(host.querySelector('.lang summary')!.textContent).toBe('Språk: Norsk bokmål');
+        const trigger = host.querySelector('.lang summary.square')!;
+        expect(trigger.querySelector('.sr-only')!.textContent).toBe('Språk: Norsk bokmål');
+        expect(trigger.querySelector('svg')).toBeNull();
     });
 
     it('keeps the hint of this device true to what the server says of the visitor, as the site header does', async () => {
@@ -622,6 +624,9 @@ describe('QuietShell', () => {
             all.map(({ code, href }) => [href, code, code]),
         );
         expect(links.map((a) => a.getAttribute('aria-current'))).toEqual(['page', null, null, null]);
+        expect(links.map((a) => a.textContent)).toEqual(all.map(({ name }) => name));
+        expect(list.querySelectorAll('a svg')).toHaveLength(1);
+        expect(links[0]!.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
 
         const open = async () => {
             list.open = true;

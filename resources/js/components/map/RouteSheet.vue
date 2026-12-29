@@ -5,7 +5,7 @@
 // when they leave the route, the whole of it on the map, and to stop following. One that branches has no ends, and nothing of
 // them or of a goal. "About the trip" opens its panel, and is not there during a walk: nothing is asked of the catalogue then
 // (R39). The route's name opens what was kept of it when following began (`FollowDetails.vue`).
-import { computed, ref, useTemplateRef, watch } from 'vue';
+import { computed, useTemplateRef } from 'vue';
 import { useI18n } from '../../i18n';
 import type { MapView } from '../../map/view';
 import { useLeaving } from '../../motion';
@@ -22,12 +22,12 @@ const { t, number } = useI18n();
 const root = useTemplateRef<HTMLElement>('root');
 const { shown, leaving } = useLeaving(() => props.open && props.ctl.trips.state.follow, root);
 
-// A location update replaces Follow but keeps its line. A new line closes the old dialog.
-const details = ref(false);
-watch(
-    () => props.open && props.ctl.trips.state.follow?.segments,
-    () => (details.value = false),
-);
+const details = computed(() => props.open && props.ui.pair === 'details');
+function inspect() {
+    // The desktop finder can be open beside the route sheet. Its column is needed for the retained facts.
+    if (props.ctl.state.panel === 'finder') props.ctl.openPanel('none');
+    props.ui.pair = 'details';
+}
 
 const percent = (metres: number, lengthM: number) => `${Math.min(100, Math.max(0, (metres / lengthM) * 100))}%`;
 /** Its two ends: of a round trip they are one place, and the two are the ways round to it. */
@@ -59,7 +59,7 @@ function whole() {
 
 <template>
     <section
-        v-if="shown"
+        v-if="shown && !details"
         id="map-route-sheet"
         ref="root"
         class="map-sheet map-sheet-route comes from-below"
@@ -73,9 +73,8 @@ function whole() {
                     type="button"
                     class="map-follow-name"
                     data-testid="map-follow-name"
-                    aria-haspopup="dialog"
                     :title="t('map.follow.about')"
-                    @click="details = true"
+                    @click="inspect"
                 >
                     <span>{{ shown.name }}</span><AppIcon name="info" :size="17" />
                 </button>
@@ -156,5 +155,5 @@ function whole() {
             </button>
         </div>
     </section>
-    <FollowDetails v-if="shown" :open="details" :follow="shown" :view="view" @close="details = false" />
+    <FollowDetails v-if="shown" :open="details" :follow="shown" :view="view" @close="emit('hide')" />
 </template>

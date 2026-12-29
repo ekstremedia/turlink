@@ -33,6 +33,7 @@ copied     contributed_route_versions  route_id
 copied     public_contributed_routes   public    everyone's published routes, as the public pages read them
 
 left-out   trip_points.received_at                 when this server got the point is its own to say
+left-out   contributed_route_versions.submitted_by another account's number
 left-out   contributed_route_versions.reviewed_by  another account's number
 left-out   public_contributed_routes.id            a version's number in the other database
 left-out   public_contributed_routes.can_contact   needs the owner's account, which does not come along

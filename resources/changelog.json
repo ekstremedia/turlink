@@ -12,7 +12,18 @@
         "changelog.note.live_choices",
         "changelog.note.signup",
         "changelog.note.username",
-        "changelog.note.login_register"
+        "changelog.note.login_register",
+        "changelog.note.sources",
+        "changelog.note.language_flags",
+        "changelog.note.create_route",
+        "changelog.note.route_author",
+        "changelog.note.route_edits",
+        "changelog.note.route_focus",
+        "changelog.note.route_place_changes",
+        "changelog.note.editor_map",
+        "changelog.note.route_profile",
+        "changelog.note.route_authors",
+        "changelog.note.follow_panel"
     ],
     "published": [
         {

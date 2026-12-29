@@ -356,11 +356,10 @@ test('trip view and editor load independently and readers skip the entire editin
     for (const [entry, raw, gzip] of [
         // The file's inspector and its toolbar: 19,995 / 6,246.
         [panel, 20_096, 6_278],
-        // The editing engine and the inspector that files and saved walks share: 21,525 / 8,112 with Node 22, whose gzip is
-        // the larger.
-        [shared, 21_629, 8_153],
-        // The picker of a place, with its form and its errors: 10,847 / 4,107.
-        [manifest[shared].imports.find((key) => manifest[key].name === 'PlaceEditor'), 10_938, 4_128],
+        // The shared inspector has separate show-on-map and edit actions for each waypoint: 21,889 / 8,153.
+        [shared, 21_999, 8_194],
+        // The place form keeps the draft open for another edit after viewing its location: 11,955 / 4,395.
+        [manifest[shared].imports.find((key) => manifest[key].name === 'PlaceEditor'), 12_015, 4_417],
         // The correction of a saved walk, with its local privacy checks: 21,273 / 7,953.
         [walk, 21_380, 7_993],
         // Drawing, selecting and moving on the map: 33,894 / 11,800.
@@ -909,20 +908,22 @@ test('the profile and map link to /stats without loading its ridge, month reader
 test('the scripts and styles of /stats stay at their measured sizes plus about 0.5 %', () => {
     // The calendar and ridge alone measure 19,344 / 7,300 / 6,671 bytes of JavaScript and 6,123 / 1,886 / 1,598 of CSS.
     // Count shared files too so that splitting out the calendar cannot hide a larger first visit: the whole page loads
-    // 335,413 / 118,403 / 104,025 of script and 54,912 / 14,277 / 12,499 of style.
+    // 335,413 / 118,403 / 104,025 of script. With the shared language flags in QuietShell, the styles
+    // measure 55,532 / 14,551 / 12,699. The flags add no stylesheet request.
     const script = weigh(new Set([...withImports('resources/js/app.ts'), ...withImports(STATS_PAGE)]));
     const style = weigh(new Set([...stylesOf('resources/js/app.ts'), ...stylesOf(STATS_PAGE)]));
     assert.ok(script.raw < 337_091, `/stats loads ${script.raw} bytes of JavaScript`);
     assert.ok(script.gzip < 118_996, `/stats loads ${script.gzip} bytes of JavaScript gzipped`);
     assert.ok(script.brotli < 104_546, `/stats loads ${script.brotli} bytes of JavaScript with Brotli`);
-    assert.ok(style.raw < 55_187, `/stats loads ${style.raw} bytes of CSS`);
-    assert.ok(style.gzip < 14_349, `/stats loads ${style.gzip} bytes of CSS gzipped`);
-    assert.ok(style.brotli < 12_562, `/stats loads ${style.brotli} bytes of CSS with Brotli`);
+    assert.ok(style.raw < 55_810, `/stats loads ${style.raw} bytes of CSS`);
+    assert.ok(style.gzip < 14_624, `/stats loads ${style.gzip} bytes of CSS gzipped`);
+    assert.ok(style.brotli < 12_763, `/stats loads ${style.brotli} bytes of CSS with Brotli`);
 });
 
 test('the JavaScript of the friends page stays at what it was measured at, plus about 0.5 %', () => {
     // The entry, the page's own chunk, the friends view with its model and its dialogs, and the account's client. Like the
-    // profile page it loads no map, no trip view, no reader and no share sheet: 386,991 / 137,757 / 121,291.
+    // profile page it loads no map, no trip view, no reader and no share sheet. The new author page's entry in the
+    // preload list, shared search icon and guarded friend request bring this to 387,459 / 137,971 / 121,467.
     const files = new Set([
         ...withImports('resources/js/app.ts'),
         ...withImports('resources/js/pages/account/Friends.vue'),
@@ -946,7 +947,7 @@ test('the JavaScript of the friends page stays at what it was measured at, plus 
         [...files].some((file) => text(file).includes('friends-invite-preview')),
         'the Friends page lacks the bundled invitation',
     );
-    assert.ok(raw < 387_148, `the friends page's JavaScript is ${raw} bytes`);
+    assert.ok(raw < 387_500, `the friends page's JavaScript is ${raw} bytes`);
     assert.ok(gzip < 138_381, `the friends page's JavaScript is ${gzip} bytes gzipped`);
     assert.ok(brotli < 121_923, `the friends page's JavaScript is ${brotli} bytes with Brotli`);
 });
@@ -1006,14 +1007,14 @@ test('the JavaScript and the stylesheets /map loads up front stay at what they w
     assert.ok(brotli < 188_263, `/map's JavaScript is ${brotli} bytes with Brotli`);
 
     const styles = weigh(new Set([...stylesOf('resources/js/app.ts'), ...stylesOf(MAP_PAGE)]));
-    // The site's stylesheet, which has the share sheet's rules because the trip page shares them, and the screen's own:
-    // 98,142 / 23,174 / 20,360.
-    assert.ok(styles.raw < 98_633, `/map's stylesheets are ${styles.raw} bytes`);
-    assert.ok(styles.gzip < 23_290, `/map's stylesheets are ${styles.gzip} bytes gzipped`);
-    assert.ok(styles.brotli < 20_462, `/map's stylesheets are ${styles.brotli} bytes with Brotli`);
+    // The follow sidebar works offline and the inline Satellite notice also fits a landscape phone.
+    // Together with the site's shared styles these measure 99,304 / 23,423 / 20,575.
+    assert.ok(styles.raw < 99_801, `/map's stylesheets are ${styles.raw} bytes`);
+    assert.ok(styles.gzip < 23_541, `/map's stylesheets are ${styles.gzip} bytes gzipped`);
+    assert.ok(styles.brotli < 20_678, `/map's stylesheets are ${styles.brotli} bytes with Brotli`);
 });
 
-test('the trip pages (/trips/{uuid}, /t/{code}) load no map, no WebAssembly, no worker and no trip view up front, and stay at their measure plus about 0.5 %', () => {
+test('trip and contributor pages load no map, WebAssembly, worker or trip view up front and stay within their budgets', () => {
     // The page of an account's own trip and the page of a share code show a trip with the tool's trip view, read-only. What they
     // carry up front is the entry, the page, the bar, the viewer with its loader (shared with `/gpx`) and the language links; the
     // trip view (the map host, the inspector and the graphs), the map, the module and the parsing worker are fetched once there
@@ -1032,8 +1033,11 @@ test('the trip pages (/trips/{uuid}, /t/{code}) load no map, no WebAssembly, no 
     const budgets = {
         // With the share sheet as its own dialog. The story and the publishing form are on demand: 384,086 / 138,595 / 121,939.
         'resources/js/pages/Trip.vue': { raw: 386_007, gzip: 139_288, brotli: 122_549 },
-        // The same page without the sheet and the owner's tools: 329,195 / 117,430 / 102,998.
-        'resources/js/pages/SharedTrip.vue': { raw: 329_735, gzip: 118_018, brotli: 103_513 },
+        // The common entry now names the contributor page and includes the search icon. Keep both compressed limits.
+        // Without the sheet and the owner's tools: 329,891 / 117,692 / 103,211.
+        'resources/js/pages/SharedTrip.vue': { raw: 329_950, gzip: 118_018, brotli: 103_513 },
+        // The contributor table needs only the small SVG drawings. Account requests load on demand: 326,691 / 115,778 / 101,477.
+        'resources/js/pages/RouteAuthor.vue': { raw: 328_325, gzip: 116_357, brotli: 101_985 },
         // A walk shared live. The friendship controls, the password form and the map are on demand: 329,908 / 117,436 / 102,888.
         'resources/js/pages/PublicWalk.vue': { raw: 331_558, gzip: 118_023, brotli: 103_402 },
     };
@@ -1152,7 +1156,7 @@ test('the registration code is small and the page that waits for it is little bi
 test('the worker is one small file, with no map, no parser and no other host in it', () => {
     // The browser fetches it at every visit to look for a new version, so each byte is paid for again and again: 14,331 / 5,640.
     // What needs the network anyway is not on its list: a walk's actions and story, the route library and the calendar.
-    assert.doesNotMatch(text(WORKER), /WalkActions-|TripStory-|RouteLibrary-|PreviewMap-|Stats-/);
+    assert.doesNotMatch(text(WORKER), /WalkActions-|TripStory-|RouteLibrary-|PreviewMap-|Stats-|GpxSatellite-/);
     assert.ok(sizes(WORKER).raw < 14_403, `the worker is ${sizes(WORKER).raw} bytes`);
     assert.ok(sizes(WORKER).gzip < 5_669, `the worker is ${sizes(WORKER).gzip} bytes gzipped`);
     const script = text(WORKER);
@@ -1199,8 +1203,9 @@ test('the dashboard and the users table of /admin stay at what they were measure
     const budgets = {
         // With the switch that opens and closes registration: 338,987 / 121,907 / 106,980.
         Dashboard: { raw: 340_682, gzip: 122_517, brotli: 107_515 },
-        // With a menu on each row that opens the dialogs of the account's page: 350,741 / 126,742 / 111,332.
-        Users: { raw: 350_918, gzip: 127_376, brotli: 111_889 },
+        // The shared entry names the split map dependencies. The users table loads no imagery controls.
+        // Measured with its account dialogs: 350,928 / 126,949 / 111,454.
+        Users: { raw: 352_683, gzip: 127_584, brotli: 112_012 },
     };
     for (const [name, budget] of Object.entries(budgets)) {
         const files = new Set([
@@ -1213,6 +1218,7 @@ test('the dashboard and the users table of /admin stay at what they were measure
             manifest[LIVE].file,
             manifest[TRIP_VIEW].file,
             manifest[STATS_PAGE].file,
+            manifest['resources/js/components/GpxSatellite.vue'].file,
             coreFile(),
         ]) {
             assert.ok(!files.has(file), `${file} is loaded by /admin's ${name}`);
