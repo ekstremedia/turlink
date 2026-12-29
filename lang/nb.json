@@ -1236,6 +1236,7 @@
     "gpx.keep.restored": "Endringene i {name} er hentet tilbake fra denne enheten.",
     "gpx.keep.problem.corrupt": "Den lagrede kopien kunne ikke leses og er fjernet fra denne enheten.",
     "gpx.keep.problem.version": "Den lagrede kopien er laget av en annen versjon av verktøyet og er fjernet fra denne enheten.",
+    "gpx.keep.problem.newer": "Den lagrede kopien er laget av en nyere versjon av verktøyet. Den er ikke slettet. Last siden på nytt for å åpne den.",
     "gpx.keep.problem.core": "Kunne ikke starte verktøyet for å hente kopien. Kopien er ikke slettet; prøv igjen.",
     "gpx.keep.problem.read": "Kunne ikke hente den lagrede kopien: {reason}",
 

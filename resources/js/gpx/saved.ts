@@ -18,8 +18,9 @@
 //     "Remove from this device" (`remove`) deletes the draft. Only `deleteProject` deletes a named project.
 //   * Nothing fails the open trip. A store that is not there, full, blocked or in the way of another tab is a sentence
 //     (`state`, `announcement`) and the visitor goes on editing in memory; the next edit tries again (except when the
-//     browser has no storage at all). A kept copy that was read and found damaged, or was made by another version of the
-//     tool, is deleted with a message, never opened and never a crash. A tool that could not start keeps it.
+//     browser has no storage at all). A kept copy that was read and found damaged, or was made by an older version of the
+//     tool, is deleted with a message, never opened and never a crash. It stays when the tool could not start, and when a
+//     newer version made it: an old page, which the service worker may serve in poor signal, is not to delete new work.
 //
 // No request is made and nothing leaves the device. The words are the page's (`gpx.keep.*`).
 import { shallowRef, type ShallowRef } from 'vue';
@@ -270,6 +271,8 @@ export function createSavedCopy(
     /** The copy itself was read, and no page can open it. */
     const isUseless = (error: unknown): error is StoreError & { problem: 'version' | 'corrupt' } =>
         error instanceof StoreError && (error.problem === 'version' || error.problem === 'corrupt');
+
+    const isNewer = (error: unknown) => error instanceof StoreError && error.problem === 'newer';
 
     /** Runs `job` after the writes and removals before it; what it throws is its caller's to see. */
     function enqueue<T>(job: () => Promise<T>): Promise<T> {
@@ -565,7 +568,7 @@ export function createSavedCopy(
                 if (isUseless(error)) {
                     problem.value = t(`gpx.keep.problem.${error.problem}`);
                     await discard();
-                }
+                } else if (isNewer(error)) problem.value = t('gpx.keep.problem.newer');
             }
         });
     }
@@ -627,7 +630,9 @@ export function createSavedCopy(
                     problem.value = t(`gpx.keep.problem.${error.problem}`);
                     await enqueue(discard);
                 } else {
-                    problem.value = t('gpx.keep.problem.read', { reason: t(`gpx.keep.reason.${reasonOf(error)}`) });
+                    problem.value = isNewer(error)
+                        ? t('gpx.keep.problem.newer')
+                        : t('gpx.keep.problem.read', { reason: t(`gpx.keep.reason.${reasonOf(error)}`) });
                 }
                 return false;
             } finally {

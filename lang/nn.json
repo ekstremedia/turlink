@@ -1236,6 +1236,7 @@
     "gpx.keep.restored": "Endringane i {name} er henta tilbake frå denne eininga.",
     "gpx.keep.problem.corrupt": "Den lagra kopien kunne ikkje lesast og er fjerna frå denne eininga.",
     "gpx.keep.problem.version": "Den lagra kopien er laga av ei anna utgåve av verktøyet og er fjerna frå denne eininga.",
+    "gpx.keep.problem.newer": "Den lagra kopien er laga av ei nyare utgåve av verktøyet. Han er ikkje sletta. Last sida på nytt for å opne han.",
     "gpx.keep.problem.core": "Kunne ikkje starte verktøyet for å hente kopien. Kopien er ikkje sletta; prøv igjen.",
     "gpx.keep.problem.read": "Kunne ikkje hente den lagra kopien: {reason}",
 

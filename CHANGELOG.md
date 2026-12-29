@@ -5,6 +5,7 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Keep a GPX draft that a newer version of the tool has made. A page from before a release says so instead of deleting it.
 - Look again for a kept GPX draft when the first look at the browser's storage failed. Until the storage can say what is
   kept, no other trip is written over it, and removing map tiles leaves it alone.
 - Keep the draft in the GPX tool when its reader could not be fetched, or when the page is left while the draft opens.

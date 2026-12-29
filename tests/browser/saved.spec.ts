@@ -569,18 +569,21 @@ test.describe('when keeping goes wrong, the open trip is never lost', () => {
             'Den lagrede kopien er laget av en annen versjon av verktøyet og er fjernet fra denne enheten.',
         );
         await expect(keep(page, 'offer')).toHaveCount(0);
+        await expect.poll(() => databases(page)).not.toContain('turlink-gpx');
     });
 
-    test('a copy from another version of the tool is thrown away at load, with a message', async ({ page }) => {
+    test('a copy from a newer version of the tool is kept, with a message, for a page that can open it', async ({
+        page,
+    }) => {
         await openPage(page);
-        await seed(page, { info: { schema: 999, id: 'x', name: 'old.gpx', savedAt: Date.now() } });
+        await seed(page, { info: { schema: 999, id: 'x', name: 'new.gpx', savedAt: Date.now() } });
         await page.reload();
 
         await expect(keep(page, 'problem')).toHaveText(
-            'Den lagrede kopien er laget av en annen versjon av verktøyet og er fjernet fra denne enheten.',
+            'Den lagrede kopien er laget av en nyere versjon av verktøyet. Den er ikke slettet. Last siden på nytt for å åpne den.',
         );
         await expect(keep(page, 'offer')).toHaveCount(0);
-        await expect.poll(() => databases(page)).not.toContain('turlink-gpx');
+        expect(await databases(page)).toContain('turlink-gpx');
     });
 
     test('the database held by another tab: removing says why it could not, and keeps the copy', async ({ page }) => {

@@ -1236,6 +1236,7 @@
     "gpx.keep.restored": "Your changes to {name} were restored from this device.",
     "gpx.keep.problem.corrupt": "The saved copy could not be read and was removed from this device.",
     "gpx.keep.problem.version": "The saved copy was made by another version of the tool and was removed from this device.",
+    "gpx.keep.problem.newer": "The saved copy was made by a newer version of the tool. It is not deleted. Reload the page to open it.",
     "gpx.keep.problem.core": "The tool could not start to open the copy. The copy is not deleted; try again.",
     "gpx.keep.problem.read": "Could not open the saved copy: {reason}",
 

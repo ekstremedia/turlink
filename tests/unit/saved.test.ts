@@ -879,7 +879,7 @@ describe('coming back after a reload', () => {
         expect(after.keep.problem.value).toBe('');
     });
 
-    it('discards a copy made by another version of the tool, with a message, when the page looks for it', async () => {
+    it('discards a copy made by an older version of the tool, with a message, when the page looks for it', async () => {
         const store = memoryStore();
         store.failInfo = 'version';
         const { keep } = stack(store);
@@ -889,6 +889,35 @@ describe('coming back after a reload', () => {
         expect(keep.problem.value).toBe(text('gpx.keep.problem.version'));
         expect(keep.stored.value).toBeNull();
         expect(store.state.removals).toBe(1);
+    });
+
+    it('keeps a copy made by a newer version of the tool, says how to open it, and writes nothing over it', async () => {
+        const { store } = await editedAndReloaded();
+        store.failInfo = 'newer';
+        const { viewer, keep } = stack(store, 5);
+
+        await keep.check();
+
+        expect(keep.problem.value).toBe(text('gpx.keep.problem.newer'));
+        expect(keep.stored.value).toBeNull();
+
+        await viewer.openFile(gpxFile('other.gpx', fixtureText('waypoints')));
+        await viewer.edit(move(0));
+        await settle();
+
+        expect(keep.state.value).toEqual({ kind: 'failed', reason: 'failed' });
+        expect(store.state.copy).toMatchObject({ name: 'loop.gpx' });
+        expect(store.state.removals).toBe(0);
+    });
+
+    it('keeps a copy that a newer version replaced between the offer and the press', async () => {
+        const { store, after } = await editedAndReloaded();
+        store.failLoad = 'newer';
+
+        expect(await after.keep.restore()).toBe(false);
+
+        expect(after.keep.problem.value).toBe(text('gpx.keep.problem.newer'));
+        expect(store.state.removals).toBe(0);
     });
 
     it('discards a damaged record the same way, and a store that cannot be read says nothing at load', async () => {

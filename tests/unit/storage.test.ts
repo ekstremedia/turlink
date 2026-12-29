@@ -308,7 +308,7 @@ describe('a copy that is not what was written', () => {
         ['an info without a name', { info: { ...good, name: undefined }, file, journal: calls }, 'corrupt'],
         ['an info without a time', { info: { ...good, savedAt: 'yesterday' }, file, journal: calls }, 'corrupt'],
         ['an info with no schema at all', { info: { ...good, schema: undefined }, file, journal: calls }, 'corrupt'],
-        ['an info of another schema', { info: { ...good, schema: SCHEMA + 1 }, file, journal: calls }, 'version'],
+        ['an info of a newer schema', { info: { ...good, schema: SCHEMA + 1 }, file, journal: calls }, 'newer'],
         ['an info of an older schema', { info: { ...good, schema: SCHEMA - 1 }, file, journal: calls }, 'version'],
         ['no file', { info: good, journal: calls }, 'corrupt'],
         ['no journal', { info: good, file }, 'corrupt'],
@@ -328,7 +328,7 @@ describe('a copy that is not what was written', () => {
     });
 
     it('is refused by its info alone, without reading the file, when only the info is asked for', async () => {
-        expect(await kept({ info: { ...good, schema: 99 } }, 'info')).toBe('version');
+        expect(await kept({ info: { ...good, schema: 99 } }, 'info')).toBe('newer');
         expect(await kept({ info: { ...good, name: 5 } }, 'info')).toBe('corrupt');
         expect(await kept({ info: good }, 'info')).toBe('no error');
     });
@@ -346,7 +346,8 @@ describe('every way the browser can refuse', () => {
         ['NotAllowedError', 'unavailable'],
         ['InvalidStateError', 'unavailable'],
         ['NotSupportedError', 'unavailable'],
-        ['VersionError', 'version'],
+        // The browser says this only of a database that a newer version of the tool has made.
+        ['VersionError', 'newer'],
         ['UnknownError', 'failed'],
     ] as const)('%s on open is %s', async (name, problem) => {
         expect(await save({ throwOnOpen: name })).toBe(problem);
