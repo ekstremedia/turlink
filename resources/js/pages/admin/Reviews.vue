@@ -27,6 +27,8 @@ interface Row {
     reviewed: boolean;
     approved_by?: string;
     approved_at?: string;
+    /** How many published reports leave the route when this version, with another line, is approved. */
+    reports_lost?: number;
 }
 interface Detail {
     owner: number | null;
@@ -45,6 +47,8 @@ interface Detail {
         lat: number | null;
         expires_on: string | null;
     };
+    /** Only when the route no longer has the line that the report was made for. The versions are those of a walker's route. */
+    line?: { seen: number | null; shown: number | null; gone: boolean };
     reason: string | null;
     reviewed_at: string | null;
 }
@@ -187,6 +191,16 @@ function failed(status: number) {
         : status === 422
           ? t('admin.reviews.invalid')
           : t('admin.reviews.failed');
+}
+/** Which line a report was made for when that is not the one on the map, and what this means for the report. */
+function otherLine({ seen, shown, gone }: NonNullable<Detail['line']>, row: Row) {
+    if (gone) return t('admin.reviews.line_gone');
+    const versions = seen !== null && shown !== null;
+    const what = versions
+        ? t('admin.reviews.line_versions', { seen: number(seen), shown: number(shown) })
+        : t('admin.reviews.line_changed');
+    if (row.status === 'accepted') return `${what} ${t('admin.reviews.line_hidden')}`;
+    return row.title === 'privacy' ? what : `${what} ${t('admin.reviews.line_waiting')}`;
 }
 async function inspect(row: Row) {
     clearTimeout(timer);
@@ -489,11 +503,12 @@ async function decide(action: 'approve' | 'reject' | 'review' | 'remove' | 'reso
                     <a class="admin-link" :href="path('/map') + '?r=' + seen.route_id" target="_blank" rel="noopener">{{
                         t('admin.reviews.open_map')
                     }}</a>
+                    <p v-if="detail.line" class="review-warning">{{ otherLine(detail.line, seen) }}</p>
                     <p v-if="seen.title === 'privacy'" class="review-checks">{{ t('admin.reviews.private') }}</p>
                     <p v-if="detail.report.expires_on">
                         {{ t('admin.reviews.expires') }} · {{ detail.report.expires_on }}
                     </p>
-                    <label v-if="seen.status === 'pending' && seen.title !== 'privacy'"
+                    <label v-if="seen.status === 'pending' && seen.title !== 'privacy' && !detail.line"
                         >{{ t('admin.reviews.expires')
                         }}<input
                             type="date"
@@ -505,6 +520,9 @@ async function decide(action: 'approve' | 'reject' | 'review' | 'remove' | 'reso
                     </p>
                     <p v-if="detail.reason" class="review-prose">{{ detail.reason }}</p>
                 </template>
+                <p v-if="seen.reports_lost" class="review-warning">
+                    {{ t('admin.reviews.reports_lost', { count: number(seen.reports_lost) }) }}
+                </p>
                 <div
                     class="review-decision"
                     v-if="
@@ -569,7 +587,7 @@ async function decide(action: 'approve' | 'reject' | 'review' | 'remove' | 'reso
                                 {{ t('admin.reviews.mark') }}
                             </button>
                             <button
-                                v-else-if="!seen.report || seen.title !== 'privacy'"
+                                v-else-if="!seen.report || (seen.title !== 'privacy' && !detail.line)"
                                 type="button"
                                 class="btn primary"
                                 :disabled="busy"
@@ -625,6 +643,9 @@ async function decide(action: 'approve' | 'reject' | 'review' | 'remove' | 'reso
                         ><template v-if="row.username">@{{ row.username }} · </template
                         >{{ t('admin.reviews.version', { n: number(row.revision!) }) }}</small
                     >
+                    <span v-if="row.reports_lost" class="review-warning">{{
+                        t('admin.reviews.reports_lost', { count: number(row.reports_lost) })
+                    }}</span>
                 </li>
             </ul>
             <SaidLine :text="error" role="alert" />

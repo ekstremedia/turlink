@@ -1085,7 +1085,8 @@ async fn official_report_targets_survive_only_the_same_published_ground(app: App
     let owner = site.person("per").await?.user.id;
     db::query!(
         "INSERT INTO route_reports(id,owner_id,route_id,target,category,message,observed_on,locale,status)
-       VALUES(gen_random_uuid(),{owner},{marked},{key},'obstruction','Fallen tree',CURRENT_DATE,'en','accepted')"
+       VALUES(gen_random_uuid(),{owner},{marked},{key},'obstruction','Fallen tree',CURRENT_DATE,'en','accepted'),
+             (gen_random_uuid(),{owner},{outing},{reviewed},'danger','Bridge gone',CURRENT_DATE,'en','accepted')"
     )
     .statement()
     .await?;
@@ -1103,6 +1104,29 @@ async fn official_report_targets_survive_only_the_same_published_ground(app: App
         .to_owned();
     let url = format!("{url}?revision={current}");
     assert_eq!(app.get(&url).await.json()["reports"][0]["message"], "Fallen tree");
+
+    // The outing was looked at again and goes the same way, so the bridge is still gone. Another way is not that one.
+    let walked = format!("/api/routes/{outing}/reports?revision={current}");
+    assert_eq!(app.get(&walked).await.json()["reports"][0]["message"], "Bridge gone");
+    let there_and_back = Document {
+        finish: Finish::ReturnSameWay,
+        end: None,
+        ..walk(&trail(3, "Heile løypa"), catalogue.walked, Some(outing), Some(2))
+    };
+    let another = store(
+        &there_and_back,
+        catalogue.generation,
+        &Ceilings::default(),
+        laravel::now().timestamp(),
+    )
+    .await
+    .expect("another way");
+    let review = another.review_id;
+    let same = db::query!("SELECT reported_line({reviewed}) = reported_line('outing:' || {review}::bigint)")
+        .scalar::<bool>()
+        .await?;
+    assert_eq!(same, Some(false));
+
     db::query!("UPDATE users SET banned_at=now() WHERE id = {owner}")
         .statement()
         .await?;

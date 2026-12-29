@@ -860,7 +860,8 @@ A suggestion is a copy. The trip or plan it was made from stays private, and a p
 `POST route-reports` takes `{ route_id, revision, category, message, observed_on, lon, lat, locale }`, with `category`
 one of `info`, `obstruction`, `correction`, `danger` and `privacy`, and at most 2,000 characters of `message`. It is
 `201`, or `200` for a repeat. Approved observations are public as long as the route has the line they were made for,
-danger first. Reports about privacy never are.
+danger first. A new title, or a new review of an outing that goes the same way, does not take them away: read them with
+the `revision` you show. Reports about privacy are never public.
 
 ## The route catalogue
 

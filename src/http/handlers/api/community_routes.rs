@@ -37,7 +37,8 @@ struct Report {
     lat: Option<f64>,
 }
 
-/// Reports for the exact path in a preview. A privacy concern is for the moderators alone.
+/// Reports for the exact path in a preview, whichever version of it they were made for. A privacy concern is for the
+/// moderators alone.
 pub async fn reports(Params(id): Params<String>, Query(query): Query<ReportsQuery>) -> laravel::Result<Response> {
     let id = public_id(&id)?;
     let revision = query.revision.filter(|value| !value.is_empty()).or_abort(422)?;
@@ -46,7 +47,7 @@ pub async fn reports(Params(id): Params<String>, Query(query): Query<ReportsQuer
     let rows = db::query!(
         "SELECT r.category, r.message, r.observed_on::text, r.expires_on::text, r.lon, r.lat
            FROM route_reports r JOIN users u ON u.id = r.owner_id AND u.banned_at IS NULL
-          WHERE r.route_id = {id}::uuid AND r.target = {target} AND r.status = 'accepted'
+          WHERE r.route_id = {id}::uuid AND r.status = 'accepted' AND r.line = (SELECT reported_line({target}))
             AND r.category <> 'privacy' AND (r.expires_on IS NULL OR r.expires_on >= {today}::date)
           ORDER BY (r.category = 'danger') DESC, r.observed_on DESC, r.id LIMIT 50"
     )

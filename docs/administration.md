@@ -77,6 +77,10 @@ People can submit a route for everybody, and report on published ones. Both wait
 - Open a route and mark it as reviewed before you approve it, or approve up to 25 at once from the list.
 - Declining a route or taking one down needs a reason, which the author reads.
 - A report can be published, resolved, or dismissed with a reason. A report about privacy can never be published.
+- A report belongs to the line it was made for. It stays when the author only corrects the text. Before you approve a
+  version with another line, the page says how many published reports leave the route.
+- A report that waits for a line the route no longer has cannot be published. The page says which version it is about. If
+  it still applies, dismiss it and ask the sender to report it again.
 
 With a real mailer, administrators get an email about each submission, and the sender one about the decision. For a
 report it holds neither text nor place. For a route it holds the title, a drawing of the line and, to administrators,

@@ -194,3 +194,92 @@ it('says so when what a row holds never comes', async () => {
 
     expect(said(host.querySelector('dialog.admin-review')!)).toBe(nb['admin.reviews.failed']);
 });
+
+/** A text of the page with its numbers in it. */
+const text = (key: keyof typeof nb, values: Record<string, string | number> = {}) =>
+    Object.entries(values).reduce((all, [name, value]) => all.replace(`{${name}}`, String(value)), nb[key]);
+
+describe('a report on a line that the route no longer has', () => {
+    const pending = [nb['admin.reviews.reject'], nb['admin.reviews.resolve']];
+    const versions = text('admin.reviews.line_versions', { seen: 1, shown: 3 });
+    const words = (dialog: HTMLElement) => dialog.querySelector('.review-warning')?.textContent ?? '';
+    const actions = (dialog: HTMLElement) =>
+        [...dialog.querySelectorAll('.review-actions button')].map((one) => one.textContent!.trim());
+
+    it.each([
+        ['the two versions of a walker’s route', { seen: 1, shown: 3, gone: false }, versions],
+        ['a marked route', { seen: null, shown: null, gone: false }, nb['admin.reviews.line_changed']],
+        ['a version that is no longer kept', { seen: null, shown: 3, gone: false }, nb['admin.reviews.line_changed']],
+    ])('says which it was made for and what to do: %s', async (_, line, told) => {
+        const dialog = await opened(REPORT, { ...REPORTED, line });
+        expect(words(dialog)).toContain(told);
+        expect(words(dialog)).toContain(nb['admin.reviews.line_waiting']);
+        expect(dialog.querySelector('input[type="date"]')).toBeNull();
+        expect(actions(dialog)).toEqual(pending);
+    });
+
+    it('says that the route is gone', async () => {
+        const dialog = await opened(REPORT, { ...REPORTED, line: { seen: 1, shown: null, gone: true } });
+        expect(words(dialog).trim()).toBe(nb['admin.reviews.line_gone']);
+        expect(actions(dialog)).toEqual(pending);
+    });
+
+    it('says that a published one is not shown, and can still be closed', async () => {
+        const line = { seen: 1, shown: 3, gone: false };
+        const dialog = await opened({ ...REPORT, status: 'accepted' }, { ...REPORTED, line });
+        expect(words(dialog)).toContain(versions);
+        expect(words(dialog)).toContain(nb['admin.reviews.line_hidden']);
+        expect(words(dialog)).not.toContain(nb['admin.reviews.line_waiting']);
+        expect(actions(dialog)).toEqual([nb['admin.reviews.resolve']]);
+    });
+
+    it('says nothing of a report on the line that is shown, and publishes it', async () => {
+        const dialog = await opened();
+        expect(words(dialog)).toBe('');
+        button(dialog, 'admin.reviews.approve').click();
+        await pass();
+        expect(requests[1]!.body).toMatchObject({ id: REPORT.report, action: 'approve' });
+    });
+});
+
+describe('a new version that takes published reports off its route', () => {
+    const lost = text('admin.reviews.reports_lost', { count: 2 });
+    /** The approval of the queue's one row, picked in the list. */
+    async function picked(row: Record<string, unknown>) {
+        const host = queue(row);
+        await pass();
+        host.querySelector<HTMLInputElement>('tbody input[type="checkbox"]')!.click();
+        await pass();
+        host.querySelector<HTMLButtonElement>('.review-selection .primary')!.click();
+        await pass();
+        return host.querySelector('.review-picks')!;
+    }
+
+    it('says so before it is approved from the list', async () => {
+        expect((await picked({ ...ROUTE, reports_lost: 2 })).textContent).toContain(lost);
+        document.body.replaceChildren();
+        expect((await picked(ROUTE)).querySelector('.review-warning')).toBeNull();
+    });
+
+    it('says so where the version is read', async () => {
+        const snapshot = {
+            title: ROUTE.title,
+            segments: [
+                [
+                    [10, 60, null],
+                    [10.01, 60.01, null],
+                ],
+            ],
+            places: [],
+            months: [],
+            suitable: [],
+            checks: [],
+        };
+        const detail = { owner: 7, reason: null, reviewed_at: null, route: snapshot, previous: null, published: 9 };
+        const dialog = await opened(
+            { ...ROUTE, reports_lost: 2 },
+            { ...detail, terms: 'v1', agreed: ROUTE.created_at },
+        );
+        expect(dialog.querySelector('.review-warning')?.textContent).toBe(lost);
+    });
+});

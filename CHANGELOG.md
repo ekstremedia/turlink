@@ -5,6 +5,9 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Keep reports on a walker's route, and on a reviewed outing, when a new version has the same line. They were bound to the
+  version, so a corrected title took published warnings away and left waiting reports that could never be approved. The
+  reviewer is now told which line a report is about, and how many published reports a new line takes off the route.
 - End a request of the administrators' pages that has no answer after 15 seconds. On a network that hangs, a decision
   locked its dialog until the page was loaded again, and the reason that was written was lost.
 - Answer a friend request that is accepted twice with the same friendship. After a lost answer the second press got a
