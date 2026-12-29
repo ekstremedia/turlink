@@ -317,6 +317,7 @@ export function createController(deps: ControllerDeps): Controller {
         if (displayStop || disposed) return;
         displayStop = deps.geo.watch(
             (fix) => {
+                recorder.hear(fix);
                 state.position = fix;
                 state.permission = 'granted';
                 state.positionLost = false;

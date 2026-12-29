@@ -255,17 +255,57 @@ describe('a device whose clock is behind the time of the fixes', () => {
         expect(await it.store.fixes(uuid)).toHaveLength(1);
     });
 
-    it('loses nothing after Continue when the clock was put right during the pause', async () => {
+    it.each([-0.3, 0.2])(
+        'goes on after Continue when the clock was put right during the pause, with fixes %f s ahead of it',
+        async (lead) => {
+            const it = setup();
+            await it.recorder.start();
+            await walkBehind(it, 180, 3);
+            await it.recorder.pause();
+            // The network's time has come. It is never exact, and nothing was read meanwhile that could tell.
+            it.clock(600 + 180);
+            await it.recorder.continue();
+            for (let i = 1; i <= 12; i++) {
+                it.clock(780 + i * 5);
+                await it.late(fixAt(780 + i * 5 + lead, 900 + i * 7));
+            }
+            // The first of them could be one from before the press. The next shows that the clock and the fixes agree.
+            expect((await it.trip()).nextN).toBe(3 + 11);
+            expect(it.recorder.state.error).toBeUndefined();
+        },
+    );
+
+    it('refuses what the browser held back during the pause, also when it comes too late to be ahead of the clock', async () => {
         const it = setup();
         await it.recorder.start();
-        await walkBehind(it, 180, 3);
+        await walkBehind(it, 30, 3);
         await it.recorder.pause();
-        // The network's time has come: the clock and the fixes agree from here on.
-        it.clock(600 + 180);
+        it.clock(600);
         await it.recorder.continue();
-        it.clock(601 + 180);
-        await it.late(fixAt(600.7 + 180, 900));
+        // Twenty readings from the pause, a second apart, all at once: some are ahead of the clock and some are not.
+        for (let i = 0; i < 20; i++) {
+            it.clock(615 + i / 100);
+            await it.late(fixAt(600 - 20 + i + 30, 900));
+        }
+        expect((await it.trip()).nextN).toBe(3);
+        it.clock(616);
+        await it.late(fixAt(616 - 0.3 + 30, 905));
         expect((await it.trip()).nextN).toBe(4);
+    });
+
+    it('refuses a fix from before the first Record too, when the map has had a reading that tells how far it is behind', async () => {
+        const it = setup();
+        it.recorder.hear(fixAt(180 - 0.3, 0));
+        // One that is off by days says nothing about the clock.
+        it.recorder.hear(fixAt(3 * 86_400, 0));
+        it.clock(60);
+        await it.recorder.start();
+        it.clock(61);
+        await it.late(fixAt(60 - 30 + 180, 0));
+        expect((await it.trip()).nextN).toBe(0);
+        it.clock(62);
+        await it.late(fixAt(61 + 180, 5));
+        expect((await it.trip()).nextN).toBe(1);
     });
 
     it('says that the clock is wrong when it is too far behind to believe, and records once it is put right', async () => {
@@ -338,6 +378,29 @@ describe('a device whose clock is behind the time of the fixes', () => {
         const ended = await it.recorder.stillStop();
         // The anchor is fix 8, taken at 40 s: as for a device with the right time.
         expect(ended!.runMs).toBe(40_000);
+    });
+
+    it('counts no time that has not been when the end of a forgotten recording could not be written', async () => {
+        const it = setup();
+        await it.recorder.start();
+        await walkBehind(it, 300, 10);
+        for (let i = 0; i < 400; i++) {
+            it.clock(50 + i * 5 + 0.3);
+            await it.late(fixAt(50 + i * 5 + 300, 63 + (i % 2)));
+        }
+        // The stretch is dropped, and then the device is full.
+        const update = it.store.updateTrip.bind(it.store);
+        let writes = 0;
+        it.store.updateTrip = async (...args) => {
+            if (++writes === 2) throw new Error('full');
+            return update(...args);
+        };
+        await expect(it.recorder.stillStop()).rejects.toThrow('full');
+        it.closePage();
+        it.clock(3 * 3600);
+        const second = it.again();
+        expect(await second.recover()).toBe('ask');
+        expect(second.state.trip!.runMs).toBe(40_000);
     });
 });
 

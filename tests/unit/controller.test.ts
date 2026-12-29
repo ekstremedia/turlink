@@ -602,6 +602,22 @@ describe('a phone whose clock is behind the time of its fixes', () => {
         ]);
         expect(it.server.trips.get(uuid)).toMatchObject({ endedAtMs: T0 + 20_000 });
     });
+
+    it('keeps out a fix from before the press, which the map’s own dot has shown the clock to be behind', async () => {
+        const it = setup();
+        await it.ctl.init();
+        await it.store.putMeta('zone-offered', true);
+        it.clock(0.3);
+        await it.stamped(fixAt(60, 0), it.ctl);
+        it.clock(30);
+        await it.ctl.pressRecord();
+        it.clock(31);
+        await it.stamped(fixAt(30 - 10 + 60, 0), it.ctl);
+        expect(it.ctl.numbers()).toMatchObject({ status: 'waiting', fixes: 0 });
+        it.clock(32);
+        await it.stamped(fixAt(31.7 + 60, 5), it.ctl);
+        expect(it.ctl.numbers()).toMatchObject({ status: 'recording', fixes: 1 });
+    });
 });
 
 describe('pause and continue (R13)', () => {

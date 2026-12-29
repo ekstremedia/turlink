@@ -188,9 +188,11 @@ drawn. **[web]** When a recording starts or goes on and the map already has a po
 fix, because a phone that lies still may send none. It never takes over the map's own dot.
 
 **[web]** A fix has a time of its own, often the satellites', and keeps it. The device's clock can be behind that time,
-so a fix may be up to 10 minutes ahead of the clock. One from before the press of Record or Continue is dropped. The
-running time, the pauses and the gap of R15 go by the clock alone. After ten fixes in a row that were dropped for their
-time a note says that the clock is wrong, because the dot on the map moves all the same.
+so a fix may be up to 10 minutes ahead of the clock. One from before the press of Record or Continue is dropped. How far
+the clock is behind is known from the last reading, the map's own dot included, and the press is counted by the time of
+the fixes. If the clock was put right since, the next fix shows it, and one fix at most is lost. The running time, the
+pauses and the gap of R15 go by the clock alone. After ten fixes in a row that were dropped for their time a note says
+that the clock is wrong, because the dot on the map moves all the same.
 
 ## Hidden zones
 
