@@ -36,9 +36,9 @@ export type JournalEntry = [number, number, number, number, number];
  *
  * `ele` is the height in metres the page looked up in the terrain for a point it draws (or moves or inserts, in a
  * drawn route), and NaN for none, which is what every other call has. A look-up that failed (the network, as opposed to a place
- * the terrain has no tile for) is journalled as none too: the call that was made is what is kept, so the trip replays the
- * same. A height is data in the call, never something the module looks up, so that a journal gives the same trip on every
- * replay, with no request and no terrain.
+ * the terrain has no tile for) is journalled as none too, or as the height that a moved point had: the call that was made is
+ * what is kept, so the trip replays the same. A height is data in the call, never something the module looks up, so that a
+ * journal gives the same trip on every replay, with no request and no terrain.
  */
 export function journalEntry(command: EditCommand): JournalEntry {
     if (command.op === 'waypoint') {

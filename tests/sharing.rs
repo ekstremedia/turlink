@@ -6482,3 +6482,37 @@ async fn correction_moves_keep_cleanup_small_and_history_lookups_indexed(app: Ap
     assert!(zone.contains("trip_point_moves_pkey"), "{zone}");
     Ok(())
 }
+
+#[laravel::test]
+async fn even_an_owner_or_friend_needs_the_link_password_to_open_a_protected_display(
+    app: Application,
+) -> laravel::Result<()> {
+    let site = Site::on(&app, Mount::Account);
+    let world = World::build(&site).await?;
+    let (uuid, mut consent) = recorder(&site, &world.owner).await;
+    consent["public_mask"] = json!(3);
+    consent["confirmation"] = json!(laravel::str::uuid());
+    consent["password"] = json!(laravel::str::random(16));
+    let path = format!("/trips/{uuid}/live/public/protected");
+    for mount in MOUNTS {
+        Site::on(&app, mount)
+            .send(None, Method::Put, &path, Some(consent.clone()))
+            .await
+            .assert_status(401);
+    }
+    site.put(&world.f1, &path, consent.clone()).await.assert_status(404);
+    let grant = site.put(&world.owner, &path, consent).await;
+    grant.assert_ok();
+    let state = grant.json();
+    let code = state["public_short_code"].as_str().unwrap();
+    for who in READERS {
+        let reader = person(&world, who);
+        app.get("/api/public-walk")
+            .acting_as(&reader.user)
+            .token(code)
+            .await
+            .assert_status(401);
+        site.get(reader, &format!("/live/{uuid}")).await.assert_status(404);
+    }
+    Ok(())
+}

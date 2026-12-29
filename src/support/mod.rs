@@ -11,6 +11,7 @@ pub(crate) mod gravatar;
 pub mod ground;
 pub mod hex;
 pub mod locale;
+pub mod map_link;
 pub mod mark;
 pub mod mark_browser;
 pub mod passkeys;

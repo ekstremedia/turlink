@@ -10,6 +10,7 @@ import {
     measure,
     planBytes,
     publicationLine,
+    tooLong,
     type RouteData,
 } from '../../resources/js/route-library/route';
 import { core, trackFromGpx } from './support';
@@ -42,6 +43,23 @@ describe('private plans and published snapshots', () => {
         expect(fromFile(track, 'fallback.gpx').route).toEqual(route);
         expect(new TextDecoder().decode(bytes)).not.toContain('<time>');
         expect(track.starts).toEqual([0, 3]);
+    });
+    it('puts a name that a file breaks over lines on one, and leaves the lines of a note alone', async () => {
+        const broken = {
+            ...route,
+            title: 'Coast\n        walk',
+            places: [{ ...route.places[0]!, name: 'By\tthe\r\nquay', note: 'Closed\nin winter' }],
+        };
+        const read = fromFile(await trackFromGpx(new Uint8Array(planBytes(broken))), 'fallback.gpx').route;
+        expect(read.title).toBe('Coast walk');
+        expect(read.places).toEqual([{ ...route.places[0]!, name: 'By the quay', note: 'Closed\nin winter' }]);
+    });
+    it('counts the letters of a place as the server does', () => {
+        const place = { ...route.places[0]!, name: '🏔'.repeat(120), note: '🏔'.repeat(500) };
+        expect(tooLong(place)).toBe(false);
+        expect(tooLong({ ...place, name: place.name + 'a' })).toBe(true);
+        expect(tooLong({ ...place, note: place.note + 'a' })).toBe(true);
+        expect(tooLong({ ...place, name: null, note: null })).toBe(false);
     });
     it('keeps credit for a fork without copying the edit journal or creating a false trip reference', async () => {
         const track = await trackFromGpx(new Uint8Array(planBytes(route)));

@@ -389,6 +389,33 @@ describe('a browser as Mark', () => {
         expect(host.querySelector('[role="alert"]')!.textContent).toContain(said);
     });
 
+    it('waits as long as Mark’s tools may take, one press after another', async () => {
+        vi.useFakeTimers();
+        let answer!: (answer: Response) => void;
+        const fetch = vi.fn(
+            (_url: string, { signal }: RequestInit) =>
+                new Promise<Response>((resolve, reject) => {
+                    answer = resolve;
+                    signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
+                }),
+        );
+        vi.stubGlobal('fetch', fetch);
+        const tab = newTab();
+        const submit = vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(() => {});
+        try {
+            press(page(idle), 'open-as');
+            await vi.advanceTimersByTimeAsync(5 * 60_000);
+            answer(Response.json({ url: 'http://127.0.0.1:8140/mark-browser', token: 'a-secret' }));
+            await vi.advanceTimersByTimeAsync(0);
+
+            expect(tab.close).not.toHaveBeenCalled();
+            expect(submit).toHaveBeenCalledOnce();
+        } finally {
+            submit.mockRestore();
+            vi.useRealTimers();
+        }
+    });
+
     it('asks the server for no link when the tab is stopped', async () => {
         const fetch = server();
         vi.spyOn(window, 'open').mockReturnValue(null);

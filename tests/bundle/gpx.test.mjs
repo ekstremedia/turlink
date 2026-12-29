@@ -235,8 +235,11 @@ test('the maps are chunks of their own, reached only by a dynamic import from th
     // Only an authorized display with geometry asks for the live map. Public statistics stay map-free.
     const visitor = 'resources/js/components/PublicWalkMap.vue';
     const walk = 'resources/js/pages/PublicWalk.vue';
-    assert.ok(manifest[walk].dynamicImports.includes(visitor));
-    assert.ok(!withImports(walk).has(manifest[visitor].file));
+    // A visitor with an open link needs no password form.
+    for (const part of [visitor, 'resources/js/components/PublicWalkUnlock.vue']) {
+        assert.ok(manifest[walk].dynamicImports.includes(part));
+        assert.ok(!withImports(walk).has(manifest[part].file));
+    }
     assert.deepEqual(reachedBy(LIVE).sort(alphabetical), [MAP_PAGE, preview, visitor].sort(alphabetical));
     for (const key of [MAP, LIVE]) {
         const loadedWith = Object.entries(manifest).filter(([, entry]) => entry.imports?.includes(key));
@@ -353,9 +356,9 @@ test('trip view and editor load independently and readers skip the entire editin
     for (const [entry, raw, gzip] of [
         // The file's inspector and its toolbar: 19,995 / 6,246.
         [panel, 20_096, 6_278],
-        // The editing engine and the inspector that files and saved walks share: 21,525 / 8,112 with Node 22, whose gzip is
-        // the larger.
-        [shared, 21_629, 8_153],
+        // The editing engine and the inspector that files and saved walks share: 21,790 / 8,274 with Node 22, whose gzip is
+        // the larger. 240 bytes of it are the limit on the wait for the terrain, and the heights kept when it is not read.
+        [shared, 21_898, 8_315],
         // The picker of a place, with its form and its errors: 10,847 / 4,107.
         [manifest[shared].imports.find((key) => manifest[key].name === 'PlaceEditor'), 10_938, 4_128],
         // The correction of a saved walk, with its local privacy checks: 21,273 / 7,953.
@@ -783,7 +786,8 @@ function beforeAFileIsOpened() {
 test('the JavaScript /gpx loads before a file is opened stays at what it was measured at, plus about 0.5 %', () => {
     // The entry, the page, the chunks they share and the registration code of the service worker, and nothing of the map, the
     // WebAssembly module or the worker (`beforeAFileIsOpened` fails if one is among the files). A visitor may be sent any of
-    // the three forms: 358,459 raw, 126,977 gzipped and 111,465 with Brotli over fifteen files.
+    // the three forms: 359,657 raw, 127,649 gzipped and 111,984 with Brotli over fifteen files. 767 bytes of it keep the draft
+    // when the reader or the storage does not answer: that must be here, before a file is opened over it.
     const { files, raw, gzip, brotli } = beforeAFileIsOpened();
     for (const name of ['ProjectMenu', 'storage-db', 'WalkImport', 'RouteLibrary']) {
         const chunk = Object.values(manifest).find((m) => m.name === name && m.file.endsWith('.js'));
@@ -823,9 +827,9 @@ test('the JavaScript /gpx loads before a file is opened stays at what it was mea
     assert.deepEqual([...(links.assets ?? []), ...(links.css ?? []), ...(links.dynamicImports ?? [])], []);
     assert.doesNotMatch(text(links.file), /\/\//);
     assert.ok(sizes(links.file).raw < 549 && sizes(links.file).gzip < 350, JSON.stringify(sizes(links.file)));
-    assert.ok(raw < 360_252, `the JavaScript before a file is opened is ${raw} bytes`);
-    assert.ok(gzip < 127_612, `the JavaScript before a file is opened is ${gzip} bytes gzipped`);
-    assert.ok(brotli < 112_023, `the JavaScript before a file is opened is ${brotli} bytes with Brotli`);
+    assert.ok(raw < 361_455, `the JavaScript before a file is opened is ${raw} bytes`);
+    assert.ok(gzip < 128_287, `the JavaScript before a file is opened is ${gzip} bytes gzipped`);
+    assert.ok(brotli < 112_543, `the JavaScript before a file is opened is ${brotli} bytes with Brotli`);
 });
 
 /** The size of a set of built files in the three forms a visitor may be sent: raw, gzip (level 9), Brotli (quality 11). */
@@ -978,8 +982,10 @@ test('the JavaScript and the stylesheets /map loads up front stay at what they w
     // The whole screen but the map: the entry, the page (the recorder, the sync, the zones, the store, the account discovery
     // and the components of the screen) and the helpers they share. The map (MapLibre, the contour code) is fetched when the
     // page has mounted and the module when it is needed: neither is among these files (the test above). What a followed route
-    // shows comes with the page, because it must work offline from the press of Follow. So does the note that says that the
-    // build is gone, which can fetch nothing more: 614,269 / 213,920 / 186,815.
+    // shows comes with the page, because it must work offline from the press of Follow. So does what lets a phone with a slow
+    // clock record, finds a guest's walk again and removes a zone from every trip, what keeps a live share and a long upload
+    // going on a connection that comes and goes, the clock that asks for a lost map again (`map/retry.ts`), since the map is
+    // what did not come, and the note that says that the build is gone, which can fetch nothing more: 619,358 / 216,040 / 188,749.
     const files = withImports(MAP_PAGE);
     // The controls and model are both on demand. The trip picker may need the list reader alone.
     assert.ok(!files.has(manifest['resources/js/record/publication.ts'].file), '/map loads live consent for a guest');
@@ -998,16 +1004,16 @@ test('the JavaScript and the stylesheets /map loads up front stay at what they w
     for (const file of files) assert.ok(!text(file).includes('request_sent'), '/map loads the friends model up front');
     assert.ok(text(manifest[friendsViewKey()].file).includes('request_sent'), 'the lazy panel lacks its model');
     const { raw, gzip, brotli } = weigh(files);
-    assert.ok(raw < 617_076, `/map's JavaScript is ${raw} bytes`);
-    assert.ok(gzip < 214_873, `/map's JavaScript is ${gzip} bytes gzipped`);
-    assert.ok(brotli < 187_628, `/map's JavaScript is ${brotli} bytes with Brotli`);
+    assert.ok(raw < 622_455, `/map's JavaScript is ${raw} bytes`);
+    assert.ok(gzip < 217_120, `/map's JavaScript is ${gzip} bytes gzipped`);
+    assert.ok(brotli < 189_693, `/map's JavaScript is ${brotli} bytes with Brotli`);
 
     const styles = weigh(new Set([...stylesOf('resources/js/app.ts'), ...stylesOf(MAP_PAGE)]));
     // The site's stylesheet, which has the share sheet's rules because the trip page shares them, and the screen's own:
-    // 98,142 / 23,174 / 20,360.
-    assert.ok(styles.raw < 98_633, `/map's stylesheets are ${styles.raw} bytes`);
-    assert.ok(styles.gzip < 23_290, `/map's stylesheets are ${styles.gzip} bytes gzipped`);
-    assert.ok(styles.brotli < 20_462, `/map's stylesheets are ${styles.brotli} bytes with Brotli`);
+    // 98,705 / 23,317 / 20,455 with what stands in the map's place when it did not come.
+    assert.ok(styles.raw < 99_198, `/map's stylesheets are ${styles.raw} bytes`);
+    assert.ok(styles.gzip < 23_433, `/map's stylesheets are ${styles.gzip} bytes gzipped`);
+    assert.ok(styles.brotli < 20_557, `/map's stylesheets are ${styles.brotli} bytes with Brotli`);
 });
 
 test('the trip pages (/trips/{uuid}, /t/{code}) load no map, no WebAssembly, no worker and no trip view up front, and stay at their measure plus about 0.5 %', () => {
@@ -1030,10 +1036,10 @@ test('the trip pages (/trips/{uuid}, /t/{code}) load no map, no WebAssembly, no 
         // With the share sheet as its own dialog. The story and the publishing form are on demand: 384,086 / 138,595 / 121,939.
         'resources/js/pages/Trip.vue': { raw: 386_007, gzip: 139_288, brotli: 122_549 },
         // The same page without the sheet and the owner's tools. A trip, a view or a story that was lost on the way is
-        // fetched again, and the owner's own code does not end the page: 329,947 / 117,883 / 103,209.
-        'resources/js/pages/SharedTrip.vue': { raw: 331_400, gzip: 118_371, brotli: 103_778 },
-        // A walk shared live. The friendship controls and the map are on demand: 328,877 / 116,827 / 102,504.
-        'resources/js/pages/PublicWalk.vue': { raw: 330_522, gzip: 117_412, brotli: 103_017 },
+        // fetched again, and the owner's own code does not end the page: 330,081 / 117,921 / 103,413.
+        'resources/js/pages/SharedTrip.vue': { raw: 331_731, gzip: 118_511, brotli: 103_930 },
+        // A walk shared live. The friendship controls, the password form and the map are on demand: 330,012 / 117,450 / 103,059.
+        'resources/js/pages/PublicWalk.vue': { raw: 331_662, gzip: 118_037, brotli: 103_574 },
     };
     for (const [page, budget] of Object.entries(budgets)) {
         const files = new Set([...withImports('resources/js/app.ts'), ...withImports(page)]);
@@ -1095,9 +1101,9 @@ test('the map chunk is the one big file, and its size is on record', () => {
     assert.ok(sizes(chunk).gzip < 17_152, `the trip map chunk is ${sizes(chunk).gzip} bytes gzipped`);
     const live = manifest[LIVE].file;
     // The walk, the position, the zones, the person's trips, the heatmap, a followed route, the fits and the 3D switch:
-    // 28,934 / 11,886 with the imagery template check before handing a style to the map.
-    assert.ok(sizes(live).raw < 29_127, `the live map chunk is ${sizes(live).raw} bytes`);
-    assert.ok(sizes(live).gzip < 11_946, `the live map chunk is ${sizes(live).gzip} bytes gzipped`);
+    // 29,451 / 12,115 with the imagery template check before handing a style to the map, and what a weak signal loses of it.
+    assert.ok(sizes(live).raw < 29_598, `the live map chunk is ${sizes(live).raw} bytes`);
+    assert.ok(sizes(live).gzip < 12_175, `the live map chunk is ${sizes(live).gzip} bytes gzipped`);
     assert.equal(workers.length, 2, "two worker scripts: MapLibre's and the contours'");
     const maplibre = workers.find((file) => /maplibre-gl-worker/.test(file));
     const contours = workers.find((file) => /add-protocol-worker/.test(file));
@@ -1148,13 +1154,13 @@ test('the registration code is small and the page that waits for it is little bi
 });
 
 test('the worker is one small file, with no map, no parser and no other host in it', () => {
-    // The browser fetches it at every visit to look for a new version, so each byte is paid for again and again: 14,331 / 5,640.
+    // The browser fetches it at every visit to look for a new version, so each byte is paid for again and again: 14,420 / 5,684.
     // Its list of names is mostly their hashes, which do not compress: any change of the scripts moves the second number by
     // some tens of bytes either way.
     // What needs the network anyway is not on its list: a walk's actions and story, the route library and the calendar.
     assert.doesNotMatch(text(WORKER), /WalkActions-|TripStory-|RouteLibrary-|PreviewMap-|Stats-/);
-    assert.ok(sizes(WORKER).raw < 14_403, `the worker is ${sizes(WORKER).raw} bytes`);
-    assert.ok(sizes(WORKER).gzip < 5_700, `the worker is ${sizes(WORKER).gzip} bytes gzipped`);
+    assert.ok(sizes(WORKER).raw < 14_492, `the worker is ${sizes(WORKER).raw} bytes`);
+    assert.ok(sizes(WORKER).gzip < 5_712, `the worker is ${sizes(WORKER).gzip} bytes gzipped`);
     const script = text(WORKER);
     // The names of the files it keeps are in it (the map's chunk and workers); the code of the map is not.
     const code = script.replace(/\/build\/assets\/[\w.@-]+/g, '');
@@ -1199,8 +1205,8 @@ test('the dashboard and the users table of /admin stay at what they were measure
     const budgets = {
         // With the switch that opens and closes registration: 338,987 / 121,907 / 106,980.
         Dashboard: { raw: 340_682, gzip: 122_517, brotli: 107_515 },
-        // With a menu on each row that opens the dialogs of the account's page: 350,741 / 126,742 / 111,332.
-        Users: { raw: 350_918, gzip: 127_376, brotli: 111_889 },
+        // With a menu on each row that opens the dialogs of the account's page: 350,919 / 127,024 / 111,395.
+        Users: { raw: 352_673, gzip: 127_659, brotli: 111_951 },
     };
     for (const [name, budget] of Object.entries(budgets)) {
         const files = new Set([

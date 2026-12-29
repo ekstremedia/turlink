@@ -2,15 +2,17 @@
 // map in a live region (failed, no WebGL, no 3D, little detail outside Norway), in four languages.
 // The map's own code is a stand-in here: it needs WebGL; tests/browser/map.spec.ts runs the real one.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
+import { defineComponent, h, shallowRef } from 'vue';
 import TripMap from '../../resources/js/components/TripMap.vue';
 import { createTripCursor } from '../../resources/js/gpx/cursor';
 import { forgetStyle } from '../../resources/js/gpx/map-style';
+import { drawingStart } from '../../resources/js/gpx/viewer';
 import type { TripMapStatus } from '../../resources/js/map';
 import en from '../../lang/en.json';
 import es from '../../lang/es.json';
 import nn from '../../lang/nn.json';
 import nb from '../../lang/nb.json';
-import { fixtureTrack, idleEditing } from '../unit/support';
+import { fixtureTrack, idleEditing, openDrawn } from '../unit/support';
 import { mountPage, nextTick, unmountPages } from './mount';
 
 const started = vi.hoisted(() => ({
@@ -34,7 +36,14 @@ vi.mock('../../resources/js/map', () => ({
 }));
 
 const track = await fixtureTrack('loop');
-const quiet: TripMapStatus = { mode: '2d', terrain: 'off', noWebgl: false, outsideNorway: false, noPosition: false };
+const quiet: TripMapStatus = {
+    mode: '2d',
+    terrain: 'off',
+    noWebgl: false,
+    outsideNorway: false,
+    noPosition: false,
+    tilesLost: false,
+};
 
 // Reset before each test, not after: the mounted app of the last test is taken away by a hook of
 // `mount.ts` that may run after one here, and that unmount must not count against the next test.
@@ -72,7 +81,15 @@ describe('starting', () => {
         await settle();
 
         expect(fetched.mock.calls).toEqual([
-            ['/map/outdoor.json', { credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error' }],
+            [
+                '/map/outdoor.json',
+                {
+                    credentials: 'omit',
+                    referrerPolicy: 'no-referrer',
+                    redirect: 'error',
+                    signal: expect.any(AbortSignal),
+                },
+            ],
         ]);
         expect(started.calls[0]).toMatchObject({
             host: host.querySelector('[data-map="host"]'),
@@ -126,6 +143,142 @@ describe('starting', () => {
         await new Promise((resolve) => setTimeout(resolve, 30));
 
         expect(started.calls).toHaveLength(0);
+    });
+});
+
+describe('a map that was lost on the way', () => {
+    const phase = (host: HTMLElement) => host.querySelector('[data-map="host"]')!.getAttribute('data-map-phase');
+    const again = (host: HTMLElement) => host.querySelector<HTMLButtonElement>('[data-map="again"]');
+    const lost = () => Promise.reject(new TypeError('Failed to fetch'));
+    /** The trip on a page whose network drops the first `times` requests for the style. */
+    async function mountLost(times = 1, opened = track, provide?: Record<symbol, unknown>) {
+        const fetched = vi.fn(async () => Response.json({ version: 8 }));
+        for (let i = 0; i < times; i++) fetched.mockImplementationOnce(lost);
+        vi.stubGlobal('fetch', fetched);
+        const shown = shallowRef(opened);
+        const props = { suggestions: [], cursor: createTripCursor(), editing: idleEditing(), tilesUrl: '/tiles' };
+        const host = mountPage(
+            defineComponent({ provide, setup: () => () => h(TripMap as never, { ...props, track: shown.value }) }),
+        );
+        await vi.waitFor(() => expect(note(host, 'failed')).not.toBeNull());
+        expect(note(host, 'failed')!.textContent).toContain(nb['gpx.map.failed']);
+        return { host, fetched, shown };
+    }
+    beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] }));
+    afterEach(() => {
+        // Before the clock is real again, so that no try is left on it.
+        unmountPages();
+        vi.useRealTimers();
+    });
+
+    it('is there when the connection is back', async () => {
+        const { host } = await mountLost();
+        window.dispatchEvent(new Event('online'));
+        window.dispatchEvent(new Event('online'));
+        await settle();
+        await nextTick();
+        expect(phase(host)).toBe('shown');
+        expect(note(host, 'failed')).toBeNull();
+        await vi.advanceTimersByTimeAsync(5 * 60_000);
+        expect(started.calls).toHaveLength(1);
+    });
+
+    it('is there by itself after a while, and the note stands still until then', async () => {
+        const { host } = await mountLost(2);
+        const said = note(host, 'failed');
+        await vi.advanceTimersByTimeAsync(5_000);
+        expect(note(host, 'failed'), 'a new element would be read aloud again').toBe(said);
+        await vi.advanceTimersByTimeAsync(15_000);
+        await settle();
+        await nextTick();
+        expect(phase(host)).toBe('shown');
+    });
+
+    it.each([
+        ['nb', nb],
+        ['nn', nn],
+        ['en', en],
+        ['es', es],
+    ])('has a "Try again" in %s', (_locale, messages) => {
+        expect(messages['gpx.map.retry']).toBe(messages['map.note.tiles_retry']);
+    });
+
+    it('is asked for with "Try again", which says that it is loading and keeps the focus', async () => {
+        const { host, fetched } = await mountLost(2);
+        expect(again(host)!.textContent!.trim()).toBe(nb['gpx.map.retry']);
+        again(host)!.focus();
+        again(host)!.click();
+        await nextTick();
+        expect(notes(host).textContent).toContain(nb['gpx.map.loading']);
+        expect(document.activeElement).toBe(notes(host));
+
+        await vi.waitFor(() => expect(again(host)).not.toBeNull());
+        expect([fetched.mock.calls.length, started.calls.length]).toEqual([2, 0]);
+        again(host)!.click();
+        await settle();
+        await nextTick();
+        expect(phase(host)).toBe('shown');
+    });
+
+    it('keeps the focus beside the map when it comes by itself while the button has it', async () => {
+        const { host } = await mountLost();
+        again(host)!.focus();
+        window.dispatchEvent(new Event('online'));
+        await settle();
+        await nextTick();
+        expect(again(host)).toBeNull();
+        expect(document.activeElement).toBe(notes(host));
+    });
+
+    it('takes the focus from nothing else when it comes', async () => {
+        const { host } = await mountLost();
+        const elsewhere = document.body.appendChild(document.createElement('button'));
+        elsewhere.focus();
+        window.dispatchEvent(new Event('online'));
+        await settle();
+        await nextTick();
+        expect(again(host)).toBeNull();
+        expect(document.activeElement).toBe(elsewhere);
+        elsewhere.remove();
+    });
+
+    it('shows the trip as it is when the map comes, with the edits made without one', async () => {
+        const { shown } = await mountLost();
+        const edited = { ...track };
+        shown.value = edited;
+        await nextTick();
+        window.dispatchEvent(new Event('online'));
+        await settle();
+        expect(started.calls[0]!.track).toBe(edited);
+    });
+
+    it('still opens a new drawing where the device was: the position is handed out once', async () => {
+        const place = Promise.resolve({ lat: 61.5, lon: 8.8 });
+        const take = vi.fn<() => typeof place | null>(() => null).mockReturnValueOnce(place);
+        await mountLost(2, (await openDrawn()).track(), { [drawingStart as symbol]: take });
+        await vi.advanceTimersByTimeAsync(20_000);
+        await settle();
+        expect(take).toHaveBeenCalledTimes(1);
+        expect(started.calls[0]!.opening).toBe(place);
+    });
+
+    it('is not asked for again when its code came and could not draw the trip', async () => {
+        started.fail = true;
+        const { host, fetched } = mount();
+        await vi.waitFor(() => expect(note(host, 'failed')).not.toBeNull());
+        expect(again(host)).toBeNull();
+        started.fail = false;
+        window.dispatchEvent(new Event('online'));
+        await vi.advanceTimersByTimeAsync(5 * 60_000);
+        expect([fetched.mock.calls.length, started.calls.length]).toEqual([1, 0]);
+    });
+
+    it('is not asked for once the trip is closed', async () => {
+        const { fetched } = await mountLost();
+        unmountPages();
+        window.dispatchEvent(new Event('online'));
+        await vi.advanceTimersByTimeAsync(5 * 60_000);
+        expect([fetched.mock.calls.length, started.calls.length]).toEqual([1, 0]);
     });
 });
 
@@ -231,6 +384,29 @@ describe('what it says', () => {
             expect(note(host, 'offline')).toBeNull();
         },
     );
+
+    it.each([
+        ['nb', nb],
+        ['nn', nn],
+        ['en', en],
+        ['es', es],
+    ])('says in %s that parts of the map are missing, and in one line when it is offline', async (locale, messages) => {
+        const { host } = mount(locale, messages);
+        await settle();
+        started.calls[0]!.onStatus({ ...quiet, tilesLost: true });
+        await nextTick();
+        expect(note(host, 'tiles-lost')!.textContent!.trim()).toBe(messages['gpx.map.tiles_lost']);
+
+        window.dispatchEvent(new Event('offline'));
+        await nextTick();
+        expect(note(host, 'tiles-lost')).toBeNull();
+        expect(note(host, 'offline')).not.toBeNull();
+        window.dispatchEvent(new Event('online'));
+
+        started.calls[0]!.onStatus(quiet);
+        await nextTick();
+        expect(note(host, 'tiles-lost')).toBeNull();
+    });
 
     it('says it from the start when the page opens with no network', async () => {
         vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);

@@ -286,19 +286,23 @@ impl Friendship {
             .expect("the friendship was just made or found"))
     }
 
-    /// Accepts the request `id` that was made **to** `viewer`: only an incoming, pending one. `None` for any other.
+    /// Accepts the request `id` that was made **to** `viewer`, and answers with the friendship. One that `viewer` has
+    /// accepted already is answered as it is: the first answer may have been lost on the way. `None` for any other.
     pub async fn accept(viewer: u64, id: i64) -> laravel::Result<Option<Friendship>> {
         db::transaction(async |_| {
-            let requester = db::query!(
-                "SELECT requester_id FROM friendships WHERE id = {id} AND addressee_id = {viewer} AND state = 'pending'"
-            )
-            .select_one_as::<i64>()
-            .await?;
+            let requester =
+                db::query!("SELECT requester_id FROM friendships WHERE id = {id} AND addressee_id = {viewer}")
+                    .select_one_as::<i64>()
+                    .await?;
             let Some(requester) = requester else { return Ok(None) };
             if !lock_pair(viewer, requester).await? {
                 return Ok(None);
             }
-            Self::accept_locked(viewer, id).await
+            if let Some(accepted) = Self::accept_locked(viewer, id).await? {
+                return Ok(Some(accepted));
+            }
+            // Nothing was waiting: they are friends, or one of them ended it before the lock was given.
+            Self::find_for(viewer, id).await
         })
         .await
     }

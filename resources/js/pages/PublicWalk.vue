@@ -73,6 +73,9 @@ watch(large, (item) => {
 const gone = ref(!/^(?:[a-f0-9]{64}|[A-Za-z0-9_-]{22})$/.test(code));
 // One anonymous id per visible page, never kept on the device or sent to the map.
 const viewer = globalThis.crypto?.randomUUID?.();
+// A 401 loads the form. Keep the resulting credential only in the open page.
+const Unlock = shallowRef<(typeof import('../components/PublicWalkUnlock.vue'))['default']>();
+let access: string | undefined;
 const lost = ref(false);
 const pollMs = 5000;
 const staleMs = 3 * pollMs;
@@ -148,8 +151,18 @@ function halt() {
     pending = undefined;
     clear();
 }
+function leave() {
+    halt();
+    access = undefined;
+}
+function opened(token: string) {
+    access = token;
+    Unlock.value = undefined;
+    lost.value = false;
+    void read();
+}
 async function read() {
-    if (document.hidden || gone.value || pending) return;
+    if (document.hidden || gone.value || Unlock.value || pending) return;
     const request = new AbortController();
     pending = request;
     const start = startRead();
@@ -162,6 +175,7 @@ async function read() {
                 Authorization: 'Bearer ' + code,
                 Accept: 'application/json',
                 ...(viewer ? { 'X-Live-Viewer': viewer } : {}),
+                ...(access ? { 'X-Live-Access': access } : {}),
             },
             credentials: 'omit',
             cache: 'no-store',
@@ -169,9 +183,14 @@ async function read() {
             signal: request.signal,
         });
         if (pending !== request) return;
-        if (response.status === 404 || response.status === 401 || response.status === 403) {
+        if (response.status === 401 || response.status === 403 || response.status === 404) {
+            access = undefined;
             clear();
-            gone.value = true;
+            if (response.status === 401) {
+                // If this import fails, retry on the next poll without holding on to a previous display.
+                const form = await import('../components/PublicWalkUnlock.vue');
+                if (pending === request) Unlock.value = form.default;
+            } else gone.value = true;
             return;
         }
         if (response.status === 429) wait = Math.max(wait, (Number(response.headers.get('Retry-After')) || 60) * 1000);
@@ -215,7 +234,7 @@ async function read() {
         clearTimeout(limit);
         if (pending === request) {
             pending = undefined;
-            if (!gone.value) poll = window.setTimeout(read, wait);
+            if (!gone.value && !Unlock.value) poll = window.setTimeout(read, wait);
         }
     }
 }
@@ -224,20 +243,20 @@ function visibility() {
     if (!document.hidden) void read();
 }
 function changed() {
-    halt();
+    leave();
     location.reload();
 }
 onMounted(() => {
     document.addEventListener('visibilitychange', visibility);
-    window.addEventListener('pagehide', halt);
+    window.addEventListener('pagehide', leave);
     window.addEventListener('pageshow', visibility);
     window.addEventListener('hashchange', changed);
     void read();
 });
 onBeforeUnmount(() => {
-    halt();
+    leave();
     document.removeEventListener('visibilitychange', visibility);
-    window.removeEventListener('pagehide', halt);
+    window.removeEventListener('pagehide', leave);
     window.removeEventListener('pageshow', visibility);
     window.removeEventListener('hashchange', changed);
 });
@@ -338,6 +357,7 @@ const profiles = computed(() =>
                         <AppIcon name="map-pinned" :size="19" />{{ t('landing.cta') }}
                     </a>
                 </WalkContours>
+                <component :is="Unlock" v-else-if="Unlock" :code="code" @opened="opened" @gone="gone = true" />
                 <template v-else>
                     <div class="walk-heading">
                         <div class="walk-identity">

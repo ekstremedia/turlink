@@ -9,7 +9,8 @@
 //
 // If the worker cannot run (no `Worker`, the script failed to load), the same reader runs on the main
 // thread. Its chunk starts loading at warm-up, not when a file is opened. If even that chunk cannot be
-// fetched, the visitor gets an "unreadable" answer, never a page stuck loading.
+// fetched, the visitor gets a "core_unavailable" answer, never a page stuck loading, and the next file asks for both
+// again. It is never "unreadable": nobody has read the file, and a kept trip that cannot be read is deleted.
 import type { EditCommand, EditResult, ExportResult, ParseResult, TripInput } from './core';
 import type { Reader } from './parse';
 import type { WorkerRequest } from './parse.worker';
@@ -38,7 +39,7 @@ export interface Parser {
      * its working copy and history are kept. Always resolves; a refused edit is a result with a `code` and changes nothing.
      */
     edit: (command: EditCommand) => Promise<EditResult>;
-    /** Stops the worker, for when the page goes away. Whatever was still waiting is answered "unreadable". */
+    /** Stops the worker, for when the page goes away. A file still waiting is answered "core_unavailable": it was not read. */
     dispose: () => void;
 }
 
@@ -56,7 +57,9 @@ function spawnWorker(): Worker {
 /** A parser over `spawn`, which makes the worker (a test passes a fake). */
 export function createParser(spawn: () => Worker = spawnWorker): Parser {
     let worker: Worker | null = null;
-    let broken = typeof Worker === 'undefined';
+    const workers = typeof Worker !== 'undefined';
+    let broken = !workers;
+    let disposed = false;
     let nextId = 0;
     const pending = new Map<number, Pending>();
     // Edits waiting for the worker. If it dies, the open file's working copy goes with it, and each is told so.
@@ -67,21 +70,25 @@ export function createParser(spawn: () => Worker = spawnWorker): Parser {
     // waiting), the copy is lost, and the next edit says so: the main-thread reader never had that file.
     let copyInWorker = false;
     let copyLost = false;
-    // The main-thread reader, once asked for. The promise is kept so it is fetched at most once, unless the fetch failed.
+    // The main-thread reader, once asked for. The promise is kept, so that it is fetched once, unless it fails.
     let here: Promise<Reader> | null = null;
 
     /** Starts fetching the fallback chunk, if it has not been started. Never rejects by itself. */
     function loadHere() {
         if (!here) {
             here = import('./parse').then((module) => module.createReader());
-            // The rejection is handled where the promise is awaited. Here it is forgotten, so that the next file asks for
-            // the chunk again; a preload nobody awaits yet is not reported as unhandled either.
-            here.catch(() => (here = null));
+            // Nothing on this page can read now, so the next file starts from the beginning, with a new worker first: a
+            // browser may remember a failed import for as long as the page is open, but always fetches a new worker's script.
+            // The rejection itself is handled where the promise is awaited.
+            here.catch(() => {
+                here = null;
+                broken = disposed || !workers;
+            });
         }
         return here;
     }
 
-    /** The fallback: read on the main thread. A chunk that will not load is an unreadable file, not a hang. */
+    /** The fallback: read on the main thread. A chunk that will not load is a core that could not start, not a hang. */
     async function parseHere(read: Pending['here']): Promise<ParseResult> {
         try {
             const result = await read(await loadHere());
@@ -89,16 +96,16 @@ export function createParser(spawn: () => Worker = spawnWorker): Parser {
             copyLost = false;
             return result;
         } catch {
-            return { ok: false, code: 'unreadable' };
+            return { ok: false, code: 'core_unavailable' };
         }
     }
 
-    /** The worker has died or never came up: everything waiting, and everything after, runs here. */
+    /** The worker has died or never came up: everything waiting, and what comes after, runs here. */
     function giveUp() {
         broken = true;
         worker?.terminate();
         worker = null;
-        copyLost = copyInWorker;
+        copyLost ||= copyInWorker;
         copyInWorker = false;
         void loadHere();
         const waiting = [...pending.values()];
@@ -134,13 +141,14 @@ export function createParser(spawn: () => Worker = spawnWorker): Parser {
     function start(): Worker | null {
         if (broken) return null;
         if (worker) return worker;
+        let started: Worker;
         try {
-            worker = spawn();
+            started = worker = spawn();
         } catch {
             giveUp();
             return null;
         }
-        worker.onmessage = (event: MessageEvent<{ id: number; result: ParseResult | ExportResult }>) => {
+        started.onmessage = (event: MessageEvent<{ id: number; result: ParseResult | ExportResult }>) => {
             const { id } = event.data;
             const written = exporting.get(id);
             if (written) {
@@ -161,11 +169,12 @@ export function createParser(spawn: () => Worker = spawnWorker): Parser {
             editing.delete(id);
             edited?.(result as EditResult);
         };
-        worker.onerror = (event) => {
+        started.onerror = (event) => {
             event.preventDefault();
-            giveUp();
+            // A worker that was given up may still have an error on its way, which is not the next one's.
+            if (worker === started) giveUp();
         };
-        return worker;
+        return started;
     }
 
     const send = (running: Worker, request: WorkerRequest) => running.postMessage(request);
@@ -208,8 +217,9 @@ export function createParser(spawn: () => Worker = spawnWorker): Parser {
             });
         },
         edit(command) {
+            if (copyLost) return Promise.resolve({ ok: false, code: 'core_crashed' });
             const running = start();
-            if (!running) return copyLost ? Promise.resolve({ ok: false, code: 'core_crashed' }) : editHere(command);
+            if (!running) return editHere(command);
             return new Promise((resolve) => {
                 const id = nextId++;
                 editing.set(id, resolve);
@@ -217,8 +227,9 @@ export function createParser(spawn: () => Worker = spawnWorker): Parser {
             });
         },
         exportGpx() {
+            if (copyLost) return Promise.resolve({ ok: false, code: 'core_crashed' });
             const running = start();
-            if (!running) return copyLost ? Promise.resolve({ ok: false, code: 'core_crashed' }) : exportHere();
+            if (!running) return exportHere();
             return new Promise((resolve) => {
                 const id = nextId++;
                 exporting.set(id, resolve);
@@ -226,6 +237,7 @@ export function createParser(spawn: () => Worker = spawnWorker): Parser {
             });
         },
         dispose() {
+            disposed = true;
             broken = true;
             worker?.terminate();
             worker = null;
@@ -233,7 +245,7 @@ export function createParser(spawn: () => Worker = spawnWorker): Parser {
             copyLost = false;
             const waiting = [...pending.values()];
             pending.clear();
-            for (const { resolve } of waiting) resolve({ ok: false, code: 'unreadable' });
+            for (const { resolve } of waiting) resolve({ ok: false, code: 'core_unavailable' });
             const unedited = [...editing.values()];
             editing.clear();
             for (const resolve of unedited) resolve({ ok: false, code: 'no_file' });

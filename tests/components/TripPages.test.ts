@@ -219,6 +219,32 @@ describe("the owner's page of a trip, /trips/{uuid}", () => {
             localStorage.clear();
         }
     });
+    it('keeps the form for publishing a route when the map in another tab confirms the same person', async () => {
+        rememberAccount(true);
+        const inbox = '/account/contributed-routes?for_submission=1';
+        try {
+            const asked = serve({
+                [`/account/trips/${UUID}`]: () => Response.json(answer()),
+                '/account/me': () => Response.json({ user: { id: 7, username: 'kari' } }),
+                '/community-texts': () => Response.json(nb),
+                [inbox]: () => Response.json({ open: false, terms: 'v1', routes: [] }),
+            });
+            const host = mountPage(Trip, ownerProps({ viewerId: 7 }));
+            await settled(() => expect(q(host, '#gpx-trip-title')).not.toBeNull());
+            byId(host, 'contribute-walk')!.click();
+            await settled(() => expect(asked.map(([url]) => url)).toContain(inbox));
+
+            rememberAccountId(7);
+            window.dispatchEvent(new StorageEvent('storage', { key: 'turlink-account-id', newValue: '7' }));
+            await new Promise((resolve) => setTimeout(resolve, 50));
+
+            expect(q(host, '[data-trip-page="gone"]')).toBeNull();
+            expect(q(host, '#gpx-trip-title')).not.toBeNull();
+            expect(q(host, 'dialog[open]')).not.toBeNull();
+        } finally {
+            localStorage.clear();
+        }
+    });
     it.each(['trip', 'sheet'])('cleans only the proven owner when the %s sees deletion', async (where) => {
         rememberAccount(true);
         rememberAccountId(7);

@@ -29,6 +29,12 @@ pub fn routes(route: &mut Router) {
         Throttle::per_minute(300).bucket("public-walk"),
         count_dead_codes,
     ));
+    route.post("/public-walk/unlock", live_walks::unlock).middleware((
+        keep_private,
+        Throttle::per_minute(10).bucket("live-unlock"),
+        count_dead_codes,
+        json_body_only,
+    ));
     // What is new is the same for everyone, so the languages are spelled out as they are for the page (`routes::pages`).
     for locale in Locale::ALL {
         route

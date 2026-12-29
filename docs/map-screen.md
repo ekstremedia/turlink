@@ -62,7 +62,8 @@ and no cookie. Who is looking is found afterwards with `GET /account/me`, and on
 
 New friend requests are counted on Friends and newly shared trips on Find routes. No client sends push notifications for
 them. The server emails about a friend request when mail is set up. **[web]** The first count is quiet. A request that
-arrives while the page is open shows a message that opens Friends.
+arrives while the page is open shows a message that opens Friends. Where the server has no websocket the counts are read
+once a minute, not while the page is hidden or a walk is recorded.
 
 ### R8. Satellite
 
@@ -88,12 +89,19 @@ the oldest trip, to sign in, or to go on, which deletes the oldest.
 Older trips, the heatmap, sharing and friends ask for a sign-in where they are pressed, in the screen's own words and
 never as a bare error.
 
-### R10a. A guest's trips at the first sign-in
+### R10a. A guest's trips at a sign-in
 
-An account that signs in where a guest has trips is asked once whether to move them. Yes is an ordinary upload, cut by
-the hidden zones. No changes nothing and is remembered. The same dialog asks about the guest's favourite routes (R51).
-It comes back only for favourites saved since the last question, and they leave the device only when the server has
-them.
+An account that signs in where a guest has finished trips is asked whether to move them. Yes is an ordinary upload, cut
+by the hidden zones. No changes nothing, and the device remembers for that account which trips were declined. Only trips
+the account has not declined are counted, shown and moved, so each account is asked once about each trip, also one
+recorded after an earlier yes or no. The mark of earlier versions, that the account was asked, counts as not asked.
+
+A guest who signs in during a walk goes on with it as the guest's, and it sends nothing. The question about it comes
+when the walk ends. After a reload or a restart a guest's running walk is found again under the account too (R15), after
+a running walk of the account's own.
+
+The same dialog asks about the guest's favourite routes (R51). It comes back only for favourites saved since the last
+question, and they leave the device only when the server has them.
 
 ## Recording
 
@@ -101,11 +109,17 @@ them.
 
 Every fix is written to the device before it is queued, so nothing the network does can delay or lose one. The queue is
 sent in numbered batches of at most 500 points, about every 15 seconds or as soon as 500 wait. A walk has one batch on
-its way at a time, and the same batch sent twice changes nothing.
+its way at a time, and the same batch sent twice changes nothing. After a batch that ran out of time the next new one is
+half as large, down to 50 points, and they grow again with each that arrives, so that a long queue gets through a slow
+connection.
+
+A walk that is being recorded grows while it is sent, so one turn sends only what was queued when it began. What comes
+meanwhile goes in the next turn. Between two requests the upload gives way to what waits for it, such as Share, Finish or
+the renewal of a live share, and goes on afterwards.
 
 | The server's answer | What the client does |
 | --- | --- |
-| None, or `5xx` | Waits `min(300, 15 · 2^(n-1))` seconds after the nth failure in a row. **[web]** No whole answer within 15 seconds is none (60 for a whole track or a list) |
+| None, or `5xx` | Waits `min(300, 15 · 2^(n-1))` seconds after the nth failure in a row. **[web]** No whole answer within 15 seconds is none (60 for a whole track or a list). A walk shared live does not wait so long: its renewal, and the batch in doubt that the renewal needs, go again at each beat |
 | `429` | Waits for its `Retry-After` |
 | `401` | Stops, keeps everything and asks for a sign-in |
 | `401 api.error.account_deleted` | Removes what the device holds for that account, and says so |
@@ -160,8 +174,13 @@ for location "all the time".
 
 ### R16. A trip's name
 
-The server names a trip when it ends, in the language the device sends with the end. A name the person typed is theirs
-and is never replaced. A trip that has not ended has no name. A guest's trip is named after its date, on the device.
+The server names a trip when it ends, in the language the device sends with the end. A name the person typed is theirs,
+and the server never replaces it by itself. A trip that has not ended has no name. A guest's trip is named after its
+date, on the device.
+
+A walk that has been sent can be renamed and corrected on the site or another device. The server's name and line then win
+on the device that recorded it too, at its next sync. A change made on the device that has not been sent yet stays.
+Without a network the device shows the last version it knows. The recorded originals on the device are never changed.
 
 ### R17. Asking for the location
 
@@ -174,6 +193,13 @@ to allow it, and everything that needs no position works.
 Every 5 seconds, with 10 and 2 as the other choices. A fix that is worse than 150 m is dropped before it is stored or
 drawn. **[web]** When a recording starts or goes on and the map already has a position, the recorder asks for one new
 fix, because a phone that lies still may send none. It never takes over the map's own dot.
+
+**[web]** A fix has a time of its own, often the satellites', and keeps it. The device's clock can be behind that time,
+so a fix may be up to 10 minutes ahead of the clock. One from before the press of Record or Continue is dropped. How far
+the clock is behind is known from the last reading, the map's own dot included, and the press is counted by the time of
+the fixes. If the clock was put right since, the next fix shows it, and one fix at most is lost. The running time, the
+pauses and the gap of R15 go by the clock alone. After ten fixes in a row that were dropped for their time a note says
+that the clock is wrong, because the dot on the map moves all the same.
 
 ## Hidden zones
 
@@ -228,6 +254,14 @@ already uploaded there is a button of its own. The device then reads the account
 zone and asks the server to delete them by their numbers. The zone itself is never sent. Removing a zone uploads
 nothing.
 
+- That can be more trips than the server answers for in a minute. At `429` the device waits as long as `Retry-After`
+  says and repeats the same request. It never holds the upload's lock while it waits, so a walk in progress is sent.
+  After the first `429` it reads about one trip a second. After five waits in a row without another answer it stops.
+- It shows how many trips it has gone through. When it stops early, for whatever reason, it says how far it came, and
+  never that it is done. It deletes nothing more when the zone is removed or resized, the account changes or the page is
+  left. The stored zones are read again before each delete, because another tab may have changed them.
+- A trip with an `edit_version` is read with `corrections?cleanup=1`, which has every place a point has been. The version
+  can show first in the answer with the track, and the trip is then read again that way.
 - After a lost reply the server may have points the device does not know of. An earlier request can still commit after an
   ordinary read. Before renumbering, use the [upload counter](app-api.md#create-a-trip) to settle that request.
   Delete newly confirmed hidden points by their original numbers. If the walk has no visible point, keep the local
@@ -345,6 +379,16 @@ anyone with the link can see their name and trip and forward the link. It can ex
 it is withdrawn. It shows finished trips only. The page is never indexed or cached and sends no referrer. Sharing a walk
 live is another thing, with its own consent.
 
+**[Android]** While recording or paused, open live sharing with `map-live-share`. Show the sharing state on
+the map, also while following and in full screen. Keep `map-live-stop` available without finishing the walk.
+In `live-audience`, `live-way` chooses `live-way-friends` or `live-way-link`. Choose `live-online` for the
+[friends online at confirmation](app-api.md#live-consent-for-one-walk), `live-all` or individual
+`live-friend-{id}` controls and press `live-confirm`. In `live-public`, `live-public-protected` requires
+`live-public-password` before `live-public-confirm`. Copy or send the link only on request
+(`live-public-copy`, `live-public-share`, `live-public-notice`). Keep the password separate. Explain that
+the whole walk outside hidden zones, including both ends, can be seen. Stop with `live-stop` before
+switching between friends and a link.
+
 ### R29. Friends
 
 Friends are added by exact username, with a request. Friendship opens only what the other has shared with all friends,
@@ -392,6 +436,9 @@ panel. It is there for the signed-in owner of the walk. A walk that began signed
   device only. A change of the setting takes it back, and the hidden zones hold as always.
 - **Uploading shows the walk to nobody.** Who may see it is a choice of its own. Stopping the sharing does not stop the
   upload.
+- **A short loss of signal does not end the sharing.** The browser goes on asking for up to 60 seconds after the server
+  last confirmed it, and sends no new position before it is confirmed again. If the sharing ends without the walker's
+  Stop, a note says so, in full screen too. It stays until it is closed or the walk is shared again.
 - **A new public link starts with no choices selected.** The walker must select what to show and confirm.
   Editing a link shows only its current permissions. The trail itself can reveal a location without a position marker.
 - **A link can be given out before the first position.** The walk is then created empty, and the viewer waits on the

@@ -1,5 +1,5 @@
 // Drive the subscriber's clocks and delayed replies without introducing a network dependency.
-import { watch } from 'vue';
+import { reactive, watch } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { accountGeneration, rememberAccount, rememberAccountId, rememberedAccountId } from '../../resources/js/account';
 import type { Controller } from '../../resources/js/record/controller';
@@ -448,6 +448,330 @@ it('reserves account capacity with two moving walkers and an expanded Friends pa
     await vi.advanceTimersByTimeAsync(6000);
     expect(ctl.state.live!.state.trail?.walk.source).toBe(walk(2).source);
     expect(ctl.state.live!.state.trail?.walk.projection_version).toBe(version);
+});
+
+describe('friends on the map where the server has no socket (a public site answers 204)', () => {
+    /** The map of a signed-in person, and a server that answers `reply` (or `live`) at once. */
+    async function watching({ walking = true, late = false, socket = false } = {}) {
+        rememberAccount(true);
+        rememberAccountId(7);
+        const calls: string[] = [];
+        const refreshShared = vi.fn(async () => {});
+        const site = { walking, socket, live: undefined as undefined | (() => Promise<Response>), shared: 0 };
+        const at = Date.now();
+        const walk = () => ({
+            name: 'Synthetic',
+            username: 'synthetic',
+            epoch: 1,
+            friendship_id: 1,
+            uuid: '00000000-1111-2222-3333-000000000001',
+            source: 'ffffffff-1111-2222-3333-000000000001',
+            projection_version: 1 + Math.floor((Date.now() - at) / 5000),
+            server_ms: Date.now(),
+            valid_until_ms: Date.now() + 30000,
+            position: { lon: 7, lat: 60, t: Date.now() },
+        });
+        vi.stubGlobal('fetch', async (url: string) => {
+            calls.push(url);
+            if (url === '/account/updates')
+                return site.socket ? Response.json({ channel }) : new Response(null, { status: 204 });
+            if (url === '/account/live' && site.live) return site.live();
+            if (url === '/account/live') return Response.json({ walks: site.walking ? [walk()] : [] });
+            if (url.startsWith('/account/live/'))
+                return Response.json({ ...walk(), reset: true, replace_last: false, chunks: [] });
+            return counts(site.shared);
+        });
+        const ctl = reactive({
+            state: {
+                account: { kind: 'account', me: { user: { id: 7 }, badges: { friend_requests: 0, shared_trips: 0 } } },
+                recorder: { phase: 'idle' },
+                panel: 'none',
+                trips: [],
+            },
+            trips: { state: { finder: 'idle' }, refreshShared, concealShared: vi.fn() },
+            releaseFollow: vi.fn(),
+            refused: vi.fn(),
+        }) as unknown as Controller;
+        // The page loads the module on its own, so the server's 204 can come first.
+        stop = late
+            ? watchMap(ctl, undefined, async () => {
+                  await new Promise((done) => setTimeout(done, 500));
+                  return { createLiveFriends };
+              })
+            : watchMap(ctl, createLiveFriends);
+        await vi.advanceTimersByTimeAsync(1000);
+        const live = ctl.state.live!;
+        const lists = () => calls.filter((url) => url === '/account/live').length;
+        const pass = (seconds: number) => vi.advanceTimersByTimeAsync(seconds * 1000);
+        return { ctl, live, calls, site, lists, pass, walk, refreshShared };
+    }
+    function show(state: 'hidden' | 'visible') {
+        Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
+        Object.defineProperty(document, 'hidden', { value: state === 'hidden', configurable: true });
+        document.dispatchEvent(new Event('visibilitychange'));
+    }
+    afterEach(() => {
+        Reflect.deleteProperty(document, 'visibilityState');
+        Reflect.deleteProperty(document, 'hidden');
+    });
+
+    it.each([false, true])('stay and move for as long as they walk (the module came late: %s)', async (late) => {
+        const { live, lists, pass } = await watching({ late });
+        expect(live.state.walks).toHaveLength(1);
+        for (let i = 0; i < 12; i++) {
+            const seen = live.state.walks[0]!.position!.t;
+            await pass(10);
+            expect(live.state.walks).toHaveLength(1);
+            expect(live.state.walks[0]!.position!.t).toBeGreaterThan(seen);
+            // It works as it should, so nothing says otherwise.
+            expect(live.state.disconnected).toBe(false);
+        }
+        expect(lists()).toBe(13);
+        expect(streams).toHaveLength(0);
+    });
+
+    it('come when they start to share, also long after the map was opened', async () => {
+        const { live, site, pass } = await watching({ walking: false });
+        await pass(300);
+        expect(live.state.walks).toEqual([]);
+        site.walking = true;
+        await pass(10);
+        expect(live.state.walks).toHaveLength(1);
+        site.walking = false;
+        await pass(10);
+        expect(live.state.walks).toEqual([]);
+    });
+
+    it('are asked for at once when the server has closed its socket since', async () => {
+        const { live, site, lists, pass } = await watching({ socket: true });
+        await streams[0]!.emit(subscribed);
+        await pass(1);
+        expect(live.state.walks).toHaveLength(1);
+        expect(live.state.polled).toBe(false);
+        site.socket = false;
+        window.dispatchEvent(new Event('online'));
+        await pass(1);
+        expect(live.state.polled).toBe(true);
+        expect(live.state.walks).toHaveLength(1);
+        expect(live.state.disconnected).toBe(false);
+        const before = lists();
+        await pass(60);
+        expect(lists() - before).toBe(6);
+        expect(live.state.walks).toHaveLength(1);
+    });
+
+    it('are not asked for at this pace where there is a socket, nor after it was lost', async () => {
+        const { live, lists, pass } = await watching({ socket: true });
+        await streams[0]!.emit(subscribed);
+        await pass(1);
+        const before = lists();
+        await pass(15);
+        expect(lists()).toBe(before);
+        streams[0]!.onclose();
+        await pass(1);
+        expect(live.state.disconnected).toBe(true);
+        expect(live.state.walks).toEqual([]);
+        await pass(15);
+        expect(lists()).toBe(before);
+    });
+
+    it('are not asked for while the tab is hidden, and are back with it', async () => {
+        const { live, lists, pass } = await watching();
+        show('hidden');
+        const before = lists();
+        await pass(120);
+        expect(lists()).toBe(before);
+        expect(live.state.walks).toEqual([]);
+        show('visible');
+        await pass(1);
+        expect(live.state.walks).toHaveLength(1);
+        await pass(60);
+        expect(live.state.walks).toHaveLength(1);
+    });
+
+    it('are not asked for while the person records or is offline, and are back afterwards', async () => {
+        const { ctl, live, lists, pass } = await watching();
+        ctl.state.recorder.phase = 'recording';
+        await pass(1);
+        const before = lists();
+        await pass(60);
+        expect(lists()).toBe(before);
+        expect(live.state.walks).toEqual([]);
+        ctl.state.recorder.phase = 'idle';
+        await pass(1);
+        expect(live.state.walks).toHaveLength(1);
+
+        const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+        window.dispatchEvent(new Event('offline'));
+        const offline = lists();
+        await pass(60);
+        expect(lists()).toBe(offline);
+        online.mockReturnValue(true);
+        window.dispatchEvent(new Event('online'));
+        await pass(1);
+        online.mockRestore();
+        expect(live.state.walks).toHaveLength(1);
+    });
+
+    const lost = () => Promise.reject(new TypeError('network'));
+    const down = async () => new Response(null, { status: 503 });
+
+    it.each([
+        ['lost answer', lost],
+        ['5xx', down],
+    ])('are asked for again 1 and 2 seconds after a %s', async (_, answer) => {
+        const { live, site, lists, pass } = await watching();
+        await pass(5);
+        site.live = answer;
+        while (live.state.walks.length) await pass(1);
+        const before = lists();
+        site.live = undefined;
+        await pass(1);
+        expect(lists()).toBe(before + 1);
+        expect(live.state.walks).toHaveLength(1);
+        expect(live.state.disconnected).toBe(false);
+
+        // The count starts over after a good answer.
+        site.live = answer;
+        while (live.state.walks.length) await pass(1);
+        const again = lists();
+        await pass(1);
+        expect(lists()).toBe(again + 1);
+        site.live = undefined;
+        await pass(2);
+        expect(lists()).toBe(again + 2);
+        expect(live.state.walks).toHaveLength(1);
+    });
+
+    it.each([
+        ['lost answers', lost],
+        ['a 5xx', down],
+        ['an answer that is no list', async () => Response.json({})],
+    ])('leave the map after %s, at an even pace, and come back when the server does', async (_, answer) => {
+        const { live, site, lists, pass } = await watching();
+        site.live = answer;
+        await pass(30);
+        expect(live.state.walks).toEqual([]);
+        expect(live.state.disconnected).toBe(true);
+        const before = lists();
+        await pass(300);
+        expect(lists() - before).toBeLessThanOrEqual(31);
+        expect(lists() - before).toBeGreaterThanOrEqual(29);
+        site.live = undefined;
+        await pass(10);
+        expect(live.state.walks).toHaveLength(1);
+        expect(live.state.disconnected).toBe(false);
+    });
+
+    it('wait as long as the server asks, and no longer', async () => {
+        const { live, site, lists, pass } = await watching();
+        site.live = async () => new Response(null, { status: 429, headers: { 'Retry-After': '45' } });
+        while (live.state.walks.length) await pass(1);
+        site.live = undefined;
+        const before = lists();
+        await pass(43);
+        expect(lists()).toBe(before);
+        await pass(3);
+        expect(live.state.walks).toHaveLength(1);
+    });
+
+    it('are read one answer at a time on a slow connection', async () => {
+        const { live, site, lists, pass, walk } = await watching();
+        let waiting = 0;
+        let most = 0;
+        const before = lists();
+        site.live = async () => {
+            most = Math.max(most, ++waiting);
+            const walks = [walk()];
+            await new Promise((done) => setTimeout(done, 12_000));
+            waiting--;
+            return Response.json({ walks });
+        };
+        for (let i = 0; i < 120; i++) {
+            await pass(1);
+            expect(live.state.walks).toHaveLength(1);
+        }
+        expect(most).toBe(1);
+        expect(lists() - before).toBeGreaterThanOrEqual(8);
+    });
+
+    it.each(['signed out', 'another account', 'the map is left'])('are not asked for any more: %s', async (why) => {
+        const { ctl, live, site, lists, pass } = await watching();
+        if (why === 'signed out') {
+            site.live = async () => Response.json({ message: 'api.error.unauthenticated' }, { status: 401 });
+            await pass(11);
+        } else if (why === 'another account') ctl.state.account = { kind: 'guest', owner: 'guest' } as never;
+        else stop();
+        await pass(1);
+        const before = lists();
+        await pass(120);
+        expect(lists()).toBe(before);
+        expect(live.state.walks).toEqual([]);
+    });
+
+    it('leave no timer behind when the map is left while an answer is on its way', async () => {
+        const { site, lists, pass } = await watching();
+        let answer!: (response: Response) => void;
+        site.live = () => new Promise((resolve) => (answer = resolve));
+        await pass(10);
+        const before = lists();
+        stop();
+        answer(Response.json({ walks: [] }));
+        await pass(30);
+        expect(lists()).toBe(before);
+        expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('come with one read of the counts after a long wait that the server asked for, and none when the map is left', async () => {
+        const { calls, pass } = await watching();
+        const me = () => calls.filter((url) => url === '/account/me').length;
+        const before = me();
+        const wait = (seconds: number) =>
+            window.dispatchEvent(new CustomEvent('turlink:check-updates', { detail: { wait: seconds } }));
+        wait(290);
+        await pass(280);
+        expect(me()).toBe(before);
+        await pass(15);
+        expect(me()).toBe(before + 1);
+
+        wait(290);
+        await pass(120);
+        stop();
+        await pass(600);
+        expect(me()).toBe(before + 1);
+        expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('come with new friend requests and shared trips: the counts are read once a minute while the map is seen', async () => {
+        const { ctl, calls, site, pass, refreshShared } = await watching();
+        const me = () => calls.filter((url) => url === '/account/me').length;
+        const badges = () => (ctl.state.account as { me: { badges: { shared_trips: number } } }).me.badges;
+        const before = me();
+        site.shared = 2;
+        await pass(60);
+        expect(me()).toBe(before + 1);
+        expect(badges()).toEqual({ friend_requests: 1, shared_trips: 2 });
+
+        // Not for a tab that nobody sees, but at once when it is seen again.
+        show('hidden');
+        site.shared = 3;
+        await pass(180);
+        expect(me()).toBe(before + 1);
+        show('visible');
+        await pass(1);
+        expect(me()).toBe(before + 2);
+        expect(badges().shared_trips).toBe(3);
+        show('hidden');
+        show('visible');
+        await pass(1);
+        expect(me()).toBe(before + 2);
+
+        // A walk in progress asks for nothing but its own, and keeps the route that is followed.
+        ctl.state.recorder.phase = 'recording';
+        await pass(180);
+        expect(me()).toBe(before + 2);
+        expect(refreshShared).not.toHaveBeenCalled();
+    });
 });
 
 it.each(['current', 'wrong viewer', 'failed', 'invalid counts'])(

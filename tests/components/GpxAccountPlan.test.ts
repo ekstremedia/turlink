@@ -1,0 +1,188 @@
+// A route from "My routes" on /gpx while another tab of the browser says who is signed in, over the REAL account binding
+// (`gpx/walk-import.ts`, `route-library/account.ts`): only the network's answers are made up. The map writes down the
+// account's id when it opens, which is no change of account, and work that is not saved yet must survive it.
+import { readFileSync } from 'node:fs';
+import { IDBFactory } from 'fake-indexeddb';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
+import '../../resources/js/components/TripView.vue';
+import '../../resources/js/components/WalkImport.vue';
+import '../../resources/js/gpx/file-editor';
+import '../../resources/js/gpx/parse';
+import '../../resources/js/route-library/RouteLibrary.vue';
+import { rememberAccount, rememberAccountId, rememberedAccountId } from '../../resources/js/account';
+import { coreUrl } from '../../resources/js/gpx/core-url';
+import Gpx from '../../resources/js/pages/Gpx.vue';
+import { mountPage, unmountPages } from './mount';
+
+vi.mock('@inertiajs/vue3', async () => (await import('./inertia-stub')).inertiaModule);
+vi.mock('../../resources/js/community', () => ({ loadCommunityTexts: async (i18n: unknown) => i18n }));
+const map = vi.hoisted(() => ({ cursors: [] as Array<{ fromGraph(metres: number): void }> }));
+vi.mock('../../resources/js/map', () => ({
+    startTripMap: ({ cursor }: { cursor: { fromGraph(metres: number): void } }) => {
+        map.cursors.push(cursor);
+        return {
+            destroy: () => {},
+            setTrack: () => {},
+            setSuggestions: () => {},
+            heightAt: async () => 1000,
+            centre: () => ({ lon: 8.8, lat: 61.5 }),
+        };
+    },
+}));
+
+const wasm = readFileSync('resources/wasm/turlink_core.wasm');
+const id = '018f0000-0000-7000-8000-000000000001';
+const route = {
+    title: 'Coast',
+    description: '',
+    source: 'drawing',
+    segments: [
+        [
+            [10, 60, 0],
+            [10.01, 60, 25],
+            [10.02, 60, 44],
+        ],
+    ],
+    places: [],
+};
+const summary = { id, title: 'Coast', revision: 2, distance_m: 1100, updated_at: '2026-11-27T12:00:00Z' };
+const walk = {
+    uuid: '018f0000-0000-7000-8000-000000000002',
+    access: 'owner',
+    name: 'Skogstur',
+    started_at_ms: 1_700_000_000_000,
+    ended_at_ms: 1_700_000_600_000,
+    totals: { point_count: 40, distance_m: 900 },
+};
+const me = () => Response.json({ user: { id: 7, username: 'kari' }, settings: {}, badges: {}, server_time: 1 });
+/** What the account answers, by address. A test may put its own in. */
+let answers: Record<string, () => Response | Promise<Response>>;
+
+beforeEach(() => {
+    answers = {
+        '/account/me': me,
+        '/account/route-plans': () => Response.json({ plans: [summary] }),
+        [`/account/route-plans/${id}`]: () => Response.json({ id, revision: 2, route }),
+        '/account/trips?limit=100': () => Response.json({ trips: [walk] }),
+    };
+    map.cursors.length = 0;
+    vi.stubGlobal('indexedDB', new IDBFactory());
+    vi.stubGlobal(
+        'fetch',
+        vi.fn(async (url: string) =>
+            url === coreUrl ? new Response(wasm) : (answers[url]?.() ?? Response.json({ version: 8 })),
+        ),
+    );
+    HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+        this.setAttribute('open', '');
+    };
+    HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
+        this.removeAttribute('open');
+    };
+    // Logged in, and the profile has said so: the hint is on, and no page has remembered an id yet.
+    rememberAccount(true);
+    expect(rememberedAccountId()).toBeNull();
+});
+afterEach(() => {
+    unmountPages();
+    localStorage.clear();
+    delete document.documentElement.dataset.account;
+    vi.unstubAllGlobals();
+});
+
+const status = (host: HTMLElement) => host.querySelector('[data-viewer="status"]')!.textContent;
+const press = (host: HTMLElement, selector: string) => host.querySelector<HTMLButtonElement>(selector)!.click();
+const shows = (host: HTMLElement, selector: string) =>
+    vi.waitFor(() => expect(host.querySelector(selector)).toBeTruthy(), { timeout: 3000 });
+const pause = () => new Promise((resolve) => setTimeout(resolve, 50));
+
+/** What this tab hears when the map in another one has read `/account/me` (`record/account.ts`). */
+function mapOpenedBy(account: number) {
+    rememberAccountId(account);
+    window.dispatchEvent(new StorageEvent('storage', { key: 'turlink-account-id', newValue: String(account) }));
+}
+
+/** The page with "Coast" open from the account and its last point removed, which is not saved. */
+async function changedRoute() {
+    const host = mountPage(Gpx, { languages: [], tilesUrl: '/tiles' });
+    press(host, '[data-open="library"]');
+    await shows(host, '[data-testid="open-plan"]');
+    press(host, '[data-testid="open-plan"]');
+    await vi.waitFor(() => expect(status(host)).toContain('Coast'));
+    await vi.waitFor(() => expect(map.cursors).toHaveLength(1));
+    await shows(host, '[data-edit="toggle"][aria-pressed="true"]');
+    map.cursors[0]!.fromGraph(500);
+    await vi.waitFor(() =>
+        expect(host.querySelector<HTMLButtonElement>('[data-edit="trim-end"]')!.disabled).toBe(false),
+    );
+    press(host, '[data-edit="trim-end"]');
+    await vi.waitFor(() => expect(status(host)).toContain('2 punkter'));
+    return host;
+}
+/** Whether the browser asks before it closes the tab. */
+const warns = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+
+describe('a route from the account with changes that are not saved', () => {
+    it('stays open, changes and all, when the map in another tab confirms the same person', async () => {
+        const host = await changedRoute();
+        expect(warns()).toBe(true);
+
+        mapOpenedBy(7);
+        await pause();
+
+        expect(status(host)).toContain('Coast');
+        expect(status(host)).toContain('2 punkter');
+        expect(warns()).toBe(true);
+    });
+
+    it('leaves the page when the other tab says that it is somebody else', async () => {
+        const host = await changedRoute();
+
+        mapOpenedBy(8);
+
+        await vi.waitFor(() => expect(status(host)).toBe(''));
+        expect(warns()).toBe(false);
+    });
+
+    it('leaves the page when the person signs out in the other tab, also after the map has confirmed them', async () => {
+        const host = await changedRoute();
+        mapOpenedBy(7);
+
+        rememberAccount(false);
+        window.dispatchEvent(new StorageEvent('storage', { key: 'turlink-account', newValue: null }));
+
+        await vi.waitFor(() => expect(status(host)).toBe(''));
+    });
+});
+
+describe('the list of recorded walks', () => {
+    const list = 'dialog[open] [data-walk="row"]';
+
+    it('stays open when the map in another tab confirms the same person', async () => {
+        const host = mountPage(Gpx, { languages: [], tilesUrl: '/tiles' });
+        press(host, '[data-open="walks"]');
+        await shows(host, list);
+
+        mapOpenedBy(7);
+        await pause();
+
+        expect(host.querySelector(list)!.textContent).toContain('Skogstur');
+    });
+
+    it.each(['/account/me', '/account/trips?limit=100'])(
+        'opens when the map confirms the same person before %s has answered',
+        async (slow) => {
+            const { [slow]: reply } = answers;
+            let answer = () => {};
+            answers[slow] = () => new Promise((resolve) => (answer = () => resolve(reply!())));
+            const host = mountPage(Gpx, { languages: [], tilesUrl: '/tiles' });
+            press(host, '[data-open="walks"]');
+            await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith(slow, expect.anything()));
+
+            mapOpenedBy(7);
+            answer();
+
+            await shows(host, list);
+        },
+    );
+});

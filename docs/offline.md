@@ -80,6 +80,11 @@ The tool keeps work in the browser's IndexedDB and never sends it by itself:
 edits, so undo works after it is opened again. An old tab cannot overwrite or delete a newer save of a project. All tabs
 share the one draft, so editing another trip replaces it. Clearing the site's data in the browser deletes everything.
 
+The page deletes a draft by itself only when it was read and found damaged, when an older version of the tool made it, or
+when a drawn route is undone until nothing is left. A tool that could not start, a storage that does not answer and a
+page older than the draft leave it where it is. Until the storage has said what is kept, the page writes nothing over it.
+A draft that is found after a change was made is named first, and the next change replaces it.
+
 ## Serving the worker
 
 The app sends `/gpx-sw.js` and the manifests with `Cache-Control: public, no-cache`. A web server or CDN in front must

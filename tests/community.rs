@@ -25,16 +25,28 @@ async fn the_daily_submission_limit_tells_the_owner_when_the_oldest_version_expi
     let site = Site::on(&app, Mount::Api);
     let owner = site.person("walker").await?;
     let inbox = "/contributed-routes";
-    let first = site.post(&owner, inbox, submission()).await;
+    // Each is a route of its own. The same one again would be the same suggestion.
+    let numbered = |n: u8| {
+        let mut input = submission();
+        input["route"]["title"] = json!(format!("Granlia {n}"));
+        input
+    };
+    let first = site.post(&owner, inbox, numbered(1)).await;
     first.assert_ok();
     let id = first.json()["id"].as_str().unwrap().to_owned();
     db::query!("UPDATE contributed_route_versions SET created_at=now()-interval '23 hours' WHERE route_id={id}::uuid")
         .update()
         .await?;
-    for _ in 1..10 {
-        site.post(&owner, inbox, submission()).await.assert_ok();
+    for n in 2..=9 {
+        site.post(&owner, inbox, numbered(n)).await.assert_ok();
     }
-    let refused = site.post(&owner, inbox, submission()).await;
+    let tenth = site.post(&owner, inbox, numbered(10)).await;
+    tenth.assert_ok();
+    // The answer to the last one of the day can be lost like any other.
+    let again = site.post(&owner, inbox, numbered(10)).await;
+    again.assert_ok();
+    assert_eq!(again.json(), tenth.json());
+    let refused = site.post(&owner, inbox, numbered(11)).await;
     refused.assert_status(429);
     assert_private(&refused, "daily quota");
     assert_eq!(refused.json(), json!({ "message": "account.error.throttled" }));
@@ -44,7 +56,7 @@ async fn the_daily_submission_limit_tells_the_owner_when_the_oldest_version_expi
     db::query!("UPDATE contributed_route_versions SET created_at=now()-interval '24 hours' WHERE route_id={id}::uuid")
         .update()
         .await?;
-    site.post(&owner, inbox, submission()).await.assert_ok();
+    site.post(&owner, inbox, numbered(11)).await.assert_ok();
     Ok(())
 }
 
@@ -72,8 +84,10 @@ async fn plans_are_private_versioned_and_independent_on_both_mounts(app: Applica
         site.get(&other, &path).await.assert_status(404);
         let rename = json!({"title":"Hills","revision":1});
         site.put(&other, &path, rename.clone()).await.assert_status(404);
-        site.put(&owner, &path, rename.clone()).await.assert_ok();
-        site.put(&owner, &path, rename).await.assert_status(412);
+        site.put(&owner, &path, rename).await.assert_ok();
+        site.put(&owner, &path, json!({"title":"Valleys","revision":1}))
+            .await
+            .assert_status(412);
         let copy = site
             .post(
                 &owner,
@@ -99,6 +113,151 @@ async fn plans_are_private_versioned_and_independent_on_both_mounts(app: Applica
             .await
             .assert_status(422);
     }
+    Ok(())
+}
+
+/// Another device can delete the plan that is open here. What came with the request is still saved, or suggested.
+#[laravel::test]
+async fn the_open_route_outlives_a_plan_that_was_deleted_elsewhere(app: Application) -> laravel::Result<()> {
+    for mount in MOUNTS {
+        let site = Site::on(&app, mount);
+        let owner = site.person("owner").await?;
+        let other = site.person("other").await?;
+        let plans = "/route-plans";
+        let opened = site.post(&owner, plans, json!({"route":route()})).await.json();
+        let path = format!("{plans}/{}", opened["id"].as_str().unwrap());
+        site.send(Some(&owner), Method::Delete, &path, Some(json!({"revision":1})))
+            .await
+            .assert_status(204);
+        let mut work = route();
+        work["title"] = json!("Granlia by the lake");
+        // The page is told that the plan is gone, so that it can offer to save the work as another.
+        site.put(&owner, &path, json!({"revision":1,"route":work}))
+            .await
+            .assert_status(404);
+        let save_as = json!({"plan_id":opened["id"],"plan_revision":1,"route":work});
+        let saved = site.post(&owner, plans, save_as).await;
+        saved.assert_ok();
+        assert_ne!(saved.json()["id"], opened["id"]);
+        assert_eq!(saved.json()["revision"], 1);
+        assert_eq!(saved.json()["route"], work);
+        // Without a route there is nothing to save.
+        for body in [
+            json!({"plan_id":opened["id"],"revision":1,"title":"Copy"}),
+            json!({"plan_id":opened["id"],"plan_revision":1}),
+        ] {
+            site.post(&owner, plans, body).await.assert_status(404);
+        }
+        let mut suggestion = submission();
+        suggestion["plan_id"] = opened["id"].clone();
+        suggestion["plan_revision"] = json!(1);
+        site.post(&owner, "/contributed-routes", suggestion.clone())
+            .await
+            .assert_ok();
+        // A plan can hold a walk as well. Only a copy needs the plan it came from.
+        suggestion["route"]["source"] = json!("walk");
+        suggestion["route"]["title"] = json!("Granlia on foot");
+        site.post(&owner, "/contributed-routes", suggestion).await.assert_ok();
+
+        // Another account's plan is missing in just the same way, and gives nothing away.
+        let mut private = route();
+        private["description"] = json!("Key under the mat");
+        let theirs = site.post(&other, plans, json!({"route":private})).await.json();
+        work["title"] = json!("Granlia by the mill");
+        let mine = site
+            .post(
+                &owner,
+                plans,
+                json!({"plan_id":theirs["id"],"plan_revision":1,"route":work}),
+            )
+            .await;
+        mine.assert_ok();
+        assert_eq!(mine.json()["route"], work);
+        let list = site.get(&other, plans).await.json();
+        assert_eq!(list["plans"].as_array().unwrap().len(), 1);
+    }
+    Ok(())
+}
+
+/// Saved as a route of their own it would lose the author and the licence. The GPX file of the page keeps both.
+#[laravel::test]
+async fn a_credited_copy_cannot_be_saved_without_the_plan_that_knew_its_source(
+    app: Application,
+) -> laravel::Result<()> {
+    let site = Site::on(&app, Mount::Account);
+    let author = site.person("author").await?;
+    let user = site.person("visitor").await?;
+    let (id, version) = approved(&site, &author).await?;
+    let plan = site
+        .post(&user, "/route-plans", json!({"copy_id":id,"copy_revision":version}))
+        .await
+        .json();
+    let path = format!("/route-plans/{}", plan["id"].as_str().unwrap());
+    site.send(Some(&user), Method::Delete, &path, Some(json!({"revision":1})))
+        .await
+        .assert_status(204);
+    let mut work = plan["route"].clone();
+    let save_as = json!({"plan_id":plan["id"],"plan_revision":1,"route":work});
+    site.post(&user, "/route-plans", save_as).await.assert_status(404);
+    let mut suggestion = submission();
+    suggestion["route"] = work.clone();
+    suggestion["plan_id"] = plan["id"].clone();
+    suggestion["plan_revision"] = json!(1);
+    suggestion["changes"] = json!("Added a viewpoint");
+    site.post(&user, "/contributed-routes", suggestion)
+        .await
+        .assert_status(404);
+    // A credit is never taken from the request.
+    let refused = site.post(&user, "/route-plans", json!({"route":work})).await;
+    refused.assert_status(422);
+    assert_eq!(refused.json()["errors"], json!({"route":["api.error.invalid"]}));
+    work["source"] = json!("gpx");
+    let own = site.post(&user, "/route-plans", json!({"route":work})).await;
+    own.assert_ok();
+    assert!(own.json()["route"].get("credit").is_none());
+    Ok(())
+}
+
+/// The form tells the walker what to correct from the key. A long note must not send anybody off to trim the line.
+#[laravel::test]
+async fn a_refused_route_names_the_part_to_correct(app: Application) -> laravel::Result<()> {
+    let site = Site::on(&app, Mount::Account);
+    let owner = site.person("owner").await?;
+    let place = |name: &str, note: &str| json!({"kind":"other","name":name,"note":note,"lon":10.001,"lat":60.002});
+    // The longest that fits, counted in letters and not in bytes, with the line breaks a note may have.
+    let longest = place(&"ø".repeat(120), &"å\n".repeat(250));
+    for (key, field, value) in [
+        ("title", "title", json!("Coast\nwalk")),
+        ("title", "title", json!("ø".repeat(121))),
+        ("title", "title", json!(" ")),
+        ("description", "description", json!("ø".repeat(4001))),
+        ("places", "places", json!([longest, place("Cairn", &"å".repeat(501))])),
+        ("places", "places", json!([place(&"ø".repeat(121), "")])),
+        ("places", "places", json!([place("By the\nquay", "")])),
+        ("places", "places", json!(vec![place("Cairn", ""); 51])),
+        (
+            "route",
+            "segments",
+            json!([[[10.0, 60.0, 20_000.0], [10.01, 60.01, null]]]),
+        ),
+    ] {
+        let mut plan = json!({"route":route()});
+        let mut proposal = submission();
+        plan["route"][field] = value.clone();
+        proposal["route"][field] = value;
+        for (path, body) in [("/route-plans", plan), ("/contributed-routes", proposal)] {
+            let refused = site.post(&owner, path, body).await;
+            refused.assert_status(422);
+            assert_eq!(
+                refused.json()["errors"],
+                json!({ key: ["api.error.invalid"] }),
+                "{path} {field}"
+            );
+        }
+    }
+    let mut fits = submission();
+    fits["route"]["places"] = json!([longest]);
+    site.post(&owner, "/contributed-routes", fits).await.assert_ok();
     Ok(())
 }
 
@@ -424,6 +583,7 @@ async fn copies_keep_credit_and_updates_wait_for_review(app: Application) -> lar
     edit["route"]["segments"][0].as_array_mut().unwrap().remove(0);
     edit["route"]["title"] = json!("New name");
     site.put(&author, &path, edit.clone()).await.assert_ok();
+    edit["route"]["title"] = json!("Another name");
     site.put(&author, &path, edit).await.assert_status(412);
     // The owner sees the pending cut, even while the public still sees the complete first version.
     let latest = &site.get(&author, "/contributed-routes").await.json()["routes"][0];
@@ -522,6 +682,410 @@ async fn a_report_sent_again_is_the_same_one_until_it_is_looked_at(app: Applicat
             .statement()
             .await?;
         site.post(&person, "/route-reports", report).await.assert_status(201);
+    }
+    Ok(())
+}
+
+/// The same for a route: two of them would wait in the queue, and both could end up on the map.
+#[laravel::test]
+async fn a_suggestion_sent_again_is_the_same_one(app: Application) -> laravel::Result<()> {
+    let inbox = "/contributed-routes";
+    for mount in MOUNTS {
+        let site = Site::on(&app, mount);
+        let person = site.person("walker").await?;
+        let other = site.person("other").await?;
+        let first = site.post(&person, inbox, submission()).await;
+        first.assert_ok();
+        let mut again = submission();
+        again["route"]["title"] = json!(" Granlia\n");
+        let second = site.post(&person, inbox, again).await;
+        second.assert_ok();
+        assert_private(&second, "suggestion");
+        assert_eq!(second.json(), first.json());
+        assert_eq!(second.json()["revision"], 1);
+        assert_eq!(
+            site.get(&person, inbox).await.json()["routes"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+
+        // Another walker's is their own, and so is every route that differs in anything the walker filled in.
+        let theirs = site.post(&other, inbox, submission()).await;
+        theirs.assert_ok();
+        assert_ne!(theirs.json()["id"], first.json()["id"]);
+        let mut higher = route();
+        higher["segments"][0][1][2] = json!(23.6);
+        let mut noted = route();
+        noted["places"][0]["note"] = json!("Far from the bridge");
+        let mut ids = vec![first.json()["id"].clone()];
+        for (field, value) in [
+            ("route", higher),
+            ("route", noted),
+            ("access", json!("Train")),
+            ("show_author", json!(false)),
+            ("months", json!([5])),
+        ] {
+            let mut differs = submission();
+            differs[field] = value;
+            let sent = site.post(&person, inbox, differs).await;
+            sent.assert_ok();
+            let id = sent.json()["id"].clone();
+            assert!(!ids.contains(&id), "{field}");
+            ids.push(id);
+        }
+    }
+    Ok(())
+}
+
+/// What the owner or a moderator has done with the first one decides whether the same route is news.
+#[laravel::test]
+async fn a_route_that_was_taken_back_or_refused_can_be_suggested_again(app: Application) -> laravel::Result<()> {
+    let site = Site::on(&app, Mount::Api);
+    let inbox = "/contributed-routes";
+    for (name, same) in [
+        ("accepted", true),
+        ("withdrawn", false),
+        ("deleted", false),
+        ("removed", false),
+        ("rejected", false),
+    ] {
+        let person = site.person(name).await?;
+        let first = site.post(&person, inbox, submission()).await.json();
+        let id = first["id"].as_str().unwrap().to_owned();
+        let path = format!("{inbox}/{id}");
+        match name {
+            "withdrawn" => {
+                let done = site
+                    .post(&person, &format!("{path}/withdraw"), json!({"revision":1}))
+                    .await;
+                done.assert_ok();
+            }
+            "deleted" => {
+                let done = site
+                    .send(Some(&person), Method::Delete, &path, Some(json!({"revision":1})))
+                    .await;
+                done.assert_ok();
+            }
+            "removed" => {
+                db::query!("UPDATE contributed_routes SET removed=true WHERE id={id}::uuid")
+                    .statement()
+                    .await?;
+            }
+            status => {
+                db::query!("UPDATE contributed_route_versions SET status={status} WHERE route_id={id}::uuid")
+                    .statement()
+                    .await?;
+            }
+        }
+        let again = site.post(&person, inbox, submission()).await;
+        again.assert_ok();
+        assert_eq!(again.json()["id"] == first["id"], same, "{name}");
+        if !same {
+            let path = format!("{inbox}/{}", again.json()["id"].as_str().unwrap());
+            assert_eq!(site.get(&person, &path).await.json()["status"], "pending", "{name}");
+        }
+    }
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_new_version_sent_again_is_the_same_one_until_a_later_one(app: Application) -> laravel::Result<()> {
+    let site = Site::on(&app, Mount::Account);
+    let author = site.person("author").await?;
+    let other = site.person("other").await?;
+    let (id, _) = approved(&site, &author).await?;
+    let path = format!("/contributed-routes/{id}");
+    let mut edit = submission();
+    edit["revision"] = json!(1);
+    edit["from_index"] = json!(1);
+    edit["to_index"] = json!(2);
+    edit["route"]["segments"][0].as_array_mut().unwrap().remove(0);
+    let first = site.put(&author, &path, edit.clone()).await;
+    first.assert_ok();
+    // The server keeps the source of the first version, so what the request calls it makes no difference.
+    let mut again = edit.clone();
+    again["route"]["source"] = json!("gpx");
+    for repeat in [edit.clone(), again] {
+        let second = site.put(&author, &path, repeat).await;
+        second.assert_ok();
+        assert_eq!(second.json(), first.json());
+        assert_eq!(second.json()["revision"], 2);
+    }
+    let versions = async || {
+        db::query!("SELECT count(*) FROM contributed_route_versions WHERE route_id={id}::uuid")
+            .scalar::<i64>()
+            .await
+    };
+    assert_eq!(versions().await?, Some(2));
+    site.put(&other, &path, edit.clone()).await.assert_status(404);
+    // Anything else that starts from the first version is still out of date, and so is the same change after a later one.
+    let mut differs = edit.clone();
+    differs["access"] = json!("Train");
+    site.put(&author, &path, differs.clone()).await.assert_status(412);
+    differs["revision"] = json!(2);
+    differs["from_index"] = json!(0);
+    differs["to_index"] = json!(1);
+    site.put(&author, &path, differs.clone()).await.assert_ok();
+    site.put(&author, &path, edit).await.assert_status(412);
+    assert_eq!(versions().await?, Some(3));
+    // A withdrawal is not undone by the request that came before it.
+    site.post(&author, &format!("{path}/withdraw"), json!({"revision":3}))
+        .await
+        .assert_ok();
+    site.put(&author, &path, differs).await.assert_status(412);
+    assert_eq!(site.get(&author, &path).await.json()["status"], "withdrawn");
+    Ok(())
+}
+
+/// The first request has been received, whatever became of the walk or the plan before the walker pressed Send again.
+#[laravel::test]
+async fn a_suggestion_sent_again_does_not_look_at_what_it_was_made_from(app: Application) -> laravel::Result<()> {
+    let site = Site::on(&app, Mount::Account);
+    let author = site.person("author").await?;
+    let owner = site.person("owner").await?;
+    let inbox = "/contributed-routes";
+    let uuid = site.ended_walk(&owner, 10).await;
+    let walk = site
+        .get(&owner, &format!("/trips/{uuid}/corrections?editor=1"))
+        .await
+        .json();
+    let mut input = submission();
+    input["trip_id"] = json!(uuid);
+    input["trip_revision"] = walk["revision"].clone();
+    input["from_index"] = json!(2);
+    input["to_index"] = json!(7);
+    input["route"]["source"] = json!("walk");
+    input["route"]["segments"] = json!([(2..=7).map(|i| json!([10.0, lat_of(i), ele_of(i)])).collect::<Vec<_>>()]);
+    input["route"]["places"] = json!([]);
+    let first = site.post(&owner, inbox, input.clone()).await;
+    first.assert_ok();
+    site.patch(&owner, &format!("/trips/{uuid}"), json!({"name":"Over the bog"}))
+        .await
+        .assert_ok();
+    let again = site.post(&owner, inbox, input.clone()).await;
+    again.assert_ok();
+    assert_eq!(again.json(), first.json());
+    input["access"] = json!("Train");
+    site.post(&owner, inbox, input).await.assert_status(412);
+
+    // Two published routes on the same line stay apart by their credit.
+    let (one, version) = approved(&site, &author).await?;
+    let copied = json!({"copy_id":one,"copy_revision":version});
+    let plan = site.post(&owner, "/route-plans", copied).await.json();
+    let mut input = submission();
+    input["route"] = plan["route"].clone();
+    input["changes"] = json!("Added a viewpoint");
+    input["plan_id"] = plan["id"].clone();
+    input["plan_revision"] = json!(1);
+    let first = site.post(&owner, inbox, input.clone()).await;
+    first.assert_ok();
+    let path = format!("/route-plans/{}", plan["id"].as_str().unwrap());
+    site.put(&owner, &path, json!({"revision":1,"title":"My Granlia"}))
+        .await
+        .assert_ok();
+    let again = site.post(&owner, inbox, input.clone()).await;
+    again.assert_ok();
+    assert_eq!(again.json(), first.json());
+    let plan_id = plan["id"].as_str().unwrap().to_owned();
+    db::query!(
+        "UPDATE route_plans SET route=jsonb_set(route,'{{credit,title}}','\"Another path\"') WHERE id={plan_id}::uuid"
+    )
+    .statement()
+    .await?;
+    input["plan_revision"] = json!(2);
+    let another = site.post(&owner, inbox, input).await;
+    another.assert_ok();
+    assert_ne!(another.json()["id"], first.json()["id"]);
+    Ok(())
+}
+
+/// The private library has the same weak network. A plan nobody has changed since is the one that was asked for.
+#[laravel::test]
+async fn a_plan_saved_again_is_the_same_one_until_it_changes(app: Application) -> laravel::Result<()> {
+    let plans = "/route-plans";
+    for mount in MOUNTS {
+        let site = Site::on(&app, mount);
+        let owner = site.person("owner").await?;
+        let other = site.person("other").await?;
+        let input = json!({"route":route()});
+        let first = site.post(&owner, plans, input.clone()).await;
+        first.assert_ok();
+        let second = site.post(&owner, plans, input.clone()).await;
+        second.assert_ok();
+        assert_private(&second, "plan");
+        assert_eq!(second.json(), first.json());
+        let id = first.json()["id"].clone();
+        assert_ne!(site.post(&other, plans, input.clone()).await.json()["id"], id);
+        let mut higher = route();
+        higher["segments"][0][1][2] = json!(23.6);
+        let differs = site.post(&owner, plans, json!({"route":higher})).await;
+        differs.assert_ok();
+        assert_ne!(differs.json()["id"], id);
+
+        // A copy of a plan is another plan, also under the same name. Asked for again it is that copy.
+        for copy in [
+            json!({"plan_id":id,"revision":1,"title":"Granlia"}),
+            json!({"plan_id":id,"plan_revision":1,"route":route()}),
+        ] {
+            let made = site.post(&owner, plans, copy.clone()).await;
+            made.assert_ok();
+            assert_ne!(made.json()["id"], id);
+            assert_eq!(site.post(&owner, plans, copy).await.json(), made.json());
+        }
+
+        // A save, and a new name, are taken once each. What another device saved in between is not written over.
+        let path = format!("{plans}/{}", id.as_str().unwrap());
+        let mut work = route();
+        work["description"] = json!("Round the lake");
+        for (revision, change) in [
+            (1, json!({"revision":1,"route":work})),
+            (2, json!({"revision":2,"title":"Hills"})),
+        ] {
+            let saved = site.put(&owner, &path, change.clone()).await;
+            saved.assert_ok();
+            assert_eq!(saved.json()["revision"], revision + 1);
+            let again = site.put(&owner, &path, change.clone()).await;
+            again.assert_ok();
+            assert_eq!(again.json(), saved.json());
+            site.put(&other, &path, change).await.assert_status(404);
+        }
+        for stale in [
+            json!({"revision":1,"route":work}),
+            json!({"revision":2,"title":"Valleys"}),
+            json!({"revision":4,"title":"Hills"}),
+        ] {
+            site.put(&owner, &path, stale).await.assert_status(412);
+        }
+        let kept = site.get(&owner, &path).await.json();
+        assert_eq!(kept["revision"], 3);
+        assert_eq!(kept["route"]["title"], "Hills");
+        assert_eq!(kept["route"]["description"], "Round the lake");
+    }
+    Ok(())
+}
+
+/// The plan as it was first saved can be asked for again once it has been changed or deleted.
+#[laravel::test]
+async fn a_changed_or_deleted_plan_does_not_answer_for_a_new_one(app: Application) -> laravel::Result<()> {
+    let site = Site::on(&app, Mount::Api);
+    let author = site.person("author").await?;
+    let owner = site.person("owner").await?;
+    let plans = "/route-plans";
+    let (id, version) = approved(&site, &author).await?;
+    let copy = json!({"copy_id":id,"copy_revision":version});
+    let mut seen = vec![];
+    for _ in 0..2 {
+        let made = site.post(&owner, plans, copy.clone()).await;
+        made.assert_ok();
+        assert_eq!(made.json()["route"]["credit"]["id"], id);
+        assert_eq!(site.post(&owner, plans, copy.clone()).await.json(), made.json());
+        assert!(!seen.contains(&made.json()["id"]));
+        let path = format!("{plans}/{}", made.json()["id"].as_str().unwrap());
+        if seen.is_empty() {
+            site.put(&owner, &path, json!({"revision":1,"title":"My Granlia"}))
+                .await
+                .assert_ok();
+        } else {
+            site.send(Some(&owner), Method::Delete, &path, Some(json!({"revision":1})))
+                .await
+                .assert_status(204);
+        }
+        seen.push(made.json()["id"].clone());
+    }
+    let third = site.post(&owner, plans, copy).await;
+    third.assert_ok();
+    assert!(!seen.contains(&third.json()["id"]));
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_last_plan_that_fits_can_be_saved_again(app: Application) -> laravel::Result<()> {
+    let site = Site::on(&app, Mount::Api);
+    let owner = site.person("owner").await?;
+    let who = owner.id();
+    db::query!(
+        "INSERT INTO route_plans(id, owner_id, title, route, distance_m)
+         SELECT gen_random_uuid(), {who}::bigint, 'Filler', '{{}}', 1 FROM generate_series(1, 499)"
+    )
+    .statement()
+    .await?;
+    let input = json!({"route":route()});
+    let last = site.post(&owner, "/route-plans", input.clone()).await;
+    last.assert_ok();
+    let again = site.post(&owner, "/route-plans", input).await;
+    again.assert_ok();
+    assert_eq!(again.json(), last.json());
+    let mut one_more = route();
+    one_more["title"] = json!("One more");
+    site.post(&owner, "/route-plans", json!({"route":one_more}))
+        .await
+        .assert_status(422);
+    Ok(())
+}
+
+/// Every new route is looked for among the owner's first. Nobody else's may be read for it, however many there are.
+#[laravel::test]
+async fn the_search_for_a_repeat_reads_only_the_owners_routes(app: Application) -> laravel::Result<()> {
+    let site = Site::on(&app, Mount::Api);
+    let owner = site.person("owner").await?;
+    let crowd = site.person("crowd").await?;
+    site.post(&owner, "/route-plans", json!({"route":route()}))
+        .await
+        .assert_ok();
+    let sent = site.post(&owner, "/contributed-routes", submission()).await;
+    sent.assert_ok();
+    let id = sent.json()["id"].as_str().unwrap().to_owned();
+    let (mine, theirs) = (owner.id(), crowd.id());
+    db::query!(
+        "INSERT INTO route_plans(id, owner_id, title, route, distance_m)
+         SELECT gen_random_uuid(), {theirs}::bigint, title, route, distance_m FROM route_plans, generate_series(1, 5000)"
+    )
+    .statement()
+    .await?;
+    db::query!(
+        "WITH extra AS (
+            INSERT INTO contributed_routes(id, owner_id)
+            SELECT gen_random_uuid(), {theirs}::bigint FROM generate_series(1, 5000) RETURNING id)
+         INSERT INTO contributed_route_versions
+             (route_id, revision, snapshot, title, folded, activity, geom, preview, follow_line, locale, terms)
+         SELECT e.id, 1, v.snapshot, v.title, v.folded, v.activity, v.geom, v.preview, v.follow_line, v.locale, v.terms
+           FROM extra e JOIN contributed_route_versions v ON v.route_id = {id}::uuid"
+    )
+    .statement()
+    .await?;
+    db::query!(
+        "UPDATE contributed_routes r SET latest_version = v.id
+           FROM contributed_route_versions v WHERE r.id = v.route_id AND r.latest_version IS NULL"
+    )
+    .statement()
+    .await?;
+    db::query!("ANALYZE route_plans").statement().await?;
+    db::query!("ANALYZE contributed_routes").statement().await?;
+    db::query!("ANALYZE contributed_route_versions").statement().await?;
+    // The conditions of `route_plans::write` and `Submission::repeated` that all these copies meet, but for the owner.
+    let line = route();
+    let plans = db::query!(
+        "EXPLAIN (ANALYZE, COSTS OFF) SELECT id FROM route_plans
+          WHERE owner_id = {mine} AND revision = 1 AND title = 'Granlia' AND route = {line}::jsonb LIMIT 1"
+    )
+    .select_as::<String>()
+    .await?
+    .join("\n");
+    let suggestions = db::query!(
+        "EXPLAIN (ANALYZE, COSTS OFF) SELECT r.id
+           FROM contributed_routes r JOIN contributed_route_versions v ON v.id = r.latest_version
+          WHERE r.owner_id = {mine} AND NOT r.withdrawn AND NOT r.removed AND r.deleted_at IS NULL
+            AND v.status <> 'rejected' AND v.title = 'Granlia' AND v.revision - 1 = 0 LIMIT 1"
+    )
+    .select_as::<String>()
+    .await?
+    .join("\n");
+    assert!(plans.contains("route_plans_owner"), "{plans}");
+    assert!(suggestions.contains("contributions_owner"), "{suggestions}");
+    for plan in [plans, suggestions] {
+        assert!(!plan.contains("Seq Scan"), "{plan}");
     }
     Ok(())
 }

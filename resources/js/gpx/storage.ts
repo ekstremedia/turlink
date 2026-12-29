@@ -15,8 +15,8 @@
 // a visitor who only looks at trips has nothing of ours on their device, not even an empty database.
 //
 // Every failure is a `StoreError` with a `problem` the page has words for: storage that is not there (a private window, a
-// policy), full, held by another tab, a record that is not what was written (`corrupt`), or one from another version of
-// the tool (`version`). Nothing here throws anything else, and nothing here touches the open trip.
+// policy), full, held by another tab, a record that is not what was written (`corrupt`), or one from an older or a newer
+// version of the tool (`version`, `newer`). Nothing here throws anything else, and nothing here touches the open trip.
 
 /** The version of what is stored: the records' layout AND what a journal means. Raise it with either (see below). */
 export const SCHEMA = 2;
@@ -50,8 +50,10 @@ export type StoreProblem =
     | 'blocked'
     /** A record is not what was written: damaged, cut short, or from a source that is not this tool. */
     | 'corrupt'
-    /** A record, or the database, comes from another version of the tool. */
+    /** A record comes from an older version of the tool, and means something else by now. */
     | 'version'
+    /** A record, or the database, comes from a newer version of the tool, which can still open it. */
+    | 'newer'
     /** A journal could not be added: the trip it belongs to is no longer kept (another tab removed or replaced it). */
     | 'gone'
     /** Anything else the browser reported. */

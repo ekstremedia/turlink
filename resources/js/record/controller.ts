@@ -13,8 +13,8 @@
 //     (after its one confirmation, a step of the same dialog) throws it away on the device and, where the server may hold
 //     the trip, queues its delete (`discards.ts`, sent by the upload);
 //   * the walk's numbers (`numbers`): status, running time, distance, ascent so far (the core's), height, profile;
-//   * the first sign-in asks once whether to move the guest's trips (R10a); the same question covers the guest's favourite
-//     marked routes, also alone, the ones saved since this account was last asked;
+//   * a sign-in, and the end of a guest's walk under an account, asks once about each trip whether to move it (R10a); the same
+//     question covers the guest's favourite marked routes, also alone, the ones saved since this account was last asked;
 //   * logout: ends a walk in progress, sends for up to ten seconds, ends the session, keeps the account's walks locked (R23);
 //   * what the upload finds out (a deleted account, a sign-in needed, a walk kept as new) becomes a note (R24);
 //   * whose walks the screen shows and where they go: only an account CONFIRMED by this page load's `/account/me` is sent for
@@ -25,7 +25,7 @@
 //
 // What can be told apart has a file of its own, made here and lent what it needs: `preferences.ts` (the settings),
 // `hidden-zones.ts`, `finishing.ts` (the Finish dialog), `numbers.ts` (the walk's numbers), `device-tracks.ts` (My tracks),
-// `saved-trips.ts` (a trip's menu) and `adoption.ts` (the first sign-in's question). What stays is the walk's start, whose the
+// `saved-trips.ts` (a trip's menu) and `adoption.ts` (a sign-in's question). What stays is the walk's start, whose the
 // page is, and what the page asks when.
 import { reactive } from 'vue';
 import { invalidateReplay } from '../mark/access';
@@ -46,7 +46,7 @@ import { forgetGuestFavourites, guestLimitReached, makeRoomForGuest, refreshTrip
 import { createNumbers } from './numbers';
 import { concealPrivateMap, displayRefused } from './observer';
 import { createPreferences } from './preferences';
-import { createRecorder } from './recorder';
+import { createRecorder, walkToRecover } from './recorder';
 import { createSavedTrips } from './saved-trips';
 import { deviceUpload, retainedStops, uploadFence, uploadsOnce } from './store';
 import { editPrivacy } from './dispatch';
@@ -104,6 +104,7 @@ export function createController(deps: ControllerDeps): Controller {
         dialog: null,
         panel: 'none',
         placing: null,
+        cleaning: null,
         sharing: { uuid: null, failures: 0 },
         notes: {
             keptAsNew: false,
@@ -318,6 +319,7 @@ export function createController(deps: ControllerDeps): Controller {
         if (displayStop || disposed) return;
         displayStop = deps.geo.watch(
             (fix) => {
+                recorder.hear(fix);
                 state.position = fix;
                 state.permission = 'granted';
                 state.positionLost = false;
@@ -422,6 +424,8 @@ export function createController(deps: ControllerDeps): Controller {
         if (kind === 'still' || kind === 'resume' || kind === 'finish' || kind === 'paused-reminder')
             state.dialog = null;
         await reloadTrips();
+        // Somebody signed in during a guest's walk: nothing else would show them that it is still the guest's.
+        if (trip?.owner === GUEST) await offerAdoption();
         await syncNow();
     }
 
@@ -483,7 +487,7 @@ export function createController(deps: ControllerDeps): Controller {
      * the old owner while the screen and the upload are another account's. An unconfirmed page (`offline`) only guesses its
      * owner, and a login page opened in another tab must not end a walk the same account is still taking: it waits for the
      * answer. A guest's walk is nobody's account's: a slow `/me` that confirms an account does not end it (it sends nothing while
-     * it is the guest's, and the adoption of R10a covers it once it has ended).
+     * it is the guest's, and the question of R10a comes once it has ended).
      */
     async function setAccount(next: Discovered) {
         const walk = recorder.state.trip;
@@ -525,6 +529,7 @@ export function createController(deps: ControllerDeps): Controller {
             state.notes.discardWaiting = false;
             state.notes.logoutFailed = false;
             state.notes.unmoved = null;
+            state.cleaning = null;
             state.sharing.uuid = null;
             ownTracks.forget();
             trips.reset();
@@ -602,6 +607,7 @@ export function createController(deps: ControllerDeps): Controller {
         ownerVersion: () => ownerVersion,
         concealed,
         ended,
+        offerAdoption,
         rememberStop: (uuid, deadline, proven) => withdrawals.rememberStop(uuid, deadline, proven),
         reloadTrips,
         syncNow,
@@ -827,13 +833,13 @@ export function createController(deps: ControllerDeps): Controller {
         },
 
         // A walk is this tab's (recorded, paused or being recovered), another tab's by the recorder's lock, or one of the
-        // present owner's still stored as running or paused, also one that nothing has picked up. Until the device has been
-        // read, and when it cannot be, that no walk is being taken is not known.
+        // present owner's or a guest's still stored as running or paused, also one that nothing has picked up. Until the
+        // device has been read, and when it cannot be, that no walk is being taken is not known.
         async gateState() {
             let known = state.ready;
             let walking = false;
             try {
-                walking = (await deps.store.trips(owner())).some((trip) => trip.running);
+                walking = !!(await walkToRecover(deps.store, owner()));
                 // The lock after the read, and the recorder after that: a walk may have begun while the device was read.
                 walking = (await deps.lock.held()) || walking;
             } catch {
@@ -849,8 +855,7 @@ export function createController(deps: ControllerDeps): Controller {
             state.permission = await deps.geo.permission();
             if (state.permission === 'granted') showPosition();
 
-            const running = (await deps.store.trips(owner())).some((trip) => trip.running);
-            if (running && (await ensureCore())) {
+            if ((await walkToRecover(deps.store, owner())) && (await ensureCore())) {
                 fetchTrimCode();
                 const found = await recorder.recover();
                 if (found === 'ask') state.dialog = { kind: 'resume', minutes: recorder.state.gapMinutes ?? 0 };
@@ -984,7 +989,8 @@ export function createController(deps: ControllerDeps): Controller {
                 const target = walkGuard();
                 if (!target) return;
                 const trip = await sync.exclusive(async () => (target.current() ? recorder.stillStop() : null));
-                if (trip && target.sameViewer()) await ended(trip);
+                if (!target.sameViewer()) await offerAdoption();
+                else if (trip) await ended(trip);
             }
         },
 
@@ -1054,6 +1060,8 @@ export function createController(deps: ControllerDeps): Controller {
         accountFound,
         dispose: () => {
             disposed = true;
+            // A run over the uploaded trips ends too: this page no longer hears that a zone is changed or an account left.
+            state.cleaning = null;
             displayStop?.();
             void recorder.suspend();
             withdrawals.dispose();

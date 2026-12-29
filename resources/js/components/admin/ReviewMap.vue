@@ -61,6 +61,7 @@ let viewer: RouteViewer | undefined;
 let engine: RecordCore;
 let unlink: (() => void) | undefined;
 let unpick: (() => void) | undefined;
+let stopContours: (() => void) | undefined;
 let disposed = false;
 let overview = true;
 
@@ -176,8 +177,9 @@ onMounted(async () => {
         active.onStyleLoad(({ map }) => {
             installStyle(map, style, locale);
             setHillshade(map, style.hillshade, active.getState().mode);
-            void mapEngine.contours.then((ok) => {
-                if (ok && !disposed && active.getMap()) installContours(map, firstLabelLayer(style));
+            stopContours?.();
+            stopContours = mapEngine.contours(() => {
+                if (active.getMap()) installContours(map, firstLabelLayer(style));
             });
             if (ready.value) return;
             addCompactCredits(map, mapEngine.attribution(style.terrainCredit), words.helpDataHeading!);
@@ -207,6 +209,7 @@ onMounted(async () => {
 });
 onBeforeUnmount(() => {
     disposed = true;
+    stopContours?.();
     unpick?.();
     unlink?.();
     for (const pin of pins) pin.remove();
