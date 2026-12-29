@@ -5,7 +5,7 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
-- Link login and signup below each heading, slide between the two forms when motion is enabled and keep the automatic check in the background.
+- Link login and signup below each heading. Slide the forms under a stationary header when motion is enabled and keep the automatic check in the background.
 
 - Suggest a username from the full name during signup. Check availability and add four random digits if needed.
 

@@ -185,16 +185,23 @@ for (const code of Object.keys(LANGUAGES) as Code[]) {
 }
 
 test('the links below the headings switch between login and signup in the current language', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
     for (const code of ['nb', 'nn', 'en', 'es'] as const) {
         const prefix = code === 'nb' ? '' : `/${code}`;
         await page.goto(`${prefix}/login`);
         const prompt = page.locator('form > h1 + .enter-switch');
         await expect(prompt).toContainText(t(code, 'account.login.no_account'));
+        await page.evaluate(() => document.fonts.ready);
+        const brand = page.locator('.quiet-head .brand');
+        const position = await brand.boundingBox();
         await prompt.getByRole('link', { name: t(code, 'nav.register') }).click();
         await expect(page).toHaveURL(`${prefix}/register`);
         await expect(prompt).toContainText(t(code, 'account.register.has_account'));
+        expect(await brand.boundingBox()).toEqual(position);
         await prompt.getByRole('link', { name: t(code, 'nav.login') }).click();
         await expect(page).toHaveURL(`${prefix}/login`);
+        await expect(prompt).toContainText(t(code, 'account.login.no_account'));
+        expect(await brand.boundingBox()).toEqual(position);
     }
 });
 

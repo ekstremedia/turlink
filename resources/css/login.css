@@ -382,8 +382,13 @@
     }
 }
 @media (max-height: 700px) {
-    .quiet.enter-long {
+    /* Keep the brand in the same place when the two forms slide past each other. */
+    .quiet.enter-login,
+    .quiet.enter-register {
         --head: 60px;
+    }
+    .enter-long .quiet-main {
+        padding-bottom: 6px;
     }
     .enter-long .enter-terms,
     .enter-long .btn.big {
