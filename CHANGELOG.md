@@ -12,6 +12,8 @@ written as [Release notes](docs/changelog.md) says.
 - Load the map of a live link again when its first load was lost, also while the walk's numbers go on arriving.
 - Start `/map` again when its code or style was lost: when the network is back, after a while, and with "Try again". A walk
   being recorded no longer needs a reload of the page to get its map.
+- Load the map of an opened trip or file again in the same way, with the edits made meanwhile. A reload of `/gpx` could
+  cost edits that were not kept yet.
 
 - Explain who can see a name, location or map preview on a shared walk. The updated privacy notice needs a new operator approval before public sign-up can open.
 

@@ -1003,6 +1003,7 @@
     "gpx.map.heading": "Kart",
     "gpx.map.loading": "Lastar kartet …",
     "gpx.map.failed": "Kartet kunne ikkje lastast. Tala og høgdeprofilen fungerer likevel. Prøv å laste sida på nytt.",
+    "gpx.map.retry": "Prøv igjen",
     "gpx.map.no_webgl": "Nettlesaren din støttar ikkje WebGL, så kartet kan ikkje visast. Tala og høgdeprofilen fungerer likevel.",
     "gpx.map.offline": "Du er fråkopla. Kartet viser berre det du har sett før.",
     "gpx.map.no_3d": "3D er ikkje tilgjengeleg akkurat no, fordi terrengdata ikkje kunne lastast. Kartet blir vist flatt i 2D.",

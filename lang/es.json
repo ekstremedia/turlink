@@ -1003,6 +1003,7 @@
     "gpx.map.heading": "Mapa",
     "gpx.map.loading": "Cargando el mapa …",
     "gpx.map.failed": "No se pudo cargar el mapa. Las cifras y el perfil de elevación funcionan igualmente. Prueba a recargar la página.",
+    "gpx.map.retry": "Reintentar",
     "gpx.map.no_webgl": "Tu navegador no admite WebGL, así que no se puede mostrar el mapa. Las cifras y el perfil de elevación funcionan igualmente.",
     "gpx.map.offline": "Sin conexión. El mapa solo muestra lo que ya has visto.",
     "gpx.map.no_3d": "El 3D no está disponible ahora mismo porque no se pudieron cargar los datos del terreno. El mapa se muestra plano, en 2D.",

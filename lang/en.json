@@ -1003,6 +1003,7 @@
     "gpx.map.heading": "Map",
     "gpx.map.loading": "Loading the map …",
     "gpx.map.failed": "The map could not be loaded. The figures and the elevation graph still work. Try reloading the page.",
+    "gpx.map.retry": "Try again",
     "gpx.map.no_webgl": "Your browser does not support WebGL, so the map cannot be shown. The figures and the elevation graph still work.",
     "gpx.map.offline": "You are offline. The map shows only what you have seen before.",
     "gpx.map.no_3d": "3D is not available right now because the terrain data could not be loaded. The map is shown flat, in 2D.",

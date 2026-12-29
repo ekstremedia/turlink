@@ -605,6 +605,11 @@ button.open-item:hover:not(:disabled),
 .map-notes .fault {
     color: var(--danger);
 }
+.map-notes .btn {
+    pointer-events: auto;
+    padding: 0 8px;
+    color: var(--accent);
+}
 
 /* The inspector: the trip's name, its metrics, the rest of what the tool has, and where the trip is kept. */
 .inspector {
