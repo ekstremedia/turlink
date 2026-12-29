@@ -355,6 +355,11 @@ if [ "$1" = cargo ]; then
         /bin/sleep 0.02
     done
 fi
+if [ "$SCENARIO $*" = "stopped bash bin/keep-assets.sh back" ] && [ ! -f stopped ]; then
+    touch stopped
+    kill -TERM $PPID
+    exit 1
+fi
 exec "$@"
 "#,
     );
@@ -396,7 +401,7 @@ echo new >public/build/assets/core-new.js
     );
     assert_eq!(
         assets.join("core-new.js").exists(),
-        matches!(scenario, "success" | "cached" | "restart"),
+        matches!(scenario, "success" | "cached" | "restart" | "stopped"),
         "{calls}"
     );
     (run, calls)
@@ -466,6 +471,10 @@ fn production_stops_on_refusal_and_drops_its_sudo_ticket_on_failure() {
     assert!(!run.ok && calls.contains("npm run build"), "{calls}");
     assert!(!calls.contains("supervisorctl"), "{calls}");
     assert_eq!(calls.matches("keep-assets.sh back").count(), 1, "{calls}");
+    // Stopped in the middle of putting the files back: the way out does it again.
+    let (run, calls) = production_deploy("stopped");
+    assert!(!run.ok && !calls.contains("supervisorctl"), "{calls}");
+    assert_eq!(calls.matches("keep-assets.sh back").count(), 2, "{calls}");
     let (run, calls) = production_deploy("restart");
     assert!(!run.ok && calls.contains("sudo -n supervisorctl"), "{calls}");
     assert_eq!(calls.matches("sudo -v").count(), 1, "{calls}");

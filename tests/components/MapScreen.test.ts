@@ -5241,7 +5241,7 @@ it('reports a failed discard marker after the finish dialog was closed and keeps
 describe('a page whose build has been replaced on the server', () => {
     const reload = vi.fn();
     /** What the server answers about this page's own script, and each question it got. */
-    let own: () => Promise<Response> | Response;
+    let own: (signal: AbortSignal) => Promise<Response> | Response;
     let asked: Array<[string, RequestInit | undefined]> = [];
     beforeEach(() => {
         asked = [];
@@ -5251,7 +5251,7 @@ describe('a page whose build has been replaced on the server', () => {
         vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
             if (init?.method !== 'HEAD') return Response.json({});
             asked.push([url, init]);
-            return own();
+            return own(init.signal!);
         });
     });
     afterEach(() => vi.unstubAllGlobals());
@@ -5279,7 +5279,12 @@ describe('a page whose build has been replaced on the server', () => {
         expect(id(host, 'map-note-replaced')!.textContent).toContain(nb['map.error.replaced']);
         expect(notes(host).textContent).not.toContain(nb['map.error.core']);
         // The script itself is asked for, past the copy that this browser keeps for a year.
-        expect(asked).toEqual([[expect.stringContaining('MapNotes'), { method: 'HEAD', cache: 'no-store' }]]);
+        expect(asked).toEqual([
+            [
+                expect.stringContaining('MapNotes'),
+                { method: 'HEAD', cache: 'no-store', signal: expect.any(AbortSignal) },
+            ],
+        ]);
         expect(reload).not.toHaveBeenCalled();
         await press(id(host, 'map-reload'));
         expect(reload).toHaveBeenCalledTimes(1);
@@ -5312,6 +5317,30 @@ describe('a page whose build has been replaced on the server', () => {
         await press(id(host, 'map-zone-offer-skip'));
         expect(ctl.recorder.state.phase).toBe('recording');
         expect(notes(host).textContent).not.toContain(nb['map.error.core']);
+    });
+
+    it('asks again at a later press when the first question hung until it was given up', async () => {
+        const limit = new AbortController();
+        const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(limit.signal);
+        try {
+            own = (signal) =>
+                new Promise((_, refuse) => signal.addEventListener('abort', () => refuse(signal.reason as Error)));
+            const { host } = await mountScreen(withoutCore());
+            await press(id(host, 'map-record'));
+            await press(id(host, 'map-record'));
+            // One at a time.
+            expect(asked).toHaveLength(1);
+            limit.abort();
+            await settle();
+            expect(id(host, 'map-reload')).toBeNull();
+
+            own = () => new Response(null, { status: 404 });
+            await press(id(host, 'map-record'));
+            expect(asked).toHaveLength(2);
+            expect(id(host, 'map-reload')).not.toBeNull();
+        } finally {
+            timeout.mockRestore();
+        }
     });
 
     it('asks nothing without a network', async () => {

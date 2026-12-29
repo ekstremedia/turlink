@@ -979,7 +979,7 @@ test('the JavaScript and the stylesheets /map loads up front stay at what they w
     // and the components of the screen) and the helpers they share. The map (MapLibre, the contour code) is fetched when the
     // page has mounted and the module when it is needed: neither is among these files (the test above). What a followed route
     // shows comes with the page, because it must work offline from the press of Follow. So does the note that says that the
-    // build is gone, which can fetch nothing more: 614,006 / 213,804 / 186,695.
+    // build is gone, which can fetch nothing more: 614,269 / 213,920 / 186,815.
     const files = withImports(MAP_PAGE);
     // The controls and model are both on demand. The trip picker may need the list reader alone.
     assert.ok(!files.has(manifest['resources/js/record/publication.ts'].file), '/map loads live consent for a guest');
@@ -1030,7 +1030,7 @@ test('the trip pages (/trips/{uuid}, /t/{code}) load no map, no WebAssembly, no 
         // With the share sheet as its own dialog. The story and the publishing form are on demand: 384,086 / 138,595 / 121,939.
         'resources/js/pages/Trip.vue': { raw: 386_007, gzip: 139_288, brotli: 122_549 },
         // The same page without the sheet and the owner's tools. A trip, a view or a story that was lost on the way is
-        // fetched again, and the owner's own code does not end the page: 329,751 / 117,782 / 103,261.
+        // fetched again, and the owner's own code does not end the page: 329,947 / 117,883 / 103,209.
         'resources/js/pages/SharedTrip.vue': { raw: 331_400, gzip: 118_371, brotli: 103_778 },
         // A walk shared live. The friendship controls and the map are on demand: 328,877 / 116,827 / 102,504.
         'resources/js/pages/PublicWalk.vue': { raw: 330_522, gzip: 117_412, brotli: 103_017 },

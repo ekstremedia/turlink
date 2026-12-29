@@ -53,7 +53,9 @@ async function askForBuild() {
     closed.value = closed.value.filter((id) => id !== 'replaced');
     if (asking || replaced.value || !online.value) return;
     asking = true;
-    const own = await fetch(import.meta.url, { method: 'HEAD', cache: 'no-store' }).catch(() => null);
+    // Given up in the end: a question that hangs would keep every later one from being asked.
+    const signal = AbortSignal.timeout(15_000);
+    const own = await fetch(import.meta.url, { method: 'HEAD', cache: 'no-store', signal }).catch(() => null);
     asking = false;
     replaced.value = own?.status === 404;
 }

@@ -1419,7 +1419,7 @@
     "map.error.start": "The map page could not start. Reload the page.",
     "map.error.core": "Could not start the calculation engine. Try again in a moment.",
     "map.error.core_offline": "You need a connection to start the trip.",
-    "map.error.replaced": "There is a new version of TurLink. Reload the page to go on.",
+    "map.error.replaced": "There is a new version of TurLink. Reload the page to continue.",
     "map.error.reload": "Reload",
     "map.error.storage": "Could not save on the device. The trip may be lost.",
     "map.error.export_failed": "Could not make the GPX file.",

@@ -446,8 +446,9 @@ keep_assets() {
 }
 put_back_assets() {
 	if [ "$ASSETS_ASIDE" = 1 ]; then
-		ASSETS_ASIDE=0
 		keep_assets back
+		# Only now: stopped in the middle of it, the exit does it again.
+		ASSETS_ASIDE=0
 	fi
 }
 
