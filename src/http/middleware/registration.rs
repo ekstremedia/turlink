@@ -1,4 +1,4 @@
-//! The guard of the two routes that create an account: the site's form and the apps'.
+//! The guard for public signup and its optional username suggestion.
 
 use laravel::http::{Next, Request, Response, middleware};
 use laravel::validation::invalid;

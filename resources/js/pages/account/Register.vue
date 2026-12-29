@@ -7,7 +7,7 @@ import '../../../css/login.css';
 import { Link, useForm } from '@inertiajs/vue3';
 import { onBeforeUnmount, ref, shallowRef } from 'vue';
 import { errorText, focusFirstInvalid, rememberAccountId, useLostConnection, type AuthProps } from '../../account';
-import { registrationProof } from '../../account/registration';
+import { availableUsername, registrationProof } from '../../account/registration';
 import FieldRow from '../../components/FieldRow.vue';
 import QuietShell from '../../components/QuietShell.vue';
 import LegalLine from '../../components/ui/LegalLine.vue';
@@ -29,10 +29,57 @@ const error = (field: keyof typeof form.errors) => errorText(i18n, form.errors[f
 const { lost, offline } = useLostConnection();
 const checking = shallowRef<AbortController>();
 const checkFailed = ref(false);
-onBeforeUnmount(() => checking.value?.abort());
+let usernameEdited = false;
+let lookup: AbortController | undefined;
+
+function cancelLookup() {
+    lookup?.abort();
+    lookup = undefined;
+}
+
+function editUsername() {
+    usernameEdited = true;
+    cancelLookup();
+}
+
+/** Suggest the full name once, then leave a deliberate choice or deletion alone. */
+async function suggestUsername() {
+    if (!props.open || form.username || usernameEdited || checking.value || form.processing) return;
+    const suggestion = form.name
+        .normalize('NFC')
+        .toLowerCase()
+        .replaceAll('å', 'aa')
+        .replaceAll('æ', 'ae')
+        .replaceAll('ø', 'o')
+        .replaceAll('ß', 'ss')
+        .normalize('NFD')
+        .replace(/\p{M}/gu, '')
+        .replace(/[^a-z0-9]/g, '')
+        .slice(0, 24);
+    if (suggestion.length < 3) return;
+    form.username = suggestion;
+    form.clearErrors('username');
+    if (!props.altchaRequired) return;
+    const attempt = new AbortController();
+    lookup = attempt;
+    try {
+        const available = await availableUsername(suggestion, attempt);
+        if (lookup === attempt && form.username === suggestion) form.username = available;
+    } catch {
+        // Keep the local suggestion. Registration always checks uniqueness again.
+    } finally {
+        if (lookup === attempt) lookup = undefined;
+    }
+}
+
+onBeforeUnmount(() => {
+    cancelLookup();
+    checking.value?.abort();
+});
 
 async function submit() {
     if (checking.value || form.processing || !props.open) return;
+    cancelLookup();
     if (props.altchaRequired) {
         const attempt = new AbortController();
         checking.value = attempt;
@@ -73,6 +120,8 @@ async function submit() {
                     autocapitalize="words"
                     :maxlength="95"
                     :error="error('name')"
+                    @input="cancelLookup"
+                    @focusout="suggestUsername"
                 />
                 <FieldRow
                     v-model="form.username"
@@ -81,6 +130,7 @@ async function submit() {
                     :label="t('account.field.username')"
                     :maxlength="24"
                     :error="error('username')"
+                    @input="editUsername"
                 />
                 <FieldRow
                     v-model="form.email"

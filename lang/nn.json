@@ -237,7 +237,7 @@
     "nav.about_tool.text": "Opne ein tur utan konto. Flytt eit punkt, sjå korleis høgdeprofilen endrar seg og last ned ei ny fil. Originalen din blir ikkje rørt.",
 
     "account.register.title": "Opprett konto",
-    "account.register.intro": "Du loggar inn med e-postadressa di.",
+    "account.register.intro": "TurLink sjekkar føreslege brukarnamn.",
     "account.register.submit": "Opprett konto",
     "account.register.altcha": "ALTCHA sjekkar registreringa på eininga di.",
     "account.register.checking": "Sjekkar med ALTCHA …",
@@ -1259,6 +1259,7 @@
     "changelog.iphone": "iPhone og iPad",
     "changelog.note.live_choices": "Når du lagar ei ny direktelenkje, vel du sjølv kva andre får sjå. Ingen val er kryssa av på førehand.",
     "changelog.note.signup": "Når du opprettar ein konto, gjer eininga di ein kort sjekk for å bremse automatiske registreringar.",
+    "changelog.note.username": "Når du opprettar ein konto, kan du bruke det føreslegne brukarnamnet eller velje ditt eige.",
     "changelog.note.landscape_menu": "Når du held mobilen på sida, ser du heile kartmenyen utan å rulle.",
     "changelog.note.hidden_upload": "Skjulte område gjeld òg når opplastinga av ein tur blir avbroten.",
     "changelog.note.walk_name": "Når du fjernar delar av ein tur, blir det automatiske turnamnet oppdatert.",

@@ -10,9 +10,10 @@ use laravel::prelude::*;
 
 use crate::http::guards::ApiTokens;
 use crate::http::handlers::api::{
-    live_walks, me, passkey_sessions, passkeys, radar, radar_pictures, registration_challenges, registrations,
-    route_geometry, route_lines, route_maps, route_previews, route_searches, route_tiles, sessions, shared, shared_gpx,
-    shared_status, sign_ins, tokens, warning_shapes, warning_texts, warnings, weather, weather_rain,
+    live_walks, me, passkey_sessions, passkeys, radar, radar_pictures, registration_challenges, registration_usernames,
+    registrations, route_geometry, route_lines, route_maps, route_previews, route_searches, route_tiles, sessions,
+    shared, shared_gpx, shared_status, sign_ins, tokens, warning_shapes, warning_texts, warnings, weather,
+    weather_rain,
 };
 use crate::http::handlers::changelog;
 use crate::http::middleware::{
@@ -40,6 +41,15 @@ pub fn routes(route: &mut Router) {
     route
         .get("/auth/altcha", registration_challenges::show)
         .middleware(Throttle::per_minute(10).bucket("registration-challenge"));
+    // Asking whether a candidate is free costs a registration attempt and a separate single-use proof.
+    route.post("/auth/username", registration_usernames::store).middleware((
+        keep_private,
+        Throttle::per_hour(20).bucket("register"),
+        LimitBody::bytes(8192),
+        LimitUploads::bytes(8192),
+        json_body_only,
+        while_registration_is_open,
+    ));
     // The ways of getting a token. A real login takes two requests at most; the ceilings are per
     // address (the guard has no account yet), and the password login also counts wrong passwords per email.
     // Registering is counted with the site's own form, in the one bucket `register` (`routes::web`): tries on

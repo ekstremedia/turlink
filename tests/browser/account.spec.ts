@@ -47,7 +47,7 @@ function someone(code: Code) {
 /** Fills a field by its label (exact: the show-password button is named "Show password" and also contains it). */
 const field = (page: Page, code: Code, key: string) => page.getByLabel(t(code, key), { exact: true });
 
-async function logIn(page: Page, code: Code, who: ReturnType<typeof someone>, password = PASSWORD) {
+async function logIn(page: Page, code: Code, who: { prefix: string; email: string }, password = PASSWORD) {
     await page.goto(`${who.prefix}/login`);
     await field(page, code, 'account.field.email').fill(who.email);
     await field(page, code, 'account.field.password').fill(password);
@@ -96,11 +96,22 @@ for (const code of Object.keys(LANGUAGES) as Code[]) {
         await page.getByRole('button', { name: t(code, 'account.edit.submit') }).click();
         await expect(page.getByText(t(code, 'account.error.username_format'))).toBeVisible();
         await expect(field(page, code, 'account.field.username')).toBeFocused();
-        await field(page, code, 'account.field.username').fill(who.username);
-        await field(page, code, 'account.field.name').fill(who.renamed);
+        const updated = { ...someone(code), name: who.renamed };
+        await field(page, code, 'account.field.username').fill(updated.username);
+        await field(page, code, 'account.field.name').fill(updated.name);
+        const current = field(page, code, 'account.edit.password');
+        await expect(current).toBeHidden();
+        await field(page, code, 'account.field.email').fill(updated.email);
+        await current.fill('not the password');
+        await page.getByRole('button', { name: t(code, 'account.edit.submit') }).click();
+        await expect(page.getByText(t(code, 'account.error.password_wrong'))).toBeVisible();
+        await expect(current).toHaveValue('');
+        await current.fill(PASSWORD);
         await page.getByRole('button', { name: t(code, 'account.edit.submit') }).click();
         await expect(page).toHaveURL(`${who.prefix}/profile`);
-        await expect(page.getByRole('heading', { level: 1 })).toHaveText(who.renamed);
+        await expect(page.getByRole('heading', { level: 1 })).toHaveText(updated.name);
+        await expect(page.locator('[data-detail="username"]')).toHaveText(`@${updated.username}`);
+        await expect(page.locator('[data-detail="email"]')).toHaveText(updated.email);
         await expect(page.getByRole('status')).toHaveText(t(code, 'account.notice.saved'));
 
         // The password has a form of its own on the edit page. This browser stays signed in (the logout below is a
@@ -131,16 +142,18 @@ for (const code of Object.keys(LANGUAGES) as Code[]) {
         await expect(page).toHaveURL(`${who.prefix}/login`);
 
         // A wrong password is refused with one answer, and the form keeps the email and drops the password.
-        await logIn(page, code, who, 'not the password');
+        await logIn(page, code, updated, 'not the password');
         await expect(page.getByText(t(code, 'account.error.credentials'))).toBeVisible();
-        await expect(field(page, code, 'account.field.email')).toHaveValue(who.email);
+        await expect(field(page, code, 'account.field.email')).toHaveValue(updated.email);
         await expect(field(page, code, 'account.field.password')).toHaveValue('');
         expect(await hint(page)).toBeNull();
 
-        // Logging in leads to the profile, which now shows the new name.
-        await logIn(page, code, who, changed);
+        // The new address signs in, and all three changes survive a new session.
+        await logIn(page, code, updated, changed);
         await expect(page).toHaveURL(`${who.prefix}/profile`);
-        await expect(page.getByRole('heading', { level: 1 })).toHaveText(who.renamed);
+        await expect(page.getByRole('heading', { level: 1 })).toHaveText(updated.name);
+        await expect(page.locator('[data-detail="username"]')).toHaveText(`@${updated.username}`);
+        await expect(page.locator('[data-detail="email"]')).toHaveText(updated.email);
         expect(await hint(page)).not.toBeNull();
 
         // Delete asks for the password: a wrong one changes nothing, the right one ends the account.
@@ -159,7 +172,7 @@ for (const code of Object.keys(LANGUAGES) as Code[]) {
         expect(await hint(page)).toBeNull();
 
         // The account is gone: its credentials no longer work.
-        await logIn(page, code, who);
+        await logIn(page, code, updated, changed);
         await expect(page.getByText(t(code, 'account.error.credentials'))).toBeVisible();
 
         // The browser logs the 409 of Inertia's "load this address as a page" that answers logout and delete: those two.
@@ -198,8 +211,8 @@ test('ALTCHA runs locally on submit and a failed check can be retried without po
 
     await page.goto('/register');
     await expect(page.getByText(t('nb', 'account.register.altcha'))).toBeVisible();
-    await field(page, 'nb', 'account.field.name').fill(who.name);
     await field(page, 'nb', 'account.field.username').fill(who.username);
+    await field(page, 'nb', 'account.field.name').fill(who.name);
     await field(page, 'nb', 'account.field.email').fill(who.email);
     await field(page, 'nb', 'account.field.password').fill(PASSWORD);
     const terms = page.locator('input[name="terms_version"]');
@@ -217,6 +230,57 @@ test('ALTCHA runs locally on submit and a failed check can be retried without po
     expect(checks).toBe(2);
     expect(registrations).toBe(1);
     expect(external).toEqual([]);
+});
+
+test('leaving the signup name fills only an untouched empty username', async ({ page }) => {
+    await page.goto('/register');
+    const name = field(page, 'nb', 'account.field.name');
+    const username = field(page, 'nb', 'account.field.username');
+    await name.fill('Åse Nord');
+    await expect(username).toHaveValue('');
+    await name.press('Tab');
+    await expect(username).toBeFocused();
+    await expect(username).toHaveValue('aasenord');
+    for (const choice of ['walker_42', '']) {
+        await username.fill(choice);
+        await name.fill('Kari Eksempel');
+        await name.press('Tab');
+        await expect(username).toHaveValue(choice);
+    }
+});
+
+test('a taken full-name suggestion gets four digits and signup uses its own fresh proof', async ({ page }) => {
+    const occupied = someone('nb').username.padEnd(24, 'x');
+    await register(page, (key) => t('nb', key), { username: occupied });
+    await page.context().clearCookies();
+    await page.goto('/register');
+    const name = field(page, 'nb', 'account.field.name');
+    const username = field(page, 'nb', 'account.field.username');
+    let challenges = 0;
+    page.on('request', (request) => {
+        if (new URL(request.url()).pathname === '/api/auth/altcha') challenges++;
+    });
+    const lookup = page.waitForResponse('**/api/auth/username');
+    await name.fill(`${occupied.slice(0, 5).toUpperCase()} ${occupied.slice(5)}`);
+    await name.press('Tab');
+    const response = await lookup;
+    expect(response.status()).toBe(200);
+    const request = response.request();
+    expect(request.method()).toBe('POST');
+    expect(Object.keys(request.postDataJSON()).sort()).toEqual(['altcha', 'username']);
+    expect(request.postDataJSON().username).toBe(occupied);
+    await expect(username).toHaveValue(new RegExp(`^${occupied.slice(0, 20)}[0-9]{4}$`));
+    expect(challenges).toBe(1);
+
+    const offered = await username.inputValue();
+    await field(page, 'nb', 'account.field.email').fill(someone('nb').email);
+    await field(page, 'nb', 'account.field.password').fill(PASSWORD);
+    const terms = page.locator('input[name="terms_version"]');
+    if (await terms.count()) await terms.check();
+    await page.getByRole('button', { name: t('nb', 'account.register.submit') }).click();
+    await expect(page).toHaveURL('/profile', { timeout: 30_000 });
+    await expect(page.locator('[data-detail="username"]')).toHaveText(`@${offered}`);
+    expect(challenges).toBe(2);
 });
 
 test('an empty register form says what is missing, in the language of the page, and puts the cursor on the first field', async ({

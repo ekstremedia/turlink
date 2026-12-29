@@ -2,16 +2,22 @@
 import type { Challenge } from 'altcha/lib';
 import workerUrl from 'altcha/workers/pbkdf2?url';
 
-/** Request a new challenge on each press. Only the signup POST receives the resulting proof. */
+/** Neither the challenge nor the availability check needs to know the browser's session or previous page. */
+function anonymousRequest(controller: AbortController): RequestInit {
+    return {
+        cache: 'no-store',
+        credentials: 'omit',
+        mode: 'same-origin',
+        redirect: 'error',
+        referrerPolicy: 'no-referrer',
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]),
+    };
+}
+
+/** Each username check and each registration takes a separate, single-use proof. */
 export async function registrationProof(controller: AbortController): Promise<string> {
     const [response, { solveChallengeWorkers }] = await Promise.all([
-        fetch('/api/auth/altcha', {
-            cache: 'no-store',
-            credentials: 'omit',
-            redirect: 'error',
-            referrerPolicy: 'no-referrer',
-            signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]),
-        }),
+        fetch('/api/auth/altcha', anonymousRequest(controller)),
         import('altcha/lib'),
     ]);
     if (!response.ok) throw new Error('No registration challenge');
@@ -41,4 +47,29 @@ export async function registrationProof(controller: AbortController): Promise<st
     // The verifier does not need the worker's timing of this device.
     const { counter, derivedKey } = solution;
     return btoa(JSON.stringify({ challenge, solution: { counter, derivedKey } }));
+}
+
+/** Check only the proposed handle. A taken one may come back with four digits in the space left for them. */
+export async function availableUsername(username: string, controller: AbortController): Promise<string> {
+    if (!/^[a-z0-9]{3,24}$/.test(username)) throw new Error('Invalid username candidate');
+    const altcha = await registrationProof(controller);
+    controller.signal.throwIfAborted();
+    const response = await fetch('/api/auth/username', {
+        ...anonymousRequest(controller),
+        method: 'POST',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, altcha }),
+    });
+    if (response.status !== 200) throw new Error('No username suggestion');
+    const { username: suggestion } = (await response.json()) as { username?: unknown };
+    if (suggestion === username) return username;
+    const prefix = username.slice(0, 20);
+    if (
+        typeof suggestion === 'string' &&
+        suggestion.startsWith(prefix) &&
+        /^[0-9]{4}$/.test(suggestion.slice(prefix.length))
+    ) {
+        return suggestion;
+    }
+    throw new Error('Unexpected username suggestion');
 }

@@ -97,9 +97,9 @@ carry no key. Show a general sentence for them.
 
 | Route | Limit | |
 | --- | --- | --- |
-| `GET /api/auth/terms` | | The terms version and whether signup requires ALTCHA |
+| `GET /api/auth/terms` | | The terms version, ALTCHA requirement and username suggestion support |
 | `GET /api/auth/altcha` | 10 a minute | A fresh, signed registration challenge |
-| `POST /api/auth/register` | 20 an hour | A new account and its first token |
+| `POST /api/auth/username`, `POST /api/auth/register` | 20 an hour combined with the web form | Suggest a username, or create an account and issue its first token |
 | `POST /api/auth/login` | 30 a minute | `{ email, password, device }` gives `{ token, user }` |
 | `POST /api/auth/passkey/options`, `POST /api/auth/passkey` | 60, 10 a minute | Sign in with a passkey: [passkeys.md](passkeys.md) |
 | `DELETE /api/auth/token` | | Signs this app out |
@@ -155,11 +155,12 @@ POST /api/auth/register
 
 - `name` is at most 95 characters, `username` 3 to 24 of `a-z`, `0-9` and `_`, `email` at most 255 characters, and
   `password` at least 8 characters and at most 72 bytes. `device` names the sign-in and is optional.
-- Read `GET /api/auth/terms` afresh when opening registration. It gives `{ "version": …, "altcha_required": true }`.
+- Read `GET /api/auth/terms` afresh when opening registration. It gives
+  `{ "version": …, "altcha_required": true, "username_suggestions": true }`.
   Offer `/privacy` and `/terms` in the language shown (`nb` has no prefix, otherwise `/nn`, `/en` or `/es`). Ask for
   agreement to the terms and send the accepted version and language. On `422 account.error.terms`, reload and ask
   again. When `version` is `null` on a development site, omit both fields.
-- When `altcha_required` is true, request `GET /api/auth/altcha` on submission. These two reads need no credentials
+- When `altcha_required` is true, request `GET /api/auth/altcha` before each suggestion and again on submission. These reads need no credentials
   and must never be cached. Older servers omit the flag and need no proof.
 - Solve the signed [ALTCHA v2](https://altcha.org/) challenge on the device with the official client library.
   It uses PBKDF2/SHA-256, cost 2,000 and a 32-byte key. It expires in five minutes. Send `altcha` as standard
@@ -168,7 +169,21 @@ POST /api/auth/register
 - A proof is spent before checking account fields, even on a validation error. Fetch a new one for every retry.
   A missing, invalid, expired or spent proof returns `422` with `errors.altcha[0] = "account.error.altcha"`.
 - When registration is closed, the challenge returns `404` and signup returns `422 account.error.registration_closed`
-  on `email`. The website and apps share the limit of 20 signup attempts an hour per address.
+  on `email`. The website and apps share the limit of 20 suggestions and signup attempts an hour per address.
+
+#### Username suggestions
+
+When the person leaves the name field, suggest a username only if the field is empty and untouched. Use the full
+name in lowercase, convert `å` to `aa`, `æ` to `ae`, `ø` to `o` and `ß` to `ss`, then remove accents and keep only
+ASCII letters and digits. Take the first 24 characters. Leave fewer than three characters for the person to fill in.
+For example, `Åse Nord` becomes `aasenord`. A person may still type a username with underscores.
+
+When both flags are true, send only `{ "username": "aasenord", "altcha": "…" }` as JSON to
+`POST /api/auth/username`. No credentials are needed. The server checks for a free name and returns
+`200 { "username": "aasenord" }`. If taken, it tries the first 20 characters followed by four random digits.
+It checks the alternatives in the same query and returns `422 account.error.username_taken` if all are taken.
+Never replace a manual edit, a cleared field or a newer form with a late answer. On older servers or if the check
+fails, the local suggestion stays editable. The final registration always rechecks uniqueness.
 
 ### Welcome and friend request emails
 

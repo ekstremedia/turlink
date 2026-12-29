@@ -27,7 +27,8 @@ import { easing, mountPage, mountVapor, nextTick, unmountPages } from './mount';
 vi.mock('@inertiajs/vue3', async () => (await import('./inertia-stub')).inertiaModule);
 
 const registrationProof = vi.hoisted(() => vi.fn<(controller: AbortController) => Promise<string>>());
-vi.mock('../../resources/js/account/registration', () => ({ registrationProof }));
+const availableUsername = vi.hoisted(() => vi.fn<(username: string, controller: AbortController) => Promise<string>>());
+vi.mock('../../resources/js/account/registration', () => ({ registrationProof, availableUsername }));
 
 // The browser's WebAuthn is not in jsdom: the pages are tested against the helper's answers, and the helper itself
 // against a stubbed `navigator.credentials` (`tests/unit/passkeys.test.ts`). Without a test saying otherwise the
@@ -57,6 +58,7 @@ const SETTINGS = { share_hide_ends_m: 200, share_gpx: false, share_link_days: 30
 
 beforeEach(() => {
     registrationProof.mockReset();
+    availableUsername.mockReset();
     passkeyApi.supported.mockReset().mockReturnValue(false);
     passkeyApi.autofill.mockReset().mockResolvedValue(false);
     passkeyApi.login.mockReset();
@@ -259,6 +261,129 @@ describe('Register', () => {
             { languages: LANGUAGES, auth: { user: null }, open, termsVersion, altchaRequired },
             { locale, ...(locale === 'en' ? { messages: en } : {}) },
         );
+
+    it.each([
+        ['  Åse Nord ', 'aasenord'],
+        ['A\u030Ase Nord', 'aasenord'],
+        ['MØÆ ß', 'moaess'],
+        ['Anne--Líse Nord', 'annelisenord'],
+        ['...Straße_42...', 'strasse42'],
+        ['ABCDEFGHIJKLMNOPQRSTUVW-xyz', 'abcdefghijklmnopqrstuvwx'],
+        ['ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwx'],
+        ['Bo Nord', 'bonord'],
+        ['B Ø', ''],
+        ['山田 太郎', ''],
+        ['  ', ''],
+    ])('suggests an editable username locally after leaving the name %s', async (name, expected) => {
+        const host = mount();
+        const input = field(host, 'name')!;
+        const username = field(host, 'username')!;
+        input.focus();
+        await type(input, name);
+        expect(username.value).toBe('');
+        username.focus();
+        await nextTick();
+        expect(username.value).toBe(expected);
+        expect(input.value).toBe(name);
+        expect(availableUsername).not.toHaveBeenCalled();
+        expect(registrationProof).not.toHaveBeenCalled();
+        expect(inertia.visits).toHaveLength(0);
+    });
+
+    it('keeps a username the person entered or deliberately cleared', async () => {
+        const host = mount('nb', true, null, true);
+        const input = field(host, 'name')!;
+        const username = field(host, 'username')!;
+        for (const choice of ['walker_42', '']) {
+            await type(username, choice);
+            input.focus();
+            await type(input, 'Mari Eksempel');
+            username.focus();
+            await nextTick();
+            expect(username.value).toBe(choice);
+        }
+        expect(availableUsername).not.toHaveBeenCalled();
+        registrationProof.mockResolvedValueOnce('signup-proof');
+        await submit(host);
+        expect(inertia.visits[0]!.data.username).toBe('');
+    });
+
+    it('shows the full-name suggestion immediately and fills an available alternative only while untouched', async () => {
+        const host = mount('nb', true, null, true);
+        const pending = Promise.withResolvers<string>();
+        availableUsername.mockReturnValueOnce(pending.promise);
+        const name = field(host, 'name')!;
+        const username = field(host, 'username')!;
+        name.focus();
+        await type(name, 'Åse Nord');
+        expect(availableUsername).not.toHaveBeenCalled();
+        username.focus();
+        await nextTick();
+        expect(username.value).toBe('aasenord');
+        expect(availableUsername).toHaveBeenCalledExactlyOnceWith('aasenord', expect.any(AbortController));
+        pending.resolve('aasenord0482');
+        await nextTick();
+        await nextTick();
+        expect(username.value).toBe('aasenord0482');
+        name.focus();
+        await type(name, 'Another name');
+        username.focus();
+        await nextTick();
+        expect(username.value).toBe('aasenord0482');
+        expect(availableUsername).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['edit', 'clear', 'rename', 'submit', 'leave'])(
+        'cancels the username check on %s and ignores a late result',
+        async (action) => {
+            const host = mount('nb', true, null, true);
+            const pending = Promise.withResolvers<string>();
+            availableUsername.mockReturnValueOnce(pending.promise);
+            const name = field(host, 'name')!;
+            const username = field(host, 'username')!;
+            name.focus();
+            await type(name, 'Åse Nord');
+            username.focus();
+            await nextTick();
+            const controller = availableUsername.mock.calls[0]![1];
+            if (action === 'edit') await type(username, 'walker_42');
+            if (action === 'clear') await type(username, '');
+            if (action === 'rename') await type(name, 'Kari Nord');
+            if (action === 'submit') {
+                registrationProof.mockResolvedValueOnce('signup-proof');
+                await submit(host);
+                expect(inertia.visits[0]!.data).toMatchObject({ username: 'aasenord', altcha: 'signup-proof' });
+            }
+            if (action === 'leave') unmountPages();
+            expect(controller.signal.aborted).toBe(true);
+            const before = username.value;
+            pending.resolve('aasenord0482');
+            await nextTick();
+            await nextTick();
+            expect(username.value).toBe(before);
+        },
+    );
+
+    it('skips very short suggestions and lets registration validate a local suggestion when offline', async () => {
+        const host = mount('nb', true, null, true);
+        const name = field(host, 'name')!;
+        const username = field(host, 'username')!;
+        name.focus();
+        await type(name, 'Li');
+        username.focus();
+        await nextTick();
+        expect(availableUsername).not.toHaveBeenCalled();
+        availableUsername.mockRejectedValueOnce(new Error('offline'));
+        name.focus();
+        await type(name, 'Li Nord');
+        username.focus();
+        await nextTick();
+        expect(username.value).toBe('linord');
+        expect(host.querySelector('[role="alert"]')).toBeNull();
+        registrationProof.mockResolvedValueOnce('signup-proof');
+        await submit(host);
+        expect(inertia.visits[0]!.data).toMatchObject({ username: 'linord', altcha: 'signup-proof' });
+    });
 
     it('asks for one local check only on submit and sends a fresh result after a refusal', async () => {
         const host = mount('en', true, null, true);

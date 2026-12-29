@@ -15,7 +15,7 @@ use crate::support::registration_proof;
 pub async fn terms() -> Response {
     let version = legal::published().then_some(legal::VERSION);
     Response::new(Json(
-        json!({ "version": version, "altcha_required": registration_proof::required() }),
+        json!({ "version": version, "altcha_required": registration_proof::required(), "username_suggestions": true }),
     ))
     .with_header("cache-control", "no-store")
 }

@@ -75,7 +75,10 @@ async fn registrations_negotiate_a_fresh_private_challenge(app: Application) {
         .equals("altchaRequired", true);
     let terms = app.get("/api/auth/terms").await;
     terms.assert_header("cache-control", "no-store");
-    assert_eq!(terms.json(), json!({"version": null, "altcha_required": true}));
+    assert_eq!(
+        terms.json(),
+        json!({"version": null, "altcha_required": true, "username_suggestions":true})
+    );
     let mut previous = Value::Null;
     for _ in 0..10 {
         let challenge = app.get("/api/auth/altcha").await;
@@ -93,6 +96,81 @@ async fn registrations_negotiate_a_fresh_private_challenge(app: Application) {
         previous = params["nonce"].clone();
     }
     app.get("/api/auth/altcha").await.assert_status(429);
+}
+
+#[laravel::test(app = protected)]
+async fn suggestions_spend_a_proof_before_looking_for_a_username(app: Application) -> laravel::Result<()> {
+    let mail = laravel::mail::fake();
+    let _admin = door(&app).await?;
+    for username in ["sjef", "aasenord", ""] {
+        let refused = app.post("/api/auth/username").json(json!({"username":username})).await;
+        assert_needs_proof(&refused);
+        refused.assert_header("cache-control", "private, no-store");
+    }
+    let payload = json!({"username":"sjef","altcha":encoded(&proof(&app).await)});
+    let reply = app.post("/api/auth/username").json(payload.clone()).await;
+    reply
+        .assert_ok()
+        .assert_header_missing("set-cookie")
+        .assert_header("cache-control", "private, no-store");
+    let answer = reply.json();
+    let username = answer["username"].as_str().unwrap();
+    assert_eq!(answer, json!({"username": username}));
+    assert!(username.starts_with("sjef") && username.len() == 8 && username[4..].bytes().all(|b| b.is_ascii_digit()));
+    assert!(!exists(username).await?);
+    assert_needs_proof(&register_in_the_app(&app, payload).await);
+    mail.assert_sent_times::<AccountNotice>(0);
+    Ok(())
+}
+
+#[laravel::test]
+async fn suggestions_are_checked_without_reserving_a_name_and_fit_the_form(app: Application) -> laravel::Result<()> {
+    let name = "abcdefghijklmnopqrstuvwx";
+    let body = json!({"username": name});
+    let first = app.post("/api/auth/username").json(body.clone()).await;
+    first.assert_ok();
+    assert_eq!(first.json(), body);
+    assert!(!exists(name).await?);
+    create!(User::factory() {username: name, email: "owner@example.com", password: PASSWORD}).await?;
+    let next = app.post("/api/auth/username").json(body).await;
+    next.assert_ok();
+    let data = next.json();
+    let alternate = data["username"].as_str().unwrap();
+    assert!(alternate.starts_with(&name[..20]) && alternate.len() == 24);
+    assert!(alternate[20..].bytes().all(|b| b.is_ascii_digit()));
+    assert!(!exists(alternate).await?);
+    for bad in [
+        "AB",
+        "name with spaces",
+        "name@example.com",
+        "abc_def",
+        "abcdefghijklmnopqrstuvwxy",
+    ] {
+        app.post("/api/auth/username")
+            .json(json!({"username": bad}))
+            .await
+            .assert_status(422);
+    }
+    app.post("/api/auth/username")
+        .form([("username", "free")])
+        .await
+        .assert_status(422);
+    Ok(())
+}
+
+#[laravel::test]
+async fn suggestions_share_the_registration_budget(app: Application) {
+    for _ in 0..20 {
+        app.post("/api/auth/username")
+            .json(json!({"username":"walker"}))
+            .await
+            .assert_ok();
+    }
+    register_in_the_app(&app, json!({})).await.assert_status(429);
+    app.post("/api/auth/username")
+        .json(json!({"username":"walker"}))
+        .await
+        .assert_status(429);
 }
 
 #[laravel::test(app = protected)]
@@ -289,6 +367,9 @@ async fn closed_registration_refuses_the_apps_and_tells_nothing_else(app: Applic
     switch(&app, &door, false).await.assert_ok();
 
     app.get("/api/auth/altcha").await.assert_status(404);
+    let refused = app.post("/api/auth/username").json(json!({"username":"sjef"})).await;
+    refused.assert_status(422);
+    assert_eq!(refused.json()["errors"]["email"][0], CLOSED);
     for body in [
         json!({ "name": "Mari", "username": "mari", "email": "mari@example.com", "password": PASSWORD }),
         json!({ "name": "Mari", "username": "sjef", "email": "sjef@example.com", "password": PASSWORD }),
@@ -467,7 +548,7 @@ async fn acceptance_belongs_to_the_published_terms_and_the_language_shown(app: A
         .equals("termsVersion", version);
     assert_eq!(
         app.get("/api/auth/terms").await.json(),
-        json!({"version": version, "altcha_required":false})
+        json!({"version": version, "altcha_required":false, "username_suggestions":true})
     );
 
     register(&app, "/nn/register").await.assert_redirect_to("/nn/register");
@@ -511,7 +592,7 @@ async fn acceptance_belongs_to_the_published_terms_and_the_language_shown(app: A
 async fn a_draft_never_records_agreement_even_when_the_client_sends_a_version(app: Application) -> laravel::Result<()> {
     assert_eq!(
         app.get("/api/auth/terms").await.json(),
-        json!({"version": null, "altcha_required":false})
+        json!({"version": null, "altcha_required":false, "username_suggestions":true})
     );
     let mut form = mari().to_vec();
     form.push(("terms_version", app::config::legal::VERSION));
