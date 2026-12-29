@@ -4216,7 +4216,7 @@ describe('a saved trip’s menu (R31)', () => {
         const h = await recording({ discovered: ACCOUNT });
         await walkOn(h, 3);
         const { uuid } = h.ctl.recorder.state.trip!;
-        const end = h.server.api.end;
+        const end = h.server.api.end.bind(h.server.api);
         const sent = Promise.withResolvers<void>();
         const deliver = Promise.withResolvers<void>();
         h.server.api.end = async (...args) => {

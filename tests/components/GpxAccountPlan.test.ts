@@ -152,7 +152,9 @@ describe('a route from the account with changes that are not saved', () => {
         await vi.waitFor(() => expect(warns()).toBe(false));
         const sent = vi.mocked(fetch).mock.calls.at(-1)!;
         expect(sent[0]).toBe(`/account/route-plans/${id}`);
-        expect(JSON.parse(String(sent[1]!.body)).route.segments[0]).toHaveLength(2);
+        const body = sent[1]?.body;
+        if (typeof body !== 'string') throw new Error('Expected a JSON request body');
+        expect(JSON.parse(body).route.segments[0]).toHaveLength(2);
     });
 
     it('keeps changes hidden after expiry in another tab until the account check succeeds', async () => {
@@ -218,7 +220,9 @@ describe('a route from the account with changes that are not saved', () => {
         await save();
         await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith(target, expect.objectContaining({ method: 'PUT' })));
         const sent = vi.mocked(fetch).mock.calls.find(([url]) => url === target)!;
-        expect(JSON.parse(String(sent[1]!.body))).toMatchObject({ revision: 1, route: { title: 'Copy' } });
+        const body = sent[1]?.body;
+        if (typeof body !== 'string') throw new Error('Expected a JSON request body');
+        expect(JSON.parse(body)).toMatchObject({ revision: 1, route: { title: 'Copy' } });
     });
 
     it('stays open, changes and all, when the map in another tab confirms the same person', async () => {
