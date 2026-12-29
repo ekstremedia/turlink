@@ -420,10 +420,22 @@ describe('the screen and its ids', () => {
 
     it('has the main actions right after the navbar in the document, so that Tab meets them before the map', async () => {
         const { host } = await mountScreen();
-        const order = [...id(host, 'map-screen')!.querySelectorAll<HTMLElement>('a, button')]
-            .map((control) => control.dataset.testid)
-            .slice(0, 6);
-        expect(order).toEqual(['map-home', 'map-locate', 'map-menu', 'map-find', 'map-record', 'map-draw']);
+        const order = [...id(host, 'map-screen')!.querySelectorAll<HTMLElement>('a, button, summary')]
+            .filter((control) => !control.closest('details:not([open]) ul'))
+            .map((control) =>
+                control.hasAttribute('data-theme-switch') ? 'theme' : (control.dataset.testid ?? control.localName),
+            )
+            .slice(0, 8);
+        expect(order).toEqual([
+            'map-home',
+            'map-locate',
+            'summary',
+            'theme',
+            'map-menu',
+            'map-find',
+            'map-record',
+            'map-draw',
+        ]);
     });
 
     it('says "GPS" on the position’s button until there is a position, and then how exact it is', async () => {

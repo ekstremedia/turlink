@@ -515,10 +515,16 @@ test('at 360 px all five footer links wrap below the map button without overlapp
             else expect(one.top, path).toBeGreaterThanOrEqual(previous.bottom);
         }
     }
+});
+
+test('a phone can reach all four languages next to the theme switch in the GPX toolbar', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
     await page.goto('/gpx');
-    const languages = await boxes('.languages a');
-    expect(languages).toHaveLength(4);
-    expect(new Set(languages.map(({ top }) => top)).size).toBe(1);
+    await expect(page.locator('.toolbar [data-theme-switch]')).toBeInViewport({ ratio: 1 });
+    await page.locator('.toolbar .lang > summary').tap();
+    const languages = page.locator('.toolbar .lang a');
+    await expect(languages).toHaveCount(4);
+    for (const link of await languages.all()) await expect(link).toBeInViewport({ ratio: 1 });
 });
 
 test('the page of a dead share link has the brand and one main button', async ({ page }) => {

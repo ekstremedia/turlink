@@ -58,7 +58,12 @@ const hint = (page: Page) => page.evaluate(() => localStorage.getItem('turlink-a
 
 for (const code of Object.keys(LANGUAGES) as Code[]) {
     test(`${code}: register, edit, log out, log in and delete the account`, async ({ page, baseURL }) => {
-        const problems = watchForProblems(page, baseURL!);
+        // Leaving the profile immediately can cancel its read to discover the private badge channel.
+        const problems = watchForProblems(
+            page,
+            baseURL!,
+            (request) => request.method() === 'GET' && request.url() === new URL('/account/updates', baseURL).href,
+        );
         const who = someone(code);
 
         // Registering leads to the profile, greets once, and the device now knows it is signed in.
@@ -194,14 +199,21 @@ test('the links below the headings switch between login and signup in the curren
         await page.evaluate(() => document.fonts.ready);
         const brand = page.locator('.quiet-head .brand');
         const position = await brand.boundingBox();
+        const tools = page.locator('.quiet-head .reading-tools');
+        await expect(tools.locator('.lang summary')).toBeInViewport({ ratio: 1 });
+        await expect(tools.locator('[data-theme-switch]')).toBeInViewport({ ratio: 1 });
+        const controls = await tools.boundingBox();
         await prompt.getByRole('link', { name: t(code, 'nav.register') }).click();
         await expect(page).toHaveURL(`${prefix}/register`);
+        await expect(page.locator('form .enter-intro')).toHaveCount(0);
         await expect(prompt).toContainText(t(code, 'account.register.has_account'));
         expect(await brand.boundingBox()).toEqual(position);
+        expect(await tools.boundingBox()).toEqual(controls);
         await prompt.getByRole('link', { name: t(code, 'nav.login') }).click();
         await expect(page).toHaveURL(`${prefix}/login`);
         await expect(prompt).toContainText(t(code, 'account.login.no_account'));
         expect(await brand.boundingBox()).toEqual(position);
+        expect(await tools.boundingBox()).toEqual(controls);
     }
 });
 
@@ -446,7 +458,7 @@ test('the profile and its edit page are closed to a visitor who is not signed in
 test('on a phone the account links are in the menu, and follow whether this device is signed in', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 800 });
     const who = someone('nb');
-    // The site header's menu, on a page that is not there. The quiet account pages have no such menu.
+    // An unknown address has the site header and no session, so its menu follows the hint on this device.
     const menu = page.locator('dialog[open]');
     const link = (key: string) => menu.getByRole('link', { name: t('nb', key) });
     const openMenu = async () => {
@@ -464,7 +476,8 @@ test('on a phone the account links are in the menu, and follow whether this devi
 
     // Signed in, the same menu offers the profile instead.
     await register(page, (key) => t('nb', key), who);
-    await page.goto('/profile/edit');
+    await expect.poll(() => hint(page)).toBe('1');
+    await page.goto('/finnes-ikke');
     await openMenu();
     await expect(link('nav.profile')).toBeVisible();
     await expect(link('nav.login')).toBeHidden();
@@ -504,6 +517,123 @@ test('a field of the login form is its whole row, its error stands in the row, a
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
 });
 
+test('the Spanish site header keeps every action in reach at larger text sizes', async ({ page }) => {
+    await page.goto('/es/nowhere');
+    await page.locator('.mast').waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    for (const width of [530, 1180, 1280, 1920]) {
+        await page.setViewportSize({ width, height: 800 });
+        for (const scale of [100, 130, 200]) {
+            for (const signedIn of [false, true]) {
+                const right = await page.locator('.mast').evaluate(
+                    (header, { scale, signedIn }) => {
+                        document.documentElement.style.fontSize = scale + '%';
+                        document.documentElement.toggleAttribute('data-account', signedIn);
+                        return Math.max(
+                            ...[...header.querySelectorAll('a, button, summary')]
+                                .filter((control) => control.checkVisibility())
+                                .map((control) => control.getBoundingClientRect().right),
+                        );
+                    },
+                    { scale, signedIn },
+                );
+                expect(right, `${width} px, ${scale}%, signed in ${signedIn}`).toBeLessThanOrEqual(width);
+            }
+        }
+    }
+    await page.locator('.lang summary').click();
+    await page.locator('.lang a[hreflang=en]').click();
+    await expect(page).toHaveURL('/en/nowhere');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+});
+
+test('the English signup link fits below the login heading and leaves the header clear at 320 px', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto('/en/login');
+    const signup = page.locator('form > h1 + .enter-switch').getByRole('link', { name: t('en', 'nav.register') });
+    await expect(signup).toHaveAttribute('href', '/en/register');
+    await page.evaluate(() => document.fonts.ready);
+    await expect(signup).toBeInViewport({ ratio: 1 });
+    const title = (await page.locator('form > h1').boundingBox())!;
+    expect((await signup.boundingBox())!.y).toBeGreaterThanOrEqual(title.y + title.height);
+
+    const header = page.locator('.quiet-head');
+    await expect(header.getByRole('link', { name: t('en', 'nav.register') })).toHaveCount(0);
+    const brand = header.locator('.brand');
+    const language = header.locator('.lang summary');
+    const theme = header.locator('[data-theme-switch]');
+    for (const control of [brand, language, theme]) await expect(control).toBeInViewport({ ratio: 1 });
+    const mark = (await brand.boundingBox())!;
+    expect(mark.x + mark.width).toBeLessThanOrEqual((await language.boundingBox())!.x);
+});
+
+test('the phone profile keeps theme and language in the header and changes language in place', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    await register(page, (key) => t('nb', key), someone('nb'));
+    const header = page.locator('header');
+    await expect(page.locator('footer .lang, footer [data-theme-switch]')).toHaveCount(0);
+    await header.getByRole('button', { name: t('nb', 'nav.theme_light') }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+
+    await page.getByRole('button', { name: t('nb', 'account.sign_ins.title') }).click();
+    await header.locator('.lang > summary').click();
+    await header.locator('.lang a[hreflang="es"]').click();
+    await expect(page).toHaveURL('/es/profile');
+    await expect(header.getByRole('link', { name: t('es', 'nav.to_map') })).toHaveAttribute('href', '/es/map');
+    await expect(page.getByRole('button', { name: t('es', 'account.sign_ins.title') })).toHaveAttribute(
+        'aria-expanded',
+        'true',
+    );
+});
+
+test('editing on a phone keeps the draft when changing theme and language from the header', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    const who = someone('nb');
+    await register(page, (key) => t('nb', key), who);
+    await page.getByRole('link', { name: t('nb', 'account.profile.edit') }).click();
+    await field(page, 'nb', 'account.field.name').fill(who.renamed);
+    const header = page.locator('header');
+    await expect(page.locator('.lang')).toHaveCount(1);
+    await expect(page.locator('[data-theme-switch]')).toHaveCount(1);
+    await header.getByRole('button', { name: t('nb', 'nav.theme_light') }).click();
+    await header.locator('.lang > summary').click();
+    await header.locator('.lang a[hreflang="es"]').click();
+    await expect(page).toHaveURL('/es/profile/edit');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    await expect(field(page, 'es', 'account.field.name')).toHaveValue(who.renamed);
+    const back = header.getByRole('link', { name: t('es', 'nav.profile') });
+    await expect(back).toHaveAttribute('href', '/es/profile');
+    await back.click();
+    await expect(page).toHaveURL('/es/profile');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(who.name);
+});
+
+test('account pages fetch only the selected ridge photo on phones', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    // Routing turns off the cache so each direct visit has to ask for its photograph.
+    const photos: string[] = [];
+    await page.route('**/images/*.webp', (route) => {
+        photos.push(new URL(route.request().url()).pathname);
+        return route.continue();
+    });
+    for (const signedIn of [false, true]) {
+        if (signedIn) await register(page, (key) => t('nb', key), someone('nb'));
+        for (const colorScheme of ['dark', 'light'] as const) {
+            // Changing the device theme on the previous page would request its other photo during navigation.
+            await page.goto('about:blank');
+            await page.emulateMedia({ colorScheme });
+            const photo = colorScheme === 'dark' ? 'sunset' : 'daylight';
+            for (const path of signedIn ? ['/profile', '/profile/edit', '/friends'] : ['/register', '/login']) {
+                photos.length = 0;
+                await page.goto(path, { waitUntil: 'networkidle' });
+                await expect(page).toHaveURL(path);
+                await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme);
+                expect(photos, `${path} in ${colorScheme}`).toEqual([`/images/ridge-${photo}-phone.webp`]);
+            }
+        }
+    }
+});
+
 test('a setting is saved the moment it is changed, survives a reload, and goes back when the server says no', async ({
     page,
 }) => {
@@ -511,10 +641,10 @@ test('a setting is saved the moment it is changed, survives a reload, and goes b
     await register(page, nb, someone('nb'));
     // By the name a screen reader says: the row's words, without the choices of the list that is in the row too.
     const list = (key: string) => page.getByRole('combobox', { name: nb(key), exact: true });
-    const row = (key: string) => page.getByRole('switch', { name: nb(key), exact: true });
+    const friends = page.getByRole('switch', { name: nb('account.settings.friends'), exact: true });
     const notice = page.getByRole('status').locator('.app-toast').first();
 
-    // Four changes, and four requests with one setting in each.
+    // Three changes, and three requests with one setting in each.
     const sent: unknown[] = [];
     page.on('request', (request) => {
         if (request.method() === 'PATCH') sent.push(request.postDataJSON());
@@ -523,14 +653,12 @@ test('a setting is saved the moment it is changed, survives a reload, and goes b
     await expect(notice).toHaveText(nb('account.settings.saved'));
     await list('account.settings.link_days').selectOption({ label: nb('account.settings.never') });
     // On the row's words: the whole row is the switch's label.
-    await page.getByText(nb('account.settings.gpx'), { exact: true }).click();
     await page.getByText(nb('account.settings.friends'), { exact: true }).click();
     await expect
         .poll(() => sent)
         .toEqual([
             { settings: { share_hide_ends_m: 500 } },
             { settings: { share_link_days: null } },
-            { settings: { share_gpx: true } },
             { settings: { accept_friend_requests: false } },
         ]);
     const isSaved = async () => {
@@ -538,8 +666,8 @@ test('a setting is saved the moment it is changed, survives a reload, and goes b
         await expect(list('account.settings.link_days').locator('option:checked')).toHaveText(
             nb('account.settings.never'),
         );
-        await expect(row('account.settings.gpx')).toBeChecked();
-        await expect(row('account.settings.friends')).not.toBeChecked();
+        await expect(page.locator('[name="share_gpx"]')).toHaveCount(0);
+        await expect(friends).not.toBeChecked();
     };
     await isSaved();
     // Back to the page from another, which Inertia draws from its history, and then from the server.
@@ -552,15 +680,15 @@ test('a setting is saved the moment it is changed, survives a reload, and goes b
 
     // A refusal and a lost line: the switch goes back, and the reason stands under its row, tied to it.
     await page.route('**/account/me', (route) => route.abort());
-    await row('account.settings.gpx').click();
-    await expect(row('account.settings.gpx')).toBeChecked();
+    await friends.click();
+    await expect(friends).not.toBeChecked();
     await expect(page.getByRole('alert')).toHaveText(nb('error.generic'));
-    await expect(row('account.settings.gpx')).toHaveAccessibleDescription(nb('error.generic'));
+    await expect(friends).toHaveAccessibleDescription(nb('error.generic'));
     await page.unroute('**/account/me');
     await page.context().clearCookies();
-    await row('account.settings.gpx').click();
+    await friends.click();
     await expect(page.getByRole('alert')).toHaveText(nb('api.error.unauthenticated'));
-    await expect(row('account.settings.gpx')).toBeChecked();
+    await expect(friends).not.toBeChecked();
 });
 
 test('a setting is never saved for another account that has signed in to the browser meanwhile', async ({ page }) => {
@@ -576,9 +704,10 @@ test('a setting is never saved for another account that has signed in to the bro
 
     // The first page still shows the first account. A press there changes nothing, and shows who is signed in.
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(first.name);
-    await page.getByRole('switch', { name: nb('account.settings.gpx') }).click();
+    const friends = page.getByRole('switch', { name: nb('account.settings.friends') });
+    await friends.click();
     await expect(page.locator('[data-detail="username"]')).toHaveText(`@${second.username}`);
-    await expect(page.getByRole('switch', { name: nb('account.settings.gpx') })).not.toBeChecked();
+    await expect(friends).toBeChecked();
 });
 
 test('a long name and a long address do not widen the profile on a 320 px phone, and the passkeys fold out', async ({

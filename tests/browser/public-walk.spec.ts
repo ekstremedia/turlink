@@ -606,10 +606,10 @@ test('choosing the current language cancels a pending switch', async ({ page, ba
     await page.route('**/api/public-walk**', (route) => route.fulfill({ status: 404 }));
     const address = '/en/w#' + 'q'.repeat(22);
     await page.goto(address);
-    const toggle = page.locator('.walk-language > summary');
+    const toggle = page.locator('.lang > summary');
     const request = page.waitForRequest('**/es/w');
     await toggle.click();
-    await page.locator('.walk-language a[hreflang="es"]').click();
+    await page.locator('.lang a[hreflang="es"]').click();
     await request;
     const finished = page.evaluate(
         () =>
@@ -619,7 +619,7 @@ test('choosing the current language cancels a pending switch', async ({ page, ba
     );
     try {
         await toggle.click();
-        await page.locator('.walk-language a[hreflang="en"]').click();
+        await page.locator('.lang a[hreflang="en"]').click();
     } finally {
         release.resolve();
     }
@@ -638,12 +638,12 @@ test('a flag next to the theme switches language without losing the walk', async
     const code = '#' + 'a'.repeat(22);
     await page.setViewportSize({ width: 427, height: 952 });
     await page.goto('/en' + card + code);
-    const toggle = page.locator('.toolbar .walk-language > summary');
+    const toggle = page.locator('.toolbar .lang > summary');
     await expect(toggle).toHaveAccessibleName('Language: English', { timeout: 1600 });
     await expect(page.locator('.walk-sheet .languages')).toHaveCount(0);
-    await expect(page.locator('.toolbar .walk-language + .theme-control')).toBeVisible();
-    const links = page.locator('.walk-language a');
-    const current = page.locator('.walk-language [aria-current="page"]');
+    await expect(page.locator('.toolbar .lang + .theme-control')).toBeVisible();
+    const links = page.locator('.lang a');
+    const current = page.locator('.lang [aria-current="page"]');
     const flag = () => toggle.evaluate((node) => getComputedStyle(node, '::before').backgroundImage);
     const english = await flag();
     expect(english).not.toBe('none');

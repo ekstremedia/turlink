@@ -14,7 +14,9 @@ pub static LANDING_CSS: LazyLock<String> = LazyLock::new(|| {
     compact(concat!(
         include_str!("../../resources/css/tokens.css"),
         include_str!("../../resources/css/base.css"),
+        include_str!("../../resources/css/reading-tools.css"),
         include_str!("../../resources/css/quiet.css"),
+        include_str!("../../resources/css/ridge.css"),
         include_str!("../../resources/css/summit.css"),
         include_str!("../../resources/css/landing.css"),
     ))
@@ -29,6 +31,7 @@ pub static UNAVAILABLE_CSS: LazyLock<String> = LazyLock::new(|| {
         include_str!("../../resources/css/tokens.css"),
         include_str!("../../resources/css/theme.css"),
         include_str!("../../resources/css/base.css"),
+        include_str!("../../resources/css/reading-tools.css"),
         include_str!("../../resources/css/contour-message.css"),
     ))
 });
@@ -38,6 +41,7 @@ pub static ABOUT_CSS: LazyLock<String> = LazyLock::new(|| {
     compact(concat!(
         include_str!("../../resources/css/tokens.css"),
         include_str!("../../resources/css/base.css"),
+        include_str!("../../resources/css/reading-tools.css"),
         include_str!("../../resources/css/quiet.css"),
         include_str!("../../resources/css/theme.css"),
         include_str!("../../resources/css/page-contours.css"),
@@ -59,7 +63,9 @@ pub static LEGAL_CSS: LazyLock<String> = LazyLock::new(|| {
     compact(concat!(
         include_str!("../../resources/css/tokens.css"),
         include_str!("../../resources/css/base.css"),
+        include_str!("../../resources/css/reading-tools.css"),
         include_str!("../../resources/css/quiet.css"),
+        include_str!("../../resources/css/ridge.css"),
         include_str!("../../resources/css/summit.css"),
         include_str!("../../resources/css/about.css"),
         include_str!("../../resources/css/legal.css"),
@@ -72,6 +78,7 @@ pub static TECH_STACK_CSS: LazyLock<String> = LazyLock::new(|| {
     compact(concat!(
         include_str!("../../resources/css/tokens.css"),
         include_str!("../../resources/css/base.css"),
+        include_str!("../../resources/css/reading-tools.css"),
         include_str!("../../resources/css/quiet.css"),
         include_str!("../../resources/css/theme.css"),
         include_str!("../../resources/css/page-contours.css"),

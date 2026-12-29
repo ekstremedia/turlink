@@ -154,11 +154,7 @@ export function matchesSearch(query: string, row: string): boolean {
     return words.every((word) => text.includes(word));
 }
 
-/** The badge's text: none at zero, the number up to nine, "9+" above (the contract's choice). */
-export function badgeText(count: number): string | null {
-    if (count <= 0) return null;
-    return count > 9 ? '9+' : String(count);
-}
+export { badgeText } from './badge';
 
 /** The file's day, which stays the ISO date whatever the page's language is: a file name is not read aloud. */
 export const isoDay = (trip: Pick<TripRecord, 'startedAtMs' | 'utcOffsetS'>) =>

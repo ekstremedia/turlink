@@ -1,0 +1,28 @@
+/* A count on the corner of the Friends shortcut, shared by the map and profile. */
+.map-badge {
+    position: absolute;
+    top: -2px;
+    right: -2px;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 4px;
+    border-radius: 9px;
+    background: var(--danger);
+    color: var(--on-danger);
+    font-size: 0.6875rem;
+    font-weight: 700;
+    line-height: 18px;
+    text-align: center;
+    box-shadow: 0 0 0 2px var(--surface);
+}
+/* The fixed corner must still clear the Friends icon at 200% text, including "9+". */
+.map-request-count {
+    top: -4px;
+    font-size: min(0.6875rem, 13px);
+    font-variant-numeric: tabular-nums;
+}
+.map-request-count.comes {
+    --small: 0.55;
+    transform-origin: bottom left;
+    transition-duration: var(--t-small);
+}

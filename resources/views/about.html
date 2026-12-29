@@ -38,6 +38,7 @@
                     </svg>TurLink</a>
                 <a class="quiet-link when-guest" href="{{ login_href }}">{{ t["nav.login"] }}</a>
                 <a class="quiet-link when-account" href="{{ profile_href }}">{{ t["nav.profile"] }}</a>
+                {% include "partials.reading_tools" %}
             </header>
             <main class="quiet-main wrap">
                 {% block reading %}
@@ -57,23 +58,6 @@
                 <p>{{ t["about.private_a"] }}</p>
                 {% endblock %}
             </main>
-            <footer class="quiet-foot wrap">
-                <div class="quiet-foot-end">
-                    {# The language lives in the address. Each link works on its own without JavaScript. #}
-                    <details class="lang">
-                        <summary><span class="sr-only">{{ t["common.language"] }}: </span>{% for language in languages if language.code == locale %}{{ language.name }}{% endfor %}{{ icon("chevron-up", 15) }}</summary>
-                        <ul>
-                            {%- for language in languages %}
-                            <li><a href="{{ language.href }}" hreflang="{{ language.code }}" lang="{{ language.code }}"{% if language.code == locale %} aria-current="page"{% endif %}>{{ language.name }}</a></li>
-                            {%- endfor %}
-                        </ul>
-                    </details>
-                    <button type="button" class="square" data-theme-switch>
-                        <span class="when-dark">{{ icon("sun", 21) }}<span class="sr-only">{{ t["nav.theme_light"] }}</span></span>
-                        <span class="when-light">{{ icon("moon", 21) }}<span class="sr-only">{{ t["nav.theme_dark"] }}</span></span>
-                    </button>
-                </div>
-            </footer>
         </div>
         {% include "partials.languages" %}
     </body>
