@@ -338,7 +338,8 @@ function createFavourites(ctl: Page): Favourites {
             return under;
         },
         outlived({ kind, id, route_id, covers_route }) {
-            if (kind !== 'outing' || covers_route || !route_id) return;
+            // A walker's route names itself as its route: put in its own place it would be opened without end.
+            if (kind !== 'outing' || covers_route || !route_id || route_id === id) return;
             const under = list()?.find((entry) => entry.id === route_id && entry.result?.id === id)?.id;
             if (under && whose() !== GUEST) void load();
             return under;
