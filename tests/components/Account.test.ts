@@ -19,6 +19,7 @@ import { h, ref, type Component } from 'vue';
 import en from '../../lang/en.json';
 import nb from '../../lang/nb.json';
 import es from '../../lang/es.json';
+import termsRefusal from '../fixtures/api/register-terms.json';
 import { inertia } from './inertia-stub';
 import { PasskeyError } from '../../resources/js/account/passkeys';
 import type { SignIn } from '../../resources/js/account';
@@ -456,7 +457,8 @@ describe('Register', () => {
         expect(checkbox.labels![0]!.textContent).toContain('2026-12-26');
         await submit(host);
         expect(inertia.visits[0]!.data.terms_version).toBe('');
-        inertia.visits[0]!.refuse({ terms_version: 'account.error.terms' });
+        // Inertia shows the first message for each field. The API sends the whole list.
+        inertia.visits[0]!.refuse({ terms_version: termsRefusal.errors.terms_version[0]! });
         await nextTick();
         await nextTick();
         expect(document.activeElement).toBe(checkbox);

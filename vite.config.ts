@@ -40,6 +40,8 @@ export default defineConfig({
         ignorePatterns: [
             '**/*.md',
             'resources/views/**',
+            // The Rust HTTP tests write the JSON that all three clients read.
+            'tests/fixtures/api/*.json',
             'tests/fixtures/gpx/**',
             'tests/fixtures/generated/**',
             'tests/fixtures/manifest.json',

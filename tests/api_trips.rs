@@ -3757,6 +3757,7 @@ async fn a_fenced_checkpoint_rejects_late_batches(app: Application) -> laravel::
         let late = scene.post(&route, json!({"points": walk(0, 3)})).await;
         late.assert_status(409);
         assert_eq!(late.json()["upload_epoch"], 1);
+        support::answers::check("upload-conflict", late.json());
         assert_eq!(points_stored(&uuid).await, 0);
 
         let resend = json!({"points": walk(0, 2), "upload_epoch": 1});

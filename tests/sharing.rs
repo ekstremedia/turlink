@@ -2342,6 +2342,8 @@ fn expected_cells_of(range: RangeInclusive<usize>) -> usize {
 async fn a_trip_too_short_to_show_anything_after_the_cut_answers_an_empty_track(
     app: Application,
 ) -> laravel::Result<()> {
+    let now: laravel::time::Timestamp = "2026-12-29T12:00:00Z".parse().unwrap();
+    app.travel_to(now.in_tz("UTC").unwrap());
     for mount in MOUNTS {
         let site = Site::on(&app, mount);
         let owner = site.person("mari").await?;
@@ -2379,6 +2381,33 @@ async fn a_trip_too_short_to_show_anything_after_the_cut_answers_an_empty_track(
             );
         }
         assert_eq!(leaks(&json, 30, None), Vec::<usize>::new());
+
+        if mount == Mount::Api {
+            // Use the very same walk for the two mobile reads. The grant code never enters a fixture.
+            let list = site.get(&fred, "/trips/shared").await;
+            list.assert_ok();
+            let link = site
+                .post(
+                    &owner,
+                    &format!("/trips/{trip}/shares"),
+                    json!({"kind":"link", "hide_ends_m":200, "expires_in_days":null}),
+                )
+                .await;
+            link.assert_status(201);
+            let link = link.json();
+            let code = link["shares"][0]["code"].as_str().unwrap();
+            let public = app.get(format!("/api/shared/{code}")).await;
+            public.assert_ok();
+            let mut list = list.json();
+            let mut public = public.json();
+            assert_eq!(list["trips"][0]["new"], true);
+            for summary in [&mut list["trips"][0], &mut public["trip"]] {
+                assert_eq!(summary["uuid"], trip);
+                summary["uuid"] = json!("10000000-0000-4000-8000-000000000001");
+            }
+            support::answers::check("shared-list-empty", list);
+            support::answers::check("shared-link-empty", public);
+        }
         // It draws nothing and heats nothing.
         let lines = site.get(&fred, &format!("/trips/lines?{VIEW}&friends=1")).await.json();
         assert_eq!(lines["features"], json!([]));
