@@ -10,7 +10,8 @@ use crate::http::handlers::api::friends::{ExactUsername, accepted_response, frie
 use crate::http::handlers::api::private_json;
 use crate::models::{Friendship, FriendshipChange, User};
 
-/// `POST friends/{id}/accept`: only a request made **to** this account, still pending; anything else is a `404`.
+/// `POST friends/{id}/accept`: only a request made **to** this account. Sent again after a lost answer it is the same
+/// friendship; anything else, a request that was withdrawn too, is a `404`.
 pub async fn store(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Response> {
     let friendship = Friendship::accept(user.id, friendship_id(&id)?).await?.or_abort(404)?;
 

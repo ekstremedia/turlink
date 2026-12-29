@@ -627,9 +627,11 @@ export function createTrips(deps: TripsDeps): Trips {
             !stale?.aborted;
         const checked = listedRights;
         const observedDeadline = expires.get(uuid);
-        // A walk cut since it was read (here, in another tab, or elsewhere) is read again.
+        // A walk cut or renamed since it was read (here, in another tab, or elsewhere) is read again.
         const kept = loaded.get(uuid);
-        if (kept && (kept.cut ?? '') === cutKey(deviceTrip(uuid)?.cut)) return kept;
+        const known = deviceTrip(uuid);
+        const same = (kept?.cut ?? '') === cutKey(known?.cut) && (!known || kept?.name === nameOfDevice(known, deps.t));
+        if (kept && same) return kept;
         const core = await deps.core();
         if (!current()) return null;
         const held = deviceTrip(uuid);

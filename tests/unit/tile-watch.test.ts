@@ -66,6 +66,15 @@ describe('the tile watch', () => {
         expect(reports).toEqual([true]);
     });
 
+    it('takes the note away on a view that has all its tiles, though none came to say so', () => {
+        const { tiles, reports, lose } = watch();
+        lose(TILES_LOST_MIN);
+        tiles.idle(false);
+        // The map is moved back to where its tiles are kept: it asks for nothing.
+        tiles.idle(true);
+        expect(reports).toEqual([true, false]);
+    });
+
     it('is "not failed" at once when the person asks again, until the next idle says otherwise', () => {
         const { tiles, reports, lose } = watch();
         lose(TILES_LOST_MIN);

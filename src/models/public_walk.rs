@@ -5,7 +5,9 @@
 use super::{ApiToken, TripPolicy};
 use laravel::cache;
 use laravel::db;
+use laravel::hash::{self, PasswordHash};
 use laravel::prelude::*;
+use laravel::rate_limit::{self, Limit};
 use laravel::str::Uuid;
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -131,32 +133,99 @@ pub(super) async fn viewers(nonce: &str, viewer: Option<Uuid>) -> Option<usize> 
     tokio::time::timeout(Duration::from_millis(50), lookup).await.ok()?.ok()
 }
 
-impl TripPolicy {
-    /// The walk behind the link `code`: all of it, or what is new after the version `since`. `viewer` is the tab that
-    /// asks. A `404` says that the link shows nothing: it was never one, it was removed, or its sharing has ended.
-    ///
-    /// One statement checks the permission and reads the data, so that the two always agree. The answer never holds a
-    /// raw fix, an internal id, the recorder's secret or anything the owner did not choose to show.
-    pub(crate) async fn public_walk(code: &str, since: Option<i64>, viewer: Option<Uuid>) -> laravel::Result<Value> {
+/// Keep a protected code out of reach of older servers that know only plain digests.
+pub(super) fn link_digest(code: &str, protected: bool) -> String {
+    let digest = ApiToken::hash(code);
+    if protected { format!("locked:{digest}") } else { digest }
+}
+
+/// Exactly one of the indexed columns can match a well-formed code.
+struct Link {
+    legacy: Option<String>,
+    short: Option<String>,
+}
+
+impl Link {
+    fn checked(code: &str, protected: bool) -> laravel::Result<Self> {
         let short = code.len() == 22
             && code
                 .bytes()
                 .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'));
         let legacy = code.len() == 64 && code.bytes().all(|c| c.is_ascii_hexdigit());
         laravel::abort_if(!short && !legacy, 404)?;
-        // A code has either the short form or the older, long one. The digest of the other is NULL, so that PostgreSQL
-        // only looks in the index that can hold it.
-        let digest = legacy.then(|| ApiToken::hash(code));
-        let short_digest = short.then(|| ApiToken::hash(code));
+        Ok(Self {
+            legacy: legacy.then(|| link_digest(code, protected)),
+            short: short.then(|| link_digest(code, protected)),
+        })
+    }
+}
+
+fn token_key(token: &str) -> String {
+    format!("live-access:{}", ApiToken::hash(token))
+}
+
+impl TripPolicy {
+    /// Unlock this publication only. Both versions of its link share one attempt limit. An expired or replaced
+    /// publication cannot be read even if a successful password check was still in flight when it ended.
+    pub(crate) async fn unlock_walk(code: &str, password: &str) -> laravel::Result<String> {
+        let Link { legacy, short } = Link::checked(code, true)?;
+        #[derive(db::FromRow)]
+        struct Locked {
+            public_nonce: String,
+            public_password_hash: PasswordHash,
+        }
+        let link = db::query!(
+            "SELECT s.public_nonce, s.public_password_hash
+             FROM live_sources s JOIN trips t ON t.id = s.trip_id JOIN users u ON u.id = t.user_id
+             WHERE (s.public_digest = {legacy} OR s.public_short_digest = {short})
+                AND s.public_password_hash IS NOT NULL AND s.public_mask <> 0 AND s.verified_next_seq = t.next_seq
+                AND t.ended_at IS NULL AND u.banned_at IS NULL
+                AND s.grant_until > statement_timestamp() AND s.source_until > statement_timestamp()"
+        )
+        .select_one_as::<Locked>()
+        .await?
+        .or_abort(404)?;
+        let key = format!("live-unlock:{}", ApiToken::hash(&link.public_nonce));
+        rate_limit::attempt(&key, Limit::per_minute(10)).await??;
+        laravel::abort_if(!hash::check(password, &link.public_password_hash).await, 401)?;
+        rate_limit::clear(&key).await?;
+        let token = laravel::str::random(64);
+        cache::put(&token_key(&token), &link.public_nonce, 8.hours()).await?;
+        Ok(token)
+    }
+
+    /// The walk behind the link `code`. A locked link asks for its password with a 401 and reads no chunks.
+    /// One statement checks the current grant and the unlocked publication while reading only approved fields.
+    pub(crate) async fn public_walk(
+        code: &str,
+        access: Option<&str>,
+        since: Option<i64>,
+        viewer: Option<Uuid>,
+    ) -> laravel::Result<Value> {
+        let Link {
+            legacy: digest,
+            short: short_digest,
+        } = Link::checked(code, false)?;
+        let Link {
+            legacy: locked,
+            short: locked_short,
+        } = Link::checked(code, true)?;
+        let unlocked: Option<String> = match access {
+            Some(token) if token.len() == 64 && token.bytes().all(|b| b.is_ascii_alphanumeric()) => {
+                cache::get(&token_key(token)).await?
+            }
+            _ => None,
+        };
         #[derive(db::FromRow)]
         struct Display {
             public_nonce: String,
-            payload: Value,
+            payload: Option<Value>,
         }
         // The bits in the SQL are those named above: 1 trail, 2 position, 4 summary, 8 graphs, 16 name, 32 username. 13
         // is the trail, the summary and the graphs, which is what a chunk holds.
-        let mut display = db::query!(
-            "SELECT s.public_nonce, jsonb_strip_nulls(jsonb_build_object(
+        let display = db::query!(
+            "SELECT s.public_nonce, CASE WHEN s.public_password_hash IS NULL OR s.public_nonce = {unlocked}
+              THEN jsonb_strip_nulls(jsonb_build_object(
                 'server_ms', floor(extract(epoch FROM statement_timestamp()) * 1000),
                 'valid_until_ms', floor(extract(epoch FROM least(s.grant_until, s.source_until,
                     statement_timestamp() + interval '15 seconds')) * 1000),
@@ -173,11 +242,11 @@ impl TripPolicy {
                        'graphs', CASE WHEN (s.public_mask & 8) <> 0 THEN c.graphs END) ORDER BY c.part)
                      FROM live_chunks c WHERE c.trip_id = s.trip_id AND NOT d.same
                          AND (s.public_mask & 13) <> 0
-                         AND c.part >= CASE WHEN d.delta THEN s.delta_part ELSE 0 END), '[]'::jsonb))) AS payload
+                         AND c.part >= CASE WHEN d.delta THEN s.delta_part ELSE 0 END), '[]'::jsonb))) END AS payload
               FROM live_sources s JOIN trips t ON t.id = s.trip_id JOIN users u ON u.id = t.user_id
               CROSS JOIN LATERAL (SELECT ({since}::bigint = s.projection_version) IS TRUE AS same,
                 ({since}::bigint = s.projection_version - 1 AND s.delta_part IS NOT NULL) IS TRUE AS delta) d
-              WHERE (s.public_digest = {digest} OR s.public_short_digest = {short_digest})
+              WHERE (s.public_digest IN ({digest}, {locked}) OR s.public_short_digest IN ({short_digest}, {locked_short}))
                 AND s.public_mask <> 0 AND s.verified_next_seq = t.next_seq
                 AND t.ended_at IS NULL AND u.banned_at IS NULL
                 AND s.grant_until > statement_timestamp() AND s.source_until > statement_timestamp()"
@@ -185,10 +254,11 @@ impl TripPolicy {
         .select_one_as::<Display>()
         .await?
         .or_abort(404)?;
+        let mut payload = display.payload.or_abort(401)?;
         if let Some(count) = viewers(&display.public_nonce, viewer).await {
-            display.payload["public_viewers"] = json!(count);
+            payload["public_viewers"] = json!(count);
         }
-        Ok(display.payload)
+        Ok(payload)
     }
 
     /// What the preview picture at the address `id` shows, while the link is active. The `id` opens the picture alone,
@@ -202,7 +272,7 @@ impl TripPolicy {
                 'position', CASE WHEN (s.public_mask & 2) <> 0 AND s.position IS NOT NULL
                     THEN jsonb_build_array(s.position->'lon', s.position->'lat') END)
             FROM live_sources s JOIN trips t ON t.id = s.trip_id JOIN users u ON u.id = t.user_id
-            WHERE s.public_preview = {id} AND (s.public_mask & 65) = 65 AND s.verified_next_seq = t.next_seq
+            WHERE s.public_preview = {id} AND s.public_password_hash IS NULL AND (s.public_mask & 65) = 65 AND s.verified_next_seq = t.next_seq
               AND t.ended_at IS NULL AND u.banned_at IS NULL
               AND s.grant_until > statement_timestamp() AND s.source_until > statement_timestamp()"
         )

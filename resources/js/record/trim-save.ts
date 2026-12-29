@@ -5,7 +5,7 @@
 // is not told what was asked: it follows the server's summary of the trip (`followCut` in `library.ts`), from the answer here,
 // from the track read after a lost answer, or from the next list of trips. So a cut made in another browser reaches it too.
 import { parseTrip, type ServerTrip } from '../trips/api';
-import { followCut, type Ruler } from './library';
+import { followCut, followName, type Ruler } from './library';
 import type { Store } from './store';
 import type { Reply } from './sync';
 import type { TrimFix } from './trim';
@@ -71,7 +71,10 @@ export function isCut({ fromSeq, toSeq }: ReturnType<typeof cutSeqs>, seq: reado
 /** Brings this device's copy, when it has one, in step with a summary of the server; says whether it marked anything. */
 export async function followServer(deps: TrimDeps, uuid: string, summary: unknown): Promise<boolean> {
     const walk = await deps.store.trip(uuid);
-    return !!walk && walk.owner === deps.owner() && followCut(deps.store, walk, summary, deps.ruler);
+    if (walk?.owner !== deps.owner()) return false;
+    // An automatic name is made anew for what is left of the trip.
+    await followName(deps.store, walk, summary);
+    return followCut(deps.store, walk, summary, deps.ruler);
 }
 
 /**

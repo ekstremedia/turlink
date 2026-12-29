@@ -45,6 +45,9 @@ const NUDGE_LARGE_M = 10;
 /** How far the buttons that draw "a point to the north" put it from the end of the route, in metres. */
 export const DRAW_STEP_M = 100;
 
+/** How long an edit waits for the terrain's height before it is made without one. Every later edit waits behind it. */
+export const TERRAIN_WAIT_MS = 5_000;
+
 /**
  * What the map, which is loaded on its own and later, gives the editor: the ground's height at a place (from the terrain
  * tiles, `null` where there is none), and the place at the middle of the map. The editor holds no map code, so a visitor
@@ -246,6 +249,8 @@ export function createEditing(
     const focusedSuggestion = shallowRef<number | null>(null);
     const breakNext = shallowRef(false);
     let map: MapAccess | null = null;
+    /** Lookups that ran out of time and are still out. Until they end no other edit waits: a stroke asks many times. */
+    let overdue = 0;
 
     function say(text: string) {
         announcement.value = text;
@@ -397,29 +402,56 @@ export function createEditing(
 
     /**
      * What the terrain says about the height at a place: `ele` is the ground's height, or null when there is none (no map
-     * yet, or the terrain has no tile there). `unread` is a lookup that FAILED (the network): the height is not known for now,
-     * which is not the same as the terrain having none, and is told differently. The call journalled is what is made, with
-     * no height either way, so a replay gives the same trip without any terrain.
+     * yet, or the terrain has no tile there). `unread` is a lookup that FAILED or did not answer in time (the network): the
+     * height is not known for now, which is not the same as the terrain having none, and is told differently. The call
+     * journalled is what is made, with no height either way, so a replay gives the same trip without any terrain.
      */
     async function lookup(lon: number, lat: number): Promise<{ ele: number | null; unread: boolean }> {
+        let timer: ReturnType<typeof setTimeout> | undefined;
         try {
-            return { ele: (await map?.heightAt(lon, lat)) ?? null, unread: false };
+            const height = map?.heightAt(lon, lat);
+            // With no wait a height that the map already has still comes first: it needs no turn of the event loop.
+            const wait = overdue ? 0 : TERRAIN_WAIT_MS;
+            const late = new Promise<never>((_, reject) => {
+                timer = setTimeout(() => {
+                    if (wait && height) {
+                        const answered = () => void overdue--;
+                        overdue++;
+                        height.then(answered, answered);
+                    }
+                    reject(new Error('the terrain did not answer in time'));
+                }, wait);
+            });
+            return { ele: (await Promise.race([height, late])) ?? null, unread: false };
         } catch {
             return { ele: null, unread: true };
+        } finally {
+            clearTimeout(timer);
         }
     }
 
     const heightAt = async (lon: number, lat: number) => (await lookup(lon, lat)).ele;
 
-    /** Drawn points use terrain. For a computed height in a file the core tries neighbours first. Recorded heights stay. */
-    function needsHeight(now: Track, at: number) {
-        const computed = ((now.marks?.[at] ?? 0) & MARK_HEIGHT_COMPUTED) !== 0;
-        return now.edit.drawn || computed;
-    }
+    type Move = Extract<GeometryEdit, { op: 'move' }>;
 
-    function heightForMove(at: number, lon: number, lat: number) {
-        const now = track();
-        return now && needsHeight(now, at) ? heightAt(lon, lat) : undefined;
+    /**
+     * Gives `moves` the terrain's height at their new places, a few at a time. A height that could not be read stays as it is:
+     * a weak signal must not empty a route of the heights it has. Resolves to the sentence that says so, or to nothing.
+     */
+    async function readHeights(now: Track, moves: Move[]): Promise<string> {
+        // Drawn points use terrain. For a computed height in a file the core tries neighbours first. Recorded heights stay.
+        const asked = moves.filter(({ at }) => now.edit.drawn || (now.marks?.[at] ?? 0) & MARK_HEIGHT_COMPUTED);
+        const kept: Move[] = [];
+        for (let i = 0; i < asked.length && askedOf === openFile(); i += 8) {
+            await Promise.all(
+                asked.slice(i, i + 8).map(async (move) => {
+                    const { ele, unread } = await lookup(move.lon, move.lat);
+                    move.ele = unread ? now.ele[move.at]! : ele;
+                    if (unread) kept.push(move);
+                }),
+            );
+        }
+        return kept.length && now.edit.drawn ? ' ' + t('gpx.edit.heights_kept') : '';
     }
 
     /** Read the latest positions when a queued nudge starts. Project the whole shape before waiting for any terrain. */
@@ -427,24 +459,15 @@ export function createEditing(
         return queue(async () => {
             const now = track();
             if (!now?.edit.editable || !now.pointCount) return false;
-            type Move = Extract<GeometryEdit, { op: 'move' }>;
-            const terrain: Move[] = [];
-            const edits = Array.from({ length: indices?.length ?? now.pointCount }, (_, i) => {
+            const edits = Array.from({ length: indices?.length ?? now.pointCount }, (_, i): Move => {
                 const at = indices?.[i] ?? i;
-                const edit: Move = { op: 'move', at, ...position(now, at, i) };
-                if (needsHeight(now, at)) terrain.push(edit);
-                return edit;
+                return { op: 'move', at, ...position(now, at, i) };
             });
-            // Most recordings need no height lookups and no per-point promises.
-            for (let i = 0; i < terrain.length; i += 8) {
-                if (askedOf !== openFile()) return false;
-                await Promise.all(
-                    terrain.slice(i, i + 8).map(async (edit) => {
-                        edit.ele = await heightAt(edit.lon, edit.lat);
-                    }),
-                );
-            }
-            return run({ op: 'gesture', edits }, () => t('gpx.edit.changed_points', { count: number(edits.length) }));
+            const heights = await readHeights(now, edits);
+            return run(
+                { op: 'gesture', edits },
+                () => t('gpx.edit.changed_points', { count: number(edits.length) }) + heights,
+            );
         });
     }
 
@@ -747,10 +770,13 @@ export function createEditing(
         select,
         move: (at, lon, lat) =>
             queue(async () => {
-                const ele = await heightForMove(at, lon, lat);
-                return run({ op: 'move', at, lon, lat, ...(ele === undefined ? {} : { ele }) }, () => {
+                const now = track();
+                if (!now) return false;
+                const move: Move = { op: 'move', at, lon, lat };
+                const heights = await readHeights(now, [move]);
+                return run(move, () => {
                     select(at);
-                    return t('gpx.edit.done.move', { number: number(at + 1) });
+                    return t('gpx.edit.done.move', { number: number(at + 1) }) + heights;
                 });
             }),
         drawAt: draw,
@@ -837,13 +863,16 @@ export function createEditing(
                 if (!now || at === null) return false;
                 const step = DIRECTIONS[direction];
                 const place = offsetPlace(now.lon[at]!, now.lat[at]!, step.east * metres, step.north * metres);
-                const ele = await heightForMove(at, place.lon, place.lat);
-                return run({ op: 'move', at, ...place, nudge: true, ...(ele === undefined ? {} : { ele }) }, () =>
-                    t('gpx.edit.done.nudge', {
-                        number: number(at + 1),
-                        metres: number(metres),
-                        direction: t(`gpx.edit.direction.${direction}`),
-                    }),
+                const move: Move = { op: 'move', at, ...place, nudge: true };
+                const heights = await readHeights(now, [move]);
+                return run(
+                    move,
+                    () =>
+                        t('gpx.edit.done.nudge', {
+                            number: number(at + 1),
+                            metres: number(metres),
+                            direction: t(`gpx.edit.direction.${direction}`),
+                        }) + heights,
                 );
             });
         },

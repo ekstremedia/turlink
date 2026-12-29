@@ -68,18 +68,19 @@ break it easily:
 
 1. `pressRecord` in the controller loads the core. It stops if the browser has refused the position.
 2. `recorder.ts` takes a Web Lock, so that one tab records at a time. It holds the lock while the walk is paused too.
-3. A position worse than 150 m is dropped, and so is one that comes sooner than the chosen interval.
+3. A position worse than 150 m is dropped, and so is one that comes sooner than the chosen interval, one from before the
+   press, and one more than 10 minutes ahead of the device's clock (R18 of [map-screen.md](map-screen.md)).
 4. Each position is written to IndexedDB before the next is taken: first the original (`fixes`), then the upload queue
    (`queue`) if it is outside every hidden zone, then the trip. A crash loses one position at most.
 5. After a pause, a reload or a zone, the next queued point carries `new_segment`. No distance is counted across it.
-6. `sync.ts` creates the trip, sends the points in batches of 500, and sends the end last. It runs every 15 seconds, or
+6. `sync.ts` creates the trip, sends the points in batches of 500 or fewer, and sends the end last. It runs every 15 seconds, or
    as soon as 500 points wait. A point's `seq` is its place in the queue.
 7. Save and Discard are in `finishing.ts`. A discarded walk is deleted on the server before any points are sent.
 
 The upload reads nothing but the queue. Three promises follow the walk all the way:
 
 - It is never sent under another account than its own. A guest's walk goes to an account only if the person says yes to
-  that at the first sign-in.
+  that (R10a). A walk that goes on through a sign-in is the guest's until it ends, and the question comes then.
 - Unsent points are never deleted because the server answered `404`.
 - Nothing is sent until the server has confirmed the account in this page load.
 
@@ -98,7 +99,7 @@ maths is in `record/zones.ts`.
 | `recorder.ts` | A position inside a zone is kept on the device and never queued. If the zones cannot be read, every position counts as inside. |
 | `sync.ts`, before each batch | Reads the zones again and takes out what is inside. This covers a zone that another tab has just made. |
 | `record/dispatch.ts` | A lock shared by all tabs, so that a request and a change of zones never overlap |
-| `hidden-zones.ts` | A new or larger zone cuts every unsent queue. Confirmed uploads are cut by `seq` on request. For a lost reply, `sync.ts` first blocks delayed batches and removes newly confirmed hidden points. |
+| `hidden-zones.ts` | A new or larger zone cuts every unsent queue. Confirmed uploads are cut by `seq` on request, and a `429` is waited out without the lock. For a lost reply, `sync.ts` first blocks delayed batches and removes newly confirmed hidden points. |
 | `boxForServer` | What the server is told about the view when it is asked for trips. A large box is rounded. A small one is exact, and is not sent when a zone reaches into it. |
 | `regionForServer` | The same for the heatmap: always a region on a grid, which no zone changes |
 | `record/publication.ts` | Live sharing shows only points that the server has acknowledged, and only while the zones are unchanged |
@@ -127,7 +128,14 @@ map are vector tiles from our server (`map/route-paths.ts`), described in [route
 ## Friends on the map
 
 On a developer's site a websocket carries hints and no positions. A hint makes the page ask the server again over HTTP,
-where every read is checked (`record/updates.ts`). A public site has no websocket yet, and the page asks on its own.
+where every read is checked (`record/updates.ts`). A public site has no websocket yet and answers `204`. The page then
+asks by itself: for the friends every 10 seconds, counted from the last question, and for the counts of requests and
+shared trips once a minute. It asks for neither while the page is hidden or a walk is recorded.
+
+A read of the friends that gets no answer, or a `5xx`, is tried again after 1 and 2 seconds, and then at the ordinary
+pace. The friends leave the map meanwhile. "Disconnected" means that a socket was lost, or that the last question
+failed where the page asks by itself.
+
 `trips/live-friends.ts` holds the answer in memory only: one list that allows every marker, and one trail at a time. It
 never enters the device's store, the page's props or the address.
 
@@ -135,7 +143,12 @@ The positions go when the permission runs out, and when the browser is offline, 
 recorded. Code that copies the picture of the map must respect this. The fade into 3D takes no copy while a friend's
 trail shows.
 
-A person's own live sharing is in `trips/live-sharing.ts` and `record/publication.ts`.
+A person's own live sharing is in `trips/live-sharing.ts` and `record/publication.ts`. A renewal without an answer, or with
+a `5xx`, is tried again at every beat until the lease has run out by `performance.now()`, which no change of the clock
+moves. No position is sent meanwhile. A share that ends without the person's Stop leaves `sharingEnded` on the walk, and
+the map says so until the walk is shared again. A round of `sync.ts` begins with the walk that is shared, and a long
+upload of another walk ends the round when that share has to be renewed or stopped. It also ends for work that waits in
+`exclusive`, such as Share or Finish. A running walk's turn sends only what was queued when it began.
 
 ## Addresses
 
@@ -146,12 +159,16 @@ The address follows the view, so that a copied link opens the same map:
 /map#14.2/61.5/8.8/30/45&satellite      a bearing, a pitch (one that is given means 3D) and a layer
 ```
 
-`map/view-link.ts` reads and writes the format.
+`map/view-link.ts` reads and writes the format. The server writes it in emails (`src/support/map_link.rs`), since an
+installed app opens every link to `/map` and reads only what is after the `#`. `tests/fixtures/map-links.json` holds the
+two together.
 
 - What a link leaves out has a fixed meaning, whatever the settings of the person who opens it.
 - The layers in a link apply to that visit and are not saved.
 - Unknown words are ignored, so an older client can open a newer link.
 - `r=` names a public route. A private trip is never written to the address.
+- `/map?r=<id>`, without a place, opens a route on the website and shows all of it. Older emails and exported GPX files
+  have it, so it must go on working.
 - `#walk=<code>` starts to follow a shared trip and is then taken out of the address. `#find` opens the finder.
 
 `map/view-writer.ts` writes at most every 400 ms, and passes on `history.state`, where Inertia keeps its page. To remove
@@ -202,6 +219,28 @@ back to flat if the terrain does not load.
 `/map` has no service worker. An open page goes on recording without a network and sends the walk later, but the page
 cannot be opened without one. The worker belongs to the GPX tool ([offline.md](offline.md)). Where the tool has
 been used, it also answers for the scripts that MapLibre runs as workers.
+
+## A weak signal
+
+What a map did not get is asked for again without a press: when the browser says that the network is back, and after 5,
+15, 45 and then every 60 seconds, since a phone in the mountains often counts as connected all the time. Nothing is asked
+for while the page is hidden. After a `429` it waits a minute, and a `404` is an answer. The clock is `map/retry.ts`, and
+all our maps use it. Something else that came, such as a new reading of a live link, shortens one wait a minute at most
+(`soon`).
+
+- **The map's code and its style** are the page's to ask for again (`MapCanvas.vue`, `TripMap.vue`, `PublicWalkMap.vue`).
+  The first two have "Try again" too. A browser without WebGL gets no other try. A style that hangs is given up after 30
+  seconds, or no later try could begin.
+- **The style of a base layer** that was chosen is `showChosen` in `live-map.ts`. The map stays as it was until it is here.
+- **Tiles**, and an archive whose header could not be read, are `map/lost-tiles.ts`. MapLibre never asks for them again
+  while they are in view. They are read first and handed to MapLibre when they can be had, or the coarser picture that
+  stands in for them would blink at every try. One is read alone, and the others only when the server works. One that
+  failed goes last. `/map` and a trip's map say so when parts are missing after the first try. A live link and the
+  preview of a route say nothing.
+- **The marked routes' tiles** are `map/route-tiles.ts`, which asks the gate of a recorded walk first.
+- **The contour worker** is loaded again by `whenContours` (`map/protocols.ts`).
+
+A button that goes when the map comes by itself hands on the focus it may have.
 
 ## Mistakes that are easy to make
 

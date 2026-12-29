@@ -29,8 +29,9 @@ function problemOf(error: unknown): StoreProblem {
         case 'InvalidStateError':
         case 'NotSupportedError':
             return 'unavailable';
+        // The database on this device has a higher version than the one asked for.
         case 'VersionError':
-            return 'version';
+            return 'newer';
         default:
             return 'failed';
     }
@@ -47,8 +48,9 @@ const isBuffer = (value: unknown): value is ArrayBuffer =>
 function readInfo(record: unknown): StoredInfo {
     const info = record as Partial<StoredInfo & { schema: number }> | null | undefined;
     if (!info || typeof info !== 'object') throw new StoreError('corrupt');
+    if (typeof info.schema !== 'number') throw new StoreError('corrupt');
     // A copy of another version: not read any further, because its other fields may mean something else.
-    if (info.schema !== SCHEMA) throw new StoreError(typeof info.schema === 'number' ? 'version' : 'corrupt');
+    if (info.schema !== SCHEMA) throw new StoreError(info.schema > SCHEMA ? 'newer' : 'version');
     if (typeof info.id !== 'string' || typeof info.name !== 'string' || !Number.isFinite(info.savedAt)) {
         throw new StoreError('corrupt');
     }

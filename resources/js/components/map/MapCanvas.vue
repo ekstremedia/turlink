@@ -5,13 +5,15 @@
 // zones flow from the controller into the map, and a pan, a rotate or a pinch flows back as "follow ends". The controls' asks
 // (zoom, fit, 3D, "Try again") go the other way through the `MapView` handle, which this component fills in once the map is up.
 //
-// A failure to start the map (no WebGL, a chunk that would not load) is a sentence in the host's place and nothing else:
-// the record button, the numbers and the finder still work without a picture.
+// A failure to start the map (no WebGL, a chunk or a style that would not load) is a sentence in the host's place and nothing
+// else: the record button, the numbers and the finder still work without a picture. What was lost on the way is asked for again,
+// by itself (`map/retry.ts`) and with "Try again".
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, toRaw, useTemplateRef, watch, type Component } from 'vue';
 import { localPreview } from '../../mark/access';
 import { icons } from '../../icons';
 import { useI18n } from '../../i18n';
 import type { LiveMap } from '../../map/live';
+import { createRetry } from '../../map/retry';
 import { resetMapView, type MapCamera, type MapView } from '../../map/view';
 import type { Controller } from '../../record/controller';
 import { visibleLayer } from '../../record/satellite';
@@ -40,6 +42,8 @@ let unmountPreview: (() => void) | undefined;
 const host = useTemplateRef<HTMLElement>('host');
 const failed = ref(false);
 watch(failed, (now) => (props.view.failed = now));
+/** This browser draws no map: there is nothing to try again. */
+const unable = ref(false);
 let live: Awaited<ReturnType<typeof import('../../map/live').startLiveMap>> | null = null;
 let gone = false;
 
@@ -59,7 +63,24 @@ function moved() {
     emit('interact');
     window.dispatchEvent(new Event('turlink:move-map'));
 }
+/** The one try that is on its way: two at once would make two maps in one host. */
 let starting: Promise<void> | undefined;
+function start() {
+    if (live || gone) return Promise.resolve();
+    return (starting ??= load().finally(() => (starting = undefined)));
+}
+const retry = createRetry(startAgain);
+async function startAgain() {
+    await start();
+    // Friends who were waiting for the map have given up on it.
+    if (live && !gone && state.live && !removeFriends) void mountFriends();
+}
+/** "Try again": the sentence goes while the try is on its way, and the host takes the focus of the button that goes with it. */
+function pressAgain() {
+    host.value?.focus();
+    failed.value = false;
+    void startAgain();
+}
 let removeFriends: (() => void) | undefined;
 async function mountFriends() {
     removeFriends?.();
@@ -67,8 +88,7 @@ async function mountFriends() {
     const friends = state.live;
     if (!friends) return;
     await friends.renderer(async (current) => {
-        if (!live && failed.value) starting = start();
-        await starting;
+        await start();
         if (!current()) return;
         const map = live;
         if (!map || failed.value || gone || state.live !== friends) throw new Error('Map unavailable');
@@ -216,11 +236,10 @@ function drawWay(map: LiveMap | null = live) {
 }
 
 onMounted(() => {
-    starting = start();
+    void start();
     void mountFriends();
 });
-async function start() {
-    failed.value = false;
+async function load() {
     try {
         cameraUpdatedWhileStarting = false;
         const { startLiveMap } = await import('../../map/live');
@@ -239,7 +258,7 @@ async function start() {
                 props.ctl.releaseFollow();
             },
             onProblem: () => {
-                failed.value = true;
+                failed.value = unable.value = true;
                 state.live?.rendererFailure();
             },
             onView: (view) => Object.assign(props.view, view),
@@ -268,6 +287,10 @@ async function start() {
         });
         if (gone) return map.remove();
         live = map;
+        // "Try again" goes with the sentence, and may have the focus when the map comes by itself.
+        if (document.activeElement?.matches('[data-testid="map-start-again"]')) host.value?.focus();
+        failed.value = unable.value = false;
+        retry.done();
         Object.assign(props.view, {
             live: () => map,
             centre: () => map.centreOfMap(),
@@ -317,11 +340,15 @@ async function start() {
         }
     } catch {
         failed.value = true;
+        // A map that was made and then stopped would get a second one over it.
+        if (host.value?.querySelector('canvas')) unable.value = true;
+        if (!unable.value) retry.failed();
     }
 }
 onBeforeUnmount(() => {
     removeFriends?.();
     gone = true;
+    retry.dispose();
     if (import.meta.env.MODE === 'mark-map') unmountPreview?.();
     resetMapView(props.view);
     live?.remove();
@@ -466,6 +493,11 @@ watch(
 <template>
     <!-- It can take the focus where the map has nothing of its own that does (`MapScreen.vue`). -->
     <div ref="host" class="map-canvas" data-testid="map-canvas" data-map="host" tabindex="-1">
-        <p v-if="failed" role="alert">{{ t('map.error.no_map') }}</p>
+        <div v-if="failed" class="map-missing">
+            <p role="alert">{{ t('map.error.no_map') }}</p>
+            <button v-if="!unable" type="button" class="btn outline" data-testid="map-start-again" @click="pressAgain">
+                {{ t('map.note.tiles_retry') }}
+            </button>
+        </div>
     </div>
 </template>

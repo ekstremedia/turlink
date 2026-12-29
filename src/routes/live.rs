@@ -25,6 +25,10 @@ pub fn routes(route: &mut Router, mount: &str) {
     route
         .put("/trips/{uuid}/live/public", live_walks::publish)
         .middleware(Throttle::per_minute(30).bucket(format!("{mount}-live-share")));
+    // A separate route makes an older server reject a protected share instead of ignoring its password.
+    route
+        .put("/trips/{uuid}/live/public/protected", live_walks::protect)
+        .middleware(Throttle::per_minute(30).bucket(format!("{mount}-live-share")));
     route.delete("/trips/{uuid}/live", live_walks::stop);
     route.delete("/trips/{uuid}/live/{id}", live_walks::withdraw);
     route.post("/trips/{uuid}/live/lease", live_walks::renew);

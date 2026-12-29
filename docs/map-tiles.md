@@ -152,4 +152,9 @@ Check it with `curl -r 0-6 https://example.com/tiles/basemap-2026-12.pmtiles`, w
 4. Replace the old version where tests name it, and update `NOTICE` if a source changed. Run `npm test` and
    `cargo test --test tiles`.
 5. Copy the two archives to the server, check them, then deploy the new style.
-6. Delete the old archives some days later. Pages that are already open still ask for them.
+6. Keep the old archives for some months. A page or an app reads the style once and holds on to it, so one that has stayed
+   open goes on asking for the edition it began with, and gets an empty map without a word when the file is gone. Each
+   edition takes about 5.2 GB. Delete it when the server's log shows that nobody asks for it any more.
+
+Never let the old name lead to the new file, with a link or a redirect. Whoever still uses the old name holds that file's
+index and has kept parts of it for a year, and would read the wrong bytes of the new one.

@@ -19,10 +19,17 @@ export class WalkSessionChanged extends Error {}
 
 const GPX = 'application/gpx+xml';
 
+/**
+ * Who is signed in now, and whether that still holds. After a login no page remembers an id until the map has opened, so
+ * the id of `owner`, whom the server has named, may be written down later: that is the same person, not a change.
+ */
 function snapshot() {
     const generation = accountGeneration();
     const remembered = rememberedAccountId();
-    const current = () => generation === accountGeneration() && remembered === rememberedAccountId();
+    const current = (owner: number | null) => {
+        const now = rememberedAccountId();
+        return generation === accountGeneration() && (now === remembered || (now !== null && now === owner));
+    };
     return { generation, remembered, current };
 }
 
@@ -49,8 +56,10 @@ async function read<T>(
     signal.throwIfAborted();
     const { generation, remembered, current } = snapshot();
     const owner = id ?? remembered;
+    // Nobody is named before `me` has answered: `walkSession` compares the answer itself.
+    const changed = () => id !== null && !current(id);
     // A debounced preview can start after another tab has already signed in as somebody else.
-    const ownsHint = () => current() && (remembered === null || remembered === owner);
+    const ownsHint = () => current(owner) && (remembered === null || remembered === owner);
     const session =
         owner === null
             ? undefined
@@ -75,14 +84,14 @@ async function read<T>(
             const body = await response.json().catch(() => null);
             const message = body?.message;
             if ((await session?.refused(message)) && ownsHint()) rememberAccount(false, 'expired');
-            if (guest !== undefined && message === 'api.error.unauthenticated' && current()) return guest;
+            if (guest !== undefined && message === 'api.error.unauthenticated' && current(null)) return guest;
             throw new WalkSessionChanged();
         }
         session?.finish();
-        if (response.status === 412 || !current()) throw new WalkSessionChanged();
+        if (response.status === 412 || changed()) throw new WalkSessionChanged();
         if (!response.ok) throw new Error('walk unavailable');
         const result = await decode(response);
-        if (!current()) throw new WalkSessionChanged();
+        if (changed()) throw new WalkSessionChanged();
         return result;
     } finally {
         session?.finish();
@@ -107,8 +116,9 @@ export async function walkSession(signal: AbortSignal) {
         },
         null,
     );
-    if (!current()) throw new WalkSessionChanged();
-    return { id: viewer?.id ?? null, username: viewer?.username, current };
+    const id = viewer?.id ?? null;
+    if (!current(id)) throw new WalkSessionChanged();
+    return { id, username: viewer?.username, current: () => current(id) };
 }
 
 /** Read one page in recording order, even if every walk on this page is unfinished. */

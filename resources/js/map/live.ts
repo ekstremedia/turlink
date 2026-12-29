@@ -7,9 +7,10 @@ export type { BaseLayer, LiveMap } from './live-map';
 
 // The publication preview shares the already split map and worker, even when opened from the admin queue.
 export { AttributionControl, LngLatBounds, Map, Marker } from 'maplibre-gl';
-export { registerProtocols, followContourWorkers, startContours } from './protocols';
+export { registerProtocols, followContourWorkers, whenContours } from './protocols';
+export { watchLostTiles } from './lost-tiles';
 export { CONTOUR_SOURCE } from './contours';
-export { installLiveContours, liveStyle, showDetails, terrainOf } from './live-style';
+export { installLiveContours, isLostTile, liveStyle, showDetails, terrainOf } from './live-style';
 
 /** Start the compact preview credits closed, leaving both ends of a short route in view. */
 export function compactPreviewCredits(host: HTMLElement) {

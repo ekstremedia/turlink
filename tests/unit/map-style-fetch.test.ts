@@ -2,6 +2,8 @@
 // every trip, and a failure is not kept.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { fetchStyle, forgetStyle, STYLE_URL } from '../../resources/js/gpx/map-style';
+import { fetchStyle as fetchLiveStyle } from '../../resources/js/map/live-map';
+import { STYLE_MS } from '../../resources/js/map/retry';
 
 beforeEach(forgetStyle);
 afterEach(() => vi.unstubAllGlobals());
@@ -15,7 +17,15 @@ describe('fetchStyle', () => {
         const later = await fetchStyle();
 
         expect(fetched.mock.calls).toEqual([
-            [STYLE_URL, { credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error' }],
+            [
+                STYLE_URL,
+                {
+                    credentials: 'omit',
+                    referrerPolicy: 'no-referrer',
+                    redirect: 'error',
+                    signal: expect.any(AbortSignal),
+                },
+            ],
         ]);
         expect(second).toBe(first);
         expect(later).toBe(first);
@@ -43,5 +53,27 @@ describe('fetchStyle', () => {
 
         await expect(fetchStyle()).rejects.toThrow('offline');
         await expect(fetchStyle()).resolves.toEqual({ version: 8 });
+    });
+
+    // Coverage that goes with the connection open: the request says nothing, and every later try would wait for it.
+    it.each([
+        ['of the trips', () => fetchStyle()],
+        ['of /map', () => fetchLiveStyle('outdoor')],
+    ])('gives up a request %s that hangs, so that the next can be made', async (_which, ask) => {
+        const limit = new AbortController();
+        const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(limit.signal);
+        const hangs = (_url: string, init: RequestInit) =>
+            new Promise<Response>((_, reject) =>
+                init.signal!.addEventListener('abort', () => reject(init.signal!.reason)),
+            );
+        vi.stubGlobal('fetch', hangs);
+        const first = ask();
+        expect(timeout).toHaveBeenCalledWith(STYLE_MS);
+        limit.abort(new DOMException('', 'TimeoutError'));
+        await expect(first).rejects.toThrow(DOMException);
+        timeout.mockRestore();
+
+        vi.stubGlobal('fetch', async () => Response.json({ version: 8 }));
+        await expect(ask()).resolves.toEqual({ version: 8 });
     });
 });

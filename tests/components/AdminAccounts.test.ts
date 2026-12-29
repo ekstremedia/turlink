@@ -34,7 +34,8 @@ beforeEach(() => {
         'fetch',
         vi.fn(
             (url: string, init: RequestInit) =>
-                new Promise((resolve) => {
+                new Promise((resolve, reject) => {
+                    init.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
                     requests.push({
                         method: init.method!,
                         url,
@@ -45,7 +46,10 @@ beforeEach(() => {
         ),
     );
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+});
 
 /** Lets an answer reach the page. */
 async function settle() {
@@ -164,6 +168,27 @@ describe('a field that saves itself', () => {
         expect(input(host, 'username').value).toBe(value);
         expect(failure(host, 'username')).toBe(nb[key as keyof typeof nb]);
         expect(saved(host, 'username')).toBe('');
+    });
+
+    it('sends what was typed next when the answer to a save never comes', async () => {
+        vi.useFakeTimers();
+        const host = await accountPage();
+        const name = input(host, 'name');
+        await type(name, 'Ola Ny');
+        leave(name);
+        await type(name, 'Ola Nyest');
+        leave(name);
+        await vi.advanceTimersByTimeAsync(20_000);
+
+        expect(requests.map(({ body }) => body)).toEqual([
+            { name: 'Ola Ny', was: { name: 'Ola Eksempel' } },
+            { name: 'Ola Nyest', was: { name: 'Ola Eksempel' } },
+        ]);
+        // The first had reached the server after all: the page shows what is there, and says so.
+        requests[1]!.answer(409, { current: 'Ola Ny' });
+        await vi.advanceTimersByTimeAsync(0);
+        expect(name.value).toBe('Ola Ny');
+        expect(failure(host, 'name')).toBe(nb['admin.user.conflict']);
     });
 
     it('takes the administrator to the door when it has closed', async () => {

@@ -1,6 +1,7 @@
 //! The controls of one running recording and the narrow live read for its viewers, under `/account` (the web's
 //! recorder) and `/api` (the app's): `docs/app-api.md`, "Live consent for one walk".
 
+use laravel::hash::{self, Password};
 use laravel::http::{Response, StatusCode};
 use laravel::prelude::*;
 use laravel::str::Uuid;
@@ -27,10 +28,9 @@ pub async fn audience(
 
 /// Discover at most 100 authorized walks.
 pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Response> {
-    Ok(private_json(
-        StatusCode::OK,
-        json!({"walks": TripPolicy::live(&user, None,None,None,None).await?}),
-    ))
+    let walks = TripPolicy::live(&user, None, None, None, None).await?;
+    live_walk::map_checked(user.id).await;
+    Ok(private_json(StatusCode::OK, json!({"walks": walks})))
 }
 
 /// Optional cursor from the last authorized display. A missing or stale cursor means full resync.
@@ -104,12 +104,17 @@ pub struct Confirmation {
     share_from_start: bool,
     eligible: Option<String>,
     public_mask: Option<i32>,
+    #[validate(invalid = "api.error.invalid")]
+    password: Option<Password>,
     public_route: Option<String>,
     confirmation: Option<Uuid>,
 }
 
 impl Confirmation {
     fn proof(self, request: &Request) -> laravel::Result<live_walk::Proof> {
+        if self.password.is_some() {
+            invalid!(password => "api.error.invalid");
+        }
         if !self.share_from_start {
             invalid!("share_from_start" => "api.error.invalid");
         }
@@ -140,7 +145,7 @@ impl Confirmation {
 struct Selection {
     #[validate(
         required.message("api.error.required"),
-        one_of(["selected", "all"]).message("api.error.invalid"),
+        one_of(["selected", "all", "online"]).message("api.error.invalid"),
         invalid = "api.error.invalid"
     )]
     mode: String,
@@ -168,7 +173,11 @@ pub async fn replace(
             trip_uuid(&uuid)?,
             form.proof(&request)?,
             selected.friends,
-            selected.mode == "all",
+            match selected.mode.as_str() {
+                "all" => live_walk::Audience::All,
+                "online" => live_walk::Audience::Online,
+                _ => live_walk::Audience::Selected,
+            },
         )
         .await?,
     ))
@@ -297,8 +306,52 @@ pub async fn publish(
     let (form, request) = input.into_parts();
     Ok(private_json(
         StatusCode::OK,
-        live_walk::public(&user, trip_uuid(&uuid)?, form.proof(&request)?).await?,
+        live_walk::public(&user, trip_uuid(&uuid)?, form.proof(&request)?, None).await?,
     ))
+}
+
+/// Match the limits of the phone and of the framework's bcrypt password field.
+fn link_password(password: &Password) -> laravel::Result<&str> {
+    let value = password.as_str();
+    if value.trim() != value || value.chars().count() < 8 || value.chars().any(char::is_control) {
+        invalid!(password => "api.error.invalid");
+    }
+    Ok(value)
+}
+
+/// Publish a password-protected link. Hash before taking any database locks.
+pub async fn protect(
+    Authenticated(user): Authenticated<User>,
+    Params(uuid): Params<String>,
+    input: ValidRequest<Confirmation>,
+) -> laravel::Result<Response> {
+    let (mut form, request) = input.into_parts();
+    let Some(password) = form.password.take() else {
+        invalid!(password => "api.error.required");
+    };
+    let uuid = trip_uuid(&uuid)?;
+    let proof = form.proof(&request)?;
+    let hash = hash::make(link_password(&password)?).await?;
+    Ok(private_json(
+        StatusCode::OK,
+        live_walk::public(&user, uuid, proof, Some(hash)).await?,
+    ))
+}
+
+/// A viewer supplies the password once, separately from the secret in the link.
+#[laravel::input]
+#[validate(anyone)]
+pub struct Unlock {
+    #[validate(required.message("api.error.required"), invalid = "api.error.invalid")]
+    password: Password,
+}
+
+/// Issue a credential for this publication only. A fresh read still checks the lease, grant and account.
+pub async fn unlock(input: ValidRequest<Unlock>) -> laravel::Result<Response> {
+    let (form, request) = input.into_parts();
+    let code = request.bearer_token().or_abort(404)?;
+    let token = TripPolicy::unlock_walk(code, link_password(&form.password)?).await?;
+    Ok(private_json(StatusCode::OK, json!({"access_token": token})))
 }
 
 /// The credential travels only as a bearer header, never in an HTTP address.
@@ -308,6 +361,6 @@ pub async fn watch(Query(cursor): Query<Cursor>, request: Request) -> laravel::R
     let viewer = request.header("x-live-viewer").and_then(|id| trip_uuid(id).ok());
     Ok(private_json(
         StatusCode::OK,
-        TripPolicy::public_walk(code, cursor.since, viewer).await?,
+        TripPolicy::public_walk(code, request.header("x-live-access"), cursor.since, viewer).await?,
     ))
 }

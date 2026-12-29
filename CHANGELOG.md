@@ -16,6 +16,79 @@ written as [Release notes](docs/changelog.md) says.
 
 - Name the places of a GPX file whose text is too long to save or publish. The advice was to trim the line, because the
   server gave every refusal of a route the same key. It now names the title, the description, the places or the line.
+- Name the route after the `#`, beside a place, in the emails about a published route and about a report. An installed
+  Android app opens the address and reads only that part, so it showed the map without the route. `/map?r=` in emails
+  that were sent before, and in exported GPX files, works on the website as it did.
+- Keep reports on a walker's route, and on a reviewed outing, when a new version has the same line. They were bound to the
+  version, so a corrected title took published warnings away and left waiting reports that could never be approved. The
+  reviewer is now told which line a report is about, and how many published reports a new line takes off the route.
+- End a request of the administrators' pages that has no answer after 15 seconds, or a minute for a submission that is
+  opened to be read. On a network that hangs, a decision locked its dialog until the page was loaded again, and the
+  reason that was written was lost.
+- Answer a friend request that is accepted twice with the same friendship. After a lost answer the second press got a
+  404, and the apps took the new friend off the list.
+- Ask the server again for a map archive's header or directory that could not be read. One lost answer was kept for the
+  life of the page, so the map stayed blank until it was reloaded.
+- Load the contour lines' worker again after a lost try, on every map. "Contour lines" on a live link stays on and the
+  lines come when the signal is back.
+- Load the map of a live link again when its first load was lost, also while the walk's numbers go on arriving.
+- Start `/map` again when its code or style was lost: when the network is back, after a while, and with "Try again". A walk
+  being recorded no longer needs a reload of the page to get its map.
+- Load the map of an opened trip or file again in the same way, with the edits made meanwhile. A reload of `/gpx` could
+  cost edits that were not kept yet.
+- Ask again for the map tiles that a weak signal lost, on every map and without a press. They were left as holes until
+  they had been moved out of view. `/map` and the map of a trip say so while parts are missing, and "Try again" on `/map`
+  keeps what is already there. A server that has too much to do is asked for one lost tile a round.
+- Give up a map style that has not come after 30 seconds, so that the next try can begin.
+- Keep the focus on the map when "Try again" goes away because the map or its tiles came by themselves.
+- Ask again for the marked routes' tiles in the same way. They waited for the browser to say that the network was back,
+  which a phone in the mountains often never does.
+- Finish a change to Satellite on `/map` when its style was lost on the way. The map stays as it was, says so, and
+  changes when the signal is back or with "Try again". Satellite was marked as chosen and nothing more happened.
+- Keep the archives of an old map edition for months, and never point their names at the new files. Pages and apps that
+  stay open go on asking for the edition they began with.
+- Go on drawing a route when the terrain does not answer. A point waited for its height without a limit, and every later
+  point, undo and the saving waited behind it. After five seconds it is drawn without a height, and the page says so.
+  A point that is moved meanwhile keeps the height it had instead of losing it.
+- Keep unsaved changes to a route from the account when the map opens in another tab. The map writes down who is signed in,
+  and the page took the same person for somebody else and reloaded. The list of recorded walks closed the same way.
+- Keep a GPX draft that a newer version of the tool has made. A page from before a release says so instead of deleting it.
+- Look again for a kept GPX draft when the first look at the browser's storage failed. Until the storage has said what is
+  kept, no other trip is written over it, and removing map tiles leaves it alone. A draft found after a change was made is
+  named first, and only the next change replaces it.
+- Keep the draft in the GPX tool when its reader could not be fetched, or when the page is left while the draft opens.
+  Only a draft that was read and found damaged is deleted, and not one that another tab has kept in its place meanwhile. The
+  next try starts a new worker instead of failing for good.
+- Keep a live share when a renewal gets no answer or a server error. It is tried again until the lease the server gave has run
+  out by the device's own steady clock, and a batch without an answer goes again in time for it. When a share ends without the
+  walker's Stop, the map says so.
+- End the upload's turn for a walk that is being recorded with the points that were queued when it began, and let Share, Finish
+  and other waiting work in between two batches. On a slow connection new points came faster than they were sent, so the turn
+  never ended and Share gave no answer.
+- Renew or stop a live share before the rest of a long upload of older walks. They held the upload lock, on a slow connection
+  for longer than the lease.
+- Send the points of a long walk in smaller batches after one that ran out of time, and in larger ones again after each that
+  arrives. The same 500 points were sent again and again on a slow connection, and nothing behind them got through.
+- Ask for the friends on the map every 10 seconds where the server has no websocket, as on a public site, and for the
+  counts of requests and shared trips once a minute. A friend left the map after 30 seconds and never came back.
+- Try a failed read of the friends again after 1 and 2 seconds there too, and say "Disconnected" only when a read failed.
+- Record a walk on a phone whose clock is behind the time of its GPS fixes. Every fix was refused as one from the future
+  while the dot on the map moved, and the walk could not be saved. A fix may now be ten minutes ahead of the clock and
+  keeps its own time. A note tells when the clock is too wrong to record by.
+- Offer an account every walk a guest recorded on the device. An account was asked once, so a walk recorded signed out
+  after that answer, or one that went on through a sign-in, was in no list and was never sent. The browser now remembers
+  which trips were declined, asks when a guest's walk ends under an account, and finds a guest's running walk again after
+  a reload. Whoever has answered before is asked once more about the trips still on the device.
+- Show a walk's new name on the browser that recorded it, after a rename on the site or another device. The name held in
+  that browser always won. A name typed here still wins until the end of the walk is sent. The browser reads the whole
+  list of trips once more, for renames it has passed over. A sent trip is not renamed while the account is unconfirmed,
+  because nothing would send the name.
+- Remove a hidden zone from every uploaded trip, however many there are. The run ended at the server's first "too many
+  requests" and began again at the newest trip, so the oldest were never reached in a large account. It now waits as long
+  as the server says, reads one trip a second after that, and shows how far it is. It stops when the zone is removed or
+  resized, or when the server goes on refusing, and says how far it came. It also ends when the page is left.
+- Let a recorder share a live walk with friends online at confirmation or require a password to open its link.
+  The viewer checks access again on every update so Stop also closes an unlocked link.
 
 - Ask for sudo at the start of a production deploy and keep it valid through the build so the restart never waits for a password.
 

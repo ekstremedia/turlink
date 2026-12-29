@@ -32,7 +32,7 @@ export function createSavedTrips(host: Host) {
 
     /**
      * A saved trip's name changed (the trip menu's rename). The server is asked first, where it holds the trip; what the
-     * device holds is then named too, as the person's own name, which the server never replaces (R16).
+     * device holds is then named too, as the person's own name, until the server has a later one (R16).
      */
     async function renameSaved(uuid: string, name: string): Promise<'ok' | 'invalid' | 'gone' | 'failed'> {
         const version = host.ownerVersion();
@@ -45,7 +45,8 @@ export function createSavedTrips(host: Host) {
             if (reply.status === 404) return 'gone';
             if (reply.status === 422) return 'invalid';
             if (reply.status !== 200) return 'failed';
-        } else if (!held) return 'failed';
+            // Nothing would take the name of a sent trip to the server later.
+        } else if (!held || held.endSent) return 'failed';
         if (held) {
             await deps.store.updateTrip(uuid, { typedName: name });
             await reloadTrips();
