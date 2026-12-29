@@ -281,7 +281,8 @@ fn approved() -> Application {
 }
 
 fn stale_approval() -> Application {
-    notices("2026-01-01", "Hosting es", "service@example.org")
+    // The last approval predates the explanation of public live links.
+    notices("2026-12-26", "Hosting es", "service@example.org")
 }
 
 fn missing_translation() -> Application {
@@ -379,6 +380,7 @@ async fn both_dated_notices_are_readable_without_scripts_and_revalidate_on_every
                 assert!(words.contains(locale.t("legal.privacy.objection_title")));
                 assert!(words.contains(locale.t("legal.privacy.response")));
                 assert!(words.contains(locale.t("legal.privacy.audience")));
+                assert!(words.contains(locale.t("legal.privacy.live")));
                 assert!(words.contains(locale.t("legal.privacy.others")));
                 assert!(words.contains(locale.t("legal.privacy.satellite_title")));
                 assert!(words.contains(locale.t("legal.privacy.satellite")));
@@ -472,6 +474,8 @@ async fn assert_unpublished(app: Application, contact: Option<&str>) {
             .assert_see(&format!("Server <test> {}", locale.code()))
             .assert_see(locale.t("legal.privacy.interim"))
             .assert_see(locale.t("legal.privacy.guest"))
+            .assert_see(locale.t("legal.privacy.audience"))
+            .assert_see(locale.t("legal.privacy.live"))
             .assert_see_html(r#"id="satellite""#)
             .assert_see(locale.t("legal.privacy.satellite_title"))
             .assert_see(locale.t("legal.privacy.satellite"))

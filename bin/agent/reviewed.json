@@ -1,6 +1,6 @@
 {
     "accounts": {
-        "src/config/legal.rs": "a5151d2033f036563322abe9",
+        "src/config/legal.rs": "fa11af46ffe08f1242182a87",
         "src/http/handlers/api/registrations.rs": "8c4ddf10fd37f093becfe995",
         "src/http/handlers/email_verifications.rs": "8967038185fb339e2afab740",
         "resources/views/mail/verify.html": "e9b8620ceec35ba969e24b21",
@@ -73,7 +73,7 @@
         "resources/css/login.css": "fbb9fc9c9ba37593a9287e25",
         "tests/components/autofill.ts": "a9f7d7b7bba528cb1aea88f7",
         "tests/email_verification.rs": "fb78ffe83f9e179052491cbf",
-        "tests/public_pages.rs": "e9bf0a98e760ec9d5333c36b",
+        "tests/public_pages.rs": "f0b21edb2a59687c739dff43",
         "tests/community.rs": "7e062fd7726ca96fc1f6fbf0",
         "tests/accounts.rs": "00640a6a21dd52aa6eeff92c",
         "tests/local_login.rs": "66acd371f2aaa8ba684714f1",
@@ -1001,7 +1001,7 @@
         "tests/unit/trim-layers.test.ts": "71b3dd39f036886e3420045d",
         "tests/design_sources.test.mjs": "6b6a1013e51e0011bf716312",
         "tests/landing.rs": "4ff9fd114f294a52a6431be6",
-        "tests/public_pages.rs": "e9bf0a98e760ec9d5333c36b",
+        "tests/public_pages.rs": "f0b21edb2a59687c739dff43",
         "tests/browser/front-page.spec.ts": "9d2ce09491db9cd10d23f25e",
         "tests/browser/phones.spec.ts": "6ce17f7068cc925fc84c58b4",
         "tests/browser/plain-languages.spec.ts": "aa66a7b282321a2f9c2fe0e0",
@@ -1044,7 +1044,7 @@
         "lang/nb.json": "165b32d0afb23c7e782d71d6",
         "tests/locales.rs": "a7fc3bd2017f7f0305c53570",
         "tests/languages.rs": "21bc7d70c34d3b77066fb158",
-        "tests/public_pages.rs": "e9bf0a98e760ec9d5333c36b",
+        "tests/public_pages.rs": "f0b21edb2a59687c739dff43",
         "tests/i18n_keys.test.mjs": "5cb146cc05295279bf84eb6a",
         "tests/browser/plain-languages.spec.ts": "aa66a7b282321a2f9c2fe0e0",
         "tests/browser/account.spec.ts": "1f52fb19eda488e7ec8ab72d",
@@ -1353,7 +1353,7 @@
     },
     "admin": {
         "resources/js/pages/admin/Dashboard.vue": "e9c863c81a17144c491300c2",
-        "src/config/legal.rs": "a5151d2033f036563322abe9",
+        "src/config/legal.rs": "fa11af46ffe08f1242182a87",
         "database/migrations/2026_12_26_190000_link_route_reviews_to_actions.rs": "10e7f9ecc63094512b63619c",
         "resources/js/pages/admin/Actions.vue": "e8507b50ed0ece3f8ed6ebca",
         "src/http/handlers/api/me.rs": "63acb51a3f91f4d9dee0ec3b",
@@ -1606,7 +1606,7 @@
         "AGENTS.md#Rules that always hold": "017761b69a295384f9c1f9ed"
     },
     "pages": {
-        "src/config/legal.rs": "a5151d2033f036563322abe9",
+        "src/config/legal.rs": "fa11af46ffe08f1242182a87",
         "src/console/privacy.rs": "774087803d2888336cc68e39",
         "src/http/handlers/legal.rs": "9f784a6877c70b0996a5c267",
         "src/http/handlers/well_known.rs": "31031e633c7ec3eee42441ac",
@@ -1633,7 +1633,7 @@
         "src/http/handlers/shared_page.rs": "4ef5758fb5353acaa78a3e80",
         "src/support/walk_card.rs": "663cbe828be0565589046942",
         "bin/make-walk-card.mjs": "7dc9782f1bbd46a4b34761e9",
-        "tests/public_pages.rs": "e9bf0a98e760ec9d5333c36b",
+        "tests/public_pages.rs": "f0b21edb2a59687c739dff43",
         "tests/landing.rs": "4ff9fd114f294a52a6431be6",
         "tests/changelog.test.mjs": "8b9fbaf60e9e1509c3b214c3",
         "tests/api_live.rs": "bfacdf8d4267a13afdbc0916",

@@ -7,7 +7,7 @@ use crate::config::developer::Developer;
 use crate::support::Locale;
 
 /// Change with the documents. Archive the approved wording and public settings for each version.
-pub const VERSION: &str = "2026-12-26";
+pub const VERSION: &str = "2026-12-29";
 
 /// Facts that can only be established by the operator of this deployment.
 #[derive(Clone, Section)]
