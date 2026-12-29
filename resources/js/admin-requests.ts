@@ -15,6 +15,9 @@ export interface Answer {
 /** How long an answer may take. The page is locked while it waits for one, and a network can hang for good. */
 const TIMEOUT_MS = 15_000;
 
+/** The same for a submission as it is read: its whole line can be some megabytes, and nothing is locked meanwhile. */
+export const LINE_TIMEOUT_MS = 60_000;
+
 /**
  * Sends JSON to a route of the panel. When the door has closed (`423`), the administrator is taken to it. An answer that is not here
  * in full within `timeoutMs` is none (`status: 0`): the server may have done it all the same.

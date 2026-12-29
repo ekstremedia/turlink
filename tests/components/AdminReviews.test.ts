@@ -1,7 +1,8 @@
 // The queue of submitted routes and reports in `/admin/reviews`, in jsdom: what a decision sends and what the dialog does with each
-// answer, or with none. The server is a stubbed `fetch`; its own side is `tests/admin_reviews.rs`, and the whole walk in a real
+// answer, or with none. The log of `/admin/actions` reads the same submissions. The server is a stubbed `fetch`; its own side is `tests/admin_reviews.rs`, and the whole walk in a real
 // browser `tests/browser/admin-reviews.spec.ts`.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
+import Actions from '../../resources/js/pages/admin/Actions.vue';
 import Reviews from '../../resources/js/pages/admin/Reviews.vue';
 import nb from '../../lang/nb.json';
 import { inertia } from './inertia-stub';
@@ -27,6 +28,29 @@ const REPORTED = {
     report: { message: 'Et tre ligger over stien', observed_on: '2026-10-25', lon: null, lat: null, expires_on: null },
 };
 const ROUTE = { ...REPORT, id: 11, report: null, revision: 1, title: 'Eksempelrunden', reviewed: true };
+const SUBMITTED = {
+    owner: 7,
+    reason: null,
+    reviewed_at: null,
+    route: {
+        title: ROUTE.title,
+        description: 'Laget til testen.',
+        segments: [
+            [
+                [10, 60, null],
+                [10.01, 60.01, null],
+            ],
+        ],
+        places: [],
+        months: [],
+        suitable: [],
+        checks: [],
+    },
+    previous: null,
+    published: 9,
+    terms: 'v1',
+    agreed: ROUTE.created_at,
+};
 
 /** The requests sent with `fetch`, oldest first, each waiting for the test to answer it or for the page to give it up. */
 let requests: Array<{ url: string; body: any; signal?: AbortSignal | null; answer: (answer: Response) => void }>;
@@ -186,13 +210,54 @@ describe('a decision on a network that hangs', () => {
     });
 });
 
-it('says so when what a row holds never comes', async () => {
-    const host = queue(REPORT);
-    await pass();
-    host.querySelector<HTMLButtonElement>('.review-open')!.click();
-    await pass(20_000);
+describe('reading what was submitted, which can be a line of some megabytes', () => {
+    const reading = {
+        'the queue': () => queue(ROUTE),
+        'the log': () =>
+            mountPage(Actions, {
+                languages: [{ code: 'nb', name: 'Norsk bokmål', href: '/admin/actions' }],
+                rows: [
+                    {
+                        id: 5,
+                        created_at: ROUTE.created_at,
+                        action: 'approve_route',
+                        admin_id: 1,
+                        admin: 'mari',
+                        user_id: 7,
+                        account: 'ola',
+                        fields: [],
+                        route_title: ROUTE.title,
+                        revision: 1,
+                    },
+                ],
+                total: 1,
+                page: 1,
+                pages: 1,
+                tilesUrl: '/tiles',
+            }),
+    };
+    const open = async (host: HTMLElement) => {
+        await pass();
+        host.querySelector<HTMLButtonElement>('.review-open')!.click();
+        await pass();
+        return host.querySelector<HTMLDialogElement>('dialog.admin-review')!;
+    };
 
-    expect(said(host.querySelector('dialog.admin-review')!)).toBe(nb['admin.reviews.failed']);
+    it.each(Object.entries(reading))('waits for it on a slow network: %s', async (_, page) => {
+        const dialog = await open(page());
+        await pass(45_000);
+        expect(said(dialog)).toBe('');
+        requests[0]!.answer(Response.json(SUBMITTED));
+        await vi.waitFor(() => expect(dialog.textContent).toContain('Laget til testen.'));
+        expect(said(dialog)).toBe('');
+    });
+
+    it.each(Object.entries(reading))('says so when it never comes: %s', async (_, page) => {
+        const dialog = await open(page());
+        await pass(65_000);
+        expect(dialog.textContent).toContain(nb['admin.reviews.failed']);
+        expect(requests).toHaveLength(1);
+    });
 });
 
 /** A text of the page with its numbers in it. */
@@ -262,24 +327,7 @@ describe('a new version that takes published reports off its route', () => {
     });
 
     it('says so where the version is read', async () => {
-        const snapshot = {
-            title: ROUTE.title,
-            segments: [
-                [
-                    [10, 60, null],
-                    [10.01, 60.01, null],
-                ],
-            ],
-            places: [],
-            months: [],
-            suitable: [],
-            checks: [],
-        };
-        const detail = { owner: 7, reason: null, reviewed_at: null, route: snapshot, previous: null, published: 9 };
-        const dialog = await opened(
-            { ...ROUTE, reports_lost: 2 },
-            { ...detail, terms: 'v1', agreed: ROUTE.created_at },
-        );
+        const dialog = await opened({ ...ROUTE, reports_lost: 2 }, SUBMITTED);
         expect(dialog.querySelector('.review-warning')?.textContent).toBe(lost);
     });
 });

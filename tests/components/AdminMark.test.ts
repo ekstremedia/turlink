@@ -396,7 +396,7 @@ describe('a browser as Mark', () => {
             (_url: string, { signal }: RequestInit) =>
                 new Promise<Response>((resolve, reject) => {
                     answer = resolve;
-                    signal!.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
+                    signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
                 }),
         );
         vi.stubGlobal('fetch', fetch);

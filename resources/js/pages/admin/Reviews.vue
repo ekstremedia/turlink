@@ -4,7 +4,7 @@ import '../../../css/admin-reviews.css';
 import { Link, router } from '@inertiajs/vue3';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import { useAdminDates } from '../../admin';
-import { adminRequest } from '../../admin-requests';
+import { adminRequest, LINE_TIMEOUT_MS } from '../../admin-requests';
 import AdminShell from '../../components/admin/AdminShell.vue';
 import AdminTable from '../../components/admin/AdminTable.vue';
 import PreviewMap from '../../route-library/PreviewMap.vue';
@@ -216,6 +216,7 @@ async function inspect(row: Row) {
         'POST',
         path('/admin/reviews/details'),
         row.report ? { report: row.report } : row.status === 'accepted' ? { published: row.id } : { version: row.id },
+        LINE_TIMEOUT_MS,
     );
     if (current.value !== row) return;
     if (answer.status !== 200) error.value = failed(answer.status);
