@@ -145,7 +145,8 @@ trail shows.
 A person's own live sharing is in `trips/live-sharing.ts` and `record/publication.ts`. A renewal without an answer, or with
 a `5xx`, is tried again at every beat until the lease has run out by `performance.now()`, which no change of the clock
 moves. No position is sent meanwhile. A share that ends without the person's Stop leaves `sharingEnded` on the walk, and
-the map says so until the walk is shared again.
+the map says so until the walk is shared again. A round of `sync.ts` begins with the walk that is shared, and a long
+upload of another walk ends the round when that share has to be renewed or stopped.
 
 ## Addresses
 

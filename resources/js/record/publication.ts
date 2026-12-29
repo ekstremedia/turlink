@@ -487,6 +487,7 @@ export function publisher(
                 permitted,
             );
             if (reply.status === 200 || reply.status === 201) {
+                let granted = reply.body;
                 if ('username' in decision) {
                     // An idempotent request receipt survives cancellation. Only the current
                     // audience can confirm the offer still belongs to this decision.
@@ -518,6 +519,8 @@ export function publisher(
                         await settle(empty ? undefined : { ...publication, preparing: false });
                         return { ...refused, body: state };
                     }
+                    // The receipt names no deadline.
+                    granted = state;
                 } else if ('public_mask' in decision) {
                     const state = reply.body;
                     const retained = observed.audience ?? [];
@@ -560,7 +563,8 @@ export function publisher(
                     }
                 }
                 if (!(await permitted())) {
-                    await stop(held);
+                    // A Stop has already been written down, and is not told to the person who pressed it.
+                    await stop(held, true);
                     return refused;
                 }
                 const saved = await settle({
@@ -571,7 +575,7 @@ export function publisher(
                     priorConsent: undefined,
                 });
                 if (!saved?.publication || saved.publication.stopping) return refused;
-                hold(authority, asked, reply.body);
+                hold(authority, asked, granted);
             } else if (reply.status >= 400 && reply.status < 500) {
                 await settle(trip.publication);
             } else await settle({ ...publication, preparing: false });

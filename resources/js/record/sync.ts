@@ -474,7 +474,9 @@ export function createSync(deps: SyncDeps): Sync {
         const moved = await (deps.rekey ? deps.rekey(trip.uuid, to) : deps.store.rekey(trip.uuid, to));
         if (!moved) throw new Gone(trip.uuid);
         deps.onEvent?.({ type: 'kept-as-new', from: trip.uuid, to });
-        return patch(to, {
+        return patch(to, ({ publication: live }) => ({
+            // Nobody may follow the new trip before the walker says so, and the walker is told.
+            ...(live && !live.stopping ? { sharingEnded: true as const } : {}),
             created: false,
             // The new uuid was not sent anywhere yet: the server holds nothing under it.
             putSent: false,
@@ -490,7 +492,7 @@ export function createSync(deps: SyncDeps): Sync {
             endSent: false,
             pendingDeletes: [],
             failed: undefined,
-        });
+        }));
     }
 
     /** Which points of a batch a `422` names (positions in the batch), and whether it also names the numbering. */
@@ -604,11 +606,7 @@ export function createSync(deps: SyncDeps): Sync {
             // A walk that is or can be shared live proves that every point came from here. A batch without an answer therefore
             // goes again exactly as it was: with more in it, nobody could say which of the two the server has.
             const exactly = doubt > 0 && (reread || (trip.running && trip.device));
-            const entries = await deps.store.queueRange(
-                uuid,
-                trip.nextSeq,
-                exactly ? Math.min(doubt, BATCH_SIZE) : batchSize,
-            );
+            const entries = await deps.store.queueRange(uuid, trip.nextSeq, exactly ? doubt : batchSize);
             if (!reread && !entries.length && (!prepare || trip.created)) break;
 
             // The last gate: nothing inside a zone as stored NOW goes up, whatever put it in the queue.
@@ -730,11 +728,12 @@ export function createSync(deps: SyncDeps): Sync {
                 if (stopped) return stopped;
                 continue;
             }
-            // A long queue on a slow connection must not outlast the lease it is shown under.
+            // A long queue on a slow connection must not outlast the lease it is shown under, nor that of another walk.
             if (trip.maybeSentTo === undefined && live?.due(trip)) {
                 const ended = await confirmShare();
                 if (ended) return ended;
             }
+            if (!force && (await anotherShareWaits(uuid))) return 'stop';
             // A forced flush can skip local backoff, but must respect the points route's Retry-After.
             if (pointsUntil === undefined || deps.lock?.localOnly)
                 pointsUntil = await cooldown(deps.store, ownerKey('points-retry', trip.owner));
@@ -832,6 +831,7 @@ export function createSync(deps: SyncDeps): Sync {
                 batchSize = Math.max(SMALLEST_BATCH, Math.ceil(entries.length / 2));
             if (reply.status === 200) {
                 ok();
+                progress = true;
                 batchSize = Math.min(BATCH_SIZE, batchSize * 2);
                 const next = num(reply.body?.next_seq, trip.nextSeq + entries.length);
                 const device = live?.acknowledge(trip, reply, entries.length);
@@ -1065,6 +1065,23 @@ export function createSync(deps: SyncDeps): Sync {
     const repeatsForShare = (trip: TripRecord, live?: Awaited<ReturnType<typeof publication>>) =>
         trip.maybeSentTo !== undefined && !!live?.due(trip);
 
+    /** The walks shared live as this round began. A new share waits for the lock that the round holds. */
+    let sharedWalks: string[] = [];
+    /** A batch has arrived in this round. */
+    let progress = false;
+    /**
+     * Another walk's live share is to be renewed or stopped now: the round ends here, and the next one begins with that walk.
+     * Each round gets one batch through first, for a Stop that the server refuses can stay for long.
+     */
+    async function anotherShareWaits(uuid: string) {
+        if (!progress) return false;
+        for (const other of sharedWalks) {
+            const trip = other === uuid ? undefined : await deps.store.trip(other);
+            if (trip?.publication && (trip.publication.stopping || (await publication())?.due(trip))) return true;
+        }
+        return false;
+    }
+
     /** One walk's turn. A walk that went away under it (deleted, or moved by another tab) is left. */
     async function turn(trip: TripRecord, force: boolean): Promise<Turn> {
         try {
@@ -1076,10 +1093,12 @@ export function createSync(deps: SyncDeps): Sync {
         }
     }
 
-    /** One round over the owner's walks, oldest first. The caller holds the lock. */
+    /** One round over the owner's walks, one that is shared live first and then the oldest. The caller holds the lock. */
     async function round(force: boolean) {
         const owner = deps.owner();
         since = erased(owner);
+        sharedWalks = [];
+        progress = false;
         if (needsSignIn) return change({ status: 'signin', waiting: await countWaiting() });
         // A saved walk can be erased locally while its Stop is still pending.
         // Only the confirmed owner can retry. Never mode still allows withdrawal.
@@ -1102,6 +1121,7 @@ export function createSync(deps: SyncDeps): Sync {
                 const live = await publication();
                 if (uploads && !throttled && repeatsForShare(trip, live)) await turn(trip, false);
                 else await live?.check(trip);
+                if (needsSignIn) return;
             }
             // Renewal or withdrawal may just have started an account-wide cooldown, and an answer ends the network's wait.
             if (uploads || discards) waitUntil = Math.max(paused(), await accountDelay(owner), sharedDelay(owner));
@@ -1115,7 +1135,8 @@ export function createSync(deps: SyncDeps): Sync {
         const candidates = ordinary || discards ? undefined : exceptions;
         const trips = (stopped || !uploads ? [] : (candidates ?? (await deps.store.trips(owner))))
             .filter((trip) => !trip.failed && (ordinary || trip.publication || mode(trip, device) === 'live'))
-            .sort((a, b) => a.startedAtMs - b.startedAtMs);
+            .sort((a, b) => Number(!a.publication) - Number(!b.publication) || a.startedAtMs - b.startedAtMs);
+        sharedWalks = trips.filter((trip) => trip.publication).map((trip) => trip.uuid);
         for (const trip of trips) if ((await turn(trip, force)) === 'stop') break;
         const waiting = await countWaiting();
         // A stop sets its own status. Otherwise the round ended well, unless a walk is waiting on its

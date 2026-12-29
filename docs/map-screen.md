@@ -395,6 +395,9 @@ panel. It is there for the signed-in owner of the walk. A walk that began signed
   device only. A change of the setting takes it back, and the hidden zones hold as always.
 - **Uploading shows the walk to nobody.** Who may see it is a choice of its own. Stopping the sharing does not stop the
   upload.
+- **A short loss of signal does not end the sharing.** The browser goes on asking for up to 60 seconds after the server
+  last confirmed it, and sends no new position before it is confirmed again. If the sharing ends without the walker's
+  Stop, a note says so, in full screen too. It stays until it is closed or the walk is shared again.
 - **A new public link starts with no choices selected.** The walker must select what to show and confirm.
   Editing a link shows only its current permissions. The trail itself can reveal a location without a position marker.
 - **A link can be given out before the first position.** The walk is then created empty, and the viewer waits on the

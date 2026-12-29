@@ -8,6 +8,8 @@ written as [Release notes](docs/changelog.md) says.
 - Keep a live share when a renewal gets no answer or a server error. It is tried again until the lease the server gave has run
   out by the device's own steady clock, and a batch without an answer goes again in time for it. When a share ends without the
   walker's Stop, the map says so.
+- Renew or stop a live share before the rest of a long upload of older walks. They held the upload lock, on a slow connection
+  for longer than the lease.
 - Send the points of a long walk in smaller batches after one that ran out of time, and in larger ones again after each that
   arrives. The same 500 points were sent again and again on a slow connection, and nothing behind them got through.
 - Ask for the friends on the map every 10 seconds where the server has no websocket, as on a public site, and for the

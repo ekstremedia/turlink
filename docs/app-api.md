@@ -623,7 +623,8 @@ hidden within 60 seconds.
 - A lost batch that is too large for the connection can go in smaller ones. First repeat the `PUT` with `revision=1` and
   `fence_upload`. Its `next_seq` says whether the batch was stored, and its `revision` is the one to go on from.
 - A rename changes the revision. Read it with `PUT trips/{uuid}?revision=1` before the next batch.
-- Renew every 20 seconds, also in a pause. The lease lasts 60. Send uploads and renewals one at a time.
+- Renew every 20 seconds, also in a pause. The lease lasts 60. Send uploads and renewals one at a time, and let a long
+  upload of another walk stand back for a renewal or a stop.
 - A lost answer or a `5xx` does not end the sharing. Try again until the lease has run out by a clock that nobody can set,
   and send no position before a renewal is confirmed. Tell the person when the sharing ended without their Stop.
 
