@@ -86,6 +86,7 @@ describe('something that did not come', () => {
             retry.soon();
         }
         // The clock alone makes twelve in ten minutes.
+        expect(asked.length).toBeGreaterThan(12);
         expect(asked.length).toBeLessThanOrEqual(12 + 10);
         const inOneMinute = asked.map((from) => asked.filter((at) => at >= from && at < from + 60_000).length);
         expect(Math.max(...inOneMinute.slice(4))).toBeLessThanOrEqual(2);

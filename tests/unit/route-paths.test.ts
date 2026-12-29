@@ -2393,10 +2393,12 @@ describe('a tile that did not arrive', () => {
         await map.open();
         server = async () => Promise.reject(new TypeError('offline'));
         fail(map, AT);
+        await after(5_000);
+        expect(tried()).toHaveLength(1);
         map.fire('dataabort', { sourceId: 'found-routes', tile: { tileID: { canonical: AT } } });
         back();
         await after(600_000);
-        expect(tried()).toEqual([]);
+        expect(tried()).toHaveLength(1);
     });
 
     it('that the map cannot use is not asked for sooner because others come', async () => {
@@ -2409,6 +2411,7 @@ describe('a tile that did not arrive', () => {
             map.fire('data', { sourceId: 'found-routes', tile: { tileID: { canonical: OTHER } } });
             fail(map, AT);
         }
+        expect(tried().length).toBeGreaterThan(8);
         expect(tried().length).toBeLessThanOrEqual(12);
     });
 

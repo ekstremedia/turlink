@@ -266,7 +266,8 @@ describe('a tile that was lost', () => {
         });
         map.lose('basemap');
         await after(10 * 60_000);
-        // 5, 15, 45 and then every 60 seconds.
+        // 5, 15, 45 and then every 60 seconds, but for one a minute that another tile brings forward.
+        expect(map.refreshTiles.mock.calls.length).toBeGreaterThan(8);
         expect(map.refreshTiles.mock.calls.length).toBeLessThanOrEqual(12);
     });
 });
