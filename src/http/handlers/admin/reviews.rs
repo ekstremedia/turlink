@@ -17,13 +17,35 @@ use crate::config::tiles::Tiles;
 use crate::models::{Action, AdminAction, User};
 use crate::support::{Locale, community};
 
+/// The queue and the action log open the same comparison of submitted versions.
+pub(super) const SNAPSHOT_PREFIXES: &[&str] = &[
+    "admin.reviews.",
+    "map.profile.",
+    "trip.story.",
+    "community.editor.activity",
+    "community.editor.grade",
+    "community.editor.finish",
+    "community.editor.amend_",
+    "community.editor.months",
+    "community.editor.access",
+    "community.editor.suitable.",
+    "community.editor.preview",
+    "community.editor.places",
+    "community.editor.title",
+    "community.editor.description",
+    "community.editor.date",
+    "community.editor.time",
+];
+
 /// Independent of email delivery. Only current submissions that can still be reviewed count.
 pub async fn pending() -> laravel::Result<i64> {
     Ok(db::query!(
         "SELECT (SELECT count(*) FROM contributed_route_versions v
                    JOIN contributed_routes r ON r.latest_version = v.id
                    JOIN users u ON u.id = r.owner_id
-                  WHERE v.status = 'pending' AND NOT r.removed AND NOT r.withdrawn
+                   LEFT JOIN users e ON e.id = v.submitted_by
+                  WHERE v.status = 'pending' AND e.banned_at IS NULL
+                    AND (v.base_revision IS NULL OR v.submitted_by IS NOT NULL) AND NOT r.removed AND NOT r.withdrawn
                     AND r.deleted_at IS NULL AND u.banned_at IS NULL)
               + (SELECT count(*) FROM route_reports p JOIN users u ON u.id = p.owner_id
                   WHERE p.status = 'pending' AND u.banned_at IS NULL)"
@@ -119,13 +141,15 @@ pub async fn index(
     // Only the final page resolves approving usernames, by primary key. No geometry or JSON enters the sort.
     let rows = db::query!(
         "WITH items AS (
-            SELECT v.id, NULL::uuid AS report, r.id AS route_id, v.title, u.username,
+            SELECT v.id, NULL::uuid AS report, r.id AS route_id, v.title, CASE WHEN u.banned_at IS NULL THEN u.username END AS username,
                    CASE WHEN r.removed THEN 'removed' ELSE v.status END AS status, v.revision, v.created_at,
                    v.reviewed_by, v.reviewed_at
               FROM contributed_routes r JOIN contributed_route_versions v
                 ON v.id = CASE WHEN {published} THEN r.published_version ELSE r.latest_version END
-              LEFT JOIN users u ON u.id = r.owner_id
-             WHERE NOT {reports} AND NOT r.withdrawn AND r.deleted_at IS NULL AND u.banned_at IS NULL
+              LEFT JOIN users uploader ON uploader.id = r.owner_id
+              LEFT JOIN users u ON u.id = CASE WHEN v.base_revision IS NULL THEN r.owner_id ELSE v.submitted_by END
+             WHERE NOT {reports} AND NOT r.withdrawn AND r.deleted_at IS NULL AND uploader.banned_at IS NULL
+               AND (v.status = 'accepted' OR (u.banned_at IS NULL AND (v.base_revision IS NULL OR u.id IS NOT NULL)))
                AND (NOT {linked} OR r.id = {route})
                AND (r.owner_id IS NOT NULL OR r.published_version IS NOT NULL)
                AND ({status} = 'all' OR ({status} = 'removed' AND r.removed) OR (NOT r.removed AND v.status = {status}))
@@ -163,15 +187,12 @@ pub async fn index(
         || "/admin/reviews".to_owned(),
         |query| format!("/admin/reviews?{query}"),
     );
+    let mut prefixes = vec!["admin.nav.", "admin.table.", "nav.", "common."];
+    prefixes.extend_from_slice(SNAPSHOT_PREFIXES);
     Ok(inertia::render(
         "admin/Reviews",
         props! {
-            messages => locale.messages(&[
-                "admin.nav.", "admin.reviews.", "admin.table.", "nav.", "common.", "map.profile.",
-                "trip.story.", "community.editor.activity.", "community.editor.grade.", "community.editor.finish.",
-                "community.editor.suitable.", "community.editor.preview", "community.editor.places", "community.editor.title",
-                "community.editor.description", "community.editor.date", "community.editor.time",
-            ]),
+            messages => locale.messages(&prefixes),
             languages => Locale::switcher(&address),
             tilesUrl => tiles.url.as_str(),
             rows, total, page, pages,
@@ -208,13 +229,16 @@ pub async fn details(
     let detail = match (form.version, form.report, form.action, form.published) {
         (None, None, None, Some(version)) => {
             let (mut body, current_owner) = db::query!(
-                "SELECT jsonb_build_object('route', v.snapshot, 'owner', r.owner_id, 'previous', NULL, 'reason', NULL,
+                "SELECT jsonb_build_object('route', v.snapshot, 'owner', r.owner_id, 'previous', previous.snapshot, 'reason', NULL,
+                          'submitter', v.submitted_by, 'base_revision', v.base_revision,
                           'published', v.id, 'hasNewer', r.latest_version <> v.id, 'terms', v.terms,
                           'agreed', v.accepted_at AT TIME ZONE 'UTC',
                           'reviewed_at', v.reviewed_at AT TIME ZONE 'UTC'),
                         coalesce(r.owner_id = {admin} AND r.latest_version = v.id, false)
                    FROM contributed_routes r JOIN contributed_route_versions v ON v.id = r.published_version
                    LEFT JOIN users u ON u.id = r.owner_id
+                   LEFT JOIN contributed_route_versions previous ON previous.route_id = r.id
+                        AND previous.revision = v.base_revision AND previous.status = 'accepted'
                   WHERE v.id = {version} AND v.status = 'accepted' AND NOT r.withdrawn AND NOT r.removed
                     AND r.deleted_at IS NULL AND u.banned_at IS NULL"
             )
@@ -229,10 +253,13 @@ pub async fn details(
         // Inspecting history must neither create a review receipt nor show a subsequent decision's reason.
         (None, None, Some(id), None) => {
             db::query!(
-                "SELECT jsonb_build_object('route', v.snapshot, 'owner', v.owner_id, 'previous', NULL,
+                "SELECT jsonb_build_object('route', v.snapshot, 'owner', v.owner_id, 'previous', previous.snapshot,
+                          'submitter', v.submitted_by, 'base_revision', v.base_revision,
                           'reason', CASE WHEN a.action = 'reject_route' THEN v.reason END,
                           'terms', v.terms, 'agreed', v.accepted_at AT TIME ZONE 'UTC')
                    FROM visible_route_review_actions v JOIN admin_actions a ON a.id = v.action_id
+                   LEFT JOIN contributed_route_versions previous ON previous.route_id = v.route_id
+                        AND previous.revision = v.base_revision AND previous.status = 'accepted'
                   WHERE v.action_id = {id}"
             )
             .scalar::<Value>()
@@ -244,12 +271,16 @@ pub async fn details(
                 SELECT v.id, v.status, jsonb_build_object('route', v.snapshot, 'reason', v.reason, 'owner', r.owner_id,
                        'terms', v.terms, 'agreed', v.accepted_at AT TIME ZONE 'UTC',
                        'reviewed_at', v.reviewed_at AT TIME ZONE 'UTC',
+                       'submitter', v.submitted_by, 'base_revision', v.base_revision,
                        'published', r.published_version, 'previous', previous.snapshot) AS detail
                FROM contributed_route_versions v JOIN contributed_routes r ON r.latest_version = v.id
                LEFT JOIN users u ON u.id = r.owner_id
-               LEFT JOIN contributed_route_versions previous
-                 ON previous.id = r.published_version AND previous.id <> v.id
+               LEFT JOIN users e ON e.id = v.submitted_by
+               LEFT JOIN contributed_route_versions previous ON previous.route_id = r.id AND previous.status = 'accepted'
+                AND CASE WHEN v.base_revision IS NULL THEN previous.id = r.published_version AND previous.id <> v.id
+                         ELSE previous.revision = v.base_revision END
               WHERE v.id = {id} AND r.deleted_at IS NULL AND NOT r.withdrawn AND u.banned_at IS NULL
+                AND (v.status = 'accepted' OR (e.banned_at IS NULL AND (v.base_revision IS NULL OR e.id IS NOT NULL)))
                 FOR SHARE OF r, v
              ), opened AS (
                 INSERT INTO route_review_receipts(admin_id, version_id)
@@ -274,7 +305,13 @@ pub async fn details(
         }
         _ => laravel::abort!(422),
     };
-    Ok(Json(detail.or_abort(409)?))
+    let mut detail = detail.or_abort(409)?;
+    for key in ["route", "previous"] {
+        if let Some(route) = detail.get_mut(key) {
+            community::present_changes(route);
+        }
+    }
+    Ok(Json(detail))
 }
 
 /// Approve a selection from the queue or act on an individually inspected version.
@@ -303,10 +340,11 @@ pub struct Decision {
 #[derive(db::FromRow)]
 struct Locked {
     owner_id: Option<i64>,
+    submitter: Option<i64>,
+    current_base: bool,
     status: String,
     published_version: Option<i64>,
     latest_version: i64,
-    reviewed: bool,
 }
 
 /// Lock in a stable order. One stale version rolls the whole selection back.
@@ -347,11 +385,13 @@ async fn decide_one(
     // submission, including its latest draft, and the owner's notification belongs to that draft.
     let from_publication = action == Action::RemoveRoute && published == Some(version);
     let row = db::query!(
-        "SELECT r.owner_id, v.status, r.published_version, v.id AS latest_version,
-                EXISTS(SELECT 1 FROM route_review_receipts
-                        WHERE admin_id = {admin} AND version_id = v.id AND reviewed) AS reviewed
+        "SELECT r.owner_id, v.status, r.published_version, v.id AS latest_version, v.submitted_by AS submitter,
+                v.base_revision IS NULL OR (e.id IS NOT NULL AND e.banned_at IS NULL AND EXISTS(
+                   SELECT 1 FROM contributed_route_versions p WHERE p.id = r.published_version
+                      AND p.revision = v.base_revision AND p.status = 'accepted')) AS current_base
            FROM contributed_routes r JOIN contributed_route_versions v ON v.id = r.latest_version
            LEFT JOIN users u ON u.id = r.owner_id
+           LEFT JOIN users e ON e.id = v.submitted_by
           WHERE (CASE WHEN {from_publication} THEN r.published_version ELSE v.id END) = {version}
             AND NOT r.withdrawn AND NOT r.removed AND r.deleted_at IS NULL
             AND u.banned_at IS NULL FOR UPDATE OF r, v"
@@ -359,6 +399,12 @@ async fn decide_one(
     .select_one_as::<Locked>()
     .await?
     .or_abort(409)?;
+    let subject = if action == Action::RemoveRoute {
+        row.owner_id
+    } else {
+        row.submitter.or(row.owner_id)
+    }
+    .map(|id| id as u64);
     if action == Action::RemoveRoute {
         if row.published_version.is_none() || row.published_version != published {
             laravel::abort!(409);
@@ -375,45 +421,50 @@ async fn decide_one(
         .statement()
         .await?;
     } else {
-        if row.status != "pending" || row.owner_id.is_none() {
+        if row.status != "pending" || row.owner_id.is_none() || !row.current_base {
             laravel::abort!(409);
         }
-        if action == Action::ReviewRoute {
-            if row.reviewed {
-                return Ok(());
-            }
-            db::query!(
-                "UPDATE route_review_receipts SET reviewed = true, updated_at = now()
-                         WHERE admin_id = {admin} AND version_id = {version} RETURNING version_id"
+        if action == Action::ReviewRoute || (action == Action::ApproveRoute && !from_queue) {
+            // Only opening this version creates the receipt. Older clients can mark it separately,
+            // so log a review just once, in the same transaction as the decision.
+            let marked = db::query!(
+                "WITH marked AS (
+                    UPDATE route_review_receipts SET reviewed = true, updated_at = now()
+                     WHERE admin_id = {admin} AND version_id = {version} AND NOT reviewed RETURNING version_id
+                 )
+                 SELECT EXISTS(SELECT 1 FROM marked) FROM route_review_receipts
+                  WHERE admin_id = {admin} AND version_id = {version}"
             )
-            .scalar::<i64>()
+            .scalar::<bool>()
             .await?
             .or_abort(409)?;
-        } else {
-            if action == Action::ApproveRoute && !from_queue && !row.reviewed {
-                laravel::abort!(409);
+            if marked {
+                AdminAction::record_route(admin as u64, Action::ReviewRoute, subject, version).await?;
             }
-            let status = if action == Action::ApproveRoute {
-                "accepted"
-            } else {
-                "rejected"
-            };
-            db::query!(
-                "UPDATE contributed_route_versions SET status = {status}, reviewed_by = {admin}, reviewed_at = now(),
-                         reason = {reason}, updated_at = now() WHERE id = {version}"
-            )
-            .statement()
-            .await?;
-            db::query!(
-                "UPDATE contributed_routes SET published_version = CASE WHEN {status} = 'accepted' THEN {version}
-                        ELSE published_version END, updated_at = now() WHERE latest_version = {version}"
-            )
-            .statement()
-            .await?;
+            if action == Action::ReviewRoute {
+                return Ok(());
+            }
         }
+        let status = if action == Action::ApproveRoute {
+            "accepted"
+        } else {
+            "rejected"
+        };
+        db::query!(
+            "UPDATE contributed_route_versions SET status = {status}, reviewed_by = {admin}, reviewed_at = now(),
+                     reason = {reason}, updated_at = now() WHERE id = {version}"
+        )
+        .statement()
+        .await?;
+        db::query!(
+            "UPDATE contributed_routes SET published_version = CASE WHEN {status} = 'accepted' THEN {version}
+                    ELSE published_version END, updated_at = now() WHERE latest_version = {version}"
+        )
+        .statement()
+        .await?;
     }
-    AdminAction::record_route(admin as u64, action, row.owner_id.map(|id| id as u64), version).await?;
-    if action != Action::ReviewRoute && row.owner_id.is_some() {
+    AdminAction::record_route(admin as u64, action, subject, version).await?;
+    if row.owner_id.is_some() {
         let status = match action {
             Action::ApproveRoute => "accepted",
             Action::RejectRoute => "rejected",

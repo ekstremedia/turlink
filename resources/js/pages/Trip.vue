@@ -16,12 +16,11 @@ import WalkContours from '../components/WalkContours.vue';
 import { walkOwner } from '../components/trip-editor/owner';
 import { computed, ref, watch, onBeforeUnmount, provide, shallowRef, type Component } from 'vue';
 import { accountGeneration, rememberAccount, rememberedAccountId } from '../account';
-import { observeViewer } from '../record/observer';
-import { accountOwner, type WalkSummary as WalkNumbers } from '../record/types';
+import { observeViewer, removeDeleted } from '../record/observer';
+import type { WalkSummary as WalkNumbers } from '../record/types';
 import { createAccountApi } from '../record/api';
 import { loadUpdates } from '../record/update-retry';
 import type { ServerPageState } from '../trips/server-page';
-import LanguageSwitcher from '../components/LanguageSwitcher.vue';
 import PublishRoute from '../components/PublishRoute.vue';
 import ServerTripStage from '../components/ServerTripStage.vue';
 import ShareSheet from '../components/ShareSheet.vue';
@@ -133,15 +132,7 @@ if (props.viewerId) {
 async function deleted() {
     if (sameViewer()) rememberAccount(false);
     retire();
-    async function clean() {
-        try {
-            const { idbStore } = await import('../record/store');
-            await (await idbStore()).removeOwner(accountOwner(props.viewerId!));
-        } catch {
-            setTimeout(clean, 5000);
-        }
-    }
-    await clean();
+    await removeDeleted(props.viewerId!);
 }
 const api = props.viewerId
     ? createAccountApi({
@@ -258,7 +249,7 @@ async function toggleStats() {
 
 const uuid = encodeURIComponent(props.trip.uuid);
 // Written out, not looked up by a built key, so that the key check sees every text used.
-const words = {
+const words = computed(() => ({
     loading: t('trip.page.loading'),
     failed: t('trip.page.failed'),
     gone: t('trip.page.gone'),
@@ -266,7 +257,7 @@ const words = {
     empty: t('trip.page.empty'),
     simplified: (shown: number, total: number) =>
         t('trip.page.simplified', { shown: number(shown), total: number(total) }),
-};
+}));
 </script>
 
 <template>
@@ -275,13 +266,14 @@ const words = {
             <component
                 v-if="editor"
                 :is="editor"
+                :languages="languages"
                 :tiles-url="tilesUrl"
                 :name="trip.name"
                 @close="closeEditor"
                 @contribute="shareCorrection"
             />
             <template v-else>
-                <TripPageBar :title="t('trip.page.correct')">
+                <TripPageBar :languages="languages" :title="t('trip.page.correct')">
                     <button type="button" class="btn outline" @click="closeEditor">{{ t('trip.page.cancel') }}</button>
                 </TripPageBar>
                 <main class="stage" role="status">
@@ -291,7 +283,7 @@ const words = {
             </template>
         </template>
         <template v-else>
-            <TripPageBar :title="t('trip.page.title')">
+            <TripPageBar :languages="languages" :title="t('trip.page.title')">
                 <a
                     class="btn outline export"
                     :href="path('/map')"
@@ -414,22 +406,10 @@ const words = {
             @retire="retire"
             @close="contributing = false"
         />
-        <footer v-if="!correcting || retired" class="studio-foot wrap">
-            <LanguageSwitcher :languages="languages" />
-        </footer>
     </div>
 </template>
 
 <style>
-/* At double text size the two Spanish labels must still leave the theme switch in reach. */
-@container bar (max-width: 16rem) {
-    .trip .toolbar:has(.publish) .bar-end .btn {
-        font-size: min(4.5cqi, 19px);
-    }
-    .trip .toolbar:has(.publish) .bar-end :is(.publish, .primary) {
-        padding-inline: 8px;
-    }
-}
 .stats-choice {
     display: flex;
     align-items: center;

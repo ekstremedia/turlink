@@ -69,11 +69,12 @@ export function builtFiles(manifest: Record<string, ManifestEntry>): string[] {
     const reach = (key: string, followDynamic: boolean) => {
         const entry = manifest[key];
         // The walk picker and the account library both need a live account check.
-        // Leave it and the recorder's database code out of an offline file editor install.
+        // Satellite imagery is online only. Keep its controls and the recorder's database out of the offline editor.
         if (
             !entry ||
             seen.has(key) ||
             key === 'resources/js/components/WalkImport.vue' ||
+            key === 'resources/js/components/GpxSatellite.vue' ||
             key === 'resources/js/route-library/RouteLibrary.vue'
         )
             return;

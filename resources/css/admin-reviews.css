@@ -359,7 +359,45 @@ dialog.route-review {
 .review-description .admin-choices button {
     flex: 1;
     font-size: 0.88rem;
-    padding: 0 6px;
+    padding: 6px 8px;
+}
+.review-changes {
+    min-width: 0;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+}
+.review-changes summary {
+    min-height: 44px;
+    padding: 12px;
+    cursor: pointer;
+    font-weight: 700;
+    color: var(--accent);
+}
+.review-diff > div {
+    padding: 12px;
+    border-top: 1px solid var(--line);
+}
+.review-diff .btn {
+    min-height: 44px;
+    margin-top: 8px;
+    gap: 8px;
+    white-space: normal;
+}
+.review-diff dl {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 8px 12px;
+    margin: 8px 0 0;
+}
+.review-diff dt {
+    color: var(--muted);
+}
+.review-diff dd {
+    margin: 0;
+}
+.review-place > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
 .review-description p + p {
     margin-top: 5px;
@@ -387,6 +425,20 @@ dialog.route-review {
 .review-places h3 {
     margin-bottom: 6px;
     font-size: 1rem;
+}
+.review-place-changes {
+    padding: 10px 4px 4px;
+    border-radius: var(--radius);
+    border: 1px solid var(--line);
+}
+.review-place-changes h3 {
+    margin: 0 8px 4px;
+    color: var(--accent);
+}
+.review-place-changes .review-place + .review-place {
+    border-top: 1px solid var(--line);
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
 }
 .review-place {
     width: 100%;
@@ -529,4 +581,69 @@ dialog.route-review {
     .review-actions > * {
         flex: 1;
     }
+}
+
+/* A moved pin can be only a few pixels from its old position. The labels always face away from each other. */
+.review-pin-compared {
+    visibility: hidden;
+}
+.review-move-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+}
+.review-move-overlay .halo {
+    stroke: white;
+    stroke-width: 7;
+}
+.review-move-overlay .dash {
+    stroke: var(--logo-cut);
+    stroke-width: 3;
+    stroke-dasharray: 6 4;
+}
+.review-move-end {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 14px;
+    height: 14px;
+    margin: -7px;
+    border-radius: 50%;
+    box-shadow:
+        0 0 0 2px white,
+        0 1px 6px #0008;
+    border: 3px solid var(--move-color);
+    background: var(--move-color);
+    --move-color: var(--positive);
+}
+.review-move-end.before {
+    --move-color: var(--accent);
+    background: var(--surface);
+}
+.review-move-end span {
+    position: absolute;
+    left: 50%;
+    translate: -50% 0;
+    top: 15px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    width: max-content;
+    padding: 4px 8px 4px 5px;
+    border-radius: 9px;
+    font-size: 0.8125rem;
+    font-weight: 700;
+    color: var(--ink);
+    background: var(--surface);
+    border: 2px solid var(--move-color);
+    box-shadow: var(--shadow);
+}
+.review-move-end.upper span {
+    top: auto;
+    bottom: 15px;
+}
+.review-move-end span svg {
+    width: 19px;
+    height: 19px;
 }

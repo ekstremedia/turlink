@@ -38,11 +38,11 @@ test('a trip is opened, read, corrected and exported with the keyboard alone', a
     const problems = watchForProblems(page, baseURL!);
     await openPage(page);
 
-    // 1. The toolbar comes first (home, theme, help: three stops), then the drop zone's own file input, with the zone's
+    // 1. The toolbar comes first (home, help, language and theme), then the drop zone's own file input, with the zone's
     // name. The profile link is not a stop on a device that has not logged in.
     await page.keyboard.press('Tab');
     await expect(page.getByRole('link', { name: 'TurLink, hjem' })).toBeFocused();
-    expect(await tabTo(page, 'input[type="file"]')).toBe(3);
+    expect(await tabTo(page, 'input[type="file"]')).toBe(4);
     await expect(focused(page)).toHaveAttribute('type', 'file');
     await expect(page.getByRole('button', { name: ZONE })).toBeFocused();
     await focused(page).setInputFiles(fixture('spikes-timed'));

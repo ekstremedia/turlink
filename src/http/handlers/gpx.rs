@@ -76,6 +76,17 @@ pub fn show(locale: Locale, tiles: Section<Tiles>) -> Page {
     ] {
         words.insert(key, locale.t(key));
     }
+    if tiles.satellite_enabled {
+        words.extend(locale.messages(&[
+            "map.layers.open",
+            "map.layers.outdoor",
+            "map.layers.satellite",
+            "map.credits.label",
+            "map.credits.ok",
+        ]));
+    } else {
+        words.retain(|key, _| !key.starts_with("gpx.satellite."));
+    }
 
     inertia::render(
         "Gpx",
@@ -85,6 +96,7 @@ pub fn show(locale: Locale, tiles: Section<Tiles>) -> Page {
             languages => Locale::switcher("/gpx"),
             // Only read when a trip is shown, by the lazily loaded map (resources/js/map).
             tilesUrl => tiles.url.as_str(),
+            satelliteEnabled => tiles.satellite_enabled,
         },
     )
     .with_view_data("lang", locale.code())

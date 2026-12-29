@@ -438,12 +438,14 @@ describe('the public facts retained when the finder closes', () => {
         expect(facts).toEqual({
             durationS: 2700,
             ascentM: 0,
-            notes: [
+            distanceM: loop.preview.result.total_m ?? loop.line.total_m,
+            byline:
                 nb['routes.community.anonymous'] +
-                    ' · ' +
-                    nb['routes.community.walked'].replace('{month}', 'mars 2025'),
-                'CC0',
-            ],
+                ' · ' +
+                nb['routes.community.walked'].replace('{month}', 'mars 2025'),
+            description: '',
+            places: [],
+            notes: ['CC0'],
         });
     });
 
@@ -452,13 +454,19 @@ describe('the public facts retained when the finder closes', () => {
             ...walk,
             author: 'Fjellvenn',
             walked_on: '2024-02-29',
+            description: 'At the bridge',
+            places: [{ name: null, kind: 'parking', lat: 60, lon: 10, note: 'Open daily' }],
+            profile: [
+                [0, 20],
+                [800, 100],
+            ] as [number, number][],
             credit: { author: 'Stilaget', title: 'Toppen', licence: 'CC-BY-4.0' },
         };
         const facts = followFacts({ ...loop.preview, community }, loop.line, i18n);
-        expect(facts.notes).toEqual([
-            expect.stringMatching(/^Fjellvenn .*29. februar 2024/),
-            expect.stringContaining('Stilaget, CC BY 4.0'),
-            'CC0',
-        ]);
+        expect(facts.byline).toMatch(/^Fjellvenn .*29. februar 2024/);
+        expect(facts.places).toEqual([{ label: nb['trip.story.parking'], note: 'Open daily' }]);
+        expect(facts.description).toBe(community.description);
+        expect(facts.profile).toEqual(community.profile);
+        expect(facts.notes).toEqual([expect.stringContaining('Stilaget, CC BY 4.0'), 'CC0']);
     });
 });

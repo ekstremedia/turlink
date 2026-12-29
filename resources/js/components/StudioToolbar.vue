@@ -1,6 +1,6 @@
 <script setup vapor lang="ts">
 // The toolbar of the GPX tool. Before a trip is open it is the brand, the tool's name, the
-// theme switch and "Help"; with a trip open the tool's name becomes the file menu (projects and files, new routes,
+// language and theme controls and "Help"; with a trip open the tool's name becomes the file menu (projects and files, new routes,
 // the example, "Help"; below 920 px it is the "…" button at the end) and "Export" is the primary button. It is not the
 // site header: the tool is a workspace and has no menu of pages.
 //
@@ -18,18 +18,19 @@
 // opened from the desktop through the same input and the same live regions, with a trip open or not.
 import { computed, ref } from 'vue';
 import type { Editing } from '../gpx/editing';
-import { useI18n } from '../i18n';
+import { useI18n, type LanguageLink } from '../i18n';
 import type { ProjectAction } from './ProjectMenu.vue';
 import PublishRoute from './PublishRoute.vue';
 import AppDialog from './ui/AppDialog.vue';
 import AppIcon from './ui/AppIcon.vue';
+import ReadingTools from './ReadingTools.vue';
 import BrandMark from './ui/BrandMark.vue';
 import LegalLinks from './ui/LegalLinks.vue';
-import ThemeSwitch from './ui/ThemeSwitch.vue';
 
 // `trip`: a trip is open (or loading over one), so the toolbar has the file menu and the export. `exportable`: there is one
 // to export. `editable`: it can be edited (a file of waypoints alone cannot), so the Overview/Edit switch is there.
 const props = defineProps<{
+    languages: LanguageLink[];
     trip: boolean;
     exportable: boolean;
     editable: boolean;
@@ -37,6 +38,7 @@ const props = defineProps<{
     saveable: boolean;
     project?: string;
     account?: boolean;
+    amending?: boolean;
     dirty: boolean;
 }>();
 const emit = defineEmits<{
@@ -129,12 +131,12 @@ function tryExample() {
             >
                 <AppIcon name="circle-user-round" :size="21" />
             </a>
-            <ThemeSwitch />
             <button v-if="!trip" type="button" class="btn outline" data-tool="help" @click="helpOpen = true">
                 <AppIcon name="circle-help" :size="18" />{{ t('gpx.help') }}
             </button>
             <template v-else>
                 <button
+                    v-if="!amending"
                     type="button"
                     class="btn outline project-save"
                     data-tool="save"
@@ -145,7 +147,12 @@ function tryExample() {
                 >
                     {{ t('gpx.menu.save') }}
                 </button>
-                <PublishRoute data-tool="submit" :disabled="!saveable" @click="library('submit')" />
+                <PublishRoute
+                    data-tool="submit"
+                    :amending="amending"
+                    :disabled="!saveable"
+                    @click="library('submit')"
+                />
                 <button
                     type="button"
                     class="btn primary export"
@@ -169,6 +176,7 @@ function tryExample() {
                     <AppIcon name="ellipsis" />
                 </button>
             </template>
+            <ReadingTools :languages="languages" />
         </div>
     </header>
 
@@ -189,15 +197,17 @@ function tryExample() {
             <button type="button" data-menu="walks" @click="choose('walks')">
                 <AppIcon name="route" />{{ t('gpx.open.walks') }}
             </button>
-            <button type="button" data-menu="save" :disabled="!saveable" @click="projectCommand('save')">
-                <AppIcon name="check" />{{ t('gpx.menu.save') }}
-            </button>
-            <button type="button" data-menu="save-as" :disabled="!saveable" @click="projectCommand('save-as')">
-                <AppIcon name="pencil" />{{ t('gpx.menu.save_as') }}
-            </button>
-            <button type="button" data-menu="copy" :disabled="!saveable" @click="projectCommand('copy')">
-                <AppIcon name="route" />{{ t('gpx.menu.copy') }}
-            </button>
+            <template v-if="!amending">
+                <button type="button" data-menu="save" :disabled="!saveable" @click="projectCommand('save')">
+                    <AppIcon name="check" />{{ t('gpx.menu.save') }}
+                </button>
+                <button type="button" data-menu="save-as" :disabled="!saveable" @click="projectCommand('save-as')">
+                    <AppIcon name="pencil" />{{ t('gpx.menu.save_as') }}
+                </button>
+                <button type="button" data-menu="copy" :disabled="!saveable" @click="projectCommand('copy')">
+                    <AppIcon name="route" />{{ t('gpx.menu.copy') }}
+                </button>
+            </template>
             <button type="button" data-menu="draw" @click="choose('draw')">
                 <AppIcon name="pen-line" />{{ t('gpx.open.draw') }}
             </button>
@@ -207,7 +217,6 @@ function tryExample() {
             <button type="button" data-menu="help" @click="help">
                 <AppIcon name="circle-help" />{{ t('gpx.help') }}
             </button>
-            <ThemeSwitch v-if="menuOpen && editable" />
             <!-- The toolbar has no room for the profile link on a phone once the Overview/Edit
                  switch is there (below 920 px). -->
             <a class="when-account" :href="path('/profile')" data-menu="profile">

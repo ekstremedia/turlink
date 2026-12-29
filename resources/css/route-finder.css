@@ -536,6 +536,9 @@
     font-size: 0.96875rem;
     line-height: 1.25rem;
 }
+.route-fold-words > span {
+    font-weight: 700;
+}
 .route-fold-words > * {
     display: block;
 }
@@ -669,8 +672,8 @@ button.route-fold-row:hover .route-fold-words > span {
 }
 @media (min-width: 744px) {
     .route-preview {
-        --gap: 18px;
-        padding-top: 20px;
+        --gap: 16px;
+        padding-top: 16px;
     }
     .route-preview > h2 {
         font-size: 1.6875rem;

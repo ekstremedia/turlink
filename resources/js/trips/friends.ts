@@ -26,9 +26,9 @@ export interface FriendsApi {
     blocks(): Promise<Reply>;
     /**
      * `POST friends`: ask by exact username. `201` made (or accepted a request that was waiting), `200` what
-     * exists, `422` the one refusal.
+     * exists, `422` the one refusal. A byline requires an absent relationship and a current public credit.
      */
-    ask(username: string): Promise<Reply>;
+    ask(username: string, byline?: string): Promise<Reply>;
     /** Only the observed peer, state and direction may be acted on. */
     accept(friendship: Friendship): Promise<Reply>;
     /** Decline, cancel or remove only the relationship shown on the row. */

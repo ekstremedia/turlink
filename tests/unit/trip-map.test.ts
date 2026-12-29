@@ -307,6 +307,35 @@ describe('placing a point', () => {
 });
 
 describe('stopping the playback', () => {
+    it('focuses an off-route marker as a visitor move, pausing playback and retaining any closer zoom', () => {
+        const { map, fake, host } = mount();
+        const jumpTo = vi.fn();
+        const event = new MouseEvent('click');
+        const marker = { lon: 8.86, lat: 61.54 };
+        Object.assign(fake.map, { jumpTo });
+        fake.raw.getFlyover.mockReturnValue({ playing: true, position: null });
+        expect(map.focusPlace(marker, event)).toBe(true);
+        expect(fake.raw.pause).toHaveBeenCalledOnce();
+        expect(fake.raw.stop).not.toHaveBeenCalled();
+        expect(jumpTo).toHaveBeenCalledExactlyOnceWith(
+            { center: [marker.lon, marker.lat], zoom: 16 },
+            { originalEvent: event },
+        );
+        expect(host.hasAttribute('data-placing')).toBe(false);
+        Object.assign(fake.map, { getZoom: () => 18.25 });
+        fake.raw.getFlyover.mockReturnValue(null);
+        map.focusPlace(marker, event);
+        expect(jumpTo).toHaveBeenLastCalledWith(
+            { center: [marker.lon, marker.lat], zoom: 18.25 },
+            { originalEvent: event },
+        );
+        expect(fake.raw.pause).toHaveBeenCalledOnce();
+        fake.loseMap();
+        expect(map.focusPlace(marker, event)).toBe(false);
+        expect(jumpTo).toHaveBeenCalledTimes(2);
+        map.destroy();
+    });
+
     // The viewer's own stop fits the whole route again, so a trip with no playhead is left as it is.
     it('stops a trip that is playing, and leaves one that was never played where it is', () => {
         const { fake, map } = mount();

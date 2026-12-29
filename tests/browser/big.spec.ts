@@ -536,7 +536,7 @@ test.describe('big files', () => {
         const problems = watchForProblems(page, baseURL!);
         await openPage(page);
         await startProbe(page);
-        await page.getByRole('button', { name: 'Tegn en ny rute' }).click();
+        await page.getByRole('button', { name: 'Lag en ny rute' }).click();
         await expect(page.locator('[data-map="host"]')).toHaveAttribute('data-map-phase', 'shown', { timeout: 30_000 });
         await expect
             .poll(() => inViewer(page, (v) => v.getState().ready && Boolean(v.getMap())), { timeout: 30_000 })
