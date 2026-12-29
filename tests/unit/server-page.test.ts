@@ -55,6 +55,8 @@ const page = (
     });
 
 describe('createServerPage', () => {
+    afterEach(() => vi.useRealTimers());
+
     it('reads the address it is given, with the credentials it is given, and opens the trip under its name', async () => {
         const send = vi.fn(async () => reply(200, answer()));
         const { viewer, opened } = fakeViewer();
@@ -66,6 +68,7 @@ describe('createServerPage', () => {
         expect(send).toHaveBeenCalledWith('/account/trips/u', {
             headers: { Accept: 'application/json' },
             credentials: 'same-origin',
+            signal: expect.any(AbortSignal),
         });
         expect(opened).toHaveLength(1);
         expect(opened[0]).toMatchObject({ name: 'Storetoppen' });
@@ -89,6 +92,7 @@ describe('createServerPage', () => {
         expect(send).toHaveBeenCalledWith('/api/shared/ExampleCode0000000000x', {
             headers: { Accept: 'application/json' },
             credentials: 'omit',
+            signal: expect.any(AbortSignal),
         });
     });
 
@@ -167,6 +171,49 @@ describe('createServerPage', () => {
         await loading;
 
         expect(opened).toEqual([]);
+        expect(server.state.value).toBe('loading');
+    });
+
+    /** A connection that hangs: nothing comes until the page gives the read up. */
+    const hanging = () =>
+        vi.fn(
+            (_url: unknown, init?: RequestInit) =>
+                new Promise<Response>((_, refuse) =>
+                    init!.signal!.addEventListener('abort', () => refuse(new DOMException('gone', 'AbortError'))),
+                ),
+        );
+
+    it('says failed when nothing answers for half a minute, so that a person can try again', async () => {
+        vi.useFakeTimers();
+        const send = hanging();
+        const server = page(send as unknown as typeof fetch, fakeViewer().viewer);
+        const loading = server.load();
+        await vi.advanceTimersByTimeAsync(29_999);
+        expect(server.state.value).toBe('loading');
+        await vi.advanceTimersByTimeAsync(1);
+        await loading;
+        expect(server.state.value).toBe('failed');
+    });
+
+    it('waits for a long trip that is on its way, however slow the connection is', async () => {
+        vi.useFakeTimers();
+        const slow = { ok: true, status: 200, json: () => new Promise((done) => setTimeout(done, 90_000, answer())) };
+        const server = page((async () => slow) as unknown as typeof fetch, fakeViewer().viewer);
+        const loading = server.load();
+        await vi.advanceTimersByTimeAsync(90_000);
+        await loading;
+        expect(server.state.value).toBe('ready');
+    });
+
+    it('gives the read up when the page is left, and leaves no timer', async () => {
+        vi.useFakeTimers();
+        const send = hanging();
+        const server = page(send as unknown as typeof fetch, fakeViewer().viewer);
+        const loading = server.load();
+        server.dispose();
+        await loading;
+        expect(send.mock.calls[0]![1]!.signal!.aborted).toBe(true);
+        expect(vi.getTimerCount()).toBe(0);
         expect(server.state.value).toBe('loading');
     });
 

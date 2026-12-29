@@ -24,7 +24,7 @@ export interface Story {
     map: ShallowRef<TripMap | null>;
     cursor: TripCursor;
     panel: ShallowRef<Component | null>;
-    /** The panel could not be fetched: the inspector says so, and lists the stops as it does for any file. */
+    /** The panel could not be fetched: until it is there the inspector says so, and lists the stops as it does for any file. */
     panelFailed: Ref<boolean>;
     /** Fetches the panel again. */
     loadPanel(): void;

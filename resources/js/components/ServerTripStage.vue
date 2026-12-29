@@ -19,7 +19,7 @@ import WalkContours from './WalkContours.vue';
 import AppIcon from './ui/AppIcon.vue';
 import type { Component } from 'vue';
 import { storyKey } from '../trips/story';
-import { computed, provide, shallowRef, onBeforeUnmount, onMounted, watch } from 'vue';
+import { computed, provide, ref, shallowRef, onBeforeUnmount, onMounted, watch } from 'vue';
 import { createTripCursor } from '../gpx/cursor';
 import { createParser } from '../gpx/parser';
 import { createTripViewLoader } from '../gpx/trip-view';
@@ -80,12 +80,16 @@ const page = createServerPage({
 });
 const { state, trip } = page;
 const story = createTripViewLoader({ load: () => import('./TripStory.vue') });
+/** The story could not be fetched. Said until it is there, also while it is fetched again: the stops are listed until then. */
+const storyLost = ref(false);
+watch(story.failed, (now) => now && (storyLost.value = true));
+watch(story.component, () => (storyLost.value = false));
 provide(storyKey, {
     trip,
     map: shallowRef(null),
     cursor,
     panel: story.component,
-    panelFailed: story.failed,
+    panelFailed: storyLost,
     loadPanel: () => void story.again(),
     manage: shallowRef(null),
     get actions() {

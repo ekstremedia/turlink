@@ -121,9 +121,22 @@ it('asks for it again from the button and when the network is back, and shows it
     const host = open({ description: 'En fin runde.', places: [hut] });
     await settled(() => expect(byId(host, 'trip-story-lost')).not.toBeNull());
 
-    byId(host, 'trip-story-retry')!.click();
+    let end = () => {};
+    file.arrive = new Promise((done) => (end = done));
+    const button = byId(host, 'trip-story-retry')!;
+    button.focus();
+    button.click();
+    await settled(() => expect(file.asked).toBe(3));
+    // In poor signal this try can take as long as the first. The stops stay meanwhile, and so does the button under the finger.
+    expect(q(host, '[data-places="waypoints"]')!.textContent).toContain('Prøvehytta');
+    expect(document.activeElement).toBe(button);
+    // Pressed again while it is on its way: nothing more is asked for.
+    button.click();
+    end();
     await settled(() => expect(file.asked).toBe(4));
-    await settled(() => expect(byId(host, 'trip-story-lost')).not.toBeNull());
+    await new Promise((done) => setTimeout(done, 20));
+    expect(file.asked).toBe(4);
+    expect(byId(host, 'trip-story-lost')).not.toBeNull();
 
     file.lost = false;
     window.dispatchEvent(new Event('online'));
