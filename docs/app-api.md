@@ -854,7 +854,8 @@ everything you show from an answer.
 They are rows with `community_revision`, in a search with `source` `walkers` or `all`. Use that as `revision` when you
 open one, and say that a walker made it. They come first and are not in the map tiles, so draw a row's `walker_path`.
 `walker_elsewhere: true` is a match outside the box. The preview adds `community`: the description, places, months, who
-it suits, author, licence and what was changed. There a key can be `null`.
+it suits, author, licence and what was changed. There a key can be `null`. A walker's route names itself in `route_id`,
+and its preview says `covers_route: true`. A row does not, because the map tiles have no path of it.
 
 ### Search
 
