@@ -12,6 +12,8 @@ mod trails;
 
 #[path = "../database/migrations/2026_12_27_091000_backfill_the_lines_of_routes.rs"]
 mod backfill_lines;
+#[path = "../database/migrations/2026_12_29_201000_backfill_the_lines_of_marked_routes.rs"]
+mod backfill_marked_routes;
 #[path = "../database/migrations/2026_12_26_181000_backfill_route_preview_measurements.rs"]
 mod backfill_measurements;
 #[path = "../database/migrations/2026_12_23_160000_add_outing_closed_ground.rs"]
@@ -6817,6 +6819,100 @@ fn piece(at: u32, number: &str, name: &'static str, [from, to]: [u32; 2], row: u
         says,
         ..trail(at, number, name)
     }
+}
+
+/// The source can correct a marking on a segment without moving the bridge that a walker reported.
+#[laravel::test]
+async fn a_warning_survives_new_marking_but_not_a_reroute(app: Application) -> laravel::Result<()> {
+    let mut trails = [
+        piece(1, "1", "Testløypa", [100, 200], 200, MARKED),
+        piece(2, "1", "Testløypa", [200, 300], 200, MARKED),
+        piece(3, "1", "Testløypa", [300, 400], 200, MARKED),
+    ];
+    let (first, revision, [route]) = staged_and_shown(&trails, ["1"]).await;
+    let user = create!(User::factory() { username: "walker".to_owned() }).await?;
+    let token = ApiToken::issue(&user, Some("phone")).await?;
+    app.post("/api/route-reports")
+        .token(&token)
+        .json(
+            json!({"route_id":route, "revision":revision.to_string(), "category":"danger",
+            "message":"Bridge gone", "observed_on":"2025-01-01", "locale":"en"}),
+        )
+        .await
+        .assert_status(201);
+    db::query!("UPDATE route_reports SET status='accepted' WHERE route_id={route}::uuid")
+        .statement()
+        .await?;
+    let warnings = async |revision: i64| {
+        let reply = app
+            .get(format!("/api/routes/{route}/reports?revision={revision}"))
+            .await;
+        reply.assert_ok();
+        reply.json()["reports"].clone()
+    };
+    let original = warnings(revision).await;
+    assert_eq!(original[0]["message"], "Bridge gone");
+
+    trails[1].says = UNMARKED;
+    let (second, revision) = shown_again(first, &trails).await;
+    assert_eq!(numbered(second, "1").await, route);
+    assert_eq!(
+        warnings(revision).await,
+        original,
+        "same bridge after a change of marking"
+    );
+
+    trails[1].course.insert(1, [262_250, 6_650_350]);
+    let (third, revision) = shown_again(second, &trails).await;
+    assert_eq!(numbered(third, "1").await, route);
+    assert_eq!(warnings(revision).await, json!([]), "the route now bypasses the bridge");
+    Ok(())
+}
+
+/// A moderator can still accept a report made before the change, if the old edition tells us where it was.
+#[laravel::test]
+async fn a_warning_waiting_for_review_needs_the_old_edition_only_once(_app: Application) -> laravel::Result<()> {
+    use app::support::community::{has_line, report_target};
+
+    let mut trails = [piece(1, "1", "Testløypa", [100, 200], 200, MARKED)];
+    let (first, _, [route]) = staged_and_shown(&trails, ["1"]).await;
+    let owner = create!(User::factory() { username: "walker".to_owned() }).await?.id;
+    let seen = report_target(route, "").await?;
+    let gone = format!("route:{}", "a".repeat(64));
+    db::query!(
+        "INSERT INTO route_reports(id,owner_id,route_id,target,category,message,observed_on,locale)
+         VALUES(gen_random_uuid(),{owner},{route},{seen},'danger','Bridge gone',CURRENT_DATE,'en'),
+               (gen_random_uuid(),{owner},{route},{gone},'danger','Rockfall',CURRENT_DATE,'en')"
+    )
+    .statement()
+    .await?;
+    db::query!("UPDATE route_reports SET line = target").statement().await?;
+
+    trails[0].says = UNMARKED;
+    let (second, _) = shown_again(first, &trails).await;
+    assert_ne!(report_target(route, "").await?, seen);
+    let line = async |target: &str| {
+        db::query!("SELECT line FROM route_reports WHERE target = {target}")
+            .scalar::<String>()
+            .await
+            .unwrap()
+            .unwrap()
+    };
+    assert!(!has_line(route, &line(&seen).await).await?);
+    db::transaction(async |tx| backfill_marked_routes::migrate(tx).await).await?;
+    assert!(has_line(route, &line(&seen).await).await?);
+
+    db::query!("DELETE FROM route_generations WHERE id = {first}")
+        .delete()
+        .await?;
+    db::transaction(async |tx| backfill_marked_routes::migrate(tx).await).await?;
+    assert!(has_line(route, &line(&seen).await).await?);
+    assert_eq!(line(&gone).await, gone, "never guess the line of an unknown edition");
+
+    trails[0].course.insert(1, [262_150, 6_650_350]);
+    shown_again(second, &trails).await;
+    assert!(!has_line(route, &line(&seen).await).await?);
+    Ok(())
 }
 
 fn graded(grade: &'static str, trail: Trail) -> Trail {
