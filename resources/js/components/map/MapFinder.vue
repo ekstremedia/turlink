@@ -579,8 +579,10 @@ watch(
                         :query="query"
                         @told="(told: PanelFavourites) => (kept = told)"
                     />
-                    <div v-if="unread" data-testid="map-finder-unread">
-                        <p class="map-empty" role="status">{{ t('map.finder.unread') }}</p>
+                    <div v-if="unread || trips.state.sharedUnread" data-testid="map-finder-unread">
+                        <p class="map-empty" role="status">
+                            {{ unread ? t('map.finder.unread') : t('map.finder.shared_unread') }}
+                        </p>
                         <button type="button" class="map-add" data-testid="map-finder-retry" @click="readAgain">
                             {{ t('map.note.tiles_retry') }}
                         </button>
@@ -622,7 +624,7 @@ watch(
                     <p v-if="shownCount === 0 && total > 0" class="map-empty" data-testid="map-finder-empty">
                         {{ t('map.finder.empty') }}
                     </p>
-                    <p v-else-if="total === 0 && !noneNearby && !unread" class="map-empty">
+                    <p v-else-if="total === 0 && !noneNearby && !unread && !trips.state.sharedUnread" class="map-empty">
                         {{ t('map.trips.empty') }}
                     </p>
 

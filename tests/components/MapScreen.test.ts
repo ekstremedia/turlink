@@ -5012,6 +5012,39 @@ describe('Shared with me and the friend’s trip in review', () => {
         expect(id(none.host, 'map-finder-shared')).toBeNull();
     });
 
+    it('says that the shared trips could not be read, beside one’s own, and "Try again" brings them', async () => {
+        const harness = setupMap({ discovered: accountWith(5) });
+        await savedWalk(harness, 'w1', 6, { endSent: true });
+        harness.api.sharedTrips = async () => ({ status: 503 });
+        const { host } = await mountScreen(harness);
+        await press(id(host, 'map-find'));
+        await openMine(host);
+
+        expect(id(host, 'map-trip-w1')).not.toBeNull();
+        expect(id(host, 'map-finder-unread')!.textContent).toContain(nb['map.finder.shared_unread']);
+        // Said of the person's own trips only when those are what is missing.
+        expect(id(host, 'map-finder-unread')!.textContent).not.toContain(nb['map.finder.unread']);
+
+        harness.api.sharedTrips = async () => ({
+            status: 200,
+            body: { trips: [sharedTrip('sh1', 'Ola')], server_time: 'T' },
+        });
+        await press(id(host, 'map-finder-retry'));
+        expect(id(host, 'map-trip-sh1')).not.toBeNull();
+        expect(id(host, 'map-finder-unread')).toBeNull();
+    });
+
+    it('does not say that there are no trips when it could not read the shared ones', async () => {
+        const harness = setupMap({ discovered: accountWith(5) });
+        harness.api.sharedTrips = async () => ({ status: 0 });
+        const { host } = await mountScreen(harness);
+        await press(id(host, 'map-find'));
+        await openMine(host);
+
+        expect(id(host, 'map-finder-unread')).not.toBeNull();
+        expect(host.textContent).not.toContain(nb['map.trips.empty']);
+    });
+
     it('opens a friend’s trip in review: the cut trip with "Shared by", and a menu with GPX only, nothing to change or delete', async () => {
         const { host, harness } = await openFriendTrip(true);
 

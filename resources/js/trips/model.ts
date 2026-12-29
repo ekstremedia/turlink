@@ -66,6 +66,10 @@ const COVERED_KEPT = 8;
 const NEARBY_GRID_DEG = 0.05;
 /** The ghosts kept in all: the newest ones; a trip off the screen costs a request to bring back. */
 const GHOSTS_KEPT = 300;
+/** What a friend shared goes from the screen when nobody has confirmed it this long after a hint that it may have changed. */
+const SHOWN_SHARED_MS = 2_000;
+/** With nothing of a friend's to take away, the list has the time of any other request (`ME_TIMEOUT_MS`). */
+const UNSHOWN_SHARED_MS = 15_000;
 /** Trips of the device that the finder draws a picture of: each is a read of the store. */
 const DEVICE_PICTURES = 30;
 
@@ -77,6 +81,7 @@ export function createTrips(deps: TripsDeps): Trips {
         pictures: {},
         away: {},
         finder: 'idle',
+        sharedUnread: false,
         review: null,
         follow: null,
         linksEnded: 0,
@@ -136,6 +141,8 @@ export function createTrips(deps: TripsDeps): Trips {
         deadline(uuid, until);
     }
     let sharedVersion = 0;
+    /** `state.shared` is the server's whole last answer, and was not emptied since because nobody could confirm it. */
+    let sharedKnown = false;
     let seenRequested = false;
     let reviewing: AbortController | undefined;
     let followingRead: { uuid: string; request: AbortController } | undefined;
@@ -374,25 +381,32 @@ export function createTrips(deps: TripsDeps): Trips {
 
     // A stream of hints can supersede every reply. Only a decision started after the latest hint can
     // release this deadline, including a Friends read that overtook the socket's request.
-    let sharedDeadline: { timer: ReturnType<typeof setTimeout>; until: number; current: () => boolean } | undefined;
+    let sharedDeadline:
+        | { timer: ReturnType<typeof setTimeout>; until: number; current: () => boolean; shown: boolean }
+        | undefined;
     // Finishing the recording must not strip a replacement badge read of its original obligation.
     let pendingFollow: string | undefined;
+    /** Whether anything a friend shared is on the screen, or kept to be shown again. */
+    const showsShared = () => state.shared.length > 0 || permissions.size > 0 || !!coveredHeat?.friends;
     function sharedHint(current: () => boolean) {
         if (!current()) return;
         if (deps.walking()) pendingFollow = followingFriend;
         sharedVersion++;
-        if (sharedDeadline) {
+        // A deadline that had nothing to take away gives way to a new one: it must not cut a later read short.
+        if (sharedDeadline?.shown) {
             // Replacing the subscriber for the same account changes the viewer guard, never the expiry.
             sharedDeadline.current = current;
             sharedExpired();
             return;
         }
-        const limit = 2000;
+        clearTimeout(sharedDeadline?.timer);
+        const shown = showsShared();
+        const limit = shown ? SHOWN_SHARED_MS : UNSHOWN_SHARED_MS;
         const until = Date.now() + limit;
         const timer = setTimeout(() => {
             if (timer === sharedDeadline?.timer) retirePendingShared();
         }, limit);
-        sharedDeadline = { timer, until, current };
+        sharedDeadline = { timer, until, current, shown };
     }
 
     // A suspended browser can deliver a completed response before it dispatches an overdue timer.
@@ -411,7 +425,7 @@ export function createTrips(deps: TripsDeps): Trips {
 
     function retirePendingShared() {
         if (!sharedDeadline) return;
-        if (sharedDeadline.current()) return concealShared();
+        if (sharedDeadline.current()) return loseShared();
         // Invalidate the old reply but leave the deadline for the same account's next check.
         // Changing accounts resets the model and clears it.
         sharedVersion++;
@@ -426,16 +440,24 @@ export function createTrips(deps: TripsDeps): Trips {
         settleShared();
         listedRevision = undefined;
         sharedVersion++;
+        sharedKnown = false;
         seenRequested = false;
         recheck([]);
         // The route goes as it always does; a person who is logging out, or whose session ended, is not told of it, nor of
         // one taken before that and not said yet.
         if (sessionOver) {
             state.followHidden = 0;
+            state.sharedUnread = false;
             state.dropped++;
         }
         state.shared = [];
         clearFriendHeat();
+    }
+
+    /** Nobody could say what friends share now: what was shown goes, and the finder says why it is missing. */
+    function loseShared() {
+        concealShared();
+        state.sharedUnread = true;
     }
 
     function clearFriendHeat() {
@@ -475,6 +497,7 @@ export function createTrips(deps: TripsDeps): Trips {
             }
             listedRights = new Map([[uuid, listedRights.get(uuid)!]]);
             state.shared = state.shared.filter((row) => row.uuid === uuid);
+            sharedKnown = false;
             const latest = await revision;
             if (observed !== sharedVersion || !current() || sharedExpired()) return false;
             if (latest !== listedRevision || uuid !== followingFriend || !matchesSharedFollow()) return concealShared();
@@ -496,11 +519,12 @@ export function createTrips(deps: TripsDeps): Trips {
         // A finder opening or manual Friends refresh can start without a socket hint.
         const viewer = deps.sharedViewer?.() ?? current;
         if (!current() || !viewer()) return false;
+        // Heat may have used a wider grant between two identical lists. Retire it on every check, and before the hint:
+        // heat that is gone already gives the list no less time.
+        clearFriendHeat();
         sharedHint(viewer);
         const observed = sharedVersion;
         const mine = epoch;
-        // Heat may have used a wider grant between two identical lists. Retire it on every check.
-        clearFriendHeat();
         if (explicit) seenRequested = true;
         const observedVersions = new Map(versions);
         const observedDeadlines = new Map(expires);
@@ -508,7 +532,7 @@ export function createTrips(deps: TripsDeps): Trips {
         const reply = await deps.api.sharedTrips();
         if (mine !== epoch || observed !== sharedVersion || !current() || !viewer() || sharedExpired()) return false;
         if (reply.status !== 200 || !Array.isArray(reply.body?.trips)) {
-            concealShared();
+            loseShared();
             return reply.retryAfter ?? 0;
         }
         const deadlines = reply.body.expires_in_ms as Record<string, number> | undefined;
@@ -521,7 +545,7 @@ export function createTrips(deps: TripsDeps): Trips {
                     (ms) => !Number.isSafeInteger(ms) || ms < 0 || !Number.isSafeInteger(started + ms),
                 ))
         ) {
-            concealShared();
+            loseShared();
             return;
         }
         // A local expiry can retire one route while a list for many others is in flight.
@@ -546,8 +570,12 @@ export function createTrips(deps: TripsDeps): Trips {
         if (state.shared.length !== reply.body.trips.length) {
             if (retry && !deps.walking() && deps.signedIn()) return loadShared(false, current, false);
             seenRequested = false;
+            sharedKnown = false;
+            state.sharedUnread = true;
             return;
         }
+        sharedKnown = true;
+        state.sharedUnread = false;
         reloadFriendHeat();
         const acknowledge = seenRequested;
         seenRequested = false;
@@ -586,7 +614,10 @@ export function createTrips(deps: TripsDeps): Trips {
                 }),
                 // The newest trips anywhere, for the rows' pictures; then, if there are more, the ones round the position.
                 askWorld().then(() => (position && mine === epoch ? askNearby(position) : null)),
-                loadShared(),
+                loadShared().then((outcome) => {
+                    // Overtaken by a hint or a check that brought no list either: a later one that does takes this back.
+                    if (outcome === false && mine === epoch && !sharedKnown) state.sharedUnread = true;
+                }),
             );
         }
         const device = deps.device
@@ -860,6 +891,8 @@ export function createTrips(deps: TripsDeps): Trips {
         state.pictures = {};
         state.away = {};
         state.finder = 'idle';
+        sharedKnown = false;
+        state.sharedUnread = false;
         state.followHidden = 0;
     }
 

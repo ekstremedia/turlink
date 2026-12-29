@@ -236,6 +236,8 @@ export interface TripsState {
     away: Record<string, number>;
     /** `failed`: the account's trips could not be read, so what is missing from the lists is not known. */
     finder: 'idle' | 'loading' | 'ready' | 'failed';
+    /** What friends shared could not be read, or could not be confirmed in time: some or all of it is missing from `shared`. */
+    sharedUnread: boolean;
     review: Review | null;
     follow: Follow | null;
     /** How many times a route ended because its link was withdrawn or ran out: the screen says each in the toast. */

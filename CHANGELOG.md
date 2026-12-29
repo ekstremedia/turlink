@@ -5,6 +5,9 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Say in the finder when the trips that friends shared could not be read, with a button to try again. A slow connection has
+  15 seconds for the list, and not 2, when nothing shared is on the screen yet.
+
 - Ask for sudo at the start of a production deploy and keep it valid through the build so the restart never waits for a password.
 
 - Link login and signup below each heading. Slide the forms under a stationary header when motion is enabled and keep the automatic check in the background.

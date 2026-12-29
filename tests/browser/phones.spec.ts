@@ -402,6 +402,19 @@ test('trips that could not be read are not called “none nearby”, and are ask
     await expect(page.getByTestId('map-finder-unread')).toHaveCount(0);
 });
 
+test('says so when only the trips that friends shared could not be read, and asks for them again', async ({ page }) => {
+    const uuid = await account(page);
+    const failing = (url: URL) => url.pathname === '/account/trips/shared';
+    await page.route(failing, (route) => route.fulfill({ status: 503, body: '{}' }));
+    await mine(page);
+    await expect(page.getByTestId('map-finder-unread')).toContainText(t('map.finder.shared_unread'));
+    await expect(page.getByTestId(`map-trip-${uuid}`)).toBeVisible();
+    await page.unroute(failing);
+    await page.getByTestId('map-finder-retry').click();
+    await expect(page.getByTestId('map-finder-unread')).toHaveCount(0);
+    await expect(page.getByTestId(`map-trip-${uuid}`)).toBeVisible();
+});
+
 test('a row of the finder keeps the focus when its line comes and it moves to the trips nearby', async ({ page }) => {
     const uuid = await account(page);
     let release = () => {};

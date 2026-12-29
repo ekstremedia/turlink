@@ -466,6 +466,10 @@ field filters the rows by name: every word must match, and accents and case do n
 the first row. The finder closes when a walk starts. A trip that another device is recording is named as one, and as
 unfinished when nothing has been heard of it for 10 minutes.
 
+If the person's own trips or those that friends have shared cannot be read, the finder says which of them, with a button
+to try again, and does not say that there are none. **[web]** Something shared that is on the screen goes 2 seconds after
+a hint that it may have changed, unless the server has confirmed it. A list with nothing shown yet may take 15 seconds.
+
 What is near is asked for with a box on a grid of 0.05 degrees, never with the person's own place. Nothing is asked of
 the public catalogue while a walk is recorded or paused.
 
