@@ -64,7 +64,7 @@
     "walk.peaks": "Topper",
     "walk.planned_route": "Planlagt rute",
     "walk.map": "Turkart",
-    "walk.map_failed": "Kartet er utilgjengelig",
+    "walk.map_failed": "Kartet kunne ikke lastes. Prøv å laste siden på nytt.",
 
     "common.language": "Språk",
 

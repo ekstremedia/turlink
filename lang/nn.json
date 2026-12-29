@@ -64,7 +64,7 @@
     "walk.peaks": "Toppar",
     "walk.planned_route": "Planlagd rute",
     "walk.map": "Turkart",
-    "walk.map_failed": "Kartet er utilgjengeleg",
+    "walk.map_failed": "Kartet kunne ikkje lastast. Prøv å laste sida på nytt.",
 
     "common.language": "Språk",
 

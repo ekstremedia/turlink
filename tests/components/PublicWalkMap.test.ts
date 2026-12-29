@@ -7,6 +7,7 @@ import { defineComponent, h, shallowRef } from 'vue';
 import PublicWalkMap from '../../resources/js/components/PublicWalkMap.vue';
 import { forgetStyle } from '../../resources/js/gpx/map-style';
 import type { XY } from '../../resources/js/trips/public-walk';
+import nb from '../../lang/nb.json';
 import { mountPage, nextTick, unmountPages } from './mount';
 
 type Handler = (event?: any) => void;
@@ -95,8 +96,14 @@ vi.mock('maplibre-gl', () => ({
 const outdoor = JSON.parse(readFileSync('public/map/outdoor.json', 'utf8')) as object;
 /** What the network does with the next requests of the style, first to last; then it works. */
 const answers: Array<() => Response | Promise<Response>> = [];
+const gone = () => Promise.reject(new TypeError('Failed to fetch'));
 
 const lines = shallowRef<XY[][]>([]);
+/** The next reading of the walk, as the page hands it on every five seconds. */
+async function reading() {
+    lines.value = [[...lines.value[0]!, [10, 60 + lines.value[0]!.length / 1000]]];
+    await nextTick();
+}
 function mount(props: Record<string, unknown> = {}) {
     return mountPage(
         defineComponent(
@@ -136,6 +143,82 @@ afterEach(() => {
     unmountPages();
     vi.unstubAllGlobals();
     vi.useRealTimers();
+});
+
+describe('a first load that was lost', () => {
+    const alert = (host: HTMLElement) => host.querySelector('[role="alert"]');
+    const requests = () => vi.mocked(fetch).mock.calls.length;
+    /** The page after its first try failed. */
+    async function failed(props?: Record<string, unknown>) {
+        const host = mount(props);
+        await vi.waitFor(() => expect(alert(host)).not.toBeNull());
+        expect(alert(host)!.textContent).toBe(nb['walk.map_failed']);
+        expect(library.maps).toHaveLength(0);
+        return host;
+    }
+
+    it('is tried again after five seconds, and the map is there', async () => {
+        answers.push(gone);
+        const host = await failed();
+        await vi.advanceTimersByTimeAsync(5_000);
+        const map = await shown(host);
+        expect(map.options.container).toBe(host.querySelector('.walk-canvas'));
+        expect(host.querySelector('[data-testid="walk-layers"]')).not.toBeNull();
+
+        await vi.advanceTimersByTimeAsync(5 * 60_000);
+        expect([library.maps.length, requests()]).toEqual([1, 2]);
+    });
+
+    it('is tried again at once when the network is back', async () => {
+        answers.push(gone);
+        const host = await failed();
+        window.dispatchEvent(new Event('online'));
+        window.dispatchEvent(new Event('online'));
+        await shown(host);
+        expect([library.maps.length, requests()]).toEqual([1, 2]);
+    });
+
+    it('is tried again with the readings that still arrive, and says the same sentence once until then', async () => {
+        const busy = () => new Response('', { status: 503 });
+        answers.push(busy, busy, busy, busy);
+        const host = await failed();
+        const said = alert(host);
+        await vi.advanceTimersByTimeAsync(65_000);
+        expect(requests()).toBe(4);
+        expect(alert(host), 'a new element would be read aloud again').toBe(said);
+
+        // The next wait is a minute, but a reading has just come through.
+        await reading();
+        await vi.advanceTimersByTimeAsync(5_000);
+        await shown(host);
+    });
+
+    it('has the credits in their box when it comes after all', async () => {
+        answers.push(gone);
+        const host = await failed({ satelliteEnabled: true });
+        await vi.advanceTimersByTimeAsync(5_000);
+        await shown(host);
+        expect(host.querySelector('[data-testid="walk-credits-box"] .attribution')).not.toBeNull();
+    });
+
+    it('makes no map when the visitor has left', async () => {
+        answers.push(gone);
+        await failed();
+        unmountPages();
+        window.dispatchEvent(new Event('online'));
+        await vi.advanceTimersByTimeAsync(5 * 60_000);
+        expect([library.maps.length, requests()]).toEqual([0, 1]);
+    });
+
+    it('is not what a browser without WebGL has: that is said, and not tried over and over', async () => {
+        library.webgl = false;
+        const host = await failed();
+        await reading();
+        window.dispatchEvent(new Event('online'));
+        await vi.advanceTimersByTimeAsync(5 * 60_000);
+        expect(requests()).toBe(1);
+        expect(alert(host)).not.toBeNull();
+    });
 });
 
 describe('the contour lines', () => {

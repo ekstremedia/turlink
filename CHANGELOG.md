@@ -9,6 +9,7 @@ written as [Release notes](docs/changelog.md) says.
   life of the page, so the map stayed blank until it was reloaded.
 - Load the contour lines' worker again after a lost try, on every map. "Contour lines" on a live link stays on and the
   lines come when the signal is back.
+- Load the map of a live link again when its first load was lost, also while the walk's numbers go on arriving.
 
 - Explain who can see a name, location or map preview on a shared walk. The updated privacy notice needs a new operator approval before public sign-up can open.
 

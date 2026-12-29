@@ -1,11 +1,13 @@
 <script setup lang="ts">
 // The visitor's map draws only what this link shares. Its camera and layers belong to this tab.
-import { computed, onMounted, onBeforeUnmount, reactive, ref, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, onMounted, onBeforeUnmount, reactive, ref, useTemplateRef, watch } from 'vue';
 import type { AttributionControl, GeoJSONSource, Map, Marker } from 'maplibre-gl';
 import '../../css/public-walk-map.css';
 import '../map-icons';
 import { fetchStyle } from '../gpx/map-style';
 import type { BaseLayer } from '../map/live';
+import { createRetry } from '../map/retry';
+import type { StyleJson } from '../map/style';
 import { allowSatellite, chooseLayer, satelliteAccess, SATELLITE_KEY } from '../record/satellite';
 import { loadSettings, saveSettings } from '../record/settings';
 import { PANE_MS, reducedMotion, useLeaving } from '../motion';
@@ -264,59 +266,94 @@ watch(
 watch(details, applyDetails);
 watch(layer, changeLayer);
 watch([() => props.route, planned], drawRoute);
-watch(() => [props.lines, props.position], draw);
-onMounted(async () => {
-    if (props.satelliteEnabled) window.addEventListener('storage', permissionChanged);
+watch(
+    () => [props.lines, props.position],
+    () => {
+        // A reading that came says that the network works.
+        retry.soon();
+        draw();
+    },
+);
+/** The map's code or its style can be lost while the readings, which are tiny, still arrive. */
+const retry = createRetry(start);
+let starting = false;
+async function start() {
+    if (map || starting) return;
+    starting = true;
+    let outdoor: StyleJson;
     try {
-        const [library, outdoor] = await Promise.all([import('../map/live'), fetchStyle()]);
-        engine = library;
-        if (!host.value) return;
-        outdoorStyle = style = engine.liveStyle(outdoor, props.tilesUrl, location.origin);
-        terrain = engine.terrainOf(outdoor, props.tilesUrl, location.origin);
-        engine.registerProtocols();
-        map = new engine.Map({
-            container: host.value,
-            style,
-            center: [10, 61],
-            zoom: 6,
-            attributionControl: props.satelliteEnabled ? false : { compact: true },
-        });
-        engine.nameMap(host.value, i18n.locale);
-        if (credits.value) {
-            attribution = new engine.AttributionControl({ compact: false });
-            credits.value.replaceChildren(attribution.onAdd(map));
-        } else {
-            map.once('load', () => {
-                if (host.value) engine.compactPreviewCredits(host.value);
-            });
-        }
-        map.on('movestart', (event) => {
-            if (event.originalEvent) framed = follow.value = false;
-        });
-        map.on('zoom', () => {
-            if (!map) return;
-            atMin.value = map.getZoom() <= map.getMinZoom() + 0.01;
-            atMax.value = map.getZoom() >= map.getMaxZoom() - 0.01;
-        });
-        // MapLibre observes the canvas host. Keep the whole walk in a resized pane until the visitor takes the camera.
-        map.on('resize', () => {
-            if (framed) fit();
-        });
-        // Draw as soon as the style exists, even on a slow basemap connection.
-        map.on('style.load', () => {
-            if (!map) return;
-            ready = true;
-            if (details.contours || !details.huts || !details.peaks) applyDetails();
-            draw();
-            drawRoute();
-        });
-        if (layer.value === 'satellite') void changeLayer(layer.value);
+        [engine, outdoor] = await Promise.all([import('../map/live'), fetchStyle()]);
     } catch {
+        // The sentence stands until the map is there, so that it is not read aloud at every try.
+        failed.value = true;
+        return retry.failed();
+    } finally {
+        starting = false;
+    }
+    if (!host.value) return;
+    retry.dispose();
+    failed.value = false;
+    // The credits' box is in the part that the sentence stood in for.
+    await nextTick();
+    try {
+        make(outdoor);
+    } catch {
+        // No WebGL: another try would end the same way.
         failed.value = true;
     }
+}
+
+function make(outdoor: StyleJson) {
+    if (!host.value) return;
+    outdoorStyle = style = engine.liveStyle(outdoor, props.tilesUrl, location.origin);
+    terrain = engine.terrainOf(outdoor, props.tilesUrl, location.origin);
+    engine.registerProtocols();
+    map = new engine.Map({
+        container: host.value,
+        style,
+        center: [10, 61],
+        zoom: 6,
+        attributionControl: props.satelliteEnabled ? false : { compact: true },
+    });
+    engine.nameMap(host.value, i18n.locale);
+    if (credits.value) {
+        attribution = new engine.AttributionControl({ compact: false });
+        credits.value.replaceChildren(attribution.onAdd(map));
+    } else {
+        map.once('load', () => {
+            if (host.value) engine.compactPreviewCredits(host.value);
+        });
+    }
+    map.on('movestart', (event) => {
+        if (event.originalEvent) framed = follow.value = false;
+    });
+    map.on('zoom', () => {
+        if (!map) return;
+        atMin.value = map.getZoom() <= map.getMinZoom() + 0.01;
+        atMax.value = map.getZoom() >= map.getMaxZoom() - 0.01;
+    });
+    // MapLibre observes the canvas host. Keep the whole walk in a resized pane until the visitor takes the camera.
+    map.on('resize', () => {
+        if (framed) fit();
+    });
+    // Draw as soon as the style exists, even on a slow basemap connection.
+    map.on('style.load', () => {
+        if (!map) return;
+        ready = true;
+        if (details.contours || !details.huts || !details.peaks) applyDetails();
+        draw();
+        drawRoute();
+    });
+    if (layer.value === 'satellite') void changeLayer(layer.value);
+}
+
+onMounted(() => {
+    if (props.satelliteEnabled) window.addEventListener('storage', permissionChanged);
+    void start();
 });
 onBeforeUnmount(() => {
     window.removeEventListener('storage', permissionChanged);
+    retry.dispose();
     stopContours?.();
     attribution?.onRemove();
     cancelAnimationFrame(frame);

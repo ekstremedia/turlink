@@ -64,7 +64,7 @@
     "walk.peaks": "Cumbres",
     "walk.planned_route": "Ruta prevista",
     "walk.map": "Mapa del paseo",
-    "walk.map_failed": "Mapa no disponible",
+    "walk.map_failed": "No se pudo cargar el mapa. Prueba a recargar la página.",
 
     "common.language": "Idioma",
 
