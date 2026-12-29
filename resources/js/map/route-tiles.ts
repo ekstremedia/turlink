@@ -43,8 +43,10 @@ export function routeTiles(host: Host) {
     let about: About | null = null;
     /** The request for the address that is on its way. */
     let asking: AbortController | null = null;
-    /** Tiles of ours that did not arrive. */
+    /** Tiles of ours that did not arrive. The first is the next to be tried. */
     const lost = new Map<string, At>();
+    /** Those that could be had and that the map loads now: they may still fail there. */
+    const given = new Set<string>();
     const retry = createRetry(() => void askForLost());
     let again: ReturnType<typeof setTimeout> | undefined;
 
@@ -53,6 +55,7 @@ export function routeTiles(host: Host) {
         retry.done();
         clearTimeout(again);
         lost.clear();
+        given.clear();
     }
 
     /** The status that a tile is answered with now, 0 for no answer. Read to its end, so that the browser keeps it. */
@@ -77,15 +80,24 @@ export function routeTiles(host: Host) {
      * stand in for it.
      */
     async function askForLost() {
-        const [first] = lost.values();
+        const [first] = lost;
         if (!first || !about) return;
-        const status = (await may()) && wanted() ? await read(first) : 0;
+        const [key, at] = first;
+        const status = (await may()) && wanted() ? await read(at) : 0;
         if (!lost.size || !wanted()) return;
-        if (!status || status === 429 || status >= 500) return retry.failed(status === 429);
+        if (!status || status === 429 || status >= 500) {
+            // Last in the next round: one that never can be had must not stand in the way of the others.
+            if (lost.delete(key)) lost.set(key, at);
+            return retry.failed(status === 429);
+        }
         const tiles = [...lost.values()];
+        given.clear();
+        for (const each of lost.keys()) given.add(each);
         lost.clear();
         if (map.getSource(source)) map.refreshTiles(source, tiles);
     }
+
+    const keyOf = ({ z, x, y }: At) => `${z}/${x}/${y}`;
 
     function failed(event: unknown) {
         const { sourceId, tile, error } = event as {
@@ -93,16 +105,20 @@ export function routeTiles(host: Host) {
             tile?: { tileID: { canonical: At } };
             error?: { status?: number };
         };
-        if (sourceId !== source || !tile || error?.status === 404) return;
+        if (sourceId !== source || !tile) return;
+        if (error?.status === 404) return settled(event);
         const { z, x, y } = tile.tileID.canonical;
-        lost.set(`${z}/${x}/${y}`, { z, x, y });
+        given.delete(keyOf({ z, x, y }));
+        lost.set(keyOf({ z, x, y }), { z, x, y });
         retry.failed(error?.status === 429);
     }
 
-    /** One of ours came, so the next that does not is asked for soon. */
-    function came(event: unknown) {
-        const { sourceId, tile } = event as { sourceId?: string; tile?: unknown };
-        if (sourceId === source && tile && !lost.size) retry.done();
+    /** One of ours came, does not exist or has left the view. With none missing, the next that is lost is asked for soon. */
+    function settled(event: unknown) {
+        const { sourceId, tile } = event as { sourceId?: string; tile?: { tileID?: { canonical: At } } };
+        if (sourceId !== source || !tile) return;
+        if (tile.tileID) for (const kept of [lost, given]) kept.delete(keyOf(tile.tileID.canonical));
+        if (!lost.size && !given.size) retry.done();
     }
 
     /** The connection is back: the address is asked for if it did not come. The tiles are `retry`'s. */
@@ -165,7 +181,8 @@ export function routeTiles(host: Host) {
     }
 
     map.on('error', failed);
-    map.on('data', came);
+    map.on('data', settled);
+    map.on('dataabort', settled);
     window.addEventListener('online', online);
 
     return {
@@ -179,7 +196,8 @@ export function routeTiles(host: Host) {
             gone = true;
             stopAsking();
             map.off('error', failed);
-            map.off('data', came);
+            map.off('data', settled);
+            map.off('dataabort', settled);
             window.removeEventListener('online', online);
             forgetLost();
             retry.dispose();

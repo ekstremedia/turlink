@@ -13,13 +13,13 @@ import { fakeMap } from './fake-map';
 
 const ABOUT = { tiles: '/api/routes/map/dev/{z}/{x}/{y}', minzoom: 6, maxzoom: 12 };
 const answered = () => new Response(JSON.stringify(ABOUT), { status: 200 });
-let server: () => Promise<Response>;
-const asked = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>((_, init) => {
+let server: (url: string) => Promise<Response>;
+const asked = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>((url, init) => {
     // As `fetch`, which fails once its signal says so.
     const stopped = new Promise<never>((_, reject) =>
         init?.signal?.addEventListener('abort', () => reject(init.signal!.reason)),
     );
-    return Promise.race([server(), stopped]);
+    return Promise.race([server(url), stopped]);
 });
 /** Whether the gate lets the paths' address be asked for. */
 const gate = { open: true };
@@ -2354,7 +2354,7 @@ describe('a tile that did not arrive', () => {
         expect(asked.mock.calls.at(-1)![1]).toMatchObject({ credentials: 'omit', referrerPolicy: 'no-referrer' });
         server = async () => answered();
         await after(60_000);
-        expect(map.refreshed).toEqual([['found-routes', [AT, OTHER]]]);
+        expect(map.refreshed).toEqual([['found-routes', expect.arrayContaining([AT, OTHER])]]);
     });
 
     it('waits five seconds again when the last one came, and longer each time where it does not', async () => {
@@ -2373,6 +2373,43 @@ describe('a tile that did not arrive', () => {
         fail(map, OTHER);
         await after(5_000);
         expect(map.refreshed).toHaveLength(3);
+    });
+
+    it('does not keep the others away when it cannot be had itself', async () => {
+        const map = setup();
+        await map.open();
+        server = async (url) => (url.endsWith('/10/542/297') ? new Response('', { status: 500 }) : answered());
+        fail(map, AT);
+        fail(map, OTHER);
+        await after(5_000);
+        expect(map.refreshed).toEqual([]);
+        await after(15_000);
+        // The map says of each what became of it.
+        expect(map.refreshed).toEqual([['found-routes', expect.arrayContaining([OTHER])]]);
+    });
+
+    it('is not asked for any more once it has left the view', async () => {
+        const map = setup();
+        await map.open();
+        server = async () => Promise.reject(new TypeError('offline'));
+        fail(map, AT);
+        map.fire('dataabort', { sourceId: 'found-routes', tile: { tileID: { canonical: AT } } });
+        back();
+        await after(600_000);
+        expect(tried()).toEqual([]);
+    });
+
+    it('that the map cannot use is not asked for sooner because others come', async () => {
+        const map = setup();
+        await map.open();
+        fail(map, AT);
+        for (let second = 0; second < 600; second += 5) {
+            await after(5_000);
+            if (!map.refreshed.length) continue;
+            map.fire('data', { sourceId: 'found-routes', tile: { tileID: { canonical: OTHER } } });
+            fail(map, AT);
+        }
+        expect(tried().length).toBeLessThanOrEqual(12);
     });
 
     it('is asked for when a 429’s minute is over, and a minute later if there is another', async () => {
