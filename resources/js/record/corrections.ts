@@ -58,7 +58,6 @@ export async function followCorrection(
     const summary = reply.body?.trip as
         | {
               uuid: string;
-              name?: string;
               edit_version: number;
               started_at_ms: number;
               ended_at_ms: number;
@@ -101,6 +100,5 @@ export async function followCorrection(
             ascentM: summary.totals.ascent_m,
             durationS: summary.totals.duration_s,
         },
-        ...(summary.name ? { name: summary.name } : {}),
     });
 }

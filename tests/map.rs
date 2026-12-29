@@ -523,13 +523,14 @@ fn the_weather_box_credits_met_at_the_packages_address() {
 /// preload links and what the page says to a browser that runs no scripts.
 #[laravel::test]
 async fn the_map_page_stays_small_in_every_language(app: Application) {
-    // Measured after `npm run build`: 26,207 / 26,295 / 26,533 / 27,767 bytes. The note that live sharing has ended is 142 /
-    // 141 / 141 / 144 bytes more. It is needed just when there is no network, so it cannot be fetched.
+    // Measured after `npm run build`: 26,207 / 26,295 / 26,533 / 27,767 bytes. Three texts have come since, which must show
+    // without a network: the note about a wrong clock (R18) adds 138 / 143 / 138 / 169, how far the removal from uploaded
+    // trips is (R21) adds 64 / 63 / 64 / 66, and the note that live sharing has ended adds 142 / 141 / 141 / 144.
     const PINS: [(&str, usize); 4] = [
-        ("/map", 26_480),
-        ("/nn/map", 26_568),
-        ("/en/map", 26_807),
-        ("/es/map", 28_050),
+        ("/map", 26_683),
+        ("/nn/map", 26_774),
+        ("/en/map", 27_009),
+        ("/es/map", 28_285),
     ];
     let mut sizes = Vec::new();
     for (path, pin) in PINS {

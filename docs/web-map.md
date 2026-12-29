@@ -68,7 +68,8 @@ break it easily:
 
 1. `pressRecord` in the controller loads the core. It stops if the browser has refused the position.
 2. `recorder.ts` takes a Web Lock, so that one tab records at a time. It holds the lock while the walk is paused too.
-3. A position worse than 150 m is dropped, and so is one that comes sooner than the chosen interval.
+3. A position worse than 150 m is dropped, and so is one that comes sooner than the chosen interval, one from before the
+   press, and one more than 10 minutes ahead of the device's clock (R18 of [map-screen.md](map-screen.md)).
 4. Each position is written to IndexedDB before the next is taken: first the original (`fixes`), then the upload queue
    (`queue`) if it is outside every hidden zone, then the trip. A crash loses one position at most.
 5. After a pause, a reload or a zone, the next queued point carries `new_segment`. No distance is counted across it.
@@ -79,7 +80,7 @@ break it easily:
 The upload reads nothing but the queue. Three promises follow the walk all the way:
 
 - It is never sent under another account than its own. A guest's walk goes to an account only if the person says yes to
-  that at the first sign-in.
+  that (R10a). A walk that goes on through a sign-in is the guest's until it ends, and the question comes then.
 - Unsent points are never deleted because the server answered `404`.
 - Nothing is sent until the server has confirmed the account in this page load.
 
@@ -98,7 +99,7 @@ maths is in `record/zones.ts`.
 | `recorder.ts` | A position inside a zone is kept on the device and never queued. If the zones cannot be read, every position counts as inside. |
 | `sync.ts`, before each batch | Reads the zones again and takes out what is inside. This covers a zone that another tab has just made. |
 | `record/dispatch.ts` | A lock shared by all tabs, so that a request and a change of zones never overlap |
-| `hidden-zones.ts` | A new or larger zone cuts every unsent queue. Confirmed uploads are cut by `seq` on request. For a lost reply, `sync.ts` first blocks delayed batches and removes newly confirmed hidden points. |
+| `hidden-zones.ts` | A new or larger zone cuts every unsent queue. Confirmed uploads are cut by `seq` on request, and a `429` is waited out without the lock. For a lost reply, `sync.ts` first blocks delayed batches and removes newly confirmed hidden points. |
 | `boxForServer` | What the server is told about the view when it is asked for trips. A large box is rounded. A small one is exact, and is not sent when a zone reaches into it. |
 | `regionForServer` | The same for the heatmap: always a region on a grid, which no zone changes |
 | `record/publication.ts` | Live sharing shows only points that the server has acknowledged, and only while the zones are unchanged |

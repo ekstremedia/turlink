@@ -126,7 +126,7 @@ export interface TripRecord {
     name?: string;
     /** The number the next fix will have (`Fix.n`). */
     nextN: number;
-    /** The time of the latest fix, for the gap after a reload (R15). */
+    /** The time of the latest fix, by the device's clock and never after it: for the gap after a reload (R15). */
     lastFixMs: number;
     /** The whole walk's distance in metres, hidden stretches included (the number the bar shows, R36). */
     distanceM: number;
@@ -146,7 +146,10 @@ export interface TripRecord {
     pausedAtMs?: number;
     /** The 30-minute reminder of this pause was given (once for each pause, also across a closed page). */
     pauseReminded?: boolean;
-    /** The name the person typed in the finish dialog (R37): theirs, sent with the end, and never replaced by the server's. */
+    /**
+     * The name the person gave the walk on this device (R37). It goes with the end, and the server never replaces it by itself.
+     * A later name from the server, one the person gave elsewhere, takes its place (`followName` in `library.ts`).
+     */
     typedName?: string;
     // What the sync has done with it:
     /**

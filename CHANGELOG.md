@@ -18,6 +18,24 @@ written as [Release notes](docs/changelog.md) says.
 - Ask for the friends on the map every 10 seconds where the server has no websocket, as on a public site, and for the
   counts of requests and shared trips once a minute. A friend left the map after 30 seconds and never came back.
 - Try a failed read of the friends again after 1 and 2 seconds there too, and say "Disconnected" only when a read failed.
+- Record a walk on a phone whose clock is behind the time of its GPS fixes. Every fix was refused as one from the future
+  while the dot on the map moved, and the walk could not be saved. A fix may now be ten minutes ahead of the clock and
+  keeps its own time. A note tells when the clock is too wrong to record by.
+- Offer an account every walk a guest recorded on the device. An account was asked once, so a walk recorded signed out
+  after that answer, or one that went on through a sign-in, was in no list and was never sent. The browser now remembers
+  which trips were declined, asks when a guest's walk ends under an account, and finds a guest's running walk again after
+  a reload. Whoever has answered before is asked once more about the trips still on the device.
+- Show a walk's new name on the browser that recorded it, after a rename on the site or another device. The name held in
+  that browser always won. A name typed here still wins until the end of the walk is sent. The browser reads the whole
+  list of trips once more, for renames it has passed over. A sent trip is not renamed while the account is unconfirmed,
+  because nothing would send the name.
+- Remove a hidden zone from every uploaded trip, however many there are. The run ended at the server's first "too many
+  requests" and began again at the newest trip, so the oldest were never reached in a large account. It now waits as long
+  as the server says, reads one trip a second after that, and shows how far it is. It stops when the zone is removed or
+  resized, or when the server goes on refusing, and says how far it came. It also ends when the page is left.
+- Let a recorder share a live walk with friends online at confirmation or require a password to open its link.
+  The viewer checks access again on every update so Stop also closes an unlocked link.
+
 - Ask for sudo at the start of a production deploy and keep it valid through the build so the restart never waits for a password.
 
 - Link login and signup below each heading. Slide the forms under a stationary header when motion is enabled and keep the automatic check in the background.
