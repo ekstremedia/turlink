@@ -1,0 +1,137 @@
+//! The GPX tool page, in every language, and the web app manifest that makes it installable.
+
+use laravel::config::Section;
+use laravel::head;
+use laravel::http::{Json, Response};
+use laravel::inertia::{self, Page, props};
+use serde_json::json;
+
+use crate::config::tiles::Tiles;
+use crate::support::Locale;
+use crate::support::public_pages::PublicPage;
+
+/// The page's own colour (`--base`) in the default (dark) theme: the installed app's title bar and splash screen.
+/// The toolbar is a shade lighter (`--surface`, `#102c24`). A manifest has one colour and cannot follow the theme the
+/// visitor picks; the page's `theme-color` tag does (`partials/theme.html` writes it; the head below adds none).
+const PAGE_COLOUR: &str = "#081f19";
+
+/// Shows the GPX tool in `locale`: an Inertia page that carries its language, only the texts
+/// it shows in it, the switcher's links and the address the map's files are fetched from
+/// (`TILES_URL`). The root view takes `<html lang>` from `lang`, set apart from the props because
+/// it is not page data.
+pub fn show(locale: Locale, tiles: Section<Tiles>) -> Page {
+    head::merge(
+        PublicPage::Gpx
+            .head(locale)
+            // What makes the tool installable: its manifest (one per language, below) and the icon an iPhone puts on
+            // the home screen. Only this page has them; the landing page's head is untouched. No `theme_color`: the
+            // document already has one that follows the theme, and a second would be the one a browser ignores.
+            .manifest(locale.path("/gpx.webmanifest"))
+            .apple_touch_icon("/icons/gpx-192.png"),
+    );
+
+    // Files need only the place picker and title fields, even offline. Keep account and sharing actions out.
+    let mut words = locale.messages(&[
+        "gpx.",
+        "common.",
+        "units.",
+        "nav.home_label",
+        "nav.theme_",
+        "nav.about",
+        "nav.close",
+        "nav.profile",
+    ]);
+    for key in [
+        "trip.story.parking",
+        "trip.story.bus",
+        "trip.story.toilet",
+        "trip.story.water",
+        "trip.story.shop",
+        "trip.story.hut",
+        "trip.story.shelter",
+        "trip.story.campfire",
+        "trip.story.bench",
+        "trip.story.fishing",
+        "trip.story.swimming",
+        "trip.story.view",
+        "trip.story.caution",
+        "trip.story.danger",
+        "trip.story.other",
+        "trip.page.write",
+        "trip.page.name",
+        "trip.page.description",
+        "trip.page.done",
+        "trip.page.cancel",
+        "trip.page.failed_edit",
+        "trip.page.add",
+        "trip.page.more",
+        "trip.page.place",
+        "trip.page.icon",
+        "trip.page.move",
+        "trip.page.placing",
+        "trip.page.label",
+        "trip.page.note",
+        "trip.page.remove",
+        "trip.page.hint",
+    ] {
+        words.insert(key, locale.t(key));
+    }
+
+    inertia::render(
+        "Gpx",
+        props! {
+            locale => locale.code(),
+            messages => words,
+            languages => Locale::switcher("/gpx"),
+            // Only read when a trip is shown, by the lazily loaded map (resources/js/map).
+            tilesUrl => tiles.url.as_str(),
+        },
+    )
+    .with_view_data("lang", locale.code())
+    // The page's own first words, in the HTML before the script has come (`resources/views/app.html`).
+    .with_view_data(
+        "opening",
+        json!({
+            "heading": locale.t("gpx.open.heading"),
+            "intro": locale.t("gpx.intro"),
+            "privacy": locale.t("gpx.open.privacy"),
+        }),
+    )
+    // What a browser without WebAssembly or module scripts is told instead of an empty page (`resources/views/app.html`).
+    // A `meta.` text, so the document carries it once: the browser code never asks for it.
+    .with_view_data("unsupported", locale.t("meta.gpx.unsupported"))
+}
+
+/// The web app manifest of the tool in `locale`: what a browser needs to install `/gpx` (or `/nn/gpx`, ...) as an
+/// app. One per language, because the name, the description and the address the app opens at differ; the scope is
+/// that address, so the installed app is the tool and nothing else of the site, and the landing page is outside it.
+///
+/// `file_handlers` makes the installed app an option when a `.gpx` file is opened on the desktop (Chrome and Edge; where a
+/// browser ignores the member nothing is lost): the file reaches the page through `launchQueue` (`gpx/offline.ts`)
+/// and is read in the browser like one the visitor chose, never uploaded.
+pub fn manifest(locale: Locale) -> Response {
+    let start = locale.path("/gpx");
+    let manifest = json!({
+        "id": start,
+        "name": format!("TurLink {}", locale.t("gpx.title")),
+        "short_name": "TurLink GPX",
+        "description": locale.t("meta.gpx.description"),
+        "lang": locale.code(),
+        "dir": "ltr",
+        "start_url": start,
+        "scope": start,
+        "display": "standalone",
+        "background_color": PAGE_COLOUR,
+        "theme_color": PAGE_COLOUR,
+        "icons": [
+            { "src": "/icons/gpx-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+            { "src": "/icons/gpx-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+            { "src": "/icons/gpx-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+        ],
+        "file_handlers": [
+            { "action": start, "accept": { "application/gpx+xml": [".gpx"] } },
+        ],
+    });
+
+    Response::new(Json(manifest)).with_header("content-type", "application/manifest+json")
+}

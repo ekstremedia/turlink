@@ -1,0 +1,310 @@
+/*
+ * Log in, Register and the forgotten password: the quiet page (`quiet.css`) with a form where the landing page has its sentence,
+ * and the rows of that form (`FieldRow.vue`). Imported by `Login.vue`, `Register.vue`, `ForgotPassword.vue` and
+ * `ResetPassword.vue`, so no other page loads it. The page is `.quiet.enter`, and its
+ * properties are set on both classes: which of the two files comes first is the bundler's choice.
+ */
+/* The page is drawn by its script. Its photograph is asked for as soon as this sheet is there,
+   so that the two arrive together. */
+#app:empty {
+    background: var(--land) 0 0 / 0 0 no-repeat;
+}
+/* Keep the photograph below the login controls when the browser enlarges the text. */
+.quiet.enter {
+    --photo-top: 15.625rem;
+    --veil:
+        linear-gradient(
+            180deg,
+            var(--base) var(--photo-top),
+            color-mix(in srgb, var(--base) 86%, transparent) 26.875rem,
+            transparent 36.875rem
+        ),
+        linear-gradient(
+            0deg,
+            color-mix(in srgb, var(--base) 96%, transparent),
+            color-mix(in srgb, var(--base) var(--veil-foot), transparent) 7%,
+            transparent 24%
+        );
+}
+.enter .quiet-main {
+    padding: 22px 0 24px;
+}
+.enter form,
+.enter-dead {
+    width: 100%;
+    max-width: 480px;
+}
+.enter h1 {
+    margin: 0 0 24px -0.03em;
+    font-size: min(2.75rem, 15vw);
+    line-height: 1.04;
+    letter-spacing: -0.05em;
+}
+/* What a page of the forgotten password says before its fields, and after its button. */
+.enter-intro {
+    margin: -8px 0 24px;
+    color: var(--quiet-ink);
+}
+.enter-note {
+    margin-top: 16px;
+}
+/* The two documents (`LegalLine.vue`), between what a form says first and its fields. */
+.legal-line {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 20px;
+    margin: -20px 0 8px;
+}
+.legal-line a {
+    display: inline-flex;
+    align-items: center;
+    min-width: 44px;
+    min-height: 44px;
+    font-size: 0.9375rem;
+    text-decoration: underline;
+    text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+    text-underline-offset: 0.2em;
+}
+.legal-line a:hover {
+    color: var(--accent);
+}
+.enter-terms {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    margin-top: 8px;
+}
+/* Four fields and what is said of them: the photograph begins under the words, and moves down as they grow. */
+.quiet.enter-long {
+    --photo-top: 32.5rem;
+    --veil:
+        linear-gradient(
+            180deg,
+            var(--base) 32.5rem,
+            color-mix(in srgb, var(--base) 86%, transparent) 41.5rem,
+            transparent 50rem
+        ),
+        linear-gradient(0deg, color-mix(in srgb, var(--base) 96%, transparent), transparent 14%);
+}
+/* The ground goes with the form when refusals make it longer, so that no word of them stands on the photograph. */
+.enter-long form {
+    position: relative;
+}
+.enter-long form::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: -100vh calc(50% - 50vw) 0;
+    background: linear-gradient(0deg, transparent, var(--base) 4.5rem);
+}
+/* The way to a new password, at the end of the fields it belongs to; its target is 44 px. */
+.enter-forgot {
+    display: flex;
+    justify-content: flex-end;
+}
+.enter-forgot .quiet-link {
+    white-space: normal;
+    text-align: right;
+    font-size: 0.9375rem;
+    font-weight: 400;
+}
+/* The two fields are one box with a hairline between them. */
+.field-group {
+    border: 1px solid var(--edge);
+    border-radius: 12px;
+    background: var(--surface);
+}
+.field-group > .field-row + .field-row {
+    border-top: 1px solid var(--line);
+}
+/* The input fills its row, with the label drawn on top of it: the whole row is the target, the ring is the input's own and
+   the browser's autofill colour covers the row and not a strip of it. */
+.field-row {
+    --row: 3.75rem;
+    position: relative;
+}
+.field-row label {
+    position: absolute;
+    top: calc(var(--row) * 0.15);
+    left: 16px;
+    font-size: 0.8125rem;
+    line-height: 1.125rem;
+    color: var(--muted);
+    pointer-events: none;
+}
+.field-row input {
+    display: block;
+    width: 100%;
+    height: var(--row);
+    padding: calc(var(--row) - 2.125rem) 16px 0.4375rem;
+    border: 0;
+    border-radius: 11px;
+    background: transparent;
+    font-size: 1.0625rem;
+    color: var(--ink);
+}
+.field-row.has-eye input {
+    padding-right: 58px;
+}
+.field-row input:focus-visible {
+    outline: 0;
+    box-shadow: inset 0 0 0 2px var(--focus);
+}
+.field-row .square {
+    position: absolute;
+    top: calc((var(--row) - 44px) / 2);
+    right: 6px;
+    color: var(--muted);
+}
+.field-row.invalid input {
+    box-shadow: inset 0 0 0 1px var(--danger);
+}
+.field-row.invalid input:focus-visible {
+    box-shadow: inset 0 0 0 2px var(--focus);
+}
+.field-row .field-error,
+.field-hint {
+    margin: 0;
+    padding: 4px 16px 10px;
+}
+/* What the value must be is inside the input's own box, under the value: a press on it is a press on the field. */
+.field-row:has(> .field-hint) input {
+    height: calc(var(--row) + 1.625rem);
+    padding-bottom: 2.0625rem;
+}
+.field-hint {
+    position: absolute;
+    inset: auto 0 0;
+    padding-top: 0;
+    font-size: 0.8125rem;
+    line-height: 1.125rem;
+    color: var(--muted);
+    pointer-events: none;
+}
+/* Local developer actions wrap to whole rows when the type needs the space. */
+.local-login {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 12px;
+}
+.local-login .btn {
+    flex: 1 0 auto;
+    min-height: 56px;
+    border-radius: 12px;
+    padding: 8px 12px;
+    white-space: normal;
+}
+.enter .btn.big {
+    margin-top: 14px;
+}
+.enter .enter-forgot + .btn.big {
+    margin-top: 0;
+}
+.enter .btn.quiet-btn {
+    min-height: 48px;
+    margin-top: 6px;
+    font-size: 1rem;
+    border-radius: 12px;
+}
+.enter .btn.quiet-btn:hover:not(:disabled) {
+    color: var(--accent);
+}
+@media (min-width: 700px) {
+    .quiet.enter {
+        --photo-top: 330px;
+        --veil:
+            linear-gradient(
+                180deg,
+                var(--base) 330px,
+                color-mix(in srgb, var(--base) 86%, transparent) 500px,
+                transparent 700px
+            ),
+            linear-gradient(
+                0deg,
+                color-mix(in srgb, var(--base) 96%, transparent),
+                color-mix(in srgb, var(--base) var(--veil-foot), transparent) 5%,
+                transparent 14%
+            );
+    }
+    .quiet.enter-long {
+        --photo-top: 39rem;
+        --veil:
+            linear-gradient(
+                180deg,
+                var(--base) 39rem,
+                color-mix(in srgb, var(--base) 86%, transparent) 48rem,
+                transparent 60rem
+            ),
+            linear-gradient(0deg, color-mix(in srgb, var(--base) 96%, transparent), transparent 9%);
+    }
+    .enter .quiet-main {
+        padding-top: 44px;
+    }
+    .enter form,
+    .enter-dead {
+        max-width: 400px;
+    }
+    .enter h1 {
+        margin-bottom: 30px;
+        font-size: 3.75rem;
+    }
+}
+@media (min-width: 920px) and (orientation: landscape) {
+    .quiet.enter {
+        --photo-top: 0px;
+        --veil-side: 78%;
+        --veil-side-2: 55%;
+        --veil-bottom-2: 60%;
+        --veil:
+            linear-gradient(
+                90deg,
+                color-mix(in srgb, var(--base) var(--veil-side), transparent),
+                color-mix(in srgb, var(--base) var(--veil-side-2), transparent) 32%,
+                transparent 58%
+            ),
+            linear-gradient(
+                0deg,
+                color-mix(in srgb, var(--base) 96%, transparent),
+                color-mix(in srgb, var(--base) var(--veil-bottom-2), transparent) 7%,
+                transparent 20%
+            );
+    }
+    :root[data-theme='light'] .quiet.enter {
+        --veil-side: 86%;
+        --veil-side-2: 66%;
+        --veil-bottom-2: 84%;
+    }
+    .enter .quiet-main {
+        justify-content: center;
+        padding: 24px 0 5vh;
+    }
+}
+/* The photograph is beside the form, and reaches up behind it. */
+@media (min-width: 920px) and (orientation: landscape) {
+    .enter-long form::before {
+        content: none;
+    }
+}
+/* Register is all in sight without scrolling, down to its foot line, on a laptop and on a phone
+   with the browser's bars showing. */
+@media (max-height: 860px) {
+    .enter-long .quiet-main {
+        padding-block: 4px 16px;
+    }
+}
+@media (max-height: 790px) {
+    .enter-long h1 {
+        margin-bottom: 14px;
+        font-size: min(2.75rem, 15vw);
+    }
+    .enter-long .enter-note {
+        margin-top: 8px;
+    }
+}
+@media (max-height: 700px) {
+    .enter-long .field-row {
+        --row: 3.375rem;
+    }
+}

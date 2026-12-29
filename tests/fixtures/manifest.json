@@ -1,0 +1,803 @@
+{
+  "about": {
+    "seed": "Every file is derived from seed 20260101 and its own name by tests/fixtures/generate.mjs; do not edit by hand, run \"npm run fixtures\".",
+    "path": "Relative to the repository root. Files with committed=false are made by \"node tests/fixtures/generate.mjs --only <name>\".",
+    "expect": "ok: valid GPX to be read. empty, malformed, doctype, not-gpx, invalid-coordinate, no-track: a parser must refuse the file with an error (not-gpx: well-formed XML with another root element; invalid-coordinate: a <trkpt> whose lat is not a number; no-track: GPX with a <trk> that has no points). For doctype the refusal must come from the DOCTYPE itself, decided before any entity is resolved or loaded: a parser that only fails later, on an entity or on its own parse, does not count. This holds for EVERY DOCTYPE, an empty one included (harmless-doctype). Files with kind \"route\" carry no <trk> and files with kind \"waypoints\" carry neither <trk> nor <rte>: both are to be opened (a planned route is the line, with no times; waypoints are only places), and only a file with none of the three is \"no-track\".",
+    "facts": "True of the file as written. Indexes count points from 0 across all segments, times are UTC.",
+    "distance": "Haversine metres on a sphere of radius 6371008.8 m, never across a gap between segments. distanceToleranceM is 0.1 % (at least 1 m) and applies only to spherical haversine on that radius. WGS84 differs from this sphere at 61.5 N by about 0.2 % along a meridian and about 0.4 % along a parallel, so a core using an ellipsoid or another radius needs its own tolerance.",
+    "ascent": "ascentM and descentM are the plain sums of height differences and appear only where the file is built to give an exact answer. Noisy files give only minEleM and maxEleM."
+  },
+  "fixtures": {
+    "jotunheimen": {
+      "path": "tests/fixtures/gpx/jotunheimen.gpx",
+      "committed": true,
+      "purpose": "The example trip of the tests: about 13 km from the shore of Gjende (invented path) with heights read from the terrain fixture, times, one GPS spike and one six-minute pause.",
+      "expect": "ok",
+      "bytes": 273804,
+      "sha256": "db97e6109cf598f00a2191a1c482b2c7307493cdedc86f44d759f31924198e1f",
+      "facts": {
+        "kind": "track",
+        "pointCount": 2820,
+        "segmentCount": 1,
+        "hasHeights": true,
+        "hasTimes": true,
+        "distanceM": 13009.2,
+        "distanceToleranceM": 14,
+        "minEleM": 990.1,
+        "maxEleM": 1993.9,
+        "startTime": "2026-07-04T06:30:00Z",
+        "endTime": "2026-07-04T09:00:56Z",
+        "durationS": 9056,
+        "spike": {
+          "index": 1100,
+          "offsetM": 1500,
+          "impliedSpeedMS": 748.7
+        },
+        "distanceWithoutSpikeM": 10015.1,
+        "pause": {
+          "startIndex": 1700,
+          "endIndex": 1820,
+          "startTime": "2026-07-04T08:01:00Z",
+          "endTime": "2026-07-04T08:07:00Z",
+          "durationS": 360,
+          "radiusM": 2.8
+        },
+        "heightsFrom": "terrain fixture (tests/fixtures/example-terrain.json)"
+      }
+    },
+    "meridian-line": {
+      "path": "tests/fixtures/gpx/meridian-line.gpx",
+      "committed": true,
+      "purpose": "A straight line along a meridian with a climb of known ascent and descent: the known answer for distance, ascent and descent.",
+      "expect": "ok",
+      "bytes": 9948,
+      "sha256": "37a05273770ac81a79304b0ae8fbdd835c1100bb7c12c1cf428405f05674cd9b",
+      "facts": {
+        "kind": "track",
+        "pointCount": 101,
+        "segmentCount": 1,
+        "hasHeights": true,
+        "hasTimes": true,
+        "distanceM": 11119.5,
+        "distanceToleranceM": 1,
+        "minEleM": 100,
+        "maxEleM": 590,
+        "startTime": "2026-07-04T06:30:00Z",
+        "endTime": "2026-07-04T08:43:20Z",
+        "durationS": 8000,
+        "ascentM": 640,
+        "descentM": 150
+      }
+    },
+    "loop": {
+      "path": "tests/fixtures/gpx/loop.gpx",
+      "committed": true,
+      "purpose": "A closed loop whose last point repeats the first: distance, and a graph that returns to its start.",
+      "expect": "ok",
+      "bytes": 39131,
+      "sha256": "5b21f808666a87ee4e608c9fc9b3a99d0f1e3f5402ea0767e498c4c78645fc63",
+      "facts": {
+        "kind": "track",
+        "pointCount": 401,
+        "segmentCount": 1,
+        "hasHeights": true,
+        "hasTimes": true,
+        "distanceM": 5497.7,
+        "distanceToleranceM": 6,
+        "minEleM": 1060,
+        "maxEleM": 1140,
+        "startTime": "2026-07-04T06:30:00Z",
+        "endTime": "2026-07-04T07:30:00Z",
+        "durationS": 3600,
+        "closed": true
+      }
+    },
+    "out-and-back": {
+      "path": "tests/fixtures/gpx/out-and-back.gpx",
+      "committed": true,
+      "purpose": "Out along a path and back over the same points with time running on: map overlap, the cursor link, the turning point.",
+      "expect": "ok",
+      "bytes": 29253,
+      "sha256": "64e5c4745cb988bd1598f9e01b73a57b2fd0ba69c5b2b4b93975e9522fa3c027",
+      "facts": {
+        "kind": "track",
+        "pointCount": 299,
+        "segmentCount": 1,
+        "hasHeights": true,
+        "hasTimes": true,
+        "distanceM": 3881.1,
+        "distanceToleranceM": 4,
+        "minEleM": 1100,
+        "maxEleM": 1250,
+        "startTime": "2026-07-04T06:30:00Z",
+        "endTime": "2026-07-04T07:19:40Z",
+        "durationS": 2980,
+        "turnIndex": 149
+      }
+    },
+    "two-segments": {
+      "path": "tests/fixtures/gpx/two-segments.gpx",
+      "committed": true,
+      "purpose": "Two track segments with a kilometres-long jump and a gap in time between them: nothing may be computed across the gap.",
+      "expect": "ok",
+      "bytes": 29369,
+      "sha256": "b82e495d3694e3ed50c61a3f2d327b2368929ea91042f96f14f4c0352bc5d506",
+      "facts": {
+        "kind": "track",
+        "pointCount": 300,
+        "segmentCount": 2,
+        "hasHeights": true,
+        "hasTimes": true,
+        "distanceM": 1948.6,
+        "distanceToleranceM": 2,
+        "minEleM": 1100,
+        "maxEleM": 1250,
+        "startTime": "2026-07-04T06:30:00Z",
+        "endTime": "2026-07-04T07:34:50Z",
+        "durationS": 3890,
+        "segments": [
+          {
+            "pointCount": 150,
+            "distanceM": 973.6
+          },
+          {
+            "pointCount": 150,
+            "distanceM": 975
+          }
+        ],
+        "gapM": 2500.1,
+        "gapS": 2400
+      }
+    },
+    "spain": {
+      "path": "tests/fixtures/gpx/spain.gpx",
+      "committed": true,
+      "purpose": "A short walk in the Sierra de Guadarrama, Spain (invented path): outside Norway, where the map has little detail and the page says so.",
+      "expect": "ok",
+      "bytes": 23786,
+      "sha256": "c065438edac8609bc7cdfec9cbe40f605c6cd09cee4ce2f2f239707ddb25c529",
+      "facts": {
+        "kind": "track",
+        "pointCount": 240,
+        "segmentCount": 1,
+        "hasHeights": true,
+        "hasTimes": true,
+        "distanceM": 2491.1,
+        "distanceToleranceM": 3,
+        "minEleM": 1100,
+        "maxEleM": 1250,
+        "startTime": "2026-07-04T06:30:00Z",
+        "endTime": "2026-07-04T07:01:52Z",
+        "durationS": 1912,
+        "outsideNorway": true,
+        "country": "ES"
+      }
+    },
+    "no-heights": {
+      "path": "tests/fixtures/gpx/no-heights.gpx",
+      "committed": true,
+      "purpose": "A track with times and no <ele> at all: a height that cannot be known is absent, never zero.",
+      "expect": "ok",
+      "bytes": 16246,
+      "sha256": "622b66ac94ffa9b0df92c495dd909dde1fbc20bc33d5a5c88d035b354475fbbd",
+      "facts": {
+        "kind": "track",
+        "pointCount": 200,
+        "segmentCount": 1,
+        "hasHeights": false,
+        "hasTimes": true,
+        "distanceM": 1299.2,
+        "distanceToleranceM": 2,
+        "startTime": "2026-07-04T06:30:00Z",
+        "endTime": "2026-07-04T06:46:35Z",
+        "durationS": 995
+      }
+    },
+    "no-times": {
+      "path": "tests/fixtures/gpx/no-times.gpx",
+      "committed": true,
+      "purpose": "A track with heights and no <time> at all: no duration, no speed, spike detection by geometry only.",
+      "expect": "ok",
+      "bytes": 13042,
+      "sha256": "71c0d4e5bf80692b65ce79e3e33fe6eec4c49c7c7b4f156512e6ab9826239ce7",
+      "facts": {
+        "kind": "track",
+        "pointCount": 200,
+        "segmentCount": 1,
+        "hasHeights": true,
+        "hasTimes": false,
+        "distanceM": 1302.3,
+        "distanceToleranceM": 2,
+        "minEleM": 1100,
+        "maxEleM": 1250
+      }
+    },
+    "spikes-timed": {
+      "path": "tests/fixtures/gpx/spikes-timed.gpx",
+      "committed": true,
+      "purpose": "A walk with times and three planted GPS spikes (one point 1.2 km off, two points 300 m off, four points 150 m off): each found by speed and removed to give the distance in the facts.",
+      "expect": "ok",
+      "bytes": 39050,
+      "sha256": "4d005e0be93c3b0a493023dfd030aa15b5484918c921e9d0d4466ed623d03225",
+      "facts": {
+        "kind": "track",
+        "pointCount": 400,
+        "segmentCount": 1,
+        "hasHeights": true,
+        "hasTimes": true,
+        "distanceM": 5360.5,
+        "distanceToleranceM": 6,
+        "minEleM": 1100,
+        "maxEleM": 1250,
+        "startTime": "2026-07-04T06:30:00Z",
+        "endTime": "2026-07-04T06:56:36Z",
+        "durationS": 1596,
+        "spikes": [
+          {
+            "index": 100,
+            "count": 1,
+            "offsetM": 1200
+          },
+          {
+            "index": 230,
+            "count": 2,
+            "offsetM": 300
+          },
+          {
+            "index": 330,
+            "count": 4,
+            "offsetM": 150
+          }
+        ],
+        "distanceWithoutSpikesM": 2097.1
+      }
+    },
+    "spikes-no-times": {
+      "path": "tests/fixtures/gpx/spikes-no-times.gpx",
+      "committed": true,
+      "purpose": "The same kind of walk with no <time> at all and two planted GPS spikes (one point 800 m off, three points 400 m off): found by geometry alone.",
+      "expect": "ok",
+      "bytes": 25856,
+      "sha256": "ac740e689a3e4a3fcd8148366d5601c36ea1d4ed36e5e26444fbce27726ff733",
+      "facts": {
+        "kind": "track",
+        "pointCount": 400,
+        "segmentCount": 1,
+        "hasHeights": true,
+        "hasTimes": false,
+        "distanceM": 4474.8,
+        "distanceToleranceM": 5,
+        "minEleM": 1100,
+        "maxEleM": 1250,
+        "spikes": [
+          {
+            "index": 120,
+            "count": 1,
+            "offsetM": 800
+          },
+          {
+            "index": 280,
+            "count": 3,
+            "offsetM": 400
+          }
+        ],
+        "distanceWithoutSpikesM": 2092.7
+      }
+    },
+    "route-only": {
+      "path": "tests/fixtures/gpx/route-only.gpx",
+      "committed": true,
+      "purpose": "A planned route (<rte> with <rtept>s and heights) and no track: distance and heights but no times or speed.",
+      "expect": "ok",
+      "bytes": 1864,
+      "sha256": "c82784a5506e11c6499e7a7557bc824399b3debe5cab399a24539549e53b90fd",
+      "facts": {
+        "kind": "route",
+        "pointCount": 25,
+        "segmentCount": 0,
+        "hasHeights": true,
+        "hasTimes": false,
+        "distanceM": 12476.3,
+        "distanceToleranceM": 13,
+        "minEleM": 1100,
+        "maxEleM": 1250
+      }
+    },
+    "waypoints": {
+      "path": "tests/fixtures/gpx/waypoints.gpx",
+      "committed": true,
+      "purpose": "A short track and five <wpt>s, one name needing XML escaping and one with non-ASCII letters.",
+      "expect": "ok",
+      "bytes": 10579,
+      "sha256": "9631c4e0397f55ab0218085447679f20e9f842c6930809dc9e819e24847026d8",
+      "facts": {
+        "kind": "track",
+        "pointCount": 100,
+        "segmentCount": 1,
+        "hasHeights": true,
+        "hasTimes": true,
+        "distanceM": 648.5,
+        "distanceToleranceM": 1,
+        "minEleM": 1100,
+        "maxEleM": 1250,
+        "startTime": "2026-07-04T06:30:00Z",
+        "endTime": "2026-07-04T06:38:15Z",
+        "durationS": 495,
+        "waypoints": [
+          {
+            "name": "Hytta",
+            "lat": 61.478493,
+            "lon": 8.823111,
+            "eleM": 1146.8
+          },
+          {
+            "name": "Rast & mat",
+            "lat": 61.478282,
+            "lon": 8.826125,
+            "eleM": 1234.4
+          },
+          {
+            "name": "Utsikt – Åsen",
+            "lat": 61.478521,
+            "lon": 8.828468,
+            "eleM": 1247.7
+          },
+          {
+            "name": "Bru <ny>",
+            "lat": 61.479329,
+            "lon": 8.830225,
+            "eleM": 1203.5
+          },
+          {
+            "name": "Topp",
+            "lat": 61.478255,
+            "lon": 8.82802,
+            "eleM": 1250
+          }
+        ]
+      }
+    },
+    "waypoints-only": {
+      "path": "tests/fixtures/gpx/waypoints-only.gpx",
+      "committed": true,
+      "purpose": "Four <wpt>s and nothing else: no track, no route. The page lists them and marks them on the map; there is no line, no total and no graph.",
+      "expect": "ok",
+      "bytes": 551,
+      "sha256": "c604909a3067ce5a0d637c1c02460345cadea4202c34f1c398ab8b09f424f912",
+      "facts": {
+        "kind": "waypoints",
+        "pointCount": 0,
+        "segmentCount": 0,
+        "waypoints": [
+          {
+            "name": "Hytta",
+            "lat": 61.450104,
+            "lon": 8.701208,
+            "eleM": 1100
+          },
+          {
+            "name": "Rast & mat",
+            "lat": 61.450474,
+            "lon": 8.702421,
+            "eleM": 1229.9
+          },
+          {
+            "name": "Utsikt – Åsen",
+            "lat": 61.451184,
+            "lon": 8.702576,
+            "eleM": 1229.9
+          },
+          {
+            "name": null,
+            "lat": 61.451775,
+            "lon": 8.703338,
+            "eleM": null
+          }
+        ]
+      }
+    },
+    "latin1": {
+      "path": "tests/fixtures/gpx/latin1.gpx",
+      "committed": true,
+      "purpose": "A track and two waypoints in ISO-8859-1 (the declaration says so; every ø is one byte): older Norwegian exports look like this. It must open with Bjørnstad spelled right.",
+      "expect": "ok",
+      "bytes": 4318,
+      "sha256": "e92ec37b1278c8be06a0babc9b0292b0f4f99eeda374e814bbc8fc6a4bc157fc",
+      "facts": {
+        "kind": "track",
+        "pointCount": 40,
+        "segmentCount": 1,
+        "hasHeights": true,
+        "hasTimes": true,
+        "distanceM": 507.4,
+        "distanceToleranceM": 1,
+        "minEleM": 1100,
+        "maxEleM": 1249.9,
+        "startTime": "2026-07-04T06:30:00Z",
+        "endTime": "2026-07-04T06:36:30Z",
+        "durationS": 390,
+        "encoding": "ISO-8859-1",
+        "tripName": "Bjørnstad rundt",
+        "waypointNames": [
+          "Bjørnstad gard",
+          "Ærfugl & Åsen"
+        ]
+      }
+    },
+    "windows-1252": {
+      "path": "tests/fixtures/gpx/windows-1252.gpx",
+      "committed": true,
+      "purpose": "The same kind of file in windows-1252, with the characters Latin-1 has no byte for: a curly quote, a dash and the euro sign (bytes 0x80-0x9F). It must open with them spelled right.",
+      "expect": "ok",
+      "bytes": 4327,
+      "sha256": "aef89d399a6a20902285e5479dcff8dbdc542ac32287d735edd5ecc2f2d7c74e",
+      "facts": {
+        "kind": "track",
+        "pointCount": 40,
+        "segmentCount": 1,
+        "hasHeights": true,
+        "hasTimes": true,
+        "distanceM": 506.4,
+        "distanceToleranceM": 1,
+        "minEleM": 1100,
+        "maxEleM": 1249.9,
+        "startTime": "2026-07-04T06:30:00Z",
+        "endTime": "2026-07-04T06:36:30Z",
+        "durationS": 390,
+        "encoding": "windows-1252",
+        "tripName": "«Krøkla» – 5 € turen",
+        "waypointNames": [
+          "Rast “ved elva”",
+          "Stein’s plass"
+        ]
+      }
+    },
+    "utf-16": {
+      "path": "tests/fixtures/gpx/utf-16.gpx",
+      "committed": true,
+      "purpose": "A GPX file in UTF-16 (byte order mark, two bytes a character): the core does not read it and must say which encoding is the problem, not that the file is damaged.",
+      "expect": "encoding",
+      "bytes": 8606,
+      "sha256": "4f42ec0ce1773c65f9f86b38ac2549b994fc9597ecc8dccbdc182c786997d81a",
+      "facts": {
+        "kind": "track",
+        "pointCount": 40,
+        "segmentCount": 1,
+        "hasHeights": true,
+        "hasTimes": true,
+        "distanceM": 507.5,
+        "distanceToleranceM": 1,
+        "minEleM": 1100,
+        "maxEleM": 1249.9,
+        "startTime": "2026-07-04T06:30:00Z",
+        "endTime": "2026-07-04T06:36:30Z",
+        "durationS": 390,
+        "encoding": "UTF-16",
+        "tripName": "Bjørnstad rundt",
+        "waypointNames": [
+          "Bjørnstad gard",
+          "Hytta"
+        ]
+      }
+    },
+    "one-timed-point": {
+      "path": "tests/fixtures/gpx/one-timed-point.gpx",
+      "committed": true,
+      "purpose": "A track where exactly one point has a <time>: a duration needs two, so it is unknown (kart3d said 0 s, which reads as \"no time passed\").",
+      "expect": "ok",
+      "bytes": 4129,
+      "sha256": "b21712b7e250018d2e0a8067828994fac153607ad50bb2ee81b9ca0ebe8fb5da",
+      "facts": {
+        "kind": "track",
+        "pointCount": 60,
+        "segmentCount": 1,
+        "hasHeights": true,
+        "hasTimes": false,
+        "distanceM": 386.7,
+        "distanceToleranceM": 1,
+        "minEleM": 1100,
+        "maxEleM": 1249.9,
+        "timedPoints": 1
+      }
+    },
+    "sensors-v1": {
+      "path": "tests/fixtures/gpx/sensors-v1.gpx",
+      "committed": true,
+      "purpose": "Heart rate, cadence and air temperature in the Garmin TrackPointExtension v1 under the prefix ns3 (Garmin files often use ns3 for v1), heart rate missing for five points.",
+      "expect": "ok",
+      "bytes": 48266,
+      "sha256": "25d6b4f610ff94c6cd70d3d4627b463f28da31d814242074df65ea3a200a0048",
+      "facts": {
+        "kind": "track",
+        "pointCount": 200,
+        "segmentCount": 1,
+        "hasHeights": true,
+        "hasTimes": true,
+        "distanceM": 791,
+        "distanceToleranceM": 1,
+        "minEleM": 1100,
+        "maxEleM": 1250,
+        "startTime": "2026-07-04T06:30:00Z",
+        "endTime": "2026-07-04T06:39:57Z",
+        "durationS": 597,
+        "hrMinBpm": 90,
+        "hrMaxBpm": 152,
+        "hrMissingIndices": [
+          60,
+          61,
+          62,
+          63,
+          64
+        ],
+        "cadMax": 90,
+        "atempMinC": 8.6,
+        "atempMaxC": 11.2
+      }
+    },
+    "sensors-v2": {
+      "path": "tests/fixtures/gpx/sensors-v2.gpx",
+      "committed": true,
+      "purpose": "The same kinds of sensor values in the v2 namespace under the prefix gpxtpx: with sensors-v1 it shows a parser must match the namespace, not the prefix, in both directions.",
+      "expect": "ok",
+      "bytes": 53038,
+      "sha256": "1555d641980e1bb12307e2c887df63c2484d7f1a04793123035dc89338c46f7d",
+      "facts": {
+        "kind": "track",
+        "pointCount": 200,
+        "segmentCount": 1,
+        "hasHeights": true,
+        "hasTimes": true,
+        "distanceM": 789.9,
+        "distanceToleranceM": 1,
+        "minEleM": 1100,
+        "maxEleM": 1250,
+        "startTime": "2026-07-04T06:30:00Z",
+        "endTime": "2026-07-04T06:39:57Z",
+        "durationS": 597,
+        "hrMinBpm": 90,
+        "hrMaxBpm": 148,
+        "hrMissingIndices": [
+          60,
+          61,
+          62,
+          63,
+          64
+        ],
+        "cadMax": 91,
+        "atempMinC": 8.5,
+        "atempMaxC": 11.2
+      }
+    },
+    "malformed": {
+      "path": "tests/fixtures/gpx/malformed.gpx",
+      "committed": true,
+      "purpose": "XML that breaks halfway (a <trkpt> never closed): the parser must report an error, not guess.",
+      "expect": "malformed",
+      "bytes": 424,
+      "sha256": "71b25bddaceee55e295f47483cea1fad5ec0bc51a5e97e38fea86a7fd89c3a69",
+      "facts": {}
+    },
+    "empty": {
+      "path": "tests/fixtures/gpx/empty.gpx",
+      "committed": true,
+      "purpose": "A file of zero bytes.",
+      "expect": "empty",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "facts": {}
+    },
+    "doctype": {
+      "path": "tests/fixtures/gpx/doctype.gpx",
+      "committed": true,
+      "purpose": "A DOCTYPE with an external entity (XXE shape) pointing at a file that does not exist: the parser must refuse the file.",
+      "expect": "doctype",
+      "bytes": 525,
+      "sha256": "f18b7e828faaff43931ae6d86612a67171ebf7dbc4e021e968b328e194a1605e",
+      "facts": {}
+    },
+    "harmless-doctype": {
+      "path": "tests/fixtures/gpx/harmless-doctype.gpx",
+      "committed": true,
+      "purpose": "A bare <!DOCTYPE gpx> with no entity at all: kart3d accepted it, the core refuses every DOCTYPE, and the page says \"unsupported\" (recorded behaviour change).",
+      "expect": "doctype",
+      "bytes": 384,
+      "sha256": "3a23f575143bcd292ae0b4b592360a0a793726dd99849d1cb183ba3ad9acb8b8",
+      "facts": {}
+    },
+    "not-gpx": {
+      "path": "tests/fixtures/gpx/not-gpx.gpx",
+      "committed": true,
+      "purpose": "Well-formed XML whose root element is <svg>: a viewer must say it is not a GPX file.",
+      "expect": "not-gpx",
+      "bytes": 167,
+      "sha256": "498a408f80b7c07891ae019b50c174637bb948a37454196eec86aaa3066c19d8",
+      "facts": {}
+    },
+    "invalid-coordinate": {
+      "path": "tests/fixtures/gpx/invalid-coordinate.gpx",
+      "committed": true,
+      "purpose": "GPX whose third <trkpt> has lat=\"north\": the file is refused with a message about the coordinate.",
+      "expect": "invalid-coordinate",
+      "bytes": 461,
+      "sha256": "010a9826700f5b7189c615ae50d58a7a428b6cf0e1fb64eddfa66157c498b214",
+      "facts": {}
+    },
+    "no-points": {
+      "path": "tests/fixtures/gpx/no-points.gpx",
+      "committed": true,
+      "purpose": "GPX with a <trk> and an empty <trkseg>: well-formed and valid, and nothing to show. A viewer says so, and not \"malformed\".",
+      "expect": "no-track",
+      "bytes": 240,
+      "sha256": "e0174545c18b9d6f6b08f93f7c842c873b41d82700640dbb7696618f398f59a1",
+      "facts": {}
+    },
+    "big": {
+      "path": "tests/fixtures/generated/big.gpx",
+      "committed": false,
+      "purpose": "A single track of 100,000 points one second apart (generated, git-ignored): load time, memory and frame rate under load. Exactly at the viewer's warning threshold, so it opens without a warning.",
+      "expect": "ok",
+      "bytes": 9639018,
+      "sha256": "43cc75bb6968170592b4b24d81a8e962a52bbd578b0c59f245c5974857c1b6e0",
+      "facts": {
+        "kind": "track",
+        "pointCount": 100000,
+        "segmentCount": 1,
+        "hasHeights": true,
+        "hasTimes": true,
+        "distanceM": 159568.8,
+        "distanceToleranceM": 160,
+        "minEleM": 108.6,
+        "maxEleM": 1491.4,
+        "startTime": "2026-07-04T06:30:00Z",
+        "endTime": "2026-07-05T10:16:39Z",
+        "durationS": 99999
+      }
+    },
+    "big-spiked": {
+      "path": "tests/fixtures/generated/big-spiked.gpx",
+      "committed": false,
+      "purpose": "The same 100,000-point track with 20 planted GPS spikes (generated, git-ignored): the worst case for the suggestions that every answer of the core carries; the browser test times an edit, an undo and a turning-down on it.",
+      "expect": "ok",
+      "bytes": 9639042,
+      "sha256": "6d395aec9bc5b5cf14b298301f0d5930e1bbee2e82b262937b286cfc7aba82b2",
+      "facts": {
+        "kind": "track",
+        "pointCount": 100000,
+        "segmentCount": 1,
+        "hasHeights": true,
+        "hasTimes": true,
+        "distanceM": 183468.2,
+        "distanceToleranceM": 184,
+        "minEleM": 108.6,
+        "maxEleM": 1491.4,
+        "startTime": "2026-07-04T06:30:00Z",
+        "endTime": "2026-07-05T10:16:39Z",
+        "durationS": 99999,
+        "spikes": [
+          {
+            "index": 2000,
+            "count": 1,
+            "offsetM": 600
+          },
+          {
+            "index": 6500,
+            "count": 2,
+            "offsetM": 600
+          },
+          {
+            "index": 11000,
+            "count": 3,
+            "offsetM": 600
+          },
+          {
+            "index": 15500,
+            "count": 1,
+            "offsetM": 600
+          },
+          {
+            "index": 20000,
+            "count": 2,
+            "offsetM": 600
+          },
+          {
+            "index": 24500,
+            "count": 3,
+            "offsetM": 600
+          },
+          {
+            "index": 29000,
+            "count": 1,
+            "offsetM": 600
+          },
+          {
+            "index": 33500,
+            "count": 2,
+            "offsetM": 600
+          },
+          {
+            "index": 38000,
+            "count": 3,
+            "offsetM": 600
+          },
+          {
+            "index": 42500,
+            "count": 1,
+            "offsetM": 600
+          },
+          {
+            "index": 47000,
+            "count": 2,
+            "offsetM": 600
+          },
+          {
+            "index": 51500,
+            "count": 3,
+            "offsetM": 600
+          },
+          {
+            "index": 56000,
+            "count": 1,
+            "offsetM": 600
+          },
+          {
+            "index": 60500,
+            "count": 2,
+            "offsetM": 600
+          },
+          {
+            "index": 65000,
+            "count": 3,
+            "offsetM": 600
+          },
+          {
+            "index": 69500,
+            "count": 1,
+            "offsetM": 600
+          },
+          {
+            "index": 74000,
+            "count": 2,
+            "offsetM": 600
+          },
+          {
+            "index": 78500,
+            "count": 3,
+            "offsetM": 600
+          },
+          {
+            "index": 83000,
+            "count": 1,
+            "offsetM": 600
+          },
+          {
+            "index": 87500,
+            "count": 2,
+            "offsetM": 600
+          }
+        ]
+      }
+    },
+    "over-limit": {
+      "path": "tests/fixtures/generated/over-limit.gpx",
+      "committed": false,
+      "purpose": "The same kind of track with 100,001 points (generated, git-ignored): one over the viewer's warning threshold, so it opens with a warning.",
+      "expect": "ok",
+      "bytes": 9639123,
+      "sha256": "340900f7258b79c89eb22355383af6fa36c13c5dc3d5af3f55085c2a89189ac9",
+      "facts": {
+        "kind": "track",
+        "pointCount": 100001,
+        "segmentCount": 1,
+        "hasHeights": true,
+        "hasTimes": true,
+        "distanceM": 159504.7,
+        "distanceToleranceM": 160,
+        "minEleM": 108.6,
+        "maxEleM": 1491.4,
+        "startTime": "2026-07-04T06:30:00Z",
+        "endTime": "2026-07-05T10:16:40Z",
+        "durationS": 100000
+      }
+    }
+  }
+}

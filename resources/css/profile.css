@@ -1,0 +1,604 @@
+/*
+ * My profile: the quiet page (`quiet.css`) with its photograph as a band at the top, the person at the foot of it, and rows with
+ * hairlines between them. Imported by `Profile.vue`. The page is `.quiet.me`, and its properties are set on both classes: which
+ * of the two files comes first is the bundler's choice. Every rule is under the page's own names, because a stylesheet stays in
+ * the document when Inertia goes on to another page.
+ */
+/* The page is drawn by its script. Its photograph is asked for as soon as this sheet is there,
+   so that the two arrive together. */
+#app:empty {
+    background: var(--land) 0 0 / 0 0 no-repeat;
+}
+.quiet.me {
+    --head: 68px;
+    --band: 196px;
+    --row: 54px;
+    --photo-size: max(1000px, 160vw) auto;
+    --photo-at: 85.2% 22.4%;
+    --veil-side: 50%;
+    /* Behind the header, where the sunset is: the link there is text, and needs 4.5:1. The morning sky needs less. */
+    --veil-top: 66%;
+    --veil:
+        linear-gradient(
+            0deg,
+            var(--base),
+            color-mix(in srgb, var(--base) 80%, transparent) 30%,
+            color-mix(in srgb, var(--base) 46%, transparent) 50%,
+            color-mix(in srgb, var(--base) 14%, transparent) 63%,
+            color-mix(in srgb, var(--base) var(--veil-top), transparent) 80%,
+            color-mix(in srgb, var(--base) var(--veil-top), transparent)
+        ),
+        linear-gradient(90deg, color-mix(in srgb, var(--base) var(--veil-side), transparent), transparent 62%);
+}
+:root[data-theme='light'] .quiet.me {
+    --veil-side: 62%;
+    --veil-top: 34%;
+}
+/* The phone's strip of the photograph (`tokens.css`) at the scale the whole one has: 860 of its 1860 px. */
+@media (max-width: 460px) {
+    .quiet.me {
+        --photo-size: max(462.4px, 74vw) auto;
+        --photo-at: 100% 22.4%;
+    }
+}
+/* The photograph is a band at the top that fades into the page, not the page's background. */
+.me::before,
+.me::after {
+    bottom: auto;
+    height: var(--band);
+}
+.me::before {
+    top: 0;
+    background: var(--land) var(--photo-at) / var(--photo-size) no-repeat;
+}
+.me-who {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    /* It stands at the foot of the band. A name of two lines grows the block, never out of it. */
+    min-height: calc(var(--band) - var(--head) - 12px);
+    padding-top: 12px;
+    align-content: flex-end;
+    align-items: flex-end;
+}
+.me-picture {
+    position: relative;
+    flex: none;
+    border-radius: 50%;
+}
+.me-picture button {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border-radius: inherit;
+}
+.me-picture svg {
+    position: absolute;
+    right: -6px;
+    bottom: -6px;
+    width: 26px;
+    height: 26px;
+    padding: 5px;
+    border-radius: 50%;
+    background: var(--raised);
+    color: var(--ink);
+    box-shadow: 0 0 0 2px var(--base);
+}
+.me-picture:hover svg {
+    color: var(--accent);
+}
+.me-avatar img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border-radius: inherit;
+    object-fit: cover;
+}
+.me-avatar {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 60px;
+    height: 60px;
+    border-radius: 50%;
+    background: var(--primary);
+    color: var(--primary-text);
+    /* In px, as the circle is: letters twice the size would leave it. */
+    font: 700 21px/1 var(--display);
+    letter-spacing: -0.02em;
+}
+.me-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    align-self: flex-end;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 60px;
+}
+.me-name h1 {
+    font-size: min(1.6875rem, 8.4vw);
+    line-height: 1.12;
+    letter-spacing: -0.045em;
+    overflow-wrap: anywhere;
+}
+/* A name of more than 24 characters takes a smaller size rather than four lines (`is-long`, set by the page). */
+.me-name h1.is-long {
+    font-size: min(1.25rem, 8.4vw);
+}
+.me-name p {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 12px;
+    margin-top: 3px;
+    font-size: 0.9375rem;
+    line-height: 1.4;
+}
+.me-private {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+}
+.me-edit {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    min-width: 44px;
+    height: 44px;
+    margin: 0 -13px 8px 0;
+    font-size: 1rem;
+    font-weight: 700;
+}
+.me-edit:hover {
+    color: var(--accent);
+}
+.me-grid {
+    display: grid;
+    gap: 20px;
+    margin-top: 18px;
+    padding-bottom: 12px;
+}
+.me-section {
+    min-width: 0;
+}
+.me-section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 44px;
+}
+.me-section h2 {
+    font-size: 1.1875rem;
+    line-height: 1.2;
+}
+.me-measurements {
+    margin-top: 24px;
+    scroll-margin-top: 16px;
+}
+.me-measurements > p {
+    margin-bottom: 8px;
+    font-size: 0.9375rem;
+    line-height: 1.4;
+    color: var(--muted);
+}
+.me-measurements .control {
+    width: 6rem;
+    margin: 0;
+    padding: 0;
+}
+.me-measurements input {
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+}
+/* On a phone the account's rows need no heading: they follow the name. The heading stays for a screen reader. */
+.me-account .me-section-head {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    min-height: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+.me-rows > li + li {
+    border-top: 1px solid var(--line);
+}
+/* A row: a label, and its value, chevron or switch at the end. The whole row is the target. */
+.me-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    width: 100%;
+    min-height: var(--row);
+    padding-block: 6px;
+    font-size: 1rem;
+    font-weight: 400;
+    text-align: left;
+    cursor: pointer;
+}
+a.me-row:hover > span:first-child,
+.me-fold:hover > span:first-child {
+    color: var(--accent);
+}
+.me-row > span:first-child {
+    flex: none;
+    max-width: 70%;
+}
+/* A value in a select lies over the row, so the label leaves it its room. */
+.me-row:has(select) > span:first-child {
+    max-width: calc(100% - 6.5em);
+}
+.me-value {
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--muted);
+}
+.me-value > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+/* A chevron's drawing is narrower than its box: this puts its point on the page's right edge, over the switches. */
+.me-value > svg {
+    margin-right: -6px;
+}
+/* A value that is changed where it stands: a native select over the row, drawn as its text and a chevron. */
+.me-row select {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    padding: 0 19px 0 45%;
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    text-align: right;
+    text-align-last: right;
+    appearance: none;
+    cursor: pointer;
+}
+.me-row select:hover {
+    color: var(--ink);
+}
+.me-row select option {
+    background: var(--surface);
+    color: var(--ink);
+}
+.me-row:has(select) > svg {
+    margin-right: -6px;
+    color: var(--muted);
+    pointer-events: none;
+}
+/* The switch, 38 by 22. The same one is in the map's layers panel (`.map-layer i` in map.css). */
+.me .switch {
+    flex: none;
+    position: relative;
+    width: 38px;
+    height: 22px;
+    margin: 0;
+    appearance: none;
+    border-radius: 11px;
+    background: var(--faint);
+    cursor: pointer;
+    transition: background-color var(--t-color,) var(--ease);
+}
+.me .switch::after {
+    content: '';
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--base);
+    transition: translate var(--t-small) var(--ease);
+}
+.me .switch:checked {
+    background: var(--positive);
+}
+.me .switch:checked::after {
+    translate: 16px 0;
+}
+/* The list covers its row, and so does its ring. The switch has its own. */
+.me-row select:focus-visible {
+    border-radius: 8px;
+}
+/* Passkeys and the sign-ins: a section that folds (`me-folding`). On a phone its head is a row with the count that folds the
+   list out; from 700 px it is a heading, with "Add" beside the passkeys', and the list is always there. `is-shut` therefore
+   means something under 700 px only. */
+.me-passkeys {
+    position: relative;
+}
+.me-fold {
+    font: 400 1rem/1.5 var(--font);
+    letter-spacing: 0;
+}
+.me-fold svg {
+    transition: rotate var(--t-small) var(--ease);
+}
+.me-fold[aria-expanded='true'] svg {
+    rotate: 180deg;
+}
+.me-key {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-height: var(--row);
+    padding-block: 8px;
+}
+.me-key + .me-key {
+    border-top: 1px solid var(--line);
+}
+.me-key > div {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    line-height: 1.375;
+}
+.me-key small {
+    display: block;
+    font-size: 0.844rem;
+    line-height: 1.33;
+    color: var(--muted);
+}
+.me-key > form {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding-bottom: 16px;
+}
+.me-no-keys .case-note {
+    margin: 4px 0 8px;
+    font-size: 0.875rem;
+}
+.me-key .square {
+    color: var(--muted);
+}
+.me-key .square:last-child {
+    margin-right: -14px;
+    color: var(--danger);
+}
+.me-add,
+.me-more {
+    min-width: 44px;
+    min-height: 44px;
+    color: var(--accent);
+    font-size: 0.9375rem;
+    font-weight: 700;
+}
+/* A sign-in's "Log out", and under the list "Show all" and "Log out everywhere else". */
+.me-devices .me-key {
+    gap: 12px;
+}
+/* A long device name wraps; the words of a button do not. */
+.me-more {
+    flex: none;
+    white-space: nowrap;
+}
+.me-more:disabled {
+    opacity: 0.5;
+}
+.me-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 20px;
+}
+.me-actions > :only-child {
+    margin-left: auto;
+}
+.me .quiet-foot button.me-out {
+    min-height: 44px;
+    font-size: 0.906rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+.me-outs {
+    display: flex;
+    gap: 20px;
+}
+/* Logging out got no answer: said on a line of its own above the buttons. */
+.me .quiet-foot > :is(.field-error, nav) {
+    width: 100%;
+}
+.me .quiet-foot nav a {
+    min-width: 44px;
+}
+.me-out.remove {
+    color: var(--danger);
+}
+/* Why a setting was refused, under its row. */
+.me-rows .field-error {
+    margin: -8px 0 12px;
+}
+/* The offer right after registering, between the person and the rows. */
+.passkey-offer {
+    max-width: 560px;
+    margin-top: 18px;
+    padding: 18px 0;
+    border-block: 1px solid var(--line);
+}
+.passkey-offer h2 {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-size: 1.1875rem;
+}
+.passkey-offer h2 svg {
+    color: var(--accent);
+}
+.passkey-offer .case-note {
+    margin-top: 8px;
+}
+@media (max-width: 699px) {
+    .me-grid {
+        gap: 0;
+    }
+    .me-folding {
+        position: relative;
+        border-top: 1px solid var(--line);
+    }
+    /* The list comes from above and goes back there (R43), and is out of the page once it has gone. On its way out it takes no
+       room: what stands under it glides up meanwhile (`foldSection`). */
+    .me-keys {
+        transition: var(--t-pane) var(--ease) allow-discrete;
+        transition-property: opacity, translate, display;
+    }
+    .is-shut .me-keys {
+        position: absolute;
+        width: 100%;
+        display: none;
+        opacity: 0;
+        translate: 0 -14px;
+    }
+    @starting-style {
+        .me-folding:not(.is-shut) .me-keys {
+            opacity: 0;
+            translate: 0 -14px;
+        }
+    }
+    .me-folding:not(.is-shut) {
+        padding-bottom: 10px;
+    }
+    .me-settings {
+        margin-top: 20px;
+    }
+    .me .wide-only {
+        display: none;
+    }
+    .me-edit .label {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+}
+@media (min-width: 700px) {
+    .me .narrow-only {
+        display: none;
+    }
+    .me-folding h2 {
+        display: flex;
+        align-items: center;
+        min-height: 44px;
+    }
+    .me-add {
+        justify-content: flex-end;
+        position: absolute;
+        top: 0;
+        right: 0;
+    }
+    .quiet.me {
+        --head: 84px;
+        --band: 560px;
+        --row: 58px;
+        --photo-size: max(1560px, 190vw) auto;
+        --photo-at: 83.6% 66.9%;
+        --veil: linear-gradient(
+            0deg,
+            var(--base),
+            color-mix(in srgb, var(--base) 88%, transparent) 14%,
+            transparent 38%,
+            transparent 72%,
+            color-mix(in srgb, var(--base) var(--veil-top), transparent) 90%,
+            color-mix(in srgb, var(--base) var(--veil-top), transparent)
+        );
+    }
+    .me-who {
+        gap: 22px;
+        min-height: calc(var(--band) - var(--head) - 24px);
+    }
+    .me-avatar {
+        width: 80px;
+        height: 80px;
+        font-size: 28px;
+    }
+    .me-name {
+        min-height: 80px;
+    }
+    .me-name h1 {
+        font-size: 2.875rem;
+    }
+    .me-name h1.is-long {
+        font-size: 2rem;
+    }
+    .me-name p {
+        margin-top: 6px;
+        font-size: 1.0625rem;
+    }
+    .me-edit {
+        margin: 0 0 18px;
+    }
+    .me-grid {
+        grid-template: 'account sharing' auto 'keys sharing' auto 'devices sharing' 1fr / minmax(0, 1fr) minmax(0, 1fr);
+        gap: 36px 60px;
+        margin-top: 48px;
+        align-items: start;
+    }
+    .me-account {
+        grid-area: account;
+    }
+    .me-settings {
+        grid-area: sharing;
+    }
+    .me-passkeys {
+        grid-area: keys;
+    }
+    .me-devices {
+        grid-area: devices;
+    }
+    .me-account .me-section-head {
+        position: static;
+        width: auto;
+        height: auto;
+        min-height: 44px;
+        overflow: visible;
+        clip-path: none;
+    }
+    .me-section h2 {
+        font-size: 1.3125rem;
+    }
+    .me .quiet-foot button.me-out {
+        font-size: 0.9375rem;
+    }
+    .me-outs {
+        gap: 30px;
+    }
+}
+@media (min-width: 920px) and (orientation: landscape) {
+    .quiet.me {
+        --head: 92px;
+        --band: 320px;
+        --photo-size: cover;
+        --photo-at: 50% 5%;
+        --veil:
+            linear-gradient(
+                0deg,
+                var(--base),
+                color-mix(in srgb, var(--base) 80%, transparent) 30%,
+                color-mix(in srgb, var(--base) 46%, transparent) 50%,
+                color-mix(in srgb, var(--base) 14%, transparent) 63%,
+                color-mix(in srgb, var(--base) var(--veil-top), transparent) 80%,
+                color-mix(in srgb, var(--base) var(--veil-top), transparent)
+            ),
+            linear-gradient(90deg, color-mix(in srgb, var(--base) var(--veil-side), transparent), transparent 62%);
+    }
+    .me-grid {
+        grid-template: 'account sharing keys' auto 'devices sharing keys' 1fr / minmax(0, 1fr) minmax(0, 1fr) minmax(
+                0,
+                1fr
+            );
+        gap: 32px clamp(40px, 5vw, 84px);
+    }
+}

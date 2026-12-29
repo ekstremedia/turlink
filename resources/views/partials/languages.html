@@ -1,0 +1,57 @@
+{#
+    The quiet pages already have an HTML response for each language. Take its translated regions
+    and metadata on demand. Keep the document, theme, photographs and timers. Modified clicks
+    and browsers without script still have the regular links. Only the last choice may win.
+
+    Each language renders the same controls in the same order. Capture focus just before the
+    swap so Tab still works while the request is in flight and history keeps the same stop.
+-#}
+<script>
+((d,root)=>{
+  let choice=0,path=location.pathname+location.search
+  const controls=()=>d.querySelectorAll('a[href],button,input,summary')
+  const menu=()=>d.querySelector('.lang summary')
+  const meta='title,meta[name=description],meta[property],link[rel=canonical],link[rel=alternate],script[type="application/ld+json"]'
+  async function change(link,push){
+    const id=++choice
+    if(!link||link.lang===root.lang)return
+    const url=new URL(link.href)
+    const word=d.querySelector('#lock-word')
+    if(word)url.search='locked'
+    url.hash=location.hash
+    try{
+      const res=await fetch(url,{mode:'same-origin',redirect:'error',credentials:'omit'})
+      if(!res.ok)throw Error()
+      const html=await res.text()
+      if(id!==choice)return
+      const page=new DOMParser().parseFromString(html,'text/html')
+      if(page.documentElement.lang!==link.lang||!page.querySelector('.lang'))throw Error()
+      if(word)page.querySelector('#lock-word').value=word.value
+      const focused=[...controls()].indexOf(d.activeElement)
+      if(push)history.pushState(null,'',url)
+      path=url.pathname+url.search
+      root.lang=link.lang
+      d.head.querySelectorAll(meta).forEach(el=>el.remove())
+      d.head.append(...page.head.querySelectorAll(meta))
+      for(const part of ['.quiet-head','main','footer']){
+        d.querySelector(part).replaceChildren(...page.querySelector(part).childNodes)
+      }
+      if(focused>=0)controls()[focused]?.focus({preventScroll:true})
+      d.getElementById(location.hash.slice(1))?.scrollIntoView()
+    }catch{
+      if(id!==choice)return
+      if(!push)history.replaceState(null,'',path+location.hash)
+      else menu().parentElement.open=true
+    }
+  }
+  d.addEventListener('click',e=>{
+    const link=e.target.closest('.lang a[hreflang]')
+    if(!link||e.defaultPrevented||e.button||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return
+    e.preventDefault()
+    link.closest('details').open=false
+    menu().focus({preventScroll:true})
+    change(link,true)
+  })
+  addEventListener('popstate',()=>change([...d.querySelectorAll('.lang a')].find(a=>a.pathname===location.pathname),false))
+})(document,document.documentElement)
+</script>

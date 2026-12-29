@@ -1,0 +1,33 @@
+/* The same heart as the standalone messages. Bound the fade to the first screen of a long article. */
+.quiet::before,
+.quiet::after {
+    content: none;
+    background: none;
+}
+.page-contours {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    max-height: clamp(44rem, 110svh, 75rem);
+    pointer-events: none;
+    overflow: clip;
+    mask-image: linear-gradient(black 30%, rgb(0 0 0 / 40%) 60%, transparent);
+}
+.page-contours svg {
+    position: absolute;
+    left: 50%;
+    top: calc(var(--head) + 44px);
+    translate: -50% -50%;
+    width: clamp(22rem, 65svh, 38rem);
+    overflow: visible;
+    fill: none;
+    stroke: var(--line);
+}
+.page-contours #halo {
+    stroke: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.page-contours #heart {
+    stroke: var(--accent);
+    stroke-width: 2;
+    fill: var(--selected);
+}

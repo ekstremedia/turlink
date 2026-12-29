@@ -1,15 +1,17 @@
 ## What and why
 
-<!-- One or two sentences. "Closes #123" closes that issue when this is merged. -->
+<!-- What changes, and why. "Closes #123" closes the issue when this is merged. -->
 
-## How it was checked
+Closes #
 
-<!-- The tests you ran, and what you looked at yourself. -->
+## How I checked it
+
+<!-- The checks you ran, the ones you did not run, and what you looked at yourself. docs/testing.md says which to run. -->
 
 ## Checklist
 
-- [ ] Tests come with the change (a bug fix starts with a test that failed)
-- [ ] Visible texts exist in all four languages, or I have said which are missing
-- [ ] A page or query that could get slower is measured
-- [ ] No real tracks, positions or share links
-- [ ] Borrowed code, data or pictures are named with their licence
+- [ ] Tests come with the change, and a bug fix has one that failed without it
+- [ ] I looked at each changed page or screen in light and dark, and at a phone's width
+- [ ] New texts are in all four languages in `lang/`, or I say here which need a translator
+- [ ] The documents that tell of it are changed
+- [ ] There are no real tracks, names, share links or tokens in it

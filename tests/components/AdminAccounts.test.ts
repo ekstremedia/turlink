@@ -1,0 +1,488 @@
+// Making and changing an account in `/admin`, in jsdom: what each control sends, what it shows for each answer and
+// where a new password is kept. The server is a stubbed `fetch` and the Inertia client `inertia-stub.ts`; what the
+// server does with the requests is `tests/admin_accounts.rs`.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
+import Dashboard from '../../resources/js/pages/admin/Dashboard.vue';
+import User from '../../resources/js/pages/admin/User.vue';
+import UserCreate from '../../resources/js/pages/admin/UserCreate.vue';
+import nb from '../../lang/nb.json';
+import { inertia } from './inertia-stub';
+import { mountPage, nextTick, unmountPages } from './mount';
+
+vi.mock('@inertiajs/vue3', async () => (await import('./inertia-stub')).inertiaModule);
+
+const AUTH = {
+    languages: [{ code: 'nb', name: 'Norsk bokmål', href: '/admin' }],
+    auth: { user: { name: 'Mari', username: 'mari', email: 'mari@example.com' } },
+};
+
+/** The requests sent with `fetch`, each waiting for the test to answer it. */
+let requests: Array<{ method: string; url: string; body: unknown; answer: (status: number, data?: object) => void }>;
+
+beforeEach(() => {
+    inertia.reset();
+    requests = [];
+    // jsdom has the dialog element but not its modal behaviour: the two methods the component calls.
+    HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+        this.setAttribute('open', '');
+    };
+    HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
+        this.removeAttribute('open');
+        this.dispatchEvent(new Event('close'));
+    };
+    vi.stubGlobal(
+        'fetch',
+        vi.fn(
+            (url: string, init: RequestInit) =>
+                new Promise((resolve) => {
+                    requests.push({
+                        method: init.method!,
+                        url,
+                        body: JSON.parse(init.body as string),
+                        answer: (status, data = {}) => resolve({ status, json: () => Promise.resolve(data) }),
+                    });
+                }),
+        ),
+    );
+});
+afterEach(() => vi.unstubAllGlobals());
+
+/** Lets an answer reach the page. */
+async function settle() {
+    for (let turn = 0; turn < 6; turn++) await nextTick();
+}
+
+const input = (host: ParentNode, name: string) => host.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
+const control = (host: HTMLElement, field: string) => host.querySelector<HTMLElement>(`[data-field="${field}"]`)!;
+const button = (host: ParentNode, label: string) =>
+    [...host.querySelectorAll('button')].find((candidate) => candidate.textContent!.trim() === label)!;
+const action = (host: HTMLElement, name: string) => host.querySelector<HTMLButtonElement>(`[data-action="${name}"]`)!;
+const saved = (host: HTMLElement, field: string) =>
+    control(host, field).querySelector('[role="status"]')!.textContent!.trim();
+const failure = (host: HTMLElement, field: string) =>
+    control(host, field).querySelector('[role="alert"]')!.textContent!.trim();
+
+async function type(element: HTMLInputElement, text: string) {
+    element.value = text;
+    element.dispatchEvent(new Event('input', { bubbles: true }));
+    await nextTick();
+}
+
+const enter = (element: HTMLInputElement) =>
+    element.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+const leave = (element: HTMLInputElement) => element.dispatchEvent(new FocusEvent('blur'));
+
+async function accountPage(more: Record<string, unknown> = {}) {
+    const host = mountPage(User, {
+        ...AUTH,
+        account: {
+            id: 7,
+            name: 'Ola Eksempel',
+            username: 'ola',
+            email: 'ola@example.com',
+            created_at: '2026-10-25T23:30:00Z',
+            last_seen_at: null,
+            trips: 0,
+            status: 'open',
+        },
+        counts: { friends: 0, passkeys: 0, sign_ins: 0 },
+        sign_ins: [],
+        editable: true,
+        settings: { accept_friend_requests: true, share_gpx: false },
+        ban_note: null,
+        ...more,
+    });
+    await nextTick();
+    return host;
+}
+
+describe('a field that saves itself', () => {
+    it('sends one request for Enter followed by leaving the field, with the value it replaces', async () => {
+        const host = await accountPage();
+        const name = input(host, 'name');
+        await type(name, 'Ola Ny ');
+
+        enter(name);
+        leave(name);
+        await settle();
+
+        expect(requests).toHaveLength(1);
+        expect(requests[0]).toMatchObject({
+            method: 'PATCH',
+            url: '/admin/users/7',
+            body: { name: 'Ola Ny ', was: { name: 'Ola Eksempel' } },
+        });
+        requests[0]!.answer(200, { value: 'Ola Ny' });
+        await settle();
+
+        expect(requests).toHaveLength(1);
+        expect(name.value).toBe('Ola Ny');
+        expect(saved(host, 'name')).toContain(nb['admin.user.saved']);
+        // Into the page's props too, which the heading reads and Back shows.
+        expect(inertia.replaced).toEqual({ 'account.name': 'Ola Ny' });
+    });
+
+    it('sends nothing for a value that is already saved', async () => {
+        const host = await accountPage();
+
+        enter(input(host, 'email'));
+        leave(input(host, 'email'));
+        await settle();
+
+        expect(requests).toHaveLength(0);
+    });
+
+    it('saves the old value back on Undo, by the same rules', async () => {
+        const host = await accountPage();
+        await type(input(host, 'username'), 'ola_ny');
+        leave(input(host, 'username'));
+        requests[0]!.answer(200, { value: 'ola_ny' });
+        await settle();
+
+        action(control(host, 'username'), 'undo').click();
+        await settle();
+
+        expect(requests[1]!.body).toEqual({ username: 'ola', was: { username: 'ola_ny' } });
+        requests[1]!.answer(200, { value: 'ola' });
+        await settle();
+        expect(input(host, 'username').value).toBe('ola');
+    });
+
+    it.each([
+        ['a refused value', 422, { errors: { username: ['account.error.username_taken'] } }, 'ola', 'taken'],
+        ['another administrator’s save', 409, { current: 'ola_annen' }, 'ola_annen', 'conflict'],
+        ['no answer', 500, {}, 'ola', 'failed'],
+    ])('goes back to what the server holds after %s, and says why', async (_name, status, data, value, why) => {
+        const host = await accountPage();
+        await type(input(host, 'username'), 'ola_ny');
+        leave(input(host, 'username'));
+
+        requests[0]!.answer(status, data);
+        await settle();
+
+        const key = why === 'taken' ? 'account.error.username_taken' : (`admin.user.${why}` as keyof typeof nb);
+        expect(input(host, 'username').value).toBe(value);
+        expect(failure(host, 'username')).toBe(nb[key as keyof typeof nb]);
+        expect(saved(host, 'username')).toBe('');
+    });
+
+    it('takes the administrator to the door when it has closed', async () => {
+        const host = await accountPage();
+        await type(input(host, 'name'), 'Ola Ny');
+        leave(input(host, 'name'));
+
+        requests[0]!.answer(423, { message: 'admin.confirm.again', confirm: '/admin/confirm' });
+        await settle();
+
+        expect(inertia.visits[0]!.url).toBe('/admin/confirm');
+        expect(input(host, 'name').value).toBe('Ola Eksempel');
+    });
+
+    it('saves a switch when it is pressed, and puts it back when that fails', async () => {
+        const host = await accountPage();
+        const gpx = input(host, 'share_gpx');
+
+        gpx.click();
+        await settle();
+
+        expect(requests[0]!.body).toEqual({ share_gpx: true, was: { share_gpx: false } });
+        requests[0]!.answer(500);
+        await settle();
+        expect(gpx.checked).toBe(false);
+        expect(failure(host, 'share_gpx')).toBe(nb['admin.user.failed']);
+    });
+});
+
+describe('the actions on an account', () => {
+    it('are not offered for one that cannot be changed', async () => {
+        const host = await accountPage({ editable: false });
+
+        expect(host.textContent).toContain(nb['admin.user.protected']);
+        expect(host.querySelector('input')).toBeNull();
+        expect(host.querySelector('[data-action]')).toBeNull();
+        expect(host.querySelector('[data-detail="email"] dd')!.textContent).toBe('ola@example.com');
+    });
+
+    it('shows a new password once, after being asked, and forgets it when closed', async () => {
+        const host = await accountPage();
+        action(host, 'password').click();
+        await nextTick();
+        expect(requests).toHaveLength(0);
+
+        button(host, nb['admin.user.new_password_confirm']).click();
+        await settle();
+        expect(requests[0]).toMatchObject({ method: 'POST', url: '/admin/users/7/password' });
+        requests[0]!.answer(200, { password: 'Zx4tQ9mB2rLp7KdW' });
+        await settle();
+
+        const shown = () => host.querySelector('[data-testid="new-password"]');
+        expect(shown()!.textContent).toBe('Zx4tQ9mB2rLp7KdW');
+        expect(inertia.visits.map((visit) => visit.method)).toEqual(['reload']);
+        button(host, nb['admin.user.close']).click();
+        await settle();
+        expect(shown()).toBeNull();
+        action(host, 'password').click();
+        await settle();
+        expect(shown()).toBeNull();
+    });
+
+    it.each([
+        ['the password', 200, { password: 'Zx4tQ9mB2rLp7KdW' }, 'Zx4tQ9mB2rLp7KdW'],
+        ['that it failed', 500, {}, nb['admin.user.password_unknown']],
+    ])('opens again with %s when it was closed while the request was out', async (_name, status, data, shown) => {
+        const host = await accountPage();
+        action(host, 'password').click();
+        await nextTick();
+        button(host, nb['admin.user.new_password_confirm']).click();
+        await settle();
+
+        button(host, nb['admin.user.cancel']).click();
+        await settle();
+        expect(host.querySelector('dialog[open]')).toBeNull();
+        requests[0]!.answer(status, data);
+        await settle();
+
+        expect(host.querySelector('dialog[open]')!.textContent).toContain(shown);
+    });
+
+    it('signs the person out with one visit at a time', async () => {
+        const host = await accountPage();
+
+        action(host, 'sign-out').click();
+        await nextTick();
+        action(host, 'sign-out').click();
+
+        expect(inertia.visits).toHaveLength(1);
+        expect(inertia.visits[0]).toMatchObject({ method: 'delete', url: '/admin/users/7/sessions' });
+        expect(action(host, 'sign-out').disabled).toBe(true);
+        inertia.visits[0]!.accept();
+        await nextTick();
+        expect(action(host, 'sign-out').disabled).toBe(false);
+    });
+
+    it('says the same notice again when a change is made twice', async () => {
+        vi.useFakeTimers();
+        const host = await accountPage();
+        const notice = () => host.querySelector('.page-toasts .app-toast');
+        for (let time = 1; time <= 2; time++) {
+            inertia.page.flash = { notice: 'admin.notice.signed_out' };
+            await settle();
+
+            expect(notice()?.textContent).toBe(nb['admin.notice.signed_out']);
+            // Long enough for the notice to have gone, as between two presses a while apart.
+            await vi.advanceTimersByTimeAsync(7000);
+            expect(notice()).toBeNull();
+        }
+        vi.useRealTimers();
+    });
+
+    it('writes nothing into the page that is current when a late answer is not its own', async () => {
+        const host = await accountPage();
+        await type(input(host, 'name'), 'Ola Ny');
+        leave(input(host, 'name'));
+        unmountPages();
+
+        requests[0]!.answer(200, { value: 'Ola Ny' });
+        await settle();
+
+        expect(inertia.replaced).toEqual({});
+    });
+
+    it('asks before banning, with a note that may be left empty, and says when it was refused', async () => {
+        const host = await accountPage();
+        action(host, 'ban').click();
+        await nextTick();
+        expect(inertia.visits).toHaveLength(0);
+        const dialog = host.querySelector<HTMLDialogElement>('dialog[open]')!;
+        expect(dialog.textContent).toContain(nb['admin.user.ban_text']);
+        const note = dialog.querySelector<HTMLTextAreaElement>('textarea[name="note"]')!;
+        const send = () =>
+            dialog.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+
+        send();
+        expect(inertia.visits[0]).toMatchObject({ method: 'post', url: '/admin/users/7/ban', data: { note: '' } });
+        inertia.visits[0]!.refuse({ note: 'admin.user.ban_note_long' });
+        await settle();
+        expect(dialog.querySelector('.field-error')!.textContent!.trim()).toBe(nb['admin.user.ban_note_long']);
+        expect(note.getAttribute('aria-invalid')).toBe('true');
+
+        await type(note as unknown as HTMLInputElement, 'Søppel');
+        send();
+        expect(inertia.visits[1]!.data).toEqual({ note: 'Søppel' });
+        inertia.visits[1]!.accept();
+        await settle();
+        expect(host.querySelector('dialog[open]')).toBeNull();
+    });
+
+    it('shows the note of a banned account and unbans it with one press', async () => {
+        const host = await accountPage({
+            account: {
+                id: 7,
+                name: 'Ola Eksempel',
+                username: 'ola',
+                email: 'ola@example.com',
+                created_at: '2026-10-25T23:30:00Z',
+                last_seen_at: null,
+                trips: 0,
+                status: 'banned',
+            },
+            ban_note: 'Søppel',
+        });
+
+        expect(host.querySelector('[data-detail="note"] dd')!.textContent).toBe('Søppel');
+        expect(action(host, 'ban')).toBeNull();
+        action(host, 'unban').click();
+        action(host, 'unban').click();
+        expect(inertia.visits).toHaveLength(1);
+        expect(inertia.visits[0]).toMatchObject({ method: 'delete', url: '/admin/users/7/ban' });
+        inertia.visits[0]!.accept();
+        // A banned account's devices are signed out already: deleting it does not clear them.
+        action(host, 'delete').click();
+        await nextTick();
+        expect(host.querySelector('dialog[open]')!.textContent).toContain(nb['admin.user.delete_banned_text']);
+    });
+
+    it('asks for the username before deleting, and says when it was wrong', async () => {
+        const host = await accountPage();
+        action(host, 'delete').click();
+        await nextTick();
+        expect(host.textContent).toContain('Skriv inn brukernavnet ola for å bekrefte.');
+        const confirm = host.querySelector<HTMLDialogElement>('dialog[open]')!;
+        const username = confirm.querySelector<HTMLInputElement>('input[name="username"]')!;
+        await type(username, 'kari');
+
+        confirm.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+        await nextTick();
+
+        expect(inertia.visits[0]).toMatchObject({
+            method: 'delete',
+            url: '/admin/users/7',
+            data: { username: 'kari' },
+        });
+        inertia.visits[0]!.refuse({ username: 'admin.user.delete_mismatch' });
+        await settle();
+        expect(confirm.querySelector('.field-error')!.textContent).toBe(nb['admin.user.delete_mismatch']);
+    });
+});
+
+describe('making an account', () => {
+    async function createPage() {
+        const host = mountPage(UserCreate, AUTH);
+        await nextTick();
+        await type(input(host, 'name'), 'Kari Prøve');
+        await type(input(host, 'username'), 'kari_prove');
+        await type(input(host, 'email'), 'kari@example.com');
+        enter(input(host, 'name'));
+        await settle();
+        return host;
+    }
+
+    it('sends the three fields once, and shows the password the server chose', async () => {
+        const host = await createPage();
+        enter(input(host, 'name'));
+        await settle();
+
+        expect(requests).toHaveLength(1);
+        expect(requests[0]).toMatchObject({
+            method: 'POST',
+            url: '/admin/users',
+            body: { name: 'Kari Prøve', username: 'kari_prove', email: 'kari@example.com' },
+        });
+        requests[0]!.answer(201, { id: 12, username: 'kari_prove', password: 'Zx4tQ9mB2rLp7KdW' });
+        await settle();
+
+        expect(host.querySelector('[data-testid="new-password"]')!.textContent).toBe('Zx4tQ9mB2rLp7KdW');
+        expect(host.textContent).toContain('Kontoen @kari_prove er opprettet.');
+        expect(host.querySelector('a[href="/admin/users/12"]')).not.toBeNull();
+        expect(inertia.visits).toHaveLength(0);
+
+        button(host, nb['admin.create.another']).click();
+        await settle();
+        expect(host.querySelector('[data-testid="new-password"]')).toBeNull();
+        expect(input(host, 'username').value).toBe('');
+    });
+
+    it('shows what the server refused under its field', async () => {
+        const host = await createPage();
+
+        requests[0]!.answer(422, { errors: { email: ['account.error.email_taken'] } });
+        await settle();
+
+        const error = input(host, 'email').closest('.field')!.querySelector('.field-error');
+        expect(error!.textContent).toBe(nb['account.error.email_taken']);
+        expect(input(host, 'email').value).toBe('kari@example.com');
+    });
+
+    it.each([
+        ['was refused', 429, nb['admin.create.failed']],
+        ['got no answer', 0, nb['admin.create.unknown']],
+        ['was answered by a server that failed', 502, nb['admin.create.unknown']],
+        ['made an account whose answer was cut off', 201, nb['admin.create.unknown']],
+    ])('says what it knows when the request %s', async (_name, status, words) => {
+        const host = await createPage();
+
+        requests[0]!.answer(status, status === 201 ? null! : {});
+        await settle();
+
+        expect(host.querySelector('[role="alert"]:not(:empty)')!.textContent).toBe(words);
+        expect(host.querySelector('[data-testid="new-password"]')).toBeNull();
+    });
+});
+
+describe('the registration switch on the front page', () => {
+    async function frontPage(open: boolean, pending = false) {
+        const series = { from: '2026-10-01', accounts: [0], trips: [0], km: [0] };
+        const host = mountPage(Dashboard, {
+            ...AUTH,
+            figures: { accounts: 1, new: 0, active: 0, banned: 0 },
+            daily: series,
+            monthly: series,
+            counted_at: '2026-10-01T10:00:00.000Z',
+            settings: { registration_open: open, notices_pending: pending },
+        });
+        await nextTick();
+        return host;
+    }
+
+    it('explains why registration remains closed even with the switch on', async () => {
+        const host = await frontPage(true, true);
+        expect(host.textContent).toContain(nb['admin.settings.notices_pending']);
+        expect(host.textContent).not.toContain(nb['admin.settings.registration_note']);
+    });
+
+    it('closes registration when it is pressed, and opens it again on Undo', async () => {
+        const host = await frontPage(true);
+        const box = input(host, 'registration_open');
+        expect(box.checked).toBe(true);
+
+        box.click();
+        await settle();
+        expect(requests[0]).toMatchObject({
+            method: 'PATCH',
+            url: '/admin/settings',
+            body: { registration_open: false },
+        });
+        requests[0]!.answer(200, { value: false });
+        await settle();
+        expect(box.checked).toBe(false);
+        expect(saved(host, 'registration_open')).toContain(nb['admin.user.saved']);
+        expect(inertia.replaced).toEqual({ 'settings.registration_open': false });
+
+        control(host, 'registration_open').querySelector<HTMLButtonElement>('[data-action="undo"]')!.click();
+        await settle();
+        expect(requests[1]!.body).toMatchObject({ registration_open: true });
+    });
+
+    it('goes back and says so when the change was not saved', async () => {
+        const host = await frontPage(false);
+        const box = input(host, 'registration_open');
+
+        box.click();
+        await settle();
+        requests[0]!.answer(500, {});
+        await settle();
+
+        expect(box.checked).toBe(false);
+        expect(failure(host, 'registration_open')).toBe(nb['admin.user.failed']);
+    });
+});

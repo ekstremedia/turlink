@@ -1,0 +1,167 @@
+/* The profile belongs to the lazy trip view. Only the two resting layouts size the map.
+   TripView glides the panel and the map controls between them. */
+.work.folding-profile {
+    overflow: clip;
+}
+/* The oversize map must not stretch an auto-sized grid row while the graph slides over it. */
+.work.folding-profile .map-host {
+    position: absolute;
+    inset: 0;
+}
+.work.folding-profile > :is(.chart, .inspector) {
+    position: relative;
+    z-index: 2;
+}
+.work.compact-graph {
+    --profile-row: 53px;
+}
+.chart {
+    position: relative;
+    container-type: inline-size;
+}
+.profile-body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: min-content;
+}
+.chart-head,
+.profile-slider {
+    padding-right: 56px;
+}
+.profile-toggle {
+    position: absolute;
+    right: var(--pad);
+    top: 4px;
+    background: var(--raised);
+    color: var(--accent);
+}
+.profile-toggle[aria-expanded='false'] svg {
+    scale: 1 -1;
+}
+@media (prefers-reduced-motion: no-preference) {
+    .profile-toggle svg {
+        transition: scale var(--t-pane) var(--ease);
+    }
+}
+@media (min-width: 920px) {
+    .profile-toggle[aria-expanded='true'] {
+        top: 10px;
+    }
+    .work.compact-graph:not(.map-only) {
+        grid-template-rows: minmax(210px, 1fr) var(--profile-row);
+    }
+}
+
+/* A low graph, or letters twice the size: fewer numbers, never numbers over each other. */
+.y-axis {
+    container: axis / size;
+}
+@container axis (max-height: 5.5em) {
+    .y-axis span:nth-child(even) {
+        display: none;
+    }
+}
+@container (max-width: 13rem) {
+    .x-axis span:not(:first-child) {
+        display: none;
+    }
+    .x-axis span:last-child {
+        display: block;
+    }
+}
+
+/* Keep the outgoing view out of the new row's measurements during the crossfade. */
+.profile-body[inert],
+.profile-slider[inert] {
+    position: absolute;
+    inset: 0 var(--pad) auto;
+}
+.work.compact-graph > .chart {
+    overflow: clip;
+    padding-bottom: 0;
+}
+.profile-slider {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-height: 52px;
+    font-size: 0.85rem;
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+    white-space: nowrap;
+    color: var(--muted);
+}
+.profile-slider span:first-child {
+    min-width: 5.5em;
+    color: var(--accent);
+}
+.profile-slider input {
+    flex: 1;
+    min-width: 0;
+    height: 44px;
+    appearance: none;
+    cursor: pointer;
+    background: linear-gradient(to right, var(--accent) var(--progress), var(--field-edge) var(--progress)) center /
+        100% 4px no-repeat;
+}
+.profile-slider input:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+.profile-slider input::-webkit-slider-thumb {
+    appearance: none;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    border: 2px solid var(--surface);
+    background: var(--accent);
+    box-shadow: 0 0 0 1px var(--edge);
+}
+.profile-slider input::-moz-range-thumb {
+    box-sizing: border-box;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    border: 2px solid var(--surface);
+    background: var(--accent);
+    box-shadow: 0 0 0 1px var(--edge);
+}
+/* A landscape phone can put the graph in a narrow column beside the map. */
+@container (max-width: 400px) {
+    .chart-head,
+    .profile-slider {
+        gap: 8px;
+    }
+    .profile-slider,
+    .readout {
+        font-size: 0.78rem;
+    }
+}
+@container (max-width: 270px) {
+    .chart-head {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 0;
+    }
+    .tabs {
+        max-width: 100%;
+    }
+    .tabs button {
+        flex-shrink: 1;
+        min-width: min-content;
+    }
+    .profile-slider span:first-child {
+        min-width: 0;
+    }
+}
+@media (max-width: 919px) {
+    .work.compact-graph:not(.editing) {
+        grid-template-rows: max(60svh, 220px) auto auto var(--profile-row);
+    }
+}
+@media (min-width: 680px) and (max-width: 919px) {
+    .work.editing.compact-graph:not(.drawn, .map-only) {
+        grid-template-rows: minmax(210px, 1fr) auto var(--profile-row);
+    }
+}

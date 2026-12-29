@@ -1,0 +1,239 @@
+# The map in the browser
+
+`/map` shows the map, records a walk, and shows a person's trips, the route catalogue and friends. Read this before you
+change its code in `resources/js/map`, `record`, `trips`, `routes` or `components/map`.
+
+What the screen must do, and what may leave the device, is in [map-screen.md](map-screen.md). Its rules have numbers
+such as R19, which the code quotes. The GPX tool and the pages of a single trip show another map
+(`resources/js/map/index.ts`). They share the styles, the tile protocol and the contour lines with this one.
+
+## The parts, and who owns which state
+
+```
+pages/Map.vue
+  ├─ record/session.ts            opens the device's store, finds out who is signed in
+  │    └─ record/controller.ts    the page's one state
+  │         ├─ recorder.ts        takes positions
+  │         ├─ sync.ts            sends them
+  │         └─ trips/model.ts     other trips, the review, following, the heatmap
+  └─ components/map/MapScreen.vue
+       └─ MapCanvas.vue           hands the page's state to the map
+            └─ map/live-map.ts    MapLibre
+```
+
+| Part | Owns |
+| --- | --- |
+| `record/controller.ts` | One reactive `state`: account, recording, settings, zones, open panel. The network, the store and the clock are handed in (`ControllerDeps`), so a test can drive it. |
+| `trips/model.ts` | Everything on the map that this person is not recording now |
+| `components/map/screen.ts` | What only the screen cares about: full screen, menus, sheets, toasts |
+| `map/view.ts` | A handle to the map. Its calls do nothing until the map is up, and its flags tell the page about zoom, mode and lost tiles. |
+| `map/live-map.ts` | The MapLibre map, its layers, its camera, and a copy of the data it draws |
+
+Data goes one way. The controller changes its state, a watcher in `MapCanvas.vue` hands it to the map, and the map
+reports back through callbacks such as `onUserMove` and `onSettled`.
+
+The server sends the same document to everyone: no session, no cookie, and an ETag. The page finds out who is looking
+by asking `/account/me`, and only when a hint in the browser says that somebody is signed in. It waits four seconds at
+most. After that it records on the device, sends nothing, and asks again. If the map itself cannot start, the record
+button, the numbers and the finder still work.
+
+## What is loaded, and when
+
+The first load has the controller and the screen, but no map and no WebAssembly.
+
+| Piece | Fetched when |
+| --- | --- |
+| The map (`map/live.ts`: MapLibre, kart3d, contours) | The page has mounted |
+| The core (`record/core.ts` and the WebAssembly file) | A recording starts or is recovered, a trip is opened, exported or followed, a zone is made or judges what is sent, or the finder has a trip to open |
+| The route finder | The pointer or the focus reaches "Find routes", or the map has come to rest and the browser is idle |
+| The share sheet, the trimmer | "Share" is pressed, a trip is about to be cut |
+| Weather, warnings, radar | The site has them switched on, and the map is close enough or the layer is on. Warnings also for a previewed or followed route and a walk, the radar also for the forecast |
+| Friends (`record/updates.ts`, `trips/live-friends.ts`) | The server has confirmed an account |
+
+The core does the maths: distances, ascent, how far along a route you are. Looking at the map never needs it.
+Nothing is fetched ahead of a press when the browser's data saver is on (`record/ahead.ts`).
+
+A piece that loads later has a small `*Host.vue` on the screen, and often a `*-source.ts` that holds the `import()`.
+Tests replace the functions in that file to make a fetch slow or fail. Texts follow the same pattern:
+`/map/share-texts` and its siblings (`src/http/handlers/map_texts.rs`) keep them out of the document.
+
+`tests/bundle/gpx.test.mjs` pins the size of the first load and the list of what is imported on demand. Two things
+break it easily:
+
+- Host components are virtual-DOM on purpose. A Vapor `<component :is>` adds 2.4 kB to the first file of every page.
+- The map's chunk may import only types from `trips/`. A shared module makes the bundler cut out a runtime chunk, which
+  `/gpx` then loads up front.
+
+## From Record to a synced walk
+
+1. `pressRecord` in the controller loads the core. It stops if the browser has refused the position.
+2. `recorder.ts` takes a Web Lock, so that one tab records at a time. It holds the lock while the walk is paused too.
+3. A position worse than 150 m is dropped, and so is one that comes sooner than the chosen interval.
+4. Each position is written to IndexedDB before the next is taken: first the original (`fixes`), then the upload queue
+   (`queue`) if it is outside every hidden zone, then the trip. A crash loses one position at most.
+5. After a pause, a reload or a zone, the next queued point carries `new_segment`. No distance is counted across it.
+6. `sync.ts` creates the trip, sends the points in batches of 500, and sends the end last. It runs every 15 seconds, or
+   as soon as 500 points wait. A point's `seq` is its place in the queue.
+7. Save and Discard are in `finishing.ts`. A discarded walk is deleted on the server before any points are sent.
+
+The upload reads nothing but the queue. Three promises follow the walk all the way:
+
+- It is never sent under another account than its own. A guest's walk goes to an account only if the person says yes to
+  that at the first sign-in.
+- Unsent points are never deleted because the server answered `404`.
+- Nothing is sent until the server has confirmed the account in this page load.
+
+With uploads set to after the trip or never, a person can let one walk through, to share it live. `uploadOnce` on the
+trip in the device's store holds that choice. It ends if the setting is changed.
+
+The top of `sync.ts` lists what each refusal from the server leads to. The routes are in [app-api.md](app-api.md).
+
+## Where hidden zones are cut
+
+R19 to R21 in [map-screen.md](map-screen.md#hidden-zones) say what a hidden zone is and how its circle is moved. The
+maths is in `record/zones.ts`.
+
+| Gate | What it does |
+| --- | --- |
+| `recorder.ts` | A position inside a zone is kept on the device and never queued. If the zones cannot be read, every position counts as inside. |
+| `sync.ts`, before each batch | Reads the zones again and takes out what is inside. This covers a zone that another tab has just made. |
+| `record/dispatch.ts` | A lock shared by all tabs, so that a request and a change of zones never overlap |
+| `hidden-zones.ts` | A new or larger zone cuts every unsent queue. What is already uploaded is removed by `seq` when the person asks for it. |
+| `boxForServer` | What the server is told about the view when it is asked for trips. A large box is rounded. A small one is exact, and is not sent when a zone reaches into it. |
+| `regionForServer` | The same for the heatmap: always a region on a grid, which no zone changes |
+| `record/publication.ts` | Live sharing shows only points that the server has acknowledged, and only while the zones are unchanged |
+
+The size of the trips' box alone decides whether it is rounded. If a zone decided it, the rounding would reveal the
+zone.
+
+A new request that holds a place must pass one of these gates. The route catalogue has its own, `routes/gate.ts`. Its
+routes are public, so it does not ask the zones, but it sends nothing while a walk is recorded. Weather is asked for by
+a coarse cell ([weather.md](weather.md)).
+
+## Other trips, following and the finder
+
+`trips/model.ts` asks for the trips in a view once the map has rested for 350 ms. It asks for a larger box than the
+view and remembers the answer for a minute, so a small pan costs nothing. It asks for no other trips while a walk is
+recorded. Trips that the device recorded are drawn from the device.
+
+Following is in `trips/following.ts`. The route can be a trip, a share link or a public route. Every start takes a
+number, and only the latest may take effect, so a slow answer never replaces what was pressed after it. A link is
+checked once a minute, except while a walk is recorded (`share-watch.ts`). The route goes when the link is withdrawn.
+
+The finder (`MapFinder.vue`) has two views. One is the person's own and shared trips, from the trips model. The other
+is the route catalogue, with a model of its own (`routes/finder.ts`) that knows nothing of the screen. The routes on the
+map are vector tiles from our server (`map/route-paths.ts`), described in [route-catalogue.md](route-catalogue.md).
+
+## Friends on the map
+
+On a developer's site a websocket carries hints and no positions. A hint makes the page ask the server again over HTTP,
+where every read is checked (`record/updates.ts`). A public site has no websocket yet, and the page asks on its own.
+`trips/live-friends.ts` holds the answer in memory only: one list that allows every marker, and one trail at a time. It
+never enters the device's store, the page's props or the address.
+
+The positions go when the permission runs out, and when the browser is offline, the page is hidden or a walk is
+recorded. Code that copies the picture of the map must respect this. The fade into 3D takes no copy while a friend's
+trail shows.
+
+A person's own live sharing is in `trips/live-sharing.ts` and `record/publication.ts`.
+
+## Addresses
+
+The address follows the view, so that a copied link opens the same map:
+
+```
+/map#14.2/61.5/8.8                      zoom / latitude / longitude
+/map#14.2/61.5/8.8/30/45&satellite      a bearing, a pitch (one that is given means 3D) and a layer
+```
+
+`map/view-link.ts` reads and writes the format.
+
+- What a link leaves out has a fixed meaning, whatever the settings of the person who opens it.
+- The layers in a link apply to that visit and are not saved.
+- Unknown words are ignored, so an older client can open a newer link.
+- `r=` names a public route. A private trip is never written to the address.
+- `#walk=<code>` starts to follow a shared trip and is then taken out of the address. `#find` opens the finder.
+
+`map/view-writer.ts` writes at most every 400 ms, and passes on `history.state`, where Inertia keeps its page. To remove
+a word for good, use Inertia's `router.replace`. After a bare `replaceState`, Inertia puts the old address back.
+
+## Layers
+
+From the bottom up:
+
+1. The base style: the ground, the radar, the warned areas, contour lines, roads and names
+2. The terrain's shading in 3D
+3. The heatmap
+4. My trips, then the trip that is pointed at
+5. The trip in review, the followed route, and what has been walked of it
+6. The walk being recorded, and its start
+7. The accuracy ring and the hidden zones
+
+Marked routes lie over the roads and under the names. The position, the footprints and the friends are HTML markers
+above it all.
+
+A layer that is always there goes in `install()` in `live-map.ts`, through `added(source, data)`, with its data in a
+variable of that file. `install()` runs again when the graphics context has been lost.
+
+A layer that loads later follows `map/radar-layer.ts`: a chunk that gets the map from `live.ts`, imports only types from
+MapLibre, and puts itself back when the style changes. Change the style only when something is wrong. Each change draws
+a frame that ends in an `idle` event, so code that answers `idle` with a change never stops.
+
+The base map is made by `resources/map/style.mjs`. `npm run map` writes it to `public/map`
+([map-tiles.md](map-tiles.md)). The GPX tool and the mobile apps read the same files, so contours, huts and peaks are
+switched on and off in the browser (`showDetails`) and never in the files.
+
+Satellite photographs come from another host, after a yes from the person: R8, and
+[map-tiles.md](map-tiles.md#the-satellite-layer).
+
+## 3D
+
+The map starts flat. kart3d, the library that makes the map, adds terrain, tilt and shading when 3D is pressed, and goes
+back to flat if the terrain does not load.
+
+- Never call `setStyle`. It wipes the terrain. `removeBase` and `installBase` change the base layer.
+- The style's own shading is hidden in 3D, or the ground is shaded twice.
+- `getBounds()` of a tilted map reaches to the horizon. Do not use it as "what is on the screen".
+- kart3d eases the tilt when the mode changes. `applyCamera` stops that with `jumpTo`, so that a link opens at its own
+  angle.
+
+## Offline
+
+`/map` has no service worker. An open page goes on recording without a network and sends the walk later, but the page
+cannot be opened without one. The worker belongs to the GPX tool ([offline.md](offline.md)). Where the tool has
+been used, it also answers for the scripts that MapLibre runs as workers.
+
+## Mistakes that are easy to make
+
+- MapLibre puts `originalEvent` on the moves a person makes, and those end "follow my position". A move of the page's
+  own that must end it, such as Fit, has to say so. One that looks somewhere passes `{ looks: true }`. A change of
+  layout must not, or it asks for new weather.
+- The map is resized once, before or after the parts of the screen glide (`stage.ts`). Resized in each frame, it is
+  drawn anew in each frame.
+- IndexedDB refuses Vue's reactive proxies. Use `toRaw`.
+- Another tab can sign out while you wait for an answer. Compare `ownerVersion` (controller) or `epoch` (trips
+  model) before you use it.
+- Contours and shading wait for the first `idle`. Their tiles are three times the size of the map's own, and would hold
+  back the roads on a slow network.
+- Feature state on thousands of routes blocks the page. Use a layer filter.
+
+## Tests
+
+| To check | Look in |
+| --- | --- |
+| Rules without a screen: recorder, sync, zones, trips, the address | `tests/unit`, with an in-memory store and a clock |
+| A layer | `tests/unit`, with `fake-map.ts` in place of MapLibre |
+| The screen, its ids and the keyboard | `tests/components/MapScreen.test.ts`, with the real controller |
+| The document: size, texts, cache headers, no cookie | `tests/map.rs` |
+| What is loaded up front | `tests/bundle/gpx.test.mjs`, after `npm run build` |
+| The real map, position and storage | `tests/browser`: `record`, `trips`, `follow`, `sharing`, `weather`, `warnings`, `radar`, `live-3d`, `map-layout`, `mishaps` |
+
+```shell
+npm run test:components -- tests/unit/zones.test.ts
+npm run test:browser -- --project=app tests/browser/record.spec.ts
+```
+
+The browser tests drive the built app, so build it first ([testing.md](testing.md)). They use the tiles in
+`tests/fixtures/tiles` and reach the map through `Symbol.for('turlink.live-map')` on its element. Weather, warnings and
+radar are off, and a test answers those requests itself. A test that shows the satellite layer uses `stubImagery`, which
+refuses every other host. `tests/browser/geolocation.ts` moves the position.

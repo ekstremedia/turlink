@@ -1,0 +1,308 @@
+<script setup lang="ts">
+// Click or use the crosshair to place a marker in either editor. Only walks offer sharing and hidden-end controls.
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef } from 'vue';
+import type { Editing } from '../../gpx/editing';
+import { nearestPoint, type Track } from '../../gpx/track';
+import { useI18n } from '../../i18n';
+import type { TripMap } from '../../map/trip-map';
+import { useLeaving } from '../../motion';
+import { placeKind } from '../../place-icons';
+import type { Metres } from '../../record/types';
+import type { WalkPlace } from '../../trips/story';
+import PlaceIcon from '../PlaceIcon.vue';
+import AppDialog from '../ui/AppDialog.vue';
+import AppIcon from '../ui/AppIcon.vue';
+import SaidLine from '../ui/SaidLine.vue';
+import PlacePicker from './PlacePicker.vue';
+import { useMapPopover } from './map-popover';
+import { edgeDistance, kinds } from './place-changes';
+import '../../../css/walk-editor.css';
+
+const props = defineProps<{
+    track: Track;
+    map: TripMap | null;
+    editing?: Editing;
+    distance?: number | null;
+    hideEnds?: number;
+    limited?: boolean;
+    busy: boolean;
+    failure: string;
+    commit: (p: WalkPlace, deleting: boolean) => Promise<boolean>;
+}>();
+const emit = defineEmits<{ reset: [] }>();
+const { t } = useI18n();
+const mode = ref<'closed' | 'pick' | 'position' | 'edit'>('closed');
+const anchor = shallowRef<HTMLElement | null>(null);
+const iconAnchor = shallowRef<HTMLElement | null>(null);
+const error = ref('');
+const problem = computed(() => error.value || props.failure);
+const draft = ref<WalkPlace>();
+const near = ref(false);
+const bar = useTemplateRef<HTMLElement>('bar');
+/** The form stays, with what it shows, until its dialog has eased out. */
+const { shown: formShown } = useLeaving(() => mode.value === 'edit', useTemplateRef<HTMLElement>('form'));
+/** The bar stays, with the place it was about, until it has eased out. */
+const { shown: placing, leaving: placed } = useLeaving(() => mode.value === 'position' && draft.value, bar);
+const openBar = useMapPopover(() => !!placing.value);
+const saving = ref(false);
+const locked = computed(() => props.busy || saving.value);
+const label = (kind: string) => (kinds.includes(kind) ? t(`trip.story.${kind}`) : kind);
+let metres: Metres | undefined;
+
+function release() {
+    if (mode.value !== 'position') return;
+    props.map?.place(null);
+    if (props.editing) props.editing.placing.value = false;
+}
+async function save(p: WalkPlace, deleting = false, picked?: { lat: number; lon: number }) {
+    if (locked.value) return;
+    const at = picked ?? (mode.value === 'position' ? props.map?.centre() : p);
+    if (!at) {
+        error.value = t('trip.page.failed_edit');
+        return;
+    }
+    error.value = '';
+    saving.value = true;
+    try {
+        // A sharing exception for the crosshair must never follow a click at a different location.
+        const place = {
+            ...p,
+            lat: at.lat,
+            lon: at.lon,
+            show_near_ends: !picked && !p.only_for_me && !!p.show_near_ends,
+        };
+        if (picked) place.edge_m = edgeDistance(props.track, picked, metres);
+        if (await props.commit(place, deleting)) {
+            release();
+            mode.value = 'closed';
+        }
+    } finally {
+        saving.value = false;
+    }
+}
+
+function pick(event: MouseEvent) {
+    if (locked.value || mode.value !== 'closed') return;
+    error.value = '';
+    emit('reset');
+    anchor.value = event.currentTarget as HTMLElement;
+    mode.value = 'pick';
+}
+function edit(p: WalkPlace) {
+    if (locked.value) return;
+    // The walk page keeps its list accessible while a new marker is being placed.
+    release();
+    iconAnchor.value = null;
+    draft.value = { ...p };
+    near.value = (p.edge_m ?? Infinity) < (props.hideEnds ?? 0);
+    error.value = '';
+    emit('reset');
+    mode.value = 'edit';
+}
+function changeIcon(kind: string) {
+    if (!draft.value) return;
+    draft.value.kind = kind;
+    iconAnchor.value?.focus({ preventScroll: true });
+    iconAnchor.value = null;
+}
+defineExpose({ pick, edit, mode });
+function cancel() {
+    if (locked.value) return;
+    release();
+    error.value = '';
+    emit('reset');
+    mode.value = 'closed';
+}
+function moved() {
+    const at = props.map?.centre();
+    const edge = at && edgeDistance(props.track, at, metres);
+    if (edge == null) return;
+    if (draft.value) draft.value.edge_m = edge;
+    near.value = edge < (props.hideEnds ?? 0);
+    if (!near.value && draft.value) draft.value.show_near_ends = false;
+}
+async function position(kind: string, old?: WalkPlace) {
+    const line = props.track;
+    let i =
+        kind === 'parking'
+            ? 0
+            : kind === 'view' && line.highestPoint !== null
+              ? line.highestPoint
+              : nearestPoint(line, props.distance ?? 0);
+    const centre = props.map?.centre();
+    if (!line.pointCount && !centre) return;
+    if (!old && props.editing?.selected.value != null) i = props.editing.selected.value;
+    draft.value = old
+        ? { ...old, show_near_ends: false }
+        : {
+              kind,
+              uuid: props.hideEnds === undefined ? '' : crypto.randomUUID(),
+              name: null,
+              note: null,
+              lat: line.lat[i] ?? centre!.lat,
+              lon: line.lon[i] ?? centre!.lon,
+              along_m: line.distance[i] ?? 0,
+              only_for_me: false,
+              show_near_ends: false,
+          };
+    const pickPoint = (at: { lat: number; lon: number }) => {
+        if (mode.value === 'position' && draft.value) void save(draft.value, false, at);
+    };
+    if (!props.map?.place(draft.value, moved, pickPoint, !!props.editing && !old)) {
+        error.value = t('trip.page.failed_edit');
+        return;
+    }
+    error.value = '';
+    emit('reset');
+    mode.value = 'position';
+    if (props.editing) props.editing.placing.value = true;
+    near.value = false;
+    await nextTick();
+    const canvas = document.querySelector<HTMLElement>('.map-host[data-placing] canvas');
+    // Like the picker, the controls need the top layer when only the map is visible.
+    if (bar.value && (props.editing?.mapOnly.value || canvas?.closest(':fullscreen, .kart3d-fullscreen-fallback')))
+        openBar(bar.value);
+    canvas?.scrollIntoView({ block: 'center', behavior: 'instant' });
+    canvas?.focus({ preventScroll: true });
+    if (props.hideEnds === undefined) return;
+    try {
+        const { recordCore } = await import('../../record/core');
+        metres = (await recordCore()).distance;
+        moved();
+    } catch {
+        error.value = t('trip.page.zone_error');
+    }
+}
+function key(e: KeyboardEvent) {
+    if (mode.value === 'position' && e.key === 'Escape') {
+        e.preventDefault();
+        cancel();
+    }
+}
+window.addEventListener('keydown', key);
+onBeforeUnmount(() => {
+    window.removeEventListener('keydown', key);
+    release();
+});
+</script>
+<template>
+    <PlacePicker
+        :anchor="mode === 'pick' ? anchor : null"
+        :limited="limited"
+        :problem="problem"
+        @choose="position"
+        @close="cancel"
+    />
+    <div v-if="placing" ref="bar" class="walk-placing comes" :inert="placed" data-testid="placing-place">
+        <strong>{{ label(placing.kind) }}</strong>
+        <span>{{ t('trip.page.placing') }}</span>
+        <small v-if="near && !placing.only_for_me && !placing.show_near_ends"
+            >{{ t('trip.page.hidden') }} ({{ hideEnds }} m)</small
+        >
+        <label v-if="near && !placing.only_for_me"
+            ><input
+                type="checkbox"
+                :checked="placing.show_near_ends"
+                @change="placing.show_near_ends = ($event.target as HTMLInputElement).checked"
+            />{{ t('trip.page.exception') }}</label
+        >
+        <SaidLine :text="problem" role="alert" />
+        <div class="walk-buttons">
+            <button type="button" class="btn outline" :disabled="locked" @click="cancel">
+                {{ t('trip.page.cancel') }}
+            </button>
+            <button
+                type="button"
+                class="btn primary"
+                data-testid="place-done"
+                :disabled="locked"
+                @click="save(placing)"
+            >
+                {{ t('trip.page.done') }}
+            </button>
+        </div>
+    </div>
+    <AppDialog :open="mode === 'edit'" :title="t('trip.page.place')" @close="cancel">
+        <form
+            v-if="draft && formShown"
+            ref="form"
+            class="walk-form"
+            data-testid="place-form"
+            @submit.prevent="save(draft)"
+        >
+            <button
+                type="button"
+                class="btn outline walk-icon"
+                data-testid="edit-place-icon"
+                :disabled="locked"
+                :aria-expanded="!!iconAnchor"
+                @click="iconAnchor = $event.currentTarget as HTMLElement"
+            >
+                <PlaceIcon :kind="draft.kind" badge />
+                {{ t('trip.page.icon') }} · {{ label(placeKind(draft.kind)) }}
+                <AppIcon name="chevron-down" :size="18" />
+            </button>
+            <PlacePicker
+                :anchor="iconAnchor"
+                :selected="placeKind(draft.kind)"
+                @choose="changeIcon"
+                @close="iconAnchor = null"
+            />
+            <label
+                >{{ t('trip.page.label')
+                }}<input
+                    maxlength="120"
+                    :value="draft.name"
+                    :placeholder="label(draft.kind)"
+                    @input="draft.name = ($event.target as HTMLInputElement).value"
+            /></label>
+            <label
+                >{{ t('trip.page.note')
+                }}<textarea
+                    maxlength="500"
+                    rows="3"
+                    :value="draft.note ?? ''"
+                    @input="draft.note = ($event.target as HTMLTextAreaElement).value"
+                ></textarea>
+            </label>
+            <label v-if="hideEnds !== undefined" class="walk-check"
+                ><input
+                    type="checkbox"
+                    :checked="draft.only_for_me"
+                    @change="draft.only_for_me = ($event.target as HTMLInputElement).checked"
+                />{{ t('trip.page.private') }}</label
+            >
+            <label class="walk-check" v-if="near && !draft.only_for_me"
+                ><input
+                    type="checkbox"
+                    :checked="draft.show_near_ends"
+                    @change="draft.show_near_ends = ($event.target as HTMLInputElement).checked"
+                />{{ t('trip.page.exception') }}</label
+            >
+            <SaidLine :text="problem" role="alert" />
+            <div class="walk-buttons">
+                <button
+                    type="button"
+                    class="btn danger"
+                    data-testid="remove-place"
+                    :disabled="busy"
+                    @click="save(draft, true)"
+                >
+                    {{ t('trip.page.remove') }}
+                </button>
+                <button
+                    type="button"
+                    class="btn outline"
+                    data-testid="move-place"
+                    :disabled="busy"
+                    @click="position(draft.kind, draft)"
+                >
+                    {{ t('trip.page.move') }}
+                </button>
+                <button type="submit" class="btn primary" data-testid="update-place" :disabled="busy">
+                    {{ t('trip.page.done') }}
+                </button>
+            </div>
+        </form>
+    </AppDialog>
+</template>

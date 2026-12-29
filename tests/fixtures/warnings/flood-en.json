@@ -1,0 +1,242 @@
+[
+  {
+    "EventId": "523912",
+    "Id": "525535",
+    "MasterId": "524327",
+    "Version": 5,
+    "LangKey": 2,
+    "CapStatus": "actual",
+    "MetId": null,
+    "MetName": null,
+    "CountyList": [
+      {
+        "Id": "15",
+        "Name": "Møre og Romsdal",
+        "MunicipalityList": null,
+        "HighestActivityLevel": null
+      },
+      {
+        "Id": "31",
+        "Name": "Østfold",
+        "MunicipalityList": null,
+        "HighestActivityLevel": null
+      }
+    ],
+    "MunicipalityList": [
+      {
+        "Id": "1506",
+        "Name": "Molde",
+        "WarningList": null
+      },
+      {
+        "Id": "1525",
+        "Name": "Stranda",
+        "WarningList": null
+      },
+      {
+        "Id": "1539",
+        "Name": "Rauma",
+        "WarningList": null
+      }
+    ],
+    "MunicipalityCsvString": "1506;1525;1539;",
+    "MunicipalityCsvStringBefore2024": "1506;1525;1539;",
+    "MunicipalityCsvStringBefore2020": null,
+    "ActivityLevel": "2",
+    "ActivityLevelName": null,
+    "DangerType": "1",
+    "DangerTypeName": "Flood",
+    "ValidFrom": "2023-08-08T07:00:00",
+    "ValidTo": "2023-08-09T06:59:00",
+    "NextWarningTime": "2023-08-09T11:00:00",
+    "PublishTime": "2023-08-08T18:08:00",
+    "FirstPublishTime": "2023-08-06T12:59:00",
+    "CreatedTime": "2023-08-08T15:16:00",
+    "DangerIncreaseDateTime": "2023-08-07T12:00:00",
+    "DangerDecreaseDateTime": null,
+    "MainText": "Flood warning yellow level for parts of South Norway",
+    "WarningText": "",
+    "AdviceText": "Stay informed on the situation. Secure and/or move assets away from vulnerable areas (car, caravan along rivers/streams, basements).  Cleaning of drainage paths and culverts is recommended.  Keep away from rivers and streams with high flow.",
+    "ConsequenceText": "Local flooding and/or erosional damage in streams and small rivers.",
+    "LevelMeaningText": "Situation that requires monitoring and may cause local damages within the warning area.",
+    "CauseText": "",
+    "Area": "deler av Sør-Norge",
+    "ExposedHeightType": 0,
+    "ExposedHeightValue": -1,
+    "ExposedHeightValue2": -1,
+    "ExposedClimateType": 0,
+    "CauseList": [
+      {
+        "Id": 1,
+        "Name": "Rain"
+      },
+      {
+        "Id": 2,
+        "Name": "Heavy rainfall"
+      }
+    ],
+    "MicroBlogPostList": [],
+    "StationList": [],
+    "ImageUrlList": []
+  },
+  {
+    "EventId": "523911",
+    "Id": "525537",
+    "MasterId": "524326",
+    "Version": 6,
+    "LangKey": 2,
+    "CapStatus": "actual",
+    "MetId": null,
+    "MetName": null,
+    "CountyList": [
+      {
+        "Id": "03",
+        "Name": "Oslo",
+        "MunicipalityList": null,
+        "HighestActivityLevel": null
+      },
+      {
+        "Id": "15",
+        "Name": "Møre og Romsdal",
+        "MunicipalityList": null,
+        "HighestActivityLevel": null
+      }
+    ],
+    "MunicipalityList": [
+      {
+        "Id": "0301",
+        "Name": "Oslo",
+        "WarningList": null
+      },
+      {
+        "Id": "1563",
+        "Name": "Sunndal",
+        "WarningList": null
+      },
+      {
+        "Id": "3301",
+        "Name": "Drammen",
+        "WarningList": null
+      }
+    ],
+    "MunicipalityCsvString": "0301;1563;3301;",
+    "MunicipalityCsvStringBefore2024": "0301;1563;3005;",
+    "MunicipalityCsvStringBefore2020": null,
+    "ActivityLevel": "3",
+    "ActivityLevelName": null,
+    "DangerType": "1",
+    "DangerTypeName": "Flood",
+    "ValidFrom": "2023-08-08T07:00:00",
+    "ValidTo": "2023-08-09T06:59:00",
+    "NextWarningTime": "2023-08-09T11:00:00",
+    "PublishTime": "2023-08-08T18:08:00",
+    "FirstPublishTime": "2023-08-06T12:59:00",
+    "CreatedTime": "2023-08-08T17:57:00",
+    "DangerIncreaseDateTime": "2023-08-07T13:00:00",
+    "DangerDecreaseDateTime": "2023-09-10T07:00:00",
+    "MainText": "Flood warning orange level for parts of South Norway",
+    "WarningText": "Water discharge is expected to increase because of rain and snowmelt. This may cause local inundation where river channels are filled with ice and because of frozen ground. It also may cause ice drift in streams, with subsequent local inundation.  Extensive flooding, erosion damage and flood damage in exposed places. Large amounts of rain are expected in the warning area.",
+    "AdviceText": "Stay informed on the situation. Secure and/or move assets away from vulnerable areas (car, caravan along rivers/streams, basements).  Cleaning of drainage paths and culverts is recommended.  Keep away from rivers and streams with high flow.  Emergency authorities must be prepared for the fact that building and infrastructure in general may be subject to serious incidents.",
+    "ConsequenceText": "Extensive flooding, erosion damage and flood damage in exposed places. May cause closed roads and bridges.",
+    "LevelMeaningText": "Extensive flooding, erosion damage and flood damage in exposed places. The repetition interval is more than 5 years.\nA severe situation that rarely occurs, requires emergency preparedness and can cause serious injuries.",
+    "CauseText": "",
+    "Area": "deler av Sør-Norge",
+    "ExposedHeightType": 0,
+    "ExposedHeightValue": -1,
+    "ExposedHeightValue2": -1,
+    "ExposedClimateType": 0,
+    "CauseList": [
+      {
+        "Id": 1,
+        "Name": "Rain"
+      },
+      {
+        "Id": 2,
+        "Name": "Heavy rainfall"
+      }
+    ],
+    "MicroBlogPostList": [],
+    "StationList": [],
+    "ImageUrlList": []
+  },
+  {
+    "EventId": "524320",
+    "Id": "525543",
+    "MasterId": "524325",
+    "Version": 8,
+    "LangKey": 2,
+    "CapStatus": "actual",
+    "MetId": null,
+    "MetName": null,
+    "CountyList": [
+      {
+        "Id": "33",
+        "Name": "Buskerud",
+        "MunicipalityList": null,
+        "HighestActivityLevel": null
+      },
+      {
+        "Id": "32",
+        "Name": "Akershus",
+        "MunicipalityList": null,
+        "HighestActivityLevel": null
+      }
+    ],
+    "MunicipalityList": [
+      {
+        "Id": "3305",
+        "Name": "Ringerike",
+        "WarningList": null
+      },
+      {
+        "Id": "3232",
+        "Name": "Nittedal",
+        "WarningList": null
+      },
+      {
+        "Id": "3230",
+        "Name": "Gjerdrum",
+        "WarningList": null
+      }
+    ],
+    "MunicipalityCsvString": "3305;3232;3230;",
+    "MunicipalityCsvStringBefore2024": "3007;3031;3032;",
+    "MunicipalityCsvStringBefore2020": null,
+    "ActivityLevel": "4",
+    "ActivityLevelName": null,
+    "DangerType": "1",
+    "DangerTypeName": "Flood",
+    "ValidFrom": "2023-08-08T07:00:00",
+    "ValidTo": "2023-08-09T06:59:00",
+    "NextWarningTime": "2023-08-09T11:00:00",
+    "PublishTime": "2023-08-08T19:45:00",
+    "FirstPublishTime": "2023-08-06T12:59:00",
+    "CreatedTime": "2023-08-08T19:45:00",
+    "DangerIncreaseDateTime": "2023-08-07T12:00:00",
+    "DangerDecreaseDateTime": "2023-09-10T07:00:00",
+    "MainText": "Flood warning red level for Parts of South Norway",
+    "WarningText": "Very fast rising water level in rivers and streams because of extreme rain. Will cause flooding and erosion. Expected more than 100mm rain in 24h, 150mm in 48h.",
+    "AdviceText": "Stay informed on the situation. Secure and/or move assets away from vulnerable areas (car, caravan along rivers/streams, basements). Cleaning of drainage paths and culverts is recommended. Keep away from rivers and streams with high flow. Emergency authorities must be prepared for the fact that building and infrastructure in general may be subject to serious incidents.",
+    "ConsequenceText": " Local flooding and/or erosional damage in streams and small rivers. Extensive floods, erosion damage and flood damage to buildings and infrastructure. May cause closed roads and bridges.",
+    "LevelMeaningText": "Extensive floods, erosion damage and flood damage to buildings and infrastructure. The repetition interval is usually more than 50 years.\nAn extreme situation that occurs very rarely, requires tight follow-up and can cause major damage.",
+    "CauseText": "",
+    "Area": "Deler av Sør-Norge",
+    "ExposedHeightType": 0,
+    "ExposedHeightValue": -1,
+    "ExposedHeightValue2": -1,
+    "ExposedClimateType": 0,
+    "CauseList": [
+      {
+        "Id": 1,
+        "Name": "Rain"
+      },
+      {
+        "Id": 2,
+        "Name": "Heavy rainfall"
+      }
+    ],
+    "MicroBlogPostList": [],
+    "StationList": [],
+    "ImageUrlList": []
+  }
+]

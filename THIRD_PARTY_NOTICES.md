@@ -1,0 +1,113 @@
+# Third-party notices
+
+The [MIT licence](LICENSE) covers the project's own work. What is listed here was made by others and keeps its own
+terms. Keep this file, and the licence files it names, in every copy.
+
+The pictures in `public/images/` and the walks in `gpx/` and `public/examples/` are the project's own, and under the
+MIT licence too.
+
+If you find borrowed material that is missing here, tell us in an issue before you reuse it.
+
+## The starter kit
+
+The app was started from the starter kit of [Laravel for Rust](https://github.com/laravel/rust). Left from it are the
+skills in `.agents/skills/`, some of them changed, and files such as `build.rs`, `src/main.rs`, `src/lib.rs`,
+`src/testing.rs` and the first migrations. Keep this notice with them:
+
+```text
+The MIT License (MIT)
+
+Copyright (c) Laravel Holdings Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
+
+## Fonts
+
+| Font | Where | Copyright | Licence text |
+| --- | --- | --- | --- |
+| [DM Sans](https://github.com/googlefonts/dm-fonts) | `public/fonts/dm-sans-*.woff2` | 2014 The DM Sans Project Authors | [DM-Sans-OFL.txt](public/fonts/DM-Sans-OFL.txt) |
+| [Manrope](https://github.com/googlefonts/manrope) | `public/fonts/manrope-700.woff2` | 2018 The Manrope Project Authors | [Manrope-OFL.txt](public/fonts/Manrope-OFL.txt) |
+| [Noto Sans](https://github.com/openmaptiles/fonts), as map glyphs | `public/map/glyphs/` | 2018 The Noto Project Authors | [LICENSE.txt](public/map/glyphs/LICENSE.txt) |
+
+All three are under the [SIL Open Font License 1.1](https://scripts.sil.org/OFL), and hold only the characters the site
+needs. Keep the licence text beside the fonts, do not sell them on their own, and keep changed versions under the same
+licence.
+
+## Icons
+
+The icons in `resources/icons.json`, and in the files in `resources/js/` that name Lucide, come from
+[Lucide](https://lucide.dev), under the ISC licence. Some of them come from Feather, under MIT. A few components repeat
+one of the shapes, and the weather symbols are built on Lucide's cloud and moon. Keep
+[icons.LICENSE.txt](resources/icons.LICENSE.txt), which has both licences.
+
+The weather symbols follow MET Norway's codes, but MET's own icon files are not used. The map's icons in
+`public/map/sprites/` are drawn by the project (`resources/map/sprite.mjs`).
+
+## Map data in the tests
+
+`tests/fixtures/tiles/` holds a small piece of the map. Its [NOTICE](tests/fixtures/tiles/NOTICE) has every source and
+how the files were made. Keep it beside them.
+
+| What | Made by | Licence | What you must do |
+| --- | --- | --- | --- |
+| The base map | [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) | [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) | Credit them with that link. Share a changed database under the same licence |
+| Its layers and fields | [OpenMapTiles](https://www.openmaptiles.org/) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Show "© OpenMapTiles" with a link on every map that uses them |
+| Coast and countries far out | [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/) | Public domain | Nothing |
+| The terrain | © Kartverket, collected by [Mapterhorn](https://mapterhorn.com/attribution) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Credit Kartverket, link to the licence and say what you changed |
+
+The heights in `tests/fixtures/example-terrain.json` and `tests/fixtures/gpx/jotunheimen.gpx` are read from that
+terrain, so they need the same credit. The path itself is invented. The picture in the README, `docs/images/`, shows the
+same map, with an invented walk.
+
+## Warnings and weather data
+
+- **NVE's warnings:** `tests/fixtures/warnings/`, except `met-*.json`. Real answers from the
+  [avalanche](https://api.nve.no/doc/snoeskredvarsel/), [flood](https://api.nve.no/doc/flomvarsling/) and
+  [landslide](https://api.nve.no/doc/jordskredvarsling/) services, under [NLOD](https://data.norge.no/nlod/). We have
+  shortened them and simplified the shapes. Credit the service and www.varsom.no, for example "Varsler fra
+  Snøskredvarslingen i Norge og www.varsom.no".
+- **MET Norway's warnings:** `tests/fixtures/warnings/met-*.json`, with changed dates and simplified shapes.
+- **Where the radars see:** `resources/radar/seen.png`, made from MET Norway's Nowcast by `bin/radar-mask.mjs`.
+  The places of the radars in `src/support/radar/mod.rs` are from OPERA's list of Europe's radars (EUMETNET).
+
+MET's data is under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and
+[NLOD 2.0](https://data.norge.no/nlod/en/2.0) ([MET's terms](https://api.met.no/doc/License)). Credit "MET Norway", link
+to the licence and say what you changed.
+
+The warnings are old and changed. Never show them to anybody as real ones.
+
+## What a running site fetches
+
+This is not in the repository, but its terms bind whoever runs a site:
+
+- [Map and terrain](docs/map-tiles.md#where-the-data-comes-from), and
+  [satellite pictures](docs/map-tiles.md#the-satellite-layer)
+- [Weather, radar and warnings](docs/weather.md#what-the-sources-ask-of-you)
+- [Trails](docs/route-catalogue.md#where-the-routes-come-from) from Kartverket's Turrutebasen, under CC BY 4.0
+
+## Packages
+
+`Cargo.lock` and `package-lock.json` name every package the app is built with. Each has its own licence. A finished
+build contains many of them, so pass their notices on if you give a build to others. To list them:
+
+```shell
+cargo deny list     # needs cargo-deny, see CONTRIBUTING.md
+node -p "Object.entries(require('./package-lock.json').packages).slice(1).map(([name, p]) => name + ': ' + p.license).join('\n')"
+```

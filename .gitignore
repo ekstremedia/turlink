@@ -1,0 +1,37 @@
+*.log
+.DS_Store
+Thumbs.db
+.env
+.env.*
+!.env.example
+/.claude/settings.local.json
+/.gemini/settings.json
+/.cargo/config.local.toml
+/.codex/*
+!/.codex/config.toml
+/.codex-attachments/
+/.cursor/
+/.idea
+/.nova
+/.vscode
+/.zed
+/node_modules
+/public/build
+/public/hot
+/storage/framework/sessions/
+/target
+/tests/fixtures/generated/
+
+# The WebAssembly module of the GPX tool, built on each machine by `npm run build:wasm` (bin/build-wasm.sh).
+/resources/wasm/
+
+# Map tiles built by `make tiles`: several gigabytes, never committed (docs/map-tiles.md).
+/storage/tiles/
+
+# The local database as it was before the last `make sync-prod` (bin/sync-prod.sh): real walks, for this machine alone.
+/storage/app/sync-prod-backup.sql.gz
+
+# Design handover files (bundles and prototypes) are never committed. What the site uses of them is in
+# resources/css, resources/icons.json, public/fonts and public/images.
+/*.zip
+/TurLink*.html

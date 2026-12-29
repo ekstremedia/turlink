@@ -1,0 +1,61 @@
+/*
+ * A trip's view on a phone (R49 of docs/map-screen.md): below 920 px the page scrolls, from the top the map (about 60 % of
+ * the screen; it scrolls away), the play row, the name and numbers, and the graphs. While the file is edited the grid is
+ * studio.css's, unchanged. Imported by `TripView.vue`, so these rules travel with the trip view's code and not in the
+ * stylesheet every page loads (`app-*.css`). They are in the same layer as studio.css and come after it.
+ */
+@layer components {
+    .trip-play {
+        display: none;
+    }
+    @media (max-width: 919px) {
+        .work:not(.editing) {
+            flex: none;
+            /* A phone on its side keeps a map that can be read. */
+            grid-template-rows: max(60svh, 220px) auto auto auto;
+            grid-template-areas: 'map' 'play' 'info' 'chart';
+        }
+        .work.no-chart:not(.editing) {
+            grid-template-rows: max(60svh, 220px) auto auto;
+            grid-template-areas: 'map' 'play' 'info';
+        }
+        .work:not(.editing) > .trip-play {
+            grid-area: play;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            /* The buttons' height and the padding, kept while the map and its words are on their way. */
+            min-height: 61px;
+            padding: 8px var(--pad);
+            border-top: 1px solid var(--line);
+            background: var(--surface);
+        }
+        /* Framed as Stop is: the view's one filled button is Share or Save (docs/design.md, 6). */
+        .trip-play-button {
+            color: var(--accent);
+        }
+        /* Its chevron is every select's (studio.css). */
+        .trip-speed {
+            min-height: 44px;
+            min-width: 72px;
+            padding-left: 12px;
+            border: 1px solid var(--field-edge);
+            border-radius: 10px;
+            color: var(--ink);
+            font-weight: 700;
+        }
+        .trip-follow {
+            min-height: 44px;
+            margin-left: auto;
+        }
+        .work:not(.editing) .plot {
+            min-height: clamp(150px, 24svh, 240px);
+        }
+        /* The sheet of details is over the screen, not at the foot of a grid that goes on below it. */
+        .work.details:not(.editing) .inspector {
+            position: fixed;
+            max-height: calc(100svh - var(--bar) - 8px);
+            overscroll-behavior: contain;
+        }
+    }
+}

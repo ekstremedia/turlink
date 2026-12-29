@@ -1,17 +1,15 @@
 name: Bug
 description: Something is broken, wrong or missing that used to work
-labels: [bug, needs-triage]
+labels: [bug]
 body:
     - type: markdown
       attributes:
-          value: |
-              **Please leave out real tracks, positions, share links and screenshots of real walks.** They show where people live.
-              Found a security problem? [Report it privately](https://github.com/ekstremedia/turlink/security/advisories/new) instead.
+          value: Leave out real tracks, positions, share links and names. They show where somebody lives and walks.
     - type: textarea
       id: what
       attributes:
           label: What happens
-          description: What you see, and on which page.
+          description: What you see. An error text or a screenshot of a made-up trip helps.
       validations:
           required: true
     - type: textarea
@@ -20,20 +18,16 @@ body:
           label: What should happen
       validations:
           required: true
-    - type: textarea
-      id: steps
+    - type: input
+      id: where
       attributes:
-          label: How to see it
-          description: The steps, and whether it happens every time.
+          label: Page, browser and device
+          description: The page or screen, the browser with its version, and the phone or computer.
+          placeholder: The map, Firefox 150, Pixel 9
       validations:
           required: true
-    - type: input
-      id: device
-      attributes:
-          label: Browser and device
-          placeholder: Firefox on Windows 11, Safari on an iPhone
     - type: textarea
-      id: more
+      id: repro
       attributes:
-          label: Anything else
-          description: Error messages, or files in the code that look involved.
+          label: How to reproduce
+          description: The steps, or "always" or "seen once".

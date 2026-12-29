@@ -1,0 +1,16 @@
+# When the daily check runs (turlink-routes-check.service.example beside this file).
+#
+# AN EXAMPLE, AND OFF. Nothing installs or enables it: docs/route-catalogue.md, "The daily check".
+
+[Unit]
+Description=TurLink route catalogue: once a day
+
+[Timer]
+# By the clock in Norway, at an hour with little traffic.
+OnCalendar=*-*-* 04:30:00 Europe/Oslo
+RandomizedDelaySec=15min
+# A day that was missed is not caught up at start: routes:status says so after two.
+Persistent=false
+
+[Install]
+WantedBy=timers.target

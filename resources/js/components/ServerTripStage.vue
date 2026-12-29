@@ -1,0 +1,169 @@
+<script setup lang="ts">
+// The stage of the two trip pages (`pages/Trip.vue`, the owner's `/trips/{uuid}`, and `pages/SharedTrip.vue`, a share code's
+// `/t/{code}`): reads a trip the server holds, opens it in the viewer the /gpx tool uses (so every number is the core's) and
+// shows it in the trip view, **read-only** (no `editing`, no `keep`: no tools, no spike suggestions, no "stays on this device"
+// line, no export dialog; the pages offer the server's own GPX where it is allowed).
+//
+// Like /gpx it is loaded in parts: this component and the page's small model are what the page carries up front; the trip view
+// (map, inspector, graphs) is its own chunk (`gpx/trip-view.ts`), asked for from the moment the page is mounted, so that it
+// travels while the trip is read. The WebAssembly core is fetched only once there is a trip to measure.
+//
+// What it can be in (`trips/server-page.ts`): reading, showing the trip, the trip not there (a withdrawn code or a deleted trip:
+// for a code the same sentence the server's own "no longer available" page says), a trip with no point, or a failure. A refusal
+// says no more than that: the page cannot tell why a code is dead, and nor can anyone with it.
+import WalkContours from './WalkContours.vue';
+import AppIcon from './ui/AppIcon.vue';
+import type { Component } from 'vue';
+import { storyKey } from '../trips/story';
+import { computed, provide, shallowRef, onBeforeUnmount, onMounted, watch } from 'vue';
+import { createTripCursor } from '../gpx/cursor';
+import { createParser } from '../gpx/parser';
+import { createTripViewLoader } from '../gpx/trip-view';
+import { createViewer } from '../gpx/viewer';
+import { useI18n } from '../i18n';
+import type { ShareClock } from '../trips/deadline';
+import { createServerPage, type ServerPageState, type ServerPageOptions } from '../trips/server-page';
+
+const props = defineProps<{
+    /**
+     * Whose trip it is: `owner` reads `/account/trips/{uuid}` with the session, `code` reads `/api/shared/{code}` with nothing.
+     */
+    kind: 'owner' | 'code';
+    actions?: Component;
+    url: string;
+    readOwner?: ServerPageOptions['readOwner'];
+    fallbackName: string;
+    tilesUrl: string;
+    /** Nothing is left of a trip that is all hidden end: the track is not read, and the page around the stage says so. */
+    tooShort?: boolean;
+    /** Keeps the end of a code's share up to date while the stage is there (`trips/share-watch.ts`); returns the way to stop. */
+    watchShare?: (clock: ShareClock) => () => void;
+    /**
+     * What the stage says when there is no trip to show, in the page's words: the two pages send different texts (an owner's page
+     * sends `trip.page.`, a code's `share.page.`), so each says its own and the stage names no key of either. `goneBody` is what
+     * a code's "no longer available" adds under its title, with the way home; the owner's page has none.
+     */
+    words: {
+        loading: string;
+        failed: string;
+        gone: string;
+        goneBody: string | null;
+        empty: string;
+        /** The line for a trip the server thinned: the points of the track shown, then the trip's own. */
+        simplified: (shown: number, total: number) => string;
+    };
+}>();
+
+/** The page's state as it changes, for the page around the stage (a trip that is gone has no route to walk). */
+const emit = defineEmits<{ state: [state: ServerPageState] }>();
+
+const { t, path } = useI18n();
+
+const parser = createParser();
+const viewer = createViewer(parser);
+const cursor = createTripCursor();
+const page = createServerPage({
+    url: props.url,
+    readOwner: props.readOwner,
+    // A code's read carries no cookie (`docs/app-api.md`): a signed-in visitor opening a link reads what anyone does.
+    credentials: props.kind === 'code' ? 'omit' : 'same-origin',
+    viewer,
+    fallbackName: props.fallbackName,
+});
+const { state, trip } = page;
+const panel = shallowRef<Component | null>(null);
+provide(storyKey, {
+    trip,
+    map: shallowRef(null),
+    cursor,
+    panel,
+    manage: shallowRef(null),
+    get actions() {
+        return props.actions;
+    },
+});
+// Load the stop list alongside the parser, and only when this reader can see one.
+watch(trip, async (answer) => {
+    if (!answer?.description && !answer?.places?.length) return;
+    try {
+        panel.value = (await import('./TripStory.vue')).default;
+    } catch {
+        state.value = 'failed';
+    }
+});
+let unwatch = () => {};
+watch(state, (now) => emit('state', now));
+// Once the view is gone from the page (`post`), what it drew goes from the memory too: the track here and the core's copy.
+watch(
+    state,
+    (now) => {
+        if (now !== 'gone') return;
+        unwatch();
+        parser.dispose();
+        viewer.state.value = { status: 'idle' };
+    },
+    { flush: 'post' },
+);
+/**
+ * The server thins a track of more than 20,000 points (`max_points`), and every number on the page is the core's over the track
+ * it got, so for such a trip they are a little off the trip's own (the distance is shorter, the ascent smaller). The page says so
+ * in one line rather than let the figures pass for exact. `null` when the track is whole or the answer does not say.
+ */
+const simplified = computed(() => {
+    const total = trip.value?.pointCount ?? 0;
+    const shown = trip.value?.track.count ?? 0;
+    return total > shown ? props.words.simplified(shown, total) : null;
+});
+const tripViewLoader = createTripViewLoader();
+const { component: TripView, failed: tripViewFailed } = tripViewLoader;
+
+onMounted(() => {
+    unwatch = props.watchShare?.(page.clock) ?? unwatch;
+    if (props.tooShort) return;
+    parser.warm();
+    void tripViewLoader.ensure();
+    void page.load();
+});
+onBeforeUnmount(() => {
+    unwatch();
+    page.dispose();
+    parser.dispose();
+});
+</script>
+
+<template>
+    <!-- Both regions stay in the page and only their text changes, so that a screen reader announces them. -->
+    <div class="notes" role="status" data-trip-page="status">
+        <p v-if="state === 'loading' && !tooShort">{{ words.loading }}</p>
+    </div>
+    <div role="alert" data-trip-page="error">
+        <WalkContours v-if="state === 'failed' || (state === 'ready' && tripViewFailed)">
+            <p>{{ state === 'failed' ? words.failed : t('gpx.error.view_failed') }}</p>
+        </WalkContours>
+    </div>
+
+    <WalkContours v-if="state === 'gone' || state === 'empty'" data-trip-page="gone">
+        <h1>{{ state === 'gone' ? words.gone : words.empty }}</h1>
+        <template v-if="state === 'gone' && words.goneBody">
+            <p>{{ words.goneBody }}</p>
+            <a class="btn primary" :href="path('/')"><AppIcon name="house" :size="19" />{{ t('share.page.home') }}</a>
+        </template>
+    </WalkContours>
+    <WalkContours v-else-if="tooShort">
+        <h1>{{ fallbackName }}</h1>
+        <slot name="too-short" />
+    </WalkContours>
+    <h1 v-else-if="state === 'loading' || state === 'failed'" class="sr-only">
+        {{ state === 'loading' ? words.loading : words.failed }}
+    </h1>
+
+    <p v-if="state === 'ready' && simplified" class="trip-simplified" data-testid="trip-simplified">{{ simplified }}</p>
+
+    <component
+        :is="TripView"
+        v-if="state === 'ready' && TripView"
+        :viewer="viewer"
+        :cursor="cursor"
+        :tiles-url="tilesUrl"
+    />
+</template>

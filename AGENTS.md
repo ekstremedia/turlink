@@ -1,0 +1,116 @@
+# Working on TurLink
+
+The rules for every change, for people and for coding agents. TurLink finds trails, records walks, shares them live and
+opens GPX files. One Rust program serves the website and the JSON API that the mobile apps use.
+
+New here? [Getting started](docs/getting-started.md) gives you a running site and [Architecture](docs/architecture.md)
+shows how the parts fit.
+
+## Starting a task
+
+1. Run `make context`. It shows the branch, the changes and the other worktrees, and says so if this checkout is not one
+   to develop in.
+2. Give each task its own branch and worktree. `make worktree name=gpx-preview` makes both, with a site and databases of
+   its own. Leave other people's branches, sites and changes alone.
+3. Look for what exists before you write something new. The project's [MCP server](docs/agent-tools.md) finds code by
+   subject, names the tests for a change and lists the commands.
+4. Never put a real track, position, share link, token or `.env` in a commit, an issue, a screenshot or a test. Make up
+   the data.
+
+## The bar for every change
+
+- **Fast.** Choose the design that does the least work per request, and measure it.
+- **Clean.** Follow the framework and the files beside yours. Clear names, short functions, no abstraction before its
+  second use.
+- **Explained.** Every module and public item has a doc comment that says what it is for. Comments inside the code say
+  why.
+- **Tested.** Behaviour comes with tests in the same change: success, refusal and the edges. A bug fix starts with a
+  test that fails.
+
+## Rules that always hold
+
+- **Only `TripPolicy` decides who may read a trip** (`src/models/trip.rs`), never a handler. A trip that nobody shared
+  with you is a `404`, for an administrator too.
+- **`trip_lines` and `trip_cells` are the owner's uncut data** and are read for the owner alone. Everybody else gets
+  `trip_cuts` and `trip_cut_cells`.
+- **Hidden zones never leave the device.** Points inside one are cut before they are queued, and once more before they
+  are sent.
+- **A browser is signed in through `Browser::sign_in`**, never `Auth::login` alone. It refuses a banned account. Public
+  reads and everything we send leave banned accounts out. Only friends keep the finished trips shared with them.
+- **Pages load nothing from other hosts:** no CDN, no font service, no analytics. The satellite layer is the one
+  exception, and only after both the site and the person have switched it on.
+- **No test and no browser run asks an outside service.** Weather, warnings, radar, imagery and mail are faked.
+
+## Framework
+
+The server uses [Laravel for Rust](https://laravel.com/rust) 0.7. Its API is neither Laravel's in PHP nor that of
+another Rust framework, so look it up: the skills in `.agents/skills/` find the documentation of the installed version.
+
+- Handlers use the standard actions: `index`, `show`, `create`, `store`, `edit`, `update` and `destroy`. Something that
+  fits none of them is a small resource of its own. Live sharing and route reviews are the exception: their steps have
+  names of their own, such as `renew`, `withdraw` and `decide`.
+- Settings are read from `.env` in `src/config/`. A new one goes in `.env.example`.
+- Migrations only go forward. A new table has `NOT NULL` timestamps and a line in `bin/sync-tables.txt`. Tests check
+  both.
+- Maths about tracks belongs in `crates/turlink-core`, once. It depends on nothing in this repository and also runs in
+  the browser as WebAssembly.
+- Some packages are held back on purpose. [Dependencies](CONTRIBUTING.md#dependencies) says which and why.
+
+## Texts and languages
+
+Every visible text is a key in `lang/nb.json`, `nn.json`, `en.json` and `es.json`. Bokmål is the source, and all four
+change together. The server reads them with `Locale::t`, a component with `useI18n()`, and a page sends only the
+prefixes it uses. The language is part of the address. The files are compiled into the program, so a new text needs a
+build.
+
+## Pages
+
+- **The same for everyone:** a route in `src/routes/pages.rs`, without session or cookie, with an ETag. A page that
+  hardly moves is a server-rendered view in `resources/views/` with its style inline.
+- **Needs a person or a form:** a route in `src/routes/web.rs`, as an Inertia page.
+- **Public or not is a decision.** A public page is listed in `PublicPage` (`src/support/public_pages.rs`), which gives
+  it title, description, languages and a place in the sitemap. Any other page is listed in `tests/public_pages.rs` with
+  the reason. See [Being found](docs/seo.md).
+
+## Performance
+
+Read [Performance](docs/performance.md) before you add a page, a widget, a query or a fetch.
+
+- A query in a request has an index that serves it. Check with `EXPLAIN ANALYZE`, and measure over HTTP as well.
+- Send only the fields the page uses. No query in a loop.
+- The size of the main pages is pinned in tests. A larger number is a decision, with its reason beside it.
+- The map, the trip view and the WebAssembly core load when they are needed, never with the page.
+
+## Checks
+
+Run the checks that cover your change. [Testing](docs/testing.md) says which, and what each needs.
+
+```shell
+cargo fmt --all && cargo clippy --workspace --all-targets -- -D warnings
+cargo test --test api_trips        # one file of Rust tests
+npm run types:check && npm run check && npm test
+make verify                        # everything, which takes a while
+```
+
+Say in the pull request which checks you ran and which you did not.
+
+## Release notes
+
+A change gets a line in [`CHANGELOG.md`](CHANGELOG.md). If people will notice it, it also gets a short note in the four
+languages, which they can read once it is released. See [Release notes](docs/changelog.md).
+
+## Where the rest is
+
+Read the file before you change what it is about.
+
+| Subject | File |
+| --- | --- |
+| Accounts, signing in, trips, shares, friends | [`src/AGENTS.md`](src/AGENTS.md) |
+| Styles, components, motion | [`resources/AGENTS.md`](resources/AGENTS.md) |
+| The administrators' pages | [`src/http/handlers/admin/AGENTS.md`](src/http/handlers/admin/AGENTS.md) |
+| How a screen should look and behave | [`docs/design.md`](docs/design.md) |
+| What the map and the recorder must do | [`docs/map-screen.md`](docs/map-screen.md) |
+| How the map in the browser is built | [`docs/web-map.md`](docs/web-map.md) |
+| The API | [`docs/app-api.md`](docs/app-api.md) |
+| Privacy | [`docs/privacy.md`](docs/privacy.md) |
+| Everything else | [`docs/README.md`](docs/README.md) |

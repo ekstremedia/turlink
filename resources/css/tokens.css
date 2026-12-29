@@ -1,0 +1,112 @@
+/*
+ * TurLink's design tokens and fonts: forest green and amber in the dark theme, pale green in the light one. The page
+ * follows the device until the visitor chooses: resources/views/partials/theme.html sets `data-theme` on <html> before
+ * the first paint, and the dark values below are also what a browser without scripts gets.
+ *
+ * One file, read twice: Vite builds it into the app's stylesheet (app.css), and the plain views
+ * inline it (src/support/design.rs), so the landing page and the Vue pages cannot drift apart.
+ * Addresses are absolute for that reason: the same text must work from both places.
+ */
+@font-face {
+    font-family: 'DM Sans';
+    font-weight: 400;
+    src: url(/fonts/dm-sans-400.woff2) format('woff2');
+    font-display: swap;
+}
+@font-face {
+    font-family: 'DM Sans';
+    font-weight: 700;
+    src: url(/fonts/dm-sans-700.woff2) format('woff2');
+    font-display: swap;
+}
+@font-face {
+    font-family: Manrope;
+    font-weight: 700;
+    src: url(/fonts/manrope-700.woff2) format('woff2');
+    font-display: swap;
+}
+/* The two photographs on the front page and About keep their own palettes while the theme changes. */
+.ridge.sunset,
+:root {
+    color-scheme: dark;
+    --base: #081f19;
+    /* The base colour as channels, for the translucent veils over photos and the map. */
+    --rgb: 8, 31, 25;
+    --surface: #102c24;
+    --raised: #17392f;
+    --ink: #f5f8f2;
+    --muted: #b0c6ba;
+    --faint: #93afa2;
+    --line: #ffffff22;
+    --edge: #ffffff49;
+    /* The border of a form field, which is all that shows where it is: 3:1 on every background (--edge is not). */
+    --field-edge: #ffffff60;
+    --gold: #ffbf5c;
+    --accent: #ffc162;
+    --focus: #ffda8d;
+    --selected: #ffbf5c1c;
+    --brand: #ffbf5c;
+    --primary: #ffbf5c;
+    --primary-text: #102319;
+    --positive: #8cdbb3;
+    --danger: #ffaaa6;
+    /* The map screen: the text on a --danger badge, the recording dot and the walk's line, your position, a hidden zone. Both
+       themes draw them alike (a mark on a map photo), except the badge's text. A white ring or casing sets each off. */
+    --on-danger: #1b0907;
+    --record: #c4271c;
+    --route: #d4491b;
+    --here: #2f7bd9;
+    --zone: #7a4bd1;
+    --ring: #fff;
+    --logo-cut: #0e251a;
+    --land: url(/images/dusk.webp);
+    --shadow: 0 16px 55px #051f1736;
+    --radius: 12px;
+    --side: clamp(22px, 6.4vw, 110px);
+    /* The one motion (R43 of docs/map-screen.md), the app's own: small things, panes, whole screens. No rule sets another. */
+    --ease: cubic-bezier(0.4, 0, 0.2, 1);
+    --t-small: 180ms;
+    --t-color: var(--t-small);
+    --t-pane: 250ms;
+    --t-screen: 320ms;
+    /* The files hold Latin only; the system font covers the rest and the moment before they load. */
+    --font: 'DM Sans', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+    --display: Manrope, var(--font);
+}
+.ridge.daylight,
+:root[data-theme='light'] {
+    color-scheme: light;
+    --base: #e9f0e8;
+    --rgb: 239, 245, 238;
+    --surface: #f6f9f1;
+    --raised: #e4ede2;
+    --ink: #102f26;
+    --muted: #425f53;
+    --faint: #526e62;
+    --line: #153e3029;
+    --edge: #25463660;
+    --field-edge: #254636a0;
+    --accent: #12634a;
+    --focus: #16644f;
+    --brand: #116344;
+    --primary: #12553f;
+    --primary-text: #fff;
+    --positive: #236644;
+    --selected: #2285611f;
+    --danger: #aa2923;
+    --on-danger: #fff;
+    --logo-cut: #edf4ed;
+    --land: url(/images/morning.webp);
+}
+/*
+ * A phone shows a tall strip of the photograph, so it fetches one: the 860 px from 820 to 1680 of the 1860, cut so that 82 %
+ * across the strip is 82 % across the whole (`--photo-at` of `quiet.css` shows the same picture of either). A third of the bytes.
+ */
+@media (max-width: 460px) {
+    :root {
+        --land: url(/images/dusk-phone.webp);
+    }
+    :root[data-theme='light'] {
+        --land: url(/images/morning-phone.webp);
+    }
+}

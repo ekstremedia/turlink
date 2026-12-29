@@ -1,0 +1,382 @@
+// The account's trips on `/map` in the BUILT app, in a real browser: trips that this browser
+// never recorded, put on the server the way the app does it, and what the map makes of them.
+//
+//   * ghosts: the account's other trips are drawn under the live line with a footprints marker at each start, named by the trip, and
+//     both go with the "My tracks" switch; pressing a marker opens the trip's review (the numbers, the line, the handle, play);
+//   * the finder: "Nearby" holds the trips within 10 km of the position, a search filters by name, and Enter opens the first row;
+//   * following: a route in its own colour, the distance left, a note when the walk strays and again when it is back, and one when
+//     it arrives (R27, the core's rules);
+//   * the heatmap: trails drawn from `trips/heat`, the friends switch asks for the friends' too, and a view the server counts too
+//     wide draws nothing and says so.
+//
+// Every test makes its own account (the suite's throwaway database; they skip without one) from an address of its own, because
+// registering is limited to 20 an hour for an address (`accounts-support.ts`).
+import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { expect, test, type Page } from '@playwright/test';
+import { register } from './accounts-support';
+import { databaseMissing } from './database';
+import { jumpTo, liveMapReady, sourceData, watchForProblems } from './support';
+import { START, hideStart, projectOnScreen, routeFrom, seedTrip } from './trips-support';
+
+test.setTimeout(120_000);
+
+const texts: Record<string, string> = JSON.parse(readFileSync('lang/nb.json', 'utf8'));
+/** A text of the page in Bokmål, so the tests say what a visitor reads. */
+const t = (key: string): string => {
+    const text = texts[key];
+    if (text === undefined) throw new Error(`no text ${key}`);
+    return text;
+};
+
+test.use({
+    permissions: ['geolocation'],
+    geolocation: { latitude: START.lat, longitude: START.lon, accuracy: 8 },
+    reducedMotion: 'reduce',
+});
+/** An account needs the suite's throwaway database; the tests that make one say so first and skip without it. */
+function needDatabase() {
+    const missing = databaseMissing();
+    test.skip(missing !== null, missing ?? '');
+}
+
+/** Opens `/map` and waits for the screen and the map behind it. */
+async function openMap(page: Page) {
+    await page.goto('/map');
+    await expect(page.getByTestId('map-record')).toBeVisible();
+    await liveMapReady(page);
+}
+
+/** How many lines `source` of the map holds (a `MultiLineString`'s lines), `0` for none. */
+const lineCount = async (page: Page, source: string) => {
+    const data = await sourceData(page, source);
+    return data?.geometry?.coordinates?.length ?? 0;
+};
+
+test('the account’s other trips are ghosts with named footprints, and both go with My tracks', async ({
+    page,
+    baseURL,
+}) => {
+    needDatabase();
+    const problems = watchForProblems(page, baseURL!);
+    await register(page, t);
+    const uuid = randomUUID();
+    await seedTrip(page, uuid, 'Gammel rundtur', routeFrom(START));
+    await openMap(page);
+
+    const marker = page.getByTestId(`map-marker-${uuid}`);
+    await expect(marker).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Gammel rundtur' })).toHaveCount(1);
+    await expect.poll(() => lineCount(page, 'my-tracks')).toBeGreaterThan(0);
+    // 44 px to press, with a mark of 33 px in it.
+    const box = (await marker.boundingBox())!;
+    expect([box.width, box.height]).toEqual([44, 44]);
+    expect((await marker.locator('.map-marker-mark').boundingBox())!.width).toBe(33);
+
+    await page.getByTestId('map-layers').click();
+    await page.getByTestId('map-tracks').click();
+    await expect(marker).toHaveCount(0);
+    await expect.poll(() => lineCount(page, 'my-tracks')).toBe(0);
+    await page.getByTestId('map-tracks').click();
+    await expect(marker).toBeVisible();
+    await expect.poll(() => lineCount(page, 'my-tracks')).toBeGreaterThan(0);
+    expect(problems.filter((problem) => !/Failed to load resource/.test(problem))).toEqual([]);
+});
+
+test('pressing a marker opens the review: the numbers, the line on the map, a handle that moves the dot and play', async ({
+    page,
+}) => {
+    needDatabase();
+    await register(page, t);
+    const uuid = randomUUID();
+    await seedTrip(page, uuid, 'Kveldstur', routeFrom(START));
+    await openMap(page);
+
+    await page.getByTestId(`map-marker-${uuid}`).click();
+    await expect(page.getByTestId('map-review')).toBeVisible();
+    await expect(page.getByTestId('map-review-title')).toHaveText('Kveldstur');
+    await expect(page.getByTestId('map-review-distance')).toHaveText(/^(0,9\d|1,0\d)\s*km$/);
+    await expect.poll(() => lineCount(page, 'review-line')).toBeGreaterThan(0);
+    // The actions and My position give way; the tools stay.
+    for (const gone of ['map-dock', 'map-locate']) await expect(page.getByTestId(gone)).toHaveCount(0);
+    await expect(page.getByTestId('map-zoom-in')).toBeVisible();
+
+    // The handle moves the dot and the distance so far.
+    await expect(page.getByTestId('map-review-progress')).toHaveText(/^0,00 \/ /);
+    await page.getByTestId('map-review-handle').fill('500');
+    await expect(page.getByTestId('map-review-progress')).toHaveText(/^0,[45]\d \/ /);
+    await expect(page.getByTestId('map-review-dot')).toBeVisible();
+
+    // Play runs the trip on, and a second press stops it where it is.
+    await page.getByTestId('map-review-play').click();
+    await expect(page.getByTestId('map-review-play')).toHaveAttribute('data-state', 'playing');
+    await page.waitForTimeout(1500);
+    await page.getByTestId('map-review-play').click();
+    await expect(page.getByTestId('map-review-play')).toHaveAttribute('data-state', 'idle');
+
+    // The pencil uses the map's normal leave guard.
+    await expect(page.getByTestId('map-review-edit')).toHaveAttribute('href', `/trips/${uuid}#edit`);
+    await page.getByTestId('map-review-close').click();
+    await expect(page.getByTestId('map-review')).toHaveCount(0);
+    await expect(page.getByTestId('map-dock')).toBeVisible();
+    await expect.poll(() => lineCount(page, 'review-line')).toBe(0);
+});
+
+test('pressing the ghost line itself opens the review, as the footprints do', async ({ page }) => {
+    needDatabase();
+    await register(page, t);
+    const uuid = randomUUID();
+    const route = routeFrom(START);
+    await seedTrip(page, uuid, 'Linjetur', route);
+    await openMap(page);
+    await expect(page.getByTestId(`map-marker-${uuid}`)).toBeVisible();
+    await expect.poll(() => lineCount(page, 'my-tracks')).toBeGreaterThan(0);
+
+    // The middle of the line, on the screen: a press there is on the line and on no marker.
+    const middle = route[Math.floor(route.length / 2)]!;
+    const at = await projectOnScreen(page, middle);
+    await page.mouse.click(at.x, at.y);
+    await expect(page.getByTestId('map-review')).toBeVisible();
+    await expect(page.getByTestId('map-review-title')).toHaveText('Linjetur');
+});
+
+test('the trip’s menu renames and deletes it, and the delete is the account’s too', async ({ page }) => {
+    needDatabase();
+    await register(page, t);
+    const uuid = randomUUID();
+    await seedTrip(page, uuid, 'Før', routeFrom(START));
+    await openMap(page);
+
+    await page.getByTestId(`map-marker-${uuid}`).click();
+    await page.getByTestId(`map-trip-menu-${uuid}`).click();
+    // A trip this device never recorded downloads from the server.
+    await expect(page.getByTestId(`map-trip-gpx-${uuid}`)).toHaveAttribute('href', `/account/trips/${uuid}/gpx`);
+    await page.getByTestId(`map-trip-rename-${uuid}`).click();
+    await page.getByTestId('map-trip-rename-field').fill('Etter');
+    await page.getByTestId('map-trip-rename-save').click();
+    await expect(page.getByTestId('map-review-title')).toHaveText('Etter');
+    const read = await page.request.get(`/account/trips/${uuid}`);
+    expect(((await read.json()) as { trip: { name: string } }).trip.name).toBe('Etter');
+
+    await page.getByTestId(`map-trip-menu-${uuid}`).click();
+    await page.getByTestId(`map-trip-delete-${uuid}`).click();
+    await expect(page.getByTestId('map-trip-delete-confirm')).toContainText(t('map.trips.delete_confirm'));
+    await page.getByTestId('map-trip-delete-yes').click();
+    await expect(page.getByTestId('map-review')).toHaveCount(0);
+    await expect(page.getByTestId(`map-marker-${uuid}`)).toHaveCount(0);
+    await expect.poll(async () => (await page.request.get(`/account/trips/${uuid}`)).status()).toBe(404);
+});
+
+test('the finder has Nearby with each trip’s distance, a search that filters by name, and Enter opens the first row', async ({
+    page,
+}) => {
+    needDatabase();
+    await register(page, t);
+    const [alfa, beta] = [randomUUID(), randomUUID()];
+    await seedTrip(page, alfa, 'Alfa-runden', routeFrom(START), Date.now() - 2 * 86_400_000);
+    await seedTrip(
+        page,
+        beta,
+        'Beta-runden',
+        routeFrom({ lat: START.lat, lon: START.lon + 0.01 }),
+        Date.now() - 86_400_000,
+    );
+    await openMap(page);
+
+    await page.getByTestId('map-find').click();
+    await page.getByTestId('route-tab-mine').click();
+    const nearby = page.getByTestId('map-finder-nearby');
+    await expect(nearby.getByRole('heading')).toHaveText(t('map.finder.nearby'));
+    await expect(nearby.locator('button[data-testid^="map-trip-"]')).toHaveCount(2);
+    // The one on the position is first, and every row says how far it is.
+    await expect(nearby.locator('button[data-testid^="map-trip-"]').first()).toHaveAttribute(
+        'data-testid',
+        `map-trip-${alfa}`,
+    );
+    await expect(page.getByTestId(`map-trip-${beta}`)).toContainText(/fra deg/);
+    await expect(page.getByTestId(`map-trip-${alfa}`).locator('svg.map-trip-drawing path')).toHaveAttribute('d', /^M/);
+
+    await page.getByTestId('map-finder-search').fill('BETA');
+    await expect(page.locator('[data-testid="map-finder"] button[data-testid^="map-trip-"]')).toHaveCount(1);
+    await page.getByTestId('map-finder-search').fill('ingenting');
+    await expect(page.getByTestId('map-finder-empty')).toBeVisible();
+    await page.getByTestId('map-finder-search').fill('beta');
+    await page.getByTestId('map-finder-search').press('Enter');
+    await expect(page.getByTestId('map-review-title')).toHaveText('Beta-runden');
+    await expect(page.getByTestId('map-finder')).toHaveCount(0);
+});
+
+test('the heatmap draws trails and single visits, and says so when a view is too wide', async ({ page }) => {
+    needDatabase();
+    await register(page, t);
+    await seedTrip(page, randomUUID(), 'Varm', routeFrom(START));
+    await seedTrip(page, randomUUID(), 'Alene', [{ ...START, lon: START.lon + 0.005 }]);
+    await openMap(page);
+    await jumpTo(page, START, 13);
+
+    await page.getByTestId('map-layers').click();
+    await page.getByTestId('map-layer-heatmap').click();
+    await expect.poll(async () => (await sourceData(page, 'heat-cells'))?.features?.length ?? 0).toBeGreaterThan(0);
+    const visits = (await sourceData(page, 'heat-cells'))!.features!;
+    expect(visits.map((visit) => visit.geometry.type).sort()).toEqual(['LineString', 'Point']);
+    expect(visits.every((visit) => visit.properties.n === 1)).toBe(true);
+    // The point has to survive the renderer's simplification at this zoom, too.
+    await expect
+        .poll(() =>
+            page.getByTestId('map-canvas').evaluate((host) => {
+                const { map } = (host as any)[Symbol.for('turlink.live-map')];
+                return ['heat-glow', 'heat-halo', 'heat-cells', 'heat-visits'].every(
+                    (id) => map.queryRenderedFeatures({ layers: [id] }).length > 0,
+                );
+            }),
+        )
+        .toBe(true);
+
+    const asked = page.waitForRequest(
+        (request) => /\/account\/trips\/heat\?/.test(request.url()) && request.url().includes('friends=1'),
+    );
+    await page.getByTestId('map-heat-friends').click();
+    await asked;
+
+    // A server that counts the view too wide: nothing is drawn, and the layers menu says so.
+    await page.route('**/account/trips/heat?**', (route) =>
+        route.fulfill({ status: 422, json: { errors: { bbox: ['api.error.out_of_range'] } } }),
+    );
+    await jumpTo(page, { lat: START.lat + 0.5, lon: START.lon }, 13);
+    await expect(page.getByTestId('map-heat-note')).toHaveText(t('map.layers.heat_too_wide'));
+    await expect.poll(async () => (await sourceData(page, 'heat-cells'))?.features?.length ?? 0).toBe(0);
+
+    // Off: no more questions.
+    await page.getByTestId('map-layer-heatmap').click();
+    await expect(page.getByTestId('map-heat-note')).toHaveCount(0);
+});
+
+test('heat includes old and new walks over a saved zone with My tracks off', async ({ page }) => {
+    needDatabase();
+    await register(page, t);
+    // Three different ages, two of them on the same trail. Use a curve so a staircase of cells is easy to spot.
+    const route = (side: number) =>
+        Array.from({ length: 101 }, (_, i) => ({
+            lat: START.lat + 0.008 * Math.sin(i / 21) * side,
+            lon: START.lon + (i - 50) * 0.00035,
+        }));
+    for (const days of [900, 30, 1]) {
+        await seedTrip(
+            page,
+            randomUUID(),
+            `Trail ${days}`,
+            route(days === 900 ? -1 : 1),
+            Date.now() - days * 86_400_000,
+        );
+    }
+    await openMap(page);
+    await hideStart(page);
+    await page.reload();
+    await liveMapReady(page);
+    await jumpTo(page, START, 14);
+    await page.getByTestId('map-layers').click();
+    await page.getByTestId('map-tracks').click();
+    const asked = page.waitForRequest('**/account/trips/heat?**');
+    await page.getByTestId('map-layer-heatmap').click();
+    const box = new URL((await asked).url()).searchParams.get('bbox')!.split(',').map(Number);
+    expect(box).toHaveLength(4);
+    // One quarter-degree square around the centre, with half a square on each side for the viewport.
+    for (const [i, centre] of [START.lon, START.lat].entries()) {
+        const origin = Math.floor(centre * 4) / 4;
+        expect([box[i], box[i + 2]]).toEqual([origin - 0.125, origin + 0.375]);
+    }
+    await expect
+        .poll(async () => {
+            const features = (await sourceData(page, 'heat-cells'))?.features ?? [];
+            return features.map((f) => f.properties.n);
+        })
+        .toEqual(expect.arrayContaining([1, 2]));
+    await page.getByTestId('map-layers').click();
+    for (const zoom of [13, 15]) {
+        await jumpTo(page, START, zoom);
+        await expect
+            .poll(() =>
+                page.getByTestId('map-canvas').evaluate((host) => {
+                    const { map } = (host as any)[Symbol.for('turlink.live-map')];
+                    return map.queryRenderedFeatures({ layers: ['heat-cells'] }).length;
+                }),
+            )
+            .toBeGreaterThan(0);
+        if (process.env.TURLINK_SHOTS) {
+            await page.screenshot({ path: `${process.env.TURLINK_SHOTS}/heat-${zoom}.png` });
+        }
+    }
+});
+
+// What turning the heatmap on brings (the friends' switch, "zoom in", the guest's prompt) must not take the place under
+// the pointer: the second press of somebody who changed their mind would hit that instead. The panel hangs from the
+// top, and fills the height of a phone on its side.
+for (const [screen, size, pane] of [
+    ['a desktop', { width: 1280, height: 720 }, false],
+    ['a phone', { width: 390, height: 844 }, false],
+    ['a phone on its side', { width: 740, height: 360 }, false],
+    ['a phone with a trip open', { width: 390, height: 844 }, true],
+    ['a phone on its side with a trip open', { width: 740, height: 360 }, true],
+] as const)
+    test(`the heatmap’s switch stays under the pointer when it is pressed, on ${screen}`, async ({ page }) => {
+        needDatabase();
+        await page.setViewportSize(size);
+        const heatmap = page.getByTestId('map-layer-heatmap');
+        /** Presses the switch, waits for `after`, and presses the same point of the screen again. */
+        const pressTwice = async (after: () => Promise<void>) => {
+            await heatmap.scrollIntoViewIfNeeded();
+            const box = (await heatmap.boundingBox())!;
+            const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+            await page.mouse.click(x, y);
+            await after();
+            const hit = await page.evaluate(
+                ([x, y]) => document.elementFromPoint(x!, y!)?.closest('[data-testid]')?.getAttribute('data-testid'),
+                [x, y],
+            );
+            expect(hit).toBe('map-layer-heatmap');
+            expect((await heatmap.boundingBox())!.y).toBeCloseTo(box.y, 0);
+            await page.mouse.click(x, y);
+        };
+
+        // A guest is asked to sign in, and is still asked after the second press.
+        await openMap(page);
+        await page.getByTestId('map-layers').click();
+        if (!pane) {
+            await pressTwice(() => expect(page.getByTestId('map-heat-signin')).toBeVisible());
+            await expect(page).toHaveURL(/\/map$/);
+        }
+
+        await register(page, t);
+        await seedTrip(page, randomUUID(), 'Varm', routeFrom(START));
+        await openMap(page);
+        await jumpTo(page, START, 13);
+        if (pane) {
+            await page.getByTestId('map-find').click();
+            await page.getByTestId('route-tab-mine').click();
+            // The finder's row: the map has a marker of the same name, which the panel may cover.
+            await page.getByTestId('map-finder').getByRole('button', { name: 'Varm' }).click();
+            await expect(page.getByTestId('map-review-title')).toHaveText('Varm');
+        }
+        await page.getByTestId('map-layers').click();
+        await pressTwice(() => expect(heatmap).toHaveAttribute('aria-checked', 'true'));
+        await expect(heatmap).toHaveAttribute('aria-checked', 'false');
+        await expect(page.getByTestId('map-heat-friends')).toBeDisabled();
+        await expect(page.getByTestId('map-heat-friends')).toHaveAttribute('aria-checked', 'false');
+
+        // And with the line that says why nothing is drawn.
+        await page.route('**/account/trips/heat?**', (route) =>
+            route.fulfill({ status: 422, json: { errors: { bbox: ['api.error.out_of_range'] } } }),
+        );
+        await jumpTo(page, { lat: START.lat + 0.02, lon: START.lon }, 13);
+        await pressTwice(() => expect(page.getByTestId('map-heat-note')).toBeVisible());
+        await expect(heatmap).toHaveAttribute('aria-checked', 'false');
+        await expect(page.getByTestId('map-heat-note')).toHaveCount(0);
+    });
+
+test('the heatmap is for an account: a guest’s press asks to sign in and draws nothing', async ({ page }) => {
+    await openMap(page);
+    await page.getByTestId('map-layers').click();
+    await page.getByTestId('map-layer-heatmap').click();
+    await expect(page.getByTestId('map-heat-signin')).toBeVisible();
+    expect(await sourceData(page, 'heat-cells').then((data) => data?.features?.length ?? 0)).toBe(0);
+});

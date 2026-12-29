@@ -1,0 +1,103 @@
+{# Use the same static reading layout as the questions page, including its language switcher. #}
+{% extends "about" %}
+
+{% block reading %}
+    {% if privacy %}
+        <h1>{{ t["legal.privacy.heading"] }}</h1>
+    {% else %}
+        <h1>{{ t["legal.terms.heading"] }}</h1>
+    {% endif %}
+    {% if operator or email %}<h2>{{ t["legal.shared.operator"] }}</h2>{% endif %}
+    {% if operator %}<p>{{ operator }}</p>{% endif %}
+    {% if email %}
+        <a class="onward" href="mailto:{{ email }}">{{ email }}</a>
+        <p>{{ t["legal.shared.contact"] }}</p>
+    {% endif %}
+    {% if privacy %}
+        <h2 id="object">{{ t["legal.privacy.objection_title"] }}</h2>
+        <p>{{ t["legal.privacy.objection"] }}</p>
+    {% endif %}
+    {% if privacy or published or preview %}
+        {% if published or preview %}
+            {% if not published %}<p><strong>{{ t["legal.shared.draft"] }}</strong></p>{% endif %}
+            <p>{{ t["legal.shared.version"] }} <time datetime="{{ version }}">{{ version }}</time></p>
+        {% else %}
+            <p><strong>{{ t["legal.privacy.interim"] }}</strong></p>
+        {% endif %}
+        {% if privacy %}
+            <p>{{ t["legal.privacy.intro"] }}</p>
+        {% else %}
+            <p>{{ t["legal.terms.intro"] }}</p>
+        {% endif %}
+        {% if privacy %}
+            <h2>{{ t["legal.privacy.guest_title"] }}</h2>
+            <p>{{ t["legal.privacy.guest"] }}</p>
+            <p>{{ t["legal.privacy.device"] }}</p>
+            <h2>{{ t["legal.privacy.account_title"] }}</h2>
+            {% if published or preview %}<p>{{ t["legal.privacy.account"] }}</p>{% endif %}
+            <p>{{ t["legal.privacy.sync"] }}</p>
+            <p>{{ t["legal.privacy.zones"] }}</p>
+            <h2>{{ t["legal.privacy.share_title"] }}</h2>
+            <p>{{ t["legal.privacy.audience"] }}</p>
+            <p>{{ t["legal.privacy.live"] }}</p>
+            <p>{{ t["legal.privacy.links"] }}</p>
+            <p>{{ t["legal.privacy.public"] }}</p>
+            <p>{{ t["legal.privacy.others"] }}</p>
+            <h2>{{ t["legal.privacy.providers_title"] }}</h2>
+            {% if hosting %}<p>{{ hosting }}</p>{% endif %}
+            {% if published or preview %}
+                <p>{{ processing or t["legal.privacy.check_processing"] }}</p>
+            {% endif %}
+            <p>{{ t["legal.privacy.map"] }}</p>
+            <p>{{ t["legal.privacy.photo"] }}</p>
+            <h2 id="satellite">{{ t["legal.privacy.satellite_title"] }}</h2>
+            <p>{{ t["legal.privacy.satellite"] }}</p>
+            <p>{{ t["legal.privacy.satellite_choice"] }}</p>
+            {% if published or preview %}
+                <h2>{{ t["legal.privacy.transfers_title"] }}</h2>
+                <p>{{ transfers or t["legal.privacy.check_transfers"] }}</p>
+            {% endif %}
+            <h2>{{ t["legal.privacy.security_title"] }}</h2>
+            <p>{{ t["legal.privacy.security"] }}</p>
+            <h2>{{ t["legal.privacy.retention_title"] }}</h2>
+            <p>{{ t["legal.privacy.retention"] }}</p>
+            {% if published or preview %}
+                <p>{{ retention or t["legal.privacy.check_retention"] }}</p>
+            {% endif %}
+            <p>{{ t["legal.privacy.deletion"] }}</p>
+            <h2>{{ t["legal.privacy.rights_title"] }}</h2>
+            <p>{{ t["legal.privacy.rights"] }}</p>
+            <p>{{ t["legal.privacy.response"] }}</p>
+            <p>{{ t["legal.privacy.complaint"] }}</p>
+            <a class="onward" href="https://www.datatilsynet.no/" rel="noreferrer">{{ t["legal.privacy.authority"] }}</a>
+        {% else %}
+            <h2>{{ t["legal.terms.account_title"] }}</h2>
+            <p>{{ t["legal.terms.account"] }}</p>
+            <h2>{{ t["legal.terms.safety_title"] }}</h2>
+            <p>{{ t["legal.terms.safety"] }}</p>
+            <h2>{{ t["legal.terms.content_title"] }}</h2>
+            <p>{{ t["legal.terms.content"] }}</p>
+            <p>{{ t["legal.terms.licences"] }}</p>
+            <a class="onward" href="https://creativecommons.org/licenses/by/4.0/" rel="noreferrer">{{ t["legal.terms.by"] }}</a>
+            <a class="onward" href="https://creativecommons.org/publicdomain/zero/1.0/" rel="noreferrer">{{ t["legal.terms.zero"] }}</a>
+            <h2>{{ t["legal.terms.rules_title"] }}</h2>
+            <p>{{ t["legal.terms.rules"] }}</p>
+            <p>{{ t["legal.terms.reports"] }}</p>
+            <h2>{{ t["legal.terms.changes_title"] }}</h2>
+            <p>{{ t["legal.terms.changes"] }}</p>
+            <p>{{ t["legal.terms.close"] }}</p>
+            <h2>{{ t["legal.terms.remedies_title"] }}</h2>
+            <p>{{ t["legal.terms.remedies"] }}</p>
+            <p>{{ t["legal.terms.mediation"] }}</p>
+            <a class="onward" href="https://www.forbrukertilsynet.no/" rel="noreferrer">{{ t["legal.terms.authority"] }}</a>
+        {% endif %}
+        <p class="save-copy">{{ t["legal.shared.save"] }}</p>
+    {% else %}
+        <p>{{ t["legal.shared.pending"] }}</p>
+    {% endif %}
+    {% if privacy %}
+        <a class="onward" href="{{ terms_href }}">{{ t["nav.about_terms"] }}</a>
+    {% else %}
+        <a class="onward" href="{{ privacy_href }}">{{ t["nav.about_privacy"] }}</a>
+    {% endif %}
+{% endblock %}

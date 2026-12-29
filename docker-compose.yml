@@ -1,0 +1,103 @@
+# TurLink on your own machine: the release binary under supervisor (server,
+# queue workers and Reverb), PostgreSQL 19 + PostGIS 3 and Redis 8. Start with
+# `make up`; build your changes with `make deploy NO_PULL=1`.
+#
+# Values here override the checkout's .env (Laravel for Rust lets the
+# process environment win over .env), so .env.example works as it is.
+# Every port is bound to 127.0.0.1 only.
+services:
+    turlink:
+        build:
+            context: .
+            args:
+                UID: '${UID:-1000}'
+                GID: '${GID:-1000}'
+        image: turlink-web
+        container_name: turlink
+        restart: unless-stopped
+        # Supervisor stops its programs one after another, each within its `stopwaitsecs` (210 s together), and
+        # Docker kills what is left after 10 s unless told otherwise: a queued job, or the server before it has
+        # paused Mark's walk. A ceiling only: the container stops as soon as they have.
+        stop_grace_period: 220s
+        volumes:
+            - .:/app
+            # Linux build output and node_modules stay in volumes: a Mac's own
+            # node_modules has darwin binaries, and a bind-mounted target/ is slow.
+            - target:/app/target
+            - node_modules:/app/node_modules
+            - cargo_registry:/usr/local/cargo/registry
+            - cargo_git:/usr/local/cargo/git
+        ports:
+            - '127.0.0.1:${APP_PORT:-8140}:8140'
+        # Docker Desktop resolves host.docker.internal by itself; on Linux Docker this makes it work too.
+        extra_hosts:
+            - 'host.docker.internal:host-gateway'
+        environment:
+            APP_URL: 'http://localhost:${APP_PORT:-8140}'
+            # The app checks the bridge peer for this loopback-only published port.
+            DEV_LOGIN_DOCKER: 'true'
+            DEV_LOGIN_USER: '${PROD_SYNC_USER:-}'
+            SERVER_HOST: 0.0.0.0
+            SERVER_PORT: 8140
+            DB_CONNECTION: postgres
+            DATABASE_URL: postgres://turlink:secret@postgres:5432/turlink
+            REDIS_URL: redis://redis:6379
+            # Mail goes to a catcher on this machine, such as Mailpit, in plain SMTP. docs/getting-started.md says
+            # how to start one. DOCKER_MAIL_HOST and DOCKER_MAIL_PORT in .env point at one elsewhere. A catcher has
+            # no TLS, and a login only goes without it when MAIL_ENCRYPTION is `none`.
+            FRIEND_MAIL_DEMO: 'true'
+            MAIL_MAILER: smtp
+            MAIL_HOST: '${DOCKER_MAIL_HOST:-host.docker.internal}'
+            MAIL_PORT: '${DOCKER_MAIL_PORT:-1025}'
+            MAIL_USERNAME: turlink
+            MAIL_PASSWORD: turlink
+            MAIL_ENCRYPTION: none
+            # A release build of every crate at once can exhaust a laptop's Docker
+            # VM memory; raise it in .env if the VM has room.
+            CARGO_BUILD_JOBS: '${CARGO_BUILD_JOBS:-6}'
+        depends_on:
+            postgres:
+                condition: service_healthy
+            redis:
+                condition: service_healthy
+
+    postgres:
+        build: docker/postgres
+        image: turlink-postgres
+        container_name: turlink_postgres
+        restart: unless-stopped
+        environment:
+            POSTGRES_DB: turlink
+            POSTGRES_USER: turlink
+            POSTGRES_PASSWORD: secret
+        ports:
+            - '127.0.0.1:${DB_PORT:-5440}:5432'
+        volumes:
+            - postgres_data:/var/lib/postgresql
+        healthcheck:
+            test: ['CMD', 'pg_isready', '-U', 'turlink', '-d', 'turlink']
+            interval: 5s
+            timeout: 5s
+            retries: 10
+
+    redis:
+        image: redis:8-alpine
+        container_name: turlink_redis
+        restart: unless-stopped
+        ports:
+            - '127.0.0.1:${REDIS_PORT:-6390}:6379'
+        volumes:
+            - redis_data:/data
+        healthcheck:
+            test: ['CMD', 'redis-cli', 'ping']
+            interval: 5s
+            timeout: 5s
+            retries: 10
+
+volumes:
+    target:
+    node_modules:
+    cargo_registry:
+    cargo_git:
+    postgres_data:
+    redis_data:

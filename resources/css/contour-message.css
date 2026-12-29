@@ -1,0 +1,95 @@
+/* Full-page messages in Vue and on the script-free share page. Reserve room for the heart
+   even when the text wraps. Let the lines fade in one sweep all the way to the bottom. */
+.contour-page {
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+}
+.contour-message {
+    position: relative;
+    container-type: inline-size;
+    display: grid;
+    flex: 1;
+    place-items: center;
+    overflow: clip;
+    padding: clamp(7rem, 26dvh, 16rem) 20px max(24px, env(safe-area-inset-bottom));
+    overflow-wrap: anywhere;
+}
+.walk-contours {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    mask-image: linear-gradient(black 30%, rgb(0 0 0 / 40%) 60%, transparent);
+}
+.walk-contours svg {
+    position: absolute;
+    left: 50%;
+    top: min(27%, 26dvh);
+    translate: -50% -50%;
+    width: max(22rem, clamp(65dvh, 144vw, 85dvh));
+    overflow: visible;
+    fill: none;
+    stroke: var(--line);
+}
+.walk-contours svg > :nth-last-child(2) {
+    stroke: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.walk-contours svg > :last-child {
+    stroke: var(--accent);
+    stroke-width: 2;
+    fill: var(--selected);
+}
+.walk-note {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    text-align: center;
+    width: min(100%, 30rem);
+    gap: 14px;
+}
+.walk-note h1 {
+    font: 700 clamp(1.6rem, 5.6vw, 2.3rem)/1.15 var(--display);
+    text-wrap: balance;
+    letter-spacing: -0.035em;
+}
+.walk-note .btn {
+    margin-top: 10px;
+    padding-inline: 24px;
+}
+.walk-note > p {
+    max-width: 32ch;
+    color: var(--muted);
+    font-size: 1rem;
+    line-height: 1.55;
+    text-wrap: balance;
+}
+.walk-note .status-code {
+    color: var(--accent);
+    font-weight: 700;
+    letter-spacing: 0.12em;
+}
+/* When large text fills the panel the first line starts just below the top padding.
+   Keep the gold ring within that space, even for a long error message. */
+@container (max-width: 16rem) {
+    .walk-contours svg {
+        top: min(18%, 16dvh);
+    }
+}
+@media (max-height: 520px) {
+    .contour-message {
+        padding-block: 6rem 12px;
+    }
+    .walk-contours svg {
+        top: 18%;
+        width: max(18rem, 65dvh);
+    }
+    .walk-note {
+        gap: 8px;
+    }
+    .walk-note h1 {
+        font-size: 1.5rem;
+    }
+    .walk-note .btn {
+        margin-top: 4px;
+    }
+}

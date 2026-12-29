@@ -1,0 +1,115 @@
+# Every table of the database, and what a copy of an account does with it. Read by `make sync-prod` (bin/sync-prod.sh)
+# and by the copy that each worktree's site gets (bin/copy-account.sh), both through bin/lib/account-copy.sh.
+#
+# A NEW TABLE GOES IN HERE IN THE SAME CHANGE. tests/sync_tables.rs fails until it does. Nothing else has to be written for
+# a table that is the account's own: put it under `copied` with the column that says whose it is.
+#
+#   copied     TABLE KEY   comes along. KEY is the column that says whose a row is:
+#                            user_id, owner_id   the account's number
+#                            trip_id             one of the account's ended trips
+#                            route_id            one of the account's suggested routes
+#                            public              the view of what anyone can see, without the account's own
+#                          Columns come along by themselves. One that refers to another account, or to a row that is
+#                          not copied, is named as `left-out`.
+#   kept       TABLE       never copied. What is here stays, and is in the backup that make sync-prod makes.
+#   routes     TABLE       the marked routes: never copied by this, and not in the backup (make routes-sync, make site-routes)
+#   machinery  TABLE       of the running site, worth nothing in a copy or in a backup
+#   left-out   TABLE.COLUMN  a column of a copied table that does not come along
+#
+# Copied tables are written in this order. What is not a table's name or key is the reason, for people.
+
+copied     trips                       user_id   ended ones only: one still recording would never end here
+copied     trip_points                 trip_id
+copied     trip_lines                  trip_id
+copied     trip_cells                  trip_id
+copied     trip_hours                  trip_id
+copied     trip_places                 trip_id
+copied     trip_points_removed         trip_id   what an edit took away, so that it can be undone here too
+copied     trip_point_moves            trip_id
+copied     route_plans                 owner_id
+copied     route_favourites            user_id   the ids of marked routes are translated: each database made its own
+copied     contributed_routes          owner_id
+copied     contributed_route_versions  route_id
+copied     public_contributed_routes   public    everyone's published routes, as the public pages read them
+
+left-out   trip_points.received_at                 when this server got the point is its own to say
+left-out   contributed_route_versions.reviewed_by  another account's number
+left-out   public_contributed_routes.id            a version's number in the other database
+left-out   public_contributed_routes.can_contact   needs the owner's account, which does not come along
+left-out   public_contributed_routes.gravatar      the same
+
+kept       users                   the sign-in, the settings and the map choices. Others' names and addresses never leave
+kept       passkeys                made for one site's address
+kept       api_tokens              a sign-in
+kept       browser_sign_ins        a sign-in
+kept       sessions                a sign-in
+kept       deleted_credentials     a sign-in that ended
+kept       user_gravatars          shown because somebody said yes on that site
+kept       deleted_trips           written as the app does when a copy takes a trip away
+kept       friendships             names another account
+kept       blocks                  names another account
+kept       trip_shares             a key to a walk, for somebody else's account or link
+kept       trip_cuts               made by the app from a share here
+kept       trip_cut_cells          the same
+kept       shared_list_receipts    who has seen what, in one database's own transactions
+kept       social_activity         names other accounts
+kept       activity_reads          the same
+kept       friend_mail_deliveries  mail to people
+kept       live_sources            a walk under way
+kept       live_grants             the same
+kept       live_chunks             the same
+kept       live_request_receipts   the same
+kept       route_reports           names a version by its number in one database, and waits for that site's administrators
+kept       route_review_receipts   an administrator's work with other people's routes
+kept       route_review_actions    the same
+kept       admin_actions           the log of what administrators did to other accounts
+kept       features                which switches are on at one site
+
+routes     route_generations
+routes     route_identities
+routes     route_published_identities
+routes     route_publications
+routes     route_publication_pointer
+routes     route_source_state
+routes     route_switch_events
+routes     route_features
+routes     route_parts
+routes     route_points
+routes     route_groups
+routes     route_memberships
+routes     route_edges
+routes     route_tombstones
+routes     route_candidates
+routes     route_derivations
+routes     route_evidence
+routes     route_summaries
+routes     route_names
+routes     route_previews
+routes     route_traversals
+routes     route_tile_sets
+routes     route_tiles
+routes     route_outings
+routes     route_reviews
+routes     route_outing_events
+routes     route_outing_outcomes
+routes     route_review_ground
+routes     route_review_closures
+routes     route_suspension_events
+routes     route_suspension_ground
+routes     route_suspension_closures
+routes     route_changes
+routes     route_import_attempts
+routes     route_sync_runs
+routes     route_identity_questions
+routes     route_generation_questions
+routes     route_identity_answers
+routes     route_identity_corrections
+
+machinery  migrations      which migrations this database has had. A backup goes back into the schema that is there
+machinery  jobs
+machinery  failed_jobs
+machinery  job_batches
+machinery  job_batch_jobs
+machinery  cache
+machinery  cache_locks
+machinery  update_outbox   news on its way to open pages

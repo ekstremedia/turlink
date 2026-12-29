@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+{#- The language is the page's `locale` prop: a page of the `web` group has it from the address
+    (HandleInertiaRequests), and so has its error page. `/gpx` passes `lang` beside its props. -#}
+<html lang="{{ lang | default(page.props.locale) | default('nb') }}" data-theme="dark"{% if page.component == "account/Friends" %} data-friends-viewer="{{ page.props.viewerId }}"{% endif %}>
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+        {#- The stored theme, before the stylesheet paints anything (the same script as the landing page). #}
+        {% include "partials.theme" %}
+        {#- The page fades in over the last one (base.css has the lengths). Said here because the browser asks before a slow stylesheet has arrived. #}
+        <style>@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto } }</style>
+        {{ vite("resources/js/app.ts", "resources/js/pages/" ~ page.component ~ ".vue") }}
+        {#- The credits on the map end at its right edge, so they would move when their font came after them (tests/browser/motion.spec.ts). #}
+        {%- if page.component == "Map" %}
+        <link rel="preload" href="/fonts/dm-sans-400.woff2" as="font" type="font/woff2" crossorigin>
+        {%- endif %}
+        {{ inertia_head }}
+        {#- A shared link is a card with a large picture on X too, which reads the rest from the Open Graph tags (support/public_pages.rs). #}
+        {%- if "og:image" in inertia_head %}
+        <meta name="twitter:card" content="summary_large_image">
+        {%- endif %}
+        {% if unsupported %}<noscript><style>body{display:flex;flex-direction:column}#tl-unsupported{display:block!important;order:-1}</style></noscript>{% endif %}
+    </head>
+    <body class="antialiased">
+        {%- if opening %}
+        {#- What the page says before its script has come, for the person who waits and for a robot that runs none (docs/seo.md): the
+            heading and the words Vue draws in the same place, in the same classes, and the languages. They stand inside the app's own
+            element, which Vue empties when it mounts. The page's data before it has every `<` escaped, so there is one such element to
+            find. The empty drop zone and list use the same responsive layout as the controls that replace them
+            (studio.css and tests/browser/gpx.spec.ts). #}
+        {%- set words %}<div id="app"><div class="studio"><div class="toolbar"></div><main class="stage"><div class="open-work"><div class="open-panel"><h1>{{ opening.heading }}</h1><p class="case-note">{{ opening.intro }}</p><div class="drop-zone" style="visibility:hidden"></div><div class="open-list"></div><p class="muted-line"><svg width="16" height="16" aria-hidden="true"></svg>{{ opening.privacy }}</p></div></div></main><footer class="studio-foot wrap"><nav class="languages"><ul>{% for language in page.props.languages %}<li><a href="{{ language.href }}" hreflang="{{ language.code }}" lang="{{ language.code }}"{% if language.code == lang %} aria-current="page"{% endif %}>{{ language.name }}</a></li>{% endfor %}</ul></nav></footer></div></div>{% endset %}
+        {{ inertia | replace('<div id="app"></div>', words) }}
+        {%- else %}
+        {{ inertia }}
+        {%- endif %}
+        {#- A page that is all map has no words to open with: without scripts it says what it is and what it needs. #}
+        {%- if without_scripts %}
+        <noscript><main style="display:grid;gap:1rem;margin:2rem auto;max-width:40rem;padding:0 1rem"><h1 style="font-size:2rem">{{ without_scripts.heading }}</h1><p>{{ without_scripts.about }}</p><p>{{ without_scripts.needs }}</p><p><a href="{{ without_scripts.more_href }}" style="text-decoration:underline">{{ without_scripts.more }}</a></p></main></noscript>
+        {%- endif %}
+        {#- The /gpx tool needs WebAssembly and module scripts. A browser without them, or with scripts off, gets this sentence in
+            the page's language instead of an empty page. The check is this inline script (old browsers skip the module scripts
+            above, so the app's own code cannot run it), written in the oldest JavaScript. A Worker is not needed: the reader
+            falls back to the main thread (`resources/js/gpx/parser.ts`). The sentence is hidden by an inline style and not the
+            `hidden` attribute: Tailwind's reset says `[hidden] { display: none !important }` in a cascade layer, which beats
+            any rule of ours that is not in a layer, even an important one. Tested in `tests/components/Unsupported.test.ts`. #}
+        {% if unsupported %}
+        <div id="tl-unsupported" role="alert" style="display:none;margin:2rem auto;max-width:40rem;padding:0 1rem;font:1rem/1.5 system-ui,sans-serif">{{ unsupported }}</div>
+        <script>!function(d){if(!(window.WebAssembly&&"noModule"in d.createElement("script"))){d.getElementById("tl-unsupported").style.display="block";d.getElementById("app").style.display="none"}}(document)</script>
+        {% endif %}
+    </body>
+</html>

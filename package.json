@@ -1,0 +1,76 @@
+{
+    "name": "turlink-web",
+    "private": true,
+    "license": "MIT",
+    "type": "module",
+    "scripts": {
+        "dev": "npm run build:wasm && concurrently --kill-others --names server,queue,vite --prefix-colors blue,green,magenta \"npm run dev:server\" \"npm run dev:queue\" \"npm run dev:vite\"",
+        "dev:server": "nodemon --watch src --watch lang --watch database/migrations --watch database/schema --watch Cargo.toml --watch Cargo.lock --watch .env --ext rs,sql,toml,lock,env,json --delay 300ms --signal SIGTERM --exec \"cargo run\"",
+        "dev:queue": "nodemon --watch src --watch lang --watch database/migrations --watch database/schema --watch Cargo.toml --watch Cargo.lock --watch .env --ext rs,sql,toml,lock,env,json --delay 300ms --signal SIGTERM --exec \"cargo run --quiet -- queue:work\"",
+        "dev:vite": "vp dev",
+        "build:wasm": "bash bin/build-wasm.sh",
+        "build:sw": "vp build --config vite.sw.config.ts",
+        "icons": "node bin/make-gpx-icons.mjs",
+        "share-image": "node bin/make-share-image.mjs",
+        "build": "npm run build:wasm && vp build && npm run build:sw",
+        "types:check": "vue-tsc --noEmit",
+        "test": "node --test ${GITHUB_ACTIONS:+--test-concurrency=2} tests/*.test.mjs",
+        "test:guide": "node bin/agent/check-guide.mjs",
+        "mcp:review": "node bin/agent/check-guide.mjs --reviewed",
+        "test:bundle": "node --test tests/bundle/*.test.mjs",
+        "fixtures": "node tests/fixtures/generate.mjs",
+        "fixtures:terrain": "node tests/fixtures/terrain.mjs",
+        "map": "node resources/map/style.mjs && node resources/map/sprite.mjs",
+        "pretest:components": "node tests/fixtures/generate.mjs --only big-spiked",
+        "test:components": "vp test run",
+        "test:browser": "playwright test",
+        "check": "vp check",
+        "check:fix": "vp check --fix"
+    },
+    "dependencies": {
+        "@inertiajs/vite": "^3.12.0",
+        "@inertiajs/vue3": "^3.12.0",
+        "@tailwindcss/vite": "^4.3.5",
+        "@vitejs/plugin-vue": "6.1.2",
+        "kart3d": "0.1.0",
+        "maplibre-contour": "0.2.0",
+        "maplibre-gl": "6.23.1",
+        "pmtiles": "4.5.0",
+        "tailwindcss": "^4.3.5",
+        "terra-draw": "1.42.0",
+        "terra-draw-maplibre-gl-adapter": "1.5.0",
+        "typescript": "^5.9.3",
+        "vite": "npm:@voidzero-dev/vite-plus-core@8.4.5000",
+        "vue": "3.6.0-rc.21"
+    },
+    "devDependencies": {
+        "@actions/expressions": "^0.3.62",
+        "@jsquash/webp": "1.5.0",
+        "@modelcontextprotocol/sdk": "1.32.3",
+        "@playwright/test": "^1.66.1",
+        "@types/node": "^26.6.12",
+        "axe-core": "4.14.1",
+        "concurrently": "^10.1.0",
+        "fake-indexeddb": "^6.2.9",
+        "jsdom": "^31.3.0",
+        "laravel-vite-plugin": "^3.2.2",
+        "nodemon": "3.1.14",
+        "vite-plus": "1.12.0",
+        "vue-tsc": "3.4.5",
+        "yaml": "^2.9.1",
+        "zod": "4.6.7"
+    },
+    "overrides": {
+        "@inertiajs/vue3": {
+            "vue": "$vue"
+        },
+        "kart3d": {
+            "vue": "$vue"
+        },
+        "minimatch": "^11.0.8",
+        "vite": "npm:@voidzero-dev/vite-plus-core@8.4.5000"
+    },
+    "engines": {
+        "node": "^22.18.0 || ^24.11.0 || >=26.0.0"
+    }
+}

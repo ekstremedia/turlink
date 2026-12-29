@@ -1,0 +1,528 @@
+/*
+ * The administrators' area (`/admin`). `AdminShell.vue` and the confirm page import it, so it is built into files of
+ * the panel's own and the site's stylesheet (`app.css`, whose size is pinned) does not grow. Plain CSS on the properties of
+ * tokens.css: no Tailwind here.
+ */
+.admin {
+    min-height: 100svh;
+    display: flex;
+    flex-direction: column;
+}
+.admin-main {
+    flex: 1;
+    padding-top: 12px;
+    padding-bottom: 48px;
+}
+.admin-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 28px;
+}
+.admin-nav a {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 16px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    font-weight: 700;
+}
+.admin-nav a[aria-current] {
+    color: var(--accent);
+    background: var(--selected);
+}
+.admin-main .case-note {
+    margin-top: 10px;
+}
+/* A page's own alert stands clear of the card below it. */
+.admin-main > [role='alert'].field-error {
+    margin-bottom: 14px;
+}
+.admin-main h1 {
+    margin-bottom: 20px;
+    font-size: min(1.9rem, 12vw);
+}
+.admin-main h2 {
+    margin: 28px 0 12px;
+}
+.admin-main dialog h2 {
+    margin: 0;
+}
+.admin-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--accent);
+    font-weight: 700;
+    text-align: start;
+    text-decoration: underline;
+}
+
+/* The dashboard's figures and graphs. */
+.admin-figures {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 12px;
+    margin-bottom: 24px;
+}
+.admin-figures a,
+.admin-graph,
+.admin-details,
+.admin-sign-ins li {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+}
+.admin-figures a {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 8px;
+    height: 100%;
+    padding: 14px 16px;
+    color: var(--muted);
+}
+.admin-figures strong {
+    color: var(--ink);
+    font: 700 2rem/1.1 var(--display);
+}
+.admin-choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 16px;
+}
+.admin-setting {
+    margin-bottom: 28px;
+}
+.admin-choices button {
+    min-height: 44px;
+    padding: 0 14px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+}
+.admin-choices button[aria-pressed='true'] {
+    color: var(--accent);
+    background: var(--selected);
+    border-color: var(--accent);
+    font-weight: 700;
+}
+.admin-graph {
+    padding: 16px;
+    margin-bottom: 16px;
+}
+.admin-graph h2 {
+    margin: 0;
+    font-size: 1.1rem;
+}
+.graph-plot {
+    position: relative;
+    margin-top: 12px;
+    touch-action: pan-y;
+}
+.graph-plot svg {
+    overflow: visible;
+}
+.graph-plot text {
+    fill: var(--muted);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+}
+.graph-line {
+    stroke: var(--line);
+    stroke-width: 1;
+}
+.graph-bar {
+    fill: var(--accent);
+}
+.graph-bar[data-on] {
+    fill: var(--ink);
+}
+.graph-tip {
+    position: absolute;
+    bottom: 100%;
+    padding: 4px 10px;
+    background: var(--raised);
+    border: 1px solid var(--edge);
+    border-radius: 8px;
+    white-space: nowrap;
+    pointer-events: none;
+    font-weight: 700;
+}
+.admin-graph summary {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    cursor: pointer;
+    color: var(--muted);
+}
+.admin-graph th,
+.admin-graph td {
+    padding: 4px 16px 4px 0;
+    text-align: left;
+    font-weight: 400;
+}
+.admin-graph td {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+/* The tables of accounts and of the log (`AdminTable.vue`). */
+.admin-search input {
+    width: min(100%, 420px);
+    min-height: 44px;
+    margin-bottom: 12px;
+    padding: 0 14px;
+    color: var(--ink);
+    background: var(--surface);
+    border: 1px solid var(--edge);
+    border-radius: 12px;
+}
+.admin-main table[role='table'] {
+    width: 100%;
+    margin-top: 8px;
+    border-collapse: collapse;
+}
+.admin-main [role='columnheader'],
+.admin-main [role='cell'] {
+    padding: 8px 10px 8px 0;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+}
+.admin-main [role='cell'][data-typed] {
+    overflow-wrap: anywhere;
+}
+.admin-main [role='columnheader'] {
+    color: var(--muted);
+    white-space: nowrap;
+}
+.admin-main [role='columnheader'] button {
+    justify-content: flex-start;
+    gap: 4px;
+    min-width: 44px;
+    min-height: 44px;
+    font-weight: 700;
+}
+.admin-main [data-numeric] {
+    padding-right: 24px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+.admin-status[data-status='banned'] {
+    color: var(--danger);
+    font-weight: 700;
+}
+.admin-main tbody [data-selected] {
+    background: var(--selected);
+}
+/* The checkboxes: the label is the target, and the header's own words show only on a phone, where there is room. */
+.admin-main [data-select] label {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    min-width: 44px;
+    min-height: 44px;
+    cursor: pointer;
+}
+.admin-main [data-select] input {
+    width: 20px;
+    height: 20px;
+    accent-color: var(--accent);
+}
+/* A row that cannot be ticked has no box. */
+.admin-main [data-select] input:disabled {
+    visibility: hidden;
+}
+.admin-selection {
+    position: sticky;
+    bottom: 12px;
+    z-index: 5;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    width: max-content;
+    max-width: 100%;
+    margin-top: 16px;
+    padding: 10px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    box-shadow: var(--lift);
+}
+/* Whom a dialog is about: one account, or all that are selected. */
+.admin-whom {
+    max-height: 9em;
+    overflow-y: auto;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+/* The menu of a row, under its cog. */
+.admin-menu {
+    position: relative;
+    display: inline-block;
+}
+/* Under the list is the room it keeps to the window's edge when the page scrolls to it. */
+.admin-menu-place {
+    position: absolute;
+    top: calc(100% + 4px);
+    right: 0;
+    z-index: 6;
+    width: max-content;
+    padding-bottom: 12px;
+}
+.admin-menu ul {
+    padding: 7px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 13px;
+    box-shadow: var(--lift);
+    transform-origin: top right;
+}
+.admin-menu li > * {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 10px;
+    width: 100%;
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: 7px;
+    font-weight: 700;
+}
+.admin-menu li > :hover {
+    background: var(--line);
+}
+.admin-menu li svg {
+    color: var(--accent);
+}
+.admin-menu [data-danger],
+.admin-menu [data-danger] svg {
+    color: var(--danger);
+}
+.admin-empty {
+    margin-top: 16px;
+}
+.admin-pager {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    margin-top: 20px;
+}
+.admin-pager a {
+    display: inline-flex;
+    align-items: center;
+}
+
+/* One account's page. */
+.admin-details {
+    padding: 4px 16px;
+}
+.admin-details div {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px 16px;
+    padding: 10px 0;
+}
+.admin-details dt {
+    color: var(--muted);
+}
+.admin-details dd {
+    overflow-wrap: anywhere;
+}
+.admin-sign-ins {
+    display: grid;
+    gap: 8px;
+}
+.admin-sign-ins li {
+    display: flex;
+    flex-direction: column;
+    padding: 12px 16px;
+}
+
+/* The administrator's note about a ban keeps its lines, on the page and in the box it is written in. */
+.admin-details [data-detail='note'] dd {
+    white-space: pre-line;
+}
+.control textarea {
+    width: 100%;
+    padding: 10px 10px 10px 0;
+    color: var(--ink);
+    background: transparent;
+    border: 0;
+    outline: none;
+    resize: vertical;
+    font: inherit;
+    font-weight: 400;
+}
+
+/* Under a line of text (Mark's page). */
+.case-note + .admin-details {
+    margin-top: 16px;
+}
+
+/* Making and changing an account. */
+.admin-new {
+    width: max-content;
+    max-width: 100%;
+    margin-bottom: 16px;
+}
+.admin-form {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-width: 420px;
+    margin-bottom: 20px;
+}
+.admin-form > [type='submit'] {
+    margin-top: 14px;
+}
+.admin-autosave label:not(.check) {
+    display: block;
+    color: var(--muted);
+}
+.admin-autosave > input {
+    width: 100%;
+    min-height: 44px;
+    padding: 0 14px;
+    color: var(--ink);
+    background: var(--surface);
+    border: 1px solid var(--edge);
+    border-radius: 12px;
+}
+.admin-autosave > input[aria-invalid] {
+    border-color: var(--danger);
+}
+.admin-saved {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    color: var(--muted);
+}
+.admin-password code {
+    display: block;
+    margin: 4px 0;
+    padding: 10px 14px;
+    background: var(--raised);
+    border: 1px solid var(--edge);
+    border-radius: 12px;
+    font-size: 1.2rem;
+    overflow-wrap: anywhere;
+    user-select: all;
+}
+.admin-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 16px;
+}
+
+@media (min-width: 1100px) {
+    .admin-main [data-select] {
+        width: 44px;
+    }
+    .admin-main [data-select] label {
+        justify-content: flex-start;
+    }
+    .admin-menu {
+        margin-left: -12px;
+    }
+    .admin-main thead [data-select] span {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+}
+
+/* Too narrow for eight columns: each row is a card that names its values, two beside each other where there is room, and the
+   headers that sort stay as a row of buttons. */
+@media (max-width: 1099.98px) {
+    .admin-main table[role='table'],
+    .admin-main [role='rowgroup'] {
+        display: block;
+    }
+    .admin-main thead [role='row'] {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 16px;
+    }
+    .admin-main [role='columnheader'] {
+        border: 0;
+        padding: 0;
+    }
+    .admin-main [role='columnheader']:not([data-sortable], [data-select]) {
+        display: none;
+    }
+    .admin-main thead [data-select] {
+        width: 100%;
+    }
+    .admin-main [data-select]:has(input:disabled) {
+        display: none;
+    }
+    .admin-main [role='cell'][data-select] label,
+    .admin-menu {
+        margin-right: -12px;
+    }
+    .admin-main thead [data-select] label {
+        justify-content: flex-start;
+    }
+    /* Nothing to sort by (the log): no header row at all, not an empty one, which a screen reader trips on. */
+    .admin-main thead:not(:has([data-sortable])) {
+        display: none;
+    }
+    .admin-main tbody [role='row'] {
+        display: block;
+        margin-top: 10px;
+        padding: 6px 14px;
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+    }
+    .admin-main [role='cell'] {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        min-height: 36px;
+        padding: 4px 0;
+        border: 0;
+        text-align: right;
+    }
+    .admin-main [role='cell']::before {
+        content: attr(data-label);
+        /* The value wraps, never its name: "E-post" broke in two beside a long address. */
+        flex-shrink: 0;
+        white-space: nowrap;
+        color: var(--muted);
+        text-align: left;
+    }
+    /* This name has the account's username in it, and no value but a box. */
+    .admin-main [role='cell'][data-select]::before {
+        flex-shrink: 1;
+        min-width: 0;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+}
+
+@media (min-width: 640px) and (max-width: 1099.98px) {
+    .admin-main tbody [role='row'] {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        column-gap: 36px;
+    }
+    .admin-main [role='cell'][data-select] {
+        grid-column: 1 / -1;
+    }
+}
+
+/* The door (`pages/admin/Confirm.vue`): the passkey button under the password's. */
+.admin-door > .outline {
+    margin-top: 12px;
+}

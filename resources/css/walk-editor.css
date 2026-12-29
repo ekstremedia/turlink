@@ -1,0 +1,357 @@
+/* Owner actions live beside the summary on wide screens and immediately below it on phones. */
+.walk-actions {
+    margin-top: 16px;
+    padding-block: 10px;
+    display: grid;
+    gap: 4px;
+    border-top: 1px solid var(--edge);
+}
+.walk-action {
+    display: flex;
+    align-items: center;
+    padding: 0 10px;
+    gap: 12px;
+    width: 100%;
+    min-height: 44px;
+    font: inherit;
+    font-size: 0.93rem;
+    font-weight: 700;
+    border-radius: 10px;
+    color: var(--ink);
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+    justify-content: flex-start;
+    text-align: start;
+}
+/* The icons stand on the pane's line, and the fill behind them has its room outside it. */
+.walk-actions > .walk-action {
+    margin-inline: -10px;
+    width: calc(100% + 20px);
+}
+.route-details > .walk-action:first-child {
+    margin-left: -7px;
+    width: calc(100% + 7px);
+}
+.walk-action svg {
+    color: var(--accent);
+}
+.walk-action:hover,
+.walk-action:focus-visible {
+    background: var(--raised);
+}
+.walk-form,
+.walk-form label {
+    display: grid;
+    gap: 16px;
+    min-width: 0;
+}
+.walk-form label {
+    gap: 7px;
+    font-weight: 700;
+}
+.walk-form .walk-icon {
+    justify-content: flex-start;
+}
+.walk-icon svg:last-child {
+    margin-inline-start: auto;
+}
+.walk-form input:not([type='checkbox']),
+.walk-form textarea {
+    width: 100%;
+    min-width: 0;
+    padding: 12px;
+    border-radius: 10px;
+    background: var(--raised);
+    color: var(--ink);
+    border: 1px solid var(--field-edge);
+    font-family: inherit;
+    font-size: 1rem;
+    font-weight: 400;
+    line-height: 1.45;
+}
+.walk-form textarea {
+    resize: vertical;
+    min-height: 84px;
+    max-height: 28dvh;
+}
+.walk-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    justify-content: flex-end;
+}
+.walk-buttons .btn {
+    min-width: 96px;
+}
+.walk-stop-head {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+.walk-manage {
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    min-width: 44px;
+    min-height: 44px;
+    cursor: pointer;
+}
+/* Keep the picker next to its button, including when only the map occupies the screen. */
+/* A press outside closes the menu without drawing on the map. Popover backdrops ignore hits in Chromium. */
+.place-surface[popover] {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    translate: none;
+    transition: none;
+}
+.place-picker {
+    position: absolute;
+    transform-origin: var(--tip) bottom;
+    margin: 0;
+    padding: 6px;
+    width: min(334px, 100vw - 16px);
+    max-width: none;
+    max-height: none;
+    overflow: visible;
+    border: 1px solid var(--edge);
+    border-radius: 18px;
+    background: var(--base);
+    color: var(--ink);
+    box-shadow:
+        0 6px 22px #061b1740,
+        0 1px 4px #061b1733;
+}
+.place-picker::before {
+    content: '';
+    position: absolute;
+    left: clamp(20px, var(--tip), 100% - 20px);
+    bottom: -6px;
+    width: 11px;
+    height: 11px;
+    background: inherit;
+    border-right: inherit;
+    border-bottom: inherit;
+    transform: translateX(-50%) rotate(45deg);
+}
+.place-picker.below::before {
+    top: -6px;
+    transform: translateX(-50%) rotate(225deg);
+}
+.place-picker.below {
+    transform-origin: var(--tip) top;
+}
+.place-picker p {
+    padding: 8px;
+    font-size: 0.875rem;
+}
+.walk-kinds {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    max-height: calc(var(--room) - 14px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+.walk-kinds button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-height: 60px;
+    padding: 5px 3px;
+    border-radius: 12px;
+    color: var(--ink);
+    font-size: 0.8rem;
+    font-weight: 700;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+}
+.walk-kinds button:is(:hover, :focus-visible, [aria-pressed='true']) {
+    background: var(--raised);
+    color: var(--accent);
+    outline-offset: -3px;
+}
+.walk-form label.walk-check,
+.walk-placing label {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+}
+.walk-check input,
+.walk-placing input {
+    width: 20px;
+    height: 20px;
+    flex: none;
+    accent-color: var(--accent);
+}
+.walk-placing {
+    position: fixed;
+    z-index: 12;
+    left: 50%;
+    bottom: max(16px, env(safe-area-inset-bottom));
+    translate: -50% 0;
+    width: min(390px, calc(100vw - 24px));
+    padding: 14px 16px;
+    background: var(--base);
+    color: var(--ink);
+    display: grid;
+    gap: 6px;
+    border-radius: 18px;
+    border: 1px solid var(--field-edge);
+    box-shadow: 0 10px 36px #0003;
+    font-size: 0.9rem;
+}
+.walk-placing.comes {
+    --away: -50% 14px;
+}
+.walk-placing span {
+    color: var(--muted);
+}
+.walk-placing .walk-buttons {
+    justify-content: space-between;
+}
+.work:has(.walk-placing:not([inert])) .trip-play {
+    visibility: hidden;
+}
+
+@media (max-height: 540px) {
+    .walk-placing {
+        padding: 8px;
+        bottom: 4px;
+    }
+    .walk-placing span {
+        display: none;
+    }
+}
+
+/* Only one suggestion. The two actions fit even when the line above wraps. */
+.walk-hint {
+    display: grid;
+    grid-template-columns: 1fr 44px;
+    align-items: center;
+    margin: 4px 0;
+    padding: 8px 4px 0;
+    border-radius: 12px;
+    background: var(--raised);
+}
+.walk-hint span {
+    grid-column: 1/-1;
+    padding: 0 8px;
+    font-size: 0.86rem;
+    color: var(--muted);
+}
+.walk-hint button:last-child {
+    justify-content: center;
+}
+.walk-hint svg {
+    width: 18px;
+    height: 18px;
+}
+
+/* Keep navigation, the point inspector and the two route actions separate. */
+.route-details {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(142px, 100%), 1fr));
+    gap: 4px;
+    padding-block: 6px;
+    border-block: 1px solid var(--edge);
+}
+.route-details .walk-action {
+    gap: 8px;
+    padding: 5px 7px;
+    font-size: 0.86rem;
+}
+.route-stops {
+    grid-column: 1 / -1;
+    overflow-wrap: anywhere;
+}
+.route-stops summary {
+    padding: 12px 8px;
+    font-size: 0.9rem;
+    color: var(--muted);
+    cursor: pointer;
+}
+.route-stops button span {
+    flex: 1;
+    min-width: 0;
+}
+.route-stops small {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: var(--muted);
+    font-size: 0.8rem;
+    font-weight: 400;
+}
+.route-stops svg {
+    width: 18px;
+    flex: none;
+}
+.map-host[data-placing] canvas {
+    cursor: crosshair;
+}
+.map-host[data-placing] :is(.drawing-dock, .tool-edge, .map-history) {
+    visibility: hidden;
+}
+
+/* Keep one set of actions while the crosshair owns the map. On a phone the bar stays in reach as the map scrolls. */
+:is(.editor, .walk-panel):has(> .walk-placing:not([inert])) > :not(.walk-placing, .edit-title, .walk-stat, dialog),
+.editor:has(> .walk-placing:not([inert])) .history {
+    visibility: hidden;
+}
+@media (min-width: 920px) {
+    /* The inspector already has room here. Leave the map and profile unobstructed. */
+    :is(.editor, .walk-panel):has(> .walk-placing) > :not(.walk-placing, .edit-title, .walk-stat, dialog) {
+        display: none;
+    }
+    :is(.editor, .walk-panel) > .walk-placing {
+        --away: 0 14px;
+        position: static;
+        translate: none;
+        width: 100%;
+        background: var(--surface);
+        box-shadow: none;
+    }
+}
+@media (max-width: 360px) {
+    .walk-kinds button {
+        font-size: 0.75rem;
+    }
+}
+
+/* Top-layer controls remain usable with the inspector out of the layout, including native fullscreen. */
+.work.editing.map-only > .inspector:has(dialog[open], .walk-placing, .place-surface:popover-open) {
+    display: block;
+    position: absolute;
+    visibility: hidden;
+}
+.work.editing.map-only .inspector :is(dialog[open], .place-surface:popover-open),
+.work .walk-placing:popover-open {
+    visibility: visible;
+}
+.work .walk-placing:popover-open {
+    margin: 0;
+    inset: auto auto max(16px, env(safe-area-inset-bottom)) 50%;
+    width: min(390px, calc(100vw - 24px));
+    position: fixed;
+    translate: -50% 0;
+}
+.place-surface[popover]::backdrop,
+.walk-placing[popover]::backdrop {
+    background: transparent;
+    backdrop-filter: none;
+    pointer-events: none;
+}

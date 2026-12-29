@@ -1,0 +1,63 @@
+/*
+ * The stylesheet of the Vue pages. Its parts, in this order:
+ *   - Tailwind, for utilities. Class discovery reads only the UI: automatic detection would also
+ *     scan docs, agent skills and deployment files, so a class-like word in Markdown
+ *     (`bg-blue-500`) ended up in the built CSS. `tests/tailwind_sources.test.mjs` pins this.
+ *   - tokens.css: TurLink's colours and fonts, as custom properties on <html>.
+ *   - base.css: the design system's own parts (buttons, header, dialogs, fields), in the
+ *     `components` layer so that a utility class on an element still wins.
+ *   - theme.css: the palette transition after a press of the theme switch.
+ *   - motion.css: how the parts of a page come and go, which the plain views do without.
+ *   - account.css: the account screens, which only the Vue pages have.
+ *   - studio.css: the GPX tool's frame (toolbar, the "Open GPX" panel), likewise.
+ * tokens.css and base.css are also inlined by the plain views (src/support/design.rs), which is
+ * why they are files of their own and know nothing of Tailwind.
+ */
+@import 'tailwindcss' source(none);
+@import './tokens.css';
+@import './theme.css';
+@import './base.css' layer(components);
+@import './motion.css' layer(components);
+@import './account.css' layer(components);
+@import './studio.css' layer(components);
+
+/* A hint that is longer than its field says so with dots. */
+@layer base {
+    :placeholder-shown {
+        text-overflow: ellipsis;
+    }
+}
+
+@source '../js';
+@source '../views';
+/* `btn outline` is a button with a border (base.css); the word is also Tailwind's `outline` utility, which wins from a
+   later layer and drew a ring in the text colour around every such button. Nothing uses the utility itself. */
+@source not inline('outline');
+/* Words of comments and code that Tailwind reads as utilities of its own, which nothing draws with: each was a rule in the
+   stylesheet, `filter`, `ring` and `transform` with a list of `@property` declarations besides. */
+@source not inline('{blur,container,filter,resize,ring,table,transform}');
+
+/* The tokens as Tailwind colours and fonts (`bg-surface`, `text-muted`, `font-display`). `inline`
+   keeps them as references, so they follow the theme. */
+@theme inline {
+    --font-sans: var(--font);
+    --font-display: var(--display);
+    /* Not `base`: Tailwind would read `text-base` (a font size) as this colour. */
+    --color-page: var(--base);
+    --color-surface: var(--surface);
+    --color-raised: var(--raised);
+    --color-ink: var(--ink);
+    --color-muted: var(--muted);
+    --color-faint: var(--faint);
+    --color-line: var(--line);
+    --color-edge: var(--edge);
+    --color-gold: var(--gold);
+    --color-accent: var(--accent);
+    --color-focus: var(--focus);
+    --color-selected: var(--selected);
+    --color-brand: var(--brand);
+    --color-primary: var(--primary);
+    --color-primary-ink: var(--primary-text);
+    --color-positive: var(--positive);
+    --color-danger: var(--danger);
+}

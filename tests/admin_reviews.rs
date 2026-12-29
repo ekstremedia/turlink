@@ -1,0 +1,989 @@
+//! End-to-end HTTP review of synthetic submissions. All mail is captured by the framework fake.
+mod support;
+
+#[path = "../database/migrations/2026_12_26_190000_link_route_reviews_to_actions.rs"]
+mod review_history;
+
+#[path = "../database/migrations/2026_12_26_203000_enable_gravatars_by_default.rs"]
+mod default_gravatars;
+
+#[path = "../database/migrations/2026_12_26_210000_require_gravatar_opt_in.rs"]
+mod opt_in_gravatars;
+
+#[path = "support/review_mail.rs"]
+mod review_mail;
+
+use app::community_mail::{ReviewNotice, SendReviewNotice};
+use app::models::User;
+use app::support::Locale;
+use laravel::testing::TestResponse;
+use laravel::testing::prelude::*;
+use laravel::{db, mail, queue};
+use review_mail::{draft, mail_app, submit};
+use serde_json::{Value, json};
+use support::accounts::{PASSWORD, administrator};
+use support::people::{Mount, Site};
+
+async fn door(app: &Application, admin: &User) -> TestResponse {
+    let session = app
+        .post("/login")
+        .form([("email", admin.email.as_str()), ("password", PASSWORD)])
+        .await;
+    let open = app
+        .post("/admin/confirm")
+        .with_cookies_from(&session)
+        .form([("password", PASSWORD)])
+        .await;
+    open.assert_redirect_to("/admin");
+    open
+}
+
+async fn post(app: &Application, session: &TestResponse, route: &str, body: Value) -> TestResponse {
+    app.post(format!("/admin/reviews/{route}"))
+        .with_cookies_from(session)
+        .json(body)
+        .await
+}
+
+async fn decide(app: &Application, session: &TestResponse, ids: &[i64], action: &str) -> TestResponse {
+    post(app, session, "routes", json!({"ids":ids,"action":action})).await
+}
+
+#[laravel::test]
+async fn ordinary_approval_requires_each_review_and_a_failed_batch_publishes_nothing(
+    app: Application,
+) -> laravel::Result<()> {
+    let queue = queue::fake();
+    let site = Site::on(&app, Mount::Account);
+    let owner = site.person("owner").await?;
+    let admin = administrator("first").await?;
+    let a = door(&app, &admin).await;
+    let b = door(&app, &administrator("second").await?).await;
+    let (_, first) = submit(&site, &owner, "Woodland").await?;
+    let (_, second) = submit(&site, &owner, "Lake").await?;
+    queue.assert_not_pushed::<SendReviewNotice>();
+    let list = app.get("/admin/reviews?sort=title&page=99").with_cookies_from(&a).await;
+    list.assert_ok()
+        .assert_inertia()
+        .component("admin/Reviews")
+        .equals("pending_reviews", 2)
+        .equals("total", 2)
+        .equals("page", 1)
+        .equals("rows.0.title", "Lake");
+    assert!(!list.text().contains("Note for preview"));
+    app.get("/admin/reviews?q=wOOd")
+        .with_cookies_from(&a)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .equals("total", 1);
+    decide(&app, &a, &[first], "review").await.assert_status(409);
+    let preview = post(&app, &a, "details", json!({"version":first})).await;
+    preview.assert_ok();
+    assert_eq!(preview.json()["route"]["places"][0]["note"], "Note for preview");
+    assert!(preview.json()["route"]["author"].is_null());
+    decide(&app, &a, &[first], "approve").await.assert_status(409);
+    decide(&app, &a, &[first], "review").await.assert_ok();
+    decide(&app, &a, &[first], "review").await.assert_ok();
+    decide(&app, &b, &[first], "review").await.assert_status(409);
+    decide(&app, &b, &[first], "approve").await.assert_status(409);
+    decide(&app, &a, &[first, second], "approve").await.assert_status(409);
+    assert_eq!(
+        db::query!("SELECT count(*) FROM public_contributed_routes")
+            .scalar::<i64>()
+            .await?,
+        Some(0)
+    );
+    post(&app, &a, "details", json!({"version":second})).await.assert_ok();
+    decide(&app, &a, &[second], "review").await.assert_ok();
+    decide(&app, &a, &[first, second], "approve").await.assert_ok();
+    decide(&app, &b, &[first], "reject").await.assert_status(422);
+    decide(&app, &a, &[first], "approve").await.assert_status(409);
+    assert_eq!(
+        db::query!("SELECT count(*) FROM public_contributed_routes")
+            .scalar::<i64>()
+            .await?,
+        Some(2)
+    );
+    assert_eq!(
+        db::query!("SELECT count(*) FROM admin_actions WHERE action='review_route' AND fields='[]'::jsonb")
+            .scalar::<i64>()
+            .await?,
+        Some(2)
+    );
+    app.get("/admin/reviews")
+        .with_cookies_from(&a)
+        .await
+        .assert_inertia()
+        .equals("pending_reviews", 0);
+    Ok(())
+}
+
+#[laravel::test(app=mail_app)]
+async fn queue_approval_publishes_the_selected_versions_together_without_faking_reviews(
+    app: Application,
+) -> laravel::Result<()> {
+    let mail = mail::fake();
+    let site = Site::on(&app, Mount::Account);
+    let owner = site.person("owner").await?;
+    let admin = administrator("reviewer").await?;
+    let a = door(&app, &admin).await;
+    let (_, first) = submit(&site, &owner, "Woodland").await?;
+    let (_, second) = submit(&site, &owner, "Lake").await?;
+    let approval = "approve_selected";
+    decide(&app, &a, &[], approval).await.assert_status(422);
+    decide(&app, &a, &[first; 26], approval).await.assert_status(422);
+    decide(&app, &a, &[first, second + 1], approval)
+        .await
+        .assert_status(409);
+    assert_eq!(mail.sent::<ReviewNotice>().len(), 4);
+    app.get("/admin/actions")
+        .with_cookies_from(&a)
+        .await
+        .assert_inertia()
+        .equals("total", 0);
+    decide(&app, &a, &[first, second], approval)
+        .await
+        .assert_ok()
+        .assert_json_path("count", 2);
+    decide(&app, &a, &[second], approval).await.assert_status(409);
+    assert_eq!(
+        db::query!("SELECT count(*) FROM public_contributed_routes")
+            .scalar::<i64>()
+            .await?,
+        Some(2)
+    );
+    assert_eq!(
+        db::query!("SELECT count(*) FROM route_review_receipts")
+            .scalar::<i64>()
+            .await?,
+        Some(0)
+    );
+    let sent = mail.sent::<ReviewNotice>();
+    assert_eq!(sent.len(), 6);
+    assert!(
+        sent[4..]
+            .iter()
+            .all(|m| m.has_to(&owner.user.email) && m.subject() == Locale::Es.t("mail.reviews.published"))
+    );
+    app.get("/admin/actions")
+        .with_cookies_from(&a)
+        .await
+        .assert_inertia()
+        .equals("total", 2)
+        .equals("rows.0.route_title", "Lake")
+        .equals("rows.1.route_title", "Woodland")
+        .equals("rows.1.action", "approve_route");
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_log_opens_the_acted_on_version_read_only_and_loses_access_on_withdrawal(
+    app: Application,
+) -> laravel::Result<()> {
+    let site = Site::on(&app, Mount::Account);
+    let owner = site.person("owner").await?;
+    let a = door(&app, &administrator("first").await?).await;
+    let b = door(&app, &administrator("second").await?).await;
+    let (id, version) = submit(&site, &owner, "First title").await?;
+    post(&app, &a, "details", json!({"version":version})).await.assert_ok();
+    decide(&app, &a, &[version], "review").await.assert_ok();
+    let review = db::query!("SELECT id FROM admin_actions WHERE action='review_route'")
+        .scalar::<i64>()
+        .await?
+        .unwrap();
+    let inspect = async |action: i64| post(&app, &b, "details", json!({"action":action})).await;
+    inspect(review).await.assert_ok();
+    decide(&app, &b, &[version], "review").await.assert_status(409);
+    decide(&app, &a, &[version], "approve").await.assert_ok();
+    let approval = db::query!("SELECT id FROM admin_actions WHERE action='approve_route'")
+        .scalar::<i64>()
+        .await?
+        .unwrap();
+    post(&app, &a, "details", json!({"action":approval, "version":version}))
+        .await
+        .assert_status(422);
+    inspect(approval + 1).await.assert_status(409);
+    let path = format!("/contributed-routes/{id}");
+    let mut update = draft("New title");
+    update["revision"] = json!(1);
+    update["from_index"] = json!(0);
+    update["to_index"] = json!(2);
+    site.put(&owner, &path, update.clone()).await.assert_ok();
+    decide(&app, &a, &[version], "approve_selected")
+        .await
+        .assert_status(409);
+    let log = app.get("/admin/actions").with_cookies_from(&a).await;
+    log.assert_ok()
+        .assert_inertia()
+        .equals("rows.0.route_title", "First title")
+        .equals("rows.0.revision", 1)
+        .equals("rows.1.route_title", "First title");
+    for text in ["New title", "Note for preview", &owner.user.email, &id] {
+        assert!(!log.text().contains(text));
+    }
+    let detail = inspect(approval).await.json();
+    assert_eq!(detail["route"]["title"], "First title");
+    assert_eq!(detail["route"]["places"][0]["note"], "Note for preview");
+    assert!(detail["previous"].is_null());
+    site.post(&owner, &format!("{path}/withdraw"), json!({"revision":2}))
+        .await
+        .assert_ok();
+    inspect(approval).await.assert_status(409);
+    update["revision"] = json!(2);
+    site.put(&owner, &path, update).await.assert_ok();
+    inspect(review).await.assert_status(409);
+    let log = app.get("/admin/actions").with_cookies_from(&a).await;
+    log.assert_inertia().equals("total", 2);
+    assert!(!log.text().contains("First title"));
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_log_and_selected_approval_recheck_the_account(app: Application) -> laravel::Result<()> {
+    let site = Site::on(&app, Mount::Account);
+    let mut owner = site.person("owner").await?;
+    let a = door(&app, &administrator("first").await?).await;
+    let (_, one) = submit(&site, &owner, "Lookout").await?;
+    let (_, two) = submit(&site, &owner, "Waiting").await?;
+    decide(&app, &a, &[one], "approve_selected").await.assert_ok();
+    let action = db::query!("SELECT id FROM admin_actions WHERE action='approve_route'")
+        .scalar::<i64>()
+        .await?
+        .unwrap();
+    owner.user.ban(None).await?;
+    decide(&app, &a, &[two], "approve_selected").await.assert_status(409);
+    post(&app, &a, "details", json!({"action":action}))
+        .await
+        .assert_status(409);
+    assert!(
+        !app.get("/admin/actions")
+            .with_cookies_from(&a)
+            .await
+            .text()
+            .contains("Lookout")
+    );
+    owner.user.unban().await?;
+    post(&app, &a, "details", json!({"action":action})).await.assert_ok();
+    owner.user.erase().await?;
+    post(&app, &a, "details", json!({"action":action}))
+        .await
+        .assert_status(409);
+    Ok(())
+}
+
+#[laravel::test]
+async fn old_actions_are_linked_only_for_unambiguous_writes_in_the_same_transaction(
+    app: Application,
+) -> laravel::Result<()> {
+    let site = Site::on(&app, Mount::Account);
+    let single = site.person("single").await?;
+    let batch = site.person("batch").await?;
+    let a = door(&app, &administrator("admin").await?).await;
+    let (_, one) = submit(&site, &single, "First").await?;
+    let (_, two) = submit(&site, &batch, "Second").await?;
+    let (_, three) = submit(&site, &batch, "Third").await?;
+    post(&app, &a, "details", json!({"version":one})).await.assert_ok();
+    decide(&app, &a, &[one], "review").await.assert_ok();
+    decide(&app, &a, &[one, two, three], "approve_selected")
+        .await
+        .assert_ok();
+    db::transaction(async |tx| {
+        tx.query("DROP VIEW visible_route_review_actions").statement().await?;
+        tx.query("DROP TABLE route_review_actions").statement().await?;
+        review_history::migrate(tx).await
+    })
+    .await?;
+    let log = app.get("/admin/actions").with_cookies_from(&a).await;
+    log.assert_inertia()
+        .equals("rows.2.route_title", "First")
+        .equals("rows.3.route_title", "First");
+    assert_eq!(
+        db::query!("SELECT count(*) FROM route_review_actions")
+            .scalar::<i64>()
+            .await?,
+        Some(2)
+    );
+    Ok(())
+}
+
+#[laravel::test]
+async fn replacing_rejecting_or_removing_a_revision_never_approves_it_by_accident(
+    app: Application,
+) -> laravel::Result<()> {
+    let site = Site::on(&app, Mount::Account);
+    let owner = site.person("owner").await?;
+    let a = door(&app, &administrator("first").await?).await;
+    let (id, first) = submit(&site, &owner, "A").await?;
+    post(&app, &a, "details", json!({"version":first})).await.assert_ok();
+    decide(&app, &a, &[first], "review").await.assert_ok();
+    decide(&app, &a, &[first], "approve").await.assert_ok();
+    let path = format!("/contributed-routes/{id}");
+    let mut current = first;
+    for (rev, title) in [(1, "B"), (2, "C")] {
+        let mut update = draft(title);
+        update["revision"] = json!(rev);
+        update["from_index"] = json!(0);
+        update["to_index"] = json!(2);
+        site.put(&owner, &path, update).await.assert_ok();
+        decide(&app, &a, &[current], "approve").await.assert_status(409);
+        current = db::query!("SELECT latest_version FROM contributed_routes WHERE id={id}::uuid")
+            .scalar::<i64>()
+            .await?
+            .unwrap();
+        decide(&app, &a, &[current], "approve").await.assert_status(409);
+        post(&app, &a, "details", json!({"version":current})).await.assert_ok();
+        decide(&app, &a, &[current], "review").await.assert_ok();
+    }
+    let preview = post(&app, &a, "details", json!({"version":current})).await.json();
+    assert_eq!(preview["previous"]["title"], "A");
+    assert_eq!(preview["route"]["title"], "C");
+    post(
+        &app,
+        &a,
+        "routes",
+        json!({"ids":[current],"action":"reject","reason":"  "}),
+    )
+    .await
+    .assert_status(422);
+    post(
+        &app,
+        &a,
+        "routes",
+        json!({"ids":[current],"action":"reject","reason":"Check this"}),
+    )
+    .await
+    .assert_ok();
+    assert_eq!(site.get(&owner, &path).await.json()["reason"], "Check this");
+    for (filter, title) in [("accepted", "A"), ("rejected", "C"), ("all", "C")] {
+        app.get(format!("/admin/reviews?status={filter}"))
+            .with_cookies_from(&a)
+            .await
+            .assert_inertia()
+            .equals("rows.0.title", title)
+            .equals("total", 1);
+    }
+    let action = db::query!("SELECT id FROM admin_actions WHERE action='reject_route'")
+        .scalar::<i64>()
+        .await?
+        .unwrap();
+    let log = post(&app, &a, "details", json!({"action":action})).await.json();
+    assert_eq!(log["reason"], "Check this");
+    assert_eq!(log["route"]["title"], "C");
+    assert_eq!(
+        db::query!("SELECT title FROM public_contributed_routes")
+            .scalar::<String>()
+            .await?
+            .as_deref(),
+        Some("A")
+    );
+    post(
+        &app,
+        &a,
+        "routes",
+        json!({"ids":[current],"action":"remove","reason":"Hazard","published":current}),
+    )
+    .await
+    .assert_status(409);
+    post(
+        &app,
+        &a,
+        "routes",
+        json!({"ids":[current],"action":"remove","reason":"Hazard","published":first}),
+    )
+    .await
+    .assert_ok();
+    assert_eq!(
+        db::query!("SELECT count(*) FROM public_contributed_routes")
+            .scalar::<i64>()
+            .await?,
+        Some(0)
+    );
+    assert_eq!(site.get(&owner, &path).await.json()["status"], "removed");
+    post(&app, &a, "details", json!({"action":action}))
+        .await
+        .assert_status(409);
+    Ok(())
+}
+
+#[laravel::test]
+async fn only_approved_routes_show_the_deciding_admin_and_keep_the_date_after_account_deletion(
+    app: Application,
+) -> laravel::Result<()> {
+    let site = Site::on(&app, Mount::Account);
+    let owner = site.person("owner").await?;
+    let deciding = administrator("deciding").await?;
+    let session = door(&app, &administrator("reading").await?).await;
+    let (_, version) = submit(&site, &owner, "Path").await?;
+    let row = async || {
+        let page = app.get("/admin/reviews?status=all").with_cookies_from(&session).await;
+        page.assert_inertia().page().props["rows"][0].clone()
+    };
+    let pending = row().await;
+    assert!(pending.get("approved_by").is_none() && pending.get("approved_at").is_none());
+    decide(&app, &door(&app, &deciding).await, &[version], "approve_selected")
+        .await
+        .assert_ok();
+    let approved = row().await;
+    assert_eq!(approved["approved_by"], "deciding");
+    assert!(approved["approved_at"].is_string());
+    deciding.erase().await?;
+    let deleted = row().await;
+    assert!(deleted.get("approved_by").is_none());
+    assert_eq!(deleted["approved_at"], approved["approved_at"]);
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_link_from_the_public_map_opens_only_the_published_version_even_with_a_newer_draft(
+    app: Application,
+) -> laravel::Result<()> {
+    let site = Site::on(&app, Mount::Account);
+    let owner = site.person("owner").await?;
+    let who = owner.id();
+    db::query!("UPDATE users SET is_admin=true WHERE id={who}")
+        .statement()
+        .await?;
+    let a = door(&app, &owner.user).await;
+    let second = administrator("second").await?;
+    let b = door(&app, &second).await;
+    let (id, version) = submit(&site, &owner, "Published path").await?;
+    let link = format!("/admin/reviews?route={id}");
+    let open = async || app.get(&link).with_cookies_from(&a).await;
+    let inspect = async || post(&app, &a, "details", json!({"published":version})).await;
+    open()
+        .await
+        .assert_inertia()
+        .equals("linkedRoute", true)
+        .equals("total", 0);
+    inspect().await.assert_status(409);
+    decide(&app, &a, &[version], "approve_selected").await.assert_ok();
+    let detail = inspect().await.json();
+    assert_eq!(detail["adminId"], who);
+    assert_eq!(detail["canEdit"], true);
+    assert_eq!(detail["hasNewer"], false);
+    assert_eq!(detail["owner"], who);
+    let other = post(&app, &b, "details", json!({"published":version})).await.json();
+    assert_eq!(other["adminId"], second.id);
+    assert_eq!(other["canEdit"], false);
+    post(&app, &a, "details", json!({"published":version,"version":version}))
+        .await
+        .assert_status(422);
+    laravel::feature::deactivate(app::features::contributed_routes_open).await?;
+    assert_eq!(inspect().await.json()["canEdit"], false);
+    laravel::feature::activate(app::features::contributed_routes_open).await?;
+    let path = format!("/contributed-routes/{id}");
+    let mut update = draft("New draft");
+    update["revision"] = json!(1);
+    update["from_index"] = json!(0);
+    update["to_index"] = json!(2);
+    site.put(&owner, &path, update).await.assert_ok();
+    let page = open().await;
+    page.assert_inertia()
+        .equals("linkedRoute", true)
+        .equals("filters.status", "accepted")
+        .equals("rows.0.id", version)
+        .equals("rows.0.title", "Published path")
+        .equals("rows.0.approved_by", owner.username())
+        .equals("total", 1);
+    assert!(!page.text().contains("New draft"));
+    let filtered = async |query: &str| app.get(format!("/admin/reviews?{query}")).with_cookies_from(&b).await;
+    filtered("status=accepted&q=Published")
+        .await
+        .assert_inertia()
+        .equals("rows.0.id", version)
+        .equals("rows.0.title", "Published path")
+        .equals("rows.0.approved_by", owner.username())
+        .equals("total", 1);
+    filtered("status=accepted&q=New")
+        .await
+        .assert_inertia()
+        .equals("total", 0);
+    filtered("status=all")
+        .await
+        .assert_inertia()
+        .equals("rows.0.title", "New draft")
+        .equals("total", 1);
+    filtered("kind=reports&status=accepted")
+        .await
+        .assert_inertia()
+        .equals("total", 0);
+    let linked = inspect().await.json();
+    assert_eq!(linked["canEdit"], false);
+    assert_eq!(linked["hasNewer"], true);
+    assert_eq!(linked["route"]["title"], "Published path");
+    assert!(linked["previous"].is_null());
+    for route in ["", "invalid", "00000000-0000-0000-0000-000000000000"] {
+        app.get(format!("/admin/reviews?route={route}"))
+            .with_cookies_from(&a)
+            .await
+            .assert_inertia()
+            .equals("linkedRoute", true)
+            .equals("total", 0);
+    }
+    let queue = app.get("/admin/reviews").with_cookies_from(&a).await;
+    queue
+        .assert_inertia()
+        .equals("rows.0.title", "New draft")
+        .equals("total", 1);
+    assert!(!queue.assert_inertia().page().props.contains_key("linkedRoute"));
+    let new = db::query!("SELECT latest_version FROM contributed_routes WHERE id={id}::uuid")
+        .scalar::<i64>()
+        .await?
+        .unwrap();
+    decide(&app, &a, &[new], "approve_selected").await.assert_ok();
+    inspect().await.assert_status(409);
+    site.post(&owner, &format!("{path}/withdraw"), json!({"revision":2}))
+        .await
+        .assert_ok();
+    open().await.assert_inertia().equals("total", 0);
+    post(&app, &a, "details", json!({"published":new}))
+        .await
+        .assert_status(409);
+    Ok(())
+}
+
+#[laravel::test(app=mail_app)]
+async fn removing_the_live_version_also_stops_a_pending_revision(app: Application) -> laravel::Result<()> {
+    let mail = mail::fake();
+    let site = Site::on(&app, Mount::Account);
+    let owner = site.person("owner").await?;
+    let admin = door(&app, &administrator("reviewer").await?).await;
+    let (id, live) = submit(&site, &owner, "Public trail").await?;
+    decide(&app, &admin, &[live], "approve_selected").await.assert_ok();
+    let path = format!("/contributed-routes/{id}");
+    let mut update = draft("Pending trail");
+    update["revision"] = json!(1);
+    update["from_index"] = json!(0);
+    update["to_index"] = json!(2);
+    site.put(&owner, &path, update.clone()).await.assert_ok();
+    let pending = db::query!("SELECT latest_version FROM contributed_routes WHERE id={id}::uuid")
+        .scalar::<i64>()
+        .await?
+        .unwrap();
+    let take_down = async |shown: i64| {
+        post(
+            &app,
+            &admin,
+            "routes",
+            json!({
+                "action":"remove", "ids":[live], "published":shown, "reason":"Private place"
+            }),
+        )
+        .await
+    };
+    take_down(pending).await.assert_status(409);
+    take_down(live).await.assert_ok();
+    let sent = mail.sent::<ReviewNotice>();
+    assert_eq!(sent.len(), 6);
+    assert!(sent.last().unwrap().has_to(&owner.user.email));
+    assert_eq!(site.get(&owner, &path).await.json()["reason"], "Private place");
+    app.get(format!("/api/routes/{id}")).await.assert_status(404);
+    decide(&app, &admin, &[pending], "approve_selected")
+        .await
+        .assert_status(409);
+    update["revision"] = json!(2);
+    site.put(&owner, &path, update).await.assert_status(409);
+    Ok(())
+}
+
+#[laravel::test]
+async fn migrating_to_gravatar_opt_in_quarantines_existing_photos_and_keeps_opt_out(
+    app: Application,
+) -> laravel::Result<()> {
+    let http = laravel::http::client::fake().prevent_stray_requests();
+    let saved = support::accounts::mari().await?.id;
+    let other = support::accounts::kari().await?.id;
+    let off = support::accounts::account("off").await?.id;
+    let before =
+        db::query!("INSERT INTO user_gravatars(user_id,png) VALUES ({saved},'photo') RETURNING image_id::text")
+            .scalar::<String>()
+            .await?
+            .unwrap();
+    // Replay the earlier migration, then model one account turning off the automatic setting.
+    db::transaction(async |tx| {
+        default_gravatars::migrate(tx).await?;
+        tx.query("ALTER TABLE user_gravatars DROP COLUMN opted_in_at")
+            .statement()
+            .await?;
+        Ok(())
+    })
+    .await?;
+    assert_eq!(
+        db::query!("SELECT image_id::text FROM user_gravatars WHERE user_id={saved} AND png='photo'")
+            .scalar::<String>()
+            .await?,
+        Some(before.clone())
+    );
+    assert_eq!(
+        db::query!("SELECT count(*) FROM user_gravatars WHERE user_id={other} AND png IS NULL AND retry_at IS NULL")
+            .scalar::<i64>()
+            .await?,
+        Some(1)
+    );
+    db::query!("DELETE FROM user_gravatars WHERE user_id={off}")
+        .statement()
+        .await?;
+    db::transaction(async |tx| opt_in_gravatars::migrate(tx).await).await?;
+    support::accounts::account("later").await?;
+    app.assert_database_count("user_gravatars", 1).await;
+    assert_eq!(
+        db::query!(
+            "SELECT image_id::text FROM user_gravatars WHERE user_id={saved} AND png='photo' AND opted_in_at IS NULL"
+        )
+        .scalar::<String>()
+        .await?,
+        Some(before.clone())
+    );
+    app.get(format!("/avatars/{before}")).await.assert_status(404);
+    http.assert_sent_count(0);
+    Ok(())
+}
+
+#[laravel::test]
+async fn only_a_current_public_byline_can_offer_contact_or_a_gravatar_even_if_the_username_is_reused(
+    app: Application,
+) -> laravel::Result<()> {
+    let http = laravel::http::client::fake().prevent_stray_requests();
+    let site = Site::on(&app, Mount::Account);
+    let owner = site.person("owner").await?;
+    let reviewer = door(&app, &administrator("reviewer").await?).await;
+    let mut submission = draft("Named path");
+    submission["show_author"] = json!(true);
+    let route = site.post(&owner, "/contributed-routes", submission).await.json();
+    let id = route["id"].as_str().unwrap();
+    let version = db::query!("SELECT latest_version FROM contributed_routes WHERE id={id}::uuid")
+        .scalar::<i64>()
+        .await?
+        .unwrap();
+    decide(&app, &reviewer, &[version], "approve_selected")
+        .await
+        .assert_ok();
+    let preview = async || app.get(format!("/api/routes/{id}")).await.json();
+    let named = preview().await;
+    assert_eq!(named["community"]["author"], owner.username());
+    assert_eq!(named["community"]["can_contact"], true);
+    assert!(named["community"].get("owner_id").is_none());
+    let who = owner.id();
+    assert!(named["community"].get("gravatar").is_none());
+    db::query!("INSERT INTO user_gravatars (user_id,png) VALUES ({who},'old')")
+        .statement()
+        .await?;
+    assert!(preview().await["community"].get("gravatar").is_none());
+    let photo = db::query!("UPDATE user_gravatars SET opted_in_at=now(),png='new',image_id=DEFAULT WHERE user_id={who} RETURNING image_id::text")
+        .scalar::<String>()
+        .await?
+        .unwrap();
+    assert_eq!(preview().await["community"]["gravatar"], photo);
+    assert!(!named.to_string().contains(&owner.user.email));
+    http.assert_sent_count(0);
+    let (anonymous, version) = submit(&site, &owner, "Anonymous path").await?;
+    decide(&app, &reviewer, &[version], "approve_selected")
+        .await
+        .assert_ok();
+    let hidden = app.get(format!("/api/routes/{anonymous}")).await.json();
+    assert!(hidden["community"]["author"].is_null());
+    assert!(hidden["community"].get("gravatar").is_none());
+    assert!(!hidden.to_string().contains(&photo));
+    app.delete("/profile/gravatar")
+        .acting_as(&owner.user)
+        .await
+        .assert_redirect_to("/profile");
+    let disabled = preview().await;
+    assert_eq!(disabled["community"]["can_contact"], true);
+    assert!(disabled["community"].get("gravatar").is_none());
+    app.get(format!("/avatars/{photo}")).await.assert_status(404);
+    http.assert_sent_count(0);
+
+    // With the photo enabled again, neither an old byline nor its new holder may supply an avatar.
+    db::query!("INSERT INTO user_gravatars (user_id,png,opted_in_at) VALUES ({who},'new',now())")
+        .statement()
+        .await?;
+    assert!(preview().await["community"]["gravatar"].is_string());
+    db::query!("UPDATE users SET username='renamed_owner' WHERE id={who}")
+        .statement()
+        .await?;
+    let replacement = site.person("owner2").await?;
+    let replacement = replacement.id();
+    let old = owner.username();
+    db::query!("UPDATE users SET username={old} WHERE id={replacement}")
+        .statement()
+        .await?;
+    let stale = preview().await;
+    assert_eq!(stale["community"]["author"], old);
+    assert!(stale["community"].get("can_contact").is_none());
+    assert!(stale["community"].get("gravatar").is_none());
+    assert!(!stale.to_string().contains("renamed_owner"));
+    owner.user.erase().await?;
+    let erased = preview().await;
+    assert!(erased["community"].get("can_contact").is_none());
+    assert!(erased["community"].get("gravatar").is_none());
+    Ok(())
+}
+
+#[laravel::test]
+async fn privacy_reports_never_publish_and_observations_can_expire_or_be_resolved(
+    app: Application,
+) -> laravel::Result<()> {
+    let site = Site::on(&app, Mount::Account);
+    let owner = site.person("owner").await?;
+    let a = door(&app, &administrator("first").await?).await;
+    let (route_id, version) = submit(&site, &owner, "Forest").await?;
+    post(&app, &a, "details", json!({"version":version})).await.assert_ok();
+    decide(&app, &a, &[version], "review").await.assert_ok();
+    decide(&app, &a, &[version], "approve").await.assert_ok();
+    for category in ["privacy", "danger", "correction"] {
+        let response = site
+            .post(
+                &owner,
+                "/route-reports",
+                json!({"route_id":route_id,"category":category,"revision":version.to_string(),
+            "message":"Synthetic obstacle","observed_on":"2025-01-01","locale":"nb"}),
+            )
+            .await;
+        response.assert_status(201);
+        let id = response.json()["id"].as_str().unwrap().to_owned();
+        app.get("/admin/reviews?kind=reports&q=obstacle")
+            .with_cookies_from(&a)
+            .await
+            .assert_inertia()
+            .equals("total", 1);
+        let detail = post(&app, &a, "details", json!({"report":id})).await.json();
+        assert_eq!(detail["report"]["message"], "Synthetic obstacle");
+        let send = async |action: &str, expires: Option<&str>| {
+            post(
+                &app,
+                &a,
+                "reports",
+                json!({"id":id,"action":action,"expires_on":expires}),
+            )
+            .await
+        };
+        match category {
+            "privacy" => {
+                send("approve", None).await.assert_status(422);
+            }
+            "danger" => {
+                send("approve", Some("2000-01-01")).await.assert_status(422);
+                send("approve", Some("2099-12-31")).await.assert_ok();
+                send("approve", None).await.assert_status(409);
+            }
+            _ => {
+                db::query!("UPDATE route_reports SET target='retired' WHERE id={id}::uuid")
+                    .statement()
+                    .await?;
+                send("approve", None).await.assert_status(409);
+            }
+        }
+        send("resolve", None).await.assert_ok();
+    }
+    Ok(())
+}
+
+#[laravel::test(app=mail_app)]
+async fn notifications_wait_for_commit_and_deliver_only_the_intended_content(app: Application) -> laravel::Result<()> {
+    let mail = mail::fake();
+    let site = Site::on(&app, Mount::Account);
+    let owner = site.person("owner").await?;
+    let admin = administrator("first").await?;
+    let mut banned = administrator("second").await?;
+    banned.ban(None).await?;
+    let a = door(&app, &admin).await;
+    let (id, version) = submit(&site, &owner, "<i>Synthetic</i>").await?;
+    // An earlier valid version makes a premature post-commit callback observable.
+    let rollback: laravel::Result<()> = db::transaction(async |_| {
+        app::community_mail::submitted(version).await?;
+        laravel::abort!(409);
+    })
+    .await;
+    assert!(rollback.is_err());
+    let sent = mail.sent::<ReviewNotice>();
+    assert_eq!(sent.len(), 2);
+    let alert = sent.iter().find(|m| m.has_to(&admin.email)).unwrap();
+    let receipt = sent.iter().find(|m| m.has_to(&owner.user.email)).unwrap();
+    assert!(alert.subject().contains(Locale::Nb.t("mail.reviews.route_alert")));
+    assert!(alert.html().unwrap().contains(&format!("/admin/reviews?q={id}")));
+    assert!(alert.html().unwrap().contains(&format!("@{}", owner.username())));
+    assert!(alert.text().unwrap().contains(&format!("@{}", owner.username())));
+    assert!(receipt.subject().contains(Locale::Es.t("mail.reviews.received")));
+    assert!(
+        receipt
+            .html()
+            .unwrap()
+            .contains(Locale::Es.t("mail.reviews.confirmation"))
+    );
+    assert!(receipt.html().unwrap().contains("/es/gpx#submissions"));
+    assert!(!receipt.html().unwrap().contains("/admin/reviews"));
+    for message in &sent {
+        assert!(message.subject().contains("Synthetic"));
+        let html = message.html().unwrap();
+        assert!(!html.contains("<i>Synthetic</i>"));
+        for body in [html, message.text().unwrap()] {
+            assert!(body.contains("Synthetic"));
+            assert!(body.contains("1,25 km"));
+            for private in [
+                "Note for preview",
+                "Synthetic review text",
+                "10.001",
+                &owner.user.email,
+                &admin.email,
+            ] {
+                assert!(!body.contains(private));
+            }
+        }
+        let [image] = message.attachments() else {
+            panic!("expected one inline route preview")
+        };
+        assert_eq!(image.mime_type(), "image/png");
+        let cid = image.content_id().unwrap();
+        assert!(html.contains(&format!("<img src=\"cid:{cid}\"")));
+        let text = message.text().unwrap();
+        assert!(!text.contains("cid:"));
+        assert_eq!(text.matches("://").count(), 1);
+        assert!(image.bytes().await?.starts_with(b"\x89PNG\r\n\x1a\n"));
+        let mime = String::from_utf8_lossy(&message.to_mime().await?).into_owned();
+        assert!(mime.contains(&format!("Content-ID: <{cid}>")));
+    }
+    post(&app, &a, "details", json!({"version":version})).await.assert_ok();
+    decide(&app, &a, &[version], "review").await.assert_ok();
+    decide(&app, &a, &[version], "approve").await.assert_ok();
+    let sent = mail.sent::<ReviewNotice>();
+    assert_eq!(sent.len(), 3);
+    assert!(sent[2].has_to(owner.user.email.as_str()));
+    assert_eq!(sent[2].subject(), Locale::Es.t("mail.reviews.published"));
+    assert!(sent[2].html().unwrap().contains(&format!("/es/map?r={id}")));
+    assert!(!sent[2].html().unwrap().contains("<i>Synthetic</i>"));
+    assert!(sent[2].text().is_some());
+    let report = site
+        .post(
+            &owner,
+            "/route-reports",
+            json!({"route_id":id,"revision":version.to_string(),
+            "category":"privacy","message":"Confidential details","observed_on":"2025-01-01","locale":"nn"}),
+        )
+        .await;
+    report.assert_status(201);
+    post(
+        &app,
+        &a,
+        "reports",
+        json!({"id":report.json()["id"],"action":"resolve"}),
+    )
+    .await
+    .assert_ok();
+    let sent = mail.sent::<ReviewNotice>();
+    assert_eq!(sent.len(), 5);
+    assert!(sent[3].html().unwrap().contains("kind=reports"));
+    assert!(sent[4].has_to(owner.user.email.as_str()));
+    assert_eq!(sent[4].subject(), Locale::Nn.t("mail.reviews.report"));
+    for message in &sent[3..] {
+        assert!(message.attachments().is_empty());
+        for body in [message.html().unwrap(), message.text().unwrap()] {
+            assert!(!body.contains("Confidential details"));
+            assert!(!body.contains("Synthetic"));
+            assert!(!body.contains(owner.username()));
+        }
+    }
+    Ok(())
+}
+
+#[laravel::test(app=mail_app)]
+async fn each_new_revision_gets_a_receipt_even_without_an_administrator(app: Application) -> laravel::Result<()> {
+    let mail = mail::fake();
+    let site = Site::on(&app, Mount::Account);
+    let owner = site.person("owner").await?;
+    app.post("/account/contributed-routes")
+        .json(draft("Guest"))
+        .await
+        .assert_status(401);
+    mail.assert_nothing_sent();
+    let (id, _) = submit(&site, &owner, "High ridge").await?;
+    let path = format!("/contributed-routes/{id}");
+    let mut update = draft("Lower ridge");
+    update["revision"] = json!(1);
+    update["from_index"] = json!(1);
+    update["to_index"] = json!(2);
+    update["route"]["segments"][0].as_array_mut().unwrap().remove(0);
+    update["locale"] = json!("en");
+    site.put(&owner, &path, update.clone()).await.assert_ok();
+    site.put(&owner, &path, update).await.assert_status(412);
+    let sent = mail.sent::<ReviewNotice>();
+    assert_eq!(sent.len(), 2);
+    assert!(sent.iter().all(|m| m.has_to(&owner.user.email)));
+    assert!(sent[0].subject().contains("High ridge"));
+    assert!(sent[1].subject().contains("Lower ridge"));
+    assert!(sent[1].html().unwrap().contains("/en/gpx#submissions"));
+    assert_ne!(
+        sent[0].attachments()[0].bytes().await?,
+        sent[1].attachments()[0].bytes().await?
+    );
+    Ok(())
+}
+
+#[laravel::test(app=mail_app)]
+async fn queued_mail_rechecks_withdrawal_and_admin_access_and_keeps_both_roles_distinct(
+    app: Application,
+) -> laravel::Result<()> {
+    let mail = mail::fake();
+    let queue = queue::fake();
+    let site = Site::on(&app, Mount::Account);
+    let owner = site.person("owner").await?;
+    let owner_id = owner.id();
+    let retired = administrator("retired").await?.id;
+    db::query!("UPDATE users SET is_admin=true WHERE id={owner_id}")
+        .statement()
+        .await?;
+    let (id, _) = submit(&site, &owner, "Withdrawn").await?;
+    site.post(
+        &owner,
+        &format!("/contributed-routes/{id}/withdraw"),
+        json!({"revision":1}),
+    )
+    .await
+    .assert_ok();
+    submit(&site, &owner, "Current").await?;
+    db::query!("UPDATE users SET is_admin=false WHERE id={retired}")
+        .statement()
+        .await?;
+    queue.assert_pushed_times::<SendReviewNotice>(6);
+    for pushed in queue.pushed::<SendReviewNotice>() {
+        app.job(pushed.job().clone()).await.assert_succeeded();
+    }
+    let sent = mail.sent::<ReviewNotice>();
+    assert_eq!(sent.len(), 2);
+    assert!(
+        sent.iter()
+            .all(|m| m.has_to(&owner.user.email) && m.subject().contains("Current"))
+    );
+    assert!(sent.iter().any(|m| m.html().unwrap().contains("/admin/reviews")));
+    assert!(sent.iter().any(|m| m.html().unwrap().contains("/es/gpx#submissions")));
+    Ok(())
+}
+
+#[laravel::test]
+async fn contribution_switch_is_independent_of_registration(app: Application) -> laravel::Result<()> {
+    let a = door(&app, &administrator("first").await?).await;
+    let site = Site::on(&app, Mount::Account);
+    let owner = site.person("owner").await?;
+    for open in [false, false, true] {
+        app.patch("/admin/settings/routes")
+            .with_cookies_from(&a)
+            .json(json!({"contributed_routes_open":open}))
+            .await
+            .assert_ok();
+        app.get("/admin")
+            .with_cookies_from(&a)
+            .await
+            .assert_inertia()
+            .equals("settings.registration_open", true)
+            .equals("settings.contributed_routes_open", open);
+        assert_eq!(site.get(&owner, "/contributed-routes").await.json()["open"], open);
+    }
+    assert_eq!(
+        db::query!("SELECT count(*) FROM admin_actions WHERE action LIKE '%contributions'")
+            .scalar::<i64>()
+            .await?,
+        Some(2)
+    );
+    Ok(())
+}

@@ -2,23 +2,40 @@
 
 A hiking companion for before, during and after the walk. **[turlink.no](https://turlink.no)**
 
-- **Find** marked trails in Norway, on a map with weather, rain radar and danger warnings.
+- **Find** trails in Norway, on a map with weather, rain radar and danger warnings.
 - **Record** a walk. Places you mark as hidden are cut out on your own device.
 - **Share** it with friends while you walk, or with a link you can take back.
 - **Open and fix GPX files** in the browser, with graphs and 3D, also offline.
 
-In Norwegian (Bokmål and Nynorsk), English and Spanish. Built with Rust, Vue, PostGIS and MapLibre.
+In Norwegian (Bokmål and Nynorsk), English and Spanish.
 
-> Being prepared for its first public release. The code and the guide to running it come first.
+![A made-up walk over Besseggen, with map, numbers and height profile](docs/images/gpx-tool.webp)
+
+## How it is built
+
+One Rust program serves the pages and a JSON API. The interactive parts are Vue and MapLibre, and the data is in
+PostgreSQL with PostGIS. The maths about tracks is one Rust library that also runs in the browser as WebAssembly.
+[Architecture](docs/architecture.md) follows a walk from the phone to a friend's map.
+
+## Run it
+
+With Docker:
+
+```shell
+git clone https://github.com/ekstremedia/turlink.git && cd turlink
+cp .env.example .env
+make up
+```
+
+The first start compiles everything and takes several minutes. Then open <http://localhost:8140>.
+[Getting started](docs/getting-started.md) has the rest, such as a first account and a small map.
 
 ## Read more
 
-- [How it is built](docs/architecture.md)
-- [Contributing](CONTRIBUTING.md)
-- [Reporting a security problem](SECURITY.md)
-- [Code of conduct](CODE_OF_CONDUCT.md)
+[All documents](docs/README.md) · [Contributing](CONTRIBUTING.md) · [Reporting a security problem](SECURITY.md) ·
+[Code of conduct](CODE_OF_CONDUCT.md)
 
 ## Licence
 
-[MIT](LICENSE). Map data, photographs and other borrowed material have their own terms. The licence does not cover the
-TurLink name and logo, so please give your own copy another name.
+[MIT](LICENSE). Fonts, icons, map data and other borrowed material have [their own terms](THIRD_PARTY_NOTICES.md). The
+licence does not cover the TurLink name and logo, so please give your own copy another name.

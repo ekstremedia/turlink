@@ -1,0 +1,176 @@
+// All fixtures are synthetic. The public snapshot includes neither the original GPX nor recording metadata.
+import { describe, expect, it, vi } from 'vite-plus/test';
+import { creditFile, creditLine } from '../../resources/js/route-library/credit';
+import { createRecordCore } from '../../resources/js/record/core';
+import {
+    checkZones,
+    fromFile,
+    fromWalk,
+    initialCut,
+    measure,
+    planBytes,
+    publicationLine,
+    type RouteData,
+} from '../../resources/js/route-library/route';
+import { core, trackFromGpx } from './support';
+
+const zones = vi.hoisted(() => vi.fn());
+vi.mock('../../resources/js/record/store', () => ({ idbStore: () => ({ zones }) }));
+const engine = await createRecordCore(core);
+const route: RouteData = {
+    source: 'gpx',
+    title: 'A & B <park>',
+    description: '<trees> and water',
+    segments: [
+        [
+            [10, 60, 0],
+            [10.01, 60, 5],
+            [10.02, 60, null],
+        ],
+        [
+            [11, 61, 5],
+            [11.02, 61, 7],
+        ],
+    ],
+    places: [{ name: 'P & R', kind: 'parking', note: '<under> trees', lon: 10.01, lat: 60 }],
+};
+
+describe('private plans and published snapshots', () => {
+    it('reopens the corrected line, holes and icon notes with the real GPX engine', async () => {
+        const bytes = new Uint8Array(planBytes(route));
+        const track = await trackFromGpx(bytes);
+        expect(fromFile(track, 'fallback.gpx').route).toEqual(route);
+        expect(new TextDecoder().decode(bytes)).not.toContain('<time>');
+        expect(track.starts).toEqual([0, 3]);
+    });
+    it('keeps credit for a fork without copying the edit journal or creating a false trip reference', async () => {
+        const track = await trackFromGpx(new Uint8Array(planBytes(route)));
+        const credit = { id: 'public', revision: '3', author: 'Walker', title: 'Hill', licence: 'CC-BY-4.0' };
+        const project = { id: 'mine', revision: 2, route: { ...route, source: 'copy' as const, credit } };
+        expect(fromFile(track, 'ignored', project)).toEqual({
+            plan: { plan_id: 'mine', plan_revision: 2 },
+            route: project.route,
+        });
+    });
+    it('escapes the complete credit chain on export without writing private ids or changing the line', async () => {
+        const original = {
+            id: '0044ca0d-afb1-4b76-8ca7-8a59f9a2a210',
+            title: 'Rock & <stream>',
+            author: null,
+            revision: '4',
+            licence: 'CC0',
+        };
+        const credit = {
+            ...original,
+            id: '83d9826e-66dd-437a-a27c-91420db6b18b',
+            title: 'Hill',
+            original,
+            author: 'Walkers',
+            licence: 'CC-BY-4.0',
+        };
+        const file = creditFile(planBytes(route), credit);
+        expect(file).toContain('https://turlink.no/map?r=' + original.id);
+        expect(file).toContain('Rock &amp; &lt;stream&gt;');
+        expect(file).toContain('Hill · Walkers · CC-BY-4.0');
+        expect(creditLine(credit)).toContain('CC0');
+        expect(fromFile(await trackFromGpx(file), 'example').route).toEqual(route);
+        expect(JSON.parse(creditFile('{"type":"FeatureCollection","features":[]}', credit))).toEqual({
+            type: 'FeatureCollection',
+            features: [],
+            attribution: credit,
+        });
+    });
+    it('only offers visible places, including explicit end exceptions, and never private or unknown ones', () => {
+        const p = { uuid: 'place', lat: 60, lon: 10, name: null, kind: 'water', note: null, along_m: 500, edge_m: 400 };
+        const saved = fromWalk(
+            {
+                name: 'Walk',
+                gpx: false,
+                pointCount: 4,
+                places: [
+                    p,
+                    { ...p, only_for_me: true, show_near_ends: true },
+                    { ...p, only_for_me: false, edge_m: 50 },
+                    { ...p, name: 'Allowed', along_m: 50, only_for_me: false, edge_m: 50, show_near_ends: true },
+                    { ...p, only_for_me: false },
+                ],
+                track: {
+                    count: 4,
+                    lon: [10, 11, 12, 13],
+                    lat: [60, 60, 60, 60],
+                    t: [10, 20, 30, 40],
+                    ele: [1, 2, 3, null],
+                    starts: [2],
+                },
+            },
+            'walk',
+            'revision',
+            200,
+        );
+        expect(saved.route.places).toEqual([
+            { name: 'Allowed', kind: 'water', note: null, lat: 60, lon: 10 },
+            { name: null, kind: 'water', note: null, lat: 60, lon: 10 },
+        ]);
+        expect(saved.route.segments).toEqual([
+            [
+                [10, 60, 1],
+                [11, 60, 2],
+            ],
+            [
+                [12, 60, 3],
+                [13, 60, null],
+            ],
+        ]);
+        expect(saved.recording?.along).toEqual([50, 500]);
+        expect(JSON.stringify(saved.route)).not.toMatch(/only_for_me|show_near_ends|uuid|along_m|times|edge_m/);
+    });
+    it('starts with both ends clipped where possible and never leaves a zero-length preview', () => {
+        const along = measure(
+            Array.from({ length: 11 }, (_, i) => [10 + i * 0.001, 60, null]),
+            engine.distance,
+        );
+        expect(initialCut(along)[0]).toBeGreaterThan(0);
+        expect(initialCut(along)[1]).toBeLessThan(10);
+        expect(initialCut(along, 0)).toEqual([0, 10]);
+        expect(initialCut(new Float64Array([0, 1]))).toEqual([0, 1]);
+    });
+    it('distinguishes invalid local checks from a known overlap', async () => {
+        const zone = { lat: 60, lon: 10.005, radius: 100, shift: { bearing: 0, fraction: 0.3 } };
+        zones.mockResolvedValue([zone, { ...zone, radius: 0 }]);
+        await expect(checkZones(route, engine)).rejects.toThrow();
+        zones.mockResolvedValue([zone]);
+        for (const distance of [NaN, null, Infinity])
+            await expect(checkZones(route, { ...engine, distanceToLine: () => distance })).rejects.toThrow();
+    });
+    it('checks the gap itself for hidden zones when joining a copy', async () => {
+        const split: RouteData = {
+            ...route,
+            places: [],
+            segments: [
+                [
+                    [10, 60, 0],
+                    [10.001, 60, 0],
+                ],
+                [
+                    [10.009, 60, 0],
+                    [10.01, 60, 0],
+                ],
+            ],
+        };
+        zones.mockResolvedValue([{ id: 4, lat: 60, lon: 10.005, radius: 100, shift: { bearing: 0, fraction: 0.3 } }]);
+        expect(await checkZones(split, engine)).toBe(true);
+        const joined = publicationLine(split.segments, engine.distance);
+        expect(await checkZones({ ...split, segments: [joined.points] }, engine)).toBe(false);
+    });
+    it('tests the inside of a long leg, individual pins and missing storage before writing', async () => {
+        const zone = { id: 4, lat: 60, lon: 10.005, radius: 100, shift: { bearing: 0, fraction: 0.3 } };
+        zones.mockResolvedValue([zone]);
+        expect(await checkZones(route, engine)).toBe(false);
+        const remote = { ...route, segments: [route.segments[1]!] };
+        expect(await checkZones(remote, engine)).toBe(true);
+        zones.mockResolvedValue([{ ...zone, lon: 10.01 }]);
+        expect(await checkZones(remote, engine)).toBe(false);
+        zones.mockRejectedValue(new Error('offline'));
+        await expect(checkZones(remote, engine)).rejects.toThrow('offline');
+    });
+});

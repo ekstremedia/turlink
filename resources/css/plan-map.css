@@ -1,0 +1,64 @@
+/* A route under review, including the kept ends, and its static fallback without WebGL. */
+.plan-map {
+    position: relative;
+    overflow: hidden;
+    height: clamp(180px, 34dvh, 390px);
+    border-radius: var(--radius);
+    background: var(--raised);
+    color: var(--accent);
+}
+.plan-map-canvas,
+.plan-map > svg {
+    position: absolute;
+    inset: 0;
+    height: 100%;
+    width: 100%;
+}
+/* Keep the middle of the line and the bottom attribution clear even on a short phone preview. */
+.plan-map-fit,
+.plan-map-zoom {
+    position: absolute;
+    top: 8px;
+    background: var(--surface);
+    color: var(--ink);
+    border-radius: 10px;
+    box-shadow: 0 2px 8px #0003;
+}
+.plan-map-fit {
+    left: 8px;
+}
+.plan-map-zoom {
+    right: 8px;
+    display: flex;
+}
+.plan-map-zoom button + button {
+    border-left: 1px solid var(--edge);
+    border-top-left-radius: 0;
+    border-bottom-left-radius: 0;
+}
+.plan-map .square:hover {
+    background: var(--raised);
+    color: var(--accent);
+}
+.plan-map .plan-pin,
+.plan-map .plan-place {
+    border-radius: 50%;
+    border: 2px solid white;
+    background: #247650;
+    width: 16px;
+    height: 16px;
+    box-shadow: 0 1px 4px #0005;
+}
+.plan-map .plan-end {
+    background: #161e1b;
+}
+.plan-map .plan-place {
+    width: 28px;
+    height: 28px;
+    padding: 3px;
+    stroke: white;
+    stroke-width: 2.1;
+    fill: none;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+}

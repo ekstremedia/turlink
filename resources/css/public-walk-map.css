@@ -1,0 +1,245 @@
+@import './map-tokens.css';
+
+/* Visitor controls share the map's colours and targets without loading the recorder's stylesheet. */
+.walk-map {
+    position: relative;
+    container-type: size;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    background: var(--surface);
+}
+/* Match the position dot on the recorder. The ring remains readable over either line. */
+.walk-dot {
+    width: 17px;
+    height: 17px;
+    border-radius: 50%;
+    border: 3px solid var(--ring);
+    background: var(--here);
+    box-shadow:
+        0 0 0 6px color-mix(in srgb, var(--here) 23%, transparent),
+        0 1px 5px var(--edge);
+    pointer-events: none;
+}
+/* The old canvas size must never hold the grid open when a phone turns or the details pane opens. */
+.walk-map .walk-canvas {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+}
+.walk-map.expanded {
+    position: fixed;
+    inset: 0;
+    height: 100dvh;
+    z-index: 100;
+}
+.walk-map [role='alert'] {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+}
+.walk-tools,
+.walk-layers {
+    position: absolute;
+    background: color-mix(in srgb, var(--surface) 95%, transparent);
+    color: var(--ink);
+    box-shadow: var(--lift);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    backdrop-filter: blur(13px);
+}
+.walk-tools {
+    top: 12px;
+    right: 12px;
+    display: flex;
+    flex-direction: column;
+}
+.walk-map.expanded .walk-tools {
+    top: max(12px, env(safe-area-inset-top));
+    right: max(12px, env(safe-area-inset-right));
+}
+.walk-tools button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    width: 44px;
+}
+.walk-tools > div > button {
+    border-radius: var(--radius) var(--radius) 0 0;
+}
+.walk-tools > button {
+    border-top: 1px solid var(--line);
+}
+.walk-tools > button:last-child {
+    border-radius: 0 0 var(--radius) var(--radius);
+}
+.walk-tools button:focus-visible {
+    outline-offset: -3px;
+}
+.walk-tools button:hover:not(:disabled),
+.walk-tools [aria-expanded='true'] {
+    background-color: var(--line);
+}
+.walk-tools :is([aria-pressed='true'], [aria-expanded='true']) {
+    color: var(--accent);
+    background-color: var(--selected);
+}
+.walk-layers {
+    top: -1px;
+    right: calc(100% + 9px);
+    transform-origin: calc(100% + 8px) 22px;
+    width: min(18rem, calc(100cqw - 78px));
+    max-height: calc(100cqh - 60px);
+    padding: 6px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+.walk-layers button {
+    width: 100%;
+    gap: 10px;
+    padding: 4px 6px;
+    text-align: left;
+    font-size: 0.9375rem;
+    border-radius: 8px;
+}
+.walk-layers svg {
+    flex: none;
+    color: var(--accent);
+}
+.walk-layers span {
+    flex: 1;
+    overflow-wrap: anywhere;
+}
+.walk-layers i {
+    flex: none;
+    width: 38px;
+    height: 22px;
+    padding: 3px;
+    border-radius: 11px;
+    background: var(--faint);
+    transition: background-color var(--t-color,) var(--ease);
+}
+.walk-layers i::after {
+    content: '';
+    display: block;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--base);
+    transition: translate var(--t-small) var(--ease);
+}
+.walk-layers [aria-checked='true'] i {
+    background: var(--positive);
+}
+.walk-layers [aria-checked='true'] i::after {
+    translate: 16px 0;
+}
+.walk-bases {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 6rem), 1fr));
+    gap: 6px;
+    padding-bottom: 6px;
+    margin-bottom: 6px;
+    border-bottom: 1px solid var(--line);
+}
+.walk-bases button {
+    flex-direction: column;
+    gap: 4px;
+    padding: 8px;
+    overflow-wrap: anywhere;
+    text-align: center;
+}
+.walk-satellite-notice {
+    display: grid;
+    gap: 12px;
+}
+.walk-satellite-notice .btn {
+    min-height: 44px;
+    height: auto;
+    padding-block: 8px;
+    white-space: normal;
+}
+
+/* Leave the controls free in both orientations. The full credits scroll beside a fixed OK. */
+.walk-credits {
+    position: absolute;
+    left: max(12px, env(safe-area-inset-left));
+    bottom: max(2px, env(safe-area-inset-bottom));
+    max-width: min(420px, 100cqw - 84px);
+    font-size: 0.8125rem;
+}
+.walk-credit-line {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    max-width: 100%;
+    text-align: left;
+}
+.walk-credit-line span {
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: var(--map-credit);
+    color: var(--map-credit-ink);
+    overflow-wrap: anywhere;
+}
+.walk-credits-box {
+    display: flex;
+    gap: 12px;
+    align-items: flex-end;
+    margin-bottom: 10px;
+    padding: 12px;
+    background: var(--surface);
+    border-radius: var(--radius);
+    box-shadow: var(--lift);
+}
+.walk-credits-box > div {
+    max-height: min(10rem, 100cqh - 120px);
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+}
+.walk-credits-box .maplibregl-ctrl.maplibregl-ctrl-attrib {
+    padding: 0;
+    background: none;
+    font: inherit;
+    color: inherit;
+}
+.walk-credits-box .maplibregl-ctrl-attrib a {
+    color: inherit;
+    text-decoration: underline;
+}
+
+/* A short map keeps one row for the tools and leaves the attribution at the bottom clear. */
+@container (height < 360px) {
+    .walk-credits {
+        max-width: min(420px, 100cqw - 24px);
+    }
+    .walk-tools {
+        flex-direction: row;
+    }
+    .walk-tools > div > button {
+        border-radius: var(--radius) 0 0 var(--radius);
+    }
+    .walk-tools > button {
+        border-top: 0;
+        border-left: 1px solid var(--line);
+    }
+    .walk-tools > button:last-child {
+        border-radius: 0 var(--radius) var(--radius) 0;
+    }
+    .walk-layers {
+        transform-origin: calc(100% + 8px) 22px;
+        width: min(18rem, calc(100cqw - 298px));
+    }
+}
+@container (height < 360px) and (width < 560px) {
+    .walk-layers {
+        top: calc(100% + 9px);
+        right: -1px;
+        transform-origin: 22px -8px;
+        width: min(100cqw - 24px, 18rem);
+        max-height: calc(100cqh - 148px);
+    }
+}

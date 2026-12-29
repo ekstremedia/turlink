@@ -1,0 +1,71 @@
+// Component test for the language switcher: four plain links, the current language marked, and
+// nothing that stores a choice.
+import { router } from '@inertiajs/vue3';
+import { createVaporApp } from 'vue';
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
+import LanguageSwitcher from '../../resources/js/components/LanguageSwitcher.vue';
+import { createI18n, I18N_KEY } from '../../resources/js/i18n';
+import en from '../../lang/en.json';
+
+const languages = [
+    { code: 'nb', name: 'Norsk bokmål', href: '/gpx' },
+    { code: 'nn', name: 'Nynorsk', href: '/nn/gpx' },
+    { code: 'en', name: 'English', href: '/en/gpx' },
+    { code: 'es', name: 'Español', href: '/es/gpx' },
+];
+
+describe('LanguageSwitcher', () => {
+    let app: ReturnType<typeof createVaporApp> | undefined;
+
+    afterEach(() => {
+        app?.unmount();
+        app = undefined;
+        vi.restoreAllMocks();
+        document.body.innerHTML = '';
+        localStorage.clear();
+    });
+
+    function mountSwitcher() {
+        const host = document.createElement('div');
+        document.body.append(host);
+        app = createVaporApp(LanguageSwitcher, { languages });
+        app.provide(
+            I18N_KEY,
+            createI18n(() => ({ locale: 'en', messages: en })),
+        );
+        app.mount(host);
+        return host;
+    }
+
+    it('links to the same page in every language', () => {
+        const links = [...mountSwitcher().querySelectorAll('a')];
+
+        expect(links.map((link) => [link.textContent?.trim(), link.getAttribute('href')])).toEqual([
+            ['Norsk bokmål', '/gpx'],
+            ['Nynorsk', '/nn/gpx'],
+            ['English', '/en/gpx'],
+            ['Español', '/es/gpx'],
+        ]);
+        expect(links.map((link) => link.getAttribute('lang'))).toEqual(['nb', 'nn', 'en', 'es']);
+    });
+
+    it('marks only the current language', () => {
+        const current = [...mountSwitcher().querySelectorAll('a[aria-current]')];
+
+        expect(current.map((link) => link.textContent?.trim())).toEqual(['English']);
+    });
+
+    it('is a labelled navigation in the language of the page', () => {
+        expect(mountSwitcher().querySelector('nav')?.getAttribute('aria-label')).toBe('Language');
+    });
+
+    it('asks for the page in the new language and stores nothing', () => {
+        const visit = vi.spyOn(router, 'visit').mockImplementation(() => {});
+        mountSwitcher().querySelectorAll('a')[1]!.click();
+
+        expect(visit).toHaveBeenCalledOnce();
+        expect(visit.mock.calls[0]![0]).toEqual(new URL(`${location.origin}/nn/gpx`));
+        expect(localStorage.length).toBe(0);
+        expect(document.cookie).toBe('');
+    });
+});

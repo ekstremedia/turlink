@@ -1,0 +1,161 @@
+//! The emails the site sends to its accounts, each in the language of the page that asked for it. The views
+//! are `resources/views/mail/`; the framework renders the plain-text version from the same one.
+
+use laravel::mail::{Mailable, Message};
+use laravel::view::{data, view};
+
+use crate::support::Locale;
+
+/// The account event, without device details, addresses, authentication material or location.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Change {
+    /// A browser or app completed a new sign-in.
+    SignIn,
+    /// The owner added a passkey.
+    PasskeyAdded,
+    /// The current password was used to set a new one.
+    PasswordChanged,
+    /// An emailed link was used to set a new password.
+    PasswordReset,
+    /// The sign-in address changed. Only the previously verified address receives this.
+    EmailChanged,
+}
+
+/// A notice that takes the recipient to the ordinary profile without signing anyone in.
+#[derive(Clone)]
+pub struct SecurityMail {
+    /// The page language, or Bokmål for requests without one.
+    pub locale: Locale,
+    /// Which change was committed.
+    pub change: Change,
+}
+
+impl Mailable for SecurityMail {
+    fn build(&self) -> laravel::Result<Message> {
+        let locale = self.locale;
+        let subject = locale.t("mail.security.subject");
+        let body = match self.change {
+            Change::SignIn => locale.t("mail.security.sign_in"),
+            Change::PasskeyAdded => locale.t("mail.security.passkey_added"),
+            Change::PasswordChanged => locale.t("mail.security.password_changed"),
+            Change::PasswordReset => locale.t("mail.security.password_reset"),
+            Change::EmailChanged => locale.t("mail.security.email_changed"),
+        };
+        Ok(Message::new().subject(subject).view(view(
+            "mail.security",
+            data! {
+                lang => locale.code(),
+                title => subject,
+                body => body,
+                note => locale.t("mail.security.note"),
+                button => locale.t("account.profile.title"),
+                fallback => locale.t("mail.reset.fallback"),
+                url => format!("{}{}", laravel::config().app.url.trim_end_matches('/'), locale.path("/profile")),
+            },
+        )))
+    }
+}
+
+/// The link to a new password (`handlers::password_resets`). Queued with `mail::to(..).queue(..)`, which
+/// encrypts it: the address in it holds the single-use token.
+#[derive(Debug, Clone)]
+pub struct ResetPasswordMail {
+    /// The language of the page the link was asked for on.
+    pub locale: Locale,
+    /// Whose password the link changes, without the `@`.
+    pub username: String,
+    /// The reset page's full address, with the token and the email address in it.
+    pub url: String,
+}
+
+impl Mailable for ResetPasswordMail {
+    fn build(&self) -> laravel::Result<Message> {
+        let locale = self.locale;
+        let subject = locale.t("mail.reset.subject");
+        let body = locale.t("mail.reset.body").replace("{username}", &self.username);
+
+        Ok(Message::new().subject(subject).view(view(
+            "mail.reset-password",
+            data! {
+                lang => locale.code(),
+                title => subject,
+                body => body,
+                button => locale.t("mail.reset.button"),
+                note => locale.t("mail.reset.note"),
+                fallback => locale.t("mail.reset.fallback"),
+                url => self.url,
+            },
+        )))
+    }
+}
+
+/// A one-time code for the profile that requested it. Queue encryption protects the message at rest.
+#[derive(Clone)]
+pub struct VerifyEmail {
+    /// Language of the signed-in page.
+    pub locale: Locale,
+    /// The short-lived code, kept out of the URL and subject.
+    pub code: String,
+}
+
+impl Mailable for VerifyEmail {
+    fn build(&self) -> laravel::Result<Message> {
+        let locale = self.locale;
+        let subject = locale.t("mail.verify.subject");
+        Ok(Message::new().subject(subject).view(view(
+            "mail.verify",
+            data! {
+                lang => locale.code(),
+                title => subject,
+                body => locale.t("mail.verify.body"),
+                code => &self.code,
+                fallback => locale.t("mail.reset.fallback"),
+                button => locale.t("account.profile.title"),
+                url => format!("{}{}", laravel::config().app.url.trim_end_matches('/'), locale.path("/profile")),
+                note => locale.t("mail.verify.note"),
+            },
+        )))
+    }
+}
+
+/// A localized invitation to open the map or respond to a request after signing in.
+#[derive(Debug, Clone)]
+pub enum AccountNotice {
+    /// A new account created through public registration.
+    Welcome(Locale),
+    /// A new request still waiting for an answer.
+    FriendRequest(Locale),
+}
+
+impl Mailable for AccountNotice {
+    fn build(&self) -> laravel::Result<Message> {
+        let (locale, title, body, button, page) = match *self {
+            Self::Welcome(locale) => (
+                locale,
+                locale.t("mail.welcome.subject"),
+                locale.t("mail.welcome.body"),
+                locale.t("mail.welcome.button"),
+                "/map",
+            ),
+            Self::FriendRequest(locale) => (
+                locale,
+                locale.t("mail.request.subject"),
+                locale.t("mail.request.body"),
+                locale.t("mail.request.button"),
+                "/friends",
+            ),
+        };
+        let url = format!(
+            "{}{}",
+            laravel::config().app.url.trim_end_matches('/'),
+            locale.path(page)
+        );
+        Ok(Message::new().subject(title).view(view(
+            "mail.base",
+            data! {
+                lang => locale.code(), title, body, button, url,
+                fallback => locale.t("mail.reset.fallback"),
+            },
+        )))
+    }
+}

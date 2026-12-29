@@ -1,0 +1,19 @@
+; The web server: the release binary, listening on SERVER_HOST and SERVER_PORT in .env, behind your web server.
+; An example with made-up paths and a made-up user. Copy it to /etc/supervisor/conf.d/turlink-web.conf and change them.
+; Keep that name and the line `directory=`: the scripts in bin/ know the live checkout by them.
+[program:turlink-web]
+command=/srv/turlink/target/release/turlink-web
+directory=/srv/turlink
+user=turlink
+environment=HOME="/srv/turlink"
+autostart=true
+autorestart=true
+startsecs=2
+; SIGTERM: the server stops accepting connections and lets in-flight requests
+; finish for SERVER_SHUTDOWN_TIMEOUT (20s); this must stay above that.
+stopsignal=TERM
+stopwaitsecs=30
+redirect_stderr=true
+stdout_logfile=/var/log/supervisor/turlink-web.log
+stdout_logfile_maxbytes=20MB
+stdout_logfile_backups=5

@@ -1,0 +1,33 @@
+/* One date and a short reading list per release. Let long labels wrap at large text sizes. */
+.release {
+    margin-top: 32px;
+    border-top: 1px solid var(--line);
+    padding-top: 24px;
+    overflow-wrap: anywhere;
+}
+.release h2 {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    margin-top: 0;
+}
+.release h2 span,
+.release time {
+    font: 1rem/1.5 var(--font);
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+}
+.release ul {
+    margin: 12px 0 0;
+    padding-left: 1.25em;
+    list-style: disc;
+    font-size: 1.0625rem;
+    line-height: 1.55;
+}
+.release li::marker {
+    color: var(--accent);
+}
+.release li + li {
+    margin-top: 8px;
+}

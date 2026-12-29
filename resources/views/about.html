@@ -1,0 +1,80 @@
+{#
+    The common questions and their answers, `/about` (src/http/handlers/about.rs): each question is a heading and its answer begins
+    in the first sentence under it, so that a person, a search engine and an assistant all find it (docs/seo.md). A plain view like the
+    front page: one response, CSS inline, inline theme and language scripts and nothing from other hosts. Every text is lang/<code>.json (`t`).
+-#}
+{%- macro icon(name, size=20) -%}
+<svg aria-hidden="true" width="{{ size }}" height="{{ size }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">{{ icons[name] | safe }}</svg>
+{%- endmacro -%}
+<!DOCTYPE html>
+<html lang="{{ locale }}" data-theme="dark">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        {{ head() }}
+        {# A shared link is a card with a large picture on X too, which reads the rest from the Open Graph tags (support/public_pages.rs). #}
+        <meta name="twitter:card" content="summary_large_image">
+        {% include "partials.theme" %}
+        <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+        <link rel="icon" href="/favicon.ico" sizes="32x32">
+        <link rel="preload" href="/fonts/manrope-700.woff2" as="font" type="font/woff2" crossorigin>
+        <link rel="preload" href="/fonts/dm-sans-400.woff2" as="font" type="font/woff2" crossorigin>
+        <style>{{ css | safe }}</style>
+    </head>
+    <body>
+        <div class="quiet answers{% if not contours %} summit{% endif %}">
+            {% if contours %}
+                {% include "partials.page_contours" %}
+            {% else %}
+                {% include "partials.summit" %}
+            {% endif %}
+            <header class="quiet-head wrap">
+                <a class="brand" href="{{ home_href }}" aria-label="{{ t['nav.home_label'] }}">
+                    <svg aria-hidden="true" viewBox="0 0 50 40" fill="none">
+                        <path d="M2 34 19 5l9 15.5 5.7-9.5L47 34H31L19 14 7.5 34Z" fill="currentColor"/>
+                        <path d="m30.5 25 3.2-5 5.5 9.4H33Z" fill="var(--logo-cut)"/>
+                        <circle cx="39.5" cy="6.5" r="3.7" fill="currentColor"/>
+                        <path d="M13 34c4.5-6.2 10.6-3.7 6.4-8.5-1.8-2 .2-3.6 2-4.7-1 1.9-.8 2.9.9 4.1 6.3 4.4.6 6.3-1.6 9.1Z" fill="currentColor"/>
+                    </svg>TurLink</a>
+                <a class="quiet-link when-guest" href="{{ login_href }}">{{ t["nav.login"] }}</a>
+                <a class="quiet-link when-account" href="{{ profile_href }}">{{ t["nav.profile"] }}</a>
+            </header>
+            <main class="quiet-main wrap">
+                {% block reading %}
+                <h1>{{ t["about.heading"] }}</h1>
+                <p>{{ t["about.intro"] }}</p>
+                <a class="btn primary big" href="{{ map_href }}">{{ t["landing.cta"] }}</a>
+                <h2>{{ t["about.account_q"] }}</h2>
+                <p>{{ t["about.account_a"] }}</p>
+                <h2>{{ t["about.open_q"] }}</h2>
+                <p>{{ t["about.open_a"] }}</p>
+                <a class="onward" href="{{ gpx_href }}">{{ t["about.open_link"] }}</a>
+                <h2>{{ t["about.upload_q"] }}</h2>
+                <p>{{ t["about.upload_a"] }}</p>
+                <h2>{{ t["about.routes_q"] }}</h2>
+                <p>{{ t["about.routes_a"] }}</p>
+                <h2>{{ t["about.private_q"] }}</h2>
+                <p>{{ t["about.private_a"] }}</p>
+                {% endblock %}
+            </main>
+            <footer class="quiet-foot wrap">
+                <div class="quiet-foot-end">
+                    {# The language lives in the address. Each link works on its own without JavaScript. #}
+                    <details class="lang">
+                        <summary><span class="sr-only">{{ t["common.language"] }}: </span>{% for language in languages if language.code == locale %}{{ language.name }}{% endfor %}{{ icon("chevron-up", 15) }}</summary>
+                        <ul>
+                            {%- for language in languages %}
+                            <li><a href="{{ language.href }}" hreflang="{{ language.code }}" lang="{{ language.code }}"{% if language.code == locale %} aria-current="page"{% endif %}>{{ language.name }}</a></li>
+                            {%- endfor %}
+                        </ul>
+                    </details>
+                    <button type="button" class="square" data-theme-switch>
+                        <span class="when-dark">{{ icon("sun", 21) }}<span class="sr-only">{{ t["nav.theme_light"] }}</span></span>
+                        <span class="when-light">{{ icon("moon", 21) }}<span class="sr-only">{{ t["nav.theme_dark"] }}</span></span>
+                    </button>
+                </div>
+            </footer>
+        </div>
+        {% include "partials.languages" %}
+    </body>
+</html>

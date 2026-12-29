@@ -1,21 +1,32 @@
-name: Feature
+name: Feature or idea
 description: Something TurLink should do that it does not do today
-labels: [enhancement, needs-triage]
+labels: [enhancement]
 body:
     - type: textarea
       id: want
       attributes:
-          label: What you want to do
-          description: What you would like to get done on or around a walk, more than how it should look.
+          label: What you want
+          description: What you would do with it, as somebody out walking or planning a walk.
       validations:
           required: true
+    - type: dropdown
+      id: where
+      attributes:
+          label: Where you would use it
+          multiple: true
+          options: [Web, Android, iPhone]
     - type: textarea
       id: why
       attributes:
-          label: Why it helps
-          description: What you do today instead, and who else would use it.
+          label: Why
+          description: What you do today instead, or what goes wrong without it.
     - type: textarea
       id: done
       attributes:
           label: Done when
           description: What has to be true before this can be closed.
+    - type: textarea
+      id: notes
+      attributes:
+          label: Notes
+          description: Constraints, sketches, open questions, things already ruled out.

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="TurLink synthetic fixtures" xmlns="http://www.topografix.com/GPX/1/1">
+<trk><trkseg>
+<trkpt lat="61.500000" lon="8.800000"><ele>1000.0</ele><time>2026-07-04T06:30:00Z</time></trkpt>
+<trkpt lat="61.500100" lon="8.800100"><ele>1001.0</ele><time>2026-07-04T06:30:02Z</time></trkpt>
+<trkpt lat="north" lon="8.800200"><ele>1002.0</ele><time>2026-07-04T06:30:04Z</time></trkpt>
+</trkseg></trk></gpx>

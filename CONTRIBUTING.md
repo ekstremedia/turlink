@@ -1,37 +1,77 @@
-# Contributing to TurLink
+# Contributing
 
 Thank you for wanting to help. This page says how to report something and how a change gets in.
 
 ## Keep real walks out
 
-A GPS track shows where somebody lives and when they are away. **Never put a real track, position, share link
-or screenshot of a real walk** in an issue, a pull request or a test. Make one up, or describe it in words.
+A GPS track shows where somebody lives and when they are away. Never put a real track, position, share link or
+screenshot of a real walk in an issue, a pull request or a test. Make one up. `tests/fixtures/gpx/` has made-up files to
+start from. The walks in `gpx/` are the one exception, shared on purpose as examples.
 
 ## Reporting a bug or an idea
 
-Search the [issues](https://github.com/ekstremedia/turlink/issues) first, then use one of the forms. English is
-best, and Norwegian is fine. Security problems go through [SECURITY.md](SECURITY.md), not an issue.
+Search [the issues](https://github.com/ekstremedia/turlink/issues) first, then open one with the form that fits. English
+is best and Norwegian is fine. Security and privacy holes are reported in private, as [SECURITY.md](SECURITY.md) says.
 
 ## Changing something
 
-1. For anything bigger than a small fix, open an issue first, so that nobody does the work twice.
-2. Make a branch, and keep the pull request to one thing.
-3. Write tests for what you change. A bug fix starts with a test that fails because of the bug.
-4. Say in the pull request what you ran and what you saw.
+1. Open an issue first for anything bigger than a small fix, so that nobody builds something that cannot be merged.
+2. Get the site running with [Getting started](docs/getting-started.md), and read [AGENTS.md](AGENTS.md). It has the
+   rules for the code, for people as much as for coding agents.
+3. Make a branch from `main`, with one thing in each pull request. `make worktree name=<name>` gives the branch a
+   directory and a site of its own.
+4. Write tests in the same change. A bug fix starts with a test that fails.
+5. Run the checks that cover the change. [Testing](docs/testing.md) says which.
+6. Open the pull request, and say what you ran, what you did not run, and what you looked at yourself.
 
-A maintainer reviews it, and also approves automated checks for new contributors.
+A maintainer reads every pull request, starts the automated checks and merges.
 
 ## What we look for
 
-- **Fast.** Speed is the first requirement of every page. Measure a change that could cost something.
-- **Private.** A trip is private until its owner shares it. Nothing new may weaken that.
-- **Clear.** Code that reads like the code around it, with comments that say why.
-- **Four languages.** Every visible text exists in Bokmål, Nynorsk, English and Spanish. Write the ones you can and
-  say which are missing.
+[AGENTS.md](AGENTS.md) has the full bar. These are what a review most often asks about:
 
-Code, comments and commits are in English.
+- **Fast.** Speed is the first requirement. Measure a page or a query that could get slower, and give the numbers.
+- **Private.** Nothing new leaves the device or reaches another person without the owner's choice. Read
+  [Privacy](docs/privacy.md) before you change what is stored, sent or shared.
+- **Clear.** Code, comments and commits are in English. A comment says why, not what.
+- **In four languages.** Every visible text is a key in all four files in `lang/`. Bokmål is the source.
+
+You do not have to know all four languages. Write what you can, and say in the pull request which texts need a
+translator. Corrections to the Nynorsk and Spanish are very welcome, because no native speaker has proofread them yet.
+Their labels inside the 3D map are in `resources/js/map/strings.ts`.
+
+## Changes that need something extra
+
+| You change | Do this too |
+| --- | --- |
+| A table | Add a migration, never edit an old one. Say in `bin/sync-tables.txt` whether the table goes along when an account is copied to another machine, and in `deployment/postgres/mcp-role.sql` whether coding agents may read it. Tests fail until both are there |
+| An address under `/api` | Update [the API](docs/app-api.md). Apps that are already installed keep reading the old answer, so do not rename or remove a field |
+| What the map or the recorder does | Update [the map's rules](docs/map-screen.md), which the apps follow too |
+| Something people will notice | Write a short note for them. See [Release notes](docs/changelog.md) |
+| A new page | Decide whether it is public. See [Being found](docs/seo.md) |
+| Anything, before you send it | Run `npm run test:guide`. If it names a file you changed, see [Agent tools](docs/agent-tools.md#keeping-the-guide-current) |
+
+## Dependencies
+
+Each new one is a decision, so say why in the pull request. A page may not load anything from another host, and what
+`crates/turlink-core` depends on is downloaded by every browser that runs it.
+
+Permissive licences and MPL-2.0 are accepted. GPL, AGPL and LGPL are not, unless the maintainer has agreed first.
+`deny.toml` checks the Rust crates:
+
+```shell
+cargo install --locked cargo-deny@0.22.2
+cargo deny check
+```
+
+These versions are held back on purpose:
+
+- `vue` is an exact release candidate of 3.6, for Vapor.
+- TypeScript stays on 5.9 until `vue-tsc` supports a newer one.
+- [`kart3d`](https://github.com/ekstremedia/kart3d) is an exact version, because its interface may change between any
+  two.
 
 ## Licence of what you send
 
-What you contribute is under the project's [MIT licence](LICENSE). Say where any borrowed code, data or picture comes
-from, and under which licence.
+TurLink is under the [MIT licence](LICENSE), and what you send is shared under the same. If you borrow code, data or
+pictures, say where they come from and which licence they have.

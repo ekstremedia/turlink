@@ -1,0 +1,460 @@
+// A contributed preview is pinned to its version, including copy and report actions.
+import { describe, it, expect, vi } from 'vite-plus/test';
+import {
+    id,
+    press,
+    text,
+    reply,
+    uuid,
+    preview,
+    server,
+    mountFinder,
+    row,
+    page,
+    searches,
+} from './route-finder-support';
+import { easing, nextTick } from './mount';
+import { accountWith, setupMap } from './map-support';
+import { shareSheetSource } from '../../resources/js/components/map/share-sheet-source';
+import nb from '../../lang/nb.json';
+
+const post = vi.hoisted(() => vi.fn());
+vi.mock('../../resources/js/route-library/account', () => ({
+    libraryAccount: async () => ({ id: 7, current: () => true, api: { routes: post } }),
+}));
+
+const route = {
+    ...preview({
+        kind: 'outing',
+        community_revision: '93',
+        name: 'Syntetisk tur',
+        route_id: uuid(1),
+        finish: 'one_way',
+        total_m: 640,
+    }),
+    revision: '93',
+    community: {
+        author: null,
+        licence: 'CC0',
+        description: '<b>tekst</b>',
+        duration_s: 3600,
+        ascent_m: 15,
+        month: '2025-03',
+        months: [3, 4],
+        suitable: ['children'],
+        access: 'Ta bussen',
+        changes: '',
+        credit: null,
+        places: [{ name: null, note: 'Ved elva', kind: 'parking', lat: 60.01, lon: 10.07 }],
+    },
+    notice: {
+        source_url: '',
+        licence_url: 'https://creativecommons.org/publicdomain/zero/1.0/',
+        attribution: 'TurLink',
+    },
+};
+async function open(account: boolean | 'admin' = false, details: object = {}) {
+    HTMLDialogElement.prototype.showModal = function () {
+        this.setAttribute('open', '');
+    };
+    HTMLDialogElement.prototype.close = function () {
+        this.removeAttribute('open');
+    };
+    const discovered = accountWith(0);
+    if (account === 'admin' && discovered.kind === 'account') discovered.me.admin = true;
+    const harness = setupMap(account ? { discovered } : {});
+    if (account) {
+        localStorage.setItem('turlink-account', '1');
+        localStorage.setItem('turlink-account-id', '7');
+        harness.api.favourites = async () => ({ status: 200, body: { favourites: [] } });
+    }
+    server.queue.push(
+        reply({
+            ...page([row(1, { community_revision: '93', walker_elsewhere: true }), row(2)]),
+            in_area: 1,
+            total: 2,
+        }),
+    );
+    const { host } = await mountFinder({ harness });
+    const names = [...host.querySelectorAll('.route-rows .route-source')].map((badge) => badge.textContent);
+    expect(names).toEqual([nb['routes.community.walkers'], nb['routes.community.catalogue']]);
+    server.queue.push(reply({ ...route, community: { ...route.community, ...details } }));
+    await press(id(host, 'route-row-' + uuid(1)));
+    await vi.waitFor(() => expect(host.querySelector('.walker-details')).not.toBeNull());
+    return host;
+}
+
+describe('walker routes', () => {
+    it('reserves the source badge in each short row before a result block is drawn', async () => {
+        const { host } = await mountFinder();
+        const block = host.querySelector<HTMLElement>('.route-block')!;
+        expect(block.querySelectorAll('.route-source')).toHaveLength(2);
+        expect(block.style.getPropertyValue('--high')).toBe('172px');
+    });
+
+    it('reads from the name to the walk’s figures, the button, what it is like and who walked it', async () => {
+        const host = await open(true, { author: 'lina', can_contact: true, ascent_m: 34.75, duration_s: 3900 });
+        const panel = id(host, 'route-preview')!;
+        const author = id(host, 'route-author')!;
+        expect(author.querySelector('strong')?.textContent).toBe('lina');
+        expect(author.textContent).toContain(nb['routes.preview.walker']);
+        expect(author.querySelector('[aria-hidden="true"]')?.textContent?.trim()).toBe('L');
+        expect(author.querySelector('.walker-avatar img')).toBeNull();
+        const stats = id(panel, 'route-details')!;
+        expect(stats.querySelectorAll('dl > div')).toHaveLength(3);
+        expect(text(stats, 'route-details-length')).toContain('640 m');
+        expect(text(stats, 'route-details-ascent')).toContain('35 m');
+        expect(text(stats, 'route-details-time')).toContain('1 t 5 min');
+        const order = ['title', 'details', 'description', 'author', 'places', 'messages'].map((what) =>
+            id(host, what === 'title' ? 'route-preview-title' : `route-${what}`)!,
+        );
+        for (const [at, part] of order.slice(1).entries())
+            expect(order[at]!.compareDocumentPosition(part) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(panel.querySelector('a[href*="creativecommons.org"]')?.textContent?.trim()).toBe('CC0');
+    });
+
+    it('shows the initial while the guest waits for the named walker’s picture', async () => {
+        const host = await open(false, { author: 'lina', can_contact: true, gravatar: uuid(42) });
+        const badge = host.querySelector('.walker-avatar')!;
+        const photo = badge.querySelector('img')!;
+        expect(badge.textContent?.trim()).toBe('L');
+        expect(photo.hidden).toBe(true);
+        photo.dispatchEvent(new Event('load'));
+        await vi.waitFor(() => expect(photo.hidden).toBe(false));
+        expect(badge.textContent?.trim()).toBe('');
+    });
+
+    it('shows the initial if no Gravatar was found', async () => {
+        const host = await open(false, { author: 'lina', can_contact: true, gravatar: uuid(42) });
+        const badge = host.querySelector('.walker-avatar')!;
+        const photo = badge.querySelector('img')!;
+        expect(photo?.getAttribute('src')).toBe('/avatars/' + uuid(42));
+        expect(photo.alt).toBe('');
+        photo.dispatchEvent(new Event('error'));
+        await vi.waitFor(() => expect(badge.querySelector('img')).toBeNull());
+        expect(badge.textContent?.trim()).toBe('L');
+    });
+
+    it.each([
+        { author: null, can_contact: true },
+        { author: 'lina', can_contact: false },
+    ])('does not fetch a photo for an anonymous or historic byline %o', async (credit) => {
+        const host = await open(false, { ...credit, gravatar: uuid(42) });
+        expect(host.querySelector('.walker-avatar img')).toBeNull();
+    });
+
+    it('opens Friends with just the author, waits for an explicit request and returns to the route', async () => {
+        const host = await open(true, { author: 'lina', can_contact: true });
+        shareSheetSource.texts = async () => nb;
+        const writes: string[] = [];
+        const original = fetch;
+        vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+            if (!url.startsWith('/account/')) return original(url, init);
+            if (init?.method && init.method !== 'GET') writes.push(url);
+            if (url === '/account/me')
+                return reply({ user: { id: 7 }, badges: { friend_requests: 0, shared_trips: 0 } });
+            return reply(url === '/account/friends' ? { friendships: [] } : { blocks: [] });
+        });
+        const field = () => id(host, 'friends-add-field') as HTMLInputElement;
+        const close = () =>
+            press(id(host, 'map-friends-panel')!.closest('dialog')!.querySelector('.modal-head button'));
+        const befriend = async () => {
+            await press(id(host, 'route-more'));
+            await press(id(host, 'route-friend'));
+        };
+        await befriend();
+        await vi.waitFor(() => expect(field()?.value).toBe('lina'));
+        expect(document.activeElement).toBe(field());
+        expect(id(host, 'live-offer')).toBeNull();
+        await close();
+        // The menu it was asked for in is gone: the focus is on the button that opened that.
+        expect(document.activeElement).toBe(id(host, 'route-more'));
+        await press(id(host, 'map-friends'));
+        await vi.waitFor(() => expect(id(host, 'friend-add-toggle')?.getAttribute('aria-expanded')).toBe('false'));
+        expect(field()).toBeNull();
+        await press(id(host, 'friend-add-toggle'));
+        await vi.waitFor(() => expect(field().readOnly).toBe(false));
+        expect(field().value).toBe('');
+        field().value = 'earlier_draft';
+        field().dispatchEvent(new Event('input', { bubbles: true }));
+        await close();
+        await befriend();
+        await vi.waitFor(() => expect(field().value).toBe('lina'));
+        await close();
+        await press(id(host, 'map-friends'));
+        await vi.waitFor(() => expect(field().value).toBe('earlier_draft'));
+        expect(writes).toEqual([]);
+    });
+
+    it.each([
+        [false, 'lina', true],
+        [true, 'Kari', true],
+        [true, 'lina', false],
+        [true, 'lina', undefined],
+        [true, null, true],
+    ] as const)(
+        'offers no friend action for viewer %s, author %s and availability %s',
+        async (account, author, can_contact) => {
+            const host = await open(account, { author, can_contact });
+            await press(id(host, 'route-more'));
+            expect(id(host, account ? 'route-copy' : 'route-more-login')).not.toBeNull();
+            expect(id(host, 'route-friend')).toBeNull();
+            expect(id(host, 'route-admin')).toBeNull();
+        },
+    );
+
+    it('links admins to the review even without a public name and omits unavailable measures', async () => {
+        const host = await open('admin', { ascent_m: null, duration_s: null, places: [] });
+        await press(id(host, 'route-more'));
+        const link = id(host, 'route-admin')!;
+        expect(link.getAttribute('href')).toBe('/admin/reviews?route=' + uuid(1));
+        expect(link.getAttribute('target')).toBe('_blank');
+        expect(link.getAttribute('rel')).toContain('noopener');
+        expect(id(host, 'route-friend')).toBeNull();
+        expect(id(host, 'route-details-ascent')).toBeNull();
+        expect(id(host, 'route-details-time')).toBeNull();
+        // None is no news: neither "0 places" nor a row that holds none.
+        expect(id(host, 'route-places')).toBeNull();
+        expect(id(host, 'route-details')!.textContent).not.toMatch(/\b0\b/);
+    });
+
+    it('shows reviewed observations separately from a published route, without interpreting markup', async () => {
+        server.reports = [
+            {
+                category: 'danger',
+                observed_on: '2026-12-23',
+                expires_on: null,
+                lon: null,
+                lat: null,
+                message: '<b>Is</b>',
+            },
+        ];
+        const host = await open();
+        await vi.waitFor(() =>
+            expect(host.querySelector('.walker-note.is-hazard')?.textContent).toContain('<b>Is</b>'),
+        );
+        expect(host.querySelector('.walker-note b')).toBeNull();
+        expect(host.querySelector('.walker-note time')?.getAttribute('datetime')).toBe('2026-12-23');
+    });
+
+    it('shows the public calendar date without shifting it to the browser time zone', async () => {
+        const host = await open(false, { month: undefined, walked_on: '2024-02-29' });
+        const date = host.querySelector('[data-testid="route-author"] time[datetime="2024-02-29"]');
+        expect(date?.textContent).toContain('29. februar 2024');
+    });
+
+    it('keeps the source when searching and uses the version on the row for the preview', async () => {
+        const host = await open();
+        expect(searches()[0]!.body?.source).toBe('all');
+        expect(server.asked.map((call) => call.url)).toContain('/api/routes/' + uuid(1) + '?revision=93');
+        expect(server.asked.map((call) => call.url)).toContain('/api/routes/' + uuid(1) + '/reports?revision=93');
+        expect(text(host, 'route-author')).toContain(nb['routes.community.anonymous']);
+        expect(text(host, 'route-author')).toContain(nb['routes.community.walked'].replace('{month}', 'mars 2025'));
+        expect(text(host, 'route-places')).toContain('Parkering');
+        expect(text(host, 'route-places')).toContain('Ved elva');
+        expect(text(host, 'route-description')).toBe('<b>tekst</b>');
+        expect(id(host, 'route-preview')!.querySelector('b')).toBeNull();
+        expect(id(host, 'route-report-signin')!.getAttribute('href')).toBe('/login');
+        await press(id(host, 'route-more'));
+        expect(id(host, 'route-more-login')!.getAttribute('href')).toBe('/login');
+        expect(id(host, 'route-copy')).toBeNull();
+        expect(id(host, 'route-report-open')).toBeNull();
+        await press(id(host, 'route-back'));
+        await press(id(host, 'route-activities'));
+        const source = id(host, 'route-source') as HTMLSelectElement;
+        source.value = 'walkers';
+        source.dispatchEvent(new Event('change', { bubbles: true }));
+        await vi.waitFor(() => expect(searches().at(-1)?.body?.source).toBe('walkers'), { timeout: 2500 });
+    });
+    it('submits only an explicit report and offers copying the approved version', async () => {
+        const host = await open(true);
+        post.mockResolvedValueOnce({ status: 409 });
+        await press(id(host, 'route-more'));
+        await press(id(host, 'route-copy'));
+        await vi.waitFor(() =>
+            expect(post).toHaveBeenCalledWith('POST', 'route-plans', { copy_id: uuid(1), copy_revision: '93' }),
+        );
+        // The menu stays and says why, where the press was.
+        expect(id(host, 'route-more-menu')!.querySelector('[role="alert"]')!.textContent).toBe(
+            nb['routes.community.changed'],
+        );
+        await press(id(host, 'route-more-report'));
+        await vi.waitFor(() => expect(id(host, 'route-report-message')).not.toBeNull());
+        expect(id(host, 'route-messages-toggle')!.getAttribute('aria-expanded')).toBe('true');
+        expect(id(host, 'route-more-menu')!.closest('dialog')!.open).toBe(false);
+        expect(document.activeElement).toBe(id(host, 'route-report-category'));
+        const message = id(host, 'route-report-message') as HTMLTextAreaElement;
+        message.value = 'Stein i stien';
+        message.dispatchEvent(new Event('input', { bubbles: true }));
+        const category = id(host, 'route-report-category') as HTMLSelectElement;
+        category.value = 'privacy';
+        category.dispatchEvent(new Event('change', { bubbles: true }));
+        await vi.waitFor(() => expect(host.textContent).toContain(nb['routes.community.private']));
+        post.mockResolvedValueOnce({ status: 201 });
+        await press(id(host, 'route-report-submit'));
+        await vi.waitFor(() => expect(text(host, 'route-report-sent')).toBe(nb['routes.community.sent']));
+        expect(post).toHaveBeenCalledWith('POST', 'route-reports', {
+            route_id: uuid(1),
+            revision: '93',
+            category: 'privacy',
+            message: 'Stein i stien',
+            observed_on: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+            locale: 'nb',
+        });
+    });
+
+    it('lets the form of a report ease out before what takes its place comes, and has the focus there', async () => {
+        const host = await open(true);
+        await press(id(host, 'route-more'));
+        await press(id(host, 'route-more-report'));
+        await vi.waitFor(() => expect(document.activeElement).toBe(id(host, 'route-report-category')));
+        const motion = easing();
+        try {
+            const form = id(host, 'route-report-message')!.closest('form')!;
+            await press(id(host, 'route-report-cancel'));
+            expect([form.isConnected, form.hasAttribute('inert')]).toEqual([true, true]);
+            expect(id(host, 'route-report-open')).toBeNull();
+            // The browser lets go of what is out of reach; jsdom does not.
+            (document.activeElement as HTMLElement).blur();
+            await motion.end();
+            expect(form.isConnected).toBe(false);
+            await vi.waitFor(() => expect(document.activeElement).toBe(id(host, 'route-report-open')));
+        } finally {
+            motion.stop();
+        }
+    });
+
+    it('leaves Escape to the open menu, and the route stays', async () => {
+        const host = await open(true);
+        await press(id(host, 'route-more'));
+        const pressed = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+        id(host, 'route-copy')!.dispatchEvent(pressed);
+        await nextTick();
+        // The browser closes the dialog by it, which it does only where nobody has taken the key.
+        expect([pressed.defaultPrevented, !!id(host, 'route-preview')]).toEqual([false, true]);
+    });
+
+    it('closes the menu when the window changes, as its button is then somewhere else', async () => {
+        const host = await open(true);
+        await press(id(host, 'route-more'));
+        const menu = () => id(host, 'route-more-menu')!.closest('dialog')!;
+        expect(menu().open).toBe(true);
+        dispatchEvent(new Event('resize'));
+        await vi.waitFor(() => expect(id(host, 'route-more-menu')?.closest('dialog')?.open ?? false).toBe(false));
+    });
+
+    it('does not take the person to a copy that comes after the panel was closed', async () => {
+        const host = await open(true);
+        let answer: (reply: object) => void = () => {};
+        post.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+        const went = vi.fn();
+        const { href, origin, pathname, search, hash } = window.location;
+        vi.stubGlobal('location', { href, origin, pathname, search, hash, assign: went });
+        await press(id(host, 'route-more'));
+        await press(id(host, 'route-copy'));
+        await vi.waitFor(() => expect(id(host, 'route-copy')!.getAttribute('aria-disabled')).toBe('true'));
+        await press(id(host, 'map-finder-close'));
+        answer({ status: 201, body: { id: uuid(9) } });
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(went).not.toHaveBeenCalled();
+    });
+
+    it('stops asking for a place on the map when its row is closed, and keeps what was written', async () => {
+        const host = await open(true);
+        await press(id(host, 'route-more'));
+        await press(id(host, 'route-more-report'));
+        await vi.waitFor(() => expect(id(host, 'route-report-message')).not.toBeNull());
+        const message = id(host, 'route-report-message') as HTMLTextAreaElement;
+        message.value = 'Stein i stien';
+        message.dispatchEvent(new Event('input', { bubbles: true }));
+        const asks = () => id(host, 'route-report-pin')!.getAttribute('aria-pressed');
+        await press(id(host, 'route-report-pin'));
+        expect(asks()).toBe('true');
+        await press(id(host, 'route-messages-toggle'));
+        await press(id(host, 'route-messages-toggle'));
+        expect([asks(), (id(host, 'route-report-message') as HTMLTextAreaElement).value]).toEqual([
+            'false',
+            'Stein i stien',
+        ]);
+    });
+
+    it('gives the focus to the button when the form is called off, and to the row when it is sent', async () => {
+        const host = await open(true);
+        const write = async () => {
+            await press(id(host, 'route-more'));
+            await press(id(host, 'route-more-report'));
+            await vi.waitFor(() => expect(document.activeElement).toBe(id(host, 'route-report-category')));
+        };
+        await write();
+        id(host, 'route-report-cancel')!.focus();
+        await press(id(host, 'route-report-cancel'));
+        await vi.waitFor(() => expect(document.activeElement).toBe(id(host, 'route-report-open')));
+
+        await write();
+        const message = id(host, 'route-report-message') as HTMLTextAreaElement;
+        message.value = 'Stein i stien';
+        message.dispatchEvent(new Event('input', { bubbles: true }));
+        message.focus();
+        await nextTick();
+        post.mockResolvedValueOnce({ status: 201 });
+        await press(id(host, 'route-report-submit'));
+        await vi.waitFor(() => expect(id(host, 'route-report-sent')).not.toBeNull());
+        await vi.waitFor(() => expect(document.activeElement).toBe(id(host, 'route-messages-toggle')));
+    });
+
+    it('has a heading for each of its rows, so that one can go from one to the next', async () => {
+        const host = await open();
+        const headings = [...id(host, 'route-preview')!.querySelectorAll('h3')].map((one) => one.textContent);
+        expect(headings.some((one) => one!.includes(nb['routes.preview.place']))).toBe(true);
+        expect(headings).toHaveLength(2);
+    });
+
+    it('opens a row in place and closes it again, and what is closed is out of reach', async () => {
+        const host = await open(false, {
+            places: [
+                { name: 'Bandet', note: null, kind: 'viewpoint', lat: 60.01, lon: 10.07 },
+                { name: null, note: 'Ved elva', kind: 'parking', lat: 60.01, lon: 10.07 },
+            ],
+        });
+        const toggle = id(host, 'route-places-toggle')!;
+        const body = host.querySelector<HTMLElement>('#' + CSS.escape(toggle.getAttribute('aria-controls')!))!;
+        expect(toggle.textContent).toContain('2 steder langs ruta');
+        expect(toggle.textContent).toContain('Bandet, Parkering');
+        const now = () => [toggle.getAttribute('aria-expanded'), body.hasAttribute('inert')];
+        expect(now()).toEqual(['false', true]);
+        await press(toggle);
+        await vi.waitFor(() => expect(now()).toEqual(['true', false]));
+        await press(toggle);
+        await vi.waitFor(() => expect(now()).toEqual(['false', true]));
+    });
+
+    it('says that nobody has written, and asks whether one has seen something', async () => {
+        const quiet = await open();
+        await vi.waitFor(() =>
+            expect(text(quiet, 'route-messages-toggle')).toContain(nb['routes.preview.no_messages']),
+        );
+        expect(text(quiet, 'route-messages-toggle')).toContain(nb['routes.preview.ask']);
+    });
+
+    it('tells of a hazard first in the closed row, though something newer was written', async () => {
+        const report = { expires_on: null, lon: null, lat: null };
+        server.reports = [
+            { ...report, category: 'info', observed_on: '2026-12-24', message: 'Fint føre' },
+            { ...report, category: 'danger', observed_on: '2026-12-23', message: 'Is' },
+        ];
+        const warned = await open();
+        await vi.waitFor(() => expect(text(warned, 'route-messages-toggle')).toContain('(2)'));
+        expect(text(warned, 'route-messages-toggle')).toContain(nb['routes.community.danger']);
+        expect(text(warned, 'route-messages-toggle')).toContain('23. des. 2026');
+    });
+
+    it('does not say that nobody has written where the messages could not be had', async () => {
+        const answers = fetch;
+        vi.stubGlobal('fetch', async (url: string, init?: RequestInit) =>
+            url.includes('/reports?') ? new Response('', { status: 500 }) : answers(url, init),
+        );
+        const host = await open();
+        await vi.waitFor(() => expect(text(host, 'route-messages-toggle')).toContain(nb['routes.community.loadError']));
+        expect(text(host, 'route-messages-toggle')).not.toContain(nb['routes.preview.no_messages']);
+    });
+});

@@ -1,0 +1,161 @@
+{#
+    The open `/tech-stack` view, in Bokmål, Nynorsk, English and Spanish.
+    Plain server-rendered HTML with inline CSS and SVG, no script file, no stylesheet file,
+    no cookies, and nothing from other hosts. Presented as a Norwegian topographic hiking route:
+    contour map backdrop, mountain ridge horizon, dashed trail spine with pointed trail signposts,
+    and airy trail-marker links opening each technology in a new tab.
+-#}
+{%- macro icon(name, size=20) -%}
+<svg aria-hidden="true" width="{{ size }}" height="{{ size }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">{{ icons[name] | safe }}</svg>
+{%- endmacro -%}
+{%- macro layer_icon(id) -%}
+<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+{%- if id == "frameworks" -%}
+<path d="M3 20 10 8l4.5 7L17.5 11 21 20Z"/><path d="M8.5 13 10 15l2-2"/>
+{%- elif id == "frontend" -%}
+<circle cx="12" cy="12" r="9"/><polygon points="15.5 8.5 13.5 13.5 8.5 15.5 10.5 10.5 15.5 8.5"/>
+{%- elif id == "backend" -%}
+<path d="M3 7l6-3 6 3 6-3v13l-6 3-6-3-6 3Z"/><line x1="9" y1="4" x2="9" y2="17"/><line x1="15" y1="7" x2="15" y2="20"/>
+{%- elif id == "webserver" -%}
+<path d="M4 19h16"/><path d="M6 19V9l6-5 6 5v10"/><path d="M10 19v-5h4v5"/>
+{%- elif id == "database" -%}
+<path d="M4 17c2.5-3 5-4 8-4s5.5 1 8 4"/><path d="M6 12c2-2 4-3 6-3s4 1 6 3"/><path d="M9 7.5c1-1 2-1.5 3-1.5s2 .5 3 1.5"/>
+{%- else -%}
+<path d="M12 21s-6-5.2-6-10a6 6 0 1 1 12 0c0 4.8-6 10-6 10Z"/><circle cx="12" cy="11" r="2"/>
+{%- endif -%}
+</svg>
+{%- endmacro -%}
+<!DOCTYPE html>
+<html lang="{{ locale }}" data-theme="dark">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        {{ head() }}
+        {% include "partials.theme" %}
+        <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+        <link rel="icon" href="/favicon.ico" sizes="32x32">
+        <style>{{ css | safe }}</style>
+    </head>
+    <body>
+        <div class="quiet tech-stack-page{% if animate_open %} is-opening{% endif %}">
+            {% include "partials.page_contours" %}
+            {%- if animate_open %}
+            <div class="stack-reveal" aria-hidden="true">
+                <div class="lock-emblem">
+                    <svg class="lock-mountain" viewBox="0 0 220 112" fill="none">
+                        <path class="lock-half-left" d="M8 108 102 10l8 98Z" fill="var(--rock-4)"/>
+                        <path class="lock-half-right" d="M102 10 110 108h102L150 38l-16 20Z" fill="var(--rock-2)"/>
+                    </svg>
+                    <span class="lock-badge">
+                        <svg class="lock-icon" aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <path class="lock-shackle" d="M7 10V7a5 5 0 0 1 10 0v3"/>
+                            <rect x="3" y="10" width="18" height="12" rx="2"/>
+                            <circle cx="12" cy="16" r="1"/>
+                        </svg>
+                    </span>
+                </div>
+            </div>
+            {%- endif %}
+            <header class="quiet-head wrap">
+                <a class="brand" href="{{ home_href }}" aria-label="{{ t['nav.home_label'] }}">
+                    <svg aria-hidden="true" viewBox="0 0 50 40" fill="none">
+                        <path d="M2 34 19 5l9 15.5 5.7-9.5L47 34H31L19 14 7.5 34Z" fill="currentColor"/>
+                        <path d="m30.5 25 3.2-5 5.5 9.4H33Z" fill="var(--logo-cut)"/>
+                        <circle cx="39.5" cy="6.5" r="3.7" fill="currentColor"/>
+                        <path d="M13 34c4.5-6.2 10.6-3.7 6.4-8.5-1.8-2 .2-3.6 2-4.7-1 1.9-.8 2.9.9 4.1 6.3 4.4.6 6.3-1.6 9.1Z" fill="currentColor"/>
+                    </svg>TurLink</a>
+            </header>
+            <main class="quiet-main wrap stack-main">
+                <header class="stack-head">
+                    <svg class="stack-horizon" aria-hidden="true" viewBox="0 0 1120 112" preserveAspectRatio="xMidYMax slice" fill="none">
+                        <path d="M0 112 150 54 260 84 412 26 550 72 710 16 854 68 980 38 1120 96V112Z" fill="var(--ridge-far)"/>
+                        <path d="M0 112 108 72 220 92 356 44 494 88 654 34 794 82 936 52 1120 104V112Z" fill="var(--ridge-mid)"/>
+                        <path d="M0 112 166 86 310 98 460 68 614 95 774 62 944 92 1120 110V112Z" fill="var(--ridge-near)"/>
+                        <path d="M18 106c118-12 216-38 330-60 88-17 166 16 298-14 54-12 96-10 144 8" stroke="var(--trail-route)" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="6 6"/>
+                        <circle cx="710" cy="16" r="4" fill="var(--accent)"/>
+                        <circle cx="710" cy="16" r="9" stroke="var(--accent)" stroke-opacity="0.38" stroke-width="1.5"/>
+                    </svg>
+                    <div class="stack-head-row">
+                        <h1 class="stack-title">{{ t["tech_stack.open.heading"] }}</h1>
+                        {%- if release_tag and release_date %}
+                        <p class="stack-release-pill">
+                            <span class="stack-live-dot" aria-hidden="true"></span>
+                            <span>{{ t["tech_stack.open.latest_release"] }}: {{ release_tag }} ({{ release_date }})</span>
+                        </p>
+                        {%- endif %}
+                    </div>
+                </header>
+                <div class="stack-trail">
+                    {%- for layer in layers %}
+                    <section class="stack-layer" data-layer="{{ layer.id }}">
+                        <div class="stack-marker" aria-hidden="true">
+                            <span class="stack-cairn"></span>
+                        </div>
+                        <div class="stack-stop">
+                            <header class="stack-layer-head">
+                                <div class="stack-signpost">
+                                    <span class="stack-layer-icon">{{ layer_icon(layer.id) }}</span>
+                                    <h2>{{ layer.name }}</h2>
+                                </div>
+                                {%- if layer.recorded_at %}
+                                <span class="stack-recorded">{{ layer.recorded_at }}</span>
+                                {%- endif %}
+                            </header>
+                            <ul class="stack-parts">
+                                {%- for part in layer.parts %}
+                                <li class="stack-part">
+                                    {%- if part.prefix %}
+                                    <div class="stack-part-prefix">{{ part.prefix }}</div>
+                                    {%- endif %}
+                                    <div class="stack-part-head">
+                                        {%- for item in part.items %}
+                                        {%- if item.url %}
+                                        <a class="stack-chip" href="{{ item.url }}" target="_blank" rel="noopener noreferrer">
+                                            <span class="stack-part-name">{{ item.name }}</span>
+                                            {%- if item.version %}<span class="stack-part-version">{{ item.version }}</span>{% endif -%}
+                                            {%- if item.prerelease %}<span class="stack-prerelease">{{ t["tech_stack.open.prerelease"] }}</span>{% endif -%}
+                                            <span class="stack-ext" aria-hidden="true">↗</span>
+                                        </a>
+                                        {%- else %}
+                                        <span class="stack-chip">
+                                            <span class="stack-part-name">{{ item.name }}</span>
+                                            {%- if item.version %}<span class="stack-part-version">{{ item.version }}</span>{% endif -%}
+                                            {%- if item.prerelease %}<span class="stack-prerelease">{{ t["tech_stack.open.prerelease"] }}</span>{% endif -%}
+                                        </span>
+                                        {%- endif %}
+                                        {%- endfor %}
+                                    </div>
+                                    <p class="stack-part-line">{{ part.line }}</p>
+                                </li>
+                                {%- endfor %}
+                            </ul>
+                        </div>
+                    </section>
+                    {%- endfor %}
+                </div>
+                <div class="stack-meta">
+                    <p class="stack-footnote">{{ t["tech_stack.open.footnote"] }}</p>
+                </div>
+            </main>
+            <footer class="quiet-foot wrap">
+                <div class="quiet-foot-end">
+                    {%- if show_languages %}
+                    <details class="lang">
+                        <summary><span class="sr-only">{{ t["common.language"] }}: </span>{% for language in languages if language.code == locale %}{{ language.name }}{% endfor %}{{ icon("chevron-up", 15) }}</summary>
+                        <ul>
+                            {%- for language in languages %}
+                            <li><a href="{{ language.href }}" hreflang="{{ language.code }}" lang="{{ language.code }}"{% if language.code == locale %} aria-current="page"{% endif %}>{{ language.name }}</a></li>
+                            {%- endfor %}
+                        </ul>
+                    </details>
+                    {%- endif %}
+                    <button type="button" class="square" data-theme-switch>
+                        <span class="when-dark">{{ icon("sun", 21) }}<span class="sr-only">{{ t["nav.theme_light"] }}</span></span>
+                        <span class="when-light">{{ icon("moon", 21) }}<span class="sr-only">{{ t["nav.theme_dark"] }}</span></span>
+                    </button>
+                </div>
+            </footer>
+        </div>
+        {% if show_languages %}{% include "partials.languages" %}{% endif %}
+    </body>
+</html>

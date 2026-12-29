@@ -1,0 +1,536 @@
+{
+  "version": 8,
+  "name": "TurLink satellite",
+  "metadata": {
+    "turlink:tiles-version": "2026-12",
+    "turlink:contours": "not in this file: the map page draws them in the browser from the terrain tiles (resources/js/map/contours.ts, maplibre-contour)"
+  },
+  "center": [
+    8.8,
+    61.5
+  ],
+  "zoom": 9,
+  "sources": {
+    "basemap": {
+      "type": "vector",
+      "url": "pmtiles:///tiles/basemap-2026-12.pmtiles",
+      "attribution": "<a href=\"https://www.openmaptiles.org/\" target=\"_blank\">&copy; OpenMapTiles</a> <a href=\"https://www.openstreetmap.org/copyright\" target=\"_blank\">&copy; OpenStreetMap contributors</a>"
+    },
+    "imagery": {
+      "type": "raster",
+      "tiles": [
+        "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+      ],
+      "tileSize": 256,
+      "maxzoom": 19,
+      "attribution": "Tiles © Esri · Source: Esri, Vantor, Earthstar Geographics, and the GIS User Community"
+    }
+  },
+  "sprite": "/map/sprites/outdoor",
+  "glyphs": "/map/glyphs/{fontstack}/{range}.pbf",
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": {
+        "background-color": "#1b2026"
+      }
+    },
+    {
+      "id": "imagery",
+      "type": "raster",
+      "source": "imagery"
+    },
+    {
+      "id": "track",
+      "source": "basemap",
+      "source-layer": "transportation",
+      "type": "line",
+      "minzoom": 12,
+      "filter": [
+        "all",
+        [
+          "==",
+          [
+            "get",
+            "class"
+          ],
+          "track"
+        ],
+        [
+          "!=",
+          [
+            "get",
+            "brunnel"
+          ],
+          "tunnel"
+        ]
+      ],
+      "paint": {
+        "line-color": "#f2c078",
+        "line-width": [
+          "interpolate",
+          [
+            "exponential",
+            1.4
+          ],
+          [
+            "zoom"
+          ],
+          12,
+          0.8,
+          18,
+          4
+        ],
+        "line-dasharray": [
+          5,
+          2
+        ]
+      }
+    },
+    {
+      "id": "water-name",
+      "source": "basemap",
+      "source-layer": "water_name",
+      "type": "symbol",
+      "minzoom": 9,
+      "layout": {
+        "text-field": [
+          "get",
+          "name"
+        ],
+        "text-font": [
+          "Noto Sans Italic"
+        ],
+        "text-size": 12
+      },
+      "paint": {
+        "text-color": "#bfe3f5",
+        "text-halo-color": "#10141a",
+        "text-halo-width": 1.7
+      }
+    },
+    {
+      "id": "waterway-name",
+      "source": "basemap",
+      "source-layer": "waterway",
+      "type": "symbol",
+      "minzoom": 12,
+      "filter": [
+        "has",
+        "name"
+      ],
+      "layout": {
+        "text-field": [
+          "get",
+          "name"
+        ],
+        "text-font": [
+          "Noto Sans Italic"
+        ],
+        "text-size": 11,
+        "symbol-placement": "line"
+      },
+      "paint": {
+        "text-color": "#bfe3f5",
+        "text-halo-color": "#10141a",
+        "text-halo-width": 1.7
+      }
+    },
+    {
+      "id": "road-name",
+      "source": "basemap",
+      "source-layer": "transportation_name",
+      "type": "symbol",
+      "minzoom": 13,
+      "filter": [
+        "all",
+        [
+          "has",
+          "name"
+        ],
+        [
+          "!=",
+          [
+            "get",
+            "class"
+          ],
+          "path"
+        ]
+      ],
+      "layout": {
+        "text-field": [
+          "get",
+          "name"
+        ],
+        "text-font": [
+          "Noto Sans Regular"
+        ],
+        "text-size": 11,
+        "symbol-placement": "line"
+      },
+      "paint": {
+        "text-color": "#ffffff",
+        "text-halo-color": "#10141a",
+        "text-halo-width": 2
+      }
+    },
+    {
+      "id": "peak",
+      "source": "basemap",
+      "source-layer": "mountain_peak",
+      "type": "symbol",
+      "minzoom": 8,
+      "filter": [
+        "in",
+        [
+          "get",
+          "class"
+        ],
+        [
+          "literal",
+          [
+            "peak",
+            "volcano"
+          ]
+        ]
+      ],
+      "layout": {
+        "icon-image": "peak",
+        "icon-size": [
+          "interpolate",
+          [
+            "exponential",
+            1
+          ],
+          [
+            "zoom"
+          ],
+          8,
+          0.7,
+          14,
+          1
+        ],
+        "text-field": [
+          "format",
+          [
+            "get",
+            "name"
+          ],
+          {},
+          [
+            "case",
+            [
+              "has",
+              "ele"
+            ],
+            [
+              "concat",
+              "\n",
+              [
+                "to-string",
+                [
+                  "get",
+                  "ele"
+                ]
+              ],
+              " m"
+            ],
+            ""
+          ],
+          {
+            "font-scale": 0.85
+          }
+        ],
+        "text-font": [
+          "Noto Sans Regular"
+        ],
+        "text-size": 11,
+        "text-anchor": "top",
+        "text-offset": [
+          0,
+          0.6
+        ],
+        "text-optional": true,
+        "symbol-sort-key": [
+          "get",
+          "rank"
+        ]
+      },
+      "paint": {
+        "text-color": "#ffe3b8",
+        "text-halo-color": "#10141a",
+        "text-halo-width": 2
+      }
+    },
+    {
+      "id": "poi",
+      "source": "basemap",
+      "source-layer": "poi",
+      "type": "symbol",
+      "minzoom": 12,
+      "filter": [
+        "in",
+        [
+          "get",
+          "subclass"
+        ],
+        [
+          "literal",
+          [
+            "alpine_hut",
+            "wilderness_hut",
+            "camp_site",
+            "shelter",
+            "viewpoint",
+            "parking",
+            "board"
+          ]
+        ]
+      ],
+      "layout": {
+        "icon-image": [
+          "match",
+          [
+            "get",
+            "subclass"
+          ],
+          [
+            "alpine_hut",
+            "wilderness_hut"
+          ],
+          "hut",
+          "camp_site",
+          "camp",
+          "shelter",
+          "shelter",
+          "viewpoint",
+          "viewpoint",
+          "parking",
+          "parking",
+          "info"
+        ],
+        "icon-size": [
+          "interpolate",
+          [
+            "exponential",
+            1
+          ],
+          [
+            "zoom"
+          ],
+          12,
+          0.8,
+          16,
+          1
+        ],
+        "text-field": [
+          "get",
+          "name"
+        ],
+        "text-font": [
+          "Noto Sans Regular"
+        ],
+        "text-size": 11,
+        "text-anchor": "top",
+        "text-offset": [
+          0,
+          0.8
+        ],
+        "text-optional": true
+      },
+      "paint": {
+        "text-color": "#ffffff",
+        "text-halo-color": "#10141a",
+        "text-halo-width": 2
+      }
+    },
+    {
+      "id": "place-small",
+      "source": "basemap",
+      "source-layer": "place",
+      "type": "symbol",
+      "minzoom": 11,
+      "filter": [
+        "in",
+        [
+          "get",
+          "class"
+        ],
+        [
+          "literal",
+          [
+            "village",
+            "hamlet",
+            "suburb",
+            "neighbourhood",
+            "isolated_dwelling"
+          ]
+        ]
+      ],
+      "layout": {
+        "text-field": [
+          "get",
+          "name"
+        ],
+        "text-font": [
+          "Noto Sans Regular"
+        ],
+        "text-size": [
+          "interpolate",
+          [
+            "exponential",
+            1.2
+          ],
+          [
+            "zoom"
+          ],
+          11,
+          11,
+          16,
+          15
+        ],
+        "text-max-width": 8
+      },
+      "paint": {
+        "text-color": "#ffffff",
+        "text-halo-color": "#10141a",
+        "text-halo-width": 2
+      }
+    },
+    {
+      "id": "place-town",
+      "source": "basemap",
+      "source-layer": "place",
+      "type": "symbol",
+      "minzoom": 7,
+      "filter": [
+        "in",
+        [
+          "get",
+          "class"
+        ],
+        [
+          "literal",
+          [
+            "town",
+            "city"
+          ]
+        ]
+      ],
+      "layout": {
+        "text-field": [
+          "get",
+          "name"
+        ],
+        "text-font": [
+          "Noto Sans Bold"
+        ],
+        "text-size": [
+          "interpolate",
+          [
+            "exponential",
+            1.2
+          ],
+          [
+            "zoom"
+          ],
+          7,
+          12,
+          14,
+          18
+        ],
+        "text-max-width": 8
+      },
+      "paint": {
+        "text-color": "#ffffff",
+        "text-halo-color": "#10141a",
+        "text-halo-width": 2.3
+      }
+    },
+    {
+      "id": "place-region",
+      "source": "basemap",
+      "source-layer": "place",
+      "type": "symbol",
+      "minzoom": 4,
+      "maxzoom": 9,
+      "filter": [
+        "in",
+        [
+          "get",
+          "class"
+        ],
+        [
+          "literal",
+          [
+            "state",
+            "province"
+          ]
+        ]
+      ],
+      "layout": {
+        "text-field": [
+          "get",
+          "name"
+        ],
+        "text-font": [
+          "Noto Sans Regular"
+        ],
+        "text-size": 11,
+        "text-transform": "uppercase",
+        "text-letter-spacing": 0.1,
+        "text-max-width": 7
+      },
+      "paint": {
+        "text-color": "#e6dcf0",
+        "text-halo-color": "#10141a",
+        "text-halo-width": 2
+      }
+    },
+    {
+      "id": "place-country",
+      "source": "basemap",
+      "source-layer": "place",
+      "type": "symbol",
+      "maxzoom": 8,
+      "filter": [
+        "==",
+        [
+          "get",
+          "class"
+        ],
+        "country"
+      ],
+      "layout": {
+        "text-field": [
+          "get",
+          "name"
+        ],
+        "text-font": [
+          "Noto Sans Bold"
+        ],
+        "text-size": [
+          "interpolate",
+          [
+            "exponential",
+            1.2
+          ],
+          [
+            "zoom"
+          ],
+          1,
+          10,
+          6,
+          16
+        ],
+        "text-max-width": 6
+      },
+      "paint": {
+        "text-color": "#f4effa",
+        "text-halo-color": "#10141a",
+        "text-halo-width": 2.3
+      }
+    }
+  ]
+}

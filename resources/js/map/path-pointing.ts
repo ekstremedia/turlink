@@ -1,0 +1,235 @@
+// What lies under the pointer or a finger among the marked routes' paths and dots (`route-paths.ts`, which draws them): every
+// route within reach, the nearest first, with a small label of the name and facts there. A press hands on all of those it hit.
+import { shownName } from '../routes/describe';
+import { LEAVE_MS, pointLabel, SHARE_PX } from './pointing';
+import type { Spot } from './route-layer';
+import type { PathWords } from './route-paths';
+
+type Map_ = Awaited<ReturnType<typeof import('./live').startLiveMap>>['map'];
+
+/** How near the pointer a path must be, in px; a finger is less exact than a mouse. */
+const REACH_PX = 8;
+const TOUCH_REACH_PX = 16;
+/** A dot is small, so a finger's reach for one is wider: a press 40 px across. */
+const TOUCH_DOT_PX = 20;
+/**
+ * A path without a name or a number is ranked this much farther off than it is, so that a route on the same ground goes
+ * first: in a tile their lines can differ by a fraction of a pixel.
+ */
+const YIELD_PX = 0.5;
+
+interface Hit {
+    id: string;
+    px: number;
+}
+
+/** The nearest and those that share its trail here. The ones in front stay until another is clearly nearer. */
+export function pick(found: Hit[], current: string[]): string[] {
+    const best = found[0];
+    if (!best) return [];
+    const still = found.filter(({ id }) => current.includes(id));
+    if (current.length && still.length === current.length && still[0]!.px - best.px < SHARE_PX) return current;
+    return found.filter(({ px }) => px <= best.px + SHARE_PX).map(({ id }) => id);
+}
+
+/** From a place to the line from one to another, on the screen. */
+function off(px: number, py: number, a: { x: number; y: number }, b: { x: number; y: number }): number {
+    const [dx, dy] = [b.x - a.x, b.y - a.y];
+    const length = dx * dx + dy * dy;
+    const along = length ? Math.max(0, Math.min(1, ((px - a.x) * dx + (py - a.y) * dy) / length)) : 0;
+    return Math.hypot(a.x + along * dx - px, a.y + along * dy - py);
+}
+
+/** What `route-paths.ts` lends it. */
+interface Host {
+    map: Map_;
+    words: PathWords;
+    /** The routes of the list by their ids. */
+    spots: () => ReadonlyMap<string, Spot>;
+    /** Each route's outings in the list. */
+    outings: () => ReadonlyMap<string, string[]>;
+    /** Whether there is anything of ours to point at. */
+    marked: () => boolean;
+    /** The layers that can be hit now: what is out of sight is not. */
+    layers: () => string[];
+    /** A press on the paths: every route within reach, the nearest first. */
+    press: (ids: string[]) => void;
+    /** The routes under the pointer changed; none once it has left them. */
+    near: (ids: string[]) => void;
+    /** One of the person's own tracks is under the pointer: it has the pointer, as it has a press. */
+    taken?: () => boolean;
+}
+
+export function pathPointing(host: Host) {
+    const { map, words, marked, press, near, taken } = host;
+
+    let under: string[] = [];
+    /** What the tiles call each route that was under the pointer, for one that is in no list. */
+    let names = new Map<string, string>();
+    /** Those among them with neither a name nor a number: a press on several lists them after the routes. */
+    const nameless = new Set<string>();
+    let pointer: { x: number; y: number } | null = null;
+    let asked = 0;
+    let leaving: ReturnType<typeof setTimeout> | undefined;
+    let touched = 0;
+
+    /** The name and facts of what is under the pointer. */
+    const label = pointLabel(() => map.getContainer());
+
+    function showLabel() {
+        const id = under[0];
+        const spot = id === undefined ? undefined : host.spots().get(id);
+        const name = spot?.name ?? (id === undefined ? undefined : names.get(id));
+        if (!pointer || !name) return label.hide();
+        label.show(under.length > 1 ? `${name} +${under.length - 1}` : name, spot?.facts ?? '', pointer);
+    }
+
+    /** The routes of the paths and dots near a place on the screen, the nearest first. */
+    function within({ x, y }: { x: number; y: number }, finger: boolean): Hit[] {
+        const layers = host.layers();
+        if (!layers.length) return [];
+        const [reach, dotReach] = finger ? [TOUCH_REACH_PX, TOUCH_DOT_PX] : [REACH_PX, REACH_PX];
+        const found = new Map<string, number>();
+        const most = Math.max(reach, dotReach);
+        const box: [[number, number], [number, number]] = [
+            [x - most, y - most],
+            [x + most, y + most],
+        ];
+        const nearest = (id: string, px: number) => found.set(id, Math.min(px, found.get(id) ?? Infinity));
+        /** A path is its route's and its outings', but its outing's alone where one that is all of it stands in its place. */
+        const standsFor = (route: string) => {
+            const its = host.outings().get(route) ?? [];
+            return !host.spots().has(route) && its.some((id) => host.spots().get(id)?.covers) ? its : [route, ...its];
+        };
+        for (const { properties, geometry } of map.queryRenderedFeatures(box, { layers })) {
+            if (geometry.type === 'Point') {
+                const at = map.project(geometry.coordinates as [number, number]);
+                const px = Math.hypot(at.x - x, at.y - y);
+                if (px <= dotReach) for (const id of String(properties.ids).split(' ')) nearest(id, px);
+                continue;
+            }
+            const lines =
+                geometry.type === 'MultiLineString'
+                    ? geometry.coordinates
+                    : geometry.type === 'LineString'
+                      ? [geometry.coordinates]
+                      : [];
+            let best = Infinity;
+            for (const line of lines) {
+                let last: { x: number; y: number } | null = null;
+                for (const place of line) {
+                    const next = map.project(place as [number, number]);
+                    if (last) best = Math.min(best, off(x, y, last, next));
+                    last = next;
+                }
+            }
+            if (best > reach) continue;
+            const id = String(properties.route);
+            for (const its of standsFor(id)) nearest(its, best);
+            names.set(id, called(properties));
+        }
+        const rank = ({ id, px }: Hit) => px + (nameless.has(id) ? YIELD_PX : 0);
+        return [...found].map(([id, px]) => ({ id, px })).sort((a, b) => rank(a) - rank(b));
+    }
+
+    /** What a path of a tile is called: its name, else its number, else what kind of path it is. */
+    function called({ route, name, number, activity, boat }: Record<string, unknown>): string {
+        const id = String(route);
+        // A later publication may have named what was a path.
+        nameless.delete(id);
+        const written = typeof name === 'string' ? shownName(name) : '';
+        if (written) return written;
+        if (typeof number === 'string') return words.numbered(number);
+        nameless.add(id);
+        return words.path(boat ? 'boat' : String(activity));
+    }
+
+    function cursor(on: boolean) {
+        const canvas = map.getCanvas?.();
+        if (canvas) canvas.style.cursor = on ? 'pointer' : '';
+    }
+
+    /** Nothing is under the pointer any more. */
+    function release() {
+        clearTimeout(leaving);
+        leaving = undefined;
+        label.hide();
+        if (!under.length) return;
+        under = [];
+        cursor(false);
+        near([]);
+    }
+
+    function look() {
+        asked = 0;
+        if (!pointer || !marked() || map.isMoving()) return;
+        if (taken?.()) return release();
+        const next = pick(within(pointer, false), under);
+        if (!next.length) {
+            if (under.length && leaving === undefined) leaving = setTimeout(release, LEAVE_MS);
+            return;
+        }
+        clearTimeout(leaving);
+        leaving = undefined;
+        const other = next.join() !== under.join();
+        under = next;
+        cursor(true);
+        showLabel();
+        if (other) near(next);
+    }
+
+    type Pointed = { point: { x: number; y: number }; defaultPrevented?: boolean; preventDefault?: () => void };
+    function moved(event: Pointed) {
+        pointer = { x: event.point.x, y: event.point.y };
+        asked ||= requestAnimationFrame(look);
+    }
+    function left() {
+        pointer = null;
+        if (under.length && leaving === undefined) leaving = setTimeout(release, LEAVE_MS);
+    }
+    function touch() {
+        touched = Date.now();
+    }
+    function clicked(event: Pointed) {
+        // One of the person's own tracks over a path takes the press.
+        if (!marked() || event.defaultPrevented) return;
+        // The nearest first, and the paths without a name or a number after the routes.
+        const ids = within(event.point, Date.now() - touched < 1000)
+            .map(({ id }) => id)
+            .sort((a, b) => Number(nameless.has(a)) - Number(nameless.has(b)));
+        if (!ids.length) return;
+        // All of those pressed come forward, so nothing is under the pointer until it moves again.
+        cancelAnimationFrame(asked);
+        asked = 0;
+        pointer = null;
+        release();
+        // Nothing drawn under the paths answers the same press (a warned area, `warnings-layer.ts`).
+        event.preventDefault?.();
+        press(ids);
+    }
+
+    map.on('mousemove', moved);
+    map.on('mouseout', left);
+    map.on('touchstart', touch);
+    map.on('click', clicked);
+    map.on('movestart', label.hide);
+    map.on('moveend', look);
+
+    return {
+        release,
+        /** What the tiles call a route that was under the pointer or pressed. */
+        nameOf: (id: string) => names.get(id),
+        dispose() {
+            clearTimeout(leaving);
+            if (asked) cancelAnimationFrame(asked);
+            map.off('mousemove', moved);
+            map.off('mouseout', left);
+            map.off('touchstart', touch);
+            map.off('click', clicked);
+            map.off('movestart', label.hide);
+            map.off('moveend', look);
+            label.remove();
+            cursor(false);
+        },
+    };
+}

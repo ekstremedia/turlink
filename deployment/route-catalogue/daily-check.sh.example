@@ -1,0 +1,152 @@
+#!/usr/bin/env bash
+# The daily check of the route catalogue's source: one `routes:sync`, under a time and a disk limit, tried again only
+# when another run has the lock or the file could not be fetched.
+#
+# AN EXAMPLE, AND OFF. Nothing installs, schedules or runs it: not the deploy, not the app, not make. Whoever turns it
+# on copies it and the two unit files beside it, as docs/route-catalogue.md ("The daily check") says. It is bash 3.2,
+# so it runs on macOS as on Linux.
+#
+# From the environment:
+#   TURLINK_DIR      the checkout, whose .env names the database (required)
+#   TURLINK_LOG_DIR  where routes-check.log goes, a folder for this alone (required)
+#   TURLINK_BIN      the built program ($TURLINK_DIR/target/release/turlink-web)
+#   DOWNLOADS        where downloads go, as ROUTE_CATALOGUE_PATH says ($TURLINK_DIR/storage/app/route-catalogue)
+#   TIME_LIMIT       seconds one attempt may take (1800)
+#   ATTEMPTS         how often a busy or unfetched run is tried, at most 5 (3)
+#   RETRY_DELAY      seconds between two attempts (600)
+#   MIN_FREE_MB      free space where downloads go, under which nothing is run (3072)
+#
+# The log has one line for each attempt, with codes only: no route, no place, no address. What the program itself
+# says is not kept; routes:status tells the rest. Exit status: the last attempt's (docs/route-catalogue.md,
+# "Operating"), 124 when it ran out of time, 1 when it was not run for lack of room, 2 for a setting that is wrong.
+
+set -u
+umask 077
+
+wrong() {
+    echo "routes-check: $1" >&2
+    exit 2
+}
+
+[ "$(id -u)" != 0 ] || wrong "it does not run as root: give it the unprivileged account that runs the site"
+: "${TURLINK_DIR:=}" "${TURLINK_LOG_DIR:=}"
+[ -n "$TURLINK_DIR" ] && [ -n "$TURLINK_LOG_DIR" ] || wrong "TURLINK_DIR and TURLINK_LOG_DIR must both be set"
+program=${TURLINK_BIN:-$TURLINK_DIR/target/release/turlink-web}
+downloads=${DOWNLOADS:-$TURLINK_DIR/storage/app/route-catalogue}
+time_limit=${TIME_LIMIT:-1800}
+attempts=${ATTEMPTS:-3}
+retry_delay=${RETRY_DELAY:-600}
+min_free_mb=${MIN_FREE_MB:-3072}
+for number in "$time_limit" "$attempts" "$retry_delay" "$min_free_mb"; do
+    case $number in
+        '' | *[!0-9]*) wrong "TIME_LIMIT, ATTEMPTS, RETRY_DELAY and MIN_FREE_MB are whole numbers" ;;
+    esac
+done
+[ "$attempts" -ge 1 ] && [ "$attempts" -le 5 ] || wrong "ATTEMPTS is 1 to 5"
+[ -x "$program" ] || wrong "there is no program to run at TURLINK_BIN: build it first"
+cd "$TURLINK_DIR" || wrong "TURLINK_DIR is not a folder"
+
+mkdir -p "$TURLINK_LOG_DIR" || wrong "TURLINK_LOG_DIR cannot be made"
+log=$TURLINK_LOG_DIR/routes-check.log
+if [ -f "$log" ] && [ "$(wc -c <"$log")" -gt 1048576 ]; then
+    mv -f "$log" "$log.1"
+fi
+: >>"$log" || wrong "TURLINK_LOG_DIR cannot be written"
+chmod 600 "$log"
+
+say() {
+    line="$(date -u +%Y-%m-%dT%H:%M:%SZ) $1"
+    echo "$line" >>"$log"
+    echo "$line"
+}
+
+child=
+output=$(mktemp "${TMPDIR:-/tmp}/routes-check.XXXXXX") || wrong "no temporary file"
+errors=$(mktemp "${TMPDIR:-/tmp}/routes-check.XXXXXX") || wrong "no temporary file"
+tidy() {
+    [ -z "$child" ] || kill -KILL "$child" 2>/dev/null
+    rm -f "$output" "$errors"
+}
+trap tidy EXIT
+trap 'exit 143' HUP INT TERM
+
+# Kilobytes free where downloads go: at the folder, or at the nearest one above it that is there.
+free_kb() {
+    folder=$downloads
+    while [ ! -d "$folder" ]; do
+        folder=$(dirname "$folder")
+    done
+    df -Pk "$folder" | awk 'NR == 2 { print $4 }'
+}
+
+attempt=1
+while :; do
+    # No number is no room: a disk that cannot be asked is not one to download to.
+    free=$(free_kb)
+    case $free in
+        '' | *[!0-9]*) free=0 ;;
+    esac
+    if [ "$free" -lt $((min_free_mb * 1024)) ]; then
+        say "attempt=$attempt outcome=failed status=1 seconds=0 reason=disk_limit"
+        exit 1
+    fi
+
+    started=$SECONDS
+    timed_out=
+    "$program" routes:sync --reference "daily check $(TZ=Europe/Oslo date +%Y-%m-%d)" \
+        >"$output" 2>"$errors" </dev/null &
+    child=$!
+    while kill -0 "$child" 2>/dev/null; do
+        if [ $((SECONDS - started)) -ge "$time_limit" ]; then
+            timed_out=yes
+            # Asked to stop, then stopped: the database lets go of the run's lock with the connection.
+            kill -TERM "$child" 2>/dev/null
+            for _ in 1 2 3 4 5 6 7 8 9 10; do
+                kill -0 "$child" 2>/dev/null || break
+                sleep 1
+            done
+            kill -KILL "$child" 2>/dev/null
+            break
+        fi
+        sleep 1
+    done
+    wait "$child" 2>/dev/null
+    status=$?
+    child=
+    seconds=$((SECONDS - started))
+
+    # Codes and nothing else: what follows a colon or an equals sign names a route or a place.
+    outcome=$(sed -n 's/^outcome: \([a-z_]*\)$/\1/p' "$output" | tail -n 1)
+    reason=$(sed -n 's/^routes:sync [a-z]*: \([a-z_]*\).*/\1/p' "$errors" | head -n 1)
+    holds=$(sed -n -e 's/^  held for  *\([a-z_]*\).*/\1/p' -e 's/^  refused for  *\([a-z_]*\).*/\1/p' "$output" |
+        sort -u | paste -s -d , -)
+    if [ -n "$timed_out" ]; then
+        status=124
+        outcome=timeout
+        reason=
+        holds=
+    elif [ -z "$outcome" ]; then
+        outcome=failed
+        reason=${reason:-no_outcome}
+    fi
+    # Old generations that could not be removed: the run's outcome stands, and the disk fills if it goes on.
+    prune=$(sed -n 's/^routes:sync could not prune: \([a-z_]*\).*/\1/p' "$errors" | head -n 1)
+    line="attempt=$attempt outcome=$outcome status=$status seconds=$seconds"
+    [ -z "$reason" ] || line="$line reason=$reason"
+    [ -z "$holds" ] || line="$line holds=$holds"
+    [ -z "$prune" ] || line="$line prune=$prune"
+    say "$line"
+
+    # Another run has the lock, or the file did not come: the only two that waiting may cure.
+    again=
+    case $outcome:$reason in
+        busy:*) again=yes ;;
+        failed:request_failed | failed:download_truncated) again=yes ;;
+        failed:http_status)
+            grep -q '^routes:sync failed: http_status (\(429\|5[0-9][0-9]\))' "$errors" && again=yes
+            ;;
+    esac
+    [ -n "$again" ] && [ "$attempt" -lt "$attempts" ] || exit "$status"
+    attempt=$((attempt + 1))
+    sleep "$retry_delay"
+done

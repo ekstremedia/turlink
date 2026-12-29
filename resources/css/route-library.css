@@ -1,0 +1,698 @@
+/* The private collection and the four steps from an edited line to its public preview. */
+dialog:has(> .plan-desk) {
+    width: min(600px, calc(100% - 24px));
+    max-width: none;
+    max-height: calc(100dvh - 24px);
+    overflow: auto;
+    overscroll-behavior: contain;
+}
+dialog:has(> .plan-desk .route-form) {
+    width: min(1100px, calc(100% - 24px));
+    padding: 0;
+    overflow: hidden;
+}
+.plan-desk,
+.route-fields,
+.route-form,
+.plan-row {
+    display: grid;
+    gap: 14px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.plan-desk {
+    font-size: 0.95rem;
+    line-height: 1.45;
+}
+.plan-desk fieldset,
+.plan-desk h3,
+.plan-desk h4,
+.plan-desk p {
+    border: 0;
+    margin: 0;
+    padding: 0;
+}
+.plan-desk small,
+.plan-desk .muted-line {
+    display: block;
+    color: var(--muted);
+}
+.plan-desk strong,
+.plan-desk h3 {
+    font-family: var(--display);
+    color: var(--ink);
+}
+.plan-desk h3 {
+    font-size: 1.15rem;
+}
+.plan-desk .plan-danger {
+    color: var(--danger);
+}
+.plan-desk .plan-tabs button {
+    min-height: 44px;
+    flex: 1;
+    white-space: normal;
+    font-size: 0.92rem;
+}
+.plan-desk label:not(.plan-check, .plan-months label) {
+    display: grid;
+    gap: 5px;
+    min-width: 0;
+}
+.plan-desk input:not([type='checkbox'], [type='range']),
+.plan-desk textarea,
+.plan-desk select {
+    display: block;
+    width: 100%;
+    min-height: 44px;
+    min-width: 0;
+    padding: 9px 11px;
+    border: 1px solid var(--field-edge);
+    border-radius: 9px;
+    background: var(--base);
+    font: inherit;
+    font-size: 1rem;
+    color: var(--ink);
+}
+.plan-desk input {
+    accent-color: var(--accent);
+}
+.plan-desk input[type='range'] {
+    width: 100%;
+    min-height: 44px;
+    margin: 0;
+}
+.plan-desk input[type='checkbox'] {
+    width: 20px;
+    height: 20px;
+    flex: 0 0 20px;
+    margin: 0;
+}
+.plan-desk .plan-check,
+.plan-months label {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    min-height: 44px;
+    cursor: pointer;
+}
+.plan-desk svg {
+    flex-shrink: 0;
+}
+.plan-places {
+    display: grid;
+    gap: 2px;
+}
+.plan-places .plan-check {
+    padding-block: 6px;
+    border-top: 1px solid var(--line);
+}
+.plan-desk summary:not(.maplibregl-ctrl-attrib-button) {
+    cursor: pointer;
+    min-height: 44px;
+    padding-block: 10px;
+    color: var(--accent);
+}
+.plan-months {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
+    gap: 4px;
+}
+.route-caption,
+.plan-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+.route-caption {
+    justify-content: space-between;
+    margin-top: 8px;
+}
+.route-caption strong {
+    color: var(--accent);
+}
+.plan-row {
+    gap: 12px;
+    padding: 14px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: rgba(var(--rgb), 0.35);
+}
+.plan-entry {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    text-align: start;
+    min-height: 44px;
+    color: var(--accent);
+}
+.plan-entry strong {
+    font-size: 1.1rem;
+}
+.plan-entry:hover strong {
+    text-decoration: underline;
+}
+.plan-row .plan-actions {
+    gap: 8px;
+}
+.plan-row .btn {
+    gap: 6px;
+    padding-inline: 10px;
+    flex: 1 0 auto;
+    max-width: 100%;
+    font-size: 0.875rem;
+}
+.plan-row .plan-danger {
+    flex-grow: 0;
+    margin-inline-start: auto;
+}
+@media (max-width: 540px) {
+    .plan-desk .plan-tabs button {
+        padding-inline: 4px;
+        font-size: 0.85rem;
+    }
+    .plan-tabs svg {
+        display: none;
+    }
+    .plan-row {
+        padding: 10px;
+    }
+    .plan-row .btn {
+        padding-inline: 7px;
+    }
+    .plan-row .primary:first-child {
+        flex-basis: 100%;
+    }
+}
+.plan-desk .btn {
+    white-space: normal;
+    height: auto;
+    min-height: 44px;
+}
+.plan-desk .route-prose {
+    white-space: pre-line;
+}
+.plan-warning,
+.plan-height {
+    color: var(--accent);
+}
+.plan-height svg {
+    display: block;
+    width: 100%;
+    height: 80px;
+}
+
+/* Keep the map and the next action in reach while the form changes steps. */
+dialog[open]:has(> .plan-desk .route-form) {
+    display: flex;
+    flex-direction: column;
+    height: min(820px, calc(100dvh - 24px));
+}
+dialog:has(> .plan-desk .route-form) .modal-head {
+    position: static;
+    margin: 0;
+    padding: 12px 14px 8px 22px;
+    align-items: center;
+}
+dialog:has(> .plan-desk .route-form) .modal-head h2 {
+    padding: 0;
+}
+.plan-desk:has(.route-form) {
+    grid-template-rows: minmax(0, 1fr);
+    flex: 1;
+    min-height: 0;
+    gap: 0;
+}
+.plan-desk:has(.route-form) > .plan-danger {
+    padding: 10px 20px;
+    background: var(--raised);
+}
+.route-form {
+    min-height: 0;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    gap: 0;
+}
+.publish-steps,
+.publish-steps li,
+.publish-steps li button,
+.publish-steps li span,
+.publish-actions,
+.publish-audience {
+    display: flex;
+    align-items: center;
+}
+.publish-steps {
+    list-style: none;
+    margin: 0;
+    padding: 0 22px 6px;
+    border-bottom: 1px solid var(--line);
+}
+.publish-steps li {
+    color: var(--muted);
+    font-size: 0.9rem;
+    font-weight: 700;
+    gap: 8px;
+}
+.publish-steps li button {
+    gap: 8px;
+    font: inherit;
+    color: inherit;
+    min-height: 44px;
+    min-width: 44px;
+    justify-content: center;
+    border-radius: var(--radius);
+}
+.publish-steps li button:is(:hover, :focus-visible) {
+    color: var(--accent);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+}
+.publish-steps li:not(:last-child) {
+    flex: 1;
+}
+.publish-steps li:not(:last-child)::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--edge);
+    margin-inline: 6px 14px;
+}
+.publish-steps li span {
+    justify-content: center;
+    background: var(--raised);
+    height: 26px;
+    width: 26px;
+    border: 1px solid var(--edge);
+    border-radius: 50%;
+    font-size: 0.85rem;
+}
+.publish-steps li[aria-current] {
+    color: var(--accent);
+}
+.publish-steps li[aria-current] span {
+    background: var(--primary);
+    border-color: transparent;
+    color: var(--primary-text);
+}
+.publish-steps .complete span {
+    border-color: var(--positive);
+    color: var(--positive);
+}
+.publish-content {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+    gap: 24px;
+    padding: 20px 22px;
+    align-items: start;
+    align-content: start;
+}
+.publish-preview {
+    position: sticky;
+    top: 0;
+    min-width: 0;
+}
+.publish-preview .plan-map {
+    height: clamp(178px, calc(100dvh - 376px), 445px);
+}
+.publish-preview:has(.plan-height[open]) .plan-map {
+    height: clamp(160px, calc(100dvh - 456px), 365px);
+}
+.publish-preview .route-caption {
+    font-size: 0.9rem;
+    color: var(--muted);
+}
+.publish-preview .route-caption strong {
+    font-size: 1.24rem;
+}
+.publish-content .muted-line,
+.publish-joins p {
+    font-size: 0.875rem;
+}
+.publish-content .route-fields {
+    align-content: start;
+    gap: 12px;
+}
+.publish-content .route-fields > div > .muted-line {
+    margin-block: 4px 10px;
+}
+.publish-places-head,
+.publish-pager,
+.publish-suitable {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.publish-pager {
+    font-variant-numeric: tabular-nums;
+    font-size: 0.88rem;
+    color: var(--muted);
+}
+.publish-pager button {
+    display: grid;
+    place-items: center;
+    background: var(--raised);
+    border-radius: var(--radius);
+    color: var(--accent);
+    width: 44px;
+    height: 44px;
+}
+.publish-pager button:disabled {
+    opacity: 0.4;
+}
+.publish-description {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+}
+.publish-summary {
+    overflow-wrap: anywhere;
+    padding: 14px 16px;
+    background: var(--raised);
+    border-radius: var(--radius);
+    color: var(--muted);
+}
+.publish-summary strong {
+    display: block;
+    color: var(--accent);
+    font-size: 1.15rem;
+    margin-bottom: 4px;
+}
+.publish-content [data-step='3'] .plan-check {
+    align-items: flex-start;
+    padding-block: 8px;
+}
+.publish-content [data-step='3'] input {
+    margin-top: 2px;
+}
+/* Additional details replace the main fields for this step. The same summary brings them back. */
+.publish-content [data-step='1']:has(.publish-extra[open]) > :not(.publish-extra, h3) {
+    display: none;
+}
+.publish-classification {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+}
+.publish-extra .plan-months {
+    grid-template-columns: repeat(6, 1fr);
+}
+.publish-extra .plan-months label {
+    gap: 5px;
+}
+.publish-extra summary {
+    font-weight: 700;
+}
+.publish-extra[open] summary {
+    margin-bottom: 8px;
+    border-bottom: 1px solid var(--line);
+}
+.publish-audience {
+    gap: 12px;
+    color: var(--ink);
+    font-weight: 700;
+}
+.publish-audience svg {
+    color: var(--accent);
+}
+.publish-joins {
+    padding: 12px 14px;
+    border-radius: var(--radius);
+    background: var(--selected);
+}
+.publish-joins strong {
+    color: var(--accent);
+    font-size: 0.94rem;
+}
+.publish-joins p {
+    margin-top: 4px;
+}
+.publish-joins .publish-reset {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: -8px;
+}
+.publish-trim {
+    border-block: 1px solid var(--line);
+    padding-block: 12px;
+}
+.publish-trim label span {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.9rem;
+}
+.publish-trim label strong {
+    color: var(--accent);
+    font-variant-numeric: tabular-nums;
+}
+.publish-reset {
+    min-height: 44px;
+    color: var(--accent);
+    font-weight: 700;
+    border-radius: var(--radius);
+    background: var(--selected);
+    padding-inline: 14px;
+}
+.publish-reset:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+.publish-zone {
+    display: grid;
+    gap: 10px;
+    background: var(--raised);
+    border-radius: var(--radius);
+    padding: 16px;
+}
+.publish-zone h3 {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--accent);
+}
+.publish-actions {
+    padding: 14px 22px;
+    border-top: 1px solid var(--line);
+    justify-content: space-between;
+    gap: 10px;
+}
+.publish-actions .primary {
+    min-width: 155px;
+}
+@media (max-width: 770px), (max-height: 780px) {
+    .publish-trim {
+        padding-block: 8px 0;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        column-gap: 16px;
+        border-bottom: 0;
+    }
+    .publish-trim p {
+        grid-column: 1 / -1;
+    }
+}
+@media (max-width: 770px), (max-height: 520px) {
+    .publish-preview {
+        position: static;
+    }
+}
+@media (max-width: 770px) {
+    dialog[open]:has(> .plan-desk .route-form) {
+        width: min(100%, 590px);
+        max-height: 100dvh;
+        height: min(100dvh, 900px);
+    }
+    dialog:has(> .plan-desk .route-form) .modal-head {
+        padding: 6px 8px 6px 16px;
+    }
+    .publish-content {
+        grid-template-columns: minmax(0, 1fr);
+        padding: 8px 16px;
+        scrollbar-gutter: auto;
+    }
+    .publish-content:has([data-step]:not([data-step='0'], [data-warning])) .publish-preview,
+    .publish-steps li:not([aria-current]) b,
+    .publish-preview .route-caption span {
+        display: none;
+    }
+    .publish-preview .plan-map {
+        height: clamp(120px, calc(100dvh - 638px), 240px);
+    }
+    .publish-preview:has(.plan-height[open]) .plan-map {
+        height: clamp(90px, calc(100dvh - 684px), 180px);
+    }
+    .publish-preview .plan-height svg {
+        height: 42px;
+    }
+    .publish-content:not(:has(.publish-label)) .publish-preview .plan-map {
+        height: clamp(140px, calc(100dvh - 516px), 280px);
+    }
+    .publish-content,
+    .publish-content .route-fields {
+        gap: 8px;
+    }
+    .publish-preview .route-caption {
+        margin-top: 4px;
+    }
+    .publish-content .publish-joins {
+        padding: 8px 10px;
+    }
+    /* The notice is repeated in full on Confirm. Keep room to inspect the gaps and protect the ends. */
+    .publish-content [data-step='0']:has(.publish-joins) .publish-audience {
+        display: none;
+    }
+    .publish-summary {
+        padding: 8px 12px;
+        font-size: 0.88rem;
+    }
+    .publish-content [data-step='3'] .plan-check {
+        padding-block: 4px;
+    }
+    .publish-content [data-step='3'] {
+        font-size: 0.89rem;
+    }
+    .publish-content .publish-joins p,
+    .publish-content .muted-line {
+        font-size: 0.82rem;
+    }
+    .publish-joins strong {
+        font-size: 0.86rem;
+    }
+    .publish-extra .plan-months {
+        grid-template-columns: repeat(4, 1fr);
+    }
+    .publish-actions {
+        padding: 10px 14px max(10px, env(safe-area-inset-bottom));
+    }
+    .publish-actions .btn {
+        min-width: 0;
+        padding-inline: 10px;
+        font-size: 0.9rem;
+    }
+    .publish-actions .outline {
+        flex: none;
+    }
+    .publish-steps {
+        padding: 0 14px 2px;
+    }
+    .publish-steps li {
+        gap: 4px;
+        font-size: 0.8rem;
+    }
+    .publish-steps li span {
+        width: 22px;
+        height: 22px;
+        font-size: 0.78rem;
+    }
+    .publish-steps li:not(:last-child)::after {
+        margin-inline: 2px 6px;
+    }
+}
+@media (max-width: 480px), (min-width: 771px) and (max-width: 910px) {
+    .publish-classification {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+    }
+    .publish-classification label:last-child {
+        grid-column: 1 / -1;
+    }
+}
+@media (max-width: 590px) {
+    dialog[open]:has(> .plan-desk .route-form) {
+        border: 0;
+        border-radius: 0;
+    }
+}
+
+/* Leave the visibility notice beside the date even when no date is selected. */
+.walk-date {
+    display: grid;
+    gap: 5px;
+}
+.walk-date > div,
+.walk-date-actions,
+.walk-date > div > button:first-child {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+.walk-date > div:first-child {
+    flex-wrap: wrap;
+    row-gap: 0;
+}
+.walk-date > div > button:first-child {
+    flex: 1;
+    min-height: 44px;
+    color: var(--ink);
+    background: var(--base);
+    padding: 6px 11px;
+    border: 1px solid var(--field-edge);
+    border-radius: 9px;
+    text-align: left;
+}
+.walk-date > div > button:first-child svg,
+.walk-month button {
+    color: var(--accent);
+}
+.walk-date dialog {
+    width: min(410px, calc(100% - 12px));
+    max-width: none;
+    max-height: calc(100dvh - 12px);
+    padding: 0;
+}
+.walk-calendar {
+    display: grid;
+    gap: 10px;
+    padding: 4px clamp(4px, 3vw, 18px) 16px;
+    font-variant-numeric: tabular-nums;
+}
+.walk-month {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) 5.25rem 44px;
+    gap: 5px;
+}
+.walk-month button,
+.walk-calendar td button {
+    width: 100%;
+    min-height: 44px;
+    display: grid;
+    place-items: center;
+    border-radius: var(--radius);
+}
+.walk-calendar button:disabled {
+    opacity: 0.4;
+}
+.walk-calendar table {
+    table-layout: fixed;
+    width: 100%;
+}
+.walk-calendar th {
+    color: var(--muted);
+    font-size: 0.85rem;
+    font-weight: 600;
+    padding-bottom: 6px;
+}
+.walk-calendar td button[aria-current] {
+    box-shadow: inset 0 0 0 1px var(--accent);
+}
+.walk-calendar td button:enabled:hover,
+.walk-month button:enabled:hover {
+    background: var(--raised);
+}
+.walk-calendar td[aria-selected='true'] button:enabled {
+    background: var(--primary);
+    color: var(--primary-text);
+    font-weight: 700;
+}
+.walk-date-actions {
+    border-top: 1px solid var(--line);
+    padding-top: 12px;
+}

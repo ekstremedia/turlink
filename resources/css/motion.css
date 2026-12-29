@@ -1,0 +1,60 @@
+/*
+ * How the parts of a Vue page come and go (R43 of docs/map-screen.md). A part gets `comes` and the way it comes from; it starts
+ * there when it is drawn, and goes back there when it is `inert` (`useLeaving` in `resources/js/motion.ts`, or a part that
+ * stays in the page). Interrupted, it turns round from where it is. The curve and the lengths are tokens.css's. Only `translate`,
+ * `scale` and `opacity` move: they need no layout, and leave a part's own `transform` alone. Dialogs and popovers are in
+ * base.css, which the plain pages have too; only a dialog's way out in Safari and Firefox is here, at the end.
+ */
+.comes {
+    --away: 0 0;
+    --small: 1;
+    transition:
+        translate var(--t-pane) var(--ease),
+        scale var(--t-pane) var(--ease),
+        opacity var(--t-pane) var(--ease);
+}
+.from-below {
+    --away: 0 14px;
+}
+.from-above {
+    --away: 0 -14px;
+}
+.from-left {
+    --away: -14px 0;
+}
+.from-right {
+    --away: 14px 0;
+}
+/* A menu grows out of the button that opened it: the part sets its own `transform-origin`. */
+.from-button {
+    --small: 0.94;
+}
+.comes[inert] {
+    translate: var(--away);
+    scale: var(--small);
+    opacity: 0;
+    pointer-events: none;
+}
+@starting-style {
+    .comes {
+        translate: var(--away);
+        scale: var(--small);
+        opacity: 0;
+    }
+}
+/* A closed dialog where the browser has no `overlay`: `AppDialog` shows it once more, as an inert popover. It starts from where
+   the open one stood, and goes (base.css). */
+@starting-style {
+    dialog[inert]:popover-open {
+        opacity: 1;
+        translate: 0 0;
+        scale: 1;
+    }
+    dialog[inert]:popover-open::backdrop {
+        opacity: 1;
+    }
+}
+/* Opened by a press, a dialog shows no ring on what it gives the focus to, until a key is pressed (`AppDialog`). */
+dialog[data-pressed] :is(a, button):focus-visible {
+    outline: none;
+}

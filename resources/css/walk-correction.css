@@ -1,0 +1,311 @@
+/* Saved walks share the file editor's map and profile. Keep the commit controls in reach on small screens. */
+.editing-walk .toolbar {
+    position: sticky;
+    top: 0;
+    z-index: 12;
+}
+.editing-walk .stage {
+    min-height: calc(100svh - var(--bar));
+}
+/* kart3d measures this strip on first fit and when Show entire route is pressed. Replace its hidden playback space. */
+.editing-walk .map-host .kart3d-bottom {
+    padding-top: 68px;
+}
+.walk-history,
+.walk-stat,
+.walk-pick,
+.walk-runs,
+.walk-buttons {
+    display: flex;
+    align-items: center;
+}
+.walk-history {
+    gap: 2px;
+}
+.walk-close svg {
+    display: none;
+}
+.walk-buttons,
+.walk-runs {
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.walk-load,
+.walk-issue {
+    text-align: center;
+    padding: 12px;
+}
+.walk-issue {
+    background: var(--raised);
+    color: var(--ink);
+    margin: 0;
+}
+.walk-load {
+    margin: auto;
+}
+.editing-walk [data-cut] .plot::after {
+    content: '';
+    position: absolute;
+    pointer-events: none;
+    inset: 0;
+    --cut-ink: color-mix(in srgb, var(--danger) 26%, transparent);
+    background: linear-gradient(
+        to right,
+        var(--cut-ink) var(--cut-start),
+        transparent var(--cut-start) var(--cut-end),
+        var(--cut-ink) var(--cut-end)
+    );
+}
+.editing-walk [data-cut='middle'] .plot::after {
+    left: var(--cut-start);
+    right: calc(100% - var(--cut-end));
+    min-width: 2px;
+    background: var(--cut-ink);
+    border-inline: 1px solid var(--danger);
+}
+.editing-walk .work.editing .rest {
+    margin: 0;
+}
+.walk-panel,
+.walk-adjust {
+    display: grid;
+    align-content: start;
+    min-width: 0;
+    gap: 14px;
+    font-size: 0.91rem;
+}
+.walk-panel {
+    width: 100%;
+}
+.walk-stat {
+    justify-content: space-between;
+    color: var(--muted);
+    gap: 8px;
+    font-variant-numeric: tabular-nums;
+}
+.walk-stat strong {
+    color: var(--ink);
+    font-size: 1.35rem;
+}
+.walk-panel p {
+    margin: 0;
+    line-height: 1.45;
+}
+.walk-pick-hint,
+.walk-pick span,
+.walk-adjust p {
+    color: var(--muted);
+}
+.walk-pick-hint span {
+    display: none;
+}
+.walk-preview-note {
+    color: var(--accent);
+}
+.walk-pick {
+    border-block: 1px solid var(--edge);
+    padding-block: 10px;
+    flex-wrap: wrap;
+}
+.walk-pick div {
+    flex: 1;
+    min-width: 128px;
+}
+.walk-pick span {
+    display: block;
+    font-size: 0.8rem;
+    margin-top: 2px;
+}
+.correction-modes {
+    display: grid;
+    gap: 3px;
+    padding: 4px;
+    background: var(--raised);
+    border-radius: 14px;
+}
+.correction-modes button,
+.walk-runs button {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    justify-content: flex-start;
+    border: none;
+    cursor: pointer;
+    background: transparent;
+    color: var(--ink);
+    border-radius: 10px;
+    padding: 6px 12px;
+    min-height: 44px;
+    font: inherit;
+    font-weight: 700;
+}
+.correction-modes svg {
+    color: var(--accent);
+}
+.correction-modes b {
+    margin-inline-start: auto;
+    font-size: 0.86rem;
+    color: var(--muted);
+}
+.correction-modes button:is(:hover, [aria-pressed='true']),
+.walk-runs button[aria-pressed='true'] {
+    background: var(--base);
+    color: var(--accent);
+}
+.walk-adjust label {
+    display: grid;
+    grid-template-columns: 1fr auto;
+}
+.walk-adjust input {
+    grid-column: 1 / -1;
+    margin: 0;
+    width: 100%;
+    min-height: 44px;
+    accent-color: var(--accent);
+}
+.walk-runs {
+    max-height: 144px;
+    overflow: auto;
+    background: var(--raised);
+    border-radius: 10px;
+    padding: 4px;
+}
+@media (pointer: coarse) {
+    .walk-pick-hint span {
+        display: inline;
+    }
+}
+@media (max-width: 919px) {
+    .editing-walk .work.editing:not(.map-only):not(.no-chart) {
+        grid-template-areas: 'map' 'chart' 'info';
+        /* Changing a selection or opening a range must never move the map under the pointer. */
+        grid-template-rows: calc(max(470px, 100svh - var(--bar) - 214px) - var(--profile-row, 160px)) var(
+                --profile-row,
+                160px
+            ) minmax(214px, 1fr);
+    }
+    .editing-walk .work.editing:not(.map-only, .compact-graph) > .chart {
+        display: flex;
+        overflow: auto;
+        padding: 0 var(--pad) 6px;
+    }
+    .editing-walk .work.editing:not(.map-only) > .inspector {
+        height: auto;
+        max-height: none;
+        padding: 12px var(--pad) 16px;
+    }
+    .editing-walk .chart-head {
+        min-height: 44px;
+    }
+    .editing-walk .work.editing .sidebar-end {
+        display: none;
+    }
+    .walk-panel {
+        gap: 9px;
+    }
+    .correction-modes {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .correction-modes button {
+        justify-content: center;
+        gap: 4px;
+        text-align: center;
+        font-size: 0.84rem;
+        padding-inline: 3px;
+    }
+    .correction-modes b {
+        margin: 0;
+    }
+    .walk-stat strong {
+        font-size: 1.1rem;
+    }
+    .walk-adjust {
+        gap: 6px;
+    }
+}
+@media (max-width: 640px) {
+    .editing-walk .bar-start strong,
+    .editing-walk .bar-start .divider,
+    .correction-modes svg {
+        display: none;
+    }
+    .editing-walk .bar-end {
+        gap: 2px;
+    }
+    .editing-walk .toolbar .btn {
+        padding-inline: 10px;
+    }
+}
+@media (max-width: 479px) {
+    .editing-walk .bar-start {
+        display: none;
+    }
+    .editing-walk .bar-end {
+        width: 100%;
+        justify-content: space-between;
+    }
+}
+
+@media (max-width: 399px) {
+    .walk-close svg {
+        display: block;
+    }
+    .walk-close span {
+        display: none;
+    }
+    .editing-walk .publish-short {
+        line-height: 1.1;
+    }
+}
+
+/* Keep the three corrections in the first view even when the hint wraps to several lines. */
+@media (max-width: 639px) and (max-height: 755px) {
+    .editing-walk .work.editing:not(.map-only):not(.no-chart) {
+        grid-template-rows: calc(450px - var(--profile-row, 140px)) var(--profile-row, 140px) auto;
+    }
+    .editing-walk .walk-pick-hint {
+        order: 1;
+    }
+}
+
+/* In landscape, keep the map at full height and the range controls and chart together at its side. */
+@media (min-width: 640px) and (max-height: 510px) {
+    /* Compact map credits take no height, so the first fit needs the full dock clearance. */
+    .editing-walk .map-host .kart3d-bottom {
+        padding-top: 92px;
+    }
+    .editing-walk .work.editing:not(.map-only):not(.no-chart) {
+        grid-template-columns: clamp(242px, 34vw, 286px) minmax(0, 1fr);
+        grid-template-areas: 'info map' 'chart map';
+        grid-template-rows: minmax(150px, 1fr) var(--profile-row, 142px);
+    }
+    .editing-walk .work.editing:not(.map-only) > .inspector {
+        contain: size;
+        padding: 8px 12px;
+        overflow: auto;
+    }
+    .editing-walk .walk-pick-hint span {
+        display: none;
+    }
+    .editing-walk .work.editing:not(.map-only) > .chart {
+        --pad: 10px;
+    }
+    .editing-walk .tabs {
+        gap: 6px;
+    }
+    .editing-walk .tabs button {
+        font-size: 0.8125rem;
+    }
+    .editing-walk .x-axis span:nth-child(even) {
+        display: none;
+    }
+    .editing-walk .walk-panel {
+        gap: 6px;
+    }
+    .editing-walk .correction-modes svg {
+        display: none;
+    }
+    .editing-walk .bar-start strong {
+        display: none;
+    }
+}

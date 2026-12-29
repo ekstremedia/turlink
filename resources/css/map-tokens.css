@@ -1,0 +1,53 @@
+/*
+ * The colours and the shadow that only the map screen (`/map`) has (`docs/map-screen.md`, R41). The same
+ * in both themes: they are drawn over a map photo, whose colours are not the theme's. They are tokens like the rest of
+ * `tokens.css` (and `tests/design_sources.test.mjs` reads them the same way), but a file of their own: `tokens.css` is
+ * inlined in the landing page, which would pay for them in every response without ever drawing them. Imported by `map.css`.
+ *
+ *   --start         the dot where the walk began
+ *   --track         the stippled line of My tracks (and the review's line), with its markers in --track-marker
+ *   --friend-line  the selected live walk and its marker border
+ *   --follow        the route being followed (R27), wide, and its sign in the bar
+ *   --walk          one's own walk: its line, its sign in the bar, and the position's dot, ring and heading
+ *   --heat-*        the heatmap's trails where one trip went, four, and twelve or more (R30), on a light map and on a dark photo
+ *   --record-button the amber Record trip button and its dark text (the theme's --primary is green in the light theme)
+ *   --map-paper-ink the dark ink of the scale bar and the credits' line, of the ring round the full-screen sign and of the words
+ *                   along a followed route
+ *   --map-credit    the paper under the credits where the map's own ground is not enough (over Satellite, and on the page of a
+ *                   walk shared live), translucent, with its own ink
+ *   --lift          the glass panes' soft shadow, near and far, of the dark green
+ *   --warning-*     the avalanche danger levels 1 to 5, grey for not assessed or unknown (R52), darker than Varsom's own so
+ *                   that an edge reads on a light map; --warning-ink is the number on the light ones, --warning-paper on the dark
+ *   --radar-*       the radar's precipitation (R54), light, moderate and heavy: the palette of its pictures
+ *                   (`tests/radar_colours.test.mjs`)
+ */
+:root {
+    --start: #118355;
+    --track: #12634a;
+    --track-marker: #144d3d;
+    --friend-line: #007766;
+    --follow: #a21f8e;
+    --walk: #1668c8;
+    --heat-low: #ff8419;
+    --heat-mid: #e62f2c;
+    --heat-high: #ab0f3c;
+    --yr-blue: #00b9f1;
+    --yr-ink: #00769e;
+    --record-button: #ffc162;
+    --record-button-text: #10291f;
+    --map-paper-ink: #162a24;
+    --map-credit: #f9fff5e3;
+    --map-credit-ink: #16271e;
+    --lift: 0 3px 16px #031e1936, 0 1px 3px #021a1733;
+    --warning-1: #6aaa32;
+    --warning-2: #f0c000;
+    --warning-3: #e56a00;
+    --warning-4: #c8161d;
+    --warning-5: #4a0a10;
+    --warning-none: #c3cbc7;
+    --warning-ink: #10291f;
+    --warning-paper: #ffffff;
+    --radar-1: #3d9be0bf;
+    --radar-2: #1a54a6d1;
+    --radar-3: #7a1f9ce0;
+}

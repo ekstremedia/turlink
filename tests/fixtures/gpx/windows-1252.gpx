@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="windows-1252"?>
+<gpx version="1.1" creator="TurLink synthetic fixtures" xmlns="http://www.topografix.com/GPX/1/1">
+<metadata><name>«Krøkla» – 5 € turen</name></metadata>
+<wpt lat="61.331469" lon="8.927417"><ele>1100.0</ele><name>Rast “ved elva”</name></wpt>
+<wpt lat="61.331455" lon="8.929831"><ele>1208.2</ele><name>Stein’s plass</name></wpt>
+<trk>
+<name>«Krøkla» – 5 € turen</name>
+<trkseg>
+<trkpt lat="61.331397" lon="8.927305"><ele>1100.0</ele><time>2026-07-04T06:30:00Z</time></trkpt>
+<trkpt lat="61.331432" lon="8.927535"><ele>1112.1</ele><time>2026-07-04T06:30:10Z</time></trkpt>
+<trkpt lat="61.331454" lon="8.927786"><ele>1124.1</ele><time>2026-07-04T06:30:20Z</time></trkpt>
+<trkpt lat="61.331456" lon="8.928007"><ele>1135.9</ele><time>2026-07-04T06:30:30Z</time></trkpt>
+<trkpt lat="61.331469" lon="8.928265"><ele>1147.5</ele><time>2026-07-04T06:30:40Z</time></trkpt>
+<trkpt lat="61.331455" lon="8.928511"><ele>1158.8</ele><time>2026-07-04T06:30:50Z</time></trkpt>
+<trkpt lat="61.331451" lon="8.928762"><ele>1169.7</ele><time>2026-07-04T06:31:00Z</time></trkpt>
+<trkpt lat="61.331440" lon="8.928989"><ele>1180.2</ele><time>2026-07-04T06:31:10Z</time></trkpt>
+<trkpt lat="61.331420" lon="8.929245"><ele>1190.1</ele><time>2026-07-04T06:31:20Z</time></trkpt>
+<trkpt lat="61.331397" lon="8.929477"><ele>1199.5</ele><time>2026-07-04T06:31:30Z</time></trkpt>
+<trkpt lat="61.331383" lon="8.929719"><ele>1208.2</ele><time>2026-07-04T06:31:40Z</time></trkpt>
+<trkpt lat="61.331369" lon="8.929952"><ele>1216.2</ele><time>2026-07-04T06:31:50Z</time></trkpt>
+<trkpt lat="61.331347" lon="8.930190"><ele>1223.4</ele><time>2026-07-04T06:32:00Z</time></trkpt>
+<trkpt lat="61.331334" lon="8.930425"><ele>1229.9</ele><time>2026-07-04T06:32:10Z</time></trkpt>
+<trkpt lat="61.331343" lon="8.930693"><ele>1235.5</ele><time>2026-07-04T06:32:20Z</time></trkpt>
+<trkpt lat="61.331344" lon="8.930917"><ele>1240.3</ele><time>2026-07-04T06:32:30Z</time></trkpt>
+<trkpt lat="61.331344" lon="8.931168"><ele>1244.1</ele><time>2026-07-04T06:32:40Z</time></trkpt>
+<trkpt lat="61.331358" lon="8.931413"><ele>1247.0</ele><time>2026-07-04T06:32:50Z</time></trkpt>
+<trkpt lat="61.331394" lon="8.931651"><ele>1248.9</ele><time>2026-07-04T06:33:00Z</time></trkpt>
+<trkpt lat="61.331426" lon="8.931870"><ele>1249.9</ele><time>2026-07-04T06:33:10Z</time></trkpt>
+<trkpt lat="61.331475" lon="8.932096"><ele>1249.9</ele><time>2026-07-04T06:33:20Z</time></trkpt>
+<trkpt lat="61.331525" lon="8.932316"><ele>1248.9</ele><time>2026-07-04T06:33:30Z</time></trkpt>
+<trkpt lat="61.331576" lon="8.932531"><ele>1247.0</ele><time>2026-07-04T06:33:40Z</time></trkpt>
+<trkpt lat="61.331647" lon="8.932718"><ele>1244.1</ele><time>2026-07-04T06:33:50Z</time></trkpt>
+<trkpt lat="61.331724" lon="8.932924"><ele>1240.3</ele><time>2026-07-04T06:34:00Z</time></trkpt>
+<trkpt lat="61.331798" lon="8.933107"><ele>1235.5</ele><time>2026-07-04T06:34:10Z</time></trkpt>
+<trkpt lat="61.331881" lon="8.933271"><ele>1229.9</ele><time>2026-07-04T06:34:20Z</time></trkpt>
+<trkpt lat="61.331966" lon="8.933440"><ele>1223.4</ele><time>2026-07-04T06:34:30Z</time></trkpt>
+<trkpt lat="61.332059" lon="8.933589"><ele>1216.2</ele><time>2026-07-04T06:34:40Z</time></trkpt>
+<trkpt lat="61.332149" lon="8.933750"><ele>1208.2</ele><time>2026-07-04T06:34:50Z</time></trkpt>
+<trkpt lat="61.332234" lon="8.933928"><ele>1199.5</ele><time>2026-07-04T06:35:00Z</time></trkpt>
+<trkpt lat="61.332321" lon="8.934088"><ele>1190.1</ele><time>2026-07-04T06:35:10Z</time></trkpt>
+<trkpt lat="61.332406" lon="8.934250"><ele>1180.2</ele><time>2026-07-04T06:35:20Z</time></trkpt>
+<trkpt lat="61.332474" lon="8.934426"><ele>1169.7</ele><time>2026-07-04T06:35:30Z</time></trkpt>
+<trkpt lat="61.332559" lon="8.934629"><ele>1158.8</ele><time>2026-07-04T06:35:40Z</time></trkpt>
+<trkpt lat="61.332623" lon="8.934818"><ele>1147.5</ele><time>2026-07-04T06:35:50Z</time></trkpt>
+<trkpt lat="61.332692" lon="8.935021"><ele>1135.9</ele><time>2026-07-04T06:36:00Z</time></trkpt>
+<trkpt lat="61.332750" lon="8.935238"><ele>1124.1</ele><time>2026-07-04T06:36:10Z</time></trkpt>
+<trkpt lat="61.332793" lon="8.935447"><ele>1112.1</ele><time>2026-07-04T06:36:20Z</time></trkpt>
+<trkpt lat="61.332825" lon="8.935675"><ele>1100.0</ele><time>2026-07-04T06:36:30Z</time></trkpt>
+</trkseg>
+</trk>
+</gpx>

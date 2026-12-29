@@ -1,0 +1,509 @@
+/* Fetched with the map tools. Above the map and clear of the credits, with 44 px targets even at 360 px. */
+.drawing-dock,
+.point-dock {
+    font-family: var(--font);
+    width: fit-content;
+    padding: 5px;
+    border-radius: 18px;
+    border: 1px solid transparent;
+    color: var(--ink);
+}
+.point-dock,
+.dock-surface {
+    background: var(--base);
+    border: 1px solid var(--edge);
+    box-shadow:
+        0 5px 18px #061b1740,
+        0 1px 4px #061b1733;
+}
+.drawing-dock {
+    anchor-name: --drawing-dock;
+    position: absolute;
+    z-index: 4;
+    bottom: 32px;
+    bottom: calc(anchor(--trip-credits top, 24px) + 12px);
+    inset-inline: 0;
+    margin-inline: auto;
+    display: flex;
+    align-items: center;
+}
+/* Only the two backgrounds stretch. The buttons have their final hit areas from the press. */
+.dock-surface,
+.dock-outgoing {
+    position: absolute;
+    pointer-events: none;
+}
+.drawing-dock button > * {
+    pointer-events: none;
+}
+.dock-surface,
+.dock-selection {
+    transform-origin: left center;
+    border-radius: inherit;
+}
+.dock-surface {
+    inset: -1px;
+    z-index: -2;
+}
+.dock-selection {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: var(--primary);
+}
+.dock-outgoing {
+    left: 0;
+    opacity: 0;
+    white-space: nowrap;
+    color: var(--primary-text);
+}
+/* A moving highlight can pass under several icons. Keep their strokes distinct on both colours. */
+.drawing-dock:has(.sliding) button[data-edit^='tool-'] {
+    background: none;
+    transition: none;
+}
+.drawing-dock:has(.sliding) button[data-edit^='tool-'] > :is(.dock-pointer, svg) {
+    color: color-mix(in srgb, var(--base) 25%, var(--ring));
+    mix-blend-mode: difference;
+}
+/* The two pointer modes share one place, like the changing symbol in the weather chip. */
+.dock-pointer {
+    display: grid;
+}
+.dock-pointer svg {
+    grid-area: 1 / 1;
+    transition:
+        translate var(--t-small) var(--ease),
+        opacity var(--t-small) var(--ease);
+}
+.dock-pointer.multiple svg:first-child {
+    opacity: 0;
+    translate: -7px 0;
+}
+.dock-pointer:not(.multiple) svg:last-child {
+    opacity: 0;
+    translate: 7px 0;
+}
+/* Size the tools to the map itself. The profile and the inspector share the available height. */
+.tool-edge {
+    position: absolute;
+    z-index: 3;
+    inset: 8px 10px 26px;
+    container: edge / size;
+    pointer-events: none;
+    display: flex;
+    align-items: center;
+}
+.point-dock {
+    display: grid;
+    grid-template-columns: 44px;
+    pointer-events: auto;
+}
+.point-dock:not([inert]) {
+    anchor-name: --point-dock;
+}
+.drawing-dock [data-edit='more'][aria-expanded='true'] {
+    background: var(--raised);
+    color: var(--accent);
+}
+.point-dock button:last-child {
+    color: var(--danger);
+}
+.point-dock button:is(.ready, [aria-pressed='true']):not(:disabled) {
+    color: var(--primary-text);
+    background: var(--primary);
+}
+/* Keep captions inside the map, even at the two ends of a phone's dock. */
+.point-dock button[data-caption]::after {
+    left: calc(100% + 14px);
+    right: auto;
+    top: 50%;
+    translate: 0 -50%;
+}
+.drawing-dock button[data-caption]::after {
+    top: auto;
+    bottom: calc(100% + 12px);
+}
+.drawing-dock button:nth-child(-n + 4)::after,
+.map-history button[data-caption]::after {
+    left: 0;
+    right: auto;
+}
+@container edge (height >= 426px) {
+    .point-dock button:is(:nth-child(5), :last-child) {
+        margin-top: 9px;
+    }
+    .point-dock button:is(:nth-child(5), :last-child)::before {
+        content: '';
+        position: absolute;
+        inset: -5px 6px auto;
+        height: 1px;
+        background: var(--edge);
+    }
+}
+@container edge (240px <= height < 408px) {
+    .point-dock {
+        grid-template-columns: repeat(2, 44px);
+    }
+    .point-dock button:first-child {
+        grid-column: span 2;
+    }
+}
+@container edge (height < 240px) {
+    .point-dock {
+        grid-template-columns: repeat(3, 44px);
+    }
+}
+@container edge (height < 190px) and (440px < width < 760px) {
+    .point-dock {
+        grid-template-columns: repeat(5, 44px);
+        align-self: flex-start;
+    }
+}
+.map-only .tool-edge,
+.map-host:is(:fullscreen, .kart3d-fullscreen-fallback) .tool-edge {
+    top: 72px;
+}
+@media (max-width: 679px) {
+    /* Leave room for the compact credits, three rows of tools and the drawing dock, even after restoring a file. */
+    .work.editing:has(.drawing-dock):not(.map-only, .drawn, .no-chart) {
+        grid-template-areas: 'map' 'chart' 'info';
+        grid-template-rows: minmax(278px, 1fr) var(--profile-row, 200px) auto;
+    }
+    .tool-edge {
+        bottom: 78px;
+        top: 58px;
+    }
+    .map-history,
+    .cancel-drag {
+        margin-left: 42px;
+    }
+}
+.drawing-dock button,
+.dock-outgoing {
+    font-size: 0.82rem;
+    font-weight: 700;
+}
+.drawing-dock button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border-radius: 12px;
+    min-width: 44px;
+    height: 44px;
+    color: var(--muted);
+}
+.drawing-dock i {
+    width: 1px;
+    height: 23px;
+    background: var(--edge);
+    margin: 0 4px;
+}
+.drawing-dock button:hover:not(:disabled, :has(.dock-selection)),
+.tool-results button:hover:not(:disabled) {
+    background: var(--raised);
+    color: var(--ink);
+}
+.drawing-dock button[aria-pressed='true']:not(:disabled) {
+    color: var(--primary-text);
+}
+.drawing-dock button[aria-pressed='true']:not(:disabled, [data-edit^='tool-']) {
+    background: var(--primary);
+}
+.drawing-dock button:has(.dock-label) {
+    padding: 0 14px;
+}
+.map-host [data-edit='add-place'] {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    height: 44px;
+    padding-inline: 10px;
+    gap: 6px;
+    border-radius: 11px;
+    background: var(--raised);
+    color: var(--accent);
+    font-size: 0.82rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+.map-host [data-edit='add-place'][aria-expanded='true']::after {
+    display: none;
+}
+.map-host [data-edit='add-place']:is(:hover, [aria-expanded='true']):not(:disabled) {
+    color: var(--accent);
+    box-shadow: inset 0 0 0 1px currentColor;
+}
+.map-history {
+    display: none;
+    padding: 3px;
+    border: 1px solid var(--edge);
+    border-radius: 14px;
+    color: var(--ink);
+}
+.map-history:has([data-edit='add-place']),
+:is(.map-only, .map-host:fullscreen, .kart3d-fullscreen-fallback) .map-history {
+    display: flex;
+}
+/* Only the pin moves up on a phone. History stays in the inspector while it is visible. */
+.work:not(.map-only) .map-host:not(:fullscreen, .kart3d-fullscreen-fallback) .map-history {
+    top: 8px;
+    padding: 0;
+    border-radius: 12px;
+    & > :not([data-edit='add-place']) {
+        display: none;
+    }
+}
+:is(.map-only, .map-host:fullscreen, .kart3d-fullscreen-fallback) .map-history [data-edit='add-place'] span {
+    display: none;
+}
+@media (width < 580px), (920px <= width < 1100px) {
+    .drawing-dock:not(.recorded) [data-edit='add-place'] span {
+        display: none;
+    }
+}
+@media (max-width: 359px) {
+    /* Short maps put three navigation buttons abreast in the opposite corner. */
+    .map-history [data-edit='add-place'] {
+        gap: 3px;
+        padding-inline: 4px;
+        font-size: 0.75rem;
+    }
+}
+@media (max-width: 405px) {
+    :is(.map-only, .map-host:fullscreen, .kart3d-fullscreen-fallback) .map-history {
+        max-width: 96px;
+        flex-wrap: wrap;
+    }
+}
+.map-host:is(:fullscreen, .kart3d-fullscreen-fallback) [data-edit='focus'] {
+    display: none;
+}
+.map-history,
+.cancel-drag {
+    position: absolute;
+    z-index: 4;
+    top: 12px;
+    left: 12px;
+    background: var(--base);
+    font-family: var(--font);
+}
+.work.editing:has(.drawing-dock) .map-host :is(.kart3d-dock, .kart3d-follow) {
+    display: none;
+}
+/* The credits can wrap under the drawing tools. The side tools change width with the height of the map. */
+.work.editing:has(.drawing-dock) .map-notes {
+    bottom: 112px;
+    bottom: calc(anchor(--drawing-dock top, 106px) + 6px);
+    left: calc(anchor(--point-dock right, 4px) + 6px);
+}
+.work.editing.map-only {
+    grid-template-columns: 1fr;
+    grid-template-rows: 1fr;
+    grid-template-areas: 'map';
+}
+.work.editing.map-only > :not(.map) {
+    display: none;
+}
+.tool-search {
+    display: grid;
+    gap: 12px;
+}
+.tool-search input {
+    border: 1px solid var(--field-edge);
+    border-radius: 10px;
+    padding: 12px;
+    color: var(--ink);
+    background: var(--surface);
+    width: 100%;
+    font-size: 1rem;
+}
+.tool-results {
+    max-height: min(44dvh, 360px);
+    overflow: auto;
+}
+.tool-results button {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    justify-content: flex-start;
+    width: 100%;
+    min-height: 44px;
+    padding-inline: 12px;
+    border-radius: 10px;
+}
+.editor.on .inspection.empty {
+    display: none;
+}
+.editor.on .edit-shortcuts summary {
+    min-height: 44px;
+    align-content: center;
+    cursor: pointer;
+    font-size: 0.86rem;
+    color: var(--muted);
+}
+.editor.on .edit-shortcuts .keys {
+    margin-block: 6px;
+}
+@media (max-width: 990px) {
+    /* The shorter dock for a recorded walk still has room for the selected tool's name. */
+    .drawing-dock:not(.recorded) button .dock-label {
+        display: none;
+    }
+    .drawing-dock:not(.recorded) button:has(.dock-label) {
+        padding: 0;
+    }
+    .drawing-dock {
+        bottom: 44px;
+        bottom: calc(anchor(--trip-credits top, 24px) + 12px);
+    }
+}
+@media (max-width: 640px) {
+    /* A desktop map that narrows after mounting keeps the full credits line. */
+    .map-host:not(:has(.kart3d-credits)) .drawing-dock {
+        bottom: 12px;
+    }
+}
+/* On the narrowest phones the panel toggle is still available in search. */
+@media (max-width: 417px) {
+    .drawing-dock:not(.recorded) [data-edit='focus']:not([aria-pressed='true']) {
+        display: none;
+    }
+    .drawing-dock:has([data-edit='focus'][aria-pressed='true']) [data-edit='snap'],
+    .drawing-dock:has([data-edit='focus'][aria-pressed='true']):has([data-edit='route-menu'])
+        [data-edit='tool-freehand'] {
+        display: none;
+    }
+}
+@media (max-width: 373px) {
+    .drawing-dock.recorded button:has(.dock-label) {
+        padding-inline: 6px;
+    }
+    .drawing-dock [data-edit='tool-add']:not([aria-pressed='true']),
+    .drawing-dock:has([data-edit='tool-add'][aria-pressed='true']) [data-edit='tool-freehand'] {
+        display: none;
+    }
+}
+@media (max-width: 334px) {
+    .drawing-dock i {
+        display: none;
+    }
+    .drawing-dock {
+        padding: 2px;
+    }
+}
+.moving-place {
+    position: absolute;
+    width: 32px;
+    height: 32px;
+    pointer-events: none;
+    filter: drop-shadow(0 2px 3px #061b1780);
+}
+[data-move-route] canvas {
+    cursor: move;
+}
+[data-place-point] canvas {
+    cursor: crosshair;
+}
+/* A plus marks the exact point that will anchor the next stroke. Leave the canvas under the pointer. */
+.stroke-end {
+    position: absolute;
+    pointer-events: none;
+    width: 26px;
+    height: 26px;
+    transform: translate(-50%, -50%);
+    border: 2px solid white;
+    border-radius: 50%;
+    background:
+        linear-gradient(white, white) center / 12px 2px no-repeat,
+        linear-gradient(white, white) center / 2px 12px no-repeat,
+        #0f766e;
+    box-shadow:
+        0 0 0 5px #0f766e38,
+        0 2px 5px #0004;
+}
+/* Offer the pen as the next action while the hand still owns the map. */
+.drawing-dock.finding-start
+    :is([data-edit='tool-select'], [data-edit='tool-add'], [data-edit='tool-translate'], [data-edit='snap']) {
+    display: none;
+}
+.drawing-dock.finding-start [data-edit='tool-pan'][aria-pressed='true'] {
+    color: var(--accent);
+    background: var(--raised);
+    box-shadow: inset 0 0 0 1px var(--accent);
+    margin-right: 6px;
+}
+.drawing-dock.finding-start button[data-edit='tool-draw'] {
+    padding-inline: 14px;
+    color: var(--primary-text);
+}
+.drawing-dock.finding-start [data-edit='tool-draw'] .dock-label {
+    display: inline;
+}
+.selection-box {
+    position: absolute;
+    pointer-events: none;
+    border: 1.5px solid #2663df;
+    background: #2663df21;
+    box-shadow: 0 0 0 1px #ffffff90;
+}
+.map-count {
+    align-self: center;
+    border-left: 1px solid var(--edge);
+    padding-inline: 8px 3px;
+    color: var(--accent);
+    font-weight: 700;
+}
+
+/* A route action always shows its scope. Keep the selected line visible behind the menu. */
+dialog.route-options {
+    position: fixed;
+    margin: 0;
+    width: 248px;
+    padding: 0;
+    border-radius: 15px;
+    font: 0.875rem/1.35 var(--font);
+    max-height: calc(50dvh - 8px);
+}
+dialog.route-options::backdrop {
+    background: transparent;
+    backdrop-filter: none;
+}
+.route-actions {
+    padding: 5px;
+}
+.route-heading {
+    display: flex;
+    align-items: center;
+    padding-left: 10px;
+    border-bottom: 1px solid var(--line);
+}
+.route-heading strong {
+    margin-right: auto;
+    font-variant-numeric: tabular-nums;
+}
+.route-actions button {
+    min-width: 44px;
+    min-height: 44px;
+    border-radius: 9px;
+}
+.route-actions > button {
+    width: 100%;
+    padding-inline: 12px;
+    gap: 12px;
+    justify-content: flex-start;
+    text-align: left;
+}
+.route-actions button:enabled:hover {
+    background: var(--raised);
+}
+.route-actions .remove {
+    color: var(--danger);
+}
+.route-actions p {
+    color: var(--muted);
+    padding: 0 12px 10px;
+    font-size: 0.8125rem;
+}

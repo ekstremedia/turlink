@@ -1,0 +1,655 @@
+<script setup lang="ts">
+// The private snapshot stays local until the final confirmation. Revisions begin at the previous public cut.
+import { creditLine } from './credit';
+import { computed, nextTick, ref, watch } from 'vue';
+import { useI18n } from '../i18n';
+import { profilePaths } from '../record/profile';
+import { distanceKmText, profileSamples } from '../record/format';
+import type { RecordCore } from '../record/core';
+import AppIcon from '../components/ui/AppIcon.vue';
+import PlaceIcon from '../components/PlaceIcon.vue';
+import PreviewMap from './PreviewMap.vue';
+import WalkDate from './WalkDate.vue';
+import { initialCut, measure, publicationLine, type Source, type RouteData } from './route';
+
+const props = defineProps<{
+    source: Source;
+    core: RecordCore;
+    tilesUrl: string;
+    busy: boolean;
+    zoneWarning?: boolean;
+    terms: string;
+}>();
+const emit = defineEmits<{
+    submit: [route: RouteData, fields: Record<string, unknown>];
+    back: [];
+    navigate: [];
+    confirmZone: [];
+}>();
+const i18n = useI18n();
+const { t, number, date } = i18n;
+const { route, trip, plan, version, recording } = props.source;
+const previous = version?.route;
+const line = publicationLine(route.segments, props.core.distance);
+const segment = ref(-1);
+const part = computed(() => line.parts.find((p) => p.index === segment.value));
+const offset = computed(() => part.value?.offset ?? 0);
+const points = computed(() => (part.value ? route.segments[part.value.index]! : line.points));
+const along = computed(() => (part.value ? measure(points.value, props.core.distance) : line.along));
+const margins = computed(() =>
+    version || route.source === 'drawing' || route.source === 'copy'
+        ? ([0, points.value.length - 1] as const)
+        : initialCut(part.value ? along.value : line.recorded, recording?.hide),
+);
+const first = ref(0);
+const last = ref(0);
+const maxPlaces = 50;
+const pageSize = 3;
+const placePage = ref(0);
+const accepted = ref(false);
+const walked = ref(false);
+const stages = ['choose', 'details', 'sharing', 'confirm'] as const;
+const lastStep = stages.length - 1;
+const page = ref(0);
+const body = ref<HTMLElement>();
+const activity = ref(previous?.activity ?? 'walking');
+const grade = ref(previous?.grade ?? 'easy');
+const finish = ref(previous?.finish ?? 'one_way');
+const months = ref(previous?.months.slice() ?? []);
+const suitable = ref(previous?.suitable.slice() ?? []);
+const access = ref(previous?.access ?? '');
+const title = ref(route.title.slice(0, 120));
+const description = ref(route.description);
+const author = ref(!!previous?.author);
+const licence = ref(previous?.licence ?? 'CC-BY-4.0');
+const licenceUrl = computed(() =>
+    licence.value === 'CC0'
+        ? 'https://creativecommons.org/publicdomain/zero/1.0/'
+        : 'https://creativecommons.org/licenses/by/4.0/',
+);
+const changes = ref(previous?.changes ?? '');
+const calendar = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Oslo' });
+const today = calendar.format(new Date());
+const start = new Date(props.source.startedAtMs ?? NaN);
+const recorded = Number.isFinite(start.getTime()) ? calendar.format(start) : '';
+// The recording may focus the calendar, but only the owner chooses a public date.
+const suggestedDay = !previous && recorded >= '1900-01-01' && recorded <= today ? recorded : '';
+const walkedOn = ref(previous?.walked_on ?? previous?.month ?? '');
+const monthOnly = computed(() => walkedOn.value.length === 7);
+const minutes = ref<number | '' | undefined>(previous?.duration_s ? Math.round(previous.duration_s / 60) : undefined);
+const step = ref<HTMLElement>();
+const joins = computed(() => (part.value ? [] : line.gaps.filter((i) => i > first.value && i <= last.value)));
+const map = ref<InstanceType<typeof PreviewMap>>();
+const joined = ref(false);
+const confirmedJoins = ref(false);
+const inspected = ref(-1);
+watch([first, last, segment], () => {
+    joined.value = false;
+    confirmedJoins.value = false;
+    inspected.value = -1;
+});
+function inspectGap() {
+    inspected.value = (inspected.value + 1) % joins.value.length;
+    map.value?.focusGap(joins.value[inspected.value]!);
+}
+const longest = computed(() => joins.value.reduce((max, i) => Math.max(max, line.along[i]! - line.along[i - 1]!), 0));
+const choices = computed(() => {
+    const a = offset.value + first.value;
+    const b = offset.value + last.value;
+    const start = line.recorded[a]!;
+    const end = line.recorded[b]!;
+    // At a break either side can have the same recorded distance. Drop ambiguous notes at a cut.
+    const tiedStart = a > 0 && start - line.recorded[a - 1]! <= 0.01;
+    const tiedEnd = b + 1 < line.recorded.length && line.recorded[b + 1]! - end <= 0.01;
+    return route.places
+        .map((place, i) => ({ place, i }))
+        .filter(({ i }) => {
+            if (!recording) return true;
+            const at = recording.along[i]!;
+            return (
+                (tiedStart ? at > start + 0.01 : at >= start - 0.01) && (tiedEnd ? at < end - 0.01 : at <= end + 0.01)
+            );
+        });
+});
+// A revision contains only the previous public snapshot. New submissions start with no pins.
+watch(segment, resetTrim, { immediate: true });
+const selected = ref(previous ? choices.value.slice(0, maxPlaces).map(({ i }) => i) : []);
+const placePages = computed(() => Math.ceil(choices.value.length / pageSize));
+const visiblePlaces = computed(() => choices.value.slice(placePage.value * pageSize, (placePage.value + 1) * pageSize));
+// Widening a cut should never silently select a previously excluded note again.
+watch(choices, (allowed) => {
+    placePage.value = 0;
+    selected.value = selected.value.filter((i) => allowed.some((option) => option.i === i));
+});
+const places = computed(() => choices.value.filter(({ i }) => selected.value.includes(i)).map(({ place }) => place));
+const preview = computed(() => {
+    const heights = points.value.slice(first.value, last.value + 1).map((p) => p[2]);
+    const times = recording
+        ? [recording.times.slice(offset.value + first.value, offset.value + last.value + 1)]
+        : undefined;
+    const ascent = props.core.ascent([heights], times);
+    const smoothed = props.core.smoothHeights([heights], times)?.[0] ?? heights;
+    const profile = smoothed.filter((v): v is number => v !== null);
+    const returning = finish.value === 'return_same_way';
+    const descent = returning ? props.core.ascent([heights.reverse()]) : 0;
+    return {
+        ascent: ascent !== null && descent !== null ? Math.round(ascent + descent) : null,
+        paths:
+            profile.length > 1
+                ? profilePaths(profileSamples(returning ? profile.concat([...profile].reverse()) : profile))
+                : null,
+    };
+});
+const longLeg = computed(() => {
+    const a = along.value;
+    for (let i = first.value + 1; i <= last.value; i++) if (a[i]! - a[i - 1]! > 500) return true;
+    return false;
+});
+const canLoop = computed(() => {
+    const [lon, lat] = points.value[first.value]!;
+    const [endLon, endLat] = points.value[last.value]!;
+    return props.core.distance({ lon, lat }, { lon: endLon, lat: endLat }) <= 50;
+});
+// Jumping ahead must check fields on unmounted steps as well as the final consents.
+const detailsProblem = computed(() => {
+    if (!title.value.trim() || description.value.trim().length > 4000 || (route.credit && !changes.value.trim()))
+        return 'invalid_details';
+    if (finish.value === 'loop' && !canLoop.value) return 'loop_gap';
+    if (
+        typeof minutes.value === 'number' &&
+        (!Number.isInteger(minutes.value) || minutes.value < 1 || minutes.value > 525600)
+    )
+        return 'invalid_time';
+    return '';
+});
+const routeProblem = computed(() => length.value <= 0 || last.value - first.value >= 100_000);
+const ready = computed(
+    () =>
+        !routeProblem.value &&
+        (page.value === 0 || !detailsProblem.value) &&
+        (page.value < lastStep || (accepted.value && walked.value && (!joins.value.length || joined.value))),
+);
+const length = computed(() => along.value[last.value]! - along.value[first.value]!);
+const distance = (m: number) => (m < 1000 ? number(Math.round(m)) + ' m' : distanceKmText(m, number));
+const monthLabel = (n: number) => date(new Date(2024, n - 1, 1), { month: 'short' });
+const outside = computed(() => first.value !== 0 || last.value !== points.value.length - 1);
+const activities = ['walking', 'skiing', 'cycling', 'paddling', 'riding', 'snowshoeing', 'climbing', 'other'];
+const grades = ['easy', 'medium', 'demanding', 'expert'];
+const finishes = ['one_way', 'loop', 'return_same_way'];
+const options = ['children', 'stroller', 'wheelchair'];
+function clampHandle(event: Event, start: boolean) {
+    const handle = event.target as HTMLInputElement;
+    if (start) first.value = Math.min(last.value - 1, handle.valueAsNumber);
+    else last.value = Math.max(first.value + 1, handle.valueAsNumber);
+    handle.valueAsNumber = start ? first.value : last.value;
+}
+function resetTrim() {
+    [first.value, last.value] = margins.value;
+}
+function go(to: number) {
+    if (props.busy || to === page.value) return;
+    if (to < 0) return emit('back');
+    emit('navigate');
+    if (to > 0 && routeProblem.value) to = 0;
+    else if (to > 1 && detailsProblem.value) to = 1;
+    if (to !== 0 && page.value === 0) {
+        map.value?.fit();
+        inspected.value = -1;
+    }
+    page.value = to;
+    accepted.value = walked.value = false;
+    void nextTick(() => {
+        body.value?.scrollTo?.(0, 0);
+        step.value?.focus({ preventScroll: true });
+    });
+}
+const warning = ref<HTMLElement>();
+watch(
+    () => props.zoneWarning,
+    (show) => {
+        if (!show) return;
+        void nextTick(() => {
+            body.value?.scrollTo?.(0, 0);
+            warning.value?.focus({ preventScroll: true });
+            map.value?.fit();
+        });
+    },
+);
+function submit() {
+    if (props.zoneWarning || !ready.value || props.busy || places.value.length > maxPlaces) return;
+    // This button explicitly offers to join. A jump via the stepper asks on Confirm instead.
+    if (page.value === 0 && joins.value.length) confirmedJoins.value = joined.value = true;
+    if (page.value < lastStep) return go(page.value + 1);
+    const start = offset.value;
+    emit(
+        'submit',
+        {
+            source: route.source,
+            title: title.value.trim(),
+            description: description.value.trim(),
+            segments: [points.value.slice(first.value, last.value + 1)],
+            places: places.value,
+        },
+        {
+            activity: activity.value,
+            grade: grade.value,
+            finish: finish.value,
+            months: months.value,
+            suitable: suitable.value,
+            access: access.value.trim(),
+            show_author: author.value,
+            ...(monthOnly.value ? { month: walkedOn.value } : { walked_on: walkedOn.value || null }),
+            duration_s: minutes.value ? minutes.value * 60 : null,
+            licence: licence.value,
+            changes: changes.value.trim(),
+            terms: props.terms,
+            accepted: accepted.value,
+            walked: walked.value,
+            locale: i18n.locale,
+            ...plan,
+            ...trip,
+            ...(trip && joins.value.length ? { join_gaps: true } : {}),
+            ...(version ? { revision: version.revision } : {}),
+            ...(trip || version ? { from_index: start + first.value, to_index: start + last.value } : {}),
+        },
+    );
+}
+</script>
+<template>
+    <form class="route-form" @submit.prevent="submit" data-testid="submit-route">
+        <ol class="publish-steps">
+            <li
+                v-for="(stage, index) of stages"
+                :key="stage"
+                :aria-current="page === index ? 'step' : undefined"
+                :class="{ complete: page > index }"
+            >
+                <button
+                    type="button"
+                    :data-testid="'publish-step-' + index"
+                    :disabled="busy"
+                    :aria-label="t(`community.editor.${stage}`)"
+                    @click="go(index)"
+                >
+                    <span
+                        ><AppIcon v-if="page > index" name="check" :size="15" /><template v-else>{{
+                            index + 1
+                        }}</template></span
+                    >
+                    <b>{{ t(`community.editor.${stage}`) }}</b>
+                </button>
+            </li>
+        </ol>
+        <div class="publish-content" ref="body">
+            <div class="publish-preview">
+                <PreviewMap
+                    ref="map"
+                    :key="segment"
+                    :points="points"
+                    :joins="joins"
+                    :first="first"
+                    :last="last"
+                    :places="places"
+                    :tiles-url="tilesUrl"
+                    :label="t('community.editor.preview')"
+                />
+                <div class="route-caption">
+                    <strong>{{ distance(length * (finish === 'return_same_way' ? 2 : 1)) }}</strong>
+                    <template v-if="page === 0">
+                        <button
+                            v-if="outside"
+                            data-testid="publish-whole"
+                            class="publish-reset"
+                            type="button"
+                            @click="
+                                first = 0;
+                                last = points.length - 1;
+                            "
+                        >
+                            {{ t('community.editor.whole') }}
+                        </button>
+                        <button
+                            v-else-if="margins[0] || margins[1] < points.length - 1"
+                            class="publish-reset"
+                            type="button"
+                            @click="resetTrim"
+                        >
+                            {{ t('community.editor.restore_trim') }}
+                        </button>
+                    </template>
+                    <span v-if="page !== 0 || places.length">{{
+                        t('community.editor.place_count', { count: places.length })
+                    }}</span>
+                </div>
+                <details v-if="preview.paths" class="plan-height">
+                    <summary>
+                        {{ t('gpx.graph.elevation.heading') }}
+                        <span v-if="preview.ascent !== null">
+                            · {{ t('gpx.totals.ascent') }} {{ number(preview.ascent) }} m</span
+                        >
+                    </summary>
+                    <svg viewBox="0 0 300 100" aria-hidden="true" preserveAspectRatio="none">
+                        <path :d="preview.paths.area" fill="currentColor" opacity=".14" />
+                        <path
+                            :d="preview.paths.line"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            vector-effect="non-scaling-stroke"
+                        />
+                    </svg>
+                </details>
+                <p v-else class="muted-line">{{ t('community.editor.no_height') }}</p>
+
+                <p v-if="route.credit" class="muted-line">
+                    {{ t('community.editor.based') }} {{ creditLine(route.credit) }}
+                </p>
+            </div>
+            <fieldset
+                class="route-fields comes from-right"
+                :key="page"
+                :data-step="page"
+                :data-warning="zoneWarning || undefined"
+                :disabled="busy"
+            >
+                <h3 tabindex="-1" ref="step" class="sr-only">{{ t(`community.editor.${stages[page]}`) }}</h3>
+                <template v-if="page === 0">
+                    <p class="publish-audience">
+                        <AppIcon name="map-pinned" :size="20" />{{ t('community.editor.audience') }}
+                    </p>
+                    <label v-if="line.gaps.length && line.parts.length" class="publish-label"
+                        >{{ t('community.editor.segment') }}
+                        <select v-model="segment" data-testid="route-segment">
+                            <option :value="-1">
+                                {{ t('community.editor.every_part', { count: line.gaps.length + 1 }) }}
+                            </option>
+                            <option v-for="s in line.parts" :key="s.index" :value="s.index">
+                                {{ t('community.editor.part', { n: s.index + 1, distance: distance(s.metres) }) }}
+                            </option>
+                        </select>
+                    </label>
+                    <div v-if="joins.length" class="publish-joins" data-testid="publish-joins">
+                        <strong>{{
+                            t('community.editor.gaps', { count: joins.length, distance: distance(longest) })
+                        }}</strong>
+                        <p>{{ t('community.editor.bridges') }}</p>
+                        <button data-testid="inspect-gap" type="button" class="publish-reset" @click="inspectGap">
+                            <AppIcon name="scan" :size="17" />
+                            {{
+                                t('community.editor.inspect_gap', {
+                                    n: ((inspected + 1) % joins.length) + 1,
+                                    count: joins.length,
+                                })
+                            }}
+                        </button>
+                    </div>
+                    <p v-if="longLeg" class="plan-warning">{{ t('community.editor.long_leg') }}</p>
+                    <p v-if="routeProblem" class="plan-warning">{{ t('community.editor.invalid_line') }}</p>
+                    <div class="publish-trim">
+                        <label>
+                            <span
+                                >{{ t('community.editor.start') }} <strong>{{ distance(along[first]!) }}</strong></span
+                            >
+                            <input
+                                type="range"
+                                :value="first"
+                                min="0"
+                                :max="points.length - 1"
+                                :aria-valuetext="distance(along[first]!)"
+                                data-testid="publish-start"
+                                @input="clampHandle($event, true)"
+                            />
+                        </label>
+                        <label>
+                            <span>{{ t('community.editor.end') }} <strong>{{ distance(along[last]!) }}</strong></span>
+                            <input
+                                type="range"
+                                :value="last"
+                                min="0"
+                                :max="points.length - 1"
+                                :aria-valuetext="distance(along[last]!)"
+                                data-testid="publish-end"
+                                @input="clampHandle($event, false)"
+                            />
+                        </label>
+                        <p class="muted-line">{{ t('community.editor.preview_help') }}</p>
+                    </div>
+                </template>
+                <template v-else-if="page === 1">
+                    <label
+                        >{{ t('community.editor.title')
+                        }}<input v-model="title" maxlength="120" required data-testid="submission-title"
+                    /></label>
+                    <WalkDate v-model="walkedOn" :today="today" :suggested-day="suggestedDay" />
+                    <label
+                        >{{ t('community.editor.description')
+                        }}<textarea
+                            v-model="description"
+                            maxlength="4000"
+                            rows="2"
+                            data-testid="submission-description"
+                        />
+                    </label>
+                    <div class="publish-classification">
+                        <label
+                            >{{ t('community.editor.activity')
+                            }}<select v-model="activity">
+                                <option v-for="a in activities" :key="a" :value="a">
+                                    {{ t(`community.editor.activity.${a}`) }}
+                                </option>
+                            </select></label
+                        >
+                        <label
+                            >{{ t('community.editor.grade')
+                            }}<select v-model="grade">
+                                <option v-for="g in grades" :key="g" :value="g">
+                                    {{ t(`community.editor.grade.${g}`) }}
+                                </option>
+                            </select></label
+                        >
+                        <label
+                            >{{ t('community.editor.finish')
+                            }}<select v-model="finish">
+                                <option v-for="f in finishes" :key="f" :value="f" :disabled="f === 'loop' && !canLoop">
+                                    {{ t(`community.editor.finish.${f}`) }}
+                                </option>
+                            </select></label
+                        >
+                    </div>
+                    <p v-if="!canLoop" class="muted-line" :class="{ 'plan-warning': finish === 'loop' }">
+                        {{ t('community.editor.loop_gap') }}
+                    </p>
+                    <p v-if="finish === 'return_same_way'" class="muted-line">
+                        {{ t('community.editor.return_help') }}
+                    </p>
+                    <details class="publish-extra">
+                        <summary>{{ t('community.editor.extra') }}</summary>
+                        <div class="route-fields">
+                            <h4>{{ t('community.editor.months') }}</h4>
+                            <div class="plan-months">
+                                <label v-for="n in 12" :key="n"
+                                    ><input type="checkbox" v-model="months" :value="n" />{{ monthLabel(n) }}</label
+                                >
+                            </div>
+                            <div class="publish-suitable">
+                                <label class="plan-check" v-for="s in options" :key="s"
+                                    ><input type="checkbox" v-model="suitable" :value="s" />{{
+                                        t(`community.editor.suitable.${s}`)
+                                    }}</label
+                                >
+                            </div>
+                            <label
+                                >{{ t('community.editor.access')
+                                }}<textarea v-model="access" maxlength="1000" rows="3" />
+                            </label>
+                            <label
+                                >{{ t('community.editor.time')
+                                }}<input type="number" min="1" max="525600" step="1" v-model.number="minutes"
+                            /></label>
+                        </div>
+                    </details>
+                    <p v-if="detailsProblem && detailsProblem !== 'loop_gap'" class="plan-warning">
+                        {{ t(`community.editor.${detailsProblem}`) }}
+                    </p>
+                    <label v-if="route.credit"
+                        >{{ t('community.editor.changes')
+                        }}<textarea v-model="changes" required maxlength="1000" rows="2" />
+                    </label>
+                </template>
+                <template v-else-if="page === 2">
+                    <div>
+                        <label class="plan-check"
+                            ><input
+                                type="checkbox"
+                                v-model="author"
+                                data-testid="route-author"
+                                aria-describedby="author-info"
+                                @change="accepted = false"
+                            />{{ t('community.editor.author') }}</label
+                        >
+                        <p id="author-info" class="muted-line">
+                            {{ t(author ? 'community.editor.copy_rights' : 'community.editor.anonymous') }}
+                        </p>
+                        <label
+                            >{{ t('community.editor.licence')
+                            }}<select
+                                v-model="licence"
+                                @change="accepted = false"
+                                :disabled="!!route.credit && route.credit.licence !== 'CC0'"
+                            >
+                                <option>CC-BY-4.0</option>
+                                <option value="CC0">CC0</option>
+                            </select></label
+                        >
+                        <p class="muted-line">
+                            <a :href="licenceUrl" target="_blank" rel="noopener noreferrer">{{ licence }}</a>
+                            {{ licence === 'CC0' ? t('community.editor.cc0') : t('community.editor.by') }}
+                        </p>
+                    </div>
+                    <template v-if="route.places.length">
+                        <div class="publish-places-head">
+                            <h4>{{ t('community.editor.places') }}</h4>
+                            <div v-if="placePages > 1" class="publish-pager">
+                                <button
+                                    type="button"
+                                    data-testid="places-prev"
+                                    :disabled="!placePage"
+                                    :aria-label="t('community.editor.prev_places')"
+                                    @click="placePage--"
+                                >
+                                    <AppIcon name="chevron-left" :size="18" />
+                                </button>
+                                <span aria-live="polite">{{ placePage + 1 }} / {{ placePages }}</span>
+                                <button
+                                    type="button"
+                                    data-testid="places-next"
+                                    :disabled="placePage + 1 === placePages"
+                                    :aria-label="t('community.editor.next_places')"
+                                    @click="placePage++"
+                                >
+                                    <AppIcon name="chevron-right" :size="18" />
+                                </button>
+                            </div>
+                        </div>
+                        <p class="muted-line">
+                            {{ t(recording ? 'community.editor.walk_places' : 'community.editor.places_note') }}
+                        </p>
+                        <p v-if="!choices.length">{{ t('community.editor.no_places') }}</p>
+                        <div class="plan-places" v-if="choices.length">
+                            <label v-for="{ place: p, i } in visiblePlaces" :key="i" class="plan-check">
+                                <input
+                                    type="checkbox"
+                                    v-model="selected"
+                                    :value="i"
+                                    :disabled="selected.length >= maxPlaces && !selected.includes(i)"
+                                />
+                                <PlaceIcon :kind="p.kind" badge />
+                                <span
+                                    >{{ p.name || t(`trip.story.${p.kind}`)
+                                    }}<small v-if="p.note">{{ p.note }}</small></span
+                                >
+                            </label>
+                        </div>
+                    </template>
+                </template>
+                <div v-else-if="zoneWarning" class="publish-zone comes" role="alert">
+                    <h3 ref="warning" tabindex="-1">
+                        <AppIcon name="eye-off" :size="21" />{{ t('community.editor.zone_title') }}
+                    </h3>
+                    <p>{{ t('community.editor.zone_notice') }}</p>
+                </div>
+                <template v-else>
+                    <p class="publish-audience">
+                        <AppIcon name="map-pinned" :size="20" />{{ t('community.editor.audience') }}
+                    </p>
+                    <div class="publish-summary">
+                        <strong>{{ title }}</strong>
+                        <time v-if="walkedOn" :datetime="walkedOn">{{
+                            monthOnly
+                                ? date(walkedOn + '-01', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+                                : date(walkedOn, { dateStyle: 'long', timeZone: 'UTC' })
+                        }}</time>
+                        <p v-if="description.trim()" class="publish-description">{{ description }}</p>
+                        <p>
+                            {{ t(`community.editor.activity.${activity}`) }} ·
+                            {{ t(`community.editor.grade.${grade}`) }} · {{ t(`community.editor.finish.${finish}`) }}
+                        </p>
+                        <p>
+                            {{ t(author ? 'community.editor.byline' : 'community.editor.anonymous_label') }} ·
+                            <a :href="licenceUrl" target="_blank" rel="noopener noreferrer">{{ licence }}</a> ·
+                            {{ t('community.editor.place_count', { count: places.length }) }}
+                        </p>
+                    </div>
+                    <p>{{ t('community.editor.public') }}</p>
+                    <label v-if="joins.length && !confirmedJoins" class="plan-check">
+                        <input v-model="joined" type="checkbox" required data-testid="confirm-joins" />
+                        {{ t('community.editor.confirm_joins', { count: joins.length }) }}
+                    </label>
+                    <label class="plan-check"
+                        ><input type="checkbox" v-model="walked" required data-testid="route-walked" />{{
+                            t('community.editor.walked')
+                        }}</label
+                    >
+                    <label class="plan-check"
+                        ><input type="checkbox" v-model="accepted" required data-testid="route-accepted" />{{
+                            t('community.editor.terms', { licence })
+                        }}</label
+                    >
+                </template>
+            </fieldset>
+        </div>
+        <div v-if="zoneWarning" class="publish-actions">
+            <button
+                type="button"
+                class="btn outline"
+                data-testid="zone-go-back"
+                :disabled="busy"
+                @click="emit('navigate')"
+            >
+                {{ t('community.editor.back') }}
+            </button>
+            <button
+                type="button"
+                class="btn primary"
+                data-testid="zone-send-anyway"
+                :disabled="busy || !ready"
+                @click="emit('confirmZone')"
+            >
+                {{ t('community.editor.send_anyway') }}
+            </button>
+        </div>
+        <div v-else class="publish-actions">
+            <button type="button" class="btn outline" :disabled="busy" @click="go(page - 1)">
+                {{ t('community.editor.back') }}
+            </button>
+            <button class="btn primary" data-testid="route-next" :disabled="busy || !ready">
+                <template v-if="page === lastStep">{{ t('community.editor.send') }}</template>
+                <template v-else-if="page === 2">{{ t('community.editor.review') }}</template>
+                <template v-else>{{
+                    t(page === 0 && joins.length ? 'community.editor.join' : 'community.editor.continue')
+                }}</template>
+                <AppIcon :name="page === lastStep ? 'check' : 'chevron-right'" :size="18" />
+            </button>
+        </div>
+    </form>
+</template>

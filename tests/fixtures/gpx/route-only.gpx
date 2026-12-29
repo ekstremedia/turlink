@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="TurLink synthetic fixtures" xmlns="http://www.topografix.com/GPX/1/1">
+<metadata><name>Route only</name></metadata>
+<rte>
+<name>Route only</name>
+<rtept lat="61.315897" lon="8.674105"><ele>1100.0</ele><name>Start</name></rtept>
+<rtept lat="61.319030" lon="8.681337"><ele>1119.6</ele></rtept>
+<rtept lat="61.321790" lon="8.689203"><ele>1138.8</ele></rtept>
+<rtept lat="61.324109" lon="8.697669"><ele>1157.4</ele></rtept>
+<rtept lat="61.326084" lon="8.706501"><ele>1175.0</ele></rtept>
+<rtept lat="61.327834" lon="8.715545"><ele>1191.3</ele></rtept>
+<rtept lat="61.329470" lon="8.724662"><ele>1206.1</ele></rtept>
+<rtept lat="61.331131" lon="8.733771"><ele>1219.0</ele></rtept>
+<rtept lat="61.333078" lon="8.742610"><ele>1229.9</ele></rtept>
+<rtept lat="61.335397" lon="8.751093"><ele>1238.6</ele></rtept>
+<rtept lat="61.338039" lon="8.759132"><ele>1244.9</ele></rtept>
+<rtept lat="61.341064" lon="8.766549"><ele>1248.7</ele></rtept>
+<rtept lat="61.344566" lon="8.773011"><ele>1250.0</ele></rtept>
+<rtept lat="61.348414" lon="8.778541"><ele>1248.7</ele></rtept>
+<rtept lat="61.352635" lon="8.782769"><ele>1244.9</ele></rtept>
+<rtept lat="61.357033" lon="8.786062"><ele>1238.6</ele></rtept>
+<rtept lat="61.361577" lon="8.788398"><ele>1229.9</ele></rtept>
+<rtept lat="61.366156" lon="8.790311"><ele>1219.0</ele></rtept>
+<rtept lat="61.370742" lon="8.792252"><ele>1206.1</ele></rtept>
+<rtept lat="61.375310" lon="8.794320"><ele>1191.3</ele></rtept>
+<rtept lat="61.379813" lon="8.796948"><ele>1175.0</ele></rtept>
+<rtept lat="61.384230" lon="8.800169"><ele>1157.4</ele></rtept>
+<rtept lat="61.388546" lon="8.803951"><ele>1138.8</ele></rtept>
+<rtept lat="61.392581" lon="8.808861"><ele>1119.6</ele></rtept>
+<rtept lat="61.396277" lon="8.814809"><ele>1100.0</ele><name>Finish</name></rtept>
+</rte>
+</gpx>

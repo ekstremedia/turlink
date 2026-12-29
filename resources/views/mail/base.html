@@ -1,0 +1,61 @@
+{#- Shared by account and route mail. Mail clients can strip stylesheets and block external images,
+    so the layout, type and colours work inline and the wordmark is text. -#}
+<!DOCTYPE html>
+<html lang="{{ lang }}">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <meta name="supported-color-schemes" content="light">
+    <title>{{ title }}</title>
+    <style>
+        @media only screen and (max-width: 580px) {
+            .shell { padding: 12px 8px !important; }
+            .inset { padding: 22px 18px !important; }
+            .headline { font-size: 24px !important; line-height: 30px !important; }
+        }
+    </style>
+</head>
+<body style="margin: 0; padding: 0; background-color: #e9f0e8;">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" bgcolor="#e9f0e8" style="width: 100%; table-layout: fixed;">
+<tr><td align="center" class="shell" style="padding: 32px 12px;">
+    <table role="presentation" width="560" cellspacing="0" cellpadding="0" border="0"
+           style="width: 100%; max-width: 560px; table-layout: fixed; font-family: -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; text-align: left;">
+        <tr>
+            <td bgcolor="#102c24" class="inset" style="padding: 24px 28px 26px; border-radius: 18px 18px 0 0;">
+                <p style="margin: 0 0 14px; color: #ffbf5c; font-size: 21px; font-weight: 700; line-height: 26px; letter-spacing: -0.6px;">{{ app_name }}</p>
+                <h1 class="headline" style="margin: 0; color: #f5f8f2; font-size: 28px; line-height: 34px; letter-spacing: -0.7px;">{{ title }}</h1>
+            </td>
+        </tr>
+        <tr>
+            <td bgcolor="#ffffff" class="inset" style="padding: 26px 28px 28px; border-radius: 0 0 18px 18px; color: #102f26; font-size: 16px; line-height: 25px; overflow-wrap: anywhere; word-wrap: break-word;">
+                {% block details %}{% endblock %}
+                <p style="margin: 0 0 22px;">{{ body }}</p>
+                {% block reason %}{% endblock %}
+                {% if mail_text %}
+                    <p><a href="{{ url }}">{{ button }}</a></p>
+                {% else %}
+                    <table role="presentation" cellspacing="0" cellpadding="0" border="0">
+                        <tr>
+                            <td align="center" bgcolor="#ffbf5c" style="border-radius: 10px; mso-padding-alt: 13px 22px;">
+                                <a href="{{ url }}" style="display: inline-block; padding: 13px 22px; color: #102319; font-family: -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; font-size: 16px; font-weight: 700; line-height: 22px; text-decoration: none;">{{ button }}</a>
+                            </td>
+                        </tr>
+                    </table>
+                {% endif %}
+                {% block note %}{% endblock %}
+            </td>
+        </tr>
+        {% if not mail_text %}
+            <tr>
+                <td style="padding: 18px 14px 0; color: #425f53; font-size: 13px; line-height: 20px;">
+                    {{ fallback }}<br>
+                    <a href="{{ url }}" style="color: #12553f; text-decoration: underline; word-break: break-all; overflow-wrap: anywhere;">{{ url }}</a>
+                </td>
+            </tr>
+        {% endif %}
+    </table>
+</td></tr>
+</table>
+</body>
+</html>

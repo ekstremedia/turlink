@@ -1,0 +1,239 @@
+/*
+ * The trip map's own rules (`resources/js/map/index.ts`), fetched with the map and never up front: MapLibre's and kart3d's are
+ * not in the page's stylesheet, and neither is this. They share the libraries' stylesheet, which the live map imports too.
+ *
+ * On a phone's map the credits are MapLibre's compact control (`map/trip-map.ts`). Its button is a target of 44 px like every
+ * other (the library draws it at 24 px), of which only a disc of 28 px is drawn: the route is fitted up to the map's corner, and
+ * a disc of the whole target hid an end of it. Open, the text stops short of kart3d's controls at the top right.
+ *
+ * The page's notes (`TripMap.vue`) sit just above kart3d's play controls, and above «Følg» while it shows, and end short of
+ * its buttons at the right, which are two or three columns wide as the map's height has it. They are anchored to both,
+ * because their places move with the credits line, the phone's safe area and those columns. A map with neither keeps the notes
+ * at the foot. A browser without CSS anchors drops what names one and takes the first `bottom`, which clears the dock with or
+ * without the credits line.
+ *
+ * While editing, `edit-dock.css` positions the notes above the drawing tools and beside the open point tools.
+ * Without those tools a phone still has no playback, so the notes clear only the credits line above 640 px.
+ */
+/* The library's own controls in TurLink's colours and letters. Its map keeps the light style in both
+   themes; what lies on it does not. */
+.map-host {
+    --kart3d-bg: color-mix(in srgb, var(--surface) 95%, transparent);
+    --kart3d-info-bg: var(--surface);
+    --kart3d-error-bg: color-mix(in srgb, var(--danger) 16%, var(--surface));
+    --kart3d-fg: var(--ink);
+    --kart3d-muted: var(--muted);
+    --kart3d-border: var(--line);
+    --kart3d-accent: var(--primary);
+    --kart3d-accent-fg: var(--primary-text);
+    --kart3d-font: var(--font);
+    --kart3d-radius: 9px;
+    --kart3d-shadow: var(--shadow);
+}
+.map-host .kart3d-alert {
+    background: var(--surface);
+}
+/* Play is as quiet as the buttons beside it: the view's one filled button is Share or Save (docs/design.md, 6). */
+.map-host .kart3d-play {
+    background: transparent;
+    color: var(--accent);
+}
+@media (hover: hover) {
+    .map-host .kart3d-play:hover:not(:disabled) {
+        filter: none;
+    }
+    .map-host .kart3d-button:hover:not(:disabled, .kart3d-play, .kart3d-follow, [aria-pressed='true']),
+    .map-host .kart3d-play:hover:not(:disabled),
+    .map-host .kart3d-menuitem:hover {
+        background: var(--line);
+    }
+}
+.map-host .kart3d-dock {
+    anchor-name: --trip-dock;
+}
+.map-host .kart3d-follow {
+    anchor-name: --trip-follow;
+}
+.map-host .kart3d-rail {
+    anchor-name: --trip-rail;
+}
+.map-host .kart3d-credits {
+    anchor-name: --trip-credits;
+}
+.map > .map-notes {
+    right: calc(anchor(--trip-rail left, 134px) + 6px);
+    bottom: 136px;
+    bottom: calc(anchor(--trip-follow top, anchor(--trip-dock top, 4px)) + 6px);
+}
+/* A phone's map is small, about 300 px high while editing, so the notes are set smaller there. */
+@media (max-width: 679px) {
+    .map > .map-notes {
+        gap: 4px;
+    }
+    .map > .map-notes p {
+        padding: 4px 8px;
+        font-size: 0.75rem;
+        line-height: 1.3;
+    }
+}
+.map-host .maplibregl-ctrl-attrib.maplibregl-compact {
+    box-sizing: border-box;
+    min-height: 44px;
+    min-width: 44px;
+    margin: 9px 4px 4px;
+    padding: 0;
+    border-radius: 22px;
+    background: none;
+}
+.map-host .maplibregl-ctrl-attrib.maplibregl-compact-show {
+    display: flex;
+    align-items: center;
+    max-width: 200px;
+    padding: 4px 10px 4px 46px;
+    background: #fff;
+}
+/* The map fills its host, which cuts off what is outside it, a ring too: it is drawn on the map (the live map's as well). */
+.maplibregl-canvas:focus-visible {
+    outline-offset: -3px;
+}
+.map-host .maplibregl-ctrl-attrib a:focus-visible {
+    outline-offset: -2px;
+}
+/* "Show my position" (`map/here.ts`), one of kart3d's column of buttons: dimmed while the device is asked. */
+.map-host .map-here {
+    transition:
+        opacity var(--t-small) var(--ease),
+        background-color var(--t-color,) var(--ease);
+}
+.map-host .map-here[aria-busy] {
+    opacity: 0.45;
+}
+/* The position's dot, on this map and the live one: MapLibre's marker, which places it. It takes no press: a route may be
+   drawn from right there. */
+.position-dot {
+    width: 22px;
+    height: 22px;
+    pointer-events: none;
+}
+.position-centre {
+    position: absolute;
+    inset: 3px;
+    border-radius: 50%;
+    background: var(--here);
+    border: 3px solid var(--ring);
+    box-shadow: 0 1px 6px #0006;
+}
+/* A file of waypoints alone has no line to play along. */
+.map[data-map-lineless] :is(.kart3d-dock, .kart3d-follow) {
+    display: none;
+}
+.map-host .maplibregl-ctrl-attrib-button {
+    width: 44px;
+    height: 44px;
+    border: 8px solid transparent;
+    border-radius: 22px;
+    background-color: #fff;
+    background-repeat: no-repeat;
+    background-position: center;
+    background-clip: padding-box;
+}
+
+/*
+ * A trip's page on a phone (R49): our own play row stands under the map (`TripPlayRow.vue`), so kart3d's play panel and its
+ * «Følg» are off the map, and the notes go to the foot, above the credits line that a map over 640 px still has. While
+ * editing there is no play row either: they took much of a low map, and nothing plays there (`TripMap.vue`).
+ */
+@media (max-width: 919px) {
+    .map-host :is(.kart3d-dock, .kart3d-follow) {
+        display: none;
+    }
+    .map > .map-notes {
+        bottom: 46px;
+        bottom: calc(anchor(--trip-credits top, 4px) + 6px);
+    }
+}
+
+/*
+ * Pointing at a line on the live map (`map/pointing.ts`, `map/track-pointing.ts`): the label by the pointer, the footprints
+ * that step back while another trip's are in front, and the hand over a track. Imported by the map's chunk (`live-map.ts`), so
+ * it is there whoever points: the person's own tracks with the finder closed, too.
+ */
+
+/* The name and facts of the line under the pointer, over it, or under it at the top of the map. Never in the pointer's way. */
+.route-label {
+    position: absolute;
+    z-index: 3;
+    display: flex;
+    flex-direction: column;
+    width: max-content;
+    max-width: min(260px, calc(100% - 8px));
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 0.82rem;
+    line-height: 1.35;
+    box-shadow: var(--lift);
+    pointer-events: none;
+    opacity: 0;
+    visibility: hidden;
+    translate: -50% calc(-100% - 14px);
+    transition:
+        opacity var(--t-small) var(--ease),
+        visibility var(--t-small) var(--ease);
+}
+.route-label.below {
+    translate: -50% 18px;
+}
+.route-label.shown {
+    opacity: 1;
+    visibility: visible;
+}
+.route-label :is(strong, span) {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+.route-label span {
+    color: var(--muted);
+}
+
+/* The footprints of the other trips step back as far as their lines (`--tracks-back`, the same number), and as quickly. */
+.map-marker-mark {
+    transition: opacity var(--t-small) var(--ease);
+}
+.tracks-back .map-marker:not(.front) .map-marker-mark {
+    opacity: var(--tracks-back);
+}
+.map-marker.front {
+    z-index: 1;
+}
+/* A press opens the trip the line is of. */
+.over-track canvas {
+    cursor: pointer;
+}
+
+/* Place the camera under a fixed target so a finger never obscures the saved position. */
+.map-host[data-placing]::after {
+    content: '';
+    position: absolute;
+    pointer-events: none;
+    z-index: 3;
+    inset: 0;
+    margin: auto;
+    width: 28px;
+    height: 28px;
+    background:
+        linear-gradient(var(--ink), var(--ink)) center / 2px 100% no-repeat,
+        linear-gradient(var(--ink), var(--ink)) center / 100% 2px no-repeat;
+    filter: drop-shadow(0 0 2px var(--base));
+}
+.map-host[data-placing] :is(.kart3d-dock, .kart3d-follow, .kart3d-rail) {
+    display: none;
+}
+
+.trip-description {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    color: var(--muted);
+}

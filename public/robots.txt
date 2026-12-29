@@ -1,0 +1,6 @@
+# Everyone is welcome here, AI crawlers too. A page that is not to be found says so itself (noindex).
+# What the pages are for, in short: https://turlink.no/llms.txt
+User-agent: *
+Allow: /
+
+Sitemap: https://turlink.no/sitemap.xml

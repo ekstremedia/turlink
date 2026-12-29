@@ -1,0 +1,171 @@
+<script setup vapor lang="ts">
+// The tools on the map, at the top right (`map.css`), buttons of 44 px with a label for a screen reader and a tooltip.
+// `map-tools` is always there: the layers, 3D (a toggle that gives the map terrain and a tilt), with a mouse zoom in and out
+// (which are disabled at the ends of the range; a finger has the pinch and the two buttons in the layers panel), and last, Share
+// this view (`map-view-share`), which shares or copies the address of what is on show. Under them stands a second group of what
+// is there at times: Exit full screen and My position in full screen, whose places in the layers panel and the navbar are away
+// then, and Fit in the review (it frames what is drawn, R38, and releases follow). The layers button opens the panel beside the
+// tools; it closes on a press outside, on the focus leaving it and on Escape (R35, the screen's handler). While a route is
+// followed on a phone (`bare`, R27) there are two: My position, whose navbar is away, and the layers, whose panel has the others.
+// The radar adds a tool while its controls can be shown (R54).
+import { ref, toRef, useTemplateRef, watch } from 'vue';
+import { useI18n } from '../../i18n';
+import type { MapView } from '../../map/view';
+import { useLeaving } from '../../motion';
+import type { Controller } from '../../record/controller';
+import AppIcon from '../ui/AppIcon.vue';
+import { closeWhenLeft } from './dismiss';
+import LayersMenu from './LayersMenu.vue';
+import LocateButton from './LocateButton.vue';
+import { focusTestId, type ScreenUi } from './screen';
+
+const props = defineProps<{ ctl: Controller; ui: ScreenUi; view: MapView; reviewing: boolean; bare: boolean }>();
+const emit = defineEmits<{ share: [] }>();
+const { t } = useI18n();
+
+const root = useTemplateRef<HTMLElement>('root');
+const focusOut = closeWhenLeft(root, toRef(props.ui, 'layersOpen'));
+
+const extra = useTemplateRef<HTMLElement>('extra');
+const { shown: more, leaving } = useLeaving(() => {
+    const full = props.ui.fullscreen;
+    const fit = props.reviewing;
+    return (full || fit) && { full, fit, locate: full && !props.reviewing && !props.bare };
+}, extra);
+/** What the layers panel has while a route is followed on a phone. The tools make room for it, and close up after it. */
+const { shown: rest, leaving: restLeaves } = useLeaving(() => !props.bare, useTemplateRef<HTMLElement>('restPart'));
+const { shown: locate, leaving: locateLeaves } = useLeaving(
+    () => props.bare,
+    useTemplateRef<HTMLElement>('locatePart'),
+);
+const { shown: radar, leaving: radarLeaves } = useLeaving(
+    () => props.ui.radarTool,
+    useTemplateRef<HTMLElement>('radarPart'),
+    () => root.value?.querySelector<HTMLElement>('[data-testid="map-layers"]'),
+);
+/** What is there when the page opens is there in its first picture. Only what comes later opens the column. */
+const later = ref(false);
+watch(
+    () => props.bare,
+    () => (later.value = true),
+);
+
+function exit() {
+    props.ui.fullscreen = false;
+    // The button that did it goes: its place outside full screen is in the panel this one opens.
+    focusTestId('map-layers');
+}
+</script>
+
+<template>
+    <div ref="root" class="map-tools-wrap" @focusout="focusOut">
+        <div class="map-tools glass" data-testid="map-tools">
+            <div v-if="locate" ref="locatePart" class="map-tools-part" :class="{ later }" :inert="locateLeaves">
+                <div><LocateButton :ctl="ctl" tool /></div>
+            </div>
+            <button
+                type="button"
+                class="map-tool"
+                data-testid="map-layers"
+                :aria-label="t('map.layers.open')"
+                :title="t('map.layers.open')"
+                :aria-expanded="ui.layersOpen"
+                aria-controls="map-layers-menu"
+                @click="ui.layersOpen = !ui.layersOpen"
+            >
+                <AppIcon name="layers" :size="21" />
+            </button>
+            <div v-if="radar" ref="radarPart" class="map-tools-part later" :inert="radarLeaves">
+                <div>
+                    <button
+                        type="button"
+                        class="map-tool map-radar-toggle"
+                        data-testid="map-radar-toggle"
+                        :aria-label="radar"
+                        :title="radar"
+                        :aria-expanded="ui.radarOn"
+                        :aria-controls="ui.radarOn ? 'map-radar' : undefined"
+                        @click="ui.radarMode = ui.radarOn ? 'hidden' : 'open'"
+                    >
+                        <AppIcon name="cloud-rain" :size="21" />
+                    </button>
+                </div>
+            </div>
+            <div v-if="rest" ref="restPart" class="map-tools-part" :class="{ later }" :inert="restLeaves">
+                <div>
+                    <button
+                        type="button"
+                        class="map-tool map-tool-3d"
+                        data-testid="map-3d"
+                        :data-state="view.mode === '3d' ? 'on' : 'off'"
+                        :aria-pressed="view.mode === '3d'"
+                        :aria-label="t('map.tools.three_d')"
+                        :title="t('map.tools.three_d')"
+                        @click="view.setMode(view.mode === '3d' ? '2d' : '3d')"
+                    >
+                        <span aria-hidden="true">3D</span>
+                    </button>
+                    <button
+                        type="button"
+                        class="map-tool map-tool-zoom"
+                        data-testid="map-zoom-in"
+                        :aria-label="t('map.tools.zoom_in')"
+                        :title="t('map.tools.zoom_in')"
+                        :disabled="view.atMaxZoom"
+                        @click="view.zoomIn()"
+                    >
+                        <AppIcon name="plus" :size="21" />
+                    </button>
+                    <button
+                        type="button"
+                        class="map-tool map-tool-zoom"
+                        data-testid="map-zoom-out"
+                        :aria-label="t('map.tools.zoom_out')"
+                        :title="t('map.tools.zoom_out')"
+                        :disabled="view.atMinZoom"
+                        @click="view.zoomOut()"
+                    >
+                        <AppIcon name="minus" :size="21" />
+                    </button>
+                    <button
+                        type="button"
+                        class="map-tool"
+                        data-testid="map-view-share"
+                        :aria-label="t('map.tools.share')"
+                        :title="t('map.tools.share')"
+                        @click="emit('share')"
+                    >
+                        <AppIcon name="link-2" :size="21" />
+                    </button>
+                </div>
+            </div>
+        </div>
+        <div v-if="more" ref="extra" class="map-tools glass comes from-right" :inert="leaving">
+            <button
+                v-if="more.full"
+                type="button"
+                class="map-tool"
+                :data-testid="ui.fullscreen ? 'map-fullscreen' : undefined"
+                data-state="on"
+                :aria-label="t('map.tools.full_exit')"
+                :title="t('map.tools.full_exit')"
+                @click="exit"
+            >
+                <AppIcon name="minimize-2" :size="21" />
+            </button>
+            <LocateButton v-if="more.locate" :ctl="ctl" tool :away="!ui.fullscreen" />
+            <button
+                v-if="more.fit"
+                type="button"
+                class="map-tool"
+                data-testid="map-fit"
+                :aria-label="t('map.tools.fit')"
+                :title="t('map.tools.fit')"
+                @click="view.fit()"
+            >
+                <AppIcon name="scan" :size="21" />
+            </button>
+        </div>
+        <LayersMenu :ctl="ctl" :ui="ui" :view="view" :bare="bare" @share="emit('share')" />
+    </div>
+</template>

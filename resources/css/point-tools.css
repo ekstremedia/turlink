@@ -1,0 +1,387 @@
+/* Point controls belong to the local editor. Keep the route view and the opening page free of them. */
+.profile-heading {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    margin-left: -4px;
+    padding-inline: 4px;
+    font: 700 0.875rem var(--font);
+    color: var(--accent);
+    box-shadow: inset 0 -2px 0 var(--accent);
+}
+.profile-guide {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    color: var(--muted);
+    text-align: center;
+    font-size: 0.875rem;
+}
+.profile-guide::before,
+.profile-guide::after {
+    content: '';
+    flex: 1;
+    min-width: 7%;
+    border-top: 1px dashed var(--edge);
+}
+@media (max-width: 919px) {
+    /* Reserve the same space before and after the comparison appears, so the map under the pointer stays still. */
+    .work.editing:not(.drawn) > .inspector {
+        height: min(48svh, 400px);
+    }
+    /* The inspector can change height as a point gains controls. Anchor the drawing space to the viewport. */
+    .work.editing.drawn:not(.map-only) {
+        grid-template-areas: 'map' 'chart' 'info';
+        grid-template-rows: calc(max(278px, 40svh) + 174px - var(--profile-row, 174px)) var(
+                --profile-row,
+                174px
+            ) minmax(160px, 1fr);
+    }
+    .work.editing.drawn:not(.compact-graph) > .chart {
+        overflow: auto;
+        padding: 0 var(--pad) 6px;
+    }
+    .work.editing.drawn .chart-head {
+        min-height: 44px;
+    }
+    .work.editing.drawn .graph-note {
+        margin-top: 3px;
+        font-size: 0.75rem;
+        line-height: 1.3;
+    }
+}
+/* Use the history buttons' visible labels as tooltips in edit mode. Other icon buttons already have names. */
+.editor.on :is(.history, .point-nav, .nudge-row, .draw-tools) button,
+.map-host button[data-caption] {
+    position: relative;
+}
+.editor.on :is(.point-nav, .nudge-row, .draw-tools) button[aria-label]::after {
+    content: attr(aria-label);
+}
+.map-host button[data-caption]::after {
+    content: attr(data-caption);
+}
+.editor.on .history .label,
+.editor.on :is(.point-nav, .nudge-row, .draw-tools) button[aria-label]::after,
+:where(.map-host) button[data-caption]::after {
+    position: absolute;
+    z-index: 6;
+    top: calc(100% + 6px);
+    right: 0;
+    pointer-events: none;
+    width: max-content;
+    max-width: 168px;
+    background: var(--base);
+    color: var(--ink);
+    padding: 7px 11px;
+    border-radius: 9px;
+    border: 1px solid var(--edge);
+    box-shadow: 0 2px 10px #061b1733;
+    font: 400 0.8125rem/1.35 var(--font);
+    white-space: normal;
+    opacity: 0;
+    transition: opacity var(--t-small) var(--ease);
+}
+.editor.on :is(.nudge-row, .draw-tools) button[aria-label]::after {
+    top: auto;
+    bottom: calc(100% + 6px);
+}
+.editor.on :is(.nudge-row, .draw-tools) button[aria-label]:nth-last-child(n + 3)::after {
+    left: 0;
+    right: auto;
+}
+/* Dim the icon alone so even an unavailable action explains itself at full contrast. */
+.editor.on .history button:disabled:has(.label),
+.map-host button[data-caption]:disabled {
+    opacity: 1;
+}
+.editor.on .history button:disabled:has(.label) svg,
+.map-host button[data-caption]:disabled svg {
+    opacity: 0.38;
+}
+.editor.on .history button:focus-visible .label,
+.editor.on :is(.point-nav, .nudge-row, .draw-tools) button[aria-label]:focus-visible::after,
+.map-host button[data-caption]:focus-visible::after {
+    opacity: 1;
+}
+@media (hover: hover) {
+    .editor.on .history button:hover .label,
+    .editor.on :is(.point-nav, .nudge-row, .draw-tools) button[aria-label]:hover::after,
+    .map-host button[data-caption]:hover::after {
+        opacity: 1;
+    }
+}
+.inspection {
+    display: grid;
+    gap: 8px;
+    padding: 12px;
+    background: rgba(var(--rgb), 0.52);
+    border-radius: var(--radius);
+    border: 1px solid var(--line);
+    font-size: 0.84rem;
+}
+.point-nav,
+.shape-actions,
+.nudge-row,
+.edits,
+.point-parts summary {
+    display: flex;
+    align-items: center;
+}
+.point-readout {
+    flex: 1;
+    min-width: 0;
+    display: grid;
+    gap: 3px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.8125rem;
+    overflow-wrap: anywhere;
+}
+.point-readout strong {
+    font-size: 1rem;
+    color: var(--ink);
+    letter-spacing: -0.02em;
+}
+.point-nav > strong {
+    margin-right: auto;
+    font-size: 1rem;
+}
+.shape-actions .remove {
+    color: var(--danger);
+}
+.point-readout .marks {
+    color: var(--accent);
+    font-size: 0.75rem;
+}
+.marks::first-letter {
+    text-transform: uppercase;
+}
+.inspection button,
+.point-parts summary {
+    min-height: 44px;
+    min-width: 44px;
+    border-radius: 8px;
+    gap: 7px;
+    line-height: 1.25;
+}
+.shape-actions {
+    container-type: inline-size;
+    background: var(--raised);
+    border-radius: 9px;
+    padding: 2px;
+}
+.inspection .pick-end {
+    white-space: normal;
+    padding-inline: 6px;
+}
+.shape-actions:not(:has(.divider)) button {
+    flex: 1;
+}
+@container (width < 280px) {
+    .shape-actions button[aria-pressed] svg {
+        display: none;
+    }
+}
+.shape-actions button[aria-pressed],
+.edits button {
+    flex: 1 auto;
+    padding: 4px;
+    overflow-wrap: anywhere;
+}
+.shape-actions .divider {
+    margin-inline: 3px;
+}
+.inspection :is(button:not(:disabled), summary):hover {
+    background: var(--line);
+}
+.inspection button[aria-pressed='true'] {
+    color: var(--accent);
+    background: var(--selected);
+    box-shadow: inset 0 0 0 1px var(--accent);
+}
+.nudge-row > span {
+    margin-right: auto;
+    color: var(--muted);
+}
+.point-nav + .nudge-row {
+    padding-top: 6px;
+    border-top: 1px solid var(--line);
+}
+.nudge-row button {
+    font-size: 1.1rem;
+}
+.edits,
+.point-parts {
+    border-top: 1px solid var(--line);
+    padding-top: 4px;
+}
+.edits {
+    gap: 4px;
+}
+.point-parts {
+    margin-block: -4px -8px;
+    color: var(--muted);
+}
+.point-parts summary {
+    cursor: pointer;
+    list-style: none;
+    justify-content: space-between;
+}
+.point-parts summary::-webkit-details-marker {
+    display: none;
+}
+.point-parts summary svg {
+    transition: rotate var(--t-small) var(--ease);
+}
+.point-parts[open] summary svg {
+    rotate: 180deg;
+}
+@media (prefers-reduced-motion: no-preference) {
+    :is(.point-parts, .edit-shortcuts)::details-content {
+        opacity: 0;
+        transition: var(--t-small) var(--ease) allow-discrete;
+        transition-property: opacity, content-visibility;
+    }
+    :is(.point-parts, .edit-shortcuts)[open]::details-content {
+        opacity: 1;
+    }
+}
+.point-parts button {
+    width: 100%;
+    padding-inline: 6px;
+    justify-content: flex-start;
+    text-align: left;
+    color: var(--ink);
+}
+
+/* Keep the file toolbar in the same cascade layer as the studio it sits in. */
+@layer components {
+    /* Overview keeps the live region and the comparison table. Edit adds the point inspector and history. */
+    .editor {
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+    }
+    .editor.on {
+        gap: 14px;
+    }
+    .editor .announcement {
+        margin: 0;
+        min-height: 0;
+    }
+    .editor.on .announcement {
+        min-height: 1.4em;
+        color: var(--muted);
+    }
+    .edit-title {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+    }
+    .edit-title h2 {
+        font-size: 1.2rem;
+    }
+    /* The last sign stands on the pane's line, not its 44 px of target. */
+    .history {
+        display: flex;
+        margin-right: -12px;
+    }
+    .history button {
+        min-height: 44px;
+        min-width: 44px;
+        border-radius: 10px;
+        color: var(--muted);
+    }
+    .history button:hover:not(:disabled) {
+        background: var(--line);
+        color: var(--ink);
+    }
+    .edit-tools {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+    }
+    /* The three tools: the icon over its words, so that a long word in another language wraps and does not push the others. */
+    .pills.tools {
+        container-type: inline-size;
+    }
+    .pills.tools button {
+        flex: 1;
+        flex-direction: column;
+        gap: 4px;
+        min-height: 56px;
+        padding: 6px 4px;
+        font-size: min(0.82rem, 5cqi);
+        line-height: 1.2;
+        text-align: center;
+    }
+    .edit-tip {
+        font-size: 0.875rem;
+        line-height: 1.5;
+        color: var(--muted);
+    }
+    .draw-tools {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        padding: 12px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+    }
+    .draw-info {
+        font-weight: 700;
+        color: var(--accent);
+    }
+    /* Buttons with words that may be long in some language wrap, and are never narrower than a finger. */
+    .editor .row {
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+    .editor .btn {
+        height: auto;
+        padding: 8px 14px;
+        white-space: normal;
+        text-align: center;
+    }
+    .keys {
+        margin-top: 8px;
+        padding: 0 4px;
+        font-size: 0.75rem;
+        line-height: 1.45;
+        color: var(--muted);
+        text-align: left;
+    }
+    /* "Done" stays in reach when the tools scroll. */
+    .edit-end {
+        position: sticky;
+        bottom: 0;
+        padding: 12px 0 14px;
+        background: var(--surface);
+        z-index: 1;
+    }
+    /* On a tablet the tools are two columns: the tools and what they do on the left, the selected point on the right. */
+    @media (min-width: 680px) and (max-width: 919px) {
+        .editor.on {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+            gap: 12px 24px;
+            align-items: start;
+        }
+        .editor.on > *,
+        .editor.on .announcement {
+            grid-column: 1 / -1;
+        }
+        .editor.on .edit-tools {
+            display: contents;
+        }
+        .editor.on :is(.edit-title, .pills, .edit-tip, .edit-shortcuts, .draw-tools) {
+            grid-column: 1;
+        }
+        .editor.on .inspection {
+            grid-column: 2;
+            grid-row: 1 / span 4;
+        }
+    }
+}

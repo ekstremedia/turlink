@@ -1,0 +1,712 @@
+// What the device does with the walks it holds besides recording them: the guest limit (R9a) and the first sign-in's
+// question (R10a), the trips deleted elsewhere leaving this browser (R24), and the cleaning of uploaded trips when a hidden
+// zone is added (R21). The server is a stub that answers what `docs/app-api.md` says.
+import { afterEach, describe, expect, it } from 'vite-plus/test';
+import {
+    GUEST_LIMIT,
+    adopt,
+    cleanZone,
+    cutUnsent,
+    favouritesToAsk,
+    forgetGuestFavourites,
+    guestForgotten,
+    guestLimitReached,
+    makeRoomForGuest,
+    refreshTrips,
+    shouldAskAdopt,
+    type AccountApi,
+} from '../../resources/js/record/library';
+import type { Reply } from '../../resources/js/record/sync';
+import { memoryStore, ownerKey } from '../../resources/js/record/store';
+import { GUEST, accountOwner, type Zone } from '../../resources/js/record/types';
+import { uncut } from '../../resources/js/record/tracks';
+import { cutCircle } from '../../resources/js/record/zones';
+import { START, T0, haversine, tripRecord } from './record-support';
+
+const ME = accountOwner(7);
+
+describe('the guest limit (R9a)', () => {
+    async function guestWith(
+        count: number,
+        extra: (store: ReturnType<typeof memoryStore>) => Promise<void> = async () => {},
+    ) {
+        const store = memoryStore();
+        for (let i = 0; i < count; i++) {
+            await store.putTrip(tripRecord(`g${i}`, GUEST, { startedAtMs: T0 + i * 1000, nextN: 5 }));
+        }
+        await extra(store);
+        return store;
+    }
+
+    it('is three: the limit is reached with three finished trips, and not with two', async () => {
+        expect(GUEST_LIMIT).toBe(3);
+        expect(await guestLimitReached(await guestWith(2))).toBe(false);
+        expect(await guestLimitReached(await guestWith(3))).toBe(true);
+        expect(await guestLimitReached(await guestWith(5))).toBe(true);
+    });
+
+    it('does not count a walk being recorded, or an account’s trips', async () => {
+        const store = await guestWith(2, async (one) => {
+            await one.putTrip(tripRecord('now', GUEST, { running: true, endedAtMs: undefined }));
+            await one.putTrip(tripRecord('mine', ME));
+        });
+        expect(await guestLimitReached(store)).toBe(false);
+    });
+
+    it('deletes the oldest to make room for the next, leaving two so that the new one is the third', async () => {
+        const store = await guestWith(3);
+        await store.appendFix('g0', { n: 0, t: T0, lat: 60, lon: 10, hidden: false });
+        await makeRoomForGuest(store);
+
+        expect((await store.trips(GUEST)).map((trip) => trip.uuid)).toEqual(['g2', 'g1']);
+        expect(await store.fixes('g0')).toEqual([]);
+    });
+
+    it('deletes as many as it takes when there are more than the limit, and nothing when there is room', async () => {
+        const store = await guestWith(5);
+        await makeRoomForGuest(store);
+        expect((await store.trips(GUEST)).map((trip) => trip.uuid)).toEqual(['g4', 'g3']);
+
+        const roomy = await guestWith(2);
+        await makeRoomForGuest(roomy);
+        expect(await roomy.trips(GUEST)).toHaveLength(2);
+    });
+});
+
+describe('the first sign-in (R10a)', () => {
+    it('asks once for each account when the device holds finished guest trips, and not again', async () => {
+        const store = memoryStore();
+        expect(await shouldAskAdopt(store, ME)).toBe(false); // nothing to move
+        await store.putTrip(tripRecord('g', GUEST));
+        expect(await shouldAskAdopt(store, ME)).toBe(true);
+
+        await store.putMeta(ownerKey('adopt-asked', ME), true);
+        expect(await shouldAskAdopt(store, ME)).toBe(false);
+        expect(await shouldAskAdopt(store, accountOwner(8))).toBe(true);
+    });
+
+    it('moves the finished guest trips to the account, queue and all, so that they go up as any trip does', async () => {
+        const store = memoryStore();
+        await store.putTrip(tripRecord('g1', GUEST));
+        await store.putTrip(tripRecord('g2', GUEST));
+        await store.putTrip(tripRecord('now', GUEST, { running: true, endedAtMs: undefined }));
+        await store.queueAppend('g1', { n: 0, point: { t: T0, lat: 60, lon: 10 } });
+
+        expect(await adopt(store, ME)).toBe(2);
+
+        expect((await store.trips(ME)).map((trip) => trip.uuid).sort()).toEqual(['g1', 'g2']);
+        expect((await store.trips(GUEST)).map((trip) => trip.uuid)).toEqual(['now']);
+        expect(await store.queueLength('g1')).toBe(1);
+        expect(await store.meta(ownerKey('adopt-asked', ME))).toBe(true);
+    });
+
+    it('marks the question as asked when the answer is no, and changes nothing else', async () => {
+        const store = memoryStore();
+        await store.putTrip(tripRecord('g', GUEST));
+        await store.putMeta(ownerKey('adopt-asked', ME), true);
+        expect(await shouldAskAdopt(store, ME)).toBe(false);
+        expect(await store.trips(GUEST)).toHaveLength(1);
+    });
+});
+
+describe('the first sign-in’s question about the guest’s favourites', () => {
+    const keep = (...entries: unknown[]) => localStorage.setItem('turlink-favourites', JSON.stringify(entries));
+    const saved = (id: string, day: number, more: object = {}) => ({
+        id,
+        saved_at: `2026-12-${day}T08:00:00.000Z`,
+        ...more,
+    });
+    afterEach(() => localStorage.clear());
+
+    it('asks about those not known to be gone, newest first', async () => {
+        const store = memoryStore();
+        expect(await favouritesToAsk(store, ME)).toBeNull();
+        keep(saved('c', 20), saved('b', 19, { gone: true }), saved('a', 18));
+        expect(await favouritesToAsk(store, ME)).toEqual({ ids: ['c', 'a'], until: saved('c', 20).saved_at });
+    });
+
+    it('asks this account only about those saved after the newest it was asked about', async () => {
+        const store = memoryStore();
+        keep(saved('b', 20), saved('a', 18));
+        await store.putMeta(ownerKey('favourites-asked', ME), saved('b', 20).saved_at);
+        expect(await favouritesToAsk(store, ME)).toBeNull();
+        keep(saved('c', 21), saved('b', 20), saved('a', 18));
+        expect(await favouritesToAsk(store, ME)).toEqual({ ids: ['c'], until: saved('c', 21).saved_at });
+        expect((await favouritesToAsk(store, accountOwner(8)))!.ids).toEqual(['c', 'b', 'a']);
+    });
+
+    it('asks nothing of a storage that holds something else', async () => {
+        const store = memoryStore();
+        for (const kept of ['not json', '{"id":"a"}', '[null,{"id":1},{"saved_at":"2026"}]']) {
+            localStorage.setItem('turlink-favourites', kept);
+            expect(await favouritesToAsk(store, ME)).toBeNull();
+        }
+    });
+
+    it('takes at most the 500 the server takes at a time', async () => {
+        keep(...Array.from({ length: 501 }, (_, n) => saved(`${n}`, 20)));
+        expect((await favouritesToAsk(memoryStore(), ME))!.ids).toHaveLength(500);
+    });
+
+    it('removes them all with "Remove everything", and says so to this page', () => {
+        keep(saved('a', 18));
+        const before = guestForgotten.value;
+        forgetGuestFavourites();
+        expect(localStorage.getItem('turlink-favourites')).toBeNull();
+        expect(guestForgotten.value).toBe(before + 1);
+    });
+});
+
+describe('trips deleted elsewhere leave this browser (R24)', () => {
+    /** A server that answers `GET trips` with these pages. */
+    function listing(
+        pages: Array<Record<string, unknown>>,
+        asked: Array<Record<string, string | undefined>> = [],
+    ): AccountApi {
+        let page = 0;
+        return {
+            list: async (query) => {
+                asked.push(query);
+                const body = pages[page++]!;
+                return { status: 200, body };
+            },
+            seqTrack: async () => ({ status: 404 }),
+            deletePoints: async () => ({ status: 404 }),
+        };
+    }
+
+    async function device() {
+        const store = memoryStore();
+        // On the server, ended: a, b. Made here and never uploaded: fresh. Being recorded: live.
+        await store.putTrip(tripRecord('a', ME, { created: true, endSent: true }));
+        await store.putTrip(tripRecord('b', ME, { created: true, endSent: true }));
+        await store.putTrip(tripRecord('fresh', ME));
+        await store.putTrip(tripRecord('live', ME, { created: true, running: true, endedAtMs: undefined }));
+        await store.appendFix('a', { n: 0, t: T0, lat: 60, lon: 10, hidden: false });
+        return store;
+    }
+
+    it('asks for everything the first time, and removes the synced trips the list does not have', async () => {
+        const store = await device();
+        const asked: Array<Record<string, string | undefined>> = [];
+        const result = await refreshTrips(
+            store,
+            listing([{ trips: [{ uuid: 'b' }], full: true, server_time: '2026-12-18T10:00:00.000Z' }], asked),
+            ME,
+        );
+
+        expect(asked).toEqual([{}]);
+        expect(result).toEqual({ status: 200, removed: ['a'] });
+        expect((await store.trips(ME)).map((trip) => trip.uuid).sort()).toEqual(['b', 'fresh', 'live']);
+        expect(await store.fixes('a')).toEqual([]);
+        expect(await store.meta(ownerKey('lastSync', ME))).toBe('2026-12-18T10:00:00.000Z');
+    });
+
+    it('asks since the last answer, and removes the trips the tombstones name, and no others', async () => {
+        const store = await device();
+        await store.putMeta(ownerKey('lastSync', ME), '2026-12-18T10:00:00.000Z');
+        const asked: Array<Record<string, string | undefined>> = [];
+        const result = await refreshTrips(
+            store,
+            listing(
+                [
+                    {
+                        trips: [],
+                        deleted: [
+                            { uuid: 'a', deleted_at: '2026-12-18T10:30:00.000Z' },
+                            { uuid: 'unknown', deleted_at: '2026-12-18T10:31:00.000Z' },
+                        ],
+                        full: false,
+                        server_time: '2026-12-18T11:00:00.000Z',
+                    },
+                ],
+                asked,
+            ),
+            ME,
+        );
+
+        expect(asked).toEqual([{ since: '2026-12-18T10:00:00.000Z' }]);
+        expect(result).toEqual({ status: 200, removed: ['a'] });
+        expect((await store.trips(ME)).map((trip) => trip.uuid).sort()).toEqual(['b', 'fresh', 'live']);
+        expect(await store.meta(ownerKey('lastSync', ME))).toBe('2026-12-18T11:00:00.000Z');
+    });
+
+    it('never removes a walk being recorded or one the server has not been told of, even if it is named or missing', async () => {
+        const store = await device();
+        await store.putMeta(ownerKey('lastSync', ME), 'EARLIER');
+        await refreshTrips(
+            store,
+            listing([
+                {
+                    trips: [],
+                    deleted: [
+                        { uuid: 'live', deleted_at: 'x' },
+                        { uuid: 'fresh', deleted_at: 'x' },
+                    ],
+                    full: false,
+                    server_time: 'T',
+                },
+            ]),
+            ME,
+        );
+        expect((await store.trips(ME)).map((trip) => trip.uuid).sort()).toEqual(['a', 'b', 'fresh', 'live']);
+        const afterFull = await refreshTrips(store, listing([{ trips: [], full: true, server_time: 'T2' }]), ME);
+
+        expect(afterFull.removed.sort()).toEqual(['a', 'b']);
+        expect((await store.trips(ME)).map((trip) => trip.uuid).sort()).toEqual(['fresh', 'live']);
+    });
+
+    it('pages through everything before it decides what is missing, and keeps the first page’s time', async () => {
+        const store = await device();
+        const asked: Array<Record<string, string | undefined>> = [];
+        const result = await refreshTrips(
+            store,
+            listing(
+                [
+                    { trips: [{ uuid: 'a' }], full: true, server_time: 'FIRST', next_cursor: 'c1' },
+                    { trips: [{ uuid: 'b' }], full: true, server_time: 'SECOND' },
+                ],
+                asked,
+            ),
+            ME,
+        );
+
+        expect(asked).toEqual([{}, { cursor: 'c1' }]);
+        expect(result.removed).toEqual([]);
+        expect(await store.meta(ownerKey('lastSync', ME))).toBe('FIRST');
+    });
+
+    /** An ended walk with `count` queued points, of which `sent` are on the server: `extra` changes the record. */
+    async function endedWalk(
+        store: ReturnType<typeof memoryStore>,
+        uuid: string,
+        count: number,
+        sent: number,
+        extra: Partial<Parameters<typeof tripRecord>[2]> = {},
+    ) {
+        await store.putTrip(tripRecord(uuid, ME, { created: sent > 0, nextSeq: sent, nextN: count, ...extra }));
+        for (let n = 0; n < count; n++) {
+            await store.appendFix(uuid, { n, t: T0 + n * 5000, lat: 60, lon: 10, hidden: false });
+            await store.queueAppend(uuid, { n, point: { t: T0 + n * 5000, lat: 60, lon: 10 } });
+        }
+    }
+
+    it('follows a correction and its undo without rewriting local originals', async () => {
+        const store = memoryStore();
+        await endedWalk(store, 'edit', 6, 6, { endSent: true });
+        for (const version of [1, 2]) {
+            const trip = {
+                uuid: 'edit',
+                edit_version: version,
+                started_at_ms: T0,
+                ended_at_ms: T0 + 25000,
+                updated_at: String(version),
+                totals: { distance_m: version * 10 },
+            };
+            const api = listing([{ trips: [trip], server_time: String(version) }]);
+            const kept = version === 1 ? [0, 1, 4, 5] : [0, 1, 2, 3, 4, 5];
+            api.seqTrack = async () => ({
+                status: 200,
+                body: {
+                    trip,
+                    track: {
+                        t: kept.map((i) => T0 + i * 5000),
+                        lat: kept.map(() => 60),
+                        lon: kept.map(() => 10),
+                        starts: version === 1 ? [2] : [],
+                    },
+                },
+            });
+            await refreshTrips(store, api, ME);
+            const fixes = await store.fixes('edit');
+            expect(fixes).toHaveLength(6);
+            const shown = uncut(fixes, (await store.trip('edit'))?.cut);
+            expect(shown.map((f) => f.n)).toEqual(kept);
+            expect(!!shown[2]?.gap).toBe(version === 1);
+        }
+    });
+
+    it.each([
+        { stale: false, originalLon: 10, savedLon: 10.001 },
+        { stale: true, originalLon: 10, savedLon: 10.001 },
+        { stale: false, originalLon: 10, savedLon: 10.00000005 },
+        // Older uploads may round coordinates. A difference already in the original is not a move.
+        { stale: false, originalLon: 10.00000005, savedLon: 10.00000005 },
+    ])(
+        'matches moved points by the original time and sequence only within one version (%o)',
+        async ({ stale, originalLon, savedLon }) => {
+            const store = memoryStore();
+            await endedWalk(store, 'edit', 4, 4, { endSent: true });
+            const trip = {
+                uuid: 'edit',
+                edit_version: 1,
+                started_at_ms: T0,
+                ended_at_ms: T0 + 15000,
+                updated_at: 'v1',
+                totals: { distance_m: 180 },
+            };
+            const api = listing([{ trips: [trip], server_time: 'v1' }]);
+            api.seqTrack = async (_, source) => {
+                const original = source === 'original';
+                const seq = original ? [0, 2, 3, 4] : [0, 3, 4];
+                return {
+                    status: 200,
+                    body: {
+                        trip: original && stale ? { ...trip, edit_version: 2 } : trip,
+                        track: {
+                            seq,
+                            t: seq.map((i) => T0 + (i ? i - 1 : 0) * 5000),
+                            lat: seq.map(() => 60),
+                            lon: seq.map((n) => (n === 3 ? (original ? originalLon : savedLon) : 10)),
+                            starts: original ? [] : [1],
+                        },
+                    },
+                };
+            };
+            await refreshTrips(store, api, ME);
+            const fixes = await store.fixes('edit');
+            const cut = (await store.trip('edit'))?.cut;
+            if (stale) expect(cut).toBeUndefined();
+            else {
+                const shown = uncut(fixes, cut);
+                expect(shown.map((f) => f.n)).toEqual([0, 2, 3]);
+                expect(shown[1]).toMatchObject({ gap: true, lat: 60, lon: originalLon === savedLon ? 10 : savedLon });
+            }
+            expect(fixes.map((f) => f.lon)).toEqual([10, 10, 10, 10]);
+        },
+    );
+
+    it('never removes a walk with unsent fixes, even when the list says it was deleted: it stays, marked, with its originals', async () => {
+        const store = memoryStore();
+        await store.putMeta(ownerKey('lastSync', ME), 'EARLIER');
+        await endedWalk(store, 'unsent', 5, 2);
+        await endedWalk(store, 'sent', 5, 5);
+        const result = await refreshTrips(
+            store,
+            listing([{ trips: [], deleted: [{ uuid: 'unsent' }, { uuid: 'sent' }], full: false, server_time: 'T' }]),
+            ME,
+        );
+
+        expect(result.removed).toEqual(['sent']);
+        expect((await store.trip('unsent'))!.failed).toBe('gone');
+        expect(await store.fixes('unsent')).toHaveLength(5);
+        expect(await store.queueLength('unsent')).toBe(5);
+    });
+
+    it('does the same for a full list that no longer has the walk', async () => {
+        const store = memoryStore();
+        await endedWalk(store, 'unsent', 5, 2);
+        const result = await refreshTrips(store, listing([{ trips: [], full: true, server_time: 'T' }]), ME);
+
+        expect(result.removed).toEqual([]);
+        expect((await store.trip('unsent'))!.failed).toBe('gone');
+    });
+
+    it('removes a walk the upload marked gone once nothing of it is unsent, though the list no longer names it (the tombstone was before `since`)', async () => {
+        const store = memoryStore();
+        await store.putMeta(ownerKey('lastSync', ME), 'LATER');
+        await endedWalk(store, 'gone', 3, 3, { failed: 'gone' });
+        const result = await refreshTrips(
+            store,
+            listing([{ trips: [], deleted: [], full: false, server_time: 'T' }]),
+            ME,
+        );
+
+        expect(result.removed).toEqual(['gone']);
+        expect(await store.trip('gone')).toBeUndefined();
+        expect(await store.fixes('gone')).toEqual([]);
+    });
+
+    it('clears `gone` of a walk the list names as present: the server has it, so it is no longer gone (nothing is removed)', async () => {
+        const store = memoryStore();
+        await store.putMeta(ownerKey('lastSync', ME), 'LATER');
+        await endedWalk(store, 'back', 3, 3, { failed: 'gone' });
+        await endedWalk(store, 'back-unsent', 3, 1, { failed: 'gone' });
+        const result = await refreshTrips(
+            store,
+            listing([
+                { trips: [{ uuid: 'back' }, { uuid: 'back-unsent' }], deleted: [], full: false, server_time: 'T' },
+            ]),
+            ME,
+        );
+
+        expect(result.removed).toEqual([]);
+        expect((await store.trip('back'))!.failed).toBeUndefined();
+        expect((await store.trip('back-unsent'))!.failed).toBeUndefined();
+        expect(await store.fixes('back')).toHaveLength(3);
+    });
+
+    it('does not clear `gone` when the list names the walk as present and deleted at once: the tombstone wins', async () => {
+        const store = memoryStore();
+        await store.putMeta(ownerKey('lastSync', ME), 'LATER');
+        await endedWalk(store, 'both', 3, 1, { failed: 'gone' });
+        await refreshTrips(
+            store,
+            listing([{ trips: [{ uuid: 'both' }], deleted: [{ uuid: 'both' }], full: false, server_time: 'T' }]),
+            ME,
+        );
+
+        expect((await store.trip('both'))!.failed).toBe('gone');
+    });
+
+    it('keeps a walk the upload marked gone while something of it is unsent, also when the server never had it (the first PUT was a 404)', async () => {
+        const store = memoryStore();
+        await store.putMeta(ownerKey('lastSync', ME), 'LATER');
+        await endedWalk(store, 'never-created', 3, 0, { failed: 'gone' });
+        const result = await refreshTrips(
+            store,
+            listing([{ trips: [], deleted: [{ uuid: 'never-created' }], full: false, server_time: 'T' }]),
+            ME,
+        );
+
+        expect(result.removed).toEqual([]);
+        expect((await store.trip('never-created'))!.failed).toBe('gone');
+    });
+
+    it('removes nothing when the account is no longer the one the page confirmed by the time the list is read', async () => {
+        const store = await device();
+        const result = await refreshTrips(
+            store,
+            listing([{ trips: [], full: true, server_time: 'T' }]),
+            ME,
+            () => false,
+        );
+
+        expect(result).toEqual({ status: 0, removed: [] });
+        expect(await store.trips(ME)).toHaveLength(4);
+        expect(await store.meta(ownerKey('lastSync', ME))).toBeUndefined();
+    });
+
+    it('removes nothing, and remembers nothing, when the answer is not a 200', async () => {
+        const store = await device();
+        for (const status of [0, 401, 429, 500]) {
+            const result = await refreshTrips(
+                store,
+                {
+                    list: async () => ({ status }),
+                    seqTrack: async () => ({ status }),
+                    deletePoints: async () => ({ status }),
+                },
+                ME,
+            );
+            expect(result).toEqual({ status, removed: [] });
+        }
+        expect(await store.trips(ME)).toHaveLength(4);
+        expect(await store.meta(ownerKey('lastSync', ME))).toBeUndefined();
+    });
+});
+
+describe('cleaning uploaded trips of a new zone (R21)', () => {
+    const zone: Zone = { id: 1, lat: START.lat, lon: START.lon, radius: 200, shift: { bearing: 0, fraction: 0.3 } };
+    const cut = cutCircle(zone);
+    const inside = (n: number) => ({ lat: cut.lat + n / 111_195, lon: cut.lon });
+    const outside = (n: number) => ({ lat: cut.lat + (1000 + n) / 111_195, lon: cut.lon });
+
+    /** A server with these tracks, as `GET trips/{uuid}?fields=seq` answers them. */
+    function account(tracks: Record<string, Array<{ lat: number; lon: number }>>, refuse: Record<string, number> = {}) {
+        const deleted: Array<[string, string]> = [];
+        const api: AccountApi = {
+            list: async () => ({
+                status: 200,
+                body: { trips: Object.keys(tracks).map((uuid) => ({ uuid })), full: true, server_time: 'T' },
+            }),
+            seqTrack: async (uuid) => ({
+                status: 200,
+                body: {
+                    track: {
+                        count: tracks[uuid]!.length,
+                        seq: tracks[uuid]!.map((_, i) => i),
+                        lat: tracks[uuid]!.map((point) => point.lat),
+                        lon: tracks[uuid]!.map((point) => point.lon),
+                    },
+                },
+            }),
+            deletePoints: async (uuid, ranges) => {
+                if (refuse[uuid]) return { status: refuse[uuid]!, retryAfter: 30 } as Reply;
+                deleted.push([uuid, ranges]);
+                return { status: 200, body: { deleted: 1 } };
+            },
+        };
+        return { api, deleted };
+    }
+
+    it('asks for the points of every trip of the account and deletes the stretches inside the cut circle, by seq', async () => {
+        const { api, deleted } = account({
+            one: [outside(0), inside(0), inside(10), outside(1), outside(2), inside(20)],
+            two: [outside(0), outside(1)],
+            three: [inside(5), inside(6)],
+        });
+        const result = await cleanZone(api, zone, haversine);
+
+        expect(deleted).toEqual([
+            ['one', '1-2,5-5'],
+            ['three', '0-1'],
+        ]);
+        expect(result).toEqual({ trips: 3, cleaned: 2, stopped: undefined });
+    });
+
+    it.each([undefined, 1])(
+        'checks previous positions even if the walk was edited after listing (version %s)',
+        async (version) => {
+            const { api, deleted } = account({});
+            api.list = async () => ({ status: 200, body: { trips: [{ uuid: 'edit', edit_version: version }] } });
+            api.seqTrack = async (uuid, source) => {
+                expect(uuid).toBe('edit');
+                if (!source)
+                    return {
+                        status: 200,
+                        body: {
+                            trip: { uuid, edit_version: 1 },
+                            track: { seq: [2], lat: [outside(2).lat], lon: [outside(2).lon] },
+                        },
+                    };
+                expect(source).toBe('cleanup');
+                const points = [outside(1), inside(1), outside(2), outside(3)];
+                return {
+                    status: 200,
+                    body: {
+                        track: { seq: [1, 2, 2, 3], lat: points.map((p) => p.lat), lon: points.map((p) => p.lon) },
+                    },
+                };
+            };
+            await cleanZone(api, zone, haversine);
+            expect(deleted).toEqual([['edit', '2-2']]);
+        },
+    );
+
+    it('sends the zone nowhere: the requests hold seq and nothing of the circle', async () => {
+        const { api, deleted } = account({ one: [inside(0)] });
+        await cleanZone(api, zone, haversine);
+        expect(JSON.stringify(deleted)).not.toContain(String(zone.lat).slice(0, 5));
+        expect(JSON.stringify(deleted)).not.toContain(String(zone.radius));
+    });
+
+    it('sends at most 100 pairs in a request', async () => {
+        // 230 stretches: an inside point between two outside ones, 230 times.
+        const track = Array.from({ length: 230 }, (_, i) => [outside(i), inside(i)]).flat();
+        const { api, deleted } = account({ one: track });
+        await cleanZone(api, zone, haversine);
+
+        expect(deleted.map(([, ranges]) => ranges.split(',').length)).toEqual([100, 100, 30]);
+    });
+
+    it('stops where a 429 says and tells the person how far it got, so that it can be run again', async () => {
+        const { api, deleted } = account({ one: [inside(0)], two: [inside(0)], three: [inside(0)] }, { two: 429 });
+        const result = await cleanZone(api, zone, haversine);
+
+        expect(deleted.map(([uuid]) => uuid)).toEqual(['one']);
+        expect(result.stopped).toBe('rate-limited');
+        expect(result.cleaned).toBe(1);
+    });
+
+    it('stops on a plain 401 as a sign-in is needed', async () => {
+        const { api } = account({ one: [inside(0)] }, { one: 401 });
+        expect((await cleanZone(api, zone, haversine)).stopped).toBe('signin');
+    });
+
+    it('reads the points from the server, not from this device: a trip recorded on another device is cleaned all the same', async () => {
+        const { api, deleted } = account({ other: [inside(0)] });
+        await cleanZone(api, zone, haversine);
+        expect(deleted.map(([uuid]) => uuid)).toEqual(['other']);
+    });
+});
+
+describe('a zone added when points are queued and not yet sent (R21)', () => {
+    const zone: Zone = { id: 1, lat: START.lat, lon: START.lon, radius: 200, shift: { bearing: 0, fraction: 0.3 } };
+    const cut = cutCircle(zone);
+    /** Places in the zone's cut circle, and a long way outside it. */
+    const inside = (n: number) => ({ lat: cut.lat + n / 111_195, lon: cut.lon });
+    const outside = (n: number) => ({ lat: cut.lat + (1000 + n) / 111_195, lon: cut.lon });
+
+    /** A walk whose queue holds `places` as points `0, 1, 2 …`; `sent` of them are on the server. */
+    async function walkWith(
+        store: ReturnType<typeof memoryStore>,
+        uuid: string,
+        owner: string,
+        places: Array<{ lat: number; lon: number }>,
+        extra: Parameters<typeof tripRecord>[2] = {},
+    ) {
+        await store.putTrip(tripRecord(uuid, owner, { nextN: places.length, ...extra }));
+        for (const [n, place] of places.entries()) {
+            await store.queueAppend(uuid, { n, point: { t: T0 + n * 5000, ...place } });
+        }
+    }
+    const queued = async (store: ReturnType<typeof memoryStore>, uuid: string) =>
+        (await store.queueRange(uuid, 0, 100)).map((entry) => ({ n: entry.n, segment: entry.point.new_segment }));
+
+    it('takes out the unsent points inside the cut circle, and the next point kept begins a new segment', async () => {
+        const store = memoryStore();
+        await walkWith(store, 'a', ME, [outside(0), inside(0), inside(10), outside(1), outside(2)]);
+
+        const removed = await cutUnsent(store, zone, haversine);
+
+        expect(removed).toBe(2);
+        expect(await queued(store, 'a')).toEqual([
+            { n: 0, segment: undefined },
+            { n: 3, segment: true },
+            { n: 4, segment: undefined },
+        ]);
+    });
+
+    it('leaves what is already on the server to the cleaning of uploaded trips: only the queue from next_seq on is cut', async () => {
+        const store = memoryStore();
+        await walkWith(store, 'a', ME, [inside(0), outside(0), inside(5), outside(1)], { created: true, nextSeq: 2 });
+
+        await cutUnsent(store, zone, haversine);
+
+        // Point 0 is sent (position 0 and 1 are); point 2 was not, and goes; the point after the removed one begins a segment.
+        expect(await queued(store, 'a')).toEqual([
+            { n: 0, segment: undefined },
+            { n: 1, segment: undefined },
+            { n: 3, segment: true },
+        ]);
+    });
+
+    it('does not mark a break where nothing stands before the first point kept', async () => {
+        const store = memoryStore();
+        await walkWith(store, 'a', ME, [inside(0), inside(5), outside(0), outside(1)]);
+
+        await cutUnsent(store, zone, haversine);
+
+        expect(await queued(store, 'a')).toEqual([
+            { n: 2, segment: undefined },
+            { n: 3, segment: undefined },
+        ]);
+    });
+
+    it('cuts the walks of every owner on the browser, a guest’s included, and keeps every original', async () => {
+        const store = memoryStore();
+        await walkWith(store, 'mine', ME, [outside(0), inside(0), outside(1)]);
+        await walkWith(store, 'theirs', accountOwner(8), [outside(0), inside(0), outside(1)]);
+        await walkWith(store, 'guest', GUEST, [outside(0), inside(0), outside(1)]);
+        for (const uuid of ['mine', 'theirs', 'guest']) {
+            await store.appendFix(uuid, { n: 1, t: T0, ...inside(0), hidden: false });
+        }
+
+        await cutUnsent(store, zone, haversine);
+
+        for (const uuid of ['mine', 'theirs', 'guest']) {
+            expect((await queued(store, uuid)).map((entry) => entry.n)).toEqual([0, 2]);
+            expect(await store.fixes(uuid)).toHaveLength(1);
+        }
+    });
+
+    it('does nothing to a walk that was ended and sent, and to points outside the circle', async () => {
+        const store = memoryStore();
+        await walkWith(store, 'done', ME, [], { endSent: true });
+        await walkWith(store, 'far', ME, [outside(0), outside(1)]);
+
+        expect(await cutUnsent(store, zone, haversine)).toBe(0);
+        expect(await queued(store, 'far')).toHaveLength(2);
+    });
+
+    it('keeps the queue numbered with no hole: the position of a point is its seq, after the cut', async () => {
+        const store = memoryStore();
+        await walkWith(store, 'a', ME, [outside(0), inside(0), outside(1), inside(3), outside(2)]);
+
+        await cutUnsent(store, zone, haversine);
+
+        expect(await store.queueLength('a')).toBe(3);
+        expect((await store.queueRange('a', 1, 10)).map((entry) => entry.n)).toEqual([2, 4]);
+    });
+});

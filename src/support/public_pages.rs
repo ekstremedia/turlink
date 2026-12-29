@@ -1,0 +1,117 @@
+//! The public pages: the ones a search engine may list and a person may share.
+//!
+//! **One list decides.** `/sitemap.xml` and `/llms.txt` are made from it (`handlers::sitemap`), each page takes its head
+//! from it, and `tests/public_pages.rs` holds every page in it to the rules in `docs/seo.md`. That test also walks every
+//! page the application has and fails on one that is neither here nor named there as not for search engines, so a new
+//! page is a decision.
+
+use laravel::head::{Head, OgImage, OgType};
+
+use crate::support::Locale;
+use crate::support::locale::SITE_URL;
+
+/// The picture beside a shared link, drawn by `npm run share-image`. The services keep it for as long as they like: a
+/// changed picture needs a new name.
+const SHARE_IMAGE: &str = "/images/share.jpg";
+
+/// A public page, in all four languages.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PublicPage {
+    /// The front page.
+    Front,
+    /// The map and the recorder.
+    Map,
+    /// The GPX tool.
+    Gpx,
+    /// The common questions and their answers.
+    About,
+    /// Released changes on the website and in the apps.
+    Changelog,
+    /// What happens to personal information on the service.
+    Privacy,
+    /// The agreement for using the service.
+    Terms,
+}
+
+impl PublicPage {
+    /// Every public page, in the order the sitemap has them.
+    pub const ALL: [PublicPage; 7] = [
+        Self::Front,
+        Self::Map,
+        Self::Gpx,
+        Self::About,
+        Self::Changelog,
+        Self::Privacy,
+        Self::Terms,
+    ];
+
+    /// Its address in Bokmål, which `Locale::path` and `Locale::url` put a language before.
+    pub fn path(self) -> &'static str {
+        match self {
+            PublicPage::Front => "/",
+            PublicPage::Map => "/map",
+            PublicPage::Gpx => "/gpx",
+            PublicPage::About => "/about",
+            PublicPage::Changelog => "/changelog",
+            PublicPage::Privacy => "/privacy",
+            PublicPage::Terms => "/terms",
+        }
+    }
+
+    /// What the page is for, without the site's name (but for the front page, whose title begins with it).
+    pub fn title(self, locale: Locale) -> &'static str {
+        match self {
+            PublicPage::Front => locale.t("meta.landing.title"),
+            PublicPage::Map => locale.t("meta.map.title"),
+            PublicPage::Gpx => locale.t("meta.gpx.title"),
+            PublicPage::About => locale.t("meta.about.title"),
+            PublicPage::Changelog => locale.t("meta.changelog.title"),
+            PublicPage::Privacy => locale.t("meta.privacy.title"),
+            PublicPage::Terms => locale.t("meta.terms.title"),
+        }
+    }
+
+    /// The sentence or two that a search result and a preview show under the title.
+    pub fn description(self, locale: Locale) -> &'static str {
+        match self {
+            PublicPage::Front => locale.t("meta.landing.description"),
+            PublicPage::Map => locale.t("meta.map.description"),
+            PublicPage::Gpx => locale.t("meta.gpx.description"),
+            PublicPage::About => locale.t("meta.about.description"),
+            PublicPage::Changelog => locale.t("meta.changelog.description"),
+            PublicPage::Privacy => locale.t("meta.privacy.description"),
+            PublicPage::Terms => locale.t("meta.terms.description"),
+        }
+    }
+
+    /// The page's whole head: title, description, canonical address, the other languages and the preview. A handler adds only
+    /// what is its page's own.
+    pub fn head(self, locale: Locale) -> Head {
+        let head =
+            preview(locale.head(self.path(), self.description(locale)), locale).meta("og:url", locale.url(self.path()));
+
+        match self {
+            // It names the site itself; every other title has the name put after it by the framework.
+            PublicPage::Front => head.exact_title(self.title(locale)),
+            _ => head.title(self.title(locale)),
+        }
+    }
+}
+
+/// `head` with what X, Facebook, LinkedIn, Slack and the rest need to show a link as a card with a picture. The card's title and
+/// text are the head's own title and description. For a page outside the list as well: a shared trip has it too.
+///
+/// X also wants `twitter:card`, and takes the rest from these. It stands in the views (`app.html`, `landing.html`,
+/// `about.html`): set here, the framework would write the title, the text and the picture once more for X, and an
+/// Inertia page has its head twice.
+pub fn preview(head: Head, locale: Locale) -> Head {
+    picture(head, locale, SHARE_IMAGE, locale.t("meta.share_image"))
+}
+
+/// Live maps have their own image-only URL. No viewing credential belongs in social metadata.
+pub(crate) fn picture(head: Head, locale: Locale, image: &str, alt: &str) -> Head {
+    head.og_type(OgType::Website)
+        .og_site_name("TurLink")
+        .og_locale(locale.og_locale())
+        .og_image(OgImage::new(format!("{SITE_URL}{image}")).size(1200, 630).alt(alt))
+}

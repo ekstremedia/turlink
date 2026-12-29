@@ -1,0 +1,373 @@
+// Pointing at one of the person's own trips (My tracks, R41 of `docs/map-screen.md`), as the route finder does at a
+// marked route: the trip's line comes to full strength and wider, and the other lines and their footprints step back. A
+// row of the finder says which (`row`), or the pointer on the map does: over a line or its footprints, or the focus on
+// those. The map also gets a hand, the label by the pointer, and tells the page which trip it is, so that its row is
+// lifted.
+//
+//   * My tracks stay one feature of one source, and a hover gives it no new data: it steps back by one paint property. The trip
+//     in front is drawn once more from two small sources that take turns, so that one fades out while the next fades in, and each
+//     is emptied when it has gone. At rest they hold nothing, and the map draws what it drew before there was any pointing.
+//   * A trip that is not on the map (the switch off, not among the newest) is drawn from the line its row has.
+//   * The pointer is looked up once a frame at most, never while the map moves, and never for a finger.
+import type { GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl';
+import { fadeMs, fadeTo, layerFade } from './layer-fade';
+import { AERIAL_DIM, DIM, LEAVE_MS, pointLabel } from './pointing';
+import { boxAhead, TRACK_HIT_PX, trackAt, type Near } from './track-hit';
+
+type Line = Array<[number, number]>;
+
+/** A trip whose row is pointed at, with the line the row has, if it has one. */
+export interface PointedTrack {
+    uuid: string;
+    lines: Line[] | null;
+}
+
+/** What the label says of a trip: its name, and its date and length. */
+export interface TrackWords {
+    name: string;
+    detail: string;
+}
+
+/** The layers of My tracks, casing first (`live-map.ts`). */
+const TRACKS = ['my-tracks-casing', 'my-tracks'];
+const FRONTS = ['my-tracks-front-0', 'my-tracks-front-1'];
+const layersOf = (front: string) => [`${front}-casing`, front];
+/**
+ * A track is 3.5 px on a casing of 6. In front each is as much wider as a marked route's is near the ground (`route-paths.ts`,
+ * `WIDE`), and the stipple keeps its 7 px on and 7 off (a dash array counts in line widths).
+ */
+const CASING_PX = 8.4;
+const LINE_PX = 5.1;
+const DASH = [7 / LINE_PX, 7 / LINE_PX];
+
+export function trackPointing(
+    map: MapLibreMap,
+    {
+        tracks,
+        marker,
+        words,
+        told,
+        aerial,
+        colours,
+        before,
+    }: {
+        /** The lines My tracks draws now, and the trip of each. */
+        tracks: () => { lines: Line[]; owners: ReadonlyArray<string> };
+        /** The footprints button of a trip, if one is on the map. */
+        marker: (uuid: string) => HTMLElement | undefined;
+        words: (uuid: string) => TrackWords | null;
+        /** The trip under the pointer changed; `null` once it has left. */
+        told: (uuid: string | null) => void;
+        /** The photograph is under the lines. */
+        aerial: () => boolean;
+        colours: { track: string; casing: string };
+        /** The layer the trip in front goes under. */
+        before: string;
+    },
+) {
+    let row: PointedTrack | null = null;
+    /** The trip the pointer or the focus on the map is on, and whether it is on it this very moment. */
+    let under: string | null = null;
+    let over = false;
+    let allowed = true;
+    /** What is drawn in front, the set that draws it, and whether that set has been given it. */
+    let shown: Line[] = [];
+    let turn = 0;
+    /** How strong My tracks stand: 1 while nothing is in front. */
+    let level = 1;
+    /** Whether My tracks are on the map at all, and what empties their source once they have faded out. */
+    const own = layerFade(map, TRACKS, { there: true, full: () => level });
+    let marked: HTMLElement | undefined;
+    const emptying: Array<ReturnType<typeof setTimeout> | undefined> = [];
+    /** Where the pointer is, in the window, and the footprints it is on. */
+    let pointer: { x: number; y: number; on: string | undefined } | null = null;
+    let asked = 0;
+    let leaving: ReturnType<typeof setTimeout> | undefined;
+    const label = pointLabel(() => map.getContainer());
+    let boxing: ReturnType<typeof setTimeout> | undefined;
+
+    /** The hit test's boxes of what was drawn, a slice at a time between the browser's own turns. */
+    function box(from: number) {
+        const { lines } = tracks();
+        const next = boxAhead(lines, from);
+        boxing = next < lines.length ? setTimeout(box, 0, next) : undefined;
+    }
+
+    const data = (lines: Line[]) => ({
+        type: 'Feature' as const,
+        properties: {},
+        geometry: { type: 'MultiLineString' as const, coordinates: lines },
+    });
+
+    function give(set: number, lines: Line[]) {
+        void map.getSource<GeoJSONSource>(FRONTS[set]!)?.setData(data(lines));
+    }
+
+    /** The set in front fades out, and is emptied when it has. */
+    function withdraw() {
+        const set = turn;
+        fadeTo(map, layersOf(FRONTS[set]!), 0);
+        clearTimeout(emptying[set]);
+        emptying[set] = setTimeout(() => give(set, []), fadeMs());
+    }
+
+    function comeForward(lines: Line[]) {
+        if (shown.length) withdraw();
+        shown = lines;
+        if (!lines.length) return;
+        turn = 1 - turn;
+        clearTimeout(emptying[turn]);
+        give(turn, lines);
+        fadeTo(map, layersOf(FRONTS[turn]!), 1);
+    }
+
+    function stepBack(next: number) {
+        const container = map.getContainer();
+        container.classList.toggle('tracks-back', next < 1);
+        if (next < 1) container.style.setProperty('--tracks-back', String(next));
+        if (next === level) return;
+        level = next;
+        own.dress();
+    }
+
+    /** The lines of a trip: those on the map, else those of its row. */
+    function linesOf(uuid: string): Line[] {
+        const { lines, owners } = tracks();
+        const own = lines.filter((_, i) => owners[i] === uuid);
+        return own.length || row?.uuid !== uuid ? own : (row.lines ?? []);
+    }
+
+    /** Puts on the map what is pointed at. A trip with no line changes nothing, and the others do not step back for it. */
+    function show() {
+        const uuid = row?.uuid ?? under;
+        const lines = uuid ? linesOf(uuid) : [];
+        const footprints = lines.length ? marker(uuid!) : undefined;
+        if (footprints !== marked) {
+            marked?.classList.remove('front');
+            marked = footprints;
+        }
+        marked?.classList.add('front');
+        stepBack(lines.length ? (aerial() ? AERIAL_DIM : DIM) : 1);
+        if (lines.length !== shown.length || lines.some((line, i) => line !== shown[i])) comeForward(lines);
+    }
+
+    function hand(on: boolean) {
+        map.getContainer().classList.toggle('over-track', on);
+    }
+
+    function release() {
+        clearTimeout(leaving);
+        leaving = undefined;
+        over = false;
+        label.hide();
+        if (under === null) return;
+        under = null;
+        hand(false);
+        told(null);
+        show();
+    }
+
+    function leave() {
+        over = false;
+        if (under !== null && leaving === undefined) leaving = setTimeout(release, LEAVE_MS);
+    }
+
+    /** `uuid` is under the pointer or has the focus, with its label `at` this place of the map. */
+    function take(uuid: string, at: { x: number; y: number }) {
+        clearTimeout(leaving);
+        leaving = undefined;
+        over = true;
+        const said = words(uuid);
+        if (said) label.show(said.name, said.detail, at);
+        else label.hide();
+        hand(true);
+        if (uuid === under) return;
+        under = uuid;
+        told(uuid);
+        show();
+    }
+
+    /** The two sources of the trip in front, and their layers, holding nothing. */
+    function addFronts() {
+        for (const front of FRONTS) {
+            map.addSource(front, { type: 'geojson', data: data([]) });
+            for (const [layer, colour, width] of [
+                [`${front}-casing`, colours.casing, CASING_PX],
+                [front, colours.track, LINE_PX],
+            ] as const) {
+                map.addLayer(
+                    {
+                        id: layer,
+                        type: 'line',
+                        source: front,
+                        layout: { 'line-join': 'round', 'line-cap': 'round' },
+                        paint: {
+                            'line-color': colour,
+                            'line-width': width,
+                            'line-layer-opacity': 0,
+                            ...(layer === front ? { 'line-dasharray': DASH } : {}),
+                        },
+                    },
+                    map.getLayer(before) ? before : undefined,
+                );
+            }
+        }
+    }
+
+    /**
+     * The ground within a press's reach of a place on the screen, and the two pixels within which one place of a line stands
+     * for the next. The reach is put on the ground from its corners on the screen: a tilted map shows much more of it in a
+     * pixel far up than near the person, and more up and down than across.
+     */
+    function near({ x, y }: { x: number; y: number }): Near {
+        // A little more than the reach, for the ground between the corners.
+        const reach = TRACK_HIT_PX * 1.5;
+        const corner = (dx: number, dy: number) => map.unproject([x + dx * reach, y + dy * reach]);
+        const corners = [corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)] as const;
+        const lons = corners.map(({ lng }) => lng);
+        const lats = corners.map(({ lat }) => lat);
+        // Two pixels of ground, from the near edge, where a pixel holds the least of it, and never more than two at the map's
+        // own scale: in 3D a ridge between those corners puts one of them far behind it, and every bend would be passed over.
+        const [, , right, left] = corners;
+        const across = Math.cos((left.lat * Math.PI) / 180);
+        const own = (360 / (512 * 2 ** map.getZoom())) * across;
+        const step = Math.min(2 * own, Math.hypot((right.lng - left.lng) * across, right.lat - left.lat) / reach);
+        return {
+            west: Math.min(...lons),
+            east: Math.max(...lons),
+            south: Math.min(...lats),
+            north: Math.max(...lats),
+            stepLon: step / across,
+            stepLat: step,
+        };
+    }
+
+    /** The trip whose line is at a place of the map, the one in front kept while no other is clearly nearer. */
+    function at(point: { x: number; y: number }): string | null {
+        const { lines, owners } = tracks();
+        if (!lines.length) return null;
+        return trackAt(lines, owners, point, (place) => map.project(place), { near: near(point), keep: under });
+    }
+
+    function look() {
+        asked = 0;
+        if (!pointer || !allowed || map.isMoving()) return;
+        const box = map.getCanvasContainer().getBoundingClientRect();
+        const point = { x: pointer.x - box.left, y: pointer.y - box.top };
+        const uuid = pointer.on ?? at(point);
+        if (uuid) take(uuid, point);
+        else leave();
+    }
+
+    function moved(event: PointerEvent) {
+        if (event.pointerType === 'touch') return;
+        const on = (event.target as Element).closest<HTMLElement>('.map-marker')?.dataset.trip;
+        pointer = { x: event.clientX, y: event.clientY, on };
+        asked ||= requestAnimationFrame(look);
+    }
+    function gone() {
+        pointer = null;
+        leave();
+    }
+    /** A finger is no pointer: what a mouse left in front goes. */
+    function pressed(event: PointerEvent) {
+        if (event.pointerType !== 'touch') return;
+        pointer = null;
+        release();
+    }
+    const host = map.getCanvasContainer();
+    host.addEventListener('pointermove', moved);
+    host.addEventListener('pointerdown', pressed);
+    host.addEventListener('pointerleave', gone);
+    map.on('movestart', label.hide);
+    map.on('moveend', look);
+
+    return {
+        /**
+         * Puts what is ours on the style that is on. A style made again has none of it; one brought back after the graphics
+         * context was away has all of it as it was when that went, and nothing of what was asked since. So both are said
+         * anew what they are to hold now.
+         */
+        install() {
+            if (!map.getSource(FRONTS[0]!)) addFronts();
+            for (const [set, front] of FRONTS.entries()) {
+                clearTimeout(emptying[set]);
+                const up = set === turn && shown.length > 0;
+                give(set, up ? shown : []);
+                fadeTo(map, layersOf(front), up ? 1 : 0);
+            }
+            own.dress();
+            show();
+        },
+
+        /**
+         * My tracks come and go with a fade (R43). `put` gives the map their lines, or none: before
+         * they come, and after they went.
+         */
+        present: (there: boolean, put: () => void) => own.show(there, put),
+        /** Those on their way out are gone now, and so is a trip that was in front of them. */
+        cut: () => {
+            own.cut();
+            for (const set of FRONTS.keys()) {
+                if (set === turn && shown.length) continue;
+                clearTimeout(emptying[set]);
+                give(set, []);
+            }
+        },
+
+        /** The row under the pointer or with the focus; `null` once it has none. */
+        row(next: PointedTrack | null) {
+            row = next;
+            show();
+        },
+
+        /** Whether the map may be pointed at: not while a walk is recorded, a review is open or a zone is placed. */
+        allow(on: boolean) {
+            allowed = on;
+            if (!on) release();
+        },
+
+        /** The tracks or their footprints were drawn anew. */
+        redrawn() {
+            clearTimeout(boxing);
+            boxing = setTimeout(box, 0, 0);
+            if (under !== null && !tracks().owners.includes(under)) release();
+            else show();
+        },
+
+        /** Another base map is under the lines: how far the others step back goes with it. */
+        restyled: show,
+
+        /** A footprints button: the focus on it from the keyboard does what the pointer does. */
+        watch(element: HTMLElement, uuid: string, place: [number, number]) {
+            element.dataset.trip = uuid;
+            element.addEventListener('focus', () => {
+                if (allowed && element.matches(':focus-visible')) take(uuid, map.project(place));
+            });
+            // `focusout`, not the other event's name: Tailwind reads that word in quotes as a utility to build.
+            element.addEventListener('focusout', () => {
+                if (under === uuid) release();
+            });
+        },
+
+        /** The trip whose line is at a place of the map, the one in front first: what a press there opens. */
+        at,
+
+        /** Whether a track has the pointer this moment: the route finder's paths under it then leave it alone. */
+        over: () => over,
+
+        dispose() {
+            clearTimeout(boxing);
+            own.stop();
+            clearTimeout(leaving);
+            for (const timer of emptying) clearTimeout(timer);
+            if (asked) cancelAnimationFrame(asked);
+            host.removeEventListener('pointermove', moved);
+            host.removeEventListener('pointerdown', pressed);
+            host.removeEventListener('pointerleave', gone);
+            map.off('movestart', label.hide);
+            map.off('moveend', look);
+            label.remove();
+        },
+    };
+}

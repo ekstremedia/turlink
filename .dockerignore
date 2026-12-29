@@ -1,0 +1,11 @@
+target
+node_modules
+public/build
+storage
+.env
+.env.*
+!.env.example
+.codex
+.claude/settings.local.json
+.gemini/settings.json
+.git

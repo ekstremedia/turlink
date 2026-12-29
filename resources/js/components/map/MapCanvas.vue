@@ -1,0 +1,471 @@
+<script setup vapor lang="ts">
+// The map itself, `map-canvas`: a host element that the live map (kart3d's viewer over MapLibre, a chunk of its own:
+// `map/live.ts`) is started in once the page is up, so the first paint and the controls never wait for it. This component is the
+// only place the page's state and the map meet: the layer, the position and follow, the walk's line, My tracks and the hidden
+// zones flow from the controller into the map, and a pan, a rotate or a pinch flows back as "follow ends". The controls' asks
+// (zoom, fit, 3D, "Try again") go the other way through the `MapView` handle, which this component fills in once the map is up.
+//
+// A failure to start the map (no WebGL, a chunk that would not load) is a sentence in the host's place and nothing else:
+// the record button, the numbers and the finder still work without a picture.
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, toRaw, useTemplateRef, watch, type Component } from 'vue';
+import { localPreview } from '../../mark/access';
+import { icons } from '../../icons';
+import { useI18n } from '../../i18n';
+import type { LiveMap } from '../../map/live';
+import { resetMapView, type MapCamera, type MapView } from '../../map/view';
+import type { Controller } from '../../record/controller';
+import { visibleLayer } from '../../record/satellite';
+import { listDistanceText } from '../../record/format';
+import { heatTrails } from '../../trips/heat-trails';
+import { pointAt } from '../../trips/play';
+import { metresApart } from '../../trips/drawn';
+import { fetchRouteFinderAhead } from './route-finder-source';
+
+const props = defineProps<{
+    ctl: Controller;
+    tilesUrl: string;
+    view: MapView;
+    initialCamera?: MapCamera | null;
+    /** The sheet of the route that is followed is open: a press on the route chooses a goal there (R27). */
+    aiming?: boolean;
+}>();
+const emit = defineEmits<{
+    interact: [];
+    settled: [];
+    friendPanel: [panel: Component];
+}>();
+const i18n = useI18n();
+const { t } = i18n;
+let unmountPreview: (() => void) | undefined;
+const host = useTemplateRef<HTMLElement>('host');
+const failed = ref(false);
+watch(failed, (now) => (props.view.failed = now));
+let live: Awaited<ReturnType<typeof import('../../map/live').startLiveMap>> | null = null;
+let gone = false;
+
+const state = props.ctl.state;
+let pendingCamera: MapCamera | null = props.initialCamera ?? null;
+let cameraUpdatedWhileStarting = false;
+props.view.setCamera = (camera: MapCamera) => {
+    state.live?.cancelCamera();
+    if (live) live.setCamera(camera);
+    else {
+        pendingCamera = camera;
+        cameraUpdatedWhileStarting = true;
+    }
+};
+function moved() {
+    state.live?.cancelCamera();
+    emit('interact');
+    window.dispatchEvent(new Event('turlink:move-map'));
+}
+let starting: Promise<void> | undefined;
+let removeFriends: (() => void) | undefined;
+async function mountFriends() {
+    removeFriends?.();
+    removeFriends = undefined;
+    const friends = state.live;
+    if (!friends) return;
+    await friends.renderer(async (current) => {
+        if (!live && failed.value) starting = start();
+        await starting;
+        if (!current()) return;
+        const map = live;
+        if (!map || failed.value || gone || state.live !== friends) throw new Error('Map unavailable');
+        const { overlay, LiveFriendPanel } = await import('../../map/friends-overlay');
+        if (current() && !gone && state.live === friends && live === map) {
+            removeFriends?.();
+            removeFriends = overlay(map, friends, i18n);
+            emit('friendPanel', LiveFriendPanel);
+        }
+    });
+}
+watch(() => state.live, mountFriends, { flush: 'sync' });
+
+/**
+ * The hidden zones drawn on the map: only while the settings or the placing of a zone is open. A screenshot of the main map, or a
+ * glance over a shoulder, must not show where the person's home is; the circle is there to be set, and then it goes.
+ */
+function shownZones() {
+    const open = state.panel === 'settings' || state.placing !== null;
+    return open ? state.zones.map(({ lat, lon, radius }) => ({ lat, lon, radius })) : [];
+}
+
+/** My tracks: drawn while the switch is on, and not over a walk being recorded (the walk is the picture then). */
+const showsTracks = () => state.settings.tracks && state.recorder.phase === 'idle';
+
+/**
+ * The owner's finished trips as lines and the footprints at their starts (R41): the device's own, read from its originals
+ * (`record/tracks.ts`), and the account's others from the server (`trips/model.ts`), put on the map unless they are not shown.
+ */
+let tracksAsked = 0;
+/** What the map has now: the trips it draws (`tracksKey`), `''` for none, `null` for a map that has not been told. */
+let tracksDrawn: string | null = null;
+/** The names of the trips the map draws, for the label of the one that is pointed at. */
+let trackNames = new Map<string, string>();
+async function drawTracks() {
+    // Every ask makes an answer still on its way stale, also one that finds nothing to change.
+    const asked = ++tracksAsked;
+    // Read before the map was up: `showAll` asks again for the map that has started.
+    if (!live) return;
+    // The round of the upload replaces the list of trips every few seconds; the lines change only with the trips themselves.
+    const shown = showsTracks() ? props.ctl.trips.tracksKey() : '';
+    // The trip being cut is left out: its own line under the cut would show the cut ends solid.
+    const cutting = shown ? (cutOnMap() ?? '') : '';
+    const key = shown + cutting;
+    if (key === tracksDrawn) return;
+    const view = shown === '' ? { lines: [], owners: [], markers: [] } : await props.ctl.trips.tracksView();
+    if (asked !== tracksAsked || gone) return;
+    tracksDrawn = key;
+    trackNames = new Map(view.markers.map((trip) => [trip.uuid, trip.name]));
+    const kept = view.owners.flatMap((owner, i) => (owner === cutting ? [] : [i]));
+    live.setTracks(
+        kept.map((i) => view.lines[i]!),
+        kept.map((i) => view.owners[i]!),
+    );
+    live.setMarkers(view.markers.filter((marker) => marker.uuid !== cutting));
+    // Switched on and still none: it is the trips that went.
+    if (showsTracks() && view.lines.length === 0) live.cutFades();
+}
+
+/** The label of a trip pointed at on the map: its name, and its date and length as its row in the finder says them. */
+function trackWords(uuid: string) {
+    const name = trackNames.get(uuid);
+    const trip =
+        state.trips.find((one) => one.uuid === uuid) ?? props.ctl.trips.state.ghosts.find((one) => one.uuid === uuid);
+    if (!name || !trip) return null;
+    const date = i18n.date(trip.startedAtMs, { dateStyle: 'medium' });
+    const length = trip.distanceM === null ? '' : listDistanceText(trip.distanceM, i18n.number);
+    return { name, detail: length ? `${date} · ${length}` : date };
+}
+
+/** The map's tracks are pointed at only when nothing else is being done on the map. */
+const tracksPointable = () =>
+    state.recorder.phase === 'idle' && props.ctl.trips.state.review === null && state.placing === null;
+
+/** The heat the map shows: the cells that were answered last, as trails, while the heatmap is on. Made once for each answer. */
+const heatCells = computed(() => (state.settings.heat ? props.ctl.trips.state.heat.cells : null));
+const heatShown = computed(() => heatCells.value && heatTrails(heatCells.value));
+
+/** The trip whose cut the trimmer has drawn on the map. */
+function cutOnMap() {
+    const review = props.ctl.trips.state.review;
+    return review?.trimming && review.trimming !== 'loading' ? review.uuid : null;
+}
+
+/** The trip in review, as the map draws it: its line, and the dot the handle has put on it. */
+function drawReview(map: LiveMap | null = live) {
+    const review = props.ctl.trips.state.review;
+    const trip = review?.status === 'ready' && !cutOnMap() ? review.trip : null;
+    map?.setReview(trip ? trip.segments : null, trip ? (pointAt(trip.samples, review!.progress)?.at ?? null) : null);
+}
+
+/** What base layer the map shows: a view link's overlay over the saved setting. */
+const shownLayer = () => visibleLayer(state);
+
+/** What of the base layer the layers panel shows (R35): a view link's overlay over the saved settings. */
+function shownDetails() {
+    return {
+        contours: state.viewOverlay.contours ?? state.settings.contours,
+        huts: state.viewOverlay.huts ?? state.settings.huts,
+        peaks: state.viewOverlay.peaks ?? state.settings.peaks,
+    };
+}
+
+/** Everything the page knows that the map shows, put on a map that has just started. */
+function showAll(map: LiveMap, startLayer: ReturnType<typeof shownLayer>) {
+    if (shownLayer() !== startLayer) void map.setLayer(shownLayer());
+    map.setDetails(shownDetails());
+    map.setPosition(state.position ? { ...toRaw(state.position) } : null);
+    map.setFollow(state.locate === 'follow');
+    map.setLine(toRaw(state.recorder).line);
+    map.setZones(shownZones());
+    map.setPlacing(state.placing?.radius ?? null);
+    map.setTrackPointing(tracksPointable());
+    map.setHeatTrails(heatShown.value);
+    drawReview(map);
+    drawFollowed(map);
+    tracksDrawn = null;
+    void drawTracks();
+}
+
+/** An end's own mark stands aside for the goal's within this of it. */
+const SAME_PLACE_M = 30;
+/**
+ * The route that is followed: its line, what of it is walked, the names of its ends and of a goal, and the arrows towards that.
+ */
+function drawFollowed(map: LiveMap | null = live) {
+    const { segments = null } = props.ctl.trips.state.follow ?? {};
+    map?.setFollowRoute(segments);
+    drawWay(map);
+}
+function drawWay(map: LiveMap | null = live) {
+    const follow = props.ctl.trips.state.follow;
+    if (!follow) {
+        map?.setFollowWalked([], null);
+        return map?.setCourse('follow', null);
+    }
+    const { segments, outing, walked, towards, toGoal } = follow;
+    const at: [number, number] | null = toGoal && [toGoal.lon, toGoal.lat];
+    map?.setFollowWalked(toRaw(walked), at);
+    const ends = (outing?.marks ?? []).filter((mark) => !at || metresApart(mark.at, at) > SAME_PLACE_M);
+    // A goal that is one of the ends stands in its place, and the other end then shares no name with it.
+    const alone = ends.length === (outing?.marks ?? []).length ? ends : ends.map(({ near: _, ...mark }) => mark);
+    const marks = at ? [...alone, { at, text: t('map.follow.goal') }] : ends;
+    map?.setCourse('follow', { way: segments, arrows: toRaw(towards), marks, credit: outing?.credit });
+}
+
+onMounted(() => {
+    starting = start();
+    void mountFriends();
+});
+async function start() {
+    failed.value = false;
+    try {
+        cameraUpdatedWhileStarting = false;
+        const { startLiveMap } = await import('../../map/live');
+        if (gone) return;
+        const startLayer = shownLayer();
+        const map = await startLiveMap({
+            host: host.value!,
+            tilesUrl: props.tilesUrl,
+            layer: startLayer,
+            satelliteAllowed: () => !gone && shownLayer() === 'satellite',
+            details: shownDetails(),
+            camera: pendingCamera ?? undefined,
+            locale: i18n.locale,
+            onUserMove: () => {
+                moved();
+                props.ctl.releaseFollow();
+            },
+            onProblem: () => {
+                failed.value = true;
+                state.live?.rendererFailure();
+            },
+            onView: (view) => Object.assign(props.view, view),
+            onMode: (mode) => void (props.view.mode = mode),
+            onCredits: (credits, scale) => {
+                if (!gone) Object.assign(props.view, { credits, scale });
+            },
+            onSettled: ({ at, ...view }) => {
+                // The map has come to rest for the first time: the finder's code and texts are fetched when there is time
+                // (Safari cannot say when that is: next in line).
+                if (!props.view.box) {
+                    (window.requestIdleCallback ?? setTimeout)(() => fetchRouteFinderAhead(i18n.path));
+                }
+                props.view.at = at;
+                props.view.box = view;
+                props.ctl.trips.viewSettled(view);
+                emit('settled');
+            },
+            onMarker: (uuid) => void props.ctl.trips.openReview(uuid),
+            onTrack: (uuid) => (props.view.pointed = uuid),
+            // Only while the route's sheet asks for one: a goal is not chosen by a finger that moves the map.
+            followedPressable: () => !!props.aiming,
+            onFollowed: (place, again) => props.ctl.trips.aimFollow(again ? null : place),
+            trackWords,
+            markerIcon: icons.footprints,
+        });
+        if (gone) return map.remove();
+        live = map;
+        Object.assign(props.view, {
+            live: () => map,
+            centre: () => map.centreOfMap(),
+            camera: () => map.camera?.() ?? null,
+            zoomIn: () => {
+                moved();
+                map.zoomIn();
+            },
+            zoomOut: () => {
+                moved();
+                map.zoomOut();
+            },
+            zoomTo: (zoom: number) => {
+                moved();
+                map.zoomTo(zoom);
+            },
+            setMode: (mode: '2d' | '3d') => {
+                emit('interact');
+                map.setMode(mode);
+            },
+            setCamera: (camera: MapCamera) => {
+                state.live?.cancelCamera();
+                map.setCamera(camera);
+            },
+            fit: (only: Parameters<MapView['fit']>[0]) => map.fit(only),
+            room: () => map.room(),
+            // No track is drawn over a walk being recorded, also not for a row (R41).
+            pointTrack: (track: Parameters<MapView['pointTrack']>[0]) =>
+                map.pointTrack(state.recorder.phase === 'idle' ? track : null),
+            trimMap: () => map.map ?? null,
+            resize: (by: [number, number]) => map.resize(by),
+            reload: () => map.reload(),
+        });
+        if (cameraUpdatedWhileStarting && pendingCamera) {
+            cameraUpdatedWhileStarting = false;
+            map.setCamera(pendingCamera);
+        }
+        showAll(map, startLayer);
+        if (import.meta.env.MODE === 'mark-map' && localPreview(location.origin)) {
+            void import('../../mark/mount')
+                .then(({ mount }) => {
+                    if (!gone) unmountPreview = mount(map.map, props.ctl, i18n.locale);
+                })
+                .catch(() => {
+                    // The viewer's map and recorder work independently of the optional DEV chunk.
+                });
+        }
+    } catch {
+        failed.value = true;
+    }
+}
+onBeforeUnmount(() => {
+    removeFriends?.();
+    gone = true;
+    if (import.meta.env.MODE === 'mark-map') unmountPreview?.();
+    resetMapView(props.view);
+    live?.remove();
+});
+
+watch(
+    () => i18n.locale,
+    async () => {
+        await starting;
+        if (!live || gone) return;
+        const { nameMap } = await import('../../map/live');
+        if (host.value) nameMap(host.value, i18n.locale);
+        drawWay();
+    },
+);
+watch(shownLayer, (layer) => void live?.setLayer(layer));
+watch(
+    (['contours', 'huts', 'peaks'] as const).map((detail) => () => state.viewOverlay[detail] ?? state.settings[detail]),
+    () => live?.setDetails(shownDetails()),
+);
+watch(
+    () => state.position,
+    (position) => live?.setPosition(position ? { ...toRaw(position) } : null),
+);
+watch(
+    () => state.locate,
+    (locate, before) => {
+        live?.setFollow(locate === 'follow');
+        // A press of locate, from off or from released, brings the map to the person.
+        if (locate === 'follow' && before !== 'follow') live?.centre();
+    },
+);
+// A map that follows them and has another size since a pane came or went has them in its middle again, and not under the pane.
+watch(
+    () => props.view.staging,
+    (staging) => {
+        if (!staging && state.locate === 'follow' && state.position) live?.setPosition({ ...toRaw(state.position) });
+    },
+);
+watch(
+    () => state.recorder,
+    (recorder) => live?.setLine(toRaw(recorder).line),
+);
+// A saved walk shows My tracks and, once it is among the trips, frames its own line (R37).
+let frameSaved = false;
+watch(
+    () => state.notes.saved,
+    (saved) => {
+        if (!saved) return;
+        frameSaved = true;
+        props.ctl.showTracks();
+    },
+);
+// The tracks follow the switch, the walk (they go while one exists and return after it) and the list of trips (a saved walk
+// joins them).
+watch(
+    () =>
+        [
+            state.settings.tracks,
+            state.recorder.phase === 'idle',
+            state.trips,
+            props.ctl.trips.state.ghosts,
+            cutOnMap(),
+        ] as const,
+    async () => {
+        await drawTracks();
+        const saved = state.notes.saved;
+        if (frameSaved && saved && state.trips.some((trip) => trip.uuid === saved.uuid && !trip.running)) {
+            frameSaved = false;
+            // The saved trip's own line, not every track (R37).
+            const own = await props.ctl.trackOf(saved.uuid);
+            if (!gone) live?.fit(own);
+        }
+    },
+);
+watch(tracksPointable, (on) => live?.setTrackPointing(on));
+watch(
+    () => state.recorder.phase !== 'idle',
+    (walking) => walking && live?.pointTrack(null),
+);
+watch(
+    () => [state.zones, state.panel, state.placing !== null] as const,
+    () => live?.setZones(shownZones()),
+);
+watch(
+    () => state.placing?.radius ?? null,
+    (radius) => live?.setPlacing(radius),
+);
+// After the watchers that empty the map: nothing of an account that went is left to fade.
+watch(
+    () => props.ctl.trips.state.dropped,
+    () => live?.cutFades(),
+    { flush: 'post' },
+);
+// Settings are replaced on every choice. Only a change to the requested trips or the confirmed owner needs another read.
+watch(
+    [
+        () => state.settings.heat,
+        () => state.settings.heatFriends,
+        () => state.settings.tracks,
+        () => (state.account.kind === 'account' ? state.account.owner : null),
+    ],
+    () => void props.ctl.trips.refresh(),
+);
+watch(heatShown, (trails) => live?.setHeatTrails(trails));
+/** Frames these lines once the panes over the map stand where they are to be: the fit measures them (`map/room.ts`). */
+async function frameClear(lines: Parameters<LiveMap['fit']>[0], wanted: () => boolean) {
+    await nextTick();
+    await nextTick();
+    if (!gone && wanted()) live?.fit(lines);
+}
+// The review: its line and its dot (which the handle and play move), framed once when it has been read (R41: clear of the
+// review's two panes).
+watch(
+    () => props.ctl.trips.state.review,
+    (review, before) => {
+        drawReview();
+        const newlyRead = review?.status === 'ready' && (before?.status !== 'ready' || before.uuid !== review.uuid);
+        const uuid = review?.uuid;
+        if (newlyRead && review.trip)
+            void frameClear(review.trip.segments, () => props.ctl.trips.state.review?.uuid === uuid);
+    },
+);
+// A fix makes another `follow` of the same line: nothing is drawn again for it before there is more to draw.
+watch(
+    () => props.ctl.trips.state.follow?.segments,
+    () => drawFollowed(),
+);
+const followed = () => props.ctl.trips.state.follow;
+watch(
+    [
+        () => followed()?.walked,
+        () => followed()?.towards,
+        () => followed()?.toGoal?.lat,
+        () => followed()?.toGoal?.lon,
+        () => followed()?.outing?.marks,
+    ],
+    () => drawWay(),
+);
+</script>
+
+<template>
+    <!-- It can take the focus where the map has nothing of its own that does (`MapScreen.vue`). -->
+    <div ref="host" class="map-canvas" data-testid="map-canvas" data-map="host" tabindex="-1">
+        <p v-if="failed" role="alert">{{ t('map.error.no_map') }}</p>
+    </div>
+</template>

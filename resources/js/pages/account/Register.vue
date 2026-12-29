@@ -1,0 +1,102 @@
+<script setup lang="ts">
+// Create an account, on the quiet page as Log in is. The form posts to `registrations::store`, which logs the new account in and
+// goes to its profile; a refusal comes back as text keys in `errors.<field>` (`account.error.*`) that the page puts in its own
+// language. While registration is closed (`features::registration_open`) the page says so and has no form. The two documents are
+// offered before anything is asked for.
+import '../../../css/login.css';
+import { Link, useForm } from '@inertiajs/vue3';
+import { errorText, focusFirstInvalid, rememberAccountId, useLostConnection, type AuthProps } from '../../account';
+import FieldRow from '../../components/FieldRow.vue';
+import QuietShell from '../../components/QuietShell.vue';
+import LegalLine from '../../components/ui/LegalLine.vue';
+import SaidLine from '../../components/ui/SaidLine.vue';
+import { useI18n, type LanguageLink } from '../../i18n';
+
+defineProps<{ languages: LanguageLink[]; open: boolean; termsVersion: string | null } & AuthProps>();
+
+const i18n = useI18n();
+const { t, path } = i18n;
+const form = useForm({ name: '', username: '', email: '', password: '', terms_version: '' });
+// A new account is about to be signed in: nobody the map page remembered is this browser's account any more.
+rememberAccountId(null);
+
+const error = (field: keyof typeof form.errors) => errorText(i18n, form.errors[field]);
+
+const { lost, offline } = useLostConnection();
+function submit() {
+    form.post(path('/register'), { ...offline, onError: focusFirstInvalid });
+}
+</script>
+
+<template>
+    <QuietShell class="enter" :class="{ 'enter-long': open }" :languages="languages">
+        <template #link>
+            <Link class="quiet-link" :href="path('/login')">{{ t('nav.login') }}</Link>
+        </template>
+        <!-- No browser validation: its bubbles speak the browser's language, and the page has its own texts. -->
+        <form v-if="open" novalidate @submit.prevent="submit">
+            <h1>{{ t('account.register.title') }}</h1>
+            <p class="enter-intro">{{ t('account.register.intro') }}</p>
+            <LegalLine />
+            <!-- The server has the rules (`src/rules.rs`): the lengths only stop the typing where it would refuse. -->
+            <div class="field-group">
+                <FieldRow
+                    v-model="form.name"
+                    name="name"
+                    type="text"
+                    :label="t('account.field.name')"
+                    autocapitalize="words"
+                    :maxlength="95"
+                    :error="error('name')"
+                />
+                <FieldRow
+                    v-model="form.username"
+                    name="username"
+                    type="text"
+                    :label="t('account.field.username')"
+                    :maxlength="24"
+                    :error="error('username')"
+                />
+                <FieldRow
+                    v-model="form.email"
+                    name="email"
+                    type="email"
+                    :label="t('account.field.email')"
+                    :error="error('email')"
+                />
+                <FieldRow
+                    v-model="form.password"
+                    name="password"
+                    type="password"
+                    :label="t('account.field.password')"
+                    :hint="t('account.placeholder.new_password')"
+                    :error="error('password')"
+                />
+            </div>
+            <p class="enter-note">{{ t('account.register.private') }}</p>
+            <label v-if="termsVersion" class="enter-terms">
+                <input
+                    v-model="form.terms_version"
+                    name="terms_version"
+                    type="checkbox"
+                    :true-value="termsVersion"
+                    false-value=""
+                    required
+                    :aria-invalid="!!error('terms_version')"
+                    :aria-describedby="error('terms_version') ? 'terms-error' : undefined"
+                />
+                {{ t('legal.accept', { version: termsVersion }) }}
+            </label>
+            <SaidLine :text="error('terms_version')" id="terms-error" class="field-error" role="alert" />
+            <SaidLine :text="lost && t('error.generic')" class="field-error" role="alert" />
+            <button type="submit" class="btn primary big full" :disabled="form.processing">
+                {{ t('account.register.submit') }}
+            </button>
+        </form>
+        <div v-else class="enter-dead">
+            <h1>{{ t('account.register.title') }}</h1>
+            <p class="enter-intro">{{ t('account.error.registration_closed') }}</p>
+            <LegalLine />
+        </div>
+    </QuietShell>
+</template>

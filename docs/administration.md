@@ -1,0 +1,88 @@
+# Administration
+
+`/admin` is where the people who run a site handle accounts, registration, submitted routes and reports. The rules for
+changing the panel are in [`src/http/handlers/admin/AGENTS.md`](../src/http/handlers/admin/AGENTS.md).
+
+## The first administrator
+
+Nothing in a browser can make an administrator. Register the account on the site, then run the command where the site
+runs. Write the username without its `@`.
+
+```shell
+make cmd c='admin:grant <username>'                     # the Docker stack
+./target/release/turlink-web admin:grant <username>     # a native server
+```
+
+`admin:revoke` takes it back. Both count from the account's next request. A banned account cannot be made an
+administrator.
+
+A production site starts with registration closed. [The first account](self-hosting.md#the-first-account) says how to
+make one anyway.
+
+## Opening the panel
+
+The panel asks for the password or a passkey again. That lasts two hours on that device. A passkey works here only if it
+was added while the panel was open. A local site outside Docker skips the question. For anybody else who is signed in,
+`/admin` is a `404`.
+
+## What administrators see
+
+| They see | They never see |
+| --- | --- |
+| Name, username, email, two settings, when the account was made and last seen | Private trips, tracks and positions |
+| The number of trips, friends, passkeys and sign-ins | Which trips are shared, and with whom |
+| The latest 50 sign-ins, with device and time | Passwords and tokens |
+| Submitted copies of routes, and the place a report is about | The trip a route was made from |
+
+## Accounts
+
+Under **Users** an administrator can create an account, change its fields, sign it out everywhere, give it a new
+password, ban it or delete it. A new password is shown once. Administrators' accounts cannot be changed here, not even
+your own.
+
+**Ban** signs the account out everywhere, its live sharing and public links stop, and its published routes are hidden.
+Trips, friendships and shares stay, and friends see no difference. An optional note is for administrators only, and is
+erased when the ban is lifted. Somebody who signs in with the right password or passkey is told that the account is
+banned, and where to write if `CONTACT_EMAIL` is set.
+
+**Delete** cannot be undone. The trips go with the account. A published route stays, without author, date and duration.
+If the account was banned, its routes go too.
+
+## Opening and closing registration
+
+The panel's front page has a switch for new accounts, on the site and in the apps. In production, people can register
+only when the switch is on and [every legal setting](self-hosting.md#settings) is filled in.
+
+While registration is closed, administrators can still create accounts. The switch is stored in the database, so a
+restart does not change it. A second switch opens and closes the submission of routes.
+
+## A lost password
+
+People reset their own, with a link by email that works once within an hour. This needs a real mailer. While
+`MAIL_MAILER` is `log`, a production site does not offer it.
+
+For an administrator, or when no email arrives, use the command:
+
+```shell
+make cmd c='account:password <username>'                     # the Docker stack
+./target/release/turlink-web account:password <username>     # a native server
+```
+
+It prints a new password once and signs the account out everywhere. Passkeys stay, and a banned account stays banned.
+
+## Reviews
+
+People can submit a route for everybody, and report on published ones. Both wait at `/admin/reviews`, oldest first.
+
+- Open a route and mark it as reviewed before you approve it, or approve up to 25 at once from the list.
+- Declining a route or taking one down needs a reason, which the author reads.
+- A report can be published, resolved, or dismissed with a reason. A report about privacy can never be published.
+
+With a real mailer, administrators get an email about each submission, and the sender one about the decision. For a
+report it holds neither text nor place. For a route it holds the title, a drawing of the line and, to administrators,
+the sender's username.
+
+## The log
+
+`/admin/actions` shows who did what to which account, when, and the names of the changed fields. It never holds a value,
+password, token, note or position. A row about a route opens the submitted copy. Rows are kept for twelve months.

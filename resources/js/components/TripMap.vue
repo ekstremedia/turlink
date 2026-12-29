@@ -1,0 +1,237 @@
+<script setup lang="ts">
+// Vue's existing dynamic component runtime hosts the optional dock. The Vapor equivalent would add
+// 2.4 kB to the entry of every page, including pages with no map.
+// The map of the open trip, in 2D and 3D, with its playback tied to the graph below it.
+//
+// MapLibre, kart3d and the contour worker are hundreds of kilobytes, so this component is all
+// that the page itself carries of the map: it loads the map's code with a dynamic import when it is
+// mounted, and the page mounts it only once a trip is to be shown. A visitor who has not opened a
+// file has asked for none of it. The style is fetched in parallel with that code, from our own origin
+// like every other file of the map, and once per page load (`gpx/map-style.ts`).
+//
+// What the visitor needs to be told (no 3D, little detail outside Norway, no position found, a map that could not be
+// drawn) is said here, in the page's language, in a live region beside the map; the controls inside
+// the map speak for themselves through kart3d.
+import { inject, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
+import type { TripCursor } from '../gpx/cursor';
+import type { Editing } from '../gpx/editing';
+import type { Playback } from '../gpx/playback';
+import type { Suggestion, Track } from '../gpx/track';
+import { fetchStyle } from '../gpx/map-style';
+import { useI18n } from '../i18n';
+import { useLeaving } from '../motion';
+import type { TripMap, TripMapStatus } from '../map';
+
+// `suggestions` are the likely GPS spikes of `track`: the map marks them (see `map/suggest-layer.ts`).
+import { storyKey } from '../trips/story';
+import { drawingStart } from '../gpx/viewer';
+
+const takePosition = inject(drawingStart, null);
+const story = inject(storyKey, null);
+const emit = defineEmits<{ mounted: [map: TripMap | null] }>();
+const props = defineProps<{
+    track: Track;
+    suggestions: Suggestion[];
+    cursor: TripCursor;
+    /** Omit this on a read-only overview or share. A saved walk supplies its restricted editing commands. */
+    editing?: Editing;
+    tilesUrl: string;
+    /** The play row under the map, which the map's flyover is given to (R49). */
+    playback?: Playback;
+}>();
+
+const i18n = useI18n();
+const { t } = i18n;
+const Dock = shallowRef<typeof import('./EditDock.vue').default>();
+const editingOn = props.editing?.on ?? ref(false);
+
+const host = ref<HTMLElement>();
+watch(
+    () => i18n.locale,
+    async () => {
+        if (!map) return;
+        const { nameMap } = await import('../map');
+        if (host.value) nameMap(host.value, i18n.locale);
+    },
+);
+/** `loading` until the map has been made, then `shown`; `failed` if its code or style could not be had. */
+const phase = shallowRef<'loading' | 'shown' | 'failed'>('loading');
+const status = shallowRef<TripMapStatus | null>(null);
+
+// Offline, the map shows the tiles the visitor has looked at before (the service worker keeps them, `sw/tiles.ts`) and
+// nothing where they have not been: the page says so, because an empty map would look like a fault.
+const online = shallowRef(typeof navigator === 'undefined' || navigator.onLine !== false);
+const goOnline = () => (online.value = true);
+const goOffline = () => (online.value = false);
+const offlineNote = ref<HTMLElement | null>(null);
+const { shown: offlineShown, leaving: offlineLeaves } = useLeaving(() => !online.value, offlineNote);
+const positionNote = ref<HTMLElement | null>(null);
+const { shown: noPosition, leaving: positionLeaves } = useLeaving(() => status.value?.noPosition, positionNote);
+
+let map: TripMap | undefined;
+let gone = false;
+
+// While editing, a phone's map has no play controls (`trip-map.css`), so nothing may play there: a trip that is
+// playing or paused stops, and the viewer's two keys for playing are kept from it (it leaves a key whose default is
+// prevented).
+const phone = window.matchMedia?.('(max-width: 919px)');
+const unplayable = () => editingOn.value && phone?.matches === true;
+function stopIfUnplayable() {
+    if (unplayable()) map?.stop();
+}
+watch(editingOn, stopIfUnplayable);
+
+function holdPlayKeys(event: KeyboardEvent) {
+    // The browser's and the system's shortcuts, none of which the viewer takes.
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const key = event.key.toLowerCase();
+    // Space on a button presses that button; the viewer plays with it only from the map itself.
+    const plays = key === 'k' || (key === ' ' && !(event.target as Element).closest('button, a, summary'));
+    // The rail is hidden during placement. Its shortcuts must not move the camera or hide the placement bar.
+    if ((plays && unplayable()) || ((plays || key === 'e') && host.value?.hasAttribute('data-placing')))
+        event.preventDefault();
+}
+
+onMounted(async () => {
+    window.addEventListener('online', goOnline);
+    window.addEventListener('offline', goOffline);
+    phone?.addEventListener('change', stopIfUnplayable);
+    const track = props.track;
+    const opening = track.edit.drawn && !track.pointCount ? takePosition?.() : undefined;
+    try {
+        // The code and the style travel together: neither waits for the other.
+        const [{ startTripMap }, style, tools] = await Promise.all([
+            import('../map'),
+            fetchStyle(),
+            props.editing && track.edit.editable ? import('../map/edit-tools') : undefined,
+        ]);
+        // The visitor may have opened another file while the code was on its way.
+        if (gone) return;
+        map = startTripMap({
+            host: host.value!,
+            opening,
+            track,
+            style,
+            tilesUrl: props.tilesUrl,
+            locale: i18n.locale,
+            cursor: props.cursor,
+            editing: props.editing,
+            tools,
+            playback: props.playback,
+            suggestions: props.suggestions,
+            onStatus: (next) => (status.value = next),
+        });
+        if (story) story.map.value = map;
+        if (props.editing?.map) props.editing.map.value = map;
+        emit('mounted', map);
+        // The editor draws with what the map has: the terrain's height at a place, and the place at the middle of the view.
+        props.editing?.attachMap({
+            heightAt: (lon, lat) => map!.heightAt(lon, lat),
+            centre: () => map!.centre(),
+            zoom: () => map!.zoom(),
+        });
+        // An edit may have been made while the map's code was on its way: draw the trip as it is now.
+        if (props.track !== track) map.setTrack(props.track);
+        map.setSuggestions(props.suggestions);
+        if (tools && props.editing && !status.value?.noWebgl) {
+            Dock.value = tools.Dock;
+            props.editing.docked.value = true;
+        }
+        phase.value = 'shown';
+    } catch {
+        if (!gone) phase.value = 'failed';
+    }
+});
+
+// An edit gives the page a new trip of the same file: the map draws it without moving the camera.
+watch(
+    () => props.track,
+    (next) => map?.setTrack(next),
+);
+
+// The suggestions change with every edit, and alone when one is turned down (the trip is then the same one).
+watch(
+    () => props.suggestions,
+    (next) => map?.setSuggestions(next),
+);
+
+onBeforeUnmount(() => {
+    gone = true;
+    window.removeEventListener('online', goOnline);
+    window.removeEventListener('offline', goOffline);
+    phone?.removeEventListener('change', stopIfUnplayable);
+    if (props.editing) props.editing.docked.value = false;
+    props.editing?.attachMap(null);
+    if (story) story.map.value = null;
+    if (props.editing?.map) props.editing.map.value = null;
+    emit('mounted', null);
+    map?.destroy();
+});
+</script>
+
+<template>
+    <!-- No name on the section, so it is no landmark: the map's own library names a region "Map" too, and in English
+         the two had the same name, which a screen reader lists twice (axe's `landmark-unique`). The heading stays for
+         navigating by headings. -->
+    <section
+        class="map"
+        :data-map-editing="editingOn || undefined"
+        :data-map-lineless="track.pointCount === 0 || undefined"
+        @keydown.capture="holdPlayKeys"
+    >
+        <h2 id="gpx-map-heading" class="sr-only">{{ t('gpx.map.heading') }}</h2>
+
+        <div
+            ref="host"
+            data-map="host"
+            :data-map-phase="phase"
+            :data-map-mode="status?.mode"
+            :data-map-terrain="status?.terrain"
+            class="map-host"
+        >
+            <!-- kart3d takes this host fullscreen. The dock mounts after the map has claimed its canvas. -->
+            <component :is="Dock" v-if="editingOn && Dock && editing" :editing="editing" :track="track" />
+        </div>
+        <!-- One region for everything said about the map, there from the start, so a screen reader
+             announces what appears in it. It sits on the map's lower left, above the play controls once the
+             map has them (`resources/css/trip-map.css`). -->
+        <div role="status" class="map-notes" data-map="notes">
+            <p v-if="phase === 'loading'">{{ t('gpx.map.loading') }}</p>
+            <p v-if="phase === 'failed'" class="fault comes from-below" data-map="failed">{{ t('gpx.map.failed') }}</p>
+            <p v-if="status?.noWebgl" class="warn comes from-below" data-map="no-webgl">{{ t('gpx.map.no_webgl') }}</p>
+            <!-- Without WebGL there is no map at all, which the line above already says. -->
+            <p
+                v-if="status?.terrain === 'unavailable' && !status.noWebgl"
+                class="warn comes from-below"
+                data-map="no-3d"
+            >
+                {{ t('gpx.map.no_3d') }}
+            </p>
+            <p
+                v-if="offlineShown"
+                ref="offlineNote"
+                class="warn comes from-below"
+                :inert="offlineLeaves"
+                data-map="offline"
+            >
+                {{ t('gpx.map.offline') }}
+            </p>
+            <p
+                v-if="noPosition"
+                ref="positionNote"
+                class="warn comes from-below"
+                :inert="positionLeaves"
+                data-map="no-position"
+            >
+                {{ t('gpx.map.no_position') }}
+            </p>
+            <p v-if="status?.outsideNorway" class="comes from-below" data-map="low-detail">
+                {{ t('gpx.map.outside_norway') }}
+            </p>
+            <!-- The handles and the pointer tools are for the flat map; the buttons and keys work in either view. -->
+            <p v-if="editingOn && status?.mode === '3d'" class="comes from-below" data-map="edit-2d-only">
+                {{ editing?.recorded ? t('walk.edit.flat') : t('gpx.edit.map_2d_only') }}
+            </p>
+        </div>
+    </section>
+</template>

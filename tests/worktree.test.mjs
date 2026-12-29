@@ -1,0 +1,449 @@
+/** A site of its own for a worktree (`bin/worktree.sh`): in a scratch repository, with stubbed tools. */
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import test from 'node:test';
+import {
+    application,
+    dbUrl,
+    handMade,
+    listen,
+    roles,
+    running,
+    scratch,
+    setting,
+    write,
+} from './support/worktree-scratch.mjs';
+
+test('make worktree makes the branch and the worktree from origin/main and starts a site of its own', async (t) => {
+    const { root, main, tool, git, ok, read, databases, base } = await scratch(t);
+    // Exported in the caller's shell: none of it may reach the app, which would otherwise prefer it to .env, send
+    // Git to another repository or psql to another server, or take a value the script uses away from it.
+    const run = ok(tool, 'worktree', {
+        args: ['name=gpx-preview'],
+        extra: {
+            DATABASE_URL: dbUrl('turlink'),
+            APP_URL: 'https://turlink.no',
+            DEV_LOGIN_USER: 'intruder',
+            DEV_LOGIN_DOCKER: 'true',
+            login_user: 'intruder',
+            GIT_DIR: '/nonexistent',
+            GIT_WORK_TREE: '/nonexistent',
+            GIT_INDEX_FILE: '/nonexistent',
+            PGHOSTADDR: '203.0.113.9',
+            PGSERVICE: 'elsewhere',
+            PGSERVICEFILE: '/nonexistent',
+            NODE_ENV: 'production',
+            CARGO_TARGET_DIR: '/nonexistent',
+            CARGO_BUILD_TARGET_DIR: '/nonexistent',
+            CARGO_BUILD_BUILD_DIR: '/nonexistent',
+            CARGO_BUILD_TARGET: 'wasm32-unknown-unknown',
+            dir: '/nonexistent',
+            here: '/nonexistent',
+            main: '/nonexistent',
+            database: 'turlink',
+            db_port: '1',
+            port: '8140',
+            psql_bin: '/nonexistent',
+        },
+    });
+    const directory = join(root, 'turlink-web-gpx-preview');
+
+    assert.equal(git(directory, 'branch', '--show-current'), 'feat/gpx-preview');
+    assert.equal(git(directory, 'rev-parse', 'HEAD'), git(main, 'rev-parse', 'origin/main'));
+    assert.throws(() => git(directory, 'rev-parse', '--abbrev-ref', 'feat/gpx-preview@{upstream}'));
+    assert.equal(existsSync(join(directory, 'bin/worktree.sh')), false, 'origin/main has no script yet');
+
+    assert.equal(statSync(join(directory, '.env')).mode & 0o777, 0o600);
+    const port = Number(setting(directory, 'SERVER_PORT'));
+    assert.equal(port, base);
+    assert.equal(setting(directory, 'APP_URL'), `http://localhost:${port}`);
+    assert.equal(setting(directory, 'REVERB_PORT'), String(port + 1000));
+    assert.equal(setting(directory, 'DATABASE_URL'), dbUrl('turlink_wgpx_preview'));
+    assert.equal(setting(directory, 'DATABASE_URL', '.env.testing'), dbUrl('turlink_wgpx_preview_test'));
+    assert.deepEqual([setting(directory, 'REDIS_DB'), setting(directory, 'REDIS_CACHE_DB')], ['2', '3']);
+    assert.equal(Buffer.from(setting(directory, 'APP_KEY').replace('base64:', ''), 'base64').length, 32);
+    assert.equal(setting(directory, 'MAIL_HOST'), '127.0.0.1');
+    assert.equal(setting(directory, 'TILES_PATH'), join(main, 'storage/tiles'));
+    // On in every worktree's own site, while the example, and so production, keeps it off.
+    assert.equal(setting(directory, 'SATELLITE_ENABLED'), 'true');
+    assert.doesNotMatch(readFileSync(join(directory, '.env'), 'utf8'), /MAIN-CHECKOUT/);
+
+    assert.deepEqual(databases().slice(3), ['turlink_wgpx_preview', 'turlink_wgpx_preview_test']);
+    assert.equal(
+        read('npm.log'),
+        // Named, so that no `omit`, exported or in an .npmrc, leaves a part out.
+        'turlink-web-gpx-preview ci --no-audit --no-fund --include=dev --include=optional --include=peer\n' +
+            'turlink-web-gpx-preview run build\n',
+    );
+    // The two npm runs and cargo saw none of the shell's settings for them.
+    assert.equal(read('settings.log'), '    \n'.repeat(3));
+    assert.equal(read('cargo.log'), 'turlink-web-gpx-preview build --release --locked\n');
+    const started = read('app.log').trim().split('\n').sort();
+    assert.deepEqual(
+        started,
+        ['migrate', '', 'queue:work', 'queue:work', 'reverb:start']
+            .map((command) => `${command}|${dbUrl('turlink_wgpx_preview')}|unset`)
+            .sort(),
+    );
+    assert.deepEqual(Object.keys(running(directory)).sort(), [...roles].sort());
+    assert.equal(read('login.log'), '', 'the caller cannot turn on local login');
+
+    assert.match(run.stdout, new RegExp(`site: http://localhost:${port} `));
+    for (const secret of [
+        setting(directory, 'APP_KEY'),
+        setting(directory, 'REVERB_APP_SECRET'),
+        'secret',
+        '://turlink',
+    ]) {
+        assert.ok(!run.all.includes(secret), `printed ${secret}`);
+    }
+    // The password is never an argument of a command.
+    assert.doesNotMatch(read('psql.log') + read('env.log'), /secret/);
+    // Nor are the new secrets readable by others while .env is written.
+    assert.match(read('modes.log'), /^(-rw-------\n)+$/);
+});
+
+test("a site gets the account of the main checkout's site, before it starts", async (t) => {
+    const { root, main, ok, tool, read } = await scratch(t);
+    const env = readFileSync(join(main, '.env'), 'utf8');
+    writeFileSync(join(main, '.env'), `${env}PROD_SYNC_USER=walker\n`);
+    // Either would send the copy to another server.
+    const extra = { PGHOSTADDR: '203.0.113.9', PGSERVICE: 'elsewhere', PGSERVICEFILE: '/nonexistent' };
+    const setup = ok(tool, 'worktree', { args: ['name=trial'], extra });
+    const steps = read('app.log').trim().split('\n');
+    assert.match(steps[0], /^migrate\|/);
+    // From `turlink` into the site's own database and never the tests', the password in the environment alone.
+    assert.equal(steps[1], 'copy turlink turlink_wtrial walker|turlink:secret@127.0.0.1:5440|');
+    assert.equal(steps.length, 2 + roles.length);
+    assert.equal(read('login.log'), 'server|walker|unset\n', 'only the server gets the copied account');
+    assert.doesNotMatch(setup.all, /walker/);
+    assert.doesNotMatch(readFileSync(join(root, 'turlink-web-trial/.env'), 'utf8'), /^PROD_SYNC_USER=|walker/m);
+});
+
+// Run from a checkout whose script is older, a new site would quietly miss what its own branch copies.
+test("a site is filled by its own branch's scripts, wherever make is run", async (t) => {
+    const { root, main, git, ok, tool, read } = await scratch(t);
+    for (const what of ['account', 'routes']) {
+        write(join(main, `bin/copy-${what}.sh`), `#!/bin/sh\necho "own ${what} $*" >> "${root}/app.log"\n`, 0o755);
+    }
+    git(main, 'add', 'bin');
+    git(main, 'commit', '-q', '-m', 'Copy more');
+    git(main, 'push', '-q', 'origin', 'main');
+    writeFileSync(join(main, '.env'), `${readFileSync(join(main, '.env'), 'utf8')}PROD_SYNC_USER=walker\n`);
+
+    ok(tool, 'worktree', { args: ['name=trial'] });
+    ok(tool, 'site-routes', { args: ['name=trial'] });
+    assert.deepEqual(read('app.log').match(/^(own |copy |routes ).*$/gm), [
+        'own account turlink turlink_wtrial walker',
+        'own routes turlink turlink_wtrial',
+    ]);
+});
+
+test('a site starts without the account when it cannot be copied, and says so', async (t) => {
+    const { root, main, ok, tool, read, base } = await scratch(t);
+    const unnamed = ok(tool, 'worktree', { args: ['name=one'] });
+    assert.match(unnamed.stdout, /note: no account is copied to this site; name yours as PROD_SYNC_USER/);
+    assert.doesNotMatch(read('app.log'), /^copy/m);
+
+    writeFileSync(join(main, '.env'), `${readFileSync(join(main, '.env'), 'utf8')}PROD_SYNC_USER=walker\n`);
+    writeFileSync(join(root, 'copy.fails'), '');
+    const failed = ok(tool, 'worktree', { args: ['name=two'] });
+    assert.match(failed.stderr, /copy-account: refused/);
+    assert.match(failed.stdout, /note: this site does not have your account; .*make site tries again/);
+    assert.match(failed.stdout, new RegExp(`site: http://localhost:${base + 1} `));
+    assert.equal(read('login.log'), '', 'missing or failed copies leave local login off');
+});
+
+test("a site gets the marked routes only when asked, from the main checkout's site", async (t) => {
+    const { root, tool, make, ok, read, site } = await scratch(t);
+    const directory = site('trial');
+    ok(tool, 'site', { args: ['name=trial'] });
+    assert.doesNotMatch(read('app.log'), /^routes/m);
+
+    // Either would send the copy to another server.
+    const extra = { PGHOSTADDR: '203.0.113.9', PGSERVICE: 'elsewhere', PGSERVICEFILE: '/nonexistent' };
+    const processes = running(directory);
+    ok(tool, 'site-routes', { args: ['name=trial'], extra });
+    // Then the site's own program draws the paths where its branch draws them another way.
+    assert.deepEqual(read('app.log').match(/^routes.*$/gm), [
+        'routes turlink turlink_wtrial|turlink:secret@127.0.0.1:5440|',
+        `routes:tiles|${dbUrl('turlink_wtrial')}|unset`,
+    ]);
+    assert.deepEqual(running(directory), processes, 'the site runs on');
+
+    writeFileSync(join(root, 'copy.fails'), '');
+    const failed = make(tool, 'site-routes', { args: ['name=trial'] });
+    assert.notEqual(failed.status, 0);
+    assert.match(failed.stderr, /copy-routes: refused/);
+    assert.equal(read('app.log').match(/^routes:tiles/gm).length, 1, 'nothing is drawn after a copy that failed');
+});
+
+test('one command prepares weather and local routes, checks the map and can be repeated', async (t) => {
+    const { root, main, tool, ok, read, base } = await scratch(t);
+    const source = join(main, '.env');
+    const agent = '"Trail Demo/1.0 (test@example.invalid)"';
+    const original =
+        readFileSync(source, 'utf8') +
+        `YR_ENABLED=true\nYR_USER_AGENT=${agent}\nYR_USER_AGENT=ignored\nYR_OTHER=private\n`;
+    writeFileSync(source, original);
+    const args = ['name=trial', 'with=weather,routes'];
+    const run = ok(tool, 'worktree', { args });
+    const directory = join(root, 'turlink-web-trial');
+    assert.equal(setting(directory, 'YR_ENABLED'), 'true');
+    assert.equal(setting(directory, 'YR_USER_AGENT'), agent);
+    assert.equal(setting(directory, 'WARNINGS_ENABLED'), 'false');
+    assert.equal(setting(directory, 'RADAR_ENABLED'), 'false');
+    assert.doesNotMatch(readFileSync(join(directory, '.env'), 'utf8'), /MAIN-CHECKOUT|YR_OTHER|ignored/);
+    assert.equal(readFileSync(source, 'utf8'), original);
+    assert.equal(statSync(join(directory, '.env')).mode & 0o777, 0o600);
+    assert.doesNotMatch(run.all, /test@example|ignored|YR_OTHER/);
+    assert.match(read('app.log'), /^migrate.*\nroutes turlink turlink_wtrial\|.*\nroutes:tiles\|/);
+    assert.match(read('curl.log'), new RegExp(`:${base}/map\\n`));
+    assert.deepEqual(
+        read('curl.log')
+            .split('\n')
+            .filter((url) => url.includes('/api/weather')),
+        [`http://localhost:${base}/api/weather`, `http://localhost:${base}/api/weather/rain`],
+    );
+    assert.match(read('curl.log'), new RegExp(`:${base}/api/routes/map\\n`));
+    assert.match(run.stdout, /verified: weather,routes/);
+    const before = running(directory);
+    ok(tool, 'site', { args });
+    assert.deepEqual(running(directory), before);
+});
+
+test('adding options to a running site changes only that site and preserves other settings', async (t) => {
+    const { main, tool, ok, site, read } = await scratch(t);
+    const source = join(main, '.env');
+    writeFileSync(source, readFileSync(source, 'utf8') + 'YR_ENABLED=true\nYR_USER_AGENT="Weather Demo"\n');
+    const other = site('other');
+    const neighbour = running(other);
+    const directory = site('trial');
+    const initial = running(directory);
+    const key = setting(directory, 'APP_KEY');
+    ok(tool, 'site', { args: ['name=trial', 'with=radar,warnings'] });
+    assert.doesNotMatch(read('curl.log'), /\/api\/weather/);
+    assert.equal(setting(directory, 'RADAR_ENABLED'), 'true');
+    assert.equal(setting(directory, 'WARNINGS_ENABLED'), 'true');
+    assert.equal(setting(directory, 'YR_USER_AGENT'), '"Weather Demo"');
+    assert.equal(setting(directory, 'YR_ENABLED'), 'false');
+    assert.notEqual(running(directory).server, initial.server);
+    ok(tool, 'site', { args: ['name=trial', 'with=weather'] });
+    assert.equal(setting(directory, 'YR_ENABLED'), 'true');
+    assert.equal(setting(directory, 'APP_KEY'), key);
+    assert.equal(setting(directory, 'WARNINGS_ENABLED'), 'true');
+    assert.equal(setting(other, 'YR_ENABLED'), 'false');
+    assert.deepEqual(running(other), neighbour);
+    assert.doesNotMatch(read('app.log'), /^routes/m);
+});
+
+test('an older site can enable Satellite explicitly and verifies the switch without fetching imagery', async (t) => {
+    const { root, tool, site, make, ok, read } = await scratch(t);
+    const directory = site('trial');
+    const env = join(directory, '.env');
+    writeFileSync(env, readFileSync(env, 'utf8').replace('SATELLITE_ENABLED=true', 'SATELLITE_ENABLED=false'));
+    const before = running(directory);
+    ok(tool, 'site', { args: ['name=trial'] });
+    assert.equal(setting(directory, 'SATELLITE_ENABLED'), 'false');
+    assert.deepEqual(running(directory), before);
+
+    const args = ['name=trial', 'with=satellite'];
+    assert.match(ok(tool, 'site', { args }).stdout, /verified: satellite/);
+    assert.equal(setting(directory, 'SATELLITE_ENABLED'), 'true');
+    assert.equal(setting(directory, 'YR_ENABLED'), 'false');
+    const restarted = running(directory);
+    assert.notEqual(restarted.server, before.server);
+    assert.match(read('curl.log'), /\/map\n/);
+    assert.doesNotMatch(read('curl.log'), /satellite|imagery|\/tiles\//i);
+
+    writeFileSync(join(root, 'map.off'), '');
+    const failed = make(tool, 'site', { args });
+    assert.notEqual(failed.status, 0);
+    assert.match(failed.stderr, /does not have satellite enabled/);
+    assert.deepEqual(running(directory), restarted, 'unchanged settings leave the site running');
+});
+
+test('a second run changes nothing', async (t) => {
+    const { tool, ok, read, site } = await scratch(t);
+    const directory = site('trial');
+    const before = {
+        env: readFileSync(join(directory, '.env'), 'utf8'),
+        testing: readFileSync(join(directory, '.env.testing'), 'utf8'),
+        npm: read('npm.log'),
+        cargo: read('cargo.log'),
+        processes: running(directory),
+    };
+    ok(tool, 'worktree', { args: ['name=trial'], extra: { with: 'weather,routes' } });
+    ok(tool, 'site', { args: ['name=trial'] });
+    assert.equal(readFileSync(join(directory, '.env'), 'utf8'), before.env);
+    assert.equal(readFileSync(join(directory, '.env.testing'), 'utf8'), before.testing);
+    assert.equal(read('npm.log'), before.npm);
+    assert.equal(read('cargo.log'), before.cargo);
+    assert.deepEqual(running(directory), before.processes);
+    assert.equal(read('psql.log').match(/CREATE DATABASE/g).length, 2);
+});
+
+test("the main checkout's compiled dependencies are cloned, and never its binary", async (t) => {
+    const { root, main, read, site } = await scratch(t);
+    write(join(main, 'target/release/deps/libserde.rlib'), 'compiled');
+    write(join(main, 'target/release/turlink-web'), '#!/bin/sh\nexit 1\n', 0o755);
+    const directory = site('trial');
+
+    // Only macOS has `cp -c`; anywhere else the build is cold.
+    const cloned = process.platform === 'darwin';
+    assert.equal(existsSync(join(directory, 'target/release/deps/libserde.rlib')), cloned);
+    assert.equal(
+        read('cargo.log'),
+        (cloned
+            ? 'turlink-web-trial clean --locked --release --target-dir target/clone.partial -p turlink-web -p turlink-core -p turlink-wasm\n'
+            : '') + 'turlink-web-trial build --release --locked\n',
+    );
+    assert.equal(readFileSync(join(directory, 'target/release/turlink-web'), 'utf8'), application(root));
+    assert.equal(existsSync(join(directory, 'target/clone.partial')), false);
+});
+
+// The clone is macOS's `cp -c`; a run that stops in the middle of it must leave nothing a rerun would trust.
+test('a clone that stops halfway is not taken for a build', { skip: process.platform !== 'darwin' }, async (t) => {
+    const { root, main, make, ok, tool } = await scratch(t);
+    write(join(main, 'target/release/turlink-web'), `${application(root)}# another branch's build\n`, 0o755);
+    // Stopped dead while copying: the shell that ran `cp` is killed once the files are there.
+    write(
+        join(root, 'stubs/cp'),
+        `#!/bin/sh
+/bin/cp "$@" || exit
+if [ "$1" = -c ] && [ -f "${root}/cp.kills" ]; then rm "${root}/cp.kills"; kill -9 $PPID; fi
+`,
+        0o755,
+    );
+    for (const [name, stop] of [
+        ['copying', 'cp.kills'],
+        ['cleaning', 'clean.fails'],
+    ]) {
+        writeFileSync(join(root, stop), '');
+        assert.notEqual(make(tool, 'worktree', { args: [`name=${name}`] }).status, 0, name);
+        ok(tool, 'site', { args: [`name=${name}`] });
+        const built = join(root, `turlink-web-${name}/target/release/turlink-web`);
+        assert.equal(readFileSync(built, 'utf8'), application(root), name);
+    }
+});
+
+test('a port and Redis numbers that are taken are passed over', async (t) => {
+    const { root, main, ok, tool, base } = await scratch(t);
+    // The first port is claimed by a stopped site, the second is listened on, the third's Reverb port too.
+    write(join(main, '.env'), `export SERVER_PORT="${base}"\nREDIS_DB = 2\nREDIS_CACHE_DB='3' # cache\n`);
+    const taken = [await listen(base + 1), await listen(base + 2 + 1000)];
+    t.after(() => taken.forEach((server) => server.close()));
+    ok(tool, 'worktree', { args: ['name=trial'] });
+    const directory = join(root, 'turlink-web-trial');
+    assert.equal(setting(directory, 'SERVER_PORT'), String(base + 3));
+    assert.deepEqual([setting(directory, 'REDIS_DB'), setting(directory, 'REDIS_CACHE_DB')], ['4', '5']);
+});
+
+test('two setups at once do not pick the same port or Redis numbers', async (t) => {
+    const { root, main, git, start } = await scratch(t);
+    // Slow between picking and writing, so that the second setup would get there first.
+    write(join(root, 'stubs/cp'), '#!/bin/sh\ncase "$2" in */.env.new) sleep 2 ;; esac\nexec /bin/cp "$@"\n', 0o755);
+    const sites = ['one', 'two'].map((name) => {
+        const directory = join(root, `turlink-web-${name}`);
+        git(main, 'worktree', 'add', '-q', '-b', `feat/${name}`, directory);
+        return { name, directory };
+    });
+    // Run from the worktree that has the script: the two made here do not.
+    const runs = sites.map(({ name }) => start(join(root, 'turlink-web-tool'), 'site', { args: [`name=${name}`] }));
+    for (const run of runs) assert.equal(await run.status, 0, run.output());
+    for (const key of ['SERVER_PORT', 'REDIS_DB']) {
+        assert.equal(new Set(sites.map(({ directory }) => setting(directory, key))).size, 2, key);
+    }
+});
+
+test('a worktree that git was stopped while making is not set up', async (t) => {
+    const { root, main, git, make, tool, read } = await scratch(t);
+    const directory = join(root, 'turlink-web-half');
+    git(main, 'worktree', 'add', '-q', '-b', 'feat/half', directory);
+    git(main, 'worktree', 'lock', '--reason', 'initializing', directory);
+    const run = make(tool, 'worktree', { args: ['name=half'] });
+    assert.notEqual(run.status, 0);
+    // Another run may be making it this very moment: the removal is for when none is.
+    assert.match(
+        run.stderr,
+        /git is still making .*, or was stopped while making it; wait, or if nothing is at work on it,.*git worktree remove --force --force/,
+    );
+    assert.equal(read('npm.log') + read('cargo.log') + read('app.log'), '');
+});
+
+test('a kept .env that shares Redis numbers or a Reverb port is told of it, and starts', async (t) => {
+    const { root, main, git, ok, tool, base } = await scratch(t);
+    const directory = join(root, 'turlink-web-hand');
+    git(main, 'worktree', 'add', '-q', '-b', 'feat/hand', directory);
+    handMade(directory, { database: 'turlink_whand', port: base });
+    const live = `BROADCAST_CONNECTION=reverb\nREVERB_PORT=${base + 1000}\nREDIS_DB=2\nREDIS_CACHE_DB=3`;
+    const env = readFileSync(join(directory, '.env'), 'utf8').replace('BROADCAST_CONNECTION=log', live);
+    writeFileSync(join(directory, '.env'), env);
+    writeFileSync(join(main, '.env'), `REVERB_PORT=${base + 1000}\nREDIS_DB=3\n`);
+
+    const run = ok(tool, 'site', { args: ['name=hand'] });
+    assert.match(run.stdout, /note: another checkout uses Redis database 3 too \(REDIS_CACHE_DB\)/);
+    assert.doesNotMatch(run.stdout, /Redis database 2 too/);
+    assert.match(run.stdout, new RegExp(`note: another checkout's \\.env names Reverb port ${base + 1000} too`));
+    assert.deepEqual(Object.keys(running(directory)).sort(), [...roles].sort());
+});
+
+test('make site keeps an .env that is there, and leaves Reverb off where live updates are off', async (t) => {
+    const { root, main, git, ok, tool, base } = await scratch(t);
+    const directory = join(root, 'turlink-web-254');
+    git(main, 'worktree', 'add', '-q', '-b', 'feat/hand-made', directory);
+    handMade(directory, { database: 'turlink_w254', port: base + 7 });
+    const before = readFileSync(join(directory, '.env'), 'utf8');
+
+    const run = ok(tool, 'site', { args: ['name=254'] });
+    assert.equal(readFileSync(join(directory, '.env'), 'utf8'), before);
+    assert.equal(setting(directory, 'DATABASE_URL', '.env.testing'), dbUrl('turlink_w254_test'));
+    assert.deepEqual(Object.keys(running(directory)).sort(), ['queue', 'server', 'updates']);
+    assert.match(run.stdout, /live updates are off/);
+
+    // Tests pointed at the shared database (the old advice): kept, said, and the database left alone.
+    const testing = `DATABASE_URL=${dbUrl('turlink')}\n`;
+    writeFileSync(join(directory, '.env.testing'), testing);
+    assert.match(ok(tool, 'site', { args: ['name=254'] }).stdout, /does not name a database of this worktree's own/);
+    assert.equal(readFileSync(join(directory, '.env.testing'), 'utf8'), testing);
+});
+
+test('make site without an .env refuses a database that is there, or a directory it cannot name one after', async (t) => {
+    const { root, main, git, make, tool, read } = await scratch(t);
+    const cases = [
+        ['taken', /turlink_wtaken is there already/],
+        ['v-2', /cannot name a database after turlink-web-v-2/],
+    ];
+    writeFileSync(join(root, 'databases'), 'postgres\nturlink\nturlink_wtaken\n');
+    for (const [name, message] of cases) {
+        const directory = join(root, `turlink-web-${name}`);
+        git(main, 'worktree', 'add', '-q', '-b', `feat/${name}`, directory);
+        const run = make(tool, 'site', { args: [`name=${name}`] });
+        assert.notEqual(run.status, 0, name);
+        assert.match(run.stderr, message);
+        assert.equal(existsSync(join(directory, '.env')), false);
+    }
+    assert.doesNotMatch(read('psql.log'), /CREATE|DROP/);
+    assert.equal(read('npm.log') + read('cargo.log') + read('app.log'), '');
+});
+
+test('make worktree makes nothing when every pair of Redis numbers is taken', async (t) => {
+    const { root, main, git, make, tool } = await scratch(t);
+    // One number of each of the seven pairs, held by four checkouts.
+    for (const [index, [first, second]] of [
+        [2, 4],
+        [6, 8],
+        [10, 12],
+        [14, 0],
+    ].entries()) {
+        const directory = index ? join(root, `turlink-web-held${index}`) : main;
+        if (index) git(main, 'worktree', 'add', '-q', '-b', `feat/held${index}`, directory);
+        writeFileSync(join(directory, '.env'), `REDIS_DB=${first}\nREDIS_CACHE_DB=${second}\n`);
+    }
+    const run = make(tool, 'worktree', { args: ['name=trial'] });
+    assert.notEqual(run.status, 0);
+    assert.match(run.stderr, /every pair of Redis database numbers is taken/);
+    assert.equal(existsSync(join(root, 'turlink-web-trial')), false);
+    assert.equal(git(main, 'branch', '--list', 'feat/trial'), '');
+});

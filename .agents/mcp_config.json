@@ -1,0 +1,15 @@
+{
+    "mcpServers": {
+        "postgres": {
+            "command": "sh",
+            "args": [
+                "-c",
+                "PATH=\"$PATH:/opt/homebrew/bin:$HOME/.local/bin\" DATABASE_URI=\"${TURLINK_MCP_DATABASE_URI:-postgresql://turlink_mcp@127.0.0.1:5440/turlink}\" exec uvx --from git+https://github.com/crystaldba/postgres-mcp@03c9b31684c178dff0a4139811626411083cebf6 postgres-mcp --access-mode=restricted"
+            ]
+        },
+        "turlink": {
+            "command": "node",
+            "args": ["bin/agent/server.mjs"]
+        }
+    }
+}

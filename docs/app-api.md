@@ -1,0 +1,930 @@
+# The app API
+
+TurLink's JSON API: accounts, recorded walks, sharing, friends, live walks, weather and the catalogue of marked trails.
+Read it to write a client, or before you change a route that one uses.
+
+| You want to | Read |
+| --- | --- |
+| Sign in and make a first request | [Two mounts](#two-mounts-one-set-of-handlers), [Conventions](#conventions), [Register](#register-app-only) |
+| Upload a walk | [Create a trip](#create-a-trip), [Send points](#send-points-the-numbering), [Rename and end](#rename-and-end) |
+| Show trips on a map | [Old trips on the map](#old-trips-on-the-map) |
+| Let others see a trip | [Sharing](#sharing), [Friends and blocks](#friends-and-blocks), [Live consent](#live-consent-for-one-walk) |
+| Use data that needs no account | [Weather](#weather), [Warnings](#warnings), [The radar](#the-radar), [The route catalogue](#the-route-catalogue), [What's new](#whats-new) |
+
+What the map shows and when it asks is in [map-screen.md](map-screen.md). What the server stores is in
+[privacy.md](privacy.md). Administrators' pages are not part of this API.
+
+## Two mounts, one set of handlers
+
+| | `/api` | `/account` |
+| --- | --- | --- |
+| For | apps | TurLink's own pages |
+| Signs in with | `Authorization: Bearer <token>` | the site's session cookie |
+| On every write | nothing more | the `X-XSRF-TOKEN` header, or `Sec-Fetch-Site: same-origin` from the browser. Else `403` with `X-CSRF-Error: token-mismatch` |
+| Limit | 120 requests a minute for each account | 120 more, counted apart |
+
+The live site is `https://turlink.no`, so an app calls `https://turlink.no/api/me`. Paths below are on both mounts
+unless they begin with `/api` or `/account`. Everything that needs no account is under `/api` only.
+
+- **`/account` answers JSON, never a redirect.** A guest gets `401`.
+- A page may send `X-Expected-Account: <user id>`. If another tab has signed in as somebody else, the answer is `412`
+  with `X-Account-Mismatch: 1`, and the page must clear what it shows.
+- `/api` sets no cookie and sends no CORS headers: its clients are apps, not other websites.
+- A token is `tl_` and 43 characters. Treat it as opaque. It is shown once, because the server keeps only its hash.
+
+The routes are in `src/routes/`: `api.rs`, `trips.rs`, `live.rs`, `community.rs`, `community_public.rs`,
+`favourites.rs`, and `channels.rs` for the website's updates.
+
+## Conventions
+
+- Bodies are UTF-8 JSON of at most 2 MB, unless a route says otherwise.
+- **In an answer, a key without a value is absent.** Where a key is `null` instead, this document says so.
+- Unknown keys in a body are ignored. The bodies of searches, route plans, submissions and reports are strict and refuse
+  them. A client ignores keys it does not know.
+- Send the types given here. Do not rely on the server reading `"60.1"` as a number.
+
+| Written as | Means |
+| --- | --- |
+| `created_at`, `server_time` and other text times | ISO 8601 in UTC with milliseconds: `2026-03-10T12:00:00.000Z` |
+| `…_ms`, and `t` of a point | whole milliseconds, UTC |
+| `…_m`, `…_s`, `…_mps` | metres, seconds, metres a second |
+| `lat`, `lon` | degrees, WGS 84. Pairs and GeoJSON have **longitude first** |
+| `bbox` | `west,south,east,north` |
+
+**Paging.** Lists take `limit` (1 to 100, 50 if absent) and `cursor`. Send back `next_cursor` as it is. It is absent on
+the last page.
+
+**Sending again.** The device makes the UUID of a trip and numbers its points, so a request whose answer was lost can be
+repeated. Deletes that can be repeated say so.
+
+**Caching.** Everything about an account is `private, no-store`, and so is every refusal. Weather, warnings, radar and
+map tiles may be cached and say for how long. The JSON of the first three has an `ETag`, and `If-None-Match` gives an
+empty `304`.
+
+### Refusals
+
+`message` is a text key, not a sentence. The client shows its own translation (`lang/*.json`). A `422` names each field:
+
+```json
+{ "message": "api.error.out_of_range", "errors": { "points.2.lat": ["api.error.out_of_range"] } }
+```
+
+| Status | Key | What the client does |
+| --- | --- | --- |
+| `400` | none | The body is not JSON. A strict body gives `422 api.error.invalid` on `body` instead |
+| `401` | `api.error.unauthenticated` | Asks for a sign-in and **keeps everything it holds**. An ended session is no reason to lose a walk |
+| `401` | `api.error.account_deleted` | Erases what it holds for that account. Sent for 90 days after a deletion |
+| `403` | `api.error.share_no_gpx` | The share does not allow the GPX file |
+| `404` | none | Not there, or not yours. The two are never told apart |
+| `409` | `api.error.trip_seq_gap`, `api.error.search_stale`, `api.error.search_too_broad`, `catalogue.follow.*`, or none | See the route |
+| `412` | none | What you based the request on has changed. Read it again and let the person decide |
+| `413` | `api.error.too_large` under `/api/routes/`, else none | |
+| `422` | `api.error.required`, `invalid`, `out_of_range` and others | Corrects the field |
+| `429` | `account.error.throttled` | Waits the seconds in `Retry-After` |
+| `503` | `api.error.weather_unavailable`, `api.error.catalogue_unavailable` | Says so and offers to try again |
+
+A body is checked before the trip is looked up, so a bad request for a trip that does not exist is a `422`. A few `422`s
+carry no key. Show a general sentence for them.
+
+**Limits** are counted for each account, and for each address where there is no account. An IPv6 address counts as its
+/64 network, except for radar pictures and route tiles. The tables give the limit of a route, which comes on top of the
+120 a minute.
+
+## The account
+
+| Route | Limit | |
+| --- | --- | --- |
+| `GET /api/auth/terms` | | The version of the terms to agree to |
+| `POST /api/auth/register` | 20 an hour | A new account and its first token |
+| `POST /api/auth/login` | 30 a minute | `{ email, password, device }` gives `{ token, user }` |
+| `POST /api/auth/passkey/options`, `POST /api/auth/passkey` | 60, 10 a minute | Sign in with a passkey: [passkeys.md](passkeys.md) |
+| `DELETE /api/auth/token` | | Signs this app out |
+| `GET me` | | The user, settings and badges |
+| `PATCH me` | | Edits them |
+| `DELETE /api/me` | 10 a minute | Deletes the account |
+| `GET /api/sign-ins`, `DELETE /api/sign-ins`, `DELETE /api/sign-ins/{id}` | none, 10, 30 a minute | Where the account is signed in |
+| `GET`, `POST /api/passkeys`, `POST /api/passkeys/options`, `PATCH`, `DELETE /api/passkeys/{id}` | 10 a minute for `POST`, 20 for `options` | [passkeys.md](passkeys.md) |
+
+Five wrong passwords for one email from one network give `422 account.error.throttled` on `email`, even for the right
+password. One more try comes every twelve seconds. A wrong password and an unknown email get the same answer.
+
+### The user, settings and badges
+
+A client calls `GET me` at every start:
+
+```json
+{
+  "user": { "id": 42, "name": "Kari", "username": "kari", "email": "kari@example.com" },
+  "settings": { "share_hide_ends_m": 200, "share_gpx": false, "share_link_days": 30, "accept_friend_requests": true },
+  "badges": { "friend_requests": 1, "shared_trips": 2 },
+  "server_time": "2026-03-10T12:00:00.000Z"
+}
+```
+
+| Setting | Values | Default | |
+| --- | --- | --- | --- |
+| `share_hide_ends_m` | 0 to 2000 | 200 | Metres a new share hides at each end |
+| `share_gpx` | true, false | false | Whether a new share allows the GPX file |
+| `share_link_days` | 1 to 365, `null` for never | 30 | How long a new link lives. Absent in an answer means never |
+| `accept_friend_requests` | true, false | true | |
+| `weight_kg` | 10 to 500, at most one decimal | absent | For the estimate of active calories |
+| `height_cm` | 50 to 280 | absent | Not used in any number yet |
+
+`friend_requests` counts requests waiting for an answer. `shared_trips` counts trips shared since
+`POST trips/shared/seen`. `/account/me` adds `admin: true` for an administrator.
+
+### The map's choices
+
+`settings.map` holds what the person pressed in the layers panel, so that the next device shows the same map: `layer`
+(`outdoor` or `satellite`), and true or false for `tracks`, `heat`, `heat_friends`, `paths`, `contours`, `huts`,
+`peaks`, `avalanche`, `flood` and `landslide`. A key that was never chosen is absent. Send only what a person pressed,
+never a default or what the client changed by itself, or one device decides for the others.
+
+### Register (app only)
+
+```
+POST /api/auth/register
+{ "name": "Kari", "username": "kari", "email": "kari@example.com", "password": "…", "device": "My phone",
+  "terms_version": "…", "terms_locale": "nb" }
+201 { "token": "tl_…", "user": { … } }
+```
+
+- `name` is at most 95 characters, `username` 3 to 24 of `a-z`, `0-9` and `_`, `email` at most 255 characters, and
+  `password` at least 8 characters and at most 72 bytes. `device` names the sign-in and is optional.
+- `GET /api/auth/terms` gives `{ "version": … }`. Show those terms, and send the version as it was given with the
+  language the person read. If it has changed since, the answer is `422 account.error.terms`. While `version` is `null`,
+  leave both out.
+- When registration is closed, the answer is `422 account.error.registration_closed` on `email`.
+
+### Welcome and friend request emails
+
+The server sends one email after a registration and one to the person who gets a friend request. Neither names the other
+person, and neither holds a link that signs in. A request succeeds even if the mail cannot be sent.
+`/account/friend-invitation/{language}` tries the mail on a development site, and is `404` elsewhere.
+
+### Edit the profile and the settings
+
+`PATCH me` takes any of `name`, `username`, `email` and `settings`, and changes only what is sent. The rules are those
+of a new account. `weight_kg` and `height_cm` are seen by their owner only, and `null` clears them. A new `email` also
+needs `current_password`, so that a stolen token cannot move the account to another mailbox. The answer is that of
+`GET me`.
+
+An account may try 20 new usernames or emails an hour, because `account.error.username_taken` and `email_taken` tell
+that a name exists.
+
+### Delete the account (app only)
+
+`DELETE /api/me` with `{ "password": "…", "remove_routes": true }` is `204`. Trips, shares and friendships go at once.
+Routes the person has published stay without a name unless `remove_routes` is true, so ask. The account's other devices
+get `401 api.error.account_deleted` for 90 days and erase what they hold.
+
+### Where the account is signed in
+
+`GET /api/sign-ins` lists apps and browsers, the one asking first:
+
+```json
+{ "sign_ins": [{ "id": "app-12", "kind": "app", "name": "My phone", "created_at": "…", "last_used_at": "…", "current": true }] }
+```
+
+`DELETE /api/sign-ins/{id}` ends one, `DELETE /api/sign-ins` ends all but the one asking. A device that was signed out
+gets the plain `401`. So do the others after a new password, and any device that has not been used for 400 days.
+
+### Banned accounts
+
+A banned account gets `422 account.error.banned` on `email` (`credential` with a passkey), but only after the right
+password or passkey. `contact_email` stands beside it when the site has an address to write to. Tokens it already has
+answer the plain `401`, so the device keeps its walks.
+
+## Trips
+
+A trip is one recorded walk. The device makes its UUID, creates it, sends points in numbered batches and ends it.
+
+| Route | Limit a minute | |
+| --- | --- | --- |
+| `GET trips` | | My trips |
+| `PUT trips/{uuid}` | 60 | Create |
+| `GET trips/{uuid}` | | One trip and its track, mine or a friend's |
+| `PATCH trips/{uuid}` | | Name, description, end |
+| `DELETE trips/{uuid}` | | Delete |
+| `POST trips/{uuid}/points` | 60 | Send points |
+| `DELETE trips/{uuid}/points` | 30 | Delete a stretch |
+| `POST trips/{uuid}/trim` | 30 | Cut the ends off |
+| `GET`, `POST trips/{uuid}/corrections` | 60, 90 | Correct a saved walk |
+| `PUT`, `DELETE trips/{uuid}/places/{place}` | 90 for `PUT` | Places along the walk |
+| `GET trips/{uuid}/gpx` | 30 | The GPX file |
+| `POST trips/{uuid}/view` | 30 | A ten-minute code for the trip page |
+| `GET`, `PATCH`, `DELETE trips/{uuid}/unshared`, `POST trips/{uuid}/unshared/points` | `points` as above | Guarded changes |
+
+### The trip
+
+```json
+{
+  "uuid": "7b1c9d8a-2f3e-4f57-8d4b-6a1e2c3d4e5f", "name": "Evening walk", "activity": "walking",
+  "started_at_ms": 1766052000000, "ended_at_ms": 1766059200000, "utc_offset_s": 3600,
+  "totals": { "point_count": 1440, "distance_m": 6210.4, "duration_s": 7200, "ascent_m": 180.2, "moving_time_s": 6400 },
+  "bbox": [10.1, 60.0, 10.2, 60.1], "next_seq": 1440, "access": "owner", "updated_at": "2026-03-10T12:00:00.000Z"
+}
+```
+
+- `ended_at_ms` is absent while the walk is recorded. Until then `totals` holds only `point_count`, `distance_m` and
+  `duration_s`. Afterwards it can also hold `descent_m`, `highest_m`, `lowest_m`, `pause_time_s` and
+  `average_moving_speed_mps`. The server computes them all.
+- `pause_time_s` is time standing still, as the server finds it, not presses of pause.
+- `access` is `owner`, `friend` or `link`. A reader who is not the owner gets no `next_seq`, and every number, time and
+  `bbox` describes the cut trip.
+- `edit_version` is there when the track has been corrected.
+
+### One point
+
+`seq`, `t`, `lat` and `lon` are required. Leave out what the device cannot measure, and never send `0` for it.
+
+| Key | Range | |
+| --- | --- | --- |
+| `seq` | 0 to 2,000,000 | The point's number in the upload |
+| `t` | from 2020 to a day from now | When the position was measured |
+| `lat`, `lon` | | |
+| `ele` | -500 to 9000 | Metres above **mean sea level**. Convert a height above the ellipsoid, or leave it out |
+| `h_acc`, `v_acc` | 0 to 10,000 | Accuracy in metres |
+| `speed` | 0 to 350 | Metres a second |
+| `bearing`, `compass` | 0 to below 360 | Direction of travel, and where the phone points |
+| `pressure` | 300 to 1100 | hPa |
+| `steps` | 0 to 10,000,000 | Since the start, **not counting steps in a hidden zone**: they would tell how long somebody was there |
+| `battery`, `battery_temp`, `charging` | 0 to 100, -50 to 100 | Percent, °C |
+| `net_transport` | `wifi`, `cellular`, `ethernet`, `other`, `none` | |
+| `net_type`, `net_signal_dbm` | `2g` to `5g`, -150 to 0 | |
+| `net_metered`, `net_roaming`, `net_validated` | true, false | |
+| `detected_activity` | `still`, `walking`, `running`, `cycling`, `vehicle`, `unknown` | |
+| `satellites` | 0 to 100 | |
+| `new_segment` | true, false | No line is drawn from the point before |
+
+Set `new_segment` on the first point after a pause, a restart, a deleted stretch or a hidden zone. The name of a
+network, an operator or a cell is never a field.
+
+### Create a trip
+
+`PUT trips/{uuid}` with `{ "started_at_ms": …, "activity": "walking", "utc_offset_s": 3600 }` and a version 4 UUID.
+`201` is new. A repeat is `200` with the trip as it is, and changes nothing. A UUID that belongs to somebody else or was
+deleted is `404`. `walking` is the only activity.
+
+If the recording starts or ends inside a hidden zone, send the time of the first or last **uploaded** point. The time
+somebody left home gives the place away too. So wait for the first such point before you create the trip.
+
+Only a walk that is [shared live](#live-walks) before it has a position is created empty, with the time of the request.
+Then send `"start_at_first_point": true` beside `points` in the first batch, and the trip starts at the `t` of `seq` 0.
+No later batch, repeat or ended trip can move the start.
+
+### Send points: the numbering
+
+```
+POST trips/{uuid}/points
+{ "points": [ { "seq": 0, "t": 1766052000000, "lat": 60.1, "lon": 10.2, "ele": 803.5 },
+              { "seq": 1, "t": 1766052005000, "lat": 60.10004, "lon": 10.20003 } ] }
+200 { "accepted": 2, "next_seq": 2 }
+```
+
+A batch holds 1 to 500 points, numbered without a gap. A point that a hidden zone took gets no number. The server keeps
+`next_seq`, the number it expects next, which never goes down.
+
+| The batch begins | What happens |
+| --- | --- |
+| at `next_seq` | It is stored |
+| below it | Points already received are ignored, also those deleted since. The rest is stored |
+| above it | `409 api.error.trip_seq_gap` with `next_seq`. Send again from there |
+
+So a repeat and two uploads at once are safe. A `422` stores nothing:
+
+- On a field of one point, such as `points.2.lat`: drop that point, renumber those after it, and send the rest.
+- On `points` or a `seq`: the numbering is wrong. Drop nothing, read `next_seq` again and renumber.
+
+Send everything before you end the trip. Points that come later are stored, but the server then computes the whole trip
+again. Points after an end that was cut off are acknowledged and not stored.
+
+### Delete a stretch
+
+`DELETE trips/{uuid}/points?ranges=10-42,60-61` deletes those `seq` numbers, both ends included, at most 100 pairs. The
+answer is `{ deleted, next_seq }`. A device uses it to remove a hidden zone from old trips, without sending the zone. A
+deleted stretch cannot come back.
+
+### Cut the ends off a trip
+
+`POST trips/{uuid}/trim` with `from_seq` (the first point to keep), `to_seq` (the last) or both deletes the rest for
+good. The trip must have ended and at least two points must remain (`api.error.trip_trim_too_short`).
+
+### Rename and end
+
+`PATCH trips/{uuid}` takes `name` (1 to 120 characters), `description` (at most 4,000, blank clears it), `ended_at_ms`
+and `lang` (`nb`, `nn`, `en`, `es`). An end can be sent again and not removed. When a trip without a name ends, the
+server names it after places on the map, and `lang` chooses the language. `in_stats: false` leaves the trip out of
+[the statistics](#walking-statistics). It leaves out the `share_hide_ends_m` of the account at each end, so that the
+name does not tell where somebody lives. **At 0 it looks at the whole track.** It never replaces a name a person typed.
+
+### My trips
+
+`GET trips?limit=&cursor=&since=` answers `{ trips, deleted, full, server_time, next_cursor }`, newest first.
+
+To keep a copy up to date, send the `server_time` from the first page of the last complete read as `since`, with every
+page. `trips` then holds what has changed and `deleted`, on the first page, what is gone, as `{ uuid, deleted_at }`.
+With `full: true` you get the whole list, because `since` was missing or older than the 90 days that deletions are
+remembered. Read every page, then drop what was not in it.
+
+### One trip and its track
+
+`GET trips/{uuid}` answers `{ trip, track, description, places }`, with a few more keys for a trip that is shared with
+you.
+
+- `track` is lists of equal length: `t`, `lat`, `lon` and `ele`, with `null` for a height that is unknown, and their
+  `count`. `starts` holds the positions in the lists where a new segment begins.
+- `max_points` (2 to 20,000, which is the default) thins a longer line and keeps its shape.
+- `fields=seq,speed,h_acc` adds columns from [One point](#one-point), for the owner only. With `seq` nothing is thinned.
+- `preview_m=200` shows the owner what a share that hides 200 m would show.
+
+### The GPX file
+
+`GET trips/{uuid}/gpx` has the track, times and heights, and the trip's name, description and places. It never has the
+sensor values. `plan=1` leaves out the places a new share would not show. Somebody else's trip comes cut, and needs a
+share that allows the file, else `403 api.error.share_no_gpx`.
+
+### Trip notes and places
+
+`PUT trips/{uuid}/places/{place}` saves a place under a UUID the device makes: `kind`, `lat`, `lon`, `name` (at most 120
+characters), `note` (500), `only_for_me` and `show_near_ends`. A trip has at most 50, and must have ended. `kind` is one
+of `parking`, `bus`, `toilet`, `water`, `shop`, `hut`, `shelter`, `campfire`, `bench`, `fishing`, `swimming`, `view`,
+`caution`, `danger` and `other`.
+
+A place in the hidden part of a trip is left out for others, unless `show_near_ends` is true. Moving a place resets that
+choice.
+
+### Correct a saved walk
+
+`GET trips/{uuid}/corrections` gives the track at full detail with its `revision`, whether there is something to `undo`,
+and `spikes`, the points that look like GPS errors. `original=1` gives the track before corrections, `cleanup=1` the
+`seq`, `lat` and `lon` of every position that is still stored.
+
+The trip must have ended. `POST` takes that `revision` and an `action`:
+
+| `action` | With | |
+| --- | --- | --- |
+| `remove`, `trim`, `spike` | `first`, `last` | Take out a stretch, keep only it, or remove one error |
+| `spikes` | | Remove every error the server finds |
+| `selection` | `ranges`, `moves` or both | Take out up to 100 stretches (`10-42,60-61`), move up to 100 points (`{ index, lat, lon }`) |
+| `details` | `name`, `description`, `places` | Change these. `places` is the whole list: **one that is missing is deleted**. `selection` takes them too |
+| `undo` | | Take back the last correction |
+
+The numbers are positions in the track of that `revision`, not `seq`. `preview: true` measures the result without
+saving, but not with details or `undo`. A `412` means the track has changed: read it again. Corrections can be undone,
+so the removed points stay on the server. To hide a place for good, delete the stretch.
+
+### Delete a trip
+
+`DELETE trips/{uuid}` is `204`. Everything about the trip goes, its shares too. A `404` means it was already gone, so
+count it as done. The UUID is remembered for 90 days for the owner's other devices. A device that is still recording a
+trip that was deleted elsewhere keeps the walk and uploads it as a new trip.
+
+### Conditionally delete an unshared trip
+
+`GET trips/{uuid}/unshared` answers `{ trip, revision, has_shares }`. `DELETE` with that `revision` deletes the trip
+only if nothing has changed and nobody can see it. Otherwise the answer is `412`.
+
+### Guarded upload and finish
+
+`PUT trips/{uuid}?revision=1` adds `revision`, `generation` and `pristine_upload` to its answer.
+`POST trips/{uuid}/unshared/points?revision=…` and `PATCH trips/{uuid}/unshared?revision=…&next_seq=…` store points and
+end the trip only while it is exactly as this device left it and is not shared. This `PATCH` needs both `name` and
+`ended_at_ms`. Use them where two tabs or devices may hold the same walk.
+
+### The trip page for the app: a ten-minute code
+
+For a trip that has ended, `POST trips/{uuid}/view` answers `201 { code, url, expires_at }`. The page at `url` shows the
+owner's whole trip, ends included, without signing in. An app opens it in its own web view. Never offer it as a link to
+share.
+
+## Walking statistics
+
+For the owner alone. No share, link or preview shows any of it.
+
+| Route | |
+| --- | --- |
+| `GET stats` | Every day with a walk, the typical hours of each month, records and unfinished recordings |
+| `GET stats/months/{YYYY-MM}` | The hours and walks of each day in a month. A month without walks is an empty answer |
+
+- **What counts:** a finished walk of at least 200 m outside drives, unless its owner has set `in_stats` to false. Each
+  stretch counts in the local hour it began, with the time offset of the recording. Pauses are not moving time.
+- **Values** come as `[metres, moving seconds, steps, metres climbed]`, with active kilocalories as a fifth number only
+  when `weight_kg` is set. `null` means not measured, and 0 is a measurement.
+- **A day** is `[date, values, walks started, coverage]`. `coverage` counts the walks behind the numbers, those with
+  steps and those with climb. The object `coverage` has the same for each month, each year and `all`, so that a walk
+  past midnight is not counted twice.
+- **`records`** has the longest distance and the highest point as `[metres, trip]`, the most climb and steps as `[value,
+  date]`, and `streak` as `[weeks, first Monday, last Sunday]`.
+- **Calories** are an estimate from speed and today's weight, also for earlier walks. They do not know about terrain,
+  climb or a heavy bag.
+
+The answer that ends a walk, and `GET trips/{uuid}` for its owner, also have `walk` with `distance_m`, `moving_s`,
+`steps`, `ascent_m` and, with a weight, `active_kcal`. It is absent for a trip that is still recorded or has no walking
+in it.
+
+## Old trips on the map
+
+| Route | |
+| --- | --- |
+| `GET trips/lines?bbox=&friends=&limit=` | Lines of finished trips |
+| `GET trips/heat?bbox=&z=&friends=` | The heatmap |
+| `GET trips/shared?limit=&cursor=` | Trips friends have shared |
+| `POST trips/shared/seen` | Sets the badge to zero |
+
+A box tells where somebody looks. Round it, and do not send a small box near a hidden zone: rules R19 to R21 of
+[map-screen.md](map-screen.md).
+
+### Ghost lines
+
+The answer is a GeoJSON `FeatureCollection` of simplified lines, newest first: 100, or up to 200 with `limit`.
+`truncated` says that there are more. Each has `uuid`, `name`, `started_at_ms` and `distance_m`. `friends=1` adds
+friends' trips as they are shared, with `owner_name` and `owner_username`.
+
+### The heatmap
+
+`{ "cell_m": 50, "cells": { "lon": […], "lat": […], "n": […] } }`: three lists of equal length, with the middle of each
+square and the number of trips that pass through it. `z` is the map's zoom, 0 to 22. The squares are 50 m of the map's
+plane at zoom 13 and closer, which is about 25 m on the ground in Norway, and double for each step out. They double
+further if the answer would hold more than 20,000. A box of more than 64 map tiles across or down is
+`422 api.error.out_of_range` on `bbox`, because no screen shows one.
+
+### Trips shared with me
+
+A list of [trips](#the-trip), each with `owner`, `shared_at`, `new`, `gpx` and `cut`. A trip shared in two ways is there
+once.
+
+## Sharing
+
+Only the owner shares a trip, and only after it has ended.
+
+| Route | Limit a minute | |
+| --- | --- | --- |
+| `GET trips/{uuid}/shares` | | Its shares |
+| `POST trips/{uuid}/shares` | 30 | Share |
+| `PATCH`, `DELETE trips/{uuid}/shares/{id}` | | Change, withdraw |
+| `GET`, `PUT`, `DELETE trips/{uuid}/friend-share/{id}` | 30 for `PUT` | One friend, conditionally |
+| `GET /api/shared/{code}` | 60 | The trip behind a link |
+| `GET /api/shared/{code}/status` | 300 | Whether the link still works |
+| `GET /api/shared/{code}/gpx` | 60 | Its GPX file |
+
+### A share
+
+```json
+{ "id": "…", "kind": "link", "code": "…", "url": "https://turlink.no/t/…", "hide_ends_m": 200, "gpx": false,
+  "created_at": "…", "expires_at": "…" }
+```
+
+`kind` is `link` (anybody with the address), `friend` (one friendship, named in `friend`) or `all_friends` (all of them,
+future ones too). A link's code is 22 letters and digits. A share without `expires_at` lasts until it is withdrawn.
+
+### Make, list, change and withdraw
+
+`POST` takes `kind`, and `friends` (up to 50 friendship ids) for `friend`. `hide_ends_m`, `gpx` and, for a link,
+`expires_in_days` (1 to 365, `null` for never) come from the account's settings when left out. The answer is
+`201 { "shares": […] }`. Sharing again with the same friend changes the share there is. Somebody who is not a friend is
+`api.error.not_friends`, a walk under way is `api.error.trip_running`.
+
+#### Conditional direct grants
+
+`friend-share/{id}`, where `id` is the friendship, changes one friend's share only if it is as you saw it.
+`GET ?username=` gives `share`, with a `version`, or `null`. `PUT` takes `username`, `expected` (that share, or `null`),
+`hide_ends_m`, `gpx` and, for a new share or one that shows more than before, the trip's `revision`. `DELETE` takes
+`username` and `expected`. A mismatch is `412`.
+
+On `/account`, `POST` and `PATCH shares` also take `expected_grants`, or `expected_hide_ends_m` with `expected_gpx`.
+
+### Reading a trip that someone else owns
+
+The server cuts `hide_ends_m` off each end of the track before it computes anything, so no number tells where a walk
+began. The reader gets `t`, `lat`, `lon`, `ele` and `starts`, never the sensors, and asking for `fields` is `422`.
+
+The answer adds `owner` (`name`, and `username` for a friend only), `cut` (`start_m`, `end_m`, `empty`) and `gpx`.
+`empty` means the walk was too short to show anything. `X-Share-Remaining-Ms` tells how long a share that expires has
+left. Remove the trip from the screen then. If two shares reach the same friend, the one made for that friend decides.
+
+### By link or view code (no account)
+
+`GET /api/shared/{code}` answers as above, without the owner's username. A code that never existed, was withdrawn, has
+expired or belongs to a banned account is the same `404`. One address gets 60 of those a minute, and then `429` for
+working codes too, so that nobody can guess.
+
+#### Whether a code still reads
+
+`GET /api/shared/{code}/status` is `204` or `404`. An open page asks once a minute while it is visible, and removes the
+trip on `404`.
+
+## Friends and blocks
+
+| Route | |
+| --- | --- |
+| `GET friends`, `POST friends` | List, ask |
+| `POST friends/{id}/accept`, `DELETE friends/{id}` | Accept. Decline, cancel or remove |
+| `GET blocks`, `POST blocks`, `DELETE blocks/{id}` | |
+| `POST friends/conditional`, `POST friends/{id}/conditional/accept`, `DELETE friends/{id}/conditional` | Only if nothing has changed |
+| `POST blocks/conditional`, `DELETE blocks/{id}/conditional` | |
+| `GET activity`, `POST activity/{id}/read` | What has happened between friends |
+
+Asking for somebody by username is limited to 20 an hour for each account, over both mounts and whatever the answer.
+Blocks and live offers count too.
+
+### A friendship
+
+```json
+{ "id": 12, "state": "pending", "direction": "incoming", "user": { "name": "Ola", "username": "ola" }, "created_at": "…" }
+```
+
+`POST friends` takes `{ "username": "ola" }`. `201` is a new request, or a friendship at once if the other person had
+already asked. `200` returns what was there. **There is one refusal**, `api.error.friend_unavailable`: for a name that
+does not exist, your own, a banned account, a block in either direction, and somebody who takes no requests. It never
+says which.
+
+A new friend can read trips already shared with all friends. Ending a friendship tells nobody. It ends the shares made
+for that friend, and live sharing between the two.
+
+### Blocks
+
+`POST blocks` with a username ends the friendship and any request, and stops new ones. The other person is not told. A
+link they already have keeps working after a block or an ended friendship. Tell the person, who can withdraw it.
+
+### Conditional friendship and block changes
+
+These take the `username` you saw and answer `412` if the relationship is another by now. `POST friends/conditional`
+takes `incoming_id` to answer a request that is waiting. The `DELETE` of a friendship takes `action`: `decline`,
+`cancel` or `remove`. `POST blocks/conditional` takes `expected`: `{ id, state, direction }`, or `null` for no
+relationship.
+
+## Live walks
+
+### Live consent for one walk
+
+Live sharing is a choice of its own for one walk. It lasts at most eight hours, and the device that records must renew
+it.
+
+| Route | |
+| --- | --- |
+| `GET live` | Friends' walks now, at most 100 |
+| `GET live/{uuid}`, `GET live/{uuid}/changes?source=&epoch=&since=` | One walk with its trail, or what is new |
+| `GET trips/{uuid}/live` | The state of my own sharing |
+| `PUT trips/{uuid}/live` | Start, or replace who can see it. 30 a minute, with the public link |
+| `POST trips/{uuid}/live/lease` | Renew |
+| `POST trips/{uuid}/live/requests` | Offer it to somebody who is not a friend yet, with a friend request |
+| `PUT trips/{uuid}/live/public` | [A public link](#public-live-walks) |
+| `DELETE trips/{uuid}/live`, `DELETE trips/{uuid}/live/{friendship}` | Stop for all, or for one |
+
+**The secret.** Before the walk's first `PUT trips/{uuid}?revision=1`, the device makes 32 random bytes and sends them
+as `live_secret`, 43 characters of base64url. Only that first request can bind it, so a walk created without it can
+never be shared live. It proves that the request comes from the recorder. Never log it.
+
+**The state** has `generation`, `epoch`, `consent_epoch`, `version`, `pulse`, `active`, `audience` (`{ id, state }` of
+each friendship), `server_ms`, `source_until_ms` for the lease, `grant_until_ms` for the eight hours, `public_mask` and,
+with a public link, `public_viewers`. The two deadlines are `null` until something is shared.
+
+**The proof.** Starting, renewing and offering all send `live_secret`, `generation`, `revision`, `next_seq`, `epoch`,
+`version` and `share_from_start: true`. They come from the last answers of the upload and of `GET trips/{uuid}/live`. If
+one is out of date, the answer is `412`. Read the state again. Go on only if it is `active` and shows the walk to the
+people the person chose. Otherwise ask the person again.
+
+| Sent as well | What it is |
+| --- | --- |
+| `mode` (`selected`, `all`), `friends` | For `PUT`: the exact friendship ids. `all` must name every friend there is, so a future friend is never included |
+| `eligible` | The points that may be shown, `0-3,8-9`, or `-` for none |
+| `confirmation` | A new UUID for each decision, required for a public link. If the answer is lost, a `DELETE` with it stops that decision and no later one |
+| `pulse` | For the lease: the number in the last state |
+| `username`, `operation` | For an offer: whom, and a new UUID |
+
+`DELETE` needs only `generation` and `epoch`, and for one friend `version`, so any signed-in device can stop it. Repeat
+it until the answer is `204`, and read the state again after a `412`. Without a network, stop renewing, and the walk is
+hidden within 60 seconds.
+
+### Live recorder and display projection
+
+- Every batch sends `live_secret` and `live_revision`, the last `revision` received, and gets a new one. While the walk
+  is shared it also sends `live_epoch`, the state's `consent_epoch`.
+- If an answer is lost, send exactly the same batch again. A batch from another writer or under an old revision hides
+  the walk, and it can then not be shared again.
+- A rename changes the revision. Read it with `PUT trips/{uuid}?revision=1` before the next batch.
+- Renew every 20 seconds, also in a pause. The lease lasts 60. Send uploads and renewals one at a time.
+
+What friends see is a copy made for display: the trail simplified to 5 m and the last position, never heights, speed or
+sensors. `src/models/live_projection.rs` makes it.
+
+### Live sharing and activity from the app
+
+A walk in `GET live` has `friendship_id`, `uuid`, `source`, `name`, `username`, `epoch`, `projection_version`,
+`position` (`{ lat, lon, t }` or `null`), `server_ms` and `valid_until_ms`. A single walk adds `chunks`, `reset` and
+`replace_last`. Ask for `changes` with `source`, `epoch` and, as `since`, the `projection_version` you have.
+
+- Show it for at most `valid_until_ms - server_ms`, 30 seconds or less, counted from when the request was sent. Then
+  remove it, and at once on a `404` or `401`.
+- With `reset: true`, replace the trail. Otherwise remove the last chunk if `replace_last` is true, and add the new
+  ones. `join` says that a chunk continues the one before. Draw no line across anything else.
+- Ask every 10 seconds while the map is visible. Keep positions in memory only.
+
+**Hidden zones never leave the device**, so the device alone keeps them out of a live walk. Friends see everything else,
+both ends too: the setting that hides the ends does not apply, and the client must say so first. An app ends live
+sharing for good if the person changes a zone during the walk, because it can no longer be sure of points already sent.
+It stops the sharing, and later batches carry none of the three `live_` keys.
+
+`GET activity?before=` lists 20 items, newest first, with `next` or `null`: `{ id, kind, name, username, read }`, where
+`kind` is `request`, `accepted` or `share`. Skip a kind you do not know.
+
+### What ends a live share
+
+| When | |
+| --- | --- |
+| It is stopped, the walk ends or is deleted, the account is banned or deleted | At once |
+| A friend is removed, blocked or withdrawn | At once, for that friend |
+| The app's sign-in that started or last renewed it ends | At once |
+| The device goes silent, or its browser is signed out | Within 60 seconds |
+| Eight hours have passed | Until the person confirms again |
+
+### What the server keeps, and for how long
+
+It keeps the secret's hash until the walk ends, and a hash of each offer as long as the account, so that a repeat is
+recognised. The display copy goes when sharing stops. If it runs out, or the last friend is removed, nobody can read the
+copy, and it goes within about an hour. The trip and its points are not touched.
+
+### Private friend updates
+
+A page on a developer's site can be told when to read again. `GET /account/updates` gives its session a private channel
+on the WebSocket `/updates`, or `204` where this is off, as it always is in production. `POST /account/updates/auth`
+signs in to it. The only message is `changed`, and the page then reads again. Apps ask instead.
+
+On `/account`, `GET trips/shared` also gives `seen_through`. Sent as `X-Seen-Through` with `POST trips/shared/seen`, it
+marks only what the person has seen. It is valid for ten minutes.
+
+## Public live walks
+
+`PUT trips/{uuid}/live/public` sends the proof, `eligible`, `confirmation` and `public_mask`, a sum of what the link
+shows:
+
+| 1 | 2 | 4 | 8 | 16 | 32 | 64 |
+| --- | --- | --- | --- | --- | --- | --- |
+| trail | position | summary | graphs | name | username | picture for link previews, needs 1 |
+
+A link needs one of the first four. `0` removes it while friends keep seeing the walk. Without friends, use
+`DELETE trips/{uuid}/live`. While there is a link, send the mask also when you renew, change the friends or make an
+offer, or the answer is `412`. `public_route` can add a planned route the person has chosen to show: a JSON string of
+lines, at most 8,000 points and 256,000 bytes, without parts that touch a hidden zone.
+
+The answer has `public_short_code` (22 characters). Link to `/w#CODE`. The part after `#` never reaches a server log.
+With 64 there is also `public_preview`, for `/w/{public_preview}#CODE`. Tell the person that other services may keep
+that picture.
+
+`GET /api/public-walk?since=version` with `Authorization: Bearer CODE` reads the walk (300 a minute). Ask every five
+seconds. The answer holds what the mask allows and `public_route`, and is valid for at most 15 seconds. `reset` and
+`replace_last` work as for friends. Each of the `chunks` is `{ path, stats, graphs }`, where `path` is what a friend
+gets as a chunk. `404` means it is over. `X-Live-Viewer`, a random UUID for each tab, is how `public_viewers` counts
+those watching. Everybody with the link gets that number.
+
+## Weather
+
+`GET /api/weather?lat=59.91&lon=10.75` (60 a minute) is MET Norway's forecast. The weather, the warnings and the radar
+are the same for everyone, so ask without a token or cookies. The forecast and the rain are `404` unless `YR_ENABLED` is
+on. How the server asks and keeps answers is in [weather.md](weather.md).
+
+The server rounds the place to two decimals, about a kilometre. Send no more than that. Only Norway is answered, and the
+rest is `422 api.error.out_of_range`. What to send near a hidden zone is rule R46 of [map-screen.md](map-screen.md).
+`503 api.error.weather_unavailable` means there is no forecast to give.
+
+| Key | |
+| --- | --- |
+| `place`, `height` | `{ name, name_en }` of something named within 5 km, and metres above the sea |
+| `updated`, `fetched`, `expires` | When MET made it, when we got it, until when it is current |
+| `stale` | It has expired and there is no newer one. Show `fetched` |
+| `now`, `hours` | `time`, `sym` (MET's symbol), `t` and `feels` in °C, `rain` in mm, `chance` in percent, `wind` and `gust` in m/s, `dir` (degrees, where the wind comes **from**) |
+| `span` of an hour | `sym`, `rain` and `chance` cover this many hours, when it is not one |
+| `days` | Up to nine: `date`, `partial`, `sym`, `tmin`, `tmax`, `rain`, `chance`, `wind`, `gust` |
+| `sun` | `state` is `rises_and_sets` (with `rise`, `set`), `midnight_sun` or `polar_night` |
+| `icons` | The path of a picture for each symbol |
+
+What MET left out is absent, never `0`. Days follow Norwegian time. An answer can be hours old, so find the current hour
+by the clock. Show "Data from MET Norway" wherever the forecast is shown.
+
+### Rain in the next two hours
+
+`GET /api/weather/rain?lat=&lon=` has its own 60 a minute. `radar` is `ok`, `down` (no measurements now) or `none` (no
+radar sees the place). With `ok`, `rates` holds pairs of minutes after `from` and mm an hour, about five minutes apart.
+`kind` is `rain`, `sleet` or `snow`. **`down`, `none` and a missing step never mean dry.**
+
+## Warnings
+
+Avalanche, flood and landslide warnings from NVE and weather warnings from MET, for the whole country. No request names
+a place: the device works out what applies where. All three routes share 60 a minute and are `404` unless
+`WARNINGS_ENABLED` is on. MET's need `YR_ENABLED` too: without it `sources` has no `weather`, and its texts are `404`.
+
+| Route | |
+| --- | --- |
+| `GET /api/warnings` | Each source's state, and the warnings in brief |
+| `GET /api/warnings/shapes/{hash}` | Their areas as GeoJSON. The hash is in the list. On `404`, read the list again once |
+| `GET /api/warnings/texts/{source}/{lang}` | The full texts of `avalanche`, `flood`, `landslide` or `weather`, in `nb` or `en` |
+
+`sources.{source}` has `state`, `fetched` and `shapes`:
+
+| `state` | |
+| --- | --- |
+| `ok` | Current. An empty list means that nothing is warned |
+| `old` | An older copy. Say when it is from |
+| `unavailable` | The list is absent. **Never show this as "no warnings"** |
+
+- `avalanche` is a list of periods with `date`, `from`, `to` and `levels` by region number. Levels are 1 to 5. `0` is
+  not assessed, and a region that is missing is unknown. Neither is low.
+- `flood`, `landslide` and `weather` list warnings with `id`, `level` (2 yellow, 3 orange, 4 red), `from`, `to` and
+  `area`. Weather adds `event` and `area_en`, its level is `0` for a colour we do not know, and warnings at sea are left
+  out.
+- A warning without a shape applies everywhere.
+- NVE is asked for today and the two days after it. Say that nothing is warned only for those days, and only while the
+  source is `ok`.
+
+Credit the source with every warning, and link to it.
+
+## The radar
+
+`GET /api/radar` (60 a minute) lists pictures of the last hour's rain and snow over mainland Norway: `state` (`ok`,
+`old`, `unavailable`), `pictures` (`time`, `url`, oldest first, at most 13), `bounds`, `next` (when to ask again) and
+`out` (radars that are down). `GET /api/radar/{time}.png` (300 a minute) is one picture in Web Mercator. It stays an
+indexed PNG with 4 bits a pixel and no interlacing, because the apps read its rows themselves. Both are `404` unless
+`RADAR_ENABLED` is on and `YR_USER_AGENT` is set.
+
+A pixel that is fully clear is dry. A faint grey one is a place in Norway that no radar sees, and a white one with
+opacity 1 of 255 is outside Norway, where nothing is known. The rest is rain. **Never call a place dry when the state is
+`unavailable`, the pixel is one of those two, or it is within 240 km of a radar in `out`.** A radar there without `at`
+can be anywhere.
+
+## What's new
+
+`GET /api/changelog/{locale}`, where the language is `nb`, `nn`, `en` or `es`. Another one is a `404`. It needs no
+account, and has an `ETag`. How the list is made is in [changelog.md](changelog.md).
+
+```json
+{ "releases": [{ "date": "2026-12-29", "platform": "Web", "version": "v2026.12.29", "notes": ["Tap Layers …"] }] }
+```
+
+The newest release is first. `platform` is a name to show, in the language asked for. `version` is the tag of the
+website or the version in the store.
+
+## Adopting a guest's trips
+
+Rule R10a of [map-screen.md](map-screen.md) says when the client asks whether to move a guest's trips to the account.
+Yes uploads each with the ordinary routes: `PUT`, batches, `PATCH`.
+
+## Route plans, submissions and reports
+
+| Route | Limit | |
+| --- | --- | --- |
+| `GET`, `POST route-plans`, `GET`, `PUT`, `DELETE route-plans/{id}` | 30 `POST` and `PUT` a minute | A private library of routes |
+| `GET`, `POST contributed-routes`, `GET`, `PUT`, `DELETE contributed-routes/{id}`, `POST contributed-routes/{id}/withdraw` | 20 `POST` and `PUT` an hour | Routes suggested for everybody |
+| `POST route-reports` | 20 an hour | Something is wrong with a route |
+| `GET /api/routes/{id}/reports?revision=` | 120 a minute | Approved observations |
+
+A route is `{ title, description, source, segments, places }`: `source` is `gpx`, `drawing` or `walk` (the server sets
+`copy`), and `segments` are lists of `[lon, lat, height or null]` with at most 100,000 points in all. The body of a plan
+or a suggestion may be 8 MB, that of a report 16 KiB. An account has at most 500 plans.
+
+Every change sends the `revision` it started from, and `412` means that another device was first. `POST route-plans`
+takes `{ route }`, or `{ copy_id, copy_revision }` to copy a published route at full detail (`409` if it has changed).
+`{ plan_id, plan_revision, title }` copies one of your own.
+
+### Submit and manage a suggestion
+
+A suggestion is a copy. The trip or plan it was made from stays private, and a person reads it before it is published:
+[administration.md](administration.md).
+
+- `GET contributed-routes` gives `open`, the current `terms` and your own suggestions with `status` (`pending`,
+  `accepted`, `rejected`, `withdrawn`, `removed`) and `reason`. While `open` is false, sending is `403`.
+- Send `route`, `activity`, `grade` (`easy`, `medium`, `demanding`, `expert`), `finish` (`loop`, `one_way`,
+  `return_same_way`), `months`, `suitable`, `access`, `changes`, `show_author`, `licence` (`CC-BY-4.0`, `CC0`), `terms`,
+  `locale`, and `accepted` and `walked`, both true. `src/http/handlers/api/contributed_routes.rs` has the rest.
+- Add `trip_id`, `trip_revision`, `from_index` and `to_index`, or `plan_id` and `plan_revision`, to say what it was made
+  from.
+- `PUT` sends a new version with `revision`, `from_index` and `to_index`. It can shorten the line and not extend it, so
+  that an end that was left out never shows. The approved version stays public until the new one is approved. Ten
+  versions in 24 hours is the most, and that `429` has no `Retry-After`.
+- `withdraw` takes the route off the map. `DELETE` erases it.
+
+### Report a route and read observations
+
+`POST route-reports` takes `{ route_id, revision, category, message, observed_on, lon, lat, locale }`, with `category`
+one of `info`, `obstruction`, `correction`, `danger` and `privacy`, and at most 2,000 characters of `message`. It is
+`201`, or `200` for a repeat. Approved observations are public as long as the route has the line they were made for,
+danger first. Reports about privacy never are.
+
+## The route catalogue
+
+Walking, ski and cycle routes from the Norwegian Mapping Authority (Kartverket), outings reviewed on them, and routes
+walkers have contributed. No token is read, so a guest and an account get the same.
+[route-catalogue.md](route-catalogue.md) tells how it is made.
+
+| Route | Limit a minute | |
+| --- | --- | --- |
+| `POST /api/routes/search` | 180 | Find routes |
+| `GET /api/routes/{id}?revision=&part=` | 120 | One route, to look at |
+| `GET /api/routes/{id}/geometry?revision=&section=` | 30 | The line to follow |
+| `GET /api/routes/{id}/line?revision=` | 60 | The whole line, to draw |
+| `GET /api/routes/map` | 120 | Where the map tiles are |
+| `GET /api/routes/map/{version}/{z}/{x}/{y}` | 3,000 | One vector tile |
+
+A **route** is a trail as the source has it, with no start, direction or walking time. An **outing** is a way along one
+that a person has reviewed, with a start.
+
+`revision` names the published version. When it is out of date the answer is `409 api.error.search_stale`.
+`503 api.error.catalogue_unavailable` means that nothing can be read now. Show `notice`, the credit and licence, with
+everything you show from an answer.
+
+### Routes contributed by walkers
+
+They are rows with `community_revision`, in a search with `source` `walkers` or `all`. Use that as `revision` when you
+open one, and say that a walker made it. They come first and are not in the map tiles, so draw a row's `walker_path`.
+`walker_elsewhere: true` is a match outside the box. The preview adds `community`: the description, places, months, who
+it suits, author, licence and what was changed. There a key can be `null`.
+
+### Search
+
+It is a `POST` so that the area and the text stay out of logs. The body is at most 4 KiB.
+
+```json
+{ "box": [10.6, 59.85, 10.9, 60.0], "text": "lake", "activities": ["walking"], "source": "all", "limit": 50 }
+```
+
+| Key | |
+| --- | --- |
+| `box` | Required. `[west, south, east, north]`, at most 200 km a side |
+| `text` | At most 80 characters. Case, accents and small spelling mistakes do not matter. From three letters the whole country is searched, unless too many routes match, and the box says what is near |
+| `activities` | `walking`, `skiing`, `cycling`, `paddling`, `riding`, `snowshoeing`, `climbing`, `other`. Walking when left out |
+| `source` | `catalogue` (the default), `walkers` or `all` |
+| `limit`, `cursor` | 1 to 1,000, 20 when left out. Send the cursor with the same search |
+
+The answer has `revision`, `total`, `results`, `next_cursor` and `notice`. When the whole country was searched,
+`in_area` says how many of the matches are in the box. They come first. A page can hold fewer than `limit`: only a
+missing `next_cursor` is the end. The order starts from the middle of the box, so do not call it "nearest to you".
+`409 api.error.search_too_broad` asks for a smaller area or more of the name.
+
+| Key of a result | |
+| --- | --- |
+| `kind`, `id` | `route` or `outing`. The id stays the same between versions |
+| `route_id`, `covers_route` | An outing's route, and whether the outing is all of it |
+| `label`, `name`, `number` | `named`, `numbered` (show "Route 12a") or `unnamed` |
+| `grade_state`, `grade` | `easy`, `medium`, `demanding`, `expert`: the hardest part. The state can be `graded`, `ungraded`, `unknown`, `partial`, `mixed` or `not_understood` |
+| `marking` | `unmarked` or `partly`. Absent does **not** mean marked |
+| `crossing`, `crossing_m` | `part` or `all` of it is by boat. Leave those metres out of a length you show |
+| `shape`, `sections` | `line`, `loop`, `network`, `sections` (parts that are not joined) or `unclear` |
+| `length_m` | A route that is one line or loop |
+| `finish`, `total_m`, `one_way_m` | An outing: `loop`, `one_way` or `return_same_way`, and its length |
+| `bounds`, `start`, `starts_inside` | All of it, where an outing starts, and whether that is in the box |
+| `marker`, `part` | A point on the line in the box, and the piece it is on. It is no start |
+| `drawing` | A small picture: lines of `x, y` pairs in a square of 240 |
+| `follow`, `follow_reason`, `follow_lines` | Whether it can be followed as one line, a text key saying why not, and whether it can be followed as several lines |
+
+### Preview
+
+`result` has the keys of a search result and more, such as `added_on`, `access`, `restrictions` and the `outings` of a
+route (`src/support/route_catalogue/preview.rs`). `preview.lines` is a simplified picture, **never to navigate by**.
+With `part` and `revision` from the search, `preview.detail` shows about 4 km around that place. `sections` lists the
+parts of a route that is not joined, at most 50, each with its own `follow`.
+
+A suspended outing has no `start`, `end`, `access` or `reviewed_on`, because those are what is in doubt.
+
+### The line to follow
+
+For something with `follow` or `follow_lines`. `revision` is required, and `section` chooses a part. Whether it may be
+followed is checked at every request, and a refusal is `409` with a `catalogue.follow.*` key.
+
+- An outing's `line` is in the order it is walked, the way back too. `turns_at` is where it turns.
+- A route's `line` has no right direction. Let the person choose, on the device.
+- With `follow_lines` there is `lines` instead. Their order means nothing. Say only how near the person is to one of
+  them.
+
+At most 20,000 points and 1 MiB, whole or not at all. No request holds the person's position.
+
+### The routes on the map
+
+`GET /api/routes/map` gives `{ tiles, minzoom, maxzoom }`, or `404` when there is nothing to draw. The tiles go from
+zoom 6 to 12, in one layer, `routes`, with `route` (the id), `activity`, `name`, `number` and `boat`. A tile is kept for
+a year at its address, and `204` is an empty one. When a tile is `404`, there is a new version: ask for the address
+again.
+
+### The whole line
+
+Every piece as the source has it, to draw and not to follow. `exact: false` means that points were left out to keep the
+answer small. Asked for with the current `revision`, a trail from the catalogue may be kept for a day.
+
+### A new publication, and an open client
+
+After a `409`, search again from the first page. Do not change a line that somebody is following.
+
+## Favourite routes
+
+| Route | Limit a minute | |
+| --- | --- | --- |
+| `GET favourites` | | All of them, newest first |
+| `PUT favourites/{id}` | 60 | Save. `201`, or `200` if it was there |
+| `DELETE favourites/{id}` | 60 | `204`, also when it was not there |
+| `POST favourites` | 10 | Up to 500 `ids`, newest first, when a guest signs in. Answers `gone`, those that no longer exist |
+
+A favourite is `{ id, saved_at, result }`, where `result` is a search result without `starts_inside`, `marker` and
+`part`. A route that is no longer published has `gone: true` and the `name` or `number` it had. One from a walker has
+neither.
+
+An outing that is all of its route is saved under the route's id, so use the `id` you get back. An account can save 500
+(`422 api.error.favourites_full`). On a `503`, call nothing gone.

@@ -1,0 +1,370 @@
+// Real account and editor. The fixture is made here and a separate synthetic recording goes through the owner controls.
+import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { expect, test, type Page } from '@playwright/test';
+import { register } from './accounts-support';
+import { databaseMissing } from './database';
+import { openPage } from './support';
+import { hideStart, routeFrom, seedTrip, START } from './trips-support';
+
+const labels: Record<string, string> = JSON.parse(readFileSync('lang/nb.json', 'utf8'));
+const t = (key: string) => labels[key]!;
+const points = routeFrom(START, 14);
+const file = {
+    name: 'park.gpx',
+    mimeType: 'application/gpx+xml',
+    buffer: Buffer.from(
+        '<gpx version="1.1" creator="test"><wpt lat="' +
+            points[5]!.lat +
+            '" lon="' +
+            START.lon +
+            '"><name>P</name><desc>By the bench</desc><sym>parking</sym></wpt><trk><name>Park</name><trkseg>' +
+            points
+                .map(
+                    ({ lat, lon }, i) =>
+                        (i === 7 ? '</trkseg><trkseg>' : '') +
+                        '<trkpt lat="' +
+                        lat +
+                        '" lon="' +
+                        lon +
+                        '"><ele>' +
+                        i +
+                        '</ele></trkpt>',
+                )
+                .join('') +
+            '</trkseg></trk></gpx>',
+    ),
+};
+
+async function menu(page: Page, command: string) {
+    await page.locator('[data-tool="files"]:visible, [data-tool="files-more"]:visible').click();
+    await page.locator('dialog[open] [data-menu="' + command + '"]').click();
+}
+
+async function fits(page: Page) {
+    const body = page.locator('.publish-content');
+    await expect
+        .poll(() => body.evaluate((el) => [el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight]))
+        .toEqual([0, 0]);
+}
+
+async function review(page: Page, hasNote = false) {
+    const panel = page.getByTestId('submit-route');
+    await expect(panel.getByTestId('submission-title')).toBeVisible();
+    await fits(page);
+    await panel.getByTestId('route-next').click();
+    await expect(panel.getByTestId('route-author')).not.toBeChecked();
+    if (hasNote) {
+        const place = panel.locator('.plan-places input');
+        await expect(place).not.toBeChecked();
+        await place.check();
+        await panel.getByTestId('route-author').check();
+    }
+    await fits(page);
+    await panel.getByTestId('route-next').click();
+    await fits(page);
+    const submit = panel.getByTestId('route-next');
+    await expect(submit).toBeDisabled();
+    await panel.getByTestId('route-walked').check();
+    await expect(submit).toBeDisabled();
+    await panel.getByTestId('route-accepted').check();
+    const [response] = await Promise.all([
+        page.waitForResponse((r) => r.url().endsWith('/account/contributed-routes') && r.request().method() === 'POST'),
+        submit.click(),
+    ]);
+    expect(response.status()).toBe(200);
+    await expect(page.getByTestId('route-library')).toContainText(t('community.editor.sent_note'));
+    const { id } = await response.json();
+    return (await (await page.request.get('/account/contributed-routes/' + id)).json()).route;
+}
+
+test.beforeEach(async ({ page }) => {
+    test.skip(!!databaseMissing(), 'Needs the private browser database.');
+    test.setTimeout(90_000);
+    await register(page, t);
+});
+
+test('save a private plan, reopen on a phone and explicitly include the note and byline', async ({ page }) => {
+    await openPage(page);
+    await page.locator('#gpx-file').setInputFiles(file);
+    await menu(page, 'cloud-save');
+    await page.getByTestId('plan-title').fill('My park');
+    await page.getByTestId('save-plan').click();
+    await expect(page.getByTestId('route-library')).toContainText(t('community.editor.saved_note'));
+    expect((await (await page.request.get('/account/contributed-routes')).json()).routes).toHaveLength(0);
+    await page.setViewportSize({ width: 375, height: 760 });
+    await page.reload();
+    await page.locator('[data-open="library"]').click();
+    await page.getByTestId('open-plan').filter({ hasText: 'My park' }).click();
+    await expect(page.locator('[data-edit="toggle"]')).toHaveAttribute('aria-pressed', 'true');
+    await page.locator('[data-tool=submit]:visible').click();
+    await expect(page.getByTestId('route-next')).toContainText(t('community.editor.join'));
+    await fits(page);
+    await expect(page.getByTestId('route-next')).toBeInViewport();
+    await page.getByTestId('route-next').click();
+    await page.getByTestId('submission-title').fill('Public park');
+    await page.locator('.publish-extra summary').click();
+    await fits(page);
+    await page.locator('.publish-extra summary').click();
+    const date = page.getByTestId('submission-date');
+    await expect(date).toHaveAttribute('value', '');
+    await date.click();
+    const calendar = page.locator('dialog[open]:has(> .walk-calendar)');
+    await expect(calendar).toBeInViewport({ ratio: 1 });
+    await expect(calendar.locator('button[aria-current="date"]')).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+    const yesterday = await calendar.locator('button[tabindex="0"]').getAttribute('value');
+    await page.keyboard.press('Enter');
+    await expect(date).toBeFocused();
+    await expect(date).toHaveAttribute('value', yesterday!);
+    const description = 'A forest path by the lake. '.repeat(12).trim();
+    await page.getByTestId('submission-description').fill(description);
+    const published = await review(page, true);
+    expect(published.author).toBeTruthy();
+    await page
+        .getByTestId('route-library')
+        .getByRole('button', { name: t('community.editor.submissions') })
+        .click();
+    await expect(page.locator('.plan-status[data-status="pending"]')).toBeVisible();
+    const submitted = page.getByTestId('route-library').getByRole('article');
+    await expect(submitted).toContainText('Public park');
+    await expect(submitted.getByTestId('suggestion-trace')).toBeVisible();
+    expect(published.title).toBe('Public park');
+    expect(published.walked_on).toBe(yesterday);
+    expect(published.description).toBe(description);
+    expect(published.segments).toHaveLength(1);
+    expect(published.segments[0].length).toBeGreaterThan(7);
+    expect(published.places[0]).toMatchObject({ kind: 'parking', note: 'By the bench' });
+    expect(published.segments[0].length).toBeLessThan(points.length);
+    const plans = (await (await page.request.get('/account/route-plans')).json()).plans;
+    expect(plans).toHaveLength(1);
+    expect(plans[0].title).toBe('My park');
+});
+
+test('a timed file suggests the day in Norway and the calendar can be dismissed or cleared', async ({ page }) => {
+    await openPage(page);
+    const timed = file.buffer.toString().replace('</ele>', '</ele><time>2025-06-20T22:30:00Z</time>');
+    await page.locator('#gpx-file').setInputFiles({ ...file, buffer: Buffer.from(timed) });
+    await page.locator('[data-tool=submit]:visible').click();
+    await page.getByTestId('route-next').click();
+    const date = page.getByTestId('submission-date');
+    await expect(date).toHaveAttribute('value', '');
+    await date.click();
+    const calendar = page.locator('dialog[open]:has(> .walk-calendar)');
+    await expect(calendar).toBeInViewport({ ratio: 1 });
+    await expect(calendar.locator('button[tabindex="0"]')).toHaveAttribute('value', '2025-06-21');
+    await page.keyboard.press('Escape');
+    await expect(date).toBeFocused();
+    await expect(date).toHaveAttribute('value', '');
+    await date.click();
+    const today = await page.evaluate(() =>
+        new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Oslo' }).format(new Date()),
+    );
+    await calendar.getByTestId('walk-today').click();
+    await expect(date).toHaveAttribute('value', today);
+    await page.getByTestId('submission-date-clear').click();
+    await expect(date).toHaveAttribute('value', '');
+    await fits(page);
+});
+
+test('suggest a trimmed continuous part of an owner walk without editing its recorded points', async ({ page }) => {
+    const id = randomUUID();
+    await seedTrip(page, id, 'Forest path', points, Date.parse('2025-02-10T23:45:00Z'));
+    await page.setViewportSize({ width: 1728, height: 878 });
+    await page.goto('/trips/' + id + '#suggest');
+    await expect(page.getByTestId('plan-preview')).toBeVisible();
+    await page.locator('.plan-height summary').click();
+    await fits(page);
+    await page.getByTestId('route-next').click();
+    await page.locator('.publish-extra summary').click();
+    await fits(page);
+    await page.locator('.publish-extra summary').click();
+    await expect(page.getByTestId('submission-title')).toHaveValue('Forest path');
+    await expect(page.getByTestId('submission-date')).toHaveAttribute('value', '');
+    const published = await review(page);
+    expect(published.source).toBe('walk');
+    expect(published.walked_on).toBeNull();
+    expect(published.author).toBeNull();
+    expect(published.segments[0].length).toBeLessThan(points.length);
+    expect(published.segments[0][0]).toHaveLength(3);
+    expect((await (await page.request.get('/account/trips/' + id)).json()).track.count).toBe(points.length);
+});
+
+test('publish a whole walk including decimal heights and two breaks from the finished trip and preserve the original', async ({
+    page,
+}) => {
+    const id = randomUUID();
+    await seedTrip(page, id, 'Woodland loop', points, undefined, {
+        breakAt: [5, 9],
+        heights: (i) => 62.1234567891234 + Math.sin(i),
+    });
+    await page.goto('/trips/' + id);
+    await page.getByTestId('contribute-walk').click();
+    const panel = page.getByTestId('submit-route');
+    await expect(panel).toContainText(t('community.editor.audience'));
+    await expect(panel.getByTestId('route-segment')).toHaveValue('-1');
+    await expect(panel.getByTestId('route-next')).toBeInViewport();
+    await expect(panel.getByTestId('publish-joins')).toBeVisible();
+    const preview = panel.getByTestId('plan-preview');
+    const pins = preview.locator('.plan-pin');
+    await expect(pins).toHaveCount(2);
+    const span = () =>
+        pins.evaluateAll(([a, b]) => Math.abs(a!.getBoundingClientRect().top - b!.getBoundingClientRect().top));
+    const whole = await span();
+    await fits(page);
+    await panel.getByTestId('inspect-gap').click();
+    await expect.poll(span).toBeGreaterThan(whole * 1.5);
+    await panel.getByTestId('publish-step-1').click();
+    await expect.poll(span).toBeLessThanOrEqual(whole * 1.45);
+    await panel.getByTestId('publish-step-0').click();
+    await page.setViewportSize({ width: 375, height: 760 });
+    await fits(page);
+    await expect(panel.getByTestId('publish-whole')).toBeInViewport();
+    await expect(preview.locator('.maplibregl-ctrl-attrib-inner')).toBeHidden();
+    for (const pin of await preview.locator('.plan-pin').all()) await expect(pin).toBeInViewport();
+    await panel.getByTestId('publish-whole').click();
+    await expect(panel.getByTestId('publish-start')).toHaveValue('0');
+    await expect(panel.getByTestId('publish-end')).toHaveValue(String(points.length - 1));
+    await panel.getByTestId('publish-step-3').click();
+    await expect(panel.getByTestId('confirm-joins')).not.toBeChecked();
+    await fits(page);
+    await panel.getByTestId('publish-step-0').click();
+    await panel.getByTestId('route-next').click();
+    await expect(panel.getByTestId('submission-date-clear')).toBeDisabled();
+    await expect(panel.getByTestId('submission-date')).toHaveAttribute('value', '');
+    const published = await review(page);
+    expect(published.walked_on).toBeNull();
+    expect(published.segments).toHaveLength(1);
+    expect(published.segments[0]).toHaveLength(points.length);
+    const { track } = await (await page.request.get('/account/trips/' + id)).json();
+    expect(track.starts).toEqual(expect.arrayContaining([5, 9]));
+    expect(published.segments[0][6][2]).toBe(track.ele[6]);
+});
+
+test('preview map zoom controls and wheel keep the selected route available on a phone', async ({ page }) => {
+    const id = randomUUID();
+    await seedTrip(page, id, 'Lake trail', points);
+    await page.setViewportSize({ width: 375, height: 760 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/trips/' + id + '#suggest');
+    const preview = page.getByTestId('plan-preview');
+    const pins = preview.locator('.plan-pin');
+    await expect(pins).toHaveCount(2);
+    const span = () =>
+        pins.evaluateAll(([a, b]) => Math.abs(a!.getBoundingClientRect().top - b!.getBoundingClientRect().top));
+    const reset = preview.getByRole('button', { name: t('community.editor.preview_fit') });
+    await expect(reset).toBeInViewport({ ratio: 1, timeout: 5000 });
+    for (const control of await preview.locator('button.square').all())
+        await expect(control.locator('svg:has(path)')).toBeVisible();
+    await reset.click();
+    const start = await span();
+    expect(start).toBeGreaterThan(20);
+    await preview.getByRole('button', { name: t('community.editor.preview_zoom_in') }).click();
+    await expect.poll(span).toBeGreaterThan(start * 1.5);
+    await preview.getByRole('button', { name: t('community.editor.preview_zoom_out') }).click();
+    await expect.poll(async () => Math.abs((await span()) - start)).toBeLessThan(3);
+    await preview.locator('canvas').hover();
+    await page.mouse.wheel(0, -300);
+    await expect.poll(span).toBeGreaterThan(start * 1.1);
+    await reset.click();
+    for (const pin of await pins.all()) await expect(pin).toBeInViewport();
+    await expect.poll(async () => Math.abs((await span()) - start)).toBeLessThan(3);
+});
+
+test('filter suggestions with their own previews and reach secondary actions on a phone', async ({ page }) => {
+    const id = randomUUID();
+    await seedTrip(page, id, 'Forest path', points);
+    await page.goto('/trips/' + id + '#suggest');
+    const back = page.getByTestId('submit-route').getByRole('button', { name: t('community.editor.back') });
+    await expect(back).toBeVisible();
+    const pending = {
+        id: randomUUID(),
+        revision: 1,
+        updated_at: '2025-06-21T10:00:00Z',
+        title: 'Forest path',
+        status: 'pending',
+        reason: null,
+        published: false,
+        distance_m: 1400,
+        preview: points.map(({ lon, lat }) => [lon, lat]),
+    };
+    const published = {
+        ...pending,
+        id: randomUUID(),
+        title: 'Lake loop',
+        status: 'accepted',
+        published: true,
+        preview: [
+            [10, 60],
+            [10.01, 60.01],
+            [10.02, 60],
+            [10, 60],
+        ],
+    };
+    let reads = 0;
+    await page.route('**/account/contributed-routes', (route) => {
+        reads++;
+        return route.fulfill({ json: { open: true, terms: 'v1', routes: [pending, published] } });
+    });
+    await back.click();
+    const list = page.getByTestId('route-library');
+    const tabs = list.getByTestId('suggestion-tabs');
+    const rows = list.getByRole('article');
+    const dialog = page.locator('dialog[open]:has([data-testid="suggestion-tabs"])');
+    for (const width of [1280, 390]) {
+        await page.setViewportSize({ width, height: 760 });
+        await expect(tabs.getByTestId('suggestion-filter-all')).toHaveAttribute('aria-pressed', 'true');
+        await expect(rows.getByTestId('suggestion-trace')).toHaveCount(2);
+        await expect
+            .poll(() => dialog.evaluate((el) => [el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight]))
+            .toEqual([0, 0]);
+        for (const row of await rows.all())
+            await expect(row.getByTestId('suggestion-trace')).toBeInViewport({ ratio: 1 });
+        await tabs.getByTestId('suggestion-filter-pending').click();
+        await expect(rows).toHaveCount(1);
+        await expect(rows).toContainText(pending.title);
+        await tabs.getByTestId('suggestion-filter-published').click();
+        await expect(rows).toHaveCount(1);
+        await expect(rows.getByRole('link')).toHaveAttribute('href', '/map?r=' + published.id);
+        await tabs.getByTestId('suggestion-filter-all').click();
+    }
+    const lake = rows.filter({ hasText: published.title });
+    await lake.getByTestId('suggestion-actions').click();
+    const remove = lake.getByText(t('community.editor.delete'), { exact: true });
+    await expect(remove).toBeInViewport({ ratio: 1 });
+    await remove.click();
+    await expect(list).toContainText(t('community.editor.delete_public'));
+    await expect(list).toContainText(published.title);
+    expect(reads).toBe(1);
+});
+
+test('a hidden zone added before sending requires a separate decision on the reviewed copy', async ({ page }) => {
+    const id = randomUUID();
+    await seedTrip(page, id, 'Woodland trail', points);
+    await page.goto('/trips/' + id + '#suggest');
+    const panel = page.getByTestId('submit-route');
+    await panel.getByTestId('publish-whole').click();
+    await panel.getByTestId('publish-step-3').click();
+    await panel.getByTestId('route-walked').check();
+    await panel.getByTestId('route-accepted').check();
+    await hideStart(page);
+    const sent: string[] = [];
+    page.on('request', (request) => {
+        if (request.method() === 'POST' && request.url().endsWith('/account/contributed-routes'))
+            sent.push(request.postData()!);
+    });
+    await panel.getByTestId('route-next').click();
+    const confirm = panel.getByTestId('zone-send-anyway');
+    await expect(confirm).toBeVisible();
+    await expect(panel.getByTestId('plan-preview')).toBeVisible();
+    expect(sent).toHaveLength(0);
+    await page.setViewportSize({ width: 390, height: 760 });
+    await fits(page);
+    await expect(panel.getByTestId('zone-go-back')).toBeInViewport({ ratio: 1 });
+    await expect(confirm).toBeInViewport({ ratio: 1 });
+    await confirm.click();
+    await expect(page.getByTestId('route-library')).toContainText(t('community.editor.sent_note'));
+    expect(sent).toHaveLength(1);
+    expect(JSON.parse(sent[0]!).route.segments[0]).toHaveLength(points.length);
+    expect(sent[0]).not.toMatch(/zone|shift|bearing|radius/i);
+});

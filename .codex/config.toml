@@ -1,0 +1,16 @@
+# Same pinned, read-only server as .agents/mcp_config.json. libpq reads ~/.pgpass.
+# The database of the local Docker stack, on its default port 5440.
+[mcp_servers.postgres]
+command = "sh"
+args = [
+    "-c",
+    'PATH="$PATH:/opt/homebrew/bin:$HOME/.local/bin" exec uvx --from git+https://github.com/crystaldba/postgres-mcp@03c9b31684c178dff0a4139811626411083cebf6 postgres-mcp --access-mode=restricted',
+]
+startup_timeout_sec = 30
+
+[mcp_servers.postgres.env]
+DATABASE_URI = "postgresql://turlink_mcp@127.0.0.1:5440/turlink"
+
+[mcp_servers.turlink]
+command = "node"
+args = ["bin/agent/server.mjs"]

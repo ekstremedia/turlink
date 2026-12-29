@@ -1,0 +1,75 @@
+Notices for the map tile fixtures in this directory
+===================================================
+
+basemap-2026-12.pmtiles and terrain-2026-12.pmtiles are small cuts (a box of about 10 km around the
+synthetic example trip, 8.64,61.47,8.82,61.56) of the full files that `bin/build-tiles.sh` builds for
+TurLink's own map. They hold map data, not user data. They are copied here only so that tests need no
+build and no download. The full files, the sources, the method and the duties below are the same.
+See docs/map-tiles.md.
+
+Cut with:   bin/build-tiles.sh fixtures      (pmtiles extract --bbox=8.64,61.47,8.82,61.56; terrain
+                                              also --minzoom=8 --maxzoom=12)
+
+
+basemap-2026-12.pmtiles
+-----------------------
+
+Contains information from OpenStreetMap, made available under the Open Database License (ODbL) 1.0.
+(c) OpenStreetMap contributors. https://www.openstreetmap.org/copyright
+ODbL 1.0: https://opendatacommons.org/licenses/odbl/1-0/
+
+The tiles are a Produced Work made from an OpenStreetMap extract (Geofabrik, norway-latest.osm.pbf,
+replication sequence 5003 of 2026-12-16), and the tiles are offered under the ODbL as well, with the
+credit above. The method is documented so that anyone can rebuild them from the same kind of source:
+
+  Tool:     planetiler 0.11.2 (Apache-2.0), https://github.com/onthegomap/planetiler
+  Profile:  its built-in `openmaptiles` profile (OpenMapTiles schema, https://openmaptiles.org)
+  Command:  java -jar planetiler.jar openmaptiles --area=norway --languages=nb,nn,en,es \
+              --bounds=planet --minzoom=0 --maxzoom=6        (world, z0-6)
+            java -jar planetiler.jar openmaptiles --area=norway --languages=nb,nn,en,es \
+              --minzoom=7 --maxzoom=14 --transportation-z13-paths   (Norway, z7-14)
+            pmtiles merge region.pmtiles world.pmtiles basemap-2026-12.pmtiles
+            (the exact steps, versions and checksums are in bin/build-tiles.sh)
+
+Other data inside planetiler's build:
+  Natural Earth: public domain. https://www.naturalearthdata.com/about/terms-of-use/
+  OSM water polygons (osmdata.openstreetmap.de): ODbL data from OpenStreetMap, acknowledgement
+    "(c) OpenStreetMap contributors".
+  OSM lake centerlines (as planetiler fetches them): MIT-licensed code over ODbL data from OpenStreetMap.
+
+The OpenMapTiles schema (the layers and fields) is licensed CC BY 4.0 (design) and BSD-3-Clause (code).
+"Products or services using maps derived from OpenMapTiles schema need to visibly credit
+OpenMapTiles.org". The map therefore shows "(c) OpenMapTiles" with a link to https://www.openmaptiles.org/
+(the attribution in resources/map/style.mjs and in the archive's metadata).
+CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
+
+
+terrain-2026-12.pmtiles
+-----------------------
+
+Elevation tiles (Terrarium-encoded WebP) taken without change from the Mapterhorn terrain archive
+https://download.mapterhorn.com/planet.pmtiles (dataset version 0.0.13) with `pmtiles extract`
+(go-pmtiles 1.31.2, BSD-3-Clause). Mapterhorn adds no licence of its own and allows self-hosting
+(https://mapterhorn.com/faq/). The data in it comes from open sources, each with its own terms;
+the full list is https://mapterhorn.com/attribution (https://download.mapterhorn.com/attribution.json).
+Those that can lie inside the area the full terrain file covers (Norway's outline, which takes in
+parts of Sweden, Finland and Russia):
+
+  Norway:     Terrengmodellar (DTM), (c) Kartverket, CC BY 4.0
+              https://www.kartverket.no/api-og-data/terrengdata
+  Svalbard:   Terrengmodell Svalbard (S0 Terrengmodell), (c) Norwegian Polar Institute, CC BY 4.0
+              https://data.npolar.no/dataset/dce53a47-c726-4845-85c3-a65b46fe2fea
+  Finland:    Elevation model 2 m, (c) National Land Survey of Finland 2025, CC BY 4.0.
+              Downloaded via GeoCubes.
+              https://www.maanmittauslaitos.fi/en/maps-and-spatial-data/datasets-and-interfaces/product-descriptions/elevation-model-2-m
+  Sweden:     Markhojdmodell Nedladdning, (c) Lantmateriet, CC0
+              https://www.lantmateriet.se/sv/geodata/vara-produkter/produktlista/markhojdmodell-nedladdning/
+  Elsewhere:  COPERNICUS GLO-30, "COPERNICUS full, free and open license".
+              (c) DLR e.V. 2010-2014 and (c) Airbus Defence and Space GmbH 2014-2018 provided under
+              COPERNICUS by the European Union and ESA; all rights reserved.
+              https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM
+
+CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
+The elevation values were resampled and re-encoded by Mapterhorn (Terrarium, WebP tiles); TurLink
+did not change them further. The map shows "Terrain: Mapterhorn (c) Kartverket, Norwegian Polar
+Institute, Copernicus DEM" with a link to https://mapterhorn.com/attribution, which lists them all.

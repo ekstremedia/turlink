@@ -1,0 +1,316 @@
+//! An account plan is a portable, untimed editing copy. It has no connection to the recording's shares or totals.
+use laravel::db;
+use laravel::http::{Response, StatusCode};
+use laravel::prelude::*;
+use laravel::str::Uuid;
+use laravel::validation::invalid;
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use serde_json::{Value, json};
+use turlink_core::Fix;
+
+use super::{no_content, private_json, trips::trip_uuid};
+use crate::models::{Standing, User};
+
+/// Decode the JSON document directly. An optional height in a positional triple must stay null, never zero.
+pub(super) fn body<T: DeserializeOwned>(request: &Request) -> laravel::Result<T> {
+    let bytes = request.content().map_or(&[][..], |b| b);
+    if bytes.trim_ascii_start().starts_with(b"{")
+        && let Ok(value) = serde_json::from_slice(bytes)
+    {
+        return Ok(value);
+    }
+    invalid!("body" => "api.error.invalid");
+}
+
+/// A version a client has actually read.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Revision {
+    pub revision: i64,
+}
+
+/// Only these values can cross the boundary from the editor to a public place.
+#[derive(Deserialize, Serialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Place {
+    pub kind: String,
+    pub lon: f64,
+    pub lat: f64,
+    pub name: Option<String>,
+    pub note: Option<String>,
+}
+
+/// A source credit is reconstructed from the approved route on copy and inherited on every subsequent write.
+#[derive(Deserialize, Serialize)]
+pub(super) struct RouteData {
+    pub title: String,
+    #[serde(default)]
+    pub description: String,
+    pub segments: Vec<Vec<(f64, f64, Option<f64>)>>,
+    #[serde(default)]
+    pub places: Vec<Place>,
+    pub source: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub credit: Option<Value>,
+}
+
+/// Coordinates are in geographic degrees.
+pub(super) fn position(lon: f64, lat: f64) -> bool {
+    (-180.0..=180.0).contains(&lon) && (-90.0..=90.0).contains(&lat)
+}
+
+/// Keep text limits identical for public and private copies.
+pub(super) fn text(value: &str, max: usize) -> bool {
+    !value.contains('\0') && value.chars().count() <= max
+}
+
+impl RouteData {
+    /// Reject invalid geometry and names before any write or expensive simplification.
+    pub fn validate(&mut self) -> laravel::Result<()> {
+        self.title = self.title.trim().to_owned();
+        if self.title.is_empty()
+            || self.title.chars().any(char::is_control)
+            || !text(&self.title, 120)
+            || !text(&self.description, 4000)
+            || !matches!(self.source.as_str(), "gpx" | "drawing" | "walk" | "copy")
+            || (self.source == "copy") != self.credit.is_some()
+            || self.places.len() > 50
+            || self.segments.is_empty()
+            || self.segments.iter().any(Vec::is_empty)
+            || self.segments.iter().map(Vec::len).sum::<usize>() > 100_000
+            || self
+                .segments
+                .iter()
+                .flatten()
+                .any(|&(x, y, h)| !position(x, y) || h.is_some_and(|v| !(-12000.0..=12000.0).contains(&v)))
+            || self.places.iter().any(|p| {
+                !position(p.lon, p.lat)
+                    || !matches!(
+                        p.kind.as_str(),
+                        "parking"
+                            | "bus"
+                            | "toilet"
+                            | "water"
+                            | "shop"
+                            | "hut"
+                            | "shelter"
+                            | "campfire"
+                            | "bench"
+                            | "fishing"
+                            | "swimming"
+                            | "view"
+                            | "caution"
+                            | "danger"
+                            | "other"
+                    )
+                    || p.name
+                        .as_ref()
+                        .is_some_and(|s| !text(s, 120) || s.chars().any(char::is_control))
+                    || p.note.as_ref().is_some_and(|s| !text(s, 500))
+            })
+        {
+            invalid!("route" => "api.error.invalid");
+        }
+        Ok(())
+    }
+
+    /// Restore segment boundaries for the shared distance and climbing calculations.
+    pub fn fixes(&self) -> Vec<Fix> {
+        self.segments
+            .iter()
+            .flat_map(|s| {
+                s.iter().enumerate().map(|(i, &(lon, lat, ele))| Fix {
+                    lon,
+                    lat,
+                    ele,
+                    new_segment: i == 0,
+                    time_ms: 0,
+                })
+            })
+            .collect()
+    }
+
+    /// The identity of a copy never changes with its geometry or title.
+    pub fn inherit(&mut self, parent: &Self) {
+        self.source.clone_from(&parent.source);
+        self.credit.clone_from(&parent.credit);
+    }
+}
+
+/// One owner's lock serializes creation limits and saves across devices.
+pub(super) async fn lock(user: &User) -> laravel::Result<()> {
+    laravel::abort_if(user.standing().await? != Standing::AsChecked, 401)?;
+    Ok(())
+}
+
+/// Only the small list fields travel up front.
+pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Response> {
+    let owner = user.id;
+    let plans = db::query!(
+        "SELECT jsonb_build_object('id', id, 'revision', revision, 'title', title, 'source', source,
+        'updated_at', updated_at AT TIME ZONE 'UTC', 'distance_m', distance_m)
+        FROM route_plans WHERE owner_id = {owner} ORDER BY updated_at DESC, id"
+    )
+    .select_as::<Value>()
+    .await?;
+    Ok(private_json(StatusCode::OK, json!({"plans":plans})))
+}
+
+#[derive(db::FromRow)]
+struct Stored {
+    revision: i64,
+    route: Value,
+}
+
+/// The complete document is never looked up by id alone, including when a submission names a parent.
+pub(super) async fn read(owner: u64, id: Uuid, expected: Option<i64>) -> laravel::Result<(i64, RouteData)> {
+    let row = db::query!("SELECT revision, route FROM route_plans WHERE id = {id} AND owner_id = {owner}")
+        .select_one_as::<Stored>()
+        .await?
+        .or_abort(404)?;
+    laravel::abort_if(expected.is_some_and(|r| r != row.revision), 412)?;
+    Ok((row.revision, serde_json::from_value(row.route)?))
+}
+
+/// Open one document with the revision needed for a safe update.
+pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Response> {
+    let id = trip_uuid(&id)?;
+    let (revision, route) = read(user.id, id, None).await?;
+    Ok(private_json(
+        StatusCode::OK,
+        json!({"id":id,"revision":revision,"route":route}),
+    ))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Write {
+    route: Option<RouteData>,
+    revision: Option<i64>,
+    title: Option<String>,
+    plan_id: Option<Uuid>,
+    plan_revision: Option<i64>,
+    copy_id: Option<Uuid>,
+    copy_revision: Option<String>,
+}
+
+async fn public_copy(id: Uuid, expected: &str) -> laravel::Result<RouteData> {
+    let snapshot = db::query!(
+        "SELECT snapshot || jsonb_build_object('source', 'copy', 'credit',
+        jsonb_build_object('id', route_id, 'revision', id::text, 'title', title, 'author', snapshot->'author',
+        'licence', snapshot->'licence', 'original', snapshot->'credit'))
+        FROM public_contributed_routes WHERE route_id = {id}"
+    )
+    .scalar::<Value>()
+    .await?
+    .or_abort(404)?;
+    laravel::abort_if(snapshot["credit"]["revision"] != expected, 409)?;
+    Ok(serde_json::from_value(snapshot)?)
+}
+
+/// Save a new project, a duplicate of an owned plan or a credited copy of an approved route.
+pub async fn store(Authenticated(user): Authenticated<User>, request: Request) -> laravel::Result<Response> {
+    write(user, None, body(&request)?).await
+}
+
+/// Rename or replace a plan. A stale tab can still save its work as another plan.
+pub async fn update(
+    Authenticated(user): Authenticated<User>,
+    Params(id): Params<String>,
+    request: Request,
+) -> laravel::Result<Response> {
+    write(user, Some(trip_uuid(&id)?), body(&request)?).await
+}
+
+async fn write(user: User, existing: Option<Uuid>, input: Write) -> laravel::Result<Response> {
+    let owner = user.id;
+    db::transaction(async |_| {
+        lock(&user).await?;
+        let mut data = match (existing, input.copy_id, input.plan_id, input.route) {
+            (None, Some(id), None, None) => public_copy(id, input.copy_revision.as_deref().or_abort(422)?).await?,
+            (None, None, None, Some(mut data)) => {
+                data.credit = None;
+                data
+            }
+            (Some(id), None, None, route) | (None, None, Some(id), route) => {
+                let expected = if existing.is_some() || route.is_none() {
+                    Some(input.revision.or(input.plan_revision).or_abort(422)?)
+                } else {
+                    None
+                };
+                let (_, parent) = read(owner, id, expected).await?;
+                if let Some(mut data) = route {
+                    data.inherit(&parent);
+                    data
+                } else {
+                    if input.title.is_none() {
+                        invalid!("title" => "api.error.required");
+                    }
+                    parent
+                }
+            }
+            _ => invalid!("route" => "api.error.invalid"),
+        };
+        if let Some(title) = input.title {
+            data.title = title;
+        }
+        data.validate()?;
+        // The list needs just a distance. Avoid allocating fixes and simplifying the whole line on each save.
+        let distance: f64 = data
+            .segments
+            .iter()
+            .flat_map(|s| s.windows(2))
+            .map(|p| turlink_core::distance_between((p[0].1, p[0].0), (p[1].1, p[1].0)))
+            .sum();
+        let title = &data.title;
+        let route = serde_json::to_value(&data)?;
+        let id = existing.unwrap_or_else(laravel::str::uuid);
+        let revision = if existing.is_some() {
+            db::query!(
+                "UPDATE route_plans SET revision = revision + 1, title = {title}, route = {route}::jsonb,
+                distance_m = {distance}, updated_at = now() WHERE id = {id} AND owner_id = {owner} RETURNING revision"
+            )
+            .scalar::<i64>()
+            .await?
+            .or_abort(404)?
+        } else {
+            let count = db::query!("SELECT count(*) FROM route_plans WHERE owner_id = {owner}")
+                .scalar::<i64>()
+                .await?
+                .unwrap_or_default();
+            laravel::abort_if(count >= 500, 422)?;
+            db::query!(
+                "INSERT INTO route_plans(id, owner_id, title, route, distance_m)
+                VALUES({id}, {owner}, {title}, {route}::jsonb, {distance})"
+            )
+            .statement()
+            .await?;
+            1
+        };
+        Ok(private_json(
+            StatusCode::OK,
+            json!({"id":id,"revision":revision,"route":route}),
+        ))
+    })
+    .await
+}
+
+/// Removing a plan never removes its independently submitted copies.
+pub async fn destroy(
+    Authenticated(user): Authenticated<User>,
+    Params(id): Params<String>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let Revision { revision } = body(&request)?;
+    let id = trip_uuid(&id)?;
+    db::transaction(async |_| {
+        lock(&user).await?;
+        read(user.id, id, Some(revision)).await?;
+        let owner = user.id;
+        db::query!("DELETE FROM route_plans WHERE id = {id} AND owner_id = {owner}")
+            .delete()
+            .await?;
+        Ok(no_content())
+    })
+    .await
+}

@@ -1,0 +1,82 @@
+{#
+    The locked `/tech-stack` view, in Bokmål, Nynorsk, English and Spanish.
+    Plain server-rendered HTML with inline CSS and SVG, no script file, no stylesheet file,
+    no cookies, and nothing from other hosts. Works completely without JavaScript.
+-#}
+{%- macro icon(name, size=20) -%}
+<svg aria-hidden="true" width="{{ size }}" height="{{ size }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">{{ icons[name] | safe }}</svg>
+{%- endmacro -%}
+<!DOCTYPE html>
+<html lang="{{ locale }}" data-theme="dark">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        {{ head() }}
+        {% include "partials.theme" %}
+        <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+        <link rel="icon" href="/favicon.ico" sizes="32x32">
+        <style>{{ css | safe }}</style>
+    </head>
+    <body>
+        <div class="quiet tech-stack-page">
+            {% include "partials.page_contours" %}
+            <header class="quiet-head wrap">
+                <a class="brand" href="{{ home_href }}" aria-label="{{ t['nav.home_label'] }}">
+                    <svg aria-hidden="true" viewBox="0 0 50 40" fill="none">
+                        <path d="M2 34 19 5l9 15.5 5.7-9.5L47 34H31L19 14 7.5 34Z" fill="currentColor"/>
+                        <path d="m30.5 25 3.2-5 5.5 9.4H33Z" fill="var(--logo-cut)"/>
+                        <circle cx="39.5" cy="6.5" r="3.7" fill="currentColor"/>
+                        <path d="M13 34c4.5-6.2 10.6-3.7 6.4-8.5-1.8-2 .2-3.6 2-4.7-1 1.9-.8 2.9.9 4.1 6.3 4.4.6 6.3-1.6 9.1Z" fill="currentColor"/>
+                    </svg>TurLink</a>
+            </header>
+            <main class="quiet-main wrap lock-main">
+                <div class="lock-emblem{% if shake %} is-shaking{% endif %}" aria-hidden="true">
+                    <svg class="lock-mountain" viewBox="0 0 220 112" fill="none">
+                        <path class="lock-half-left" d="M8 108 102 10l8 98Z" fill="var(--rock-4)"/>
+                        <path class="lock-half-right" d="M102 10 110 108h102L150 38l-16 20Z" fill="var(--rock-2)"/>
+                    </svg>
+                    <span class="lock-badge">{{ icon("lock-keyhole", 22) }}</span>
+                </div>
+                <h1>{{ t["tech_stack.lock.heading"] }}</h1>
+                <p class="lock-prompt">{{ t["tech_stack.lock.prompt"] }}</p>
+                <form class="lock-form" method="post" action="{{ form_action }}">
+                    <label class="sr-only" for="lock-word">{{ t["tech_stack.lock.label"] }}</label>
+                    <input
+                        id="lock-word"
+                        class="lock-input"
+                        type="text"
+                        name="word"
+                        autocapitalize="none"
+                        autocomplete="off"
+                        spellcheck="false"
+                        {%- if invalid %} aria-invalid="true" autofocus{% endif -%}
+                        {%- if error %} aria-describedby="lock-error"{% endif -%}
+                    >
+                    <button class="btn primary" type="submit">{{ t["tech_stack.lock.submit"] }}</button>
+                    {% if error == "wrong" %}
+                    <p id="lock-error" class="lock-error" role="alert">{{ t["tech_stack.lock.wrong"] }}</p>
+                    {% elif error == "too_many" %}
+                    <p id="lock-error" class="lock-error" role="alert">{{ t["tech_stack.lock.too_many"] }}</p>
+                    {% endif %}
+                </form>
+            </main>
+            <footer class="quiet-foot wrap">
+                <div class="quiet-foot-end">
+                    <details class="lang">
+                        <summary><span class="sr-only">{{ t["common.language"] }}: </span>{% for language in languages if language.code == locale %}{{ language.name }}{% endfor %}{{ icon("chevron-up", 15) }}</summary>
+                        <ul>
+                            {%- for language in languages %}
+                            <li><a href="{{ language.href }}" hreflang="{{ language.code }}" lang="{{ language.code }}"{% if language.code == locale %} aria-current="page"{% endif %}>{{ language.name }}</a></li>
+                            {%- endfor %}
+                        </ul>
+                    </details>
+                    <button type="button" class="square" data-theme-switch>
+                        <span class="when-dark">{{ icon("sun", 21) }}<span class="sr-only">{{ t["nav.theme_light"] }}</span></span>
+                        <span class="when-light">{{ icon("moon", 21) }}<span class="sr-only">{{ t["nav.theme_dark"] }}</span></span>
+                    </button>
+                </div>
+            </footer>
+        </div>
+        {% include "partials.languages" %}
+    </body>
+</html>

@@ -1,0 +1,226 @@
+/*
+ * The weather on the map (`components/map/WeatherChip.vue`) and its symbols. Imported by the chip alone, so it comes with the
+ * chip's chunk and is no part of the map page's first load. The chip stands at the top left of the terrain, where the
+ * review's card stands instead of it, and clear of a phone's notch when it lies on its side. It is a child of the screen and
+ * not of the terrain (as the panel has to be, `weather-box.css`), so the grid says where the terrain is.
+ *
+ * THE WEATHER IS THE LOWEST THING ON THE MAP. The chip and the forecast panel lie just over the map's canvas, and whatever
+ * the person has opened (the layers menu, the credits' box) or must act on (the map's tools, Stop sharing, the off-route
+ * warning, the bar's sheets, the pill to come in to the paths) lies over them or is left room by them, at every width. The
+ * two stand outside the terrain, so the terrain gives up its layer while they are there, and at one level what is in it
+ * comes later and lies over them.
+ * (A browser that still takes a size container for a layer of its own keeps the weather over the terrain's parts.)
+ */
+
+/*
+ * The weather's own colours, in both themes as `tokens.css` switches them. They are here so that no page carries them
+ * before it shows weather: the symbols' sun and lightning, moon, cloud and fog, rain (a text's colour too) and snow.
+ */
+:root {
+    --sun: #ffc162;
+    --moon: #d5dfbd;
+    --cloud: #d8e4dc;
+    --rain: #83c9ef;
+    --snow: #f1f8ff;
+}
+:root[data-theme='light'] {
+    --sun: #c97700;
+    --moon: #566a8c;
+    --cloud: #6f8a83;
+    --rain: #1c6a96;
+    --snow: #2f7fa8;
+}
+.map-weather {
+    position: absolute;
+    grid-row: terrain;
+    grid-column: 1 / -1;
+    top: var(--inset);
+    left: calc(var(--inset) + env(safe-area-inset-left, 0px));
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 44px;
+    /* On a narrow phone it ends short of the tools: the radar's sentence then takes two lines. */
+    max-width: calc(100% - 2 * var(--inset) - 54px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+    /* The target is 44 px with the pane's hairline. */
+    height: 44px;
+    padding: 0 12px 0 8px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    transition:
+        opacity var(--t-pane) var(--ease),
+        visibility var(--t-pane);
+}
+/* Beside the finder's column the terrain is the second one. */
+.map-screen.finding > .map-weather {
+    grid-area: terrain;
+}
+/* The rule above. */
+.map-screen:has(> .map-weather, .wx-panel) > .map-terrain {
+    z-index: auto;
+}
+/* The sign with no weather beside it stands in the middle of its 44 px. */
+.map-weather-alone {
+    justify-content: center;
+    padding: 0 9px;
+}
+.map-weather-sign {
+    display: flex;
+}
+/*
+ * The danger warnings' sign (`WarningSign.vue`), on the chip and in the panel: the level's colour, with a thin ring of the
+ * ink so that the darkest stands out on the dark glass, and ink or paper on it as on the sheet's signs.
+ */
+.warning-sign {
+    display: block;
+    flex: none;
+    width: 24px;
+    height: 24px;
+    --sign: var(--warning-3);
+    --on-sign: var(--warning-ink);
+    overflow: visible;
+}
+/* A weather warning of a colour nobody here knows: in no level's colour, as its badge in the sheet and on a route. */
+.warning-sign[data-level='0'] {
+    --sign: var(--warning-none);
+}
+.warning-sign[data-level='1'] {
+    --sign: var(--warning-1);
+}
+.warning-sign[data-level='2'] {
+    --sign: var(--warning-2);
+}
+.warning-sign[data-level='4'] {
+    --sign: var(--warning-4);
+    --on-sign: var(--warning-paper);
+}
+.warning-sign[data-level='5'] {
+    --sign: var(--warning-5);
+    --on-sign: var(--warning-paper);
+}
+.warning-sign-shape {
+    fill: var(--sign);
+    stroke: var(--ink);
+    stroke-width: 1;
+    stroke-linejoin: round;
+}
+.warning-sign-mark {
+    fill: none;
+    stroke: var(--on-sign);
+    stroke-width: 2.4;
+    stroke-linecap: round;
+}
+.warning-sign text {
+    fill: var(--on-sign);
+    font-size: 11px;
+    font-weight: 700;
+    text-anchor: middle;
+}
+.map-weather-degrees {
+    /* The letters of the panel's, which these become (`weather-grow.ts`). */
+    font-family: var(--display);
+    font-size: 1.0625rem;
+    letter-spacing: -0.045em;
+}
+.map-weather-rain,
+.map-weather-next,
+.map-weather-since {
+    font-size: 0.8125rem;
+}
+/* "Rain in about 25 min": the one part that may wrap, within the chip's height. */
+.map-weather-next {
+    min-width: 0;
+    line-height: 1rem;
+    text-align: left;
+    white-space: normal;
+}
+/* An old forecast says when it was fetched, quietly. */
+.map-weather-since {
+    color: var(--muted);
+    font-weight: 400;
+}
+/* On the narrowest phone, beside the tools, it takes two lines as the sentence before it does. */
+@media (max-width: 349.98px) {
+    .map-weather-next ~ .map-weather-since {
+        width: min-content;
+        line-height: 1rem;
+        text-align: left;
+        white-space: normal;
+    }
+}
+
+/*
+ * The symbols (`WeatherSymbol.vue`, drawn by `weather/symbol.ts`): each part in its colour above, so that both themes
+ * follow.
+ */
+.wx-symbol {
+    display: block;
+    flex: none;
+}
+.wx-symbol > svg {
+    display: block;
+    /* What goes out fades past the edge, and is not cut at it. */
+    overflow: visible;
+}
+/* Another weather in the same place: the old drawing goes out to the left as the new one comes in from the right, each fading, a
+   third of the symbol's width (32 units). */
+.wx-gone,
+.wx-came {
+    transition:
+        translate var(--t-pane) var(--ease),
+        opacity var(--t-pane) var(--ease);
+}
+.wx-gone {
+    translate: -11px 0;
+    opacity: 0;
+}
+@starting-style {
+    .wx-gone {
+        translate: 0 0;
+        opacity: 1;
+    }
+    .wx-came {
+        translate: 11px 0;
+        opacity: 0;
+    }
+}
+.wx-sun {
+    fill: var(--sun);
+}
+.wx-bolt {
+    fill: var(--sun);
+    stroke: var(--sun);
+    stroke-width: 0.8;
+    stroke-linejoin: round;
+}
+.wx-moon {
+    fill: var(--moon);
+}
+.wx-cloud {
+    fill: var(--cloud);
+}
+.wx-rays,
+.wx-fog,
+.wx-drop,
+.wx-flake {
+    fill: none;
+    stroke-linecap: round;
+}
+.wx-rays {
+    stroke: var(--sun);
+    stroke-width: 2;
+}
+.wx-fog {
+    stroke: var(--cloud);
+    stroke-width: 2.2;
+}
+.wx-drop {
+    stroke: var(--rain);
+    stroke-width: 2.3;
+}
+.wx-flake {
+    stroke: var(--snow);
+    stroke-width: 1.5;
+}

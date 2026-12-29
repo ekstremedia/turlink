@@ -1,0 +1,1655 @@
+/*
+ * The GPX tool's frame: the toolbar, the "Open GPX" panel on a field of contour lines, and
+ * the trip view (`.work`: the map, the inspector and the graphs in a grid). Only the Vue page of the tool uses these,
+ * so they are not in base.css, which the landing page inlines. The buttons, rows, notes and the photo's colours are
+ * base.css's and the tokens'; every colour here is a token, so both themes are the same rules.
+ *
+ * When a trip is open (or loading over one) the page is `.studio.trip`: the panel is hidden but for what the kept copy
+ * says, and the grid fills the window under the toolbar (`--bar` is the toolbar's height, `--pad` its side padding).
+ */
+.studio {
+    --bar: 64px;
+    --pad: 5vw;
+    min-height: 100svh;
+    display: flex;
+    flex-direction: column;
+    background: var(--base);
+}
+/* With a trip open every pane under the toolbar has its side margin: what stands above another stands on one line. */
+.trip {
+    --pad: 20px;
+}
+.stage {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+/* The toolbar: brand and tool's name, theme switch and help. The welcome panel has a shorter bar on phones. */
+.toolbar,
+.bar-start,
+.bar-end {
+    display: flex;
+    align-items: center;
+}
+.toolbar {
+    justify-content: space-between;
+    height: var(--bar);
+    position: relative;
+    gap: 6px;
+    padding: 0 var(--pad);
+    border-bottom: 1px solid var(--line);
+    background: var(--surface);
+    z-index: 4;
+}
+.bar-start {
+    gap: 20px;
+    min-width: 0;
+}
+.toolbar .brand {
+    font-size: 1.4rem;
+    gap: 6px;
+    /* The link is a target like any other: 44 px each way, with the mark at its left. */
+    min-height: 44px;
+    min-width: 44px;
+}
+.toolbar .brand svg {
+    width: 36px;
+}
+.bar-start :is(.divider, strong) {
+    display: none;
+}
+.bar-end {
+    gap: 12px;
+}
+.bar-end .btn {
+    font-size: 0.875rem;
+    padding: 0 12px;
+}
+.toolbar a.square {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+/* With a trip open: the file menu is the tool's name with a chevron (from 920 px; below it the "…" button at the end
+   has the same menu), and "Export" is the primary button, with its text from 680 px. */
+.file-menu {
+    display: none;
+    min-width: 0;
+    gap: 4px;
+    min-height: 44px;
+    padding: 0 8px;
+    border-radius: 10px;
+    font-weight: 700;
+}
+.file-menu span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.file-menu svg {
+    flex: none;
+}
+.studio .modal-head h2,
+.keep-line {
+    overflow-wrap: anywhere;
+}
+/* Save sits beside Export when there is room, and inside the file menu otherwise. */
+.bar-end .dirty {
+    color: var(--accent);
+    border-color: currentColor;
+}
+@media (width < 1024px) {
+    .bar-end .project-save {
+        display: none;
+    }
+}
+@media (min-width: 1024px) {
+    .stack > [data-menu='save'] {
+        display: none;
+    }
+}
+.file-menu:hover {
+    background: var(--line);
+}
+.bar-end .export {
+    min-width: 44px;
+}
+.bar-end .export span {
+    display: none;
+}
+.trip .bar-start .divider {
+    display: none;
+}
+/* The Overview/Edit switch (with a trip open): a segmented control made of buttons, like the edit tools' (`.pills`).
+   Words only on a phone, with the icons from 680 px. */
+.mode {
+    flex: none;
+}
+.mode svg {
+    display: none;
+}
+.pills {
+    display: flex;
+    gap: 2px;
+    padding: 3px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: rgba(var(--rgb), 0.88);
+}
+.pills button {
+    min-height: 44px;
+    padding: 0 10px;
+    border-radius: 9px;
+    color: var(--muted);
+    font-size: 0.86rem;
+    font-weight: 700;
+    gap: 7px;
+}
+.pills button:hover:not([aria-pressed='true']):not(:disabled) {
+    color: var(--ink);
+}
+.pills button[aria-pressed='true'] {
+    background: var(--raised);
+    color: var(--accent);
+    box-shadow: 0 1px 4px #0001;
+}
+/* Keep publishing visible even on a phone. The full label also names the compact button for assistive technology. */
+.bar-end .publish {
+    color: var(--accent);
+    border-color: currentColor;
+}
+.publish-short,
+.stack > .theme-control {
+    display: none;
+}
+@media (max-width: 1139px) {
+    .publish svg {
+        display: none;
+    }
+}
+@media (max-width: 919px) {
+    .publish-long {
+        display: none;
+    }
+    .publish-short {
+        display: inline;
+        /* The bar has one line for everything in it. */
+        font-size: min(1em, 19px);
+    }
+}
+@media (max-width: 839px) {
+    .trip .toolbar:has(.publish) .export span {
+        display: none;
+    }
+    .trip .toolbar:has(.publish) .bar-end {
+        gap: 6px;
+    }
+    .trip .toolbar:has(.publish) .btn {
+        min-width: 44px;
+        padding-inline: 10px;
+    }
+}
+/* The profile link is in the file menu until the toolbar has room for it. */
+@media (max-width: 679px) {
+    .trip .toolbar .brand {
+        font-size: 0;
+    }
+}
+@media (max-width: 919px) {
+    .trip .toolbar a.when-account {
+        display: none !important;
+    }
+}
+@media (max-width: 539px) {
+    .trip .toolbar {
+        --pad: 2px;
+        gap: 0;
+        container: bar / inline-size;
+    }
+    /* The room is spent where it is seen: between a word and its border, and between two buttons. */
+    .trip .bar-start {
+        flex: none;
+        margin-left: 8px;
+    }
+    .trip .bar-end,
+    .trip .toolbar:has(.publish) .bar-end {
+        gap: 4px;
+    }
+    .trip .toolbar:has(.publish) .btn {
+        padding-inline: 6px;
+    }
+}
+/* The theme switch moves to the file menu on the narrowest screens. */
+@media (max-width: 399px) {
+    .trip .toolbar:has(.publish) .btn {
+        font-size: clamp(0.8rem, 4vw, 0.875rem);
+    }
+    .trip .toolbar:has(.mode) .theme-control {
+        display: none;
+    }
+    .stack > .theme-control {
+        display: flex;
+    }
+}
+/* Phones under 360 px, and large text: only here do the buttons stand closer than elsewhere, or they would leave the window. */
+@container bar (max-width: 22rem) {
+    .trip .bar-start {
+        margin-left: 4px;
+    }
+    .trip .toolbar:has(.publish) .bar-end {
+        gap: 2px;
+    }
+    .trip .toolbar:has(.publish) .btn {
+        padding-inline: 2px;
+    }
+}
+/* The smallest phones, and any phone with large text (the width is counted in the text's own size): the switch gives up its words
+   for its icons, so that the brand is never lain over. */
+@container bar (max-width: 33rem) {
+    .mode svg {
+        display: block;
+    }
+    .mode button {
+        min-width: 44px;
+        padding: 0;
+    }
+    .mode button span {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+}
+
+/* What the viewer says (opening, the warning about a long track, why a file did not open), above the panel. Its sides
+   are the toolbar's, so the text starts where the brand does. */
+.notes {
+    flex: none;
+    padding: 0 var(--pad);
+}
+.notes p {
+    padding-top: 10px;
+    font-size: 0.9rem;
+}
+.trip .notes p:not(.sr-only) {
+    padding: 8px 0;
+}
+.notes .warn {
+    color: var(--accent);
+}
+.notes .error {
+    color: var(--danger);
+}
+
+/* The "Open GPX" panel on a field of contour lines. */
+.open-work {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 44px 5vw;
+}
+.open-work::before,
+.open-work::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+.open-work::before {
+    z-index: -2;
+    background: url(/images/contours.svg) center / cover;
+    opacity: 0.32;
+}
+.open-work::after {
+    z-index: -1;
+    background: linear-gradient(110deg, rgba(var(--rgb), 0.9), rgba(var(--rgb), 0.3));
+}
+/* A route drawn over the contours, where there is room for it. It is not data: the example trip has its own. */
+.mural {
+    display: none;
+    pointer-events: none;
+}
+.mural .border-path,
+.mural .trail-path {
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.mural .border-path {
+    stroke: rgba(var(--rgb), 0.6);
+    stroke-width: 12;
+}
+.mural .trail-path {
+    stroke: var(--brand);
+    stroke-width: 5.5;
+    stroke-dasharray: 8 9;
+}
+.open-panel {
+    position: relative;
+    padding: clamp(22px, 3.2vw, 42px);
+    border-radius: 22px;
+    width: min(100%, 455px);
+    border: 1px solid var(--line);
+    background: color-mix(in srgb, var(--surface) 96%, transparent);
+    backdrop-filter: blur(22px);
+    box-shadow: var(--shadow);
+}
+.open-panel h1 {
+    font-size: clamp(1.9rem, 3.5vw, 2.3rem);
+}
+.open-panel .case-note {
+    margin: 10px 0 23px;
+    text-wrap: pretty;
+}
+.open-panel .muted-line {
+    font-size: 0.83rem;
+}
+
+/* The drop zone, which is a label around the file input. */
+.drop-zone {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    width: 100%;
+    min-height: 158px;
+    border-radius: 14px;
+    border: 1.5px dashed color-mix(in srgb, var(--accent), transparent 35%);
+    background: var(--selected);
+    color: var(--accent);
+    cursor: pointer;
+    text-align: center;
+}
+.drop-zone:hover,
+.drop-zone.over {
+    background: var(--raised);
+    border-color: var(--accent);
+}
+/* The input is hidden (`sr-only`); its keyboard focus shows on the whole zone. */
+.drop-zone:has(:focus-visible) {
+    outline: 3px solid var(--focus);
+    outline-offset: 3px;
+}
+.drop-zone strong {
+    margin-top: 5px;
+    font-size: 1.125rem;
+}
+.drop-zone span,
+.open-item small {
+    display: block;
+    font-size: 0.87rem;
+    color: var(--muted);
+    font-weight: 400;
+}
+
+/* Reserve the three permanent actions before Vue mounts (app.html). */
+.open-list {
+    --row: 68px;
+    display: flex;
+    flex-direction: column;
+    min-height: calc(3 * var(--row));
+    margin: 20px 0;
+}
+.keep {
+    display: contents;
+}
+.open-item,
+.resume {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 14px;
+    width: 100%;
+    min-height: var(--row, 68px);
+    text-align: left;
+    font-weight: 700;
+}
+.open-item {
+    border-bottom: 1px solid var(--line);
+}
+.open-item > svg:first-child,
+.resume > svg {
+    color: var(--accent);
+    margin: 0 8px;
+}
+.open-item .more {
+    margin-left: auto;
+    color: var(--muted);
+}
+button.open-item:hover:not(:disabled),
+.resume:hover:not(:disabled) {
+    color: var(--accent);
+}
+.thumbnail {
+    width: 38px;
+    height: 38px;
+    flex: none;
+    border-radius: 9px;
+    /* A 76 px crop of the landing photograph (1 KB): the photograph itself is 223 KB. */
+    background: url(/images/morning-thumb.webp) center / cover;
+}
+/* The kept copy: the button that carries on and the one that removes it. The name may be long. */
+.draft {
+    gap: 4px;
+}
+.draft .resume {
+    flex: 1;
+    min-width: 0;
+}
+.draft .resume > span,
+.draft small {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.draft .remove svg {
+    color: var(--danger);
+}
+.tiles p {
+    flex: 1;
+    font-size: 0.9rem;
+    font-weight: 400;
+    color: var(--muted);
+}
+/* What is kept and why, and what was said about the kept copy: under the list, in that order in the markup too. */
+.keep-notes .fine {
+    margin: -8px 0 12px;
+    font-size: 0.8rem;
+    color: var(--muted);
+}
+.keep-notes .note {
+    font-size: 0.875rem;
+    color: var(--muted);
+    outline: none;
+}
+/* The status line is always in the page, and takes room only when it says something. */
+.keep-notes .note.filled,
+.keep-notes .note.error {
+    margin: 0 0 12px;
+}
+.keep-notes .note.error {
+    color: var(--danger);
+}
+
+/* With a trip open the panel is out of sight: the toolbar's file menu does what its rows did. What stays is the page's
+   one file input (it is inside the hidden drop zone, which `input.click()` still reaches) and the kept copy's messages,
+   which say what was done to it in the toolbar's own padding. */
+.open-work.compact {
+    flex: none;
+    display: block;
+    padding: 0;
+    overflow: visible;
+}
+.compact::before,
+.compact::after,
+.compact .mural,
+.compact .drop-zone,
+.compact .open-list {
+    display: none;
+}
+.compact .open-panel {
+    width: auto;
+    padding: 0 var(--pad);
+    border: 0;
+    border-radius: 0;
+    background: none;
+    backdrop-filter: none;
+    box-shadow: none;
+}
+.compact .keep-notes .note.filled,
+.compact .keep-notes .note.error {
+    margin: 0;
+    padding: 8px 0;
+}
+/* Nothing to say: the empty line stays in the page for a screen reader but out of the flow. */
+.compact .keep-notes:not(:has(.filled, .error)) {
+    position: absolute;
+}
+
+/* The trip view: the map over the inspector over the graphs on a phone, a metrics row from 680 px, a
+   side panel from 920 px. The window is the height of the tool (the language links are below it, as a footer), and more where
+   the parts need more: the graph's row grows with the notes under its plot, so that the plot is never drawn over them,
+   and on a short phone or with larger text the page scrolls. */
+.trip .stage {
+    flex: none;
+    min-height: max(calc(100svh - var(--bar)), 560px);
+}
+.work {
+    flex: 1;
+    min-height: 0;
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(180px, 1fr) auto minmax(clamp(162px, 23svh, 220px), auto);
+    grid-template-areas: 'map' 'info' 'chart';
+}
+.work.no-chart {
+    grid-template-rows: minmax(180px, 1fr) auto;
+    grid-template-areas: 'map' 'info';
+}
+.work > .map {
+    grid-area: map;
+}
+.work > .inspector {
+    grid-area: info;
+}
+.work > .chart {
+    grid-area: chart;
+}
+.drop-overlay {
+    position: fixed;
+    inset: 10px;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    border: 2px dashed var(--accent);
+    border-radius: 18px;
+    background: color-mix(in srgb, var(--base) 86%, transparent);
+    color: var(--accent);
+    font-size: 1.2rem;
+    font-weight: 700;
+    pointer-events: none;
+}
+
+/* The map fills its cell and keeps its own look in both themes. What it has to say sits on it as small chips (opaque, so
+   their text reads over any map). */
+.map {
+    position: relative;
+    /* The map's controls carry their own z-index (kart3d's is 5): kept inside the map, so that the details sheet
+       (z-index 4) is over all of them and not under the ones it passes. */
+    isolation: isolate;
+    min-height: 0;
+    /* What shows before the map's first tiles: the theme's own surface, so a dark page does not flash light. */
+    background: var(--surface);
+}
+/* The host is the viewer's own root, and MapLibre's and kart3d's CSS (outside the layers) make it `position: relative`
+   whatever is set here: so it fills its cell by size, not by `inset` (that left it 0 px high, a map that draws nothing). */
+.map-host {
+    width: 100%;
+    height: 100%;
+}
+.map-notes {
+    position: absolute;
+    left: 10px;
+    bottom: 10px;
+    max-width: calc(100% - 150px);
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    pointer-events: none;
+}
+.map-notes p {
+    padding: 6px 10px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--muted);
+    font-size: 0.8rem;
+}
+.map-notes .warn {
+    color: var(--accent);
+}
+.map-notes .fault {
+    color: var(--danger);
+}
+
+/* The inspector: the trip's name, its metrics, the rest of what the tool has, and where the trip is kept. */
+.inspector {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow: auto;
+    padding: 17px var(--pad) 14px;
+    border-top: 1px solid var(--line);
+    background: var(--surface);
+}
+.trip-title {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+.trip-title h1 {
+    font-size: 1.47rem;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+}
+.trip-title .muted-line {
+    margin-top: 6px;
+}
+.phone-detail {
+    flex: none;
+    background: var(--raised);
+}
+.phone-detail svg {
+    transition: rotate var(--t-pane) var(--ease);
+}
+.phone-detail[aria-expanded='true'] svg {
+    rotate: 180deg;
+}
+.metrics {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px 10px;
+    margin-top: 16px;
+}
+/* A label that takes two lines leaves the row's numbers on one line, and a short label stands right over its own number. */
+.metric {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+}
+.metric dt {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 0.75rem;
+    color: var(--muted);
+}
+.metric dt svg {
+    color: var(--accent);
+}
+.metric dd {
+    padding-top: 3px;
+    font-size: clamp(1.03rem, 4.35vw, 1.32rem);
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+}
+.metric dd small {
+    font-size: 0.72em;
+    font-weight: 600;
+    color: var(--muted);
+}
+/* An unknown value is words, and says why: small, and allowed to wrap, never a zero. */
+.metric dd.unknown small {
+    display: block;
+    font-size: 0.78rem;
+    font-weight: 400;
+    line-height: 1.3;
+}
+.metric:nth-child(n + 4) {
+    display: none;
+}
+.rest,
+.sidebar-end {
+    display: none;
+}
+.rest {
+    flex-direction: column;
+    gap: 20px;
+    margin-top: 20px;
+}
+.sidebar-end {
+    flex-direction: column;
+    gap: 6px;
+    margin-top: auto;
+    padding-top: 18px;
+}
+.sidebar-end .muted-line {
+    font-size: 0.8rem;
+}
+.keep-line {
+    font-size: 0.8rem;
+    color: var(--muted);
+}
+.keep-line.fault {
+    color: var(--danger);
+}
+/* Below 920 px the rest is in the sheet that the details button lifts over the map, with every metric. */
+@media (max-width: 919px) {
+    /* While the sheet slides, what hangs below the grid is not a longer page. */
+    .work.details {
+        overflow: clip;
+    }
+    /* The row the sheet was lifted from stays as high as it was (`TripView.vue`), so that the map keeps its size. */
+    .work.details::before {
+        content: '';
+        grid-area: info;
+        height: var(--row);
+    }
+    /* The graphs lie over the sheet and fade, so that they neither vanish under it nor pop out when it has gone. */
+    .work > .chart {
+        position: relative;
+        z-index: 5;
+        transition: opacity var(--t-pane) var(--ease);
+    }
+    .work > .chart[inert] {
+        opacity: 0;
+    }
+    .details .inspector {
+        /* Out of the grid's areas: the sheet is placed against the whole grid, not the row it was in. */
+        grid-area: auto;
+        position: absolute;
+        inset: auto 0 0;
+        z-index: 4;
+        max-height: 96%;
+        border-radius: 20px 20px 0 0;
+        box-shadow: var(--shadow);
+    }
+    .details .metric:nth-child(n + 4) {
+        display: flex;
+    }
+    .details .metrics {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .details :is(.rest, .sidebar-end) {
+        display: flex;
+    }
+    /* With the sheet down the tools and lists are out of sight and out of the tab order (display: none), but two things
+       must still reach the visitor: what an edit did (the toolbar's live region, which is read by a screen reader and
+       not drawn: display: none would silence it) and a failure to keep the trip (drawn, in the colour of a fault).
+       While editing there is no sheet: the tools are the inspector (`.editing`), drawn at every width. */
+    .work:not(.details, .editing) .rest {
+        display: contents;
+    }
+    /* `!important` because these boxes carry Tailwind's `flex`, and the utilities layer is read after this one. */
+    .work:not(.details, .editing) .rest > :not([data-edit='toolbar']),
+    .work:not(.details, .editing) [data-edit='toolbar'] > :not([data-edit='announcement']) {
+        display: none !important;
+    }
+    .work:not(.details, .editing) [data-edit='announcement'] {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+    .work:not(.details) .sidebar-end:has(.fault) {
+        display: flex;
+        padding-top: 0;
+        margin-top: 12px;
+    }
+    .work:not(.details) .sidebar-end > .muted-line {
+        display: none;
+    }
+    /* Editing, below 920 px: the tools are under the map, in the inspector, which scrolls when the tools
+       are more than fit; the graph is out of the way on a phone (further down) and under the tools from 680 px. */
+    .work.editing :is(.rest, .sidebar-end) {
+        display: flex;
+    }
+    .work.editing {
+        grid-template-rows: minmax(176px, 1fr) auto auto;
+    }
+    .work.editing.no-chart {
+        grid-template-rows: minmax(176px, 1fr) auto;
+    }
+    .work.editing > .inspector {
+        max-height: 54svh;
+    }
+}
+
+/* The speed or pace choice: a segmented control of two radio buttons; each label is a 44 px target. */
+.speed-switch {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    border: 0;
+    padding: 0;
+}
+.segmented {
+    display: flex;
+    padding: 3px;
+    border-radius: 10px;
+    background: var(--raised);
+}
+.segmented label {
+    position: relative;
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    text-align: center;
+    padding: 0 4px;
+    border-radius: 8px;
+    font-size: 0.85rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+.segmented label:has(:checked) {
+    background: var(--surface);
+    box-shadow: 0 0 0 1px var(--edge);
+    color: var(--accent);
+}
+.segmented label:has(:focus-visible) {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
+}
+
+.work.editing .rest {
+    margin-top: 0;
+}
+/* The small heading of a part of the panel (the before-and-after table, the suggestions), as the places have theirs. */
+.panel-h {
+    margin-bottom: 8px;
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--muted);
+}
+.square.outline {
+    border: 1px solid var(--edge);
+    background: rgba(var(--rgb), 0.24);
+}
+.work.editing > .inspector {
+    padding-bottom: 0;
+}
+.work.editing .sidebar-end {
+    padding-bottom: 14px;
+}
+
+/* The places of the file: an icon, a name and what the file says, on a dashed line. */
+.places {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+.places h2 {
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--muted);
+}
+.places ul {
+    position: relative;
+    margin-top: 4px;
+}
+.places ul::before {
+    content: '';
+    position: absolute;
+    left: 8px;
+    top: 14px;
+    bottom: 14px;
+    border-left: 1.5px dashed var(--edge);
+}
+.places li {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 10px;
+    min-height: 40px;
+    overflow-wrap: anywhere;
+}
+.places li svg {
+    background: var(--surface);
+    color: var(--accent);
+}
+/* The key points are buttons that put the cursor there: the whole row is the 44 px target. */
+.places li button {
+    width: 100%;
+    min-height: 44px;
+    justify-content: flex-start;
+    border-radius: 8px;
+    text-align: left;
+}
+.places li button:hover,
+.places li button:hover small {
+    color: var(--accent);
+}
+.places li span {
+    flex: 1;
+    min-width: 0;
+    font-weight: 700;
+    font-size: 0.9rem;
+}
+.places li small,
+.places .more {
+    color: var(--muted);
+    font-size: 0.8rem;
+}
+.places li .desc {
+    flex-basis: 100%;
+    padding-left: 27px;
+}
+.places .more {
+    display: block;
+    margin-top: 6px;
+}
+
+/* The graphs: a tab for each, the reading at the cursor, and the plot. */
+.chart {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    padding: 0 var(--pad) 16px;
+    border-top: 1px solid var(--line);
+    background: var(--surface);
+}
+.chart-head {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 52px;
+}
+/* The words stand on the pane's line, not the room round them. */
+.tabs {
+    display: flex;
+    gap: 13px;
+    min-width: 0;
+    margin-left: -4px;
+    overflow-x: auto;
+}
+.tabs button {
+    flex: none;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 4px;
+    font-size: 0.875rem;
+    font-weight: 700;
+    color: var(--muted);
+}
+.tabs button[aria-selected='true'] {
+    color: var(--accent);
+    box-shadow: inset 0 -2px 0 var(--accent);
+}
+.tabs button:hover {
+    color: var(--ink);
+}
+.tabs button[aria-selected='true']:hover {
+    color: var(--accent);
+}
+.tabs button:focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: -3px;
+}
+.readout {
+    flex: none;
+    font-size: 0.85rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.graph {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    /* As high as its parts at least: where there is less room, what is around it grows or scrolls. */
+    min-height: min-content;
+}
+.plot-wrap {
+    display: grid;
+    flex: 1;
+    min-height: min-content;
+    padding-top: 8px;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas: 'y plot' '. x';
+}
+.y-axis,
+.x-axis {
+    position: relative;
+    font-size: 0.72rem;
+    color: var(--muted);
+}
+.y-axis {
+    grid-area: y;
+    min-width: 3.6rem;
+}
+.y-axis span {
+    position: absolute;
+    right: 8px;
+    transform: translateY(-50%);
+    white-space: nowrap;
+}
+.x-axis {
+    grid-area: x;
+    height: 1.9em;
+}
+.x-axis span {
+    position: absolute;
+    top: 4px;
+    transform: translateX(-50%);
+    white-space: nowrap;
+}
+.x-axis span:first-child {
+    transform: none;
+}
+.x-axis span:last-child {
+    transform: translateX(-100%);
+}
+/* On a phone every other distance, or they run into each other. */
+@media (max-width: 679px) {
+    .x-axis span:nth-child(even) {
+        display: none;
+    }
+}
+.plot {
+    position: relative;
+    grid-area: plot;
+    min-height: 60px;
+    cursor: crosshair;
+    touch-action: pan-y;
+    user-select: none;
+    border-bottom: 1px solid var(--edge);
+    color: var(--accent);
+}
+.plot:focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
+}
+.plot svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    /* A value off the axis stops at the box's edge, where its mark says so: the line never runs over the tabs or the numbers. */
+    overflow: hidden;
+}
+.plot .grid-line {
+    stroke: var(--line);
+    stroke-dasharray: 3 4;
+}
+.plot .line {
+    fill: none;
+    stroke: var(--accent);
+    stroke-linejoin: round;
+}
+.plot .computed {
+    fill: none;
+    stroke: var(--ink);
+    stroke-linejoin: round;
+}
+.plot .clipped {
+    stroke: var(--muted);
+}
+.plot .break {
+    stroke: var(--edge);
+}
+.plot .band {
+    fill: var(--danger);
+}
+.plot .band-edge {
+    stroke: var(--danger);
+}
+.marker,
+.marker-dot {
+    position: absolute;
+    pointer-events: none;
+}
+.marker {
+    top: 0;
+    bottom: 0;
+    border-left: 1.5px dashed var(--accent);
+}
+.marker-dot {
+    width: 12px;
+    height: 12px;
+    transform: translate(-50%, -50%);
+    border: 2px solid var(--surface);
+    border-radius: 50%;
+    background: var(--accent);
+}
+.graph-note,
+.no-data {
+    flex: none;
+    margin-top: 6px;
+    font-size: 0.8rem;
+    color: var(--muted);
+}
+.graph-note.warn {
+    color: var(--accent);
+}
+
+/* The export dialog: what is exported, the file rows, and what is kept on this device. */
+.file-types {
+    display: grid;
+    gap: 8px;
+    margin-top: 14px;
+}
+.file-types > * {
+    border: 1px solid var(--line);
+    background: var(--raised);
+}
+.fine,
+.announcement {
+    margin-top: 12px;
+    font-size: 0.82rem;
+}
+.announcement {
+    min-height: 1.4em;
+}
+.full + .fine,
+.fine + .full {
+    margin-top: 14px;
+}
+
+/* Under the tool: that a new version is ready, and the language links. */
+.studio-foot {
+    padding-top: 6px;
+}
+.update {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    text-align: center;
+    font-size: 0.875rem;
+    color: var(--muted);
+}
+.update .warn {
+    color: var(--accent);
+}
+
+/* On a narrow phone the brand is its mark: the name is still its accessible name (the link's `aria-label`). */
+@media (max-width: 484px) {
+    .toolbar .brand {
+        font-size: 0;
+    }
+    /* A trip page's bar (it has the page's name where the tool has its file menu): with larger text the mark stays whole
+       and the button with words gives way, onto two lines. */
+    .trip .bar-start:has(strong) {
+        flex: none;
+    }
+    .trip .bar-end .btn:not(.export) {
+        padding-block: 4px;
+        line-height: 1.2;
+        white-space: normal;
+        text-wrap: balance;
+        text-align: center;
+    }
+}
+@media (min-width: 680px) {
+    .studio {
+        --bar: 72px;
+        --pad: 28px;
+    }
+    .bar-start :is(.divider, strong) {
+        display: block;
+    }
+    .trip .bar-start .divider {
+        display: none;
+    }
+    .bar-end .export span {
+        display: inline;
+    }
+    .mode svg {
+        display: block;
+    }
+    .pills button {
+        padding: 0 15px;
+        font-size: 0.915rem;
+    }
+    .work {
+        grid-template-rows: minmax(248px, 1fr) auto minmax(clamp(196px, 24svh, 270px), auto);
+    }
+    .work.no-chart {
+        grid-template-rows: minmax(248px, 1fr) auto;
+    }
+    .inspector {
+        padding: 20px var(--pad) 16px;
+    }
+    .trip-title h1 {
+        font-size: 1.75rem;
+    }
+    .metrics {
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        gap: 14px 12px;
+        margin-top: 18px;
+    }
+    .metric dt svg {
+        display: none;
+    }
+    .metric:nth-child(n + 4) {
+        display: flex;
+    }
+    .metric:nth-child(n + 7) {
+        display: none;
+    }
+    .details .metric:nth-child(n + 7) {
+        display: flex;
+    }
+    .details .metrics {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    .details .metric dt svg {
+        display: block;
+    }
+    .chart-head {
+        min-height: 58px;
+    }
+    .tabs {
+        gap: 25px;
+    }
+}
+/* A tablet's editing keeps the graph, under the tools. The tools are a short two columns and the graph a little lower than the
+   overview's, so that the map (which a finger drags a point on) keeps most of the height of a window that is not tall. */
+@media (min-width: 680px) and (max-width: 919px) {
+    .work.editing {
+        grid-template-rows: minmax(210px, 1fr) auto clamp(10.35rem, 16svh, 200px);
+    }
+    .work.editing.no-chart {
+        grid-template-rows: minmax(210px, 1fr) auto;
+    }
+    .work.editing > .chart {
+        display: flex;
+    }
+    .work.editing > .inspector {
+        max-height: 44svh;
+    }
+}
+/* While editing, notes under the graph come and go (a break, a computed height). The graph's row does not grow with them: a map
+   that changes size is drawn again, whole, at every such edit. Beside a side panel the row has room for one note from the
+   start; on a tablet the map needs that room more, and the graph's panel scrolls to it. */
+@media (min-width: 680px) {
+    .work.editing > .chart {
+        overflow: hidden auto;
+    }
+}
+/* Short phones: the map gives way to the graph and the inspector. */
+@media (max-width: 919px) and (max-height: 690px) {
+    .work {
+        grid-template-rows: minmax(190px, 1fr) auto minmax(152px, auto);
+    }
+    .work.no-chart {
+        grid-template-rows: minmax(190px, 1fr) auto;
+    }
+    .work.editing {
+        grid-template-rows: minmax(195px, 1fr) auto auto;
+    }
+    .work.editing.no-chart {
+        grid-template-rows: minmax(195px, 1fr) auto;
+    }
+}
+@media (max-width: 679px) {
+    .work.editing > .chart {
+        overflow: hidden auto;
+        padding-bottom: 6px;
+    }
+}
+/* On phones and short tablets the upload icon sits beside its label. Let every row
+   grow when text wraps and keep the whole label available to tap. */
+@media (max-width: 679px), (max-width: 919px) and (max-height: 1050px) {
+    .studio:has(.open-work:not(.compact)) {
+        --bar: 56px;
+    }
+    .open-work {
+        padding: 12px 4vw;
+    }
+    .open-panel {
+        padding: 14px;
+        border-radius: 18px;
+    }
+    .open-panel h1 {
+        font-size: 1.625rem;
+    }
+    .open-panel .case-note {
+        margin: 4px 0 12px;
+        font-size: 0.9375rem;
+        line-height: 1.35;
+    }
+    .drop-zone {
+        display: grid;
+        grid-template-columns: auto auto;
+        align-content: center;
+        min-height: 64px;
+        gap: 0 12px;
+        text-align: left;
+        padding: 8px;
+        line-height: 1.35;
+    }
+    .drop-zone > svg {
+        grid-row: span 2;
+        width: 28px;
+        height: 28px;
+    }
+    .drop-zone strong {
+        margin: 0;
+        font-size: 1rem;
+    }
+    .open-list {
+        --row: 44px;
+        margin: 8px 0 10px;
+        min-height: calc(2 * var(--row) + 56px);
+    }
+    .open-list .open-item,
+    .open-list .resume {
+        gap: 8px;
+        line-height: 1.3;
+    }
+    .open-list button.open-item,
+    .open-list .resume,
+    .tiles p {
+        padding-block: 8px;
+    }
+    .open-panel .muted-line,
+    .tiles p {
+        line-height: 1.35;
+        font-size: 0.8125rem;
+    }
+    .studio:not(.trip) .studio-foot {
+        padding: 0;
+    }
+    .studio:not(.trip) .studio-foot .languages ul {
+        padding: 0 0 4px;
+    }
+}
+@media (max-width: 679px) {
+    .open-work {
+        align-items: flex-start;
+    }
+}
+/* Where there is room beside the panel (from 920 px), it moves left and the route shows on the right. */
+@media (min-width: 920px) {
+    .trip .bar-start .divider {
+        display: block;
+    }
+    .file-menu {
+        display: flex;
+    }
+    .more-files {
+        display: none;
+    }
+    /* The switch is in the middle of the toolbar, whatever the widths of its two sides. */
+    .toolbar {
+        display: grid;
+        grid-template-columns: 1fr auto 1fr;
+    }
+    .bar-end {
+        grid-column: 3;
+        justify-self: end;
+    }
+    /* The profile link is in the toolbar again: the menu's row for it is for the narrower widths. */
+    .stack > [data-menu='profile'] {
+        display: none;
+    }
+    .edit-tip {
+        font-size: 0.95rem;
+    }
+    .work {
+        grid-template-columns: clamp(304px, 24.5vw, 390px) minmax(0, 1fr);
+        grid-template-rows: minmax(210px, 1fr) minmax(clamp(12.5rem, 26svh, 302px), auto);
+        grid-template-areas: 'info map' 'info chart';
+    }
+    .work.editing:not(.no-chart) {
+        grid-template-rows: minmax(210px, 1fr) clamp(12.5rem, 26svh, 302px);
+    }
+    .work.no-chart {
+        grid-template-rows: minmax(210px, 1fr);
+        grid-template-areas: 'info map';
+    }
+    .inspector {
+        /* It spans the map and the graph and scrolls: what is in it must not make those rows, or the page, taller. */
+        contain: size;
+        padding: 27px 24px 20px var(--pad);
+        border-top: 0;
+        border-right: 1px solid var(--line);
+    }
+    .metrics {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 18px 14px;
+        margin-top: 22px;
+        padding-top: 20px;
+        border-top: 1px solid var(--line);
+    }
+    .metric dt svg,
+    .details .metric dt svg {
+        display: block;
+    }
+    .metric:nth-child(n + 4),
+    .metric:nth-child(n + 7) {
+        display: flex;
+    }
+    .rest,
+    .sidebar-end {
+        display: flex;
+    }
+    .phone-detail {
+        display: none;
+    }
+    .trip-title h1 {
+        font-size: clamp(1.6rem, 2vw, 2.1rem);
+    }
+    .open-work {
+        padding: 12px 8vw;
+        justify-content: flex-start;
+    }
+    /* The file picker and its notes share the left column. The list has room for a
+       project, a draft or cached tiles, and account routes even before storage is read. */
+    .open-work:not(.compact) .open-panel {
+        display: grid;
+        width: min(100%, 864px);
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-rows: auto auto 1fr auto auto;
+        column-gap: clamp(24px, 3vw, 42px);
+        padding-block: clamp(22px, 10svh - 44px, 42px);
+    }
+    .drop-zone {
+        margin-bottom: 20px;
+    }
+    .open-list {
+        --row: 56px;
+        grid-area: 1 / 2 / -1;
+        /* In Spanish the cached tiles notice wraps to three lines, with 8px above and below. */
+        min-height: calc(5 * var(--row) + 82px);
+        margin: 0;
+    }
+    .open-list .open-item {
+        flex: 1 0 auto;
+    }
+    .tiles p {
+        padding-block: 8px;
+    }
+    .open-work::after {
+        background: linear-gradient(90deg, rgba(var(--rgb), 0.87), rgba(var(--rgb), 0.5) 38%, rgba(var(--rgb), 0.1));
+    }
+    .mural {
+        display: block;
+        position: absolute;
+        left: 29%;
+        top: 10%;
+        height: 86%;
+        width: 78%;
+    }
+}
+@media (min-width: 1140px) {
+    .studio {
+        --bar: 76px;
+    }
+    .pills.mode button {
+        min-width: 123px;
+    }
+    .inspector {
+        padding: 32px var(--pad) 22px;
+    }
+    .chart {
+        padding-bottom: 18px;
+    }
+    .chart-head {
+        min-height: 64px;
+    }
+    .toolbar .brand {
+        font-size: 1.58rem;
+    }
+    .toolbar .brand svg {
+        width: 41px;
+    }
+}
+
+/* The trip pages (`/trips/{uuid}`, `/t/{code}`): the trip view under the toolbar, as the tool has it, with a line or two above it
+   for the sharer's name and what the share hides, and the sentence a trip that is not there is replaced by. */
+.shared-facts p,
+.trip-simplified,
+.trip-running {
+    color: var(--muted);
+}
+.trip-simplified,
+.trip-running {
+    padding: 8px var(--pad);
+    font-size: 0.9rem;
+}
+/* A message in place of the viewer needs no minimum height for the map and graphs. */
+.trip .stage:has(.contour-message) {
+    flex: 1;
+    min-height: 0;
+}
+[data-trip-page='error']:has(.contour-message) {
+    display: flex;
+    flex: 1;
+}
+/* Anchors in the bar are as tall as its buttons. */
+.bar-end a.btn {
+    min-height: 44px;
+}
+
+/* The share sheet (`ShareSheet.vue`), a dialog on the trip page and on the map's review. Its fields are the map settings' in
+   look (a label over a 44 px control) so that the two read alike; the rules are here and not in map.css because the trip page
+   does not load that file. */
+.share-sheet {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+/* While the shares are on their way: about what the sheet holds without one, so that it does not jump when they come. */
+.share-sheet.waiting {
+    min-height: 42rem;
+}
+/* An empty line of status takes no room, and is still there to be read out when it is filled. */
+.share-sheet > p:empty {
+    position: absolute;
+}
+.share-sheet > section {
+    margin-top: 14px;
+}
+.share-sheet h3 {
+    margin-bottom: 6px;
+}
+.share-form {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+/* It is in sight from the start, at the sheet's foot, until one has scrolled to its own place. The frame round it is the sheet's
+   ground, so that what scrolls under it does not touch it. */
+.share-form > .btn.primary {
+    position: sticky;
+    bottom: -11px;
+    z-index: 1;
+}
+.share-form > .btn.primary::before {
+    content: '';
+    position: absolute;
+    inset: -13px -13px -17px;
+    border: 12px solid var(--surface);
+    border-bottom-width: 16px;
+    border-radius: 22px;
+    pointer-events: none;
+}
+.share-field {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    font-weight: 700;
+}
+.map-field select,
+.share-field select,
+.share-field input[type='text'] {
+    width: 100%;
+    min-height: 44px;
+    padding: 0 10px;
+    background: var(--raised);
+    color: var(--ink);
+    border: 1px solid var(--field-edge);
+    border-radius: 10px;
+}
+/* The browser's own arrow stands at the very edge, and Safari draws its own box: a chevron in the words' colour instead, two
+   halves of a triangle. The rule is one for the map's settings, the sheet and the play row's speeds (`trip-phone.css`). */
+:is(.map-field, .share-field) select,
+.trip-speed {
+    appearance: none;
+    padding-right: 30px;
+    background:
+        linear-gradient(45deg, transparent 50%, currentColor 50%) right 17px center / 5px 5px no-repeat,
+        linear-gradient(135deg, currentColor 50%, transparent 50%) right 12px center / 5px 5px no-repeat,
+        var(--raised);
+}
+.share-check {
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+}
+.share-check input {
+    flex: none;
+    width: 22px;
+    height: 22px;
+    accent-color: var(--accent);
+}
+.share-note {
+    color: var(--muted);
+    min-height: 0;
+}
+.share-fault {
+    color: var(--danger);
+}
+.share-made {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.share-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.share-list li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+/* The friends' part: radio and check groups, a row's buttons, and the form that changes a share inside its row. */
+.share-group {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+.share-group legend {
+    padding: 0;
+    margin-bottom: 4px;
+    font-weight: 700;
+}
+.share-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.share-edit {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: 100%;
+}
+.share-sheet section > :is(.share-form, .share-list, .btn) {
+    margin-top: 10px;
+}
+.share-what {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+.share-address {
+    overflow-wrap: anywhere;
+    font-weight: 700;
+}

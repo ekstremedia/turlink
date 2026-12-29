@@ -1,0 +1,220 @@
+/*
+ * The account screens in `AccountShell` (friends, edit profile, the administrators' password question): one panel on
+ * the photo of the landscape. Only the Vue pages use these, so they are not in base.css, which the landing page
+ * inlines. The photo, its veil, the fields and the buttons are base.css's.
+ */
+.account {
+    min-height: 100svh;
+    display: flex;
+    flex-direction: column;
+}
+.account::before {
+    top: 0;
+    background-position: 77% 50%;
+}
+.account::after {
+    background: linear-gradient(
+        rgba(var(--rgb), 0.85),
+        rgba(var(--rgb), 0.22) 33%,
+        rgba(var(--rgb), 0.22) 71%,
+        rgba(var(--rgb), 0.8)
+    );
+}
+.account-wrap {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 14px 0 48px;
+    flex: 1;
+}
+.account-panel {
+    width: min(100%, 460px);
+    background: color-mix(in srgb, var(--surface) 95%, transparent);
+    backdrop-filter: blur(18px);
+    border: 1px solid var(--line);
+    box-shadow: var(--shadow);
+    border-radius: 22px;
+    padding: clamp(20px, 4vw, 38px);
+}
+.account-panel h1 {
+    font-size: clamp(1.7rem, 4.4vw, 2.05rem);
+    letter-spacing: -0.045em;
+}
+.account-panel .case-note {
+    font-size: 0.875rem;
+    margin: 10px 0 24px;
+}
+.account-panel .primary {
+    min-height: 50px;
+    margin-top: 22px;
+    font-size: 1rem;
+}
+.account-links {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 7px;
+    color: var(--muted);
+    font-size: 0.89rem;
+    margin-top: 19px;
+    flex-wrap: wrap;
+}
+.account-links a {
+    display: inline-flex;
+    align-items: center;
+    /* A link in a sentence is still something to hit with a finger. */
+    min-width: 44px;
+    min-height: 44px;
+    font-weight: bold;
+    color: var(--accent);
+}
+/* The Friends link is a disabled button while a write is out: its words wrap, as the link's do. */
+.account-links .btn {
+    white-space: normal;
+    padding-block: 6px;
+}
+
+/* "Forgot your password?" under a field (`ForgotPasswordLink`): a link's look, ending where the field does. */
+.btn.field-aside {
+    padding-inline: 0;
+    color: var(--accent);
+}
+.btn.field-aside:hover {
+    text-decoration: underline;
+}
+
+/* The password, a form of its own under the profile's. */
+.settings-view {
+    margin-top: 24px;
+    padding-top: 20px;
+    border-top: 1px solid var(--line);
+}
+.settings-view h2 {
+    font-size: 1.1rem;
+    letter-spacing: -0.02em;
+}
+/* The form's button, as far under its last field as a `.primary` is; not every `.btn` of such a section. */
+.settings-view > .full {
+    margin-top: 22px;
+}
+.control select {
+    outline: none;
+    border: none;
+    padding: 0 10px;
+    min-height: 46px;
+    background: transparent;
+    font-size: 1rem;
+    font-weight: 400;
+    color: var(--ink);
+    min-width: 0;
+    width: 100%;
+}
+.control select option {
+    background: var(--surface);
+    color: var(--ink);
+}
+/* A choice between two: the whole row is the target, 44 px high. */
+.check {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 44px;
+    margin-top: 12px;
+    font-size: 0.91rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+.check input {
+    flex: none;
+    width: 22px;
+    height: 22px;
+    accent-color: var(--accent);
+}
+
+/* Friends: the add form, the line that says what was done, and the lists of people with their buttons. */
+.friends-add .primary {
+    margin-top: 14px;
+}
+.friends-status {
+    overflow-wrap: anywhere;
+    min-height: 1.5em;
+    margin-top: 14px;
+    font-size: 0.91rem;
+    color: var(--muted);
+}
+.friends-section {
+    margin-top: 24px;
+    padding-top: 20px;
+    border-top: 1px solid var(--line);
+}
+.friends-section h2 {
+    font-size: 1.1rem;
+    letter-spacing: -0.02em;
+}
+.friends-section .case-note {
+    margin: 8px 0 12px;
+}
+.friends-section ul {
+    list-style: none;
+    padding: 0;
+    margin: 8px 0 0;
+}
+.friends-section li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    padding: 12px 0;
+    border-top: 1px solid var(--line);
+}
+.friend-text {
+    flex: 1 1 10rem;
+    min-width: 0;
+    display: grid;
+    overflow-wrap: anywhere;
+}
+.friend-text small {
+    color: var(--muted);
+    overflow-wrap: anywhere;
+}
+.friend-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.friend-actions .btn {
+    white-space: normal;
+}
+/* The page's own "primary" rule (22 px of space above) is for a form's submit button, not a row's. */
+.friend-actions .primary {
+    margin-top: 0;
+    min-height: 44px;
+}
+
+@media (min-width: 680px) and (max-width: 849px) {
+    .account-wrap {
+        justify-content: flex-start;
+    }
+    .account-panel {
+        max-width: 64vw;
+    }
+    .account::before {
+        background-position: 74% 50%;
+    }
+}
+@media (min-width: 850px) {
+    .account-wrap {
+        justify-content: flex-start;
+        padding: 20px 0 65px;
+    }
+    .account::after {
+        background:
+            linear-gradient(180deg, rgba(var(--rgb), 0.7), transparent 23%, transparent 70%, rgba(var(--rgb), 0.76)),
+            linear-gradient(90deg, rgba(var(--rgb), 0.73), transparent 70%);
+    }
+}
+
+/* A display name can be a single word wider than a phone, including in the dialog title. */
+dialog:has(> .friends-confirm) {
+    overflow-wrap: anywhere;
+}

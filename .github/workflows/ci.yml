@@ -1,0 +1,298 @@
+name: CI
+
+on:
+    # Runs when a maintainer adds the label `ci` to a pull request, and again at each push while it has the
+    # label. Other events make a run whose jobs are skipped.
+    pull_request:
+        types: [labeled, synchronize]
+
+permissions:
+    contents: read
+
+# A newer run cancels an older one for the same PR or branch, but only a run
+# that will actually test: a pull request event the jobs skip (another label
+# added, a push to a PR without `ci`) gets a group of its own, or it would
+# cancel a real run in progress and then do nothing. The condition here and
+# the jobs' `if:` must stay the same.
+concurrency:
+    group: ${{ github.workflow }}-${{ github.event.pull_request.number }}-${{ (github.event_name == 'pull_request' && !((github.event.action == 'labeled' && github.event.label.name == 'ci') || (github.event.action == 'synchronize' && contains(github.event.pull_request.labels.*.name, 'ci')))) && github.run_id || 'test' }}
+    cancel-in-progress: true
+
+jobs:
+    rust:
+        name: Rust
+        if: >-
+            github.event_name == 'pull_request' &&
+            ((github.event.action == 'labeled' && github.event.label.name == 'ci') ||
+            (github.event.action == 'synchronize' && contains(github.event.pull_request.labels.*.name, 'ci')))
+        runs-on: ubuntu-latest
+        services:
+            # PostgreSQL 19 and PostGIS 3, as in docker/postgres.
+            postgres:
+                image: postgis/postgis:19-3.7
+                env:
+                    POSTGRES_PASSWORD: password
+                    POSTGRES_DB: laravel
+                ports:
+                    - 5432:5432
+                options: >-
+                    --tmpfs /var/lib/postgresql
+                    --health-cmd "pg_isready -U postgres"
+                    --health-interval 5s
+                    --health-timeout 5s
+                    --health-retries 10
+        env:
+            CARGO_TERM_COLOR: always
+            CARGO_INCREMENTAL: 0
+            # Over 60 integration binaries link the app. Their symbols and line tables filled the runner's disk.
+            CARGO_PROFILE_TEST_DEBUG: 0
+            CARGO_PROFILE_TEST_STRIP: symbols
+            # Keep cargo's build directory in the workspace, where rust-cache looks for it.
+            CARGO_BUILD_BUILD_DIR: '{workspace-root}/target'
+            DATABASE_URL: postgres://postgres:password@127.0.0.1:5432/laravel
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  # Later steps run repository code; leave no token behind in .git/config.
+                  persist-credentials: false
+
+            - uses: dtolnay/rust-toolchain@stable
+              with:
+                  components: rustfmt, clippy
+
+            # `--workspace` also covers crates/turlink-core, which the web application does not depend on.
+            - name: Check formatting
+              run: cargo fmt --all --check
+
+            - uses: Swatinem/rust-cache@v2
+              with:
+                  cache-on-failure: true
+
+            - name: Lint
+              run: cargo clippy --workspace --all-targets -- -D warnings
+
+            # The version the Docker image has.
+            - uses: taiki-e/install-action@v2
+              with:
+                  tool: nextest@0.9.154
+
+            # The runner's pg_dump 18 refuses the sync tests' PostgreSQL 19 databases.
+            - name: Use the database service's pg_dump
+              run: |
+                  mkdir "$RUNNER_TEMP/postgres-bin"
+                  docker cp "${{ job.services.postgres.id }}:/usr/lib/postgresql/19/bin/pg_dump" "$RUNNER_TEMP/postgres-bin/"
+                  "$RUNNER_TEMP/postgres-bin/pg_dump" --version
+                  echo "$RUNNER_TEMP/postgres-bin" >> "$GITHUB_PATH"
+
+            - name: Test
+              run: bin/rust-tests.sh
+
+    # Advisories, licences and sources of Cargo.lock (deny.toml). Only here, not in `make verify`: it fetches the advisory
+    # database. The action's tag fixes the cargo-deny version (0.22.2).
+    dependencies:
+        name: Dependencies
+        if: >-
+            github.event_name == 'pull_request' &&
+            ((github.event.action == 'labeled' && github.event.label.name == 'ci') ||
+            (github.event.action == 'synchronize' && contains(github.event.pull_request.labels.*.name, 'ci')))
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
+
+            - uses: EmbarkStudios/cargo-deny-action@v2.1.5
+              with:
+                  # The action's own image is older than the workspace's `rust-version`.
+                  rust-version: stable
+
+    frontend:
+        name: Frontend
+        if: >-
+            github.event_name == 'pull_request' &&
+            ((github.event.action == 'labeled' && github.event.label.name == 'ci') ||
+            (github.event.action == 'synchronize' && contains(github.event.pull_request.labels.*.name, 'ci')))
+        runs-on: ubuntu-latest
+        env:
+            CARGO_TERM_COLOR: always
+            CARGO_INCREMENTAL: 0
+            # Keep cargo's build directory in the workspace, where rust-cache looks for it.
+            CARGO_BUILD_BUILD_DIR: '{workspace-root}/target'
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
+
+            # `npm test` runs the Rust core against kart3d (tests/core_vs_kart3d.test.mjs) through
+            # `cargo run -p turlink-core --example stats`; without a toolchain those tests would skip.
+            # The component tests and the build need the WebAssembly core, which is built here and
+            # never committed: that needs the wasm32 target, and nothing else.
+            - uses: dtolnay/rust-toolchain@stable
+              with:
+                  targets: wasm32-unknown-unknown
+
+            - uses: Swatinem/rust-cache@v2
+              with:
+                  cache-on-failure: true
+
+            - uses: actions/setup-node@v7
+              with:
+                  node-version: 22
+                  cache: npm
+
+            - name: Install dependencies
+              run: npm ci
+
+            - name: Check the TurLink MCP guide
+              run: npm run test:guide
+
+            - name: Build the WebAssembly core
+              run: npm run build:wasm
+
+            - name: Typecheck
+              run: npm run types:check
+
+            - name: Lint and format
+              run: npm run check
+
+            - name: Test
+              run: npm test
+
+            - name: Component tests
+              env:
+                  # Vitest uses Vite’s serve mode to transform components without running the app’s HMR server.
+                  LARAVEL_BYPASS_ENV_CHECK: 1
+              run: npm run test:components
+
+            - name: Build assets
+              run: npm run build
+
+            - name: Bundle tests
+              run: npm run test:bundle
+
+    # The browser jobs all exercise the same release binary and built frontend.
+    browser-build:
+        name: Browser build
+        if: >-
+            github.event_name == 'pull_request' &&
+            ((github.event.action == 'labeled' && github.event.label.name == 'ci') ||
+            (github.event.action == 'synchronize' && contains(github.event.pull_request.labels.*.name, 'ci')))
+        runs-on: ubuntu-latest
+        env:
+            CARGO_TERM_COLOR: always
+            CARGO_INCREMENTAL: 0
+            CARGO_BUILD_BUILD_DIR: '{workspace-root}/target'
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
+
+            - uses: dtolnay/rust-toolchain@stable
+              with:
+                  targets: wasm32-unknown-unknown
+
+            - uses: Swatinem/rust-cache@v2
+              with:
+                  cache-on-failure: true
+
+            - uses: actions/setup-node@v7
+              with:
+                  node-version: 22
+                  cache: npm
+
+            - name: Install dependencies
+              run: npm ci
+
+            - name: Build assets
+              run: npm run build
+
+            - name: Build the server
+              run: cargo build --release --locked
+
+            - name: Package the browser build
+              # Tar preserves the server executable's permissions. The Mark scenarios also load the unbundled core.
+              run: tar -czf browser-build.tar.gz public/build resources/wasm/turlink_core.wasm target/release/turlink-web
+
+            - uses: actions/upload-artifact@v7
+              with:
+                  name: browser-build
+                  path: browser-build.tar.gz
+                  if-no-files-found: error
+                  retention-days: 1
+                  compression-level: 0
+                  overwrite: true
+
+    browser:
+        name: Browser (${{ matrix.name }})
+        needs: browser-build
+        if: >-
+            github.event_name == 'pull_request' &&
+            ((github.event.action == 'labeled' && github.event.label.name == 'ci') ||
+            (github.event.action == 'synchronize' && contains(github.event.pull_request.labels.*.name, 'ci')))
+        runs-on: ubuntu-latest
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    # Sharding by count alone packs Mark and the live updates into one long job.
+                    - { name: app 1/6, project: app, shard: 1/6, filter: --grep-invert }
+                    - { name: app 2/6, project: app, shard: 2/6, filter: --grep-invert }
+                    - { name: app 3/6, project: app, shard: 3/6, filter: --grep-invert }
+                    - { name: app 4/6, project: app, shard: 4/6, filter: --grep-invert }
+                    - { name: app 5/6, project: app, shard: 5/6, filter: --grep-invert }
+                    - { name: app 6/6, project: app, shard: 6/6, filter: --grep-invert }
+                    - { name: live 1/2, project: app, shard: 1/2, filter: --grep }
+                    - { name: live 2/2, project: app, shard: 2/2, filter: --grep }
+                    - { name: large GPX, project: big }
+                    - { name: speed, project: speed }
+        services:
+            postgres:
+                image: postgis/postgis:19-3.7
+                env:
+                    POSTGRES_PASSWORD: password
+                    POSTGRES_DB: laravel
+                ports:
+                    - 5432:5432
+                options: >-
+                    --tmpfs /var/lib/postgresql
+                    --health-cmd "pg_isready -U postgres"
+                    --health-interval 5s
+                    --health-timeout 5s
+                    --health-retries 10
+        env:
+            DATABASE_URL: postgres://postgres:password@127.0.0.1:5432/laravel
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
+
+            - uses: actions/setup-node@v7
+              with:
+                  node-version: 22
+                  cache: npm
+
+            - name: Install dependencies
+              run: npm ci
+
+            - uses: actions/download-artifact@v8
+              with:
+                  name: browser-build
+
+            - name: Restore the browser build
+              run: tar -xzf browser-build.tar.gz
+
+            - name: Install Chromium
+              run: npx playwright install --with-deps --only-shell chromium
+
+            - name: Browser tests
+              env:
+                  BROWSER_PROJECT: ${{ matrix.project }}
+                  BROWSER_SHARD: ${{ matrix.shard }}
+                  BROWSER_FILTER: ${{ matrix.filter }}
+                  LIVE_SPECS: '(admin-mark|agent-mcp|updates)\.spec\.ts'
+              # Project dependencies keep the benchmarks alone locally. CI gives each project its own runner.
+              run: |
+                  args=(--project "$BROWSER_PROJECT" --no-deps)
+                  if [[ -n "$BROWSER_FILTER" ]]; then args+=("$BROWSER_FILTER" "$LIVE_SPECS"); fi
+                  if [[ -n "$BROWSER_SHARD" ]]; then args+=(--shard "$BROWSER_SHARD"); fi
+                  npm run test:browser -- "${args[@]}"

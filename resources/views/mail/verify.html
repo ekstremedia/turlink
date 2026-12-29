@@ -1,0 +1,9 @@
+{#- The button opens the profile. It never verifies an address by itself. -#}
+{% extends "mail.base" %}
+
+{% block reason %}
+    <p style="font-size: 24px;"><strong>{{ code }}</strong></p>
+{% endblock %}
+{% block note %}
+    <p>{{ note }}</p>
+{% endblock %}

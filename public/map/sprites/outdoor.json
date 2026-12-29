@@ -1,0 +1,51 @@
+{
+  "peak": {
+    "x": 0,
+    "y": 0,
+    "width": 16,
+    "height": 16,
+    "pixelRatio": 1
+  },
+  "hut": {
+    "x": 17,
+    "y": 0,
+    "width": 16,
+    "height": 16,
+    "pixelRatio": 1
+  },
+  "camp": {
+    "x": 34,
+    "y": 0,
+    "width": 16,
+    "height": 16,
+    "pixelRatio": 1
+  },
+  "shelter": {
+    "x": 51,
+    "y": 0,
+    "width": 16,
+    "height": 16,
+    "pixelRatio": 1
+  },
+  "viewpoint": {
+    "x": 68,
+    "y": 0,
+    "width": 16,
+    "height": 16,
+    "pixelRatio": 1
+  },
+  "parking": {
+    "x": 85,
+    "y": 0,
+    "width": 16,
+    "height": 16,
+    "pixelRatio": 1
+  },
+  "info": {
+    "x": 102,
+    "y": 0,
+    "width": 16,
+    "height": 16,
+    "pixelRatio": 1
+  }
+}

@@ -1,0 +1,580 @@
+/*
+ * What every TurLink page is made of: the page itself, headings, buttons, the site header, the photo backdrop, dialogs,
+ * form fields and the notice. Read twice like tokens.css: built into app.css for the Vue pages and inlined by the plain
+ * views.
+ *
+ * In app.css this file sits in the `components` layer, under Tailwind's utilities, so a utility
+ * class on an element still wins. Nothing here may depend on Tailwind's reset: the landing page
+ * has none.
+ */
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+html {
+    font: 100%/1.5 var(--font);
+    background: var(--base);
+    color: var(--ink);
+    -webkit-text-size-adjust: 100%;
+}
+body,
+p,
+h1,
+h2,
+h3,
+h4,
+figure,
+dl,
+dd,
+ul {
+    margin: 0;
+}
+body {
+    min-width: 300px;
+    -webkit-font-smoothing: antialiased;
+}
+ul {
+    padding: 0;
+    list-style: none;
+}
+h1,
+h2,
+h3,
+.brand {
+    font-family: var(--display);
+    font-weight: 700;
+    line-height: 1.14;
+    letter-spacing: -0.033em;
+}
+h2 {
+    font-size: 1.45rem;
+}
+h3 {
+    font-size: 1.1rem;
+}
+a,
+button {
+    color: inherit;
+    cursor: pointer;
+    text-decoration: none;
+    -webkit-tap-highlight-color: transparent;
+}
+button,
+input,
+select {
+    font: inherit;
+}
+button {
+    padding: 0;
+    background: none;
+    border: 0;
+}
+a,
+button,
+input,
+select {
+    transition:
+        background-color var(--t-color,),
+        color var(--t-color,),
+        border-color var(--t-color,),
+        box-shadow var(--t-small),
+        scale var(--t-small);
+    transition-timing-function: var(--ease);
+}
+button:disabled {
+    opacity: 0.38;
+    cursor: default;
+}
+:focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: 3px;
+}
+::selection {
+    color: #102319;
+    background: var(--gold);
+}
+svg {
+    display: block;
+    flex-shrink: 0;
+}
+/* Text for screen readers only (Tailwind's `sr-only`, for the pages that have no Tailwind). */
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+/* Rows: everything that lines its children up on one line with a small gap. */
+button,
+.btn,
+.brand,
+.row,
+.header-end,
+.mast,
+.modal-head,
+.theme-control,
+.muted-line {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+button,
+.btn,
+.theme-control {
+    justify-content: center;
+}
+
+/* Buttons. 44 px is the smallest target a finger hits reliably. */
+.btn,
+.square {
+    min-height: 44px;
+    border-radius: 10px;
+    font-weight: 700;
+    font-size: 0.94rem;
+}
+.btn {
+    padding: 0 18px;
+    white-space: nowrap;
+    border: 1px solid transparent;
+}
+/* A button gives a little under the finger. */
+@media (prefers-reduced-motion: no-preference) {
+    :is(.btn, .square):active:not(:disabled) {
+        scale: 0.97;
+    }
+}
+.square {
+    min-width: 44px;
+}
+.btn.primary {
+    background: var(--primary);
+    color: var(--primary-text);
+}
+.btn.outline {
+    border-color: var(--edge);
+    background: rgba(var(--rgb), 0.24);
+    backdrop-filter: blur(12px);
+}
+.btn.primary:hover:not(:disabled) {
+    box-shadow:
+        inset 0 0 0 50px #ffffff20,
+        0 3px 14px #0001;
+}
+.btn.plain:hover,
+.btn.outline:hover:not(:disabled),
+.square:hover:not(:disabled),
+.stack > :hover {
+    background: var(--line);
+}
+.btn.danger {
+    background: #b7372e;
+    color: #fff;
+}
+.full {
+    width: 100%;
+}
+.muted-line {
+    font-size: 0.875rem;
+    color: var(--muted);
+    gap: 7px;
+}
+.divider {
+    height: 21px;
+    width: 1px;
+    background: var(--line);
+}
+.remove {
+    color: var(--danger);
+}
+
+/* The theme switch shows the theme it leads to: a sun in the dark, a moon in the light. */
+:root:not([data-theme='light']) .when-light,
+:root[data-theme='light'] .when-dark {
+    display: none;
+}
+/* The header's account links: the signed-in ones when the device says so (partials/theme.html). */
+:root:not([data-account]) .when-account,
+:root[data-account] .when-guest {
+    display: none !important;
+}
+
+/* The site header. */
+.wrap {
+    width: min(100% - 2 * var(--side), 1440px);
+    margin: 0 auto;
+}
+.mast {
+    justify-content: space-between;
+    height: 76px;
+    z-index: 4;
+    position: relative;
+}
+.brand {
+    view-transition-name: brand;
+    font-size: min(1.5rem, 8vw);
+    gap: 7px;
+    letter-spacing: -0.053em;
+    /* A target a finger hits: the wordmark is a link, and its text alone is 35 px tall. */
+    min-height: 44px;
+}
+.brand svg {
+    width: 39px;
+    color: var(--brand);
+}
+.wide-nav,
+.header-end > :is(.divider, .login, .btn) {
+    display: none;
+}
+/* The menu's sign ends on the page's line, not its 44 px of target. */
+.header-end {
+    gap: 4px;
+    margin-right: -13px;
+}
+
+/* A photo behind the page, veiled in the base colour so that text on it stays readable. */
+.landscape {
+    position: relative;
+    isolation: isolate;
+}
+.landscape::before,
+.landscape::after,
+.topo::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: -2;
+}
+.landscape::before {
+    background: var(--land) 78% 50% / cover no-repeat;
+    top: 23%;
+}
+.landscape::after {
+    z-index: -1;
+    background: linear-gradient(
+        180deg,
+        var(--base) 23%,
+        rgba(var(--rgb), 0.93) 33%,
+        rgba(var(--rgb), 0.61) 48%,
+        transparent 67%,
+        rgba(var(--rgb), 0.06) 83%,
+        var(--base) 100%
+    );
+}
+/* Faint contour lines, strongest at the edges. */
+.topo {
+    position: relative;
+    isolation: isolate;
+}
+.topo::before {
+    background: url(/images/contours.svg) center / cover;
+    opacity: 0.14;
+    mask-image: linear-gradient(95deg, #000, #0001 38%, #0001 65%, #000);
+}
+
+/* Dialogs, and the popovers that look like them (the menu, "About"). `margin: auto` is spelled out
+   because Tailwind's reset removes the browser's own, which is what centres them. */
+dialog,
+[popover] {
+    width: min(94vw, 445px);
+    /* The browser's own limit for a dialog, said for both: "About" is a popover, and was wider than the rest on a phone. */
+    max-width: calc(100% - 38px);
+    max-height: 91dvh;
+    /* What takes the focus is scrolled clear of the title, which stays. */
+    scroll-padding-block: 80px 12px;
+    margin: auto;
+    background: var(--surface);
+    color: var(--ink);
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    padding: 22px;
+    box-shadow: var(--shadow);
+}
+dialog::backdrop,
+[popover]::backdrop {
+    background: #0418139c;
+    backdrop-filter: blur(7px);
+}
+/* They rise a little as they come and sink as they go (R43). `allow-discrete` keeps a closed one drawn, over the page, until it
+   is gone; it takes no press meanwhile, and `AppDialog` makes it inert. `:is` forgives a browser without popovers, which would
+   otherwise drop the rule and leave every dialog unseen. Safari and Firefox have no `overlay` and take a closed dialog away at
+   once: there `AppDialog` shows it a last time as an inert popover (motion.css). A browser without the rest switches at once.
+   `:where` keeps these rules no stronger than `@starting-style`, which would otherwise lose, and nothing would ease in. */
+dialog,
+[popover],
+dialog::backdrop,
+[popover]::backdrop {
+    opacity: 0;
+    transition: var(--t-pane) var(--ease) allow-discrete;
+    transition-property: opacity, translate, display, overlay;
+}
+:is(dialog, [popover]) {
+    translate: 0 14px;
+    pointer-events: none;
+}
+:is(dialog[open], [popover]:popover-open:where(:not([inert]))) {
+    translate: 0 0;
+    pointer-events: auto;
+}
+:is(dialog[open], [popover]:popover-open:where(:not([inert]))),
+dialog[open]::backdrop,
+[popover]:popover-open:where(:not([inert]))::backdrop {
+    opacity: 1;
+}
+@starting-style {
+    :is(dialog[open], [popover]:popover-open) {
+        opacity: 0;
+        translate: 0 14px;
+    }
+    dialog[open]::backdrop,
+    [popover]:popover-open::backdrop {
+        opacity: 0;
+    }
+}
+/* The title and the ✕ over the content that scrolls: it reaches out through the dialog's padding, and the ✕ has the same room
+   above and beside it. The ✕ stays on the first line of a title that wraps, which is in the middle of its 44 px. */
+.modal-head {
+    position: sticky;
+    top: -22px;
+    z-index: 1;
+    align-items: flex-start;
+    justify-content: space-between;
+    margin: -22px -22px 8px;
+    padding: 14px 14px 8px 22px;
+    background: var(--surface);
+}
+.modal-head h2 {
+    padding-top: calc((44px - 1lh) / 2);
+}
+.modal-head button {
+    flex: none;
+}
+.stack > * {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 13px;
+    border-radius: 9px;
+    min-height: 51px;
+    padding: 0 12px;
+    width: 100%;
+    font-weight: 700;
+}
+.stack svg {
+    color: var(--accent);
+}
+.prose p,
+.case-note {
+    color: var(--muted);
+    line-height: 1.5;
+}
+.prose p {
+    margin-top: 7px;
+}
+.prose > * + h3,
+.prose .primary {
+    margin-top: 24px;
+}
+.confirm {
+    flex-wrap: wrap;
+    justify-content: end;
+    margin-top: 22px;
+}
+
+/* Form fields: a label over a bordered control that holds an icon, the input and maybe a button. */
+.field {
+    display: block;
+    margin-top: 15px;
+    font-size: 0.91rem;
+    font-weight: 700;
+}
+.control {
+    display: flex;
+    align-items: center;
+    margin-top: 6px;
+    background: rgba(var(--rgb), 0.83);
+    border: 1px solid var(--field-edge);
+    min-height: 48px;
+    border-radius: 10px;
+    color: var(--muted);
+    padding: 0 5px 0 14px;
+}
+.control:focus-within {
+    box-shadow: 0 0 0 3px var(--selected);
+    border-color: var(--focus);
+}
+.control input {
+    outline: none;
+    border: none;
+    padding: 0 10px;
+    min-height: 46px;
+    background: transparent;
+    font-size: 1rem;
+    font-weight: 400;
+    color: var(--ink);
+    min-width: 0;
+    width: 100%;
+}
+.control input::placeholder {
+    color: var(--faint);
+    opacity: 1;
+}
+.control button {
+    min-height: 44px;
+}
+.field.invalid .control {
+    border-color: var(--danger);
+}
+.field-error {
+    display: block;
+    margin-top: 6px;
+    font-size: 0.85rem;
+    font-weight: 400;
+    color: var(--danger);
+}
+
+/* Four plain links, in the footer of a page: the language is the address, and nothing about the choice is stored. */
+.languages ul {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0 6px;
+    padding: 4px 0 18px;
+    font-size: 0.875rem;
+}
+.languages a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 10px;
+    border-radius: 9px;
+    color: var(--muted);
+}
+/* All four on one line of a phone, and two and two on the narrowest. */
+@media (max-width: 389.98px) {
+    .languages ul {
+        max-width: 20rem;
+        margin-inline: auto;
+        column-gap: 0;
+    }
+    .languages a {
+        padding-inline: 8px;
+    }
+}
+@media (max-width: 339.98px) {
+    .languages ul {
+        max-width: 13rem;
+    }
+}
+.languages a:hover,
+.languages a[aria-current] {
+    color: var(--ink);
+}
+.languages a[aria-current] {
+    text-decoration: underline;
+    text-underline-offset: 0.25em;
+}
+
+@media (min-width: 530px) {
+    .header-end > .btn {
+        display: flex;
+    }
+    .landscape::before {
+        background-position: 88% 50%;
+    }
+}
+@media (min-width: 700px) {
+    .mast {
+        height: 90px;
+    }
+    .brand {
+        font-size: 1.7rem;
+    }
+    .brand svg {
+        width: 44px;
+    }
+    .landscape::before {
+        top: 0;
+        background-position: 75% center;
+    }
+}
+/* The links beside the brand, from where the longest language (Spanish) has them on one line. Under it they are in the menu. */
+@media (min-width: 1180px) {
+    .mast {
+        gap: clamp(36px, 5.4vw, 84px);
+        height: 100px;
+    }
+    .header-end {
+        gap: 22px;
+        margin: 0 0 0 auto;
+    }
+    .wide-nav,
+    .header-end > :is(.divider, .login) {
+        display: flex;
+        align-items: center;
+    }
+    .header-end .divider {
+        margin-left: -10px;
+    }
+    .header-end .burger {
+        display: none;
+    }
+    .wide-nav,
+    .login {
+        font-size: 0.96rem;
+        font-weight: 700;
+    }
+    .wide-nav {
+        gap: clamp(22px, 2.5vw, 42px);
+    }
+    /* 44 px each way, as every other target of the site: the padding alone makes a line of text 43 px, and "Hjem" is 38 wide. */
+    .wide-nav > *,
+    .login {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 44px;
+        min-height: 44px;
+        padding: 10px 0;
+        white-space: nowrap;
+    }
+    .wide-nav [aria-current],
+    .wide-nav > :hover,
+    .login:hover {
+        color: var(--accent);
+    }
+    .wide-nav [aria-current] {
+        box-shadow: inset 0 -2px var(--accent);
+    }
+}
+@media (min-width: 1180px) and (max-height: 850px) {
+    .mast {
+        height: 84px;
+    }
+}
+/* A page fades in over the one before it, and the brand glides to its new place. The browser does it,
+   between two documents of ours. */
+@media (prefers-reduced-motion: no-preference) {
+    @view-transition {
+        navigation: auto;
+    }
+}
+::view-transition-group(*),
+::view-transition-old(*),
+::view-transition-new(*) {
+    animation-duration: var(--t-screen);
+    animation-timing-function: var(--ease);
+}
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after,
+    ::backdrop {
+        transition: none !important;
+        animation: none !important;
+    }
+}

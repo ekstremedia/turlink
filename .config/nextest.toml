@@ -1,0 +1,28 @@
+# How `cargo nextest run` runs the Rust tests (bin/rust-tests.sh, CONTRIBUTING.md "Local checks").
+
+[profile.default]
+# As many tests at once as there are cores, in all the test programs together. `cargo test` runs the programs one after
+# another, so that the cores wait for the last test of each.
+fail-fast = false
+# Named while it runs, never stopped: a busy Mac makes any test slow.
+slow-timeout = "60s"
+status-level = "slow"
+final-status-level = "slow"
+
+# The longest tests start first, or the run ends with one of them alone.
+[[profile.default.overrides]]
+filter = '''
+binary(route_sequences) | binary(sync_prod) | binary(follow_walks)
+| test(/^the_order_and_the_pages_are_the_oracles/) | test(/a_view_holds_at_most_20000_cells/)
+| test(the_migration_gives_up_on_a_table_that_stays_held)
+| test(status_tells_of_a_refused_file_failed_runs_and_what_waits)
+| test(the_policy_answers_every_reader_of_every_trip_on_every_read_route)
+| test(friend_mail_recovers_after_the_delivery_insert_and_pre_send_lookup_fail)
+'''
+priority = 100
+
+# Compare the two login times once other tests have finished competing for CPU.
+[[profile.default.overrides]]
+filter = 'binary(api_passkeys) & test(=an_unknown_email_costs_the_same_hashing_as_a_wrong_password)'
+priority = -100
+threads-required = "num-test-threads"

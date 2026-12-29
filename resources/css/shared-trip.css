@@ -1,0 +1,30 @@
+/*
+ * The page of a share code on a phone (R49 of docs/map-screen.md): "Shared by" and the note about the hidden ends run as one
+ * compact line, which wraps only when a name makes it too long. Imported by `pages/SharedTrip.vue`, so no other page carries
+ * it. Under `.trip .notes`, whose padding it takes over (studio.css).
+ */
+@layer components {
+    /* Let the bar grow with “Walk the same trip” when large text needs a second line. */
+    #shared-page .toolbar {
+        height: auto;
+        min-height: var(--bar);
+        padding-block: 8px;
+    }
+    @media (max-width: 919px) {
+        .trip .notes.shared-facts {
+            padding-block: 8px;
+            font-size: 0.8rem;
+            line-height: 1.4;
+        }
+        .trip .shared-facts.notes p:not(.sr-only) {
+            display: inline;
+            padding: 0;
+            font-size: inherit;
+        }
+        .shared-facts p:not(:last-child)::after {
+            /* Safari before 17.4 and Firefox before 128 drop the whole line with an empty spoken text: they keep the dot. */
+            content: ' · ';
+            content: ' · ' / '';
+        }
+    }
+}

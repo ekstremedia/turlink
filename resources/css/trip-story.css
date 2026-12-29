@@ -1,0 +1,63 @@
+/* The stops of the visible walk. No marker from the original recording is rendered in a preview. */
+.walk-story {
+    border-top: 1px solid var(--edge);
+    padding-block: 12px;
+    font-size: 0.94rem;
+    overflow-wrap: anywhere;
+}
+.walk-description {
+    white-space: pre-line;
+    line-height: 1.5;
+    margin: 0 0 0.7rem;
+}
+.walk-story h2 {
+    color: var(--muted);
+    font-size: 0.82rem;
+    margin: 0;
+}
+.walk-point,
+.walk-links {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+.walk-point,
+.walk-links button {
+    min-height: 44px;
+    border: 0;
+    background: transparent;
+    color: var(--ink);
+    padding: 0;
+    text-align: start;
+    font: inherit;
+    cursor: pointer;
+}
+.walk-point {
+    width: 100%;
+    font-weight: 700;
+}
+.walk-point svg {
+    color: var(--accent);
+    flex: none;
+}
+.walk-point small {
+    margin-left: auto;
+    color: var(--muted);
+    font-weight: 400;
+    white-space: nowrap;
+}
+.walk-links {
+    flex-wrap: wrap;
+    gap: 0 16px;
+}
+.walk-links button {
+    color: var(--accent);
+    font-size: 0.88rem;
+}
+.walk-links button:hover,
+.walk-point:hover span {
+    text-decoration: underline;
+}
+.walk-stop + .walk-stop {
+    border-top: 1px solid var(--edge);
+}

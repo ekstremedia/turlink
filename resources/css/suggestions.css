@@ -1,0 +1,187 @@
+/* The account's suggestion list. Only the current page draws its route thumbnails. */
+.suggestions {
+    min-width: 0;
+    container-type: inline-size;
+}
+.suggestion-tabs {
+    display: flex;
+    gap: 4px;
+    border-bottom: 1px solid var(--line);
+}
+.suggestion-tabs button {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 44px;
+    padding: 6px 4px;
+    gap: 6px;
+    color: var(--muted);
+    font-size: 0.875rem;
+    font-weight: 700;
+    border-bottom: 2px solid transparent;
+}
+.suggestion-tabs span {
+    min-width: 1.55em;
+    border-radius: 1em;
+    padding-inline: 4px;
+    background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.suggestion-tabs button:hover:not(:disabled),
+.suggestion-tabs [aria-pressed='true'] {
+    color: var(--accent);
+}
+.suggestion-tabs [aria-pressed='true'] {
+    border-color: currentColor;
+}
+.suggestion-row {
+    display: grid;
+    grid-template-columns: 78px minmax(0, 1fr);
+    align-items: start;
+    gap: 9px 16px;
+    padding-block: 16px;
+}
+.suggestion-row + .suggestion-row,
+.suggestion-pages {
+    border-top: 1px solid var(--line);
+}
+.suggestion-row:last-child {
+    padding-bottom: 0;
+}
+.suggestion-thumb {
+    grid-row: span 2;
+    display: grid;
+    place-items: center;
+    aspect-ratio: 1;
+    border-radius: var(--radius);
+    color: var(--positive);
+    background: var(--raised);
+}
+.suggestion-trace {
+    width: 90%;
+    stroke: currentColor;
+    stroke-width: 2.4;
+    fill: none;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+}
+.suggestion-summary {
+    display: flex;
+    align-items: start;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 5px 12px;
+}
+.suggestion-summary > div {
+    flex: 1 1 10rem;
+    min-width: 0;
+}
+.suggestion-summary small {
+    font-size: 0.85rem;
+    margin-top: 2px;
+}
+.plan-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 9px;
+    border-radius: 20px;
+    background: color-mix(in srgb, currentColor 10%, transparent);
+    color: var(--muted);
+    font-size: 0.8125rem;
+    font-weight: 700;
+}
+.plan-status[data-status='pending'] {
+    color: var(--accent);
+}
+.plan-status[data-status='accepted'] {
+    color: var(--positive);
+}
+.plan-status:is([data-status='rejected'], [data-status='removed']) {
+    color: var(--danger);
+}
+.suggestion-row p,
+.suggestion-controls {
+    grid-column: 2;
+}
+.suggestion-controls,
+.suggestion-pages {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.suggestion-controls .btn {
+    min-width: 44px;
+    padding-inline: 12px;
+    gap: 7px;
+    font-size: 0.875rem;
+}
+.suggestion-more {
+    position: relative;
+    margin-inline-start: auto;
+}
+.suggestion-more [aria-expanded='true'] {
+    background: var(--line);
+    color: var(--accent);
+}
+.suggestion-menu {
+    position: absolute;
+    z-index: 2;
+    bottom: calc(100% + 4px);
+    right: 0;
+    width: max-content;
+    max-width: 75vw;
+    padding: 5px;
+    border: 1px solid var(--edge);
+    border-radius: var(--radius);
+    background: var(--raised);
+    box-shadow: var(--shadow);
+    transform-origin: bottom right;
+}
+.suggestion-menu .btn {
+    justify-content: start;
+    width: 100%;
+}
+.suggestion-pages {
+    padding-top: 8px;
+    justify-content: center;
+    color: var(--muted);
+    font-size: 0.875rem;
+    font-variant-numeric: tabular-nums;
+}
+.suggestion-pages button:first-child svg {
+    rotate: 180deg;
+}
+@container (max-width: 480px) {
+    .suggestion-row {
+        grid-template-columns: 66px minmax(0, 1fr);
+        gap: 10px 12px;
+        padding-block: 12px;
+    }
+    .suggestion-thumb {
+        grid-row: auto;
+        align-self: center;
+    }
+    .suggestion-row p,
+    .suggestion-controls {
+        grid-column: 1 / -1;
+    }
+    .suggestion-controls > .btn {
+        padding-inline: 8px;
+        flex: 1;
+    }
+    .suggestion-tabs button {
+        font-size: 0.8125rem;
+        gap: 4px;
+    }
+    .suggestion-tabs:has(button:nth-child(4)) {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+    }
+}
+@container (max-width: 370px) {
+    .suggestion-controls > a:not(:first-child) {
+        flex: none;
+    }
+    .suggestion-controls > a:not(:first-child) span {
+        display: none;
+    }
+}

@@ -1,0 +1,335 @@
+[
+  {
+    "LandSlideTypeList": [],
+    "EventId": "523913",
+    "Id": "525520",
+    "MasterId": "524321",
+    "Version": 3,
+    "LangKey": 2,
+    "CapStatus": "actual",
+    "MetId": null,
+    "MetName": null,
+    "CountyList": [
+      {
+        "Id": "33",
+        "Name": "Buskerud",
+        "MunicipalityList": null,
+        "HighestActivityLevel": null
+      },
+      {
+        "Id": "32",
+        "Name": "Akershus",
+        "MunicipalityList": null,
+        "HighestActivityLevel": null
+      }
+    ],
+    "MunicipalityList": [
+      {
+        "Id": "3305",
+        "Name": "Ringerike",
+        "WarningList": null
+      },
+      {
+        "Id": "3230",
+        "Name": "Gjerdrum",
+        "WarningList": null
+      },
+      {
+        "Id": "3209",
+        "Name": "Ullensaker",
+        "WarningList": null
+      }
+    ],
+    "MunicipalityCsvString": "3305;3230;3209;",
+    "MunicipalityCsvStringBefore2024": "3007;3032;3033;",
+    "MunicipalityCsvStringBefore2020": null,
+    "ActivityLevel": "4",
+    "ActivityLevelName": null,
+    "DangerType": "5",
+    "DangerTypeName": "Debris avalanches and debris flows",
+    "ValidFrom": "2023-08-08T07:00:00",
+    "ValidTo": "2023-08-09T06:59:00",
+    "NextWarningTime": "2023-08-08T15:30:00",
+    "PublishTime": "2023-08-08T11:44:00",
+    "FirstPublishTime": "2023-08-06T12:49:00",
+    "CreatedTime": "2023-08-08T10:31:00",
+    "DangerIncreaseDateTime": "2023-08-07T11:00:00",
+    "DangerDecreaseDateTime": "2023-08-11T12:00:00",
+    "MainText": "Debris avalanches and debris flows warning red level for Parts of South Norway",
+    "WarningText": "Steep slopes, as well as streams and rivers with high discharge, are particularly exposed. Rain is expected, followed by heavy showers in some places. The amount of precipitation, or its location, is somewhat uncertain. Follow the weather radar.",
+    "AdviceText": "Keep yourself updated about the development of the weather, the landslide and flood situation, and follow the weather radar. Keep away from steep slopes, as well as streams and rivers with high discharge. Keep water paths and culverts free of snow, ice, gravel, waste, twigs and leaves. Clogged waterways with dammed water may cause landslides. Contingency authorities must be prepared for the fact that building and infrastructure in general may be subject to serious incidents. River erosion may trigger minor soil slips, which again may reduce the soil stability along the river. Be aware of such soil slips in areas mapped with quick clay, and areas with marine deposits. If such observations are made, do not hesitate to alert responsible municipal emergency staff at the local kommune.",
+    "ConsequenceText": "Many landslides are expected, several with considerable consequences. Large slides may reach settlements, roads and railways. Debris flows may reach the valley bottom even if they are triggered high in the terrain.",
+    "LevelMeaningText": "Extreme situation that occurs very rarely, requires immediate attention and may cause severe damages. Red level is the highest of our warning levels.",
+    "CauseText": "",
+    "Area": "Deler av Sør-Norge",
+    "ExposedHeightType": 0,
+    "ExposedHeightValue": 0,
+    "ExposedHeightValue2": 2000,
+    "ExposedClimateType": 0,
+    "CauseList": [
+      {
+        "Id": 1,
+        "Name": "Rain"
+      },
+      {
+        "Id": 6,
+        "Name": "Soil saturation"
+      }
+    ],
+    "MicroBlogPostList": [],
+    "StationList": [],
+    "ImageUrlList": []
+  },
+  {
+    "LandSlideTypeList": [],
+    "EventId": "524322",
+    "Id": "525514",
+    "MasterId": "524322",
+    "Version": 4,
+    "LangKey": 2,
+    "CapStatus": "actual",
+    "MetId": null,
+    "MetName": null,
+    "CountyList": [
+      {
+        "Id": "03",
+        "Name": "Oslo",
+        "MunicipalityList": null,
+        "HighestActivityLevel": null
+      },
+      {
+        "Id": "33",
+        "Name": "Buskerud",
+        "MunicipalityList": null,
+        "HighestActivityLevel": null
+      }
+    ],
+    "MunicipalityList": [
+      {
+        "Id": "0301",
+        "Name": "Oslo",
+        "WarningList": null
+      },
+      {
+        "Id": "3301",
+        "Name": "Drammen",
+        "WarningList": null
+      },
+      {
+        "Id": "3303",
+        "Name": "Kongsberg",
+        "WarningList": null
+      }
+    ],
+    "MunicipalityCsvString": "0301;3301;3303;",
+    "MunicipalityCsvStringBefore2024": "0301;3005;3006;",
+    "MunicipalityCsvStringBefore2020": null,
+    "ActivityLevel": "3",
+    "ActivityLevelName": null,
+    "DangerType": "5",
+    "DangerTypeName": "Debris avalanches and debris flows",
+    "ValidFrom": "2023-08-08T07:00:00",
+    "ValidTo": "2023-08-09T06:59:00",
+    "NextWarningTime": "2023-08-08T15:30:00",
+    "PublishTime": "2023-08-08T11:44:00",
+    "FirstPublishTime": "2023-08-06T12:43:00",
+    "CreatedTime": "2023-08-08T10:19:00",
+    "DangerIncreaseDateTime": "2023-08-07T11:00:00",
+    "DangerDecreaseDateTime": null,
+    "MainText": "Debris avalanches and debris flows warning orange level for Parts of South Norway",
+    "WarningText": "Steep slopes, as well as streams and rivers with high discharge, are particularly exposed. Heavy rain is expected. Groundwater and soil moisture are high. The expected rain will increase the danger of landslides. The amount of precipitation, or its location, is somewhat uncertain. Follow the weather radar.",
+    "AdviceText": "Keep yourself updated about the development of the weather, the landslide and flood situation, and follow the weather radar. Keep away from steep slopes, as well as streams and rivers with high discharge. Keep water paths and culverts free of snow, ice, gravel, waste, twigs and leaves. Clogged waterways with dammed water may cause landslides. Municipalities, Counties and other emergency operators should continuously evaluate the need for preparedness and prevention measures.  River erosion may trigger minor soil slips, which again may reduce the soil stability along the river. Be aware of such soil slips in areas mapped with quick clay, and areas with marine deposits. If such observations are made, do not hesitate to alert responsible municipal emergency staff at the local kommune.",
+    "ConsequenceText": "Landslides are expected, some with considerable consequences. Large slides may reach settlements, roads and railways. Debris flows may reach the valley bottom even if they are triggered high in the terrain.",
+    "LevelMeaningText": "Severe situation that occurs rarely, requires contingency preparedness and may cause severe damages within some extent of the warning area. Orange level is the second highest of our alert levels.",
+    "CauseText": "",
+    "Area": "Deler av Sør-Norge",
+    "ExposedHeightType": 0,
+    "ExposedHeightValue": 0,
+    "ExposedHeightValue2": 2000,
+    "ExposedClimateType": 0,
+    "CauseList": [
+      {
+        "Id": 1,
+        "Name": "Rain"
+      },
+      {
+        "Id": 6,
+        "Name": "Soil saturation"
+      }
+    ],
+    "MicroBlogPostList": [],
+    "StationList": [],
+    "ImageUrlList": []
+  },
+  {
+    "LandSlideTypeList": [],
+    "EventId": "524322",
+    "Id": "525515",
+    "MasterId": "524324",
+    "Version": 4,
+    "LangKey": 2,
+    "CapStatus": "actual",
+    "MetId": null,
+    "MetName": null,
+    "CountyList": [
+      {
+        "Id": "15",
+        "Name": "Møre og Romsdal",
+        "MunicipalityList": null,
+        "HighestActivityLevel": null
+      },
+      {
+        "Id": "34",
+        "Name": "Innlandet",
+        "MunicipalityList": null,
+        "HighestActivityLevel": null
+      }
+    ],
+    "MunicipalityList": [
+      {
+        "Id": "1506",
+        "Name": "Molde",
+        "WarningList": null
+      },
+      {
+        "Id": "1525",
+        "Name": "Stranda",
+        "WarningList": null
+      },
+      {
+        "Id": "1539",
+        "Name": "Rauma",
+        "WarningList": null
+      }
+    ],
+    "MunicipalityCsvString": "1506;1525;1539;",
+    "MunicipalityCsvStringBefore2024": "1506;1525;1539;",
+    "MunicipalityCsvStringBefore2020": null,
+    "ActivityLevel": "2",
+    "ActivityLevelName": null,
+    "DangerType": "5",
+    "DangerTypeName": "Debris avalanches and debris flows",
+    "ValidFrom": "2023-08-08T07:00:00",
+    "ValidTo": "2023-08-09T06:59:00",
+    "NextWarningTime": "2023-08-08T15:30:00",
+    "PublishTime": "2023-08-08T11:44:00",
+    "FirstPublishTime": "2023-08-06T12:43:00",
+    "CreatedTime": "2023-08-08T10:19:00",
+    "DangerIncreaseDateTime": "2023-08-07T11:00:00",
+    "DangerDecreaseDateTime": null,
+    "MainText": "Debris avalanches and debris flows warning yellow level for Parts of South Norway",
+    "WarningText": "Steep slopes, as well as streams and rivers with high discharge, are particularly exposed. Rain is expected, followed by heavy showers in some places. Groundwater and soil moisture are high. The expected rain will increase the danger of landslides. The amount of precipitation, or its location, is somewhat uncertain. Follow the weather radar.",
+    "AdviceText": "Keep yourself updated about the development of the weather, the landslide and flood situation, and follow the weather radar. Keep away from steep slopes, as well as streams and rivers with high discharge. Keep water paths and culverts free of snow, ice, gravel, waste, twigs and leaves. Clogged waterways with dammed water may cause landslides. River erosion may trigger minor soil slips, which again may reduce the soil stability along the river. Be aware of such soil slips in areas mapped with quick clay, and areas with marine deposits. If such observations are made, do not hesitate to alert responsible municipal emergency staff at the local kommune.",
+    "ConsequenceText": "Landslides may be expected. Exposed railways and roads may be closed. Debris flows may reach the valley bottom even if they are triggered high in the terrain.",
+    "LevelMeaningText": "Situation which requires monitoring and may cause local damages. Yellow level is the lowest of our warning levels.",
+    "CauseText": "",
+    "Area": "deler av Sør-Norge",
+    "ExposedHeightType": 0,
+    "ExposedHeightValue": 0,
+    "ExposedHeightValue2": 2000,
+    "ExposedClimateType": 0,
+    "CauseList": [
+      {
+        "Id": 1,
+        "Name": "Rain"
+      },
+      {
+        "Id": 6,
+        "Name": "Soil saturation"
+      }
+    ],
+    "MicroBlogPostList": [],
+    "StationList": [],
+    "ImageUrlList": []
+  },
+  {
+    "LandSlideTypeList": [],
+    "EventId": "523913",
+    "Id": "525914",
+    "MasterId": "524719",
+    "Version": 8,
+    "LangKey": 2,
+    "CapStatus": "actual",
+    "MetId": null,
+    "MetName": null,
+    "CountyList": [
+      {
+        "Id": "33",
+        "Name": "Buskerud",
+        "MunicipalityList": null,
+        "HighestActivityLevel": null
+      },
+      {
+        "Id": "32",
+        "Name": "Akershus",
+        "MunicipalityList": null,
+        "HighestActivityLevel": null
+      }
+    ],
+    "MunicipalityList": [
+      {
+        "Id": "3305",
+        "Name": "Ringerike",
+        "WarningList": null
+      },
+      {
+        "Id": "3310",
+        "Name": "Hole",
+        "WarningList": null
+      },
+      {
+        "Id": "3320",
+        "Name": "Flå",
+        "WarningList": null
+      }
+    ],
+    "MunicipalityCsvString": "3305;3310;3320;",
+    "MunicipalityCsvStringBefore2024": "3007;3038;3039;",
+    "MunicipalityCsvStringBefore2020": null,
+    "ActivityLevel": "4",
+    "ActivityLevelName": null,
+    "DangerType": "5",
+    "DangerTypeName": "Debris avalanches and debris flows",
+    "ValidFrom": "2023-08-09T07:00:00",
+    "ValidTo": "2023-08-10T06:59:00",
+    "NextWarningTime": "2023-08-09T15:30:00",
+    "PublishTime": "2023-08-09T14:40:00",
+    "FirstPublishTime": "2023-08-07T15:15:00",
+    "CreatedTime": "2023-08-09T10:11:00",
+    "DangerIncreaseDateTime": "2023-08-07T11:00:00",
+    "DangerDecreaseDateTime": "2023-08-11T12:00:00",
+    "MainText": "Debris avalanches and debris flows warning red level for Parts of South Norway",
+    "WarningText": "Steep slopes, as well as streams and rivers with high discharge, are particularly exposed. Rain is expected, followed by heavy showers in some places. The amount of precipitation, or its location, is somewhat uncertain. Follow the weather radar.",
+    "AdviceText": "Keep yourself updated about the development of the weather, the landslide and flood situation, and follow the weather radar. Keep away from steep slopes, as well as streams and rivers with high discharge. Keep water paths and culverts free of snow, ice, gravel, waste, twigs and leaves. Clogged waterways with dammed water may cause landslides. Contingency authorities must be prepared for the fact that building and infrastructure in general may be subject to serious incidents. River erosion may trigger minor soil slips, which again may reduce the soil stability along the river. Be aware of such soil slips in areas mapped with quick clay, and areas with marine deposits. If such observations are made, do not hesitate to alert responsible municipal emergency staff at the local kommune.",
+    "ConsequenceText": "Landslides are expected, some with considerable consequences. Large slides may reach settlements, roads and railways. Along the watercourses in the flood areas high discharge can lead to erosion of masses at the foot of slopes. Rapid decline of water levels after flood can also cause local landslides. Debris flows may reach the valley bottom even if they are triggered high in the terrain.",
+    "LevelMeaningText": "Extreme situation that occurs very rarely, requires immediate attention and may cause severe damages. Red level is the highest of our warning levels.",
+    "CauseText": "",
+    "Area": "Deler av Sør-Norge",
+    "ExposedHeightType": 0,
+    "ExposedHeightValue": 0,
+    "ExposedHeightValue2": 2000,
+    "ExposedClimateType": 0,
+    "CauseList": [
+      {
+        "Id": 1,
+        "Name": "Rain"
+      },
+      {
+        "Id": 6,
+        "Name": "Soil saturation"
+      }
+    ],
+    "MicroBlogPostList": [
+      {
+        "Id": 193628,
+        "WarningId": 525914,
+        "EventId": 523913,
+        "Version": 1,
+        "DateTime": "2023-08-09T12:18:00",
+        "Text": "Stor Elvdal er nedgradert til gult farenivå."
+      }
+    ],
+    "StationList": [],
+    "ImageUrlList": []
+  }
+]

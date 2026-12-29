@@ -1,0 +1,16 @@
+; The queue worker (QUEUE_CONNECTION in .env). A worker runs the code it was compiled with, so restart it with the server.
+; An example with made-up paths and a made-up user. Copy it to /etc/supervisor/conf.d/turlink-queue.conf and change them.
+[program:turlink-queue]
+command=/srv/turlink/target/release/turlink-web queue:work
+directory=/srv/turlink
+user=turlink
+environment=HOME="/srv/turlink"
+autostart=true
+autorestart=true
+startsecs=2
+stopsignal=TERM
+stopwaitsecs=60
+redirect_stderr=true
+stdout_logfile=/var/log/supervisor/turlink-queue.log
+stdout_logfile_maxbytes=20MB
+stdout_logfile_backups=5

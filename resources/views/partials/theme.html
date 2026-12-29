@@ -1,0 +1,17 @@
+{#
+    The theme's inline script, in the head of every page's own document (the plain views and the Vue
+    root view) so that it runs before the first paint. Some of them carry another script besides.
+
+    It paints the page in the theme the visitor chose on this device (`turlink-theme` in localStorage,
+    `light` or `dark`) and, while nothing is chosen, in the device's own (`prefers-color-scheme`,
+    followed while the page is open). It also marks the document when the device has logged in
+    (`turlink-account`, a hint that lets a cacheable page show "My profile" without a session: the
+    server still decides on /profile), and makes every `data-theme-switch` button switch and remember
+    the theme. The first press marks the page (data-flip) so the palette or the ridge photographs can fade.
+    The server cannot know the device's setting, so its `data-theme="dark"` is only what a
+    browser without scripts shows, with the guest links. Written in old JavaScript so that no browser
+    stops at the syntax. Tested in tests/theme_script.test.mjs, tests/landing.rs and
+    tests/browser/theme.spec.ts.
+-#}
+<meta name="theme-color" content="#081f19">
+<script>!function(d,r){var k='turlink-theme',m=window.matchMedia&&matchMedia('(prefers-color-scheme: light)'),c;function a(t){r.dataset.theme=t;d.querySelector('meta[name=theme-color]').content=t=='light'?'#e9f0e8':'#081f19'}function f(){a(c=='light'||c=='dark'?c:m&&m.matches?'light':'dark')}try{var s=localStorage;c=s.getItem(k);if(s.getItem('turlink-account'))r.dataset.account=''}catch(e){}f();m&&m.addEventListener&&m.addEventListener('change',f);d.addEventListener('click',function(e){if(!(e.target.closest&&e.target.closest('[data-theme-switch]')))return;r.dataset.flip=1;a(c=r.dataset.theme=='light'?'dark':'light');try{localStorage.setItem(k,c)}catch(e){}})}(document,document.documentElement)</script>

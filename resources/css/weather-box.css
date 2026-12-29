@@ -1,0 +1,944 @@
+/*
+ * The forecast panel (`components/map/WeatherBox.vue` and `WeatherDay.vue`). Imported by the panel alone, so it is fetched
+ * with it, once the chip is about to be pressed; the weather's colours and symbols are the chip's (`weather.css`), which is
+ * always there before it. Its height is its content's, made to fit: it scrolls only where the window is too low for it, and on a
+ * phone while a route is followed, where the map has the more use of the room.
+ *
+ * From 744 px it is a pane at the top left of the map, where the chip stands, clear of the tools' column and the credits'
+ * line; under it, a sheet edge to edge at the foot of the screen, in the finder's row of the screen's grid, so that the map
+ * ends where it begins. Up to 640 px high the days lose their symbols, and a low window has now and the days to the left of
+ * the chosen day where the panel is wide enough.
+ *
+ * It is the lowest thing on the map, as the chip is (`weather.css` says the rule, and makes the terrain give up its layer).
+ *
+ * It is two layers in one place. `.wx-panel` is the place itself: where it stands, how high it may be, what is out of reach.
+ * `.wx-pane` is its ground (the glass, the hairline, the shadow) and holds nothing. `.wx-room` holds the forecast, scrolls, and
+ * is the container the layout asks. So the ground can change its size without the forecast being laid out again.
+ */
+/* Without both cards the wrappers leave the panel in the map grid, including the phone sheet. */
+.wx-stack,
+.wx-cards {
+    display: contents;
+}
+.wx-stack,
+.wx-panel {
+    position: absolute;
+    grid-row: terrain;
+    grid-column: 1 / -1;
+    z-index: 1;
+    top: var(--inset);
+    left: calc(var(--inset) + env(safe-area-inset-left, 0px));
+    width: min(420px, 100% - 2 * var(--inset));
+    max-height: calc(100% - 2 * var(--inset));
+}
+.wx-panel {
+    display: flex;
+    flex-direction: column;
+    /* The room of the pane's hairline. */
+    border: 1px solid transparent;
+    transform-origin: 0 0;
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+}
+.wx-pane {
+    position: absolute;
+    inset: -1px;
+}
+.wx-room {
+    /* Over the pane. */
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    container: wx / inline-size;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    /* Inside the pane's corners and hairline. */
+    border-radius: 12px;
+}
+/* What rises into its place is no reason to scroll. */
+.wx-body {
+    overflow: clip;
+}
+/*
+ * The chip becomes the panel, and the panel the chip (`weather-grow.ts` moves the pane, the cut and the symbol with the
+ * degrees). While the panel is on the screen it is the ground of both: the chip has none, nor a symbol or degrees of its own, and
+ * what else it says fades over the pane. The panel goes and the chip's ground is there in one frame, on the same rectangle.
+ */
+.map-screen:has(.wx-grown) > .map-weather {
+    border-color: transparent;
+    outline: none;
+    background: none;
+    box-shadow: none;
+    backdrop-filter: none;
+    translate: none;
+    opacity: 1;
+    transition: none;
+}
+.map-screen:has(.wx-grown) > .map-weather > * {
+    translate: none;
+    scale: 1;
+    transition: opacity var(--t-small) var(--ease) calc(var(--t-screen) - var(--t-small));
+}
+.map-screen:has(.wx-grown) > .map-weather > :is(.wx-symbol, .map-weather-degrees) {
+    visibility: hidden;
+}
+.map-screen:has(.wx-grown) > .map-weather[inert] > * {
+    opacity: 0;
+    transition: opacity var(--t-small) var(--ease);
+}
+.wx-now > .wx-symbol,
+.wx-degrees {
+    transform-origin: 0 0;
+}
+/*
+ * The rest of the forecast comes in behind the edge in four waves, not row by row: now, where and the next two hours, the days,
+ * and the chosen day. On the way out it all fades at once. The delays are parts of a small thing's time, `--wave` of them.
+ */
+.wx-now > div,
+.wx-actions,
+.wx-where,
+.wx-nowcast,
+.wx-days,
+.wx-chosen,
+.wx-foot {
+    --wave: 1;
+    --wait: calc(var(--t-small) / 4 * var(--wave));
+    transition:
+        opacity var(--t-small) var(--ease) var(--wait),
+        translate var(--t-small) var(--ease) var(--wait),
+        background-color var(--t-color,) var(--ease),
+        scale var(--t-small) var(--ease);
+}
+.wx-where,
+.wx-nowcast {
+    --wave: 2;
+}
+.wx-days {
+    --wave: 3;
+}
+.wx-chosen,
+.wx-foot {
+    --wave: 4;
+}
+.wx-grown[inert] :is(.wx-now > div, .wx-actions, .wx-where, .wx-nowcast, .wx-days, .wx-chosen, .wx-foot) {
+    --wave: 0;
+    opacity: 0;
+}
+/* The warnings come and go by themselves too (`comes`). */
+.wx-grown[inert] .wx-warnings {
+    opacity: 0;
+    transition-duration: var(--t-small);
+}
+@starting-style {
+    .map-screen:has(.wx-grown) > .map-weather {
+        translate: none;
+        opacity: 1;
+    }
+    .map-screen:has(.wx-grown) > .map-weather > * {
+        opacity: 0;
+    }
+    .wx-now > div,
+    .wx-actions,
+    .wx-where,
+    .wx-nowcast,
+    .wx-days,
+    .wx-chosen,
+    .wx-foot {
+        opacity: 0;
+        translate: 0 8px;
+    }
+}
+/* Beside the finder's column the terrain is the second one. */
+.map-screen.finding :is(.wx-panel, .wx-stack) {
+    grid-area: terrain;
+}
+@media (min-width: 744px) {
+    /* The tools' column (46 px, and 8 between) and the credits' line (44 px, and 8) stay free, on a low window too. */
+    .wx-stack,
+    .wx-panel {
+        width: min(420px, 100% - 2 * var(--inset) - 54px - env(safe-area-inset-left, 0px));
+        max-height: calc(100% - 2 * var(--inset) - var(--clear) - 52px);
+    }
+}
+/* The pill that offers to come in to the route paths is at the top of the map too, and steps to the right of the pane
+   where that is 420 px wide and leaves it room. */
+@media (min-width: 744px) and (min-height: 510.02px) {
+    @container (min-width: 720px) {
+        .map-screen:has(.wx-panel:not([inert])) .route-zoom {
+            left: calc(420px + 2 * var(--inset));
+        }
+    }
+}
+/* Where there is no room there (the finder's column leaves the map under 720 px, or the window is low and the pane up to
+   760 px wide), the pane stands under the pill. */
+@media (min-width: 744px) and (max-width: 1111.98px) and (min-height: 510.02px) {
+    .map-screen.finding:has(.route-zoom:not([inert])) :is(.wx-stack, .wx-panel) {
+        top: calc(var(--inset) + 52px);
+        max-height: calc(100% - 2 * var(--inset) - var(--clear) - 104px);
+    }
+}
+@media (min-width: 744px) and (max-height: 510px) {
+    .map-screen:has(.route-zoom:not([inert])) :is(.wx-stack, .wx-panel) {
+        top: calc(var(--inset) + 52px);
+        max-height: calc(100% - 2 * var(--inset) - var(--clear) - 104px);
+    }
+}
+@media (max-width: 743.98px) {
+    /* The screen's layout for the sheet (`forecasting`, `MapScreen.vue`) is here and not in `map.css`: only a page that has
+       fetched the panel can be in it, and `/map` does not carry it up front. The terrain ends where the sheet begins, the bar
+       out or not, and a finder on its way out holds no room there. */
+    .map-screen.forecasting.no-bar:not(.immersive) {
+        --clear: 0px;
+    }
+    .map-screen.forecasting:not(.immersive) .map-terrain {
+        grid-area: terrain;
+    }
+    /* While a route is followed there is no navbar over the map. */
+    .map-screen.forecasting.bare:not(.immersive) .map-terrain {
+        grid-row-start: 1;
+    }
+    .map-screen.forecasting .map-finder[inert] {
+        position: absolute;
+        inset: auto 0 0;
+    }
+    .map-screen:has(.wx-panel) {
+        /* On its way between the chip and the foot of the screen the sheet passes the scale and the credits: over them, and under
+           the bar. At rest it is under everything again. */
+        --over: 4;
+    }
+    .map-screen .wx-panel {
+        position: relative;
+        grid-area: results;
+        align-self: end;
+        inset: auto;
+        width: auto;
+        /* What the sheet leaves of the screen above it: the map, high enough for the tools (three of 44 px) and their insets. */
+        --keep: 158px;
+        --zooms: 0px;
+        --under: 0px;
+        max-height: min(
+            var(--most, 100dvh),
+            100dvh - var(--nav) - var(--safe-top) - var(--under) - var(--keep) - var(--zooms)
+        );
+        border-width: 1px 0 0;
+    }
+    /* Its hairline is seen along the top alone: the sides' and the foot's are outside the sheet. */
+    .wx-pane {
+        border-radius: 0;
+        background: var(--surface);
+        box-shadow: none;
+        backdrop-filter: none;
+    }
+    .wx-room {
+        padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
+        border-radius: 0;
+    }
+    /* A second group of tools, as in full screen. */
+    .map-screen:where(:has(.map-tools + .map-tools)) .wx-panel {
+        --keep: 212px;
+    }
+    /* While a route is followed the sheet is no higher than it was before the radar's two hours were in it, and scrolls
+       for them: the map, and the route fitted on it, keep their room. */
+    .map-screen:where(.paired) .wx-panel {
+        --most: calc(540px + var(--safe-bottom));
+    }
+    /* A recorded walk and a followed route keep their bar under the sheet; else the sheet has the
+       bar's row and the gesture bar's. */
+    .map-screen:is(.paired, :not([data-walk='idle'])) .wx-panel {
+        --under: calc(var(--dock) + var(--safe-bottom));
+    }
+    .map-screen[data-walk='idle']:not(.paired) .wx-panel {
+        grid-row-end: bar-end;
+    }
+    .map-screen[data-walk='idle']:not(.paired) .wx-panel > .wx-room {
+        padding-bottom: var(--safe-bottom);
+    }
+    /* A phone sheet holds its outer height. Give the days the space of an unused chart inside it. */
+    .wx-nowcast-row.is-empty {
+        display: none;
+    }
+    /* Whole, over the edge it stands at, as the finder. */
+    .map-screen .wx-panel.comes {
+        --away: 0 100%;
+        --small: 1;
+        opacity: 1;
+    }
+    /* On its way out it holds no room: the map has its own back from the first moment. */
+    .map-screen .wx-panel[inert] {
+        position: absolute;
+        inset: auto 0 0;
+    }
+}
+/* With a mouse the two zoom buttons are among the tools too (`map.css`, whose query this is). */
+@media (hover: hover) and (pointer: fine) and (min-width: 360px) and (min-height: 480.02px),
+    (hover: hover) and (pointer: fine) and (min-height: 640.02px) {
+    @media (max-width: 743.98px) {
+        .map-screen .wx-panel {
+            --zooms: 90px;
+        }
+    }
+}
+/* A phone on its side has no room for both: the strip the finder leaves there, for the credits' button, and more for what
+   the foot has that must be acted on. The tools run up under the navbar, over the sheet where they reach down. */
+@media (max-height: 510px) and (max-width: 743.98px) {
+    .map-screen .wx-panel {
+        --keep: calc(60px + var(--live-room, 0px));
+        --zooms: 0px;
+    }
+    .map-screen:where(:has(.map-live-controls)) .wx-panel {
+        --live-room: 56px;
+    }
+}
+
+/* Now. */
+.wx-head {
+    position: relative;
+    padding: 9px 16px;
+}
+
+/* The danger warnings, first of all and from edge to edge, with the actions in their top right corner. */
+.wx-warnings {
+    margin: -9px -16px 9px;
+    border-bottom: 1px solid var(--line);
+}
+.wx-warning,
+.wx-warning-note {
+    min-height: 54px;
+    overflow-wrap: anywhere;
+    /* Keep the chevrons aligned and the row still while the link to Yr is checked. */
+    padding: 7px 96px 7px 16px;
+}
+.wx-warning {
+    display: flex;
+    justify-content: flex-start;
+    gap: 12px;
+    width: 100%;
+    text-align: left;
+}
+.wx-warning + .wx-warning,
+.wx-warning-note + .wx-warning {
+    border-top: 1px solid var(--line);
+}
+.wx-warning:hover {
+    background: var(--line);
+}
+.wx-warning:focus-visible {
+    outline-offset: -3px;
+}
+.wx-warning > span {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-width: 0;
+    line-height: 1.1875rem;
+}
+.wx-warning > span > strong {
+    font-size: 0.9375rem;
+}
+.wx-warning > span > span {
+    color: var(--muted);
+    font-size: 0.8125rem;
+}
+.wx-warning > svg:last-child {
+    flex: none;
+    color: var(--muted);
+}
+.wx-warning-note {
+    display: block;
+    margin: 0;
+    align-content: center;
+    font-size: 0.875rem;
+    line-height: 1.1875rem;
+}
+/* The actions are over the first row alone: the notes after it are as tall as their words. */
+.wx-warning-note + .wx-warning-note {
+    min-height: 0;
+    padding-top: 0;
+}
+.wx-warning-note a {
+    font-weight: 700;
+    text-decoration: underline;
+    white-space: nowrap;
+}
+.wx-now {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 12px;
+    min-height: 58px;
+    margin-left: -3px;
+}
+.wx-head:not(:has(.wx-warnings)) .wx-now {
+    /* Leave both targets their room, also while the link to Yr is being checked. */
+    padding-right: 84px;
+}
+.wx-degrees {
+    flex: none;
+    font-family: var(--display);
+    /* With large text no wider than leaves the words beside it their room. */
+    font-size: min(2.875rem, 60px);
+    line-height: 1.13;
+    letter-spacing: -0.045em;
+}
+.wx-now > div {
+    flex: 1 1 min-content;
+    min-width: 0;
+    overflow-wrap: break-word;
+    padding-left: 4px;
+}
+.wx-words {
+    font-size: 1.03125rem;
+    line-height: 1.3125rem;
+    font-weight: 700;
+}
+.wx-feels {
+    color: var(--muted);
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+}
+.wx-where {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 2px 14px;
+    margin-top: 5px;
+    color: var(--muted);
+    font-size: 0.8125rem;
+    line-height: 1.125rem;
+}
+.wx-sunline {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 14px;
+}
+.wx-suntime {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.wx-suntime svg {
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: var(--sun);
+    stroke-width: 1.9;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.wx-actions {
+    position: absolute;
+    top: 5px;
+    right: 5px;
+    display: flex;
+}
+/* Inside its edge: the panel cuts what is outside it, and scrolls the button no farther in than its own box. */
+.wx-actions :focus-visible {
+    outline-offset: -3px;
+}
+
+/* The next two hours (`WeatherRain.vue`). Reserve space for the longest sentence while waiting for the answer. */
+.wx-nowcast {
+    container-type: inline-size;
+    margin-top: 6px;
+    padding-top: 5px;
+    border-top: 1px solid var(--line);
+}
+/*
+ * Beside the sentence, where the site has the radar (R54), the switch that lays it on the map. The row is as high with it as
+ * without: it comes when the map's code has found something to show.
+ */
+.wx-nowcast-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+.wx-nowcast-head.has-radar {
+    min-height: 44px;
+}
+.wx-radar {
+    flex: none;
+    width: auto;
+    margin-right: -8px;
+    padding-inline: 8px;
+    font-size: 0.875rem;
+}
+/* On phones and at large text sizes, give the sentence room. The switch keeps its icon and accessible name. */
+@media (max-width: 440px) {
+    .wx-radar > span {
+        display: none;
+    }
+}
+/* Keep the switch on the same right edge as the sun times as the target widens. */
+@media (360px <= width <= 440px) {
+    .wx-radar {
+        gap: 18px;
+        margin-right: -10px;
+        padding-inline: 10px;
+    }
+}
+@container (max-width: 21.249rem) {
+    .wx-radar > span {
+        display: none;
+    }
+}
+.wx-nowcast-words {
+    display: flex;
+    text-wrap: balance;
+    align-items: center;
+    min-height: 1.25rem;
+    font-size: 0.875rem;
+    font-weight: 700;
+    line-height: 1.25rem;
+}
+@container (max-width: 22.374rem) {
+    .wx-nowcast-words {
+        min-height: 2.5rem;
+    }
+}
+.wx-nowcast-row {
+    height: calc(21px + 1.125rem);
+    padding-top: 3px;
+}
+/* Uncovered from "Now", as time goes. */
+.wx-nowcast-bar {
+    clip-path: inset(0);
+    transition: clip-path var(--t-screen) var(--ease) var(--wait);
+    position: relative;
+    height: 18px;
+    border-radius: 3px;
+    background: var(--line);
+}
+/* Four heights, and shades with them: dry is a low line, and where no step is there is nothing on the ground. */
+.wx-nowcast-bar span {
+    position: absolute;
+    bottom: 0;
+    box-sizing: border-box;
+    height: 3px;
+    border-right: 1px solid var(--surface);
+    background: var(--muted);
+}
+.wx-nowcast-bar span:not([data-level='0']) {
+    border-radius: 2px 2px 0 0;
+    background: var(--rain);
+}
+.wx-nowcast-bar span[data-level='1'] {
+    height: 7px;
+    opacity: 0.6;
+}
+.wx-nowcast-bar span[data-level='2'] {
+    height: 12px;
+    opacity: 0.8;
+}
+.wx-nowcast-bar span[data-level='3'] {
+    height: 18px;
+}
+@starting-style {
+    .wx-nowcast-bar {
+        clip-path: inset(0 100% 0 0);
+    }
+}
+.wx-nowcast-times {
+    position: relative;
+    height: 1.125rem;
+    color: var(--muted);
+    /* The first tick can be at 20%. Leave room for “Ahora” even at double text size. */
+    font-size: min(0.75rem, 4.3cqi);
+    line-height: 1.125rem;
+}
+
+/* The days: columns of one width from edge to edge, with straight sides, and the chosen one marked at its foot. */
+.wx-days {
+    display: flex;
+    border-block: 1px solid var(--line);
+}
+.wx-days button {
+    position: relative;
+    flex: 1 1 0;
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: 0;
+    min-width: 0;
+    min-height: 44px;
+    padding: 7px 0 8px;
+    color: var(--muted);
+    /* Seven of them share the width, so with large text their letters grow as far as a column goes. */
+    font-size: min(0.8125rem, 4.4cqi);
+    line-height: 1.24;
+    white-space: nowrap;
+}
+.wx-days button::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 -1px;
+    height: 3px;
+    transition: background-color var(--t-color,) var(--ease);
+}
+.wx-days button:hover {
+    background: var(--line);
+}
+.wx-days button[aria-selected='true'] {
+    background: var(--selected);
+    color: var(--ink);
+    font-weight: 700;
+}
+.wx-days button[aria-selected='true']::after {
+    background: var(--accent);
+}
+.wx-days button:focus-visible {
+    outline-offset: -3px;
+}
+.wx-days .wx-symbol {
+    margin: 1px 0 2px;
+}
+.wx-days strong {
+    color: var(--ink);
+    font-size: min(0.9375rem, 4.8cqi);
+    line-height: 1.2;
+}
+.wx-low {
+    color: var(--muted);
+    font-weight: 400;
+}
+
+/*
+ * The chosen day. Everything in the drawing stands by its mark (`wx-at`) on one axis, 14 px in from the lines on both sides,
+ * so that the first and the last number have room.
+ */
+.wx-day {
+    padding: 8px 16px 0;
+}
+/* One height on every day and hour, at every size: room for two lines of the name (a long date on a narrow phone) and two
+   of the weather's words. In rem, as the letters are, so that a larger default font is not cut. */
+.wx-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    height: 2.75rem;
+    padding-bottom: 0.25rem;
+}
+.wx-title > * {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    min-width: 0;
+    overflow: hidden;
+}
+.wx-title h2 {
+    font-family: var(--font);
+    font-size: 1rem;
+    line-height: 1.25rem;
+    letter-spacing: -0.01em;
+}
+.wx-title p {
+    color: var(--muted);
+    font-size: 0.875rem;
+    line-height: 1.0625rem;
+    text-align: right;
+}
+.wx-title p.picked {
+    color: var(--ink);
+    font-weight: 700;
+}
+.wx-plot {
+    position: relative;
+    margin: 0 14px;
+    cursor: crosshair;
+    /* A finger along the drawing reads the hours; up and down it still moves what scrolls. */
+    touch-action: pan-y;
+    user-select: none;
+    /* The ring below reaches out of it: a low panel scrolls it in whole. */
+    scroll-margin-block: 5px 2px;
+}
+/* The ring stands in the panel's side margin, clear of the words. */
+.wx-plot:focus-visible {
+    outline: 0;
+}
+.wx-plot:focus-visible::after {
+    content: '';
+    position: absolute;
+    inset: -4px -20px -1px;
+    outline: 3px solid var(--focus);
+    outline-offset: -3px;
+    pointer-events: none;
+}
+.wx-at {
+    position: absolute;
+    translate: -50% 0;
+    white-space: nowrap;
+}
+.wx-band {
+    position: absolute;
+    top: -3px;
+    bottom: 0;
+    translate: -50% 0;
+    background: var(--line);
+}
+.wx-clock,
+.wx-sky,
+.wx-warmth,
+.wx-bars,
+.wx-winds {
+    position: relative;
+}
+.wx-clock {
+    height: 19px;
+    color: var(--muted);
+    /* What stands in the drawing has a mark's room and no more. `min` holds the letters inside it with large text. */
+    font-size: min(0.8125rem, 15px);
+    line-height: 18px;
+}
+.wx-sky {
+    height: 32px;
+}
+.wx-sky .wx-at {
+    top: 1px;
+}
+/* As high as `LINE_HEIGHT` (`weather/plot.ts`), so that its units are pixels. */
+.wx-warmth {
+    height: 58px;
+    margin: 20px 0 4px;
+}
+.wx-warmth > svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+}
+.wx-line {
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 2.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+}
+.wx-ground {
+    fill: var(--accent);
+    opacity: 0.13;
+}
+.wx-zero {
+    position: absolute;
+    inset-inline: -14px;
+    border-top: 1px dashed var(--edge);
+}
+/* The number stands over the line, and is told from it and from 0 degrees by the ground's own colour round it. */
+.wx-temperature {
+    margin-top: -23px;
+    font-size: min(0.90625rem, 16px);
+    line-height: 18px;
+    font-weight: 700;
+    text-shadow:
+        0 0 2px var(--surface),
+        0 0 2px var(--surface),
+        0 0 3px var(--surface);
+}
+.wx-dot {
+    width: 12px;
+    height: 12px;
+    margin-top: -6px;
+    border: 2px solid var(--surface);
+    border-radius: 50%;
+    background: var(--accent);
+}
+.wx-none {
+    padding-top: 6px;
+    color: var(--muted);
+    font-size: 0.875rem;
+    text-align: center;
+}
+.wx-row {
+    /* Over the picked step's band. */
+    position: relative;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 0 -14px;
+    padding-top: 5px;
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 0.8125rem;
+    line-height: 1.125rem;
+}
+.wx-row strong {
+    color: var(--ink);
+    font-size: 0.875rem;
+    text-align: right;
+}
+.wx-row strong.wx-wet {
+    color: var(--rain);
+}
+.wx-bars {
+    height: 23px;
+    margin: 3px 0;
+}
+.wx-bars .wx-at {
+    bottom: 0;
+    border-radius: 1.5px 1.5px 0 0;
+    background: var(--rain);
+}
+.wx-bars .dim {
+    opacity: 0.45;
+}
+.wx-winds {
+    height: 27px;
+    font-size: min(0.875rem, 15px);
+    line-height: 18px;
+}
+.wx-winds .wx-at {
+    top: 4px;
+    display: flex;
+    align-items: center;
+    gap: 3px;
+}
+.wx-winds svg {
+    width: 13px;
+    height: 13px;
+    fill: var(--accent);
+    rotate: var(--turn);
+}
+
+/*
+ * A day is drawn from left to right, as time goes: what stands at `--at` of the axis (0 to 1) comes that much later. Only a day
+ * that was not there before (`wx-drawn`, `WeatherDay.vue`): a newer answer is just there. The first day waits for the panel to
+ * open (`wx-first`); another one is drawn at once.
+ */
+.wx-first {
+    --begin: var(--t-small);
+}
+/* Worked out on the mark itself, which has the `--at`; an arrow has its mark's. */
+.wx-drawn :is(.wx-tick, .wx-bars .wx-at) {
+    --come: var(--t-small) var(--ease) calc(var(--begin, var(--t-small) * 0) + var(--t-small) * var(--at));
+}
+.wx-drawn .wx-warmth > svg {
+    clip-path: inset(-9px -9px -9px -9px);
+    transition: clip-path var(--t-screen) var(--ease) var(--begin, calc(var(--t-small) * 0));
+}
+.wx-drawn .wx-tick {
+    transition: opacity var(--come);
+}
+.wx-drawn .wx-bars .wx-at {
+    transform-origin: 0 100%;
+    transition: scale var(--come);
+}
+.wx-drawn .wx-winds svg {
+    transition: rotate var(--come);
+}
+@starting-style {
+    .wx-drawn .wx-warmth > svg {
+        clip-path: inset(-9px 100% -9px -9px);
+    }
+    .wx-drawn .wx-tick {
+        opacity: 0;
+    }
+    .wx-drawn .wx-bars .wx-at {
+        scale: 1 0;
+    }
+    .wx-drawn .wx-winds svg {
+        rotate: calc(var(--turn) - 40deg);
+    }
+}
+
+/* MET's credit and the time at the far end of the row, or on a line of its own where that is full. */
+.wx-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 16px;
+    min-height: 44px;
+    margin-top: 2px;
+    padding: 0 16px;
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 0.78125rem;
+}
+/* The warnings' words on a line of their own over the links: that none does not mean safe, and under it whose they are. */
+.wx-foot .wx-warning-foot {
+    display: flex;
+    flex: 1 0 100%;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    min-height: 32px;
+}
+.wx-foot .wx-warning-foot:has(a) {
+    padding-top: 8px;
+}
+.wx-foot a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    /* The ring is inside the row, at the panel's edge, and clear of the words. */
+    margin-inline: -6px;
+    padding-inline: 6px;
+    text-decoration: underline;
+}
+.wx-foot a:focus-visible {
+    outline-offset: -3px;
+}
+.wx-foot > :last-child {
+    margin-left: auto;
+}
+.wx-foot strong {
+    color: var(--ink);
+}
+
+/* A low screen: the days without their symbols, which the chosen day still has. */
+@media (max-height: 640px) {
+    .wx-days .wx-symbol {
+        display: none;
+    }
+    .wx-head {
+        padding-block: 5px;
+    }
+    .wx-warnings {
+        margin-block: -5px 5px;
+    }
+    .wx-now {
+        min-height: 46px;
+    }
+    .wx-now > .wx-symbol > svg {
+        width: 46px;
+        height: 46px;
+    }
+}
+/* A low window with a wide panel, as a phone on its side: now and the days to the left of the chosen day. The left column is
+   seven targets wide at least. By the panel's own room: beside the finder a wide window leaves it little. */
+@media (max-height: 510px) {
+    @container wx (min-width: 560px) {
+        .wx-body {
+            display: grid;
+            grid-template: 'now day' auto 'days day' 1fr 'foot day' auto / minmax(308px, 1fr) minmax(0, 1.15fr);
+            align-content: start;
+        }
+        .wx-head {
+            grid-area: now;
+        }
+        .wx-days {
+            grid-area: days;
+            align-self: start;
+        }
+        .wx-days .wx-symbol {
+            display: block;
+        }
+        .wx-chosen {
+            grid-area: day;
+            border-left: 1px solid var(--line);
+            /* The footer sits in the other column, so reserve the last pixel of the chart's focus ring here. */
+            padding-bottom: 1px;
+        }
+        /* The days already end in a line, and a second one would frame the empty room under them. */
+        .wx-foot {
+            grid-area: foot;
+            border-top: 0;
+        }
+    }
+}
+@media (max-height: 510px) and (min-width: 744px) {
+    .wx-panel {
+        width: min(760px, 100% - 2 * var(--inset) - 54px - env(safe-area-inset-left, 0px));
+    }
+}

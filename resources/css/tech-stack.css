@@ -1,0 +1,652 @@
+/*
+ * Styles for the hidden `/tech-stack` views (`tech_stack_locked.html` and `tech_stack.html`),
+ * inlined alongside `tokens.css`, `base.css` and `quiet.css` (`src/support/design.rs`).
+ *
+ * Norwegian hiking-route & topographic map theme: full-page contour map backdrop, panoramic
+ * mountain skyline with a dashed hiking trail, continuous trail spine with glowing cairn
+ * waypoints, pointed Norwegian trail signposts and open trail-marker links — zero cards,
+ * zero rounded pill buttons, zero external assets and zero hardcoded colour literals.
+ */
+.tech-stack-page {
+    position: relative;
+    overflow-x: clip;
+    --rock-2: color-mix(in srgb, var(--faint) 44%, var(--raised));
+    --rock-4: color-mix(in srgb, var(--faint) 24%, var(--raised));
+    --ridge-far: color-mix(in srgb, var(--positive) 12%, var(--surface));
+    --ridge-mid: color-mix(in srgb, var(--raised) 82%, var(--base));
+    --ridge-near: color-mix(in srgb, var(--surface) 76%, var(--base));
+    --trail-route: color-mix(in srgb, var(--route) 78%, var(--accent));
+    background:
+        radial-gradient(62% 36% at 82% 4%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 72%),
+        radial-gradient(56% 42% at 10% 34%, color-mix(in srgb, var(--positive) 9%, transparent), transparent 70%),
+        var(--base);
+}
+:root[data-theme='light'] .tech-stack-page {
+    --rock-2: color-mix(in srgb, var(--faint) 42%, var(--base));
+    --rock-4: color-mix(in srgb, var(--muted) 56%, var(--base));
+    --ridge-far: color-mix(in srgb, var(--positive) 18%, var(--base));
+    --ridge-mid: color-mix(in srgb, var(--accent) 16%, var(--raised));
+    --ridge-near: color-mix(in srgb, var(--base) 80%, var(--raised));
+    --trail-route: var(--route);
+    background:
+        radial-gradient(62% 36% at 82% 4%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 72%),
+        radial-gradient(56% 42% at 10% 34%, color-mix(in srgb, var(--positive) 9%, transparent), transparent 70%),
+        var(--base);
+}
+.tech-stack-page .wrap {
+    max-width: 1120px;
+}
+
+.tech-stack-page > header,
+.tech-stack-page > main,
+.tech-stack-page > footer {
+    position: relative;
+    z-index: 1;
+}
+
+/* Locked view: a closed mountain silhouette with a padlock, one field and one button. */
+.lock-main {
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    padding-block: 108px;
+    gap: 14px;
+}
+
+.lock-emblem {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: min(220px, 68vw);
+    margin-bottom: 6px;
+}
+
+.lock-mountain {
+    width: 100%;
+    height: auto;
+}
+
+.lock-badge {
+    position: absolute;
+    bottom: 14px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background: var(--base);
+    border: 1px solid var(--line);
+    color: var(--accent);
+}
+
+.lock-main h1 {
+    font-size: clamp(1.75rem, 4vw, 2.4rem);
+}
+
+.lock-prompt {
+    color: var(--muted);
+    max-width: 38ch;
+}
+
+.lock-form {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+    width: 100%;
+    max-width: 26rem;
+    margin-top: 8px;
+}
+
+.lock-input {
+    flex: 1 1 14rem;
+    min-width: 0;
+    min-height: 44px;
+    padding: 0 14px;
+    border-radius: var(--radius);
+    border: 1px solid var(--field-edge);
+    background: var(--surface);
+    color: var(--ink);
+}
+
+.lock-input[aria-invalid='true'] {
+    border-color: var(--danger);
+}
+
+.lock-error {
+    flex-basis: 100%;
+    color: var(--danger);
+    font-size: 0.94rem;
+    margin-top: 4px;
+}
+
+/* Open view: panoramic alpine horizon + continuous hiking route with Norwegian trail signposts. */
+.stack-main {
+    padding-block: 108px 56px;
+    gap: 32px;
+}
+
+.stack-head {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.stack-horizon {
+    display: block;
+    width: 100%;
+    height: clamp(56px, 8vw, 112px);
+    pointer-events: none;
+}
+
+.stack-head-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px 24px;
+    padding-bottom: 20px;
+    border-bottom: 1px dashed color-mix(in srgb, var(--ink) 18%, transparent);
+}
+
+.stack-title {
+    font-size: clamp(2rem, 4.6vw, 3.25rem);
+    line-height: 1.05;
+    letter-spacing: -0.045em;
+    text-wrap: balance;
+}
+
+.stack-release-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.85rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--muted);
+    padding: 4px 0 4px 12px;
+    border-left: 3px solid var(--trail-route);
+}
+
+.stack-live-dot {
+    width: 7px;
+    height: 7px;
+    transform: rotate(45deg);
+    background: var(--positive);
+    flex-shrink: 0;
+}
+
+/* The hiking trail: continuous vertical dashed route with glowing waypoint cairns. */
+.stack-trail {
+    display: flex;
+    flex-direction: column;
+}
+
+.stack-layer {
+    --trail-tone: var(--accent);
+    display: grid;
+    grid-template-columns: 28px minmax(0, 1fr);
+    column-gap: 14px;
+    min-width: 0;
+}
+
+.stack-layer[data-layer='frameworks'] {
+    --trail-tone: var(--accent);
+}
+.stack-layer[data-layer='frontend'] {
+    --trail-tone: var(--positive);
+}
+.stack-layer[data-layer='backend'] {
+    --trail-tone: var(--route);
+}
+.stack-layer[data-layer='webserver'] {
+    --trail-tone: var(--here);
+}
+.stack-layer[data-layer='database'] {
+    --trail-tone: var(--positive);
+}
+.stack-layer[data-layer='apps'] {
+    --trail-tone: var(--accent);
+}
+
+.stack-marker {
+    position: relative;
+    display: flex;
+    justify-content: center;
+    padding-top: 12px;
+}
+
+/* Dashed trail connecting each waypoint down the mountainside. */
+.stack-marker::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    border-left: 2px dashed color-mix(in srgb, var(--trail-route) 52%, var(--line));
+}
+
+.stack-layer:first-child .stack-marker::before {
+    top: 19px;
+}
+
+.stack-layer:last-child .stack-marker::before {
+    bottom: auto;
+    height: 19px;
+}
+
+.stack-cairn {
+    position: relative;
+    z-index: 1;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--base);
+    border: 3px solid var(--trail-tone);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--trail-tone) 18%, transparent);
+    flex-shrink: 0;
+}
+
+.stack-layer:last-child .stack-cairn {
+    border-radius: 0;
+    transform: rotate(45deg);
+}
+
+.stack-stop {
+    min-width: 0;
+    padding: 0 0 36px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+}
+
+.stack-layer:last-child .stack-stop {
+    padding-bottom: 8px;
+}
+
+.stack-layer-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 16px;
+}
+
+/* Iconic pointed Norwegian trail signpost ("veiskilt"). */
+.stack-signpost {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 192px;
+    min-height: 38px;
+    padding: 7px 28px 7px 14px;
+    background: var(--raised);
+    border-left: 5px solid var(--trail-tone);
+    color: var(--ink);
+    clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 50%, calc(100% - 14px) 100%, 0 100%);
+}
+
+:root[data-theme='light'] .stack-signpost {
+    background: var(--ink);
+    color: var(--surface);
+}
+
+.stack-layer-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--accent);
+    flex-shrink: 0;
+}
+
+:root[data-theme='light'] .stack-layer-icon {
+    color: var(--gold);
+}
+
+.stack-signpost h2 {
+    font-size: 1.05rem;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+}
+
+.stack-recorded {
+    font-size: 0.82rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--muted);
+}
+
+.stack-parts {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px 44px;
+    min-width: 0;
+}
+
+.stack-part {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.stack-part-prefix {
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--accent);
+}
+
+.stack-part-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 16px;
+    min-width: 0;
+}
+
+/* Open trail-marker links: diamond trail blaze + bottom trail underline, zero boxed pill buttons. */
+.stack-chip {
+    position: relative;
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    align-content: flex-start;
+    gap: 6px 8px;
+    min-width: 44px;
+    min-height: 44px;
+    max-width: 100%;
+    padding: 11px 10px 8px 20px;
+    border-bottom: 2px solid color-mix(in srgb, var(--trail-tone) 40%, var(--line));
+    line-height: 1.3;
+    transition:
+        border-color var(--t-color,) var(--ease),
+        background-color var(--t-color,) var(--ease);
+}
+
+span.stack-chip {
+    border-bottom-style: dashed;
+}
+
+.stack-chip::before {
+    content: '';
+    /* Before the first line, which every line under it starts level with. */
+    position: absolute;
+    left: 6px;
+    top: calc(8px + 0.637rem);
+    width: 6px;
+    height: 6px;
+    transform: rotate(45deg);
+    background: var(--trail-tone);
+    transition:
+        background-color var(--t-color,) var(--ease),
+        transform var(--t-small) var(--ease);
+}
+
+a.stack-chip:hover {
+    border-bottom-color: var(--accent);
+    background: color-mix(in srgb, var(--trail-tone) 11%, transparent);
+}
+
+a.stack-chip:hover::before {
+    background: var(--accent);
+    transform: rotate(45deg) scale(1.25);
+}
+
+.stack-part-name {
+    font-weight: 700;
+    font-size: 0.98rem;
+    overflow-wrap: anywhere;
+}
+
+.stack-part-version {
+    font-size: 0.88rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    color: var(--accent);
+}
+
+.stack-prerelease {
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    line-height: 1.25;
+    padding: 2px 7px;
+    background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+    border-left: 2px solid var(--accent);
+    color: var(--accent);
+}
+
+.stack-ext {
+    font-size: 0.84rem;
+    line-height: 1;
+    color: var(--muted);
+    transition:
+        color var(--t-color,) var(--ease),
+        transform var(--t-small) var(--ease);
+}
+
+a.stack-chip:hover .stack-ext {
+    color: var(--accent);
+    transform: translate(2px, -2px);
+}
+
+.stack-part-line {
+    color: var(--muted);
+    font-size: 0.93rem;
+    line-height: 1.48;
+    max-width: 48ch;
+    overflow-wrap: anywhere;
+}
+
+/* Trail footnote along the valley floor. */
+.stack-meta {
+    padding-top: 18px;
+    border-top: 1px dashed color-mix(in srgb, var(--ink) 18%, transparent);
+}
+
+.stack-footnote {
+    font-size: 0.875rem;
+    color: var(--muted);
+    max-width: 72ch;
+}
+
+@media (min-width: 780px) {
+    .stack-layer {
+        grid-template-columns: 44px minmax(0, 1fr);
+        column-gap: 24px;
+    }
+
+    .stack-stop {
+        padding-bottom: 44px;
+    }
+
+    .stack-layer[data-layer='frameworks'] .stack-parts,
+    .stack-layer[data-layer='frontend'] .stack-parts,
+    .stack-layer[data-layer='backend'] .stack-parts,
+    .stack-layer[data-layer='apps'] .stack-parts {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+/*
+ * The opening reveal (only after a right word, a 200) and the shake of a wrong one (only after a 422, once).
+ *
+ * The resting state is always the open page: `.stack-reveal` is hidden by default so reduced
+ * motion never draws it, and every entrance animation uses `backwards` fill mode so content is
+ * never stranded invisible if an animation does not run. Every duration and delay is composed
+ * strictly from `--t-small`, `--t-pane`, `--t-screen` and `--ease`.
+ */
+.stack-reveal {
+    display: none;
+    pointer-events: none;
+}
+
+.lock-icon {
+    overflow: visible;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .lock-emblem.is-shaking {
+        animation: lock-shake var(--t-screen) var(--ease) 1;
+    }
+
+    .is-opening .stack-reveal {
+        position: fixed;
+        inset: 0;
+        z-index: 20;
+        display: grid;
+        place-items: center;
+        padding-bottom: 14vh;
+        overflow: hidden;
+        pointer-events: none;
+        animation: stack-reveal-away var(--t-small) var(--ease) calc(var(--t-small) + var(--t-screen)) forwards;
+    }
+
+    .is-opening .lock-shackle {
+        animation: stack-shackle-lift var(--t-small) var(--ease) forwards;
+    }
+
+    .is-opening .lock-badge {
+        animation: stack-fade-out var(--t-small) var(--ease) var(--t-small) forwards;
+    }
+
+    .is-opening .lock-half-left {
+        animation: stack-part-left var(--t-screen) var(--ease) var(--t-small) forwards;
+    }
+
+    .is-opening .lock-half-right {
+        animation: stack-part-right var(--t-screen) var(--ease) var(--t-small) forwards;
+    }
+
+    .is-opening .stack-head {
+        animation: stack-rise var(--t-screen) var(--ease) var(--t-pane) backwards;
+    }
+
+    .is-opening .stack-layer {
+        animation: stack-rise var(--t-pane) var(--ease) calc(var(--t-screen) + var(--t-small) * 0.35 * var(--layer-i))
+            backwards;
+    }
+
+    .is-opening .stack-layer[data-layer='frameworks'] {
+        --layer-i: 0;
+    }
+    .is-opening .stack-layer[data-layer='frontend'] {
+        --layer-i: 1;
+    }
+    .is-opening .stack-layer[data-layer='backend'] {
+        --layer-i: 2;
+    }
+    .is-opening .stack-layer[data-layer='webserver'] {
+        --layer-i: 3;
+    }
+    .is-opening .stack-layer[data-layer='database'] {
+        --layer-i: 4;
+    }
+    .is-opening .stack-layer[data-layer='apps'] {
+        --layer-i: 5;
+    }
+
+    .is-opening .stack-part-version,
+    .is-opening .stack-prerelease {
+        animation: stack-fade-in var(--t-small) var(--ease) calc(var(--t-screen) * 2 + var(--t-small)) backwards;
+    }
+
+    .is-opening .stack-meta {
+        animation: stack-fade-in var(--t-pane) var(--ease) calc(var(--t-screen) * 2 + var(--t-small)) backwards;
+    }
+}
+
+@keyframes lock-shake {
+    0%,
+    100% {
+        transform: translateX(0);
+    }
+    20% {
+        transform: translateX(-5px);
+    }
+    45% {
+        transform: translateX(5px);
+    }
+    70% {
+        transform: translateX(-3px);
+    }
+    88% {
+        transform: translateX(2px);
+    }
+}
+
+@keyframes stack-shackle-lift {
+    from {
+        transform: translateY(0);
+    }
+    to {
+        transform: translateY(-4px);
+    }
+}
+
+@keyframes stack-fade-out {
+    from {
+        opacity: 1;
+    }
+    to {
+        opacity: 0;
+    }
+}
+
+@keyframes stack-part-left {
+    from {
+        opacity: 1;
+        transform: translateX(0);
+    }
+    to {
+        opacity: 0;
+        transform: translateX(-34px);
+    }
+}
+
+@keyframes stack-part-right {
+    from {
+        opacity: 1;
+        transform: translateX(0);
+    }
+    to {
+        opacity: 0;
+        transform: translateX(34px);
+    }
+}
+
+@keyframes stack-reveal-away {
+    from {
+        opacity: 1;
+        visibility: visible;
+    }
+    to {
+        opacity: 0;
+        visibility: hidden;
+    }
+}
+
+@keyframes stack-rise {
+    from {
+        opacity: 0;
+        transform: translateY(12px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes stack-fade-in {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}

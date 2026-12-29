@@ -1,0 +1,12 @@
+{
+    "recorded_at": "2026-12-24",
+    "android": {
+        "kotlin": "2.5.0",
+        "compose_bom": "2026.12.00",
+        "maplibre": "13.8.0"
+    },
+    "ios": {
+        "swift": "6.0",
+        "maplibre": "7.1.0"
+    }
+}

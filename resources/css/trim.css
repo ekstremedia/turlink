@@ -1,0 +1,280 @@
+/*
+ * The trimmer (`components/TrimStrip.vue`), which imports this file, so that it travels with the component and no page pays
+ * for it before it is asked for. Buttons and focus are base.css's; the colours are tokens.css's.
+ */
+.trim {
+    --track-h: 64px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+}
+.trim p,
+.trim dl,
+.trim dd {
+    margin: 0;
+}
+.trim-summary {
+    padding: 0 4px;
+}
+.trim-summary p,
+.trim-summary dt {
+    color: var(--muted);
+    font-size: 0.81rem;
+}
+.trim-summary dl {
+    display: grid;
+    grid-template-columns: repeat(3, auto);
+    column-gap: 8px;
+    justify-content: space-between;
+    margin-top: 4px;
+}
+.trim-summary dd {
+    font-size: 1.1rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+/* The profile stands 44 px in from each side: the room of the two thumbs, so that a thumb's inner edge is exactly its end. */
+.trim-track {
+    position: relative;
+    height: var(--track-h);
+    padding: 0 44px;
+}
+.trim-profile {
+    position: relative;
+    height: 100%;
+    border-bottom: 1px solid var(--line);
+    color: var(--accent);
+}
+.trim-profile svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+}
+.trim-area {
+    fill: currentColor;
+    opacity: 0.2;
+}
+.trim-line {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linejoin: round;
+}
+.trim-shade {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    background: linear-gradient(var(--line), var(--line)) rgba(var(--rgb), 0.66);
+    pointer-events: none;
+}
+.trim-shade.from {
+    left: 0;
+}
+.trim-shade.to {
+    right: 0;
+}
+
+/* Two ranges on one track. Only the thumbs take the pointer; the ranges themselves are not seen. */
+.trim-handle {
+    appearance: none;
+    position: absolute;
+    top: 0;
+    width: calc(100% - 44px);
+    height: var(--track-h);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    pointer-events: none;
+}
+/* A grip on the thumb's inner side: a bar as high as the profile, with a mark in it. */
+.trim-handle.from {
+    left: 0;
+    --grip:
+        linear-gradient(var(--base) 0 0) right 6px center / 2px 18px no-repeat,
+        linear-gradient(var(--accent) 0 0) right / 14px 100% no-repeat;
+}
+.trim-handle.to {
+    left: 44px;
+    --grip:
+        linear-gradient(var(--base) 0 0) left 6px center / 2px 18px no-repeat,
+        linear-gradient(var(--accent) 0 0) left / 14px 100% no-repeat;
+}
+/* One rule for each engine: a browser drops a whole list of selectors for the one it does not know. */
+.trim-handle::-webkit-slider-runnable-track {
+    height: var(--track-h);
+    border: 0;
+    background: none;
+}
+.trim-handle::-webkit-slider-thumb {
+    appearance: none;
+    width: 44px;
+    height: var(--track-h);
+    border: 0;
+    background: var(--grip);
+    cursor: ew-resize;
+    pointer-events: auto;
+}
+.trim-handle::-moz-range-track {
+    border: 0;
+    background: none;
+}
+.trim-handle::-moz-range-thumb {
+    width: 44px;
+    height: var(--track-h);
+    border: 0;
+    border-radius: 0;
+    background: var(--grip);
+    cursor: ew-resize;
+    pointer-events: auto;
+}
+.trim-handle:focus-visible {
+    outline: none;
+}
+.trim-handle:focus-visible::-webkit-slider-thumb {
+    outline: 3px solid var(--focus);
+    outline-offset: -3px;
+}
+.trim-handle:focus-visible::-moz-range-thumb {
+    outline: 3px solid var(--focus);
+    outline-offset: -3px;
+}
+
+/* The two ends mirror one another, each under its handle. */
+.trim-ends {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+.trim-end {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+}
+.trim-end.to {
+    align-items: flex-end;
+    text-align: right;
+}
+.trim-name {
+    font-weight: 700;
+}
+.trim-steps {
+    display: flex;
+    gap: 6px;
+}
+.trim-steps .square {
+    border: 1px solid var(--edge);
+}
+.trim-steps svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+}
+.trim-end [aria-disabled='true'] {
+    opacity: 0.38;
+    cursor: default;
+}
+/* Two lines from the start: a line that wraps while a handle is dragged would move the handle from under the finger. */
+.trim-lost {
+    min-height: 2.8em;
+    color: var(--muted);
+    font-size: 0.87rem;
+    line-height: 1.4;
+    font-variant-numeric: tabular-nums;
+}
+.trim-failed {
+    color: var(--danger);
+    font-size: 0.87rem;
+}
+
+/* The trimmer in the map's review (`components/map/TrimPanel.vue`). It leaves the trip's name and a strip of the map above
+   it: on a low screen the strip scrolls, and Cancel and Save stay where they are. Its padding is the room of a focus ring. */
+.map-trim {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: max(190px, calc(100dvh - 300px));
+}
+
+.map-trim > .trim {
+    min-height: 0;
+    margin: -6px;
+    padding: 6px;
+    overflow-y: auto;
+}
+
+/* The strip's parts keep their height and are scrolled to; squeezed, the thumbs would lie over the buttons. */
+.map-trim > .trim > * {
+    flex-shrink: 0;
+}
+
+.map-trim > .map-controls {
+    flex: none;
+}
+
+/* A low window: both ends' buttons in sight without scrolling. Each end is one row, and what is lost is said when it
+   is asked for (`TrimPanel.vue`). */
+@media (max-height: 600px) {
+    .map-trim {
+        max-height: max(190px, calc(100dvh - 340px));
+    }
+    .map-trim :is(.trim-summary p, .trim-lost) {
+        display: none;
+    }
+    .map-trim .trim {
+        gap: 8px;
+    }
+    .map-trim .trim-summary dl {
+        margin: 0;
+    }
+    .map-trim .trim-end {
+        flex-direction: row;
+        align-items: center;
+        gap: 6px;
+    }
+    .map-trim .trim-ends {
+        gap: 4px;
+    }
+    .map-trim .trim-steps {
+        gap: 2px;
+    }
+    .map-trim .trim-end.to {
+        flex-direction: row-reverse;
+    }
+}
+/* Lower still, it stays clear of the card with the trip's name, which then is on one line. */
+@media (max-height: 510px) {
+    .map-screen:has(:not([inert]) > .map-trim) .map-review h2 {
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
+    .map-trim {
+        gap: 6px;
+        max-height: min(180px, 100cqh - 112px);
+    }
+    .map-trim .trim {
+        --track-h: 44px;
+        gap: 6px;
+    }
+    .map-trim .trim-summary dl > div {
+        display: flex;
+        align-items: baseline;
+        gap: 6px;
+    }
+}
+
+/* The tool column would lie over the trimmer on a low screen; two fingers still zoom. */
+@media (max-height: 760px) {
+    .map-screen:has(:not([inert]) > .map-trim) .map-tools-wrap {
+        opacity: 0;
+        visibility: hidden;
+    }
+}

@@ -1,0 +1,39 @@
+# `cargo deny check`: advisories, licences, duplicates and sources of everything in Cargo.lock. It runs in the opt-in CI
+# only (the `dependencies` job), not in `make verify`. Locally: `cargo install --locked cargo-deny@0.22.2`.
+
+[graph]
+all-features = true
+
+[advisories]
+# Every advisory fails, unmaintained crates included. An entry here needs its reason.
+ignore = []
+
+[licenses]
+# What the tree uses today. MPL-2.0 is the one weak copyleft (CONTRIBUTING.md, "Dependencies"); a stronger
+# one (GPL, AGPL, LGPL) needs a decision before it is added.
+allow = [
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "CDLA-Permissive-2.0",
+    "ISC",
+    "MIT",
+    "MPL-2.0",
+    "Unicode-3.0",
+    "Zlib",
+]
+
+[licenses.private]
+# Our own crates are MIT and not published, so there is nothing to check in them.
+ignore = true
+
+[bans]
+# Reported, not refused: the versions are the dependencies' choice.
+multiple-versions = "warn"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+# Our own MET Norway package, public: pinned to a tag, and by git until it is on crates.io.
+allow-git = ["https://github.com/ekstremedia/laravel-yr-rust"]

@@ -1,0 +1,128 @@
+# Privacy
+
+A walk shows where somebody lives, when they are away and sometimes where they are now. Read this before you change
+anything that stores, shares or sends a place. To report a hole, see [SECURITY.md](../SECURITY.md).
+
+## What is stored
+
+The device keeps every GPS fix and the hidden zones. The server keeps the account (name, username, email, password hash,
+settings, passkeys, sign-ins, sessions with IP address), friends, blocks, shares, favourites, reports and saved or
+suggested routes. Of an uploaded walk it keeps the points with time and sensor values, the line, numbers, heatmap cells,
+description and marked places.
+
+Without an account, a walk stays in the browser, which keeps the last three. A signed-in person uploads during the walk
+(the default), after it, or never. With after or never, they can still let one walk upload, to share it live. An opened
+GPX file stays in the browser, unless the person saves it to the account or suggests it as a route.
+
+## Who can read a trip
+
+Only `TripPolicy` in `src/models/trip.rs` decides.
+
+| Reader | Reads |
+| --- | --- |
+| The owner | Everything |
+| A friend the finished trip is shared with | The cut trip |
+| Anybody with a working link | The cut trip and the owner's name, not the username |
+| Anybody with the owner's ten-minute view code | The whole track, no GPX file |
+| Everybody else, administrators too | `404`, as if there were no trip |
+
+The cut trip lacks the first and last 200 m, or what the owner chose from 0 to 2,000 m. The server cuts the points
+(`Cut::left` in `src/models/trip_cut.rs`) and makes the line, times, numbers and GPX file from what is left. The name
+and the description are shown whole, in the GPX file too, and a marked place near a hidden end only if its owner asked
+for that. A trip without a typed name is named after a place it passed, outside the ends the account hides.
+`trip_lines` and `trip_cells` hold uncut data, for the owner only. Friends' lists read `trip_cuts` and
+`trip_cut_cells`, which change together with the share or the points.
+
+By default, a link lasts 30 days and allows no GPX download. A withdrawn share is a `404` at the next read. A link's
+page sets no cookie, is never cached or indexed, and sends no referrer.
+
+## Hidden zones
+
+A hidden zone is a circle of 100 m to 1 km around a place that must not show in a trip, such as a home. It stays on the
+device that made it. The server sees only a gap in the track.
+
+- The cut uses a wider circle, moved at random once, so that the ends of many trips do not point at the home.
+- Points inside are never queued, and every batch is checked again just before it is sent.
+- If the zones cannot be read, nothing is sent. A damaged zone cuts everything.
+- A new zone also cuts what waits to be sent. On request, the device removes the area from uploaded trips, by sending
+  the numbers of the points to delete.
+
+See `zones.ts` and `sync.ts` in `resources/js/record/`, and R19 to R21 in [the map's rules](map-screen.md), which the
+apps follow too.
+
+## Live sharing
+
+Uploading a walk shows it to nobody. Live sharing is a separate choice for one walk, with chosen friends or a link
+(`src/models/live_walk.rs` and `public_walk.rs`).
+
+- Friends see the whole trail, both ends included, and the latest position. Hidden zones still apply.
+- For a link, the owner picks what shows: trail, position, numbers, graphs, name, username, preview picture, and the
+  route being followed, without the parts that touch a hidden zone.
+- It lasts at most eight hours after the owner confirmed it, and ends within 60 seconds if the recorder goes silent.
+- The owner can stop it from any signed-in device. It also ends with the walk, with the friendship, or when the app that
+  shares it is signed out.
+- Every read checks the permission in the same query as the data.
+- The secret part of a live link comes after `#` and is sent in a header, never in a request's address. The server keeps
+  a hash. Everybody with the link sees how many are watching.
+
+## What leaves the device
+
+Everything goes to our own server, maps and fonts too, except satellite photographs.
+
+| Request | What it tells |
+| --- | --- |
+| Map and trails | The pieces of map on the screen, and so the area |
+| Own and friends' trips | A large view, rounded out to 0.25 degrees. A small one as it is, or nothing if a hidden zone reaches in. The same goes for the 10 km around the position |
+| Heatmap | Always a region on that grid |
+| Route finder | The view, rounded out to three decimals. The routes are public, so hidden zones do not count here |
+| A saved or suggested route | Its line. Through a hidden zone it is not saved, and suggested only after a warning |
+| Rain radar, danger warnings | No place. Answers cover the country |
+| Weather | The middle of the map to about a kilometre, in a hidden zone too. Our server asks MET Norway, which never sees the person. [More](weather.md#what-is-sent) |
+| Satellite photographs | Esri gets the IP address and the tiles viewed, once the person allows it in this browser |
+| Profile picture | Gravatar gets a hash of a verified email from our server, when its owner asks for a picture |
+
+The last four are off by default. Trips, heat and the route finder ask for nothing while a walk is recorded.
+
+## Signing in
+
+Each app and browser holds a random token, and the database only its SHA-256. The profile lists them, and each can be
+ended alone. One unused for 400 days stops working. A new password ends all the others.
+
+Adding a [passkey](passkeys.md) needs proof from the last ten minutes, a password or a passkey, so that a stolen session
+cannot leave a way in. A reset link works once, for an hour. Asking for one never says whether the account exists.
+
+## Blocks and banned accounts
+
+A block ends the friendship, its shares and any request, silently. It does not close a link the other person already
+has. A friend request gives the same refusal for a name that is unknown, blocked, banned or takes no requests.
+
+An account that an administrator bans loses its sign-ins and live sharing. Its links and published routes are hidden
+until the ban is lifted. Friends keep the finished trips shared with them.
+
+## What is deleted
+
+- A trip goes at once, with its shares. Its id stays for 90 days, so that the owner's other devices delete it too.
+- An account goes at once, with its trips. The hashes of its tokens stay for 90 days, so that its devices are told to
+  delete what they hold. A published route stays without author, date and duration, unless the person removes it too. Of
+  a banned account no hashes and no routes are kept.
+- **Trim trip** on the map, and removing a hidden zone's area, delete the points at once, with their editing history.
+  **Cut ends** and the other corrections on the trip's own page can be undone, so the server keeps those points for the
+  owner.
+- What a live share displayed goes when it is stopped or the walk ends, or else at the next hourly clean-up.
+- The administrators' log, which holds field names and no values, goes after twelve months.
+
+The queue worker does the hourly clean-up (`src/support/retention.rs`). Links, sign-ins and live permissions expire on
+time without it.
+
+## Rules a change must keep
+
+1. A new way to read a trip uses `TripPolicy` and gets a row in the table of readers in `tests/sharing.rs`.
+2. Anything new that sends a person's own place checks the hidden zones first.
+3. A new sign-in calls `Browser::sign_in`, or `tokens::issue` for an app. Both refuse a banned account. Test it in
+   `tests/bans.rs`.
+4. A page with a code or a trip's id in its address uses `keep_private`. All dead codes give the same `404`.
+5. No position, code or token goes into the app's log (`tests/live_logs.rs`). The web server in front has
+   [a log of its own](self-hosting.md#the-proxy).
+6. A new outside service is off by default, and our server asks it, not the browser.
+7. New wording in `/privacy` or `/terms` needs a new `VERSION` in `src/config/legal.rs`. That closes public sign-up
+   until the operator sets `LEGAL_PUBLISHED_VERSION` to it.

@@ -1,0 +1,308 @@
+<script setup vapor lang="ts">
+// The notes over the foot of the map, never a modal, gone when the situation changes or when the person closes them. A
+// note rises into place and sinks when it goes, and the others close up after it (R43). In full screen only a note that something
+// is wrong comes in by itself; the others wait until it ends (R38). They say what the person may not guess: the location is
+// refused (and how to allow it), the browser records only while the page is open with the screen on, the connection is gone and
+// what waits for it, an upload that needs a sign-in, a walk that was kept as a new trip because it was deleted elsewhere, an
+// account that was deleted, a delete that waits for the network, and that the map's tiles all failed (with a "Try again" button).
+// A walk just saved that ends in a drive or a long standstill is offered the trimmer, once it is sent (R45). Others show the
+// walk's numbers. The trip saved and the walk discarded are the toast's (`AppToast.vue`). Each carries the contract's id where it
+// has one. A live region, so a screen reader hears a note that arrives.
+import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';
+import { useI18n } from '../../i18n';
+import type { MapView } from '../../map/view';
+import { useLeavingRows } from '../../motion-places';
+import type { Controller } from '../../record/controller';
+import { distanceKmText, runningTimeText } from '../../record/format';
+import type { Owner, TripRecord, WalkSummary as Totals } from '../../record/types';
+import AppIcon from '../ui/AppIcon.vue';
+import WalkSummary from '../WalkSummary.vue';
+import type { ScreenUi } from './screen';
+
+const props = defineProps<{
+    ctl: Controller;
+    ui: ScreenUi;
+    storage: 'device' | 'memory';
+    view: MapView;
+    /** A route is followed: the bar is the two halves of `FollowPair.vue`. */
+    paired: boolean;
+}>();
+const { t, path, number } = useI18n();
+
+// The local distance includes hidden stretches. Pair it only with the recorder's own clock.
+const recorded = (trip: TripRecord) => `${distanceKmText(trip.distanceM, number)} · ${runningTimeText(trip.runMs)}`;
+
+const online = ref(typeof navigator === 'undefined' ? true : navigator.onLine);
+function goOnline() {
+    online.value = true;
+    // The core could not be fetched without a connection; now it can.
+    props.ctl.state.notes.core = false;
+}
+const goOffline = () => (online.value = false);
+onMounted(() => {
+    window.addEventListener('online', goOnline);
+    window.addEventListener('offline', goOffline);
+});
+onBeforeUnmount(() => {
+    window.removeEventListener('online', goOnline);
+    window.removeEventListener('offline', goOffline);
+});
+
+interface Note {
+    id: string;
+    testid?: string;
+    text: string;
+    /** A note of a situation that the screen itself ends (the permission) has no close button. */
+    closable: boolean;
+    /** A sign-in link, for a note that asks for one. */
+    signin?: boolean;
+    /** A "Try again" button, for the map's tiles. */
+    retry?: boolean;
+    /** A button that opens this trip in the trimmer; it waits until the walk is `sent`. */
+    trim?: { uuid: string; sent: boolean };
+    /** Only a synced walk can be opened as a publication preview. */
+    publish?: string;
+    /** A saved walk's numbers disappear immediately when the viewer changes. */
+    owner?: Owner;
+    walk?: Totals;
+    local?: string;
+    /** It says how things are and not that something is wrong: it waits while full screen is on (R38). */
+    waits?: boolean;
+}
+
+const notes = computed<Note[]>(() => {
+    const { state } = props.ctl;
+    const list: Note[] = [];
+    const recording = state.recorder.phase === 'recording' || state.recorder.phase === 'paused';
+
+    if (state.permission === 'denied') {
+        list.push({
+            id: 'permission',
+            testid: 'map-permission-note',
+            text: `${t('map.note.no_permission')} ${t('map.note.no_permission_how')}`,
+            closable: false,
+        });
+    } else if (state.recorder.error === 'unavailable') {
+        list.push({ id: 'no-position', text: t('map.note.no_position'), closable: false });
+    }
+    if (state.recorder.error === 'storage' || (state.notes.finishFailed && state.dialog?.kind !== 'finish'))
+        list.push({ id: 'storage', text: t('map.error.storage'), closable: true });
+    if (props.storage === 'memory')
+        list.push({ id: 'memory', text: t('map.note.storage_memory'), closable: true, waits: true });
+    // While a route is followed the walk's own sheet says it (`WalkSheet.vue`), and the map is left alone.
+    if (recording && !props.paired)
+        list.push({
+            id: 'browser',
+            testid: 'map-browser-note',
+            text: t('map.note.browser_only_open'),
+            closable: true,
+            waits: true,
+        });
+    if (props.storage !== 'memory' && !online.value && (recording || state.sync.waiting > 0)) {
+        list.push({ id: 'offline', text: t('map.note.offline'), closable: false, waits: true });
+    } else if (props.storage !== 'memory' && state.sync.status === 'waiting' && state.sync.waiting > 0) {
+        list.push({
+            id: 'waiting',
+            text:
+                state.sync.waiting === 1
+                    ? t('map.note.upload_waiting_one', { count: 1 })
+                    : t('map.note.upload_waiting', { count: state.sync.waiting }),
+            closable: false,
+            waits: true,
+        });
+    }
+    const { saved } = state.notes;
+    const walk = saved && state.trips.find((trip) => trip.uuid === saved.uuid);
+    if (saved?.endsIn && walk && !walk.cut && !walk.failed)
+        list.push({
+            id: `trim-${walk.uuid}`,
+            testid: 'map-note-trim',
+            owner: walk.owner,
+            text: saved.endsIn === 'drive' ? t('map.note.ends_in_drive') : t('map.note.ends_in_standstill'),
+            closable: true,
+            waits: true,
+            trim: { uuid: walk.uuid, sent: walk.endSent },
+            walk: walk.endSent ? saved.walk : undefined,
+            local: walk.endSent ? undefined : recorded(walk),
+        });
+    else if (saved && walk?.owner === state.account.owner && !walk.failed && !walk.running) {
+        const note = { id: `saved-${walk.uuid}`, owner: walk.owner, closable: true, waits: true };
+        if (!saved.local && state.account.kind === 'account' && walk.created && walk.endSent)
+            list.push({
+                ...note,
+                testid: 'map-note-publish',
+                text: saved.name,
+                publish: walk.uuid,
+                // A trim or correction invalidates the totals from the end reply.
+                walk: walk.cut ? undefined : saved.walk,
+            });
+        else if (!walk.cut && (saved.local || !online.value || state.sync.status === 'waiting'))
+            list.push({
+                ...note,
+                testid: 'map-saved-local',
+                text: recorded(walk),
+            });
+    }
+    if (state.notes.logoutFailed)
+        list.push({
+            id: 'logout',
+            testid: 'map-note-logout-failed',
+            text: t('map.error.logout_failed'),
+            closable: true,
+        });
+    if (state.notes.signin)
+        list.push({ id: 'signin', text: t('map.error.sign_in_again'), closable: true, signin: true });
+    if (state.trips.some((trip) => trip.failed === 'rejected'))
+        list.push({ id: 'failed', text: t('map.error.upload_failed'), closable: true });
+    // A walk the server deleted that still has fixes it never got stays here, unsent (the list of trips takes away only a walk
+    // with nothing unsent), and says so. Its GPX is in the finder.
+    if (state.trips.some((trip) => trip.failed === 'gone'))
+        list.push({ id: 'gone', text: t('map.error.trip_gone'), closable: true });
+    if (state.notes.keptAsNew) {
+        list.push({
+            id: 'kept',
+            testid: 'map-note-kept-as-new',
+            text: t('map.trips.deleted_while_recording'),
+            closable: true,
+        });
+    }
+    if (state.notes.accountChanged) {
+        list.push({ id: 'account-changed', text: t('map.note.account_changed'), closable: true });
+    }
+    if (state.notes.accountDeleted) {
+        list.push({
+            id: 'deleted',
+            testid: 'map-note-account-deleted',
+            text: t('map.trips.account_deleted'),
+            closable: true,
+        });
+    }
+    if (state.notes.core)
+        list.push({
+            id: 'core',
+            text: online.value ? t('map.error.core') : t('map.error.core_offline'),
+            closable: true,
+        });
+    if (state.notes.otherTab) list.push({ id: 'other-tab', text: t('map.note.other_tab'), closable: true });
+    if (state.notes.exportFailed) list.push({ id: 'export', text: t('map.error.export_failed'), closable: true });
+    if (state.notes.discardWaiting)
+        list.push({ id: 'discard-waiting', text: t('map.note.discard_waiting'), closable: true });
+    if (props.view.tilesFailed) {
+        list.push({
+            id: 'tiles',
+            testid: 'map-tiles-note',
+            text: t('map.note.tiles_failed'),
+            closable: false,
+            retry: true,
+        });
+    }
+    if (state.notes.cleaned) {
+        const { count, stopped } = state.notes.cleaned;
+        // Written out, not looked up by a built key, so that the key check sees every text used.
+        const why =
+            stopped === 'rate-limited'
+                ? t('map.error.rate_limited')
+                : stopped === 'signin'
+                  ? t('map.error.sign_in_again')
+                  : stopped
+                    ? t('map.error.server')
+                    : '';
+        list.push({ id: 'cleaned', text: `${t('map.zone.clean_done', { count })} ${why}`.trim(), closable: true });
+    }
+    return list;
+});
+
+/** The offer is taken: the trip's trimmer, with the suggestion set and nothing saved. */
+function openTrim(uuid: string) {
+    const { saved } = props.ctl.state.notes;
+    if (saved) saved.endsIn = undefined;
+    void props.ctl.trips.openReview(uuid, { trim: true, suggest: true });
+}
+
+// A note the person closed stays closed until its situation has ended and come again.
+const closed = ref<string[]>([]);
+watch(
+    () => notes.value.map((note) => note.id),
+    (ids) => (closed.value = closed.value.filter((id) => ids.includes(id))),
+);
+const list = useTemplateRef<HTMLElement>('list');
+const drawn = useLeavingRows(
+    () =>
+        notes.value.filter(
+            (note) =>
+                !closed.value.includes(note.id) &&
+                !(props.ui.fullscreen && note.waits) &&
+                !(note.owner && !note.trim && (props.ctl.trips.state.review || props.ctl.state.panel !== 'none')),
+        ),
+    (note) => note.id,
+    list,
+);
+const visible = computed(() =>
+    drawn.value.filter(({ row }) => !row.owner || row.owner === props.ctl.state.account.owner),
+);
+</script>
+
+<template>
+    <div ref="list" class="map-walk-notes" role="status">
+        <p
+            v-for="{ row: note, leaving } in visible"
+            :key="note.id"
+            :data-row="note.id"
+            class="map-note comes from-below"
+            :inert="leaving"
+            :data-testid="note.testid"
+        >
+            <span v-if="note.publish || note.trim" class="map-saved-details">
+                <WalkSummary v-if="note.walk" data-testid="map-saved-summary" :walk="note.walk" compact />
+                <span v-if="note.local" data-testid="map-saved-local">{{ note.local }}</span>
+                <span v-if="note.publish" class="map-saved-actions">
+                    <a
+                        class="map-note-link"
+                        data-testid="map-saved-stats"
+                        :href="path('/trips/' + encodeURIComponent(note.publish))"
+                        :title="note.text"
+                        >{{ t('nav.stats') }}</a
+                    >
+                    <a
+                        class="btn map-note-action map-publish"
+                        data-testid="map-saved-publish"
+                        :href="path('/trips/' + encodeURIComponent(note.publish)) + '#suggest'"
+                        >{{ t('map.review.publish') }}</a
+                    >
+                </span>
+                <span v-else-if="note.trim" class="map-saved-actions">
+                    <span>{{ note.text }}</span>
+                    <button
+                        type="button"
+                        class="btn map-note-action"
+                        data-testid="map-note-trim-open"
+                        :disabled="!note.trim.sent"
+                        @click="openTrim(note.trim.uuid)"
+                    >
+                        {{ note.trim.sent ? t('map.trips.trim') : t('map.trips.trim_waiting') }}
+                    </button>
+                </span>
+            </span>
+            <span v-else>{{ note.text }}</span>
+            <a v-if="note.signin" class="map-note-link" :href="path('/login')">{{ t('nav.login') }}</a>
+            <button
+                v-if="note.retry"
+                type="button"
+                class="btn map-note-action"
+                data-testid="map-tiles-retry"
+                @click="props.view.reload()"
+            >
+                {{ t('map.note.tiles_retry') }}
+            </button>
+            <button
+                v-if="note.closable"
+                type="button"
+                class="map-note-close"
+                :aria-label="t('nav.close')"
+                @click="closed.push(note.id)"
+            >
+                <AppIcon name="x" :size="18" />
+            </button>
+        </p>
+    </div>
+</template>

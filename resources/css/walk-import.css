@@ -1,0 +1,159 @@
+/* Both panes share the available height. The results scroll independently of the import button. */
+dialog:has(.walk-library) {
+    width: min(94vw, 780px);
+}
+.walk-picker {
+    display: grid;
+    gap: 16px;
+    overflow-wrap: anywhere;
+}
+.walk-library,
+.walk-choice {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+.walk-results {
+    overflow-y: auto;
+    min-height: 0;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    max-height: clamp(102px, 23dvh, 225px);
+}
+.walk-results button[data-walk] {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 60px;
+    gap: 10px;
+    text-align: left;
+    padding: 10px 12px;
+    border-radius: 10px;
+}
+.walk-results button[data-walk]:hover {
+    background: var(--raised);
+}
+.walk-results button[data-walk][aria-pressed='true'] {
+    background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+    color: var(--accent);
+}
+.walk-results strong,
+.walk-results small {
+    display: block;
+}
+.walk-results small,
+.walk-choice p,
+.walk-results p {
+    color: var(--muted);
+    font-size: 0.87rem;
+}
+.walk-results small {
+    margin-top: 4px;
+}
+.walk-results svg {
+    flex-shrink: 0;
+}
+.walk-drawing {
+    display: grid;
+    place-items: center;
+    height: clamp(96px, 19dvh, 180px);
+    color: var(--accent);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background-color: var(--base);
+    background-image: radial-gradient(var(--line) 1px, transparent 1px);
+    background-position: center;
+    background-size: 16px 16px;
+    overflow: hidden;
+    text-align: center;
+}
+.walk-line {
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+}
+.walk-caption,
+.walk-retry {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+.walk-caption span {
+    white-space: nowrap;
+    color: var(--accent);
+}
+.walk-choice [role='alert'] {
+    color: var(--danger);
+}
+.walk-choice button {
+    margin-top: auto;
+    white-space: normal;
+}
+.walk-picker > :is(a, .walk-retry) {
+    grid-column: 1 / -1;
+}
+@media (min-width: 560px) {
+    .walk-picker:has(.walk-library) {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 22px;
+    }
+    .walk-library {
+        height: clamp(214px, min(52dvh, 91dvh - 106px), 450px);
+    }
+    .walk-results {
+        max-height: none;
+    }
+    .walk-drawing {
+        flex: 1 1 0;
+        min-height: 80px;
+    }
+}
+@media (max-width: 559px) {
+    .walk-picker {
+        gap: 10px;
+    }
+    .walk-choice {
+        gap: 8px;
+    }
+}
+
+.walk-library input::placeholder {
+    color: var(--muted);
+    opacity: 1;
+}
+@media (max-height: 650px) and (max-width: 559px) {
+    .walk-choice:has(.walk-drawing) {
+        display: grid;
+        grid-template-columns: minmax(80px, 36%) minmax(0, 1fr);
+    }
+    .walk-drawing {
+        height: 86px;
+    }
+    .walk-caption {
+        flex-direction: column;
+        align-items: start;
+        justify-content: center;
+        gap: 2px;
+    }
+    .walk-choice :is(p, button) {
+        grid-column: 1 / -1;
+    }
+}
+@media (max-height: 450px) and (min-width: 560px) {
+    .walk-choice,
+    .walk-library {
+        gap: 6px;
+    }
+    .walk-library {
+        height: calc(91dvh - 106px);
+    }
+    .walk-caption {
+        display: none;
+    }
+    .walk-choice .walk-drawing {
+        min-height: 60px;
+    }
+}

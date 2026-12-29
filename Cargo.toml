@@ -1,0 +1,148 @@
+# The web application is the root package. `crates/turlink-core`, which it depends on, is the GPX reader and
+# every number TurLink shows; `crates/turlink-wasm` wraps the same code as the WebAssembly module the browser
+# loads (built by `bin/build-wasm.sh` with the `wasm` profile below, on each machine, never committed). A bare
+# cargo command builds, lints and tests the root package alone, with turlink-core as a dependency, so
+# `cargo build --release` gives `target/release/turlink-web`, and checks that must cover the crates too
+# (`make verify`, CI) say `--workspace`.
+[workspace]
+members = ["crates/turlink-core", "crates/turlink-wasm"]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.99"
+license = "MIT"
+publish = false
+
+[package]
+name = "turlink-web"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# Keep `app` as the library name when renaming the package.
+[lib]
+name = "app"
+
+[dependencies]
+laravel-rust = { version = "0.7", features = ["database-postgres", "redis", "reverb"] }
+# Relay only WebSocket upgrades to the loopback DEV broker through the existing listener.
+hyper = { version = "1", features = ["client", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+mimalloc = "3"
+# Safe no-follow open and effective uid for the DEV fixture check. Already in the dependency tree.
+rustix = { version = "1", features = ["fs", "process"] }
+serde = { version = "1", features = ["derive"] }
+# Published recordings must survive a JSON round trip without changing any height or place.
+serde_json = { version = "1", features = ["raw_value", "float_roundtrip"] }
+thiserror = "2"
+tokio = { version = "1", features = ["fs", "io-util", "macros", "sync", "time"] }
+tracing = "0.1"
+# The SMTP transport of `src/support/smtp.rs` (the framework has none, see its docs/mail.md). Pure Rust: rustls
+# with `ring` and the bundled `webpki-roots` (both `reqwest` already brings in), no OpenSSL or
+# native-tls. Only the transport: the framework renders the MIME message itself (`Email::to_mime`), so
+# lettre's `builder` (its own message type), `pool` and `hostname` stay off. MIT.
+lettre = { version = "0.11", default-features = false, features = ["smtp-transport", "tokio1-rustls-tls"] }
+# API tokens are stored as their SHA-256 (src/models/api_token.rs); the tests hash with the same crate.
+sha2 = "0.11"
+# Passkeys (docs/passkeys.md). Pure Rust (RustCrypto: no OpenSSL, no system library), MPL-2.0.
+# `conditional-ui` is the discoverable login (the browser offers the passkey at the email field),
+# `danger-allow-state-serialisation` lets a ceremony's state wait in the session between its two
+# requests; nothing else is switched on (no attestation: TurLink never asks what kind of device it is).
+webauthn-rs = { version = "0.6", default-features = false, features = [
+    "conditional-ui",
+    "danger-allow-state-serialisation",
+] }
+
+# The numbers, the simplification and the GPX writer a recorded trip is computed with: the same code the
+# browser runs as WebAssembly (`crates/turlink-core`; its own dependencies are in the tree already).
+turlink-core = { path = "crates/turlink-core" }
+
+# A trip's automatic name is read from our own map tiles (`src/support/place_names.rs`):
+# `pmtiles` opens the archive and finds a tile (the synchronous reader, local files only: no network, no
+# object store, no write support), `mvt-reader` decodes a vector tile into features, and `geo-types` is the
+# geometry type `mvt-reader` hands back (it has no re-export, and a feature's `Point` cannot be matched
+# without naming it; already in the tree through `mvt-reader`). MIT OR Apache-2.0, MIT, MIT OR Apache-2.0.
+pmtiles = { version = "0.28.1", default-features = false }
+mvt-reader = "2.5.0"
+geo-types = { version = "0.7", default-features = false }
+
+# The Turrutebasen importer (`src/support/route_catalogue/`, docs/route-catalogue.md). `zip` opens the
+# national archive and checks its CRC-32 (deflate only, through the `flate2` already in the tree: no other
+# codec, no encryption); `quick-xml` is the namespace-aware streaming reader `turlink-core` already uses (it
+# expands no custom entity); `tempfile` makes the download's unlinked file, which no crash can leave behind;
+# `libc` is `getrusage`, the report's peak memory. All pure Rust but `libc`'s binding; MIT OR Apache-2.0
+# (`zip` and `quick-xml`: MIT). No GDAL.
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
+quick-xml = "0.43"
+tempfile = "3"
+libc = "0.2"
+
+# The routes' map tiles are stored as gzip and unpacked for a client that takes none
+# (`src/support/route_catalogue/tiles.rs`). Already in the tree through `zip` and `pmtiles`, so no new crate. MIT OR
+# Apache-2.0.
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
+
+# The route search compares names without case and accents (`src/support/route_catalogue/fold.rs`): Unicode
+# normalisation. Already in the tree through `stringprep` (the PostgreSQL driver's). MIT OR Apache-2.0.
+unicode-normalization = "0.1"
+
+# The height a forecast is asked for is read from our own terrain tiles (`src/support/ground.rs`), which are
+# lossless WebP. Pure Rust, with two small dependencies (`byteorder-lite`, `quick-error`). MIT OR Apache-2.0.
+image-webp = "0.2"
+
+# MET Norway's forecasts and warnings, fetched by MET's rules (`GET /api/weather`, `GET /api/warnings`;
+# docs/app-api.md, "Weather" and "Warnings"). Our own package,
+# public on GitHub and not yet on crates.io, so it is pinned to a tag (`deny.toml` allows that one source). MIT.
+laravel-yr = { git = "https://github.com/ekstremedia/laravel-yr-rust", tag = "v0.5.0" }
+
+# The radar on the map (`src/support/radar/`): `hdf5-reader` reads MET's NetCDF-4 files through a storage of our own, so
+# that 1.6 MB of 12 is fetched, and `png` writes our picture (a palette of six, a quarter smaller than lossless WebP). Both
+# pure Rust: no HDF5 library on the server. MIT OR Apache-2.0.
+hdf5-reader = { version = "0.13", default-features = false }
+png = "0.18"
+# A small, static profile picture from an explicitly requested Gravatar. Restrict the decoders to
+# web image formats and re-encode just the pixels as PNG. MIT OR Apache-2.0.
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp"] }
+# The radar's pictures are kept in the application's cache, which holds text, and a live walk's short link is
+# base64url. Already in the tree. MIT OR Apache-2.0.
+base64 = "0.23"
+
+# The email address in a password reset link's query string (`handlers::password_resets`). Already in the
+# dependency tree. MIT OR Apache-2.0.
+percent-encoding = "2"
+
+[dev-dependencies]
+# The fake SMTP server of `tests/smtp.rs` listens on a socket.
+tokio = { version = "1", features = ["net", "rt", "test-util"] }
+# And speaks TLS there, with a certificate made for each test. Both use `ring`, as lettre does. MIT OR Apache-2.0.
+rcgen = { version = "0.14", default-features = false, features = ["ring"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring"] }
+# The software authenticator of `tests/support/mod.rs`: a P-256 key that signs real attestation and assertion objects.
+p256 = { version = "0.14", features = ["ecdsa"] }
+
+# The WebAssembly module the browser downloads (`npm run build:wasm`, `cargo build --profile wasm
+# --target wasm32-unknown-unknown -p turlink-wasm`). Small before fast: the module is fetched once per
+# visitor, and a trip is parsed in milliseconds either way. `panic = "abort"` drops the unwinding
+# machinery (a panic traps and the page says the file could not be read). A profile of its own keeps
+# these settings away from the server's `release` build.
+[profile.wasm]
+inherits = "release"
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# Line tables keep panic and backtrace locations while making builds faster and binaries smaller.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+# The core is all arithmetic, and small: optimised it compiles in seconds, and the tests that walk thousands of points
+# take a quarter of the time. Overflow checks and debug assertions stay on, as they follow the profile.
+[profile.dev.package.turlink-core]
+opt-level = 2

@@ -1,0 +1,23 @@
+{
+    "web": ["changelog.note.history"],
+    "published": [
+        {
+            "channel": "web",
+            "date": "2026-12-29",
+            "version": "v2026.12.29",
+            "notes": ["changelog.note.layers", "changelog.note.statistics"]
+        },
+        {
+            "channel": "web",
+            "date": "2026-12-28",
+            "version": "v2026.12.28.3",
+            "notes": ["changelog.note.heat"]
+        },
+        {
+            "channel": "web",
+            "date": "2026-12-28",
+            "version": "v2026.12.28.2",
+            "notes": ["changelog.note.live"]
+        }
+    ]
+}

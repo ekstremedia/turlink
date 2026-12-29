@@ -1,0 +1,366 @@
+// The map component of the page: what it asks for and when, and what it tells the visitor about the
+// map in a live region (failed, no WebGL, no 3D, little detail outside Norway), in four languages.
+// The map's own code is a stand-in here: it needs WebGL; tests/browser/map.spec.ts runs the real one.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
+import TripMap from '../../resources/js/components/TripMap.vue';
+import { createTripCursor } from '../../resources/js/gpx/cursor';
+import { forgetStyle } from '../../resources/js/gpx/map-style';
+import type { TripMapStatus } from '../../resources/js/map';
+import en from '../../lang/en.json';
+import es from '../../lang/es.json';
+import nn from '../../lang/nn.json';
+import nb from '../../lang/nb.json';
+import { fixtureTrack, idleEditing } from '../unit/support';
+import { mountPage, nextTick, unmountPages } from './mount';
+
+const started = vi.hoisted(() => ({
+    calls: [] as Array<{ onStatus(status: unknown): void; [key: string]: unknown }>,
+    destroyed: 0,
+    stopped: 0,
+    fail: false,
+    suggestions: [] as unknown[],
+}));
+vi.mock('../../resources/js/map', () => ({
+    startTripMap: (options: (typeof started.calls)[number]) => {
+        if (started.fail) throw new Error('no map today');
+        started.calls.push(options);
+        return {
+            destroy: () => void started.destroyed++,
+            setTrack: () => {},
+            stop: () => void started.stopped++,
+            setSuggestions: (suggestions: unknown) => void started.suggestions.push(suggestions),
+        };
+    },
+}));
+
+const track = await fixtureTrack('loop');
+const quiet: TripMapStatus = { mode: '2d', terrain: 'off', noWebgl: false, outsideNorway: false, noPosition: false };
+
+// Reset before each test, not after: the mounted app of the last test is taken away by a hook of
+// `mount.ts` that may run after one here, and that unmount must not count against the next test.
+beforeEach(() => {
+    forgetStyle(); // each test is a new page load: the page keeps the style it fetched
+    started.calls.length = 0;
+    started.destroyed = 0;
+    started.stopped = 0;
+    started.fail = false;
+    started.suggestions.length = 0;
+});
+afterEach(() => vi.unstubAllGlobals());
+
+function mount(locale = 'nb', messages: Record<string, string> = nb) {
+    const fetched = vi.fn(async () => Response.json({ version: 8 }));
+    vi.stubGlobal('fetch', fetched);
+    const cursor = createTripCursor();
+    const editing = idleEditing();
+    const host = mountPage(
+        TripMap,
+        { track, suggestions: [], cursor, editing, tilesUrl: '/tiles' },
+        { locale, messages },
+    );
+    return { host, fetched, cursor, editing };
+}
+
+const notes = (host: HTMLElement) => host.querySelector('[data-map="notes"]')!;
+const note = (host: HTMLElement, name: string) => notes(host).querySelector(`[data-map="${name}"]`);
+const settle = () => vi.waitFor(() => expect(started.calls).toHaveLength(1));
+
+describe('starting', () => {
+    it('fetches the style from our own origin and starts the map with what the page gave it', async () => {
+        const { host, fetched, cursor, editing } = mount('nn', nn);
+
+        await settle();
+
+        expect(fetched.mock.calls).toEqual([['/map/outdoor.json']]);
+        expect(started.calls[0]).toMatchObject({
+            host: host.querySelector('[data-map="host"]'),
+            track,
+            style: { version: 8 },
+            tilesUrl: '/tiles',
+            locale: 'nn',
+            cursor,
+        });
+        // Identity, not deep equality: an editor holds refs, and comparing them walks Vue's internals.
+        expect(started.calls[0]!.editing).toBe(editing);
+        expect(host.querySelector('[data-map="host"]')!.getAttribute('data-map-phase')).toBe('shown');
+    });
+
+    it('says the map is loading until it is there, in a live region that exists from the start', async () => {
+        const { host } = mount();
+
+        expect(notes(host).getAttribute('role')).toBe('status');
+        expect(notes(host).textContent).toContain('Laster kartet');
+        await settle();
+        await nextTick();
+        expect(notes(host).textContent).not.toContain('Laster kartet');
+    });
+
+    it('takes the map away when the component goes', async () => {
+        mount();
+        await settle();
+
+        unmountPages();
+
+        expect(started.destroyed).toBe(1);
+    });
+
+    it('starts no map if the component went before the code and the style arrived', async () => {
+        let release!: () => void;
+        const slow = new Promise<Response>((resolve) => (release = () => resolve(Response.json({ version: 8 }))));
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(() => slow),
+        );
+        mountPage(TripMap, {
+            track,
+            suggestions: [],
+            cursor: createTripCursor(),
+            editing: idleEditing(),
+            tilesUrl: '/tiles',
+        });
+
+        unmountPages();
+        release();
+        await new Promise((resolve) => setTimeout(resolve, 30));
+
+        expect(started.calls).toHaveLength(0);
+    });
+});
+
+describe('what it says', () => {
+    it('says nothing when all is well', async () => {
+        const { host } = mount();
+        await settle();
+
+        started.calls[0]!.onStatus(quiet);
+        await nextTick();
+
+        expect(note(host, 'failed')).toBeNull();
+        expect(note(host, 'no-webgl')).toBeNull();
+        expect(note(host, 'no-3d')).toBeNull();
+        expect(note(host, 'low-detail')).toBeNull();
+        expect(notes(host).textContent!.trim()).toBe('');
+    });
+
+    it.each([
+        ['nb', nb, 'Kartet kunne ikke lastes'],
+        ['nn', nn, 'Kartet kunne ikkje lastast'],
+        ['en', en, 'The map could not be loaded'],
+        ['es', es, 'No se pudo cargar el mapa'],
+    ])('says in %s that the map could not be had, when its code throws', async (locale, messages, words) => {
+        started.fail = true;
+        const { host } = mount(locale, messages);
+
+        await vi.waitFor(() => expect(note(host, 'failed')).not.toBeNull());
+
+        expect(note(host, 'failed')!.textContent).toContain(words);
+        expect(host.querySelector('[data-map="host"]')!.getAttribute('data-map-phase')).toBe('failed');
+    });
+
+    it('says the map could not be had when the style does not come', async () => {
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async () => new Response('', { status: 404 })),
+        );
+        const host = mountPage(TripMap, {
+            track,
+            suggestions: [],
+            cursor: createTripCursor(),
+            editing: idleEditing(),
+            tilesUrl: '/tiles',
+        });
+
+        await vi.waitFor(() => expect(note(host, 'failed')).not.toBeNull());
+        expect(started.calls).toHaveLength(0);
+    });
+
+    it('says why there is no 3D, and the page stays a 2D map', async () => {
+        const { host } = mount('en', en);
+        await settle();
+
+        started.calls[0]!.onStatus({ ...quiet, mode: '3d', terrain: 'unavailable' });
+        await nextTick();
+
+        expect(note(host, 'no-3d')!.textContent).toContain('3D is not available');
+        expect(host.querySelector('[data-map="host"]')!.getAttribute('data-map-terrain')).toBe('unavailable');
+    });
+
+    it('says a browser without WebGL cannot show the map, and that the numbers and graph still work', async () => {
+        const { host } = mount('es', es);
+        await settle();
+
+        started.calls[0]!.onStatus({ ...quiet, noWebgl: true });
+        await nextTick();
+
+        expect(note(host, 'no-webgl')!.textContent).toContain('WebGL');
+    });
+
+    it('does not add "no 3D" to "no WebGL": with no map at all, one line says it', async () => {
+        const { host } = mount('nb', nb);
+        await settle();
+
+        started.calls[0]!.onStatus({ ...quiet, noWebgl: true, terrain: 'unavailable' });
+        await nextTick();
+
+        expect(note(host, 'no-webgl')).not.toBeNull();
+        expect(note(host, 'no-3d')).toBeNull();
+    });
+
+    it.each([
+        ['nb', nb],
+        ['nn', nn],
+        ['en', en],
+        ['es', es],
+    ])(
+        'says in %s that tiles not seen before are missing while the device is offline, and stops when it is back',
+        async (locale, messages) => {
+            const { host } = mount(locale, messages);
+            await settle();
+            started.calls[0]!.onStatus(quiet);
+            await nextTick();
+            expect(note(host, 'offline')).toBeNull();
+
+            window.dispatchEvent(new Event('offline'));
+            await nextTick();
+            expect(note(host, 'offline')!.textContent!.trim()).toBe(messages['gpx.map.offline']);
+
+            window.dispatchEvent(new Event('online'));
+            await nextTick();
+            expect(note(host, 'offline')).toBeNull();
+        },
+    );
+
+    it('says it from the start when the page opens with no network', async () => {
+        vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+        try {
+            const { host } = mount();
+            await settle();
+
+            expect(note(host, 'offline')!.textContent!.trim()).toBe(nb['gpx.map.offline']);
+        } finally {
+            vi.restoreAllMocks();
+        }
+    });
+
+    it.each([
+        ['nb', nb],
+        ['nn', nn],
+        ['en', en],
+        ['es', es],
+    ])('says in %s that no position was found, for as long as the map does', async (locale, messages) => {
+        const { host } = mount(locale, messages);
+        await settle();
+
+        started.calls[0]!.onStatus({ ...quiet, noPosition: true });
+        await nextTick();
+        expect(note(host, 'no-position')!.textContent!.trim()).toBe(messages['gpx.map.no_position']);
+
+        started.calls[0]!.onStatus(quiet);
+        await nextTick();
+        expect(note(host, 'no-position')).toBeNull();
+    });
+
+    it('says a trip outside Norway has little detail', async () => {
+        const { host } = mount('nb', nb);
+        await settle();
+
+        started.calls[0]!.onStatus({ ...quiet, outsideNorway: true });
+        await nextTick();
+
+        expect(note(host, 'low-detail')!.textContent).toContain('Utenfor Norge');
+        // And it goes again when the next status no longer says so.
+        started.calls[0]!.onStatus(quiet);
+        await nextTick();
+        expect(note(host, 'low-detail')).toBeNull();
+    });
+});
+
+// Up to 919 px the editing map has no play controls (`trip-map.css`), so nothing may play there either.
+describe('editing on a phone', () => {
+    /** A window that `matchMedia` calls a phone's or not, and that can be turned. */
+    function screenOf(narrow: boolean) {
+        // The map and the dock both listen for a resize.
+        const query = Object.assign(new EventTarget(), { matches: narrow });
+        vi.stubGlobal('matchMedia', () => query);
+        return (next: boolean) => {
+            query.matches = next;
+            query.dispatchEvent(new Event('change'));
+        };
+    }
+
+    /** Presses `key` on an element inside the map, and says whether the press was kept from the viewer. */
+    function held(host: HTMLElement, key: string, on = 'div', modifiers: KeyboardEventInit = {}): boolean {
+        const target = document.createElement(on);
+        host.querySelector('[data-map="host"]')!.append(target);
+        const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...modifiers });
+        target.dispatchEvent(event);
+        target.remove();
+        return event.defaultPrevented;
+    }
+
+    it('stops the playback when editing starts, and keeps K and Space from starting it again', async () => {
+        screenOf(true);
+        const { host, editing } = mount();
+        await settle();
+        expect([held(host, 'k'), held(host, ' ')]).toEqual([false, false]);
+        expect(host.querySelector('section.map')!.hasAttribute('data-map-editing')).toBe(false);
+
+        editing.on.value = true;
+        await nextTick();
+
+        expect(started.stopped).toBe(1);
+        expect(host.querySelector('section.map')!.hasAttribute('data-map-editing')).toBe(true);
+        expect([held(host, 'k'), held(host, 'K'), held(host, ' ')]).toEqual([true, true, true]);
+        // Space presses the button that has the focus, and the other keys are not for playing.
+        expect([held(host, ' ', 'button'), held(host, 'f'), held(host, 'Enter', 'button')]).toEqual([
+            false,
+            false,
+            false,
+        ]);
+    });
+
+    // The editor reserves Ctrl/Cmd+K for the palette. Space and Alt+K are left alone.
+    it.each(['ctrlKey', 'metaKey', 'altKey'])('reserves only the search shortcut with %s', async (modifier) => {
+        screenOf(true);
+        const { host, editing } = mount();
+        await settle();
+        editing.on.value = true;
+        await nextTick();
+
+        HTMLDialogElement.prototype.showModal = function () {
+            this.open = true;
+        };
+        const modifiers = { [modifier]: true };
+        expect([held(host, 'k', 'div', modifiers), held(host, ' ', 'div', modifiers)]).toEqual([
+            modifier !== 'altKey',
+            false,
+        ]);
+    });
+
+    it('holds playback and fullscreen shortcuts while a pin owns the map, leaving pan and Escape alone', async () => {
+        screenOf(false);
+        const { host } = mount();
+        await settle();
+        const map = host.querySelector('[data-map="host"]')!;
+        const keys = () => ['k', ' ', 'E', 'ArrowRight', 'Escape'].map((key) => held(host, key));
+        map.setAttribute('data-placing', '');
+        expect(keys()).toEqual([true, true, true, false, false]);
+        map.removeAttribute('data-placing');
+        expect(keys()).toEqual([false, false, false, false, false]);
+    });
+
+    it('leaves a wider screen as it was, until it is turned narrow while editing', async () => {
+        const turn = screenOf(false);
+        const { host, editing } = mount();
+        await settle();
+
+        editing.on.value = true;
+        await nextTick();
+        expect(started.stopped).toBe(0);
+        expect(held(host, 'k')).toBe(false);
+
+        turn(true);
+        expect(started.stopped).toBe(1);
+        expect(held(host, 'k')).toBe(true);
+    });
+});

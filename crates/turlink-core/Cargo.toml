@@ -1,0 +1,18 @@
+[package]
+name = "turlink-core"
+version = "0.1.0"
+description = "GPX parsing and every number TurLink shows about a trip, independent of the web framework."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# Deliberately small: it is compiled to WebAssembly for the browser and may later serve the
+# mobile apps. Nothing from the web application (no `app`, no laravel-rust, no tokio, no sqlx).
+[dependencies]
+quick-xml = "0.43"
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
+
+[dev-dependencies]
+serde_json = "1"

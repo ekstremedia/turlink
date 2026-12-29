@@ -1,0 +1,105 @@
+{#
+    turlink.no's landing page, in Bokmål, Nynorsk, English and Spanish. Every text comes from
+    lang/<code>.json (`t`), the language from the URL (src/http/handlers/landing.rs).
+
+    Built to be as fast as a page can be: one HTML response with its CSS and SVG inline, no script
+    file, no stylesheet file and nothing from other hosts. It is a plain view, not an Inertia page,
+    so it renders without the Vue bundle, and it is routed outside the `web` group
+    (src/routes/pages.rs): no session and no cookies, so browsers may cache it. What it does fetch
+    is ours and comes after the text is on screen: two font files and the photo, which is a CSS
+    background.
+
+    Keep it that way. The CSS is `css` (resources/css/tokens.css, base.css, quiet.css, summit.css and
+    landing.css; src/support/design.rs), the icons are `icons` (resources/icons.json), and there are
+    three inline scripts. The head sets the theme. The body changes the first word of the heading
+    and handles language changes in place. "About" is a page of its own (about.html), and the language links
+    in the header work without any script.
+
+    It says three things and asks for one: the page is one screen, with one button.
+-#}
+{%- macro icon(name, size=20) -%}
+<svg aria-hidden="true" width="{{ size }}" height="{{ size }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">{{ icons[name] | safe }}</svg>
+{%- endmacro -%}
+<!DOCTYPE html>
+<html lang="{{ locale }}" data-theme="dark">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        {# Title, description, canonical, hreflang alternates and Open Graph tags: one list in src/http/handlers/landing.rs. #}
+        {{ head() }}
+        {# A shared link is a card with a large picture on X too, which reads the rest from the Open Graph tags (support/public_pages.rs). #}
+        <meta name="twitter:card" content="summary_large_image">
+        {% include "partials.theme" %}
+        <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+        <link rel="icon" href="/favicon.ico" sizes="32x32">
+        {# The heading and the pitch are the first things read: fetch their fonts before the CSS asks. #}
+        <link rel="preload" href="/fonts/manrope-700.woff2" as="font" type="font/woff2" crossorigin>
+        <link rel="preload" href="/fonts/dm-sans-400.woff2" as="font" type="font/woff2" crossorigin>
+        <style>{{ css | safe }}</style>
+    </head>
+    <body>
+        <div class="quiet front summit">
+            {% include "partials.summit" %}
+            <header class="quiet-head wrap">
+                <a class="brand" href="{{ home_href }}" aria-label="{{ t['nav.home_label'] }}">
+                    <svg aria-hidden="true" viewBox="0 0 50 40" fill="none">
+                        <path d="M2 34 19 5l9 15.5 5.7-9.5L47 34H31L19 14 7.5 34Z" fill="currentColor"/>
+                        <path d="m30.5 25 3.2-5 5.5 9.4H33Z" fill="var(--logo-cut)"/>
+                        <circle cx="39.5" cy="6.5" r="3.7" fill="currentColor"/>
+                        <path d="M13 34c4.5-6.2 10.6-3.7 6.4-8.5-1.8-2 .2-3.6 2-4.7-1 1.9-.8 2.9.9 4.1 6.3 4.4.6 6.3-1.6 9.1Z" fill="currentColor"/>
+                    </svg>TurLink</a>
+                <a class="quiet-link when-guest" href="{{ login_href }}">{{ t["nav.login"] }}</a>
+                <a class="quiet-link when-account" href="{{ profile_href }}">{{ t["nav.profile"] }}</a>
+                <div class="front-tools">
+                    <details class="lang">
+                        {%- for language in languages if language.code == locale %}
+                        <summary class="square" title="{{ t['common.language'] }} · {{ language.name }}">
+                            <span class="sr-only">{{ t["common.language"] }}: {{ language.name }}</span>
+                            {# Both Norwegian written languages use the same flag. The menu gives their full names. #}
+                            {%- if locale == "en" %}
+                            <span aria-hidden="true" data-flag="gb"><svg viewBox="0 0 60 40"><path fill="#012169" d="M0 0h60v40H0z"/><path stroke="white" stroke-width="8" d="m0 0 60 40M0 40 60 0"/><path stroke="#c8102e" stroke-width="3" d="m-1 1 27 18m8 2 27 18M1 41l27-18m4-6L59-1"/><path stroke="white" stroke-width="13" d="M0 20h60M30 0v40"/><path stroke="#c8102e" stroke-width="8" d="M0 20h60M30 0v40"/></svg></span>
+                            {%- elif locale == "es" %}
+                            <span aria-hidden="true" data-flag="es"><svg viewBox="0 0 24 16"><path fill="#aa151b" d="M0 0h24v16H0z"/><path fill="#f1bf00" d="M0 4h24v8H0z"/></svg></span>
+                            {%- else %}
+                            <span aria-hidden="true" data-flag="no"><svg viewBox="0 0 22 16"><path fill="#ba0c2f" d="M0 0h22v16H0z"/><path stroke="white" stroke-width="4" d="M0 8h22M8 0v16"/><path stroke="#00205b" stroke-width="2" d="M0 8h22M8 0v16"/></svg></span>
+                            {%- endif %}
+                        </summary>
+                        {%- endfor %}
+                        <ul>
+                            {%- for language in languages %}
+                            <li><a href="{{ language.href }}" hreflang="{{ language.code }}" lang="{{ language.code }}"{% if language.code == locale %} aria-current="page"{% endif %}>{{ language.name }}</a></li>
+                            {%- endfor %}
+                        </ul>
+                    </details>
+                    <button type="button" class="square" data-theme-switch>
+                        <span class="when-dark">{{ icon("sun", 21) }}<span class="sr-only">{{ t["nav.theme_light"] }}</span></span>
+                        <span class="when-light">{{ icon("moon", 21) }}<span class="sr-only">{{ t["nav.theme_dark"] }}</span></span>
+                    </button>
+                </div>
+            </header>
+            <main class="quiet-main wrap">
+                {# Screen readers and search engines get a heading that never changes. What people see is the block beside it,
+                   where the first word changes (partials/changing_words.html). #}
+                <h1 class="sr-only">{{ t["landing.heading"] }}</h1>
+                <div class="say">
+                    <span aria-hidden="true" data-words="{{ words }}"><span>{{ first_word }}</span><span class="next">{{ first_word }}</span></span>
+                    <span aria-hidden="true">{{ t["landing.words_still"] }}</span>
+                </div>
+                <p>{{ t["landing.intro"] }}</p>
+                <a class="btn primary big" href="{{ map_href }}">{{ t["landing.cta"] }}</a>
+            </main>
+            <footer class="quiet-foot wrap">
+                <nav aria-label="{{ t['nav.more'] }}">
+                    <a href="{{ gpx_href }}">{{ t["nav.gpx"] }}</a>
+                    <a href="{{ about_href }}">{{ t["nav.about"] }}</a>
+                    <a href="{{ changelog_href }}">{{ t_changelog }}</a>
+                    <a href="{{ privacy_href }}">{{ t["nav.about_privacy"] }}</a>
+                    <a href="{{ terms_href }}">{{ t["nav.about_terms"] }}</a>
+                </nav>
+            </footer>
+        </div>
+
+        {% include "partials.changing_words" %}
+        {% include "partials.languages" %}
+    </body>
+</html>

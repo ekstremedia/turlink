@@ -1,0 +1,16 @@
+{# The public history, readable in the first response and shared with the native Settings screens. #}
+{% extends "about" %}
+
+{% block reading %}
+    <h1>{{ t["changelog.heading"] }}</h1>
+    <p>{{ t["changelog.intro"] }}</p>
+    {% for release in releases %}
+    <article class="release">
+        <h2>{{ release.platform }} <span>{{ release.version }}</span></h2>
+        <time datetime="{{ release.date }}">{{ release.date }}</time>
+        <ul>
+            {% for note in release.notes %}<li>{{ note }}</li>{% endfor %}
+        </ul>
+    </article>
+    {% endfor %}
+{% endblock %}

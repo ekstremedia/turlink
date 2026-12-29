@@ -1,0 +1,37 @@
+# How TurLink looks and moves
+
+For stylesheets, components and server-rendered views. The rules for every change are in [the main file](../AGENTS.md).
+[Design](../docs/design.md) says what a good screen is here. Read it first.
+
+After a change that can be seen, build and run `npx playwright test tests/browser/tidy.spec.ts`. The server-rendered
+pages have their styles and texts inside the program, so they need `cargo build --release --locked` too.
+
+## Styles
+
+- Each file in `css/` says at its top what it is for. `app.css` is the shared one for the Vue pages. `quiet.css` is for
+  the calm pages: the front page, About, the notices, signing in and the profile.
+- `src/support/design.rs` puts the styles of the server-rendered views into the page.
+- Colours, corners and times come from `tokens.css`. Text has a contrast of at least 4.5:1 and a target is at least
+  44 px. `tests/design_sources.test.mjs` and the accessibility specs check this in both themes.
+- A small script in the head sets the theme before the first paint, from the person's choice or the device.
+- Change language with `changeLanguage` in Vue and `partials/languages.html` in a view. Both keep the page open.
+
+## Motion
+
+- There is one curve and three lengths, in `css/tokens.css` and `js/motion.ts`. A test refuses any other in `css/`.
+- What comes and goes eases both ways, with `opacity`, `translate` and `scale`. Only a card that grows out of its button
+  also changes size. With reduced motion everything switches at once.
+- Reach for what exists:
+
+  | Need | Use |
+  | --- | --- |
+  | A dialog or popover | `AppDialog`, `base.css` |
+  | A part that comes and goes | the class `comes` and a direction (`motion.css`), with `inert` as the way out |
+  | A part drawn with `v-if` | `useLeaving` |
+  | Rows that make room for each other | `useLeavingRows` |
+  | A part that ends up in another place | `glide` |
+  | A card that grows out of its button | `components/map/weather-grow.ts` |
+
+- Do not use `<Transition>`. It costs every page about 8 kB.
+- Fetch the code of a part as the pointer or the focus comes to its button, as the weather panel does
+  (`components/map/WeatherChip.vue`), so that it moves at the press.

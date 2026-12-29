@@ -1,0 +1,303 @@
+/*
+ * The landing page's own rules on top of the quiet page (`quiet.css`): the heading, the sentence and the button over the
+ * photograph. The page is `.quiet.front.summit`.
+ */
+.front,
+.ridge {
+    --title: 3.25rem;
+    /* Leave the full introduction on the shaded side of the sunset, even with larger letters. */
+    --intro: calc(76px + 15rem);
+    --veil:
+        linear-gradient(
+            180deg,
+            var(--base) var(--photo-top),
+            color-mix(in srgb, var(--base) 78%, transparent) var(--intro),
+            transparent calc(var(--intro) + 112px)
+        ),
+        linear-gradient(
+            0deg,
+            color-mix(in srgb, var(--base) 96%, transparent),
+            color-mix(in srgb, var(--base) var(--veil-foot), transparent) 7%,
+            transparent 24%
+        );
+}
+/* Keep one header row, with the theme icon on the same edge as the button below. */
+.front .quiet-head {
+    /* During a theme change the photograph filter puts the content in its own stacking context. */
+    z-index: 1;
+    container-type: inline-size;
+    flex-wrap: nowrap;
+    column-gap: clamp(4px, 10vw - 28px, 16px);
+}
+.front .quiet-link {
+    margin-left: auto;
+    min-width: 44px;
+    justify-content: center;
+    font-size: min(1rem, 4.4vw);
+}
+.front-tools {
+    display: flex;
+    margin-right: -12px;
+}
+.front-tools summary {
+    display: flex;
+    justify-content: center;
+}
+.front-tools svg {
+    display: block;
+}
+.front-tools [data-flag] svg {
+    width: 24px;
+    border-radius: 3px;
+}
+.front-tools .lang ul {
+    top: 48px;
+    bottom: auto;
+    right: -44px;
+    width: max-content;
+    max-width: 100cqi;
+    max-height: calc(100svh - var(--head));
+    overflow: auto;
+}
+@media (max-width: 699px) {
+    .front .brand {
+        font-size: min(1.5rem, 10vw - 13.5px);
+    }
+    .front .brand svg {
+        width: min(39px, 9.5vw);
+    }
+}
+/* With enlarged text keep the mountain mark and give the account link the wordmark's room. */
+@container (width < 17rem) {
+    .front .brand {
+        font-size: 0;
+        gap: 0;
+        min-width: 44px;
+    }
+    .front .quiet-link {
+        font-size: min(1rem, 6vw);
+    }
+}
+/* Let the footer destinations wrap only when the words need another line. */
+.front .quiet-foot nav {
+    flex-wrap: wrap;
+    row-gap: 0;
+}
+.front .quiet-foot nav a {
+    min-width: 44px;
+}
+/* The heading people see on the front page is `.say`, two lines beside an `h1` that only screen readers get; the page of a
+   dead `/t/{code}` has a plain `h1`, drawn the same way. */
+.front h1,
+.front .say {
+    margin-left: -0.04em;
+    /* No word is wider than the page: "Comparte tu" fits at 320 px, and every word at 390 px with the text at 200 %. */
+    font-size: min(var(--title), 15.4vw);
+    line-height: 1.04;
+    letter-spacing: -0.055em;
+}
+.front .say {
+    font-family: var(--display);
+    font-weight: 700;
+    white-space: nowrap;
+}
+/* The two that take turns at showing the word lie on each other (partials/changing_words.html). */
+.say [data-words] {
+    display: grid;
+}
+.say [data-words] span {
+    grid-area: 1 / 1;
+}
+/* The one that waits is all but unseen, and still painted: see the script for why. */
+.say .next,
+.say .goes {
+    opacity: 0.001;
+}
+/* The old word goes first, then the new one comes: moving at once, they lay on each other and looked untidy. */
+.say .goes {
+    animation: word-goes var(--t-small) var(--ease);
+}
+.say .comes {
+    animation: word-comes var(--t-screen) var(--ease) var(--t-small) backwards;
+}
+@keyframes word-goes {
+    from {
+        opacity: 1;
+    }
+    to {
+        opacity: 0;
+        translate: 0 -0.25em;
+    }
+}
+@keyframes word-comes {
+    from {
+        opacity: 0;
+        translate: 0 0.25em;
+    }
+}
+/* Three words act what they say (`landing.word_*`): one walks in, one stretches out, one grows. Each has the wait and the
+   curve of `.comes`, and an entrance of its own. */
+.say .walks {
+    animation-name: word-walks;
+    /* Two steps, each as long as a plain word's entrance. */
+    animation-duration: calc(var(--t-screen) * 2);
+}
+.say .stretches {
+    animation-name: word-stretches;
+    transform-origin: left;
+}
+/* It grows where it stands: from the left end of its baseline. */
+.say .grows {
+    animation-name: word-grows;
+    transform-origin: 0 80%;
+}
+/* 0.44em is about the margin of a phone: where the word can be seen at all, it is on the page. */
+@keyframes word-walks {
+    from {
+        opacity: 0;
+        translate: -0.44em;
+    }
+    50% {
+        opacity: 1;
+        translate: -0.22em;
+    }
+}
+@keyframes word-stretches {
+    from {
+        opacity: 0;
+        scale: 0.55 1;
+    }
+}
+@keyframes word-grows {
+    from {
+        opacity: 0;
+        scale: 0.3;
+    }
+}
+.front .quiet-main {
+    padding: 22px 0 10px;
+}
+.front .quiet-main p {
+    max-width: 19em;
+    margin-top: 18px;
+    font-size: 1.125rem;
+    line-height: 1.45;
+    text-wrap: balance;
+}
+/* On a phone the button sits where the thumb is, at the bottom, as wide as the page. */
+.front .btn.big {
+    margin-top: auto;
+}
+/* With large text leave enough of the ridge between the last line and the button for the walker. */
+@media (max-width: 699px) and (orientation: portrait) {
+    .front {
+        --extra: max(0px, 1rem - 16px);
+        --photo-top: calc(170px + 13 * var(--extra));
+    }
+    .front .quiet-main p {
+        margin-bottom: calc(9 * var(--extra));
+    }
+    .ridge::before,
+    .sun {
+        bottom: calc(7 * var(--extra));
+    }
+    @media (max-height: 680px) {
+        .ridge::before,
+        .sun {
+            bottom: 108px;
+        }
+    }
+    .ridge::before {
+        mask-image: linear-gradient(black 75%, transparent);
+    }
+}
+/* On a phone held sideways the button and the hiker fit beside one another. */
+@media (max-width: 699px) and (orientation: landscape) {
+    .summit .btn.big {
+        align-self: flex-start;
+    }
+}
+@media (min-width: 700px) {
+    .front,
+    .ridge {
+        --title: 5rem;
+        --veil:
+            linear-gradient(
+                180deg,
+                var(--base) 280px,
+                color-mix(in srgb, var(--base) 72%, transparent) 398px,
+                transparent 598px
+            ),
+            linear-gradient(
+                0deg,
+                color-mix(in srgb, var(--base) 96%, transparent),
+                color-mix(in srgb, var(--base) var(--veil-foot), transparent) 5%,
+                transparent 14%
+            );
+    }
+    .front .quiet-main {
+        align-items: flex-start;
+        padding: 44px 0 0;
+    }
+    .front .quiet-main p {
+        margin-top: 24px;
+        font-size: 1.375rem;
+    }
+    .front .btn.big {
+        margin-top: 32px;
+    }
+}
+@media (min-width: 920px) and (orientation: landscape) {
+    /* Here the ridge fills the screen and the shaded area is on the left. */
+    .front,
+    .ridge {
+        --title: clamp(48px, 6vw, 96px);
+        --veil-side: 62%;
+        --veil-side-2: 30%;
+        --veil-bottom: 78%;
+        --veil-bottom-2: 51%;
+        --veil:
+            linear-gradient(
+                90deg,
+                color-mix(in srgb, var(--base) var(--veil-side), transparent),
+                color-mix(in srgb, var(--base) var(--veil-side-2), transparent) 34%,
+                transparent var(--veil-end, 58%)
+            ),
+            linear-gradient(
+                0deg,
+                color-mix(in srgb, var(--base) var(--veil-bottom), transparent),
+                color-mix(in srgb, var(--base) var(--veil-bottom-2), transparent) 7%,
+                transparent 20%
+            );
+    }
+    :root[data-theme='light'] .front,
+    .daylight {
+        --veil-side: 72%;
+        --veil-side-2: 42%;
+        --veil-bottom: 96%;
+        --veil-bottom-2: 84%;
+    }
+    /* The sunset's bright horizon runs behind both lines of the heading. */
+    .sunset {
+        --veil-side: 88%;
+        --veil-side-2: 68%;
+    }
+    .ridge {
+        --veil-end: 70%;
+    }
+    /* The sign-in link sits over the sky. */
+    .ridge::after {
+        background: linear-gradient(rgba(var(--rgb), 0.55), transparent 25%), var(--veil);
+    }
+    .front .quiet-main {
+        justify-content: center;
+        padding: 24px 0 5vh;
+    }
+    .front .quiet-main p {
+        margin-top: 26px;
+        font-size: clamp(18px, 1.55vw, 24px);
+    }
+    .front .btn.big {
+        margin-top: 36px;
+    }
+}

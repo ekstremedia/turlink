@@ -1,0 +1,809 @@
+// The library is opened on intent. Synthetic owner data never goes to an actual account.
+import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
+import { h, nextTick, ref, type Component } from 'vue';
+import nb from '../../lang/nb.json';
+import { createRecordCore } from '../../resources/js/record/core';
+import type { RouteApi } from '../../resources/js/record/api';
+import { fromWalk, type Plan, type RouteData } from '../../resources/js/route-library/route';
+import Submission from '../../resources/js/route-library/Submission.vue';
+import RouteLibrary from '../../resources/js/route-library/RouteLibrary.vue';
+import { core, trackOf } from '../unit/support';
+import { easing, mountPage } from './mount';
+
+const api = vi.hoisted(() => vi.fn<RouteApi['routes']>());
+const current = vi.hoisted(() => vi.fn(() => true));
+const zones = vi.hoisted(() => vi.fn());
+vi.mock('../../resources/js/route-library/PreviewMap.vue', () => ({
+    default: {
+        name: 'PreviewMap',
+        methods: { fit: vi.fn(), focusGap: vi.fn() },
+        render() {
+            return null;
+        },
+    },
+}));
+vi.mock('../../resources/js/community', () => ({ loadCommunityTexts: async (i: unknown) => i }));
+vi.mock('../../resources/js/route-library/account', () => ({
+    libraryAccount: async () => ({ id: 4, api: { routes: api }, current }),
+}));
+vi.mock('../../resources/js/record/store', () => ({ idbStore: () => ({ zones }) }));
+vi.mock('../../resources/js/record/core', async (importOriginal) => {
+    const original = await importOriginal<typeof import('../../resources/js/record/core')>();
+    return { ...original, recordCore: () => original.createRecordCore(core) };
+});
+const engine = await createRecordCore(core);
+const route: RouteData = {
+    title: 'Coast',
+    description: '',
+    source: 'gpx',
+    segments: [
+        [
+            [10, 60, 0],
+            [10.01, 60, 25],
+            [10.02, 60, 44],
+        ],
+    ],
+    places: [],
+};
+const project: Plan = { id: 'mine', revision: 2, route };
+const by = (host: HTMLElement, id: string) => host.querySelector<HTMLInputElement>('[data-testid="' + id + '"]')!;
+const click = async (button: HTMLElement) => {
+    button.click();
+    await nextTick();
+};
+const change = async (node: HTMLInputElement, value: string) => {
+    node.value = value;
+    node.dispatchEvent(new Event('input', { bubbles: true }));
+    await nextTick();
+};
+const viewer = async () => ({
+    state: { value: { status: 'ready', track: await trackOf(route.segments), name: 'Coast.gpx' } },
+});
+
+beforeEach(() => {
+    api.mockReset();
+    current.mockReturnValue(true);
+    zones.mockReset().mockResolvedValue([]);
+    HTMLDialogElement.prototype.showModal = function () {
+        this.setAttribute('open', '');
+    };
+    HTMLDialogElement.prototype.close = function () {
+        this.removeAttribute('open');
+    };
+});
+
+describe('submitting a route for review', () => {
+    it('previews all sections, then explicitly joins only the publication and keeps notes on recorded distances', async () => {
+        const source = fromWalk(
+            {
+                name: 'Path',
+                startedAtMs: Date.parse('2025-06-20T22:30:00Z'),
+                pointCount: 6,
+                gpx: false,
+                track: {
+                    count: 6,
+                    lon: [10, 10.01, 10.02, 10.03, 10.04, 10.05],
+                    lat: Array(6).fill(60),
+                    ele: [0, 4, 6, 2, 1, 0],
+                    t: [10, 20, 30, 40, 50, 60],
+                    starts: [2, 4],
+                },
+                places: [
+                    {
+                        uuid: 'a',
+                        kind: 'parking',
+                        lat: 60,
+                        lon: 10.04,
+                        name: 'Trailhead',
+                        note: '',
+                        along_m: 2 * engine.distance({ lon: 10, lat: 60 }, { lon: 10.01, lat: 60 }),
+                        edge_m: 500,
+                        only_for_me: false,
+                    },
+                ],
+            },
+            'trip',
+            'v1',
+            0,
+        );
+        const original = structuredClone(source.route);
+        const send = vi.fn();
+        const host = mountPage(Submission, {
+            source,
+            core: engine,
+            tilesUrl: '/tiles',
+            busy: false,
+            terms: 'v1',
+            onSubmit: send,
+        });
+        expect(by(host, 'publish-end').value).toBe('5');
+        expect(by(host, 'route-next').textContent).toContain(nb['community.editor.join']);
+        expect(host.textContent).toContain(nb['community.editor.audience']);
+        expect(by(host, 'route-walked')).toBeNull();
+        await click(by(host, 'publish-step-2'));
+        const pin = host.querySelector<HTMLInputElement>('.plan-places input')!;
+        expect(pin.checked).toBe(false);
+        await click(pin);
+        await click(by(host, 'publish-step-0'));
+        await change(by(host, 'publish-start'), '3');
+        const count = nb['community.editor.place_count'].replace('{count}', '1');
+        expect(host.textContent).toContain(count);
+        await change(by(host, 'publish-start'), '0');
+        // Both sides of the break have equal recorded metres. Cutting either side drops the tied pin.
+        await change(by(host, 'publish-end'), '3');
+        expect(host.textContent).not.toContain(count);
+        await change(by(host, 'publish-end'), '5');
+        expect(host.textContent).not.toContain(count);
+        await change(by(host, 'publish-start'), '4');
+        expect(host.textContent).not.toContain(count);
+        await change(by(host, 'publish-start'), '0');
+        await click(by(host, 'route-next'));
+        expect(by(host, 'submission-title').value).toBe('Path');
+        expect(by(host, 'submission-date').value).toBe('');
+        expect(host.textContent).toContain(nb['community.editor.date_public']);
+        expect(send).not.toHaveBeenCalled();
+        await click(by(host, 'route-next'));
+        await click(by(host, 'route-next'));
+        await click(by(host, 'route-walked'));
+        await click(by(host, 'route-accepted'));
+        await click(by(host, 'route-next'));
+        expect(send).toHaveBeenCalledWith(
+            expect.objectContaining({ segments: [original.segments.flat()], places: [] }),
+            expect.objectContaining({
+                walked_on: null,
+                show_author: false,
+                join_gaps: true,
+                from_index: 0,
+                to_index: 5,
+                trip_revision: 'v1',
+            }),
+        );
+        expect(source.route).toEqual(original);
+    });
+    it('keeps joining optional and uses the chosen section’s real offset after a singleton', async () => {
+        const source = fromWalk(
+            {
+                name: 'Path',
+                pointCount: 5,
+                gpx: false,
+                track: {
+                    count: 5,
+                    lon: [10, 10.001, 10.002, 10.003, 10.004],
+                    lat: Array(5).fill(60),
+                    ele: [1, 2, 3, 4, 5],
+                    t: [1, 2, 3, 4, 5],
+                    starts: [2, 3],
+                },
+            },
+            'walk',
+            'r1',
+            0,
+        );
+        const send = vi.fn();
+        const host = mountPage(Submission, {
+            source,
+            core: engine,
+            tilesUrl: '/tiles',
+            busy: false,
+            terms: 'v1',
+            onSubmit: send,
+        });
+        const select = by(host, 'route-segment');
+        select.value = '2';
+        select.dispatchEvent(new Event('change'));
+        await nextTick();
+        expect(by(host, 'publish-end').value).toBe('1');
+        expect(host.textContent).not.toContain(nb['community.editor.join']);
+        await click(by(host, 'route-next'));
+        await click(by(host, 'route-next'));
+        await click(by(host, 'route-next'));
+        await click(by(host, 'route-walked'));
+        await click(by(host, 'route-accepted'));
+        await click(by(host, 'route-next'));
+        const [copy, fields] = send.mock.calls[0]!;
+        expect(copy.segments).toEqual([source.route.segments[2]]);
+        expect(fields).toMatchObject({ from_index: 3, to_index: 4 });
+        expect(fields).not.toHaveProperty('join_gaps');
+    });
+    it('removes excluded pins from the selection and sends only the checked line, notes and consent', async () => {
+        const place = {
+            uuid: 'pin',
+            kind: 'parking',
+            lat: 60,
+            lon: 10.01,
+            name: 'Car park',
+            note: 'Pay here',
+            along_m: 556,
+            edge_m: 500,
+            only_for_me: false,
+        };
+        const source = fromWalk(
+            {
+                name: 'Coast',
+                pointCount: 5,
+                gpx: false,
+                track: {
+                    count: 5,
+                    lon: [10, 10.01, 10.02, 10.03, 10.04],
+                    lat: [60, 60, 60, 60, 60],
+                    ele: [1, 3, 5, 8, 12],
+                    t: [10, 20, 30, 40, 50],
+                    starts: [],
+                },
+                places: [place, { ...place, uuid: 'secret', name: 'Hide', only_for_me: true }],
+            },
+            'trip',
+            'v1',
+            0,
+        );
+        const submit = vi.fn();
+        const host = mountPage(Submission, {
+            source,
+            core: engine,
+            tilesUrl: '/tiles',
+            busy: false,
+            terms: 'terms-1',
+            onSubmit: submit,
+        });
+        const pin = () => host.querySelector<HTMLInputElement>('.plan-places input');
+        expect(host.textContent).toContain(nb['community.editor.long_leg']);
+        expect(host.querySelector('.plan-height svg')).not.toBeNull();
+        await click(by(host, 'route-next'));
+        await click(by(host, 'route-next'));
+        expect(pin()?.checked).toBe(false);
+        await click(pin()!);
+        expect(host.textContent).not.toContain('Hide');
+        expect(by(host, 'route-author').checked).toBe(false);
+        await click(by(host, 'route-author'));
+        for (let n = 0; n < 2; n++) await click(host.querySelector<HTMLButtonElement>('.publish-actions .outline')!);
+        await change(by(host, 'publish-start'), '2');
+        await change(by(host, 'publish-start'), '0');
+        await change(by(host, 'publish-end'), '3');
+        await click(by(host, 'route-next'));
+        await click(by(host, 'route-next'));
+        expect(pin()?.checked).toBe(false);
+        await click(pin()!);
+        await click(by(host, 'route-next'));
+        expect(by(host, 'route-next').disabled).toBe(true);
+        expect(by(host, 'route-walked').checked).toBe(false);
+        expect(by(host, 'route-accepted').checked).toBe(false);
+        await click(by(host, 'route-walked'));
+        expect(by(host, 'route-next').disabled).toBe(true);
+        await click(by(host, 'route-accepted'));
+        expect(submit).not.toHaveBeenCalled();
+        await click(by(host, 'route-next'));
+        expect(submit).toHaveBeenCalledOnce();
+        const [publicRoute, fields] = submit.mock.calls[0]!;
+        expect(publicRoute.segments).toEqual([source.route.segments[0]!.slice(0, 4)]);
+        expect(publicRoute.places).toEqual([
+            { name: 'Car park', kind: 'parking', lat: 60, lon: 10.01, note: 'Pay here' },
+        ]);
+        expect(fields).toMatchObject({
+            from_index: 0,
+            to_index: 3,
+            trip_id: 'trip',
+            trip_revision: 'v1',
+            show_author: true,
+            walked: true,
+            accepted: true,
+            terms: 'terms-1',
+            licence: 'CC-BY-4.0',
+        });
+        expect(JSON.stringify(fields)).not.toMatch(/times|along_m|only_for_me/);
+    });
+
+    it('uses the calendar by keyboard and keeps a cleared date private through step changes', async () => {
+        const send = vi.fn();
+        const host = mountPage(Submission, {
+            source: { route, startedAtMs: Date.parse('2024-03-01T08:00:00Z') },
+            core: engine,
+            tilesUrl: '/tiles',
+            busy: false,
+            terms: 'v1',
+            onSubmit: send,
+        });
+        await click(by(host, 'route-next'));
+        await click(by(host, 'submission-date'));
+        const cursor = () => host.querySelector<HTMLButtonElement>('.walk-calendar button[tabindex="0"]')!;
+        expect(cursor().value).toBe('2024-03-01');
+        cursor().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+        await nextTick();
+        expect(cursor().value).toBe('2024-02-29');
+        await click(cursor());
+        expect(by(host, 'submission-date').value).toBe('2024-02-29');
+        await click(by(host, 'submission-date-clear'));
+        await click(by(host, 'route-next'));
+        await click(host.querySelector<HTMLButtonElement>('.publish-actions .outline')!);
+        expect(by(host, 'submission-date').value).toBe('');
+        await click(by(host, 'route-next'));
+        await click(by(host, 'route-next'));
+        expect(host.querySelector('.publish-summary time')).toBeNull();
+        await click(by(host, 'route-walked'));
+        await click(by(host, 'route-accepted'));
+        await click(by(host, 'route-next'));
+        const fields = send.mock.calls[0]![1];
+        expect(fields.walked_on).toBeNull();
+        expect(fields).not.toHaveProperty('month');
+        expect(fields).not.toHaveProperty('startedAtMs');
+    });
+
+    it('starts with no GPX notes and limits explicit selections to fifty across pages', async () => {
+        const places = Array.from({ length: 51 }, (_, i) => ({
+            kind: 'parking',
+            lat: 60,
+            lon: 10.01,
+            name: 'Stop ' + i,
+            note: 'Note ' + i,
+        }));
+        const send = vi.fn();
+        const host = mountPage(Submission, {
+            source: { route: { ...route, places } },
+            core: engine,
+            tilesUrl: '/tiles',
+            busy: false,
+            terms: 'v1',
+            onSubmit: send,
+        });
+        await click(by(host, 'route-next'));
+        await click(by(host, 'route-next'));
+        const pin = () => host.querySelector<HTMLInputElement>('.plan-places input')!;
+        expect(pin().checked).toBe(false);
+        await click(pin());
+        await click(pin());
+        await click(by(host, 'places-next'));
+        expect(host.textContent).not.toContain('Stop 0');
+        await click(by(host, 'places-prev'));
+        await click(host.querySelector<HTMLButtonElement>('.publish-actions .outline')!);
+        await click(by(host, 'route-next'));
+        expect(pin().checked).toBe(false);
+        for (let page = 0; page < 17; page++) {
+            for (const option of host.querySelectorAll<HTMLInputElement>('.plan-places input')) {
+                expect(option.checked).toBe(false);
+                if (!option.disabled) await click(option);
+            }
+            if (page < 16) await click(by(host, 'places-next'));
+        }
+        expect(host.querySelector<HTMLInputElement>('.plan-places label:last-child input')!.disabled).toBe(true);
+        await click(by(host, 'route-next'));
+        await click(by(host, 'route-walked'));
+        await click(by(host, 'route-accepted'));
+        await click(by(host, 'route-next'));
+        expect(send.mock.calls[0]![0].places).toEqual(places.slice(0, 50));
+    });
+
+    it('retains only the published places, identity and licence when revising a public snapshot', async () => {
+        const pin = { kind: 'parking', lat: 60, lon: 10.01, name: 'Trailhead', note: 'Public stop' };
+        const previous = {
+            ...route,
+            author: 'guide',
+            places: [pin],
+            licence: 'CC0',
+            months: [],
+            suitable: [],
+            walked_on: null,
+        };
+        const send = vi.fn();
+        const host = mountPage(Submission, {
+            source: { route: previous, version: { id: 'park', revision: 2, route: previous } },
+            core: engine,
+            tilesUrl: '/tiles',
+            busy: false,
+            terms: 'v2',
+            onSubmit: send,
+        });
+        await click(by(host, 'publish-step-2'));
+        expect(by(host, 'route-author').checked).toBe(true);
+        expect(host.querySelector<HTMLInputElement>('.plan-places input')!.checked).toBe(true);
+        const licence = host.querySelector<HTMLAnchorElement>('.muted-line a')!;
+        expect(licence.href).toBe('https://creativecommons.org/publicdomain/zero/1.0/');
+        expect(licence.rel).toContain('noreferrer');
+        await click(by(host, 'route-next'));
+        expect(host.querySelector('.publish-summary a')?.getAttribute('href')).toBe(licence.href);
+        await click(by(host, 'route-walked'));
+        await click(by(host, 'route-accepted'));
+        await click(by(host, 'route-next'));
+        expect(send).toHaveBeenCalledWith(
+            expect.objectContaining({ places: [pin] }),
+            expect.objectContaining({ show_author: true, licence: 'CC0', walked_on: null }),
+        );
+    });
+
+    it('checks loop eligibility again when the cut changes', async () => {
+        const host = mountPage(Submission, {
+            source: {
+                route: {
+                    ...route,
+                    source: 'drawing',
+                    segments: [
+                        [
+                            [10, 60, 0],
+                            [10.01, 60, 2],
+                            [10.0001, 60, 4],
+                        ],
+                    ],
+                },
+            },
+            core: engine,
+            tilesUrl: '/tiles',
+            busy: false,
+            terms: 'terms-1',
+        });
+        await click(by(host, 'route-next'));
+        const loop = host.querySelector<HTMLOptionElement>('option[value=loop]')!;
+        expect(loop.disabled).toBe(false);
+        const finish = loop.parentElement as HTMLSelectElement;
+        finish.value = 'loop';
+        finish.dispatchEvent(new Event('change'));
+        await nextTick();
+        await click(host.querySelector<HTMLButtonElement>('.publish-actions .outline')!);
+        await change(by(host, 'publish-end'), '1');
+        await click(by(host, 'route-next'));
+        expect(host.querySelector<HTMLOptionElement>('option[value=loop]')!.disabled).toBe(true);
+        expect(by(host, 'route-next').disabled).toBe(true);
+        await click(host.querySelector<HTMLButtonElement>('.publish-actions .outline')!);
+        await change(by(host, 'publish-end'), '2');
+        await click(by(host, 'route-next'));
+        expect(host.querySelector<HTMLOptionElement>('option[value=loop]')!.disabled).toBe(false);
+        expect(by(host, 'route-next').disabled).toBe(false);
+    });
+
+    it('requires a change note on a credited copy, locks its licence and requests fresh consent for a byline', async () => {
+        const credit = { id: 'a', revision: '5', title: 'Original path', author: 'Guide', licence: 'CC-BY-4.0' };
+        const submit = vi.fn();
+        const host = mountPage(Submission, {
+            source: { route: { ...route, credit, source: 'copy' }, plan: { plan_id: 'mine', plan_revision: 2 } },
+            core: engine,
+            tilesUrl: '/tiles',
+            busy: false,
+            terms: 'terms-1',
+            onSubmit: submit,
+        });
+        expect(host.textContent).toContain('Original path · Guide · CC-BY-4.0');
+        await click(by(host, 'route-next'));
+        expect(by(host, 'route-next').disabled).toBe(true);
+        await change(host.querySelector('textarea[required]')!, 'Moved the parking pin');
+        await click(by(host, 'route-next'));
+        expect(host.querySelector<HTMLSelectElement>('select')!.disabled).toBe(true);
+        expect(host.querySelector('.muted-line a')?.getAttribute('href')).toBe(
+            'https://creativecommons.org/licenses/by/4.0/',
+        );
+        expect(by(host, 'route-author').checked).toBe(false);
+        await click(by(host, 'route-author'));
+        expect(by(host, 'route-author').checked).toBe(true);
+        expect(host.textContent).toContain(nb['community.editor.copy_rights']);
+        await click(by(host, 'route-next'));
+        await click(by(host, 'route-walked'));
+        await click(by(host, 'route-accepted'));
+        await click(host.querySelector<HTMLButtonElement>('.publish-actions .outline')!);
+        await click(by(host, 'route-author'));
+        expect(host.textContent).toContain(nb['community.editor.anonymous']);
+        await click(by(host, 'route-next'));
+        expect(by(host, 'route-accepted').checked).toBe(false);
+        expect(by(host, 'route-walked').checked).toBe(false);
+        await click(by(host, 'route-walked'));
+        await click(by(host, 'route-accepted'));
+        await click(by(host, 'route-next'));
+        const [line, fields] = submit.mock.calls[0]!;
+        expect(line).not.toHaveProperty('credit');
+        expect(fields).toMatchObject({
+            plan_id: 'mine',
+            plan_revision: 2,
+            show_author: false,
+            licence: 'CC-BY-4.0',
+            changes: 'Moved the parking pin',
+        });
+    });
+    it('keeps steps reachable without bypassing join consent or letting an empty title through', async () => {
+        const send = vi.fn();
+        const host = mountPage(Submission, {
+            source: {
+                route: {
+                    ...route,
+                    segments: [
+                        ...route.segments,
+                        [
+                            [10.05, 60, null],
+                            [10.06, 60, null],
+                        ],
+                    ],
+                },
+            },
+            core: engine,
+            tilesUrl: '/tiles',
+            busy: false,
+            terms: 'v1',
+            onSubmit: send,
+        });
+        await click(by(host, 'publish-step-1'));
+        await change(by(host, 'submission-title'), '');
+        await click(by(host, 'publish-step-3'));
+        expect(by(host, 'submission-title')).toBeTruthy();
+        await change(by(host, 'submission-title'), 'Waterfall');
+        await click(by(host, 'publish-step-3'));
+        await click(by(host, 'route-walked'));
+        await click(by(host, 'route-accepted'));
+        expect(by(host, 'route-next').disabled).toBe(true);
+        await click(by(host, 'confirm-joins'));
+        expect(by(host, 'route-next').disabled).toBe(false);
+        await click(by(host, 'publish-step-0'));
+        await change(by(host, 'publish-start'), '0');
+        await click(by(host, 'publish-step-3'));
+        expect(by(host, 'confirm-joins').checked).toBe(false);
+        expect(by(host, 'route-walked').checked).toBe(false);
+        expect(send).not.toHaveBeenCalled();
+    });
+
+    it('explains which submission field the server refused and keeps the draft available', async () => {
+        api.mockResolvedValueOnce({ status: 200, body: { open: true, terms: 'v1', routes: [] } });
+        const host = mountPage(RouteLibrary, { request: 'submit', viewer: await viewer(), tilesUrl: '/tiles' });
+        await vi.waitFor(() => expect(by(host, 'route-next')).toBeTruthy());
+        await click(by(host, 'publish-step-3'));
+        await click(by(host, 'route-walked'));
+        await click(by(host, 'route-accepted'));
+        api.mockResolvedValueOnce({ status: 422, body: { errors: { places: ['api.error.invalid'] } } });
+        await click(by(host, 'route-next'));
+        await vi.waitFor(() => expect(host.textContent).toContain(nb['community.editor.invalid_places']));
+        await click(by(host, 'publish-step-1'));
+        expect(by(host, 'submission-title').value).toBe('Coast');
+        expect(host.querySelector('[role=alert]')).toBeNull();
+    });
+
+    it('keeps what it shows while its dialog fades, and is empty the next time it opens', async () => {
+        const request = ref<string | undefined>('save-as');
+        const shown = await viewer();
+        const host = mountPage({
+            setup: () => () =>
+                h(RouteLibrary as Component, { request: request.value, viewer: shown, tilesUrl: '/tiles' }),
+        });
+        await vi.waitFor(() => expect(by(host, 'save-plan')).toBeTruthy());
+        const motion = easing();
+        try {
+            request.value = undefined;
+            await nextTick();
+            await nextTick();
+            expect(by(host, 'save-plan')).toBeTruthy();
+            await motion.end();
+            expect(by(host, 'save-plan')).toBeNull();
+        } finally {
+            motion.stop();
+        }
+    });
+
+    it('requires a separate decision for each overlapping submission and keeps the zone local', async () => {
+        api.mockResolvedValueOnce({ status: 200, body: { open: true, terms: 'v1', routes: [] } });
+        const host = mountPage(RouteLibrary, { request: 'submit', viewer: await viewer(), tilesUrl: '/tiles' });
+        await vi.waitFor(() => expect(by(host, 'route-next')).toBeTruthy());
+        expect(api).toHaveBeenCalledWith('GET', 'contributed-routes?for_submission=1');
+        await click(by(host, 'publish-step-3'));
+        await click(by(host, 'route-walked'));
+        await click(by(host, 'route-accepted'));
+        zones.mockResolvedValue([{ id: 4, lat: 60, lon: 10.005, radius: 100, shift: { bearing: 0, fraction: 0.3 } }]);
+        const warn = async () => {
+            await click(by(host, 'route-next'));
+            await vi.waitFor(() => expect(by(host, 'zone-send-anyway')).toBeTruthy());
+            expect(by(host, 'route-next')).toBeNull();
+        };
+        await warn();
+        await click(by(host, 'zone-go-back'));
+        expect(by(host, 'route-walked').checked).toBe(true);
+        await warn();
+        await click(by(host, 'publish-step-1'));
+        expect(by(host, 'zone-send-anyway')).toBeNull();
+        await click(by(host, 'publish-step-3'));
+        await click(by(host, 'route-walked'));
+        await click(by(host, 'route-accepted'));
+        await warn();
+        zones.mockRejectedValueOnce(new Error('locked'));
+        await click(by(host, 'zone-send-anyway'));
+        await vi.waitFor(() => expect(host.textContent).toContain(nb['community.editor.zone_failed']));
+        expect(api).toHaveBeenCalledOnce();
+        await warn();
+        api.mockResolvedValueOnce({ status: 422, body: { errors: { places: ['api.error.invalid'] } } });
+        await click(by(host, 'zone-send-anyway'));
+        await vi.waitFor(() => expect(host.textContent).toContain(nb['community.editor.invalid_places']));
+        await warn();
+        expect(api).toHaveBeenCalledTimes(2);
+        api.mockResolvedValueOnce({ status: 200, body: { id: 'submitted' } });
+        await click(by(host, 'zone-send-anyway'));
+        await vi.waitFor(() => expect(host.textContent).toContain(nb['community.editor.sent_note']));
+        expect(api).toHaveBeenCalledTimes(3);
+        expect(api).toHaveBeenLastCalledWith('POST', 'contributed-routes', expect.objectContaining({ route }));
+        expect(JSON.stringify(api.mock.lastCall)).not.toMatch(/zone|shift|bearing|radius/i);
+    });
+
+    it('still refuses a private save across a zone', async () => {
+        zones.mockResolvedValue([{ id: 4, lat: 60, lon: 10.005, radius: 100 }]);
+        const host = mountPage(RouteLibrary, { request: 'save-as', viewer: await viewer(), tilesUrl: '/tiles' });
+        await vi.waitFor(() => expect(by(host, 'save-plan')).toBeTruthy());
+        await click(by(host, 'save-plan'));
+        await vi.waitFor(() => expect(host.textContent).toContain(nb['community.editor.zone']));
+        expect(by(host, 'zone-send-anyway')).toBeNull();
+        expect(api).not.toHaveBeenCalled();
+    });
+
+    it('checks zones at the last press and sends nothing if this device cannot verify them', async () => {
+        api.mockResolvedValueOnce({ status: 200, body: { open: true, terms: 'v1', routes: [] } });
+        const host = mountPage(RouteLibrary, { request: 'submit', viewer: await viewer(), tilesUrl: '/tiles' });
+        await vi.waitFor(() => expect(by(host, 'route-next')).toBeTruthy());
+        await click(by(host, 'route-next'));
+        await click(by(host, 'route-next'));
+        await click(by(host, 'route-next'));
+        await click(by(host, 'route-walked'));
+        await click(by(host, 'route-accepted'));
+        zones.mockRejectedValueOnce(new Error('locked'));
+        await click(by(host, 'route-next'));
+        await vi.waitFor(() => expect(host.textContent).toContain(nb['community.editor.zone_failed']));
+        expect(api).toHaveBeenCalledOnce();
+        api.mockResolvedValueOnce({ status: 200, body: { id: 'submitted' } });
+        await click(by(host, 'route-next'));
+        await vi.waitFor(() => expect(host.textContent).toContain(nb['community.editor.sent_note']));
+        expect(api).toHaveBeenLastCalledWith(
+            'POST',
+            'contributed-routes',
+            expect.objectContaining({ terms: 'v1', accepted: true, walked: true, route }),
+        );
+    });
+});
+
+describe('the submission inbox', () => {
+    const entry = {
+        id: 'park',
+        title: 'Park',
+        revision: 4,
+        status: 'rejected',
+        published: true,
+        reason: 'The footbridge is closed.',
+        updated_at: '2026-11-01T12:00:00Z',
+    };
+    const inbox = { open: true, terms: 'terms-v2', routes: [entry] };
+    const action = (host: HTMLElement, text: string) =>
+        Array.from(host.querySelectorAll('button')).find((b) => b.textContent?.trim() === text)!;
+    it.each([{ month: '2024-10' }, { walked_on: '2024-10-09' }, { walked_on: null }])(
+        'keeps the public date precision and link when revising a rejected submission (%o)',
+        async (dateFields) => {
+            api.mockResolvedValueOnce({ status: 200, body: inbox });
+            const host = mountPage(RouteLibrary, { request: 'submissions', tilesUrl: '/tiles' });
+            await vi.waitFor(() => expect(host.textContent).toContain(entry.reason));
+            expect(host.textContent).toContain(nb['community.editor.live']);
+            expect(host.querySelector('a')?.getAttribute('href')).toBe('/map?r=park');
+            api.mockResolvedValueOnce({
+                status: 200,
+                body: {
+                    ...entry,
+                    route: {
+                        ...route,
+                        author: null,
+                        ...dateFields,
+                        months: [10],
+                        suitable: ['children'],
+                        activity: 'walking',
+                        grade: 'medium',
+                        finish: 'one_way',
+                        places: [],
+                    },
+                },
+            });
+            await click(action(host, nb['community.editor.edit']));
+            await vi.waitFor(() => expect(by(host, 'route-next')).toBeTruthy());
+            await change(by(host, 'publish-end'), '1');
+            await click(by(host, 'route-next'));
+            const day = dateFields.walked_on ?? dateFields.month ?? '';
+            expect(by(host, 'submission-date').value).toBe(day);
+            await click(by(host, 'route-next'));
+            await click(by(host, 'route-next'));
+            expect(host.querySelector('.publish-summary time')?.getAttribute('datetime') ?? '').toBe(day);
+            await click(by(host, 'route-walked'));
+            await click(by(host, 'route-accepted'));
+            api.mockResolvedValueOnce({ status: 200, body: { id: 'park', revision: 5 } });
+            await click(by(host, 'route-next'));
+            await vi.waitFor(() => expect(host.textContent).toContain(nb['community.editor.sent_note']));
+            expect(api).toHaveBeenLastCalledWith(
+                'PUT',
+                'contributed-routes/park',
+                expect.objectContaining({
+                    revision: 4,
+                    terms: 'terms-v2',
+                    show_author: false,
+                    grade: 'medium',
+                    ...dateFields,
+                    months: [10],
+                    from_index: 0,
+                    to_index: 1,
+                    route: { ...route, segments: [route.segments[0]!.slice(0, 2)] },
+                }),
+            );
+        },
+    );
+    it('confirms a withdrawal before taking a route down, even while new submissions are closed', async () => {
+        api.mockResolvedValueOnce({ status: 200, body: { ...inbox, open: false } });
+        const host = mountPage(RouteLibrary, { request: 'submit', tilesUrl: '/tiles' });
+        await vi.waitFor(() => expect(host.textContent).toContain(nb['community.editor.closed']));
+        expect(action(host, nb['community.editor.edit'])).toBeUndefined();
+        await click(by(host, 'suggestion-actions'));
+        await click(action(host, nb['community.editor.withdraw']));
+        expect(host.textContent).toContain(nb['community.editor.withdraw_note']);
+        expect(api).toHaveBeenCalledOnce();
+        api.mockResolvedValueOnce({ status: 200, body: { id: 'park', revision: 4 } }).mockResolvedValueOnce({
+            status: 200,
+            body: { ...inbox, routes: [{ ...entry, status: 'withdrawn', published: false }] },
+        });
+        await click(action(host, nb['community.editor.withdraw']));
+        await vi.waitFor(() => expect(host.textContent).toContain(nb['community.editor.status.withdrawn']));
+        expect(api).toHaveBeenNthCalledWith(2, 'POST', 'contributed-routes/park/withdraw', { revision: 4 });
+        expect(host.querySelector('a')).toBeNull();
+    });
+});
+
+describe('the private route library', () => {
+    it('loads summaries first, searches by title and never opens a result for a retired account', async () => {
+        api.mockResolvedValueOnce({
+            status: 200,
+            body: {
+                plans: [
+                    { id: 'mine', title: 'Långøy', revision: 2, distance_m: 4500, updated_at: '2026-11-27T12:00:00Z' },
+                ],
+            },
+        });
+        const load = vi.fn(),
+            retire = vi.fn();
+        const host = mountPage(RouteLibrary, {
+            request: 'library',
+            tilesUrl: '/tiles',
+            onLoad: load,
+            onRetire: retire,
+        });
+        await vi.waitFor(() => expect(by(host, 'open-plan')).toBeTruthy());
+        const search = host.querySelector<HTMLInputElement>('input[type=search]')!;
+        await change(search, 'missing');
+        expect(by(host, 'open-plan')).toBeNull();
+        await change(search, 'langoy');
+        expect(by(host, 'open-plan')).toBeTruthy();
+        expect(api).toHaveBeenCalledOnce();
+        api.mockImplementationOnce(async () => {
+            current.mockReturnValue(false);
+            return { status: 200, body: { ...project } };
+        });
+        await click(by(host, 'open-plan'));
+        window.dispatchEvent(new Event('storage'));
+        expect(load).not.toHaveBeenCalled();
+        expect(retire).toHaveBeenCalledOnce();
+        await nextTick();
+        expect(host.textContent).not.toContain('Långøy');
+    });
+    it('keeps the open title in sync when saving over an account plan', async () => {
+        const edit = vi.fn().mockResolvedValue({ ok: true });
+        const saved = vi.fn();
+        const renamed = { ...project, revision: 3, route: { ...route, title: 'Estuary' } };
+        const host = mountPage(RouteLibrary, {
+            request: 'save',
+            viewer: { ...(await viewer()), edit },
+            plan: project,
+            tilesUrl: '/tiles',
+            onSaved: saved,
+        });
+        await vi.waitFor(() => expect(by(host, 'save-plan')).toBeTruthy());
+        await change(by(host, 'plan-title'), 'Estuary');
+        api.mockResolvedValueOnce({ status: 200, body: renamed });
+        await click(by(host, 'save-plan'));
+        await vi.waitFor(() => expect(saved).toHaveBeenCalledWith(renamed));
+        expect(edit).toHaveBeenCalledWith({ op: 'details', title: 'Estuary', description: '' });
+        expect(api).toHaveBeenCalledWith('PUT', 'route-plans/mine', { revision: 2, route: renamed.route });
+    });
+    it('offers a separate copy on a stale write and never overwrites the newer plan', async () => {
+        const host = mountPage(RouteLibrary, {
+            request: 'save',
+            viewer: await viewer(),
+            plan: project,
+            tilesUrl: '/tiles',
+        });
+        await vi.waitFor(() => expect(by(host, 'save-plan')).toBeTruthy());
+        api.mockResolvedValueOnce({ status: 412 });
+        await click(by(host, 'save-plan'));
+        await vi.waitFor(() => expect(host.textContent).toContain(nb['community.editor.conflict_note']));
+        expect(api).toHaveBeenNthCalledWith(1, 'PUT', 'route-plans/mine', { revision: 2, route });
+        api.mockResolvedValueOnce({ status: 200, body: { ...project, id: 'duplicate' } });
+        await click(by(host, 'save-plan'));
+        await vi.waitFor(() => expect(host.textContent).toContain(nb['community.editor.saved_note']));
+        expect(api).toHaveBeenNthCalledWith(2, 'POST', 'route-plans', { plan_id: 'mine', plan_revision: 2, route });
+    });
+});

@@ -1,0 +1,139 @@
+/* Pages without the ridge photos fade the actual palette. The map, timers and dialogs stay live,
+   and a revocation can remove a walk immediately even in the middle of a change of theme. */
+@property --base {
+    syntax: '<color>';
+    inherits: true;
+    initial-value: transparent;
+}
+@property --surface {
+    syntax: '<color>';
+    inherits: true;
+    initial-value: transparent;
+}
+@property --raised {
+    syntax: '<color>';
+    inherits: true;
+    initial-value: transparent;
+}
+@property --ink {
+    syntax: '<color>';
+    inherits: true;
+    initial-value: transparent;
+}
+@property --muted {
+    syntax: '<color>';
+    inherits: true;
+    initial-value: transparent;
+}
+@property --faint {
+    syntax: '<color>';
+    inherits: true;
+    initial-value: transparent;
+}
+@property --line {
+    syntax: '<color>';
+    inherits: true;
+    initial-value: transparent;
+}
+@property --edge {
+    syntax: '<color>';
+    inherits: true;
+    initial-value: transparent;
+}
+@property --field-edge {
+    syntax: '<color>';
+    inherits: true;
+    initial-value: transparent;
+}
+@property --accent {
+    syntax: '<color>';
+    inherits: true;
+    initial-value: transparent;
+}
+@property --focus {
+    syntax: '<color>';
+    inherits: true;
+    initial-value: transparent;
+}
+@property --selected {
+    syntax: '<color>';
+    inherits: true;
+    initial-value: transparent;
+}
+@property --brand {
+    syntax: '<color>';
+    inherits: true;
+    initial-value: transparent;
+}
+@property --primary {
+    syntax: '<color>';
+    inherits: true;
+    initial-value: transparent;
+}
+@property --primary-text {
+    syntax: '<color>';
+    inherits: true;
+    initial-value: transparent;
+}
+@property --positive {
+    syntax: '<color>';
+    inherits: true;
+    initial-value: transparent;
+}
+@property --danger {
+    syntax: '<color>';
+    inherits: true;
+    initial-value: transparent;
+}
+@property --on-danger {
+    syntax: '<color>';
+    inherits: true;
+    initial-value: transparent;
+}
+@property --logo-cut {
+    syntax: '<color>';
+    inherits: true;
+    initial-value: transparent;
+}
+@property --rgb {
+    syntax: '<number>#';
+    inherits: true;
+    initial-value: 0, 0, 0;
+}
+
+/* As on the ridge, keep an edge around lettering when it passes through the background colour. */
+@property --day {
+    syntax: '<number>';
+    inherits: false;
+    initial-value: 0;
+}
+:root[data-theme='light'] {
+    --day: 1;
+}
+
+/* Only an explicit press enables the fade. Theme updates reverse from the colour already on screen. */
+@media (prefers-reduced-motion: no-preference) {
+    :root[data-flip] {
+        --theme-time: calc(var(--t-screen) * 5);
+        --twilight: calc(4 * var(--day) * (1 - var(--day)));
+        /* A control's own colour transition would restart on every frame of the palette fade.
+           Chromium ignores animated variables in transition rules. The empty fallback in
+           var(--t-color,) drops just that duration, leaving scale and other motion intact. */
+        --t-color: calc(var(--t-small) * (1 - sign(var(--twilight))));
+        --shade: rgb(0 18 12 / calc(4 * var(--twilight) - 3));
+        text-shadow:
+            0 0 2px var(--shade),
+            0 1px 4px var(--shade);
+        transition-duration: var(--theme-time);
+        transition-timing-function: var(--ease);
+        transition-property:
+            --base, --surface, --raised, --ink, --muted, --faint, --line, --edge, --field-edge, --accent, --focus,
+            --selected, --brand, --primary, --primary-text, --positive, --danger, --on-danger, --logo-cut, --rgb, --day;
+    }
+    :root[data-flip] :where(svg[stroke='currentColor'], .brand svg) {
+        filter: drop-shadow(0 0 1px var(--shade));
+    }
+    :root[data-flip] :is(.quiet, .landscape)::before {
+        transition: background-image var(--theme-time) var(--ease);
+    }
+}

@@ -1,0 +1,30 @@
+# The daily check of the route catalogue's source (daily-check.sh.example beside this file).
+#
+# AN EXAMPLE, AND OFF. Nothing installs or enables it. Whoever turns it on follows docs/route-catalogue.md, "The daily
+# check", and puts in the account, the folders and the paths of their own server.
+
+[Unit]
+Description=TurLink route catalogue: the daily check of the source
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# Unprivileged: the account the site runs as, which can read its .env. The script refuses root.
+User=turlink
+Group=turlink
+WorkingDirectory=/srv/turlink
+Environment=TURLINK_DIR=/srv/turlink
+Environment=TURLINK_LOG_DIR=/var/log/turlink-routes
+ExecStart=/usr/local/bin/turlink-routes-check
+# The log folder is this account's alone, and so is every file in it.
+LogsDirectory=turlink-routes
+LogsDirectoryMode=0700
+UMask=0077
+# Three attempts of half an hour and the two waits between them end inside this.
+TimeoutStartSec=2h
+# unchanged, held, pinned, closed and off are answers, not failures of the unit. Still busy after the last attempt
+# is left as a failure: something has held the lock for long.
+SuccessExitStatus=3 4 5 6 7
+NoNewPrivileges=true
+PrivateTmp=true

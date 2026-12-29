@@ -1,0 +1,6 @@
+/* The DEV pick and the two lines keep their contrast on either base layer and in both themes. */
+.map-terrain {
+    --mark-path: #6225a2;
+    --mark-tail: #f49a19;
+    --mark-paper: #ffffff;
+}

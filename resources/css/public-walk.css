@@ -1,0 +1,351 @@
+/* A live visitor can resize the map or fold away the details without remounting it.
+   Size both tracks independently of the canvas, including after a change of orientation. */
+.studio.walk-page {
+    --pad: clamp(10px, 2.3vw, 28px);
+    --bar: 60px;
+    min-width: 0;
+    min-height: 0;
+    height: 100dvh;
+    overflow: clip;
+}
+.walk-page .toolbar {
+    flex: none;
+    container-type: inline-size;
+}
+.walk-page .bar-end {
+    gap: clamp(2px, 1vw, 12px);
+}
+.walk-page .walk-watchers,
+.walk-page .walk-state {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-weight: 700;
+    font-size: 0.9375rem;
+    font-variant-numeric: tabular-nums;
+}
+.walk-watchers {
+    padding-inline: 8px;
+    color: var(--muted);
+}
+.walk-page .walk-toggle {
+    gap: 7px;
+    padding-inline: 10px;
+    color: var(--ink);
+    border: 1px solid var(--line);
+}
+.walk-toggle[aria-expanded='true'] {
+    background: var(--selected);
+    color: var(--accent);
+    border-color: transparent;
+}
+.walk-toggle svg:last-child {
+    rotate: -90deg;
+    transition: rotate var(--t-small) var(--ease);
+}
+.walk-toggle[aria-expanded='true'] svg:last-child {
+    rotate: 90deg;
+}
+.walk-page .walk-layout {
+    display: grid;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    overflow: clip;
+}
+.walk-loading {
+    display: grid;
+    place-items: center;
+    color: var(--muted);
+}
+.walk-layout.split:not(.folded) {
+    grid-template-rows: minmax(0, 56fr) minmax(0, 44fr);
+}
+.walk-page .walk-sheet {
+    --away: 0 14px;
+    position: relative;
+    width: min(100%, 36rem);
+    min-width: 0;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    margin-inline: auto;
+    padding: clamp(16px, 3vw, 32px);
+    padding-bottom: max(18px, env(safe-area-inset-bottom));
+    overflow-wrap: anywhere;
+    background: var(--surface);
+}
+.walk-layout:not(.split) .walk-sheet {
+    align-self: center;
+    max-height: 100%;
+    border-radius: var(--radius);
+}
+/* Once sharing stops the map is gone. Keep a single contour heart above the message, in either theme. */
+.walk-layout:not(.split) .walk-sheet.ended {
+    width: 100%;
+    height: 100%;
+    border-radius: 0;
+    background: var(--base);
+    padding: 0;
+}
+.walk-sheet.ended .contour-message {
+    min-height: 100%;
+}
+.split .walk-sheet {
+    width: 100%;
+    border-top: 1px solid var(--line);
+}
+.walk-heading {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.walk-identity {
+    flex: 1 1 7rem;
+    min-width: 0;
+}
+.walk-heading h1:not(.sr-only) {
+    font: 700 clamp(1.125rem, 3vw, 1.4rem)/1.2 var(--display);
+    margin-block: 2px;
+}
+.walk-actions {
+    display: flex;
+    gap: 8px;
+    margin-inline-start: auto;
+}
+.walk-actions:not(:has(button)) {
+    display: none;
+}
+.walk-actions .square {
+    width: 44px;
+    height: 44px;
+    border: 1px solid var(--line);
+    color: var(--accent);
+}
+.walk-sheet p,
+.walk-sheet dt,
+.walk-sheet figcaption {
+    color: var(--muted);
+    font-size: 0.9375rem;
+}
+.walk-sheet .walk-state.active {
+    color: var(--positive);
+}
+.walk-sheet .walk-waiting {
+    margin-top: 12px;
+}
+.walk-state::before {
+    content: '';
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: currentColor;
+    box-shadow: 0 0 0 4px color-mix(in srgb, currentColor 12%, transparent);
+    margin-inline: 4px;
+}
+.walk-stats {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 16px;
+    margin: 12px 0 0;
+    border-top: 1px solid var(--line);
+    padding-top: 12px;
+}
+.walk-stats dd {
+    margin: 0;
+    font: 700 clamp(1rem, 4.7vw, 1.25rem)/1.45 var(--display);
+    font-variant-numeric: tabular-nums;
+}
+.walk-profile {
+    display: grid;
+    grid-template-columns: minmax(min-content, 5.5rem) minmax(44px, 1fr);
+    align-content: start;
+    column-gap: 10px;
+}
+.walk-profile dt {
+    grid-column: 1;
+}
+.walk-profile dd {
+    display: contents;
+}
+.walk-profile dd span {
+    grid-row: 2;
+    grid-column: 1;
+}
+.walk-spark {
+    grid-area: 1 / 2 / 3 / 3;
+    min-width: 0;
+    min-height: 44px;
+    padding: 5px 2px;
+    color: var(--accent);
+    border-radius: var(--radius);
+}
+.walk-spark:is(:hover, :focus-visible) {
+    background: var(--selected);
+}
+.walk-spark svg,
+.walk-graph figure svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    fill: none;
+}
+.walk-stats {
+    container-type: inline-size;
+}
+@container (width < 22rem) {
+    .walk-stats .walk-profile {
+        grid-column: 1 / -1;
+        grid-template-columns: minmax(min-content, 45%) minmax(44px, 1fr);
+    }
+}
+.walk-page dialog.walk-graph {
+    width: min(48rem, calc(100vw - 24px));
+}
+.walk-graph figure {
+    margin: 0;
+    color: var(--accent);
+}
+.walk-graph figure svg {
+    margin-top: 12px;
+    height: clamp(96px, min(36dvh, 38vw), 260px);
+    stroke-width: 2.5;
+}
+.walk-graph figcaption {
+    font-variant-numeric: tabular-nums;
+}
+/* The flags are local artwork. Both Norwegian written standards share a flag and keep their own names. */
+.walk-language {
+    position: relative;
+}
+.walk-language summary {
+    display: grid;
+    place-items: center;
+    list-style: none;
+    cursor: pointer;
+}
+.walk-language summary::-webkit-details-marker {
+    display: none;
+}
+.walk-language :is(summary, a)::before {
+    content: '';
+    flex: none;
+    width: 24px;
+    height: 17px;
+    border-radius: 3px;
+    box-shadow: 0 0 0 1px var(--line);
+    background: url('./flags/no.svg') center / cover;
+}
+.walk-language :is(summary, a):lang(en)::before {
+    background-image: url('./flags/gb.svg');
+}
+.walk-language :is(summary, a):lang(es)::before {
+    background-image: url('./flags/es.svg');
+}
+.walk-language ul {
+    position: absolute;
+    right: 10px;
+    top: calc(100% + 12px);
+    width: min(13rem, 100vw - 88px);
+    max-height: calc(100dvh - var(--bar) - 24px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 6px;
+    background: var(--surface);
+    color: var(--ink);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    box-shadow: var(--lift);
+}
+.walk-language a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 6px 10px;
+    gap: 10px;
+    border-radius: 8px;
+    font-size: 0.9375rem;
+    overflow-wrap: anywhere;
+}
+.walk-language a svg {
+    flex: none;
+    margin-inline-start: auto;
+}
+.walk-language a:hover {
+    background: var(--line);
+}
+.walk-language [aria-current],
+.walk-language[open] summary {
+    background: var(--selected);
+    color: var(--accent);
+}
+@media (prefers-reduced-motion: no-preference) {
+    .walk-language::details-content {
+        opacity: 0;
+        transition: var(--t-small) var(--ease) allow-discrete;
+        transition-property: opacity, content-visibility;
+    }
+    .walk-language[open]::details-content {
+        opacity: 1;
+    }
+}
+@container (width < 32rem) {
+    .walk-toggle > span,
+    .walk-page .bar-start :is(.divider, strong) {
+        display: none;
+    }
+    .walk-page .walk-toggle {
+        padding-inline: 7px;
+        gap: 2px;
+    }
+    .walk-page .bar-start .brand {
+        gap: 4px;
+        font-size: 1.18rem;
+    }
+    .walk-page .brand svg {
+        width: 30px;
+    }
+}
+@container (width < 21rem) {
+    .walk-page .bar-start .brand {
+        font-size: 0;
+        gap: 0;
+    }
+    .walk-page .walk-watchers {
+        font-size: min(0.9375rem, 7cqw);
+        padding-inline: 2px;
+    }
+}
+@media (min-width: 880px), (min-width: 560px) and (orientation: landscape) {
+    .walk-layout.split:not(.folded) {
+        grid-template-columns: minmax(0, 1fr) min(42%, 26rem);
+        grid-template-rows: minmax(0, 1fr);
+    }
+    .split .walk-sheet {
+        --away: 14px 0;
+        border-left: 1px solid var(--line);
+        border-top: 0;
+    }
+    .walk-toggle svg:last-child {
+        rotate: 180deg;
+    }
+    .walk-toggle[aria-expanded='true'] svg:last-child {
+        rotate: 0deg;
+    }
+}
+@media (max-height: 500px) {
+    .studio.walk-page {
+        --bar: 48px;
+    }
+    .walk-sheet .walk-stats {
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 112px), 1fr));
+    }
+}

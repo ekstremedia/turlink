@@ -1,0 +1,205 @@
+[
+    {
+        "preview": {
+            "revision": "1",
+            "result": {
+                "kind": "outing",
+                "id": "e7ef3b2b-28af-41e0-8198-fa3779bc9208",
+                "route_id": "9f3d59bd-4b2f-4fea-9dcb-fb67ab2a4021",
+                "covers_route": true,
+                "label": "numbered",
+                "number": "1a",
+                "activity": "walking",
+                "special_types": [],
+                "grade_state": "ungraded",
+                "shape": "loop",
+                "sections": 1,
+                "finish": "loop",
+                "total_m": 334,
+                "bounds": [10, 60, 10.001, 60.001],
+                "start": [10, 60],
+                "reviewed_on": "2026-12-01",
+                "follow": true,
+                "end": [10, 60],
+                "start_evidence": "visited",
+                "access": "parking",
+                "restrictions": ["no_dogs", "fee"],
+                "recheck_on": "2999-01-01"
+            },
+            "preview": {
+                "lines": [
+                    [
+                        [10, 60],
+                        [10.001, 60],
+                        [10.001, 60.001],
+                        [10, 60.001],
+                        [10, 60]
+                    ]
+                ],
+                "partial": false
+            },
+            "notice": {
+                "attribution": "© Kartverket",
+                "licence_url": "https://example.test/licence",
+                "source_url": "https://example.test/source",
+                "source_updated": "2026-12-15T06:00:00Z"
+            }
+        },
+        "line": {
+            "revision": "1",
+            "id": "e7ef3b2b-28af-41e0-8198-fa3779bc9208",
+            "route_id": "9f3d59bd-4b2f-4fea-9dcb-fb67ab2a4021",
+            "activity": "walking",
+            "finish": "loop",
+            "total_m": 334,
+            "line": [
+                [10, 60],
+                [10.001, 60],
+                [10.001, 60.001],
+                [10, 60.001],
+                [10, 60]
+            ],
+            "notice": {
+                "attribution": "© Kartverket",
+                "licence_url": "https://example.test/licence",
+                "source_url": "https://example.test/source",
+                "source_updated": "2026-12-15T06:00:00Z"
+            }
+        }
+    },
+    {
+        "preview": {
+            "revision": "1",
+            "result": {
+                "kind": "outing",
+                "id": "b73f807a-d7cd-4c74-be5a-d7b5e6538454",
+                "route_id": "e3815945-05ea-427c-9612-5444cd2c6d95",
+                "covers_route": true,
+                "label": "numbered",
+                "number": "2a",
+                "activity": "walking",
+                "special_types": [],
+                "grade_state": "ungraded",
+                "shape": "line",
+                "sections": 1,
+                "finish": "return_same_way",
+                "one_way_m": 157,
+                "total_m": 315,
+                "bounds": [10.01, 60, 10.012, 60.0005],
+                "start": [10.01, 60],
+                "reviewed_on": "2026-12-01",
+                "follow": true,
+                "end": [10.012, 60],
+                "start_evidence": "visited",
+                "access": "parking",
+                "restrictions": ["no_dogs", "fee"],
+                "recheck_on": "2999-01-01"
+            },
+            "preview": {
+                "lines": [
+                    [
+                        [10.01, 60],
+                        [10.011, 60.0005],
+                        [10.012, 60]
+                    ]
+                ],
+                "partial": false
+            },
+            "notice": {
+                "attribution": "© Kartverket",
+                "licence_url": "https://example.test/licence",
+                "source_url": "https://example.test/source",
+                "source_updated": "2026-12-15T06:00:00Z"
+            }
+        },
+        "line": {
+            "revision": "1",
+            "id": "b73f807a-d7cd-4c74-be5a-d7b5e6538454",
+            "route_id": "e3815945-05ea-427c-9612-5444cd2c6d95",
+            "activity": "walking",
+            "finish": "return_same_way",
+            "total_m": 315,
+            "one_way_m": 157,
+            "turns_at": 2,
+            "line": [
+                [10.01, 60],
+                [10.011, 60.0005],
+                [10.012, 60],
+                [10.011, 60.0005],
+                [10.01, 60]
+            ],
+            "notice": {
+                "attribution": "© Kartverket",
+                "licence_url": "https://example.test/licence",
+                "source_url": "https://example.test/source",
+                "source_updated": "2026-12-15T06:00:00Z"
+            }
+        }
+    },
+    {
+        "preview": {
+            "revision": "1",
+            "result": {
+                "kind": "outing",
+                "id": "157c7f13-d530-4f40-946b-e6add7ef4157",
+                "route_id": "e3815945-05ea-427c-9612-5444cd2c6d95",
+                "covers_route": true,
+                "label": "numbered",
+                "number": "2a",
+                "activity": "walking",
+                "special_types": [],
+                "grade_state": "ungraded",
+                "shape": "line",
+                "sections": 1,
+                "finish": "one_way",
+                "one_way_m": 157,
+                "total_m": 157,
+                "bounds": [10.01, 60, 10.012, 60.0005],
+                "start": [10.012, 60],
+                "reviewed_on": "2026-12-01",
+                "follow": true,
+                "end": [10.01, 60],
+                "start_evidence": "visited",
+                "access": "parking",
+                "restrictions": ["no_dogs", "fee"],
+                "recheck_on": "2999-01-01"
+            },
+            "preview": {
+                "lines": [
+                    [
+                        [10.012, 60],
+                        [10.011, 60.0005],
+                        [10.01, 60]
+                    ]
+                ],
+                "partial": false
+            },
+            "notice": {
+                "attribution": "© Kartverket",
+                "licence_url": "https://example.test/licence",
+                "source_url": "https://example.test/source",
+                "source_updated": "2026-12-15T06:00:00Z"
+            }
+        },
+        "line": {
+            "revision": "1",
+            "id": "157c7f13-d530-4f40-946b-e6add7ef4157",
+            "route_id": "e3815945-05ea-427c-9612-5444cd2c6d95",
+            "activity": "walking",
+            "finish": "one_way",
+            "total_m": 157,
+            "one_way_m": 157,
+            "line": [
+                [10.012, 60],
+                [10.011, 60.0005],
+                [10.01, 60]
+            ],
+            "notice": {
+                "attribution": "© Kartverket",
+                "licence_url": "https://example.test/licence",
+                "source_url": "https://example.test/source",
+                "source_updated": "2026-12-15T06:00:00Z"
+            }
+        }
+    }
+]

@@ -1,0 +1,78 @@
+/*
+ * A warning in a row (R52): the level's sign and the words beside it, in the opened warning's lists
+ * (`components/map/WarningSheet.vue`) and in the route preview (`components/routes/RouteWarnings.vue`). Imported by both, so
+ * it is fetched with whichever comes first.
+ */
+
+/* The same sign as on the map: a disc in the level's colour with its number. */
+.warning-badge {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: var(--warning-none);
+    color: var(--warning-ink);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+.warning-badge[data-level='1'] {
+    background: var(--warning-1);
+}
+.warning-badge[data-level='2'] {
+    background: var(--warning-2);
+}
+.warning-badge[data-level='3'] {
+    background: var(--warning-3);
+}
+.warning-badge[data-level='4'] {
+    background: var(--warning-4);
+    color: var(--warning-paper);
+}
+.warning-badge[data-level='5'] {
+    background: var(--warning-5);
+    color: var(--warning-paper);
+}
+.warning-regions {
+    margin: 8px 0 0;
+    padding: 0;
+    list-style: none;
+}
+.warning-regions li {
+    border-bottom: 1px solid var(--line);
+}
+.warning-regions button {
+    justify-content: flex-start;
+    gap: 12px;
+    width: 100%;
+    min-height: 48px;
+    padding: 0 4px;
+    border-radius: 8px;
+    text-align: left;
+}
+.warning-regions button:hover {
+    background-color: var(--line);
+}
+.warning-regions button:focus-visible {
+    outline-offset: -3px;
+}
+.warning-regions button > span:nth-child(2) {
+    flex: 1 1 auto;
+}
+.warning-regions small {
+    flex: none;
+    color: var(--muted);
+    font-size: 0.8125rem;
+}
+/* A flood or landslide area's words are long, and stand under the level's. */
+.warning-regions .warning-badge {
+    flex: none;
+}
+.warning-regions .warning-row-words {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    padding-block: 6px;
+    line-height: 1.3;
+}

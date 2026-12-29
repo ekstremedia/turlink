@@ -1,0 +1,608 @@
+<script setup vapor lang="ts">
+// One route or outing, in the list's place (`route-preview`): the trip panel. From the top: the name with its activity, grade and
+// shape; the figures in one row; what one must know first, with the warnings the line runs into; the one button that follows it,
+// or why it cannot be followed; the description and who wrote it; rows that open in place (`RouteFold.vue`) for no warnings, the
+// places and the messages from walkers; and last what the page does not do, and whose the data is. The bar over it is the panel's
+// (`RouteHead.vue`): the way back, the star, "More" (`RouteMore.vue`) and ✕.
+//
+// One pressed as a path on the map may not be in the list: it has its name from the map and the rest from the preview's own
+// answer. The line itself is the map's to draw and to frame (`map/route-layer.ts`). The name can take the focus, which the finder
+// gives it (`RouteFinder.vue`).
+//
+// A route in parts lists them, each with its length, as rows like the list's. A press on one looks at it alone
+// (`routes/parts.ts`): its facts, its way to be followed, and Back returns to the whole route.
+//
+// Where the site has the danger warnings on, it says what the line runs into and what cannot be told (`RouteWarnings.vue`, R52).
+// Where the site has the weather on and a reviewed outing begins in rain that soon gives way to a dry spell, one sentence over
+// the button says to wait (R46); it asks nothing itself.
+import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue';
+import { useI18n } from '../../i18n';
+import { PANE_MS, useLeaving } from '../../motion';
+import { glide } from '../../motion-places';
+import { placeKind, placePaths } from '../../place-icons';
+import { metresText } from '../../record/format';
+import '../../routes/panel-icons';
+import AppIcon from '../ui/AppIcon.vue';
+import UserAvatar from '../UserAvatar.vue';
+import { creditOf } from '../../routes/credit';
+import {
+    basedOn,
+    walkedOn,
+    factsOf,
+    goingOf,
+    nearestOf,
+    lengthText,
+    partFacts,
+    pathOf,
+    pathTitle,
+    piecesOf,
+    startOf,
+    titleOf,
+    whyNot,
+} from '../../routes/describe';
+import { isListed, type Place, type RouteFinderModel } from '../../routes/finder';
+import { drawingOf, lookedAt } from '../../routes/parts';
+import type { Along } from '../../warnings/applies';
+import type { PanelStar } from '../map/panel-head';
+import RouteCredit from './RouteCredit.vue';
+import RouteFacts from './RouteFacts.vue';
+import RouteFold from './RouteFold.vue';
+import RouteHead from './RouteHead.vue';
+import RouteMessages from './RouteMessages.vue';
+import RouteMore from './RouteMore.vue';
+import RouteRow from './RouteRow.vue';
+import RouteWarnings from './RouteWarnings.vue';
+import type { MapView } from '../../map/view';
+
+const props = defineProps<{
+    view?: MapView;
+    zonesNow?: () => Promise<readonly import('../../record/types').Zone[] | null>;
+    visible?: boolean;
+    viewer?: number;
+    viewerName?: string;
+    admin?: boolean;
+    may?: () => Promise<boolean>;
+    model: RouteFinderModel;
+    position: Place | null;
+    sentence: string;
+    /** The outing on show may be followed, as far as is known now. */
+    followable: boolean;
+    /** It is the one that is followed. */
+    followed: boolean;
+    /** How the press on "Follow the outing" goes, or why it did not go through. */
+    said: string;
+    /** It was opened from the person's own tab, which is where Back goes. */
+    mine?: boolean;
+    /** The part that is pointed at, on the list or on the map. */
+    pointed?: number | null;
+    /** Keeps the whole route or outing, also while one part of it is chosen. */
+    star?: PanelStar;
+    /** The danger warnings along the line, where the site has them on. */
+    warned?: Along | null;
+    /** How long to wait for dry weather at the start of a reviewed outing; `minutes` is `null` under five. */
+    wait?: { minutes: number | null } | null;
+}>();
+const emit = defineEmits<{ back: []; point: [part: number | null]; friend: [username: string] }>();
+const i18n = useI18n();
+const { t, number, date, has, path } = i18n;
+const state = props.model.state;
+
+const root = useTemplateRef<HTMLElement>('root');
+const heading = useTemplateRef<HTMLElement>('heading');
+const toTitle = () => heading.value?.focus({ preventScroll: true });
+/** The button goes while the answer is awaited: the focus goes to the title first, which stays. */
+function retry() {
+    toTitle();
+    props.model.retry();
+}
+
+const canPress = computed(() => props.followable && !props.followed && state.previewStatus === 'ready');
+const following = useTemplateRef<HTMLElement>('following');
+// So it does when "Follow the outing" goes, by its own press or not: before it does, thus `sync`.
+watch(
+    canPress,
+    (press) => {
+        if (!press && following.value && document.activeElement === following.value) toTitle();
+    },
+    { flush: 'sync' },
+);
+/** It is not pressed again while the line is on its way, nor while the server has asked for a wait. */
+const rests = computed(() => state.following === 'loading' || (state.following === 'throttled' && state.waiting));
+
+const row = computed(() => (state.selected && isListed(state.selected) ? state.selected : undefined));
+/** What the answer says, of the part where one is chosen. */
+const full = computed(() => state.preview && lookedAt(state.preview, state.part).result);
+const part = computed(() => (state.part === null ? undefined : state.preview?.sections?.[state.part]));
+/** The preview's own answer, which may be newer than the row; the row until it is there, and nothing before either. */
+const result = computed(() => full.value ?? row.value);
+/** The head says what the row said, whatever order the preview tells the names in. */
+const title = computed(() => {
+    const summary = row.value ?? full.value;
+    if (summary) return titleOf(summary, i18n);
+    const { selected } = state;
+    return (selected && !isListed(selected) && selected.name) || pathTitle('other', i18n);
+});
+const credit = computed(() => (state.preview ? creditOf(state.preview.notice) : state.credit));
+const walk = computed(() => state.preview?.community);
+// Only a live username can be used for a request. A name kept for attribution alone cannot.
+const friend = computed(() => {
+    const author = walk.value?.author;
+    return props.viewer &&
+        props.viewerName &&
+        author &&
+        walk.value?.can_contact === true &&
+        props.viewerName.toLowerCase() !== author.toLowerCase()
+        ? author
+        : null;
+});
+const duration = computed(() => {
+    const seconds = walk.value?.duration_s;
+    if (!seconds) return '';
+    const minutes = Math.max(1, Math.round(seconds / 60));
+    const hours = Math.floor(minutes / 60);
+    return [
+        hours && number(hours, { style: 'unit', unit: 'hour' }),
+        minutes % 60 && number(minutes % 60, { style: 'unit', unit: 'minute' }),
+    ]
+        .filter(Boolean)
+        .join(' ');
+});
+const season = computed(() =>
+    walk.value?.months.map((month) => date(new Date(2000, month - 1, 15), { month: 'short' })).join(' · '),
+);
+const suitable = computed(() => walk.value?.suitable.map((item) => t(`routes.community.${item}`)).join(' · '));
+const places = computed(() =>
+    (walk.value?.places ?? []).map(({ name, note, kind }) => {
+        const known = placeKind(kind);
+        return { name: name || t(`trip.story.${known}`), note, drawing: placePaths[known] };
+    }),
+);
+const isRoute = computed(() => full.value?.kind === 'route');
+/**
+ * What the shape means, where one length cannot say it; not where the reason it cannot be followed says the same. A path
+ * without a name or a number is only what hangs together, so it is not told as a route in parts.
+ */
+const about = computed(() => {
+    if (part.value) return '';
+    const { shape, sections = 0, label, follow_reason: why } = result.value ?? {};
+    if (why === 'catalogue.follow.network' || why === 'catalogue.follow.sections') return '';
+    if (shape === 'network') return t('routes.preview.network');
+    return shape === 'sections' && sections > 1 && label !== 'unnamed'
+        ? t('routes.preview.sections', { count: number(sections) })
+        : '';
+});
+const restrictions = computed(() => [
+    ...(full.value?.crossing === 'part' ? [t('routes.boat.part')] : []),
+    ...(full.value?.restrictions ?? [])
+        .filter((code) => has(`routes.restriction.${code}`))
+        .map((code) => t(`routes.restriction.${code}`)),
+]);
+const reason = computed(() => {
+    const why = result.value?.follow_reason;
+    // Where a listed part can be followed, that the whole cannot needs no sentence.
+    const said =
+        why === 'catalogue.follow.sections' &&
+        full.value?.label !== 'unnamed' &&
+        state.preview?.sections?.some(({ follow }) => follow);
+    return why && !said ? whyNot(why, i18n) : '';
+});
+/** Where the person is to go: an outing's start, or the place of a marked route nearest them, as it can be begun anywhere. */
+const to = computed(() => {
+    if (!full.value || !isRoute.value) return full.value?.start;
+    return props.position && state.preview
+        ? nearestOf(lookedAt(state.preview, state.part).preview.lines, props.position)
+        : undefined;
+});
+const going = computed(() => {
+    if (!full.value) return '';
+    // Where one ends is a word to somebody who is about to go.
+    const told = props.followable ? full.value : { ...full.value, finish: undefined };
+    return goingOf(told, to.value, props.position, i18n);
+});
+const start = computed(() => (full.value ? startOf(full.value, i18n) : ''));
+/** A network has a sum of mapped stretches. Only a single line or an outing describes one trip. */
+const measures = computed(() => {
+    const shown = full.value;
+    if (!shown || shown.crossing === 'all') return null;
+    const combined = shown.shape !== 'line' && shown.shape !== 'loop';
+    const whole = !part.value && shown.kind === 'route';
+    // The server already deducted boats from mapped_m. A section has its own length and crossings.
+    const mapped = combined && whole;
+    const length = mapped ? shown.mapped_m : (shown.total_m ?? shown.length_m);
+    const distance = length && lengthText(length, mapped ? undefined : shown.crossing_m, i18n);
+    const road = whole && shown.activity === 'walking' && shown.road_m;
+    return {
+        combined,
+        distance: distance && mapped && shown.crossing === 'part' ? t('routes.boat.without', { distance }) : distance,
+        segments: whole && shown.segment_count && number(shown.segment_count),
+        road: road && lengthText(road, undefined, i18n),
+    };
+});
+/** The row of figures. What is not known is left out, and how many places there are is told by their own row. */
+const figures = computed(() => {
+    const [known, ascent] = [measures.value, walk.value?.ascent_m];
+    if (!known) return [];
+    return [
+        {
+            id: 'length',
+            label: known.combined ? t('routes.details.mapped') : t('routes.details.length'),
+            said: known.distance,
+        },
+        {
+            id: 'ascent',
+            label: t('routes.community.ascent'),
+            said: typeof ascent === 'number' && metresText(ascent, number),
+        },
+        { id: 'time', label: t('routes.community.time'), said: duration.value },
+        { id: 'segments', label: t('routes.details.segments'), said: known.segments },
+        { id: 'road', label: t('routes.details.road'), said: known.road },
+    ].flatMap(({ said, ...figure }) => (said ? [{ ...figure, pieces: piecesOf(said) }] : []));
+});
+/** The row is all there is: its preview could not be had. */
+const lost = computed(() => !full.value && state.previewStatus !== 'loading' && state.previewStatus !== 'ready');
+/** Once the preview arrives, the distance has its own place beside the segment count. */
+const facts = computed(() => {
+    const told = result.value;
+    if (!told) return [];
+    const chosen = part.value;
+    // When the length has its own place, keep just the shape after the part number.
+    const said = chosen
+        ? [
+              {
+                  text: t('routes.parts.of', {
+                      number: number(chosen.section + 1),
+                      count: number(state.preview!.result.sections),
+                  }),
+              },
+              ...partFacts(chosen, i18n).slice(measures.value?.distance ? 1 : 0),
+          ]
+        : // How far away it is stands under the button, and not here (`going`). Where there will be no button, it is here.
+          factsOf(
+              lost.value ? told : ({ ...told, start: undefined, awayM: undefined } as typeof told),
+              lost.value ? props.position : null,
+              i18n,
+              !measures.value?.distance,
+          );
+    return told.marking ? [...said, { text: t(`routes.marking.${told.marking}`) }] : said;
+});
+/** As many parts as are listed before "Show all". */
+const FOLDED = 8;
+const unfolded = ref(false);
+watch(
+    () => state.selected?.id,
+    () => (unfolded.value = false),
+);
+/** A path without a name or a number is never told as a route in parts. */
+const parts = computed(() =>
+    state.part === null && full.value?.label !== 'unnamed' ? (state.preview?.sections ?? []) : [],
+);
+const rows = computed(() =>
+    (unfolded.value ? parts.value : parts.value.slice(0, FOLDED)).map((one) => ({
+        number: one.section,
+        id: String(one.section),
+        title: t('routes.parts.one', { number: number(one.section + 1) }),
+        facts: partFacts(one, i18n),
+        path: pathOf(drawingOf(one.lines)),
+    })),
+);
+/** All of them, or where the answer has only the longest, those: the count of all is said above. */
+const unfold = computed(() => {
+    const told = parts.value.length;
+    if (unfolded.value || told <= FOLDED) return '';
+    const count = number(told);
+    return told < (full.value?.sections ?? 0) ? t('routes.parts.longest', { count }) : t('routes.parts.all', { count });
+});
+const rowOf = (at: number | null) => root.value?.querySelector<HTMLElement>(`[data-testid="route-part-${at}"]`);
+/**
+ * A part that is chosen gives the title the focus, as a route that is opened does. One that is left gives it back to the
+ * part's row, unless the person is elsewhere (a publication that changed leaves a part by itself).
+ */
+watch(
+    () => state.part,
+    async (now, before) => {
+        const held = document.activeElement;
+        const elsewhere = held !== document.body && !root.value?.closest('.map-finder')?.contains(held);
+        if (now === null && elsewhere) return;
+        await nextTick();
+        const row = now === null ? rowOf(before) : null;
+        if (row) return row.focus();
+        if (root.value) root.value.scrollTop = 0;
+        toTitle();
+    },
+);
+/** The button goes: the focus goes to the first row it brought. */
+async function unfoldAll() {
+    unfolded.value = true;
+    await nextTick();
+    rowOf(FOLDED)?.focus();
+}
+
+const below = useTemplateRef<HTMLElement>('below');
+/**
+ * What the line runs into comes over the button, often after it is there, and goes again: the rest glides, and takes no press
+ * meanwhile. On its way out the strip takes no room.
+ */
+const stripped = ref<Along | null>(null);
+const stripElement = () => below.value?.querySelector<HTMLElement>('.is-strip') ?? null;
+const { shown: strip, leaving: stripLeaves } = useLeaving(() => stripped.value, computed(stripElement));
+watch(
+    () => (props.warned?.rows.length ? props.warned : null),
+    (now, before) => {
+        if (!!now === !!before) return void (stripped.value = now);
+        const parts = [...(below.value?.children ?? [])].filter((part) => part !== stripElement());
+        void glide(parts, () => (stripped.value = now), PANE_MS, { pointerEvents: 'none' });
+    },
+    { immediate: true },
+);
+/** Read out as it changes; the strip and the row are for the eye, and closed at first. */
+const warnedSaid = computed(() => {
+    const said = props.warned;
+    if (!said) return '';
+    if (said.none) return `${t('routes.preview.no_warnings')}. ${t('routes.preview.not_safe')}.`;
+    return [...said.rows.map(({ title, days }) => `${title}, ${days}.`), ...said.notes.map(({ text }) => text)].join(
+        ' ',
+    );
+});
+
+/** "More" is there with what it acts on: the version on show, before the person. */
+const acts = computed(() => !!(props.visible && props.may && state.preview && state.previewStatus === 'ready'));
+const at = shallowRef<DOMRect | null>(null);
+const more = computed(() =>
+    acts.value
+        ? {
+              label: t('nav.more'),
+              open: at.value !== null,
+              press: (button: Element) => (at.value = button.getBoundingClientRect()),
+          }
+        : undefined,
+);
+watch(acts, (now) => now || (at.value = null));
+const messages = useTemplateRef<{ report: () => Promise<void> }>('messages');
+/** The menu gives the focus back to its button as it closes; the form takes it from there. */
+async function report() {
+    at.value = null;
+    await nextTick();
+    await messages.value?.report();
+}
+function befriend(username: string) {
+    at.value = null;
+    emit('friend', username);
+}
+
+const waiting = useTemplateRef<HTMLElement>('waiting');
+const { shown: waited, leaving } = useLeaving(() => props.wait, waiting);
+
+/**
+ * Back's word is where it goes: the whole route, the routes at the place that was pressed, the person's own tab, or all of them.
+ */
+const word = computed(() => {
+    if (part.value) return t('routes.parts.whole');
+    const here = state.choices?.length;
+    if (!here) return t(props.mine ? 'map.finder.tab_mine' : 'routes.community.all');
+    return here === 1 ? t('routes.here_one') : t('routes.here', { count: number(here) });
+});
+const licence = computed(() =>
+    walk.value?.licence === 'CC0'
+        ? 'https://creativecommons.org/publicdomain/zero/1.0/'
+        : 'https://creativecommons.org/licenses/by/4.0/',
+);
+/** As it writes its own name: "CC BY 4.0". */
+const licenceName = (code: string) => code.replaceAll('-', ' ');
+const original = computed(() => walk.value && basedOn(walk.value.credit, t));
+const note = computed(() => {
+    const day = full.value?.reviewed_on;
+    // Noon, so that no time zone turns the day into the one before.
+    const reviewed = day ? `${t('routes.follow.reviewed', { date: date(`${day}T12:00:00Z`) })} ` : '';
+    return reviewed + t('routes.follow.note');
+});
+</script>
+
+<template>
+    <article ref="root" class="route-preview map-finder-scroll comes from-right" data-testid="route-preview">
+        <RouteHead
+            :title="title"
+            :word="word"
+            testid="route-preview-title"
+            back="route-back"
+            :clear="state.preview || state.previewStatus === 'loading' ? t('routes.selection.clear') : undefined"
+            :label="part ? t('routes.parts.back') : undefined"
+            :star="star"
+            :more="more"
+            @back="emit('back')"
+        />
+        <h2 ref="heading" tabindex="-1" data-testid="route-preview-title">{{ title }}</h2>
+        <p v-if="result" class="route-preview-facts"><RouteFacts :facts="facts" /></p>
+
+        <!-- One place says how the fetch goes, always there so that a change of it is read out. -->
+        <p class="route-state" role="status" data-testid="route-preview-state">{{ sentence }}</p>
+        <button
+            v-if="sentence && state.previewStatus !== 'loading' && state.previewStatus !== 'not_found'"
+            type="button"
+            class="route-action"
+            data-testid="route-preview-retry"
+            :disabled="state.previewStatus === 'throttled' && state.waiting"
+            @click="retry"
+        >
+            {{ t('routes.retry') }}
+        </button>
+
+        <!-- Every part of it stands beside the next, so that they glide when one opens or comes. -->
+        <div v-if="state.preview" ref="below" class="route-about comes">
+            <div v-if="figures.length" class="route-details" data-testid="route-details">
+                <dl>
+                    <div v-for="figure in figures" :key="figure.id" :data-testid="`route-details-${figure.id}`">
+                        <dt>{{ figure.label }}</dt>
+                        <dd>
+                            <span
+                                v-for="(piece, index) in figure.pieces"
+                                :key="index"
+                                :class="{ 'route-unit': !piece.figure }"
+                                >{{ piece.text }}</span
+                            >
+                        </dd>
+                    </div>
+                </dl>
+                <p v-if="measures?.combined && measures.distance">{{ t('routes.details.all') }}</p>
+            </div>
+            <p v-if="about" data-testid="route-preview-about">{{ about }}</p>
+            <ul v-if="restrictions.length" class="route-restrictions" data-testid="route-preview-restrictions">
+                <li v-for="restriction in restrictions" :key="restriction">{{ restriction }}</li>
+            </ul>
+            <p v-if="warned" class="sr-only" role="status" data-testid="route-warnings-state">{{ warnedSaid }}</p>
+            <RouteWarnings v-if="strip" strip class="comes" :inert="stripLeaves" :said="strip" />
+            <ul
+                v-if="rows.length"
+                class="map-trip-list"
+                :aria-label="t('routes.parts.label')"
+                data-testid="route-parts"
+            >
+                <RouteRow
+                    v-for="item in rows"
+                    :key="item.id"
+                    :row="item"
+                    :testid="`route-part-${item.id}`"
+                    :lifted="props.pointed === item.number"
+                    @press="props.model.choosePart(item.number)"
+                    @point="(on: boolean) => emit('point', on ? item.number : null)"
+                />
+            </ul>
+            <button v-if="unfold" type="button" class="route-action" data-testid="route-parts-all" @click="unfoldAll">
+                {{ unfold }}
+            </button>
+            <p v-if="waited" ref="waiting" class="comes" :inert="leaving" data-testid="route-preview-wait">
+                {{
+                    waited.minutes === null
+                        ? t('routes.follow.wait_soon')
+                        : t('routes.follow.wait', { min: number(waited.minutes) })
+                }}
+            </p>
+            <p v-if="followed" class="route-note" data-testid="route-following">
+                {{ isRoute ? t('routes.follow.now_route') : t('routes.follow.now') }}
+            </p>
+            <!-- Never `disabled`: it keeps the focus while it rests, and a press then does nothing. -->
+            <button
+                v-else-if="canPress"
+                ref="following"
+                type="button"
+                class="btn primary full"
+                data-testid="route-follow"
+                :aria-disabled="rests"
+                @click="props.model.follow()"
+            >
+                <template v-if="state.following === 'loading'">
+                    {{ isRoute ? t('routes.follow.loading_route') : t('routes.follow.loading') }}
+                </template>
+                <template v-else>{{ isRoute ? t('routes.follow.start_route') : t('routes.follow.start') }}</template>
+            </button>
+            <p v-if="reason" data-testid="route-preview-reason">{{ reason }}</p>
+            <!-- That it is on its way the button shows, and this tells. -->
+            <p
+                class="route-state"
+                :class="{ 'sr-only': state.following === 'loading' }"
+                role="status"
+                data-testid="route-follow-state"
+            >
+                {{ said }}
+            </p>
+            <p v-if="going" class="route-going" data-testid="route-preview-going">{{ going }}</p>
+
+            <p v-if="walk?.description" class="route-words-of" data-testid="route-description">
+                {{ walk.description }}
+            </p>
+            <p v-if="start" class="route-more-of" data-testid="route-preview-start">{{ start }}</p>
+            <p v-if="walk?.access" class="route-more-of">
+                <strong>{{ t('routes.community.access') }}</strong> {{ walk.access }}
+            </p>
+            <p v-if="season" class="route-more-of"><strong>{{ t('routes.community.season') }}</strong> {{ season }}</p>
+            <p v-if="suitable" class="route-more-of">
+                <strong>{{ t('routes.community.suitable') }}</strong> {{ suitable }}
+            </p>
+            <div v-if="walk" class="walker-identity" data-testid="route-author">
+                <UserAvatar
+                    v-if="walk.author"
+                    class="walker-avatar"
+                    :photo="walk.can_contact ? walk.gravatar : undefined"
+                    :initials="walk.author.slice(0, 1).toUpperCase()"
+                />
+                <span v-else class="walker-avatar" aria-hidden="true"><AppIcon name="user-round" :size="18" /></span>
+                <p>
+                    <strong>{{ walk.author ?? t('routes.community.anonymous') }}</strong>,
+                    {{ t('routes.preview.walker') }}
+                    <time v-if="walk.walked_on || walk.month" :datetime="walk.walked_on || walk.month || undefined">{{
+                        walkedOn(walk, i18n)
+                    }}</time>
+                </p>
+            </div>
+
+            <RouteWarnings v-if="warned && (warned.none || warned.notes.length)" :said="warned" />
+            <RouteFold
+                v-if="places.length"
+                icon="map-pin"
+                :title="
+                    places.length === 1
+                        ? t('routes.preview.place')
+                        : t('routes.preview.places', { count: number(places.length) })
+                "
+                :line="places.map(({ name }) => name).join(', ')"
+                testid="route-places"
+            >
+                <p v-for="(place, index) in places" :key="index" class="walker-place">
+                    <svg
+                        width="21"
+                        height="21"
+                        viewBox="0 0 24 24"
+                        stroke="currentColor"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        stroke-width="2"
+                        fill="none"
+                        aria-hidden="true"
+                    >
+                        <path :d="place.drawing" />
+                    </svg>
+                    <span>{{ place.name }}<small v-if="place.note"> · {{ place.note }}</small></span>
+                </p>
+            </RouteFold>
+            <RouteMessages
+                v-if="acts && view && may"
+                ref="messages"
+                :key="state.preview.result.id + '/' + state.preview.revision"
+                :zones-now="zonesNow"
+                :view="view"
+                :preview="state.preview"
+                :viewer="viewer"
+                :may="may"
+            />
+
+            <footer class="route-foot">
+                <p v-if="followable" data-testid="route-follow-note">{{ note }}</p>
+                <template v-if="walk">
+                    <p v-if="original">{{ original }}</p>
+                    <p v-if="walk.changes">{{ walk.changes }}</p>
+                    <p>
+                        <a class="route-licence" :href="licence" target="_blank" rel="noreferrer">{{
+                            licenceName(walk.licence)
+                        }}</a>
+                    </p>
+                </template>
+            </footer>
+            <RouteCredit v-if="credit && !walk" :credit="credit" dated :added="full?.added_on" />
+        </div>
+        <RouteCredit v-else-if="credit" :credit="credit" dated />
+        <RouteMore
+            v-if="acts && state.preview && may"
+            :id="state.preview.result.id"
+            :key="state.preview.result.id + '/' + state.preview.revision"
+            :at="at"
+            :revision="state.preview.revision"
+            :walk="!!walk"
+            :viewer="viewer"
+            :admin="admin"
+            :friend="friend"
+            :may="may"
+            @close="at = null"
+            @report="report"
+            @friend="befriend"
+        />
+    </article>
+</template>
