@@ -2,10 +2,9 @@
 //! is drawn by.
 //!
 //! **Two ends are one joint when the source gives them exactly the same coordinates.** Nothing is simplified,
-//! rounded or snapped. One thing is bridged, a small gap: two loose ends of different sections that are each other's
-//! nearest, at most [`JOINED_M`] apart ([`joins`]). The way through goes straight over it; the lines that are drawn
-//! stay the source's. Where segments come close, cross or lie on each other in any other way, [`super::ground`] says
-//! so and nothing is joined.
+//! rounded or snapped. The way through bridges a gap of at most 30 m when two loose ends of different sections
+//! are each other's nearest. The map still draws the original lines. [`super::ground`] reports other places
+//! where segments come close, cross or overlap without joining them.
 //!
 //! [`Graph`] follows one fixed rule, and is what [`super::survey`] counts. [`Shape`] is what a person may be told,
 //! and is [`Shape::Unclear`] where the graph's answer rests on something doubtful.

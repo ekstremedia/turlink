@@ -2,9 +2,8 @@
 //! <https://thredds.met.no/thredds/catalog.html>).
 //!
 //! A file is NetCDF-4, which is HDF5, 12 MB with 17 fields. The rain is one of them, 1.6 MB, so the file is **read in
-//! parts**: its start, where the rain lies, and the rain. The reader asks for the bytes it needs; those that are not
-//! here yet are fetched and it starts again ([`Parts`]). MET asks for no parallel sessions, so the parts are asked for
-//! one after another.
+//! parts**. The reader first locates the rain data in the header. When it needs a missing byte range, it
+//! fetches that range and retries the read. Requests run one at a time as MET asks.
 //!
 //! **A file that is not as it was is a source that failed**, never a picture in the wrong place: the grid's size,
 //! corners and projection, the unit and the time are checked before the rain is fetched.

@@ -438,9 +438,9 @@ impl Route {
         self.total_m
     }
 
-    /// The nearest point of the route to `(lat, lon)`. Points within [`TIE_M`] of being as near count as equally near,
-    /// as on an out-and-back. Of those it is the one nearest, along the route, to `around`, where the walker was last,
-    /// and of two as near to that the one ahead. Without `around` it is the earliest.
+    /// Find the nearest point on the route to `(lat, lon)`. Distances within 5 m of the minimum count as a tie.
+    /// Prefer the point closest along the route to the previous position `around`, then the one ahead.
+    /// Without a previous position, choose the earliest point.
     pub fn locate(&self, lat: f64, lon: f64, around: Option<f64>) -> Location {
         self.nearest_of(0..self.legs.len(), WHOLE, (lat, lon), around)
     }

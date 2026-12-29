@@ -213,13 +213,17 @@ test('one local click opens the owner profile or the requested admin panel', asy
     test.skip(missing !== null, missing ?? '');
     const username = 'local_walker';
     const site = await developerSite(false, username);
-    await site.start();
-    const context = await browser.newContext({ baseURL: site.origin, reducedMotion: 'reduce' });
+    // A late profile response can restore a cleared session cookie. Start each sign-in in a fresh browser context.
+    const options = { baseURL: site.origin, reducedMotion: 'reduce' as const };
+    const registration = await browser.newContext(options);
+    const profile = await browser.newContext(options);
+    const panel = await browser.newContext(options);
     try {
-        const owner = await context.newPage();
-        await register(owner, t, { username });
-        await context.setExtraHTTPHeaders({});
-        await context.clearCookies();
+        await site.start();
+        const setup = await registration.newPage();
+        await register(setup, t, { username });
+        await setup.close();
+        const owner = await profile.newPage();
         await owner.goto('/login');
         const button = (key: string) => owner.getByRole('button', { name: t(key), exact: true });
         await expect(button('dev_login.panel')).toHaveCount(0);
@@ -229,8 +233,8 @@ test('one local click opens the owner profile or the requested admin panel', asy
         await button('dev_login.profile').click();
         expect((await post).postDataJSON()).toEqual({});
         await expect(owner).toHaveURL('/profile');
-        expect((await context.cookies()).some((cookie) => cookie.name === 'turlink_browser')).toBe(false);
-        await context.clearCookies();
+        expect((await profile.cookies()).some((cookie) => cookie.name === 'turlink_browser')).toBe(false);
+        await owner.close();
         grant(username, site.database);
         for (const size of [
             ...SIZES,
@@ -238,7 +242,7 @@ test('one local click opens the owner profile or the requested admin panel', asy
             { width: 390, height: 844, letters: 1 },
             { width: 1920, height: 1080, letters: 1 },
         ]) {
-            const page = await context.newPage();
+            const page = await panel.newPage();
             if ('tag' in size) await sized(page, size);
             else await page.setViewportSize({ width: size.width, height: size.height });
             await page.goto('/es/login');
@@ -261,12 +265,13 @@ test('one local click opens the owner profile or the requested admin panel', asy
             }
             await page.close();
         }
-        await owner.goto('/admin/users?page=1');
-        await expect(owner).toHaveURL('/login');
-        await button('dev_login.panel').click();
-        await expect(owner).toHaveURL('/admin/users?page=1');
+        const admin = await panel.newPage();
+        await admin.goto('/admin/users?page=1');
+        await expect(admin).toHaveURL('/login');
+        await admin.getByRole('button', { name: t('dev_login.panel'), exact: true }).click();
+        await expect(admin).toHaveURL('/admin/users?page=1');
     } finally {
-        await context.close();
+        for (const context of [registration, profile, panel]) await context.close();
         await site.remove();
     }
 });

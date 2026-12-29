@@ -381,8 +381,7 @@ fn ascent(input: &[u8]) -> Option<f64> {
     turlink_core::heights::ascent_of_runs(runs.iter().map(Vec::as_slice))
 }
 
-/// How many bytes a place of a route is in [`tl_follow_start`] and [`tl_distance_to_line`]: three little-endian `f64`s, `lat`,
-/// `lon` and `new_segment` (0 or 1; the first place of a route is one whatever it says).
+/// Size of one place in the input to [`tl_follow_start`] and [`tl_distance_to_line`].
 const ROUTE_POINT_BYTES: usize = 24;
 
 /// A route laid out as [`tl_follow_start`] says; `None` when the bytes are not whole places.
@@ -432,10 +431,10 @@ const FOLLOW_OFF: f64 = 128.0;
 const FOLLOW_STRAYED: f64 = 256.0;
 const FOLLOW_RETURNED: f64 = 512.0;
 
-/// Starts following the route in the `len` bytes at `ptr` (places, [`ROUTE_POINT_BYTES`] each, segments end to end) and answers
-/// its length in metres, or 0 when it has none (fewer than two places, a place that is not a number, bytes that are not whole
-/// places). `how` is 0 to follow it as one line, with ends, a direction and a goal, and 1 to follow it as the lines it is
-/// made of, where each segment is a line (`turlink_core::ways`).
+/// Start following the route in the `len` bytes at `ptr`. Each place takes 24 bytes, three little-endian
+/// `f64` values in order, `lat`, `lon` and `new_segment` (0 or 1). The first place always starts a segment.
+/// Use `how = 0` for a single line with a direction and a goal, or `how = 1` to follow each segment as a
+/// separate line ([`turlink_core::ways`]). Return the length in metres, or zero for an invalid or empty route.
 ///
 /// The route followed before is let go only for one that can be followed, so a walker keeps theirs when the next turns out
 /// to be none. An empty input is the one exception: it is how following stops. Takes ownership of the bytes like
@@ -482,17 +481,7 @@ fn bit(on: bool, value: f64) -> f64 {
     if on { value } else { 0.0 }
 }
 
-/// What was told about a route followed as one line, as [`FOLLOW_ANSWER_LEN`] numbers. By their place in the answer:
-///
-/// * 0 to 2, from the follower: the metres left, the metres from the walk to the route, and the metres along the route;
-/// * 3, the events, as the sum of their bits. The follower's are 1 off the route, 2 went off with this fix, 4 back on,
-///   8 arrived and 16 arrived with this fix. The guide's are 32 the goal lies ahead along the route, 64 this fix reached
-///   the goal, 128 off the route by its nearest point, 256 strayed from it with this fix and 512 returned to it;
-/// * 4 to 6: the metres to the nearest point of the whole route, and its latitude and longitude;
-/// * 7 and 8: the metres to the start and to the end;
-/// * 9 to 12: the metres to the goal, how many metres along the route it lies, and its latitude and longitude (all NaN
-///   without a goal);
-/// * 13: how many stretches [`tl_follow_walked`] has.
+/// Pack the single-line result in the order documented by [`tl_follow_fix`].
 fn follow_answer(told: &turlink_core::guide::Told, stretches: usize) -> *const f64 {
     let (status, goal) = (told.status, told.goal);
     let of_goal = |number: fn(&turlink_core::guide::ToGoal) -> f64| goal.as_ref().map_or(f64::NAN, number);
@@ -523,7 +512,7 @@ fn follow_answer(told: &turlink_core::guide::Told, stretches: usize) -> *const f
     ])
 }
 
-/// The same numbers for a route of lines ([`follow_answer`] has their places). Such a route has no order, so it has only the
+/// The same numbers for a route of lines ([`tl_follow_fix`] gives their order). Such a route has no order, so it has only the
 /// bits 128, 256 and 512, the nearest point and the number of stretches. Every other number is NaN.
 fn ways_answer(ways: &Ways, seen: &turlink_core::ways::Seen) -> *const f64 {
     let mut numbers = [f64::NAN; FOLLOW_ANSWER_LEN];
@@ -535,8 +524,23 @@ fn ways_answer(ways: &Ways, seen: &turlink_core::ways::Seen) -> *const f64 {
     hold_answer(numbers)
 }
 
-/// Gives the route being followed the next fix and answers where its [`FOLLOW_ANSWER_LEN`] numbers are ([`follow_answer`]).
-/// They stay until the next fix or goal. Null when no route is followed, and for a first fix that is no place.
+/// Apply the next fix and return a pointer to 14 `f64` values, valid until the next fix or goal.
+/// Return null if there is no route or the first fix is invalid.
+///
+/// | Index | Value |
+/// | --- | --- |
+/// | 0–2 | Metres left, distance from the route in metres, metres along the route |
+/// | 3 | Event flags, added together as described below |
+/// | 4–6 | Distance in metres to the nearest point on the whole route, its latitude and longitude |
+/// | 7–8 | Metres to the start and to the end |
+/// | 9–12 | Metres to the goal, metres along the route to it, its latitude and longitude, all NaN without a goal |
+/// | 13 | Number of stretches returned by [`tl_follow_walked`] |
+///
+/// The follower sets 1 for off route, 2 for going off at this fix, 4 for returning, 8 for having arrived and
+/// 16 for arriving at this fix. The guide sets 32 when the goal lies ahead, 64 on reaching it, 128 when off
+/// route by the nearest point, 256 on straying and 512 on returning.
+///
+/// For separate lines only flags 128, 256 and 512 apply. Only indices 3–6 and 13 have values. The rest are NaN.
 #[unsafe(no_mangle)]
 pub extern "C" fn tl_follow_fix(lat: f64, lon: f64) -> *const f64 {
     FOLLOWING.with(|following| {
@@ -625,8 +629,7 @@ pub unsafe extern "C" fn tl_distance_to_line(ptr: *mut u8, len: usize, lat: f64,
         .unwrap_or(f64::NAN)
 }
 
-/// How many bytes a fix is in [`tl_trim_start`]'s input: six little-endian `f64`s, `lat`, `lon`, `ele`, `time_ms`, `speed_ms`
-/// (NaN for each of those three that is unknown) and `new_segment` (0 or 1).
+/// Size of one fix in the input to [`tl_trim_start`].
 const TRIM_FIX_BYTES: usize = 48;
 
 /// How many `f64`s the answer of [`tl_trim_measure`] is: distance, duration and ascent of the kept range, then of what the
@@ -669,11 +672,14 @@ fn trim_answer(numbers: &[f64]) -> *const f64 {
     })
 }
 
-/// Takes the track to trim, in the `len` bytes at `ptr` (fixes in the order they were recorded, [`TRIM_FIX_BYTES`] each),
-/// and answers where the three numbers of [`turlink_core::trim::Track::suggest`] are: the fix to suggest as the new first
-/// one, the fix to suggest as the new last one (NaN for no suggestion at that end) and why the latter (0 none, 1 a drive,
-/// 2 a standstill; the start's is always a drive). The track is kept for [`tl_trim_measure`]. Null when the input is empty
-/// or not whole fixes: then no track is held, so an empty input lets one go. Takes ownership of the bytes like [`tl_open`].
+/// Read the track to trim from the `len` bytes at `ptr`, taking ownership as in [`tl_open`]. Supply fixes in
+/// recording order, 48 bytes each. Each fix holds six little-endian `f64` values in order, `lat`, `lon`, `ele`,
+/// `time_ms`, `speed_ms` and `new_segment` (0 or 1). Use NaN for unknown height, time or speed.
+///
+/// Return a pointer to the three results of [`turlink_core::trim::Track::suggest`]. The first two give the
+/// suggested start and end indices, with NaN for no suggestion. The third gives the reason for the end cut
+/// (0 none, 1 drive, 2 standstill). A start cut always removes a drive. Keep the track for [`tl_trim_measure`].
+/// Empty input or an incomplete fix clears the track and returns null.
 ///
 /// # Safety
 ///
@@ -696,10 +702,10 @@ pub unsafe extern "C" fn tl_trim_start(ptr: *mut u8, len: usize) -> *const f64 {
     answer
 }
 
-/// Measures cutting the track of [`tl_trim_start`] to the fixes `from..=to` and answers where its [`TRIM_ANSWER_LEN`]
-/// numbers are: metres, seconds and metres climbed (the last two NaN when unknown) of the kept range, of what the start
-/// loses and of what the end loses. The numbers stay until the next call of either function. Null when no track is held,
-/// or `to` is before `from` or past the last fix.
+/// Measure keeping fixes `from..=to` of the track passed to [`tl_trim_start`]. Return a pointer to nine `f64`
+/// values, three each for the kept range, the removed start and the removed end. Each triple gives metres,
+/// seconds and metres climbed. The last two can be NaN. The values stay until the next call to either function.
+/// Return null if there is no track, `to` precedes `from` or `to` is past the last fix.
 #[unsafe(no_mangle)]
 pub extern "C" fn tl_trim_measure(from: usize, to: usize) -> *const f64 {
     let measure = TRIMMING.with(|trimming| trimming.borrow().as_ref().and_then(|track| track.measure(from, to)));

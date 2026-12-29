@@ -258,7 +258,8 @@ test('the open route can still be saved after it was deleted on another device',
         return id;
     };
     const opened = await deleteElsewhere();
-    await menu(page, 'save');
+    const save = page.locator('[data-tool="save"]');
+    await save.click();
     await page.getByTestId('plan-title').fill('Rescued park');
     await page.getByTestId('save-plan').click();
     await expect(library).toContainText(t('community.editor.gone_note'));
@@ -266,7 +267,7 @@ test('the open route can still be saved after it was deleted on another device',
     await page.getByTestId('save-plan').click();
     await expect(library).toBeHidden();
     // From here the page saves over the new plan, and does not make another one each time.
-    await menu(page, 'save');
+    await save.click();
     await page.getByTestId('save-plan').click();
     await expect(library).toContainText(t('community.editor.saved_note'));
     const kept = await plans();

@@ -285,9 +285,9 @@ const REQUEST_POINTS: usize = 10_000;
 const REQUEST_WORK: u64 = (REQUEST_POINTS as u64).pow(2);
 
 /// Lines brought down to at most `vertices` places, each keeping its ends, for a picture made while a request waits.
-/// The line at `first` goes before the rest and is never left out; then the longest, as long as they fit. The second
-/// answer says whether any was left out. A first line over [`REQUEST_POINTS`] is drawn from every n-th of its places,
-/// so that it is shown and still takes no more than that.
+/// The line at `first` has priority, followed by the longest lines that fit. If the first line has more than
+/// 10,000 points, it is sampled at regular intervals before simplification. The second result says whether
+/// any lines were left out.
 pub fn within(lines: &[Vec<Place>], first: Option<usize>, vertices: usize) -> (Vec<Vec<Place>>, bool) {
     let lines: Vec<Cow<[Place]>> = lines
         .iter()

@@ -574,7 +574,7 @@ test.describe('a file that cannot be shown', () => {
 });
 
 test.describe('nothing leaves the page', () => {
-    /** Only the static imports of these four lazy entries come with a file. Further tools wait for a press. */
+    /** The entries loaded by a file and the local layer selector, with their static imports. */
     function openingAssets() {
         const manifest = buildManifest();
         const assets = (...roots: string[]) => {
@@ -592,6 +592,7 @@ test.describe('nothing leaves the page', () => {
         };
         const opened = assets(
             'resources/js/components/TripView.vue',
+            'resources/js/components/GpxSatellite.vue',
             'resources/js/gpx/file-editor.ts',
             'resources/js/map/index.ts',
             'resources/js/map/edit-tools.ts',
@@ -642,13 +643,19 @@ test.describe('nothing leaves the page', () => {
         const busy = await loadAndOpen(browser, baseURL!, true);
 
         // Loading the page: the document, its build assets (app, page, styles, the worker), the fonts its
-        // text is set in, the two pictures of the welcome panel (the contour field and the example's thumbnail, the
-        // site's own), and nothing else: not the main-thread fallback reader, which is fetched only when the worker cannot run,
+        // text is set in, the language flags and the welcome panel's two pictures (contours and thumbnail).
+        // No main-thread fallback reader, which is fetched only when the worker cannot run,
         // and not the WebAssembly core, which is fetched when a file is opened and not before.
         // And none of the map: no style, no tiles, none of its code, before a trip is shown.
+        // The language menu uses only these three flags from this build.
+        const manifest = buildManifest();
+        const flags = new Set(
+            ['no', 'gb', 'es'].map((name) => `/build/${manifest[`resources/css/flags/${name}.svg`]!.file}`),
+        );
         for (const { method, path, body } of idle.paths) {
             expect(method).toBe('GET');
             expect(body).toBeNull();
+            if (flags.has(path)) continue;
             expect(path).toMatch(
                 /^\/gpx$|^\/build\/assets\/[\w.-]+\.(js|css)$|^\/fonts\/[\w-]+\.woff2$|^\/images\/(contours\.svg|morning-thumb\.webp)$/,
             );

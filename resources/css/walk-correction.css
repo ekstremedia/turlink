@@ -265,11 +265,24 @@
 
 /* Keep the three corrections in the first view even when the hint wraps to several lines. */
 @media (max-width: 639px) and (max-height: 755px) {
+    /* Leave room for the totals and two-line labels. A map with full credits still needs the taller row. */
+    .editing-walk .work:not(:has(.kart3d-credits)) {
+        --map-and-profile: clamp(376px, 100svh - var(--bar) - 116px, 450px);
+    }
     .editing-walk .work.editing:not(.map-only):not(.no-chart) {
-        grid-template-rows: calc(450px - var(--profile-row, 140px)) var(--profile-row, 140px) auto;
+        grid-template-rows: calc(var(--map-and-profile, 450px) - var(--profile-row, 140px)) var(
+                --profile-row,
+                140px
+            ) auto;
     }
     .editing-walk .walk-pick-hint {
         order: 1;
+    }
+}
+/* With a two-row toolbar on the shortest phones, put the totals below the buttons so the map tools stay clear. */
+@media (max-width: 479px) and (max-height: 600px) {
+    .editing-walk .correction-modes {
+        order: -1;
     }
 }
 

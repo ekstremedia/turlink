@@ -21,7 +21,7 @@ The website and both apps can test their readers against the same
 | Rust, the maths (`crates/`) | `cargo test -p turlink-core` | Nothing |
 | Node (`tests/*.test.mjs`) | `node --test tests/i18n_keys.test.mjs` | Rust and `npm run build:wasm`, for some |
 | Components and modules (`tests/components`, `tests/unit`) | `npm run test:components -- tests/unit/zones.test.ts` | `npm run build:wasm` |
-| Size of the build (`tests/bundle`) | `npm run test:bundle` | `npm run build` |
+| Build size, lazy loading and public manifest (`tests/bundle`) | `npm run test:bundle` | `npm run build` |
 | Browser (`tests/browser`) | `npm run test:browser -- --project=app tests/browser/record.spec.ts` | Both builds, Chromium, `psql` |
 
 To run all of a kind: `bin/rust-tests.sh`, `npm test`, `npm run test:components` or `npm run test:browser`. The static
@@ -30,11 +30,16 @@ checks are:
 ```shell
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
+RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked
 npm run types:check
 npm run check                      # npm run check:fix repairs what it can
 ```
 
-In the Docker stack, `make test` runs the Rust tests and `make check` runs the static checks.
+The documentation build checks links as readers see them. Use public items as link targets. A link to a private
+function can work in the editor and still be missing from the published reference.
+
+In the Docker stack, `make test` runs the Rust tests. `make check` runs formatting, lint and type checks.
+`make verify` and the Rust job in CI also build the documentation.
 
 ## Running the suite on the host
 
@@ -70,9 +75,15 @@ If its port is taken, choose another one with `TURLINK_TEST_PORT=18149 make veri
 | The map screen or the recorder | `npm run test:components`, `record.spec.ts` |
 | Layout | `tidy.spec.ts` and `accessibility.spec.ts` |
 
-The comment at the top of each test file says what it holds. `TURLINK_WEBKIT=1 npm run test:browser -- --project=webkit`
-tries some specs in WebKit. Safari and real phones are tried by hand: open a file, touch the graph, download, and work
-offline.
+To run the layout and motion checks in WebKit, install it alongside Chromium. The browser suite checks
+Chromium and WebGL 2 at startup even when you select only WebKit.
+
+```shell
+npx playwright install webkit
+TURLINK_WEBKIT=1 npm run test:browser -- --project=webkit
+```
+
+Try Safari and real phones by hand. Open a file, touch the graph, download and work offline.
 
 ## Databases
 
@@ -81,16 +92,18 @@ one in `DATABASE_URL` (`turlink_1`, `turlink_2`), and they stay between runs. Ea
 never committed. The role must be able to create databases and the PostGIS extension, as the one in the Docker stack is.
 Two checkouts must not share a database name. An `.env.testing` file replaces `.env` for tests.
 
-The browser tests start the release build at `http://localhost:8149` on a throwaway database, and drop it afterwards:
+The browser tests start the release build at `http://localhost:8149` with a throwaway database and drop it afterwards.
+To run just the browser suite, build both parts first.
 
 ```shell
-npx playwright install --only-shell chromium     # once, or webkit
+npx playwright install --only-shell chromium     # once, unless CHROME names a headless shell
 npm run build && cargo build --release --locked
+npm run test:browser
 ```
 
-They read `DATABASE_URL` from the environment or `.env.testing`. A standalone browser or sync test run can skip
-database checks if the URL or `psql` is missing. `make verify` checks for these before starting a build. **Never point `TURLINK_URL` at a public site:** the specs write accounts to whatever
-they are pointed at.
+The tests read `DATABASE_URL` from the environment or `.env.testing`. A standalone browser or sync test run can skip
+database checks if the URL or `psql` is missing. `make verify` checks for these before starting a build.
+**Never point `TURLINK_URL` at a public site.** The specs create accounts on the server at that address.
 
 ## Made-up data and no outside services
 
@@ -102,8 +115,11 @@ shared on purpose. Forecasts, warnings, radar, imagery and mail are faked, and n
 Some browser tests measure time, and a busy machine fails them. When a spec fails, run it alone on a quiet machine. If
 it fails again, it is a failure. If it passes, say so in the pull request.
 
-`TURLINK_BUDGET=report` prints the speed numbers without judging them. "Out of shared memory" from PostgreSQL means too
-many tests at once: set `RUST_TEST_THREADS=4`, or `max_locks_per_transaction=512` on a server of your own.
+`TURLINK_BUDGET=report` prints the timings in `speed.spec.ts` and still checks the usual limit.
+`TURLINK_BUDGET=strict` checks the tighter [performance budget](performance.md).
+
+If PostgreSQL reports "out of shared memory", try fewer tests at once with `RUST_TEST_THREADS=4` or set
+`max_locks_per_transaction=512` on a server of your own.
 
 ## Budgets
 

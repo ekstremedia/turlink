@@ -93,7 +93,11 @@ function onRadius(id: number, event: Event) {
                     <option value="satellite">{{ t('map.layers.satellite') }}</option>
                 </select>
             </label>
-            <SatellitePrivacy v-if="state.satelliteAccess !== 'disabled'" id="map-setting-satellite-notice" />
+            <SatellitePrivacy
+                v-if="state.satelliteAccess !== 'disabled'"
+                id="map-setting-satellite-notice"
+                :class="{ 'map-layer-note': signedIn }"
+            />
 
             <label class="map-field map-check">
                 <input

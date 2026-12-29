@@ -13,8 +13,8 @@
 //! the answer is [`Unread`] and the request goes on.
 //!
 //! **Privacy.** The caller passes the track **without** the first and last `share_hide_ends_m` metres of the
-//! account, so the name, which every share shows, does not name the place a person left from. A place that
-//! may be a home is never a name: only the classes of [`PLACES`], not `isolated_dwelling`.
+//! account, so the name, which every share shows, does not name the place a person left from. The allowed
+//! place classes exclude `isolated_dwelling` because a single dwelling may identify someone’s home.
 //!
 //! The weather panel says "near …" with the same names: [`around`] looks around one point, as far as the caller
 //! says, and answers the local and the English name together.

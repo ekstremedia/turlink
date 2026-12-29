@@ -13,10 +13,9 @@
 //! last fix is dropped without inventing a trend.
 //!
 //! There is no speed limit anywhere: a value is an outlier only against the values around it, so a
-//! walk, a bike ride and a ski run each set their own limit. A line without times is planned or drawn,
-//! not recorded, and keeps the older five-point median ([`Rule::Planned`]). So does a stretch drawn onto
-//! a recording: a value without a time is near no other, so it gets the five-point median at most (at an
-//! end, no end rule) and no neighbourhood grows across it.
+//! walk, a bike ride and a ski run each set their own limit. A planned or drawn line without times uses
+//! only the five-point median. The same applies to a stretch drawn onto a recording. A point without a
+//! time gets at most the five-point median, even at an end, and no neighbourhood grows across it.
 //!
 //! The Android app ports this file; `tests/cases/ascent.json` holds what both must give. The mean is
 //! the middle median plus the sum, in order from the earliest, of each median's difference from it,

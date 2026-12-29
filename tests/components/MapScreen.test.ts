@@ -1054,9 +1054,9 @@ describe('leaving the map while a walk is kept (R34)', () => {
         if (pause) await press(id(screen.host, 'map-pause'));
         return screen;
     }
-    /** A click on a link of the screen, as the browser would follow it unless the page prevents it. */
-    const clickLink = (link: HTMLElement) => {
-        const event = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+    /** Exercise the click handlers without asking jsdom to navigate when the map lets the click through. */
+    const clickLink = (link: HTMLElement, ctrlKey = false) => {
+        const event = Object.assign(new Event('click', { bubbles: true, cancelable: true }), { button: 0, ctrlKey });
         link.dispatchEvent(event);
         return event;
     };
@@ -1371,9 +1371,7 @@ describe('leaving the map while a walk is kept (R34)', () => {
         home.target = '_blank';
         expect(clickLink(home).defaultPrevented).toBe(false);
         home.target = '';
-        const modified = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, ctrlKey: true });
-        home.dispatchEvent(modified);
-        expect(modified.defaultPrevented).toBe(false);
+        expect(clickLink(home, true).defaultPrevented).toBe(false);
         expect(id(screen.host, 'map-leave')).toBeNull();
     });
 

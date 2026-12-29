@@ -2,6 +2,7 @@
 import { reactive, watch } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { accountGeneration, rememberAccount, rememberAccountId, rememberedAccountId } from '../../resources/js/account';
+import { watchRequests } from '../../resources/js/account/friend-requests';
 import type { Controller } from '../../resources/js/record/controller';
 import type { Reply } from '../../resources/js/record/sync';
 import { createAccountApi } from '../../resources/js/record/api';
@@ -214,6 +215,35 @@ function mapWithClosedPanel(me: () => Promise<Response>) {
 }
 
 const counts = (shared_trips = 0) => Response.json({ user: { id: 7 }, badges: { friend_requests: 1, shared_trips } });
+
+it('refreshes only the visible profile’s request count without a socket and stops on leaving', async () => {
+    rememberAccount(true);
+    rememberAccountId(7);
+    const show = vi.fn();
+    const read = vi.fn(async (url: string) =>
+        url === '/account/updates' ? new Response(null, { status: 204 }) : counts(),
+    );
+    vi.stubGlobal('fetch', read);
+    stop = watchRequests(7, accountGeneration(), show);
+    await vi.advanceTimersByTimeAsync(59_999);
+    expect(show).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(show).toHaveBeenCalledWith(1);
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    try {
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(show).toHaveBeenCalledOnce();
+        hidden.mockReturnValue(false);
+        document.dispatchEvent(new Event('visibilitychange'));
+        await vi.advanceTimersByTimeAsync(0);
+        expect(show).toHaveBeenCalledTimes(2);
+        stop();
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(read.mock.calls.map(([url]) => url)).toEqual(['/account/updates', '/account/me', '/account/me']);
+    } finally {
+        hidden.mockRestore();
+    }
+});
 
 it('a finder acknowledgement during an unread map count does not lose the only incoming hint', async () => {
     let release!: () => void;

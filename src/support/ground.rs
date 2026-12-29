@@ -2,11 +2,11 @@
 //! MET corrects its temperature for the hills (`docs/app-api.md`, "Weather").
 //!
 //! It is the server's copy of `resources/js/map/terrain-heights.ts`, and both must give the same height: the
-//! Terrarium-encoded WebP tile of zoom [`ZOOM`] of the newest `terrain-*.pmtiles`, and the bilinear mix of the
+//! Terrarium-encoded WebP tile at zoom 12 of the newest `terrain-*.pmtiles`, and the bilinear mix of the
 //! four pixels around the place, the edge's pixel beyond the edge (a neighbouring tile is not read), to a
 //! decimetre.
 //!
-//! **A place with no tile has no height** (`Ok(None)`: unknown, never 0). The archive has zoom [`ZOOM`] for
+//! **A place with no tile has no height** (`Ok(None)`: unknown, never 0). The archive has this zoom for
 //! Norway alone. A tile that cannot be read is [`Unread`], which says nothing about the ground. Reading is
 //! blocking file I/O and a couple of milliseconds of decoding: run it through `place_names::within`.
 

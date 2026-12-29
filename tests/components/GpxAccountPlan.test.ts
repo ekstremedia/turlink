@@ -1,6 +1,5 @@
-// A route from "My routes" on /gpx while another tab of the browser says who is signed in, over the REAL account binding
-// (`gpx/walk-import.ts`, `route-library/account.ts`): only the network's answers are made up. The map writes down the
-// account's id when it opens, which is no change of account, and work that is not saved yet must survive it.
+// The GPX editor uses the real account binding when another tab reports who is signed in.
+// Opening the map writes the current account ID. Unsaved changes must survive that update.
 import { readFileSync } from 'node:fs';
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
@@ -31,6 +30,7 @@ vi.mock('../../resources/js/map', () => ({
     },
 }));
 
+const reload = vi.fn();
 const wasm = readFileSync('resources/wasm/turlink_core.wasm');
 const id = '018f0000-0000-7000-8000-000000000001';
 const route = {
@@ -68,6 +68,9 @@ beforeEach(() => {
     };
     map.cursors.length = 0;
     vi.stubGlobal('indexedDB', new IDBFactory());
+    // jsdom cannot reload the page. Check when the editor asks it to, alongside what it clears first.
+    reload.mockClear();
+    vi.stubGlobal('location', Object.assign(new URL(window.location.href), { reload }));
     vi.stubGlobal(
         'fetch',
         vi.fn(async (url: string) =>
@@ -137,6 +140,7 @@ describe('a route from the account with changes that are not saved', () => {
     it('keeps unsaved edits private through expiry and saves them after the same person signs back in', async () => {
         const host = await refusedSave();
         expect(warns()).toBe(true);
+        expect(reload).not.toHaveBeenCalled();
         expect(await idbStore().load()).toBeNull();
         expect(host.querySelector('a[href="/login"]')?.getAttribute('target')).toBe('_blank');
 
@@ -183,12 +187,14 @@ describe('a route from the account with changes that are not saved', () => {
         await vi.waitFor(() => expect(warns()).toBe(false));
         expect(host.textContent).not.toContain('Coast');
         expect(host.querySelector('[data-testid="save-plan"]')).toBeNull();
+        expect(reload).toHaveBeenCalledOnce();
     });
 
     it('retires a deleted account without offering to recover its edits', async () => {
         const host = await refusedSave('api.error.account_deleted');
         expect(host.querySelector('[data-testid="resume-plan"]')).toBeNull();
         expect(warns()).toBe(false);
+        expect(reload).toHaveBeenCalledOnce();
     });
 
     it('uses the copy for the next save after a conflict', async () => {
@@ -235,6 +241,7 @@ describe('a route from the account with changes that are not saved', () => {
         expect(status(host)).toContain('Coast');
         expect(status(host)).toContain('2 punkter');
         expect(warns()).toBe(true);
+        expect(reload).not.toHaveBeenCalled();
     });
 
     it('leaves the page when the other tab says that it is somebody else', async () => {
@@ -244,6 +251,7 @@ describe('a route from the account with changes that are not saved', () => {
 
         await vi.waitFor(() => expect(status(host)).toBe(''));
         expect(warns()).toBe(false);
+        expect(reload).toHaveBeenCalledOnce();
     });
 
     it('leaves the page when the person signs out in the other tab, also after the map has confirmed them', async () => {
@@ -254,6 +262,7 @@ describe('a route from the account with changes that are not saved', () => {
         window.dispatchEvent(new StorageEvent('storage', { key: 'turlink-account', newValue: null }));
 
         await vi.waitFor(() => expect(status(host)).toBe(''));
+        expect(reload).toHaveBeenCalledOnce();
     });
 });
 

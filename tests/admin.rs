@@ -264,7 +264,8 @@ async fn anyone_else_signed_in_gets_the_ordinary_404_on_every_admin_route(app: A
     for locale in Locale::ALL {
         for (method, path, _) in ROUTES {
             // An account that is there: the refusal must not differ from one for an account that is not.
-            let address = address(locale, path, user.id);
+            let page = address(Locale::Nb, path, user.id);
+            let address = locale.path(&page);
             let response = visit(&app, method, &address, Some(&user), None).await;
             let nowhere = locale.path("/no-such-page");
             let unknown = visit(&app, method, &nowhere, Some(&user), None).await;
@@ -279,12 +280,12 @@ async fn anyone_else_signed_in_gets_the_ordinary_404_on_every_admin_route(app: A
                 // The page is the one a signed-in person gets for a trip that is not theirs, head and props, once each
                 // one's own address is taken out. An address no route matches never asks who is visiting
                 // (`routes::pages`), so its page has no account in it to compare with.
-                let trip = locale.path("/trips/0b6f9a1e-5c3d-4e7a-9b21-7d4c8e2f1a60");
-                let refused = visit(&app, method, &trip, Some(&user), None).await;
+                let trip = "/trips/0b6f9a1e-5c3d-4e7a-9b21-7d4c8e2f1a60";
+                let refused = visit(&app, method, &locale.path(trip), Some(&user), None).await;
                 refused.assert_status(404);
                 assert_eq!(
-                    without_address(&response, &address),
-                    without_address(&refused, &trip),
+                    without_address(&response, &page),
+                    without_address(&refused, trip),
                     "{address}"
                 );
             }
@@ -294,7 +295,8 @@ async fn anyone_else_signed_in_gets_the_ordinary_404_on_every_admin_route(app: A
     Ok(())
 }
 
-/// A page's document with `address` blanked out, as written in a tag and as written in the page's JSON.
+/// Blank the unprefixed path in tags and JSON. Keep the language prefixes so the switcher's links
+/// must still agree in every language.
 fn without_address(response: &TestResponse, address: &str) -> String {
     response
         .text()

@@ -192,9 +192,15 @@ fails, the local suggestion stays editable. The final registration always rechec
 
 ### Welcome and friend request emails
 
-The server sends one email after a registration and one to the person who gets a friend request. Neither names the other
-person, and neither holds a link that signs in. A request succeeds even if the mail cannot be sent.
-`/account/friend-invitation/{language}` tries the mail on a development site, and is `404` elsewhere.
+With mail configured, the server sends a welcome email after registration and notifies the recipient of a
+friend request. Neither email names another person or contains a sign-in link. Delivery problems do not undo
+a successful request.
+
+The [local friend mail demo](getting-started.md#mail) replaces ordinary friend request emails. When it is
+enabled and the local mail catcher passes the checks, `GET /account/friend-invitation/{language}` previews
+an invitation. To queue it, send `POST` with `X-Expected-Account` and no query string or body. A missing header
+returns `412`, a query or body returns `422` and success returns `202`. With the demo off, both routes return
+`404` to a signed-in user.
 
 ### Edit the profile and the settings
 
@@ -637,8 +643,9 @@ as `live_secret`, 43 characters of base64url. Only that first request can bind i
 never be shared live. It proves that the request comes from the recorder. Never log it.
 
 **The state** has `generation`, `epoch`, `consent_epoch`, `version`, `pulse`, `active`, `audience` (`{ id, state }` of
-each friendship), `server_ms`, `source_until_ms` for the lease, `grant_until_ms` for the eight hours, `public_mask` and,
-with a public link, `public_viewers`. The two deadlines are `null` until something is shared.
+each friendship), `server_ms`, `source_until_ms` for the lease, `grant_until_ms` for the eight hours and `public_mask`.
+The two deadlines are `null` until something is shared. With a public link, `GET trips/{uuid}/live` also returns
+`public_viewers` when the count is available.
 
 **The proof.** Starting, renewing and offering all send `live_secret`, `generation`, `revision`, `next_seq`, `epoch`,
 `version` and `share_from_start: true`. They come from the last answers of the upload and of `GET trips/{uuid}/live`. If
@@ -746,10 +753,14 @@ With 64 there is also `public_preview`, for `/w/{public_preview}#CODE`. Tell the
 that picture.
 
 `GET /api/public-walk?since=version` with `Authorization: Bearer CODE` reads the walk (300 a minute). Ask every five
-seconds. The answer holds what the mask allows and `public_route`, and is valid for at most 15 seconds. `reset` and
-`replace_last` work as for friends. Each of the `chunks` is `{ path, stats, graphs }`, where `path` is what a friend
-gets as a chunk. `404` means it is over. `X-Live-Viewer`, a random UUID for each tab, is how `public_viewers` counts
-those watching. Everyone who can view the walk gets that number.
+seconds. The answer is valid for at most 15 seconds. `reset` and `replace_last` work as for friends. Each chunk
+contains the fields the mask allows from `{ path, stats, graphs }`. The `path` field has the same format as a friend’s chunk.
+On `reset: true`, replace the planned route with `public_route` or clear it if absent. Keep it between resets.
+`404` means the walk is no longer available.
+
+Send a random UUID per tab in `X-Live-Viewer`. The owner and viewers using the link can see `public_viewers`,
+the number of tabs that checked the link in the last 15 seconds, up to 1,000. If the cache is busy or unavailable,
+the field can be absent. Do not show zero in its place.
 
 ### Password-protected live walks
 
@@ -877,10 +888,9 @@ or a suggestion may be 8 MB, that of a report 16 KiB. An account has at most 500
 `name` of at most 120 characters on one line and a `note` of at most 500. A `422` names the part to correct: `title`,
 `description`, `places`, or `route` for the line.
 
-Every change sends the `revision` it started from, and `412` means that another device was first. When an answer is
-lost, send the same request again: a `POST` or a `PUT` that has already been taken gets its first answer again, and
-nothing is stored twice. That holds until the plan is changed again, or until the suggestion is withdrawn, removed or
-declined.
+Send the `revision` a change started from. A `412` means the version has changed. If you lose the reply to a
+plan save, new suggestion or owner update, repeat the same request. The server recognises the latest saved
+version, except for suggestions that have been withdrawn, removed or declined.
 
 Both `DELETE` requests take `{ revision }`. A plan returns `204`. A suggestion returns `200` with the requested
 `{ id, revision }`. If the route is already absent from your account, including when the ID belongs to someone else,
@@ -902,8 +912,11 @@ A suggestion is a copy. The trip or plan it was made from stays private, and a p
 - Send `route`, `activity`, `grade` (`easy`, `medium`, `demanding`, `expert`), `finish` (`loop`, `one_way`,
   `return_same_way`), `months`, `suitable`, `access`, `changes`, `show_author`, `licence` (`CC-BY-4.0`, `CC0`), `terms`,
   `locale`, and `accepted` and `walked`, both true. `src/http/handlers/api/contributed_routes.rs` has the rest.
-- Add `trip_id`, `trip_revision`, `from_index` and `to_index`, or `plan_id` and `plan_revision`, to say what it was made
-  from. A plan that has been deleted since is no refusal, unless the route is a `copy`.
+- Submit one segment with 2 to 100,000 points. For a saved plan, add `plan_id` and `plan_revision`. A deleted
+  plan is accepted unless the route is a `copy`.
+- For a finished recording, add `trip_id`, `trip_revision`, `from_index` and `to_index`. Count from zero and
+  include both endpoints. If the selection crosses a gap, show the straight line that will join it in the public
+  copy and ask first. Without `join_gaps: true`, a selection that crosses a gap returns `422`.
 - `PUT` sends a new version with `revision`, `from_index` and `to_index`. It can shorten the line and not extend it, so
   that an end that was left out never shows. The approved version stays public until the new one is approved.
 - Each account can submit ten versions in 24 hours, including proposed edits to other people's routes.
@@ -926,8 +939,9 @@ are open. The editor gets the approved copy alone. The uploader keeps ownership 
    The GPX editor generates a line per change and appends the editor's optional note within the 1,000-character limit.
    Omit recording and plan references, cut indexes, dates and duration. The server preserves the original byline,
    walk date, duration, licence and source credit. The response contains the same `id` and a new `revision`.
-3. A changed base returns `412`. A pending proposal or an unchanged route returns `409`. The original remains
-   visible through review. A refusal leaves the publication intact and the reason goes only to the sender.
+3. A changed base returns `412`. A pending proposal or an unchanged route returns `409`. This also applies if you
+   repeat a proposal after a lost reply. The original stays public during review and after a refusal. Only the
+   sender receives the reason for a refusal.
 
 The public history returns `{ revisions, more }` with up to 50 entries. Each has `revision`, `published_at`,
 `editor` (nullable) and `changes`. Pass the last ordinal as `before` to read the next page. It omits rejected

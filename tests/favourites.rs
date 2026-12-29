@@ -944,12 +944,12 @@ async fn community_route_is_searchable_followable_and_saved_without_a_catalogue(
     let owner = site.person("mari").await?;
     let reader = site.person("kari").await?;
     let (id, version) = contribution(owner.user.id, "Tur ved sjøen").await?;
-    let nearby = async || {
+    let nearby = async |source: &str| {
         app.post("/api/routes/search")
-            .json(json!({"source":"all","box":[9.95,59.95,10.05,60.05]}))
+            .json(json!({"source":source,"box":[9.95,59.95,10.05,60.05]}))
             .await
     };
-    let search = nearby().await;
+    let search = nearby("all").await;
     search.assert_status(200);
     search.assert_header("cache-control", "private, no-store");
     let row = &search.json()["results"][0];
@@ -986,7 +986,11 @@ async fn community_route_is_searchable_followable_and_saved_without_a_catalogue(
     db::query!("UPDATE contributed_routes SET withdrawn = true WHERE id = {id}")
         .statement()
         .await?;
-    assert_eq!(nearby().await.json()["results"], json!([]));
+    // With the national catalogue unavailable, a search of both sources cannot confirm an empty result.
+    refused(&nearby("all").await, 503, "api.error.catalogue_unavailable");
+    let walkers = nearby("walkers").await;
+    walkers.assert_ok();
+    assert_eq!(walkers.json()["results"], json!([]));
     for path in [
         url.clone(),
         format!("{url}/geometry?revision={version}"),

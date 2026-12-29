@@ -1,10 +1,9 @@
 //! Staging: one publication written as one complete, immutable generation (`docs/route-catalogue.md`, "Staged
 //! generations"). **Nothing here publishes**: that is [`super::publish`]'s, and a visitor sees only what it points at.
 //!
-//! The file is read on a blocking thread ([`super::collect`]) and written in bounded batches on this one, all in
-//! one transaction after the download: a run that fails or is killed leaves no generation behind, only its row in
-//! `route_import_attempts`. Identities are assigned at the end ([`super::identity`]), when every route's
-//! segments are known, against a baseline generation.
+//! After the download, a blocking thread reads the file. This task writes bounded batches in one transaction.
+//! A failed or interrupted run leaves only its row in `route_import_attempts`. [`super::identity`] assigns
+//! identities against a baseline generation once every route's segments are known.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::{self, Display, Formatter};

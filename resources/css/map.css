@@ -2106,8 +2106,12 @@ dialog:has(> .map-settings) {
     gap: 12px 20px;
     container-type: inline-size;
 }
-.map-settings > :not(label) {
+.map-settings > :not(label, .map-layer-note) {
     grid-column: 1 / -1;
+}
+/* The upload field puts the layer selector at the start of a row, with room for its notice beside it. */
+.map-layer-note {
+    align-self: center;
 }
 /* A native select cannot wrap. Reserve its arrow and enough width for “Después de la ruta”. */
 .map-settings select {

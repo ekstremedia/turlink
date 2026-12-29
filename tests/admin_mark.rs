@@ -5,6 +5,7 @@
 use std::future::IntoFuture;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
+use std::sync::Arc;
 
 use app::config::developer::Developer;
 use app::features;
@@ -1127,6 +1128,16 @@ async fn a_second_start_waits_for_the_first_and_makes_no_second_driver(app: Appl
     Ok(())
 }
 
+/// Close the tab once the handler has taken its own handle to the locked driver. On a busy database
+/// a fixed delay can drop the request during authentication, before there is a press to keep running.
+async fn close_tab(driver: &Arc<MarkDriver>, request: impl Future<Output = TestResponse>) {
+    let before = Arc::strong_count(driver);
+    tokio::select! {
+        _ = request => panic!("the press did not wait for its turn"),
+        () = until(|| Arc::strong_count(driver) > before) => {}
+    }
+}
+
 #[laravel::test(app = developer_site)]
 async fn a_press_whose_request_is_dropped_still_writes_its_log_row(app: Application) -> laravel::Result<()> {
     let _processes = process::fake()
@@ -1135,11 +1146,10 @@ async fn a_press_whose_request_is_dropped_still_writes_its_log_row(app: Applicat
     let session = open_door(&app).await?;
 
     // Dropped while the press waits for its turn: what it does, and its row, come after the request is gone.
-    let driver = app.resolve::<MarkDriver>().await;
+    let driver: Arc<MarkDriver> = app.resolve::<MarkDriver>().await.into();
     let turn = driver.turn().await;
-    let mut press = pending(&app, &session, "POST", "/admin/mark/setup", json!({}));
-    assert!(task::timeout(200.milliseconds(), &mut press).await.is_err());
-    drop(press);
+    let press = pending(&app, &session, "POST", "/admin/mark/setup", json!({}));
+    close_tab(&driver, press).await;
     assert!(logged().await?.is_empty());
     drop(turn);
 
@@ -2436,13 +2446,10 @@ async fn opening_a_browser_runs_to_its_end_when_the_tab_that_asked_is_closed(app
         .prevent_stray_processes();
     let session = open_door(&app).await?;
     mark().await?;
-    let driver = app.resolve::<MarkDriver>().await;
+    let driver: Arc<MarkDriver> = app.resolve::<MarkDriver>().await.into();
     let turn = driver.turn().await;
-    let mut asked = pending(&app, &session, "POST", "/admin/mark/browser", json!({}));
-    assert!(task::timeout(200.milliseconds(), &mut asked).await.is_err());
-
-    // The tab closes while the press still waits its turn.
-    drop(asked);
+    let asked = pending(&app, &session, "POST", "/admin/mark/browser", json!({}));
+    close_tab(&driver, asked).await;
     drop(turn);
 
     // The tool runs all the same, and the lock a killed one leaves is cleared.

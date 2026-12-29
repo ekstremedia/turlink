@@ -1,8 +1,8 @@
-//! The line to follow (`docs/app-api.md`, "The route catalogue", "The line to follow"): of a reviewed outing
-//! [`outings::follow`]'s exact line with what the review says of it, of a marked route that is one line or loop the
-//! source's own ([`whole_line`]), and of any other marked route all of its lines ([`followed_lines`]). Each is **held
-//! against what was told of it once more** before it is handed out. Someone walks by it, so a line that is not what was
-//! told is not sent at all.
+//! The line to follow (`docs/app-api.md`, "The line to follow").
+//!
+//! [`super::outings::follow`] gives a reviewed outing's exact line. A marked route uses [`whole_line`] for a
+//! single line or loop and [`Course::Lines`] for separate lines. Each is checked against its published details
+//! before it is sent. A mismatch stops delivery.
 
 use laravel::db::{self, FromRow, Json};
 use laravel::str::Uuid;

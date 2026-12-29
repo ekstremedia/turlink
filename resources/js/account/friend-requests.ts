@@ -6,7 +6,7 @@ import { validBadges, type Me } from '../record/types';
 import { retryUpdate } from '../record/update-retry';
 import { listen } from '../record/updates';
 
-/** A private socket message invalidates the count. Only a fresh read for this profile can replace it. */
+/** Refresh this profile’s count on a private hint, or once a minute where the site has no socket. */
 export function watchRequests(id: number, generation: number, show: (count: number) => void) {
     let active = true;
     const current = () => active && generation === accountGeneration() && (rememberedAccountId() ?? id) === id;
@@ -46,7 +46,7 @@ export function watchRequests(id: number, generation: number, show: (count: numb
                 if (status !== 200 || me?.user?.id !== id || !validBadges(me.badges)) return retryAfter ?? 0;
                 show(me.badges.friend_requests);
             }),
-        { viewer: id, cost: () => 1 },
+        { viewer: id, cost: () => 1, pollLists: true },
     );
     function stop() {
         active = false;

@@ -88,8 +88,10 @@ Uploading a walk shows it to nobody. Live sharing is a separate choice for one w
 - The owner can stop it from any signed-in device. It also ends with the walk, with the friendship, or when the app that
   shares it is signed out.
 - Every read checks the permission in the same query as the data.
-- The secret part of a live link comes after `#` and is sent in a header, never in a request's address. The server keeps
-  a hash. Everybody who can view the walk sees how many are watching.
+- The secret part of a live link comes after `#` and is sent in a header, never in a request's address. The server
+  keeps a hash.
+- The owner and people watching through the link see a viewer count when available. It counts up to 1,000 tabs
+  that used the link in the last 15 seconds.
 
 ## What leaves the device
 

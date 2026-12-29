@@ -1011,7 +1011,10 @@ describe('ResetPassword', () => {
         ];
 
         expect(ways.map((link) => link.getAttribute('href'))).toEqual(['/en/login', '/en/forgot-password', '/profile']);
-        for (const link of ways) link.click();
+        // A plain event exercises the router without asking jsdom to load a new document.
+        for (const link of ways) {
+            expect(link.dispatchEvent(new Event('click', { bubbles: true, cancelable: true }))).toBe(true);
+        }
         expect(taken).toBe(0);
     });
 });

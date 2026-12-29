@@ -238,9 +238,7 @@ test('browser runners use one build and run each shard and timing project indepe
     assert.match(browser.steps[testIndex].run, /--shard "\$BROWSER_SHARD"/);
 });
 
-// `crates/turlink-core` is a workspace member the web application does not depend on, so a bare
-// `cargo test` would skip it. Every Rust check must say `--workspace` (or `--all`), here and in CI,
-// or the core's tests and lints silently stop running.
+// Cargo checks only the root package by default. Include the core and its WebAssembly bridge in every check.
 test('make verify and the Rust job check every workspace member', () => {
     const rustJob = workflowCommands(workflow.jobs.rust);
     for (const [where, commands] of [
@@ -250,6 +248,7 @@ test('make verify and the Rust job check every workspace member', () => {
         for (const command of [
             'cargo fmt --all --check',
             'cargo clippy --workspace --all-targets -- -D warnings',
+            'RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked',
             'bin/rust-tests.sh',
         ]) {
             assert.ok(commands.includes(command), `${where} must run \`${command}\``);

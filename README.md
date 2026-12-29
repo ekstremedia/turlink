@@ -33,8 +33,9 @@ website and API. The Android and iPhone apps are maintained separately in privat
 
 ## Run it
 
-If you already run TurLink here, [choose a different name and ports](docs/getting-started.md#a-second-clone)
-before `make up`. For a first Docker installation, run these commands.
+You need Git, Make and Docker Engine 28 or newer with Compose. On Linux,
+[check your user and group IDs](docs/getting-started.md#start-with-docker) before `make up`. If you already
+run TurLink here, [choose a different name and ports](docs/getting-started.md#a-second-clone).
 
 ```shell
 git clone https://github.com/ekstremedia/turlink.git && cd turlink
@@ -45,7 +46,8 @@ make status
 
 The first build takes several minutes. Run `make status` again until `turlink` is healthy, then open
 <http://localhost:8140>. Follow the build with `make logs`.
-[Getting started](docs/getting-started.md) covers a second clone, a first account and a small map.
+The map starts with an empty background. [Load the sample map](docs/getting-started.md#the-map) to try it
+without building tiles for all of Norway. [Testing](docs/testing.md) explains how to run the full suite.
 
 ## Read more
 

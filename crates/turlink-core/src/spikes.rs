@@ -1,10 +1,9 @@
 //! Finding GPS spikes: points that are somewhere the walker cannot have been.
 //!
 //! A receiver sometimes reports a fix hundreds of metres or kilometres off, for one point or a few, and
-//! then is back on the track. The numbers count such a point as real (see [`stats`](crate::stats)): its
-//! two long legs add to the distance. (The graphs and the climb are smoothed, see the `smooth` module, so
-//! the distance and the map are where it shows.) [`find_spikes`] finds them so that the page can offer to
-//! take them out. It only ever *finds*: nothing is corrected, smoothed or moved, and the visitor decides.
+//! then is back on the track. [`crate::compute_stats`] includes both long legs in the distance.
+//! Smoothing the graphs and the climb leaves the spike visible on the map and in the distance.
+//! [`find_spikes`] flags these points without changing the track. The visitor decides which to remove.
 //!
 //! # The rule
 //!

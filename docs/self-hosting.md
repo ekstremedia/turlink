@@ -11,7 +11,7 @@ On a server, `make deploy`, `make prod-*` and `make routes-*` work for turlink.n
 ## What must be in place
 
 - Rust 1.99 or newer, with `rustup target add wasm32-unknown-unknown`
-- Node 22.18+, 24.11+ or 26+
+- Node 22.22.2 or later in the 22 series, 24.15.0 or later in the 24 series, or 26 and up
 - PostgreSQL 19 with PostGIS 3. A superuser runs `CREATE EXTENSION postgis` in the site's database first.
 - [Map tiles](map-tiles.md), built on another machine and copied to `TILES_PATH`
 - A web server with a certificate in front, on the same machine
@@ -64,14 +64,15 @@ npm ci
 cargo build --release --locked
 ./target/release/turlink-web key:generate      # the first time only
 ./target/release/turlink-web migrate --force
-npm run build
+bin/keep-assets.sh aside && (trap 'bin/keep-assets.sh back || exit 1' EXIT; npm run build)
 ```
 
 Then restart both processes. `GET /up` answers `200` when the server is ready. Take a backup before you update:
 migrations cannot be undone.
 
-`npm run build` deletes the scripts of the build before it, and a page that is open may still need them. Run
-`bin/keep-assets.sh aside` before it and `bin/keep-assets.sh back` after it to keep them for a week.
+The last command keeps the previous scripts and styles for a week so that open pages can load them later.
+It uses hard links, so keep `public/build/assets` and `storage/app/earlier-assets` on the same filesystem.
+The shell runs `back` even if the build fails. If any step fails, fix it before restarting.
 
 ## The two processes
 

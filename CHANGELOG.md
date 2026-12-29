@@ -5,6 +5,27 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Keep the build machine’s directory out of the public asset manifest.
+- Keep the trim controls for a saved walk in reach on small phones with long labels.
+- Fit signed-in map settings on a laptop by placing the satellite privacy notice beside the layer selector.
+- Fit all six homepage links on two rows at 360 px, including in Spanish.
+- Refresh the friend request count on an open profile once a minute when the server has no socket.
+- Restore radar playback and 3D controls by keeping image sources out of tile retries.
+- Keep retrying missing map tiles if another layer finishes loading or leaves the view during a retry.
+- Keep earlier scripts and styles for open tabs when rebuilding with `make prod-assets`, including on failure.
+- Advance the map tests’ elapsed clock with the simulated walk so a failed discard can retry. Give the wheel
+  test enough page to scroll in the new trip layout.
+- Check the language menu on the GPX toolbar and compare every language link on denied admin and trip pages.
+- Check GPX requests against the built language flags and layer selector. Read the replay layers in one frame.
+- Exercise the desktop Save button when recovering a route deleted on another device.
+- Check both combined and walkers-only searches after a route is withdrawn while the catalogue is unavailable.
+- Align the Node versions in the installation guide and package manifests with the test dependencies.
+- Update contributor instructions, route and live sharing contracts, and the issue forms for public reports.
+- Wait for Mark’s panel to receive an action before simulating a closed tab in its tests. Use separate browser sessions
+  for the local sign-in shortcuts and for the administrator and walker in the small-phone user table test.
+- Fix broken Rust documentation links and check them in `make verify` and CI.
+- Explain how to point the database tools at a second clone.
+- Give pending actions a chance to run between overdue steps of Mark’s simulated walk.
 - Say when the national route catalogue is unavailable and a combined search finds no routes from walkers. Keep
   showing walkers’ routes when there are matches. Searches limited to walkers can still give an empty list.
 - Keep observations on a marked route after a change of marking, surface or season. Compare the segment lines of

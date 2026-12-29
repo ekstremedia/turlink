@@ -14,6 +14,12 @@ test('the chooser offers a private contact and directs public reports through th
     assert.ok(config.contact_links.some(({ url }) => url === security));
 });
 
+test('people can report a mobile bug here without access to a private app repository', () => {
+    const { contact_links } = read('config.yml');
+    for (const { url } of contact_links) assert.doesNotMatch(url, /ekstremedia\/turlink-(?:android|ios)\//);
+    assert.match(read('bug.yml').description, /mobile apps/i);
+});
+
 test('every form explains privacy before asking for input and leaves CI to a maintainer', () => {
     const files = readdirSync(folder).filter((name) => name !== 'config.yml');
     for (const name of ['bug.yml', 'feature.yml', 'question.yml']) assert.ok(files.includes(name), name);

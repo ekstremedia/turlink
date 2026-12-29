@@ -120,7 +120,7 @@ impl Membership {
     }
 
     /// What this entry says of which route it is, by the rules of [`super::key`]. `None` as [`Membership::group_key`].
-    /// The segment's other entries have a say too: one without a name can be of a named route ([`super::collect`]).
+    /// During import, an unnamed entry can inherit the only name on its segment under the same keeper and number.
     pub fn route_key(&self) -> Option<RouteKey<'_>> {
         let (maintainer, number) = self.group_key()?;
 

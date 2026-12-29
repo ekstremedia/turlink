@@ -32,8 +32,9 @@ the time until the largest thing on the screen is painted.
 
 ## The size pins
 
-There is no telemetry, so tests are what notices growth. A pin is the measured size plus, as a rule, 0.5 %. Before a
-file is opened, `/gpx` may load 112 kB of JavaScript with Brotli. `/map` may load 189 kB before the map itself.
+Tests catch growth without telemetry. A pin is usually the measured size plus 0.5 %. The
+[bundle tests](../tests/bundle/gpx.test.mjs) set the exact limits for JavaScript before a file opens on
+`/gpx` and before the map itself loads on `/map`. They measure raw, gzip and Brotli sizes.
 
 | What is pinned | Where |
 | --- | --- |
