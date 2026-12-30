@@ -456,6 +456,8 @@ panel. It is there for the signed-in owner of the walk. A walk that began signed
   Stop, a note says so, in full screen too. It stays until it is closed or the walk is shared again.
 - **A new public link starts with no choices selected.** The walker must select what to show and confirm.
   Editing a link shows only its current permissions. The trail itself can reveal a location without a position marker.
+- **[app] A link waits for the phone.** Viewers read that contact was lost and when, and the same page goes on when the
+  phone is back. After 30 minutes without contact the sharing ends and the recording goes on. Android has this today.
 - **A link can be given out before the first position.** The walk is then created empty, and the viewer waits on the
   same page. An empty page says that the first update comes by itself, and not why there is none. An empty walk is
   removed from the account when it is discarded, when the position is refused, or when hidden zones took every fix.

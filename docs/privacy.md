@@ -103,16 +103,17 @@ Uploading a walk shows it to nobody. Live sharing is a separate choice for one w
 (`src/models/live_walk.rs` and `public_walk.rs`).
 
 - Friends see the whole trail, both ends included, and the latest position. Hidden zones still apply.
-- For a new web link, nothing is selected in advance. The owner can share the trail, position, numbers, graphs,
+- For a new link, nothing is selected in advance. The owner can share the trail, position, numbers, graphs,
   name, username, preview picture and the route being followed. Parts of that route that touch a hidden zone stay private.
-- Android asks whether to share the trail and position together, with an optional password. It leaves out the
-  name, username, measurements, planned route and preview picture.
+- Android can ask for a password too. Such a link has to be stopped before anything about it can change.
 - Online friends are the accepted friends whose maps checked for live walks in the last 30 seconds at confirmation.
   The cache keeps that signal for 30 seconds. The owner sees the grants. Nobody is added when they come online later.
 - A password-protected link has no preview. The server keeps a bcrypt hash until the link is cleared. The viewer
   unlocks it with the password and keeps an additional credential in memory. The cache holds a hash of that credential
   tied to one publication for at most eight hours. Every read still checks the current link and lease.
 - It lasts at most eight hours after the owner confirmed it, and ends within 60 seconds if the recorder goes silent.
+  A link made in the Android app waits 30 minutes instead. Viewers are told that contact is lost and keep the last
+  picture, also when the owner's Stop could not get through. The app says so before the link is made.
 - The owner can stop it from any signed-in device. It also ends with the walk, with the friendship, or when the app that
   shares it is signed out.
 - Every read checks the permission in the same query as the data.

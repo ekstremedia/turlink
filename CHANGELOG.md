@@ -5,6 +5,8 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Keep a public live link for 30 minutes when the phone that asked for it loses contact. Its page says when contact was
+  lost and goes on by itself. Other links and friends still lose the walk within a minute (#41).
 - Give every page one Norwegian address, the same in all four languages, such as `/kart`, `/logg-inn` and
   `/turer/{uuid}`. Old addresses answer `301` with the query kept (`src/support/moved.rs`). The GPX tool is at
   `/rediger-kart`, and `/gpx` still serves it so that installed copies keep working. Form endpoints and the API did not
@@ -62,6 +64,7 @@ written as [Release notes](docs/changelog.md) says.
   was read, and the link was lost.
 - Show the route a link opens when the first position comes before the route does. The map went to the position and
   stayed there.
+- Ask in the bug and feature forms on GitHub whether it is about the website, the API, Android or iPhone and iPad.
 - Keep private paths out of debug assertions and sensitive values out of test failures. Generate credentials for
   account tests and check the WebAssembly answer buffers without dereferencing returned pointers.
 - Start test processes without a shell and check map addresses, GPX namespaces, inline scripts and theme selectors

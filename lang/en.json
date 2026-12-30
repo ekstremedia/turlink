@@ -46,6 +46,7 @@
     "walk.connected": "Connected",
     "walk.first_update": "The first update from the walker will appear here automatically.",
     "walk.lost": "Reconnecting…",
+    "walk.silent": "Lost contact with the phone at {time}. This page updates by itself when it is back.",
     "walk.live": "Live walk",
     "walk.last_position": "Last position at {time}",
     "walk.distance": "Distance",
@@ -1280,6 +1281,7 @@
     "changelog.note.review_list": "Open review queues update automatically. You’ll receive an email when your submission is approved or declined.",
     "changelog.note.photo_pins": "When reviewing a photo, clicking away from the route keeps your corrected pin in place.",
     "changelog.note.photo_reviews": "You see your new route photos immediately. Others see them after approval. When suggesting changes, trimming the route is optional.",
+    "changelog.note.live_link_waits": "When you follow a walk by link, the page tells you if the phone loses contact and continues when it is back.",
     "changelog.note.friends_form": "Your profile shows how many friend requests are waiting. On the Friends page, choose “Add friend” to open the form.",
     "changelog.note.profile": "Choose your language and theme at the top of each page. On your profile, find friends, statistics and your routes together above the settings.",
 

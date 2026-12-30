@@ -1912,3 +1912,125 @@ async fn password_attempts_share_one_limit_across_both_codes_and_addresses(app: 
         .assert_ok();
     Ok(())
 }
+
+/// Moves the lease of the only shared walk so that the recorder was last heard `minutes` ago.
+async fn silent_for(minutes: i32) -> laravel::Result<()> {
+    db::query!(
+        "UPDATE live_sources SET source_until = statement_timestamp()
+            + interval '30 minutes' - make_interval(mins => {minutes}) - interval '1 second'"
+    )
+    .update()
+    .await?;
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_link_that_waits_tells_of_the_silence_and_goes_on_for_half_an_hour(app: Application) -> laravel::Result<()> {
+    let site = Site::on(&app, Mount::Api);
+    let owner = site.person("tunnel").await?;
+    let mut walk = Walk::start(&site, &owner).await;
+    walk.upload(&site, &owner, 3, None).await;
+    let view = "/api/public-walk";
+    let mut choice = public_choice(&walk, &walk.state(&site, &owner).await);
+    choice["wait_for_contact"] = json!(true);
+    choice["eligible"] = json!("0-2");
+    let made = site.put(&owner, &walk.path("/live/public"), choice).await;
+    made.assert_ok();
+    let mut state = made.json();
+    let short = state["public_short_code"].as_str().unwrap().to_owned();
+    assert_eq!(state["public_waits"], true);
+    // In whole seconds, since the answer is read a moment after the lease was set.
+    let lease = |state: &Value| {
+        let left = state["source_until_ms"].as_i64().unwrap() - state["server_ms"].as_i64().unwrap();
+        (left + 999) / 1000
+    };
+    assert!((1770..=1800).contains(&lease(&state)));
+    let fresh = app.get(view).token(&short).await;
+    fresh.assert_ok();
+    assert!(fresh.json().get("silent_since_ms").is_none());
+
+    // Twenty minutes without a word: the walk is still there, and says since when.
+    silent_for(20).await?;
+    let quiet = app.get(view).token(&short).await;
+    quiet.assert_ok();
+    let data = quiet.json();
+    let silence = data["server_ms"].as_i64().unwrap() - data["silent_since_ms"].as_i64().expect("a silence");
+    assert!((20 * 60_000..21 * 60_000).contains(&silence), "{silence}");
+    assert!(data["valid_until_ms"].as_i64().unwrap() - data["server_ms"].as_i64().unwrap() <= 15_000);
+
+    // The recorder is back: the same link, no silence, and new points are shown.
+    let mut body = walk.proof(&state);
+    body["pulse"] = state["pulse"].clone();
+    body["public_mask"] = json!(15);
+    let renewed = site.post(&owner, &walk.path("/live/lease"), body).await;
+    renewed.assert_ok();
+    assert!((1770..=1800).contains(&lease(&renewed.json())));
+    walk.upload(&site, &owner, 2, Some(&state["consent_epoch"])).await;
+    let back = app.get(view).token(&short).await;
+    back.assert_ok();
+    assert!(back.json().get("silent_since_ms").is_none());
+
+    // A change without the wish takes it back, and one with it asks again.
+    for wish in [false, true] {
+        state = walk.state(&site, &owner).await;
+        let mut change = public_choice(&walk, &state);
+        change["wait_for_contact"] = json!(wish);
+        change["eligible"] = json!("0-4");
+        let changed = site.put(&owner, &walk.path("/live/public"), change).await;
+        changed.assert_ok();
+        state = changed.json();
+        assert_eq!(state["public_short_code"], short.as_str());
+        assert_eq!(state["public_waits"], wish);
+        let longest = if wish { 1800 } else { 60 };
+        assert!((longest - 30..=longest).contains(&lease(&state)));
+    }
+
+    // Half an hour is the end of it, and nothing brings it back.
+    silent_for(30).await?;
+    app.get(view).token(&short).await.assert_status(404);
+    let mut late = walk.proof(&state);
+    late["pulse"] = state["pulse"].clone();
+    late["public_mask"] = json!(15);
+    site.post(&owner, &walk.path("/live/lease"), late)
+        .await
+        .assert_status(412);
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_link_that_waits_still_ends_at_once_and_never_stands_with_friends(app: Application) -> laravel::Result<()> {
+    let site = Site::on(&app, Mount::Api);
+    let (owner, friend, friendship, walk, state) = shared(&site, ["waiter", "watcher"]).await?;
+    let seen = json!(format!("0-{}", walk.next - 1));
+    let mut choice = public_choice(&walk, &state);
+    choice["eligible"] = seen.clone();
+    choice["wait_for_contact"] = json!(true);
+    // The friends keep their minute. Only the wish is refused: the same link without it may stand beside them.
+    site.put(&owner, &walk.path("/live/public"), choice.clone())
+        .await
+        .assert_status(412);
+    assert!(sees(&site, &friend, &walk).await);
+    choice["wait_for_contact"] = json!(false);
+    let beside = site.put(&owner, &walk.path("/live/public"), choice).await;
+    beside.assert_ok();
+    let state = beside.json();
+    walk.stop(&site, &owner, &state).await.assert_status(204);
+
+    let mut choice = public_choice(&walk, &walk.state(&site, &owner).await);
+    choice["eligible"] = seen;
+    choice["wait_for_contact"] = json!(true);
+    let made = site.put(&owner, &walk.path("/live/public"), choice).await;
+    made.assert_ok();
+    let state = made.json();
+    let short = state["public_short_code"].as_str().unwrap();
+    let mut both = walk.choice(&state, &[friendship]);
+    both["public_mask"] = json!(15);
+    site.put(&owner, &walk.path("/live"), both).await.assert_status(412);
+    walk.stop(&site, &owner, &state).await.assert_status(204);
+    app.get("/api/public-walk").token(short).await.assert_status(404);
+    let waits = db::query!("SELECT public_waits FROM live_sources")
+        .scalar::<bool>()
+        .await?;
+    assert_eq!(waits, Some(false));
+    Ok(())
+}

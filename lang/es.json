@@ -46,6 +46,7 @@
     "walk.connected": "Conexión establecida",
     "walk.first_update": "Los primeros datos del paseo aparecerán aquí automáticamente.",
     "walk.lost": "Reconectando…",
+    "walk.silent": "Se perdió el contacto con el teléfono a las {time}. Esta página se actualizará sola cuando vuelva.",
     "walk.live": "Paseo en directo",
     "walk.last_position": "Última posición a las {time}",
     "walk.distance": "Distancia",
@@ -1280,6 +1281,7 @@
     "changelog.note.review_list": "Las colas abiertas se actualizan automáticamente. Recibirás un correo cuando se apruebe o rechace tu envío.",
     "changelog.note.photo_pins": "Al revisar una foto, si pulsas fuera de la ruta se conserva la ubicación que elegiste.",
     "changelog.note.photo_reviews": "Ves tus fotos de la ruta al instante. Los demás las ven tras la aprobación. Al proponer cambios, puedes elegir si recortar la ruta.",
+    "changelog.note.live_link_waits": "Al seguir una ruta con enlace, la página avisa si el teléfono pierde el contacto y continúa cuando vuelve.",
     "changelog.note.friends_form": "Tu perfil muestra cuántas solicitudes de amistad tienes pendientes. En la página de amigos, elige «Añadir amigo» para abrir el formulario.",
     "changelog.note.profile": "Elige el idioma y el tema en la parte superior de cada página. En tu perfil, encontrarás tus amigos, estadísticas y rutas juntos encima de los ajustes.",
 

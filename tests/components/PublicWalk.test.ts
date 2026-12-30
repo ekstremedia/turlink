@@ -105,3 +105,31 @@ it('never polls with a malformed credential or an answer that arrived after leav
     await nextTick();
     expect(send).toHaveBeenCalledTimes(3);
 });
+
+it('says when contact with the phone was lost, keeps the walk and goes on without a reload', async () => {
+    vi.useFakeTimers();
+    const reading = (extra: object) =>
+        Response.json({
+            version: 12,
+            reset: true,
+            server_ms: 42,
+            valid_until_ms: 15_042,
+            name: 'Test walker',
+            chunks: [],
+            ...extra,
+        });
+    send.mockResolvedValueOnce(reading({}))
+        .mockResolvedValueOnce(reading({ silent_since_ms: Date.UTC(2026, 11, 30, 12, 0) }))
+        .mockResolvedValueOnce(reading({}));
+    const host = mountPage(PublicWalk, { languages: [], tilesUrl: '/tiles', satelliteEnabled: false });
+    const told = nb['walk.silent'].split('{time}')[0]!;
+    await vi.advanceTimersByTimeAsync(1);
+    expect(host.textContent).not.toContain(told);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(host.textContent).toContain(told);
+    expect(host.textContent).toContain('Test walker');
+    expect(host.querySelector('.walk-state')?.classList.contains('active')).toBe(false);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(host.textContent).not.toContain(told);
+    expect(host.textContent).toContain('Test walker');
+});

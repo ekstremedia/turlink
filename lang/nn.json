@@ -46,6 +46,7 @@
     "walk.connected": "Tilkopla",
     "walk.first_update": "Dei første turdataa kjem opp her automatisk.",
     "walk.lost": "Ventar på kontakt …",
+    "walk.silent": "Mista kontakten med telefonen kl. {time}. Sida blir oppdatert av seg sjølv når han er tilbake.",
     "walk.live": "På tur",
     "walk.last_position": "Siste posisjon kl. {time}",
     "walk.distance": "Distanse",
@@ -1280,6 +1281,7 @@
     "changelog.note.review_list": "Opne vurderingskøar blir oppdaterte automatisk. Du får e-post ved godkjenning eller avslag.",
     "changelog.note.photo_pins": "Når du vurderer eit bilete, beheld du plasseringa du har valt sjølv om du trykkjer utanfor ruta.",
     "changelog.note.photo_reviews": "Du ser nye rutebilete med ein gong. Andre ser dei etter godkjenning. Når du føreslår endringar, kan du velje om du vil beskjere ruta.",
+    "changelog.note.live_link_waits": "Når du følgjer ein tur med lenkje, får du beskjed om telefonen mistar kontakten. Sida held fram når han er tilbake.",
     "changelog.note.friends_form": "På profilen ser du kor mange veneførespurnader som ventar. På venesida opnar du skjemaet med «Legg til ven».",
     "changelog.note.profile": "Språk og tema ligg øvst på sidene. På profilen finn du vener, statistikk og rutene dine samla over innstillingane.",
 

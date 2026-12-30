@@ -230,6 +230,10 @@ impl TripPolicy {
                 'valid_until_ms', floor(extract(epoch FROM least(s.grant_until, s.source_until,
                     statement_timestamp() + interval '15 seconds')) * 1000),
                 'version', s.projection_version,
+                -- Each renewal gives a link that waits 30 minutes, so this is when the recorder was last heard.
+                'silent_since_ms', CASE WHEN s.public_waits
+                    AND s.source_until < statement_timestamp() + interval '29 minutes'
+                    THEN floor(extract(epoch FROM s.source_until - interval '30 minutes') * 1000) END,
                 'name', CASE WHEN (s.public_mask & 16) <> 0 THEN u.name END,
                 'username', CASE WHEN (s.public_mask & 32) <> 0 THEN u.username END,
                 'position', CASE WHEN (s.public_mask & 2) <> 0 THEN s.position END,

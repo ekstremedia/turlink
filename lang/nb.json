@@ -46,6 +46,7 @@
     "walk.connected": "Tilkoblet",
     "walk.first_update": "De første turdataene vises her automatisk.",
     "walk.lost": "Venter på kontakt …",
+    "walk.silent": "Mistet kontakten med telefonen kl. {time}. Siden oppdateres av seg selv når den er tilbake.",
     "walk.live": "På tur",
     "walk.last_position": "Siste posisjon kl. {time}",
     "walk.distance": "Distanse",
@@ -1280,6 +1281,7 @@
     "changelog.note.review_list": "Åpne vurderingskøer oppdateres automatisk. Du får e-post ved godkjenning eller avslag.",
     "changelog.note.photo_pins": "Når du vurderer et bilde, beholder du plasseringen du har valgt selv om du trykker utenfor ruta.",
     "changelog.note.photo_reviews": "Nye rutebilder vises for deg med én gang og for andre etter godkjenning. Når du foreslår endringer, kan du velge om du vil beskjære ruta.",
+    "changelog.note.live_link_waits": "Når du følger en tur med lenke, får du beskjed hvis telefonen mister kontakten. Siden fortsetter når den er tilbake.",
     "changelog.note.friends_form": "På profilen ser du hvor mange venneforespørsler som venter. På vennesiden åpner du skjemaet med «Legg til venn».",
     "changelog.note.profile": "Språk og tema ligger øverst på sidene. På profilen finner du venner, statistikk og rutene dine samlet over innstillingene.",
 

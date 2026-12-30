@@ -21,10 +21,19 @@ body:
           label: What should happen
       validations:
           required: true
+    - type: dropdown
+      id: platform
+      attributes:
+          label: Where did this happen?
+          description: Choose every place where you have seen it.
+          multiple: true
+          options: [Website, API, Android, iPhone or iPad]
+      validations:
+          required: true
     - type: input
       id: where
       attributes:
-          label: Where did this happen?
+          label: Which page and version?
           description: Name the page, screen or API call and the app or browser version. For a local installation, include the commit if known.
           placeholder: Map, Firefox on Android
       validations:
