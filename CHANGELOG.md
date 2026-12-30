@@ -5,6 +5,9 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Let the size tests of the built scripts and styles fail at 10 % above the measured size, not at 0.5 %. A few bytes from
+  the names of the built files could fail a change that did not touch the page.
+
 - Show a reviewer's decision at once to everybody signed in who has the route open: photos, messages, a new version or a
   removal, and the sender's list of suggestions. An approved photo's marker turns from gold to green and then white,
   without a flicker. Each open route has a channel that says only `changed`. A site without the socket, as in

@@ -128,8 +128,9 @@ If PostgreSQL reports "out of shared memory", try fewer tests at once with `RUST
 
 ## Budgets
 
-The size of the main pages, scripts and styles is pinned in tests, at what was measured plus about half a per cent. A
-failure asks whether the bytes are worth it. If they are, raise the number and write the reason in the comment above it.
+The size of the main pages, scripts and styles is pinned in tests: a document at what was measured plus about half a per
+cent, a script or stylesheet plus ten. A failure asks whether the bytes are worth it. If they are, raise the number and
+write the reason in the comment above it.
 [Performance](performance.md#the-size-pins) says where each pin is.
 
 ## Coverage
