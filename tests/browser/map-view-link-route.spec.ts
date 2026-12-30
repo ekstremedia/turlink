@@ -253,6 +253,63 @@ for (const [label, viewport] of [
     });
 }
 
+test('a pasted link opens even when the map writes its own view over it at that moment', async ({ page, baseURL }) => {
+    await stubImagery(page, baseURL!);
+    await stubCatalogue(page);
+    // The browser tells of a new fragment a moment after the paste, and a map that has just come to rest may write in
+    // between. This listener is there before the page's own, and writes at that very moment.
+    await page.addInitScript(() => {
+        addEventListener('hashchange', () => {
+            const own = (window as any).ownView as string | undefined;
+            if (own) history.replaceState(history.state, '', own);
+        });
+    });
+    await page.goto('/kart#13/61.6365/8.3135');
+    await liveMapReady(page);
+    // The map writes its view once it has been moved.
+    await pan(page, 40, 0);
+    await expect.poll(() => page.evaluate(() => location.hash)).not.toBe('#13/61.6365/8.3135');
+
+    await page.evaluate((hash) => {
+        (window as any).ownView = location.hash;
+        location.hash = hash;
+    }, `#12.5/61.72/8.45&r=${CODE_B}`);
+
+    await expect(page.getByTestId('route-preview-title')).toHaveText('Testløypa ved leiren');
+    await expect.poll(async () => (await readCameraAndTerrain(page, 61.72, 8.45)).lat).toBeCloseTo(61.72, 2);
+    // The address is the link's again too.
+    await expect.poll(() => page.evaluate(() => location.hash)).toContain(`&r=${CODE_B}`);
+});
+
+test('a route opened by its own link is shown, also when the first position comes before it', async ({
+    page,
+    context,
+    baseURL,
+}) => {
+    await steadyGeolocation(context);
+    await context.grantPermissions(['geolocation']);
+    await stubImagery(page, baseURL!);
+    await stubCatalogue(page);
+    let answer = () => {};
+    const held = new Promise<void>((done) => (answer = done));
+    await page.route(`**/api/routes/${ROUTE_A}`, async (route) => {
+        await held;
+        await route.fallback();
+    });
+    const asked = page.waitForRequest(`**/api/routes/${ROUTE_A}`);
+    await page.goto(`/kart?r=${ROUTE_A}`);
+    await liveMapReady(page);
+    await asked;
+    await expect(page.getByTestId('map-finder')).toBeVisible();
+    await context.setGeolocation(HERE);
+    // The map goes where the person is by itself, once. That is no move of theirs.
+    const lat = async () => (await readCameraAndTerrain(page, 62.55, 9.6)).lat;
+    await expect.poll(lat).toBeCloseTo(HERE.latitude, 2);
+    answer();
+    await expect(page.getByTestId('route-preview-title')).toHaveText('Prøvestien langt borte');
+    await expect.poll(lat).toBeCloseTo(62.55, 1);
+});
+
 test('selecting a public route updates location.hash with r=, and closing the preview removes it', async ({
     page,
     baseURL,

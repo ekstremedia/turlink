@@ -111,7 +111,7 @@ async fn sign_in(app: &Application, who: &Person, round: usize) -> String {
         .post("/api/auth/login")
         .with_ip(address(round))
         .header("accept", "application/json")
-        .json(json!({ "email": who.user.email, "password": PASSWORD }))
+        .json(json!({ "email": who.user.email, "password": test_password() }))
         .await;
     login.assert_status(200);
     login.json()["token"].as_str().expect("a token").to_owned()
@@ -244,7 +244,7 @@ async fn end(app: &Application, it: &Shared, how: Ending) -> u16 {
             .await
         }
         Ending::AccountDeleted => {
-            let body = json!({ "password": PASSWORD });
+            let body = json!({ "password": test_password() });
             site.send(Some(&it.owner), Method::Delete, "/me", Some(body)).await
         }
     };
@@ -342,13 +342,13 @@ async fn door(app: &Application, round: usize) -> laravel::Result<TestResponse> 
     let session = app
         .post("/login")
         .with_ip(address(round))
-        .form([("email", admin.user.email.as_str()), ("password", PASSWORD)])
+        .form([("email", admin.user.email.as_str()), ("password", test_password())])
         .await;
     session.assert_redirect_to("/profil");
     let opened = app
         .post("/admin/confirm")
         .with_cookies_from(&session)
-        .form([("password", PASSWORD)])
+        .form([("password", test_password())])
         .await;
     opened.assert_redirect_to("/admin");
 
@@ -596,7 +596,7 @@ async fn offer_deletion_and_logout(app: &Application) -> laravel::Result<()> {
         let leaving = log_out(app, &second);
         let deleting = async {
             assert!(until_blocked(&apart, 1).await, "the logout never waited");
-            let body = json!({ "password": PASSWORD });
+            let body = json!({ "password": test_password() });
             done(
                 site.send(Some(&gone), Method::Delete, "/me", Some(body))
                     .await
@@ -652,7 +652,7 @@ async fn close(app: &Application, it: &Shared, how: Closing) -> laravel::Result<
             .await
         }
         Closing::Delete => {
-            let body = json!({ "password": PASSWORD });
+            let body = json!({ "password": test_password() });
             let answer = Site::on(app, Mount::Api)
                 .send(Some(&it.owner), Method::Delete, "/me", Some(body))
                 .await;

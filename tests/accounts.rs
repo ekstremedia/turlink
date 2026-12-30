@@ -20,7 +20,7 @@ use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use later_read::change_after_the_first_read;
 use serde_json::{Map, Value, json};
-use support::accounts::{PASSWORD, mari};
+use support::accounts::{mari, other_password, test_password};
 use support::rival;
 
 /// The four fields of the register form, with `changes` replacing the valid values they name.
@@ -29,7 +29,7 @@ fn registration(changes: &[(&'static str, &str)]) -> Vec<(&'static str, String)>
         ("name", "Ola Eksempel".to_owned()),
         ("username", "ola_e".to_owned()),
         ("email", "ola@example.com".to_owned()),
-        ("password", PASSWORD.to_owned()),
+        ("password", test_password().to_owned()),
     ];
     for (name, value) in changes {
         fields
@@ -155,7 +155,7 @@ async fn a_logged_in_visitor_is_sent_from_the_guest_pages_to_the_profile_in_the_
             .assert_redirect_to(locale.path("/profil"));
         app.post(locale.path("/login"))
             .acting_as(&user)
-            .form(login_form("mari@example.com", PASSWORD))
+            .form(login_form("mari@example.com", test_password()))
             .await
             .assert_redirect_to(locale.path("/profil"));
     }
@@ -186,7 +186,7 @@ async fn a_guest_is_sent_from_the_account_pages_to_the_login_page_in_the_same_la
             .await
             .assert_redirect_to(&login);
         app.delete(locale.path("/profile"))
-            .form([("password", PASSWORD)])
+            .form([("password", test_password())])
             .await
             .assert_redirect_to(&login);
         app.post(locale.path("/logout")).await.assert_redirect_to(&login);
@@ -289,7 +289,7 @@ async fn registering_creates_the_account_logs_in_and_goes_to_the_profile_in_the_
     }
     assert_eq!(users().await, 4);
     // Hashed, never kept as typed.
-    app.assert_database_missing("users", json!({ "password": PASSWORD }))
+    app.assert_database_missing("users", json!({ "password": test_password() }))
         .await;
 
     Ok(())
@@ -575,7 +575,7 @@ async fn logging_in_goes_to_the_profile_in_the_same_language_and_remembers_the_d
     for locale in Locale::ALL {
         let response = app
             .post(locale.path("/login"))
-            .form(login_form("mari@example.com", PASSWORD))
+            .form(login_form("mari@example.com", test_password()))
             .await;
 
         response
@@ -596,7 +596,7 @@ async fn the_email_may_be_typed_in_any_casing(app: Application) -> laravel::Resu
     let user = mari().await?;
 
     app.post("/login")
-        .form(login_form("Mari@EXAMPLE.com", PASSWORD))
+        .form(login_form("Mari@EXAMPLE.com", test_password()))
         .await
         .assert_redirect_to("/profil")
         .assert_authenticated_as(&user);
@@ -611,12 +611,12 @@ async fn a_wrong_email_and_a_wrong_password_get_the_same_answer(app: Application
     let unknown_email = app
         .post("/login")
         .from("/logg-inn")
-        .form(login_form("nobody@example.com", PASSWORD))
+        .form(login_form("nobody@example.com", test_password()))
         .await;
     let wrong_password = app
         .post("/login")
         .from("/logg-inn")
-        .form(login_form("mari@example.com", "wrong-horse"))
+        .form(login_form("mari@example.com", other_password()))
         .await;
 
     for response in [&unknown_email, &wrong_password] {
@@ -636,8 +636,8 @@ async fn a_wrong_email_and_a_wrong_password_get_the_same_answer(app: Application
 #[laravel::test]
 async fn renewing_an_old_hash_cannot_undo_a_password_change(app: Application) -> laravel::Result<()> {
     let user = mari().await?;
-    // `PASSWORD` at cost 5, where tests hash at 4.
-    let (id, old) = (user.id, "$2y$05$llpQuuHsn7p9BX2r1QGy6.9barG9ZNCqVMBeKV96qKlepAW.HB/Yy");
+    // `test_password()` at cost 5, where tests hash at 4.
+    let (id, old) = (user.id, support::accounts::test_hash(5));
     db::query!("UPDATE users SET password = {old} WHERE id = {id}")
         .update()
         .await?;
@@ -645,7 +645,7 @@ async fn renewing_an_old_hash_cannot_undo_a_password_change(app: Application) ->
 
     app.post("/login")
         .from("/logg-inn")
-        .form(login_form(&user.email, PASSWORD))
+        .form(login_form(&user.email, test_password()))
         .await
         .assert_invalid_messages(&[("email", "account.error.credentials")])
         .assert_guest();
@@ -658,14 +658,14 @@ async fn renewing_an_old_hash_cannot_undo_a_password_change(app: Application) ->
 #[laravel::test]
 async fn each_rule_of_the_login_form_is_enforced(app: Application) {
     for (fields, field, message) in [
-        (login_form("", PASSWORD), "email", "account.error.email_required"),
+        (login_form("", test_password()), "email", "account.error.email_required"),
         (
-            login_form("not-an-email", PASSWORD),
+            login_form("not-an-email", test_password()),
             "email",
             "account.error.email_format",
         ),
         (
-            login_form("mari@example.com", ""),
+            [("email", "mari@example.com"), ("password", "")],
             "password",
             "account.error.password_required",
         ),
@@ -721,34 +721,34 @@ async fn five_wrong_passwords_for_one_email_and_address_close_the_form_for_a_whi
     };
 
     for _ in 0..5 {
-        try_with("wrong-horse")
+        try_with(other_password())
             .await
             .assert_invalid_messages(&[("email", "account.error.credentials")]);
     }
 
     // The sixth is refused as a throttle, and so is the right password: a guesser learns nothing.
-    try_with("wrong-horse")
+    try_with(other_password())
         .await
         .assert_invalid_messages(&[("email", "account.error.throttled")]);
-    let right = try_with(PASSWORD).await;
+    let right = try_with(test_password()).await;
     right.assert_invalid_messages(&[("email", "account.error.throttled")]);
     right.assert_guest();
 
     // The counter is that email and that address: another email, or another address, is not held up.
     app.post("/login")
         .with_ip([203, 0, 113, 7])
-        .form(login_form("nobody@example.com", "wrong-horse"))
+        .form(login_form("nobody@example.com", other_password()))
         .await
         .assert_invalid_messages(&[("email", "account.error.credentials")]);
     app.post("/login")
         .with_ip([203, 0, 113, 8])
-        .form(login_form("mari@example.com", PASSWORD))
+        .form(login_form("mari@example.com", test_password()))
         .await
         .assert_redirect_to("/profil");
 
     // A token comes back every twelve seconds, as the limit is a bucket and not a ban.
     app.travel(13.seconds());
-    try_with(PASSWORD)
+    try_with(test_password())
         .await
         .assert_redirect_to("/profil")
         .assert_authenticated_as(&user);
@@ -761,16 +761,16 @@ async fn five_wrong_passwords_for_one_email_and_address_close_the_form_for_a_whi
 async fn guesses_sent_at_once_are_counted_before_the_password_is_looked_at(app: Application) -> laravel::Result<()> {
     app.freeze_time();
     let user = mari().await?;
-    // `PASSWORD` at bcrypt cost 9, where the tests hash at 4: looking takes so long that every one of the eight
+    // `test_password()` at bcrypt cost 9, where the tests hash at 4: looking takes so long that every one of the eight
     // is at the count before the first has been answered.
-    let (id, slow) = (user.id, "$2y$09$wbysXV6ic2lOYdQkE3hoh.YeiBPgl9bAO1bRe.Uw8syMiORlJ8B7S");
+    let (id, slow) = (user.id, support::accounts::test_hash(9));
     db::query!("UPDATE users SET password = {slow} WHERE id = {id}")
         .update()
         .await?;
 
     let wrong = || {
         app.post("/login")
-            .json(json!({ "email": "mari@example.com", "password": "wrong-horse" }))
+            .json(json!({ "email": "mari@example.com", "password": other_password() }))
     };
     let (a, b, c, d, e, f, g, h) = tokio::join!(wrong(), wrong(), wrong(), wrong(), wrong(), wrong(), wrong(), wrong());
 
@@ -791,7 +791,7 @@ async fn wrong_passwords_from_one_ipv6_network_are_counted_together(app: Applica
     let guess = async |path: &str, ip: [u16; 8]| {
         app.post(path)
             .with_ip(ip)
-            .json(json!({ "email": "mari@example.com", "password": "wrong-horse" }))
+            .json(json!({ "email": "mari@example.com", "password": other_password() }))
             .await
     };
 
@@ -826,17 +826,17 @@ async fn a_success_clears_the_count_of_wrong_passwords(app: Application) -> lara
     };
 
     for _ in 0..4 {
-        try_with("wrong-horse").await.assert_invalid(&["email"]);
+        try_with(other_password()).await.assert_invalid(&["email"]);
     }
-    try_with(PASSWORD).await.assert_redirect_to("/profil");
+    try_with(test_password()).await.assert_redirect_to("/profil");
 
     // Five more are allowed again: the four before the success are forgotten.
     for _ in 0..5 {
-        try_with("wrong-horse")
+        try_with(other_password())
             .await
             .assert_invalid_messages(&[("email", "account.error.credentials")]);
     }
-    try_with("wrong-horse")
+    try_with(other_password())
         .await
         .assert_invalid_messages(&[("email", "account.error.throttled")]);
 
@@ -851,14 +851,14 @@ async fn logging_in_is_limited_per_address_whatever_the_email(app: Application) 
     for index in 0..30 {
         app.post("/login")
             .with_ip([203, 0, 113, 9])
-            .form(login_form(&format!("nobody{index}@example.com"), "wrong-horse"))
+            .form(login_form(&format!("nobody{index}@example.com"), other_password()))
             .await
             .assert_status(302);
     }
 
     app.post("/login")
         .with_ip([203, 0, 113, 9])
-        .form(login_form("nobody@example.com", "wrong-horse"))
+        .form(login_form("nobody@example.com", other_password()))
         .await
         .assert_status(429);
 }
@@ -869,7 +869,10 @@ async fn logging_out_from_a_stale_map_preserves_the_replacement_session_and_sign
     app: Application,
 ) -> laravel::Result<()> {
     let current = mari().await?;
-    let login = app.post("/login").form(login_form("mari@example.com", PASSWORD)).await;
+    let login = app
+        .post("/login")
+        .form(login_form("mari@example.com", test_password()))
+        .await;
     for stale in [
         (current.id + 1).to_string(),
         format!("0{}", current.id),
@@ -942,7 +945,7 @@ async fn gravatar_requires_a_deliberate_import_and_only_its_current_opaque_addre
 ) -> laravel::Result<()> {
     let user = mari().await?;
     let other = support::accounts::kari().await?;
-    let login = app.post("/login").form(login_form(&user.email, PASSWORD)).await;
+    let login = app.post("/login").form(login_form(&user.email, test_password())).await;
     let png = || client::response().header("content-type", "image/png").body(portrait());
     let http = client::fake()
         .with(
@@ -1106,7 +1109,7 @@ async fn unverified_accounts_can_delete_but_cannot_import_gravatars(app: Applica
         .await
         .assert_redirect_to("/profil");
     let unverified = User::find(id).await?.unwrap();
-    let login = app.post("/login").form(login_form(&user.email, PASSWORD)).await;
+    let login = app.post("/login").form(login_form(&user.email, test_password())).await;
     app.post("/profile/gravatar")
         .with_cookies_from(&login)
         .follow_redirects()
@@ -1225,7 +1228,7 @@ async fn the_profile_pages_hold_exactly_the_three_things_the_person_typed(app: A
                 "$2y$",
                 "email_verified_at",
             ] {
-                assert!(!document.contains(secret), "{page} must not contain {secret}");
+                assert!(!document.contains(secret), "{page} exposed a private account field");
             }
         }
     }
@@ -1297,7 +1300,10 @@ async fn the_profile_pages_are_private_and_never_stored_but_the_public_pages_sta
 async fn the_profile_greets_with_the_text_key_of_the_notice(app: Application) -> laravel::Result<()> {
     mari().await?;
     // A real session, so that the page reads the account from the database as it is now.
-    let login = app.post("/login").form(login_form("mari@example.com", PASSWORD)).await;
+    let login = app
+        .post("/login")
+        .form(login_form("mari@example.com", test_password()))
+        .await;
 
     let page = app
         .put("/profile")
@@ -1331,7 +1337,7 @@ async fn updating_changes_the_name_the_username_and_the_email(app: Application) 
             ("username", "Mari_Ny"),
             ("email", "Mari.Ny@Example.com"),
         ]);
-        fields.push(("current_password", PASSWORD.to_owned()));
+        fields.push(("current_password", test_password().to_owned()));
         app.put(locale.path("/profile"))
             .acting_as(&user)
             .form(fields)
@@ -1362,7 +1368,7 @@ async fn saving_what_is_already_there_is_not_a_clash_with_oneself(app: Applicati
 
     // A password sent with it is not looked at: a try that the hour's limit does not count would be a guess for free.
     let mut fields = profile_form(&[("name", "Mari Ny")]);
-    fields.push(("current_password", "wrong-horse".to_owned()));
+    fields.push(("current_password", other_password().to_owned()));
     app.put("/profile")
         .acting_as(&user)
         .form(fields)
@@ -1393,7 +1399,7 @@ async fn a_new_email_address_needs_the_password_and_without_it_nothing_is_saved(
         for (password, key) in [
             (None, "account.error.password_required"),
             (Some(""), "account.error.password_required"),
-            (Some("wrong-horse"), "account.error.password_wrong"),
+            (Some(other_password()), "account.error.password_wrong"),
             (Some(long.as_str()), "account.error.password_long"),
         ] {
             let response = app
@@ -1420,7 +1426,7 @@ async fn a_new_email_address_needs_the_password_and_without_it_nothing_is_saved(
 
     app.put("/profile")
         .acting_as(&user)
-        .form(new_address(Some(PASSWORD)))
+        .form(new_address(Some(test_password())))
         .await
         .assert_redirect_to("/profil");
     app.assert_database_has(
@@ -1437,14 +1443,17 @@ async fn a_new_email_address_needs_the_password_and_without_it_nothing_is_saved(
 async fn a_password_changed_while_the_address_is_saved_keeps_the_old_address(app: Application) -> laravel::Result<()> {
     mari().await?;
     // Signed in for real: the request's own read of the account is then the first one.
-    let session = app.post("/login").form(login_form("mari@example.com", PASSWORD)).await;
+    let session = app
+        .post("/login")
+        .form(login_form("mari@example.com", test_password()))
+        .await;
     change_after_the_first_read("password", "'x'").await?;
 
     let response = app
         .put("/profile")
         .with_cookies_from(&session)
         .from("/profil/rediger")
-        .form(new_address(Some(PASSWORD)))
+        .form(new_address(Some(test_password())))
         .await;
 
     response.assert_invalid_messages(&[("current_password", "account.error.password_wrong")]);
@@ -1460,12 +1469,15 @@ async fn a_password_changed_while_the_address_is_saved_keeps_the_old_address(app
 #[laravel::test]
 async fn a_ban_while_the_profile_is_saved_leaves_it_as_it_was(app: Application) -> laravel::Result<()> {
     mari().await?;
-    let session = app.post("/login").form(login_form("mari@example.com", PASSWORD)).await;
+    let session = app
+        .post("/login")
+        .form(login_form("mari@example.com", test_password()))
+        .await;
     change_after_the_first_read("banned_at", "now()").await?;
 
     app.put("/profile")
         .with_cookies_from(&session)
-        .form(new_address(Some(PASSWORD)))
+        .form(new_address(Some(test_password())))
         .await
         .assert_redirect_to("/profil");
 
@@ -1492,7 +1504,7 @@ async fn a_new_email_is_not_confirmed_but_an_old_one_stays_so(app: Application) 
         .await;
 
     let mut fields = profile_form(&[("email", "mari.ny@example.com")]);
-    fields.push(("current_password", PASSWORD.to_owned()));
+    fields.push(("current_password", test_password().to_owned()));
     app.put("/profile")
         .acting_as(&user)
         .form(fields)
@@ -1534,7 +1546,7 @@ async fn each_rule_of_the_edit_form_is_enforced_and_a_refusal_changes_nothing(ap
 
     for (field, value, message) in refused {
         let mut fields = profile_form(&[(field, &value)]);
-        fields.push(("current_password", PASSWORD.to_owned()));
+        fields.push(("current_password", test_password().to_owned()));
         let response = app
             .put("/profile")
             .acting_as(&user)
@@ -1570,7 +1582,7 @@ async fn a_username_or_an_email_taken_while_the_profile_is_saved_is_the_forms_ow
         }
 
         let mut fields = profile_form(&[(field, value)]);
-        fields.push(("current_password", PASSWORD.to_owned()));
+        fields.push(("current_password", test_password().to_owned()));
         let response = app
             .put("/profile")
             .acting_as(&user)
@@ -1791,7 +1803,7 @@ async fn deleting_needs_the_password_and_a_wrong_one_deletes_nothing(app: Applic
     let user = mari().await?;
 
     for (fields, message) in [
-        (vec![("password", "wrong-horse")], "account.error.password_wrong"),
+        (vec![("password", other_password())], "account.error.password_wrong"),
         (vec![("password", "")], "account.error.password_required"),
         (vec![], "account.error.password_required"),
     ] {
@@ -1827,7 +1839,7 @@ async fn deleting_removes_the_account_and_its_sessions_and_loads_the_landing_pag
         .delete("/en/profile")
         .acting_as(&user)
         .header("x-inertia", "true")
-        .form([("password", PASSWORD)])
+        .form([("password", test_password())])
         .await;
 
     response.assert_status(409);
@@ -1858,7 +1870,7 @@ async fn a_plain_form_post_of_the_delete_is_redirected_to_the_landing_page(app: 
 
     app.delete("/nn/profile")
         .acting_as(&user)
-        .form([("password", PASSWORD)])
+        .form([("password", test_password())])
         .await
         .assert_redirect_to("/nn");
 
@@ -1874,7 +1886,7 @@ async fn trying_passwords_against_the_delete_form_is_limited(app: Application) -
     for _ in 0..10 {
         app.delete("/profile")
             .acting_as(&user)
-            .form([("password", "wrong-horse")])
+            .form([("password", other_password())])
             .await
             .assert_status(302);
     }
@@ -1882,7 +1894,7 @@ async fn trying_passwords_against_the_delete_form_is_limited(app: Application) -
     // The eleventh is refused even with the right password, and the account is still there.
     app.delete("/profile")
         .acting_as(&user)
-        .form([("password", PASSWORD)])
+        .form([("password", test_password())])
         .await
         .assert_status(429);
     app.assert_database_has("users", json!({ "id": user.id })).await;
@@ -1898,13 +1910,13 @@ async fn the_delete_form_opens_again_when_time_has_passed(app: Application) -> l
     for _ in 0..10 {
         app.delete("/profile")
             .acting_as(&user)
-            .form([("password", "wrong-horse")])
+            .form([("password", other_password())])
             .await
             .assert_status(302);
     }
     app.delete("/profile")
         .acting_as(&user)
-        .form([("password", PASSWORD)])
+        .form([("password", test_password())])
         .await
         .assert_status(429);
 
@@ -1912,7 +1924,7 @@ async fn the_delete_form_opens_again_when_time_has_passed(app: Application) -> l
 
     app.delete("/profile")
         .acting_as(&user)
-        .form([("password", PASSWORD)])
+        .form([("password", test_password())])
         .await
         .assert_status(302);
     app.assert_database_missing("users", json!({ "id": user.id })).await;
@@ -1933,7 +1945,7 @@ async fn a_session_planted_before_logging_in_is_no_use_afterwards(app: Applicati
     let login = app
         .post("/login")
         .with_cookies_from(&planted)
-        .form(login_form("mari@example.com", PASSWORD))
+        .form(login_form("mari@example.com", test_password()))
         .await;
     login.assert_redirect_to("/profil");
 
@@ -1974,7 +1986,7 @@ async fn a_form_from_another_site_is_refused_without_a_token(app: Application) -
     for response in [
         app.post("/login")
             .header("sec-fetch-site", elsewhere)
-            .form(login_form("mari@example.com", PASSWORD))
+            .form(login_form("mari@example.com", test_password()))
             .await,
         app.post("/logout")
             .header("sec-fetch-site", elsewhere)
@@ -1983,7 +1995,7 @@ async fn a_form_from_another_site_is_refused_without_a_token(app: Application) -
         app.delete("/profile")
             .header("sec-fetch-site", elsewhere)
             .acting_as(&user)
-            .form([("password", PASSWORD)])
+            .form([("password", test_password())])
             .await,
         app.post("/register")
             .header("sec-fetch-site", elsewhere)
@@ -2009,7 +2021,10 @@ async fn a_form_from_another_site_is_refused_without_a_token(app: Application) -
 #[laravel::test]
 async fn the_browsers_cookie_keeps_it_in_after_its_session_has_run_out(app: Application) -> laravel::Result<()> {
     mari().await?;
-    let laptop = app.post("/login").form(login_form("mari@example.com", PASSWORD)).await;
+    let laptop = app
+        .post("/login")
+        .form(login_form("mari@example.com", test_password()))
+        .await;
 
     // The session lasts two hours; the browser's cookie is what is left of the login after that.
     app.get("/profil").with_cookies_from(&laptop).await.assert_ok();
@@ -2024,8 +2039,14 @@ async fn logging_out_leaves_another_browser_signed_in_also_after_its_session_has
     app: Application,
 ) -> laravel::Result<()> {
     mari().await?;
-    let phone = app.post("/login").form(login_form("mari@example.com", PASSWORD)).await;
-    let laptop = app.post("/login").form(login_form("mari@example.com", PASSWORD)).await;
+    let phone = app
+        .post("/login")
+        .form(login_form("mari@example.com", test_password()))
+        .await;
+    let laptop = app
+        .post("/login")
+        .form(login_form("mari@example.com", test_password()))
+        .await;
 
     app.post("/logout")
         .with_cookies_from(&phone)

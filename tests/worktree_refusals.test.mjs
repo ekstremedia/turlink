@@ -1,6 +1,7 @@
 /** What `bin/worktree.sh` refuses, stops and waits for: in a scratch repository, with stubbed tools. */
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -299,13 +300,17 @@ test('a failed route copy or missing map feature cannot be reported as ready', a
 });
 
 test('every command refuses the main checkout', async (t) => {
-    const { root, main, make, read } = await scratch(t);
+    // A shell would expand the dollar sign and start the wrong path.
+    const { root, main, make, read } = await scratch(t, 'worktree-$site-');
     install(root, main);
     // Even with a site's .env, and a process from its binary as production's checkout would have.
     handMade(main, { database: 'turlink_wmain', port: 20001 });
-    write(join(main, 'target/release/turlink-web'), application(root), 0o755);
-    execFileSync('sh', ['-c', `"${main}/target/release/turlink-web" >/dev/null 2>&1 &`]);
+    const binary = join(main, 'target/release/turlink-web');
+    write(binary, application(root), 0o755);
+    const server = spawn(binary, { stdio: 'ignore' });
+    await once(server, 'spawn');
     const before = running(main);
+    assert.equal(before.server, server.pid);
     for (const target of ['site', 'site-routes', 'site-stop', 'site-status', 'worktree-remove']) {
         const run = make(main, target, { input: 'y\n' });
         assert.notEqual(run.status, 0, target);

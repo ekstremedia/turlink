@@ -1442,7 +1442,7 @@ async fn deleting_an_account_keeps_only_the_chosen_anonymous_edition(app: Applic
             Some(&author),
             Method::Delete,
             "/me",
-            Some(json!({"password":PASSWORD,"remove_routes":remove})),
+            Some(json!({"password":test_password(),"remove_routes":remove})),
         )
         .await
         .assert_status(204);

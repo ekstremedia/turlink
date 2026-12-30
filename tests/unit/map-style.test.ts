@@ -66,7 +66,8 @@ describe('resolveStyle', () => {
         expect(addresses).toContain('pmtiles://https://tiles.example/v1/basemap-2026-12.pmtiles');
         expect(addresses).not.toContain('turlink.example/tiles');
         // The glyphs and the sprite are not tiles: they stay on the page's own origin.
-        expect(resolved.glyphs.startsWith(ORIGIN)).toBe(true);
+        expect(new URL(resolved.glyphs).origin).toBe(ORIGIN);
+        expect(new URL(resolved.sprite).origin).toBe(ORIGIN);
     });
 
     it('gives MapLibre absolute glyph and sprite addresses, with the templates intact', () => {

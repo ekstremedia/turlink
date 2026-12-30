@@ -2025,6 +2025,7 @@ export const areas = {
             'deployment/postgres/mcp-role.sql',
             'tests/browser/agent-workspace.ts',
             'tests/support/mark-scenario.mjs',
+            'tests/support/mark-parent.mjs',
             'tests/support/registration.mjs',
             'tests/browser/registration-support.ts',
             'tests/browser/mark-fixture.ts',

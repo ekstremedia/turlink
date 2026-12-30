@@ -58,12 +58,7 @@ const hint = (page: Page) => page.evaluate(() => localStorage.getItem('turlink-a
 
 for (const code of Object.keys(LANGUAGES) as Code[]) {
     test(`${code}: register, edit, log out, log in and delete the account`, async ({ page, baseURL }) => {
-        // Leaving the profile immediately can cancel its read to discover the private badge channel.
-        const problems = watchForProblems(
-            page,
-            baseURL!,
-            (request) => request.method() === 'GET' && request.url() === new URL('/account/updates', baseURL).href,
-        );
+        const problems = watchForProblems(page, baseURL!);
         const who = someone(code);
 
         // Registering leads to the profile, greets once, and the device now knows it is signed in.

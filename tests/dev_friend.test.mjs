@@ -121,12 +121,17 @@ test('a refused or unsupported challenge cannot send a signup or mark it pending
     }
 });
 
-test('stopping setup before or during ALTCHA produces no proof', async () => {
+test('stopping setup before or during ALTCHA produces no proof', async (t) => {
     const challenge = await signupChallenge();
     const controller = new AbortController();
-    const pending = solveRegistration(challenge, controller.signal);
-    controller.abort();
-    await assert.rejects(pending, { name: 'AbortError' });
+    // The solver starts right after it listens for a stop, so this one arrives while it works.
+    const { signal } = controller;
+    const listen = t.mock.method(signal, 'addEventListener', (...args) => {
+        EventTarget.prototype.addEventListener.apply(signal, args);
+        queueMicrotask(() => controller.abort());
+    });
+    await assert.rejects(solveRegistration(challenge, signal), { name: 'AbortError' });
+    assert.equal(listen.mock.callCount(), 1);
     await assert.rejects(solveRegistration(challenge, controller.signal), { name: 'AbortError' });
 });
 

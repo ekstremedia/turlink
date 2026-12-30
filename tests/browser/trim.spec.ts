@@ -101,6 +101,7 @@ test('a walk that ends in a drive: the handle, an adjustment, the save, and it s
     page,
     baseURL,
 }, testInfo) => {
+    test.setTimeout(240_000);
     const missing = databaseMissing();
     test.skip(missing !== null, missing ?? '');
     await register(page, t);

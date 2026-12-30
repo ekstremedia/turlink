@@ -8,7 +8,7 @@ use app::support::Locale;
 use laravel::testing::prelude::*;
 use laravel::{db, mail, queue};
 use serde_json::json;
-use support::people::{MOUNTS, Mount, PASSWORD, Site};
+use support::people::{MOUNTS, Mount, Site, test_password};
 
 const SITE: &str = "http://localhost:8159";
 
@@ -35,7 +35,7 @@ async fn public_sign_up_welcomes_the_new_walker_once_in_their_language(app: Appl
             ("name", "Walker"),
             ("username", &handle),
             ("email", &address),
-            ("password", PASSWORD),
+            ("password", test_password()),
         ];
         let path = locale.path("/register");
         let page = locale.path("/opprett-konto");
@@ -53,7 +53,7 @@ async fn public_sign_up_welcomes_the_new_walker_once_in_their_language(app: Appl
         for part in [welcome.html().unwrap(), welcome.text().unwrap()] {
             assert!(part.contains(&link));
             assert!(part.contains(locale.t("mail.welcome.button")));
-            assert!(!part.contains(PASSWORD));
+            assert!(!part.contains(test_password()));
         }
     }
     Ok(())
@@ -67,7 +67,7 @@ async fn only_a_new_pending_request_mails_the_addressee_on_either_mount(app: App
         let asker = site.person("sender").await?;
         let walker = site.person("recipient").await?;
         app.post("/es/login")
-            .form([("email", walker.user.email.as_str()), ("password", PASSWORD)])
+            .form([("email", walker.user.email.as_str()), ("password", test_password())])
             .await
             .assert_redirect_to("/es/profil");
         let request = json!({"username":walker.username()});
@@ -91,7 +91,7 @@ async fn only_a_new_pending_request_mails_the_addressee_on_either_mount(app: App
 }
 
 fn registration() -> serde_json::Value {
-    json!({"name":"New Walker","username":"new_walker","email":"walker@example.com","password":PASSWORD,"device":"Test phone"})
+    json!({"name":"New Walker","username":"new_walker","email":"walker@example.com","password":test_password(),"device":"Test phone"})
 }
 
 #[laravel::test(app=mail_app)]

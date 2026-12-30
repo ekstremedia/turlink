@@ -785,9 +785,12 @@ function walkFromCode(code: string, viewLink: MapViewLink | null) {
 let hashTurn = 0;
 let cancelHashApply: (() => void) | null = null;
 
-/** Applies a pasted or changed fragment without reloading the page or touching any recording in progress. */
-function onHashChange() {
-    const parsed = readView(location.hash);
+/**
+ * Applies a pasted or changed fragment without reloading the page or touching any recording in progress. The browser tells
+ * of the change a moment after it: the map may have written its own view over the link by then, so the event's address is read.
+ */
+function onHashChange({ newURL }: HashChangeEvent) {
+    const parsed = readView(newURL ? new URL(newURL).hash : location.hash);
     if (parsed.view) {
         cancelHashApply?.();
         writer.cancel();

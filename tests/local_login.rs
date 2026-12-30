@@ -7,7 +7,7 @@ use app::support::Locale;
 use laravel::db;
 use laravel::testing::TestRequest;
 use laravel::testing::prelude::*;
-use support::accounts::{PASSWORD, account, administrator};
+use support::accounts::{account, administrator, test_password};
 
 const HOST: &str = "localhost:8150";
 const ORIGIN: &str = "http://localhost:8150";
@@ -75,7 +75,7 @@ async fn only_the_configured_account_can_sign_in_in_each_language(app: Applicati
     }
     let signed_in = app
         .post("/login")
-        .form([("email", other.email.as_str()), ("password", PASSWORD)])
+        .form([("email", other.email.as_str()), ("password", test_password())])
         .await;
     signed_in.assert_authenticated_as(&other);
     press(&app, "/login/local")

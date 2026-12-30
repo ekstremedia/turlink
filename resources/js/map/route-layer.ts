@@ -506,10 +506,12 @@ export function routeLayer(
     }
 
     function moved(event: unknown) {
-        if ((event as { turlinkRoute?: boolean }).turlinkRoute || resizing) return;
+        const { turlinkRoute, firstFix } = event as { turlinkRoute?: boolean; firstFix?: boolean };
+        if (turlinkRoute || resizing) return;
         was = [touched, unframed, strayed];
         touched = strayed = true;
-        unframed = false;
+        // The map goes by itself to the first position: a route that was opened before it is still to be shown.
+        if (!firstFix) unframed = false;
     }
     /**
      * A new size is no move of the person's, as when a phone is turned. MapLibre says `movestart` and then `resize` in one

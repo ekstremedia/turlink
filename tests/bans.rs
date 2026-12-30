@@ -61,7 +61,7 @@ async fn set_flag(user: &User, banned: bool) -> laravel::Result<()> {
 
 async fn log_in(app: &Application, user: &User) -> TestResponse {
     app.post("/login")
-        .json(json!({ "email": user.email, "password": PASSWORD }))
+        .json(json!({ "email": user.email, "password": test_password() }))
         .await
 }
 
@@ -85,7 +85,7 @@ async fn door(app: &Application, admin: &User) -> TestResponse {
     let opened = app
         .post("/admin/confirm")
         .with_cookies_from(&session)
-        .form([("password", PASSWORD)])
+        .form([("password", test_password())])
         .await;
     opened.assert_redirect_to("/admin");
 
@@ -159,7 +159,7 @@ impl Ways {
             .assert_status(201);
         let token = app
             .post("/api/auth/login")
-            .json(json!({ "email": user.email, "password": PASSWORD }))
+            .json(json!({ "email": user.email, "password": test_password() }))
             .await
             .json()["token"]
             .as_str()
@@ -206,7 +206,7 @@ impl Ways {
 
         let answer = app
             .post("/api/auth/login")
-            .json(json!({ "email": self.user.email, "password": PASSWORD }))
+            .json(json!({ "email": self.user.email, "password": test_password() }))
             .await;
         row("app password", answer, "/errors/email/0");
 
@@ -312,7 +312,7 @@ impl Ways {
         let session = log_in(app, &user).await;
         let token = app
             .post("/api/auth/login")
-            .json(json!({ "email": user.email, "password": PASSWORD }))
+            .json(json!({ "email": user.email, "password": test_password() }))
             .await
             .json()["token"]
             .as_str()
@@ -334,8 +334,8 @@ impl Ways {
 #[laravel::test(app = site_app)]
 async fn a_banned_account_with_an_old_hash_is_told_it_is_closed(app: Application) -> laravel::Result<()> {
     let user = account("ola").await?;
-    // `PASSWORD` at bcrypt cost 5; the tests hash at 4.
-    let (id, old) = (user.id, "$2y$05$llpQuuHsn7p9BX2r1QGy6.9barG9ZNCqVMBeKV96qKlepAW.HB/Yy");
+    // `test_password()` at bcrypt cost 5; the tests hash at 4.
+    let (id, old) = (user.id, support::accounts::test_hash(5));
     db::query!("UPDATE users SET password = {old} WHERE id = {id}")
         .update()
         .await?;
@@ -367,7 +367,7 @@ async fn a_closed_account_is_told_where_to_write(app: Application) -> laravel::R
     );
     let answer = app
         .post("/api/auth/login")
-        .json(json!({ "email": user.email, "password": PASSWORD }))
+        .json(json!({ "email": user.email, "password": test_password() }))
         .await;
     answer
         .assert_status(422)
@@ -405,7 +405,7 @@ async fn without_an_address_a_closed_account_is_only_told_that_it_is_closed(app:
     );
     let answer = app
         .post("/api/auth/login")
-        .json(json!({ "email": user.email, "password": PASSWORD }))
+        .json(json!({ "email": user.email, "password": test_password() }))
         .await;
     answer.assert_status(422);
     assert_eq!(
@@ -807,7 +807,7 @@ async fn an_upload_waits_for_the_ban_to_be_lifted(app: Application) -> laravel::
     unban(&app, &door, walker.id()).await;
     let token = app
         .post("/api/auth/login")
-        .json(json!({ "email": walker.user.email, "password": PASSWORD }))
+        .json(json!({ "email": walker.user.email, "password": test_password() }))
         .await
         .json()["token"]
         .as_str()
@@ -1094,7 +1094,7 @@ async fn bans_suppress_queued_welcomes_and_requests_from_either_side(app: Applic
     let recipient = site.person("recipient").await?;
     app.post("/api/auth/register")
         .json(json!({"username":"walker","name":"New Walker",
-        "email":"walker@example.com","password":PASSWORD}))
+        "email":"walker@example.com","password":test_password()}))
         .await
         .assert_status(201);
     let mut walker = User::first_where(User::username.eq("walker")).await?.unwrap();

@@ -70,8 +70,15 @@ export function write(path, content, mode) {
     if (mode) chmodSync(path, mode);
 }
 
+/** Keep a scratch path literal inside the generated scripts' double quotes. */
+function shellPath(path) {
+    return path.replace(/[\\`"$]/g, (character) => `\\${character}`);
+}
+
 /** The binary `cargo build` leaves: notes how it was started, then runs until it is stopped. */
-export const application = (root) => `#!/bin/sh
+export function application(directory) {
+    const root = shellPath(directory);
+    return `#!/bin/sh
 echo "$1|$DATABASE_URL|\${APP_URL:-unset}" >> "${root}/app.log"
 if [ -n "\${DEV_LOGIN_USER+set}\${DEV_LOGIN_DOCKER+set}" ]; then
     echo "\${1:-server}|\${DEV_LOGIN_USER-unset}|\${DEV_LOGIN_DOCKER-unset}" >> "${root}/login.log"
@@ -80,12 +87,14 @@ fi
 case "$1" in migrate | routes:tiles) exit 0 ;; esac
 while :; do sleep 0.2; done
 `;
+}
 
-function stubs(root) {
-    const bin = join(root, 'stubs');
+function stubs(directory) {
+    const bin = join(directory, 'stubs');
+    const root = shellPath(directory);
     // What a shell may say about installing and building, as the two build stubs saw it.
     const buildSettings = `echo "\${NODE_ENV-} \${CARGO_TARGET_DIR-} \${CARGO_BUILD_TARGET_DIR-} \${CARGO_BUILD_BUILD_DIR-} \${CARGO_BUILD_TARGET-}" >> "${root}/settings.log"`;
-    write(join(root, 'application'), application(root), 0o755);
+    write(join(directory, 'application'), application(directory), 0o755);
     write(
         join(bin, 'psql'),
         `#!/bin/sh
@@ -193,8 +202,8 @@ export function processes(text) {
  * A repository as it is while this script is new: `origin/main` does not have it, a feature worktree
  * (`turlink-web-tool`) does, and the main checkout has a `.env` with secrets nothing may copy.
  */
-export async function scratch(t) {
-    const root = realpathSync(mkdtempSync(join(tmpdir(), 'worktree-')));
+export async function scratch(t, prefix = 'worktree-') {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
     const main = join(root, 'turlink-web');
     const tool = join(root, 'turlink-web-tool');
     const redis = await listen();
@@ -303,7 +312,8 @@ export async function scratch(t) {
 }
 
 /** The script and what it needs, with the production marker pointed into the scratch directory. */
-export function install(root, directory) {
+export function install(scratchRoot, directory) {
+    const root = shellPath(scratchRoot);
     for (const file of ['Makefile', 'bin/worktree.sh', 'bin/lib/workspace.sh']) {
         write(join(directory, file), readFileSync(new URL(file, checkout), 'utf8'));
     }
@@ -326,7 +336,10 @@ echo "routes $*|$PGUSER:$PGPASSWORD@$PGHOST:$PGPORT|\${PGHOSTADDR-}\${PGSERVICE-
         0o755,
     );
     const helpers = join(directory, 'bin/lib/workspace.sh');
-    const moved = readFileSync(helpers, 'utf8').replace(/^native_config=.*$/m, `native_config=${root}/native.conf`);
+    const moved = readFileSync(helpers, 'utf8').replace(
+        /^native_config=.*$/m,
+        () => `native_config="${root}/native.conf"`,
+    );
     assert.match(moved, /native_config=.*native\.conf/);
     writeFileSync(helpers, moved);
 }

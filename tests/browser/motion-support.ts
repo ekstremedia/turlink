@@ -14,9 +14,41 @@ export const pressAndHold = (button: Locator, fraction = 0.5) =>
 
 /**
  * Stops every animation of the page at half its length, so that "halfway" is a state and not a race with the machine.
- * `release` lets them run again.
+ * `release` lets them run again. Give it the `press` that starts them: the page then holds them itself from their first
+ * frame. Without a graphics card a redraw of the map can take longer than the whole movement.
  */
-export async function halfway(page: Page) {
+export async function halfway(page: Page, press?: () => Promise<unknown>) {
+    if (press) {
+        await page.evaluate(() => {
+            const hold = () => {
+                const running = document.getAnimations();
+                for (const animation of running) {
+                    animation.pause();
+                    animation.currentTime = Number(animation.effect!.getComputedTiming().duration) / 2;
+                }
+                return running.length > 0;
+            };
+            const events = ['click', 'keydown'] as const;
+            (window as any).held = new Promise<void>((done) => {
+                const pressed = () => {
+                    for (const event of events) removeEventListener(event, pressed, true);
+                    // The button's own colour may move a frame or two before what it opens.
+                    let left = 3;
+                    const until = performance.now() + 5000;
+                    const look = () => {
+                        if (hold()) left--;
+                        if (left > 0 && performance.now() < until) requestAnimationFrame(() => setTimeout(look));
+                        else done();
+                    };
+                    requestAnimationFrame(() => setTimeout(look));
+                };
+                for (const event of events) addEventListener(event, pressed, true);
+            });
+        });
+        await press();
+        // Nothing may be held any more once `release` has let it go.
+        await page.evaluate(() => (window as any).held);
+    }
     await expect
         .poll(() =>
             page.evaluate(() => {

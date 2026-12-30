@@ -61,7 +61,7 @@ fn every_fixture_exported_and_opened_again_is_the_same_trip_with_the_same_number
     for name in names {
         let trip = parse_gpx(&fixture(&name)).unwrap_or_else(|error| panic!("{name}: {error}"));
         let text = written(&trip);
-        let again = parse_gpx(text.as_bytes()).unwrap_or_else(|error| panic!("{name} exported: {error}\n{text}"));
+        let again = parse_gpx(text.as_bytes()).unwrap_or_else(|error| panic!("{name} exported: {error}"));
 
         // Totals, segments, waypoints, routes, sensors and every position and time are inside `Trip`'s equality.
         assert_eq!(again, trip, "{name}");

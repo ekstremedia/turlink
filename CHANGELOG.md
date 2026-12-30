@@ -10,6 +10,16 @@ written as [Release notes](docs/changelog.md) says.
   `/rediger-kart`, and `/gpx` still serves it so that installed copies keep working. Form endpoints and the API did not
   move, except the POST of the locked `/tech-stack` page, now `/teknologi`. A test keeps the old addresses out of our
   own links.
+- Open a pasted map link every time. A map that had just come to rest could write its own view over the link before it
+  was read, and the link was lost.
+- Show the route a link opens when the first position comes before the route does. The map went to the position and
+  stayed there.
+- Keep private paths out of debug assertions and sensitive values out of test failures. Generate credentials for
+  account tests and check the WebAssembly answer buffers without dereferencing returned pointers.
+- Start test processes without a shell and check map addresses, GPX namespaces, inline scripts and theme selectors
+  more precisely in the test suite.
+- Start the TurLink MCP server even when the signup solver is not installed. Only registering a new test account
+  needs it, and then says to run `npm ci`.
 - Run the checks on every pull request and every push to `main`, without a label. A new push stops the run before it,
   and one check, “All checks”, tells whether everything passed.
 - Measure how much of the code the tests run, and ask for at least 90 per cent of the lines in Rust and in the browser.

@@ -876,7 +876,7 @@ async fn a_deleted_browser_must_prove_the_expected_owner(app: Application) -> la
         let id = deleted.id();
         let login = app
             .post("/login")
-            .form([("email", deleted.user.email.as_str()), ("password", PASSWORD)])
+            .form([("email", deleted.user.email.as_str()), ("password", test_password())])
             .await;
         login.assert_redirect_to("/profil");
         if cookie_alone {

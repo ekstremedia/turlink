@@ -8,9 +8,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
+import { JSDOM } from 'jsdom';
 
 const source = readFileSync(new URL('../resources/views/partials/theme.html', import.meta.url), 'utf8');
-const script = source.match(/<script>([\s\S]*?)<\/script>/)[1];
+const script = JSDOM.fragment(source).querySelector('script').textContent;
 
 /** Runs the script in a page of its own. `light` is the device's setting, `null` a browser without `matchMedia`. */
 function page({ light = false, stored = {}, blocked = false } = {}) {

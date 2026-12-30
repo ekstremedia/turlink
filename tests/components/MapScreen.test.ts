@@ -90,6 +90,8 @@ const map = vi.hoisted(() => ({
     asked: [] as string[],
     /** The lines each `fit` was asked to frame alone (`undefined`: the usual frame). */
     fits: [] as unknown[],
+    /** The views a link asked for. */
+    cameras: [] as unknown[],
     /** How far the middle of the map had moved each time it was told its new size. */
     resized: [] as Array<[number, number]>,
     centred: 0,
@@ -139,6 +141,7 @@ vi.mock('../../resources/js/map/live', () => ({
                     map.asked.push('fit');
                     map.fits.push(only);
                 },
+                setCamera: (camera: unknown) => void map.cameras.push(camera),
                 resize: (moved: [number, number]) => void map.resized.push(moved),
                 reload: () => void map.asked.push('reload'),
                 setMarkers: (markers: unknown) => void map.markers.push(markers),
@@ -2412,6 +2415,23 @@ describe('the toast', () => {
 
         unmountPages();
         expect(vi.getTimerCount()).toBe(before);
+    });
+});
+
+describe('a pasted link', () => {
+    it('is read from the event, as the map may have written its own view over it meanwhile', async () => {
+        window.history.replaceState({}, '', '/kart#14/61.5/8.8');
+        const screen = await mountScreen();
+        const paste = async (hash: string) => {
+            window.dispatchEvent(new HashChangeEvent('hashchange', { newURL: `${location.origin}/kart${hash}` }));
+            await settle();
+        };
+        await paste('#12/61.7/8.4&satellite');
+        expect(location.hash).toBe('#14/61.5/8.8');
+        expect(screen.ctl.state.viewOverlay.layer).toBe('satellite');
+        expect(map.cameras.at(-1)).toMatchObject({ zoom: 12, lat: 61.7, lon: 8.4 });
+        await paste('#find');
+        expect(id(screen.host, 'map-finder')).not.toBeNull();
     });
 });
 

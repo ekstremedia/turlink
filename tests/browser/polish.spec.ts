@@ -658,16 +658,15 @@ test.describe('with motion', () => {
         await page.getByTestId('map-zone-add').click();
         await expect(page.locator('.map-crosshair')).toBeVisible();
         /** The part is stopped on its way out, where it is seen through, and then goes. A busy machine may draw no frame of it. */
-        const fades = async (part: Locator) => {
-            await halfway(page);
+        const fades = async (part: Locator, press?: () => Promise<unknown>) => {
+            await halfway(page, press);
             const opacity = await part.evaluate((element) => Number(getComputedStyle(element).opacity));
             expect(opacity).toBeGreaterThan(0);
             expect(opacity).toBeLessThan(1);
             await release(page);
             await expect(part).toHaveCount(0);
         };
-        await page.getByTestId('map-zone-cancel').click();
-        await fades(page.locator('.map-crosshair'));
+        await fades(page.locator('.map-crosshair'), () => page.getByTestId('map-zone-cancel').click());
 
         await page.goto('/rediger-kart');
         await page.setInputFiles('#gpx-file', fixture('spikes-timed'));

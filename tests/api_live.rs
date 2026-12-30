@@ -185,7 +185,7 @@ const NOTHING: (i64, bool, bool, bool, i64) = (0, false, false, false, 0);
 /// Another sign-in of the same account: a second phone.
 async fn second_phone(app: &Application, who: &Person) -> String {
     app.post("/api/auth/login")
-        .json(json!({ "email": who.user.email, "password": PASSWORD, "device_name": "Second" }))
+        .json(json!({ "email": who.user.email, "password": test_password(), "device_name": "Second" }))
         .await
         .json()["token"]
         .as_str()
@@ -221,7 +221,10 @@ async fn only_the_confirmed_friend_sees_a_walk_the_app_shares(app: Application) 
         .assert_status(201);
     let stranger = site.person("stranger").await?;
     for viewer in [&other, &pending, &stranger, &owner] {
-        assert!(!sees(&site, viewer, &mine).await, "{}", viewer.username());
+        assert!(
+            !sees(&site, viewer, &mine).await,
+            "the viewer can still see the live walk"
+        );
     }
 
     let answer = site.get(&friend, &format!("/live/{}", mine.uuid)).await.json();
@@ -237,7 +240,10 @@ async fn only_the_confirmed_friend_sees_a_walk_the_app_shares(app: Application) 
     fields.sort_unstable();
     assert_eq!(fields, ["lat", "lon", "t"]);
     for secret in [mine.secret.as_str(), "live_secret", "credential", "api_token"] {
-        assert!(!answer.to_string().contains(secret), "{secret}");
+        assert!(
+            !answer.to_string().contains(secret),
+            "live response exposed a private field"
+        );
     }
     Ok(())
 }
@@ -285,7 +291,7 @@ async fn live_and_activity_want_the_apps_token_and_controls_are_the_owners(app: 
     // A real browser session: `acting_as` would satisfy any guard and show nothing.
     let browser = app
         .post("/login")
-        .form([("email", owner.user.email.as_str()), ("password", PASSWORD)])
+        .form([("email", owner.user.email.as_str()), ("password", test_password())])
         .await;
     browser.assert_redirect_to("/profil");
     app.get("/account/live")
@@ -387,7 +393,7 @@ async fn ending_the_friendship_the_share_or_the_walk_takes_effect_at_once(app: A
                     Some(&owner),
                     Method::Delete,
                     "/me",
-                    Some(json!({ "password": PASSWORD })),
+                    Some(json!({ "password": test_password() })),
                 )
                 .await
                 .assert_status(204),
@@ -466,7 +472,7 @@ async fn an_app_sign_in_that_ends_takes_its_share_and_what_was_shown_with_it(app
             "password" => {
                 app.put("/profile/password")
                     .acting_as(&owner.user)
-                    .form([("current_password", PASSWORD), ("password", "a-new-horse")])
+                    .form([("current_password", test_password()), ("password", "a-new-horse")])
                     .await
                     .assert_redirect_to("/profil");
             }

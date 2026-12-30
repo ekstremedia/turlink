@@ -24,18 +24,18 @@ use laravel::testing::prelude::*;
 use laravel::{db, mail, queue};
 use review_mail::{draft, mail_app, submit};
 use serde_json::{Value, json};
-use support::accounts::{PASSWORD, administrator};
+use support::accounts::{administrator, test_password};
 use support::people::{Mount, Person, Site};
 
 async fn door(app: &Application, admin: &User) -> TestResponse {
     let session = app
         .post("/login")
-        .form([("email", admin.email.as_str()), ("password", PASSWORD)])
+        .form([("email", admin.email.as_str()), ("password", test_password())])
         .await;
     let open = app
         .post("/admin/confirm")
         .with_cookies_from(&session)
-        .form([("password", PASSWORD)])
+        .form([("password", test_password())])
         .await;
     open.assert_redirect_to("/admin");
     open
@@ -1587,7 +1587,7 @@ async fn a_route_edit_has_a_private_review_and_a_localized_diff_for_both_partici
                 &format!("@{}", editor.username()),
                 &format!("/kart?r={id}"),
             ] {
-                assert!(body.contains(visible), "missing {visible}");
+                assert!(body.contains(visible), "review mail is missing required information");
             }
             for hidden in [
                 "A place note",

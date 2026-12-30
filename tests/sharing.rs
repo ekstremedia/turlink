@@ -234,7 +234,7 @@ async fn assert_gone_like_never_there(
         ghost.text(),
         "{what}: the refusal says nothing about the trip"
     );
-    assert_private(response, what);
+    assert_private(response, "shared response");
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -261,21 +261,21 @@ async fn the_policy_answers_every_reader_of_every_trip_on_every_read_route(app: 
                     let eligibility = site.get(reader, &format!("/trips/{uuid}{suffix}")).await;
                     if matches!(seen(who, which), Seen::Whole) {
                         eligibility.assert_ok();
-                        assert_private(&eligibility, &what);
+                        assert_private(&eligibility, "eligibility");
                     } else {
                         assert_gone_like_never_there(&site, reader, &eligibility, template, &what).await;
                     }
                 }
                 let photos = site.get(reader, &format!("/route-photos/for/trip/{uuid}")).await;
                 photos.assert_status(if who == Who::Owner { 200 } else { 404 });
-                assert_private(&photos, &what);
+                assert_private(&photos, "photos");
                 // The owner's page is a page of the site's session: it has one mount.
                 if mount == Mount::Account {
                     read_trip_page(&app, reader, uuid, seen(who, which), &what).await;
                     // No account relationship or trip identifier grants a public progress image.
                     let image = app.get(format!("/w/{uuid}/map.png")).acting_as(&reader.user).await;
                     image.assert_status(404).assert_header_missing("set-cookie");
-                    assert_private(&image, &what);
+                    assert_private(&image, "photo");
                 }
             }
             read_lines(&site, reader, &world, who).await;
@@ -294,14 +294,14 @@ async fn read_trip(site: &Site<'_>, reader: &Person, uuid: &str, seen: Seen, wha
     // Opting in never changes the policy, its refusal or the effective cut when grants overlap.
     // The testing environment has no DEV state and may never issue the eligibility flag.
     let preview = site.preview(reader, uuid).await;
-    assert_private(&preview, what);
+    assert_private(&preview, "preview");
     assert_eq!(preview.status(), answer.status(), "{what}");
     assert_eq!(preview.text(), answer.text(), "{what}");
 
     match seen {
         Seen::Whole => {
             answer.assert_ok();
-            assert_private(&answer, what);
+            assert_private(&answer, "trip response");
             assert_whole_answer(&answer.json(), what);
             // The owner asks for a sensor; the owner has it.
             let sensors = site.get(reader, &format!("{route}?fields=speed,seq")).await;
@@ -310,7 +310,7 @@ async fn read_trip(site: &Site<'_>, reader: &Person, uuid: &str, seen: Seen, wha
         }
         Seen::Cut { hide, .. } => {
             answer.assert_ok();
-            assert_private(&answer, what);
+            assert_private(&answer, "trip response");
             assert_cut_answer(&answer.json(), hide, "friend", what);
             let json = answer.json();
             assert!(
@@ -328,12 +328,7 @@ async fn read_trip(site: &Site<'_>, reader: &Person, uuid: &str, seen: Seen, wha
             // The sensors are the owner's: asking for them is refused, never answered.
             for fields in ["speed", "seq", "h_acc,battery,steps"] {
                 let refused = site.get(reader, &format!("{route}?fields={fields}")).await;
-                assert_refused(
-                    &refused,
-                    "fields",
-                    "api.error.invalid",
-                    &format!("{what} fields={fields}"),
-                );
+                assert_refused(&refused, "fields", "api.error.invalid", fields);
             }
         }
         Seen::Gone => {
@@ -356,7 +351,7 @@ async fn read_trip_page(app: &Application, reader: &Person, uuid: &str, seen: Se
     match seen {
         Seen::Whole => {
             page.assert_ok();
-            assert_private(&page, what);
+            assert_private(&page, "page");
             page.assert_inertia().component("Trip").equals("trip.uuid", uuid);
         }
         Seen::Cut { .. } | Seen::Gone => {
@@ -381,7 +376,7 @@ async fn read_gpx(site: &Site<'_>, reader: &Person, uuid: &str, seen: Seen, what
     match seen {
         Seen::Whole => {
             file.assert_ok();
-            assert_private(&file, what);
+            assert_private(&file, "GPX file");
             let trip = parse_gpx(file.text().as_bytes()).expect("GPX");
             assert_eq!(
                 trip.segments.iter().map(|s| s.points.len()).sum::<usize>(),
@@ -391,7 +386,7 @@ async fn read_gpx(site: &Site<'_>, reader: &Person, uuid: &str, seen: Seen, what
         }
         Seen::Cut { hide, gpx: true } => {
             file.assert_ok();
-            assert_private(&file, what);
+            assert_private(&file, "GPX file");
             file.assert_header("content-type", "application/gpx+xml");
             let trip = parse_gpx(file.text().as_bytes()).expect("GPX");
             let left = left_of(hide);
@@ -431,7 +426,7 @@ async fn read_gpx(site: &Site<'_>, reader: &Person, uuid: &str, seen: Seen, what
 /// `403 { "message": key }`, `private, no-store`.
 fn assert_refused_forbidden(response: &laravel::testing::TestResponse, key: &str, what: &str) {
     assert_eq!(response.status().as_u16(), 403, "{what}: {}", response.text());
-    assert_private(response, what);
+    assert_private(response, "shared response");
     assert_eq!(response.json(), json!({ "message": key }), "{what}");
 }
 
@@ -442,7 +437,7 @@ async fn read_lines(site: &Site<'_>, reader: &Person, world: &World, who: Who) {
     // Without `friends=1` a reader's own trips only: a friend has none, so no share is ever drawn by accident.
     let own = site.get(reader, &format!("/trips/lines?{VIEW}")).await;
     own.assert_ok();
-    assert_private(&own, &what);
+    assert_private(&own, "own trips");
     let features = own.json()["features"].as_array().expect("features").clone();
     assert_eq!(
         features.len(),
@@ -537,7 +532,7 @@ async fn read_heat(site: &Site<'_>, reader: &Person, world: &World, who: Who) {
         let flag = if friends { "&friends=1" } else { "" };
         let answer = site.get(reader, &format!("/trips/heat?{VIEW}&z=14{flag}")).await;
         answer.assert_ok();
-        assert_private(&answer, &what);
+        assert_private(&answer, "trip response");
         let json = answer.json();
         assert_eq!(json["cell_m"], 50, "{what}");
 
@@ -565,7 +560,7 @@ async fn read_shared_list(site: &Site<'_>, reader: &Person, world: &World, who: 
     let what = format!("{:?} shared with {who:?}", site.mount);
     let answer = site.get(reader, "/trips/shared").await;
     answer.assert_ok();
-    assert_private(&answer, &what);
+    assert_private(&answer, "trip response");
     let json = answer.json();
     let listed: BTreeMap<String, &Value> = json["trips"]
         .as_array()
@@ -668,7 +663,7 @@ async fn check_codes(site: &Site<'_>, world: &World, moment: Moment) {
             .header("accept", "application/json")
             .header("x-mark-preview", "1")
             .await;
-        assert_private(&preview, &what);
+        assert_private(&preview, "preview");
         preview.assert_header_missing("set-cookie");
         assert_eq!(preview.status(), answer.status(), "{what}");
         assert_eq!(preview.text(), answer.text(), "{what}");
@@ -681,7 +676,7 @@ async fn check_codes(site: &Site<'_>, world: &World, moment: Moment) {
 
         // No cookie, no session, nothing a cache may keep: on the JSON, on the page and on the status.
         for response in [&answer, &file, &page, &status] {
-            assert_private(response, &what);
+            assert_private(response, "shared response");
             response.assert_header_missing("set-cookie");
         }
         for response in [&page, &status] {
@@ -1403,7 +1398,7 @@ async fn a_share_that_cannot_be_made_is_refused_with_a_key_and_makes_nothing(app
         ];
         for (body, field, key) in cases {
             let refused = site.post(&owner, &route, body.clone()).await;
-            assert_refused(&refused, field, key, &format!("{mount:?} {body}"));
+            assert_refused(&refused, field, key, "invalid share");
         }
         assert_eq!(
             site.get(&owner, &route).await.json()["shares"],
@@ -1537,7 +1532,7 @@ async fn a_share_is_changed_in_place_and_the_code_stays(app: Application) -> lar
                 &site.patch(owner, &route, body.clone()).await,
                 field,
                 key,
-                &format!("{body}"),
+                "invalid share update",
             );
         }
 
@@ -2707,7 +2702,12 @@ async fn changing_how_much_a_share_hides_changes_the_line_the_heat_and_the_list_
                 if reader.username() == fred.username() {
                     add(&mut want_cells, expect(f64::from(hidden_of_everyone)).1);
                 }
-                let what = format!("{mount:?} {} hides {hide}", reader.username());
+                let audience = if trip == &everyone {
+                    "all friends"
+                } else {
+                    "named friend"
+                };
+                let what = format!("{mount:?} {audience} hides {hide}");
                 assert_eq!(line, want_line, "{what}: the line");
                 assert_eq!(cells, want_cells, "{what}: the heat");
                 assert_eq!(row["totals"]["point_count"], count, "{what}: the row's numbers");
@@ -3115,7 +3115,6 @@ async fn a_share_is_a_right_to_read_and_every_write_route_of_the_trip_and_its_sh
         let before_shares = shares.to_string();
 
         for (who, trip) in [(&world.f1, a), (&world.f1, b), (&world.f2, b), (&world.f3, b)] {
-            let name = who.username();
             let writes = [
                 (Method::Put, format!("/trips/{trip}"), json!({ "started_at_ms": T0 })),
                 (Method::Patch, format!("/trips/{trip}"), json!({ "name": "Taken" })),
@@ -3148,10 +3147,9 @@ async fn a_share_is_a_right_to_read_and_every_write_route_of_the_trip_and_its_sh
                 assert_eq!(
                     answer.status().as_u16(),
                     404,
-                    "{mount:?} {name} {method:?} {route}: {}",
-                    answer.text()
+                    "{mount:?} {method:?}: a reader cannot modify the trip"
                 );
-                assert_private(&answer, &route);
+                assert_private(&answer, "trip response");
             }
         }
 
@@ -3255,12 +3253,7 @@ async fn what_is_shared_with_me_is_read_a_page_at_a_time_by_a_cursor_and_no_trip
         // A cursor that this server did not make is refused, with the other mistakes beside it.
         for bad in ["zz", "abc", "00", "3a3a", "6e6f742d612d637572736f72", &"f".repeat(400)] {
             let refused = site.get(&fred, &format!("/trips/shared?cursor={bad}")).await;
-            assert_refused(
-                &refused,
-                "cursor",
-                "api.error.invalid",
-                &format!("{mount:?} cursor {bad}"),
-            );
+            assert_refused(&refused, "cursor", "api.error.invalid", "invalid cursor");
         }
         let both = site.get(&fred, "/trips/shared?limit=0&cursor=zz").await;
         assert_eq!(both.status().as_u16(), 422);
@@ -3661,7 +3654,7 @@ async fn the_shared_routes_are_the_apps_only_and_every_route_wants_a_token_but_t
             json!({ "message": "api.error.unauthenticated" }),
             "{route}"
         );
-        assert_private(&answer, &route);
+        assert_private(&answer, "trip response");
     }
 
     Ok(())
@@ -4338,7 +4331,7 @@ async fn live_offers_keep_the_refusal_lookup_budget_and_never_cross_a_request(ap
             &site.post(&owner, &path, ask).await,
             "username",
             "api.error.friend_unavailable",
-            name,
+            "unavailable friend",
         );
     }
     for _ in 0..16 {
@@ -4736,7 +4729,7 @@ async fn live_offer_checks_the_walk_before_any_name_dependent_refusal(app: Appli
             }
             let refused = site.post(&owner, &path, ask).await;
             refused.assert_status(412);
-            assert_private(&refused, name);
+            assert_private(&refused, "invalid live offer");
         }
     }
     Ok(())

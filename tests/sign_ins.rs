@@ -11,7 +11,7 @@ mod later_read;
 #[allow(dead_code)]
 mod rival;
 
-use accounts::{PASSWORD, account, app_with_database_sessions};
+use accounts::{account, app_with_database_sessions, test_password};
 use app::mail::{Change, SecurityMail};
 use app::models::{ApiToken, BrowserSignIn, SignIn, Standing, User};
 use app::support::Locale;
@@ -31,7 +31,7 @@ const COOKIE: &str = "turlink_browser";
 async fn phone(app: &Application, user: &User, device: Option<&str>) -> String {
     let response = app
         .post("/api/auth/login")
-        .json(json!({ "email": user.email, "password": PASSWORD, "device": device }))
+        .json(json!({ "email": user.email, "password": test_password(), "device": device }))
         .await;
     response.assert_ok();
 
@@ -48,7 +48,7 @@ async fn browser_called(app: &Application, user: &User, user_agent: &str) -> Tes
     let response = app
         .post("/login")
         .header("user-agent", user_agent)
-        .form([("email", user.email.as_str()), ("password", PASSWORD)])
+        .form([("email", user.email.as_str()), ("password", test_password())])
         .await;
     response.assert_redirect_to("/profil");
 
@@ -172,7 +172,7 @@ async fn security_mail_follows_new_password_sign_ins_but_not_session_or_cookie_r
     let user = account("mari").await?;
     let login = app
         .post("/es/login")
-        .form([("email", user.email.as_str()), ("password", PASSWORD)])
+        .form([("email", user.email.as_str()), ("password", test_password())])
         .await;
     login.assert_redirect_to("/es/profil");
     assert!(signed_in(&app, &login).await);
@@ -197,7 +197,7 @@ async fn security_mail_skips_refused_sign_ins_and_unverified_addresses(app: Appl
     let user = account("mari").await?;
     let mut banned = account("ola").await?;
     banned.ban(None).await?;
-    for (account, password) in [(&user, "incorrect"), (&banned, PASSWORD)] {
+    for (account, password) in [(&user, "incorrect"), (&banned, test_password())] {
         for path in ["/login", "/api/auth/login"] {
             app.post(path)
                 .json(json!({ "email": account.email, "password": password }))
@@ -1073,7 +1073,7 @@ async fn a_new_password_ends_every_browser_but_the_one_that_chose_it(app: Applic
     let response = app
         .put("/profile/password")
         .with_cookies_from(&here)
-        .form([("current_password", PASSWORD), ("password", "a-new-horse")])
+        .form([("current_password", test_password()), ("password", "a-new-horse")])
         .await;
 
     response.assert_redirect_to("/profil");

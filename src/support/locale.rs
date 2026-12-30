@@ -105,7 +105,7 @@ impl Locale {
 
     /// The address of `page` (`/` or an absolute path such as `/rediger-kart`) in this language.
     pub fn path(self, page: &str) -> String {
-        debug_assert!(page.starts_with('/'), "a page address starts with `/`: {page}");
+        debug_assert!(page.starts_with('/'), "a page address starts with `/`");
 
         match (self, page) {
             (Locale::Nb, _) => page.to_owned(),

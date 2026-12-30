@@ -18,7 +18,7 @@ use app::support::moved::{MOVED, Moved};
 use app::support::public_pages::PublicPage;
 use laravel::model::create;
 use laravel::testing::prelude::*;
-use support::accounts::{PASSWORD, administrator};
+use support::accounts::{administrator, test_password};
 use support::people::{Mount, Site};
 
 /// Every address a GET answers that is not a public page, and why it is not in the sitemap. An address that ends in `/` covers
@@ -391,12 +391,12 @@ async fn no_trip_or_admin_page_links_to_an_address_that_has_moved(app: Applicati
     let admin = administrator("admin").await?;
     let session = app
         .post("/login")
-        .form([("email", admin.email.as_str()), ("password", PASSWORD)])
+        .form([("email", admin.email.as_str()), ("password", test_password())])
         .await;
     let door = app
         .post("/admin/confirm")
         .with_cookies_from(&session)
-        .form([("password", PASSWORD)])
+        .form([("password", test_password())])
         .await;
     door.assert_redirect_to("/admin");
     let account = format!("/admin/brukere/{}", owner.user.id);

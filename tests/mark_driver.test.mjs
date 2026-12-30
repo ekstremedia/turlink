@@ -147,17 +147,12 @@ test('a driver stopped before it took the walk over leaves it as it was', async 
 test('a driver whose server is killed stops by itself and pauses the walk', async (t) => {
     const { path, saved, origin } = await markWithRoute(t);
     const cwd = path('.');
-    // The shell stands in for the server: the driver is its child, told its process id.
-    const server = spawn(
-        'sh',
-        [
-            '-c',
-            '"$0" bin/agent/mark-walk-cli.mjs run --route=trollstien --parent=$$ --origin="$1" & wait',
-            process.execPath,
-            origin,
-        ],
-        { cwd, env: { ...process.env, ...agentDockerEnvironment(cwd) }, stdio: ['ignore', 'pipe', 'inherit'] },
-    );
+    const server = spawn(process.execPath, ['tests/support/mark-parent.mjs', origin], {
+        cwd,
+        env: { ...process.env, ...agentDockerEnvironment(cwd) },
+        stdio: ['ignore', 'pipe', 'inherit'],
+    });
+    t.after(() => server.kill());
     const closed = once(server, 'close');
     const lines = createInterface({ input: server.stdout })[Symbol.asyncIterator]();
     assert.equal(JSON.parse((await lines.next()).value).status, 'walking');

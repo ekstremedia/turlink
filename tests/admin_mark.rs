@@ -2393,12 +2393,7 @@ async fn entering_as_mark_ends_the_sign_in_the_browser_had(app: Application) -> 
             .await
             .assert_redirect_to("/profil");
 
-        assert_eq!(
-            sign_ins_of(&mark).await?,
-            left,
-            "the earlier sign-in of {} is listed",
-            earlier.username
-        );
+        assert_eq!(sign_ins_of(&mark).await?, left, "the earlier sign-in is still listed");
         assert_eq!(sign_ins_of(&kari).await?, 0);
         press(&app, &session, "DELETE", "/admin/mark/browser", json!({})).await;
     }
@@ -2488,7 +2483,7 @@ async fn refuses_sign_up(
     assert_eq!(refused.json()["message"], "account.error.registration_closed");
     assert!(
         User::first_where(User::username.eq(username)).await?.is_none(),
-        "{username} {email} at {host}{path}"
+        "registration was accepted at {host}{path}"
     );
 
     Ok(())
