@@ -53,6 +53,7 @@ describe('a photo and its spot on a route', () => {
         const file = camera();
         const photo = await prepare(file, route);
         expect(photo.gps).toEqual({ lat: 60.0005, lon: 10.005, altitude: -12.3 });
+        expect(photo.taken_at_ms).toBe(Date.parse('2026-08-03T11:15:03Z'));
         expect(photo.place).toMatchObject({ lat: 60, lon: 10.005, method: 'gps' });
         expect(photo.place!.alongM).toBeCloseTo(photo.lengthM / 4);
         expect(photo.blob.type).toBe('image/jpeg');

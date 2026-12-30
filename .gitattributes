@@ -4,3 +4,6 @@
 *.html diff=html
 *.md diff=markdown
 *.rs diff=rust
+
+# Never bundle local GPS-tagged camera fixtures in source archives.
+images/gravdalsrunden export-ignore

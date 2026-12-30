@@ -222,8 +222,7 @@ test('the maps are chunks of their own, reached only by a dynamic import from th
     assert.equal(manifest[LIVE].isDynamicEntry, true, 'the live map must be a dynamic entry');
 
     // Only an opened trip or an administrator inspecting a proposed route asks for the trip map, and
-    // only the `/kart` page and publication preview name the live map; no chunk lists either among what it loads with
-    // it.
+    // only map views and expanded previews name the live map; no chunk lists either among what it loads with it.
     const reachedBy = (key) =>
         Object.entries(manifest)
             .filter(([, entry]) => entry.dynamicImports?.includes(key))
@@ -252,7 +251,9 @@ test('the maps are chunks of their own, reached only by a dynamic import from th
         assert.ok(manifest[walk].dynamicImports.includes(part));
         assert.ok(!withImports(walk).has(manifest[part].file));
     }
-    assert.deepEqual(reachedBy(LIVE).sort(alphabetical), [MAP_PAGE, preview, visitor].sort(alphabetical));
+    // The photo gallery requests the live map only when the placement outline is expanded.
+    const photos = 'resources/js/route-photos/RoutePhotos.vue';
+    assert.deepEqual(reachedBy(LIVE).sort(alphabetical), [MAP_PAGE, preview, visitor, photos].sort(alphabetical));
     for (const key of [MAP, LIVE]) {
         const loadedWith = Object.entries(manifest).filter(([, entry]) => entry.imports?.includes(key));
         assert.deepEqual(loadedWith, [], `a chunk loads ${key} up front`);

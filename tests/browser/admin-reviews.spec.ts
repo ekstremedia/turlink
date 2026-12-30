@@ -1,3 +1,4 @@
+import { proposal, submit } from './review-support';
 // A real private proposal and the panel that reviews it. The author's own copy stays separate.
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -74,54 +75,6 @@ async function inspectProfile(page: Page) {
     await expect(readout).toContainText(/\b18\s*m\b/);
     await handle.press('Tab');
     await expect(point).toBeHidden();
-}
-
-/** A synthetic contribution with a recognisable line and an off-centre place. */
-async function proposal(sender: Page, title: string, showAuthor: boolean, heights: boolean) {
-    const options = await sender.request.get('/account/contributed-routes');
-    expect(options.ok()).toBe(true);
-    const { terms } = await options.json();
-    return {
-        route: {
-            title,
-            description: 'Synthetic review text',
-            source: 'drawing',
-            segments: [
-                [
-                    [10, 60, heights ? 20 : null],
-                    [10.001, 60.002, heights ? 26 : null],
-                    [10.004, 60.003, heights ? 18 : null],
-                ],
-            ],
-            places: [{ kind: 'parking', lat: 60.002, lon: 10.001, name: 'North', note: 'Visible in preview' }],
-        },
-        activity: 'walking',
-        grade: 'easy',
-        finish: 'one_way',
-        months: [6],
-        suitable: [],
-        access: '',
-        show_author: showAuthor,
-        month: null,
-        duration_s: null,
-        licence: 'CC0',
-        changes: '',
-        locale: 'nb',
-        terms,
-        walked: true,
-        accepted: true,
-    };
-}
-
-async function submit(sender: Page, title: string, showAuthor = false, heights = true): Promise<string> {
-    const data = await proposal(sender, title, showAuthor, heights);
-    const submitted = await sender.request.post('/account/contributed-routes', {
-        headers: { 'X-XSRF-TOKEN': await xsrf(sender) },
-        data,
-    });
-    expect(submitted.ok()).toBe(true);
-    const { id } = await submitted.json();
-    return id;
 }
 
 test('review without heights has a visible slider and asks for a reason only when declining', async ({ page }) => {
@@ -445,7 +398,7 @@ test('inspect the map and notes, then approve the checked row from the list', as
         const visitor = await register(reader, t);
         const address = `/kart#14/60.001/10.001&r=${encodeRouteId(id)}`;
         // Exported GPX files hold the address from before the map moved, which must go on opening the route.
-        await reader.goto(`/map?r=${id}`);
+        await reader.goto(`/kart?r=${id}`);
         await liveMapReady(reader);
         await expect(preview).toContainText('Synthetic review text');
         await expect(preview).toContainText('Visible in preview');
@@ -471,7 +424,7 @@ test('inspect the map and notes, then approve the checked row from the list', as
         await reader.getByTestId('route-report-message').fill(note);
         await reader.getByTestId('route-report-submit').click();
         await expect(reader.getByTestId('route-report-sent')).toBeVisible();
-        await page.goto('/admin/turforslag?kind=reports');
+        await page.goto('/admin/turforslag');
         await page.getByRole('searchbox').fill(visitor);
         await expect.poll(() => new URL(page.url()).searchParams.get('q')).toBe(visitor);
         await expect(page.locator('tbody tr')).toHaveCount(1);
@@ -656,6 +609,17 @@ test('compare a second walker’s corrections to the published route before and 
         const parking = data.route.places[0]!;
         await editor.getByTestId('route-places-toggle').click();
         const list = editor.getByTestId('route-places');
+        const bridgeRow = list.getByTestId('route-place-open').filter({ hasText: bridge.name });
+        await bridgeRow.hover();
+        await expect(badge).toHaveClass(/highlighted/);
+        await expect(badge.locator('.walker-pin')).toHaveCSS('outline-style', 'solid');
+        await list.getByTestId('route-place-locate').first().hover();
+        await expect(badge).not.toHaveClass(/highlighted/);
+        await expect(editor.locator('.route-place-pin.highlighted')).toHaveAccessibleName(parking.name);
+        await editor.getByTestId('route-places-toggle').hover();
+        await expect(editor.locator('.route-place-pin.highlighted')).toHaveCount(0);
+        await bridgeRow.focus();
+        await expect(badge).toHaveClass(/highlighted/);
         await list.getByTestId('route-place-open').filter({ hasText: parking.name }).click();
         await expect(place).toContainText(parking.name);
         await expect(place).toContainText(parking.note);
@@ -677,7 +641,6 @@ test('compare a second walker’s corrections to the published route before and 
         await publish.click();
         const form = editor.getByTestId('submit-route');
         const next = form.getByTestId('route-next');
-        await next.click();
         await expect(form.getByTestId('submission-description')).toHaveValue(data.route.description);
         await form.getByTestId('submission-description').fill('Use the footbridge on the left.');
         await form.getByTestId('amendment-changes').fill('Clarified which bridge to take.');
@@ -821,5 +784,172 @@ test('a byline previews four routes, then opens the searchable collection, publi
         await expect(reader.getByTestId('route-preview-title')).toHaveText('Alder grove');
     } finally {
         await reader.close();
+    }
+});
+
+test('place photos use the shared viewer and stay pending until review', async ({ page, browser, baseURL }) => {
+    test.skip(!!databaseMissing() || !readMarker(), 'The admin test needs the suite database.');
+    const username = await administrator(page);
+    const title = 'Place ' + username.username;
+    const id = await submit(page, title, true);
+    await page.goto('/admin/turforslag?q=' + username.username);
+    await page.getByRole('button', { name: title, exact: true }).click();
+    await page
+        .getByRole('dialog')
+        .getByRole('button', { name: t('admin.reviews.approve') })
+        .click();
+    await expect(page.getByText(t('admin.reviews.done.approve'), { exact: true })).toBeVisible();
+    await page.goto('/kart?r=' + id);
+    await liveMapReady(page);
+    await page.getByTestId('route-places-toggle').click();
+    await page.getByTestId('route-place-open').first().click();
+    const place = page.getByTestId('route-place-dialog');
+    await place.getByTestId('add-place-photos').click();
+    const gallery = page.getByTestId('route-photo-gallery');
+    const data = await page.evaluate(() => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 64;
+        canvas.height = 48;
+        return canvas.toDataURL('image/jpeg').split(',')[1]!;
+    });
+    await gallery
+        .locator('input[type=file]')
+        .setInputFiles({ name: 'place.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(data, 'base64') });
+    await expect(gallery.locator('.photo-question')).toBeVisible();
+    await expect(gallery.getByRole('slider')).toHaveCount(0);
+    const desktop = page.viewportSize()!;
+    for (const size of [desktop, { width: 360, height: 740 }]) {
+        await page.setViewportSize(size);
+        const note = (await gallery.locator('.photo-question').boundingBox())!;
+        const map = (await gallery.locator('.photo-spot > svg').boundingBox())!;
+        const caption = (await gallery.locator('.photo-spot strong').boundingBox())!;
+        const icon = gallery.locator('.photo-spot strong svg');
+        await expect(icon).toBeVisible();
+        const symbol = (await icon.boundingBox())!;
+        expect(symbol.x + symbol.width).toBeLessThan(caption.x + caption.width);
+        expect(Math.abs(symbol.y + symbol.height / 2 - caption.y - caption.height / 2)).toBeLessThan(2);
+        expect(note.x + note.width).toBeLessThan(map.x);
+        expect(Math.abs(note.y - map.y)).toBeLessThan(2);
+        expect(caption.y).toBeGreaterThan(map.y + map.height);
+        expect(Math.abs(caption.x + caption.width / 2 - map.x - map.width / 2)).toBeLessThan(2);
+    }
+    await page.setViewportSize(desktop);
+    await gallery.locator('.photo-actions .primary').click();
+    await expect(gallery).toBeHidden();
+    const carousel = place.getByTestId('photo-carousel');
+    await expect(carousel).toContainText(t('photos.pending'));
+    await carousel.locator('.photo-row button').first().click();
+    await expect(gallery.locator('.photo-large')).toBeVisible();
+    await expect(gallery).toContainText(t('photos.pending'));
+    await expect(gallery.locator('.photo-credit')).toContainText(t('community.photos.sender'));
+    for (const size of [
+        { width: 320, height: 568 },
+        { width: 360, height: 740 },
+        { width: 667, height: 375 },
+    ]) {
+        await page.setViewportSize(size);
+        await expect(gallery.locator('.photo-credit')).toBeInViewport({ ratio: 1 });
+        await expect(gallery.locator('.photo-frame')).toBeInViewport({ ratio: 1 });
+        const actions = gallery.locator('.photo-actions');
+        const remove = (await actions.locator('.square').boundingBox())!;
+        const approve = (await actions.locator('.primary').boundingBox())!;
+        expect(Math.abs(remove.y + remove.height / 2 - approve.y - approve.height / 2)).toBeLessThan(2);
+    }
+    await page.setViewportSize(desktop);
+    await expect(gallery.getByRole('link', { name: '@' + username.username })).toHaveAttribute(
+        'href',
+        '/ruter/' + id + '/forfatter',
+    );
+    await page.keyboard.press('Escape');
+    await expect(place).toBeVisible();
+    await page.goto('/admin/turforslag?q=' + username.username);
+    await expect(page.locator('.review-marker')).toContainText(t('admin.reviews.marker_photo'));
+    const entry = page.locator('.review-open').filter({ hasText: title });
+    for (const width of [1728, 360]) {
+        await page.setViewportSize({ width, height: 800 });
+        const thumbnail = (await entry.locator('img').boundingBox())!;
+        const marker = (await page.locator('.review-marker').boundingBox())!;
+        const label = (await entry.locator('.review-caption > span').boundingBox())!;
+        if (width === 1728) {
+            expect(Math.abs(label.y + label.height / 2 - marker.y - marker.height / 2)).toBeLessThan(2);
+            expect(Math.abs(thumbnail.y + thumbnail.height / 2 - marker.y - marker.height / 2)).toBeLessThan(2);
+        } else {
+            expect(Math.abs(marker.x - label.x)).toBeLessThan(2);
+            expect(marker.x).toBeGreaterThanOrEqual(thumbnail.x + thumbnail.width);
+            expect(marker.x + marker.width).toBeLessThanOrEqual(width);
+        }
+    }
+    await page.setViewportSize(desktop);
+    await entry.click();
+    const review = page.getByRole('dialog', { name: t('admin.reviews.marker_photo') });
+    await expect(review.locator('.review-marker')).toContainText('North');
+    for (const size of [
+        { width: 320, height: 568 },
+        { width: 360, height: 740 },
+        { width: 667, height: 375 },
+        desktop,
+    ]) {
+        await page.setViewportSize(size);
+        const footer = review.locator('.review-actions:visible');
+        const map = (await review.locator('.photo-map').boundingBox())!;
+        expect(map.y + map.height).toBeLessThanOrEqual((await footer.boundingBox())!.y + 1);
+        await expect(review.getByRole('button', { name: t('admin.reviews.approve') })).toBeInViewport({ ratio: 1 });
+        await expect(review.getByRole('button', { name: t('admin.reviews.reject'), exact: true })).toBeInViewport({
+            ratio: 1,
+        });
+    }
+    await expect(review.locator('.review-marker svg')).toBeVisible();
+    await expect(review.getByRole('link', { name: title })).toBeVisible();
+    await expect(review.locator('.photo-map-pin')).toBeVisible();
+    const credits = review.locator('.maplibregl-ctrl-attrib');
+    await expect(credits).toHaveClass(/maplibregl-compact/);
+    await expect(credits).not.toHaveClass(/maplibregl-compact-show/);
+    await credits.locator('summary').click();
+    await expect(credits).toHaveClass(/maplibregl-compact-show/);
+    await credits.locator('summary').click();
+    await review.locator('.photo-map canvas').click();
+    await expect(review.getByRole('slider')).toHaveCount(0);
+    await expect(review.locator('.review-marker')).toContainText('North');
+    await expect(review.getByRole('button', { name: t('admin.reviews.reset_pin') })).toHaveCount(0);
+
+    const reviewer = await browser.newPage({ baseURL });
+    try {
+        await administrator(reviewer);
+        await reviewer.goto('/kart?r=' + id);
+        await liveMapReady(reviewer);
+        await reviewer.getByTestId('route-places-toggle').click();
+        await reviewer.getByTestId('route-place-open').first().click();
+        const marker = reviewer.getByTestId('route-place-dialog');
+        const photos = marker.getByTestId('photo-carousel');
+        await expect(photos).toContainText(t('photos.pending'));
+        await photos.locator('.photo-row button').first().click();
+        const viewer = reviewer.getByTestId('route-photo-gallery');
+        await expect(viewer.locator('.photo-large')).toBeVisible();
+        await expect(viewer.locator('.photo-credit')).toContainText(t('community.photos.sender'));
+        await expect(viewer.getByRole('link', { name: '@' + username.username })).toHaveAttribute(
+            'href',
+            '/ruter/' + id + '/forfatter',
+        );
+        const opened = reviewer.waitForEvent('popup');
+        await viewer.getByRole('link', { name: '@' + username.username }).click();
+        const profile = await opened;
+        await expect(profile.getByTestId('author-result')).toContainText(title);
+        await profile.close();
+        await viewer.getByRole('button', { name: t('community.photos.approve') }).click();
+        await expect(viewer).toBeHidden();
+        await expect(photos.locator('img')).toHaveAttribute('src', /\/api\/routes\/photos\//);
+        await expect(photos).not.toContainText(t('photos.pending'));
+        await expect(marker).toBeVisible();
+        await reviewer.keyboard.press('Escape');
+        await expect(marker).toBeHidden();
+        await reviewer.getByTestId('route-preview').locator('.photo-row button').first().click();
+        await expect(viewer.locator('.photo-place-name')).toContainText('North');
+        await expect(viewer.locator('.photo-place-name svg')).toBeVisible();
+        await viewer.locator('.photo-spot button').click();
+        await expect(viewer).toBeHidden();
+        await expect(reviewer.locator('.route-place-pin').first()).toBeVisible();
+        await expect(reviewer.getByTestId('route-photo-pin')).toHaveCount(0);
+    } finally {
+        await reviewer.close();
     }
 });

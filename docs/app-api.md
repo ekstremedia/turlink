@@ -137,7 +137,7 @@ A client calls `GET me` at every start:
 | `height_cm` | 50 to 280 | absent | Not used in any number yet |
 
 `friend_requests` counts requests waiting for an answer. `shared_trips` counts trips shared since
-`POST trips/shared/seen`. `/account/me` adds `admin: true` for an administrator.
+`POST trips/shared/seen`. `/account/me` adds `admin: true` and `badges.pending_reviews` for an administrator. The count covers pending routes, reports and direct photo uploads.
 
 ### The map's choices
 
@@ -911,6 +911,11 @@ because only its plan knew whom to credit.
 
 ### Route photos
 
+A public community route photo upload may include `place_kind` with `method=manual` and the exact
+published place coordinates. The server checks the route revision and place. The gallery returns
+`place_kind` for these photos. Renaming a place preserves its photos. Removing or relocating it hides
+them from the public gallery. The uploader and reviewer both receive 422 if they try to reposition a place photo.
+
 `kind` is `plan`, `trip` or `route` (a public route or outing). `id` is its UUID. The signed-in routes below
 give access only to the caller's own photos, including on public routes. All photo responses use `no-store`.
 
@@ -924,7 +929,9 @@ give access only to the caller's own photos, including on public routes. All pho
 | `GET /api/routes/{id}/photos?revision=` | Public, up to 100 photos, newest first |
 | `GET /api/routes/photos/{photo}/{size}` | Public photo. The two public reads share 240 requests a minute |
 
-Both lists return `{ photos }`. A photo is `{ id, lon, lat, method }`. The pin's `method` is `gps`, `time` or
+Both lists return `{ photos }`. A photo has `{ id, lon, lat, method }` and optional `taken_at_ms` and `photographer`.
+The latter is the current credited username. Link it to `/ruter/{id}/forfatter?photo={photo}` with the route and
+photo UUIDs. Anonymous submissions and older uncredited photos have no byline. The pin's `method` is `gps`, `time` or
 `manual`. All three pin fields are `null` for an unplaced photo. The private list also includes `gps: { lat, lon }`
 on plans and trips when known. Check it and the pin against [hidden zones](privacy.md#route-photos) before
 submitting selected photos, including on retries.
@@ -934,10 +941,19 @@ another copy. Along with the pin fields, send these values.
 
 - `revision` is a string. Send the current plan or trip revision (`412` if stale, empty string allowed for a
   followed trip). For public uploads and public lists use the route revision shown on the map (`409` if stale).
-- For `route` require explicit confirmation and send `public: true`. **Both sizes are public immediately.**
+- For `route` require a position on upload and update. Require explicit confirmation and send `public: true`. Direct uploads return
+  `review: "pending"`. The uploader’s list and pin edits include `review` for these photos (`pending`, `accepted`
+  or `rejected`). Merge pending photos into the uploader's preview using account URLs. Only approval makes either
+  size available publicly. Declined images remain visible in the owner’s gallery. Older photos and photos reviewed
+  with a route can omit this field.
   Omit it for a private plan or trip.
+- For a direct route upload, send the optional `locale` (`nb`, `nn`, `en` or `es`) for review feedback by email.
+  Missing or unsupported languages default to `nb`. A reviewer can correct an ordinary route photo’s public pin on approval.
 - `image` is standard base64 without a data URL prefix. Send JPEG, PNG or WebP up to 12 MiB, 8,192 pixels
   on either side and 25 megapixels. The JSON limit is 16 MiB plus 1 KiB.
+- `taken_at_ms` is optional UTC milliseconds from the camera, from 1800 through one day ahead. Omit it or send
+  `null` if unknown. Never substitute the upload time. Public uploads credit the signed-in username and appear
+  on the contributor page. A plan submitted anonymously keeps its photo credits anonymous too.
 - `gps` is `null` or the camera's `{ lat, lon }` with optional `altitude` in metres. Check the position and pin
   against hidden zones before sending. Only this GPS metadata survives in the two AVIF images (long sides at most
   2,048 and 320 pixels). Moving or removing a pin never changes it.
@@ -966,7 +982,7 @@ A suggestion is a copy. The trip or plan it was made from stays private, and a p
   include both endpoints. If the selection crosses a gap, show the straight line that will join it in the public
   copy and ask first. Without `join_gaps: true`, a selection that crosses a gap returns `422`.
 - To include photos, send `photo_ids` with up to 30 chosen UUIDs from that plan or trip. Each pin must be within
-  2 m of the submitted section. Unplaced photos are allowed. Approval makes the independent copies public,
+  2 m of the submitted section. Unplaced photos cannot be submitted. Approval makes the independent copies public,
   including any camera GPS in both sizes.
 - `PUT` sends a new version with `revision`, `from_index` and `to_index`. It can shorten the line and not extend it, so
   that an end that was left out never shows. The approved version stays public until the new one is approved.
@@ -993,6 +1009,8 @@ are open. The editor gets the approved copy alone. The uploader keeps ownership 
 3. A changed base returns `412`. A pending proposal or an unchanged route returns `409`. This also applies if you
    repeat a proposal after a lost reply. The original stays public during review and after a refusal. Only the
    sender receives the reason for a refusal.
+   A route retained after the owner deletes their account still accepts reviewed edits. The editor gains no
+   ownership. If the editor leaves or is banned, the pending proposal stops blocking further edits.
 
 The public history returns `{ revisions, more }` with up to 50 entries. Each has `revision`, `published_at`,
 `editor` (nullable) and `changes`. Pass the last ordinal as `before` to read the next page. It omits rejected

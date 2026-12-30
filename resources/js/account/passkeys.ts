@@ -6,6 +6,8 @@
 // Every reason but `aborted` is something to tell the person; `aborted` is the page's own doing (it cancelled the autofill
 // request to start the button's).
 
+import { csrfToken } from './csrf';
+
 /** Why a ceremony did not finish. */
 export type PasskeyFailure =
     /** The server refused the answer (unknown, expired or reused ceremony, wrong origin, ...): one message for all. */
@@ -139,12 +141,6 @@ function assertionJson(credential: PublicKeyCredential) {
             userHandle: response.userHandle ? encode(response.userHandle) : null,
         },
     };
-}
-
-/** The CSRF token the server keeps in a cookie for scripts (`PreventRequestForgery`), as Axios would send it back. */
-export function csrfToken(): string | null {
-    const cookie = document.cookie.split('; ').find((entry) => entry.startsWith('XSRF-TOKEN='));
-    return cookie ? decodeURIComponent(cookie.slice('XSRF-TOKEN='.length)) : null;
 }
 
 /** A JSON request to the server and the JSON it answers; a refusal is thrown as the reason the page can say. */

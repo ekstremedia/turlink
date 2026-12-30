@@ -47,6 +47,15 @@ pub(crate) struct Rendition {
 }
 
 impl Rendition {
+    /// A thumbnail selected through the published gallery for its uploader.
+    pub(crate) fn thumbnail(file_id: Option<Uuid>, disk: Option<String>, inline_bytes: Option<Vec<u8>>) -> Self {
+        Self {
+            file_id,
+            disk,
+            inline_bytes,
+        }
+    }
+
     /// Fetch only the requested size, using the disk it was saved to even after the default changes.
     pub(crate) async fn read(self, thumbnail: bool) -> laravel::Result<(&'static str, Bytes)> {
         if let Some(bytes) = self.inline_bytes {

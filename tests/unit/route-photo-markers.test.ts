@@ -18,16 +18,21 @@ const localPin = (id: string, offset: number): PhotoPin => ({
     thumbnail: '/thumbnail/' + id,
 });
 
-function mapPins(photos: PhotoPin[]) {
+function mapPins(photos: PhotoPin[], selected = false) {
     const scene = fakeMap();
     document.body.append(scene.container);
     const open = vi.fn();
-    const remove = showPins(scene.map as never, photos, false, words, open);
+    const remove = showPins(scene.map as never, photos, selected, words, open);
     const markers = () => scene.container.querySelectorAll<HTMLButtonElement>('.route-photo-marker');
     return { scene, open, remove, markers };
 }
 
 describe('a selected route’s photo markers', () => {
+    it('keeps pending thumbnails on the owner endpoint', () => {
+        expect(publicPins([{ id: 'p', review: 'pending', method: 'manual', lat: 60, lon: 10 }])).toEqual([
+            { id: 'p', lat: 60, lon: 10, thumbnail: '/account/route-photos/p/thumbnail', pending: true },
+        ]);
+    });
     it('maps the placed point, keeps unplaced photos off the line and never uses the original GPS', () => {
         const gps = { lon: 10.5, lat: 61 };
         expect(
@@ -70,6 +75,40 @@ describe('a selected route’s photo markers', () => {
         remove();
         expect(scene.listening()).toBe(0);
         expect(markers()).toHaveLength(0);
+    });
+
+    it('keeps the chosen photo as a cover without hiding the others after zooming', () => {
+        const { scene, remove, markers } = mapPins([localPin('a', 0), localPin('b', 0.05)], true);
+        const cover = markers()[0]!.querySelector('img');
+        expect(markers()[0]!.dataset.count).toBe('2');
+        scene.state.perDegree = 2000;
+        scene.fire('moveend');
+        expect(markers()).toHaveLength(2);
+        expect(markers()[0]!.querySelector('img')).toBe(cover);
+        expect(markers()[0]!.classList.contains('is-selected')).toBe(true);
+        expect(markers()[1]!.classList.contains('is-selected')).toBe(false);
+        remove();
+    });
+
+    it('retries a failed cover once and clears the placeholder on load', () => {
+        vi.useFakeTimers();
+        const { markers, remove } = mapPins([localPin('a', 0)]);
+        try {
+            const img = markers()[0]!.querySelector('img')!;
+            const retry = vi.spyOn(img, 'src', 'set');
+            img.dispatchEvent(new Event('error'));
+            vi.advanceTimersByTime(500);
+            expect(retry).toHaveBeenCalledWith('/thumbnail/a');
+            img.dispatchEvent(new Event('error'));
+            vi.advanceTimersByTime(500);
+            expect(retry).toHaveBeenCalledTimes(1);
+            expect(img.classList.contains('missing')).toBe(true);
+            img.dispatchEvent(new Event('load'));
+            expect(img.classList.contains('missing')).toBe(false);
+        } finally {
+            remove();
+            vi.useRealTimers();
+        }
     });
 
     it('supports keyboard browsing and dismissal without closing the underlying route', () => {

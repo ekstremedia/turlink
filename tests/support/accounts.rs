@@ -66,3 +66,18 @@ pub fn app_with_database_sessions() -> Application {
         .with_envs([("SESSION_DRIVER", "database")])
         .create()
 }
+
+/// Sign in and confirm the administrator password for browser requests.
+pub async fn door(app: &Application, admin: &User) -> laravel::testing::TestResponse {
+    let session = app
+        .post("/login")
+        .form([("email", admin.email.as_str()), ("password", test_password())])
+        .await;
+    let open = app
+        .post("/admin/confirm")
+        .with_cookies_from(&session)
+        .form([("password", test_password())])
+        .await;
+    open.assert_redirect_to("/admin");
+    open
+}

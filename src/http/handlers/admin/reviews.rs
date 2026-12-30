@@ -1,7 +1,7 @@
 //! Review the separate copies people sent, never their source trips. The list is small and paged.
 //! The full line and notes go only to the open review and stay out of Inertia history.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use laravel::config::Section;
 use laravel::db;
@@ -15,7 +15,10 @@ use serde_json::{Value, json};
 use crate::community_mail;
 use crate::config::tiles::Tiles;
 use crate::models::{Action, AdminAction, User};
-use crate::support::{Locale, community};
+use crate::support::{
+    Locale, community,
+    route_catalogue::{SOURCE, preview, publish, selection},
+};
 
 /// The queue's page. Its forms post under `/admin/reviews` (`routes::admin`).
 pub const PATH: &str = "/admin/turforslag";
@@ -42,14 +45,17 @@ pub(super) const SNAPSHOT_PREFIXES: &[&str] = &[
 
 /// Independent of email delivery. Only current submissions that can still be reviewed count.
 pub async fn pending() -> laravel::Result<i64> {
+    let publication = publish::photo_publication().await?;
     Ok(db::query!(
         "SELECT (SELECT count(*) FROM contributed_route_versions v
                    JOIN contributed_routes r ON r.latest_version = v.id
-                   JOIN users u ON u.id = r.owner_id
+                   LEFT JOIN users u ON u.id = r.owner_id
                    LEFT JOIN users e ON e.id = v.submitted_by
                   WHERE v.status = 'pending' AND e.banned_at IS NULL
+                    AND (r.owner_id IS NOT NULL OR r.published_version IS NOT NULL)
                     AND (v.base_revision IS NULL OR v.submitted_by IS NOT NULL) AND NOT r.removed AND NOT r.withdrawn
                     AND r.deleted_at IS NULL AND u.banned_at IS NULL)
+              + (SELECT count(*) FROM reviewable_photos({publication}))
               + (SELECT count(*) FROM route_reports p JOIN users u ON u.id = p.owner_id
                   WHERE p.status = 'pending' AND u.banned_at IS NULL)"
     )
@@ -58,26 +64,31 @@ pub async fn pending() -> laravel::Result<i64> {
     .unwrap_or_default())
 }
 
-/// One of the separate queues, and the ordering and filters kept in its URL.
+/// Ordering and filters for the shared review queue.
 #[laravel::query]
 pub struct Listing {
     route: Option<String>,
     q: Option<String>,
-    kind: Option<String>,
     status: Option<String>,
     sort: Option<String>,
     dir: Option<String>,
     page: Option<u64>,
 }
 
-/// A row of the current page. Reports have a page-local negative table key and their own stable UUID.
+/// A row of the current page. Reports and photos have a page-local negative table key and their own stable UUID.
 #[derive(Serialize, db::FromRow)]
 struct Row {
     id: i64,
     report: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    photo: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    place_kind: Option<String>,
     route_id: Uuid,
     title: String,
     username: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    profile: Option<String>,
     status: String,
     revision: Option<i64>,
     created_at: laravel::time::Timestamp,
@@ -93,8 +104,7 @@ struct Row {
     total: i64,
 }
 
-/// The selected queue, oldest first by default. Reports are separate so that no bulk operation
-/// intended for route versions can include a report. Filters and sorting never enter SQL as text.
+/// Rank all review items together. Use version IDs and photo UUIDs for decisions, never the page-local row numbers.
 pub async fn index(
     locale: Locale,
     Authenticated(admin): Authenticated<User>,
@@ -111,8 +121,6 @@ pub async fn index(
                 .any(|pair| pair == "route" || pair.starts_with("route="))
         });
     let route = listing.route.as_deref().and_then(|s| Uuid::parse_str(s).ok());
-    let reports = !linked && listing.kind.as_deref() == Some("reports");
-    let kind = if reports { "reports" } else { "routes" };
     let q = listing
         .q
         .filter(|_| !linked)
@@ -127,12 +135,12 @@ pub async fn index(
     let status = match listing.status.as_deref() {
         _ if linked => "accepted",
         Some(known @ ("all" | "accepted" | "rejected")) => known,
-        Some("resolved") if reports => "resolved",
-        Some("removed") if !reports => "removed",
+        Some("resolved") => "resolved",
+        Some("removed") => "removed",
         _ => "pending",
     };
     // A published version stays public during review of a newer draft, even if that draft is rejected.
-    let published = !reports && status == "accepted";
+    let published = status == "accepted";
     let sort = listing
         .sort
         .as_deref()
@@ -144,19 +152,20 @@ pub async fn index(
     let limit = super::PER_PAGE as i64;
     let asked = listing.page.unwrap_or(1).clamp(1, i32::MAX as u64) as i64;
     let today = super::calendar::today()?.to_string();
+    let publication = publish::photo_publication().await?;
     // One round trip, including the total and the last page when the last item on this one was decided.
     // Only the final page resolves approving usernames, by primary key, and compares the lines of a route that has
     // published reports. No geometry or JSON enters the sort.
     let rows = db::query!(
         "WITH items AS (
-            SELECT v.id, NULL::uuid AS report, r.id AS route_id, v.title, CASE WHEN u.banned_at IS NULL THEN u.username END AS username,
+            SELECT v.id, NULL::uuid AS report, NULL::uuid AS photo, r.id AS route_id, v.title, CASE WHEN u.banned_at IS NULL THEN u.username END AS username,
                    CASE WHEN r.removed THEN 'removed' ELSE v.status END AS status, v.revision, v.created_at,
-                   v.reviewed_by, v.reviewed_at
+                   v.reviewed_by, v.reviewed_at, u.id AS sender_id
               FROM contributed_routes r JOIN contributed_route_versions v
                 ON v.id = CASE WHEN {published} THEN r.published_version ELSE r.latest_version END
               LEFT JOIN users uploader ON uploader.id = r.owner_id
               LEFT JOIN users u ON u.id = CASE WHEN v.base_revision IS NULL THEN r.owner_id ELSE v.submitted_by END
-             WHERE NOT {reports} AND NOT r.withdrawn AND r.deleted_at IS NULL AND uploader.banned_at IS NULL
+             WHERE NOT r.withdrawn AND r.deleted_at IS NULL AND uploader.banned_at IS NULL
                AND (v.status = 'accepted' OR (u.banned_at IS NULL AND (v.base_revision IS NULL OR u.id IS NOT NULL)))
                AND (NOT {linked} OR r.id = {route})
                AND (r.owner_id IS NOT NULL OR r.published_version IS NOT NULL)
@@ -164,11 +173,18 @@ pub async fn index(
                AND ({q} = '' OR v.title ILIKE {pattern} ESCAPE '!' OR u.username ILIKE {pattern} ESCAPE '!'
                     OR r.id::text = {q})
             UNION ALL
-            SELECT NULL, p.id, p.route_id, p.category, u.username, p.status, NULL, p.created_at, NULL, NULL
+            SELECT NULL, p.id, NULL, p.route_id, p.category, u.username, p.status, NULL, p.created_at, NULL, NULL, u.id
               FROM route_reports p JOIN users u ON u.id = p.owner_id
-             WHERE {reports} AND u.banned_at IS NULL AND ({status} = 'all' OR p.status = {status})
+             WHERE NOT {linked} AND u.banned_at IS NULL AND ({status} = 'all' OR p.status = {status})
                AND ({q} = '' OR p.message ILIKE {pattern} ESCAPE '!' OR u.username ILIKE {pattern} ESCAPE '!'
                     OR p.category ILIKE {pattern} ESCAPE '!' OR p.route_id::text = {q})
+            UNION ALL
+            SELECT NULL, NULL, p.id, p.subject, coalesce(r.title, ''), u.username, 'pending', NULL, p.created_at, NULL, NULL, u.id
+              FROM reviewable_photos({publication}) p JOIN users u ON u.id = p.owner_id
+              LEFT JOIN public_contributed_routes r ON r.route_id = p.subject
+             WHERE NOT {linked} AND {status} IN ('pending', 'all')
+               AND ({q} = '' OR r.title ILIKE {pattern} ESCAPE '!' OR u.username ILIKE {pattern} ESCAPE '!'
+                    OR p.subject::text = {q})
         ), ranked AS (
             SELECT *, count(*) OVER () AS total, row_number() OVER (ORDER BY
                 CASE WHEN NOT {desc} AND {sort} = 'created_at' THEN created_at END ASC,
@@ -177,13 +193,18 @@ pub async fn index(
                     WHEN 'username' THEN username WHEN 'status' THEN status END END ASC,
                 CASE WHEN {desc} THEN CASE {sort} WHEN 'title' THEN lower(title)
                     WHEN 'username' THEN username WHEN 'status' THEN status END END DESC,
-                id, report) AS pos FROM items
+                id, report, photo) AS pos FROM items
         )
-        SELECT coalesce(i.id, -pos) AS id, report, route_id, title, username, status, revision, i.created_at, total,
+        SELECT coalesce(i.id, -pos) AS id, report, photo, route_id, title, username, status, revision, i.created_at, total,
+               (SELECT f.place_kind FROM route_photos f WHERE f.id=i.photo) AS place_kind,
+               CASE WHEN i.username IS NOT NULL THEN coalesce(
+                   photo_sender_profile(i.sender_id,i.username,{publication}),
+                   '/admin/brukere/' || i.sender_id
+               ) END AS profile,
                CASE WHEN i.status = 'accepted'
                     THEN (SELECT username FROM users WHERE id = i.reviewed_by) END AS approved_by,
                CASE WHEN i.status = 'accepted' THEN i.reviewed_at END AS approved_at,
-               CASE WHEN i.status = 'pending' AND i.report IS NULL THEN (
+               CASE WHEN i.status = 'pending' AND i.id IS NOT NULL THEN (
                    SELECT nullif(count(*), 0) FROM route_reports p JOIN users u ON u.id = p.owner_id
                     WHERE p.route_id = i.route_id AND p.status = 'accepted' AND p.category <> 'privacy'
                       AND u.banned_at IS NULL AND (p.expires_on IS NULL OR p.expires_on >= {today}::date)
@@ -202,7 +223,15 @@ pub async fn index(
         .uri()
         .query()
         .map_or_else(|| PATH.to_owned(), |query| format!("{PATH}?{query}"));
-    let mut prefixes = vec!["admin.nav.", "admin.table.", "nav.", "common."];
+    let mut prefixes = vec![
+        "admin.nav.",
+        "admin.table.",
+        "nav.",
+        "common.",
+        "community.photos.relief",
+        "community.photos.distance",
+        "community.photos.place_map",
+    ];
     prefixes.extend_from_slice(SNAPSHOT_PREFIXES);
     Ok(inertia::render(
         "admin/Reviews",
@@ -211,10 +240,11 @@ pub async fn index(
             languages => Locale::switcher(&address),
             tilesUrl => tiles.url.as_str(),
             rows, total, page, pages,
+            reviewViewer => admin_id,
             if linked {
                 linkedRoute => true,
             }
-            filters => json!({ "kind":kind, "status":status, "q":q, "sort":sort, "dir":dir }),
+            filters => json!({ "status":status, "q":q, "sort":sort, "dir":dir }),
         },
     ))
 }
@@ -224,6 +254,7 @@ pub async fn index(
 #[validate(authenticated)]
 pub struct Inspect {
     version: Option<i64>,
+    photo: Option<String>,
     report: Option<String>,
     action: Option<i64>,
     published: Option<i64>,
@@ -234,12 +265,61 @@ fn parse_id(id: &str) -> laravel::Result<Uuid> {
     id.parse().ok().or_abort(422)
 }
 
+async fn photo_location(id: Uuid, publication: Option<i64>) -> laravel::Result<Value> {
+    let (mut point, subject, target) = db::query!(
+        "SELECT jsonb_build_object('lon',p.lon,'lat',p.lat,'title',r.title,'revision',r.id::text,
+                     'place',CASE WHEN p.place_kind IS NOT NULL THEN
+                         (SELECT place->>'name' FROM jsonb_array_elements(r.metadata->'places') place
+                          WHERE place->>'kind'=p.place_kind AND (place->>'lon')::float8=p.lon AND (place->>'lat')::float8=p.lat LIMIT 1) END,
+                     'lines',ST_AsGeoJSON(ST_Multi(ST_Force2D(r.geom)), 6)::jsonb->'coordinates'),p.subject,p.target
+             FROM reviewable_photos({publication}) v JOIN route_photos p ON p.id=v.id
+             LEFT JOIN public_contributed_routes r ON p.target='community' AND r.route_id=p.subject WHERE v.id={id}"
+    )
+    .select_one_as::<(Value, Uuid, String)>()
+    .await?
+    .or_abort(404)?;
+    if target != "community" {
+        let active = publish::active(laravel::now().timestamp()).await?.or_abort(409)?;
+        laravel::abort_if(Some(active.sequence) != publication, 409)?;
+        let selected = selection::find(&active, subject).await?.or_abort(404)?;
+        let route = preview::preview(&active, subject, selected, None)
+            .await?
+            .or_abort(404)?;
+        point["revision"] = json!(active.sequence.to_string());
+        point["lines"] = json!(route.picture.lines);
+        point["title"] = json!(route.result.summary.name);
+    }
+
+    Ok(point)
+}
+
+// Only accept a distance. Derive the public pin from the same segmented route as the preview.
+async fn corrected_pin(id: Uuid, metres: f64, revision: &str, publication: Option<i64>) -> laravel::Result<(f64, f64)> {
+    let mut location = photo_location(id, publication).await?;
+    laravel::abort_if(location["revision"] != revision, 409)?;
+    let lines: Vec<Vec<[f64; 2]>> = serde_json::from_value(location["lines"].take()).ok().or_abort(409)?;
+    let guide = community::photo_guide(&lines).or_abort(409)?;
+    laravel::abort_if(
+        !metres.is_finite() || metres < 0.0 || metres > guide.length_m() + 0.001,
+        422,
+    )?;
+    Ok(guide.place(metres))
+}
+
 /// Details are a JSON response, never a page prop, URL parameter with private text or flash.
 /// Opening the preview alone does not mark the route as reviewed.
 pub async fn details(
     Authenticated(user): Authenticated<User>,
     Valid(form): Valid<Inspect>,
 ) -> laravel::Result<Json<Value>> {
+    if let Some(photo) = form.photo {
+        laravel::abort_if(
+            form.version.is_some() || form.report.is_some() || form.action.is_some() || form.published.is_some(),
+            422,
+        )?;
+        let id = parse_id(&photo)?;
+        return Ok(Json(photo_location(id, publish::photo_publication().await?).await?));
+    }
     let admin = user.id as i64;
     let detail = match (form.version, form.report, form.action, form.published) {
         (None, None, None, Some(version)) => {
@@ -356,12 +436,12 @@ async fn report(id: Uuid) -> laravel::Result<Value> {
 pub struct Decision {
     #[validate(
         bail,
-        min_items(1).message("api.error.invalid"),
         max_items(25).message("api.error.out_of_range"),
         each(min_value(1).message("api.error.invalid")).invalid("api.error.invalid"),
         invalid = "api.error.invalid"
     )]
     ids: Vec<i64>,
+    photos: Option<Vec<String>>,
     // Which public version was shown when asking to take a route down.
     published: Option<i64>,
     #[validate(required.message("api.error.required"))]
@@ -388,12 +468,23 @@ pub async fn decide(
     Authenticated(admin): Authenticated<User>,
     Valid(form): Valid<Decision>,
 ) -> laravel::Result<Json<Value>> {
+    let photos = form.photos.unwrap_or_default();
+    laravel::abort_if(form.ids.len() + photos.len() > 25, 422)?;
+    let photos = photos
+        .iter()
+        .map(|id| parse_id(id))
+        .collect::<laravel::Result<BTreeSet<_>>>()?;
     let ids: BTreeSet<_> = form.ids.into_iter().collect();
+    let count = ids.len() + photos.len();
+    laravel::abort_if(count == 0, 422)?;
     let reason = form.reason.as_deref().map(str::trim).filter(|s| !s.is_empty());
     let from_queue = form.action == "approve_selected";
+    let decline = form.action == "reject_selected" && ids.is_empty();
+    laravel::abort_if(!photos.is_empty() && !from_queue && !decline, 422)?;
     let action = match form.action.as_str() {
+        "reject_selected" if decline && reason.is_some() && form.published.is_none() => Action::RejectPhoto,
         "approve" if !ids.is_empty() => Action::ApproveRoute,
-        "approve_selected" if !ids.is_empty() && reason.is_none() && form.published.is_none() => Action::ApproveRoute,
+        "approve_selected" if reason.is_none() && form.published.is_none() => Action::ApproveRoute,
         "review" if ids.len() == 1 => Action::ReviewRoute,
         "reject" if ids.len() == 1 && reason.is_some() => Action::RejectRoute,
         "remove" if ids.len() == 1 && reason.is_some() => Action::RemoveRoute,
@@ -403,10 +494,14 @@ pub async fn decide(
         for &version in &ids {
             decide_one(admin.id as i64, version, action, reason, form.published, from_queue).await?;
         }
+        if !photos.is_empty() {
+            let publication = lock_catalogue().await?;
+            decide_photos(admin.id, &photos, !decline, reason, publication).await?;
+        }
         Ok(())
     })
     .await?;
-    Ok(Json(json!({ "count": ids.len() })))
+    Ok(Json(json!({ "count": count })))
 }
 
 async fn decide_one(
@@ -422,7 +517,7 @@ async fn decide_one(
     let from_publication = action == Action::RemoveRoute && published == Some(version);
     let row = db::query!(
         "SELECT r.owner_id, v.status, r.published_version, v.id AS latest_version, v.submitted_by AS submitter,
-                v.base_revision IS NULL OR (e.id IS NOT NULL AND e.banned_at IS NULL AND EXISTS(
+                (v.base_revision IS NULL AND r.owner_id IS NOT NULL) OR (e.id IS NOT NULL AND e.banned_at IS NULL AND EXISTS(
                    SELECT 1 FROM contributed_route_versions p WHERE p.id = r.published_version
                       AND p.revision = v.base_revision AND p.status = 'accepted')) AS current_base
            FROM contributed_routes r JOIN contributed_route_versions v ON v.id = r.latest_version
@@ -457,7 +552,8 @@ async fn decide_one(
         .statement()
         .await?;
     } else {
-        if row.status != "pending" || row.owner_id.is_none() || !row.current_base {
+        // A retained public route can have an editor even after the original owner leaves.
+        if row.status != "pending" || subject.is_none() || !row.current_base {
             laravel::abort!(409);
         }
         if action == Action::ReviewRoute || (action == Action::ApproveRoute && !from_queue) {
@@ -500,7 +596,7 @@ async fn decide_one(
         .await?;
     }
     AdminAction::record_route(admin as u64, action, subject, version).await?;
-    if row.owner_id.is_some() {
+    if subject.is_some() {
         let status = match action {
             Action::ApproveRoute => "accepted",
             Action::RejectRoute => "rejected",
@@ -526,6 +622,8 @@ pub struct Moderation {
     )]
     reason: Option<String>,
     expires_on: Option<String>,
+    along_m: Option<f64>,
+    revision: Option<String>,
 }
 
 /// Recheck the public identity before deciding. Catalogue reads use their own read-only transaction.
@@ -581,4 +679,128 @@ pub async fn moderate(
     })
     .await?;
     Ok(Json(json!({ "status": status })))
+}
+
+/// Pending map thumbnails for one public route, behind the same guards as individual reviews.
+pub async fn route_photos(Params(route): Params<String>) -> laravel::Result<Json<Value>> {
+    let route = parse_id(&route)?;
+    let publication = publish::photo_publication().await?;
+    let photos = db::query!(
+        "SELECT jsonb_strip_nulls(jsonb_build_object('id',p.id,'lon',p.lon,'lat',p.lat,'method',p.method,
+                'place_kind',p.place_kind,'review','pending','photographer',u.username,
+                'profile',photo_sender_profile(u.id,u.username,{publication})))
+         FROM route_photos p JOIN reviewable_photos({publication}) v ON v.id=p.id JOIN users u ON u.id=p.owner_id
+         WHERE p.kind='route' AND p.subject={route} AND p.review='pending'
+         ORDER BY p.created_at,p.id LIMIT 100"
+    )
+    .select_as::<Value>()
+    .await?;
+    Ok(Json(json!({"photos":photos})))
+}
+
+/// Request a small rendition for a queue row and the full image for inspection.
+#[laravel::query]
+pub struct Preview {
+    size: Option<String>,
+}
+
+/// Only a pending public contribution may be inspected behind the review door.
+pub async fn photo(
+    Params(id): Params<String>,
+    Query(preview): Query<Preview>,
+) -> laravel::Result<laravel::http::Response> {
+    let id = parse_id(&id)?;
+    let publication = publish::photo_publication().await?;
+    let thumb = preview.size.as_deref() == Some("thumbnail");
+    let photo = db::query!(
+        "SELECT p.file_id,f.disk,CASE WHEN {thumb} THEN p.thumbnail ELSE p.image END AS inline_bytes FROM reviewable_photos({publication}) v
+         JOIN route_photos p ON p.id=v.id LEFT JOIN route_photo_files f ON f.id=p.file_id WHERE v.id={id}"
+    )
+    .select_one_as::<crate::support::route_photo_storage::Rendition>()
+    .await?
+    .or_abort(404)?;
+    crate::http::handlers::api::route_photos::picture(photo, thumb).await
+}
+
+/// A second decision, withdrawal or deletion cannot publish a stale review.
+pub async fn moderate_photo(
+    Authenticated(admin): Authenticated<User>,
+    Valid(form): Valid<Moderation>,
+) -> laravel::Result<Json<Value>> {
+    let id = parse_id(&form.id)?;
+    let reason = form.reason.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    let approve = match form.action.as_str() {
+        "approve" if reason.is_none() => true,
+        "reject" if reason.is_some() && form.along_m.is_none() => false,
+        _ => laravel::abort!(422),
+    };
+    db::transaction(async |_| {
+        let publication = lock_catalogue().await?;
+        if let Some(metres) = form.along_m {
+            let revision = form.revision.as_deref().or_abort(422)?;
+            // A publication change must wait until the corrected point and decision commit together.
+            db::query!(
+                "SELECT c.id FROM contributed_routes c JOIN route_photos p ON p.subject=c.id
+                        WHERE p.id={id} AND p.target='community' FOR SHARE OF c"
+            )
+            .scalar::<Uuid>()
+            .await?;
+            let (lat, lon) = corrected_pin(id, metres, revision, publication).await?;
+            db::query!(
+                "UPDATE route_photos SET lat={lat},lon={lon},method='manual'
+                 WHERE id={id} AND review='pending' AND place_kind IS NULL RETURNING id"
+            )
+            .scalar::<Uuid>()
+            .await?
+            .or_abort(422)?;
+        }
+        let status = decide_photos(admin.id, &BTreeSet::from([id]), approve, reason, publication).await?;
+        Ok(Json(json!({"status":status})))
+    })
+    .await
+}
+
+// Publication switches take an exclusive lock on this pointer.
+async fn lock_catalogue() -> laravel::Result<Option<i64>> {
+    db::query!("SELECT source FROM route_publication_pointer WHERE source={SOURCE} FOR SHARE")
+        .scalar::<String>()
+        .await?;
+    publish::photo_publication().await
+}
+
+// Lock in UUID order after the route versions. A missing or already decided photo rolls back the batch.
+async fn decide_photos(
+    admin: u64,
+    photos: &BTreeSet<Uuid>,
+    approve: bool,
+    reason: Option<&str>,
+    publication: Option<i64>,
+) -> laravel::Result<&'static str> {
+    let status = if approve { "accepted" } else { "rejected" };
+    let ids = json!(photos).to_string();
+    let owners = db::query!(
+        "WITH chosen AS (
+          SELECT p.id FROM route_photos p JOIN reviewable_photos({publication}) v ON v.id=p.id
+          WHERE p.id IN (SELECT value::uuid FROM jsonb_array_elements_text({ids}::jsonb))
+          ORDER BY p.id FOR UPDATE OF p)
+         UPDATE route_photos p SET review={status}, review_reason={reason}, updated_at=now()
+         FROM chosen c WHERE p.id=c.id AND p.review='pending' RETURNING p.owner_id,p.subject,p.id"
+    )
+    .select_as::<(i64, Uuid, Uuid)>()
+    .await?;
+    laravel::abort_if(owners.len() != photos.len(), 409)?;
+    let action = if approve {
+        Action::ApprovePhoto
+    } else {
+        Action::RejectPhoto
+    };
+    AdminAction::record_photos(admin, action, owners.iter().map(|row| row.0)).await?;
+    let mut feedback = BTreeMap::new();
+    for (owner, route, id) in owners {
+        feedback.entry((owner, route)).or_insert_with(Vec::new).push(id);
+    }
+    for ((owner, _), photos) in feedback {
+        community_mail::photos_decided(owner, photos, approve).await?;
+    }
+    Ok(status)
 }

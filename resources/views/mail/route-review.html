@@ -17,7 +17,9 @@
         {% endif %}
         {% if changes %}
             <h3 style="margin: 0 0 6px; font-size: 17px; line-height: 24px;">{{ changes.heading }}</h3>
-            <p style="margin: 0 0 12px; white-space: pre-line;">{{ changes.summary }}</p>
+            {% if changes.summary %}
+                <p style="margin: 0 0 12px; white-space: pre-line;">{{ changes.summary }}</p>
+            {% endif %}
             {% if changes.items %}
                 <ul style="margin: 0 0 20px; padding-left: 22px;">
                     {% for item in changes.items %}<li style="margin-bottom: 4px;">{{ item }}</li>{% endfor %}
@@ -25,6 +27,33 @@
             {% endif %}
         {% endif %}
     {% endif %}
+    {% for card in cards %}
+        {% if mail_text %}
+            <p>{{ card.label }} · {{ card.location }}</p>
+        {% else %}
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#eef4eb"
+                   style="table-layout: fixed; margin: 14px 0 18px; border-radius: 14px; background: #eef4eb;">
+                <tr>
+                    <td colspan="2" style="padding: 12px 14px 8px; font-size: 14px; line-height: 22px; color: #12553f;">
+                        <strong style="white-space: nowrap;">{{ card.label }}</strong>
+                        <span style="color: #425f53;">&nbsp; · &nbsp;{{ card.location }}</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td {% if not card.map %}colspan="2"{% endif %} align="center" style="padding: 4px 6px 12px 12px;">
+                        <a href="{{ url }}"><img src="{{ card.image }}" alt="{{ card.label }}" width="234"
+                            style="display: block; width: 100%; max-width: 234px; height: auto; border-radius: 10px; border: 0;"></a>
+                    </td>
+                    {% if card.map %}
+                        <td style="padding: 4px 12px 12px 6px;">
+                            <a href="{{ url }}"><img src="{{ card.map }}" alt="{{ card.location }}" width="234"
+                                style="display: block; width: 100%; height: auto; border-radius: 10px; border: 0;"></a>
+                        </td>
+                    {% endif %}
+                </tr>
+            </table>
+        {% endif %}
+    {% endfor %}
 {% endblock %}
 
 {% block reason %}

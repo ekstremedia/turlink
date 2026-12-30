@@ -443,22 +443,15 @@ const saveable = computed(() => {
 
 /** The sentence for a screen reader that says what was opened (or is being drawn), with the singular for one point. */
 const opened = computed(() => {
-    const now = state.value;
-    if (now.status !== 'ready') return '';
-    const { name, track } = now;
-    if (track.line === 'none') {
-        const count = number(track.waypoints.length);
-        return track.waypoints.length === 1
-            ? t('gpx.status.ready_waypoints_one', { name, count })
-            : t('gpx.status.ready_waypoints', { name, count });
-    }
-    const count = number(track.pointCount);
-    if (track.edit.drawn) {
-        return track.pointCount === 1
-            ? t('gpx.status.drawing_one', { name, count })
-            : t('gpx.status.drawing', { name, count });
-    }
-    return track.pointCount === 1 ? t('gpx.status.ready_one', { name, count }) : t('gpx.status.ready', { name, count });
+    if (!ready.value) return '';
+    const { name, track } = ready.value;
+    const places = track.line === 'none';
+    const total = places ? track.waypoints.length : track.pointCount;
+    const values = { name, count: number(total) };
+    if (places)
+        return total === 1 ? t('gpx.status.ready_waypoints_one', values) : t('gpx.status.ready_waypoints', values);
+    if (track.edit.drawn) return total === 1 ? t('gpx.status.drawing_one', values) : t('gpx.status.drawing', values);
+    return total === 1 ? t('gpx.status.ready_one', values) : t('gpx.status.ready', values);
 });
 </script>
 

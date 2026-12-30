@@ -43,6 +43,15 @@ beforeEach(() => {
         this.removeAttribute('open');
     };
     vi.stubGlobal('fetch', send);
+    vi.stubGlobal(
+        'URL',
+        class extends URL {
+            static createObjectURL() {
+                return 'blob:preview';
+            }
+            static revokeObjectURL() {}
+        },
+    );
     send.mockReset();
     close.mockReset();
     locate.mockReset();
@@ -192,23 +201,21 @@ describe('route photo gallery', () => {
         await pick(panel);
         expect(changed).not.toHaveBeenCalled();
         expect(send).toHaveBeenCalledTimes(2);
-        expect(prepare).not.toHaveBeenCalled();
-        expect(panel.textContent).toContain('camera-0.jpg');
+        await vi.waitFor(() => expect(panel.querySelector('.photo-large')?.getAttribute('src')).toBe('blob:preview'));
+        expect(prepare).toHaveBeenCalledOnce();
         expect(panel.textContent).toContain(nb['community.photos.confirm_note']);
-        expect(document.activeElement).toBe(panel.querySelector('.photo-question'));
+        expect(document.activeElement).toBe(panel.querySelector('.photo-nav strong'));
         expect(panel.querySelector('.photo-actions .primary')?.textContent).toContain(nb['community.photos.publish']);
         await click(panel, '.photo-actions .primary');
-        await vi.waitFor(() => expect(panel.querySelector('.photo-large')).toBeTruthy());
-        expect(panel.querySelector('.photo-large')?.getAttribute('src')).toBe(
-            `/account/route-photos/${photo.id}/image`,
-        );
-        expect(changed).toHaveBeenCalledOnce();
+        await vi.waitFor(() => expect(close).toHaveBeenCalledOnce());
+        expect(changed).toHaveBeenCalledExactlyOnceWith([photo]);
         const [url, request] = send.mock.calls[2]!;
         expect(url).toBe(`/account/route-photos/for/route/${id}`);
         expect(request).toMatchObject({ method: 'POST', cache: 'no-store', headers: { 'X-Expected-Account': '123' } });
         expect(JSON.parse(request!.body as string)).toEqual({
             revision: '3',
             public: true,
+            locale: 'nb',
             image: btoa('upright pixels'),
             gps: { lat: 60.0001, lon: 10.005, altitude: 33 },
             lon: photo.lon,

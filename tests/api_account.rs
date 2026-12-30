@@ -191,8 +191,14 @@ async fn only_the_administrators_own_web_session_gets_the_panel_hint(app: Applic
         let body = response.json();
         assert_eq!(body["user"], app_user(&admin));
         match mount {
-            Mount::Account => assert_eq!(body["admin"], true),
-            Mount::Api => assert!(body.get("admin").is_none()),
+            Mount::Account => {
+                assert_eq!(body["admin"], true);
+                assert_eq!(body["badges"]["pending_reviews"], 0);
+            }
+            Mount::Api => {
+                assert!(body.get("admin").is_none());
+                assert!(body["badges"].get("pending_reviews").is_none());
+            }
         }
     }
     Ok(())

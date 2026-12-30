@@ -75,10 +75,14 @@ It prints a new password once and signs the account out everywhere. Passkeys sta
 
 ## Reviews
 
-People can submit a route for everybody, and report on published ones. Both wait at `/admin/turforslag`, oldest first.
+At `/admin/turforslag`, search and sort pending routes, reports and photos together. The oldest items appear first.
+Open review tabs refresh through private WebSocket hints. Only the guarded page supplies the rows.
+Sender links open a public contributor page when available and the admin account page otherwise.
+Photo approvals and declines send one email per uploader and route.
+Select up to 25 routes and photos on the current page to publish together. You can also decline a selection of
+photos. Reports need individual review. If any item has already been decided, the whole batch is cancelled.
 
 - Open the current version and choose **Approve and publish**. This records the review and approval together.
-  The list also lets you approve up to 25 routes at once.
 - For a change to a published route, compare it with the version the editor started with. The dashed line shows the
   other path. The comparison remains available from the decision in the log.
 - New, changed and removed places have separate groups. Select an entry to zoom to its position. Unchanged
@@ -94,9 +98,26 @@ People can submit a route for everybody, and report on published ones. Both wait
 
 With a real mailer, administrators get an email about each submission, and the sender one about the decision. For a
 report it holds neither its text nor its place, only a link to the route. For a route it holds the title, a drawing of
-the line and, to administrators, the sender's username.
-When an edit is published, the editor and the original uploader each receive the change summary and a comparison.
+the line with blue pins for places and, to administrators, the sender's username.
+When an edit is published, the editor and the original uploader each receive the editor's note and one comparison
+in their own language. Purple cameras on the drawing mark the public photo positions on the updated route.
+The drawing highlights changed features and fades the rest. Photo changes count from the previous approval.
 An uploader who edits their own route gets one message.
+
+Confirmed administrators can open a pending thumbnail on the map and approve the full photo there.
+The route and place galleries use the same review decision, audit log and email as the queue.
+The viewer links the sender’s username to a public route or photo byline when one exists. Otherwise it shows the username alone.
+The map loads up to 100 pending photos for the selected route, oldest first. Open the queue for declines or corrections.
+
+The queue labels marker submissions with the place icon and type. The review dialog shows the place name.
+Open a photo thumbnail to inspect the full image and its pin on the published route. The route link opens in
+a new tab so you can keep your selection. Approval publishes the photo in both sizes. The uploader gets one email per route
+with the approved thumbnails in route order, each beside its own pin and distance. Only regular route photos can be repositioned.
+Clicking away from the route keeps your correction. If the route changes before approval, reopen the photo and check the new line.
+Photos for catalogue entries that are no longer current leave the queue and cannot be approved from an older page.
+A marker photo stays at its place when approved, including when the place is off the route. A decline leaves it in
+the uploader’s private gallery. The queue excludes private trip and
+plan photos. Photos selected when submitting a new route remain part of the route decision.
 
 ## The log
 

@@ -21,6 +21,8 @@ type Edit = { id: string; title: string; published_at: string; revision: number;
 const props = defineProps<{
     languages: LanguageLink[];
     anchor: string;
+    photoAnchor?: string | null;
+    photos?: { route: string; photo: string; title: string | null; date: string; count: number }[];
     author: string;
     gravatar: string | null;
     viewerId: number | null;
@@ -72,6 +74,7 @@ function update(change: Partial<Filters>, replace = false, focus?: 'routes' | 'e
     if (q !== requested.value.q) filters.page = 1;
     requested.value = filters;
     const params = new URLSearchParams();
+    if (props.photoAnchor) params.set('photo', props.photoAnchor);
     if (q) params.set('q', q);
     if (filters.sort !== 'date') params.set('sort', filters.sort);
     if (filters.dir !== natural(filters.sort)) params.set('dir', filters.dir);
@@ -299,29 +302,54 @@ async function ask() {
                         @turn="update({ page: $event }, false, 'routes')"
                     />
                 </section>
-                <section id="edits" aria-labelledby="author-edits-label">
-                    <h2 id="author-edits-label" tabindex="-1">{{ t('contributor.edits') }}</h2>
-                    <ol v-if="edits.length" class="author-edits">
-                        <li v-for="edit in edits" :key="edit.id + ':' + edit.revision" data-testid="author-edit">
-                            <a :href="routeUrl(edit.id)">
-                                <strong>{{ edit.title }}</strong>
-                                <AppIcon name="chevron-right" :size="17" />
-                                <small
-                                    ><time :datetime="edit.published_at">{{ date(edit.published_at) }}</time> ·
-                                    {{ t('contributor.revision', { version: number(edit.revision) }) }}</small
-                                >
-                            </a>
-                            <p v-if="edit.changes">{{ edit.changes }}</p>
-                        </li>
-                    </ol>
-                    <p v-else class="author-empty">{{ t('contributor.no_edits') }}</p>
-                    <AuthorPager
-                        :label="t('contributor.edits')"
-                        :page="filters.edits_page"
-                        :pages="Math.ceil(stats.edits / perPage)"
-                        @turn="update({ edits_page: $event }, false, 'edits')"
-                    />
-                </section>
+                <div>
+                    <section v-if="photos?.length" class="author-photos" aria-labelledby="author-photos-label">
+                        <h2 id="author-photos-label">{{ t('contributor.photos') }}</h2>
+                        <ol class="author-edits">
+                            <li v-for="entry in photos" :key="entry.photo" data-testid="author-photo">
+                                <a :href="routeUrl(entry.route)">
+                                    <img
+                                        :src="`/api/routes/photos/${entry.photo}/thumbnail`"
+                                        alt=""
+                                        loading="lazy"
+                                        width="56"
+                                        height="56"
+                                    />
+                                    <strong>{{ entry.title || t('nav.to_map') }}</strong>
+                                    <small
+                                        >{{ t('contributor.photo_count', { count: number(entry.count) }) }} ·
+                                        <time :datetime="entry.date">{{
+                                            date(entry.date, { dateStyle: 'medium', timeZone: 'UTC' })
+                                        }}</time>
+                                    </small>
+                                </a>
+                            </li>
+                        </ol>
+                    </section>
+                    <section id="edits" aria-labelledby="author-edits-label">
+                        <h2 id="author-edits-label" tabindex="-1">{{ t('contributor.edits') }}</h2>
+                        <ol v-if="edits.length" class="author-edits">
+                            <li v-for="edit in edits" :key="edit.id + ':' + edit.revision" data-testid="author-edit">
+                                <a :href="routeUrl(edit.id)">
+                                    <strong>{{ edit.title }}</strong>
+                                    <AppIcon name="chevron-right" :size="17" />
+                                    <small
+                                        ><time :datetime="edit.published_at">{{ date(edit.published_at) }}</time> ·
+                                        {{ t('contributor.revision', { version: number(edit.revision) }) }}</small
+                                    >
+                                </a>
+                                <p v-if="edit.changes">{{ edit.changes }}</p>
+                            </li>
+                        </ol>
+                        <p v-else class="author-empty">{{ t('contributor.no_edits') }}</p>
+                        <AuthorPager
+                            :label="t('contributor.edits')"
+                            :page="filters.edits_page"
+                            :pages="Math.ceil(stats.edits / perPage)"
+                            @turn="update({ edits_page: $event }, false, 'edits')"
+                        />
+                    </section>
+                </div>
             </div>
         </div>
     </QuietShell>

@@ -38,3 +38,6 @@ Thumbs.db
 
 # Domain verification belongs to the site operator.
 /public/BingSiteAuth.xml
+
+# Local camera fixtures can contain GPS metadata.
+/images/gravdalsrunden/

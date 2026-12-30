@@ -4,7 +4,7 @@
 import { router } from '@inertiajs/vue3';
 import { onScopeDispose, reactive, ref } from 'vue';
 import type { Settings } from '../account';
-import { csrfToken } from './passkeys';
+import { csrfToken } from './csrf';
 
 /** The choices the page offers: metres hidden at each end of a trip, and the days a link lives. */
 export const PRESET_HIDE = [0, 200, 500, 1000];

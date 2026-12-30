@@ -34,11 +34,18 @@ page checks the public byline again before sending, so it cannot go to a new hol
 
 Only the uploader sees photos on a saved plan or trip, even when the walk is shared live or by link. When suggesting
 a route, the uploader chooses which photos to copy. Those copies become public on approval. Adding a photo directly
-to an already public route publishes it at once. Anyone can see it without signing in.
+to an already public route sends it for separate review. The uploader sees a pending label on the map and in
+the gallery. Administrators can inspect the submitted image in the review queue. Guests and other members can
+only see it once approved. A reviewer can correct the map pin when approving a photo. This leaves the camera GPS
+unchanged. Declined photos stay in the uploader’s own gallery until deleted. The site stores the reason with
+the photo and emails it privately to the uploader. The message includes a route link and no photo attachment.
 
 **Both the photo and its thumbnail keep the camera's GPS coordinates and altitude when available.** Anyone who
 can see either size can read them, even if the uploader moves or removes the pin. The web uploader keeps the
-original file, capture time and other camera data on the device. The server also keeps the camera coordinates
+original file and unrelated metadata on the device. It sends the camera capture time when available.
+Published photos show that time and link the uploader's public username to their contributor page. The page
+groups recent public photos by route and day added. Photos submitted with an anonymous route omit the name
+and profile entry. Renaming an account removes the previous credit and a new holder never inherits it. The server also keeps the camera coordinates
 with each private photo so another device can check its own hidden zones before publication.
 
 The device checks the camera position or matched recording point and the pin before uploading. It checks the
@@ -126,7 +133,7 @@ Everything goes to our own server, maps and fonts too, except satellite photogra
 | Heatmap | Always a region on that grid |
 | Route finder | The view, rounded out to three decimals. Hidden zones do not change the request. Searches and route tile requests stop during recording, across tabs |
 | A saved or suggested route | Its line. Through a hidden zone it is not saved, and suggested only after a warning |
-| Route photos | On request, the route or photo ID. On upload, a resized JPEG, any camera position and the chosen pin |
+| Route photos | On request, the route or photo ID. On upload, a resized JPEG, any camera position and capture time, and the chosen pin |
 | Rain radar, danger warnings | No place. Answers cover the country |
 | Weather | The middle of the map to about a kilometre, in a hidden zone too. Our server asks MET Norway, which never sees the person. [More](weather.md#what-is-sent) |
 | Satellite photographs | Esri gets the IP address and the tiles viewed while Satellite is on |

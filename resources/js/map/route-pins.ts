@@ -1,4 +1,5 @@
 // The current public route's markers. Only a published place opens details, never a report or an unsent pin.
+import { watch } from 'vue';
 import { placeBadge, placeKind, type PlaceKind } from '../place-icons';
 import type { PreviewAnswer, RouteReport } from '../routes/contract';
 import { placeTooltip } from './place-tooltip';
@@ -22,7 +23,9 @@ export function drawRoutePins(
     draft: Position | null,
     open: ((index: number) => void) | undefined,
     fallback: (kind: PlaceKind) => string,
+    highlight?: () => number | undefined,
 ) {
+    const buttons: HTMLButtonElement[] = [];
     const pins: { at: Position; node: HTMLElement; radius: number }[] = [];
     const life = new AbortController();
     const { signal } = life;
@@ -66,6 +69,7 @@ export function drawRoutePins(
             },
             { signal },
         );
+        buttons[index] = button;
         button.append(badge);
         pins.push({ at, node: button, radius: 22 });
     }
@@ -76,6 +80,16 @@ export function drawRoutePins(
     if (draft) add(draft, 'other');
     if (!pins.length) return () => {};
 
+    const stop =
+        highlight &&
+        watch(
+            highlight,
+            (next, prior) => {
+                if (prior !== undefined) buttons[prior]?.classList.remove('highlighted');
+                if (next !== undefined) buttons[next]?.classList.add('highlighted');
+            },
+            { immediate: true },
+        );
     const canvas = map.getCanvasContainer();
     function draw() {
         tooltip?.hide();
@@ -92,6 +106,7 @@ export function drawRoutePins(
     canvas.append(...pins.map(({ node }) => node));
     map.on('move', draw);
     return () => {
+        stop?.();
         life.abort();
         map.off('move', draw);
         for (const pin of pins) pin.node.remove();

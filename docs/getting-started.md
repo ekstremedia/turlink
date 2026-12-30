@@ -82,9 +82,13 @@ The accounts are made when the containers start, by `make deploy` and `make fres
 with Cargo, use `cargo run -- dev:accounts`. An account that is there already keeps its password. `dev:accounts` only
 works with a local `APP_ENV`, `APP_URL` and database, and never on the machine that runs the live site.
 
-The login page of these sites has a button that signs you in as the administrator, on your own machine only. `make
-accounts` lists the site's accounts, with the passwords in `.env` that still open them. It shows them in the terminal, so
-do not paste the output anywhere.
+The login page of these sites has a button that signs you in as the administrator, on your own machine only.
+`make accounts` lists the site's accounts, with the passwords in `.env` that still open them. It shows them in the
+terminal, so do not paste the output anywhere.
+
+To have something to review on every worktree site, add `TEST_REVIEW_ROUTE=` to the main checkout's `.env` with a link to
+a route that somebody has shared on the main site (`…/kart#…&r=…`). The new site gets a copy of that route, owned by the
+administrator. The test user has put a parking and a water marker on it, and four photos wait at `/admin/turforslag`.
 
 ## Mail
 
@@ -174,6 +178,14 @@ This creates `feat/gpx-preview` from `origin/main` or uses the existing branch. 
 sibling directory with its own databases, port and `.env`. You need the local build tools above, `psql`, `curl`
 and Perl. By default the map reads the main checkout's `storage/tiles`. To use the small map instead, set
 `TILES_PATH=tests/fixtures/tiles` in the new `.env`, then run `make site-stop` and `make site` there.
+
+To opt into an admin on this clone's local sites when `.env` has no `TEST_ADMIN_PASSWORD`, run `bin/worktree-admin.sh` once. It prompts for a username,
+email and local-only password and needs `htpasswd`. It keeps the username, email and bcrypt hash in a private
+`turlink-worktree-admin` file in Git's common directory. Only use trusted branches and keep the site off tunnels.
+`make worktree` and `make site` create the account on loopback after migrations. An existing admin with the
+same username and email keeps its password. Other collisions stop setup. Remove the file to stop future
+seeding. Existing admins retain their role until you run `target/release/turlink-web admin:revoke USERNAME`
+in the relevant worktree.
 
 New sites start with [the accounts in `.env`](#accounts-that-are-always-there), no copied account or marked routes, and
 satellite imagery off. You can add options to

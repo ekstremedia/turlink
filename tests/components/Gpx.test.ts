@@ -48,7 +48,7 @@ vi.mock('../../resources/js/map', () => {
         startTripMap: (options: unknown) => {
             map.started.push(options);
             return {
-                viewer: { getMap: () => null },
+                viewer: { getMap: () => null, onStyleLoad: () => () => {} },
                 destroy: () => void map.destroyed++,
                 setTrack: (track: unknown) => void map.tracks.push(track),
                 setSuggestions: () => {},

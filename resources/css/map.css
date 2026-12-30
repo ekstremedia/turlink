@@ -2906,6 +2906,9 @@ dialog.pane::backdrop {
     }
 }
 @media (min-width: 920px) {
+    .map-screen:has(.moderator) {
+        --nav-end: 362px;
+    }
     .map-screen {
         grid-template-columns: 392px minmax(0, 1fr);
     }
@@ -2914,6 +2917,9 @@ dialog.pane::backdrop {
     }
 }
 @media (min-width: 1100px) {
+    .map-screen:has(.moderator) {
+        --nav-end: 458px;
+    }
     .map-screen {
         --bar-width: 412px;
         --nav-end: 412px;
@@ -3236,4 +3242,35 @@ dialog:has(> .map-friends-panel) {
 dialog:has(> .map-friends-panel)::backdrop {
     background: #0003;
     backdrop-filter: none;
+}
+
+/* The extra review shortcut uses the same target as Friends. Keep the central controls clear of both. */
+.map-admin {
+    justify-content: center;
+}
+@media (width < 500px), (744px <= width < 920px) {
+    .moderator .brand {
+        min-width: 44px;
+        font-size: 0;
+        gap: 0;
+    }
+}
+@media (max-width: 359.98px) {
+    .moderator {
+        padding-inline: 5px;
+    }
+    .moderator .map-here {
+        width: 44px;
+    }
+    .moderator .map-here span {
+        display: none;
+    }
+}
+@media (744px <= width < 920px) {
+    .moderator .map-here {
+        width: 62px;
+        flex-direction: column;
+        gap: 0;
+        font-size: 12px;
+    }
 }

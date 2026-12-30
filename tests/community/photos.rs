@@ -171,6 +171,10 @@ async fn public_photos_need_consent_and_the_current_route_and_disappear_with_it(
         site.post(&walker, &album, data.clone()).await.assert_status(409);
         data["revision"] = json!(revision);
         data["gps"] = json!({"lat":60.0001,"lon":10.0001,"altitude":12.5});
+        data["taken_at_ms"] = json!(i64::MAX);
+        site.post(&walker, &album, data.clone()).await.assert_status(422);
+        data["taken_at_ms"] = json!(1_700_000_000_000_i64);
+        site.post(&walker, &album, data.clone()).await.assert_status(422);
         data["lon"] = json!(10.0);
         data["lat"] = json!(60.0);
         data["method"] = json!("gps");
@@ -184,13 +188,32 @@ async fn public_photos_need_consent_and_the_current_route_and_disappear_with_it(
         let file = file_id(key).await?;
         let item = format!("/route-photos/{key}");
         let bytes = format!("/api/routes/photos/{key}");
+        assert_eq!(photo["review"], "pending");
+        assert_eq!(site.get(&walker, &album).await.json()["photos"][0]["review"], "pending");
+        assert_eq!(app.get(&public).await.json(), json!({"photos":[]}));
+        for size in ["thumbnail", "image"] {
+            app.get(format!("{bytes}/{size}")).await.assert_status(404);
+            site.get(&walker, &format!("{item}/{size}")).await.assert_ok();
+            site.get(&author, &format!("{item}/{size}")).await.assert_status(404);
+        }
+        db::query!("UPDATE route_photos SET review='accepted' WHERE id={key}::uuid")
+            .update()
+            .await?;
         let list = app.get(&public).await;
         list.assert_ok().assert_header_missing("set-cookie");
         assert_private(&list, "gallery");
         assert_eq!(
             list.json(),
-            json!({"photos":[{"id":key,"lon":10.0,"lat":60.0,"method":"gps"}]})
+            json!({"photos":[{"id":key,"lon":10.0,"lat":60.0,"method":"gps","photographer":walker.username(),"taken_at_ms":1_700_000_000_000_i64}]})
         );
+        let profile = format!("/ruter/{id}/forfatter?photo={key}");
+        let page = author_page(&app, &id, &format!("?photo={key}")).await;
+        assert_eq!(page["author"], walker.username());
+        assert_eq!(page["stats"]["routes"], 0);
+        assert_eq!(page["photos"][0]["route"], id);
+        assert_eq!(page["photos"][0]["photo"], key);
+        assert_eq!(page["photos"][0]["count"], 1);
+        assert_eq!(author_page(&app, &id, "").await["photos"], json!([]));
         assert_eq!(site.get(&author, &album).await.json(), json!({"photos":[]}));
         site.delete(&author, &item).await.assert_status(404);
         site.put(&author, &item, json!({})).await.assert_status(404);
@@ -219,6 +242,9 @@ async fn public_photos_need_consent_and_the_current_route_and_disappear_with_it(
         }
 
         let original = app.get(format!("{bytes}/image")).await;
+        site.put(&walker, &item, json!({"lon":null,"lat":null,"method":null}))
+            .await
+            .assert_status(422);
         site.put(&walker, &item, json!({"method":"manual","lon":11.0,"lat":60.002}))
             .await
             .assert_status(422);
@@ -229,6 +255,7 @@ async fn public_photos_need_consent_and_the_current_route_and_disappear_with_it(
         assert_eq!(app.get(format!("{bytes}/image")).await.bytes(), original.bytes());
 
         walker.user.ban(None).await?;
+        app.get(&profile).await.assert_status(404);
         assert_eq!(app.get(&public).await.json(), json!({"photos":[]}));
         app.get(format!("{bytes}/image")).await.assert_status(404);
         walker.user.unban().await?;
@@ -241,6 +268,7 @@ async fn public_photos_need_consent_and_the_current_route_and_disappear_with_it(
         .await
         .assert_ok();
         app.get(&public).await.assert_status(404);
+        app.get(&profile).await.assert_status(404);
         for size in ["image", "thumbnail"] {
             app.get(format!("{bytes}/{size}")).await.assert_status(404);
         }
@@ -312,11 +340,17 @@ async fn reads_and_purges_each_photo_on_its_own_disk_after_the_default_changes(
     for (name, disk) in remotes {
         let mut data = upload(&revision);
         data["public"] = json!(true);
+        data["lon"] = json!(10.0);
+        data["lat"] = json!(60.0);
+        data["method"] = json!("manual");
         let added = site.post(&owner, &album, data).await;
         added.assert_status(201);
         let photo = added.json();
         let id = photo["id"].as_str().unwrap();
         let file = file_id(id).await?;
+        db::query!("UPDATE route_photos SET review='accepted' WHERE id={id}::uuid")
+            .update()
+            .await?;
         // Recreate a deployment that used this disk before switching its default back to local.
         for size in ["image", "thumbnail"] {
             let path = format!("route-photos/{file}/{size}.avif");
@@ -544,6 +578,9 @@ async fn galleries_use_indexed_metadata_only_and_respect_album_and_account_limit
     .await?;
     let mut data = upload(&revision);
     data["public"] = json!(true);
+    data["lon"] = json!(10.0);
+    data["lat"] = json!(60.0);
+    data["method"] = json!("manual");
     site.post(&owner, &format!("/route-photos/for/route/{route}"), data)
         .await
         .assert_status(422);
