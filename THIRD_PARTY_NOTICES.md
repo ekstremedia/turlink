@@ -188,7 +188,7 @@ The icons in `resources/icons.json`, and in the files in `resources/js/` that na
 one of the shapes, and the weather symbols are built on Lucide's cloud and moon. Keep
 [icons.LICENSE.txt](resources/icons.LICENSE.txt), which has both licences.
 
-The homepage footer uses Feather’s [GitHub icon](https://github.com/feathericons/feather/blob/main/icons/github.svg)
+The homepage footer and sources guide use Feather’s [GitHub icon](https://github.com/feathericons/feather/blob/main/icons/github.svg)
 under the [MIT licence](https://github.com/feathericons/feather/blob/main/LICENSE).
 
 The website draws its weather symbols from MET Norway's codes. API clients can also request the

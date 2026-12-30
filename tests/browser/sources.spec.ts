@@ -10,6 +10,10 @@ test('sources redirect keeps a shared entry, without scripts', async ({ browser,
     await expect(page.locator('#mapterhorn .reading a').first()).toHaveAttribute('href', 'https://mapterhorn.com/');
     await expect(page.locator('.guide-search')).toBeHidden();
     await expect(page.locator('.replay')).toBeHidden();
+    await page.locator('a[href="#top"]').click();
+    const github = page.getByRole('link', { name: 'View on GitHub' });
+    await expect(github).toHaveAttribute('href', 'https://github.com/ekstremedia/turlink');
+    await expect(github.locator('svg')).toBeInViewport();
     await page.close();
 });
 

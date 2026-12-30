@@ -1121,6 +1121,11 @@ async fn sources_are_public_cacheable_and_have_the_same_permalinks_in_every_lang
             .assert_status(304);
 
         let html = without_scripts(&page.text());
+        let intro = html.split_once(r#"class="guide-search control""#).unwrap().0;
+        assert!(intro.contains(locale.t("sources.open_source")));
+        assert!(intro.contains(r#"href="https://github.com/ekstremedia/turlink" rel="noreferrer""#));
+        assert!(intro.contains(locale.t("sources.github")));
+
         let mut ids = BTreeSet::new();
         for part in html.split(r#"<article id=""#).skip(1) {
             let (id, content) = part.split_once('"').unwrap();
