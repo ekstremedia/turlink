@@ -460,9 +460,9 @@ async function judged(page: Page) {
 async function logOut(page: Page) {
     await page.getByTestId('map-menu').click();
     await page.getByTestId('map-menu-logout').click();
-    await expect
-        .poll(() => page.evaluate(() => localStorage.getItem('turlink-account')), { timeout: 15_000 })
-        .toBeNull();
+    // Logging out loads the page anew. A read which that cuts off is no answer, so ask again.
+    const account = () => page.evaluate(() => localStorage.getItem('turlink-account')).catch(() => 'leaving');
+    await expect.poll(account, { timeout: 15_000 }).toBeNull();
     await openMap(page);
 }
 

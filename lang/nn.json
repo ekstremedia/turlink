@@ -1281,6 +1281,7 @@
     "changelog.note.create_route": "«Teikn rute» på kartet heiter no «Lag rute».",
     "changelog.note.route_author": "Nye ruter blir publiserte med brukarnamnet ditt om du ikkje fjernar krysset under Deling.",
     "changelog.note.route_authors": "Trykk på eit namn for å sjå dei fire nyaste rutene, og vel «Sjå alle» for å søkje i rutene og sjå offentlege endringar.",
+    "changelog.note.map_links": "Kartet viser no ruta eller staden i ei lenkje, også når kartet allereie er ope.",
     "changelog.note.route_photos": "Legg til bilete når du redigerer eller følgjer ei rute, og bla gjennom dei på kartet. Publiserte bilete er synlege for alle og beheld GPS-koordinatane.",
     "changelog.note.norwegian_addresses": "Sidene har fått norske adresser. Gamle lenkjer verkar framleis.",
     "changelog.note.follow_panel": "Opne ruteinformasjonen ved sida av kartet medan du følgjer ein tur.",
