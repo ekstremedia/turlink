@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vite-plus/test';
 
 const shell = readFileSync('resources/views/app.html', 'utf8');
 /** The check, as the template has it. */
-const script = /<script>([^<]+)<\/script>/.exec(shell)![1]!;
+const script = new DOMParser().parseFromString(shell, 'text/html').querySelector('script')!.textContent;
 /** The sentence's element, as the template has it. */
 const sentenceTag = /<div id="tl-unsupported"[^>]*>/.exec(shell)![0];
 
@@ -43,7 +43,7 @@ describe('the check for a browser the tool cannot run in', () => {
         expect(script).not.toMatch(/=>|\bconst\b|\blet\b|`/);
         // And no network: it is the one thing that works when nothing else does.
         expect(script).not.toMatch(/fetch|XMLHttpRequest|import\(/);
-        expect(shell.indexOf('{{ vite(')).toBeLessThan(shell.indexOf('<script>'));
+        expect(shell.indexOf('{{ vite(')).toBeLessThan(shell.toLowerCase().indexOf('<script>'));
     });
 
     it('starts with the sentence out of sight, so a browser that can run the tool never shows it', () => {

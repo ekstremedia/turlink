@@ -460,15 +460,17 @@ test('heart rate, cadence and temperature sit in a declared Garmin extension nam
     ]) {
         const { content, facts } = byName[name];
         assert.ok(content.includes(`xmlns:${prefix}="${namespace}"`), `${name} declares ${prefix}`);
-        const hr = [...content.matchAll(new RegExp(`<${prefix}:hr>(\\d+)</${prefix}:hr>`, 'g'))].map((m) =>
-            Number(m[1]),
-        );
-        const cad = [...content.matchAll(new RegExp(`<${prefix}:cad>(\\d+)</${prefix}:cad>`, 'g'))].map((m) =>
-            Number(m[1]),
-        );
-        const atemp = [...content.matchAll(new RegExp(`<${prefix}:atemp>([\\d.-]+)</${prefix}:atemp>`, 'g'))].map((m) =>
-            Number(m[1]),
-        );
+        const { document, wellFormed } = parseXml(content);
+        assert.ok(wellFormed, name);
+        const readings = (sensor, format) =>
+            Array.from(document.getElementsByTagNameNS(namespace, sensor), (element) => {
+                assert.equal(element.prefix, prefix, name);
+                assert.match(element.textContent, format, name);
+                return Number(element.textContent);
+            });
+        const hr = readings('hr', /^\d+$/);
+        const cad = readings('cad', /^\d+$/);
+        const atemp = readings('atemp', /^-?\d+(?:\.\d+)?$/);
         assert.equal(hr.length, facts.pointCount - facts.hrMissingIndices.length, name);
         assert.equal(cad.length, facts.pointCount, name);
         assert.equal(atemp.length, facts.pointCount, name);
@@ -476,10 +478,6 @@ test('heart rate, cadence and temperature sit in a declared Garmin extension nam
         assert.equal(highest(cad), facts.cadMax, name);
         assert.deepEqual([lowest(atemp), highest(atemp)], [facts.atempMinC, facts.atempMaxC], name);
 
-        // The parser's view: the namespace is what identifies the elements, whatever the prefix.
-        const { document } = parseXml(content);
-        const inNamespace = document.getElementsByTagNameNS(namespace, 'hr');
-        assert.equal(inNamespace.length, hr.length, `${name}: hr found by namespace`);
         assert.ok(facts.hrMissingIndices.length > 0, 'a sensor that drops out for a while');
     }
 });

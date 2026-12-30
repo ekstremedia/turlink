@@ -5,6 +5,8 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Start test processes without a shell and check map addresses, GPX namespaces, inline scripts and theme selectors
+  more precisely in the test suite.
 - Add photos from the editor, route preview and walk. The gallery places a selected picture by GPS, capture time
   or hand. Hover or tap a group on the selected route to browse up to three thumbnails at a time.
   Both AVIF sizes keep the camera's GPS coordinates, with a warning before publication.

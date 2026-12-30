@@ -295,8 +295,6 @@ test('both root documents apply the stored theme before they paint', () => {
  * and it fails the moment a token is retuned into a pair that cannot be read.
  */
 const tokens = (() => {
-    const block = (css, selector) =>
-        css.match(new RegExp(`${selector.replace(/[[\]()'.]/g, '\\$&')}\\s*\\{([^}]*)\\}`))[1];
     const variables = (text) =>
         Object.fromEntries([...text.matchAll(/--([\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
     // The map screen's own tokens (`map-tokens.css`, the same in both themes) are read with the rest.
@@ -304,9 +302,9 @@ const tokens = (() => {
     const preview = variables(read('resources/js/mark/tokens.css').match(/\.map-terrain\s*\{([^}]*)\}/)[1]);
     // The weather's colours come with the chip (`weather.css`), switched by the same two selectors.
     const sheets = ['tokens.css', 'weather.css'].map((file) => read(`resources/css/${file}`));
-    const theme = (selector) => Object.assign({}, ...sheets.map((css) => variables(block(css, selector))));
-    const dark = { ...theme(':root'), ...mapOnly, ...preview };
-    return { dark, light: { ...dark, ...theme(":root[data-theme='light']") } };
+    const theme = (block) => Object.assign({}, ...sheets.map((css) => variables(css.match(block)[1])));
+    const dark = { ...theme(/:root\s*\{([^}]*)\}/), ...mapOnly, ...preview };
+    return { dark, light: { ...dark, ...theme(/:root\[data-theme='light'\]\s*\{([^}]*)\}/) } };
 })();
 
 /** `#rgb`, `#rrggbb` or `#rrggbbaa` as [r, g, b, alpha]. */

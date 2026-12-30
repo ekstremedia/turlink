@@ -559,10 +559,16 @@ test('the landing page is not under the worker: no script file, no control, the 
 
     // Only the theme, rotating heading and language switcher run here. Compare the bare tags and their
     // contents in order so an unrelated script cannot replace one of them and still pass a count check.
-    const scripts = ['theme', 'changing_words', 'languages'].map((name) => {
-        const partial = readFileSync(`resources/views/partials/${name}.html`, 'utf8');
-        return partial.match(/<script>[\s\S]*?<\/script>/)![0];
-    });
+    const partials = ['theme', 'changing_words', 'languages'].map((name) =>
+        readFileSync(`resources/views/partials/${name}.html`, 'utf8'),
+    );
+    const scripts = await page.evaluate((sources) => {
+        const parser = new DOMParser();
+        return sources.map((source) => {
+            const script = parser.parseFromString(source, 'text/html').querySelector('script')!;
+            return `<script>${script.textContent}</script>`;
+        });
+    }, partials);
 
     for (const path of ['/', '/nn', '/en', '/es']) {
         const response = await page.goto(path);
