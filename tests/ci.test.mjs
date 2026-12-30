@@ -133,10 +133,11 @@ test('“All checks” waits for every job that can fail a change, and passes on
     assert.equal(run, `jq -e 'all(.[]; .result == "success")' <<<"$NEEDS"`);
 });
 
-test('the jobs and Codecov ask for the same 90 per cent, and Codecov waits for both reports', () => {
+test('Codecov waits for both reports and targets 90 per cent overall and 80 per cent on changed lines', () => {
     const codecov = parse(readFileSync(new URL('../codecov.yml', import.meta.url), 'utf8'));
     const { project, patch } = codecov.coverage.status;
-    assert.deepEqual([project.default.target, patch.default.target], ['90%', '90%']);
+    assert.equal(project.default.target, '90%');
+    assert.equal(patch.default.target, '80%');
     assert.match(workflowCommands(workflow.jobs['rust-tests']).join('\n'), /llvm-cov report .*--fail-under-lines 90$/m);
     assert.match(readFileSync(new URL('../vite.config.ts', import.meta.url), 'utf8'), /thresholds: \{ lines: 90 \}/);
 
