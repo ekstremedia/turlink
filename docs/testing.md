@@ -157,7 +157,10 @@ For Rust, install the tools once with `rustup component add llvm-tools-preview` 
 
 ## Automated checks
 
-Every pull request and every push to `main` runs them (`.github/workflows/ci.yml`). A new push stops the run of the one
+The separate [Contribution check](development-workflow.md#review-and-merge) runs on pull requests and reviews.
+Run `node --test tests/ci.test.mjs tests/pull_request.test.mjs` when changing either workflow.
+
+Every pull request and every push to `main` runs the full suite (`.github/workflows/ci.yml`). A new push stops the run of the one
 before it. “All checks” passes when every job but the upload to Codecov has. The dependency job checks advisories,
 licences, duplicates and sources in `Cargo.lock`.
 To run it locally, install `cargo-deny` once with `cargo install --locked cargo-deny@0.22.2` and run
