@@ -341,10 +341,14 @@ down: docker-only
 restart: docker-only
 	docker compose restart
 
+# Keep one shell through the restart so the EXIT trap also runs after a failed pull or build.
 update-web: docker-only
-	$(if $(skip_pull),,git pull --ff-only)
-	docker compose exec -T $(APP) cargo build --release --locked
-	docker compose exec -T $(APP) supervisorctl restart server
+	@bash -eu -c '. bin/lib/workspace.sh; . bin/lib/rebuilding.sh; \
+		begin_rebuild; trap finish_rebuild EXIT; trap "exit 1" HUP INT TERM; \
+		$(if $(skip_pull),,git pull --ff-only;) \
+		docker compose exec -T $(APP) cargo build --release --locked; \
+		docker compose exec -T $(APP) supervisorctl restart server; \
+		HEALTH_URL=$$(docker_health_url); health_check'
 
 build: docker-only
 	docker compose build

@@ -14,6 +14,7 @@ use crate::http::guards::Accounts;
 use crate::http::middleware::browser::keep_signed_in;
 use crate::http::middleware::{
     HandleInertiaRequests, account_speaks_json, hold_marks_entry, keep_public_files, unremembered_reset_page,
+    wait_for_rebuild,
 };
 use crate::models::SignIn;
 use crate::routes;
@@ -110,11 +111,15 @@ pub fn configure() -> ApplicationBuilder {
             errors.dont_flash(["altcha"]);
             errors.respond(api_error_keys);
         })
-        .with_middleware(|middleware, _| {
+        .with_middleware(|middleware, config| {
             // Apache on the same host terminates TLS and proxies to us.
             middleware.trust_proxies(["127.0.0.1", "::1"]);
             // `/account` is JSON whatever the client's `Accept` says (`middleware::account_speaks_json`).
             middleware.prepend(account_speaks_json);
+            // Production keeps serving its cached views until the new server starts.
+            if matches!(config.app.env.as_str(), "local" | "development") {
+                middleware.append(wait_for_rebuild);
+            }
             // Global because no route matches a file in `public/`.
             middleware.append(keep_public_files);
             // Global so that it runs before the session starts (`middleware::unremembered_reset_page`).

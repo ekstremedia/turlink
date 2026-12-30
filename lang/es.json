@@ -1304,6 +1304,8 @@
     "changelog.note.route_edits": "Propón cambios en una ruta publicada y consulta quién ha contribuido en el historial de versiones.",
     "changelog.note.route_focus": "Selecciona una ruta para ocultar las demás, tus recorridos y el mapa de calor hasta que vuelvas a la lista.",
     "changelog.note.route_place_changes": "Selecciona un cambio propuesto para acercarte al lugar o pasa el cursor sobre un marcador del mapa para leer la nota.",
+    "rebuilding.title": "Estamos actualizando TurLink",
+    "rebuilding.message": "Tómate un respiro. La página que ibas a visitar se abrirá automáticamente cuando esté lista.",
     "sources.heading": "Detrás de TurLink",
     "sources.intro": "¿De dónde salen las curvas de nivel? ¿Quién avisa de las avalanchas? Explora los datos y las herramientas que dan vida al mapa.",
     "sources.open_source": "TurLink es de código abierto.",

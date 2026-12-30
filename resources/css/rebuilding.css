@@ -1,0 +1,86 @@
+/* The local build's campsite. Its embers, flame and stars stay still with reduced motion. */
+body {
+    margin: 0;
+    display: grid;
+    min-height: 100vh;
+    min-height: 100svh;
+    place-items: center;
+    color: var(--ink);
+    background: var(--base);
+    font-family: var(--font);
+    text-align: center;
+}
+
+main {
+    width: min(30rem, 88vw);
+    padding-block: 2rem;
+    overflow-wrap: anywhere;
+}
+
+svg {
+    width: min(100%, 24rem);
+    display: block;
+    margin: 0 auto;
+}
+
+h1 {
+    margin: 1.5rem 0 0.75rem;
+    font: 700 clamp(1.6rem, 5vw, 2.25rem) / 1.2 var(--display);
+    letter-spacing: -0.035em;
+    text-wrap: balance;
+}
+
+p {
+    margin: auto;
+    max-width: 38ch;
+    color: var(--muted);
+    font-size: 1.125rem;
+    line-height: 1.55;
+    text-wrap: pretty;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .flame {
+        transform-box: fill-box;
+        transform-origin: center bottom;
+        animation: flicker var(--t-screen) var(--ease) infinite alternate;
+    }
+
+    .spark {
+        animation: rise calc(5 * var(--t-screen)) var(--ease) infinite;
+    }
+
+    .spark + .spark {
+        animation-delay: calc(-2 * var(--t-screen));
+    }
+
+    .stars {
+        animation: glimmer calc(6 * var(--t-screen)) var(--ease) infinite alternate;
+    }
+}
+
+@keyframes flicker {
+    to {
+        scale: 1.08 0.84;
+    }
+}
+
+@keyframes rise {
+    from {
+        opacity: 0;
+    }
+    35% {
+        opacity: 1;
+        translate: 4px -12px;
+    }
+    to {
+        opacity: 0;
+        translate: -3px -32px;
+    }
+}
+
+@keyframes glimmer {
+    to {
+        opacity: 0.35;
+    }
+}

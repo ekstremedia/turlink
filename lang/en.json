@@ -1304,6 +1304,8 @@
     "changelog.note.route_edits": "Suggest changes to a published route and see who contributed in its version history.",
     "changelog.note.route_focus": "Select a route to hide other routes, your tracks and the heatmap until you return to the list.",
     "changelog.note.route_place_changes": "Select a proposed change to zoom in on the place, or hover over a marker on the map to read its note.",
+    "rebuilding.title": "TurLink is rebuilding",
+    "rebuilding.message": "Take a breather. The page you were heading to will open automatically when it’s ready.",
     "sources.heading": "Behind TurLink",
     "sources.intro": "Where do the contour lines come from? Who issues avalanche warnings? Explore the data and tools behind the map.",
     "sources.open_source": "TurLink is open source.",

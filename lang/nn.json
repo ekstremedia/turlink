@@ -1304,6 +1304,8 @@
     "changelog.note.route_edits": "Føreslå endringar i ei publisert rute og sjå kven som har bidrege i versjonshistorikken.",
     "changelog.note.route_focus": "Vel ei rute for å skjule andre ruter, eigne spor og varmekartet til du går tilbake til lista.",
     "changelog.note.route_place_changes": "Trykk på ei endring i forslaget for å zoome inn på staden, eller hald peikaren over ein markør på kartet for å lese notatet.",
+    "rebuilding.title": "TurLink blir bygd på nytt",
+    "rebuilding.message": "Ta ein liten pust i bakken. Sida du skulle til, opnar seg av seg sjølv når ho er klar.",
     "sources.heading": "Bak TurLink",
     "sources.intro": "Kvar kjem høgdekurvene frå? Kven varslar om skred? Utforsk kartlaga, kjeldene og teknologien vi brukar på tur.",
     "sources.open_source": "TurLink har open kjeldekode.",

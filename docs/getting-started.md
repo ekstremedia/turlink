@@ -43,6 +43,10 @@ and whether the server offers username suggestions.
 Use `make update-web` for server code, translations and styles embedded in public pages. A failed pull or build stops
 the update before the restart. Use `make deploy` when you also need migrations, frontend assets or updated workers.
 
+Once the local server has this feature, visits during `make update-web` and `make deploy` show a campsite while
+the build runs. The browser waits through the restart and opens the address you asked for, including its query and
+fragment. Pages already open stay put. Production keeps serving the current site during the build.
+
 `make help` lists the rest.
 
 ## A second clone

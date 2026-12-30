@@ -8,15 +8,13 @@
 // writes the message there. Every account here is made up.
 import { execFile, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { once } from 'node:events';
 import { readFileSync } from 'node:fs';
-import { createServer } from 'node:net';
 import { promisify } from 'node:util';
 import { expect, type Browser, type Page } from '@playwright/test';
 import { judge } from './accessibility';
 import { PASSWORD, register } from './accounts-support';
 import { databaseMissing, databaseName, readMarker } from './database';
-import { own, stop, test } from './owned';
+import { freePort, own, stop, test } from './owned';
 
 test.beforeEach(() => {
     const missing = databaseMissing();
@@ -29,15 +27,6 @@ const texts: Record<string, string> = JSON.parse(readFileSync('lang/nb.json', 'u
 const t = (key: string) => texts[key]!;
 const field = (page: Page, key: string) => page.getByLabel(t(key), { exact: true });
 const press = (page: Page, key: string) => page.getByRole('button', { name: t(key), exact: true }).click();
-
-async function freePort() {
-    const socket = createServer().listen(0, '127.0.0.1');
-    await once(socket, 'listening');
-    const address = socket.address();
-    if (!address || typeof address === 'string') throw new Error('No loopback port');
-    await new Promise<void>((done) => socket.close(() => done()));
-    return String(address.port);
-}
 
 /** A server with a database of its own, sessions in it as on the site, and mail written to its output. */
 async function site(browser: Browser) {
