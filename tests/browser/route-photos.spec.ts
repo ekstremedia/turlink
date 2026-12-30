@@ -37,7 +37,7 @@ test.beforeEach(async ({ page, context }) => {
     await register(page, t);
 });
 
-test('save from the editor, match by GPS and time and show only the requested marker', async ({
+test('save from the editor, match by GPS and time and preview the published photo on the map', async ({
     page,
     browser,
     baseURL,
@@ -79,12 +79,23 @@ test('save from the editor, match by GPS and time and show only the requested ma
         expect(gps!.latitude).toBeCloseTo(60.0005, 6);
         expect(gps!.longitude).toBeCloseTo(10.005, 6);
     }
-    await expect(page.getByTestId('route-photo-pin')).toHaveCount(0);
+    const pin = page.getByTestId('route-photo-pin');
+    await expect(pin).toHaveCount(0);
     await gallery.locator('.photo-spot button').click();
-    await expect(page.getByTestId('route-photo-pin')).toHaveCount(1);
+    await expect(gallery).toBeHidden();
+    await expect(pin).toHaveCount(1);
+    await expect(pin.locator('img')).toBeVisible();
+    await expect(pin.locator('img')).toHaveJSProperty('naturalWidth', 320);
+    await pin.click();
+    await expect(image).toBeVisible();
+    await expect(image).toHaveAttribute('src', url);
+    await expect(pin).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(gallery).toBeHidden();
     await button.click();
-    await expect(page.getByTestId('route-photo-pin')).toHaveCount(0);
+    await expect(pin).toHaveCount(0);
     await expect(gallery.locator('.photo-grid button')).toHaveCount(1);
+    await expect(gallery.locator('.photo-grid button')).toBeVisible();
     await gallery.locator('input[type=file]').setInputFiles(await jpeg(page, false));
     await expect(gallery).toContainText(t('community.photos.time'));
     await expect(gallery.locator('.photo-spot > svg circle')).toHaveCount(1);
@@ -123,23 +134,89 @@ test('save from the editor, match by GPS and time and show only the requested ma
     try {
         await guest.goto('/map?r=' + id);
         await liveMapReady(guest);
-        await guest.getByTestId('open-route-photos').click();
         const publicGallery = guest.getByTestId('route-photo-gallery');
+        const marker = guest.getByTestId('route-photo-marker');
+        const thumbnail = marker.locator('img');
+        await expect(marker).toHaveCount(1);
+        await expect(thumbnail).toBeVisible();
+        await expect(thumbnail).toHaveJSProperty('naturalWidth', 320);
+        await expect(publicGallery).toBeHidden();
+        const path = new URL((await thumbnail.getAttribute('src'))!, guest.url()).pathname;
+        expect(path).toMatch(/^\/api\/routes\/photos\/[a-f0-9-]+\/thumbnail$/);
+        await marker.click();
+        const full = publicGallery.locator('.photo-large');
+        await expect(full).toBeVisible();
+        await expect(full).toHaveAttribute('src', path.replace(/thumbnail$/, 'image'));
+        await expect(full).toHaveJSProperty('naturalWidth', 480);
+        await guest.keyboard.press('Escape');
+        await expect(publicGallery).toBeHidden();
+
+        await guest.getByTestId('open-route-photos').click();
         await expect(publicGallery.locator('.photo-grid button')).toHaveCount(1);
+        await expect(publicGallery.locator('.photo-grid button')).toBeVisible();
         await expect(publicGallery.locator('input[type=file]')).toHaveCount(0);
-        await expect
-            .poll(() =>
-                publicGallery.locator('.photo-grid img').evaluate((img) => (img as HTMLImageElement).naturalWidth),
-            )
-            .toBe(320);
+        await expect(publicGallery.locator('.photo-grid img')).toHaveAttribute('src', path);
+        await expect(publicGallery.locator('.photo-grid img')).toHaveJSProperty('naturalWidth', 320);
         await publicGallery.locator('.photo-grid button').click();
-        await expect
-            .poll(() => publicGallery.locator('.photo-large').evaluate((img) => (img as HTMLImageElement).naturalWidth))
-            .toBe(480);
+        await expect(full).toHaveJSProperty('naturalWidth', 480);
         await expect(publicGallery.locator('.photo-actions .square')).toHaveCount(0);
+        await guest.keyboard.press('Escape');
+        await expect(publicGallery).toBeHidden();
+        await expect(marker).toBeVisible();
+        await guest.getByTestId('route-back').click();
+        await expect(guest.getByTestId('route-preview')).toHaveCount(0);
+        await expect(marker).toHaveCount(0);
     } finally {
         await guest.close();
     }
+});
+
+test('hover a group, browse three thumbnails at a time and open the chosen photo', async ({ page }) => {
+    await outings(page);
+    const id = uuid(ROUND.n);
+    const [lon, lat] = ROUND.line[Math.floor(ROUND.line.length / 2)]!;
+    const photos = Array.from({ length: 5 }, (_, i) => ({ id: uuid(201 + i), lon, lat, method: 'gps' }));
+    const { buffer, mimeType } = await jpeg(page, false);
+    await page.route('**/api/routes/' + id + '/photos?*', (route) => route.fulfill({ json: { photos } }));
+    await page.route('**/account/route-photos/for/route/' + id, (route) => route.fulfill({ json: { photos: [] } }));
+    await page.route('**/api/routes/photos/*/*', (route) => route.fulfill({ body: buffer, contentType: mimeType }));
+    await page.goto('/map');
+    await liveMapReady(page);
+    await openFinder(page);
+    await page.getByTestId('route-row-' + id).click();
+
+    const marker = page.getByTestId('route-photo-marker');
+    const strip = page.getByTestId('route-photo-strip');
+    const choices = strip.getByTestId('route-photo-choice');
+    async function shows(first: number) {
+        await expect(strip).toBeVisible();
+        await expect(choices).toHaveCount(3);
+        for (let i = 0; i < 3; i++) {
+            const image = choices.nth(i).locator('img');
+            await expect(image).toBeVisible();
+            await expect(image).toHaveAttribute('src', `/api/routes/photos/${photos[first + i]!.id}/thumbnail`);
+        }
+    }
+    await expect(marker).toHaveCount(1);
+    await expect(strip).toBeHidden();
+    await marker.hover();
+    await shows(0);
+    await page.mouse.move(0, 0);
+    await expect(strip).toBeHidden();
+    await marker.hover();
+    await shows(0);
+    await strip.getByTestId('route-photo-next').click();
+    await shows(1);
+    await strip.getByTestId('route-photo-next').click();
+    await shows(2);
+    await strip.getByTestId('route-photo-previous').click();
+    await shows(1);
+
+    await choices.nth(2).click();
+    const full = page.getByTestId('route-photo-gallery').locator('.photo-large');
+    await expect(full).toBeVisible();
+    await expect(full).toHaveAttribute('src', `/api/routes/photos/${photos[3]!.id}/image`);
+    await expect(full).toHaveJSProperty('naturalWidth', 480);
 });
 
 test('publication requires confirmation in both the finder and the followed route', async ({ page }) => {

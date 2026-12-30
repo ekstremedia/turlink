@@ -84,6 +84,7 @@ async function catalogue(context: BrowserContext, rows = [row(A), row(C)], tiled
     await context.route('**/api/routes/**', async (route) => {
         const { pathname } = new URL(route.request().url());
         if (pathname.endsWith('/reports')) return route.fulfill({ json: { reports: [] } });
+        if (pathname.endsWith('/photos')) return route.fulfill({ json: { photos: [] } });
         if (pathname === '/api/routes/search') {
             asked.searches++;
             return route.fulfill({ json: { revision: '7', results: rows, notice } });

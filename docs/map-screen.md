@@ -543,8 +543,10 @@ route line selected. Press the route name to reopen the details and bring back t
 list or clearing the selection restores the layers according to the person's current settings.
 
 **[web]** Guests can browse **Photos** in a public route's details. Sign in to add photos. Before **Publish photos**,
-say that everyone can read the camera position in both sizes. Keep thumbnails in the gallery. **Show on map**
-marks just the chosen photo with one dot. Opening the gallery again or changing routes clears it.
+say that everyone can read the camera position in both sizes. A selected public route shows its placed photos
+until the selection is cleared, including while the panel is collapsed. Group nearby photos behind one thumbnail
+with a count. Hover or tap a group to see up to three photos, and use the arrows to browse the rest. A press
+opens that photo in the gallery. **Show on map** focuses on the chosen photo until the gallery reopens.
 
 **[web]** The editor has the same gallery. Save a new plan to the account first. Photos on a plan or trip stay
 private unless chosen for publication. Show whether a pin came from GPS, capture time or manual placement.

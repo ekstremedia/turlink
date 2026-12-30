@@ -76,6 +76,7 @@ export function builtFiles(manifest: Record<string, ManifestEntry>): string[] {
             key === 'resources/js/components/WalkImport.vue' ||
             key === 'resources/js/components/GpxSatellite.vue' ||
             key === 'resources/js/route-library/RouteLibrary.vue' ||
+            key === 'resources/js/route-photos/markers.ts' ||
             key === 'resources/js/route-photos/RoutePhotos.vue'
         )
             return;

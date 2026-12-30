@@ -32,6 +32,7 @@ const answer = (body: unknown, status = 200, headers: Record<string, string> = {
 const send = vi.fn<typeof fetch>();
 const current = vi.fn(() => true);
 const locate = vi.fn(),
+    changed = vi.fn(),
     close = vi.fn();
 
 beforeEach(() => {
@@ -45,6 +46,7 @@ beforeEach(() => {
     send.mockReset();
     close.mockReset();
     locate.mockReset();
+    changed.mockReset();
     current.mockReturnValue(true);
     const viewer = { id: 123, current, mismatch: vi.fn(), refused: vi.fn() };
     account.mockResolvedValue({ ...viewer, api: createAccountApi({ fetch: send, viewer, token: () => null }) });
@@ -58,7 +60,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-async function mount(kind: 'route' | 'plan' | 'trip' = 'route') {
+async function mount(kind: 'route' | 'plan' | 'trip' = 'route', initialIds?: string[]) {
     const panel = mountPage(RoutePhotos, {
         route: {
             lines: [
@@ -69,8 +71,10 @@ async function mount(kind: 'route' | 'plan' | 'trip' = 'route') {
             ],
         },
         target: { id, kind, revision: 3 },
+        initialIds,
         onClose: close,
         onLocate: locate,
+        onChanged: changed,
         canLocate: true,
     });
     await vi.waitFor(() => expect(panel.querySelector('[aria-busy="false"]')).toBeTruthy());
@@ -131,17 +135,62 @@ describe('route photo gallery', () => {
         expect(document.activeElement).toBe(panel.querySelector('.photo-grid button:nth-child(2)'));
         await click(panel, '.photo-grid button');
         await click(panel, '.photo-spot button');
-        expect(locate).toHaveBeenCalledWith({ lon: 10.005, lat: 60 });
+        expect(locate).toHaveBeenCalledWith({
+            lon: 10.005,
+            lat: 60,
+            id: photo.id,
+            thumbnail: `/api/routes/photos/${photo.id}/thumbnail`,
+        });
         await vi.waitFor(() => expect(close).toHaveBeenCalledTimes(1));
+    });
+
+    it('opens a map group in order and keeps owner controls and image addresses with the right photo', async () => {
+        const extra = { ...photo, id: '85280000-1234-5678-9012-123456789abc' };
+        send.mockResolvedValueOnce(answer({ photos: [extra, photo, other] })).mockResolvedValueOnce(
+            answer({ photos: [photo] }),
+        );
+        const panel = await mount('route', ['missing', other.id, other.id, photo.id]);
+        const large = () => panel.querySelector('.photo-large')?.getAttribute('src');
+        expect(large()).toBe(`/api/routes/photos/${other.id}/image`);
+        expect(panel.querySelector('.photo-actions .square')).toBeNull();
+        expect(document.activeElement).toBe(panel.querySelector('.photo-nav strong'));
+        expect(panel.querySelectorAll('.photo-grid button')).toHaveLength(3);
+        await click(panel, '.photo-nav button:last-child');
+        expect(large()).toBe(`/account/route-photos/${photo.id}/image`);
+        expect(panel.querySelector('.photo-actions .square')).toBeTruthy();
+        await click(panel, '.photo-nav button:last-child');
+        expect(large()).toBe(`/api/routes/photos/${extra.id}/image`);
+        expect(panel.querySelector('.photo-actions .square')).toBeNull();
+        await click(panel, '.photo-nav button:first-child');
+        await click(panel, '.photo-spot button');
+        expect(locate).toHaveBeenCalledExactlyOnceWith({
+            lon: photo.lon,
+            lat: photo.lat,
+            id: photo.id,
+            thumbnail: `/account/route-photos/${photo.id}/thumbnail`,
+        });
+        expect(changed).not.toHaveBeenCalled();
+    });
+
+    it('leaves the grid open when the selected map photos are no longer available', async () => {
+        account.mockResolvedValue(null);
+        send.mockResolvedValueOnce(answer({ photos: [photo] }));
+        const panel = await mount('route', [other.id]);
+        expect(panel.querySelector('.photo-large')).toBeNull();
+        expect(panel.querySelector('.photo-grid img')?.getAttribute('src')).toBe(
+            `/api/routes/photos/${photo.id}/thumbnail`,
+        );
     });
 
     it('requires explicit publication and sends the camera GPS separately from the chosen pin and JPEG', async () => {
         send.mockResolvedValueOnce(answer({ photos: [other] }))
             .mockResolvedValueOnce(answer({ photos: [] }))
             .mockResolvedValueOnce(answer(photo, 201));
-        const panel = await mount();
+        const panel = await mount('route', [other.id]);
+        await click(panel, '.photo-actions button');
         expect(panel.textContent).toContain(nb['community.photos.details']);
         await pick(panel);
+        expect(changed).not.toHaveBeenCalled();
         expect(send).toHaveBeenCalledTimes(2);
         expect(prepare).not.toHaveBeenCalled();
         expect(panel.textContent).toContain('camera-0.jpg');
@@ -150,6 +199,10 @@ describe('route photo gallery', () => {
         expect(panel.querySelector('.photo-actions .primary')?.textContent).toContain(nb['community.photos.publish']);
         await click(panel, '.photo-actions .primary');
         await vi.waitFor(() => expect(panel.querySelector('.photo-large')).toBeTruthy());
+        expect(panel.querySelector('.photo-large')?.getAttribute('src')).toBe(
+            `/account/route-photos/${photo.id}/image`,
+        );
+        expect(changed).toHaveBeenCalledOnce();
         const [url, request] = send.mock.calls[2]!;
         expect(url).toBe(`/account/route-photos/for/route/${id}`);
         expect(request).toMatchObject({ method: 'POST', cache: 'no-store', headers: { 'X-Expected-Account': '123' } });
@@ -185,24 +238,29 @@ describe('route photo gallery', () => {
         expect(url).toBe(`/account/route-photos/${photo.id}`);
         expect(update!.method).toBe('PUT');
         expect(JSON.parse(update!.body as string)).toEqual({ lon: 10.002, lat: 60, method: 'manual' });
+        expect(changed).toHaveBeenCalledOnce();
         await click(panel, '.photo-actions .square');
         expect(send).toHaveBeenCalledTimes(3);
         await click(panel, '.photo-actions .danger');
         await vi.waitFor(() => expect(panel.querySelectorAll('.photo-grid button')).toHaveLength(1));
         expect(send.mock.calls[3]?.[1]?.method).toBe('DELETE');
+        expect(changed).toHaveBeenCalledTimes(2);
         await click(panel, '.photo-grid button');
         expect(panel.querySelector('.photo-actions .square')).toBeNull();
     });
 
     it('keeps private albums private, continues after a bad file, and closes after a change of account', async () => {
-        send.mockResolvedValueOnce(answer({ photos: [] })).mockResolvedValueOnce(answer(photo, 201));
+        send.mockResolvedValueOnce(answer({ photos: [] }))
+            .mockResolvedValueOnce(answer(photo, 201))
+            .mockResolvedValueOnce(answer(other, 201));
         prepare.mockRejectedValueOnce(new PhotoError('invalid'));
         const panel = await mount('plan');
-        await pick(panel, 2);
-        await vi.waitFor(() => expect(panel.querySelector('.photo-grid img')).toBeTruthy());
-        expect(send.mock.calls.map(([url]) => url)).toEqual([privateList, privateList]);
+        await pick(panel, 3);
+        await vi.waitFor(() => expect(panel.querySelectorAll('.photo-grid img')).toHaveLength(2));
+        expect(changed).toHaveBeenCalledOnce();
+        expect(send.mock.calls.map(([url]) => url)).toEqual([privateList, privateList, privateList]);
         expect(JSON.parse(send.mock.calls[1]![1]!.body as string)).not.toHaveProperty('public');
-        expect(panel.querySelector('img')?.getAttribute('src')).toBe(`/account/route-photos/${photo.id}/thumbnail`);
+        expect(panel.querySelector('img')?.getAttribute('src')).toBe(`/account/route-photos/${other.id}/thumbnail`);
         expect(panel.querySelector('[role=alert]')).toBeTruthy();
         current.mockReturnValue(false);
         window.dispatchEvent(new Event('storage'));
@@ -222,6 +280,7 @@ describe('route photo gallery', () => {
         expect(check).toHaveBeenCalledTimes(2);
         expect(panel.querySelector('img')).toBeNull();
         expect(panel.querySelector('[role=alert]')?.textContent).toBe(nb['community.photos.zone']);
+        expect(changed).not.toHaveBeenCalled();
     });
 
     it('rejects unsafe image references and refuses an oversized selection before decoding', async () => {

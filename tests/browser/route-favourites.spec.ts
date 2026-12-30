@@ -307,14 +307,16 @@ for (const [screen, size] of [
                     url.includes('revision=') &&
                     !url.includes('/line') &&
                     !url.includes('/geometry') &&
-                    !url.includes('/reports'),
+                    !url.includes('/reports') &&
+                    !/\/api\/routes\/[0-9a-f-]{36}\/photos\?revision=\d+$/.test(url),
             ),
         ).toEqual([]);
 
-        // Only the loaded preview pins its version for the independent reports request.
+        // Only the loaded preview pins its version for the independent reports and photo requests.
         expect(asked.filter((url) => url.includes('/reports'))).toContainEqual(
             expect.stringMatching(/\/api\/routes\/[0-9a-f-]{36}\/reports\?revision=\d+$/),
         );
+        expect(asked).toContainEqual(expect.stringMatching(/\/api\/routes\/[0-9a-f-]{36}\/photos\?revision=\d+$/));
 
         // And it can be followed from there.
         await keptRow(page, 'Furukollveten').click();

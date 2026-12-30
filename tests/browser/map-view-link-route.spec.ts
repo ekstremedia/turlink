@@ -116,6 +116,7 @@ async function stubCatalogue(page: Page) {
         const url = new URL(route.request().url());
         if (url.pathname === '/api/routes/map') return route.fulfill({ json: {} });
         if (url.pathname.endsWith('/reports')) return route.fulfill({ json: { reports: [] } });
+        if (url.pathname.endsWith('/photos')) return route.fulfill({ json: { photos: [] } });
         if (url.pathname === '/api/routes/search') {
             asked.searches++;
             return route.fulfill({ json: searchPage() });

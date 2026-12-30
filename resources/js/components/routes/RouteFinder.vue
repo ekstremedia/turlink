@@ -1441,6 +1441,7 @@ onBeforeUnmount(() => heard?.removeEventListener('keydown', onKey));
                 :star="star"
                 :warned="beside?.warnedAlong"
                 :wait="beside?.startWait"
+                @reveal="!props.open && ctl.openPanel('finder')"
                 @friend="addAuthor"
                 @point="pointPart"
                 @back="back"

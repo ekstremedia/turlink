@@ -153,6 +153,7 @@ async function catalogue(page: Page): Promise<Asked> {
     await page.route('**/api/routes/**', async (route: Route) => {
         const url = new URL(route.request().url());
         if (url.pathname.endsWith('/reports')) return route.fulfill({ json: { reports: [] } });
+        if (url.pathname.endsWith('/photos')) return route.fulfill({ json: { photos: [] } });
         if (url.pathname === '/api/routes/search') {
             asked.searches.push(route.request().postDataJSON());
             const next = (await Promise.resolve(asked.queue.shift() ?? page1())) as {
@@ -1543,7 +1544,7 @@ for (const width of [320, 1280]) {
         const route = ROUTES[2];
         const name = 'Den lange eksempelveien langs fjorden';
         await page.route(`**/api/routes/${uuid(3)}*`, async (request) => {
-            if (new URL(request.request().url()).pathname.endsWith('/line')) return request.fallback();
+            if (new URL(request.request().url()).pathname !== `/api/routes/${uuid(3)}`) return request.fallback();
             await request.fulfill({
                 json: {
                     ...previewOf(route),

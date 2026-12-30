@@ -1,0 +1,282 @@
+// A route's placed photos only. The gallery and EXIF reader stay out of the map layer.
+import type { Map as MapLibreMap } from 'maplibre-gl';
+import { together } from '../map/together';
+import type { LatLon } from '../record/types';
+import type { Photo } from './client';
+import type { I18n } from '../i18n';
+import { loadCommunityTexts } from '../community';
+import { canMove, settled } from '../motion';
+import '../../css/route-photo-markers.css';
+
+export { publicPhotos } from './client';
+
+/** The selected map point and its small image, including account-only images in the editor. */
+export interface PhotoPin extends LatLon {
+    id: string;
+    thumbnail: string;
+}
+
+/** Only public, placed pins can appear automatically on a selected route. */
+export function publicPins(photos: Photo[]): PhotoPin[] {
+    return photos.flatMap(({ id, method, lat, lon }) =>
+        method ? [{ id, lat, lon, thumbnail: `/api/routes/photos/${id}/thumbnail` }] : [],
+    );
+}
+
+/** Keep a group anchored to a real picture on the line. Give each target space, even on a very busy route. */
+export function groupsInView(points: { id: string; x: number; y: number }[], width: number, height: number) {
+    const visible = points.filter(({ x, y }) => x >= 0 && x <= width && y >= 0 && y <= height);
+    let radius = 84;
+    let groups = together(visible, radius);
+    const limit = width < 744 ? 4 : 7;
+    while (groups.length > limit) {
+        radius *= 1.4;
+        groups = together(visible, radius);
+    }
+    return groups;
+}
+
+function image(point: PhotoPin) {
+    const img = document.createElement('img');
+    img.alt = '';
+    img.draggable = false;
+    img.decoding = 'async';
+    img.onerror = () => img.classList.add('missing');
+    img.src = point.thumbnail;
+    return img;
+}
+
+function control(name: string, label: string) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.testid = 'route-photo-' + name;
+    button.ariaLabel = label;
+    return button;
+}
+
+// The strip occupies the same space as the marker so the pointer need not cross a gap to reach it.
+function expand(
+    anchor: HTMLElement,
+    ids: string[],
+    pins: Map<string, PhotoPin>,
+    i18n: I18n,
+    open: (ids: string[]) => void,
+    dismiss: () => void,
+) {
+    const strip = document.createElement('div');
+    strip.className = 'route-photo-strip';
+    strip.dataset.testid = 'route-photo-strip';
+    strip.setAttribute('role', 'group');
+    strip.ariaLabel = i18n.t('photos.button');
+    const previous = control('previous', '‹');
+    const next = control('next', '›');
+    previous.className = 'photo-step previous';
+    next.className = 'photo-step';
+    const slots = Array.from({ length: Math.min(3, ids.length) }, () => {
+        const button = control('choice', i18n.t('photos.button'));
+        button.className = 'photo-choice';
+        button.setAttribute('aria-haspopup', 'dialog');
+        return button;
+    });
+    if (ids.length > 3) strip.append(previous, ...slots, next);
+    else strip.append(...slots);
+    // Reuse decoded thumbnails while stepping through a group in either direction.
+    const seen = new Map<string, HTMLImageElement>();
+    let start = 0;
+    let words: I18n | undefined;
+    function labels() {
+        if (!words) return;
+        const { t } = words;
+        previous.ariaLabel = t('community.photos.previous');
+        next.ariaLabel = t('community.photos.next');
+        slots.forEach((button, i) => {
+            button.ariaLabel = t('community.photos.photo', { number: start + i + 1, total: ids.length });
+        });
+    }
+    function draw() {
+        previous.disabled = start === 0;
+        next.disabled = start + slots.length >= ids.length;
+        slots.forEach((button, i) => {
+            const id = ids[start + i]!;
+            const thumb = seen.get(id) ?? image(pins.get(id)!);
+            seen.set(id, thumb);
+            button.replaceChildren(thumb);
+            button.onclick = () => {
+                dismiss();
+                open([id, ...ids.filter((other) => other !== id)]);
+            };
+        });
+        labels();
+    }
+    previous.onclick = () => {
+        start--;
+        draw();
+    };
+    next.onclick = () => {
+        start++;
+        draw();
+    };
+    strip.onclick = (event) => event.stopPropagation();
+    strip.onkeydown = (event) => {
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            event.stopPropagation();
+            dismiss();
+        } else if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+            event.preventDefault();
+            event.stopPropagation();
+            const index = slots.indexOf(document.activeElement as HTMLButtonElement);
+            const step = event.key === 'ArrowRight' ? 1 : -1;
+            const adjacent = slots[index + step];
+            if (adjacent) adjacent.focus();
+            else (step > 0 ? next : previous).click();
+        }
+    };
+    draw();
+    void loadCommunityTexts(i18n)
+        .then((texts) => {
+            words = texts;
+            labels();
+        })
+        .catch(() => {});
+    anchor.append(strip);
+    // The surface can be shifted away from a screen edge without moving the point on the route.
+    const rect = strip.getBoundingClientRect();
+    const frame = anchor.parentElement!.getBoundingClientRect();
+    const x = Math.max(0, frame.left + 6 - rect.left) - Math.max(0, rect.right - frame.right + 6);
+    const y = Math.max(0, frame.top + 6 - rect.top);
+    strip.style.translate = `calc(-50% + ${x}px) calc(-50% + ${y}px)`;
+    return strip;
+}
+
+/** Keep the thumbnail attached to the line during motion. Regroup only when the map settles. */
+export function showPins(
+    map: MapLibreMap,
+    photos: PhotoPin[],
+    selected: boolean,
+    i18n: I18n,
+    open: (ids: string[]) => void,
+) {
+    const host = map.getContainer();
+    const visible = new Map<string, { anchor: HTMLElement; ids: string[] }>();
+    const pins = new Map(photos.map((p) => [p.id, p]));
+    const label = i18n.t('photos.button');
+    let expanded: HTMLElement | undefined;
+    let tray: HTMLElement | undefined;
+    function outside(event: Event) {
+        if (!expanded?.contains(event.target as Node)) close();
+    }
+    function close() {
+        if (!expanded || !tray) return;
+        const button = expanded.querySelector('button')!;
+        const leaving = tray;
+        tray = undefined;
+        if (canMove(leaving)) {
+            leaving.inert = true;
+            void settled(leaving).then(() => leaving.remove());
+        } else leaving.remove();
+        expanded.classList.remove('expanded');
+        button.ariaExpanded = 'false';
+        document.removeEventListener('pointerdown', outside, true);
+        expanded = undefined;
+    }
+    function marker(ids: string[]) {
+        const anchor = document.createElement('div');
+        anchor.className = 'photo-anchor';
+        anchor.dataset.testid = selected ? 'route-photo-pin' : 'route-photo-marker';
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.ariaLabel = ids.length > 1 ? `${label} (${ids.length})` : label;
+        button.className = selected ? 'route-photo-marker is-selected' : 'route-photo-marker';
+        button.append(image(pins.get(ids[0]!)!));
+        anchor.append(button);
+        if (ids.length === 1) {
+            button.setAttribute('aria-haspopup', 'dialog');
+            button.onclick = (event) => {
+                event.stopPropagation();
+                open(ids);
+            };
+            return anchor;
+        }
+        button.dataset.count = String(ids.length);
+        button.ariaExpanded = 'false';
+        function reveal(focus: boolean) {
+            if (expanded === anchor) return;
+            close();
+            expanded = anchor;
+            button.ariaExpanded = 'true';
+            anchor.classList.add('expanded');
+            const strip = expand(anchor, ids, pins, i18n, open, () => {
+                close();
+                button.focus({ preventScroll: true });
+            });
+            tray = strip;
+            if (focus) strip.querySelector<HTMLButtonElement>('.photo-choice')?.focus({ preventScroll: true });
+            document.addEventListener('pointerdown', outside, true);
+        }
+        anchor.onpointerenter = (event) => {
+            if (event.pointerType === 'mouse' && !event.buttons) reveal(false);
+        };
+        anchor.onpointerleave = (event) => {
+            if (event.pointerType === 'mouse' && expanded === anchor) close();
+        };
+        anchor.addEventListener('focusout', (event) => {
+            if (expanded === anchor && event.relatedTarget && !anchor.contains(event.relatedTarget as Node)) close();
+        });
+        button.onclick = (event) => {
+            event.stopPropagation();
+            reveal(event.detail === 0);
+        };
+        return anchor;
+    }
+    function move() {
+        for (const [id, { anchor }] of visible) {
+            const point = pins.get(id)!;
+            const { x, y } = map.project([point.lon, point.lat]);
+            anchor.style.transform = `translate(${x}px,${y}px)`;
+        }
+    }
+    function draw() {
+        const groups = selected
+            ? [photos.map((p) => p.id)]
+            : groupsInView(
+                  photos.map(({ id, lat, lon }) => {
+                      const { x, y } = map.project([lon, lat]);
+                      return { id, x, y };
+                  }),
+                  host.clientWidth,
+                  host.clientHeight,
+              );
+        close();
+        const keep = new Set(groups.map((group) => group[0]!));
+        for (const [id, { anchor }] of visible) {
+            if (keep.has(id)) continue;
+            anchor.remove();
+            visible.delete(id);
+        }
+        for (const ids of groups) {
+            const id = ids[0]!;
+            const old = visible.get(id);
+            if (old && old.ids.join() === ids.join()) continue;
+            old?.anchor.remove();
+            const anchor = marker(ids);
+            visible.set(id, { anchor, ids });
+            host.append(anchor);
+        }
+        move();
+    }
+    draw();
+    map.on('movestart', close);
+    map.on('move', move);
+    map.on('moveend', draw);
+    map.on('resize', draw);
+    return () => {
+        close();
+        map.off('movestart', close);
+        map.off('move', move);
+        map.off('moveend', draw);
+        map.off('resize', draw);
+        for (const { anchor } of visible.values()) anchor.remove();
+        visible.clear();
+    };
+}
