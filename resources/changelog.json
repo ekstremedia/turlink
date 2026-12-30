@@ -1,5 +1,6 @@
 {
     "web": [
+        "changelog.note.source_code",
         "changelog.note.photo_pins",
         "changelog.note.place_photos",
         "changelog.note.approval_cards",

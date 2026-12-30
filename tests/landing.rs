@@ -297,13 +297,18 @@ async fn everything_the_page_fetches_is_served_by_turlink(app: Application) {
     );
 }
 
-/// Links in the page body stay on this site, and the only absolute URLs are
-/// metadata (canonical, hreflang, Open Graph), which a browser never fetches.
+/// GitHub is a destination in the footer. Only following the link may contact it.
 #[laravel::test]
 async fn the_landing_page_has_nothing_from_other_hosts(app: Application) {
     for address in ADDRESSES {
         let html = app.get(address).await.text();
 
+        let repository = r#"<a class="github" href="https://github.com/ekstremedia/turlink""#;
+        let footer = html.split_once("<footer").unwrap().1.split_once("</footer>").unwrap().0;
+        assert!(footer.contains(repository), "{address}: missing repository link");
+
+        // Exempt just this anchor, so an external script, image or preload still fails the check.
+        let html = html.replacen(repository, "", 1);
         for (index, _) in html.match_indices("http") {
             let rest = &html[index..];
             assert!(
@@ -339,8 +344,8 @@ async fn a_browser_with_the_current_page_gets_an_empty_304(app: Application) {
 /// decision with its reason here, never drift (`docs/performance.md`, "The size pins"). Two thirds is the inlined
 /// stylesheet. The rest is the head, the texts, the icons and three small scripts.
 /// To measure again, read the failure message of this test after lowering a limit.
-/// The shared header menu and mobile layout add 261 bytes per language, including the ridge fallback override.
-const LANDING_MEASURED: [(&str, usize); 4] = [("/", 28_812), ("/nn", 28_831), ("/en", 29_032), ("/es", 28_869)];
+/// The footer’s GitHub link includes its drawing, translated name and tooltip to avoid another request.
+const LANDING_MEASURED: [(&str, usize); 4] = [("/", 29_727), ("/nn", 29_755), ("/en", 29_957), ("/es", 29_806)];
 
 #[laravel::test]
 async fn the_page_stays_small_in_every_language(app: Application) {

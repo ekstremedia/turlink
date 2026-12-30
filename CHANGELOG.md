@@ -5,6 +5,8 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Link to TurLink’s source code from the homepage footer in all four languages.
+
 - Set the advisory Codecov target for changed lines to 80 per cent. CI still requires 90 per cent each for Rust and web code.
 
 - Keep a public live link for 30 minutes when the phone that asked for it loses contact. Its page says when contact was
