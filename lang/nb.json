@@ -1281,6 +1281,7 @@
     "changelog.note.create_route": "«Tegn rute» på kartet heter nå «Lag rute».",
     "changelog.note.route_author": "Nye ruter publiseres med brukernavnet ditt med mindre du fjerner krysset under Deling.",
     "changelog.note.route_authors": "Trykk på et navn for å se de fire nyeste rutene, og velg «Se alle» for å søke i rutene og se offentlige endringer.",
+    "changelog.note.map_links": "Kartet viser nå ruten eller stedet i en lenke, også når kartet allerede er åpent.",
     "changelog.note.route_photos": "Legg til bilder når du redigerer eller følger en rute, og bla gjennom dem på kartet. Publiserte bilder er synlige for alle og beholder GPS-koordinatene.",
     "changelog.note.follow_panel": "Åpne ruteinformasjonen ved siden av kartet mens du følger en tur.",
     "changelog.note.route_profile": "Følg høydeprofilen på kartet og åpne steder fra rutedetaljene i Google Maps.",

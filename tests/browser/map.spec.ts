@@ -280,7 +280,7 @@ test.describe('a track of single points', () => {
 });
 
 test.describe('2D and 3D', () => {
-    test('switch freely, with the page’s own controls', async ({ page, baseURL }) => {
+    test('switch freely, with the page’s own controls', { tag: '@slow-3d' }, async ({ page, baseURL }) => {
         const problems = watchForProblems(page, baseURL!);
         await openPage(page);
         await openTrip(page, 'meridian-line');
