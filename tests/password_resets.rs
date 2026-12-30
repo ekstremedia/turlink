@@ -425,22 +425,12 @@ async fn the_new_password_follows_the_rules_of_a_new_account_and_a_refusal_keeps
     let before = stored_password(&user).await?;
     let link = link_for(&app, &mail, &user).await;
 
-    refused(
-        &app,
-        &link,
-        &user.email,
-        &String::new(),
-        "account.error.password_required",
-    )
-    .await;
-    refused(
-        &app,
-        &link,
-        &user.email,
-        &other_password()[..7],
-        "account.error.password_short",
-    )
-    .await;
+    for (length, error) in [
+        (0, "account.error.password_required"),
+        (7, "account.error.password_short"),
+    ] {
+        refused(&app, &link, &user.email, &other_password()[..length], error).await;
+    }
     refused(&app, &link, &user.email, &"ø".repeat(37), "account.error.password_long").await;
     assert_eq!(stored_password(&user).await?, before);
     assert!(mail.queued::<SecurityMail>().is_empty());

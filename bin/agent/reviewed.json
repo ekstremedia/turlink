@@ -93,7 +93,7 @@
         "tests/account_mail.rs": "4e1cbd35c1a8728afc4b3fdf",
         "tests/sign_ins.rs": "8a3bf2ea4ef2c61d1ffb9426",
         "tests/password.rs": "16a9d98c714abf1f8accd6bb",
-        "tests/password_resets.rs": "e9ade56fc589559668019358",
+        "tests/password_resets.rs": "74cec6b95ef6509388401571",
         "tests/registration.rs": "9615dd42bd9a2414bdeff46a",
         "tests/admin_mark.rs": "52f5882917b6509dca3c13a6",
         "tests/bans.rs": "206e3dd6a4587ecc98a8ff3f",
