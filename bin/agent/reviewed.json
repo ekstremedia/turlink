@@ -1574,7 +1574,7 @@
     "worktrees": {
         "bin/worktree.sh": "b0c69d4e09a27be3fea53dac",
         "bin/worktree-admin.sh": "78d8bcab357c98fd0513b61b",
-        "bin/review-requests.mjs": "eea57539d2a850e95ffd0c35",
+        "bin/review-requests.mjs": "27f79b060ef7ef7888b69305",
         "src/console/local_accounts.rs": "da1ff2b8b7c5e63408f8de48",
         "src/config/local_accounts.rs": "47bae0974d75edc675567d28",
         "docker-compose.yml": "d2dfc4d5498d3367919ef7aa",
@@ -1586,7 +1586,7 @@
         "bin/sync-tables.txt": "ab7b6898c76da9f401dba664",
         "docker/supervisor/supervisord.conf": "171899898320d1d194dc6e70",
         "tests/worktree.test.mjs": "ec1a520fbf526dc99e350fc8",
-        "tests/review_requests.test.mjs": "e2057b774588249484772148",
+        "tests/review_requests.test.mjs": "e18d71e66ff60f7e8cbc80b1",
         "tests/ci.test.mjs": "416fc682fcc6008043c3f0b3",
         "tests/worktree_refusals.test.mjs": "215b482884fa99c9e3412fc9",
         "tests/worktree_remove.test.mjs": "4fa9bc924a8688e40df9ab45",

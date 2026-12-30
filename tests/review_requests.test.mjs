@@ -84,7 +84,7 @@ test('the test user sends two photos on the route and one for each marker, once'
 test('a link on the map names the route, and nothing else does', async (t) => {
     const { run, log } = await scratch(t);
     // The code of the made-up id above, as resources/js/map/view-link.ts writes it.
-    const code = [...'x'.repeat(22)].reduce(
+    const code = Array.from({ length: 22 }).reduce(
         ({ rest, out }) => ({
             rest: rest / 62n,
             out: '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'[Number(rest % 62n)] + out,

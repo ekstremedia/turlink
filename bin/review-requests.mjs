@@ -32,7 +32,7 @@ function routeId(text) {
     if (id) return id.toLowerCase();
     const code = /(?:^|[#&]r=)([0-9A-Za-z]{22})(?:$|&)/.exec(text)?.[1];
     if (!code) fail('TEST_REVIEW_ROUTE is neither a route’s id nor a link to one');
-    const hex = [...code]
+    const hex = Array.from(code)
         .reduce((sum, character) => sum * 62n + BigInt(alphabet.indexOf(character)), 0n)
         .toString(16)
         .padStart(32, '0');
