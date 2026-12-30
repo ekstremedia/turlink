@@ -40,9 +40,14 @@ test.beforeAll(async () => {
 test.beforeEach(() => catalogue?.restart());
 test.afterAll(() => catalogue?.stop());
 
+/** Leaving a page can also cancel its read of the private badge channel. */
 const watched = (page: Page) =>
-    watchForProblems(page, catalogue.url, (request) =>
-        /\/api\/routes\/(search|[0-9a-f-]+\/(?:line|reports)\?revision=\d+)$/.test(request.url()),
+    watchForProblems(
+        page,
+        catalogue.url,
+        (request) =>
+            /\/api\/routes\/(search|[0-9a-f-]+\/(?:line|reports)\?revision=\d+)$/.test(request.url()) ||
+            (request.method() === 'GET' && request.url() === `${catalogue.url}/account/updates`),
     );
 
 /** The finder, searched of what the map shows round the made-up routes. */
