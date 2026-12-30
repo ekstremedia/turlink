@@ -365,8 +365,8 @@ test('trip view and editor load independently and readers skip the entire editin
     for (const [entry, raw, gzip] of [
         // The file's inspector and its toolbar: 19,995 / 6,246.
         [panel, 20_096, 6_278],
-        // The inspector can open photos on saved walks and timed files. Measured 22,926 / 8,610.
-        [shared, 23_041, 8_654],
+        // The inspector can open photos on saved walks and timed files. Measured 22,926 / 8,678 with Node 22, as CI has.
+        [shared, 23_041, 8_721],
         // The place form keeps the draft open for another edit after viewing its location: 11,955 / 4,395.
         [manifest[shared].imports.find((key) => manifest[key].name === 'PlaceEditor'), 12_015, 4_417],
         // The saved walk editor keeps language and theme available during corrections. Measured 21,452 / 8,034.

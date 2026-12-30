@@ -3542,9 +3542,14 @@ async fn status_names_each_review_that_runs_out_and_counts_what_is_covered(app: 
     published(scratch.sync(&catalogue(3)).await);
 
     assert_eq!(needs(0).await, Vec::<String>::new());
+    let (database,) = db::query!("SELECT current_database()::text")
+        .select_one_as::<(String,)>()
+        .await
+        .expect("answered")
+        .expect("one row");
     app.command("routes:status")
         .await
-        .assert_output_contains("database     turlink")
+        .assert_output_contains(&format!("database     {database}, APP_ENV testing"))
         .assert_output_contains("coverage     0 km of line in 2 squares of 100 km")
         .assert_output_contains("reviewed     1 of 6 routes have an outing that may be followed")
         .assert_output_contains("last file    staged at");
