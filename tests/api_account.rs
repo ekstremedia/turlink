@@ -20,7 +20,7 @@ use laravel::testing::{TestRequest, TestResponse};
 use later_read::change_after_the_first_read;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use support::accounts::{PASSWORD, app_with_database_sessions, kari, mari};
+use support::accounts::{app_with_database_sessions, kari, mari, test_password};
 use support::people::Mount;
 use support::{Authenticator, rival};
 
@@ -58,7 +58,7 @@ async fn sign_in(app: &Application, mount: Mount, email: &str) -> Credential {
         Mount::Account => {
             let login = app
                 .post("/login")
-                .form([("email", email), ("password", PASSWORD)])
+                .form([("email", email), ("password", test_password())])
                 .await;
             login.assert_redirect_to("/profile");
 
@@ -70,7 +70,7 @@ async fn sign_in(app: &Application, mount: Mount, email: &str) -> Credential {
 async fn api_login(app: &Application, email: &str) -> TestResponse {
     let response = app
         .post("/api/auth/login")
-        .json(json!({ "email": email, "password": PASSWORD, "device": "Pixel 9" }))
+        .json(json!({ "email": email, "password": test_password(), "device": "Pixel 9" }))
         .await;
     response.assert_ok();
 
@@ -360,7 +360,7 @@ async fn a_patch_changes_what_it_sends_and_nothing_else(app: Application, mount:
         "/me",
         json!({
             "name": "Mari Berg", "username": "MariBerg", "email": "Mari.Berg@Example.com",
-            "current_password": PASSWORD,
+            "current_password": test_password(),
             "settings": {
                 "share_hide_ends_m": 0, "share_gpx": true, "share_link_days": 365, "accept_friend_requests": false
             }
@@ -421,7 +421,7 @@ async fn an_empty_body_or_keys_it_does_not_know_change_nothing(app: Application,
         assert_eq!(answer.json()["settings"], before["settings"], "{body}");
     }
     // The password is not changed here, and the account is still the same row.
-    assert!(laravel::hash::check(PASSWORD, &reload(&mari).await.password).await);
+    assert!(laravel::hash::check(test_password(), &reload(&mari).await.password).await);
     assert_eq!(reload(&mari).await.id, mari.id);
 
     Ok(())
@@ -458,7 +458,7 @@ async fn a_new_address_clears_the_verified_mark_and_a_new_name_does_not(
         mount,
         &who,
         "/me",
-        json!({ "email": "mari@example.org", "current_password": PASSWORD }),
+        json!({ "email": "mari@example.org", "current_password": test_password() }),
     )
     .await
     .assert_ok();
@@ -523,7 +523,7 @@ async fn a_new_address_needs_the_password(app: Application, mount: Mount) -> lar
         assert_refused(&answer, "current_password", "account.error.password_long");
     }
     let mut body = new_address;
-    body["current_password"] = json!(PASSWORD);
+    body["current_password"] = json!(test_password());
     let changed = patch(&app, mount, &who, "/me", body).await;
     changed.assert_ok();
     assert_eq!(changed.json()["user"]["email"], "elsewhere@example.com");
@@ -556,7 +556,7 @@ async fn a_password_changed_while_the_address_is_saved_keeps_the_old_address(
         mount,
         &who,
         "/me",
-        json!({ "email": "elsewhere@example.com", "current_password": PASSWORD }),
+        json!({ "email": "elsewhere@example.com", "current_password": test_password() }),
     )
     .await;
 
@@ -630,13 +630,16 @@ async fn wrong_passwords_for_a_new_address_count_in_the_identity_limit(app: Appl
         assert_refused(&answer, "current_password", "account.error.password_wrong");
     }
 
-    patch(&app, Mount::Api, &who, "/me", change(PASSWORD))
+    patch(&app, Mount::Api, &who, "/me", change(test_password()))
         .await
         .assert_status(429);
     app.put("/profile")
         .acting_as(&mari)
         .from("/profile/edit")
-        .form([("email", "elsewhere@example.com"), ("current_password", PASSWORD)])
+        .form([
+            ("email", "elsewhere@example.com"),
+            ("current_password", test_password()),
+        ])
         .await
         .assert_invalid_messages(&[("email", "account.error.throttled")]);
     assert_eq!(reload(&mari).await.email, "mari@example.com");
@@ -736,7 +739,7 @@ async fn each_rule_refuses_with_its_key_and_stores_nothing(app: Application, mou
     for (mut body, field, key) in cases {
         // A new address also needs the password; here it is the address's own rule that refuses.
         if body.get("email").is_some() {
-            body["current_password"] = json!(PASSWORD);
+            body["current_password"] = json!(test_password());
         }
         let answer = patch(&app, mount, &who, "/me", body.clone()).await;
 
@@ -1140,7 +1143,7 @@ async fn the_identity_limit_is_one_counter_for_the_app_the_web_map_and_the_site_
 fn registration() -> Value {
     json!({
         "name": "Ola Eksempel", "username": "ola_e", "email": "ola@example.com",
-        "password": PASSWORD, "device": "Pixel 9",
+        "password": test_password(), "device": "Pixel 9",
     })
 }
 
@@ -1160,7 +1163,7 @@ async fn registering_makes_the_account_and_answers_a_token_that_works(app: Appli
     assert_eq!(answer.json()["user"], app_user(&created));
     assert_eq!(answer.json().as_object().expect("an object").len(), 2);
     // The password is hashed, the settings are the defaults, the address is not verified (nothing was sent).
-    assert!(laravel::hash::check(PASSWORD, &created.password).await);
+    assert!(laravel::hash::check(test_password(), &created.password).await);
     assert_eq!(
         (
             created.share_hide_ends_m,
@@ -1183,7 +1186,7 @@ async fn registering_makes_the_account_and_answers_a_token_that_works(app: Appli
     assert_eq!(rows[0].user_id, created.id);
     // The new account can log in with the password it chose.
     app.post("/api/auth/login")
-        .json(json!({ "email": "ola@example.com", "password": PASSWORD }))
+        .json(json!({ "email": "ola@example.com", "password": test_password() }))
         .await
         .assert_ok();
 
@@ -1196,7 +1199,7 @@ async fn a_registration_lower_cases_the_username_and_the_address_and_needs_no_de
 ) -> laravel::Result<()> {
     let answer = app
         .post("/api/auth/register")
-        .json(json!({ "name": "Ola", "username": "Ola_E", "email": "Ola@Example.COM", "password": PASSWORD }))
+        .json(json!({ "name": "Ola", "username": "Ola_E", "email": "Ola@Example.COM", "password": test_password() }))
         .await;
 
     answer.assert_status(201);
@@ -1297,7 +1300,7 @@ async fn twenty_registrations_an_hour_per_address_counted_with_the_sites_own_for
             ("name", "Ola".to_owned()),
             ("username", format!("ola{number}")),
             ("email", format!("ola{number}@example.com")),
-            ("password", PASSWORD.to_owned()),
+            ("password", test_password().to_owned()),
         ]
     };
 
@@ -1404,7 +1407,7 @@ async fn deleting_asks_the_password_and_removes_the_account_with_everything_that
     assert_eq!(reload(&mari).await.id, mari.id);
     app.get("/api/me").token(&phone).await.assert_ok();
 
-    let gone = delete(&app, &phone, json!({ "password": PASSWORD })).await;
+    let gone = delete(&app, &phone, json!({ "password": test_password() })).await;
 
     gone.assert_status(204);
     stateless(&gone);
@@ -1464,13 +1467,13 @@ async fn ten_deletes_a_minute_per_account_counted_with_the_sites_own_delete(app:
             .await
             .assert_status(302);
     }
-    let throttled = delete(&app, &token, json!({ "password": PASSWORD })).await;
+    let throttled = delete(&app, &token, json!({ "password": test_password() })).await;
     throttled.assert_status(429);
     assert_eq!(throttled.json(), json!({ "message": "account.error.throttled" }));
     assert!(throttled.header("retry-after").is_some());
     app.delete("/profile")
         .acting_as(&mari)
-        .form([("password", PASSWORD)])
+        .form([("password", test_password())])
         .await
         .assert_status(429);
     assert_eq!(reload(&mari).await.id, mari.id, "even the right password is not tried");
@@ -1499,7 +1502,7 @@ async fn the_other_devices_of_a_deleted_account_are_told_it_is_gone_for_ninety_d
         .await
         .assert_status(204);
 
-    delete(&app, &phone, json!({ "password": PASSWORD }))
+    delete(&app, &phone, json!({ "password": test_password() }))
         .await
         .assert_status(204);
 
@@ -1542,7 +1545,10 @@ async fn the_other_devices_of_a_deleted_account_are_told_it_is_gone_for_ninety_d
         .await?
         .join("\n");
     for secret in [phone.as_str(), tablet.as_str(), "mari", "Mari", "example.com"] {
-        assert!(!dump.contains(secret), "{secret} is in the table");
+        assert!(
+            !dump.contains(secret),
+            "deleted credentials contain a plaintext token or personal data"
+        );
     }
 
     // Ninety days on, a device that comes back gets the plain 401 and keeps its data locked.
@@ -1571,7 +1577,7 @@ async fn the_sites_own_delete_tells_the_apps_devices_too(app: Application) -> la
 
     app.delete("/profile")
         .acting_as(&mari)
-        .form([("password", PASSWORD)])
+        .form([("password", test_password())])
         .await
         .assert_status(302);
     assert!(User::find(mari.id).await?.is_none());
@@ -1589,11 +1595,11 @@ async fn the_worker_removes_the_tombstones_that_have_run_out(app: Application) -
     kari().await?;
     let maris = token_of(&api_login(&app, "mari@example.com").await);
     let karis = token_of(&api_login(&app, "kari@example.com").await);
-    delete(&app, &maris, json!({ "password": PASSWORD }))
+    delete(&app, &maris, json!({ "password": test_password() }))
         .await
         .assert_status(204);
     app.travel(1.days());
-    delete(&app, &karis, json!({ "password": PASSWORD }))
+    delete(&app, &karis, json!({ "password": test_password() }))
         .await
         .assert_status(204);
     app.tick("old-records").await?;
@@ -1668,7 +1674,7 @@ async fn the_sessions_of_a_deleted_account_are_told_it_is_gone_and_other_session
         .await?;
     assert_eq!(rows, Some(2), "two sessions are open: the logged-out one is gone");
 
-    delete(&app, &token, json!({ "password": PASSWORD }))
+    delete(&app, &token, json!({ "password": test_password() }))
         .await
         .assert_status(204);
 
@@ -1727,7 +1733,7 @@ async fn the_sites_own_delete_tells_the_other_sessions_of_the_account(app: Appli
 
     app.delete("/profile")
         .with_cookies_from(login)
-        .form([("password", PASSWORD)])
+        .form([("password", test_password())])
         .await
         .assert_status(302);
 
@@ -1760,7 +1766,7 @@ async fn a_browser_that_holds_only_its_cookie_is_told_once(app: Application) -> 
         app.post("/logout").with_cookies_from(login).await.assert_redirect();
     }
     let token = token_of(&api_login(&app, "mari@example.com").await);
-    delete(&app, &token, json!({ "password": PASSWORD }))
+    delete(&app, &token, json!({ "password": test_password() }))
         .await
         .assert_status(204);
 
@@ -1803,7 +1809,7 @@ async fn a_browser_ended_before_the_delete_gets_the_plain_401(app: Application) 
         .token(&token)
         .await
         .assert_status(204);
-    delete(&app, &token, json!({ "password": PASSWORD }))
+    delete(&app, &token, json!({ "password": test_password() }))
         .await
         .assert_status(204);
 
@@ -1826,7 +1832,7 @@ async fn the_sites_own_delete_tells_a_browser_that_holds_only_its_cookie(app: Ap
     let deleted = app
         .delete("/profile")
         .with_cookies_from(login)
-        .form([("password", PASSWORD)])
+        .form([("password", test_password())])
         .await;
     deleted.assert_status(302);
     deleted.assert_cookie_expired("turlink_browser");
@@ -2037,7 +2043,7 @@ async fn the_routes_that_are_the_apps_only_are_not_under_account(app: Applicatio
         (
             laptop
                 .on(app.delete("/account/me"))
-                .json(json!({ "password": PASSWORD }))
+                .json(json!({ "password": test_password() }))
                 .await,
             405,
         ),
@@ -2051,7 +2057,7 @@ async fn the_routes_that_are_the_apps_only_are_not_under_account(app: Applicatio
         (app.post("/account/auth/register").json(registration()).await, 404),
         (
             app.post("/account/auth/login")
-                .json(json!({ "email": "mari@example.com", "password": PASSWORD }))
+                .json(json!({ "email": "mari@example.com", "password": test_password() }))
                 .await,
             404,
         ),
@@ -2226,7 +2232,7 @@ async fn every_answer_of_the_account_routes_is_private_and_sets_no_cookie_under_
     let registered = app.post("/api/auth/register").json(registration()).await;
     let logged_in = app
         .post("/api/auth/login")
-        .json(json!({ "email": "mari@example.com", "password": PASSWORD }))
+        .json(json!({ "email": "mari@example.com", "password": test_password() }))
         .await;
     for answer in [&registered, &logged_in] {
         answer.assert_header("cache-control", "no-store");
@@ -2257,7 +2263,7 @@ async fn every_answer_of_the_account_routes_is_private_and_sets_no_cookie_under_
         // Every answer is private, the refusals and the empty ones too: a 401, a 404, a 422, a 204.
         assert_private(answer);
     }
-    let deleted = delete(&app, &token, json!({ "password": PASSWORD })).await;
+    let deleted = delete(&app, &token, json!({ "password": test_password() })).await;
     deleted.assert_status(204);
     assert_private(&deleted);
     stateless(&deleted);
@@ -2314,7 +2320,7 @@ async fn a_refusal_of_several_fields_has_the_first_key_as_its_message(app: Appli
             &who,
             "/me",
             json!({
-                "name": "", "email": "nope", "current_password": PASSWORD, "settings": { "share_hide_ends_m": 9999 }
+                "name": "", "email": "nope", "current_password": test_password(), "settings": { "share_hide_ends_m": 9999 }
             }),
         )
         .await;
@@ -2445,7 +2451,7 @@ async fn a_username_or_an_email_taken_during_the_write_is_the_documented_422(app
                 "name": "Ola Eksempel",
                 "username": "ola_e",
                 "email": "ola@example.com",
-                "password": PASSWORD,
+                "password": test_password(),
                 "device": "Pixel 9",
             }))
             .await;
@@ -2454,7 +2460,7 @@ async fn a_username_or_an_email_taken_during_the_write_is_the_documented_422(app
         for (mount, who) in [(Mount::Api, &phone), (Mount::Account, &laptop)] {
             let mut body = json!({ field: value });
             if field == "email" {
-                body["current_password"] = json!(PASSWORD);
+                body["current_password"] = json!(test_password());
             }
             let edited = patch(&app, mount, who, "/me", body).await;
             assert_refused(&edited, field, key);

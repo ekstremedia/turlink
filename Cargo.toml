@@ -129,6 +129,8 @@ rgb = { version = "0.8", default-features = false }
 kamadak-exif = "0.6.2"
 
 [dev-dependencies]
+# Generate the test account's older and slower hashes at a different cost from the app's.
+bcrypt = "0.19"
 # Read the dimensions of converted route photos independently of the encoder.
 avif-parse = "2.1"
 # The fake SMTP server of `tests/smtp.rs` listens on a socket.

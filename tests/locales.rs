@@ -200,3 +200,16 @@ fn the_password_limit_is_not_named_by_a_number_the_limit_is_in_bytes_and_a_numbe
         );
     }
 }
+
+/// A malformed path may include a private trip identifier.
+#[cfg(debug_assertions)]
+#[test]
+fn a_bad_page_address_is_not_repeated_in_the_assertion() {
+    let failure = std::panic::catch_unwind(|| Locale::En.path("trips/synthetic-private-id")).unwrap_err();
+    let message = failure
+        .downcast_ref::<String>()
+        .map(String::as_str)
+        .or_else(|| failure.downcast_ref::<&str>().copied())
+        .unwrap();
+    assert!(!message.contains("synthetic-private-id"));
+}

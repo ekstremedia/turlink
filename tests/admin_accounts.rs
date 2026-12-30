@@ -12,7 +12,7 @@ use laravel::prelude::*;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use serde_json::{Value, json};
-use support::accounts::{PASSWORD, account, administrator, app_with_database_sessions};
+use support::accounts::{account, administrator, app_with_database_sessions, test_password};
 use support::rival;
 
 async fn reload(user: &User) -> User {
@@ -26,7 +26,7 @@ async fn reload(user: &User) -> User {
 async fn browser(app: &Application, user: &User) -> TestResponse {
     let response = app
         .post("/login")
-        .form([("email", user.email.as_str()), ("password", PASSWORD)])
+        .form([("email", user.email.as_str()), ("password", test_password())])
         .await;
     response.assert_redirect_to("/profile");
 
@@ -37,7 +37,7 @@ async fn browser(app: &Application, user: &User) -> TestResponse {
 async fn token(app: &Application, user: &User) -> String {
     let response = app
         .post("/api/auth/login")
-        .json(json!({ "email": user.email, "password": PASSWORD }))
+        .json(json!({ "email": user.email, "password": test_password() }))
         .await;
     response.assert_ok();
 
@@ -58,7 +58,7 @@ async fn door(app: &Application, admin: &User) -> TestResponse {
     let opened = app
         .post("/admin/confirm")
         .with_cookies_from(&session)
-        .form([("password", PASSWORD)])
+        .form([("password", test_password())])
         .await;
     opened.assert_redirect_to("/admin");
 
@@ -161,13 +161,14 @@ async fn a_created_account_gets_a_password_that_is_answered_once_and_kept_nowher
     let admin = administrator("mari").await?;
     let door = door(&app, &admin).await;
 
+    let requested = User::new_password();
     let response = app
         .post("/admin/users")
         .with_cookies_from(&door)
         .json(json!({
             "name": "  Ny Person ", "username": "Ny_Person", "email": "NY@Example.com",
             // What a request says about the password counts for nothing.
-            "password": "chosen-by-the-request",
+            "password": requested,
         }))
         .await;
 
@@ -186,7 +187,7 @@ async fn a_created_account_gets_a_password_that_is_answered_once_and_kept_nowher
     assert!(made.email_verified_at.is_none() && !made.is_admin);
 
     assert_eq!(login_status(&app, "ny@example.com", &password).await, 200);
-    assert_eq!(login_status(&app, "ny@example.com", "chosen-by-the-request").await, 422);
+    assert_eq!(login_status(&app, "ny@example.com", &requested).await, 422);
     // Still the administrator, not the new person.
     let me = app
         .get("/account/me")
@@ -455,7 +456,7 @@ async fn an_administrators_account_and_ones_own_cannot_be_changed(app: Applicati
         }
         let after = reload(target).await;
         assert_eq!(after.name, target.name);
-        assert_eq!(login_status(&app, &target.email, PASSWORD).await, 200);
+        assert_eq!(login_status(&app, &target.email, test_password()).await, 200);
 
         let page = app
             .get(format!("/admin/users/{id}").as_str())
@@ -538,7 +539,7 @@ async fn a_new_password_signs_the_person_out_everywhere(app: Application) -> lar
     assert_eq!(rows("browser_sign_ins", &ola).await, 0);
     assert!(reload(&ola).await.remember_token.is_none());
     assert_eq!(rows("passkeys", &ola).await, 1, "passkeys stay");
-    assert_eq!(login_status(&app, &ola.email, PASSWORD).await, 422);
+    assert_eq!(login_status(&app, &ola.email, test_password()).await, 422);
     assert_eq!(login_status(&app, &ola.email, &password).await, 200);
     assert_eq!(logged().await, [entry(Action::SetPassword, &ola, &[])]);
     // The administrator is as signed in as before.
@@ -580,7 +581,11 @@ async fn signing_out_everywhere_ends_sessions_cookies_and_tokens_and_nothing_els
         .await
         .assert_redirect_to("/login");
     app.get("/profile").with_cookies_from(&pers).await.assert_ok();
-    assert_eq!(login_status(&app, &ola.email, PASSWORD).await, 200, "the same password");
+    assert_eq!(
+        login_status(&app, &ola.email, test_password()).await,
+        200,
+        "the same password"
+    );
     assert_eq!(logged().await, [entry(Action::SignOut, &ola, &[])]);
 
     Ok(())
@@ -600,7 +605,7 @@ async fn a_delete_asks_for_the_persons_username(app: Application) -> laravel::Re
         ("", "account.error.username_required"),
         ("mari", "admin.user.delete_mismatch"),
         ("ola2", "admin.user.delete_mismatch"),
-        (PASSWORD, "admin.user.delete_mismatch"),
+        (test_password(), "admin.user.delete_mismatch"),
     ] {
         delete(&app, &door, ola.id, typed)
             .await
@@ -751,7 +756,10 @@ async fn a_selection_with_a_protected_account_deletes_nobody(app: Application) -
     }
 
     for user in [&admin, &other, &ola] {
-        assert!(User::find(user.id).await?.is_some(), "{}", user.username);
+        assert!(
+            User::find(user.id).await?.is_some(),
+            "protected selection deleted an account"
+        );
     }
     assert!(logged().await.is_empty());
 

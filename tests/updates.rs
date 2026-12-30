@@ -95,7 +95,7 @@ async fn an_authorization_is_private_to_one_session_even_for_the_same_account(ap
     let user = site.person("user").await?;
     let login = || {
         app.post("/login")
-            .form([("email", user.user.email.as_str()), ("password", PASSWORD)])
+            .form([("email", user.user.email.as_str()), ("password", test_password())])
     };
     let first = login().await;
     let other = login().await;
@@ -220,7 +220,7 @@ async fn a_deleted_owner_with_a_leftover_session_gets_no_publication(app: Applic
     let peer = site.person("peer").await?;
     let recipient = peer.id() as i64;
     app.post("/login")
-        .form([("email", peer.user.email.as_str()), ("password", PASSWORD)])
+        .form([("email", peer.user.email.as_str()), ("password", test_password())])
         .await
         .assert_redirect();
     let fake = laravel::broadcast::fake();
@@ -251,7 +251,7 @@ async fn a_banned_account_gets_no_publication(app: Application) -> laravel::Resu
     let peer = site.person("peer").await?;
     let recipient = peer.id() as i64;
     app.post("/login")
-        .form([("email", peer.user.email.as_str()), ("password", PASSWORD)])
+        .form([("email", peer.user.email.as_str()), ("password", test_password())])
         .await
         .assert_redirect();
     let fake = laravel::broadcast::fake();
@@ -279,7 +279,7 @@ async fn the_relay_reclaims_abandoned_hints_and_only_wakes_the_blocker_without_a
     let c = site.person("carl").await?;
     for person in [&a, &b, &c] {
         app.post("/login")
-            .form([("email", person.user.email.as_str()), ("password", PASSWORD)])
+            .form([("email", person.user.email.as_str()), ("password", test_password())])
             .await
             .assert_redirect();
     }

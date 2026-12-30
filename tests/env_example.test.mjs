@@ -38,6 +38,7 @@ const framework = [
     'CACHE_STORE',
     'MAIL_MAILER',
     'MAIL_FROM_ADDRESS',
+    'AWS_SESSION_TOKEN',
 ];
 
 /** Read by the weather package (`laravel-yr`), not by our own configuration. */

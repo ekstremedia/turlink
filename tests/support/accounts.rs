@@ -7,8 +7,24 @@ use app::models::User;
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 
-/// What everyone here signs in with.
-pub const PASSWORD: &str = "correct-horse";
+/// A fresh credential for each test process, shared by the factory and its login requests.
+pub fn test_password() -> &'static str {
+    static VALUE: std::sync::LazyLock<String> = std::sync::LazyLock::new(User::new_password);
+    &VALUE
+}
+
+/// A different credential for refused logins and password changes.
+pub fn other_password() -> &'static str {
+    static VALUE: std::sync::LazyLock<String> = std::sync::LazyLock::new(User::new_password);
+    &VALUE
+}
+
+/// The same password at a non-default cost for rehash and concurrent login tests.
+pub fn test_hash(cost: u32) -> String {
+    bcrypt::hash_with_result(test_password(), cost)
+        .expect("hash the test password")
+        .format_for_version(bcrypt::Version::TwoY)
+}
 
 /// `mari` is `mari Eksempel`, with the address `mari@example.com`.
 pub async fn account(handle: &str) -> laravel::Result<User> {
@@ -38,7 +54,7 @@ async fn named(name: &str, handle: &str) -> laravel::Result<User> {
         name: name,
         username: handle,
         email: format!("{handle}@example.com"),
-        password: PASSWORD,
+        password: test_password(),
     })
     .await
 }

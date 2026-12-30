@@ -873,7 +873,7 @@ async fn the_favourites_go_with_the_account(app: Application) -> laravel::Result
         Some(&mari),
         Method::Delete,
         "/me",
-        Some(json!({ "password": PASSWORD })),
+        Some(json!({ "password": test_password() })),
     )
     .await
     .assert_status(204);

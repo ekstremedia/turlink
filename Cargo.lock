@@ -6524,6 +6524,7 @@ dependencies = [
  "altcha",
  "avif-parse",
  "base64 0.23.1",
+ "bcrypt",
  "flate2",
  "geo-types",
  "hdf5-reader",
