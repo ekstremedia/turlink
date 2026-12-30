@@ -43,6 +43,7 @@ import {
     showOwnWalks,
     stubImagery,
     watchForProblems,
+    zoneMade,
     type Place,
 } from './support';
 
@@ -816,12 +817,7 @@ test.describe('signed in', () => {
         await expect(page.getByTestId('map-zone-placing')).toBeVisible();
         const centre = (await mapCentre(page))!;
         await page.getByTestId('map-zone-confirm').click();
-        await expect(page.getByTestId('map-zones').locator('li')).toHaveCount(1);
-        // The zone is listed before Settings opens over the map: an Escape sent in between closes nothing, and the dialog
-        // then covers the button.
-        await expect(page.getByTestId('map-settings')).toBeVisible();
-        await page.keyboard.press('Escape');
-        await expect(page.getByTestId('map-settings')).toBeHidden();
+        await zoneMade(page);
         // What the page asks of the server about trips from here on is after the zone: none of it may say where the zone is.
         const beforeWalk = requests.entries.length;
 

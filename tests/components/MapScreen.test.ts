@@ -5844,6 +5844,17 @@ it('keeps one Share icon beside Pause for an account, off the terrain, even when
     expect(host.querySelectorAll('[data-testid=map-live-share]')).toHaveLength(1);
 });
 
+it('closes the chosen friend with Escape while a slow answer keeps the profile out of sight', async () => {
+    const { ctl } = await mountScreen(setupMap({ discovered: accountWith(0) }));
+    const dismiss = vi.fn();
+    // `profile` is what may be shown now, and `state.profile` who was chosen.
+    const live = { state: { profile: {} }, profile: undefined, dismiss, renderer: async () => {} };
+    Object.assign(ctl.state, { live });
+    await settle();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(dismiss).toHaveBeenCalledOnce();
+});
+
 it('returns focus to the surviving sharing action after Stop is acknowledged', async () => {
     const h = setupMap({ discovered: accountWith(0) });
     await h.store.putMeta('zone-offered', 'upload');

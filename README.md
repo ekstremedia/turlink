@@ -1,5 +1,10 @@
 # TurLink
 
+[![CI](https://github.com/ekstremedia/turlink/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ekstremedia/turlink/actions/workflows/ci.yml?query=branch%3Amain)
+[![Coverage](https://codecov.io/gh/ekstremedia/turlink/graph/badge.svg)](https://codecov.io/gh/ekstremedia/turlink)
+[![Release](https://img.shields.io/github/v/release/ekstremedia/turlink)](https://github.com/ekstremedia/turlink/releases)
+[![Licence](https://img.shields.io/github/license/ekstremedia/turlink)](LICENSE)
+
 A hiking companion for before, during and after the walk. **[turlink.no](https://turlink.no)**
 
 - **Find** trails in Norway, on a map with weather, rain radar and danger warnings.

@@ -1,0 +1,23 @@
+# The jobs check the 90 per cent themselves (.github/workflows/ci.yml, vite.config.ts). Here it is for pull requests.
+codecov:
+    notify:
+        # The Rust and the web report.
+        after_n_builds: 2
+
+coverage:
+    status:
+        project:
+            default:
+                target: 90%
+        patch:
+            default:
+                target: 90%
+
+# Count a line as covered when a test has run it, as the jobs do, also when a branch on it was not taken.
+parsers:
+    lcov:
+        partials_as_hits: true
+
+comment:
+    after_n_builds: 2
+    require_changes: true

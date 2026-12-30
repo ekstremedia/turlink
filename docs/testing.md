@@ -113,7 +113,9 @@ shared on purpose. Forecasts, warnings, radar, imagery and mail are faked, and n
 ## Flaky or broken
 
 Some browser tests measure time, and a busy machine fails them. When a spec fails, run it alone on a quiet machine. If
-it fails again, it is a failure. If it passes, say so in the pull request.
+it fails again, it is a failure. If it passes, say so in the pull request. CI gives a failed browser test one more try
+by itself, and keeps the traces of what failed for a week with the run, under Artifacts. It also waits longer than your
+machine does before it fails one: its runners draw the maps without a graphics card (`playwright.config.ts`).
 
 `TURLINK_BUDGET=report` prints the timings in `speed.spec.ts` and still checks the usual limit.
 `TURLINK_BUDGET=strict` checks the tighter [performance budget](performance.md).
@@ -127,10 +129,33 @@ The size of the main pages, scripts and styles is pinned in tests, at what was m
 failure asks whether the bytes are worth it. If they are, raise the number and write the reason in the comment above it.
 [Performance](performance.md#the-size-pins) says where each pin is.
 
+## Coverage
+
+The tests must run at least 90 per cent of the lines, in Rust and in the browser code each. CI fails below that, and
+[Codecov](https://codecov.io/gh/ekstremedia/turlink) shows on a pull request which new lines no test runs. A number is
+no proof: test what can go wrong, and leave a line uncovered before you write a test that checks nothing.
+
+```shell
+npm run test:components -- --coverage       # target/coverage/web/lcov-report/index.html
+```
+
+For Rust, install the tools once with `rustup component add llvm-tools-preview` and
+`cargo install --locked cargo-llvm-cov`. It builds the tests a second time, which takes about 20 GB in `target/`.
+
+```shell
+(   # The brackets keep the settings out of your shell.
+    eval "$(cargo llvm-cov show-env --sh)"
+    cargo llvm-cov clean --workspace        # or the runs before this one count too
+    bin/rust-tests.sh
+    cargo llvm-cov report --html            # target/llvm-cov/html/index.html
+)
+```
+
 ## Automated checks
 
-A pull request runs them (`.github/workflows/ci.yml`) once a maintainer adds the label `ci`, and again at each push
-while it has the label. The dependency job checks advisories, licences, duplicates and sources in `Cargo.lock`.
+Every pull request and every push to `main` runs them (`.github/workflows/ci.yml`). A new push stops the run of the one
+before it. “All checks” passes when every job but the upload to Codecov has. The dependency job checks advisories,
+licences, duplicates and sources in `Cargo.lock`.
 To run it locally, install `cargo-deny` once with `cargo install --locked cargo-deny@0.22.2` and run
 `cargo deny check`. This command fetches the advisory database.
 

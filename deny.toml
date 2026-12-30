@@ -1,5 +1,5 @@
-# `cargo deny check`: advisories, licences, duplicates and sources of everything in Cargo.lock. It runs in the opt-in CI
-# only (the `dependencies` job), not in `make verify`. Locally: `cargo install --locked cargo-deny@0.22.2`.
+# `cargo deny check`: advisories, licences, duplicates and sources of everything in Cargo.lock. It runs in CI only
+# (the `dependencies` job), not in `make verify`. Locally: `cargo install --locked cargo-deny@0.22.2`.
 
 [graph]
 all-features = true

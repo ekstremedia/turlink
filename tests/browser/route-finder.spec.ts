@@ -1186,8 +1186,9 @@ test('has the whole of a chosen long route on the map at every zoom and after a 
     await catalogue(page);
     await open(page);
     await rowOf(page, 4).click();
-    await expect.poll(async () => unbroken(await pieces(page))).toBe(true);
-    const drawn = await pieces(page);
+    // The coarse line of the preview comes first, and is whole too: the one to compare with is the full one.
+    const drawn = fullOf(ROUTES[3]);
+    await expect.poll(() => pieces(page)).toEqual(drawn);
     const [lon, lat] = ROUTES[3].marker;
     // Far in along the coarse part outside the window, at the framed zoom, and far out.
     for (const [place, zoom] of [
