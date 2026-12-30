@@ -361,9 +361,13 @@ export async function login(
         if (challenge.status === 200) {
             try {
                 account.altcha = await solveRegistration(parseJson(challenge.body), signal);
-            } catch {
+            } catch (error) {
                 signal?.throwIfAborted();
-                throw new LocalSessionError('Could not complete the local registration challenge.');
+                throw new LocalSessionError(
+                    error?.code === 'ERR_MODULE_NOT_FOUND'
+                        ? 'The signup solver (altcha) is not installed. Run npm ci, then restart this tool.'
+                        : 'Could not complete the local registration challenge.',
+                );
             }
         } else if (challenge.status !== 404) {
             throw new LocalSessionError(`Registration challenge failed (HTTP ${challenge.status}).`, challenge.status);
