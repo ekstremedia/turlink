@@ -5,6 +5,12 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Add photos from the editor, route preview and walk. The gallery places a selected picture by GPS, capture time
+  or hand. Hover or tap a group on the selected route to browse up to three thumbnails at a time.
+  Both AVIF sizes keep the camera's GPS coordinates, with a warning before publication.
+- Store new route photos on a private local, Cloudflare R2 or Amazon S3 disk. Changing `FILESYSTEM_DISK`
+  preserves earlier links and access rules.
+
 - Say when the national route catalogue is unavailable and a combined search finds no routes from walkers. Keep
   showing walkers’ routes when there are matches. Searches limited to walkers can still give an empty list.
 - Keep observations on a marked route after a change of marking, surface or season. Compare the segment lines of

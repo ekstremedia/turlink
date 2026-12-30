@@ -1,0 +1,205 @@
+/* One gallery for the map, the recorder and the editors. Keep the action row in reach as photos scroll. */
+dialog:has(> .route-photos) {
+    width: min(600px, calc(100% - 24px));
+    max-width: none;
+    max-height: calc(100dvh - 24px);
+    padding: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+}
+dialog[open]:has(> .route-photos) {
+    display: flex;
+    flex-direction: column;
+    margin: auto;
+}
+dialog:has(> .route-photos) > .modal-head {
+    top: 0;
+    margin: 0;
+    flex: none;
+    padding: 10px 10px 6px 18px;
+}
+.route-photos,
+.photo-body {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    gap: 12px;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+.route-photos {
+    padding-bottom: 18px;
+}
+.photo-body {
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 6px 18px;
+    scroll-padding: 6px;
+}
+.photo-body > * {
+    flex-shrink: 0;
+}
+.route-photos p,
+.route-photos ul {
+    margin: 0;
+}
+.route-photos > p {
+    padding: 0 18px;
+    font-variant-numeric: tabular-nums;
+}
+.photo-title {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.photo-note,
+.route-photos .photo-body ul {
+    color: var(--muted);
+    font-size: 0.9rem;
+}
+.route-photos .photo-body ul {
+    padding-inline-start: 18px;
+    list-style: disc;
+    border: 0;
+}
+/* The followed route's own list uses separated rows for map places. */
+.route-photos .photo-body li {
+    padding: 0;
+    border: 0;
+    display: list-item;
+}
+.route-photos [role='alert'],
+.photo-actions .square {
+    color: var(--danger);
+}
+.photo-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 80px), 1fr));
+    gap: 8px;
+}
+.photo-grid button,
+.photo-grid img,
+.photo-large,
+.photo-spot > svg {
+    border-radius: var(--radius);
+    background: var(--raised);
+}
+.photo-grid button {
+    aspect-ratio: 1;
+    display: block;
+    min-width: 0;
+}
+.photo-grid button:hover:not(:disabled) {
+    box-shadow: 0 0 0 2px var(--accent);
+}
+.photo-grid img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+.photo-large {
+    width: 100%;
+    height: clamp(152px, 36dvh, 390px);
+    object-fit: contain;
+}
+.photo-frame {
+    width: 100%;
+    min-width: 0;
+    border-radius: var(--radius);
+    cursor: zoom-in;
+}
+.route-photos .photo-frame:disabled {
+    opacity: 1;
+}
+dialog:has(> .photo-enlarged) {
+    width: min(1440px, calc(100% - 24px));
+}
+.photo-enlarged .photo-frame {
+    cursor: zoom-out;
+}
+.photo-enlarged .photo-large {
+    height: max(140px, calc(100dvh - 180px));
+}
+.photo-nav,
+.photo-error,
+.photo-spot,
+.photo-actions {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    font-variant-numeric: tabular-nums;
+}
+.photo-nav,
+.photo-error {
+    justify-content: space-between;
+}
+.photo-nav {
+    text-align: center;
+}
+.photo-prev {
+    rotate: 180deg;
+}
+.photo-spot > svg {
+    flex: none;
+    width: clamp(76px, 26vw, 116px);
+    color: var(--accent);
+}
+.photo-spot > svg circle {
+    fill: var(--route);
+    stroke: var(--ring);
+    stroke-width: 3;
+}
+.route-photos .photo-spot .btn {
+    padding: 0;
+    color: var(--accent);
+    text-align: start;
+}
+.route-photos input[type='range'] {
+    width: 100%;
+    min-height: 44px;
+    margin: 0;
+    accent-color: var(--accent);
+}
+.photo-actions {
+    flex-wrap: wrap;
+    padding-inline: 18px;
+}
+.photo-actions:empty {
+    display: none;
+}
+.route-photos .btn {
+    min-width: 0;
+    padding: 8px 12px;
+    white-space: normal;
+}
+.photo-actions .btn {
+    flex: 1 1 auto;
+}
+.route-photos button svg {
+    flex: none;
+}
+.route-photos button:disabled {
+    cursor: default;
+    opacity: 0.6;
+}
+@media (max-height: 480px) {
+    .route-photos:not(.photo-enlarged) .photo-body:has(> .photo-frame) {
+        display: grid;
+        grid-template-columns: 42% minmax(0, 1fr);
+        grid-auto-rows: min-content;
+    }
+    .photo-title,
+    .photo-nav {
+        grid-column: 1 / -1;
+    }
+    .photo-frame {
+        grid-row: span 4;
+    }
+    .photo-large {
+        height: 40dvh;
+    }
+    .photo-spot > svg {
+        width: 76px;
+    }
+}

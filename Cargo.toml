@@ -30,7 +30,7 @@ name = "app"
 altcha = "1.1.0"
 hkdf = "0.13"
 rand = "0.10"
-laravel-rust = { version = "0.7", features = ["database-postgres", "redis", "reverb"] }
+laravel-rust = { version = "0.7", features = ["database-postgres", "redis", "reverb", "s3"] }
 # The same cache as Throttle. Only this crate exposes the bucket that can return a reserved attempt.
 laravel-cache = { package = "laravel-rust-cache", version = "0.7" }
 # Relay only WebSocket upgrades to the loopback DEV broker through the existing listener.
@@ -120,7 +120,17 @@ base64 = "0.23"
 # dependency tree. MIT OR Apache-2.0.
 percent-encoding = "2"
 
+# Resize route thumbnails in process and encode both renditions as AVIF. MIT and BSD-3-Clause.
+spatie-laravel-medialibrary = "0.1.15"
+ravif = { version = "0.13", default-features = false }
+# Borrow RGB pixels directly for AVIF encoding without another full-size buffer.
+rgb = { version = "0.8", default-features = false }
+# Write only the chosen GPS fields back to the two AVIF files. BSD-2-Clause.
+kamadak-exif = "0.6.2"
+
 [dev-dependencies]
+# Read the dimensions of converted route photos independently of the encoder.
+avif-parse = "2.1"
 # The fake SMTP server of `tests/smtp.rs` listens on a socket.
 tokio = { version = "1", features = ["net", "rt", "test-util"] }
 # And speaks TLS there, with a certificate made for each test. Both use `ring`, as lettre does. MIT OR Apache-2.0.

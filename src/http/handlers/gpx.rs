@@ -34,6 +34,7 @@ pub fn show(locale: Locale, tiles: Section<Tiles>) -> Page {
     let mut words = locale.messages(&[
         "gpx.",
         "common.",
+        "photos.",
         "units.",
         "nav.home_label",
         "nav.theme_",

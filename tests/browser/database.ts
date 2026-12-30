@@ -15,7 +15,8 @@ import { join } from 'node:path';
 export const BASE_URL = process.env.TURLINK_URL ?? `http://localhost:${process.env.TURLINK_TEST_PORT ?? 8149}`;
 
 /** One marker per port, so that suites on different ports never read each other's. */
-const DATABASE_MARKER = `target/browser-database-${new URL(BASE_URL).port || '80'}`;
+const port = new URL(BASE_URL).port || '80';
+const DATABASE_MARKER = `target/browser-database-${port}`;
 
 /** What the marker says: the throwaway database's URL, and the process that was started to use it. */
 export function readMarker(): { url: string; pid: number } | null {
@@ -45,11 +46,13 @@ export function psqlConnection(databaseUrl: string, under = tmpdir()) {
     return { url: url.href, env, remove: () => rmSync(directory, { recursive: true, force: true }) };
 }
 
-/** Drops the database the marker names, and the marker with it. */
+/** Drops the temporary database and the synthetic photos written by this server. */
 export function dropDatabase() {
     const marker = readMarker();
     rmSync(DATABASE_MARKER, { force: true });
-    if (marker) execFileSync('tests/browser/database.sh', ['drop', databaseName(marker.url)], { stdio: 'inherit' });
+    if (!marker) return;
+    execFileSync('tests/browser/database.sh', ['drop', databaseName(marker.url)], { stdio: 'inherit' });
+    rmSync(`target/browser-photos-${port}`, { recursive: true, force: true });
 }
 
 /** Whether a process is running (signal 0 only asks). */

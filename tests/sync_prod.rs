@@ -918,7 +918,8 @@ fn the_two_schemas_may_differ_until_a_needed_column_is_missing() {
         "production",
         "ALTER TABLE trip_points DROP COLUMN received_at; ALTER TABLE trips DROP COLUMN moving_time_s;
          ALTER TABLE trips ADD COLUMN only_in_production text DEFAULT 'x';
-         DROP TABLE trip_point_moves, route_plans; DROP TABLE contributed_routes, contributed_route_versions CASCADE;",
+         DROP TABLE trip_point_moves, route_photos, route_photo_files, route_plans,
+                    contributed_routes, contributed_route_versions CASCADE;",
     );
     let theirs =
         "SELECT p.xmin, p, r.xmin, r FROM route_plans p JOIN contributed_routes r USING (owner_id) WHERE owner_id = 5";
@@ -1162,7 +1163,7 @@ INSERT INTO route_review_actions (action_id, version_id) SELECT logged.id, recei
 ";
 
 /// What stays behind: an operator's history, and what belongs to an account.
-const LEFT_BEHIND: [&str; 12] = [
+const LEFT_BEHIND: [&str; 14] = [
     "route_changes",
     "route_favourites",
     "route_generation_questions",
@@ -1170,6 +1171,8 @@ const LEFT_BEHIND: [&str; 12] = [
     "route_identity_corrections",
     "route_identity_questions",
     "route_import_attempts",
+    "route_photo_files",
+    "route_photos",
     "route_plans",
     "route_reports",
     "route_review_actions",

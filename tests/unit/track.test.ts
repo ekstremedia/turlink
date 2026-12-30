@@ -84,7 +84,7 @@ describe('transferables', () => {
         expect(transferables(track)).toHaveLength(4);
     });
 
-    it('adds a column for speed, for each sensor, and for each planned route beside the track', async () => {
+    it('adds a column for time, speed, each sensor and each planned route beside the track', async () => {
         const track = await fixtureTrack('sensors-v1');
         const withRoute = {
             ...track,
@@ -92,8 +92,8 @@ describe('transferables', () => {
         };
 
         // The heights to draw are a column of their own beside the recorded ones (R48).
-        expect(transferables(track)).toHaveLength(9);
-        expect(transferables(withRoute)).toHaveLength(10);
-        expect(new Set(transferables(withRoute)).size).toBe(10);
+        expect(transferables(track)).toHaveLength(10);
+        expect(transferables(withRoute)).toHaveLength(11);
+        expect(new Set(transferables(withRoute)).size).toBe(11);
     });
 });

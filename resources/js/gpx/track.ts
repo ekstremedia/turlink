@@ -137,6 +137,8 @@ export interface Track {
     starts: number[];
     /** First timed fix or the recording's GPX metadata time, in UTC milliseconds. Absent on plans. */
     startedAtMs?: number;
+    /** Per-fix UTC milliseconds for local photo matching. Missing fixes are NaN. */
+    timeMs?: Float64Array;
     /** The index of the highest point (the core's `highest_point`), or `null` when no point has a height: never 0 by default. */
     highestPoint: number | null;
     /** Anchor index and duration in milliseconds from the core’s movement pass. */
@@ -152,7 +154,16 @@ export interface Track {
 /** The typed arrays of a track, for a transfer list: moving them to the page copies nothing. */
 export function transferables(track: Track): ArrayBuffer[] {
     const columns = [track.lon, track.lat, track.ele, track.distance];
-    for (const optional of [track.smoothEle, track.speed, track.hr, track.cad, track.atemp, track.wtemp, track.marks]) {
+    for (const optional of [
+        track.smoothEle,
+        track.timeMs,
+        track.speed,
+        track.hr,
+        track.cad,
+        track.atemp,
+        track.wtemp,
+        track.marks,
+    ]) {
         if (optional) columns.push(optional);
     }
     for (const route of track.routes) columns.push(route.lonlat);

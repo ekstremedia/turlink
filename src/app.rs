@@ -60,6 +60,11 @@ pub fn configure() -> ApplicationBuilder {
                 .every(1.seconds(), crate::support::friend_mail::deliver)
                 .name("friend-mail")
                 .when(|host| works_on(host, "default"));
+            ticks
+                .every(1.minutes(), crate::support::route_photo_storage::clean)
+                .name("route-photo-cleanup")
+                .immediately()
+                .when(|host| works_on(host, "default"));
             // Sign-ins nobody has used for 400 days are refused at once; this takes their rows away. At the
             // start too, so that a worker restarted more often than hourly still gets to it.
             ticks

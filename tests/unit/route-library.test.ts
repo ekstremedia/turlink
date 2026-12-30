@@ -1,5 +1,6 @@
 // All fixtures are synthetic. The public snapshot includes neither the original GPX nor recording metadata.
 import { describe, expect, it, vi } from 'vite-plus/test';
+import { clearForPublication } from '../../resources/js/route-photos/client';
 import { creditFile, creditLine } from '../../resources/js/route-library/credit';
 import { createRecordCore } from '../../resources/js/record/core';
 import {
@@ -165,6 +166,21 @@ describe('private plans and published snapshots', () => {
         for (const distance of [NaN, null, Infinity])
             await expect(checkZones(route, { ...engine, distanceToLine: () => distance })).rejects.toThrow();
     });
+    it('rechecks the GPS of selected draft photos against new zones, even without a pin', async () => {
+        const gps = { lat: 60, lon: 10.005 };
+        const draft = { id: 'camera', method: null, lat: null, lon: null, gps };
+        const placed = { id: 'pin', method: 'manual' as const, ...gps };
+        const other = { id: 'safe', method: null, lat: null, lon: null };
+        const photos = [draft, placed, other];
+        zones.mockResolvedValue([]);
+        expect(await clearForPublication(photos, ['camera'], engine.distance)).toBe(true);
+        zones.mockResolvedValue([{ ...gps, radius: 100, shift: { bearing: 0, fraction: 0.3 } }]);
+        for (const id of ['camera', 'pin', 'missing']) {
+            expect(await clearForPublication(photos, [id, 'safe'], engine.distance)).toBe(false);
+        }
+        expect(await clearForPublication(photos, ['safe'], engine.distance)).toBe(true);
+    });
+
     it('checks the gap itself for hidden zones when joining a copy', async () => {
         const split: RouteData = {
             ...route,

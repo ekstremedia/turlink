@@ -34,6 +34,10 @@ pub fn configure_with_altcha() -> ApplicationBuilder {
             ("BROADCAST_CONNECTION", "discard"),
             ("CACHE_STORE", "memory"),
             ("FEATURE_STORE", "memory"),
+            ("FILESYSTEM_DISK", "local"),
+            ("FILESYSTEM_LOCAL_ROOT", "target/testing-photos"),
+            ("AWS_BUCKET", ""),
+            ("R2_BUCKET", ""),
             ("INERTIA_SSR", "false"),
             ("MAIL_MAILER", "log"),
             // Nobody's own details, whatever the machine's `.env` holds.

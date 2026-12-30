@@ -50,6 +50,91 @@ Keep each copyright notice with that text when distributing a build.
 - [ALTCHA widget](https://github.com/altcha-org/altcha) · Copyright (c) 2023-2026 Daniel Regeci, BAU Software s.r.o.
 - [ALTCHA Rust library](https://github.com/altcha-org/altcha-lib-rs) · Copyright (c) 2024 Daniel Regeci
 
+## Route photos
+
+The browser reads camera metadata with [exifr](https://github.com/MikeKovarik/exifr). The server resizes each
+photo for its thumbnail with [Spatie Media Library for Rust](https://github.com/spatie/laravel-medialibrary-rust)
+and passes pixels to the encoder with [rgb](https://github.com/kornelski/rust-rgb). Keep the
+[MIT licence text above](#the-starter-kit) with these notices when distributing a build.
+
+- exifr · Copyright (c) 2020 Mike Kovařík, Mutiny.cz
+- Spatie Media Library · Copyright (c) Spatie bvba <info@spatie.be>
+- rgb · Copyright (c) 2019 Kornel
+
+[Laravel for Rust](https://github.com/laravel/rust-framework) stores the files. It uses the same MIT licence and
+copyright notice as the starter kit. Its optional S3-compatible storage driver includes the
+[AWS SDK for Rust](https://github.com/awslabs/aws-sdk-rust). Include a copy of the
+[Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) when distributing a build with the SDK.
+
+- aws-sdk-s3 · Copyright 2018-2020 Amazon.com, Inc. or its affiliates. All Rights Reserved.
+
+The server encodes both the photo and its thumbnail as AVIF with
+[ravif](https://github.com/kornelski/cavif-rs/tree/760314e5100e259468324a777d2dda84961b87ce/ravif).
+Tests read the dimensions with [avif-parse](https://github.com/kornelski/avif-parse) under
+[MPL-2.0](https://github.com/kornelski/avif-parse/blob/73f524130ff0664ab5ab3e0714acec25e6a07059/LICENSE).
+The following notice covers ravif.
+
+```text
+BSD 3-Clause License
+
+Copyright (c) 2020, Kornel
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+The server preserves the camera’s GPS coordinates in both AVIF files with
+[kamadak-exif](https://github.com/kamadak/exif-rs), under the BSD-2-Clause licence.
+
+```text
+Copyright (c) 2016-2023 KAMADA Ken'ichi.
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE AUTHOR AND CONTRIBUTORS ``AS IS'' AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED.  IN NO EVENT SHALL THE AUTHOR OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+SUCH DAMAGE.
+```
+
 ## Fonts
 
 | Font | Where | Copyright | Licence text |

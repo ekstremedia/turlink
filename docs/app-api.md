@@ -8,6 +8,7 @@ Read it to write a client, or before you change a route that one uses.
 | Sign in and make a first request | [Two mounts](#two-mounts-one-set-of-handlers), [Conventions](#conventions), [Register](#register-app-only) |
 | Upload a walk | [Create a trip](#create-a-trip), [Send points](#send-points-the-numbering), [Rename and end](#rename-and-end) |
 | Show trips on a map | [Old trips on the map](#old-trips-on-the-map) |
+| Add and show route photos | [Route photos](#route-photos) |
 | Let others see a trip | [Sharing](#sharing), [Friends and blocks](#friends-and-blocks), [Live consent](#live-consent-for-one-walk) |
 | Use data that needs no account | [Weather](#weather), [Warnings](#warnings), [The radar](#the-radar), [The route catalogue](#the-route-catalogue), [What's new](#whats-new) |
 
@@ -892,6 +893,47 @@ it has changed). `{ plan_id, plan_revision, title }` copies one of your own. `{ 
 the open work as another plan, also when the plan it came from has been deleted elsewhere. A `copy` is then a `404`,
 because only its plan knew whom to credit.
 
+### Route photos
+
+`kind` is `plan`, `trip` or `route` (a public route or outing). `id` is its UUID. The signed-in routes below
+give access only to the caller's own photos, including on public routes. All photo responses use `no-store`.
+
+| Route | Answer |
+| --- | --- |
+| `GET route-photos/for/{kind}/{id}` | Your photos, oldest first |
+| `POST route-photos/for/{kind}/{id}` | `201` and the new photo. 60 uploads an hour |
+| `GET route-photos/{photo}/{size}` | Your photo, `image` or `thumbnail` |
+| `PUT route-photos/{photo}` | Send only `{ lon, lat, method }` (1 KiB). Returns the updated photo |
+| `DELETE route-photos/{photo}` | `204`, both sizes deleted |
+| `GET /api/routes/{id}/photos?revision=` | Public, up to 100 photos, newest first |
+| `GET /api/routes/photos/{photo}/{size}` | Public photo. The two public reads share 240 requests a minute |
+
+Both lists return `{ photos }`. A photo is `{ id, lon, lat, method }`. The pin's `method` is `gps`, `time` or
+`manual`. All three pin fields are `null` for an unplaced photo. The private list also includes `gps: { lat, lon }`
+on plans and trips when known. Check it and the pin against [hidden zones](privacy.md#route-photos) before
+submitting selected photos, including on retries.
+
+Upload one photo per `POST`. If the reply is lost, check the list before sending again. A second upload makes
+another copy. Along with the pin fields, send these values.
+
+- `revision` is a string. Send the current plan or trip revision (`412` if stale, empty string allowed for a
+  followed trip). For public uploads and public lists use the route revision shown on the map (`409` if stale).
+- For `route` require explicit confirmation and send `public: true`. **Both sizes are public immediately.**
+  Omit it for a private plan or trip.
+- `image` is standard base64 without a data URL prefix. Send JPEG, PNG or WebP up to 12 MiB, 8,192 pixels
+  on either side and 25 megapixels. The JSON limit is 16 MiB plus 1 KiB.
+- `gps` is `null` or the camera's `{ lat, lon }` with optional `altitude` in metres. Check the position and pin
+  against hidden zones before sending. Only this GPS metadata survives in the two AVIF images (long sides at most
+  2,048 and 320 pixels). Moving or removing a pin never changes it.
+
+Both image endpoints send `image/avif` for new photos and `image/jpeg` for earlier uploads. Use the response
+content type. The URLs and access rules are the same on [every storage disk](self-hosting.md#route-photo-storage).
+A storage outage returns `503`. Deleting a photo revokes both URLs immediately.
+
+An account has room for 30 photos per plan, trip or route and 1,000 in all, including copies. Invalid uploads and
+full albums give `422`. A busy converter gives `503`. A pin on a walker's published route must be within 100 m of
+its current line. Withdrawing the route hides its photos. Publishing again does not bring them back.
+
 ### Submit and manage a suggestion
 
 A suggestion is a copy. The trip or plan it was made from stays private, and a person reads it before it is published:
@@ -904,6 +946,9 @@ A suggestion is a copy. The trip or plan it was made from stays private, and a p
   `locale`, and `accepted` and `walked`, both true. `src/http/handlers/api/contributed_routes.rs` has the rest.
 - Add `trip_id`, `trip_revision`, `from_index` and `to_index`, or `plan_id` and `plan_revision`, to say what it was made
   from. A plan that has been deleted since is no refusal, unless the route is a `copy`.
+- To include photos, send `photo_ids` with up to 30 chosen UUIDs from that plan or trip. Each pin must be within
+  2 m of the submitted section. Unplaced photos are allowed. Approval makes the independent copies public,
+  including any camera GPS in both sizes.
 - `PUT` sends a new version with `revision`, `from_index` and `to_index`. It can shorten the line and not extend it, so
   that an end that was left out never shows. The approved version stays public until the new one is approved.
 - Each account can submit ten versions in 24 hours, including proposed edits to other people's routes.

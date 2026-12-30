@@ -25,6 +25,9 @@ export WARNINGS_ENABLED=false
 export RADAR_ENABLED=false
 # Synthetic accounts must never contact the avatar provider.
 export GRAVATAR_LOOKUPS=false
+# Even on a host configured for S3 or R2 the suite's photos stay with its throwaway server.
+export FILESYSTEM_DISK=local AWS_BUCKET= R2_BUCKET=
+export FILESYSTEM_LOCAL_ROOT="target/browser-photos-${SERVER_PORT:-8149}"
 # Only the isolated developer-site fixture chooses a synthetic account for one-click sign-in.
 export DEV_LOGIN_USER= DEV_LOGIN_DOCKER=false
 # Satellite tests intercept imagery on a fresh profile. No browser test asks the provider.

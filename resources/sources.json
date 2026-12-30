@@ -299,7 +299,53 @@
             },
             {
                 "id": "laravel-rust",
-                "links": [["sources.laravel-rust.title", "https://laravel.com/rust"]]
+                "links": [
+                    ["sources.laravel-rust.title", "https://laravel.com/rust"],
+                    [
+                        "sources.link.file_storage",
+                        "https://github.com/laravel/rust-framework/blob/8336a86f239bbc495434dc3fb99fad769ae12743/docs/filesystem.md"
+                    ],
+                    [
+                        "sources.link.mit",
+                        "https://github.com/laravel/rust-framework/blob/8336a86f239bbc495434dc3fb99fad769ae12743/LICENSE.md"
+                    ]
+                ]
+            },
+            {
+                "id": "spatie-media-library",
+                "links": [
+                    [
+                        "sources.spatie-media-library.title",
+                        "https://spatie.be/docs/laravel-medialibrary-rust/v1/introduction"
+                    ],
+                    [
+                        "sources.link.mit",
+                        "https://github.com/spatie/laravel-medialibrary-rust/blob/35af6e67cc15eb2bfc794657645bfd4431beda65/LICENSE.md"
+                    ]
+                ]
+            },
+            {
+                "id": "ravif",
+                "links": [
+                    [
+                        "sources.ravif.title",
+                        "https://github.com/kornelski/cavif-rs/tree/760314e5100e259468324a777d2dda84961b87ce/ravif"
+                    ],
+                    [
+                        "sources.link.bsd_3_clause",
+                        "https://github.com/kornelski/cavif-rs/blob/760314e5100e259468324a777d2dda84961b87ce/ravif/LICENSE"
+                    ]
+                ]
+            },
+            {
+                "id": "kamadak-exif",
+                "links": [
+                    ["sources.kamadak-exif.title", "https://github.com/kamadak/exif-rs"],
+                    [
+                        "sources.link.bsd_2_clause",
+                        "https://github.com/kamadak/exif-rs/blob/0f57aa76e38b261df46549dcf914c246f4ef3a5a/LICENSE"
+                    ]
+                ]
             },
             {
                 "id": "axum",
@@ -376,6 +422,16 @@
                     [
                         "sources.link.service_worker_api",
                         "https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API"
+                    ]
+                ]
+            },
+            {
+                "id": "exifr",
+                "links": [
+                    ["sources.exifr.title", "https://github.com/MikeKovarik/exifr"],
+                    [
+                        "sources.link.mit",
+                        "https://github.com/MikeKovarik/exifr/blob/6cbf6e921688faf7723e1f2e0b9e672d1f0aa21c/LICENSE"
                     ]
                 ]
             },

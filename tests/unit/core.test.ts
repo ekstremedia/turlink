@@ -320,8 +320,8 @@ describe('the track is made for a transfer', () => {
         const track = await fixtureTrack('sensors-v1');
         const buffers = transferables(track);
 
-        // lon, lat, ele, smoothEle, distance, speed, hr, cad, atemp
-        expect(buffers).toHaveLength(9);
+        // lon, lat, ele, smoothEle, distance, timeMs, speed, hr, cad, atemp
+        expect(buffers).toHaveLength(10);
         for (const buffer of buffers) expect(buffer).toBeInstanceOf(ArrayBuffer);
         // Each column has a buffer of exactly its own: transferring one never takes another's.
         expect(new Set(buffers).size).toBe(buffers.length);

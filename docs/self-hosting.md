@@ -55,6 +55,30 @@ The optional `/tech-stack` page shows build and release details. It reads depend
 mobile app versions from the repository and any release record in `storage/app/deployed.json`. It does not probe the
 host, database or cache for versions. Leave `TECH_STACK_PASSWORD` unset to keep it locked in production.
 
+## Route photo storage
+
+Set `FILESYSTEM_DISK` in `.env` for new uploads. The default is `local`. Restart the web server and the
+default queue worker after changing settings. Both need the same disks and permissions. TurLink serves photos
+through its own URLs, including published photos. Keep all buckets private and leave public bucket access off.
+
+| Disk | Settings |
+| --- | --- |
+| `local` | `FILESYSTEM_LOCAL_ROOT` defaults to `storage/app/private`. Use a persistent directory outside the web root, shared by all web and queue processes. |
+| `s3` | Set `AWS_BUCKET` and `AWS_DEFAULT_REGION`. Use an IAM role or set `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. For temporary credentials also set `AWS_SESSION_TOKEN`. |
+| `r2` | Set `R2_BUCKET`, `R2_ENDPOINT`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`. Copy the HTTPS S3 API endpoint from Cloudflare, without the bucket name. TurLink sets region `auto` and uses path-style addressing. |
+
+Use a separate bucket or prefix per installation (`AWS_PREFIX` or `R2_PREFIX`). The app reads, writes and
+deletes objects under `route-photos/` within that prefix. For Amazon S3 allow
+[`GetObject`, `PutObject` and `DeleteObject`](https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-with-s3-policy-actions.html).
+For R2 use [Object Read & Write credentials](https://developers.cloudflare.com/r2/api/s3/tokens/) scoped to the bucket.
+Other S3-compatible hosts can use `AWS_ENDPOINT` and `AWS_USE_PATH_STYLE_ENDPOINT` on the `s3` disk.
+
+Changing the default leaves existing files where they are. Keep previous roots, buckets, prefixes and access
+configured for reads and deletions. Earlier JPEGs in the database continue to work. Back up the database
+and each disk together. The server stores a full-size AVIF and a thumbnail. Both can contain the original
+camera position. The worker checks every minute for pairs with no remaining reference. It reclaims interrupted
+uploads after an hour and retries failed deletions. Account for any version retention on the bucket itself.
+
 ## Build and update
 
 Run this in `/srv/turlink` the first time and after every `git pull`:
@@ -78,7 +102,7 @@ migrations cannot be undone.
 | Command | Work |
 | --- | --- |
 | `target/release/turlink-web` | The web server, on `127.0.0.1:8000` unless `SERVER_HOST` and `SERVER_PORT` say otherwise |
-| `target/release/turlink-web queue:work` | Sends mail, and deletes expired data every hour |
+| `target/release/turlink-web queue:work` | Sends mail, removes unused photo files and deletes expired data |
 
 Start both in `/srv/turlink`, as an ordinary user, and keep them running with Supervisor or systemd. There are examples
 in `deployment/supervisor/`, with paths to change. Stop them with `SIGTERM`, and give the server 30 seconds and the worker 60.

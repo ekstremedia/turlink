@@ -14,7 +14,7 @@
 //! * `tl_distance`, `tl_ascent` and `tl_smooth_heights` for the numbers of a walk;
 //! * `tl_recorded_gpx` and `tl_recorded_output` for the GPX file of a recorded walk;
 //! * `tl_follow_start`, `tl_follow_closed`, `tl_follow_fix`, `tl_follow_goal`, `tl_follow_walked` and
-//!   `tl_distance_to_line` for following a route;
+//!   `tl_distance_to_line` for following a route, and `tl_follow_place` for placing photos;
 //! * `tl_trim_start` and `tl_trim_measure` for trimming a track.
 //!
 //! The module is built by `npm run build:wasm` (`bin/build-wasm.sh`) into `resources/wasm/`, and
@@ -417,6 +417,7 @@ thread_local! {
     static FOLLOWING: RefCell<Option<Followed>> = const { RefCell::new(None) };
     static FOLLOW_ANSWER: RefCell<[f64; FOLLOW_ANSWER_LEN]> = const { RefCell::new([0.0; FOLLOW_ANSWER_LEN]) };
     static FOLLOW_WALKED: RefCell<Vec<f64>> = const { RefCell::new(Vec::new()) };
+    static FOLLOW_PLACE: RefCell<[f64; 3]> = const { RefCell::new([0.0; 3]) };
 }
 
 /// How many `f64`s [`tl_follow_fix`] and [`tl_follow_goal`] answer with ([`follow_answer`]).
@@ -468,6 +469,31 @@ pub unsafe extern "C" fn tl_follow_start(ptr: *mut u8, len: usize, how: u32) -> 
 pub extern "C" fn tl_follow_closed() -> u32 {
     let closed = |followed: &Followed| matches!(followed, Followed::Line(guide) if guide.closed());
     FOLLOWING.with(|following| following.borrow().as_ref().is_some_and(closed).into())
+}
+
+/// Metres along, latitude and longitude for a distance, or for the nearest point to `(lat, lon)`
+/// when that distance is NaN. Null without a line. A read never advances the walk or changes its goal.
+#[unsafe(no_mangle)]
+pub extern "C" fn tl_follow_place(metres: f64, lat: f64, lon: f64) -> *const f64 {
+    FOLLOWING.with_borrow(|following| {
+        let Some(Followed::Line(guide)) = following else {
+            return std::ptr::null();
+        };
+        let spot = if metres.is_nan() {
+            guide.project(lat, lon)
+        } else {
+            let along = metres.clamp(0.0, guide.length_m());
+            let (lat, lon) = guide.place(along);
+            Some((along, lat, lon))
+        };
+        let Some((along, lat, lon)) = spot else {
+            return std::ptr::null();
+        };
+        FOLLOW_PLACE.with_borrow_mut(|answer| {
+            *answer = [along, lat, lon];
+            answer.as_ptr()
+        })
+    })
 }
 
 /// Keeps an answer until the next one, and says where it is.

@@ -205,7 +205,7 @@ export async function checkZones(route: RouteData, core: RecordCore) {
 }
 
 /** Reopen the approved or saved snapshot with every visible place and note. No server id goes into GPX. */
-export function planBytes(route: RouteData): ArrayBuffer {
+export function planBytes(route: RouteData, times?: Float64Array): ArrayBuffer {
     const escape = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
     const tag = (name: string, text: string | null) => (text ? `<${name}>${escape(text)}</${name}>` : '');
     const title = tag('name', route.title) + tag('desc', route.description);
@@ -224,10 +224,14 @@ export function planBytes(route: RouteData): ArrayBuffer {
             '</wpt>',
         );
     xml.push('<trk>', title);
+    let i = 0;
     for (const segment of route.segments) {
         xml.push('<trkseg>');
-        for (const [lon, lat, h] of segment)
-            xml.push(`<trkpt lat="${lat}" lon="${lon}">${h === null ? '' : '<ele>' + h + '</ele>'}</trkpt>`);
+        for (const [lon, lat, h] of segment) {
+            const time = times?.[i++];
+            const stamp = time != null && Number.isFinite(time) ? tag('time', new Date(time).toISOString()) : '';
+            xml.push(`<trkpt lat="${lat}" lon="${lon}">${h === null ? '' : '<ele>' + h + '</ele>'}${stamp}</trkpt>`);
+        }
         xml.push('</trkseg>');
     }
     return new TextEncoder().encode(xml.join('') + '</trk></gpx>').buffer as ArrayBuffer;
@@ -244,6 +248,7 @@ export type Action =
     | 'library'
     | 'submit'
     | 'save'
+    | 'photos'
     | 'save-as'
     | 'copy'
     | 'leave'

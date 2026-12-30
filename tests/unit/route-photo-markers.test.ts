@@ -1,0 +1,94 @@
+// Map thumbnails use only the position on the route. These synthetic points never leave the fake map.
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
+import nb from '../../lang/nb.json';
+import { createI18n } from '../../resources/js/i18n';
+import { groupsInView, publicPins, showPins, type PhotoPin } from '../../resources/js/route-photos/markers';
+import { fakeMap } from './fake-map';
+
+const words = createI18n(() => ({ locale: 'nb', messages: nb }));
+vi.mock('../../resources/js/community', () => ({ loadCommunityTexts: async () => words }));
+afterEach(() => {
+    document.body.replaceChildren();
+});
+
+const localPin = (id: string, offset: number): PhotoPin => ({
+    id,
+    lon: 10 + offset,
+    lat: 60,
+    thumbnail: '/thumbnail/' + id,
+});
+
+function mapPins(photos: PhotoPin[]) {
+    const scene = fakeMap();
+    document.body.append(scene.container);
+    const open = vi.fn();
+    const remove = showPins(scene.map as never, photos, false, words, open);
+    const markers = () => scene.container.querySelectorAll<HTMLButtonElement>('.route-photo-marker');
+    return { scene, open, remove, markers };
+}
+
+describe('a selected route’s photo markers', () => {
+    it('maps the placed point, keeps unplaced photos off the line and never uses the original GPS', () => {
+        const gps = { lon: 10.5, lat: 61 };
+        expect(
+            publicPins([
+                { id: 'a', method: 'manual', lon: 10, lat: 60, gps },
+                { id: 'b', method: null, lon: null, lat: null, gps },
+            ]),
+        ).toEqual([{ id: 'a', lon: 10, lat: 60, thumbnail: '/api/routes/photos/a/thumbnail' }]);
+    });
+
+    it('leaves room around groups and accounts for every visible photo even on a busy phone map', () => {
+        const grid = Array.from({ length: 24 }, (_, i) => ({
+            id: String(i),
+            x: 20 + (i % 4) * 90,
+            y: 30 + Math.floor(i / 4) * 95,
+        }));
+        const groups = groupsInView([...grid, { id: 'outside', x: -1, y: 20 }], 375, 610);
+        expect(groups.length).toBeLessThanOrEqual(4);
+        expect(groups.flat().sort()).toEqual(grid.map((p) => p.id).sort());
+        expect(groupsInView(grid, 900, 700).length).toBeLessThanOrEqual(7);
+        expect(groupsInView([], 0, 0)).toEqual([]);
+    });
+
+    it('separates nearby photos on zoom, keeps the selection clickable and removes all listeners', () => {
+        const { scene, open, remove, markers } = mapPins([localPin('a', 0), localPin('b', 0.05)]);
+        expect(markers()).toHaveLength(1);
+        const cover = markers()[0]!;
+        expect(cover.dataset.count).toBe('2');
+        cover.click();
+        expect(scene.container.querySelectorAll('.photo-choice')).toHaveLength(2);
+        expect(scene.container.querySelector('.photo-step')).toBeNull();
+        expect(open).not.toHaveBeenCalled();
+        scene.fire('movestart');
+        expect(scene.container.querySelector('.route-photo-strip')).toBeNull();
+        scene.state.perDegree = 2000;
+        scene.fire('moveend');
+        expect(markers()).toHaveLength(2);
+        markers()[1]!.click();
+        expect(open).toHaveBeenCalledWith(['b']);
+        remove();
+        expect(scene.listening()).toBe(0);
+        expect(markers()).toHaveLength(0);
+    });
+
+    it('supports keyboard browsing and dismissal without closing the underlying route', () => {
+        const { scene, remove, markers } = mapPins(['a', 'b', 'c', 'd'].map((id) => localPin(id, 0)));
+        const cover = markers()[0]!;
+        cover.click();
+        const key = (key: string) =>
+            document.activeElement!.dispatchEvent(
+                new KeyboardEvent('keydown', { bubbles: true, key, cancelable: true }),
+            );
+        expect(document.activeElement).toBe(scene.container.querySelector('.photo-choice'));
+        for (let i = 0; i < 3; i++) key('ArrowRight');
+        expect(document.activeElement?.querySelector('img')?.getAttribute('src')).toBe('/thumbnail/d');
+        key('Escape');
+        expect(document.activeElement).toBe(cover);
+        expect(cover.ariaExpanded).toBe('false');
+        cover.click();
+        document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+        expect(cover.ariaExpanded).toBe('false');
+        remove();
+    });
+});

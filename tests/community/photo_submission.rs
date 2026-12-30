@@ -1,0 +1,100 @@
+//! Publishing a plan never publishes its whole album or exposes its private image addresses.
+use super::*;
+
+#[laravel::test]
+async fn only_selected_photos_on_the_submitted_line_become_public_after_approval(
+    app: Application,
+) -> laravel::Result<()> {
+    let disk = laravel::storage::fake("local")?;
+    let _uploads = photos::UPLOADS.lock().await;
+    let site = Site::on(&app, Mount::Account);
+    let owner = site.person("photographer").await?;
+    let plan = site
+        .post(&owner, "/route-plans", json!({"route": route()}))
+        .await
+        .json();
+    let plan_id = plan["id"].as_str().unwrap();
+    let album = format!("/route-photos/for/plan/{plan_id}");
+    let mut photos = Vec::new();
+    for lon in [10.0, 10.0, 10.5] {
+        let mut input = photos::upload("1");
+        input["gps"] = json!({"lat":60.0003,"lon":10.0001,"altitude":75.0});
+        input["lat"] = json!(60.0);
+        input["lon"] = json!(lon);
+        input["method"] = json!("manual");
+        let added = site.post(&owner, &album, input).await;
+        added.assert_status(201);
+        photos.push(added.json()["id"].as_str().unwrap().to_owned());
+    }
+    let own = site.get(&owner, &album).await.json();
+    assert_eq!(own["photos"][0]["gps"], json!({"lat":60.0003,"lon":10.0001}));
+    let file = photos::file_id(&photos[0]).await?;
+    let mut draft = submission();
+    draft["plan_id"] = json!(plan_id);
+    draft["plan_revision"] = json!(1);
+    let inbox = "/contributed-routes";
+    for invalid in [json!([plan_id]), json!([photos[0], photos[0]]), json!([photos[2]])] {
+        draft["photo_ids"] = invalid;
+        site.post(&owner, inbox, draft.clone()).await.assert_status(422);
+    }
+    assert_eq!(site.get(&owner, inbox).await.json()["routes"], json!([]));
+    draft["photo_ids"] = json!([photos[0]]);
+    let sent = site.post(&owner, inbox, draft.clone()).await;
+    sent.assert_ok();
+    let retry = site.post(&owner, inbox, draft.clone()).await;
+    assert_eq!(sent.json(), retry.json());
+    draft["photo_ids"] = json!([]);
+    let without = site.post(&owner, inbox, draft).await;
+    without.assert_ok();
+    assert_ne!(sent.json()["id"], without.json()["id"]);
+    let route = sent.json()["id"].as_str().unwrap().to_owned();
+    let copy = db::query!("SELECT id::text FROM route_photos WHERE kind='route' AND subject={route}::uuid")
+        .scalar::<String>()
+        .await?
+        .unwrap();
+    assert!(!photos.contains(&copy));
+    assert_eq!(
+        db::query!(
+            "SELECT f.links FROM route_photos p JOIN route_photo_files f ON f.id=p.file_id
+             WHERE p.id={copy}::uuid AND p.file_id={file}::uuid"
+        )
+        .scalar::<i32>()
+        .await?,
+        Some(2)
+    );
+    let image = format!("/api/routes/photos/{copy}/image");
+    app.get(&image).await.assert_status(404);
+    site.delete(&owner, &format!("/route-photos/{}", photos[0]))
+        .await
+        .assert_status(204);
+    // The pending publication still needs both files, even before it has a public URL.
+    app::support::route_photo_storage::clean().await?;
+    assert_eq!(photos::file_id(&copy).await?, file);
+    db::query!("UPDATE contributed_route_versions SET status='accepted' WHERE route_id={route}::uuid")
+        .statement()
+        .await?;
+    let version = db::query!(
+        "UPDATE contributed_routes SET published_version=latest_version WHERE id={route}::uuid RETURNING published_version"
+    ).scalar::<i64>().await?.unwrap();
+    let public = app.get(format!("/api/routes/{route}/photos?revision={version}")).await;
+    public.assert_ok();
+    assert_eq!(
+        public.json()["photos"],
+        json!([{"id":copy,"lon":10.0,"lat":60.0,"method":"manual"}])
+    );
+    for size in ["image", "thumbnail"] {
+        let response = app.get(format!("/api/routes/photos/{copy}/{size}")).await;
+        response.assert_ok().assert_header("content-type", "image/avif");
+        disk.assert_contents(&format!("route-photos/{file}/{size}.avif"), response.bytes())
+            .await;
+    }
+    app.get(format!("/api/routes/photos/{}/image", photos[1]))
+        .await
+        .assert_status(404);
+    site.delete(&owner, &format!("/route-photos/{copy}"))
+        .await
+        .assert_status(204);
+    app.get(&image).await.assert_status(404);
+    photos::assert_cleaned(&disk, &file).await?;
+    Ok(())
+}

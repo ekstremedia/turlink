@@ -374,6 +374,10 @@ Closing the details or hiding the route's sheet leaves following and recording r
 kept when following began, including the distance, dates, credit, description, places and elevation profile where
 available. They make no route or trip request, even while recording. Label heights estimated from public map terrain.
 
+**[web]** **Photos** opens the gallery on request, even while recording or paused. Offer it for a public route or
+the walker's own trip saved to the account. Photos belong to the route being followed. Opening the gallery leaves
+recording and guidance running.
+
 The separate **About the trip** action opens the full finder preview for a public route or the review for a saved
 trip. It is available only while the recorder is idle and is absent for a share link.
 
@@ -537,6 +541,16 @@ the public catalogue while a walk is recorded or paused.
 The details panel shows that route's places and reports on the map. Closing it hides those pins but keeps the
 route line selected. Press the route name to reopen the details and bring back the pins. Going back to the
 list or clearing the selection restores the layers according to the person's current settings.
+
+**[web]** Guests can browse **Photos** in a public route's details. Sign in to add photos. Before **Publish photos**,
+say that everyone can read the camera position in both sizes. A selected public route shows its placed photos
+until the selection is cleared, including while the panel is collapsed. Group nearby photos behind one thumbnail
+with a count. Hover or tap a group to see up to three photos, and use the arrows to browse the rest. A press
+opens that photo in the gallery. **Show on map** focuses on the chosen photo until the gallery reopens.
+
+**[web]** The editor has the same gallery. Save a new plan to the account first. Photos on a plan or trip stay
+private unless chosen for publication. Show whether a pin came from GPS, capture time or manual placement.
+The uploader can set or move a pin by distance along the line, remove the pin or delete the photo.
 
 **[web]** A walker's route shows the byline and any shared walk date under the title, before the figures and
 description. Press the picture or current username to see up to four of that walker's latest credited routes,

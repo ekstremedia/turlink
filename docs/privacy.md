@@ -30,6 +30,27 @@ people's routes and cancels pending edits.
 Only a signed-in visitor sees their own friendship or request status on this page. A friend request from the
 page checks the public byline again before sending, so it cannot go to a new holder of the username.
 
+## Route photos
+
+Only the uploader sees photos on a saved plan or trip, even when the walk is shared live or by link. When suggesting
+a route, the uploader chooses which photos to copy. Those copies become public on approval. Adding a photo directly
+to an already public route publishes it at once. Anyone can see it without signing in.
+
+**Both the photo and its thumbnail keep the camera's GPS coordinates and altitude when available.** Anyone who
+can see either size can read them, even if the uploader moves or removes the pin. The web uploader keeps the
+original file, capture time and other camera data on the device. The server also keeps the camera coordinates
+with each private photo so another device can check its own hidden zones before publication.
+
+The device checks the camera position or matched recording point and the pin before uploading. It checks the
+camera coordinates and pin of each selected photo again before submission, including retries. A hidden zone
+blocks the photo even if the uploader accepts a warning for the route. Adding a zone later leaves existing
+pictures unchanged.
+
+New uploads are stored as private AVIF objects on the [configured disk](self-hosting.md#route-photo-storage).
+Clients always fetch them through TurLink. A draft and its published copy can share the same immutable files
+while retaining separate access rules and pins. Deletion revokes access to that copy at once. The queue worker
+removes the files after the last copy is deleted and retries if the storage provider is unavailable.
+
 ## Who can read a trip
 
 Only `TripPolicy` in `src/models/trip.rs` decides.
@@ -102,12 +123,14 @@ Everything goes to our own server, maps and fonts too, except satellite photogra
 | Heatmap | Always a region on that grid |
 | Route finder | The view, rounded out to three decimals. Hidden zones do not change the request. Searches and route tile requests stop during recording, across tabs |
 | A saved or suggested route | Its line. Through a hidden zone it is not saved, and suggested only after a warning |
+| Route photos | On request, the route or photo ID. On upload, a resized JPEG, any camera position and the chosen pin |
 | Rain radar, danger warnings | No place. Answers cover the country |
 | Weather | The middle of the map to about a kilometre, in a hidden zone too. Our server asks MET Norway, which never sees the person. [More](weather.md#what-is-sent) |
 | Satellite photographs | Esri gets the IP address and the tiles viewed while Satellite is on |
 | Profile picture | Gravatar gets a hash of a verified email from our server, when its owner asks for a picture |
 
 The last four are off by default. Trips, heat and the route finder ask for nothing while a walk is recorded.
+The walker can still open **Photos** on the route being followed.
 
 On the web, Layers explains what Esri receives before the person chooses a map. Selecting **Satellite** gives
 permission and shows the imagery immediately. The browser remembers permission for later visits and shared links.
@@ -136,12 +159,15 @@ cannot leave a way in. A reset link works once, for an hour. Asking for one neve
 A block ends the friendship, its shares and any request, silently. It does not close a link the other person already
 has. A friend request gives the same refusal for a name that is unknown, blocked, banned or takes no requests.
 
-An account that an administrator bans loses its sign-ins and live sharing. Its links and published routes are hidden
-until the ban is lifted. Friends keep the finished trips shared with them.
+An account that an administrator bans loses its sign-ins and live sharing. Its links, published routes and photos
+are hidden until the ban is lifted. Friends keep the finished trips shared with them.
 
 ## What is deleted
 
 - A trip goes at once, with its shares. Its id stays for 90 days, so that the owner's other devices delete it too.
+- Deleting a plan or trip deletes its private photos. Published copies are separate. The uploader can delete
+  each from the public gallery. Withdrawing a route hides its photos, even if the route is published again.
+  Deleting the uploader's account removes all their photos in both sizes. Downloads cannot be recalled.
 - An account goes at once, with its trips. The hashes of its tokens stay for 90 days, so that its devices are told to
   delete what they hold. A published route stays without author, date and duration, unless the person removes it too. Of
   a banned account no hashes and no routes are kept. Copies on the server look up the source author when read, so

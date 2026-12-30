@@ -281,6 +281,7 @@ export async function outings(page: Page, made: readonly Made[] = [ROUND, BACK, 
         asked.all.push(url.pathname + url.search);
         const json = (body: object) => route.fulfill({ json: { revision: asked.revision, ...body } });
         if (url.pathname.endsWith('/reports')) return route.fulfill({ json: { reports: [] } });
+        if (url.pathname.endsWith('/photos')) return route.fulfill({ json: { photos: [] } });
         if (url.pathname === '/api/routes/search') {
             const results = (listed ?? made).map((one) => ({
                 ...told(one),

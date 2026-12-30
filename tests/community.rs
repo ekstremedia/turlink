@@ -3,6 +3,10 @@
 mod author_edits;
 #[path = "community/author_friend.rs"]
 mod author_friend;
+#[path = "community/photo_submission.rs"]
+mod photo_submission;
+#[path = "community/photos.rs"]
+mod photos;
 mod support;
 
 use laravel::db;

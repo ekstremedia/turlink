@@ -299,6 +299,7 @@ function trackOf(answer: Read, memory: WebAssembly.Memory): Track {
         marks: column('marks'),
         starts: answer.starts,
         startedAtMs: answer.startedAtMs,
+        timeMs: column('time_ms') ?? undefined,
         highestPoint: answer.highestPoint ?? null,
         longestPause: answer.longestPause,
         totals: totalsOf(answer.totals),

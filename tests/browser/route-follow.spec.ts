@@ -677,7 +677,9 @@ for (const [kind, width, height] of [
         const problems = watchForProblems(page, baseURL!);
         const asked = await outings(page, [MARKED]);
         const sent: string[] = [];
-        context.on('request', (request) => sent.push(`${request.url()} ${request.postData() ?? ''}`));
+        context.on('request', (request) =>
+            sent.push(`${request.url()} ${request.method()} ${request.postData() ?? ''}`),
+        );
         await page.goto('/map#find');
         await liveMapReady(page);
         // The device has been asked where it is before the route is opened, as after a press on the location button.
@@ -685,19 +687,15 @@ for (const [kind, width, height] of [
         await page.getByTestId('map-locate').click();
         await page.getByTestId('map-find').click();
         await look(page, MARKED);
-        // The button can appear before the two independent preview reads have left the device.
-        // Both use the public id and version alone, without the person's position.
+        // Wait for each preview read once, by public id and version alone, before following.
         const routeUrl = `${baseURL}/api/routes/${uuid(MARKED.n)}`;
         await expect
-            .poll(() =>
-                sent
-                    .filter(
-                        (request) =>
-                            request.startsWith(routeUrl + '/line') || request.startsWith(routeUrl + '/reports'),
-                    )
-                    .sort(),
-            )
-            .toEqual([`${routeUrl}/line?revision=7 `, `${routeUrl}/reports?revision=7 `]);
+            .poll(() => sent.filter((request) => request.startsWith(routeUrl + '/')).sort())
+            .toEqual([
+                `${routeUrl}/line?revision=7 GET `,
+                `${routeUrl}/photos?revision=7 GET `,
+                `${routeUrl}/reports?revision=7 GET `,
+            ]);
         // What was asked on the way here is of the map's view. From here on the position is known and the route is open.
         sent.length = 0;
         await expect(button(page)).toHaveText(nb['routes.follow.start_route']!);
@@ -741,7 +739,7 @@ for (const [kind, width, height] of [
 
         // The position is in no request: after the route was opened only its line is asked for, by id and revision.
         expect(sent.filter((one) => one.includes('/api/') && !one.includes('/api/routes/map'))).toEqual([
-            `${baseURL}/api/routes/${uuid(MARKED.n)}/geometry?revision=7 `,
+            `${baseURL}/api/routes/${uuid(MARKED.n)}/geometry?revision=7 GET `,
         ]);
         expect(asked.lines).toEqual([`${uuid(MARKED.n)} 7`]);
         expect(problems).toEqual([]);

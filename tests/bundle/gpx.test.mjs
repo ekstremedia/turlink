@@ -356,8 +356,8 @@ test('trip view and editor load independently and readers skip the entire editin
     for (const [entry, raw, gzip] of [
         // The file's inspector and its toolbar: 19,995 / 6,246.
         [panel, 20_096, 6_278],
-        // The shared inspector keeps the original heights when terrain times out: 22,127 / 8,340.
-        [shared, 22_238, 8_382],
+        // The inspector can open photos on saved walks and timed files. Measured 22,926 / 8,610.
+        [shared, 23_041, 8_654],
         // The place form keeps the draft open for another edit after viewing its location: 11,955 / 4,395.
         [manifest[shared].imports.find((key) => manifest[key].name === 'PlaceEditor'), 12_015, 4_417],
         // The saved walk editor keeps language and theme available during corrections. Measured 21,452 / 8,034.
@@ -561,6 +561,7 @@ test('/map loads no WebAssembly, MapLibre or kart3d up front, and asks for the r
             friendsViewKey(),
             favouritesKey(),
             'resources/js/routes/follow-profile.ts',
+            Object.keys(manifest).find((key) => manifest[key].name === 'PhotoButton'),
             'resources/js/trips/followed-link.ts',
             'resources/js/record/publication.ts',
             'resources/js/record/updates.ts',
@@ -689,7 +690,7 @@ test('the core stays at the size it was measured at, plus about 0.5 %', () => {
     assert.ok(brotli < 122_321, `the core is ${brotli} bytes with Brotli`);
 });
 
-test('the core has no imports and only the twenty-five exports the pages call', async () => {
+test('the core has no imports and only the twenty-six exports the pages call', async () => {
     // `/gpx` opens, edits, replays and exports a file. `/map` has the ruler a saved walk is added up with (`tl_distance`), the
     // ascent and the smoothed heights (R36, R48), a walk's originals as a GPX file (`tl_recorded_*`), following a route
     // (`tl_follow_*`, R27), the finder's "Nearby" (`tl_distance_to_line`) and trimming (`tl_trim_*`, R44).
@@ -715,6 +716,7 @@ test('the core has no imports and only the twenty-five exports the pages call', 
             'function tl_follow_closed',
             'function tl_follow_fix',
             'function tl_follow_goal',
+            'function tl_follow_place',
             'function tl_follow_start',
             'function tl_follow_walked',
             'function tl_gesture',
@@ -924,7 +926,8 @@ test('the scripts and styles of /stats stay at their measured sizes plus about 0
 test('the JavaScript of the friends page stays at what it was measured at, plus about 0.5 %', () => {
     // The entry, the page's own chunk, the friends view with its model and its dialogs, and the account's client. Like the
     // profile page it uses the shared header with both reading controls and loads no map, trip view, reader or share
-    // sheet. Measured 386,367 / 136,984 / 120,756.
+    // sheet. The shared account client also guards photo uploads on retry and small route drawings can show
+    // a single position. Measured 387,286 / 137,475 / 121,177.
     const files = new Set([
         ...withImports('resources/js/app.ts'),
         ...withImports('resources/js/pages/account/Friends.vue'),
@@ -948,7 +951,7 @@ test('the JavaScript of the friends page stays at what it was measured at, plus 
         [...files].some((file) => text(file).includes('friends-invite-preview')),
         'the Friends page lacks the bundled invitation',
     );
-    assert.ok(raw < 387_148, `the friends page's JavaScript is ${raw} bytes`);
+    assert.ok(raw < 389_223, `the friends page's JavaScript is ${raw} bytes`);
     assert.ok(gzip < 138_381, `the friends page's JavaScript is ${gzip} bytes gzipped`);
     assert.ok(brotli < 121_923, `the friends page's JavaScript is ${brotli} bytes with Brotli`);
 });
@@ -985,7 +988,8 @@ test('the JavaScript and the stylesheets /map loads up front stay at what they w
     // page has mounted and the module when it is needed: neither is among these files (the test above). What a followed route
     // shows comes with the page, because it must work offline from the press of Follow. This includes the repairs for
     // slow clocks, guest walks and hidden zones, the shared language and theme controls and the profile's request badge.
-    // Retry and reload actions work even if the map never arrived. Measured 623,222 / 218,138 / 190,412 (Node 22).
+    // The followed route distinguishes local files from uploaded walks. Its photo button and the gallery load
+    // only on demand. Measured 626,010 / 219,226 / 191,510.
     const files = withImports(MAP_PAGE);
     // The controls and model are both on demand. The trip picker may need the list reader alone.
     assert.ok(!files.has(manifest['resources/js/record/publication.ts'].file), '/map loads live consent for a guest');
@@ -1004,9 +1008,9 @@ test('the JavaScript and the stylesheets /map loads up front stay at what they w
     for (const file of files) assert.ok(!text(file).includes('request_sent'), '/map loads the friends model up front');
     assert.ok(text(manifest[friendsViewKey()].file).includes('request_sent'), 'the lazy panel lacks its model');
     const { raw, gzip, brotli } = weigh(files);
-    assert.ok(raw < 626_339, `/map's JavaScript is ${raw} bytes`);
-    assert.ok(gzip < 219_229, `/map's JavaScript is ${gzip} bytes gzipped`);
-    assert.ok(brotli < 191_365, `/map's JavaScript is ${brotli} bytes with Brotli`);
+    assert.ok(raw < 629_141, `/map's JavaScript is ${raw} bytes`);
+    assert.ok(gzip < 220_323, `/map's JavaScript is ${gzip} bytes gzipped`);
+    assert.ok(brotli < 192_468, `/map's JavaScript is ${brotli} bytes with Brotli`);
 
     const styles = weigh(new Set([...stylesOf('resources/js/app.ts'), ...stylesOf(MAP_PAGE)]));
     // The site's stylesheet, which has the share sheet's rules because the trip page shares them, and the screen's own:
@@ -1034,8 +1038,9 @@ test('trip and contributor pages load no map, WebAssembly, worker or trip view u
         gpxFiles().worker,
     ];
     const budgets = {
-        // With bounded waits for a local draft. Story and publication load on demand: 385,635 / 139,414 / 122,641.
-        'resources/js/pages/Trip.vue': { raw: 387_564, gzip: 140_112, brotli: 123_255 },
+        // The shared account client rechecks hidden zones when retrying a photo upload. The gallery waits
+        // for a press. Measured 387,221 / 140,011 / 123,238.
+        'resources/js/pages/Trip.vue': { raw: 389_158, gzip: 140_712, brotli: 123_855 },
         // The shared link can retry a lost view or story. Measured 331,049 / 118,232 / 103,539.
         'resources/js/pages/SharedTrip.vue': { raw: 332_705, gzip: 118_824, brotli: 104_057 },
         // The contributor table needs only the small SVG drawings. Account requests load on demand: 326,691 / 115,778 / 101,477.
@@ -1069,10 +1074,21 @@ test('trip and contributor pages load no map, WebAssembly, worker or trip view u
 test('the parsing worker stays small', () => {
     const { worker } = gpxFiles();
 
-    // Fetched as soon as the page is up, so that the first file does not wait for it. (The WebAssembly module is another
-    // matter: it is fetched when the first file is opened, and not before.) 6,527 / 2,565.
-    assert.ok(sizes(worker).raw < 6_560, `the worker is ${sizes(worker).raw} bytes`);
-    assert.ok(sizes(worker).gzip < 2_578, `the worker is ${sizes(worker).gzip} bytes gzipped`);
+    // The worker passes an optional time column to the editor for matching photos. Measured 6,590 / 2,596.
+    // The WebAssembly module still waits for the first file, and the EXIF reader for the first photo.
+    assert.ok(sizes(worker).raw < 6_623, `the worker is ${sizes(worker).raw} bytes`);
+    assert.ok(sizes(worker).gzip < 2_609, `the worker is ${sizes(worker).gzip} bytes gzipped`);
+});
+
+test('the gallery waits for a press and EXIF waits for the first photo, including offline installation', () => {
+    const gallery = 'resources/js/route-photos/RoutePhotos.vue';
+    const exif = manifest[gallery].dynamicImports.find((key) => key.includes('/exifr/'));
+    assert.ok(exif, 'load the metadata reader only after a file is chosen');
+    for (const key of [gallery, exif]) {
+        assert.ok(manifest[key].isDynamicEntry);
+        assert.ok(!Object.values(manifest).some((entry) => entry.imports?.includes(key)), key + ' has a static import');
+        assert.ok(!text(WORKER).includes(manifest[key].file), key + ' is in the offline install');
+    }
 });
 
 test('the map chunk is the one big file, and its size is on record', () => {
@@ -1157,10 +1173,11 @@ test('the registration code is small and the page that waits for it is little bi
 
 test('the worker is one small file, with no map, no parser and no other host in it', () => {
     // The worker lists the three local flags so the language menu also works offline. The browser checks this file on
-    // every visit. Measured 14,500 / 5,720 with the larger gzip from Node 22.
+    // every visit. The editor includes its photo button offline. The gallery and EXIF reader need a connection
+    // and stay out of the install. Measured 14,546 / 5,704.
     // What needs the network anyway is not on its list: a walk's actions and story, the route library and the calendar.
     assert.doesNotMatch(text(WORKER), /WalkActions-|TripStory-|RouteLibrary-|PreviewMap-|Stats-|GpxSatellite-/);
-    assert.ok(sizes(WORKER).raw < 14_533, `the worker is ${sizes(WORKER).raw} bytes`);
+    assert.ok(sizes(WORKER).raw < 14_619, `the worker is ${sizes(WORKER).raw} bytes`);
     assert.ok(sizes(WORKER).gzip < 5_736, `the worker is ${sizes(WORKER).gzip} bytes gzipped`);
     const script = text(WORKER);
     // The names of the files it keeps are in it (the map's chunk and workers); the code of the map is not.

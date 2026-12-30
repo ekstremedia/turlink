@@ -16,6 +16,7 @@
 // Where the site has the weather on and a reviewed outing begins in rain that soon gives way to a dry spell, one sentence over
 // the button says to wait (R46); it asks nothing itself.
 import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue';
+import PhotoButton from '../../route-photos/PhotoButton.vue';
 import { useI18n } from '../../i18n';
 import { PANE_MS, useLeaving } from '../../motion';
 import { glide } from '../../motion-places';
@@ -87,7 +88,7 @@ const props = defineProps<{
     /** How long to wait for dry weather at the start of a reviewed outing; `minutes` is `null` under five. */
     wait?: { minutes: number | null } | null;
 }>();
-const emit = defineEmits<{ back: []; point: [part: number | null]; friend: [username: string] }>();
+const emit = defineEmits<{ reveal: []; back: []; point: [part: number | null]; friend: [username: string] }>();
 const i18n = useI18n();
 const { t, number, date, has, path } = i18n;
 const state = props.model.state;
@@ -589,6 +590,16 @@ const note = computed(() => {
             <p v-if="suitable" class="route-more-of">
                 <strong>{{ t('routes.community.suitable') }}</strong> {{ suitable }}
             </p>
+            <PhotoButton
+                v-if="may && state.allowed && state.previewStatus === 'ready'"
+                :preview="may"
+                @reveal="emit('reveal')"
+                :key="state.preview.result.id"
+                :target="{ kind: 'route', id: state.preview.result.id, revision: state.preview.revision }"
+                :title="title"
+                :route="() => ({ lines: state.full ?? state.preview!.preview.lines })"
+                :view="view"
+            />
             <RouteWarnings v-if="warned && (warned.none || warned.notes.length)" :said="warned" />
             <RouteFold
                 v-if="places.length"

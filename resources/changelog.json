@@ -54,7 +54,8 @@
         "changelog.note.editor_map",
         "changelog.note.route_profile",
         "changelog.note.route_authors",
-        "changelog.note.follow_panel"
+        "changelog.note.follow_panel",
+        "changelog.note.route_photos"
     ],
     "published": [
         {

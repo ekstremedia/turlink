@@ -929,6 +929,7 @@ async function oneRoute(page: Page) {
     });
     await page.route(`**/api/routes/${MARKED.id}**`, (route) => {
         const path = new URL(route.request().url()).pathname;
+        if (path.endsWith('/photos')) return route.fulfill({ json: { photos: [] } });
         return route.fulfill({
             json: path.endsWith('/line')
                 ? { revision: '7', id: MARKED.id, exact: true, lines: LINE, notice }

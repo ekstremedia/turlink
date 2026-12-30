@@ -64,6 +64,7 @@ it('keeps the proposal separate from private saves on phones and desktops', asyn
     };
     const onLibrary = vi.fn();
     const host = mountVapor(StudioToolbar, {
+        languages: [],
         trip: true,
         exportable: true,
         editable: true,

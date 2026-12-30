@@ -396,6 +396,7 @@ export function createWalkDraft(owner: WalkOwner, i18n: I18n, close: (submit?: b
         range,
         pendingCut,
         originalCount,
+        revision: () => revision,
         places,
         putPlace,
         placeWarning,

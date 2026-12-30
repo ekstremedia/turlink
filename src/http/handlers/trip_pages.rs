@@ -71,7 +71,7 @@ pub async fn show(
             messages => without_drawn_route_texts(locale.messages(&[
                 "trip.page.", "gpx.picture.", "share.sheet.", "share.page.gpx", "share.page.home", "gpx.details.", "gpx.graph.",
                 "gpx.totals.", "gpx.places.", "trip.story.", "gpx.map.", "gpx.trip.", "gpx.speed_style.",
-                "units.", "common.", "nav.home_label", "nav.theme_", "nav.close", "nav.stats",
+                "units.", "common.", "photos.", "nav.home_label", "nav.theme_", "nav.close", "nav.stats",
                 "stats.walked", "stats.time", "stats.steps", "stats.climb", "stats.calories", "stats.kcal", "stats.unknown",
                 "stats.add_weight",
             ])),
