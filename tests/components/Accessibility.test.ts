@@ -33,7 +33,7 @@ import { mountVapor, nextTick } from './mount';
 // The map needs WebGL, which jsdom has not: the page gets a stand-in (the real one is checked in the browser).
 vi.mock('../../resources/js/map', () => ({
     startTripMap: () => ({
-        viewer: { getMap: () => null },
+        viewer: { getMap: () => null, onStyleLoad: () => () => {} },
         destroy: () => {},
         setTrack: () => {},
         setSuggestions: () => {},
