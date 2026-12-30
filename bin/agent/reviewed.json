@@ -1160,7 +1160,7 @@
         "tests/fixtures/api/walker-search.json": "efa36760e5ddb0dd13f0dc34",
         "tests/browser/big.spec.ts": "afc59b8e50a98a170399d93f",
         "tests/test_databases.rs": "94b0fed715e2ec96ddc1538c",
-        "docs/testing.md#Testing": "529e2f9af4b30429c38b0718",
+        "docs/testing.md#Testing": "4d44007198bbe3da982d793c",
         "AGENTS.md#Checks": "0e8b6044cd4435cab581c8e1",
         "tests/fixtures/api/README.md#API response fixtures": "78768ce374184f094ef82620"
     },
@@ -1897,6 +1897,8 @@
         "tests/unit/route-library.test.ts": "cf8cbf69b2d1acd828cc70f3",
         "tests/unit/core.test.ts": "ef3d39c5bcc6ba0e9a38fee0",
         "tests/unit/track.test.ts": "600f68ac9a852e821420347c",
+        "tests/components/PhotoMap.test.ts": "ed389982761065128a76aafe",
+        "tests/components/PhotoCarousel.test.ts": "356c7970d29e7df882fe07ff",
         "tests/components/RoutePhotos.test.ts": "7c455910668039f550706d1f",
         "tests/components/MapScreen.test.ts": "a1f0cec1535acc3b794741d5",
         "tests/browser/route-photos.spec.ts": "6e2344f9ca157ea033fa124f",

@@ -1326,6 +1326,8 @@ export const areas = {
             'tests/unit/route-library.test.ts',
             'tests/unit/core.test.ts',
             'tests/unit/track.test.ts',
+            'tests/components/PhotoMap.test.ts',
+            'tests/components/PhotoCarousel.test.ts',
             'tests/components/RoutePhotos.test.ts',
             'tests/components/MapScreen.test.ts',
             'tests/browser/route-photos.spec.ts',
