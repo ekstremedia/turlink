@@ -5,6 +5,17 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Show a suggested change to a route that was copied from the public ones. Such a copy has no automatic checks, and the
+  review dialog was blank on a local site, with only the buttons left.
+
+- Give the second test user, `vennvennesen`, a password of its own, and make up a password on each local site for every
+  account that has none in `.env` (`.env.accounts`, which Git ignores). The password lines are gone from `.env.example`.
+  `make accounts` lists the accounts in a table with colours.
+
+- Add `make info`, which shows where a local site is, its login, admin and mail pages, database and logs, and the other
+  sites on the machine. `make up` and `make rebuild` now stop in a worktree, where they started a second Docker stack on
+  the same ports, and point to `make site`.
+
 - Show a waiting page during local Docker builds and return to the requested address after restart. Keep the GitHub
   notices compatible with the previous server while a deploy updates templates.
 

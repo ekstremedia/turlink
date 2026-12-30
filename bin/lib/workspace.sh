@@ -64,6 +64,16 @@ require_docker_host() {
 	fi
 }
 
+# `make up` in a linked worktree would start a second stack on the ports of the main checkout's. A clone has a .git
+# directory of its own, and may have a stack of its own.
+require_own_stack() {
+	if [ -f .git ]; then
+		echo "refusing: a worktree's site runs outside Docker, on the main checkout's stack." >&2
+		echo "Start it with make site. make info shows its address." >&2
+		return 1
+	fi
+}
+
 # All production shortcuts, including direct release creation, share this check.
 require_production() {
 	if [ "$(workspace_kind)" != PROD ]; then

@@ -173,6 +173,7 @@ case "$last" in
     else
         echo '{"weather":true,"warnings":true,"radar":true,"satelliteEnabled":true}'
     fi ;;
+*/mailpit/api/v1/info) [ ! -f "${root}/mail.on" ] || echo '{"Version":"v1"}' ;;
 */) [ -f "${root}/home.fails" ] && echo 500 || echo 200 ;;
 esac
 `,

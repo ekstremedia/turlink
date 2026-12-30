@@ -9,7 +9,8 @@
 #   worktree.sh routes [--name=N] copy the marked routes of the main checkout's site to that worktree's
 #   worktree.sh stop [--name=N]   stop that worktree's processes
 #   worktree.sh status [--name=N] the address, database, processes and served map switches
-#   worktree.sh accounts [--name=N] that site's accounts, with the passwords in its .env
+#   worktree.sh info [--name=N]   where everything is: that site or the main checkout's, its mail and the other sites
+#   worktree.sh accounts [--name=N] that site's accounts, with the passwords it knows
 #   worktree.sh remove [--name=N] list, ask, then drop its databases and remove the directory (the branch stays)
 #   worktree.sh hint              the line `make context` shows in a worktree with no .env
 #
@@ -629,13 +630,14 @@ install_routes() {
 
 # The accounts every local site has (`dev:accounts`): what the main checkout's .env says of them goes into this site's
 # own, each line as it is written there, quotes included. The running site does not read them, so it is left alone.
+# A password that is not there is made by the command, for this site alone.
 configure_accounts() (
 	umask 077
 	local file key
 	file="$(mktemp "$dir/.env.site.XXXXXX")"
 	trap 'rm -f "$file" "$file.tmp"' EXIT
 	cat "$dir/.env" >"$file"
-	for key in TEST_{USER,ADMIN}_{NAME,USERNAME,EMAIL,PASSWORD}; do
+	for key in TEST_{USER,ADMIN}_{NAME,USERNAME,EMAIL,PASSWORD} TEST_FRIEND_PASSWORD; do
 		[ -n "$(read_env "$key" "$main/.env")" ] || continue
 		set_env "$file" "$key" "$(sed -n "/^$key=/{s/^$key=//;p;q;}" "$main/.env")"
 	done
@@ -654,7 +656,10 @@ make_accounts() {
 
 # Walks, and something for the administrator to answer, when both people in .env have an account. No mail is sent.
 example_data() {
-	[ -n "$(read_env TEST_USER_PASSWORD "$main/.env")" ] && [ -n "$(read_env TEST_ADMIN_PASSWORD "$main/.env")" ] || return 0
+	local key
+	for key in TEST_{USER,ADMIN}_{NAME,USERNAME,EMAIL}; do
+		[ -n "$(read_env "$key" "$dir/.env")" ] || return 0
+	done
 	own_script example-data.mjs "$database" "$dir" ||
 		echo "note: the example walks and requests are not all there; the reason is above, and make site tries again"
 }
@@ -919,6 +924,7 @@ setup_site() {
 	example_data
 	[ -d "$(read_env TILES_PATH "$dir/.env")" ] || echo "note: no map tiles at TILES_PATH, so the map has no base map"
 	echo "site: http://localhost:$port  (database $database, $dir)"
+	echo "passwords: make accounts${name:+ name=$name}, every address: make info${name:+ name=$name}"
 }
 
 # --- Commands ----------------------------------------------------------------------------------------------
@@ -982,6 +988,102 @@ status() {
 			echo "map      $switches"
 		fi
 	done <<<"$processes"
+}
+
+# Sets `address` of a checkout's site, or nothing when it has none. The main checkout's is the Docker stack.
+site_address() {
+	address=''
+	if [ "$1" = "$main" ]; then
+		address="http://localhost:$(stack_port APP_PORT '' 8140)"
+	elif [ -f "$1/.env" ]; then
+		address="$(read_env APP_URL "$1/.env")"
+	fi
+}
+
+# Whether something answers at a local address: only its port is tried, and nothing is asked of it.
+answers() {
+	[[ "$1" =~ ^http://(localhost|127\.0\.0\.1):([0-9]+)/?$ ]] && listening "${BASH_REMATCH[2]}"
+}
+
+# The local mail catcher's inbox, with the messages of these sites alone (it tags them with MAIL_USERNAME). It can be
+# served under a path of its own.
+mail_page() {
+	local base
+	for base in http://localhost:8025 http://localhost:8025/mailpit; do
+		if [[ "$(curl -qfs --noproxy '*' --max-time 2 "$base/api/v1/info" 2>/dev/null)" == *Version* ]]; then
+			echo "$base/search?q=tag%3Aturlink"
+			return
+		fi
+	done
+	return 1
+}
+
+# For a person who wants to find the way. Reads settings and tries local ports; starts and changes nothing.
+info() {
+	local address checkout list mail page feature database='' branch redis switches=''
+	local reset='' bold='' dim='' link='' up='●' down='○'
+	if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
+		reset=$'\033[0m' bold=$'\033[1m' dim=$'\033[2m' link=$'\033[36m' up=$'\033[32m●\033[0m' down=$'\033[31m○\033[0m'
+	fi
+	fact() { printf '  %s%-10s%s %s\n' "$dim" "$1" "$reset" "$2"; }
+
+	branch="$(git -C "$dir" branch --show-current)"
+	printf '\n  %s%s%s\n  %s%s%s\n\n' "$bold" "${branch:-no branch}" "$reset" "$dim" "$dir" "$reset"
+	site_address "$dir"
+	if [ -z "$address" ]; then
+		fact Site "none yet: make site"
+	else
+		if answers "$address"; then
+			fact Site "$up $link$address$reset"
+		elif [ "$dir" = "$main" ]; then
+			fact Site "$down $address is not running: make up"
+		else
+			fact Site "$down $address is not running: make site"
+		fi
+		fact 'Log in' "  $link$address/logg-inn$reset"
+		fact Admin "  $link$address/admin$reset"
+		fact Reviews "  $link$address/admin/turforslag$reset"
+		fact Passwords "  make accounts${named:+ name=$name}"
+	fi
+	if mail="$(mail_page)"; then
+		fact Mail "$up $link$mail$reset"
+	else
+		fact Mail "$down no mail catcher on port 8025: docs/getting-started.md#mail"
+	fi
+
+	echo
+	if [ "$dir" = "$main" ]; then
+		fact Database "turlink on 127.0.0.1:$db_port, user $db_user, password $db_password"
+		fact Redis "127.0.0.1:$redis_port"
+		fact Logs "make logs"
+	elif [ -n "$address" ]; then
+		database="$(named_in "$dir/.env")"
+		[ -z "$database" ] || fact Database "$database on 127.0.0.1:$db_port, user $db_user, password $db_password"
+		redis="$(read_env REDIS_DB "$dir/.env")"
+		fact Redis "127.0.0.1:$redis_port${redis:+, database $redis}"
+		fact Logs "target/site/server.log"
+		if answers "$address" && page="$(map_page "$(read_env SERVER_PORT "$dir/.env")")"; then
+			for feature in weather radar warnings satellite; do
+				switches="$switches${switches:+, }$feature $(map_switch "$feature" "$page")"
+			done
+			fact Map "$switches"
+		fi
+	fi
+
+	printf '\n  %sOther sites%s\n' "$bold" "$reset"
+	list="$(worktrees)"
+	while IFS= read -r checkout; do
+		[ "$checkout" != "$dir" ] || continue
+		site_address "$checkout"
+		[ -n "$address" ] || continue
+		branch="$(git -C "$checkout" branch --show-current 2>/dev/null)" || continue
+		if answers "$address"; then
+			printf '  %s %s%-22s%s %s\n' "$up" "$link" "$address" "$reset" "${branch:-no branch}"
+		else
+			printf '  %s %-22s %s\n' "$down" "$address" "$dim${branch:-no branch}$reset"
+		fi
+	done <<<"$list"
+	echo
 }
 
 # Uncommitted files and commits that are on no remote would be lost with the directory.
@@ -1118,8 +1220,8 @@ run() {
 		return
 	fi
 	case "$command" in
-	create | site | dev | reset | routes | stop | status | accounts | remove) ;;
-	*) die "usage: worktree.sh create|site|dev|reset|routes|stop|status|accounts|remove [--name=NAME] | hint" ;;
+	create | site | dev | reset | routes | stop | status | info | accounts | remove) ;;
+	*) die "usage: worktree.sh create|site|dev|reset|routes|stop|status|info|accounts|remove [--name=NAME] | hint" ;;
 	esac
 	# On a production machine the checkout's binary is the live one: nothing here may stop, build or remove it.
 	require_docker_host || exit 1
@@ -1139,6 +1241,12 @@ run() {
 		create
 		return
 	fi
+	# The only one that also serves the main checkout.
+	if [ "$command" = info ] && [ -z "$named" ] && [ "$here" = "$main" ]; then
+		dir="$main"
+		info
+		return
+	fi
 	target
 	case "$command" in
 	site) setup_site ;;
@@ -1151,6 +1259,7 @@ run() {
 		stop_processes
 		;;
 	status) status ;;
+	info) info ;;
 	accounts) list_accounts ;;
 	remove) remove ;;
 	esac
