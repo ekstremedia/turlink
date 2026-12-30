@@ -237,6 +237,42 @@ it('retires the profile on withdrawal and refuses stale directions even before t
     }
 });
 
+it('keeps the profile chosen through a slow answer to a hint, out of sight until the walk is confirmed', async () => {
+    const { list, detail } = setup();
+    await tick();
+    /** A hint whose answer comes after the moment in which the display may stay. */
+    const slow = async (...walks: ReturnType<typeof row>[]) => {
+        detail.mockImplementation(async (uuid) => ({
+            status: 200,
+            body: full(walks.find((one) => one.uuid === uuid)!),
+        }));
+        let answer!: (reply: Reply) => void;
+        list.mockImplementationOnce(() => new Promise((done) => (answer = done)));
+        live.signal('changed');
+        const asked = live.refresh();
+        await vi.advanceTimersByTimeAsync(400);
+        expect(live.profile, 'nothing of an unconfirmed walk is shown').toBeUndefined();
+        answer({ status: 200, body: { walks } });
+        await asked;
+    };
+    live.pick(live.state.walks[0]!);
+    await tick();
+
+    await slow(row(1, 2), row(2));
+    expect(live.profile?.projection_version).toBe(2);
+    expect(live.state.focused?.source).toBe(row(1).source);
+
+    // An answer without the walk, or with another audience, closes it for good.
+    await slow({ ...row(1, 3), epoch: 2 }, row(2));
+    expect(live.state.profile).toBeUndefined();
+    live.pick(live.state.walks.find((walk) => walk.source === row(1).source)!);
+    await tick();
+    expect(live.state.profile).toBeDefined();
+    await slow(row(2));
+    expect(live.state.profile).toBeUndefined();
+    expect(live.state.focused).toBeUndefined();
+});
+
 it('previews a new walk after the previous audience emptied, without moving the camera', async () => {
     const { list } = setup();
     await tick();

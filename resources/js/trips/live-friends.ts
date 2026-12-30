@@ -686,10 +686,11 @@ export function createLiveFriends(
         return visibleWalks({ state, allowed }).find((walk) => walk.position && sameGrant(walk, grant));
     }
     const profile = computed(() => state.profile && visibleFriend(state.profile));
+    // Nothing is shown while a hint waits for a slow answer. Only the answer can say that the walk is gone.
     const unwatchProfile = watch(
-        profile,
-        (walk) => {
-            if (!walk && state.profile) dismiss();
+        () => !!state.profile && !state.concealed && !profile.value,
+        (gone) => {
+            if (gone) dismiss();
         },
         { flush: 'sync' },
     );

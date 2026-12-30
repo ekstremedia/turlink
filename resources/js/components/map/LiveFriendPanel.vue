@@ -25,6 +25,15 @@ function back() {
 const { shown, leaving } = useLeaving(() => props.live.state.profile, panel, back);
 const walk = computed(() => shown.value && props.live.visibleFriend(shown.value));
 const distance = computed(() => walk.value && liveDistance(props.live.state.trail, walk.value, number));
+/** The panel is out of sight while a hint waits for a slow answer, and comes back with the focus it had. */
+let focused = false;
+watch(walk, (now) => {
+    if (!now) focused = !!panel.value?.contains(document.activeElement);
+    else if (focused) {
+        focused = false;
+        if (document.activeElement === document.body) focusTestId('live-friend-close');
+    }
+});
 
 // Friends, the finder and the forecast must all give the map back before the panel takes focus.
 watch(
