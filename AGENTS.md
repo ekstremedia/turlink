@@ -6,6 +6,9 @@ opens GPX files. One Rust program serves the website and the JSON API that the m
 New here? [Getting started](docs/getting-started.md) gives you a running site and [Architecture](docs/architecture.md)
 shows how the parts fit.
 
+Follow the [contribution workflow](docs/development-workflow.md) from setup through review and merge.
+Read the applicable directory rules before editing. No contributor needs personal agent tools.
+
 ## Starting a task
 
 1. Run `make context`. It shows the branch, the changes and the other worktrees, and says so if this checkout is not one
@@ -108,7 +111,13 @@ npm run types:check && npm run check && npm test
 make verify                        # everything, which takes a while
 ```
 
-Say in the pull request which checks you ran and which you did not.
+Before pushing, review the whole diff and run the checks for all affected areas. Never weaken a check to make it pass.
+For visible changes, inspect the actual desktop and phone layouts in both themes. Record results, skipped checks and
+risks in the [pull request template](.github/pull_request_template.md). The owner approves every pull request but
+their own.
+
+Never turn on auto-merge when you open a pull request. Only when the owner says that this one may merge, finish the
+checks, turn it on and confirm the merge. Keep deployment separate.
 
 ## Release notes
 
