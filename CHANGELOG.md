@@ -12,6 +12,7 @@ written as [Release notes](docs/changelog.md) says.
 - Make a test user and an administrator on every local site from `TEST_USER_…` and `TEST_ADMIN_…` in `.env`
   (`dev:accounts`). `make worktree`, `make site`, the Docker stack, `make deploy` of it and `make fresh` run it. It
   refuses anything but a local site with a local database, and leaves an account that is there alone.
+- Give a worktree's site weather and rain radar without `with=` when the main checkout has them on.
 - Keep a public live link for 30 minutes when the phone that asked for it loses contact. Its page says when contact was
   lost and goes on by itself. Other links and friends still lose the walk within a minute (#41).
 - Give every page one Norwegian address, the same in all four languages, such as `/kart`, `/logg-inn` and

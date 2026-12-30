@@ -190,7 +190,7 @@ satellite imagery off. You can add options to
 | Option | What it adds |
 | --- | --- |
 | `routes` | The main site's marked trails, about 500 MB. `make site-routes` also copies them. |
-| `weather`, `radar`, `warnings` | The selected services. Weather and radar use the main checkout's `YR_USER_AGENT`. Weather also needs `YR_ENABLED=true` there. |
+| `weather`, `radar`, `warnings` | The selected services. Weather and radar come along by themselves when the main checkout's `.env` has them on. Weather and radar use the main checkout's `YR_USER_AGENT`. Weather also needs `YR_ENABLED=true` there. |
 | `satellite` | The [satellite layer](map-tiles.md#the-satellite-layer), subject to its licence and each visitor's choice. |
 | `account` | The main site's local account named by `PROD_SYNC_USER` in the main checkout's `.env`, including its password hash, passkey records, map settings and finished trips. An existing copy is left alone, but one that has nothing yet becomes the copy, password included. |
 

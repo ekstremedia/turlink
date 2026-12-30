@@ -628,6 +628,14 @@ wants() {
 	[[ ",$features," == *",$1,"* ]]
 }
 
+# Weather and radar come along without being asked for where the main checkout has them on. Nothing else is turned on by
+# itself, so a clone that never enabled a service asks nobody.
+add_main_features() {
+	[ -n "$(read_env YR_USER_AGENT "$main/.env")" ] || return 0
+	if ! wants weather && [ "$(read_env YR_ENABLED "$main/.env")" = true ]; then features="${features:+$features,}weather"; fi
+	if ! wants radar && [ "$(read_env RADAR_ENABLED "$main/.env")" = true ]; then features="${features:+$features,}radar"; fi
+}
+
 # Check before creating a branch or touching an existing site. Never turn on a disabled weather service by accident.
 check_options() {
 	local option='(weather|routes|warnings|radar|satellite|account)'
@@ -1031,6 +1039,11 @@ run() {
 		redis_port="$(stack_port REDIS_PORT "${TURLINK_REDIS_PORT:-}" 6390)"
 	fi
 	if [ -n "$features" ]; then check_options; fi
+	if [[ "$command" = create || "$command" = site ]]; then
+		add_main_features
+		# Reads the user agent for what was added.
+		if [ -n "$features" ]; then check_options; fi
+	fi
 	[ -z "$named" ] || [ -n "$name" ] || die "name= is empty"
 	if [ "$command" = create ]; then
 		create
