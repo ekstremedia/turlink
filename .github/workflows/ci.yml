@@ -322,6 +322,15 @@ jobs:
                   if [[ -n "$BROWSER_SHARD" ]]; then args+=(--shard "$BROWSER_SHARD"); fi
                   npm run test:browser -- "${args[@]}"
 
+            # The traces of what failed, also when the second try passed. The accounts and walks in them are made up.
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+              if: ${{ !cancelled() }}
+              with:
+                  name: browser-results-${{ strategy.job-index }}
+                  path: target/browser-results/*/
+                  if-no-files-found: ignore
+                  retention-days: 7
+
     # Sends both reports to Codecov. Only this job may ask GitHub for an identity token, and it runs nothing from the
     # branch. A fork gets no such token, and Codecov takes its reports without one.
     coverage:

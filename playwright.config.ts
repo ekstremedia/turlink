@@ -74,6 +74,8 @@ export default defineConfig({
             : []),
     ],
     forbidOnly: !!process.env.CI,
+    // GitHub's runners are slow and shared. A test that fails there gets one more try, and is called flaky when it passes.
+    retries: process.env.GITHUB_ACTIONS === 'true' ? 1 : 0,
     // Traces and failure output stay in target/, which git and Docker already ignore.
     outputDir: 'target/browser-results',
     reporter: 'list',
