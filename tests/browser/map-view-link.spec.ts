@@ -180,6 +180,8 @@ test('opens a 3D link with custom bearing and tilt, and also tilt 0, holding bot
     page,
     baseURL,
 }) => {
+    // GitHub draws each of these three 3D views without a graphics card.
+    test.setTimeout(180_000);
     const { foreign } = await stubImagery(page, baseURL!);
     const problems = watchForProblems(page, baseURL!);
 
@@ -331,6 +333,8 @@ test('writes the address on interaction without growing history, preserves Inert
     page,
     baseURL,
 }) => {
+    // Without a graphics card, as on GitHub, each of these maps takes many seconds to draw.
+    test.setTimeout(180_000);
     const { imagery, foreign } = await stubImagery(page, baseURL!);
     const problems: string[] = [];
     page.on('pageerror', (error) => problems.push(`uncaught: ${error.message}`));
