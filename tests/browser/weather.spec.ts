@@ -7,7 +7,7 @@ import { axeViolations, lowContrast } from './accessibility';
 import { openFinder, openHalf } from './follow-support';
 import { steadyGeolocation } from './geolocation';
 import { outings, ROUND, THROUGH, uuid } from './outings-support';
-import { emptyCatalogue, jumpTo, liveMapReady, pan } from './support';
+import { emptyCatalogue, jumpTo, liveMapReady, pan, zoneMade } from './support';
 import { nowcast, stopping, weather, week } from './weather-support';
 
 // Gjendesheim, a made-up position: its cell is 61.64, 8.31.
@@ -126,8 +126,7 @@ test('weather stays on the map through a hidden zone, a reload and a close zoom'
     await expect(page.getByTestId('map-zone-placing')).toBeVisible();
     await expect(chip(page)).toHaveCount(0);
     await page.getByTestId('map-zone-confirm').click();
-    await expect(page.getByTestId('map-zones').locator('li')).toHaveCount(1);
-    await page.keyboard.press('Escape');
+    await zoneMade(page);
     await expect(chip(page)).toBeVisible();
     // Give a request caused by saving the zone time to leave.
     await page.waitForTimeout(750);
@@ -1190,8 +1189,7 @@ test.describe('a shift made by the layout is not a move', () => {
             await settings(page);
             await page.getByTestId('map-zone-add').click();
             await page.getByTestId('map-zone-confirm').click();
-            await expect(page.getByTestId('map-zones').locator('li')).toHaveCount(1);
-            await page.keyboard.press('Escape');
+            await zoneMade(page);
         },
         'everything was removed': async (page: Page) => {
             await settings(page);

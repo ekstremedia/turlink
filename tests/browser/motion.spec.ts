@@ -452,9 +452,8 @@ test('the forecast pane and its chip glide aside for the finder, and back', asyn
             ['map-find', alone, alone + 392],
             ['map-finder-close', alone + 392, alone],
         ] as const) {
-            // With the keyboard: a click outside the panel closes it.
-            await page.getByTestId(press).press('Enter');
-            await halfway(page);
+            // Without the pointer: a click outside the panel closes it.
+            await pressAndHold(page.getByTestId(press));
             const between = await left(part);
             expect(between, `${part} ${press}`).toBeGreaterThan(Math.min(from, to) + 20);
             expect(between, `${part} ${press}`).toBeLessThan(Math.max(from, to) - 20);

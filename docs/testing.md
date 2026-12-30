@@ -114,7 +114,8 @@ shared on purpose. Forecasts, warnings, radar, imagery and mail are faked, and n
 
 Some browser tests measure time, and a busy machine fails them. When a spec fails, run it alone on a quiet machine. If
 it fails again, it is a failure. If it passes, say so in the pull request. CI gives a failed browser test one more try
-by itself, and keeps the traces of what failed for a week with the run, under Artifacts.
+by itself, and keeps the traces of what failed for a week with the run, under Artifacts. It also waits longer than your
+machine does before it fails one: its runners draw the maps without a graphics card (`playwright.config.ts`).
 
 `TURLINK_BUDGET=report` prints the timings in `speed.spec.ts` and still checks the usual limit.
 `TURLINK_BUDGET=strict` checks the tighter [performance budget](performance.md).

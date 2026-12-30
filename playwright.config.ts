@@ -12,6 +12,9 @@ import { BASE_URL as baseURL } from './tests/browser/database';
 // number is capped; a machine with fewer CPUs keeps Playwright's own. TURLINK_TEST_WORKERS overrides it.
 const workers = Number(process.env.TURLINK_TEST_WORKERS) || Math.max(1, Math.min(3, availableParallelism() >> 1));
 
+/** On GitHub's runners (`.github/workflows/ci.yml`), and not everywhere that sets `CI`. */
+const github = process.env.GITHUB_ACTIONS === 'true';
+
 // No browser test may reach MET Norway or NVE, whatever the checkout's `.env` says. Set here, in the runner and in
 // every worker, so that the servers some specs start for themselves (`route-source.ts`) have it too, and not only
 // `start-app.sh`'s.
@@ -43,7 +46,7 @@ export default defineConfig({
             dependencies: ['app'],
             fullyParallel: false,
             // Capturing the page on every click adds work to the hosted software renderer during the timing probe.
-            ...(process.env.GITHUB_ACTIONS === 'true' && {
+            ...(github && {
                 use: {
                     trace: { mode: 'retain-on-failure', screenshots: false, snapshots: false },
                     screenshot: 'only-on-failure',
@@ -75,7 +78,12 @@ export default defineConfig({
     ],
     forbidOnly: !!process.env.CI,
     // GitHub's runners are slow and shared. A test that fails there gets one more try, and is called flaky when it passes.
-    retries: process.env.GITHUB_ACTIONS === 'true' ? 1 : 0,
+    retries: github ? 1 : 0,
+    // They have no graphics card either: a few shared CPUs draw every map, and a step into 3D alone can take longer than
+    // Playwright's own 5 seconds. A wait ends as soon as what it waits for is there, so a longer limit costs a passing test
+    // nothing. How fast the site is has tests of its own (`big`, `speed`), with their own limits.
+    timeout: github ? 90_000 : 30_000,
+    expect: { timeout: github ? 20_000 : 5_000 },
     // Traces and failure output stay in target/, which git and Docker already ignore.
     outputDir: 'target/browser-results',
     reporter: 'list',
