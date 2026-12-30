@@ -11,10 +11,11 @@ use std::thread::available_parallelism;
 use laravel::db;
 use laravel::testing::prelude::*;
 
-/// Every table and view of ours, dropped in one statement as the framework does it. PostGIS keeps its own.
+/// Every table and view of ours, dropped in one statement as the framework does it. PostGIS keeps its own. A view that
+/// went with the one it reads has no name to look up any more, so the names are read first.
 const WIPE: &str = "DO $$ DECLARE doomed record; BEGIN
     FOR doomed IN
-        SELECT c.oid::regclass AS name, CASE c.relkind WHEN 'v' THEN 'VIEW' ELSE 'TABLE' END AS kind
+        SELECT quote_ident(c.relname) AS name, CASE c.relkind WHEN 'v' THEN 'VIEW' ELSE 'TABLE' END AS kind
           FROM pg_class c
          WHERE c.relkind IN ('r', 'p', 'v') AND c.relnamespace = current_schema()::regnamespace
            AND NOT EXISTS (SELECT 1 FROM pg_depend d
