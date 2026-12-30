@@ -1088,7 +1088,7 @@
         "docs/performance.md#What we learned": "719df8f292cbfa28c3ea2d17",
         "docs/performance.md#Before something new ships": "371dfe8192258ef01d9fb871",
         "docs/performance.md#How to measure": "6c4cdbb172599b8f5ab15d7a",
-        "resources/AGENTS.md#How TurLink looks": "4f172b7ee3c1a62add500845",
+        "resources/AGENTS.md#How TurLink looks": "32ff5bd47d961381495562a0",
         "docs/performance.md#The size pins": "79838791a9685153d88f7dba"
     },
     "translations": {
@@ -1594,7 +1594,7 @@
         "tests/sync_prod.rs": "55d68bb3789ddb5205c00695",
         "docs/getting-started.md#A second clone": "24f05a6fb64be429e2efc8b2",
         "docs/getting-started.md#A site for a worktree": "9f6f99d017e01fcb04ae70e8",
-        "AGENTS.md#Starting a task": "81325fc10558dfe58f8428f9",
+        "AGENTS.md#Starting a task": "d0828e2b7b63c6d331b80a11",
         "CONTRIBUTING.md#Changing something": "148857f129482805c64c2ab9"
     },
     "weather": {

@@ -12,9 +12,14 @@ shows how the parts fit.
    to develop in.
 2. Give each task its own branch and worktree. `make worktree name=gpx-preview` makes both, with a site and databases of
    its own. Leave other people's branches, sites and changes alone.
-3. Look for what exists before you write something new. The project's [MCP server](docs/agent-tools.md) finds code by
+3. See your changes on that site without needless builds. `make dev` shows Vue, TypeScript and CSS at once: leave it
+   running in the background while you work, and stop it when you are done. After a change in Rust or `lang/`, run
+   `make site`, which builds only what changed and restarts the site. After one in `crates/`, start `make dev` again.
+   Finish with `make site`, so that the site shows what you built. `make site-reset` empties the site's database and
+   fills it again, only on a site you made.
+4. Look for what exists before you write something new. The project's [MCP server](docs/agent-tools.md) finds code by
    subject, names the tests for a change and lists the commands.
-4. Never put a real track, position, share link, token or `.env` in a commit, an issue, a screenshot or a test. Make up
+5. Never put a real track, position, share link, token or `.env` in a commit, an issue, a screenshot or a test. Make up
    the data. The approved example walks in `gpx/`, `public/examples/` and `tests/fixtures/review-requests/` may stay.
    Use synthetic tracks for tests.
 
