@@ -176,57 +176,58 @@ test.describe('with location allowed', () => {
     });
 });
 
-test('opens a 3D link with custom bearing and tilt, and also tilt 0, holding both after kart3d settles', async ({
-    page,
-    baseURL,
-}) => {
-    // GitHub draws each of these three 3D views without a graphics card.
-    test.setTimeout(180_000);
-    const { foreign } = await stubImagery(page, baseURL!);
-    const problems = watchForProblems(page, baseURL!);
+test(
+    'opens a 3D link with custom bearing and tilt, and also tilt 0, holding both after kart3d settles',
+    { tag: '@slow-3d' },
+    async ({ page, baseURL }) => {
+        // GitHub draws each of these three 3D views without a graphics card.
+        test.setTimeout(180_000);
+        const { foreign } = await stubImagery(page, baseURL!);
+        const problems = watchForProblems(page, baseURL!);
 
-    await page.goto('/map#14/61.5/8.8/35/42');
-    await liveMapReady(page);
-    await expect(page.getByTestId('map-3d')).toHaveAttribute('aria-pressed', 'true');
-    // Wait longer than kart3d's 600 ms pitch ease to confirm kart3d never overwrites the link's pitch with 60°.
-    await page.waitForTimeout(900);
-    const tilted = await readMap(page);
-    expect(tilted.terrain).toBe('raster-dem');
-    expect(tilted.bearing).toBeCloseTo(35, 1);
-    expect(tilted.pitch).toBeCloseTo(42, 1);
+        await page.goto('/map#14/61.5/8.8/35/42');
+        await liveMapReady(page);
+        await expect(page.getByTestId('map-3d')).toHaveAttribute('aria-pressed', 'true');
+        // Wait longer than kart3d's 600 ms pitch ease to confirm kart3d never overwrites the link's pitch with 60°.
+        await page.waitForTimeout(900);
+        const tilted = await readMap(page);
+        expect(tilted.terrain).toBe('raster-dem');
+        expect(tilted.bearing).toBeCloseTo(35, 1);
+        expect(tilted.pitch).toBeCloseTo(42, 1);
 
-    // 3D link with pitch 0: still 3D (terrain on), pitch holds at 0.
-    await page.goto('/map#14/61.5/8.8/20/0');
-    await liveMapReady(page);
-    await expect(page.getByTestId('map-3d')).toHaveAttribute('aria-pressed', 'true');
-    await page.waitForTimeout(900);
-    const flat3d = await readMap(page);
-    expect(flat3d.terrain).toBe('raster-dem');
-    expect(flat3d.bearing).toBeCloseTo(20, 1);
-    expect(flat3d.pitch).toBeCloseTo(0, 1);
+        // 3D link with pitch 0: still 3D (terrain on), pitch holds at 0.
+        await page.goto('/map#14/61.5/8.8/20/0');
+        await liveMapReady(page);
+        await expect(page.getByTestId('map-3d')).toHaveAttribute('aria-pressed', 'true');
+        await page.waitForTimeout(900);
+        const flat3d = await readMap(page);
+        expect(flat3d.terrain).toBe('raster-dem');
+        expect(flat3d.bearing).toBeCloseTo(20, 1);
+        expect(flat3d.pitch).toBeCloseTo(0, 1);
 
-    // Switching back to a flat (2D) link via hashchange turns off terrain and 3D.
-    await page.evaluate(() => {
-        location.hash = '#13/61.5/8.8';
-    });
-    await expect(page.getByTestId('map-3d')).toHaveAttribute('aria-pressed', 'false');
-    await expect.poll(async () => (await readMap(page)).terrain).toBeNull();
-    expect((await readMap(page)).pitch).toBe(0);
+        // Switching back to a flat (2D) link via hashchange turns off terrain and 3D.
+        await page.evaluate(() => {
+            location.hash = '#13/61.5/8.8';
+        });
+        await expect(page.getByTestId('map-3d')).toHaveAttribute('aria-pressed', 'false');
+        await expect.poll(async () => (await readMap(page)).terrain).toBeNull();
+        expect((await readMap(page)).pitch).toBe(0);
 
-    // Switching 2D -> 3D via hashchange turns on terrain and holds the link's bearing and tilt after kart3d settles.
-    await page.evaluate(() => {
-        location.hash = '#14/61.5/8.8/50/32';
-    });
-    await expect(page.getByTestId('map-3d')).toHaveAttribute('aria-pressed', 'true');
-    await page.waitForTimeout(900);
-    const backTo3d = await readMap(page);
-    expect(backTo3d.terrain).toBe('raster-dem');
-    expect(backTo3d.bearing).toBeCloseTo(50, 1);
-    expect(backTo3d.pitch).toBeCloseTo(32, 1);
+        // Switching 2D -> 3D via hashchange turns on terrain and holds the link's bearing and tilt after kart3d settles.
+        await page.evaluate(() => {
+            location.hash = '#14/61.5/8.8/50/32';
+        });
+        await expect(page.getByTestId('map-3d')).toHaveAttribute('aria-pressed', 'true');
+        await page.waitForTimeout(900);
+        const backTo3d = await readMap(page);
+        expect(backTo3d.terrain).toBe('raster-dem');
+        expect(backTo3d.bearing).toBeCloseTo(50, 1);
+        expect(backTo3d.pitch).toBeCloseTo(32, 1);
 
-    expect(foreign).toEqual([]);
-    expect(problems).toEqual([]);
-});
+        expect(foreign).toEqual([]);
+        expect(problems).toEqual([]);
+    },
+);
 
 test('shows a link’s satellite and detail overlay without writing to localStorage, and toggling one switch saves only it', async ({
     page,

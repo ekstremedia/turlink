@@ -5,6 +5,10 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Open a pasted map link every time. A map that had just come to rest could write its own view over the link before it
+  was read, and the link was lost.
+- Show the route a link opens when the first position comes before the route does. The map went to the position and
+  stayed there.
 - Ask in the bug and feature forms on GitHub whether it is about the website, the API, Android or iPhone and iPad.
 - Keep private paths out of debug assertions and sensitive values out of test failures. Generate credentials for
   account tests and check the WebAssembly answer buffers without dereferencing returned pointers.

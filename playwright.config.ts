@@ -83,6 +83,9 @@ export default defineConfig({
     // Playwright's own 5 seconds. A wait ends as soon as what it waits for is there, so a longer limit costs a passing test
     // nothing. How fast the site is has tests of its own (`big`, `speed`), with their own limits.
     timeout: github ? 90_000 : 30_000,
+    // The heaviest 3D views took them half a minute to more than a minute each, and failed on time alone. They run on every
+    // other machine, and other 3D tests still run on GitHub (docs/testing.md, "Flaky or broken").
+    grepInvert: github ? /@slow-3d/ : undefined,
     expect: { timeout: github ? 20_000 : 5_000 },
     // Traces and failure output stay in target/, which git and Docker already ignore.
     outputDir: 'target/browser-results',

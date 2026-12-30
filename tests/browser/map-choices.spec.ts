@@ -88,8 +88,12 @@ test('a choice the server could not be told is kept, and told at the next visit'
     await page.route('**/account/me', (route) =>
         route.request().method() === 'PATCH' ? route.abort() : route.continue(),
     );
+    const lost = page.waitForEvent('requestfailed', (r) => r.url().endsWith('/account/me') && r.method() === 'PATCH');
     await page.getByTestId(SWITCHES.peaks).click();
     await stands(page, DEFAULTS);
+    await lost;
+    // The page tries again by itself: the way opens only once it has gone.
+    await page.goto('about:blank');
     await page.unroute('**/account/me');
 
     // The next visit replays the choice even though the account still has peaks turned off.
