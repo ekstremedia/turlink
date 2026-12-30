@@ -79,10 +79,13 @@ const lost = ref(false);
 const pollMs = 5000;
 const staleMs = 3 * pollMs;
 const delayedAt = ref<number>();
+// The walker's phone is out of reach, not this page. The link waits, and goes on when the phone is back.
+const silentAt = computed(() => last.value?.silent_since_ms);
 // Fresh fixes need only the live indicator. Announce a delayed fix once, in the viewer's local time.
 const status = computed(() => {
     if (lost.value) return t('walk.lost');
     if (!last.value) return t('walk.wait');
+    if (silentAt.value != null) return t('walk.silent', { time: date(silentAt.value, { timeStyle: 'short' }) });
     if (!hasData.value) return t('walk.connected');
     if (delayedAt.value != null)
         return t('walk.last_position', { time: date(delayedAt.value, { timeStyle: 'short' }) });
@@ -99,6 +102,7 @@ function syncTime(previous: number | undefined, data: Snapshot) {
     }
     if (
         measured == null ||
+        data.silent_since_ms != null ||
         (data.position && data.server_ms - data.position.t >= staleMs) ||
         (!data.reset && previous === measured)
     ) {
@@ -359,7 +363,11 @@ const profiles = computed(() =>
                 <template v-else>
                     <div class="walk-heading">
                         <div class="walk-identity">
-                            <p class="walk-state" :class="{ active: last && !lost && delayedAt == null }" role="status">
+                            <p
+                                class="walk-state"
+                                :class="{ active: last && !lost && delayedAt == null && silentAt == null }"
+                                role="status"
+                            >
                                 {{ status }}
                             </p>
                             <h1 v-if="last?.name || last?.username">{{ last.name || '@' + last.username }}</h1>

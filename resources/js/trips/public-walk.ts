@@ -19,6 +19,8 @@ export interface Snapshot {
     version: number;
     server_ms: number;
     valid_until_ms: number;
+    /** When the walker's phone was last heard, once it has been silent for a while. The link waits for it. */
+    silent_since_ms?: number;
     name?: string;
     /** Independent of display name. Existing name-only grants reveal no handle. */
     username?: string;

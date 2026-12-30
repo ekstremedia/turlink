@@ -668,7 +668,7 @@ A stale list returns `412`. Nobody online returns `409` and leaves any previous 
 
 `DELETE` needs only `generation` and `epoch`, and for one friend `version`, so any signed-in device can stop it. Repeat
 it until the answer is `204`, and read the state again after a `412`. Without a network, stop renewing, and the walk is
-hidden within 60 seconds.
+hidden within 60 seconds, or 30 minutes for a link that waits.
 
 ### Live recorder and display projection
 
@@ -717,7 +717,7 @@ It stops the sharing, and later batches carry none of the three `live_` keys.
 | It is stopped, the walk ends or is deleted, the account is banned or deleted | At once |
 | A friend is removed, blocked or withdrawn | At once, for that friend |
 | The app's sign-in that started or last renewed it ends | At once |
-| The device goes silent, or its browser is signed out | Within 60 seconds |
+| The device goes silent, or its browser is signed out | Within 60 seconds, or 30 minutes for a link with `wait_for_contact` |
 | Eight hours have passed | Until the person confirms again |
 
 ### What the server keeps, and for how long
@@ -749,6 +749,12 @@ A link needs one of the first four. `0` removes it while friends keep seeing the
 offer, or the answer is `412`. `public_route` can add a planned route the person has chosen to show: a JSON string of
 lines, at most 8,000 points and 256,000 bytes, without parts that touch a hidden zone.
 
+`wait_for_contact: true` keeps the link when the device loses contact. Each renewal then lasts 30 minutes and not 60
+seconds, and the owner state has `public_waits: true`. The viewers' answer has `silent_since_ms` once the device has been
+silent for a minute, and the same link goes on when it is back. After 30 minutes the sharing ends. A `DELETE` that never
+arrives leaves the last picture up for as long, so say that to the person. Such a link cannot stand together with friends
+(`412`). Send the wish with every change of the link. An older server ignores it.
+
 The answer has `public_short_code` (22 characters). Link to `/w#CODE`. The part after `#` never reaches a server log.
 With 64 there is also `public_preview`, for `/w/{public_preview}#CODE`. Tell the person that other services may keep
 that picture.
@@ -770,7 +776,7 @@ Use at least eight Unicode characters, at most 72 UTF-8 bytes, without control c
 separate route ensures an older server cannot ignore the password and publish a link. Preview pictures are
 forbidden. Stop an existing link before switching protection or replacing the password. A protected link starts
 without friend grants. The owner sees `public_protected` in the state. A renewal still sends just the mask and
-ordinary proof. Android shares trail and position (mask 3) and sends the password separately from the link.
+ordinary proof. Android sends the password separately from the link.
 
 A valid protected code gives `401` until unlocked. Send `POST /api/public-walk/unlock` with the same bearer code
 and JSON `password`. A match gives `200 { "access_token": "…" }`. Keep this only in memory and send it in

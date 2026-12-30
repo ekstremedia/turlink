@@ -107,6 +107,7 @@ pub struct Confirmation {
     #[validate(invalid = "api.error.invalid")]
     password: Option<Password>,
     public_route: Option<String>,
+    wait_for_contact: Option<bool>,
     confirmation: Option<Uuid>,
 }
 
@@ -122,6 +123,7 @@ impl Confirmation {
             secret: self.live_secret,
             public_mask: self.public_mask,
             public_route: self.public_route,
+            waits: self.wait_for_contact == Some(true),
             generation: self.generation,
             revision: self.revision,
             next_seq: self.next_seq,
