@@ -58,9 +58,7 @@ function watchReview(page: Page, baseURL: string) {
         page,
         baseURL,
         (request) =>
-            reloading &&
-            request.method() === 'GET' &&
-            ['/account/trips/lines', '/account/live'].includes(new URL(request.url()).pathname),
+            reloading && request.method() === 'GET' && new URL(request.url()).pathname === '/account/trips/lines',
     );
     async function openReview(uuid: string) {
         reloading = true;
