@@ -139,7 +139,8 @@ export function historyLines(items: string[], note: string, { t }: I18n) {
 export interface Proposal extends Snapshot {
     distance_m: number;
     ascent_m: number | null;
-    checks: string[];
+    /** Private, so a route copied from the public ones to a local site comes without them. */
+    checks?: string[];
     editor?: string | null;
 }
 
