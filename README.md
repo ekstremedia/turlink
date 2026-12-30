@@ -3,6 +3,7 @@
 A hiking companion for before, during and after the walk. **[turlink.no](https://turlink.no)**
 
 - **Find** trails in Norway, on a map with weather, rain radar and danger warnings.
+- **Browse and publish route photos** from the map, the route editor or a walk. Select a route to see grouped thumbnails.
 - **Record** a walk. Places you mark as hidden are cut out on your own device.
 - **Share** it with friends while you walk, or with a link you can take back.
 - **Open and fix GPX files** in the browser, with graphs and 3D, also offline.
