@@ -1,4 +1,4 @@
-/** Exercise GitHub's job conditions locally, before a push can spend runner minutes. */
+/** Check the pipeline and its settings locally, before a push starts them on GitHub. */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -10,10 +10,9 @@ const workflow = parse(readFileSync(new URL('../.github/workflows/ci.yml', impor
 const { updates } = parse(readFileSync(new URL('../.github/dependabot.yml', import.meta.url), 'utf8'));
 const updater = (ecosystem) => updates.find((entry) => entry['package-ecosystem'] === ecosystem);
 
-test('Dependabot bundles routine updates and security fixes separately without opting into CI', () => {
+test('Dependabot bundles routine updates and security fixes separately', () => {
     for (const update of updates) {
         assert.equal(update.schedule.interval, 'monthly');
-        assert.ok(!update.labels?.includes('ci'));
         const limit = update['open-pull-requests-limit'];
         assert.ok(Number.isInteger(limit) && limit >= 1 && limit <= 3, update['package-ecosystem']);
     }
@@ -55,9 +54,7 @@ test('Dependabot checks both Dockerfiles and the Redis image in Compose for vers
 });
 
 test('the repository can require a full commit for every GitHub Action', () => {
-    assert.deepEqual(workflow.permissions, { contents: 'read' });
     for (const job of Object.values(workflow.jobs)) {
-        assert.equal(job.permissions, undefined);
         for (const { uses } of job.steps) {
             if (uses) assert.match(uses, /@[a-f0-9]{40}$/, uses);
         }
@@ -68,7 +65,7 @@ test('the repository can require a full commit for every GitHub Action', () => {
 });
 
 test('the Rust and browser jobs use the same pinned database image', () => {
-    const image = workflow.jobs.rust.services.postgres.image;
+    const image = workflow.jobs['rust-tests'].services.postgres.image;
     assert.match(image, /^postgis\/postgis:[\d.-]+@sha256:[0-9a-f]{64}$/);
     assert.equal(workflow.jobs.browser.services.postgres.image, image);
 });
@@ -81,66 +78,82 @@ test('the weather client points at the exact Git revision that Cargo locks', () 
     assert.ok(lock.includes(`source = "git+${pin[1]}?rev=${pin[2]}#${pin[2]}"`));
 });
 
-test('only PR label changes and PR updates can trigger CI', () => {
-    assert.deepEqual(workflow.on, {
-        pull_request: { types: ['labeled', 'synchronize'] },
-    });
+test('every pull request, also from a fork, and every push to main runs all the jobs', () => {
+    // `pull_request_target` would give a fork's code the rights of this repository.
+    assert.deepEqual(workflow.on, { pull_request: null, push: { branches: ['main'] }, workflow_dispatch: null });
+    for (const [name, job] of Object.entries(workflow.jobs)) {
+        assert.equal(job.if, name === 'all-checks' ? 'always()' : undefined, name);
+        assert.ok(job['timeout-minutes'] <= 60, `${name} needs a time limit`);
+        // A failure must fail the job, or “All checks” is green on a broken change.
+        for (const part of [job, ...job.steps]) assert.equal(part['continue-on-error'], undefined, name);
+        for (const run of workflowCommands(job)) assert.doesNotMatch(run, /\|\| *(true|:)|set \+/, name);
+    }
 });
 
-// Read the actual expressions so a change to either job or the cancellation rule is visible.
-function evaluate(source, github) {
-    const context = JSON.parse(JSON.stringify({ github }), data.reviver);
-    const expression = new Parser(new Lexer(source).lex().tokens, ['github'], []).parse();
-    return new Evaluator(expression, context).evaluate().coerceString();
-}
-
+// Read the actual expression, so that a change to the cancellation rule is visible.
 function group(github) {
-    return workflow.concurrency.group.replace(/\$\{\{(.*?)\}\}/g, (_, source) => evaluate(source, github));
-}
-
-function pullRequest(action, labels, added) {
-    return {
-        workflow: 'CI',
-        event_name: 'pull_request',
-        run_id: 123,
-        event: {
-            action,
-            label: added && { name: added },
-            pull_request: { number: 42, labels: labels.map((name) => ({ name })) },
-        },
-    };
-}
-
-const requested = pullRequest('labeled', ['ci'], 'ci');
-const updated = pullRequest('synchronize', ['bug', 'ci']);
-const unrelated = pullRequest('labeled', ['ci', 'bug'], 'bug');
-const manual = { event_name: 'workflow_dispatch', event: {} };
-
-function expectJobs(scenario, github, run) {
-    test(`${scenario} should ${run ? 'run' : 'skip'} every job`, () => {
-        for (const [name, job] of Object.entries(workflow.jobs)) {
-            assert.ok(job.if, `${name} must have an opt-in condition`);
-            assert.equal(evaluate(job.if, github), String(run), name);
-        }
+    const context = JSON.parse(JSON.stringify({ github: { workflow: 'CI', ...github } }), data.reviver);
+    return workflow.concurrency.group.replace(/\$\{\{(.*?)\}\}/g, (_, source) => {
+        const expression = new Parser(new Lexer(source).lex().tokens, ['github'], []).parse();
+        return new Evaluator(expression, context).evaluate().coerceString();
     });
 }
 
-expectJobs('adding ci', requested, true);
-expectJobs('adding a different label', pullRequest('labeled', ['bug'], 'bug'), false);
-expectJobs('adding another label while ci is present', unrelated, false);
-expectJobs('pushing with ci', updated, true);
-expectJobs('pushing after removing ci', pullRequest('synchronize', []), false);
-expectJobs('pushing with a different label', pullRequest('synchronize', ['bug']), false);
-expectJobs('requesting a manual run without a labelled PR', manual, false);
-
-test('a new test run supersedes a prior one, but a skipped event cannot cancel it', () => {
+test('a new push stops the tests of the one before it, and nobody else’s', () => {
     assert.equal(workflow.concurrency['cancel-in-progress'], true);
-    assert.equal(group(requested), group(updated));
-    assert.notEqual(group(requested), group(unrelated));
-    assert.notEqual(group(requested), group(pullRequest('synchronize', [])));
+    // Two forks can give their branches the same name.
+    const first = { ref: 'refs/pull/42/merge', head_ref: 'fix', run_id: 1, sha: 'a' };
+    assert.equal(group(first), group({ ...first, run_id: 2, sha: 'b' }));
+    assert.notEqual(group(first), group({ ...first, ref: 'refs/pull/43/merge' }));
+    assert.notEqual(group(first), group({ ...first, ref: 'refs/heads/main' }));
 });
 
-// Every test suite runs in `make verify` and in the opt-in workflow. A suite is a
+test('only the job that sends the coverage gets an identity token, and it runs no code from the branch', () => {
+    assert.deepEqual(workflow.permissions, { contents: 'read' });
+    for (const [name, { permissions, steps }] of Object.entries(workflow.jobs)) {
+        if (name === 'coverage') {
+            assert.deepEqual(permissions, { contents: 'read', 'id-token': 'write' });
+            for (const { uses, run } of steps) {
+                assert.equal(run, undefined);
+                assert.match(uses, /^(actions\/(checkout|download-artifact)|codecov\/codecov-action)@/);
+            }
+        } else {
+            assert.equal(permissions, undefined, name);
+        }
+    }
+});
+
+test('“All checks” waits for every job that can fail a change, and passes only when all of them did', () => {
+    const { 'all-checks': all, coverage, ...jobs } = workflow.jobs;
+    assert.deepEqual(all.needs.toSorted(), Object.keys(jobs).toSorted());
+    assert.deepEqual(coverage.needs.toSorted(), ['frontend', 'rust-tests']);
+    // GitHub counts a skipped job as passed, and a cancelled one says nothing about the change.
+    const [{ run, env }] = all.steps;
+    assert.equal(env.NEEDS, '${{ toJSON(needs) }}');
+    assert.equal(run, `jq -e 'all(.[]; .result == "success")' <<<"$NEEDS"`);
+});
+
+test('the jobs and Codecov ask for the same 90 per cent, and Codecov waits for both reports', () => {
+    const codecov = parse(readFileSync(new URL('../codecov.yml', import.meta.url), 'utf8'));
+    const { project, patch } = codecov.coverage.status;
+    assert.deepEqual([project.default.target, patch.default.target], ['90%', '90%']);
+    assert.match(workflowCommands(workflow.jobs['rust-tests']).join('\n'), /llvm-cov report .*--fail-under-lines 90$/m);
+    assert.match(readFileSync(new URL('../vite.config.ts', import.meta.url), 'utf8'), /thresholds: \{ lines: 90 \}/);
+
+    const uploads = workflow.jobs.coverage.steps.filter(({ uses }) => uses.startsWith('codecov/'));
+    assert.equal(codecov.codecov.notify.after_n_builds, uploads.length);
+    assert.equal(codecov.comment.after_n_builds, uploads.length);
+    const saved = Object.values(workflow.jobs)
+        .flatMap(({ steps }) => steps)
+        .filter(
+            ({ uses, with: input }) =>
+                uses?.startsWith('actions/upload-artifact@') && input.name.startsWith('coverage-'),
+        )
+        .map(({ with: { name, path } }) => `reports/${name}/${path.split('/').at(-1)}`);
+    assert.deepEqual(uploads.map(({ with: { files } }) => files).toSorted(), saved.toSorted());
+});
+
+// Every test suite runs in `make verify` and in the workflow. A suite is a
 // `test` or `test:*` script in package.json; adding one without wiring it into both fails here.
 const packageJson = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 const makefile = readFileSync(new URL('../Makefile', import.meta.url), 'utf8');
@@ -151,6 +164,7 @@ const verifyCommands = (makefile.match(/^verify:[^\n]*\n((?:\t.*\n)+)/m)?.[1] ??
     .map((line) => line.trim().replace(/^[@-]+/, ''))
     .filter(Boolean);
 const workflowCommands = (job) => job.steps.map((step) => step.run).filter(Boolean);
+const workflowLines = (job) => workflowCommands(job).flatMap((run) => run.split('\n').map((line) => line.trim()));
 
 for (const script of Object.keys(packageJson.scripts).filter((name) => name === 'test' || name.startsWith('test:'))) {
     const command = script === 'test' ? 'npm test' : `npm run ${script}`;
@@ -158,9 +172,7 @@ for (const script of Object.keys(packageJson.scripts).filter((name) => name === 
     test(`${command} runs in make verify and in the workflow`, () => {
         assert.ok(verifyCommands.includes(command), 'missing from `make verify`');
         const inWorkflow = Object.values(workflow.jobs).some((job) =>
-            workflowCommands(job).some((run) =>
-                run.split('\n').some((line) => line.trim() === command || line.trim().startsWith(command + ' -- ')),
-            ),
+            workflowLines(job).some((line) => line === command || line.startsWith(command + ' -- ')),
         );
         assert.ok(inWorkflow, 'missing from .github/workflows/ci.yml');
     });
@@ -181,8 +193,10 @@ test('GitHub runs two Node test files at a time and selects the same files as a 
     assert.deepEqual(args('true'), ['node', '--test', '--test-concurrency=2', ...local.slice(2)]);
 });
 
+const componentTests = 'npm run test:components -- --coverage';
+
 test('the component suite starts in CI and prepares its ignored GPX fixture', () => {
-    const step = workflow.jobs.frontend.steps.find(({ run }) => run === 'npm run test:components');
+    const step = workflow.jobs.frontend.steps.find(({ run }) => run === componentTests);
     assert.equal(String(step?.env?.LARAVEL_BYPASS_ENV_CHECK), '1');
     assert.equal(packageJson.scripts['pretest:components'], 'node tests/fixtures/generate.mjs --only big-spiked');
 });
@@ -239,12 +253,9 @@ test('browser runners use one build and run each shard and timing project indepe
 });
 
 // Cargo checks only the root package by default. Include the core and its WebAssembly bridge in every check.
-test('make verify and the Rust job check every workspace member', () => {
-    const rustJob = workflowCommands(workflow.jobs.rust);
-    for (const [where, commands] of [
-        ['make verify', verifyCommands],
-        ['the Rust job', rustJob],
-    ]) {
+test('make verify and the Rust jobs check every workspace member', () => {
+    const rustJobs = [...workflowLines(workflow.jobs.rust), ...workflowLines(workflow.jobs['rust-tests'])];
+    for (const [where, commands] of Object.entries({ 'make verify': verifyCommands, 'the Rust jobs': rustJobs })) {
         for (const command of [
             'cargo fmt --all --check',
             'cargo clippy --workspace --all-targets -- -D warnings',
@@ -258,17 +269,17 @@ test('make verify and the Rust job check every workspace member', () => {
 });
 
 test('CI keeps the integration test binaries small without disabling debug assertions', () => {
-    const { env } = workflow.jobs.rust;
+    const { env } = workflow.jobs['rust-tests'];
     assert.equal(String(env.CARGO_PROFILE_TEST_DEBUG), '0');
     assert.equal(env.CARGO_PROFILE_TEST_STRIP, 'symbols');
     assert.equal(env.CARGO_PROFILE_TEST_DEBUG_ASSERTIONS, undefined);
 });
 
 test('CI and the Docker image run the Rust tests with the same nextest', () => {
-    const installed = workflow.jobs.rust.steps.find((step) => step.uses?.startsWith('taiki-e/install-action'));
+    const installed = workflow.jobs['rust-tests'].steps.find((step) => step.uses?.startsWith('taiki-e/install-action'));
     const dockerfile = readFileSync(new URL('../Dockerfile', import.meta.url), 'utf8');
     const [, version] = /^ARG NEXTEST=(\S+)$/m.exec(dockerfile);
-    assert.equal(installed.with.tool, `nextest@${version}`);
+    assert.ok(installed.with.tool.split(',').includes(`nextest@${version}`));
 });
 
 test('the Docker build checks the nextest download for each architecture before unpacking it', () => {
@@ -281,11 +292,11 @@ test('the Docker build checks the nextest download for each architecture before 
 });
 
 test('the sync tests use pg_dump from the PostgreSQL service before running Rust tests', () => {
-    const { rust } = workflow.jobs;
+    const rust = workflow.jobs['rust-tests'];
     const [, major] = /:(\d+)-/.exec(rust.services.postgres.image);
     const commands = workflowCommands(rust);
     const setup = commands.findIndex((run) => run.includes('/bin/pg_dump'));
-    assert.ok(setup >= 0 && setup < commands.indexOf('bin/rust-tests.sh'));
+    assert.ok(setup >= 0 && setup < commands.findIndex((run) => run.includes('bin/rust-tests.sh')));
     assert.ok(commands[setup].includes('${{ job.services.postgres.id }}'));
     assert.ok(commands[setup].includes(`/usr/lib/postgresql/${major}/bin/pg_dump`));
     assert.match(commands[setup], /GITHUB_PATH/);
@@ -323,7 +334,7 @@ test('the core is built before everything that reads it, in make verify and in t
 
     const frontend = workflowCommands(workflow.jobs.frontend);
     assert.ok(frontend.includes(wasm), 'the frontend job must build the core');
-    for (const later of ['npm run test:components', 'npm run build']) {
+    for (const later of [componentTests, 'npm run build']) {
         assert.ok(frontend.indexOf(wasm) < frontend.indexOf(later), `build it before ${later}`);
     }
     // `npm run build` builds it itself (package.json), so the browser job needs only the target.
