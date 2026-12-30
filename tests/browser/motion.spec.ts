@@ -21,8 +21,7 @@ test('the route profile slides over the map and reverses without a gap', async (
     const top = () => chart.evaluate((e) => e.getBoundingClientRect().top);
     const expanded = await top();
     for (const fold of [true, false]) {
-        await toggle.press('Enter');
-        await halfway(page);
+        await halfway(page, () => toggle.press('Enter'));
         const middle = await top();
         expect(middle).toBeGreaterThan(expanded);
         const host = await page.locator('[data-map=host]').boundingBox();
@@ -38,8 +37,7 @@ test('the route profile slides over the map and reverses without a gap', async (
     }
 
     // A second press before the first slide finishes must leave no oversized map or stale overlay.
-    await toggle.press('Enter');
-    await halfway(page);
+    await halfway(page, () => toggle.press('Enter'));
     await toggle.press('Enter');
     await release(page);
     await expect(page.locator('.work.folding-profile')).toHaveCount(0);
@@ -54,15 +52,13 @@ test.describe('a dialog', () => {
 
     test('eases in and out, and is out of reach on its way out', async ({ page }) => {
         await page.goto('/gpx');
-        await open(page);
-        await halfway(page);
+        await halfway(page, () => open(page));
         expect(await progress(about(page))).toBeGreaterThan(0);
         expect(await progress(about(page))).toBeLessThan(1);
         await release(page);
         await expect.poll(() => progress(about(page))).toBe(1);
 
-        await page.keyboard.press('Escape');
-        await halfway(page);
+        await halfway(page, () => page.keyboard.press('Escape'));
         // Still drawn, on its way, and no longer something to press, to Tab to or to hear.
         await expect(about(page)).toBeVisible();
         expect(await progress(about(page))).toBeLessThan(1);
@@ -82,8 +78,7 @@ test.describe('a dialog', () => {
         await page.goto('/gpx');
         await open(page);
         await expect.poll(() => progress(about(page))).toBe(1);
-        await page.keyboard.press('Escape');
-        await halfway(page);
+        await halfway(page, () => page.keyboard.press('Escape'));
         const before = await progress(about(page));
         await release(page);
         await open(page);
@@ -141,10 +136,18 @@ test.describe('the weather chip and its panel are one thing', () => {
         });
     /** Presses `selector` and holds every movement at `ms`, before a frame has gone by. */
     async function press(page: Page, selector: string, ms: number) {
-        await page.evaluate(async (selector) => {
-            document.querySelector<HTMLElement>(selector)!.click();
-            await new Promise((done) => setTimeout(done, 0));
-        }, selector);
+        // Held in the same breath: a slow redraw between two calls could outlast the whole movement.
+        await page.evaluate(
+            async ([selector, ms]) => {
+                document.querySelector<HTMLElement>(selector)!.click();
+                await new Promise((done) => setTimeout(done, 0));
+                for (const animation of document.getAnimations()) {
+                    animation.pause();
+                    animation.currentTime = ms;
+                }
+            },
+            [selector, ms] as const,
+        );
         await hold(page, ms);
     }
     const hold = (page: Page, ms: number) =>
@@ -493,8 +496,7 @@ test('the drawing dock opens from the short toolbar without stretching the pen o
     const surface = dock.locator('.dock-surface');
     const start = (await surface.boundingBox())!.width;
     const pen = dock.locator('[data-edit=tool-draw]');
-    await pen.click();
-    await halfway(page);
+    await halfway(page, () => pen.click());
     const during = (await surface.boundingBox())!.width;
     expect(during).toBeGreaterThan(start);
     expect(during).toBeLessThan((await dock.boundingBox())!.width);
@@ -580,8 +582,7 @@ test('the details of a trip slide up from their row on a phone, over graphs that
     const toggle = page.locator('[data-trip="details"]');
     const row = await tops();
 
-    await toggle.click();
-    await halfway(page);
+    await halfway(page, () => toggle.click());
     const half = await tops();
     await release(page);
     await expect.poll(async () => (await tops()).graphs).toBe(0);
@@ -590,8 +591,7 @@ test('the details of a trip slide up from their row on a phone, over graphs that
     expect(half.sheet).toBeGreaterThan(up.sheet);
     expect([half.map, up.map]).toEqual([row.map, row.map]);
 
-    await toggle.click();
-    await halfway(page);
+    await halfway(page, () => toggle.click());
     expect((await tops()).sheet).toBeGreaterThan(up.sheet);
     expect((await tops()).sheet).toBeLessThan(row.sheet);
     await release(page);
@@ -668,8 +668,7 @@ test.describe('the map screen', () => {
 
             await page.getByTestId('map-layers').click();
             await settled(page);
-            await page.getByTestId('map-fullscreen').click();
-            await halfway(page);
+            await halfway(page, () => page.getByTestId('map-fullscreen').click());
             const half = await box(header);
             expect(half.y, 'on its way over the top').toBeLessThan(0);
             expect(half.y).toBeGreaterThan(-headerAt.height);
@@ -683,8 +682,7 @@ test.describe('the map screen', () => {
             await same('in full screen');
             expect((await box(tools)).y).toBeCloseTo(12, 0);
 
-            await page.getByTestId('map-fullscreen').click();
-            await halfway(page);
+            await halfway(page, () => page.getByTestId('map-fullscreen').click());
             // The bars come in over a map that is as large as it was: no strip of the page's ground is seen.
             expect(await box(canvas)).toEqual({ x: 0, y: 0, width, height });
             await same('halfway out');
@@ -748,8 +746,7 @@ test.describe('the map screen', () => {
         const bar = page.locator('.map-finder-bar');
         const from = (await box(bar)).x;
 
-        await page.getByTestId('route-tab-mine').click();
-        await halfway(page);
+        await halfway(page, () => page.getByTestId('route-tab-mine').click());
         const between = (await box(bar)).x;
         await release(page);
         await settled(page);
@@ -760,14 +757,12 @@ test.describe('the map screen', () => {
         await settled(page);
 
         const sheet = page.getByTestId('route-chips');
-        await page.getByTestId('route-activities').click();
-        await halfway(page);
+        await halfway(page, () => page.getByTestId('route-activities').click());
         expect(await progress(sheet)).toBeGreaterThan(0);
         expect(await progress(sheet)).toBeLessThan(1);
         await release(page);
         await settled(page);
-        await page.keyboard.press('Escape');
-        await halfway(page);
+        await halfway(page, () => page.keyboard.press('Escape'));
         await expect(sheet).toBeVisible();
         expect(await sheet.evaluate((element) => (element as HTMLElement).inert)).toBe(true);
         await release(page);
@@ -886,8 +881,7 @@ test.describe('the map screen', () => {
             ['map-layers', page.getByTestId('map-layers-menu')],
             ['map-menu', page.locator('dialog.pane')],
         ] as const) {
-            await page.getByTestId(button).click();
-            await halfway(page);
+            await halfway(page, () => page.getByTestId(button).click());
             expect(await progress(part), button).toBeLessThan(1);
             const scale = await part.evaluate((element) => Number(getComputedStyle(element).scale));
             expect(scale, button).toBeGreaterThan(0.94);

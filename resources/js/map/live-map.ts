@@ -1091,7 +1091,10 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
                 if (!moved && !follow) {
                     // The first fix of a map the person has not touched: the map goes where they are.
                     moved = true;
-                    map.jumpTo({ center: [fix.lon, fix.lat], zoom: Math.max(map.getZoom(), 14) }, looks);
+                    map.jumpTo(
+                        { center: [fix.lon, fix.lat], zoom: Math.max(map.getZoom(), 14) },
+                        { ...looks, firstFix: true },
+                    );
                 } else if (follow) {
                     move(
                         [fix.lon, fix.lat],

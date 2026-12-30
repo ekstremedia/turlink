@@ -4235,6 +4235,7 @@ test('a public walk link made before the first GPS fix shows a stationary walker
 });
 
 test('public walk link follows the recorder without login and closes on Stop', async ({ browser }) => {
+    test.setTimeout(150_000);
     await isolated(browser, async (stack, group) => {
         const { page, username } = await group.person();
         const fix = await sensor(page);

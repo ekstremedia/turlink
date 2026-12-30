@@ -48,6 +48,18 @@ export const steadyGeolocation = (context: BrowserContext) =>
         if (!geolocation) return;
         const watch = geolocation.watchPosition.bind(geolocation);
         const clear = geolocation.clearWatch.bind(geolocation);
+        const once = geolocation.getCurrentPosition.bind(geolocation);
+        const timed = (position: GeolocationPosition) => {
+            const { coords, timestamp } = position;
+            const now = Date.now();
+            // WebKit's microseconds and walkingClock's offset can apply to the same position.
+            const milliseconds = timestamp > now * 100 ? timestamp / 1000 : timestamp;
+            const time = milliseconds > now + 60_000 ? now : milliseconds;
+            return time === timestamp ? position : ({ coords, timestamp: time } as GeolocationPosition);
+        };
+        // The recorder asks once as it starts. An answer from the real time would make every later fix of the walk an old one.
+        geolocation.getCurrentPosition = (success, error, options) =>
+            once((position) => success(timed(position)), error, options);
         /** What drops the error a watch is holding, by the watch's id. */
         const drops = new Map<number, () => void>();
         geolocation.watchPosition = (success, error, options) => {
@@ -59,12 +71,7 @@ export const steadyGeolocation = (context: BrowserContext) =>
             const id = watch(
                 (position) => {
                     drop();
-                    const { coords, timestamp } = position;
-                    const now = Date.now();
-                    // WebKit's microseconds and walkingClock's offset can apply to the same position.
-                    const milliseconds = timestamp > now * 100 ? timestamp / 1000 : timestamp;
-                    const time = milliseconds > now + 60_000 ? now : milliseconds;
-                    success(time === timestamp ? position : ({ coords, timestamp: time } as GeolocationPosition));
+                    success(timed(position));
                     window.positionsGiven = (window.positionsGiven ?? 0) + 1;
                 },
                 (failure) => {

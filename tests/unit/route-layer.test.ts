@@ -414,6 +414,14 @@ describe('the camera', () => {
         expect(fake.camera.lng).toBe(11);
     });
 
+    it('is still framed by its preview where the map went to the first position meanwhile', () => {
+        const fake = setup();
+        fake.layer.choose('unlisted');
+        fake.fire('movestart', { looks: true, firstFix: true });
+        fake.layer.draw(LONG);
+        expect(fake.moves.map((move) => [move.how, move.to])).toEqual([['fit', LONG.bounds]]);
+    });
+
     it.each([
         ['a list has not told the extent of', false],
         ['is in the list too', true],
