@@ -1,5 +1,5 @@
 /** ALTCHA for the local Node clients, including the disposable browser fixtures that use the API directly. */
-import { pbkdf2, solveChallenge, type Challenge } from 'altcha/lib';
+import type { Challenge } from 'altcha/lib';
 
 /** Solve only TurLink's signed signup profile. A stopped caller never continues to registration. */
 export async function solveRegistration(challenge: Challenge, signal?: AbortSignal): Promise<string> {
@@ -18,6 +18,9 @@ export async function solveRegistration(challenge: Challenge, signal?: AbortSign
     ) {
         throw new Error('Unsupported signup challenge.');
     }
+    // Loaded here so that a checkout missing the package still starts the MCP server.
+    const { pbkdf2, solveChallenge } = await import('altcha/lib');
+    signal?.throwIfAborted();
     const controller = new AbortController();
     const stop = () => controller.abort();
     signal?.addEventListener('abort', stop, { once: true });

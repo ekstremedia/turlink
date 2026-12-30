@@ -14,7 +14,7 @@ import { handoff } from '../bin/agent/session.mjs';
 import { agentDockerEnvironment, agentWorkspace } from './browser/agent-workspace.ts';
 import { checkSignupProof, signupChallenge } from './support/registration.mjs';
 
-async function connect(t, { markFixture } = {}) {
+async function connect(t, { markFixture, nodeArgs = [] } = {}) {
     const cwd = agentWorkspace();
     markFixture?.(resolve(cwd, 'bin/agent'));
     const client = new Client({ name: 'test', version: '1' });
@@ -31,7 +31,14 @@ async function connect(t, { markFixture } = {}) {
         '#!/bin/sh\nif [ "$1" = context ]; then echo unix:///test.sock; else cat mount; fi\n',
         { mode: 0o755 },
     );
-    await client.connect(new StdioClientTransport({ ...entry, cwd, env: agentDockerEnvironment(cwd) }));
+    await client.connect(
+        new StdioClientTransport({
+            ...entry,
+            args: [...nodeArgs, ...entry.args],
+            cwd,
+            env: agentDockerEnvironment(cwd),
+        }),
+    );
     const call = (name, args = {}) => client.callTool({ name, arguments: args });
     const read = async (...args) => {
         const reply = await call(...args);
@@ -49,6 +56,30 @@ async function app(t, respond) {
     t.after(() => server.close());
     return `http://127.0.0.1:${server.address().port}`;
 }
+
+test('a missing signup solver stops only the registration of a test account, and says what to do', async (t) => {
+    // A checkout that has pulled, but not installed.
+    const missing = `import { registerHooks } from 'node:module';
+        registerHooks({ resolve(name, context, next) {
+            if (!name.startsWith('altcha')) return next(name, context);
+            throw Object.assign(new Error('Cannot find package'), { code: 'ERR_MODULE_NOT_FOUND' });
+        } });`;
+    const origin = await app(t, async (req, res) => {
+        if (req.url === '/account/me') return res.writeHead(401).end('{"message":"api.error.unauthenticated"}');
+        if (req.url === '/api/auth/altcha') return res.end(JSON.stringify(await signupChallenge()));
+        assert.equal(req.url, '/login');
+        const key = 'account.error.credentials';
+        res.writeHead(422).end(JSON.stringify({ message: key, errors: { email: [key] } }));
+    });
+    const { env, read, call } = await connect(t, {
+        nodeArgs: ['--import', `data:text/javascript,${encodeURIComponent(missing)}`],
+    });
+    env(origin);
+    await read('project_guide');
+    const reply = await call('browser_login');
+    assert.ok(reply.isError);
+    assert.match(reply.content[0].text, /Run npm ci/);
+});
 
 test('project tools discover synthetic fixtures and bounded translations without a running app', async (t) => {
     const { read, call, client, cwd } = await connect(t);
