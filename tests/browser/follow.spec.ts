@@ -1,6 +1,7 @@
-// Following a route on `/map` in the BUILT app (R27): the real WebAssembly core measures a made-up walk against a made-up trip of the
-// account, and the page shows what the core says. A route of about a kilometre north from the middle of the example trip's box is
-// put on the account; the browser's geolocation is then moved along it, off it and back, the way a walker would.
+// Following a route on `/kart` in the BUILT app (R27): the real WebAssembly core measures a made-up walk against a
+// made-up trip of the account, and the page shows what the core says. A route of about a kilometre north from the
+// middle of the example trip's box is put on the account; the browser's geolocation is then moved along it, off it and
+// back, the way a walker would.
 //
 //   * Follow closes the review and draws the route (the `follow-route` source); its half of the bar is in the actions' place, with Record trip;
 //   * the route is something to look at: the bar says that one is on it, or how far off it, and nothing is told of either;

@@ -462,7 +462,7 @@ run X npm run build
 put_back_assets
 
 # Drop any stale release note before restarting so an unrecorded or failed
-# release leaves the "Latest release" line off `/tech-stack` instead of
+# release leaves the "Latest release" line off `/teknologi` instead of
 # showing an older tag. Failure here must never stop a deploy.
 clear_deployed_note() {
 	if [ "$DRY_RUN" = 1 ]; then

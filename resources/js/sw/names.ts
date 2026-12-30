@@ -15,9 +15,9 @@
 // registration for `/` would also have covered the landing page: the browser would wake the worker for every visit
 // to it. Narrow scopes keep the landing page exactly as it is without a worker.
 //
-// A SCOPE IS A PATH PREFIX, not a directory: `/gpx` holds `/gpx`, `/gpx/share/x` and also `/gpxfoo`. The worker's own
-// rules (`routes.ts`) match whole paths, so it answers only `/gpx`, but anything that asks "who is under this
-// registration" (the update guard in `handlers.ts`) must count by prefix.
+// A SCOPE IS A PATH PREFIX, not a directory: `/rediger-kart` holds `/rediger-kart`, `/rediger-kart/share/x` and also
+// `/rediger-kartfoo`. The worker's own rules (`routes.ts`) match whole paths, so it answers only `/rediger-kart`, but
+// anything that asks "who is under this registration" (the update guard in `handlers.ts`) must count by prefix.
 
 /** The worker script. At the root so that its largest possible scope is `/`; the build writes it to `public/build/`. */
 export const SW_URL = '/gpx-sw.js';

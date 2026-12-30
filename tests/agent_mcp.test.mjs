@@ -476,7 +476,7 @@ test('the guide points at real code, tests and current section lines', async (t)
     assert.match(guide('pages').reuse, /header.*language flag.*theme icon/);
     assert.match(guide('translations').reuse, /details menus.*current flag.*Norwegian/);
     assert.ok(guide('tiles').code.includes('resources/js/components/map/SatellitePrivacy.vue'));
-    assert.match(guide('tiles').reuse, /privacy#satellite/);
+    assert.match(guide('tiles').reuse, /personvern#satellite/);
     assert.ok(guide('ui').code.includes('resources/js/pages/Error.vue'));
     assert.match(guide('ui').reuse, /Home and Map.*404/);
     assert.ok(guide('ui').tests.includes('tests/browser/gpx.spec.ts'));
@@ -492,7 +492,7 @@ test('the guide points at real code, tests and current section lines', async (t)
         assert.match(guide(area).reuse, /CONTOUR_HEART/);
     }
     assert.match(guide('ui').reuse, /opacity.*make-contour-heart\.mjs/);
-    assert.match(guide('ui').reuse, /About.*locked.*tech-stack/);
+    assert.match(guide('ui').reuse, /About.*locked.*teknologi/);
     assert.match(guide('pages').reuse, /legal.*ridge/);
     assert.ok(guide('radar').code.includes('resources/js/components/map/MapTools.vue'));
     assert.ok(guide('radar').code.includes('resources/js/components/map/MapCredits.vue'));

@@ -4,10 +4,10 @@
  *
  * kart3d's `kart3d/route` entry exports a map viewer built on MapLibre next to the GPX parser, and
  * the map itself (MapLibre, kart3d's viewer, the PMTiles protocol) is well over a megabyte. The
- * landing page and `/gpx` before a file is opened must not carry any of it. It lives in chunks of its own, which a page
- * reaches only by a dynamic `import()` once a map is to be shown, plus the two worker scripts MapLibre and the contour code
- * start by URL. A static import of kart3d would pull MapLibre into a page's chunk; this test fails the build if that ever
- * happens.
+ * landing page and `/rediger-kart` before a file is opened must not carry any of it. It lives in chunks of its own,
+ * which a page reaches only by a dynamic `import()` once a map is to be shown, plus the two worker scripts MapLibre and
+ * the contour code start by URL. A static import of kart3d would pull MapLibre into a page's chunk; this test fails the
+ * build if that ever happens.
  *
  * Unless its comment says otherwise, a limit is what was measured plus about 0.5 % at most, so that a bigger page is a decision
  * and never drift. The comment has the measurement: raw bytes, gzipped (level 9) and, where it is weighed, Brotli (quality 11).
@@ -32,16 +32,17 @@ const sizes = (file) => ({ raw: read(file).length, gzip: gzipSync(read(file), { 
 
 /** The key of the trip map's entry in the manifest: the chunk of kart3d's viewer, which the trip view loads on demand. */
 const MAP = 'resources/js/map/index.ts';
-/** The live map's entry: the map of `/map`, which that page loads on demand. */
+/** The live map's entry: the map of `/kart`, which that page loads on demand. */
 const LIVE = 'resources/js/map/live.ts';
-/** The `/map` page, which asks for its side of the core and the two halves of the loader when they are needed. */
+/** The `/kart` page, which asks for its side of the core and the two halves of the loader when they are needed. */
 const MAP_PAGE = 'resources/js/pages/Map.vue';
 /** The owner's walking calendar, reached by a link from the profile or the map. */
 const STATS_PAGE = 'resources/js/pages/account/Stats.vue';
-/** The finder's route views, with the route client and their stylesheet: no part of `/map`'s start, fetched once it rests. */
+/** The finder's route views, with the route client and their stylesheet: no part of `/kart`'s start, fetched once it
+ * rests. */
 const ROUTES = 'resources/js/components/routes/RouteFinder.vue';
 /**
- * The share sheet: the trip page's dialog, and the one `/map` fetches on demand when the review's "Share" is pressed.
+ * The share sheet: the trip page's dialog, and the one `/kart` fetches on demand when the review's "Share" is pressed.
  * A chunk two pages reach in different ways (one imports it, one asks for it) is a shared chunk, whose manifest key is its
  * file's name with an underscore (`_ShareSheet-<hash>.js`), so it is found by what it is called.
  */
@@ -50,7 +51,7 @@ const sheetKey = () => {
     assert.equal(keys.length, 1, `the manifest names ${keys.length} chunks ShareSheet`);
     return keys[0];
 };
-/** The favourites' model: the finder imports it, and `/map` asks for it to move a guest's favourites at a sign-in. */
+/** The favourites' model: the finder imports it, and `/kart` asks for it to move a guest's favourites at a sign-in. */
 const favouritesKey = () => {
     const keys = Object.keys(manifest).filter((key) => manifest[key].name === 'favourites');
     assert.equal(keys.length, 1, 'the favourites model must be its own chunk');
@@ -74,11 +75,11 @@ const friendsViewKey = () => {
     assert.equal(keys.length, 1, 'the Friends view must be its own chunk');
     return keys[0];
 };
-/** The weather chip of `/map` and everything it asks with (`resources/js/weather/`), fetched where the weather is on. */
+/** The weather chip of `/kart` and all it asks with (`resources/js/weather/`), fetched where the weather is on. */
 const WEATHER_CHIP = 'resources/js/components/map/WeatherChip.vue';
 /** The forecast box, fetched when the chip is about to be pressed. */
 const WEATHER_BOX = 'resources/js/components/map/WeatherBox.vue';
-/** The danger warnings of `/map` (R52): what asks and draws, fetched when their layer is first on. */
+/** The danger warnings of `/kart` (R52): what asks and draws, fetched when their layer is first on. */
 const WARNINGS_MAP = 'resources/js/components/map/WarningsOnMap.vue';
 const RADAR_MAP = 'resources/js/components/map/RadarOnMap.vue';
 /** The whole warning, fetched when one is first pressed. */
@@ -106,19 +107,20 @@ function mapLibraryFile() {
 /** MapLibre's chunk and the two worker scripts that go with it (MapLibre's own and the contours'), as the manifest lists them. */
 const mapLibraryScripts = () => scriptsOf(Object.values(manifest).find((entry) => entry.file === mapLibraryFile()));
 
-/** Every file the /gpx page loads up front or on a file: its entry and page chunks, the parser on demand and the worker. */
+/** Every file the /rediger-kart page loads up front or on a file: its entry and page chunks, the parser on demand and
+ * the worker. */
 function gpxFiles() {
     const page = manifest['resources/js/pages/Gpx.vue'];
     assert.ok(page, 'the manifest has no entry for the Gpx page');
     const entry = manifest['resources/js/app.ts'];
     const parser = manifest['resources/js/gpx/parse.ts'];
     assert.ok(parser, 'the main-thread parser is not a chunk of its own');
-    // The page, or a chunk it imports: since the trip pages (`/trips/{uuid}`, `/t/{code}`) use the same viewer, the code that starts
-    // the worker is in a chunk the pages share, and the worker is that chunk's asset.
+    // The page, or a chunk it imports: since the trip pages (`/turer/{uuid}`, `/t/{code}`) use the same viewer, the
+    // code that starts the worker is in a chunk the pages share, and the worker is that chunk's asset.
     const worker = assetsOf('resources/js/pages/Gpx.vue').find((file) => /parse\.worker-.*\.js$/.test(file));
     assert.ok(worker, 'the parsing worker is not built as a file of its own, loaded by the page');
     // The loader of the module and the module's address are two small chunks of their own, shared by the parser and by the
-    // recorder of `/map`, which asks for them when a recording starts.
+    // recorder of `/kart`, which asks for them when a recording starts.
     return {
         entry: entry.file,
         page: page.file,
@@ -220,7 +222,8 @@ test('the maps are chunks of their own, reached only by a dynamic import from th
     assert.equal(manifest[LIVE].isDynamicEntry, true, 'the live map must be a dynamic entry');
 
     // Only an opened trip or an administrator inspecting a proposed route asks for the trip map, and
-    // only the `/map` page and publication preview name the live map; no chunk lists either among what it loads with it.
+    // only the `/kart` page and publication preview name the live map; no chunk lists either among what it loads with
+    // it.
     const reachedBy = (key) =>
         Object.entries(manifest)
             .filter(([, entry]) => entry.dynamicImports?.includes(key))
@@ -294,8 +297,8 @@ test('trip view and editor load independently and readers skip the entire editin
     assert.ok(view, 'the trip view has no chunk of its own in the manifest');
     assert.equal(view.isDynamicEntry, true, 'the trip view must be a dynamic entry');
     // The loader (`gpx/trip-view.ts`) is code the three pages that show a trip share: the tool and the two trip pages
-    // (`/trips/{uuid}`, `/t/{code}`), so the build puts it, with the viewer, in a chunk they import. Which pages load that
-    // chunk is the pin: those three, and no other page (not `/map`, not an account page, not the entry).
+    // (`/turer/{uuid}`, `/t/{code}`), so the build puts it, with the viewer, in a chunk they import. Which pages load
+    // that chunk is the pin: those three, and no other page (not `/kart`, not an account page, not the entry).
     const reachedBy = Object.entries(manifest)
         .filter(([, entry]) => entry.dynamicImports?.includes(TRIP_VIEW))
         .map(([key]) => key);
@@ -449,8 +452,8 @@ test('the reader is in the worker and the fallback, and not in the page the visi
     // The reader is what asks for the module (`WebAssembly.compile`) at the address the build gave it.
     const reads = (file) => /WebAssembly\.compile/.test(text(file)) && text(file).includes(core);
     assert.ok(reads(files.worker), 'the worker does not read GPX with the core');
-    // The fallback's loader and the module's address are two chunks it imports (the recorder of `/map` imports the same
-    // two, on demand): between them they compile the module at the address the build gave it.
+    // The fallback's loader and the module's address are two chunks it imports (the recorder of `/kart` imports the
+    // same two, on demand): between them they compile the module at the address the build gave it.
     assert.deepEqual(
         manifest['resources/js/gpx/parse.ts'].imports
             .map((key) => manifest[key].file)
@@ -604,8 +607,8 @@ test('/map loads no WebAssembly, MapLibre or kart3d up front, and asks for the r
 });
 
 test('the weather chip, the forecast panel and the radar stay small', () => {
-    // What each brings beyond what is there before it: the chip beyond /map's first load, the panel beyond the chip, and the
-    // radar beyond the panel. Script raw and gzipped, then style.
+    // What each brings beyond what is there before it: the chip beyond /kart's first load, the panel beyond the chip,
+    // and the radar beyond the panel. Script raw and gzipped, then style.
     let had = new Set([...withImports('resources/js/app.ts'), ...withImports(MAP_PAGE)]);
     let styled = new Set([...stylesOf('resources/js/app.ts'), ...stylesOf(MAP_PAGE)]);
     const total = (files, size) => files.reduce((sum, file) => sum + sizes(file)[size], 0);
@@ -700,9 +703,10 @@ test('the core stays at the size it was measured at, plus about 0.5 %', () => {
 });
 
 test('the core has no imports and only the twenty-six exports the pages call', async () => {
-    // `/gpx` opens, edits, replays and exports a file. `/map` has the ruler a saved walk is added up with (`tl_distance`), the
-    // ascent and the smoothed heights (R36, R48), a walk's originals as a GPX file (`tl_recorded_*`), following a route
-    // (`tl_follow_*`, R27), the finder's "Nearby" (`tl_distance_to_line`) and trimming (`tl_trim_*`, R44).
+    // `/rediger-kart` opens, edits, replays and exports a file. `/kart` has the ruler a saved walk is added up with
+    // (`tl_distance`), the ascent and the smoothed heights (R36, R48), a walk's originals as a GPX file
+    // (`tl_recorded_*`), following a route (`tl_follow_*`, R27), the finder's "Nearby" (`tl_distance_to_line`) and
+    // trimming (`tl_trim_*`, R44).
     const module = await WebAssembly.compile(read(coreFile()));
 
     // No imports: the page needs no glue code (no wasm-bindgen), and nothing in the module can reach
@@ -870,9 +874,9 @@ test('the stylesheet /gpx and the account pages load up front stays at what it w
 
 test('the JavaScript of the profile page stays at what it was measured at, plus about 0.5 %', () => {
     // The entry the pages share, the page's own chunk, the list of passkeys and what signs in with one, the settings that save
-    // themselves and the language links. It loads no trip view, no map, no reader and nothing of the /gpx page (`apart` below):
-    // The request badge and its loader are shared with the map. The private socket loads after the profile mounts.
-    // Measured 358,333 / 127,520 / 111,929 using the larger gzip from Node 22.
+    // themselves and the language links. It loads no trip view, no map, no reader and nothing of the /rediger-kart page
+    // (`apart` below): The request badge and its loader are shared with the map. The private socket loads after the
+    // profile mounts. Measured 358,333 / 127,520 / 111,929 using the larger gzip from Node 22.
     const files = new Set([
         ...withImports('resources/js/app.ts'),
         ...withImports('resources/js/pages/account/Profile.vue'),
@@ -973,8 +977,9 @@ test('the share sheet is a chunk of its own that /map asks for when "Share" is p
         MAP_PAGE in manifest && manifest[MAP_PAGE].dynamicImports.includes(key),
         '/map does not ask for the sheet on demand',
     );
-    // /map names it only as something to fetch on demand (its host's `import()`), and neither the entry nor the page nor any
-    // file they import, however far down, contains it: a guest, and anyone who never shares, never downloads it.
+    // /kart names it only as something to fetch on demand (its host's `import()`), and neither the entry nor the page
+    // nor any file they import, however far down, contains it: a guest, and anyone who never shares, never downloads
+    // it.
     for (const entry of ['resources/js/app.ts', MAP_PAGE]) {
         assert.ok(!withImports(entry).has(sheet.file), `${entry} loads the share sheet up front`);
     }
@@ -985,7 +990,7 @@ test('the share sheet is a chunk of its own that /map asks for when "Share" is p
         ['resources/js/pages/Trip.vue'],
         'a file other than the trip page loads the share sheet up front',
     );
-    // What is in the sheet is not in the files /map loads: its form's testid is a sentinel of the sheet's own code.
+    // What is in the sheet is not in the files /kart loads: its form's testid is a sentinel of the sheet's own code.
     for (const file of withImports(MAP_PAGE)) {
         assert.ok(!text(file).includes('share-make'), `${file} (loaded with /map) holds the share sheet's form`);
     }
@@ -1033,9 +1038,10 @@ test('the JavaScript and the stylesheets /map loads up front stay at what they w
 
 test('trip and contributor pages load no map, WebAssembly, worker or trip view up front and stay within their budgets', () => {
     // The page of an account's own trip and the page of a share code show a trip with the tool's trip view, read-only. What they
-    // carry up front is the entry, the page, the bar, the viewer with its loader (shared with `/gpx`) and the language links; the
-    // trip view (the map host, the inspector and the graphs), the map, the module and the parsing worker are fetched once there
-    // is a trip to show (the test of the trip view above says which pages may ask for it).
+    // carry up front is the entry, the page, the bar, the viewer with its loader (shared with `/rediger-kart`) and the
+    // language links; the trip view (the map host, the inspector and the graphs), the map, the module and the parsing
+    // worker are fetched once there is a trip to show (the test of the trip view above says which pages may ask for
+    // it).
     const forbidden = [
         manifest[MAP].file,
         ...scriptsOf(manifest[MAP]),
@@ -1221,7 +1227,8 @@ test('the worker keeps the build it came with: the same entry, every file there,
         'the worker does not keep the WebAssembly module',
     );
     // The map's chunk and both its workers, or the map would be a blank box offline; and the trip view, or no trip would open.
-    // (MapLibre's own chunk is among them: the trip map imports it. The live map of `/map` is not kept: that page is not offline.)
+    // (MapLibre's own chunk is among them: the trip map imports it. The live map of `/kart` is not kept: that page is
+    // not offline.)
     for (const file of [manifest[MAP].file, ...mapLibraryScripts(), manifest[TRIP_VIEW].file]) {
         assert.ok(script.includes(`/build/${file}`), `the worker does not keep ${file}`);
     }

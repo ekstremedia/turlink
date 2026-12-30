@@ -1,4 +1,4 @@
-// The `/map` URL fragment format: round trips, omitted defaults, zoom-based rounding, validation and legacy words.
+// The `/kart` URL fragment format: round trips, omitted defaults, zoom-based rounding, validation and legacy words.
 import { describe, expect, it } from 'vite-plus/test';
 import {
     MAX_PITCH,

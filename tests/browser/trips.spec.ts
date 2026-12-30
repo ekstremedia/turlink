@@ -1,4 +1,4 @@
-// The account's trips on `/map` in the BUILT app, in a real browser: trips that this browser
+// The account's trips on `/kart` in the BUILT app, in a real browser: trips that this browser
 // never recorded, put on the server the way the app does it, and what the map makes of them.
 //
 //   * ghosts: the account's other trips are drawn under the live line with a footprints marker at each start, named by the trip, and

@@ -1,4 +1,4 @@
-//! Changing one's own password on `/profile/edit` (`src/http/handlers/password.rs`): this browser stays
+//! Changing one's own password on `/profil/rediger` (`src/http/handlers/password.rs`): this browser stays
 //! signed in, every other sign-in of the account ends and the passkeys stay. And a new password from the
 //! server's shell (`account:password`, `src/console/accounts.rs`), which ends them all. Every person and
 //! password here is made up.

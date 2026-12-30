@@ -1,6 +1,7 @@
-// The live map's styles (`/map`): plain MapLibre over `outdoor.json` or `satellite.json`, with the addresses put where this
-// deployment keeps its files, the terrain found for the contours whichever style is on, and the contour lines in the right
-// place in each. The real style files are read, so a change to the style generator that breaks this page fails here.
+// The live map's styles (`/kart`): plain MapLibre over `outdoor.json` or `satellite.json`, with the addresses put where
+// this deployment keeps its files, the terrain found for the contours whichever style is on, and the contour lines in
+// the right place in each. The real style files are read, so a change to the style generator that breaks this page
+// fails here.
 import { readFileSync } from 'node:fs';
 import { webcrypto } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';

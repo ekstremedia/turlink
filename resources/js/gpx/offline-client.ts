@@ -105,8 +105,9 @@ export async function begin(options: Begin): Promise<void> {
         const controls = () => container.controller !== null && container.controller === watched.active;
         watchForUpdate(watched, controls, options.onUpdate);
 
-        // Each registration waits for what the one before is installing: they would otherwise download the same files at
-        // once. Not for ever: an install that fails (a file of the build is missing) must not stop the rest.
+        // Before the next registration, only an install already under way on the last one is waited for, so that the
+        // two do not download the same files at once. Not for ever: a failed install (a file of the build is missing)
+        // must not stop the rest.
         let last = watched;
         for (const scope of stayed ? [moved, WORKER_SCOPE] : [WORKER_SCOPE]) {
             await installedOrFailed(last);

@@ -741,7 +741,7 @@ test('the graph tabs are one stop, move with the arrow keys, and show the graph 
     ]);
 });
 
-// The map screen (`/map`), in its four languages and both themes: every stop of the idle screen is visible, named
+// The map screen (`/kart`), in its four languages and both themes: every stop of the idle screen is visible, named
 // in the page's language, ringed and 44 px, its text is 4.5:1 and axe finds nothing; then each of its menus and panels open,
 // the walk's bar with its numbers, the finish dialog with its discard question and the leave question of a walk being
 // recorded, the tool column's targets, and full screen for a visitor who asked for no motion.
@@ -1150,8 +1150,9 @@ async function seedDevice(page: Page, walks: Seeded[]) {
 }
 
 /**
- * Opens /map on a device that already has `walks`. They are put there from the front page, which doesn't read the device: a
- * /map that is still reading it could find them first, and give the one pause reminder before the test looks.
+ * Opens /kart on a device that already has `walks`. They are put there from the front page, which doesn't read the
+ * device: a /kart that is still reading it could find them first, and give the one pause reminder before the test
+ * looks.
  */
 async function openMapWith(page: Page, walks: Seeded[]) {
     // The recorder makes the database, with its stores; it is listed once they are there.
@@ -1202,7 +1203,7 @@ test.describe('the map screen: dialogs, placing a zone, notes and the Satellite 
             await page.addInitScript((theme) => localStorage.setItem('turlink-theme', theme), theme);
             await page.addInitScript(() => localStorage.setItem('turlink-record', JSON.stringify({ interval: 2 })));
 
-            /** A fresh device, opened on /map; `seed` puts a history on it before the screen reads it. */
+            /** A fresh device, opened on /kart; `seed` puts a history on it before the screen reads it. */
             const open = async (seed: Seeded[] = []) => {
                 // An earlier scenario can leave a walk that opens its resume dialog in place of the Record button.
                 await page.goto('/');

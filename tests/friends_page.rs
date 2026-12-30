@@ -1,4 +1,4 @@
-//! The friends page, `/friends` (and `/nn/friends`, `/en/friends`, `/es/friends`): the account's friendships
+//! The friends page, `/venner` (and `/nn/venner`, `/en/venner`, `/es/venner`): the account's friendships
 //! and blocks as the page starts from them. It is in the `web` group behind `account_only`, so a guest goes to the login
 //! page of the language, and what it answers is `private, no-store`.
 //!

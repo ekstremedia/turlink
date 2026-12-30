@@ -455,7 +455,7 @@ export async function openTrip(page: Page, name: string) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// The live map of `/map`, read through the handle it keeps on its host (`LIVE_KEY` in `resources/js/map/live-map.ts`)
+// The live map of `/kart`, read through the handle it keeps on its host (`LIVE_KEY` in `resources/js/map/live-map.ts`)
 
 /** How many points the walk's line has on the map: -1 until the live map is up. */
 export const lineLength = (page: Page) =>

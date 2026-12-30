@@ -1,4 +1,4 @@
-// The hidden `/tech-stack` page (open and locked views): architectural bento card layout,
+// The hidden `/teknologi` page (open and locked views): architectural bento card layout,
 // accessibility (axe-core, contrast, 44 px keyboard targets in both themes), narrow 320 px
 // phone width without sideways scrolling, long Spanish lines staying aligned in the 2-column
 // bento grid, and the bottom-line promises (no external hosts, no script/stylesheet files, no cookies).

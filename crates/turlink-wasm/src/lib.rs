@@ -1,9 +1,9 @@
 //! turlink-core as a WebAssembly module: GPX bytes in, one JSON answer and typed columns out, and edits
 //! to the trip that was read.
 //!
-//! `/gpx` and the editor of a saved trip load this as `turlink_core.wasm` inside the parsing worker, only when a file or
-//! a trip is opened (`resources/js/gpx/core.ts`). The map, and whatever else needs a number of a walk, loads it in the
-//! page itself when it is needed (`resources/js/record/core.ts` and `trim.ts` beside it).
+//! `/rediger-kart` and the editor of a saved trip load this as `turlink_core.wasm` inside the parsing worker, only when
+//! a file or a trip is opened (`resources/js/gpx/core.ts`). The map, and whatever else needs a number of a walk, loads
+//! it in the page itself when it is needed (`resources/js/record/core.ts` and `trim.ts` beside it).
 //!
 //! There is no `wasm-bindgen` and no generated glue: the whole interface is the plain functions below. Building it
 //! therefore needs nothing but the Rust target (`rustup target add wasm32-unknown-unknown`), and the JavaScript that
@@ -251,8 +251,8 @@ const RECORDED_FIX_BYTES: usize = 40;
 /// and returns its length in bytes, or 0 when the input is not whole fixes. The input is `len` bytes at `ptr`: the
 /// first `name_len` are the trip's name in UTF-8 (none for 0), then the fixes. The bytes are at [`tl_recorded_output`]
 /// until the next call, [`tl_release_output`] or [`tl_close`]. It is `trip_from_fixes` and `write_gpx` of the core, the
-/// writer `/gpx` exports with, so a recorded walk and an edited file are written the same way. Takes ownership of the
-/// bytes like [`tl_open`].
+/// writer `/rediger-kart` exports with, so a recorded walk and an edited file are written the same way. Takes ownership
+/// of the bytes like [`tl_open`].
 ///
 /// # Safety
 ///
@@ -311,11 +311,11 @@ fn recorded_trip(input: &[u8], name_len: usize) -> Option<turlink_core::Trip> {
 /// (NaN for none), the time in milliseconds (NaN for none) and `new_segment` (0 or 1).
 const HEIGHT_FIX_BYTES: usize = 24;
 
-/// The ascent in metres of the walk so far, for the numbers card of `/map`: [`turlink_core::heights::ascent_of_runs`], the
-/// same smoothing, 3 m threshold and one-run-at-a-time sum the saved trip's totals are made with. The input is `len` bytes
-/// at `ptr`, a whole number of fixes in the order they were taken (`HEIGHT_FIX_BYTES` each), a segment being the fixes from
-/// one that says `new_segment` to the next. Answers NaN when no run has two heights (the page shows a dash) and when the
-/// bytes are not whole fixes. Takes ownership of the bytes like [`tl_open`].
+/// The ascent in metres of the walk so far, for the numbers card of `/kart`: [`turlink_core::heights::ascent_of_runs`],
+/// the same smoothing, 3 m threshold and one-run-at-a-time sum the saved trip's totals are made with. The input is
+/// `len` bytes at `ptr`, a whole number of fixes in the order they were taken (`HEIGHT_FIX_BYTES` each), a segment
+/// being the fixes from one that says `new_segment` to the next. Answers NaN when no run has two heights (the page
+/// shows a dash) and when the bytes are not whole fixes. Takes ownership of the bytes like [`tl_open`].
 ///
 /// # Safety
 ///
@@ -412,7 +412,8 @@ enum Followed {
 }
 
 thread_local! {
-    /// The route being followed by the page (`/map`'s Follow), the answer of its last fix, and what of it has been walked.
+    /// The route being followed by the page (`/kart`'s Follow), the answer of its last fix, and what of it has been
+    /// walked.
     static FOLLOWING: RefCell<Option<Followed>> = const { RefCell::new(None) };
     static FOLLOW_ANSWER: RefCell<[f64; FOLLOW_ANSWER_LEN]> = const { RefCell::new([0.0; FOLLOW_ANSWER_LEN]) };
     static FOLLOW_WALKED: RefCell<Vec<f64>> = const { RefCell::new(Vec::new()) };

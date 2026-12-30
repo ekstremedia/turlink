@@ -1282,6 +1282,7 @@
     "changelog.note.route_author": "New routes show your username unless you uncheck the box under Sharing.",
     "changelog.note.route_authors": "Select an author for their four newest routes, then choose “See all” to search their routes and see public edits.",
     "changelog.note.route_photos": "Add photos while editing or following a route and browse them on the map. Anyone can see published photos and their GPS coordinates.",
+    "changelog.note.norwegian_addresses": "Pages now have Norwegian addresses. Old links still work.",
     "changelog.note.follow_panel": "Open route details alongside the map while following a walk.",
     "changelog.note.route_profile": "Trace the elevation profile on the map and open places from the route details in Google Maps.",
     "changelog.note.editor_map": "Select a waypoint in the GPX editor to centre the map on it.",

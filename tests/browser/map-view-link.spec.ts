@@ -1,4 +1,4 @@
-// Opening a `/map` view link in a real browser (`docs/web-map.md`, "Addresses"):
+// Opening a `/kart` view link in a real browser (`docs/web-map.md`, "Addresses"):
 //   * opening a link with location allowed shows the position dot without moving the camera, while the locate button
 //     still centres on the person;
 //   * opening a 3D link (with custom bearing & tilt, and also tilt 0) switches kart3d to 3D and holds the link's
@@ -350,7 +350,7 @@ test('writes the address on interaction without growing history, preserves Inert
     await page.goto('/kart');
     await liveMapReady(page);
 
-    // An untouched `/map` stays plain after startup settles.
+    // An untouched `/kart` stays plain after startup settles.
     await page.waitForTimeout(500);
     expect(await page.evaluate(() => location.hash)).toBe('');
 
@@ -460,7 +460,7 @@ test('share view button copies on desktop, reports refused clipboard, sits last 
     await page.goto('/kart');
     await liveMapReady(page);
 
-    // Works on an untouched /map without any server request.
+    // Works on an untouched /kart without any server request.
     const apiRequests: string[] = [];
     page.on('request', (request) => {
         if (request.url().includes('/api/') || request.url().includes('/account/')) apiRequests.push(request.url());

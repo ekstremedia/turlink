@@ -81,8 +81,8 @@ pub static LEGAL_CSS: LazyLock<String> = LazyLock::new(|| {
     ))
 });
 
-/// The `/tech-stack` views' stylesheet: tokens and fonts, shared parts, the quiet shell and the
-/// `/tech-stack` rules (`resources/css/tech-stack.css`).
+/// The `/teknologi` views' stylesheet: tokens and fonts, shared parts, the quiet shell and the
+/// `/teknologi` rules (`resources/css/tech-stack.css`).
 pub static TECH_STACK_CSS: LazyLock<String> = LazyLock::new(|| {
     compact(concat!(
         include_str!("../../resources/css/tokens.css"),

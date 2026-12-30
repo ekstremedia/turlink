@@ -1,4 +1,4 @@
-// `/map` in 3D, in the BUILT app and a real browser: the live map is kart3d's map viewer, so the 3D button gives it
+// `/kart` in 3D, in the BUILT app and a real browser: the live map is kart3d's map viewer, so the 3D button gives it
 // real terrain. Plain MapLibre without a terrain only slants the flat tiles.
 //
 //   * the map starts flat: no terrain, no tilt;

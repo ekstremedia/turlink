@@ -1,8 +1,9 @@
-// The precipitation radar on `/map` in the BUILT app (R54): what the browser really sends, where the layer lies on either base map, in 3D
-// and after a lost graphics context, the hour that plays, the handle by finger and by key, the ways to take it off the map, the
-// forecast panel's switch, the strip in the four languages on a small phone, and both themes. The server under test has the
-// radar OFF (`start-app.sh`), so that no test can reach MET: a test switches it on in the page's own document and answers `/api/radar*`
-// itself with made-up pictures. What the strip says of them is `tests/components/RadarHost.test.ts`.
+// The precipitation radar on `/kart` in the BUILT app (R54): what the browser really sends, where the layer lies on
+// either base map, in 3D and after a lost graphics context, the hour that plays, the handle by finger and by key, the
+// ways to take it off the map, the forecast panel's switch, the strip in the four languages on a small phone, and both
+// themes. The server under test has the radar OFF (`start-app.sh`), so that no test can reach MET: a test switches it
+// on in the page's own document and answers `/api/radar*` itself with made-up pictures. What the strip says of them is
+// `tests/components/RadarHost.test.ts`.
 import { expect, test, type Page, type Request } from '@playwright/test';
 import { answer, png } from '../unit/radar-pictures';
 import { axeViolations, judge } from './accessibility';

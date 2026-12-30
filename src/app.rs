@@ -82,7 +82,7 @@ pub fn configure() -> ApplicationBuilder {
             auth.session::<Accounts>();
         })
         .with_routing(|routing, config| {
-            // `/tech-stack` exists only when a lock word is configured or the environment is local.
+            // `/teknologi` exists only when a lock word is configured or the environment is local.
             let tech_stack_enabled = config.section::<TechStack>().is_configured()
                 || matches!(
                     config.section::<Developer>().environment.as_str(),

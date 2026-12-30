@@ -1,6 +1,6 @@
-// The warnings on `/map` in the BUILT app (R52): what the browser really sends, where the areas lie on either base map, the
-// press that opens the whole warning, the sign on the weather chip and the rows of the forecast panel, the keyboard, and
-// both themes. The server under test has the warnings OFF
+// The warnings on `/kart` in the BUILT app (R52): what the browser really sends, where the areas lie on either base
+// map, the press that opens the whole warning, the sign on the weather chip and the rows of the forecast panel, the
+// keyboard, and both themes. The server under test has the warnings OFF
 // (`start-app.sh`), so that no test can reach NVE: a test switches them on in the page's own document and answers
 // `/api/warnings*` itself, with a made-up square for a region and for each flood and landslide area. What is read from the answers is the unit and component tests'
 // (`tests/unit/warnings*.test.ts`, `tests/components/WarningSheet.test.ts`).

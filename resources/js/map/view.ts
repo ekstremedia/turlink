@@ -14,7 +14,7 @@ import type { Box } from '../trips/geometry';
  */
 export const UNDER = ['contour-minor', 'road-service-casing', 'track'];
 
-/** Camera pose applied from a `/map` view link (at start or on `hashchange`). */
+/** Camera pose applied from a `/kart` view link (at start or on `hashchange`). */
 export interface MapCamera {
     zoom: number;
     lat: number;
@@ -52,7 +52,7 @@ export interface MapView {
     mode: '2d' | '3d';
     /** Asks for flat or 3D; `mode` follows when the map has changed. */
     setMode(mode: '2d' | '3d'): void;
-    /** Jumps the camera to a `/map` view link's pose and switches 2D/3D mode when needed. */
+    /** Jumps the camera to a `/kart` view link's pose and switches 2D/3D mode when needed. */
     setCamera(camera: MapCamera): void;
     /** Frames what is drawn (R38), or those lines alone, clear of the panes over the map. */
     fit(only?: Lines): void;

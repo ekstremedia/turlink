@@ -52,7 +52,7 @@ pub const MOVED: [Moved; 23] = [
     private("/friends", "/venner"),
     private("/trips/{uuid}", "/turer/{uuid}"),
     // The panel's redirects tell nobody whether it is there: everyone is sent on, and the new address decides who gets in.
-    // `create` stands before `{user}`, which would take it for an account's number.
+    // `create` is a fixed segment, so it wins over `{user}`, whatever the order of the rows.
     private("/admin/users", "/admin/brukere"),
     private("/admin/users/create", "/admin/brukere/ny"),
     private("/admin/users/{user}", "/admin/brukere/{user}"),

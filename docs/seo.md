@@ -11,7 +11,7 @@ If the page is for people who do not know TurLink yet, it is public:
 2. Its handler calls `head::merge(PublicPage::….head(locale))`, which gives the title, the description, the canonical
    address, the four languages and the preview. Only `twitter:card` stands in the view.
 3. Its route goes in `src/routes/pages.rs`: no session, no cookie, an ETag.
-4. Its words are in the HTML the server sends. A page that is mostly text is a plain view, like `/about`.
+4. Its words are in the HTML the server sends. A page that is mostly text is a plain view, like `/om`.
 5. Another public page links to it with an ordinary `<a href>` whose words say where it leads.
 
 If it is not, add it to `NOT_LISTED` in `tests/public_pages.rs` with the reason, or to `SIGNED_IN`. If anyone with the
@@ -32,8 +32,8 @@ The tests fail on a page in neither list.
 | Languages | One address for each, and each names the others (`Locale::head`) | Otherwise the wrong one is shown |
 | An answer | The question is a heading, and the first sentence under it answers | Easy to quote |
 
-A Vue page has no words until its script has run. `/gpx` therefore sends its first ones (`opening` in
-`resources/views/app.html`), and `/map`, which is all map, says what it is in a `<noscript>`.
+A Vue page has no words until its script has run. `/rediger-kart` therefore sends its first ones (`opening` in
+`resources/views/app.html`), and `/kart`, which is all map, says what it is in a `<noscript>`.
 
 Robots are welcome, the AI ones too. Do not add a `Disallow` to `public/robots.txt` for a page that must not be found: a
 robot has to be let in to read its `noindex`.
@@ -57,7 +57,21 @@ route, and its id does not open the walk. Ending the share stops new downloads, 
 [Facebook's debugger](https://developers.facebook.com/tools/debug/) and
 [LinkedIn's inspector](https://www.linkedin.com/post-inspector/) show a card, and fetch the page again.
 
+## Moving a page
+
+A page has one address in Bokmål, the same under `/nn`, `/en` and `/es`. An address that is given up gets a row in
+`src/support/moved.rs`. Every language then answers it with `301` to the new one, with the query and the fragment kept,
+and no session. Set `private` on a row whose address holds an id or a token, or is an account's or the panel's page.
+
+- A row is never taken out: shared links, mails and exported GPX files keep the old address.
+- Only what is read moves. A form's endpoint keeps its address, so that a tab open during a deploy still works.
+- Our own links go straight to the new address: `tests/addresses.test.mjs` and `tests/public_pages.rs` check it.
+
+**`/gpx` is the one exception.** It moved to `/rediger-kart` without a redirect and serves the same page, whose
+canonical address is the new one. A copy of the tool installed from `/gpx` keeps its scope, and an iPhone would open a
+redirect out of it in a browser sheet, perhaps without the projects saved in the app. An ordinary tab changes its
+address bar itself. Only `/rediger-kart` is in the sitemap.
+
 ## After a deploy that adds or renames a page
 
-- In Google Search Console, inspect the new address and request indexing.
-- An address that is given up answers with a permanent redirect to the new one, in every language.
+In Google Search Console, inspect the new address and request indexing, and send in the sitemap again.

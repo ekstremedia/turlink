@@ -1,11 +1,12 @@
-// The live map's styles: the data side of `/map`, free of MapLibre so that a test reads the real style files without a map.
+// The live map's styles: the data side of `/kart`, free of MapLibre so that a test reads the real style files without a
+// map.
 //
-// `/map` is kart3d's map viewer (MapLibre) over `public/map/outdoor.json` or `public/map/satellite.json`. Both name our
-// tile archives as `pmtiles:///tiles/<file>.pmtiles` and the glyphs and sprite by a path; `liveStyle` puts them where this
-// deployment keeps them (`TILES_URL`) and makes the glyphs and sprite whole addresses, and changes nothing else. kart3d's
-// `resolveStyle` is not used: it insists on a terrain source and takes the background out, and the satellite style has no
-// terrain source. The viewer owns the terrain (our archive, handed to it by `live-map.ts`); these styles' layers are added to its
-// map under its placeholder basemap.
+// `/kart` is kart3d's map viewer (MapLibre) over `public/map/outdoor.json` or `public/map/satellite.json`. Both name
+// our tile archives as `pmtiles:///tiles/<file>.pmtiles` and the glyphs and sprite by a path; `liveStyle` puts them
+// where this deployment keeps them (`TILES_URL`) and makes the glyphs and sprite whole addresses, and changes nothing
+// else. kart3d's `resolveStyle` is not used: it insists on a terrain source and takes the background out, and the
+// satellite style has no terrain source. The viewer owns the terrain (our archive, handed to it by `live-map.ts`);
+// these styles' layers are added to its map under its placeholder basemap.
 //
 // The terrain (for the contours) is the outdoor style's, whichever style is on: the satellite style has none, and the
 // contour worker needs the archive's address either way. The contour source carries the terrain's credit itself, so
@@ -111,9 +112,9 @@ const WITHOUT_HUTS: FilterSpecification = [
 
 /**
  * Shows and hides the details on the base layer that is on, and on the contours when they are there. It is done here and not in
- * the style files, which the trip pages, `/gpx` and the Android app draw too. A hidden layer costs nothing: MapLibre lays out
- * none of it, and makes no contour tile while all of theirs are hidden. `layers` are the style's own, for the
- * filter a shared layer goes back to.
+ * the style files, which the trip pages, `/rediger-kart` and the Android app draw too. A hidden layer costs nothing:
+ * MapLibre lays out none of it, and makes no contour tile while all of theirs are hidden. `layers` are the style's own,
+ * for the filter a shared layer goes back to.
  */
 export function showDetails(map: DetailsMap, layers: readonly LayerSpecification[], details: MapDetails): void {
     for (const id of CONTOUR_LAYERS)

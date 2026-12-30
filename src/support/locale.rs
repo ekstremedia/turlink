@@ -103,7 +103,7 @@ impl Locale {
         }
     }
 
-    /// The address of `page` (`/` or an absolute path such as `/gpx`) in this language.
+    /// The address of `page` (`/` or an absolute path such as `/rediger-kart`) in this language.
     pub fn path(self, page: &str) -> String {
         debug_assert!(page.starts_with('/'), "a page address starts with `/`: {page}");
 
@@ -114,7 +114,7 @@ impl Locale {
         }
     }
 
-    /// The language of an address: `/en/login` is English, and `/login`, `/` and every address
+    /// The language of an address: `/en/logg-inn` is English, and `/logg-inn`, `/` and every address
     /// that starts with no language are Bokmål. The other way of [`Locale::path`], for code that
     /// has only the request: the middleware of a route that was not found has no route to ask.
     pub fn of_path(path: &str) -> Locale {

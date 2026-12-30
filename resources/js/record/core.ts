@@ -1,11 +1,12 @@
-// The recorder's side of the WebAssembly core: the things `/map` asks of it besides what `/gpx` does (new maths goes
-// into `turlink-core` once, and the web calls it through the module that is already there).
+// The recorder's side of the WebAssembly core: the things `/kart` asks of it besides what `/rediger-kart` does (new
+// maths goes into `turlink-core` once, and the web calls it through the module that is already there).
 //
 //   * `distance(a, b)`: the great-circle metres the saved trip is added up with, so the distance on the bar, the hidden zone's
 //     cut and the server's total are measured by one ruler (`tl_distance`);
 //   * `ascent(segments, times)`: the ascent of the walk so far, the number the saved trip's totals have for the same fixes
 //     (smoothed heights, 3 m threshold, each segment alone: R36 and R48, `tl_ascent`); `smoothHeights` gives those heights;
-//   * `gpx(name, fixes)`: a walk's originals as a GPX file, written by the writer `/gpx` exports with (`tl_recorded_gpx`);
+//   * `gpx(name, fixes)`: a walk's originals as a GPX file, written by the writer `/rediger-kart` exports with
+//     (`tl_recorded_gpx`);
 //   * `follow(route)` and `distanceToLine(route, place)`: the nearest point of a line, what of it has been walked, the ways to
 //     its ends and to a goal, and the off-route rule of R27 (`tl_follow_start`, `_fix`, `_goal`, `_walked`, `_closed`,
 //     `tl_distance_to_line`), for Follow and for the finder's "Nearby". `followLines(lines)` is the same of a route that branches
@@ -15,7 +16,7 @@
 // (`record/session.ts`). One instance serves the page until it breaks down: then the next need of it makes another. It sees bytes
 // in memory and nothing else: the walk does not leave the device here.
 //
-// Trimming a saved trip is `record/trim.ts`, a module of its own, so that `/map` does not load it up front.
+// Trimming a saved trip is `record/trim.ts`, a module of its own, so that `/kart` does not load it up front.
 import type { Fix, Metres } from './types';
 
 /** A route as the map holds it: segments of `[lon, lat]`, the order a GeoJSON line has. */

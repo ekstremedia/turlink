@@ -1,7 +1,8 @@
-// The weather chip on `/map` in the BUILT app: what the browser really sends, where the chip stands among the other controls,
-// and that no other host is asked. The server under test has the weather OFF (`start-app.sh`), so that no test can reach MET
-// Norway: a test switches it on in the page's own document and answers `/api/weather` itself. What is asked when, and what the
-// forecast panel says, is the unit and component tests' (`tests/unit/weather-*.test.ts`, `tests/components/Weather*.test.ts`).
+// The weather chip on `/kart` in the BUILT app: what the browser really sends, where the chip stands among the other
+// controls, and that no other host is asked. The server under test has the weather OFF (`start-app.sh`), so that no
+// test can reach MET Norway: a test switches it on in the page's own document and answers `/api/weather` itself. What
+// is asked when, and what the forecast panel says, is the unit and component tests' (`tests/unit/weather-*.test.ts`,
+// `tests/components/Weather*.test.ts`).
 import { expect, test, type Page } from '@playwright/test';
 import { axeViolations, lowContrast } from './accessibility';
 import { openFinder, openHalf } from './follow-support';

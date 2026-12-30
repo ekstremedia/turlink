@@ -80,7 +80,7 @@ pub fn configure_with_altcha() -> ApplicationBuilder {
             ("SEARCH_ENGINE", "database"),
             ("SESSION_DRIVER", "memory"),
             ("SMS_SENDER", "log"),
-            // The hidden `/tech-stack` lock is unset in tests unless a test configures it, whatever `.env` holds.
+            // The hidden `/teknologi` lock is unset in tests unless a test configures it, whatever `.env` holds.
             ("TECH_STACK_PASSWORD", ""),
             // The committed fixture set, so tile tests need no build and no `.env` entry.
             ("TILES_PATH", "tests/fixtures/tiles"),

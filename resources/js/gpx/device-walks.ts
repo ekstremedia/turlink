@@ -17,7 +17,7 @@ export interface DeviceWalk {
     file(name: string): Promise<File>;
 }
 
-// The recorder's idbStore creates its database on first use. A visitor to /gpx might never have recorded.
+// The recorder's idbStore creates its database on first use. A visitor to /rediger-kart might never have recorded.
 async function hasRecordings(factory: IDBFactory) {
     const name = 'turlink-record';
     try {

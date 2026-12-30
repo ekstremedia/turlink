@@ -1,21 +1,22 @@
 <script setup vapor lang="ts">
-// The finder (`map-finder`), opened by Find routes in the bar or by the address `/map#find`: a panel under the map on a phone, a
-// column beside it from 744 px (the layout is `map.css`). It slides in from the edge it stands at, and out again. Full screen
-// slides it out too, and it comes back as it was, with its search text (R38). The head has the two views as tabs, with a bar
-// under the chosen one, and a ✕; the panel's own heading is for a screen reader alone. The views: "Routes" (public, first;
-// `RouteHost.vue` brings it when the finder first opens) and "Mine and shared", which is here: a search field that filters the
-// rows by name as you type (R39: accents and case ignored, every word must be in the row; Enter opens the first), then the
-// groups: "Nearby · 10 km" (the trips whose line comes within 10 km of the position, nearest first), "My tracks" (the rest of the
-// account's trips and the device's, newest first) and "Shared with me" (what friends shared, the unseen first and then newest
-// share first, the sharer's name where the others have a date; showing this view asks for the list and marks it seen, which
-// clears the badges: `Trips.loadFinder`. Nothing of it is asked for while the public view is the one shown). A group with no rows
-// is not drawn. Every row has a drawing of its route, its name and "{place} · {length}", and is a button that opens the review
-// (R41); the walk being recorded is a row too, a button that is disabled (it has no review to open). A row under the pointer or
-// with the focus brings its trip forward on the map and the others step back, and a trip under the pointer on the map lifts its
-// row (`map/track-pointing.ts`). Under the groups "Add GPX tracks" answers "not ready yet" (R40). A guest is told what signing in
-// is for (R10). The finder closes from its button, from Escape (the screen's handler), when a walk starts and when a row opens
-// the review. Which view is chosen is remembered while the page lives. The head and each view's field stand still
-// while the list under them scrolls.
+// The finder (`map-finder`), opened by Find routes in the bar or by the address `/kart#find`: a panel under the map on
+// a phone, a column beside it from 744 px (the layout is `map.css`). It slides in from the edge it stands at, and out
+// again. Full screen slides it out too, and it comes back as it was, with its search text (R38). The head has the two
+// views as tabs, with a bar under the chosen one, and a ✕; the panel's own heading is for a screen reader alone. The
+// views: "Routes" (public, first; `RouteHost.vue` brings it when the finder first opens) and "Mine and shared", which
+// is here: a search field that filters the rows by name as you type (R39: accents and case ignored, every word must be
+// in the row; Enter opens the first), then the groups: "Nearby · 10 km" (the trips whose line comes within 10 km of the
+// position, nearest first), "My tracks" (the rest of the account's trips and the device's, newest first) and "Shared
+// with me" (what friends shared, the unseen first and then newest share first, the sharer's name where the others have
+// a date; showing this view asks for the list and marks it seen, which clears the badges: `Trips.loadFinder`. Nothing
+// of it is asked for while the public view is the one shown). A group with no rows is not drawn. Every row has a
+// drawing of its route, its name and "{place} · {length}", and is a button that opens the review (R41); the walk being
+// recorded is a row too, a button that is disabled (it has no review to open). A row under the pointer or with the
+// focus brings its trip forward on the map and the others step back, and a trip under the pointer on the map lifts its
+// row (`map/track-pointing.ts`). Under the groups "Add GPX tracks" answers "not ready yet" (R40). A guest is told what
+// signing in is for (R10). The finder closes from its button, from Escape (the screen's handler), when a walk starts
+// and when a row opens the review. Which view is chosen is remembered while the page lives. The head and each view's
+// field stand still while the list under them scrolls.
 //
 // The panel has one head. While a marked route's preview, or the list to choose one from, stands in the list's place, its title
 // stands where the tabs do. Back and Escape return one step. Closing a preview leaves its line on the map and a
@@ -51,7 +52,7 @@ const { shown } = useLeaving(() => state.panel === 'finder', root);
 /** The person has it before them. */
 const open = computed(() => state.panel === 'finder' && !props.ui.fullscreen);
 const tab = ref<'public' | 'mine'>('public');
-// A `/map` view link with `r=` always opens the public tab.
+// A `/kart` view link with `r=` always opens the public tab.
 watch(
     () => props.ui.linkRoute,
     (link) => {

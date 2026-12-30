@@ -12,8 +12,8 @@
 // walk and everything the page says of it along. Only the code the apps open an own trip's 3D view with is not asked about: it
 // runs out after ten minutes, and nobody withdrew anything.
 //
-// "Walk the same trip" opens `/map#walk={code}`, where the map follows the cut route the code reads (`MapScreen.vue`): the route
-// followed is never more than what this page shows. The ids are the contract's
+// "Walk the same trip" opens `/kart#walk={code}`, where the map follows the cut route the code reads (`MapScreen.vue`):
+// the route followed is never more than what this page shows. The ids are the contract's
 // (`docs/map-screen.md`, "The page of a share link").
 import { computed, ref } from 'vue';
 import '../../css/shared-trip.css';
@@ -55,7 +55,7 @@ const words = computed(() => ({
 
 // There is a route to walk, and a file with a point in it, only while there is a trip to show: not when the cut leaves nothing,
 // nor once the code is dead (a withdrawn code, or a trip with no point), which the stage learns when it reads.
-// (`/map#walk=` would only say it failed.)
+// (`/kart#walk=` would only say it failed.)
 const stage = ref<ServerPageState>('loading');
 const walkable = computed(() => !props.trip.too_short && stage.value !== 'gone' && stage.value !== 'empty');
 </script>

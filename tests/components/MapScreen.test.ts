@@ -180,7 +180,8 @@ beforeEach(() => {
         this.removeAttribute('open');
         this.dispatchEvent(new Event('close'));
     };
-    // The page is /map: a link to the same page (the hash of a link, the brand to `/`) is told apart from one that leaves it.
+    // The page is /kart: a link to the same page (the hash of a link, the brand to `/`) is told apart from one that
+    // leaves it.
     window.history.replaceState({}, '', '/kart');
     inertia.reset();
     Object.values(map).forEach((value) => Array.isArray(value) && (value.length = 0));
@@ -5252,7 +5253,7 @@ describe('Shared with me and the friend’s trip in review', () => {
             window.dispatchEvent(new Event('pagehide'));
             screen.ctl.trips.concealShared();
             await settle();
-            // As after a log out on `/profile` and Back to the restored map, which hears of it from nothing but storage.
+            // As after a log out on `/profil` and Back to the restored map, which hears of it from nothing but storage.
             if (since === 'out and in again') screen.signedAgain();
             else screen.remember(since === 'logged out' ? null : 99);
             window.dispatchEvent(new Event('pageshow'));

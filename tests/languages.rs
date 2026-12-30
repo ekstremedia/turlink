@@ -1,4 +1,4 @@
-//! The four languages and their addresses: `/` and `/gpx` are Bokmål, the rest
+//! The four languages and their addresses: `/` and `/rediger-kart` are Bokmål, the rest
 //! sit under `/nn`, `/en` and `/es`. The language comes from the URL alone, so
 //! nothing is stored and no cookie is needed, and every address is cacheable.
 

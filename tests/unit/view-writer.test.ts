@@ -1,4 +1,4 @@
-// Unit tests for the throttled `/map` URL fragment writer (`resources/js/map/view-writer.ts`).
+// Unit tests for the throttled `/kart` URL fragment writer (`resources/js/map/view-writer.ts`).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import {
     WRITE_INTERVAL_MS,

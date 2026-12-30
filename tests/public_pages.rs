@@ -2,6 +2,10 @@
 //! (`support::public_pages`), and what is made from that list: `/sitemap.xml` and `/llms.txt`.
 //!
 //! A new page fails `every_page_is_public_or_says_why_not` until somebody has decided which it is.
+//!
+//! The documents of the public, signed-in and administrators' pages are also held to linking straight to a page.
+
+mod support;
 
 use std::collections::BTreeSet;
 
@@ -14,6 +18,8 @@ use app::support::moved::{MOVED, Moved};
 use app::support::public_pages::PublicPage;
 use laravel::model::create;
 use laravel::testing::prelude::*;
+use support::accounts::{PASSWORD, administrator};
+use support::people::{Mount, Site};
 
 /// Every address a GET answers that is not a public page, and why it is not in the sitemap. An address that ends in `/` covers
 /// all under it. A page here that anyone can open must answer `noindex`, or be of no use to somebody who searches.
@@ -87,7 +93,7 @@ const NOT_LISTED: [(&str, &str); 55] = [
 // Statistics are the signed-in owner’s recordings.
 const SIGNED_IN: [&str; 5] = ["/statistikk", "/profil", "/profil/", "/venner", "/turer/"];
 
-/// What the longest `/about` may weigh, uncompressed: the measure and about 0.5 %, so that growth is a decision.
+/// What the longest `/om` may weigh, uncompressed: the measure and about 0.5 %, so that growth is a decision.
 /// Measured on the Mac 20,235 / 20,238 / 20,347 / 20,473. The theme script that follows the device (decided 2026-12-24) adds
 /// 156 bytes: 20,391 / 20,394 / 20,503 / 20,629.
 /// With the same photo layers and colour fade as the front page, 23,609 / 23,612 / 23,721 / 23,847.
@@ -358,6 +364,65 @@ async fn no_account_page_links_to_an_address_that_has_moved(app: Application) ->
                 request.acting_as(&user).await
             } else {
                 request.await
+            };
+            response.assert_ok();
+            let links = own_links(&address, &response.text());
+            assert!(!links.is_empty(), "{address}: no link was found");
+            old.extend(
+                links
+                    .into_iter()
+                    .filter(|link| has_moved(link))
+                    .map(|link| format!("{address} -> {link}")),
+            );
+        }
+    }
+    assert!(old.is_empty(), "{old:#?}");
+
+    Ok(())
+}
+
+/// And of a trip's own page and the panel's, which need something to show and an open door.
+#[laravel::test]
+async fn no_trip_or_admin_page_links_to_an_address_that_has_moved(app: Application) -> laravel::Result<()> {
+    let site = Site::on(&app, Mount::Account);
+    let owner = site.person("mari").await?;
+    let trip = format!("/turer/{}", site.ended_walk(&owner, 30).await);
+
+    let admin = administrator("admin").await?;
+    let session = app
+        .post("/login")
+        .form([("email", admin.email.as_str()), ("password", PASSWORD)])
+        .await;
+    let door = app
+        .post("/admin/confirm")
+        .with_cookies_from(&session)
+        .form([("password", PASSWORD)])
+        .await;
+    door.assert_redirect_to("/admin");
+    let account = format!("/admin/brukere/{}", owner.user.id);
+    let panel = [
+        "/admin",
+        "/admin/brukere",
+        "/admin/brukere/ny",
+        &account,
+        "/admin/logg",
+        "/admin/turforslag",
+        "/admin/bekreft",
+    ];
+
+    let mut old = BTreeSet::new();
+    for locale in Locale::ALL {
+        for (page, of_panel) in panel
+            .into_iter()
+            .map(|page| (page, true))
+            .chain([(trip.as_str(), false)])
+        {
+            let address = locale.path(page);
+            let request = app.get(&address);
+            let response = if of_panel {
+                request.with_cookies_from(&door).await
+            } else {
+                request.acting_as(&owner.user).await
             };
             response.assert_ok();
             let links = own_links(&address, &response.text());

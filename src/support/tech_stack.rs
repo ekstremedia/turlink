@@ -1,4 +1,4 @@
-//! The facts shown on `/tech-stack`: compile-time library versions, app versions from
+//! The facts shown on `/teknologi`: compile-time library versions, app versions from
 //! `resources/tech-stack/apps.json` and release details from `storage/app/deployed.json`.
 //! The page never queries installed services for their versions.
 //!

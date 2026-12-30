@@ -3,7 +3,7 @@
 // kart3d ships Bokmål and English and exactly what they say is right for us, so those two come from
 // the package. Nynorsk and Spanish are written here. They are NOT in `lang/*.json` on purpose: those
 // files become the page's props, and the controls' words (88 keys, 6 KB for one language) are used
-// only once a trip is shown, so they travel with the lazily loaded map and the /gpx document stays
+// only once a trip is shown, so they travel with the lazily loaded map and the /rediger-kart document stays
 // small. `tests/unit/map-coverage.test.ts` ("the words of the controls") fails if kart3d gains a key that is
 // not translated here. These 88 + 88 words are machine-written and wait for a proofread.
 import { en, nb, type Strings } from 'kart3d/route';
@@ -256,7 +256,7 @@ export function gestureWords(locale: string): GestureHints {
     return { ...(gestureHints[locale] ?? gestureHints.nb!) };
 }
 
-/** The words of the button that goes to the visitor's position, and of the dot there (`here.ts`): the ones `/map` has. */
+/** The words of the button that goes to the visitor's position, and of the dot there (`here.ts`): those of `/kart`. */
 export interface HereWords {
     go: string;
     dot: string;

@@ -95,9 +95,10 @@ export function classify(asked: Asked, role: Role, origin: string): Route {
     if (url.origin !== origin) return PASS;
     const path = url.pathname;
 
-    // A query string makes it another address, for every rule: `/gpx?x` is a navigation the server may answer differently
-    // from `/gpx` (and a copy of `/gpx` would be the wrong answer to it), so it goes to the network untouched. The one query that
-    // changes nothing is the lane a range of an archive is asked for in (`LaneSource`, `resources/js/map/protocols.ts`).
+    // A query string makes it another address, for every rule: `/rediger-kart?x` is a navigation the server may answer
+    // differently from `/rediger-kart` (and a copy of `/rediger-kart` would be the wrong answer to it), so it goes to
+    // the network untouched. The one query that changes nothing is the lane a range of an archive is asked for in
+    // (`LaneSource`, `resources/js/map/protocols.ts`).
     const archive = VERSIONED_ARCHIVE.exec(path)?.[1];
     if (url.search !== '' && !(archive && /^\?lane=\d+$/.test(url.search))) return PASS;
 

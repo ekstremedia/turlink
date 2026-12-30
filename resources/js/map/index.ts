@@ -1,5 +1,5 @@
 // The map's entry: everything that needs MapLibre, loaded by the page only through a dynamic
-// `import('../map')` once a trip is to be shown. The landing page and `/gpx` before a file is
+// `import('../map')` once a trip is to be shown. The landing page and `/rediger-kart` before a file is
 // opened never fetch this chunk (`tests/bundle/gpx.test.mjs` pins that).
 import 'maplibre-gl/dist/maplibre-gl.css';
 import 'kart3d/style.css';

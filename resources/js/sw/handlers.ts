@@ -50,7 +50,7 @@ export interface ClientLike {
 /** Everything the worker takes from the browser, so that a test can hand it an in-memory cache and a `fetch` it controls. */
 export interface Environment {
     plan: BuildPlan;
-    /** The registration's scope, as a path: `/gpx`, `/nn/gpx`, ..., or `/build/assets/`. */
+    /** The registration's scope, as a path: `/rediger-kart`, `/nn/rediger-kart`, ..., or `/build/assets/`. */
     scope: string;
     origin: string;
     caches: Caches;
@@ -288,8 +288,9 @@ export function createWorker(env: Environment) {
         } else if (type === 'activate' && role.kind === 'page') {
             // Taking over replaces the files under a tab that is running the old build, and it would do it to every tab
             // this registration controls at once: so only a tab that is alone may ask for it. "Controls" is the scope, a
-            // path PREFIX (`names.ts`): `/gpx/share/x` and `/gpxfoo` are under `/gpx`, so a tab there counts too. Both
-            // addresses of the language count: a tab that came by the old one says the new one once it has changed it.
+            // path PREFIX (`names.ts`): `/rediger-kart/share/x` and `/rediger-kartfoo` are under `/rediger-kart`, so a
+            // tab there counts too. Both addresses of the language count: a tab that came by the old one says the new
+            // one once it has changed it.
             const scopes = [PAGE_SCOPES[role.lang], OLD_PAGE_SCOPES[role.lang]];
             const others = (await env.clients.matchAll({ type: 'window', includeUncontrolled: true })).filter(
                 (one) =>
@@ -337,7 +338,8 @@ function keepable(response: Response): boolean {
     return directives.includes('public') && !directives.includes('private') && !directives.includes('no-store');
 }
 
-/** Whether `path` is in a scope, which is a path prefix: `/gpx` holds `/gpx`, `/gpx/share/x` and `/gpxfoo`. */
+/** Whether `path` is in a scope, which is a path prefix: `/rediger-kart` holds `/rediger-kart`, `/rediger-kart/share/x`
+ * and `/rediger-kartfoo`. */
 function inScope(path: string, scope: string): boolean {
     return path.startsWith(scope);
 }

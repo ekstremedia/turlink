@@ -6,7 +6,7 @@
 //     ends CUT (the numbers and the track the page reads are the cut trip's), the GPX only where the share allows it, no cookie set,
 //     and, once the link is withdrawn, the same translated "no longer available" page an expired or an unknown code gets;
 //   * a page that is open when its link ends (withdrawn, or at the time the page knows of): the trip goes within a minute;
-//   * "Walk the same trip": from the page of a code to `/map`, which follows the cut route;
+//   * "Walk the same trip": from the page of a code to `/kart`, which follows the cut route;
 //   * accessibility: axe, the stops of the page and the sheet (named, ringed, 44 px) and the text's contrast, in both themes, for
 //     the owner's page, the page of a code, the page of a dead code and the open sheet.
 //
@@ -898,8 +898,9 @@ test('on a narrow phone nothing is drawn over the graph’s notes, with and with
     expect((await page.locator('.work').boundingBox())!.height).toBeLessThanOrEqual(700);
 });
 
-// R49: the owner's page and the page of a code are the same view as /gpx (trip-phone.spec.ts has its detail). Below 920 px
-// the page scrolls from the map through our play row to the numbers and the graph, and kart3d's panel is not on the map.
+// R49: the owner's page and the page of a code are the same view as /rediger-kart (trip-phone.spec.ts has its detail).
+// Below 920 px the page scrolls from the map through our play row to the numbers and the graph, and kart3d's panel is
+// not on the map.
 test('the owner’s page and the page of a code scroll on a phone, with the play row under a clear map', async ({
     page,
     browser,
@@ -1201,7 +1202,7 @@ test.describe('accessibility', () => {
             await tripShown(page);
             const stops = await tabThrough(page, { from: 'top' });
             expect(stops.length).toBeGreaterThan(3);
-            // The map's credits on a phone are a `summary`, which Playwright's naming cannot read, as on `/map`
+            // The map's credits on a phone are a `summary`, which Playwright's naming cannot read, as on `/kart`
             // (`accessibility.spec.ts`): its name is read from the element.
             expect(
                 faults(stops).filter((fault) => fault !== 'summary (maplibregl-ctrl-attrib-button) has no name'),

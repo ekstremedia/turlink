@@ -62,7 +62,7 @@ fn modules(route: &mut Router, locale: Locale) {
         below(users::PATH),
         async move |query: Query<users::Listing>, request: Request| users::index(locale, query, request).await,
     );
-    // Before the account's page, which would take `ny` for an account's number.
+    // `ny` is a fixed segment, so it wins over the `{user}` of the account's page below, whatever the order.
     route.get(below(users::CREATE_PATH), async move || users::create(locale).await);
     route.post("/users", async move |admin: Authenticated<User>, request: Request| {
         users::store(admin, request).await

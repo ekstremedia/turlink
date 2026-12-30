@@ -2,10 +2,10 @@
 
 @import './map-tokens.css';
 /*
- * The map screen (`/map`), laid out as "The layout" of `docs/map-screen.md` says: a fixed grid of the navbar, the terrain, the
- * finder and the bar. Imported by `pages/Map.vue` alone, so it is a stylesheet of the map page and not part of
- * `app.css`; it uses the tokens and the base parts (buttons, dialogs, fields) that `app.css` has already, and the map's own
- * tokens (`map-tokens.css`). Colours are tokens only, so both themes follow
+ * The map screen (`/kart`), laid out as "The layout" of `docs/map-screen.md` says: a fixed grid of the navbar, the
+ * terrain, the finder and the bar. Imported by `pages/Map.vue` alone, so it is a stylesheet of the map page and not
+ * part of `app.css`; it uses the tokens and the base parts (buttons, dialogs, fields) that `app.css` has already, and
+ * the map's own tokens (`map-tokens.css`). Colours are tokens only, so both themes follow
  * (`tests/design_sources.test.mjs` forbids a literal here).
  *
  *   under 744 px    the bar is docked under the map, and the finder opens over it, or the forecast's sheet (`forecasting`), or

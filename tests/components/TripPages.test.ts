@@ -1,8 +1,9 @@
 // The two trip pages in jsdom, over the REAL WebAssembly core and the real trip view (only the map, which needs WebGL, is a stand-in):
-// `/trips/{uuid}`, the owner's page of one trip, and `/t/{code}`, the page of a share code. What each reads and with which
-// credentials, what is on the page (the numbers, the bar's links, the sharer's name and what the share hides), that the view is
-// READ-ONLY (no editing tools, no kept-copy line, no export), what a trip that is not there says, and the words in each language.
-// The server's side of the same pages is `tests/trip_pages.rs`; the real browser's is `tests/browser/sharing.spec.ts`.
+// `/turer/{uuid}`, the owner's page of one trip, and `/t/{code}`, the page of a share code. What each reads and with
+// which credentials, what is on the page (the numbers, the bar's links, the sharer's name and what the share hides),
+// that the view is READ-ONLY (no editing tools, no kept-copy line, no export), what a trip that is not there says, and
+// the words in each language. The server's side of the same pages is `tests/trip_pages.rs`; the real browser's is
+// `tests/browser/sharing.spec.ts`.
 import { readFileSync } from 'node:fs';
 import type { Component } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';

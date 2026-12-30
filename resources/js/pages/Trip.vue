@@ -5,9 +5,10 @@
 // never cached: `private, no-store`.
 //
 // The page is the virtual-DOM component Inertia needs; the trip view is a chunk of its own, loaded on demand (`ServerTripStage`),
-// like /gpx's: what this page carries up front is the bar, the stage's small model and the share sheet. The server sends the
-// trip's uuid, name and whether it is finished, **never a point**: the browser reads the track itself, so a trip's page is as
-// light as the page of a trip that does not exist, and a long trip is thinned by the server's own cap on points, not here.
+// like /rediger-kart's: what this page carries up front is the bar, the stage's small model and the share sheet. The
+// server sends the trip's uuid, name and whether it is finished, **never a point**: the browser reads the track itself,
+// so a trip's page is as light as the page of a trip that does not exist, and a long trip is thinned by the server's
+// own cap on points, not here.
 //
 // A trip still being recorded cannot be shared (the server refuses, `api.error.trip_running`), so the page says so instead of
 // offering the sheet. The GPX is the server's own file (`GET /account/trips/{uuid}/gpx`), a plain link: the browser downloads it.

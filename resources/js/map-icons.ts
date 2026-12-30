@@ -1,4 +1,4 @@
-// The icons only the map screen (`/map`) draws (Lucide, ISC; resources/icons.LICENSE.txt): the layers (the
+// The icons only the map screen (`/kart`) draws (Lucide, ISC; resources/icons.LICENSE.txt): the layers (the
 // heatmap's flame, the contours' rings and the peaks' mountain), the position in its two states, the tools (zoom, fit, full
 // screen), Friends, "Add GPX tracks", the footprints at the start of a trip drawn by My tracks (the live
 // map makes those markers itself), the finish dialog's save, the menu's About and Settings. Full screen is `maximize-2` and fit

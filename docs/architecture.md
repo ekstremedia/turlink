@@ -34,7 +34,7 @@ The front page is a route in `src/routes/pages.rs`, where nothing has a session 
 `src/http/handlers/landing.rs` fills in `resources/views/landing.html` and answers with an ETag. A returning browser
 gets an empty `304`.
 
-`/map` and `/gpx` are Vue pages, and they too are the same document for everybody. The browser finds out who is looking:
+`/kart` and `/rediger-kart` are Vue pages, and they too are the same document for everybody. The browser finds out who is looking:
 `resources/js/record/account.ts` asks `/account/me`, and only when a hint on the device says somebody is signed in.
 [The map in the browser](web-map.md) goes on from there.
 

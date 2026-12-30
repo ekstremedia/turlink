@@ -1,4 +1,4 @@
-// Pointing at one of one's own trips on `/map`, in the BUILT app in a real browser (`map/track-pointing.ts`): a row of
+// Pointing at one of one's own trips on `/kart`, in the BUILT app in a real browser (`map/track-pointing.ts`): a row of
 // "Mine og delte", a line or its footprints brings that trip forward, and the other lines and footprints step back. The
 // trips are made up, put on the server as the app puts them (`trips-support.ts`), so the specs skip without the
 // throwaway database.

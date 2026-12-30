@@ -4,8 +4,8 @@ Two parts of TurLink go on without a connection: the GPX tool, and a walk that i
 
 | Page | Without a connection |
 | --- | --- |
-| `/gpx` | Opens after one earlier visit. Files can be opened, edited, saved and exported. |
-| `/map` | Does not open, but a page that is already open goes on recording. |
+| `/rediger-kart` | Opens after one earlier visit. Files can be opened, edited, saved and exported. |
+| `/kart` | Does not open, but a page that is already open goes on recording. |
 | Everything else | Needs a connection. |
 
 The map in the GPX tool shows what has been looked at before, and says so. Importing a recorded walk and the routes
@@ -35,12 +35,17 @@ page itself is kept only if the server marks it `public`.
 `STATIC_FILES`. A new file without a hash must be added there and in `routes.ts`. If one file is missing the install
 fails and the old version goes on, so deploy a build as a whole.
 
-### Five registrations of one script
+### Registrations of one script
 
 A worker controls the pages under its scope, and a scope is the beginning of a path. The front page must not be under
-any, so there is no registration for `/`. The page registers the worker for its own language (`/gpx`, `/nn/gpx`,
-`/en/gpx` or `/es/gpx`) and for `/build/assets/`. The last one is for the GPX reader and MapLibre's own workers, which
-are only controlled when their script is inside the scope.
+any, so there is no registration for `/`. The page registers the worker for its own language (`/rediger-kart`,
+`/nn/rediger-kart`, `/en/rediger-kart` or `/es/rediger-kart`) and for `/build/assets/`. The last one is for the GPX
+reader and MapLibre's own workers, which are only controlled when their script is inside the scope.
+
+The tool's first address, `/gpx` and the same under each language, keeps its four scopes (`resources/js/sw/names.ts`).
+An installed copy stays there and goes on registering it. A registration left there by an ordinary tab is asked to
+update from the new page. Each scope keeps its own cached document, so updating one never removes another's offline copy.
+The manifest keeps the old address as its `id`, so a browser sees the same app.
 
 Registration waits until the page is idle, because it downloads a few megabytes. It does not happen on the Vite
 development server, over plain HTTP on anything but `localhost`, or when the browser is set to save data.
@@ -103,6 +108,6 @@ npm run build && npm run test:bundle       # what the built worker keeps
 npm run test:browser -- offline            # the built app in a real browser
 ```
 
-[Testing](testing.md) says what the browser tests need. By hand, use a built app on `localhost`. Open `/gpx`, wait a few
-seconds, and look under Application, Service workers in the developer tools: there are two, for `/gpx` and
+[Testing](testing.md) says what the browser tests need. By hand, use a built app on `localhost`. Open `/rediger-kart`, wait a few
+seconds, and look under Application, Service workers in the developer tools: there are two, for `/rediger-kart` and
 `/build/assets/`. Set the network to offline and reload.

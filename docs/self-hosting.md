@@ -34,7 +34,7 @@ Only `local`, `development` and `testing` may show debug details, use HTTP sessi
 to a log. In every other environment TurLink turns debug off and enforces `Secure` and `HttpOnly` on the session
 cookie, even if settings copied from a development machine say otherwise. Use HTTPS and a real mail transport.
 
-`CONTACT_EMAIL`, `LEGAL_OPERATOR` and `LEGAL_HOSTING_*` show on `/privacy` as soon as they are set. Without
+`CONTACT_EMAIL`, `LEGAL_OPERATOR` and `LEGAL_HOSTING_*` show on `/personvern` as soon as they are set. Without
 `CONTACT_EMAIL`, `/.well-known/security.txt` answers `404`. Registration stays closed until the other legal settings are
 filled in too, and `./target/release/turlink-web privacy:check` lists what is missing.
 
@@ -51,7 +51,7 @@ Some facts about turlink.no are in the code. Change them before you open the sit
 how turlink.no treats data, and they name Norwegian authorities. If a search engine needs proof of ownership, verify
 your domain independently through DNS. Keep verification files out of the repository.
 
-The optional `/tech-stack` page shows build and release details. It reads dependency versions recorded at build time,
+The optional `/teknologi` page shows build and release details. It reads dependency versions recorded at build time,
 mobile app versions from the repository and any release record in `storage/app/deployed.json`. It does not probe the
 host, database or cache for versions. Leave `TECH_STACK_PASSWORD` unset to keep it locked in production.
 
@@ -126,7 +126,7 @@ serving the site publicly. Keep the public proxy disconnected throughout setup.
 
 1. Start the server with `APP_ENV=local`, `APP_DEBUG=false`, `SERVER_HOST=127.0.0.1` and `APP_URL=http://localhost:8000`.
 2. Reach it through an SSH tunnel, `ssh -L 8000:127.0.0.1:8000 example.org`, and register at
-   `http://localhost:8000/register`.
+   `http://localhost:8000/opprett-konto`.
 3. Run `./target/release/turlink-web admin:grant <username>`.
 4. While the tunnel is open, check registration and route submissions in [`/admin`](administration.md). The local
    defaults are open and the database remembers each switch. Turn off any you want closed.

@@ -24,7 +24,7 @@ const list = useTemplateRef<HTMLElement>('list');
 const { shown, leaving } = useLeaving(() => open.value, list);
 
 // As the map's menus do (`map/dismiss.ts`), and written here again on purpose: shared, those lines became a file of their
-// own that every visitor of `/map` had to fetch.
+// own that every visitor of `/kart` had to fetch.
 const leave = (to: EventTarget | null) => {
     if (to && !root.value?.contains(to as Node)) open.value = false;
 };

@@ -5,6 +5,10 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Give every page one Norwegian address, the same in all four languages, such as `/kart`, `/logg-inn` and
+  `/turer/{uuid}`. Old addresses answer `301` with the query kept (`src/support/moved.rs`). The GPX tool is at
+  `/rediger-kart`, and `/gpx` still serves it so that installed copies keep working. Form endpoints and the API did not
+  move. A test keeps the old addresses out of our own links.
 - Run the checks on every pull request and every push to `main`, without a label. A new push stops the run before it,
   and one check, “All checks”, tells whether everything passed.
 - Measure how much of the code the tests run, and ask for at least 90 per cent of the lines in Rust and in the browser.

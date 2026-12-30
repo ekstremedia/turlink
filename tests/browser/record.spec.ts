@@ -1,4 +1,4 @@
-// The recorder on `/map` in the BUILT app, in a real browser: a walk over a made-up
+// The recorder on `/kart` in the BUILT app, in a real browser: a walk over a made-up
 // route, played into the page with Playwright's own geolocation, and what comes of it.
 //
 //   * a guest records: the line on the map grows, the numbers on the bar move, Finish and Save trip keep the walk on the device,

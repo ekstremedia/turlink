@@ -1,4 +1,4 @@
-// "Trim turen" on `/map` in the BUILT app, in a real browser: a made-up trip that is a
+// "Trim turen" on `/kart` in the BUILT app, in a real browser: a made-up trip that is a
 // walk north and then a drive east, put on the server the way the app does it. The trimmer offers to take the drive off; the
 // person moves the end back over the drive and a step more, saves, and after a reload the trip is the walk alone. And a walk recorded in
 // this browser, which keeps the whole of it: its line and numbers are the cut ones, also after a reload. And a walk that ends

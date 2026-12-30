@@ -158,7 +158,7 @@ export interface Notes {
     finishFailed: boolean;
 }
 
-/** The map layer and detail switches that a `/map` view link can override without touching saved settings. */
+/** The map layer and detail switches that a `/kart` view link can override without touching saved settings. */
 export type MapOverlay = Partial<Pick<Settings, 'layer' | 'contours' | 'huts' | 'peaks'>>;
 
 export interface ControllerState {
@@ -174,7 +174,7 @@ export interface ControllerState {
     /** Access to third-party imagery, independent of any account or view-link layer preference. */
     satelliteAccess: 'disabled' | 'off' | 'allowed';
     /**
-     * Layer and detail overrides from an opened `/map` view link: kept beside `settings` so they are never written to
+     * Layer and detail overrides from an opened `/kart` view link: kept beside `settings` so they are never written to
      * `localStorage` or the account, and survive `choices.adopt`. Pressing a switch saves that one setting and clears
      * only that key from the overlay.
      */
@@ -263,7 +263,7 @@ export interface Controller {
     releaseFollow(): void;
     /** The person chose: kept on the device, and a choice of the layers panel on the account too. */
     setSetting<K extends keyof Settings>(key: K, value: Settings[K]): void;
-    /** Applies a `/map` view link's layer and detail choices beside `state.settings` without saving them. */
+    /** Applies a `/kart` view link's layer and detail choices beside `state.settings` without saving them. */
     setViewOverlay(overlay: MapOverlay): void;
     /** Shows My tracks for as long as the page lives, whatever the person chose: what they chose stays what is kept. */
     showTracks(): void;

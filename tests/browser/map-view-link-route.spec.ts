@@ -1,4 +1,4 @@
-// The selected public route in `/map` view links (`docs/web-map.md`, "Addresses"):
+// The selected public route in `/kart` view links (`docs/web-map.md`, "Addresses"):
 //   * opening a link with `r=<22-char base62>` on desktop and phone lays out the finder before applying the camera so
 //     the link's centre lands in the middle of the remaining map area, opens the exact route/outing on the public tab
 //     without `leadTo`, without framing to the route's bounds, and without starting follow;

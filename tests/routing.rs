@@ -174,7 +174,7 @@ async fn an_unknown_address_is_a_404_while_the_database_is_down(app: Application
     }
 }
 
-/// The "try an example" button on /gpx fetches this file; it is a file in `public/`,
+/// The "try an example" button on /rediger-kart fetches this file; it is a file in `public/`,
 /// so no session or database is involved.
 #[laravel::test]
 async fn the_example_trip_is_served_from_public(app: Application) {

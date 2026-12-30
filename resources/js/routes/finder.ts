@@ -186,7 +186,7 @@ export interface FinderState {
     choices: Selected[] | null;
     /** The route being looked at, and what was fetched for it (the map draws `preview.preview`). */
     selected: Selected | null;
-    /** Whether the map should frame `selected` when its bounds are known (`false` for a `/map` view link's `r=`). */
+    /** Whether the map should frame `selected` when its bounds are known (`false` for a `/kart` view link's `r=`). */
     framePreview: boolean;
     preview: PreviewAnswer | null;
     /** The chosen one's line at full detail, once it has come. */
@@ -1107,7 +1107,7 @@ export function createRouteFinder({
             void fetchPreview(row, false);
         },
         /**
-         * Opens an exact public route or outing id from a `/map` view link (`r=`): never replaced by `leadTo`, never
+         * Opens an exact public route or outing id from a `/kart` view link (`r=`): never replaced by `leadTo`, never
          * framed by the map, and never started as a follow.
          */
         selectExact(id: string) {
