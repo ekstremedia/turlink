@@ -1055,8 +1055,12 @@ mod tests {
     /// The numbers a fix answers with.
     fn follow_fix(lat: f64, lon: f64) -> Option<[f64; FOLLOW_ANSWER_LEN]> {
         let pointer = tl_follow_fix(lat, lon);
-        // SAFETY: a non-null answer is the module's own numbers, valid until the next fix.
-        (!pointer.is_null()).then(|| unsafe { *pointer.cast::<[f64; FOLLOW_ANSWER_LEN]>() })
+        (!pointer.is_null()).then(|| {
+            FOLLOW_ANSWER.with_borrow(|answer| {
+                assert_eq!(pointer, answer.as_ptr());
+                *answer
+            })
+        })
     }
 
     fn distance_to_line(bytes: &[u8], lat: f64, lon: f64) -> f64 {
@@ -1248,19 +1252,26 @@ mod tests {
 
     fn trim_start(bytes: &[u8]) -> Option<[f64; 3]> {
         let pointer = tl_alloc(bytes.len());
-        // SAFETY: `pointer` is `tl_alloc(bytes.len())`'s and is given to `tl_trim_start` once; a non-null answer is the
-        // module's own numbers, valid until the next call.
-        unsafe {
+        // SAFETY: the allocation holds exactly these bytes and is given to `tl_trim_start` once.
+        let answer = unsafe {
             std::ptr::copy_nonoverlapping(bytes.as_ptr(), pointer, bytes.len());
-            let answer = tl_trim_start(pointer, bytes.len());
-            (!answer.is_null()).then(|| *answer.cast::<[f64; 3]>())
-        }
+            tl_trim_start(pointer, bytes.len())
+        };
+        trim_numbers(answer)
     }
 
     fn trim_measure(from: usize, to: usize) -> Option<[f64; TRIM_ANSWER_LEN]> {
-        let pointer = tl_trim_measure(from, to);
-        // SAFETY: a non-null answer is the module's own nine numbers, valid until the next call.
-        (!pointer.is_null()).then(|| unsafe { *pointer.cast::<[f64; TRIM_ANSWER_LEN]>() })
+        trim_numbers(tl_trim_measure(from, to))
+    }
+
+    /// Both exports return the start of the same buffer, with three or nine numbers in use.
+    fn trim_numbers<const N: usize>(pointer: *const f64) -> Option<[f64; N]> {
+        (!pointer.is_null()).then(|| {
+            TRIM_ANSWER.with_borrow(|answer| {
+                assert_eq!(pointer, answer.as_ptr());
+                answer[..N].try_into().unwrap()
+            })
+        })
     }
 
     /// A minute of walking, then a minute in a car, a fix every ten seconds, no heights and no recorded speed.

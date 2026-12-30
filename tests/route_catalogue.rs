@@ -3267,7 +3267,7 @@ fn read(response: &TestResponse) -> Value {
     response.assert_header_missing("set-cookie");
     let text = response.text();
     for secret in SECRETS {
-        assert!(!text.contains(secret), "{secret} in {text}");
+        assert!(!text.contains(secret), "catalogue error exposed a private field");
     }
     // `maintainer` is also a code of what a start rests on: anywhere else it is the maintainer's own.
     let others = text.replace(r#""start_evidence":"maintainer""#, "");

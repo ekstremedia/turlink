@@ -226,7 +226,7 @@ async fn a_view_that_is_wrong_is_refused_with_a_key(app: Application) -> laravel
         for (query, key) in bbox_cases {
             for route in [format!("/trips/lines?{query}"), format!("/trips/heat?{query}&z=10")] {
                 let refused = site.get(&mari, &route).await;
-                assert_refused(&refused, "bbox", key, &format!("{mount:?} {route}"));
+                assert_refused(&refused, "bbox", key, mount.tag());
             }
         }
         for (query, key) in [
@@ -709,7 +709,7 @@ async fn a_view_wider_or_taller_than_a_map_can_be_at_its_zoom_is_refused_before_
         ];
         for query in refused {
             let answer = site.get(&mari, &format!("/trips/heat?{query}")).await;
-            assert_refused(&answer, "bbox", "api.error.out_of_range", &format!("{mount:?} {query}"));
+            assert_refused(&answer, "bbox", "api.error.out_of_range", mount.tag());
             assert_private(&answer, query);
         }
         let allowed = [

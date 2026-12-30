@@ -378,7 +378,7 @@ impl Lab {
             "production-hash",
             "production-app-key",
         ] {
-            assert!(!run.text.contains(private), "{private} in the output:\n{}", run.text);
+            assert!(!run.text.contains(private), "account copy printed private data");
         }
         run
     }
@@ -418,7 +418,7 @@ INSERT INTO friendships (requester_id, addressee_id, state, created_at, updated_
             "production.example",
             "Secret",
         ] {
-            assert!(!run.text.contains(private), "{private} in the output:\n{}", run.text);
+            assert!(!run.text.contains(private), "account copy printed private data");
         }
         run
     }
@@ -616,7 +616,7 @@ fn only_the_accounts_own_and_what_is_public_cross_the_wire() {
         "Underway",
         lab.password(),
     ] {
-        assert!(!wire.contains(private), "{private} left production");
+        assert!(!wire.contains(private), "the transfer included private data");
     }
     let public = wire.split("COPY sync_public_contributed_routes").nth(1).unwrap();
     assert!(

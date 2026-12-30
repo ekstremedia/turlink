@@ -927,7 +927,7 @@ async fn friend_mail_queues_only_current_events_and_keeps_smtp_outcomes_safe(app
     // The web sign-in sets the language. Keep its independent security alert out of the demo catcher.
     let login_mail = laravel::mail::fake();
     app.post("/en/login")
-        .json(json!({"email":recipient.user.email,"password":support::people::PASSWORD}))
+        .json(json!({"email":recipient.user.email,"password":support::people::test_password()}))
         .await
         .assert_redirect_to("/en/profile");
     login_mail.assert_queued_times::<app::mail::SecurityMail>(1);
@@ -1409,7 +1409,7 @@ async fn friend_mail_suppresses_pending_acceptances_after_remove_block_and_delet
                     Some(&peer),
                     support::people::Method::Delete,
                     "/me",
-                    Some(json!({"password": support::people::PASSWORD})),
+                    Some(json!({"password": support::people::test_password()})),
                 )
                 .await
                 .assert_status(204),

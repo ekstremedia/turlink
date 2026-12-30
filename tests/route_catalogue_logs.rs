@@ -240,7 +240,7 @@ async fn neither_the_text_nor_the_area_is_logged_and_an_id_only_where_a_request_
         .into_iter()
         .find(|entry| entry.contains("what the suspensions close was not kept"))
         .expect("the warning");
-    assert!(warned.contains("database (42P01)"), "{warned}");
+    assert!(warned.contains("database (42P01)"));
 
     // What a deployment at `info` writes is every entry but these.
     let deployed: Vec<String> = entries(&log)
@@ -250,21 +250,19 @@ async fn neither_the_text_nor_the_area_is_logged_and_an_id_only_where_a_request_
     // The nine faults are there and the step's warning, so this reads what was written: each as its SQLSTATE and the
     // line of the code, with no statement and no message of the database.
     let faults = deployed.iter().filter(|line| line.contains("database (42P01)")).count();
-    assert_eq!(faults, 10, "{log}");
+    assert_eq!(faults, 10);
     // The tile's among them, and its line says neither the tiles' address nor which tile.
     assert!(
         deployed
             .iter()
-            .any(|line| line.contains("a tile of the route catalogue could not be read")),
-        "{log}"
+            .any(|line| line.contains("a tile of the route catalogue could not be read"))
     );
     assert!(
         !deployed
             .iter()
-            .any(|line| line.contains("routes/map") || line.contains("2171/1189") || line.contains(&token)),
-        "{log}"
+            .any(|line| line.contains("routes/map") || line.contains("2171/1189") || line.contains(&token))
     );
-    assert!(!deployed.iter().any(|line| line.contains("SELECT")), "{log}");
+    assert!(!deployed.iter().any(|line| line.contains("SELECT")));
     // At the level where statements are written, the search's own is there, run with what was asked, every bound value
     // covered. So the text and the area are not absent below for want of the statement in the log.
     let said = entries(&log);
@@ -290,30 +288,32 @@ async fn neither_the_text_nor_the_area_is_logged_and_an_id_only_where_a_request_
         .split(", ")
         .collect();
     // The area's corners and the text among them.
-    assert!(values.len() > 4, "{values:?}");
-    assert!(values.iter().all(|value| *value == "[REDACTED]"), "{values:?}");
+    assert!(values.len() > 4);
+    assert!(values.iter().all(|value| *value == "[REDACTED]"));
     // Whatever is said: not the text, however it is written, and no corner of the area or of one rounded from it.
     let lower = log.to_lowercase();
-    assert!(!lower.contains(TERM), "{log}");
+    assert!(!lower.contains(TERM));
     for corner in area {
         let written = format!("{corner}");
-        assert!(!log.contains(&written[..written.len().min(7)]), "{corner}: {log}");
+        assert!(
+            !log.contains(&written[..written.len().min(7)]),
+            "search coordinates appeared in the log"
+        );
     }
     // An id is in the address of three of the catalogue's routes and of a favourite's save and removal. At `info` no line
     // is written for a request that was answered, but a line written while one is served says its path: **a fault puts
     // the route's id in the application's log**.
     let naming: Vec<&String> = deployed.iter().filter(|entry| entry.contains(&id)).collect();
-    assert_eq!(naming.len(), 5, "{log}");
+    assert_eq!(naming.len(), 5);
     assert!(
         deployed
             .iter()
             .filter(|entry| entry.contains("favourites"))
-            .all(|entry| entry.contains(" ERROR ")),
-        "{log}"
+            .all(|entry| entry.contains(" ERROR "))
     );
     // The ids a sign-in moves are in a body: at no level is one in the log, answered or failed.
     for sent in [moved, nothing] {
-        assert!(!log.contains(&sent.to_string()), "{sent}: {log}");
+        assert!(!log.contains(&sent.to_string()), "a submitted id appeared in the log");
     }
     // With more said, every saved and removed favourite's id is in its request's line.
     let pressed = |status: &str| {
@@ -321,11 +321,11 @@ async fn neither_the_text_nor_the_area_is_logged_and_an_id_only_where_a_request_
         log.lines()
             .any(|line| line.contains("laravel::request:") && line.contains(&address) && line.contains(status))
     };
-    assert!(pressed(" 201 ") && pressed(" 204 "), "{log}");
-    assert!(naming.iter().all(|entry| entry.contains(" ERROR ")), "{log}");
+    assert!(pressed(" 201 ") && pressed(" 204 "));
+    assert!(naming.iter().all(|entry| entry.contains(" ERROR ")));
     // With more said, each request has its line, and the path is in it (never the query).
     let answered = |line: &str| line.contains("laravel::request:") && line.contains(&id) && line.contains(" 200 ");
     // The preview's, the whole line's and the line to follow's.
-    assert_eq!(log.lines().filter(|line| answered(line)).count(), 3, "{log}");
-    assert!(!log.contains("revision="), "{log}");
+    assert_eq!(log.lines().filter(|line| answered(line)).count(), 3);
+    assert!(!log.contains("revision="));
 }

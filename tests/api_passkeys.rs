@@ -19,7 +19,7 @@ use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use support::accounts::{PASSWORD, kari, mari};
+use support::accounts::{kari, mari, test_password};
 use support::{Authenticator, b64, rival};
 
 const RP_ID: &str = "turlink.no";
@@ -41,10 +41,10 @@ fn token_of(response: &TestResponse) -> String {
 }
 
 /// The first login on a device: email and password, answered with a token.
-async fn password_token(app: &Application, email: &str) -> String {
+async fn login_token(app: &Application, email: &str) -> String {
     let response = app
         .post("/api/auth/login")
-        .json(json!({ "email": email, "password": PASSWORD, "device": "Pixel 9" }))
+        .json(json!({ "email": email, "password": test_password(), "device": "Pixel 9" }))
         .await;
     response.assert_ok();
 
@@ -95,7 +95,7 @@ async fn log_in(
 /// Mari with one passkey, made in the app, and the token she made it with.
 async fn mari_with_a_passkey(app: &Application, device: &mut Authenticator) -> laravel::Result<(User, String)> {
     let user = mari().await?;
-    let token = password_token(app, "mari@example.com").await;
+    let token = login_token(app, "mari@example.com").await;
     add(app, &token, device, ANDROID_ORIGIN).await.assert_status(201);
 
     Ok((user, token))
@@ -276,7 +276,7 @@ async fn the_apps_origin_and_the_sites_both_finish_a_ceremony_of_the_one_relying
     app: Application,
 ) -> laravel::Result<()> {
     mari().await?;
-    let token = password_token(&app, "mari@example.com").await;
+    let token = login_token(&app, "mari@example.com").await;
 
     // A passkey made in the app logs in from the browser's origin, and one made in the browser, in the app.
     let mut phone = Authenticator::new(1);
@@ -323,7 +323,7 @@ async fn an_answer_for_another_origin_or_relying_party_is_refused(app: Applicati
     refused(&app.post("/api/auth/passkey").json(lying).await);
 
     // Nor may a passkey be made for another origin.
-    let token = password_token(&app, "mari@example.com").await;
+    let token = login_token(&app, "mari@example.com").await;
     let before_passkeys = passkeys_of(&mari_row().await?).await.len();
     refused(&add(&app, &token, &mut Authenticator::new(2), "https://evil.example").await);
     refused(&add(&app, &token, &mut Authenticator::new(2), &altered).await);
@@ -431,7 +431,7 @@ async fn a_counter_that_does_not_go_up_refuses_the_login_and_one_that_is_always_
     let mut synced = Authenticator::new(2);
     add(
         &app,
-        &password_token(&app, "mari@example.com").await,
+        &login_token(&app, "mari@example.com").await,
         &mut synced,
         ANDROID_ORIGIN,
     )
@@ -641,7 +641,7 @@ async fn two_concurrent_logins_with_one_ceremony_id_let_only_one_in(app: Applica
 #[laravel::test(app = app_with_database_cache)]
 async fn two_concurrent_registrations_with_one_ceremony_id_add_one_passkey(app: Application) -> laravel::Result<()> {
     let user = mari().await?;
-    let token = password_token(&app, "mari@example.com").await;
+    let token = login_token(&app, "mari@example.com").await;
     // The first use of a token writes its date: do it now, so that the two requests below do the same work.
     app.get("/api/me").token(&token).await.assert_ok();
 
@@ -793,7 +793,7 @@ async fn the_registration_options_ask_for_a_discoverable_credential_with_user_ve
     app: Application,
 ) -> laravel::Result<()> {
     mari().await?;
-    let token = password_token(&app, "mari@example.com").await;
+    let token = login_token(&app, "mari@example.com").await;
 
     let started = app.post("/api/passkeys/options").token(&token).await;
     started.assert_ok();
@@ -827,7 +827,7 @@ async fn the_registration_options_ask_for_a_discoverable_credential_with_user_ve
 #[laravel::test]
 async fn adding_a_passkey_keeps_the_key_and_the_list_shows_it_without_any(app: Application) -> laravel::Result<()> {
     let user = mari().await?;
-    let token = password_token(&app, "mari@example.com").await;
+    let token = login_token(&app, "mari@example.com").await;
     let mut phone = Authenticator::new(1);
 
     let added = add(&app, &token, &mut phone, ANDROID_ORIGIN).await;
@@ -859,7 +859,7 @@ async fn a_name_is_trimmed_a_missing_one_is_numbered_and_a_long_one_does_not_spe
     app: Application,
 ) -> laravel::Result<()> {
     let user = mari().await?;
-    let token = password_token(&app, "mari@example.com").await;
+    let token = login_token(&app, "mari@example.com").await;
 
     // Sixty characters are allowed, with the spaces around them gone.
     let started = app.post("/api/passkeys/options").token(&token).await;
@@ -933,7 +933,7 @@ async fn a_credential_that_another_account_holds_cannot_be_added_to_a_second_acc
     let mut phone = Authenticator::new(1);
     let (mari, _) = mari_with_a_passkey(&app, &mut phone).await?;
     let kari = kari().await?;
-    let karis = password_token(&app, "kari@example.com").await;
+    let karis = login_token(&app, "kari@example.com").await;
 
     // The same device (same credential id) is offered to Kari: refused, and Mari keeps hers.
     refused(&add(&app, &karis, &mut Authenticator::new(1), ANDROID_ORIGIN).await);
@@ -950,8 +950,8 @@ async fn a_credential_that_another_account_holds_cannot_be_added_to_a_second_acc
 async fn a_registration_started_by_one_account_does_not_finish_for_another(app: Application) -> laravel::Result<()> {
     let mari = mari().await?;
     let kari = kari().await?;
-    let maris = password_token(&app, "mari@example.com").await;
-    let karis = password_token(&app, "kari@example.com").await;
+    let maris = login_token(&app, "mari@example.com").await;
+    let karis = login_token(&app, "kari@example.com").await;
 
     let started = app.post("/api/passkeys/options").token(&maris).await;
     let credential = Authenticator::new(1).create(&started.json()["publicKey"], ANDROID_ORIGIN, RP_ID);
@@ -972,7 +972,7 @@ async fn a_registration_started_by_one_account_does_not_finish_for_another(app: 
 #[laravel::test]
 async fn an_answer_without_user_verification_is_not_a_passkey(app: Application) -> laravel::Result<()> {
     let user = mari().await?;
-    let token = password_token(&app, "mari@example.com").await;
+    let token = login_token(&app, "mari@example.com").await;
 
     refused(
         &add(
@@ -993,7 +993,7 @@ async fn each_account_lists_and_removes_only_its_own_passkeys(app: Application) 
     let mut phone = Authenticator::new(1);
     let (mari, maris) = mari_with_a_passkey(&app, &mut phone).await?;
     let kari = kari().await?;
-    let karis = password_token(&app, "kari@example.com").await;
+    let karis = login_token(&app, "kari@example.com").await;
     add(&app, &karis, &mut Authenticator::new(2), ANDROID_ORIGIN)
         .await
         .assert_status(201);
@@ -1019,7 +1019,7 @@ async fn each_account_lists_and_removes_only_its_own_passkeys(app: Application) 
         .assert_status(204);
     assert!(passkeys_of(&mari).await.is_empty());
     // The last one may go: the password still logs in.
-    password_token(&app, "mari@example.com").await;
+    login_token(&app, "mari@example.com").await;
 
     Ok(())
 }
@@ -1063,7 +1063,7 @@ fn unconfirmed(response: &TestResponse, key: &str) {
 async fn an_old_token(app: &Application) -> laravel::Result<String> {
     app.freeze_time();
     mari().await?;
-    let token = password_token(app, "mari@example.com").await;
+    let token = login_token(app, "mari@example.com").await;
     app.travel(11.minutes());
 
     Ok(token)
@@ -1073,7 +1073,7 @@ async fn an_old_token(app: &Application) -> laravel::Result<String> {
 async fn a_token_needs_no_password_for_ten_minutes_after_its_sign_in(app: Application) -> laravel::Result<()> {
     app.freeze_time();
     mari().await?;
-    let token = password_token(&app, "mari@example.com").await;
+    let token = login_token(&app, "mari@example.com").await;
 
     app.travel(9.minutes());
     app.post("/api/passkeys/options").token(&token).await.assert_ok();
@@ -1103,7 +1103,7 @@ async fn an_old_token_adds_a_passkey_with_the_password(app: Application) -> lara
     let token = an_old_token(&app).await?;
     let mut phone = Authenticator::new(1);
 
-    let started = start_adding(&app, &token, json!({ "password": PASSWORD })).await;
+    let started = start_adding(&app, &token, json!({ "password": test_password() })).await;
     started.assert_ok();
     let credential = phone.create(&started.json()["publicKey"], ANDROID_ORIGIN, RP_ID);
     // Only the first request asks: the second has the ceremony the first one left.
@@ -1177,11 +1177,11 @@ async fn wrong_passwords_for_a_passkey_count_with_the_logins(app: Application) -
         );
     }
     unconfirmed(
-        &start_adding(&app, &token, json!({ "password": PASSWORD })).await,
+        &start_adding(&app, &token, json!({ "password": test_password() })).await,
         "account.error.throttled",
     );
     app.post("/api/auth/login")
-        .json(json!({ "email": "mari@example.com", "password": PASSWORD }))
+        .json(json!({ "email": "mari@example.com", "password": test_password() }))
         .await
         .assert_invalid_messages(&[("email", "account.error.throttled")]);
 
@@ -1196,8 +1196,8 @@ async fn wrong_passwords_for_a_passkey_count_with_the_logins(app: Application) -
 async fn a_token_is_random_prefixed_stored_as_its_hash_and_shown_once(app: Application) -> laravel::Result<()> {
     mari().await?;
 
-    let first = password_token(&app, "mari@example.com").await;
-    let second = password_token(&app, "mari@example.com").await;
+    let first = login_token(&app, "mari@example.com").await;
+    let second = login_token(&app, "mari@example.com").await;
 
     assert_ne!(first, second);
     for token in [&first, &second] {
@@ -1239,7 +1239,7 @@ async fn a_token_logs_in_and_me_carries_exactly_the_id_and_the_three_public_fiel
 ) -> laravel::Result<()> {
     let mari = mari().await?;
     kari().await?;
-    let token = password_token(&app, "mari@example.com").await;
+    let token = login_token(&app, "mari@example.com").await;
 
     let me = app.get("/api/me").token(&token).await;
 
@@ -1282,7 +1282,7 @@ async fn a_missing_wrong_or_misshapen_token_is_a_401_with_a_key_and_nothing_else
     app: Application,
 ) -> laravel::Result<()> {
     mari().await?;
-    let token = password_token(&app, "mari@example.com").await;
+    let token = login_token(&app, "mari@example.com").await;
     // The right token in the wrong place, or cut, or changed by one character.
     let cut = &token[..token.len() - 1];
     let changed = format!(
@@ -1327,7 +1327,7 @@ async fn a_web_session_is_not_a_token(app: Application) -> laravel::Result<()> {
     mari().await?;
     let session = app
         .post("/login")
-        .form([("email", "mari@example.com"), ("password", PASSWORD)])
+        .form([("email", "mari@example.com"), ("password", test_password())])
         .await;
     app.get("/profile").with_cookies_from(&session).await.assert_ok();
 
@@ -1343,9 +1343,9 @@ async fn a_web_session_is_not_a_token(app: Application) -> laravel::Result<()> {
 async fn logging_out_revokes_the_token_in_use_and_no_other(app: Application) -> laravel::Result<()> {
     mari().await?;
     kari().await?;
-    let phone = password_token(&app, "mari@example.com").await;
-    let tablet = password_token(&app, "mari@example.com").await;
-    let karis = password_token(&app, "kari@example.com").await;
+    let phone = login_token(&app, "mari@example.com").await;
+    let tablet = login_token(&app, "mari@example.com").await;
+    let karis = login_token(&app, "kari@example.com").await;
 
     let out = app.delete("/api/auth/token").token(&phone).await;
     out.assert_status(204);
@@ -1366,17 +1366,17 @@ async fn logging_out_revokes_the_token_in_use_and_no_other(app: Application) -> 
 async fn deleting_the_account_removes_its_tokens_and_no_ones_else(app: Application) -> laravel::Result<()> {
     let mari = mari().await?;
     let kari = kari().await?;
-    let maris = password_token(&app, "mari@example.com").await;
-    let karis = password_token(&app, "kari@example.com").await;
+    let maris = login_token(&app, "mari@example.com").await;
+    let karis = login_token(&app, "kari@example.com").await;
 
     // Through the site's own delete, with the password...
     let session = app
         .post("/login")
-        .form([("email", "mari@example.com"), ("password", PASSWORD)])
+        .form([("email", "mari@example.com"), ("password", test_password())])
         .await;
     app.delete("/profile")
         .with_cookies_from(&session)
-        .form([("password", PASSWORD)])
+        .form([("password", test_password())])
         .await;
     app.get("/api/me").token(&maris).await.assert_status(401);
     app.get("/api/me").token(&karis).await.assert_ok();
@@ -1397,8 +1397,8 @@ async fn deleting_the_account_removes_its_tokens_and_no_ones_else(app: Applicati
 async fn a_token_nobody_uses_for_400_days_stops_working(app: Application) -> laravel::Result<()> {
     mari().await?;
     app.freeze_time();
-    let used = password_token(&app, "mari@example.com").await;
-    let never_used = password_token(&app, "mari@example.com").await;
+    let used = login_token(&app, "mari@example.com").await;
+    let never_used = login_token(&app, "mari@example.com").await;
     let days = |count: i64| (count * 24).hours();
 
     app.travel(days(399));
@@ -1419,7 +1419,7 @@ async fn a_token_nobody_uses_for_400_days_stops_working(app: Application) -> lar
 #[laravel::test]
 async fn the_last_use_is_written_down_at_most_once_a_minute(app: Application) -> laravel::Result<()> {
     mari().await?;
-    let token = password_token(&app, "mari@example.com").await;
+    let token = login_token(&app, "mari@example.com").await;
     let used = async || tokens().await[0].last_used_at;
     assert_eq!(used().await, None, "a token is not used by being made");
 
@@ -1447,16 +1447,19 @@ async fn a_password_logs_in_to_a_token_and_the_device_names_it(app: Application)
 
     let login = async |body: Value| app.post("/api/auth/login").json(body).await;
     // The address is lower-cased as the site's form does, the name trimmed, and a long one cut to 60 characters.
-    let first = login(json!({ "email": "Mari@Example.com", "password": PASSWORD, "device": "  Pixel 9 " })).await;
-    let long = login(json!({ "email": "mari@example.com", "password": PASSWORD, "device": "d".repeat(80) })).await;
-    let blank = login(json!({ "email": "mari@example.com", "password": PASSWORD, "device": "   " })).await;
-    let none = login(json!({ "email": "mari@example.com", "password": PASSWORD })).await;
+    let first =
+        login(json!({ "email": "Mari@Example.com", "password": test_password(), "device": "  Pixel 9 " })).await;
+    let long =
+        login(json!({ "email": "mari@example.com", "password": test_password(), "device": "d".repeat(80) })).await;
+    let blank = login(json!({ "email": "mari@example.com", "password": test_password(), "device": "   " })).await;
+    let none = login(json!({ "email": "mari@example.com", "password": test_password() })).await;
     // Control characters are dropped (a NUL would otherwise be refused by the database as a 500, and a
     // newline would break a line of a log or a list); a name of nothing else is no name.
     let control =
-        login(json!({ "email": "mari@example.com", "password": PASSWORD, "device": "Pi\u{0}xel\n 9\u{7}" })).await;
+        login(json!({ "email": "mari@example.com", "password": test_password(), "device": "Pi\u{0}xel\n 9\u{7}" }))
+            .await;
     let only_control =
-        login(json!({ "email": "mari@example.com", "password": PASSWORD, "device": "\u{0}\u{1b}\t" })).await;
+        login(json!({ "email": "mari@example.com", "password": test_password(), "device": "\u{0}\u{1b}\t" })).await;
 
     for answer in [&first, &long, &blank, &none, &control, &only_control] {
         answer.assert_ok();
@@ -1486,7 +1489,7 @@ async fn a_wrong_email_and_a_wrong_password_get_the_same_answer(app: Application
 
     let unknown = app
         .post("/api/auth/login")
-        .json(json!({ "email": "nobody@example.com", "password": PASSWORD }))
+        .json(json!({ "email": "nobody@example.com", "password": test_password() }))
         .await;
     let wrong = app
         .post("/api/auth/login")
@@ -1563,7 +1566,7 @@ async fn five_wrong_passwords_for_one_email_and_address_close_the_login_for_a_wh
     try_with("mari@example.com", "wrong-horse", 7)
         .await
         .assert_invalid_messages(&[("email", "account.error.throttled")]);
-    let right = try_with("mari@example.com", PASSWORD, 7).await;
+    let right = try_with("mari@example.com", test_password(), 7).await;
     right.assert_invalid_messages(&[("email", "account.error.throttled")]);
     assert!(tokens().await.is_empty());
 
@@ -1571,11 +1574,11 @@ async fn five_wrong_passwords_for_one_email_and_address_close_the_login_for_a_wh
     try_with("nobody@example.com", "wrong-horse", 7)
         .await
         .assert_invalid_messages(&[("email", "account.error.credentials")]);
-    try_with("mari@example.com", PASSWORD, 8).await.assert_ok();
+    try_with("mari@example.com", test_password(), 8).await.assert_ok();
 
     // A token comes back every twelve seconds: the limit is a bucket, not a ban.
     app.travel(13.seconds());
-    try_with("mari@example.com", PASSWORD, 7).await.assert_ok();
+    try_with("mari@example.com", test_password(), 7).await.assert_ok();
 
     Ok(())
 }
@@ -1601,7 +1604,7 @@ async fn the_app_and_the_site_share_one_count_of_wrong_passwords(app: Applicatio
             .assert_invalid_messages(&[("email", "account.error.credentials")]);
     }
     app.post("/api/auth/login")
-        .json(json!({ "email": "mari@example.com", "password": PASSWORD }))
+        .json(json!({ "email": "mari@example.com", "password": test_password() }))
         .await
         .assert_invalid_messages(&[("email", "account.error.throttled")]);
 
@@ -1625,7 +1628,7 @@ async fn signing_in_on_the_app_clears_every_wrong_password_on_the_site(app: Appl
             .await
             .assert_invalid_messages(&[("email", "account.error.credentials")]);
     }
-    password_token(&app, &user.email).await;
+    login_token(&app, &user.email).await;
     for _ in 0..5 {
         wrong()
             .await
@@ -1643,9 +1646,9 @@ async fn signing_in_on_the_app_clears_every_wrong_password_on_the_site(app: Appl
 async fn guesses_sent_at_once_are_counted_before_the_password_is_looked_at(app: Application) -> laravel::Result<()> {
     app.freeze_time();
     let user = mari().await?;
-    // `PASSWORD` at bcrypt cost 9, where the tests hash at 4: looking takes so long that every one of the eight
+    // `test_password()` at bcrypt cost 9, where the tests hash at 4: looking takes so long that every one of the eight
     // is at the count before the first has been answered.
-    let (id, slow) = (user.id, "$2y$09$wbysXV6ic2lOYdQkE3hoh.YeiBPgl9bAO1bRe.Uw8syMiORlJ8B7S");
+    let (id, slow) = (user.id, support::accounts::test_hash(9));
     db::query!("UPDATE users SET password = {slow} WHERE id = {id}")
         .update()
         .await?;
@@ -1680,7 +1683,7 @@ async fn a_success_clears_the_count_of_wrong_passwords(app: Application) -> lara
     for _ in 0..4 {
         try_with("wrong-horse").await.assert_status(422);
     }
-    try_with(PASSWORD).await.assert_ok();
+    try_with(test_password()).await.assert_ok();
     for _ in 0..5 {
         try_with("wrong-horse")
             .await
@@ -1719,13 +1722,17 @@ async fn a_password_over_72_bytes_is_refused_as_a_text_key_and_logs_no_one_in(ap
 async fn each_rule_of_the_login_is_enforced(app: Application) {
     for (body, field, message) in [
         (
-            json!({ "email": "", "password": PASSWORD }),
+            json!({ "email": "", "password": test_password() }),
             "email",
             "account.error.email_required",
         ),
-        (json!({ "password": PASSWORD }), "email", "account.error.email_required"),
         (
-            json!({ "email": "not-an-email", "password": PASSWORD }),
+            json!({ "password": test_password() }),
+            "email",
+            "account.error.email_required",
+        ),
+        (
+            json!({ "email": "not-an-email", "password": test_password() }),
             "email",
             "account.error.email_format",
         ),
@@ -1803,8 +1810,8 @@ async fn the_guest_routes_are_limited_per_address(app: Application) {
 async fn the_token_routes_are_limited_per_account_and_not_per_address(app: Application) -> laravel::Result<()> {
     mari().await?;
     kari().await?;
-    let maris = password_token(&app, "mari@example.com").await;
-    let karis = password_token(&app, "kari@example.com").await;
+    let maris = login_token(&app, "mari@example.com").await;
+    let karis = login_token(&app, "kari@example.com").await;
     // Hold the clock still so the buckets cannot refill during the bursts.
     app.freeze_time();
     // One address for both: what is counted is the account the token belongs to.
@@ -1874,7 +1881,7 @@ async fn the_api_needs_no_csrf_token_and_never_sets_a_cookie(app: Application) -
         finish,
         app.post("/api/auth/login")
             .header("sec-fetch-site", elsewhere)
-            .json(json!({ "email": "mari@example.com", "password": PASSWORD }))
+            .json(json!({ "email": "mari@example.com", "password": test_password() }))
             .await,
         app.get("/api/me")
             .token(&token)
@@ -1918,7 +1925,7 @@ async fn the_api_answers_no_cross_origin_requests(app: Application) -> laravel::
         app.post("/api/auth/passkey/options").header("origin", page).await,
         app.post("/api/auth/login")
             .header("origin", page)
-            .json(json!({ "email": "mari@example.com", "password": PASSWORD }))
+            .json(json!({ "email": "mari@example.com", "password": test_password() }))
             .await,
         app.request(Method::OPTIONS, "/api/me")
             .header("origin", page)
@@ -1949,7 +1956,7 @@ async fn the_api_answers_no_cross_origin_requests(app: Application) -> laravel::
 #[laravel::test]
 async fn the_bearer_scheme_is_matched_in_any_case_and_the_token_in_one(app: Application) -> laravel::Result<()> {
     mari().await?;
-    let token = password_token(&app, "mari@example.com").await;
+    let token = login_token(&app, "mari@example.com").await;
 
     for scheme in ["Bearer", "bearer", "BEARER", "bEaReR"] {
         app.get("/api/me")
@@ -1973,7 +1980,7 @@ async fn a_body_that_is_not_what_the_route_reads_is_a_4xx_in_json_and_never_a_50
     app: Application,
 ) -> laravel::Result<()> {
     mari().await?;
-    let token = password_token(&app, "mari@example.com").await;
+    let token = login_token(&app, "mari@example.com").await;
     let bodies: [(&str, String); 13] = [
         ("application/json", "{".to_owned()),
         ("application/json", "not json".to_owned()),
@@ -2047,7 +2054,7 @@ async fn a_body_that_is_not_what_the_route_reads_is_a_4xx_in_json_and_never_a_50
     // Starting a passkey reads one field it may go without, so on a new token a body with no password in it is no
     // harm. What is broken is refused as anywhere else, and so is a password of the wrong kind or too long for
     // one, though the right one would not be looked at.
-    let token = password_token(&app, "mari@example.com").await;
+    let token = login_token(&app, "mari@example.com").await;
     let long = format!(r#"{{"password":"{}"}}"#, "x".repeat(73));
     let statuses: [u16; 13] = [400, 400, 200, 200, 200, 200, 200, 422, 200, 200, 200, 200, 413];
     let table = bodies
@@ -2092,7 +2099,7 @@ fn too_big_login() -> String {
 #[laravel::test]
 async fn the_json_credential_manager_sends_is_taken_by_both_finish_routes(app: Application) -> laravel::Result<()> {
     mari().await?;
-    let token = password_token(&app, "mari@example.com").await;
+    let token = login_token(&app, "mari@example.com").await;
     let mut phone = Authenticator::new(1);
 
     // What `registrationResponseJson` holds beside what the server reads: the attachment, transports, the
@@ -2129,7 +2136,7 @@ async fn the_json_credential_manager_sends_is_taken_by_both_finish_routes(app: A
 #[laravel::test]
 async fn the_options_routes_take_the_empty_form_post_the_android_client_sends(app: Application) -> laravel::Result<()> {
     mari().await?;
-    let token = password_token(&app, "mari@example.com").await;
+    let token = login_token(&app, "mari@example.com").await;
 
     // `HttpURLConnection` writes a body of nothing and labels it a form when a POST has none to send.
     let empty = |path: &str| {
@@ -2226,7 +2233,7 @@ async fn the_lookup_of_a_token_is_served_by_its_unique_index(app: Application) -
 #[laravel::test]
 async fn a_credential_kept_by_another_request_meanwhile_is_refused(app: Application) -> laravel::Result<()> {
     let mari = mari().await?;
-    let token = password_token(&app, "mari@example.com").await;
+    let token = login_token(&app, "mari@example.com").await;
     rival::takes_the_credential().await?;
 
     let answer = add(&app, &token, &mut Authenticator::new(1), ANDROID_ORIGIN).await;
