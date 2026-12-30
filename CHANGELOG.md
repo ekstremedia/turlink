@@ -5,6 +5,9 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Give contributors and coding agents one review process. Check the PR description, changelog and approval
+  separately so text edits do not restart the test suite (#52).
+
 - Set the advisory Codecov target for changed lines to 80 per cent. CI still requires 90 per cent each for Rust and web code.
 
 - Keep a public live link for 30 minutes when the phone that asked for it loses contact. Its page says when contact was
