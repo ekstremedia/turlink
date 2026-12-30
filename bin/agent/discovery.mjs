@@ -143,6 +143,8 @@ export function commands(filter = '', markAvailable = false) {
                       'site-routes':
                           'copies the marked routes of the main checkout’s site into one worktree’s database, about 500 MB; only when the work needs them',
                       'site-stop': 'stops the processes of one worktree’s site',
+                      'update-web':
+                          'pulls the current branch unless NO_PULL=1, builds Rust and restarts the Docker web server',
                       'worktree-remove':
                           'deletes data: a worktree’s directory and databases, after asking; only for a worktree you made or when the maintainer asks',
                       mark: 'can create a local synthetic account and trips',

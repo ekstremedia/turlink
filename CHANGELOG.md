@@ -5,6 +5,8 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Add `make update-web` to pull and rebuild just the Docker web server, with `NO_PULL=1` for local edits.
+
 - Link to TurLink’s source code from the homepage footer and the sources guide, and explain how to contribute on the About page.
 
 - Set the advisory Codecov target for changed lines to 80 per cent. CI still requires 90 per cent each for Rust and web code.

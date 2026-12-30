@@ -852,6 +852,10 @@ test('commands come from the current definitions without evaluating the Makefile
     const removal = (await read('project_commands', { filter: 'make worktree-remove' }))[0];
     assert.match(removal.risk, /^deletes data.*only for a worktree you made or when the maintainer asks/);
     assert.equal((await read('project_commands', { filter: 'make test' }))[0].scope, 'docker');
+    const [update] = await read('project_commands', { filter: 'make update-web' });
+    assert.equal(update.scope, 'docker');
+    assert.match(update.description, /NO_PULL=1/);
+    assert.match(update.risk, /restarts the Docker web server/);
     assert.equal((await read('project_commands', { filter: 'prod-assets' }))[0].scope, 'production');
     assert.equal((await read('project_commands', { filter: 'make verify' }))[0].scope, 'development');
     const marks = await read('project_commands', { filter: 'make mark' });

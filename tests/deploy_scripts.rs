@@ -797,6 +797,35 @@ fn a_local_env_without_docker_builds_and_migrates_but_restarts_nothing() {
     assert!(!run.stdout.contains("supervisorctl"));
 }
 
+/// Updating a running Docker site needs only the current branch, the Rust build and the web process.
+#[test]
+fn update_web_only_restarts_the_web_server_after_a_successful_build() {
+    let checkout = Checkout::with_env(LOCAL_ENV);
+    checkout.use_docker();
+    let pull = "TOOL git pull --ff-only\n";
+    let build = "TOOL docker compose exec -T turlink cargo build --release --locked\n";
+    let restart = "TOOL docker compose exec -T turlink supervisorctl restart server\n";
+    for (flag, prefix) in [("NO_PULL=0", pull), ("NO_PULL=1", "")] {
+        let run = checkout.run("make", &["-s", "update-web", flag]);
+        assert!(run.ok, "{}", run.stderr);
+        assert_eq!(run.stdout, format!("{prefix}{build}{restart}"));
+    }
+
+    write_stub(
+        &checkout.dir.join("bin"),
+        "docker",
+        "#!/bin/sh\necho \"TOOL docker $*\"\nexit 1\n",
+    );
+    let failed = checkout.run("make", &["-s", "update-web"]);
+    assert!(!failed.ok);
+    assert_eq!(failed.stdout, format!("{pull}{build}"));
+
+    checkout.supervise(&checkout.dir);
+    let refused = checkout.run("make", &["-s", "update-web"]);
+    assert!(!refused.ok && refused.stderr.contains("refusing"), "{}", refused.stderr);
+    assert!(refused.stdout.is_empty(), "{}", refused.stdout);
+}
+
 /// The three service lines of the banner, as `make up` and `make deploy` both print them.
 fn service_lines(output: &str) -> Vec<&str> {
     output

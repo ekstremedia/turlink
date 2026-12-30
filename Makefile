@@ -34,7 +34,7 @@ define wait_for_up
 	echo "no 200 from http://127.0.0.1:$(SERVER_PORT)/up after 30s; see make prod-logs" >&2; exit 1
 endef
 
-.PHONY: help help-mark help-maintainer context worktree site site-routes site-stop site-status worktree-remove verify routes-check routes-sync routes-practice routes-status routes-find routes-publish routes-rollback routes-resume routes-close routes-reopen routes-suspend routes-lift routes-imports routes-follow mark mark-map mark-walk mark-status mark-route mark-repair mark-reset mark-reset-apply mark-request mark-accept mark-decline mark-cancel mark-remove mark-demo mark-share mark-withdraw mark-inbox mark-seen mark-block mark-unblock mark-invites tiles tiles-fixtures up down restart build rebuild logs status shell psql redis cmd test check migrate fresh ps clean deploy sync-prod \
+.PHONY: help help-mark help-maintainer context worktree site site-routes site-stop site-status worktree-remove verify routes-check routes-sync routes-practice routes-status routes-find routes-publish routes-rollback routes-resume routes-close routes-reopen routes-suspend routes-lift routes-imports routes-follow mark mark-map mark-walk mark-status mark-route mark-repair mark-reset mark-reset-apply mark-request mark-accept mark-decline mark-cancel mark-remove mark-demo mark-share mark-withdraw mark-inbox mark-seen mark-block mark-unblock mark-invites tiles tiles-fixtures up down restart update-web build rebuild logs status shell psql redis cmd test check migrate fresh ps clean deploy sync-prod \
 	prod-restart prod-rust prod-assets prod-migrate prod-status prod-logs docker-only native-only
 
 # The MCP server reads each command's description from the three lists (bin/agent/discovery.mjs).
@@ -66,6 +66,8 @@ help:
 	@echo "  up           Start all containers"
 	@echo "  down         Stop all containers"
 	@echo "  restart      Restart all containers; the app reads .env again (a changed port needs make up)"
+	@echo "  update-web   Fast-forward the current branch, build Rust and restart only the Docker web server"
+	@echo "               NO_PULL=1  build local changes without pulling"
 	@echo "  build        Build the images"
 	@echo "  rebuild      Remove containers AND volumes (database too), rebuild, start"
 	@echo "  logs         Follow the app container's output (server, queue workers and Reverb)"
@@ -339,6 +341,11 @@ down: docker-only
 restart: docker-only
 	docker compose restart
 
+update-web: docker-only
+	$(if $(skip_pull),,git pull --ff-only)
+	docker compose exec -T $(APP) cargo build --release --locked
+	docker compose exec -T $(APP) supervisorctl restart server
+
 build: docker-only
 	docker compose build
 
@@ -431,8 +438,9 @@ native-only:
 # FORCE=0 (or NO_PULL=0, DRY=0) must NOT enable the flag: each passes only
 # when set to something other than 0, no, false or empty, in any case.
 lc = $(shell printf '%s' '$1' | tr '[:upper:]' '[:lower:]')
+skip_pull = $(filter-out 0 no false,$(call lc,$(NO_PULL)))
 deploy:
-	@./bin/deploy.sh $(if $(filter-out 0 no false,$(call lc,$(FORCE))),--force) $(if $(filter-out 0 no false,$(call lc,$(NO_PULL))),--no-pull) $(if $(filter-out 0 no false,$(call lc,$(DRY))),--dry-run) $(if $(filter-out 0 no false,$(call lc,$(PLAIN))),--plain)
+	@./bin/deploy.sh $(if $(filter-out 0 no false,$(call lc,$(FORCE))),--force) $(if $(skip_pull),--no-pull) $(if $(filter-out 0 no false,$(call lc,$(DRY))),--dry-run) $(if $(filter-out 0 no false,$(call lc,$(PLAIN))),--plain)
 
 # Local commands are opt-in. A neighbouring checkout must never add recipes on its own.
 ifdef TURLINK_MAINTAINER_MK
