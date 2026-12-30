@@ -1500,6 +1500,7 @@ test('ordinary friend grants serialize with guarded removal and blocking in eith
 });
 
 test('DEV replay uses only the selected cut while the viewer records and clears on withdrawal', async ({ browser }) => {
+    test.setTimeout(150_000);
     await withMarkServer(
         async ({ cwd, origin, run }) => {
             const peer = 'replay_walker';

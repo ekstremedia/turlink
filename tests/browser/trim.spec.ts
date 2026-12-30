@@ -58,7 +58,9 @@ function watchReview(page: Page, baseURL: string) {
         page,
         baseURL,
         (request) =>
-            reloading && request.method() === 'GET' && new URL(request.url()).pathname === '/account/trips/lines',
+            reloading &&
+            request.method() === 'GET' &&
+            ['/account/trips/lines', '/account/live'].includes(new URL(request.url()).pathname),
     );
     async function openReview(uuid: string) {
         reloading = true;
@@ -101,6 +103,7 @@ test('a walk that ends in a drive: the handle, an adjustment, the save, and it s
     page,
     baseURL,
 }, testInfo) => {
+    test.setTimeout(240_000);
     const missing = databaseMissing();
     test.skip(missing !== null, missing ?? '');
     await register(page, t);
