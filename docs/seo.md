@@ -64,7 +64,8 @@ A page has one address in Bokmål, the same under `/nn`, `/en` and `/es`. An add
 and no session. Set `private` on a row whose address holds an id or a token, or is an account's or the panel's page.
 
 - A row is never taken out: shared links, mails and exported GPX files keep the old address.
-- Only what is read moves. A form's endpoint keeps its address, so that a tab open during a deploy still works.
+- Only what is read moves. A form's endpoint keeps its address, so that a tab open during a deploy still works. The one
+  exception is the lock of the hidden page, whose POST moved from `/tech-stack` to `/teknologi` with it.
 - Our own links go straight to the new address: `tests/addresses.test.mjs` and `tests/public_pages.rs` check it.
 
 **`/gpx` is the one exception.** It moved to `/rediger-kart` without a redirect and serves the same page, whose

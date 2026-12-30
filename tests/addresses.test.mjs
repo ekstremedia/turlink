@@ -69,12 +69,18 @@ function oldAddresses() {
 /**
  * An address as a whole, in any language: what is before it starts a string, an attribute or a URL, and what is after it ends
  * it, so that `/login/passkey`, `/map/outdoor.json` and `/api/trips/…` are not taken for pages. A `{name}` of the table
- * stands for a value, a placeholder or nothing, where the code adds the value to the string.
+ * stands for a value, a placeholder or nothing, where the code adds the value to the string. In the middle of an address it
+ * also stands for a value joined in: `'/routes/' + id + '/author'`.
  */
 function addressPattern(addresses) {
     const value = String.raw`(?:\$\{(?:[^{}]|\{[^{}]*\})*\}|\{[^{}]*\}|[\w%+-]+)?`;
+    const joined = String.raw`["'\x60]\s*\+\s*[^"'\x60\n]+?\s*\+\s*["'\x60]`;
+    const part = (name, index, parts) => {
+        if (!name.startsWith('{')) return name;
+        return index < parts.length - 1 ? `(?:${joined}|${value})` : value;
+    };
     const any = addresses
-        .map((address) => address.split('/').map((part) => (part.startsWith('{') ? value : part)))
+        .map((address) => address.split('/').map(part))
         .map((parts) => parts.join('/'))
         .join('|');
     const before = String.raw`^|[\s"'\x60(=\[>:]|turlink\.no|localhost:\d+|["'\x60]\$?\{[^{}]*\}`;
@@ -154,6 +160,8 @@ test('an old address is found however it is written, and an endpoint is not take
         'https://turlink.no/es/gpx#draw',
         '<a href={{ "/admin/users" }}>',
         'path(`/routes/${route.id}/author`)',
+        "path('/routes/' + props.anchor + '/author')",
+        "path('/routes/' + encodeURIComponent(id) + '/author')",
     ]) {
         assert.equal(link.match(old)?.length, 1, link);
     }

@@ -1771,7 +1771,7 @@
         "src/support/walk_card.rs": "663cbe828be0565589046942",
         "bin/make-walk-card.mjs": "7dc9782f1bbd46a4b34761e9",
         "tests/public_pages.rs": "023311e905844c43cacba947",
-        "tests/addresses.test.mjs": "46376af5cc9909bb7d4f04f1",
+        "tests/addresses.test.mjs": "65639615eb4ec2bd47918aee",
         "tests/landing.rs": "d302e29b6c0bdc7ebb977513",
         "tests/changelog.test.mjs": "8b9fbaf60e9e1509c3b214c3",
         "tests/sources.test.mjs": "bc20bbb6c0adb0d918a8d710",
@@ -1787,7 +1787,7 @@
         "docs/seo.md#A new page": "9abd1c14b438f5612a9e303f",
         "docs/seo.md#The rules": "0ae053581a085c8c451b2982",
         "docs/seo.md#A shared link": "d2052ba0063ae93e38624fa2",
-        "docs/seo.md#Moving a page": "9343c6cf27abf190c66d4340",
+        "docs/seo.md#Moving a page": "fded46fcf8a49ea3cd157d59",
         "AGENTS.md#Pages": "ad30771d8e7ba64b5b512423",
         "AGENTS.md#Sources and licences": "7fb7ca596dc93ddcd70d0a68"
     },
