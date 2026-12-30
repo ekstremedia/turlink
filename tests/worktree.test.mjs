@@ -171,6 +171,30 @@ test('every site gets the accounts of the main checkout’s .env, and a later ru
     assert.doesNotMatch(again.all + read('psql.log') + read('env.log'), /made up|Made Up|walker/);
 });
 
+test('weather and radar come along when the main checkout has them on, and only then', async (t) => {
+    const { root, main, ok, tool } = await scratch(t);
+    const env = join(main, '.env');
+    const before = readFileSync(env, 'utf8');
+    const agent = 'YR_USER_AGENT="made-up test@example.com"\n';
+    const directory = join(root, 'turlink-web-trial');
+    const switches = () => [setting(directory, 'YR_ENABLED'), setting(directory, 'RADAR_ENABLED')];
+
+    writeFileSync(env, `${before}YR_ENABLED=true\nRADAR_ENABLED=true\n`);
+    ok(tool, 'worktree', { args: ['name=trial'] });
+    assert.deepEqual(switches(), ['false', 'false'], 'without a user agent nobody is asked');
+
+    writeFileSync(env, `${before}${agent}RADAR_ENABLED=true\n`);
+    ok(tool, 'site', { args: ['name=trial'] });
+    assert.deepEqual(switches(), ['false', 'true']);
+
+    writeFileSync(env, `${before}${agent}YR_ENABLED=true\nRADAR_ENABLED=true\n`);
+    const run = ok(tool, 'site', { args: ['name=trial', 'with=warnings'] });
+    assert.deepEqual(switches(), ['true', 'true']);
+    assert.equal(setting(directory, 'WARNINGS_ENABLED'), 'true');
+    assert.match(run.stdout, /verified: warnings,weather,radar/);
+    assert.doesNotMatch(run.all, /test@example/);
+});
+
 test('a site whose branch cannot make the accounts starts without them, and says so', async (t) => {
     const { root, ok, tool, base } = await scratch(t);
     writeFileSync(join(root, 'accounts.fails'), '');

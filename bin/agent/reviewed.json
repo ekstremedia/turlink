@@ -1568,7 +1568,7 @@
         "docs/passkeys.md#A banned account": "f1641c211f79bda8a6bf338e"
     },
     "worktrees": {
-        "bin/worktree.sh": "d59bbc7efff364dcd2a1cb7d",
+        "bin/worktree.sh": "facd41a765e34a0a260fed51",
         "src/console/local_accounts.rs": "c8369a7284ddfcd46d249293",
         "src/config/local_accounts.rs": "47bae0974d75edc675567d28",
         "docker-compose.yml": "f70d37a24da10647eeca7e34",
@@ -1579,13 +1579,13 @@
         "bin/lib/account-copy.sh": "3f0b7e67b1228838ae78ad5f",
         "bin/sync-tables.txt": "ab7b6898c76da9f401dba664",
         "docker/supervisor/supervisord.conf": "171899898320d1d194dc6e70",
-        "tests/worktree.test.mjs": "c6538388a41c217b4d0bc06e",
+        "tests/worktree.test.mjs": "1f2fff132e40a3e3ab7fd63f",
         "tests/ci.test.mjs": "4dda1e2df230c6feff4db163",
         "tests/worktree_refusals.test.mjs": "215b482884fa99c9e3412fc9",
         "tests/worktree_remove.test.mjs": "4fa9bc924a8688e40df9ab45",
         "tests/sync_prod.rs": "e40ea3a50ab352dc0af9c684",
         "docs/getting-started.md#A second clone": "24f05a6fb64be429e2efc8b2",
-        "docs/getting-started.md#A site for a worktree": "48df0c34e6c491dcf76ce69e",
+        "docs/getting-started.md#A site for a worktree": "d88db5e2fa7d39c16090dc0d",
         "AGENTS.md#Starting a task": "fae264c754623487c4ed86a0",
         "CONTRIBUTING.md#Changing something": "148857f129482805c64c2ab9"
     },
