@@ -855,7 +855,7 @@
         "resources/css/edit-dock.css": "1725c24aeceb0cf69b666e82",
         "resources/css/walk-editor.css": "606ba68648378a79ab915fa6",
         "resources/js/map/suggest-layer.ts": "bc681424921bba39e17afb4d",
-        "resources/js/pages/Gpx.vue": "1491b63eb8120f78c018e565",
+        "resources/js/pages/Gpx.vue": "151da21d6a6f45cc13bd2131",
         "resources/js/gpx/parser.ts": "9fbe14ed55edb9357e1d8553",
         "resources/js/gpx/recorded-walk.ts": "4b46f8528be4669192fd2860",
         "resources/js/gpx/parse.ts": "7023ac198aa39b4e9242e6c5",
