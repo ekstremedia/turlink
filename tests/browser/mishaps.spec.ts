@@ -9,6 +9,7 @@ import { register } from './accounts-support';
 import { administrator } from './administrator';
 import { databaseMissing, readMarker } from './database';
 import { steadyGeolocation } from './geolocation';
+import { halfway, release } from './motion-support';
 import { emptyCatalogue, fixture, liveMapReady, mapReady } from './support';
 import { START, routeFrom, seedTrip } from './trips-support';
 
@@ -218,10 +219,14 @@ test.describe('with motion', () => {
             };
             requestAnimationFrame(look);
         });
-        await box.locator('> .modal-head button').click();
-        await page.waitForTimeout(600);
+        // Held on its way out for a few frames, so that a slow machine has drawn some of it too.
+        await halfway(page, () => box.locator('> .modal-head button').click());
+        const drawn = () => page.evaluate(() => (window as any).heights.length as number);
+        const held = await drawn();
+        await expect.poll(drawn).toBeGreaterThan(held + 2);
+        await release(page);
+        await expect(box).toBeHidden();
         const heights = await page.evaluate(() => (window as any).heights as string[]);
-        expect(heights.length).toBeGreaterThan(5);
         return [...new Set(heights)];
     }
 
