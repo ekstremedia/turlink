@@ -703,8 +703,8 @@ function onKey(event: KeyboardEvent) {
         document.querySelector<HTMLElement>('[data-testid="map-layers"]')?.focus();
     } else if (half.value) {
         hideSheet();
-    } else if (selectedFriend()) {
-        state.live?.dismiss();
+    } else if (state.live?.state.profile) {
+        state.live.dismiss();
     } else if (ui.weatherOpen) {
         closeWeather(ui);
     } else if (ui.fullscreen) {

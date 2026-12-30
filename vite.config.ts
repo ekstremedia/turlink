@@ -123,6 +123,14 @@ export default defineConfig({
         environment: 'jsdom',
         // Vitest's five seconds are too few for a whole screen on a machine that is busy building something else.
         testTimeout: 15_000,
+        // Only with `--coverage`, as in CI. A file that no test loads counts too.
+        coverage: {
+            provider: 'v8',
+            include: ['resources/js/**'],
+            reporter: ['text-summary', 'lcov'],
+            reportsDirectory: 'target/coverage/web',
+            thresholds: { lines: 90 },
+        },
         // Vapor exists only in Vue's bundler build. Node's own resolution of `vue` finds the
         // CommonJS build, which has none, and a Vapor component then fails with
         // "defineVaporComponent is not a function". Point tests at the build the browser gets.

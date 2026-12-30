@@ -9,7 +9,7 @@ import { expect, test, type Locator, type Page, type Request } from '@playwright
 import { axeViolations, judge } from './accessibility';
 import { steadyGeolocation } from './geolocation';
 import { notice } from './outings-support';
-import { emptyCatalogue, liveLayers, liveMapReady, sourceData, stubImagery } from './support';
+import { emptyCatalogue, liveLayers, liveMapReady, sourceData, stubImagery, zoneMade } from './support';
 import { nowcast, week } from './weather-support';
 
 /** Set to a directory to keep pictures there. */
@@ -826,8 +826,7 @@ test.describe('at a position', () => {
         await page.getByTestId('map-zone-add').click();
         await expect(chip(page)).toHaveCount(0);
         await page.getByTestId('map-zone-confirm').click();
-        await expect(page.getByTestId('map-zones').locator('li')).toHaveCount(1);
-        await page.keyboard.press('Escape');
+        await zoneMade(page);
 
         const combined = new RegExp(`^${SAID}\\. Været her: `);
         await expect(chip(page)).toHaveAccessibleName(combined);

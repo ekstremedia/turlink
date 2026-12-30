@@ -5,6 +5,12 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Run the checks on every pull request and every push to `main`, without a label. A new push stops the run before it,
+  and one check, “All checks”, tells whether everything passed.
+- Measure how much of the code the tests run, and ask for at least 90 per cent of the lines in Rust and in the browser.
+- Keep a friend's open profile when the server is slow to confirm a new position. It is out of sight while it waits, comes
+  back with the focus it had, and Escape closes it meanwhile too. It used to close for good.
+- Fit “Create route” in the map's bar at 320 px on Linux, where letters are set on whole pixels.
 - Add photos from the editor, route preview and walk. The gallery places a selected picture by GPS, capture time
   or hand. Hover or tap a group on the selected route to browse up to three thumbnails at a time.
   Both AVIF sizes keep the camera's GPS coordinates, with a warning before publication.

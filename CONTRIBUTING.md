@@ -30,8 +30,8 @@ applies to reports, discussions and reviews.
 5. Run the checks that cover the change. [Testing](docs/testing.md) says which.
 6. Open the pull request, and say what you ran, what you did not run, and what you looked at yourself.
 
-A maintainer reviews each pull request and adds the `ci` label to start the checks. Subsequent pushes run them
-again while that label remains.
+The checks start by themselves, and a new push stops those of the one before it. For your first pull request a
+maintainer starts them. A maintainer reviews every pull request, and “All checks” must pass before a merge.
 
 ### Reviewing a pull request
 

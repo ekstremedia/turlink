@@ -2279,7 +2279,10 @@ test('DEV replay rejects lookalikes and cancels outstanding reads on a cross-tab
                 } finally {
                     resolveRead();
                 }
-                await expect.poll(() => page.evaluate(() => localStorage.getItem('turlink-account-id'))).toBeNull();
+                // Logging out loads a new page, and a question asked in that moment has no page to answer it.
+                await expect
+                    .poll(() => page.evaluate(() => localStorage.getItem('turlink-account-id')).catch(() => 'loading'))
+                    .toBeNull();
                 await expect(page.getByTestId('mark-pick')).toHaveCount(0);
                 expect(foreign).toEqual([]);
                 const answer = await page.request.post('/login', {

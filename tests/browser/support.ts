@@ -540,6 +540,17 @@ export async function liveMapReady(page: Page) {
     expect(box!.height, 'the map has no height').toBeGreaterThan(200);
 }
 
+/**
+ * After a hidden zone is made the settings come back with it in their list, and this closes them again. The list fills first,
+ * behind the closed dialog: an Escape sent in between closes nothing, and the dialog then covers the map's buttons.
+ */
+export async function zoneMade(page: Page) {
+    await expect(page.getByTestId('map-zones').locator('li')).toHaveCount(1);
+    await expect(page.getByTestId('map-settings')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('map-settings')).toBeHidden();
+}
+
 // ---------------------------------------------------------------------------------------------
 // The route finder (`docs/map-screen.md`). It opens on marked routes, and the person's own walks are its second view.
 
