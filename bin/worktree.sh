@@ -547,7 +547,14 @@ build() {
 
 # `copy_from_main <script> [argument…]`: what the main checkout's site has, into this worktree's. The worktree's own
 # script knows its tables; the one of the checkout that make was run in can be older and leave some out without a word.
-copy_from_main() (
+copy_from_main() {
+	local script="$1"
+	shift
+	own_script "$script" turlink "$database" "$@"
+}
+
+# `own_script <script> [argument…]`: a script of the worktree's own that reads or writes the stack's databases.
+own_script() (
 	script="$dir/bin/$1"
 	[ -x "$script" ] || script="$here/bin/$1"
 	shift
@@ -555,7 +562,7 @@ copy_from_main() (
 	unset PGHOSTADDR PGSERVICE PGSERVICEFILE
 	export PGHOST=127.0.0.1 PGPORT="$db_port" PGUSER="$db_user" PGPASSWORD="$db_password" PGCONNECT_TIMEOUT=3
 	PATH="$(dirname "$psql_bin"):$PATH"
-	exec "$script" turlink "$database" "$@"
+	exec "$script" "$@"
 )
 
 # Only with=account can copy the local account and its trips. bin/copy-account.sh leaves an existing
@@ -620,14 +627,10 @@ make_accounts() {
 	) || echo "note: the accounts in .env are not all on this site; the reason is above, and make site tries again"
 }
 
-# Something for the administrator to answer, from the test user, when the main checkout has both: a friend request, the
-# route suggestion kept there, and photos on the route it names. No mail is sent for them.
+# Something for the administrator to answer, from the test user, when both have an account. No mail is sent for it.
 review_requests() {
-	local route suggestion="$main/storage/app/review-suggestion.json"
 	[ -n "$(read_env TEST_USER_PASSWORD "$main/.env")" ] && [ -n "$(read_env TEST_ADMIN_PASSWORD "$main/.env")" ] || return 0
-	route="$(read_env TEST_REVIEW_ROUTE "$main/.env")"
-	[ -f "$suggestion" ] || suggestion=''
-	copy_from_main review-requests.mjs "$dir" ${route:+"--route=$route"} ${suggestion:+"--suggestion=$suggestion"} ||
+	own_script review-requests.mjs "$database" "$dir" ||
 		echo "note: the test user's requests are not all there; the reason is above, and make site tries again"
 }
 

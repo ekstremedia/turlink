@@ -234,18 +234,13 @@ test('the test user’s requests are added to a running site when the main check
     assert.doesNotMatch(read('app.log'), /^review/m);
 
     const env = join(main, '.env');
-    const accounts = `${readFileSync(env, 'utf8')}TEST_USER_PASSWORD=a\nTEST_ADMIN_PASSWORD=b\n`;
-    writeFileSync(env, accounts);
+    writeFileSync(env, `${readFileSync(env, 'utf8')}TEST_USER_PASSWORD=a\nTEST_ADMIN_PASSWORD=b\n`);
     ok(tool, 'site', { args: ['name=trial'] });
-    const site = `review turlink turlink_wtrial ${realpathSync(join(root, 'turlink-web-trial'))}`;
-    assert.ok(read('app.log').includes(`${site}\n`));
+    const directory = realpathSync(join(root, 'turlink-web-trial'));
+    assert.ok(read('app.log').includes(`review turlink_wtrial ${directory}\n`));
 
-    const suggestion = join(main, 'storage/app/review-suggestion.json');
-    write(suggestion, '{}');
-    writeFileSync(env, `${accounts}TEST_REVIEW_ROUTE="/kart#1/2/3&r=x"\n`);
     writeFileSync(join(root, 'review.fails'), '');
     const failed = ok(tool, 'site', { args: ['name=trial'] });
-    assert.ok(read('app.log').includes(`${site} --route=/kart#1/2/3&r=x --suggestion=${realpathSync(suggestion)}\n`));
     assert.match(failed.stdout, /note: the test user's requests are not all there/);
 });
 

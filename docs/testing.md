@@ -107,8 +107,8 @@ database checks if the URL or `psql` is missing. `make verify` checks for these 
 
 ## Made-up data and no outside services
 
-Make up the tracks for a test (`npm run fixtures` writes ours). The only real walks here are the examples in `gpx/` and `public/examples/`,
-shared on purpose. Forecasts, warnings, radar, imagery and mail are faked, and no test may ask the real service.
+Make up the tracks for a test (`npm run fixtures` writes ours). The only real walks here are the examples in `gpx/`,
+`public/examples/` and `tests/fixtures/review-requests/`, shared on purpose. Forecasts, warnings, radar, imagery and mail are faked, and no test may ask the real service.
 
 ## Flaky or broken
 

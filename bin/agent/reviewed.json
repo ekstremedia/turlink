@@ -1160,7 +1160,7 @@
         "tests/fixtures/api/walker-search.json": "efa36760e5ddb0dd13f0dc34",
         "tests/browser/big.spec.ts": "afc59b8e50a98a170399d93f",
         "tests/test_databases.rs": "94b0fed715e2ec96ddc1538c",
-        "docs/testing.md#Testing": "4d44007198bbe3da982d793c",
+        "docs/testing.md#Testing": "a97297224f5f7b9949e10a2d",
         "AGENTS.md#Checks": "0e8b6044cd4435cab581c8e1",
         "tests/fixtures/api/README.md#API response fixtures": "78768ce374184f094ef82620"
     },
@@ -1572,9 +1572,9 @@
         "docs/passkeys.md#A banned account": "f1641c211f79bda8a6bf338e"
     },
     "worktrees": {
-        "bin/worktree.sh": "8bcc6008dfaced566ca0c47d",
+        "bin/worktree.sh": "7428a778ed9eb51564cbcd05",
         "bin/worktree-admin.sh": "78d8bcab357c98fd0513b61b",
-        "bin/review-requests.mjs": "1ca03b7f9fd4459f965099d9",
+        "bin/review-requests.mjs": "5d133dced648d4c168936900",
         "src/console/local_accounts.rs": "da1ff2b8b7c5e63408f8de48",
         "src/config/local_accounts.rs": "47bae0974d75edc675567d28",
         "docker-compose.yml": "d2dfc4d5498d3367919ef7aa",
@@ -1585,15 +1585,15 @@
         "bin/lib/account-copy.sh": "3f0b7e67b1228838ae78ad5f",
         "bin/sync-tables.txt": "ab7b6898c76da9f401dba664",
         "docker/supervisor/supervisord.conf": "171899898320d1d194dc6e70",
-        "tests/worktree.test.mjs": "498d091a801632a8017e9ea4",
-        "tests/review_requests.test.mjs": "8c42fa49ace3e34fcac44573",
+        "tests/worktree.test.mjs": "e9f42a8c1ed234e74a87a1e2",
+        "tests/review_requests.test.mjs": "80432e06f291d02c56c16a50",
         "tests/ci.test.mjs": "416fc682fcc6008043c3f0b3",
         "tests/worktree_refusals.test.mjs": "215b482884fa99c9e3412fc9",
         "tests/worktree_remove.test.mjs": "4fa9bc924a8688e40df9ab45",
         "tests/sync_prod.rs": "e40ea3a50ab352dc0af9c684",
         "docs/getting-started.md#A second clone": "24f05a6fb64be429e2efc8b2",
         "docs/getting-started.md#A site for a worktree": "b811b6a51af592e6344f8658",
-        "AGENTS.md#Starting a task": "fae264c754623487c4ed86a0",
+        "AGENTS.md#Starting a task": "81325fc10558dfe58f8428f9",
         "CONTRIBUTING.md#Changing something": "148857f129482805c64c2ab9"
     },
     "weather": {

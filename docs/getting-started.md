@@ -86,17 +86,11 @@ The login page of these sites has a button that signs you in as the administrato
 `make accounts` lists the site's accounts, with the passwords in `.env` that still open them. It shows them in the
 terminal, so do not paste the output anywhere.
 
-With both accounts filled in, every worktree site also starts with something to answer. The test user has sent the
-administrator a friend request. Two more things are up to you:
-
-- **Photos to review.** Add `TEST_REVIEW_ROUTE=` to the main checkout's `.env` with a link to a route that somebody has
-  shared on the main site (`…/kart#…&r=…`). The new site gets a copy of that route, owned by the administrator. The test
-  user has put a parking and a water marker on it, and four photos wait at `/admin/turforslag`.
-- **A suggested route.** Suggest one on any worktree site, then keep it in the main checkout, where Git ignores it. Set
-  `PGHOST`, `PGPORT`, `PGUSER` and `PGPASSWORD` for the stack's database first:
-  `bin/review-requests.mjs save turlink_w… ROUTE_ID > ../turlink/storage/app/review-suggestion.json`
-
-None of this sends mail when the site is set up. What you do with it afterwards does.
+With both accounts filled in, every worktree site also starts with something to answer, the same for everybody. The test
+user has sent the administrator a friend request, suggested a route, and added four photos to a route of the
+administrator's: two along it, and one each on a parking and a water marker. The route and the photos wait at
+`/admin/turforslag`. None of this sends mail when the site is set up. What you do with it afterwards does. The routes and
+photos are in `tests/fixtures/review-requests`, shared on purpose.
 
 ## Mail
 
