@@ -632,7 +632,7 @@ configure_map() (
 # A running server can still be using older settings. Probe only its local port, never a URL from APP_URL.
 map_page() {
 	[[ "$1" =~ ^[1-9][0-9]{0,4}$ ]] && [ "$1" -le 65535 ] && [ "$1" != 8140 ] || return 1
-	curl -qfs --noproxy '*' --max-time 3 "http://localhost:$1/map"
+	curl -qfs --noproxy '*' --max-time 3 "http://localhost:$1/kart"
 }
 
 # The map's public Inertia switches. Missing fields and an unreachable map must not read as off.
@@ -663,10 +663,10 @@ verify_site() {
 		die "the home page did not return HTTP 200; see $dir/target/site/server.log"
 	# Only map options have a served switch to check.
 	[ -n "$features" ] && [ "$features" != account ] || return 0
-	page="$(map_page "$port")" || die "the site did not serve /map"
+	page="$(map_page "$port")" || die "the site did not serve /kart"
 	for feature in weather radar warnings satellite; do
 		if wants "$feature" && [ "$(map_switch "$feature" "$page")" != on ]; then
-			die "/map does not have $feature enabled; check the site's build and settings"
+			die "/kart does not have $feature enabled; check the site's build and settings"
 		fi
 	done
 	if wants weather; then verify_weather "$url"; fi

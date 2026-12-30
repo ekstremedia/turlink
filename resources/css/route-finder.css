@@ -1,7 +1,7 @@
 /*
  * The finder's public view, "Marked routes" (`components/routes/`). Imported by that chunk alone, so it comes with the chunk
- * (`components/map/route-finder-source.ts`), not with `/map`. The panel, its head, the field's box, the rows and the headings
- * are the finder's own (`map.css`).
+ * (`components/map/route-finder-source.ts`), not with `/kart`. The panel, its head, the field's box, the rows and the
+ * headings are the finder's own (`map.css`).
  */
 .route-root,
 .route-public,

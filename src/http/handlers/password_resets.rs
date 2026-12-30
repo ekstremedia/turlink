@@ -24,7 +24,8 @@ use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde_json::json;
 
 use crate::http::handlers::password::sign_in_again;
-use crate::http::handlers::sessions::say_where_to_write;
+use crate::http::handlers::profile;
+use crate::http::handlers::sessions::{self, say_where_to_write};
 use crate::http::middleware::browser::ThisBrowser;
 use crate::http::middleware::recent_sign_in;
 use crate::mail::ResetPasswordMail;
@@ -32,6 +33,14 @@ use crate::models::{Standing, User};
 use crate::support::Locale;
 use crate::support::locale::text_key;
 use crate::support::security_mail::{self, Change};
+
+/// The address of the page that asks for a link, without the language's prefix. Its form posts to
+/// `/forgot-password`, which stays.
+pub const PATH: &str = "/glemt-passord";
+
+/// Where the page that a link opens is, without the language's prefix: the token follows. Its form posts to
+/// `/reset-password`, which stays.
+pub const RESET_PATH: &str = "/nytt-passord";
 
 /// How many links may be asked for one email address: beside the route's limit for the network address, so
 /// that nobody's mailbox can be filled from many of them.
@@ -61,7 +70,7 @@ pub struct ForgotPassword {
 pub async fn create(locale: Locale) -> laravel::Result<Page> {
     head::merge(
         locale
-            .head("/forgot-password", locale.t("meta.forgot.description"))
+            .head(PATH, locale.t("meta.forgot.description"))
             .title(locale.t("account.forgot.title")),
     );
 
@@ -77,7 +86,7 @@ pub async fn create(locale: Locale) -> laravel::Result<Page> {
                 "nav.",
                 "common.",
             ]),
-            languages => Locale::switcher("/forgot-password"),
+            languages => Locale::switcher(PATH),
         },
     ))
 }
@@ -91,7 +100,7 @@ pub async fn store(
     send_link(locale, &passwords, &form.email).await?;
     inertia::flash("notice", "account.forgot.sent")?;
 
-    Ok(Redirect::to(locale.path("/forgot-password")))
+    Ok(Redirect::to(locale.path(PATH)))
 }
 
 /// Queues the mail with a link for `email`'s account, in `locale`: to an open account, and [`LINKS`] times an
@@ -131,7 +140,7 @@ const TOKEN: AsciiSet = NON_ALPHANUMERIC.remove(b'-').remove(b'_');
 /// The reset page's path and query, without the language's prefix.
 fn reset_page(token: &str, email: &str) -> String {
     format!(
-        "/reset-password/{}?email={}",
+        "{RESET_PATH}/{}?email={}",
         utf8_percent_encode(token, &TOKEN),
         utf8_percent_encode(email, NON_ALPHANUMERIC)
     )
@@ -301,16 +310,16 @@ pub async fn update(
     let mut cookie = None;
     let next = if signed_in.is_some_and(|id| id != user.id) {
         inertia::flash("notice", "account.notice.password_reset_other")?;
-        "/profile"
+        profile::PATH
     } else {
         cookie = sign_in_again(&browser, &auth, &session, user.id, &user.password).await?;
         if cookie.is_some() {
             recent_sign_in::record(&session, user.id);
             crate::support::friend_mail::remember_language(user.id, locale).await;
             inertia::flash("notice", "account.notice.password_reset")?;
-            "/profile"
+            profile::PATH
         } else {
-            "/login"
+            sessions::PATH
         }
     };
 

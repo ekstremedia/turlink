@@ -5,6 +5,13 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Keep a public live link for 30 minutes when the phone that asked for it loses contact. Its page says when contact was
+  lost and goes on by itself. Other links and friends still lose the walk within a minute (#41).
+- Give every page one Norwegian address, the same in all four languages, such as `/kart`, `/logg-inn` and
+  `/turer/{uuid}`. Old addresses answer `301` with the query kept (`src/support/moved.rs`). The GPX tool is at
+  `/rediger-kart`, and `/gpx` still serves it so that installed copies keep working. Form endpoints and the API did not
+  move, except the POST of the locked `/tech-stack` page, now `/teknologi`. A test keeps the old addresses out of our
+  own links.
 - Open a pasted map link every time. A map that had just come to rest could write its own view over the link before it
   was read, and the link was lost.
 - Show the route a link opens when the first position comes before the route does. The map went to the position and

@@ -47,12 +47,12 @@ function again() {
 
 <template>
     <AdminShell :languages="languages">
-        <Link class="admin-link" :href="path('/admin/users')">{{ t('admin.create.back') }}</Link>
+        <Link class="admin-link" :href="path('/admin/brukere')">{{ t('admin.create.back') }}</Link>
         <h1>{{ t('admin.create.title') }}</h1>
         <div v-if="made" class="admin-form">
             <p role="status">{{ t('admin.create.done', { username: `@${made.username}` }) }}</p>
             <NewPassword :password="made.password" />
-            <Link class="btn primary full" :href="path(`/admin/users/${made.id}`)">{{ t('admin.create.open') }}</Link>
+            <Link class="btn primary full" :href="path(`/admin/brukere/${made.id}`)">{{ t('admin.create.open') }}</Link>
             <button type="button" class="btn outline full" @click="again">{{ t('admin.create.another') }}</button>
         </div>
         <form v-else class="admin-form" novalidate @submit.prevent="submit">

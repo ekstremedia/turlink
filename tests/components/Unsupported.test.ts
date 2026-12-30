@@ -1,4 +1,4 @@
-// The check that tells a browser which cannot run the /gpx tool so, with no help from the app's bundle: a classic inline
+// The check that tells a browser which cannot run the /rediger-kart tool so, with no help from the app's bundle: a classic inline
 // script in the document's shell (`resources/views/app.html`). The test reads that very file, builds the part of the page
 // the server makes (the sentence, not shown, and the empty root) and runs the script in jsdom as a browser would, with and
 // without WebAssembly and module scripts. The browser test (`tests/browser/unsupported.spec.ts`) does it in real Chromium

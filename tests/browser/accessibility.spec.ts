@@ -1,4 +1,4 @@
-// Accessibility of everything on /gpx outside the map's canvas, in the BUILT app: the page is tabbed
+// Accessibility of everything on /rediger-kart outside the map's canvas, in the BUILT app: the page is tabbed
 // through in each of its four languages, with a trip open, editing on, the drawing tools out and a suggestion
 // listed, and every stop must be there to see, carry a name in the page's own language, show where the focus is and
 // be big enough to hit with a finger. Then what moves the focus away from a control (an edit that disables the
@@ -35,10 +35,10 @@ import {
 test.setTimeout(120_000);
 
 const LANGUAGES = [
-    { code: 'nb', path: '/gpx', example: 'Prøv eksempelturen' },
-    { code: 'nn', path: '/nn/gpx', example: 'Prøv eksempelturen' },
-    { code: 'en', path: '/en/gpx', example: 'Try the example trip' },
-    { code: 'es', path: '/es/gpx', example: 'Probar la ruta de ejemplo' },
+    { code: 'nb', path: '/rediger-kart', example: 'Prøv eksempelturen' },
+    { code: 'nn', path: '/nn/rediger-kart', example: 'Prøv eksempelturen' },
+    { code: 'en', path: '/en/rediger-kart', example: 'Try the example trip' },
+    { code: 'es', path: '/es/rediger-kart', example: 'Probar la ruta de ejemplo' },
 ] as const;
 
 /** Opens the synthetic trip with a spike and puts the page in its busiest state: editing on and the drawing tools out. */
@@ -328,7 +328,7 @@ for (const language of LANGUAGES) {
     for (const theme of ['dark', 'light'] as const) {
         test(`the landing page, ${language.code}, ${theme}: stops, contrast and axe`, async ({ page }) => {
             await page.addInitScript((theme) => localStorage.setItem('turlink-theme', theme), theme);
-            await page.goto(language.path.replace(/\/?gpx$/, '') || '/');
+            await page.goto(language.path.replace(/\/?rediger-kart$/, '') || '/');
             await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
             await expect(page.locator('html')).toHaveAttribute('lang', language.code);
 
@@ -343,8 +343,8 @@ for (const language of LANGUAGES) {
         test(`the notices, ${language.code}, ${theme}: readable on a phone and on paper`, async ({ page }) => {
             await page.setViewportSize({ width: 320, height: 700 });
             await page.addInitScript((theme) => localStorage.setItem('turlink-theme', theme), theme);
-            for (const documentName of ['privacy', 'terms']) {
-                await page.goto(language.path.replace(/gpx$/, documentName));
+            for (const documentName of ['personvern', 'vilkar']) {
+                await page.goto(language.path.replace(/rediger-kart$/, documentName));
                 await expect(page.locator('html')).toHaveAttribute('lang', language.code);
                 await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
                 await expect(page.locator('main h1')).toBeVisible();
@@ -365,7 +365,7 @@ for (const language of LANGUAGES) {
             page,
         }) => {
             await page.addInitScript((theme) => localStorage.setItem('turlink-theme', theme), theme);
-            await page.goto(language.path.replace(/gpx$/, 'changelog'));
+            await page.goto(language.path.replace(/rediger-kart$/, 'oppdateringer'));
             await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
             await expect(page.locator('.release').first()).toBeVisible();
             expect(faults(await tabThrough(page, { from: 'top' }))).toEqual([]);
@@ -379,7 +379,7 @@ for (const language of LANGUAGES) {
 
         test(`the questions and answers, ${language.code}, ${theme}: stops, contrast and axe`, async ({ page }) => {
             await page.addInitScript((theme) => localStorage.setItem('turlink-theme', theme), theme);
-            await page.goto(language.path.replace(/gpx$/, 'about'));
+            await page.goto(language.path.replace(/rediger-kart$/, 'om'));
             await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
 
             const stops = await tabThrough(page, { from: 'top' });
@@ -449,7 +449,7 @@ for (const theme of ['dark', 'light'] as const) {
 }
 
 test('the language links are four named links, the current one marked', async ({ page }) => {
-    await openPage(page, '/en/gpx');
+    await openPage(page, '/en/rediger-kart');
     await page.locator('.toolbar .lang > summary').click();
     const links = page.locator('.toolbar .lang a');
     await expect(links).toHaveText(['Norsk bokmål', 'Nynorsk', 'English', 'Español']);
@@ -741,11 +741,14 @@ test('the graph tabs are one stop, move with the arrow keys, and show the graph 
     ]);
 });
 
-// The map screen (`/map`), in its four languages and both themes: every stop of the idle screen is visible, named
+// The map screen (`/kart`), in its four languages and both themes: every stop of the idle screen is visible, named
 // in the page's language, ringed and 44 px, its text is 4.5:1 and axe finds nothing; then each of its menus and panels open,
 // the walk's bar with its numbers, the finish dialog with its discard question and the leave question of a walk being
 // recorded, the tool column's targets, and full screen for a visitor who asked for no motion.
-const MAP_SCREENS = LANGUAGES.map((language) => ({ ...language, path: `${language.path.replace(/\/?gpx$/, '')}/map` }));
+const MAP_SCREENS = LANGUAGES.map((language) => ({
+    ...language,
+    path: `${language.path.replace(/\/?rediger-kart$/, '')}/kart`,
+}));
 
 test.describe('the map screen', () => {
     test.use({
@@ -788,7 +791,7 @@ test.describe('the map screen', () => {
             page,
         }) => {
             await page.addInitScript((theme) => localStorage.setItem('turlink-theme', theme), theme);
-            await page.goto('/map');
+            await page.goto('/kart');
             await expect(page.getByTestId('map-record')).toBeVisible();
             await liveMapReady(page);
 
@@ -856,7 +859,7 @@ test.describe('the map screen', () => {
             await register(page, (key) => nb[key]!);
             const uuid = randomUUID();
             await seedTrip(page, uuid, 'Kontrollert tur', routeFrom({ lat: 61.5, lon: 8.3 }));
-            await page.goto('/map');
+            await page.goto('/kart');
             await expect(page.getByTestId('map-record')).toBeVisible();
             await liveMapReady(page);
 
@@ -894,7 +897,7 @@ test.describe('the map screen', () => {
         }) => {
             await page.addInitScript((theme) => localStorage.setItem('turlink-theme', theme), theme);
             await page.addInitScript(() => localStorage.setItem('turlink-record', JSON.stringify({ interval: 2 })));
-            await page.goto('/map');
+            await page.goto('/kart');
             await liveMapReady(page);
             await page.getByTestId('map-record').click();
             await page.getByTestId('map-zone-offer-skip').click();
@@ -962,7 +965,7 @@ test.describe('the map screen', () => {
     }) => {
         for (const [width, height] of VIEWPORTS) {
             await page.setViewportSize({ width, height });
-            await page.goto('/map');
+            await page.goto('/kart');
             await liveMapReady(page);
             const hits = async (...testids: string[]) => {
                 for (const testid of testids) {
@@ -1001,7 +1004,7 @@ test.describe('the map screen', () => {
         await page.addInitScript(() => localStorage.setItem('turlink-record', JSON.stringify({ interval: 2 })));
         for (const [width, height] of VIEWPORTS) {
             await page.setViewportSize({ width, height });
-            await page.goto('/map');
+            await page.goto('/kart');
             await liveMapReady(page);
             await page.getByTestId('map-record').click();
             const skip = page.getByTestId('map-zone-offer-skip');
@@ -1030,7 +1033,7 @@ test.describe('the map screen', () => {
         page,
     }) => {
         await page.emulateMedia({ reducedMotion: 'reduce' });
-        await page.goto('/map');
+        await page.goto('/kart');
         await liveMapReady(page);
         await page.getByTestId('map-layers').click();
         await page.getByTestId('map-fullscreen').click();
@@ -1046,7 +1049,7 @@ test.describe('the map screen', () => {
 });
 
 /**
- * `faults` for the trip map on a phone, whose credits are behind MapLibre's own button (`/map` has its own, R42): it is a
+ * `faults` for the trip map on a phone, whose credits are behind MapLibre's own button (`/kart` has its own, R42): it is a
  * `summary`, which the name check (Playwright's snapshot of the focused element) cannot name; its name is asserted on the
  * element itself where the screen is judged, and axe judges it.
  */
@@ -1147,18 +1150,19 @@ async function seedDevice(page: Page, walks: Seeded[]) {
 }
 
 /**
- * Opens /map on a device that already has `walks`. They are put there from the front page, which doesn't read the device: a
- * /map that is still reading it could find them first, and give the one pause reminder before the test looks.
+ * Opens /kart on a device that already has `walks`. They are put there from the front page, which doesn't read the
+ * device: a /kart that is still reading it could find them first, and give the one pause reminder before the test
+ * looks.
  */
 async function openMapWith(page: Page, walks: Seeded[]) {
     // The recorder makes the database, with its stores; it is listed once they are there.
-    await page.goto('/map');
+    await page.goto('/kart');
     await expect
         .poll(() => page.evaluate(async (name) => (await indexedDB.databases()).some((d) => d.name === name), DEVICE))
         .toBe(true);
     await page.goto('/');
     await seedDevice(page, walks);
-    await page.goto('/map');
+    await page.goto('/kart');
 }
 
 /** Delete the recorder's database while the browser is on a page that doesn't open it. */
@@ -1199,13 +1203,13 @@ test.describe('the map screen: dialogs, placing a zone, notes and the Satellite 
             await page.addInitScript((theme) => localStorage.setItem('turlink-theme', theme), theme);
             await page.addInitScript(() => localStorage.setItem('turlink-record', JSON.stringify({ interval: 2 })));
 
-            /** A fresh device, opened on /map; `seed` puts a history on it before the screen reads it. */
+            /** A fresh device, opened on /kart; `seed` puts a history on it before the screen reads it. */
             const open = async (seed: Seeded[] = []) => {
                 // An earlier scenario can leave a walk that opens its resume dialog in place of the Record button.
                 await page.goto('/');
                 await emptyDevice(page);
                 if (seed.length > 0) return openMapWith(page, seed);
-                await page.goto('/map');
+                await page.goto('/kart');
                 await expect(page.getByTestId('map-record')).toBeVisible();
             };
             const judgeDialogIn = async (testid: string, what: string) => {
@@ -1304,7 +1308,7 @@ test.describe('the map screen: dialogs, placing a zone, notes and the Satellite 
             const { foreign } = await stubImagery(page, baseURL!);
             await page.addInitScript((theme) => localStorage.setItem('turlink-theme', theme), theme);
             await page.addInitScript(() => localStorage.setItem('turlink-record', JSON.stringify({ interval: 2 })));
-            await page.goto('/map');
+            await page.goto('/kart');
             await expect(page.getByTestId('map-record')).toBeVisible();
             await liveMapReady(page);
 

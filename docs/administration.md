@@ -72,7 +72,7 @@ It prints a new password once and signs the account out everywhere. Passkeys sta
 
 ## Reviews
 
-People can submit a route for everybody, and report on published ones. Both wait at `/admin/reviews`, oldest first.
+People can submit a route for everybody, and report on published ones. Both wait at `/admin/turforslag`, oldest first.
 
 - Open the current version and choose **Approve and publish**. This records the review and approval together.
   The list also lets you approve up to 25 routes at once.
@@ -97,5 +97,5 @@ An uploader who edits their own route gets one message.
 
 ## The log
 
-`/admin/actions` shows who did what to which account, when, and the names of the changed fields. It never holds a value,
+`/admin/logg` shows who did what to which account, when, and the names of the changed fields. It never holds a value,
 password, token, note or position. A row about a route opens the submitted copy. Rows are kept for twelve months.

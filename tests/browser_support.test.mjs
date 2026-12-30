@@ -117,7 +117,7 @@ test('a manifest that is not JSON, or lacks the app entry, is its own error, not
     refuses({ manifest: JSON.stringify({ 'resources/js/app.ts': {} }) }, /no entry for resources\/js\/app\.ts/);
 });
 
-test('a non-2xx answer from /gpx names the status and the usual cause of a 400', () => {
+test('a non-2xx answer from the tool names the status and the usual cause of a 400', () => {
     refuses({ status: 400, html: 'Bad Request' }, /HTTP 400.*APP_URL/s);
     refuses({ status: 500, html: '' }, /HTTP 500/);
 });

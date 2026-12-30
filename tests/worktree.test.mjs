@@ -219,7 +219,7 @@ test('one command prepares weather and local routes, checks the map and can be r
     assert.equal(statSync(join(directory, '.env')).mode & 0o777, 0o600);
     assert.doesNotMatch(run.all, /test@example|ignored|YR_OTHER/);
     assert.match(read('app.log'), /^migrate.*\nroutes turlink turlink_wtrial\|.*\nroutes:tiles\|/);
-    assert.match(read('curl.log'), new RegExp(`:${base}/map\\n`));
+    assert.match(read('curl.log'), new RegExp(`:${base}/kart\\n`));
     assert.deepEqual(
         read('curl.log')
             .split('\n')
@@ -272,7 +272,7 @@ test('a site can enable Satellite explicitly and verifies the switch without fet
     assert.equal(setting(directory, 'YR_ENABLED'), 'false');
     const restarted = running(directory);
     assert.notEqual(restarted.server, before.server);
-    assert.match(read('curl.log'), /\/map\n/);
+    assert.match(read('curl.log'), /\/kart\n/);
     assert.doesNotMatch(read('curl.log'), /satellite|imagery|\/tiles\//i);
 
     writeFileSync(join(root, 'map.off'), '');

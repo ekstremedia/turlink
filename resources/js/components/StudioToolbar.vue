@@ -4,9 +4,9 @@
 // the example, "Help"; below 920 px it is the "…" button at the end) and "Export" is the primary button. It is not the
 // site header: the tool is a workspace and has no menu of pages.
 //
-// `/gpx` is the same document for everyone (no session, no cookie), so the page cannot say who is visiting. The link
+// The tool is the same document for everyone (no session, no cookie), so the page cannot say who is visiting. The link
 // to the profile follows the document's `data-account` hint, as the landing page's header does (partials/theme.html).
-// "Help" opens what the site says about itself, with a way into the example trip: the address `/gpx#example` would
+// "Help" opens what the site says about itself, with a way into the example trip: the address's `#example` would
 // not do from this very page, so the button asks the page to open it (`example`).
 //
 // With a trip open that can be edited, the middle of the toolbar is the Overview/Edit switch (a segmented control of
@@ -125,7 +125,7 @@ function tryExample() {
         <div class="bar-end">
             <a
                 class="square when-account"
-                :href="path('/profile')"
+                :href="path('/profil')"
                 :aria-label="t('nav.profile')"
                 :title="t('nav.profile')"
             >
@@ -219,7 +219,7 @@ function tryExample() {
             </button>
             <!-- The toolbar has no room for the profile link on a phone once the Overview/Edit
                  switch is there (below 920 px). -->
-            <a class="when-account" :href="path('/profile')" data-menu="profile">
+            <a class="when-account" :href="path('/profil')" data-menu="profile">
                 <AppIcon name="circle-user-round" />{{ t('nav.profile') }}
             </a>
         </div>

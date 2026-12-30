@@ -294,7 +294,7 @@ function startWalk() {
             >
                 {{ t('admin.mark.sign_out') }}
             </button>
-            <a class="admin-link" :href="path('/map')">{{ t('admin.mark.open_map') }}</a>
+            <a class="admin-link" :href="path('/kart')">{{ t('admin.mark.open_map') }}</a>
         </div>
 
         <template v-if="movable && mark.setup && !unfinished && state !== 'conflict' && mark.routes.length">

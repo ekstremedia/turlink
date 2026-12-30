@@ -307,7 +307,7 @@ async function openWalk() {
                 class="btn outline"
                 target="_blank"
                 rel="noopener"
-                :href="path('/login')"
+                :href="path('/logg-inn')"
             >
                 <AppIcon name="log-in" />{{ t('gpx.walk.login') }}
             </a>

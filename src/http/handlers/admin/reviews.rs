@@ -17,6 +17,9 @@ use crate::config::tiles::Tiles;
 use crate::models::{Action, AdminAction, User};
 use crate::support::{Locale, community};
 
+/// The queue's page. Its forms post under `/admin/reviews` (`routes::admin`).
+pub const PATH: &str = "/admin/turforslag";
+
 /// The queue and the action log open the same comparison of submitted versions.
 pub(super) const SNAPSHOT_PREFIXES: &[&str] = &[
     "admin.reviews.",
@@ -195,10 +198,10 @@ pub async fn index(
     .await?;
     let total = rows.first().map_or(0, |r| r.total as u64);
     let (page, pages) = super::page_within(total, listing.page);
-    let address = request.uri().query().map_or_else(
-        || "/admin/reviews".to_owned(),
-        |query| format!("/admin/reviews?{query}"),
-    );
+    let address = request
+        .uri()
+        .query()
+        .map_or_else(|| PATH.to_owned(), |query| format!("{PATH}?{query}"));
     let mut prefixes = vec!["admin.nav.", "admin.table.", "nav.", "common."];
     prefixes.extend_from_slice(SNAPSHOT_PREFIXES);
     Ok(inertia::render(

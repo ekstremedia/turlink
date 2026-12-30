@@ -1,4 +1,4 @@
-// The account's trips on `/map` in the BUILT app, in a real browser: trips that this browser
+// The account's trips on `/kart` in the BUILT app, in a real browser: trips that this browser
 // never recorded, put on the server the way the app does it, and what the map makes of them.
 //
 //   * ghosts: the account's other trips are drawn under the live line with a footprints marker at each start, named by the trip, and
@@ -41,9 +41,9 @@ function needDatabase() {
     test.skip(missing !== null, missing ?? '');
 }
 
-/** Opens `/map` and waits for the screen and the map behind it. */
+/** Opens `/kart` and waits for the screen and the map behind it. */
 async function openMap(page: Page) {
-    await page.goto('/map');
+    await page.goto('/kart');
     await expect(page.getByTestId('map-record')).toBeVisible();
     await liveMapReady(page);
 }
@@ -170,7 +170,7 @@ test('pressing a marker opens the review: the numbers, the line on the map, a ha
     await expect(page.getByTestId('map-review-play')).toHaveAttribute('data-state', 'idle');
 
     // The pencil uses the map's normal leave guard.
-    await expect(page.getByTestId('map-review-edit')).toHaveAttribute('href', `/trips/${uuid}#edit`);
+    await expect(page.getByTestId('map-review-edit')).toHaveAttribute('href', `/turer/${uuid}#edit`);
     await page.getByTestId('map-review-close').click();
     await expect(page.getByTestId('map-review')).toHaveCount(0);
     await expect(page.getByTestId('map-dock')).toBeVisible();
@@ -398,7 +398,7 @@ for (const [screen, size, pane] of [
         await page.getByTestId('map-layers').click();
         if (!pane) {
             await pressTwice(() => expect(page.getByTestId('map-heat-signin')).toBeVisible());
-            await expect(page).toHaveURL(/\/map$/);
+            await expect(page).toHaveURL(/\/kart$/);
         }
 
         await register(page, t);

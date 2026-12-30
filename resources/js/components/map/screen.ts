@@ -40,7 +40,7 @@ export interface Sharing {
 
 /**
  * What the leave question is about: a link that would leave the page, or Log out (which ends the walk
- * and goes to `/map` signed out).
+ * and goes to `/kart` signed out).
  */
 export type Leaving = { kind: 'link'; address: string } | { kind: 'logout' };
 
@@ -107,7 +107,8 @@ export interface ScreenUi {
     weatherWidth: number;
     /** The finder's one step back, while something stands in its list's place: Escape takes it before it closes the panel. */
     finderBack: (() => void) | null;
-    /** A public route or outing id requested by a `/map` view link (`r=`), or `{ id: null, seq }` to clear an open preview. */
+    /** A public route or outing id requested by a `/kart` view link (`r=`), or `{ id: null, seq }` to clear an open
+     * preview. */
     linkRoute: LinkedRoute | null;
     /** The selected public route or outing, also while its details are collapsed. */
     previewRoute: string | null;

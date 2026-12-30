@@ -188,7 +188,7 @@ const framesInAWhile = (page: Page) =>
 
 /** The finder open, the map over the made-up routes, and their paths drawn. */
 async function open(page: Page) {
-    await page.goto('/map#find');
+    await page.goto('/kart#find');
     await liveMapReady(page);
     await expect(page.getByTestId(`route-row-${A.id}`)).toBeVisible();
     await jumpTo(page, { lat: 61.637, lon: 8.3135 }, 14);
@@ -465,7 +465,7 @@ test('lights many found by name by the filter of their own lines, until the fiel
             const lines = on.length ? map.queryRenderedFeatures({ layers: on }) : [];
             return [on.length, new Set(lines.map((one: any) => one.properties.route)).size];
         });
-    await page.goto('/map#find');
+    await page.goto('/kart#find');
     await liveMapReady(page);
     await jumpTo(page, { lat: 61.637, lon: 8.3135 }, 13);
     await page.getByTestId('route-search').fill('Prøvesti');
@@ -548,7 +548,7 @@ test('lets none of those found go dark while the rest of an answer arrives, also
             },
         });
     });
-    await page.goto('/map#find');
+    await page.goto('/kart#find');
     await liveMapReady(page);
     await jumpTo(page, { lat: 61.637, lon: 8.3135 }, 13);
     await expect(page.getByTestId('route-search')).toBeVisible();
@@ -786,7 +786,7 @@ for (const [width, height] of [
         await weather(page, baseURL!, { full: true });
         await catalogue(context);
         await page.setViewportSize({ width, height });
-        await page.goto('/map#14/61.637/8.3135');
+        await page.goto('/kart#14/61.637/8.3135');
         await liveMapReady(page);
         await page.getByTestId('map-find').click();
         await page.getByTestId('map-weather').click();
@@ -822,7 +822,7 @@ for (const [width, height, lang] of [
     }) => {
         await catalogue(context);
         await page.setViewportSize({ width, height });
-        await page.goto(`${lang}/map#find`);
+        await page.goto(`${lang}/kart#find`);
         // On a phone the panel takes most of the height, so the map is lower than `liveMapReady` asks for.
         await expect
             .poll(() => liveLayers(page).then((layers) => layers.length), { timeout: 30_000 })

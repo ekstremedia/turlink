@@ -52,13 +52,13 @@ impl PublicPage {
     pub fn path(self) -> &'static str {
         match self {
             PublicPage::Front => "/",
-            PublicPage::Map => "/map",
-            PublicPage::Gpx => "/gpx",
-            PublicPage::About => "/about",
+            PublicPage::Map => "/kart",
+            PublicPage::Gpx => "/rediger-kart",
+            PublicPage::About => "/om",
             PublicPage::Sources => "/kilder",
-            PublicPage::Changelog => "/changelog",
-            PublicPage::Privacy => "/privacy",
-            PublicPage::Terms => "/terms",
+            PublicPage::Changelog => "/oppdateringer",
+            PublicPage::Privacy => "/personvern",
+            PublicPage::Terms => "/vilkar",
         }
     }
 

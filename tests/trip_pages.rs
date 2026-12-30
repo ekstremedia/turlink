@@ -1,4 +1,4 @@
-//! The two trip pages: `/trips/{uuid}` for the owner (the `web` group: a session, never a redirect for
+//! The two trip pages: `/turer/{uuid}` for the owner (the `web` group: a session, never a redirect for
 //! the wrong person but a `404`) and `/t/{code}` for a share code (outside the group: no session, no cookie).
 //!
 //! Both are Inertia pages that carry only what the server must decide (the names, the cut's size, whether the GPX is
@@ -31,7 +31,7 @@ async fn the_owner_opens_the_trip_page_in_every_language_and_no_cache_may_keep_i
     let running = site.running_walk(&owner, 30).await;
 
     for (prefix, lang) in LANGUAGES {
-        let page = app.get(format!("{prefix}/trips/{ended}")).acting_as(&owner.user).await;
+        let page = app.get(format!("{prefix}/turer/{ended}")).acting_as(&owner.user).await;
         page.assert_ok()
             .assert_header_contains("cache-control", "private")
             .assert_header_contains("cache-control", "no-store")
@@ -50,7 +50,9 @@ async fn the_owner_opens_the_trip_page_in_every_language_and_no_cache_may_keep_i
                 json!({ "uuid": ended, "name": "Storetoppen", "ended": true, "inStats": true }),
             )
             .has("tilesUrl")
-            .has("languages")
+            // The language switcher goes straight to the trip's own page in the other language.
+            .equals("languages.0.href", format!("/turer/{ended}"))
+            .equals("languages.2.href", format!("/en/turer/{ended}"))
             .has("messages");
         // The page carries no point and no number of the trip: the browser reads them from the account's own route.
         assert!(
@@ -60,7 +62,7 @@ async fn the_owner_opens_the_trip_page_in_every_language_and_no_cache_may_keep_i
 
         // A trip that is still being recorded opens too (the owner reads all of it), and says it has not ended: the
         // share button is not offered for it.
-        app.get(format!("{prefix}/trips/{running}"))
+        app.get(format!("{prefix}/turer/{running}"))
             .acting_as(&owner.user)
             .await
             .assert_ok()
@@ -81,9 +83,9 @@ async fn a_guest_is_sent_to_the_login_page_of_the_language_and_sees_nothing_of_t
     let uuid = site.ended_walk(&owner, 30).await;
 
     for (prefix, _) in LANGUAGES {
-        app.get(format!("{prefix}/trips/{uuid}"))
+        app.get(format!("{prefix}/turer/{uuid}"))
             .await
-            .assert_redirect_to(format!("{prefix}/login"));
+            .assert_redirect_to(format!("{prefix}/logg-inn"));
     }
 
     Ok(())
@@ -106,7 +108,7 @@ async fn nobody_but_the_owner_opens_the_trip_page_and_every_refusal_is_the_same_
         (&world.blocked, "a blocked account"),
         (&world.stranger, "a stranger"),
     ] {
-        let nothing = app.get(format!("/trips/{never}")).acting_as(&who.user).await;
+        let nothing = app.get(format!("/turer/{never}")).acting_as(&who.user).await;
         assert_eq!(nothing.status().as_u16(), 404, "{label}");
         nothing
             .assert_header("referrer-policy", "no-referrer")
@@ -114,7 +116,7 @@ async fn nobody_but_the_owner_opens_the_trip_page_and_every_refusal_is_the_same_
         nothing.assert_inertia().component("Error").equals("error.status", 404);
 
         for trip in [&world.a, &world.b] {
-            let page = app.get(format!("/trips/{trip}")).acting_as(&who.user).await;
+            let page = app.get(format!("/turer/{trip}")).acting_as(&who.user).await;
             assert_eq!(page.status().as_u16(), 404, "{label}");
             assert_eq!(
                 page.text().replace(trip.as_str(), "TRIP"),
@@ -125,19 +127,19 @@ async fn nobody_but_the_owner_opens_the_trip_page_and_every_refusal_is_the_same_
     }
     // A text that is not a uuid is the same refusal.
     for text in ["nope", "12345", "0b6f9a1e-5c3d-4e7a-9b21-7d4c8e2f1a6"] {
-        let page = app.get(format!("/trips/{text}")).acting_as(&world.owner.user).await;
+        let page = app.get(format!("/turer/{text}")).acting_as(&world.owner.user).await;
         assert_eq!(page.status().as_u16(), 404, "{text}");
     }
     // And a code is not a way in to the owner's page.
     let by_code = app
-        .get(format!("/trips/{}", world.link))
+        .get(format!("/turer/{}", world.link))
         .acting_as(&world.stranger.user)
         .await;
     assert_eq!(by_code.status().as_u16(), 404);
 
     // The owner opens both.
     for trip in [&world.a, &world.b] {
-        app.get(format!("/trips/{trip}"))
+        app.get(format!("/turer/{trip}"))
             .acting_as(&world.owner.user)
             .await
             .assert_ok();
@@ -151,7 +153,7 @@ async fn a_deleted_trip_has_no_page(app: Application) -> laravel::Result<()> {
     let site = Site::on(&app, Mount::Account);
     let owner = site.person("mari").await?;
     let uuid = site.ended_walk(&owner, 30).await;
-    app.get(format!("/trips/{uuid}"))
+    app.get(format!("/turer/{uuid}"))
         .acting_as(&owner.user)
         .await
         .assert_ok();
@@ -159,7 +161,7 @@ async fn a_deleted_trip_has_no_page(app: Application) -> laravel::Result<()> {
     site.delete(&owner, &format!("/trips/{uuid}")).await.assert_status(204);
 
     assert_eq!(
-        app.get(format!("/trips/{uuid}"))
+        app.get(format!("/turer/{uuid}"))
             .acting_as(&owner.user)
             .await
             .status()
@@ -332,11 +334,11 @@ async fn the_trip_pages_send_no_text_of_a_drawn_route(app: Application) -> larav
     let code = made.json()["shares"][0]["code"].as_str().unwrap().to_owned();
 
     for (prefix, _) in LANGUAGES {
-        let owned = app.get(format!("{prefix}/trips/{uuid}")).acting_as(&owner.user).await;
+        let owned = app.get(format!("{prefix}/turer/{uuid}")).acting_as(&owner.user).await;
         owned.assert_ok();
         let shared = site.page(&format!("{prefix}/t/{code}")).await;
         shared.assert_ok();
-        let tool = site.page(&format!("{prefix}/gpx")).await;
+        let tool = site.page(&format!("{prefix}/rediger-kart")).await;
         tool.assert_ok();
 
         for key in DRAWN {
@@ -370,13 +372,16 @@ async fn the_trip_pages_send_no_text_of_a_drawn_route(app: Application) -> larav
 #[laravel::test]
 async fn the_trip_pages_stay_small_in_every_language(app: Application) -> laravel::Result<()> {
     // Both pages carry the retry and failure messages for the view and story, even when the view never loads.
-    // Measured after `npm run build`: 16,947 / 16,947 / 16,954 / 17,928 bytes for the owner's page and
-    // 10,465 / 10,469 / 10,570 / 11,032 for the code's.
+    // Measured after `npm run build`: 17,082 / 17,083 / 17,086 / 18,061 bytes for the owner's page and
+    // 10,465 / 10,469 / 10,570 / 11,032 for the code's; each pin is that and half a per cent.
+    // The owner's page was 16,947 / 16,947 / 16,954 / 17,928. It grew by the photo button's two texts (`photos.`, 66
+    // bytes) and one more preloaded chunk (`dispatch`, 69). The Norwegian address adds nothing: `/turer/` is as long as
+    // `/trips/`.
     const PINS: [(&str, usize, usize); 4] = [
-        ("", 17_032, 10_518),
-        ("/nn", 17_032, 10_522),
-        ("/en", 17_039, 10_623),
-        ("/es", 18_018, 11_088),
+        ("", 17_168, 10_518),
+        ("/nn", 17_169, 10_522),
+        ("/en", 17_172, 10_623),
+        ("/es", 18_152, 11_088),
     ];
     let site = Site::on(&app, Mount::Account);
     let owner = site.person("mari").await?;
@@ -391,7 +396,7 @@ async fn the_trip_pages_stay_small_in_every_language(app: Application) -> larave
 
     let mut sizes = Vec::new();
     for (prefix, owner_pin, code_pin) in PINS {
-        let owned = app.get(format!("{prefix}/trips/{uuid}")).acting_as(&owner.user).await;
+        let owned = app.get(format!("{prefix}/turer/{uuid}")).acting_as(&owner.user).await;
         owned.assert_ok();
         let shared = site.page(&format!("{prefix}/t/{code}")).await;
         shared.assert_ok();
@@ -419,7 +424,7 @@ async fn the_trip_pages_of_the_four_languages_name_themselves_in_the_head(app: A
     let code = made.json()["shares"][0]["code"].as_str().unwrap().to_owned();
 
     for (prefix, lang) in LANGUAGES {
-        let owned = app.get(format!("{prefix}/trips/{uuid}")).acting_as(&owner.user).await;
+        let owned = app.get(format!("{prefix}/turer/{uuid}")).acting_as(&owner.user).await;
         owned.assert_see_html(&format!(r#"<html lang="{lang}" data-theme="dark">"#));
         let shared = site.page(&format!("{prefix}/t/{code}")).await;
         shared.assert_see_html(&format!(r#"<html lang="{lang}" data-theme="dark">"#));

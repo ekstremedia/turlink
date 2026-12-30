@@ -342,8 +342,9 @@ export interface CreditsMap {
 }
 
 /**
- * The credits as a shut button, as `/map` has them (`live-map.ts`): one press, one key, from the text the licences ask for. In
- * the corner that is free on a phone: kart3d's dock is at the foot of the map and its controls at the top right.
+ * The credits as a shut button, as `/kart` has them (`live-map.ts`): one press, one key, from the text the licences ask
+ * for. In the corner that is free on a phone: kart3d's dock is at the foot of the map and its controls at the top
+ * right.
  */
 export function addCompactCredits(map: CreditsMap, control: IControl, name: string): void {
     map.addControl(control, 'top-left');

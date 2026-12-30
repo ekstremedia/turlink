@@ -33,7 +33,7 @@ const props = defineProps<{
     perPage: number;
 }>();
 const { path, t, date, number } = useI18n();
-const routeUrl = (id: string) => path('/map?r=' + id);
+const routeUrl = (id: string) => path('/kart?r=' + id);
 const metrics = computed(
     () =>
         [
@@ -79,7 +79,7 @@ function update(change: Partial<Filters>, replace = false, focus?: 'routes' | 'e
     if (filters.edits_page > 1) params.set('edits_page', String(filters.edits_page));
     pending.value = true;
     const current = ++visit;
-    const url = path('/routes/' + props.anchor + '/author') + (params.size ? '?' + params : '');
+    const url = path('/ruter/' + props.anchor + '/forfatter') + (params.size ? '?' + params : '');
     router.get(
         url,
         {},
@@ -178,7 +178,7 @@ async function ask() {
                     >
                         <AppIcon name="user-plus" />{{ t('routes.community.add_friend') }}
                     </button>
-                    <a v-else class="btn outline" :href="path('/friends')" data-testid="author-relationship">
+                    <a v-else class="btn outline" :href="path('/venner')" data-testid="author-relationship">
                         <AppIcon :name="relationship === 'received' ? 'user-plus' : 'check'" />
                         {{ t(`contributor.${relationship}`) }}
                     </a>

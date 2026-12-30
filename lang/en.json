@@ -46,6 +46,7 @@
     "walk.connected": "Connected",
     "walk.first_update": "The first update from the walker will appear here automatically.",
     "walk.lost": "Reconnecting…",
+    "walk.silent": "Lost contact with the phone at {time}. This page updates by itself when it is back.",
     "walk.live": "Live walk",
     "walk.last_position": "Last position at {time}",
     "walk.distance": "Distance",
@@ -1271,6 +1272,7 @@
     "meta.map.title": "Norway hiking map: find trails and record walks",
     "meta.map.description": "See marked trails in Norway on the map, find where you are and record your walk. No account needed.",
     "meta.map.noscript": "The map needs JavaScript. Turn it on in your browser to see the map.",
+    "changelog.note.live_link_waits": "When you follow a walk by link, the page tells you if the phone loses contact and continues when it is back.",
     "changelog.note.friends_form": "Your profile shows how many friend requests are waiting. On the Friends page, choose “Add friend” to open the form.",
     "changelog.note.profile": "Choose your language and theme at the top of each page. On your profile, find friends, statistics and your routes together above the settings.",
 
@@ -1283,6 +1285,7 @@
     "changelog.note.route_authors": "Select an author for their four newest routes, then choose “See all” to search their routes and see public edits.",
     "changelog.note.map_links": "The map now shows the route or place in a link, even if the map is already open.",
     "changelog.note.route_photos": "Add photos while editing or following a route and browse them on the map. Anyone can see published photos and their GPS coordinates.",
+    "changelog.note.norwegian_addresses": "Pages now have Norwegian addresses. Old links still work.",
     "changelog.note.follow_panel": "Open route details alongside the map while following a walk.",
     "changelog.note.route_profile": "Trace the elevation profile on the map and open places from the route details in Google Maps.",
     "changelog.note.editor_map": "Select a waypoint in the GPX editor to centre the map on it.",

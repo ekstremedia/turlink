@@ -164,8 +164,8 @@ vi.mock('../../resources/js/map/live', () => ({
 }));
 
 const LANGUAGES = [
-    { code: 'nb', name: 'Norsk bokmål', href: '/map' },
-    { code: 'en', name: 'English', href: '/en/map' },
+    { code: 'nb', name: 'Norsk bokmål', href: '/kart' },
+    { code: 'en', name: 'English', href: '/en/kart' },
 ];
 
 const fetchTexts = shareSheetSource.texts;
@@ -183,8 +183,9 @@ beforeEach(() => {
         this.removeAttribute('open');
         this.dispatchEvent(new Event('close'));
     };
-    // The page is /map: a link to the same page (the hash of a link, the brand to `/`) is told apart from one that leaves it.
-    window.history.replaceState({}, '', '/map');
+    // The page is /kart: a link to the same page (the hash of a link, the brand to `/`) is told apart from one that
+    // leaves it.
+    window.history.replaceState({}, '', '/kart');
     inertia.reset();
     Object.values(map).forEach((value) => Array.isArray(value) && (value.length = 0));
     map.centred = 0;
@@ -470,7 +471,7 @@ describe('the screen and its ids', () => {
     it('links Create route to the GPX tool’s new route and Home from the brand, in the page’s language', async () => {
         const { host } = await mountScreen();
         expect(accessibleName(id(host, 'map-draw')!)).toBe('Lag rute');
-        expect(id(host, 'map-draw')!.getAttribute('href')).toBe('/gpx#draw');
+        expect(id(host, 'map-draw')!.getAttribute('href')).toBe('/rediger-kart#draw');
         expect(id(host, 'map-home')!.getAttribute('href')).toBe('/');
     });
 
@@ -1290,7 +1291,7 @@ describe('leaving the map while a walk is kept (R34)', () => {
             expect(settings.hasAttribute('href')).toBe(false);
             expect((settings as HTMLButtonElement).disabled).toBe(true);
             finish();
-            await vi.waitFor(() => expect(id(h.host, 'friends-settings')?.getAttribute('href')).toBe('/profile'));
+            await vi.waitFor(() => expect(id(h.host, 'friends-settings')?.getAttribute('href')).toBe('/profil'));
             clickLink(id(h.host, 'friends-settings')!);
             await settle();
             expect(id(h.host, 'map-leave')).not.toBeNull();
@@ -1321,7 +1322,7 @@ describe('leaving the map while a walk is kept (R34)', () => {
             await press(id(screen.host, 'map-leave-go'));
             await settle();
             expect(screen.log.logouts).toBe(1);
-            expect(screen.log.navigated).toEqual(['/map']);
+            expect(screen.log.navigated).toEqual(['/kart']);
         }
     });
 
@@ -1334,7 +1335,7 @@ describe('leaving the map while a walk is kept (R34)', () => {
         expect(id(h.host, 'map-note-logout-failed')?.textContent).toContain('logge ut');
         await press(id(h.host, 'map-menu'));
         await press(id(h.host, 'map-menu-logout'));
-        expect(h.log.navigated).toEqual(['/map']);
+        expect(h.log.navigated).toEqual(['/kart']);
         expect(id(h.host, 'map-note-logout-failed')).toBeNull();
     });
 
@@ -1353,7 +1354,7 @@ describe('leaving the map while a walk is kept (R34)', () => {
             assign,
             href: 'http://localhost/map',
             origin: 'http://localhost',
-            pathname: '/map',
+            pathname: '/kart',
             search: '',
         });
         try {
@@ -1537,8 +1538,8 @@ describe('the menu', () => {
             'map-language-en',
             'map-theme',
         ]);
-        expect(id(host, 'map-menu-login')!.getAttribute('href')).toBe('/login');
-        expect(id(host, 'map-menu-gpx')!.getAttribute('href')).toBe('/gpx');
+        expect(id(host, 'map-menu-login')!.getAttribute('href')).toBe('/logg-inn');
+        expect(id(host, 'map-menu-gpx')!.getAttribute('href')).toBe('/rediger-kart');
     });
 
     it('has the languages as links by their codes, named in full, with the page’s own marked', async () => {
@@ -1547,7 +1548,7 @@ describe('the menu', () => {
         const [nb, en] = [id(host, 'map-language-nb')!, id(host, 'map-language-en')!];
         expect(nb.getAttribute('aria-current')).toBe('page');
         expect(en.getAttribute('aria-current')).toBeNull();
-        expect(en.getAttribute('href')).toBe('/en/map');
+        expect(en.getAttribute('href')).toBe('/en/kart');
         expect(accessibleName(en)).toBe('EN English');
     });
 
@@ -1557,8 +1558,8 @@ describe('the menu', () => {
 
         await press(id(host, 'map-menu'));
         expect(rows(host).slice(0, 6)).toEqual(['profile', 'stats', 'gpx', 'settings', 'about', 'logout']);
-        expect(id(host, 'map-menu-profile')!.getAttribute('href')).toBe('/profile');
-        expect(id(host, 'map-menu-stats')!.getAttribute('href')).toBe('/stats');
+        expect(id(host, 'map-menu-profile')!.getAttribute('href')).toBe('/profil');
+        expect(id(host, 'map-menu-stats')!.getAttribute('href')).toBe('/statistikk');
     });
 
     it('gives a guest no Friends in the navbar', async () => {
@@ -1865,7 +1866,7 @@ describe('the menu', () => {
         await press(id(screen.host, 'map-menu-logout'));
         await settle();
         expect(screen.log.logouts).toBe(1);
-        expect(screen.log.navigated).toEqual(['/map']);
+        expect(screen.log.navigated).toEqual(['/kart']);
     });
 });
 
@@ -2419,10 +2420,10 @@ describe('the toast', () => {
 
 describe('a pasted link', () => {
     it('is read from the event, as the map may have written its own view over it meanwhile', async () => {
-        window.history.replaceState({}, '', '/map#14/61.5/8.8');
+        window.history.replaceState({}, '', '/kart#14/61.5/8.8');
         const screen = await mountScreen();
         const paste = async (hash: string) => {
-            window.dispatchEvent(new HashChangeEvent('hashchange', { newURL: `${location.origin}/map${hash}` }));
+            window.dispatchEvent(new HashChangeEvent('hashchange', { newURL: `${location.origin}/kart${hash}` }));
             await settle();
         };
         await paste('#12/61.7/8.4&satellite');
@@ -2436,7 +2437,7 @@ describe('a pasted link', () => {
 
 describe('the layers', () => {
     it('uses Outdoor for existing preferences, links and prior credit acknowledgement until a local choice', async () => {
-        window.history.replaceState({}, '', '/map#14/61.5/8.8&satellite');
+        window.history.replaceState({}, '', '/kart#14/61.5/8.8&satellite');
         const screen = await mountScreen(setupMap({ settings: { layer: 'satellite', creditsRead: true } }));
         expect(map.started[0]).toMatchObject({ layer: 'outdoor' });
         await press(id(screen.host, 'map-layers'));
@@ -2761,7 +2762,7 @@ describe('the notes', () => {
         screen.ctl.state.notes.signin = true;
         await settle();
         expect(screen.host.querySelector('.map-walk-notes')?.textContent).toContain('Logg inn igjen');
-        expect(screen.host.querySelector('.map-note-link')?.getAttribute('href')).toBe('/login');
+        expect(screen.host.querySelector('.map-note-link')?.getAttribute('href')).toBe('/logg-inn');
     });
 
     it('says a walk the server refused is kept on the device, with its GPX still to export, and tells a deleted walk apart', async () => {
@@ -3087,7 +3088,7 @@ describe('the finder', () => {
         const rows = screen.host.querySelectorAll('button[data-testid^="map-trip-g"]');
         expect(rows).toHaveLength(3);
         expect(rows[0]!.textContent).toContain('1,2\u00a0km');
-        expect(id(screen.host, 'map-finder-signin')!.querySelector('a')!.getAttribute('href')).toBe('/login');
+        expect(id(screen.host, 'map-finder-signin')!.querySelector('a')!.getAttribute('href')).toBe('/logg-inn');
 
         await downloadGpx(screen.host, 'g4');
         // g4 is the newest of the five, a day before the synthetic walk's own day.
@@ -3283,7 +3284,7 @@ describe('the settings and the hidden zones', () => {
     it('links to the other languages and holds the theme switch; nothing is stored for either', async () => {
         const screen = await settingsScreen();
         const links = [...id(screen.host, 'map-setting-language')!.querySelectorAll('a')];
-        expect(links.map((link) => link.getAttribute('href'))).toEqual(['/map', '/en/map']);
+        expect(links.map((link) => link.getAttribute('href'))).toEqual(['/kart', '/en/kart']);
         expect(links[0]!.getAttribute('aria-current')).toBe('page');
         expect(id(screen.host, 'map-setting-theme')!.querySelector('[data-theme-switch]')).not.toBeNull();
         // No mobile-data switch and no optional sensors on the web.
@@ -3676,8 +3677,8 @@ describe('the ghosts and their footprints', () => {
 
         it('opens the saved walk with its sharing choices, without fetching the sheet on the map', async () => {
             const { host, ctl, asked } = await reviewServerTrip();
-            expect(id(host, 'map-trip-page-srv')!.getAttribute('href')).toBe('/trips/srv');
-            expect(id(host, 'map-trip-share-srv')!.getAttribute('href')).toBe('/trips/srv#share');
+            expect(id(host, 'map-trip-page-srv')!.getAttribute('href')).toBe('/turer/srv');
+            expect(id(host, 'map-trip-share-srv')!.getAttribute('href')).toBe('/turer/srv#share');
             expect(ctl.state.sharing.uuid).toBeNull();
             expect(asked).toEqual([]);
         });
@@ -3697,7 +3698,7 @@ describe('the ghosts and their footprints', () => {
         it("writes the page's address with the language's prefix", async () => {
             const { host } = await reviewServerTrip(en);
 
-            expect(id(host, 'map-trip-page-srv')!.getAttribute('href')).toBe('/en/trips/srv');
+            expect(id(host, 'map-trip-page-srv')!.getAttribute('href')).toBe('/en/turer/srv');
         });
 
         it('has neither for a trip that exists on this device only: the server holds no page of it', async () => {
@@ -4638,7 +4639,7 @@ describe('following', () => {
             const harness = setupMap({ follows: script.follows });
             const asked: string[] = [];
             harness.api.shared = async (code) => (asked.push(code), route);
-            window.history.replaceState({}, '', `/map#walk=${CODE}`);
+            window.history.replaceState({}, '', `/kart#walk=${CODE}`);
 
             const screen = await mountScreen(harness);
 
@@ -4646,26 +4647,26 @@ describe('following', () => {
             expect(id(screen.host, 'map-pair')).not.toBeNull();
             expect(screen.host.textContent).toContain('Rute fra Ola');
             // A reload must not start the route again: the code is taken out of the address, in place (no new history entry).
-            expect(inertia.visits.map((visit) => visit.url)).toEqual(['/map']);
+            expect(inertia.visits.map((visit) => visit.url)).toEqual(['/kart']);
         });
 
         it('says it could not follow a code that reads nothing, shows no bar, and still takes the code out of the address', async () => {
             const harness = setupMap({});
             harness.api.shared = async () => ({ status: 404 });
-            window.history.replaceState({}, '', `/map#walk=${CODE}`);
+            window.history.replaceState({}, '', `/kart#walk=${CODE}`);
 
             const screen = await mountScreen(harness);
 
             expect(screen.host.textContent).toContain('Ruten kunne ikke følges');
             expect(id(screen.host, 'map-pair')).toBeNull();
-            expect(inertia.visits.map((visit) => visit.url)).toEqual(['/map']);
+            expect(inertia.visits.map((visit) => visit.url)).toEqual(['/kart']);
         });
 
         it('says nothing of a code whose route was called off while it was on its way', async () => {
             const harness = setupMap({ follows: scripted([{ endM: 480 }]).follows });
             let answer: (reply: typeof route) => void = () => {};
             harness.api.shared = () => new Promise((done) => (answer = done));
-            window.history.replaceState({}, '', `/map#walk=${CODE}`);
+            window.history.replaceState({}, '', `/kart#walk=${CODE}`);
             const screen = await mountScreen(harness);
             screen.ctl.trips.stopFollow();
             answer(route);
@@ -4683,7 +4684,7 @@ describe('following', () => {
         it('ends the route and says so when the link is withdrawn while it is followed', async () => {
             const harness = setupMap({ follows: scripted([{ endM: 480 }]).follows });
             harness.api.shared = async () => route;
-            window.history.replaceState({}, '', `/map#walk=${CODE}`);
+            window.history.replaceState({}, '', `/kart#walk=${CODE}`);
             let status = 204;
             const send = vi.fn(async () => new Response(null, { status }));
             vi.stubGlobal('fetch', send);
@@ -4715,7 +4716,7 @@ describe('following', () => {
             const harness = setupMap({ follows: scripted([{ endM: 480 }]).follows });
             await harness.store.putMeta('zone-offered', 'upload');
             harness.api.shared = async () => route;
-            window.history.replaceState({}, '', `/map#walk=${CODE}`);
+            window.history.replaceState({}, '', `/kart#walk=${CODE}`);
             const send = vi.fn(async () => new Response(null, { status: 404 }));
             vi.stubGlobal('fetch', send);
             const screen = await mountScreen(harness);
@@ -4740,10 +4741,10 @@ describe('following', () => {
             const asked: string[] = [];
             harness.api.shared = async (code) => (asked.push(code), route);
             for (const hash of ['#walk=', '#walk=short', `#walk=${CODE}/../x`, '#walking=1']) {
-                window.history.replaceState({}, '', `/map${hash}`);
+                window.history.replaceState({}, '', `/kart${hash}`);
                 await mountScreen(setupMap({ discovered: accountWith(0) }));
             }
-            window.history.replaceState({}, '', '/map#find');
+            window.history.replaceState({}, '', '/kart#find');
             const screen = await mountScreen(harness);
 
             expect(asked).toEqual([]);
@@ -4967,7 +4968,7 @@ describe('the finder’s groups', () => {
     });
 
     it('is opened by the address /map#find, and the walk being recorded is a row that cannot be pressed', async () => {
-        window.history.replaceState({}, '', '/map#find');
+        window.history.replaceState({}, '', '/kart#find');
         const harness = setupMap({ discovered: accountWith(0) });
         await harness.store.putMeta('zone-offered', 'upload');
         const screen = await mountScreen(harness);
@@ -5272,7 +5273,7 @@ describe('Shared with me and the friend’s trip in review', () => {
             window.dispatchEvent(new Event('pagehide'));
             screen.ctl.trips.concealShared();
             await settle();
-            // As after a log out on `/profile` and Back to the restored map, which hears of it from nothing but storage.
+            // As after a log out on `/profil` and Back to the restored map, which hears of it from nothing but storage.
             if (since === 'out and in again') screen.signedAgain();
             else screen.remember(since === 'logged out' ? null : 99);
             window.dispatchEvent(new Event('pageshow'));
@@ -5488,8 +5489,8 @@ describe('Shared with me and the friend’s trip in review', () => {
         await press(id(screen.host, 'map-trip-w1'));
 
         expect(id(screen.host, 'map-review-owner')).toBeNull();
-        expect(id(screen.host, 'map-review-publish')?.getAttribute('href')).toBe('/trips/w1#suggest');
-        expect(id(screen.host, 'map-review-edit')?.getAttribute('href')).toBe('/trips/w1#edit');
+        expect(id(screen.host, 'map-review-publish')?.getAttribute('href')).toBe('/turer/w1#suggest');
+        expect(id(screen.host, 'map-review-edit')?.getAttribute('href')).toBe('/turer/w1#edit');
     });
 
     async function openFriendTrip(gpx: boolean) {
@@ -6621,7 +6622,7 @@ describe('cutting a trip (Trim turen)', () => {
         it('shows the walk from the end reply and links to its own page until the account changes', async () => {
             const { host, ctl } = await walked({ points: POINTS.slice(0, 13), summary: true });
             await vi.waitFor(() => expect(id(host, 'map-saved-summary')?.textContent).toContain('9 kcal'));
-            expect(id(host, 'map-saved-stats')?.getAttribute('href')).toBe('/trips/' + UUID);
+            expect(id(host, 'map-saved-stats')?.getAttribute('href')).toBe('/turer/' + UUID);
             expect(id(host, 'map-saved-stats')?.textContent).toContain(nb['nav.stats']);
             expect(id(host, 'map-saved-local')).toBeNull();
             await ctl.accountFound(GUEST_PAGE);
@@ -6633,7 +6634,7 @@ describe('cutting a trip (Trim turen)', () => {
         it('offers publishing the newly synced walk until dismissed, never a waiting upload', async () => {
             const { host } = await walked({ points: POINTS.slice(0, 13) });
             await vi.waitFor(() =>
-                expect(id(host, 'map-saved-publish')?.getAttribute('href')).toBe('/trips/' + UUID + '#suggest'),
+                expect(id(host, 'map-saved-publish')?.getAttribute('href')).toBe('/turer/' + UUID + '#suggest'),
             );
             await press(id(host, 'map-note-publish')!.querySelector('button'));
             await vi.waitFor(() => expect(id(host, 'map-saved-publish')).toBeNull());
@@ -6961,7 +6962,7 @@ describe('share view button', () => {
 
         await press(shareBtn);
         expect(writeText).toHaveBeenCalledTimes(1);
-        expect(writeText).toHaveBeenCalledWith(`${location.origin}/map#12/60.2/10.3`);
+        expect(writeText).toHaveBeenCalledWith(`${location.origin}/kart#12/60.2/10.3`);
         expect(id(host, 'map-toast')?.textContent?.trim()).toBe(nb['map.tools.share_copied']);
     });
 
@@ -6990,7 +6991,7 @@ describe('share view button', () => {
 
         await press(id(host, 'map-view-share'));
         expect(share).toHaveBeenCalledTimes(1);
-        expect(share).toHaveBeenCalledWith({ url: `${location.origin}/map#12/60.2/10.3` });
+        expect(share).toHaveBeenCalledWith({ url: `${location.origin}/kart#12/60.2/10.3` });
         expect(writeText).not.toHaveBeenCalled();
         expect(id(host, 'map-toast')).toBeNull();
 
@@ -7003,7 +7004,7 @@ describe('share view button', () => {
         // Any other share failure falls back to clipboard.
         share.mockRejectedValueOnce(new DOMException('Not allowed', 'NotAllowedError'));
         await press(id(host, 'map-view-share'));
-        expect(writeText).toHaveBeenCalledWith(`${location.origin}/map#12/60.2/10.3`);
+        expect(writeText).toHaveBeenCalledWith(`${location.origin}/kart#12/60.2/10.3`);
         expect(id(host, 'map-toast')?.textContent?.trim()).toBe(nb['map.tools.share_copied']);
     });
 });

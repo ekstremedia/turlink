@@ -10,7 +10,9 @@ use laravel::queue::{Queueable, job};
 use laravel::str::Uuid;
 use laravel::view::{data, view};
 
+use crate::http::handlers::admin::reviews;
 use crate::models::User;
+use crate::support::public_pages::PublicPage;
 use crate::support::{Locale, community, map_link};
 
 /// A new or revised route gets a submitter receipt and independent administrator alerts after commit.
@@ -233,21 +235,21 @@ impl Mailable for ReviewNotice {
         let report = event.title.is_none();
         let on_map = || match self.bounds {
             Some(bounds) => map_link::to_route(event.route_id, bounds),
-            None => format!("/map?r={}", event.route_id),
+            None => format!("{}?r={}", PublicPage::Map.path(), event.route_id),
         };
         let (title, body, button, path) = if self.alert && report {
             (
                 locale.t("mail.reviews.alert"),
                 locale.t("mail.reviews.waiting"),
                 locale.t("mail.reviews.review"),
-                "/admin/reviews?kind=reports".to_string(),
+                format!("{}?kind=reports", reviews::PATH),
             )
         } else if self.alert {
             (
                 locale.t("mail.reviews.route_alert"),
                 locale.t("mail.reviews.route_waiting"),
                 locale.t("mail.reviews.route_review"),
-                format!("/admin/reviews?q={}", event.route_id),
+                format!("{}?q={}", reviews::PATH, event.route_id),
             )
         } else if event.amendment {
             let (title, body) = match event.status.as_str() {
@@ -268,14 +270,14 @@ impl Mailable for ReviewNotice {
                 title,
                 body,
                 locale.t("mail.reviews.view_route"),
-                format!("/map?r={}", event.route_id),
+                format!("{}?r={}", PublicPage::Map.path(), event.route_id),
             )
         } else if event.status == "pending" {
             (
                 locale.t("mail.reviews.received"),
                 locale.t("mail.reviews.confirmation"),
                 locale.t("mail.reviews.submissions"),
-                "/gpx#submissions".to_string(),
+                format!("{}#submissions", PublicPage::Gpx.path()),
             )
         } else if report {
             let body = match event.status.as_str() {
@@ -306,7 +308,7 @@ impl Mailable for ReviewNotice {
                 locale.t("mail.reviews.decision"),
                 body,
                 locale.t("mail.reviews.library"),
-                "/gpx#submissions".to_string(),
+                format!("{}#submissions", PublicPage::Gpx.path()),
             )
         };
         let url = format!(

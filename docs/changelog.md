@@ -3,7 +3,7 @@
 TurLink keeps two lists of what has changed:
 
 - [`CHANGELOG.md`](../CHANGELOG.md) is for developers: what changed and why.
-- **What's new** is for the people who use TurLink. The website shows it at `/changelog`, and the apps read the same
+- **What's new** is for the people who use TurLink. The website shows it at `/oppdateringer`, and the apps read the same
   list from [`GET /api/changelog/{locale}`](app-api.md#whats-new). It holds only what has been released to everybody,
   never a merge, a test build or a feature that is switched off.
 

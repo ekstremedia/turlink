@@ -61,7 +61,7 @@ release_date_for_tag() {
 }
 
 # Atomically record the release tag and date for
-# `/tech-stack` (`src/support/tech_stack.rs`). Never stops a deploy or release.
+# `/teknologi` (`src/support/tech_stack.rs`). Never stops a deploy or release.
 write_deployed_note() {
 	local tag="$1"
 	local rel_date dir tmp

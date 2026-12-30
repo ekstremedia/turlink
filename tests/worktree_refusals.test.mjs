@@ -66,7 +66,7 @@ test('status shows only served map switches and only asks this running server on
     const shown = status();
     assert.match(shown, /weather=off radar=on warnings=off satellite=off/);
     assert.doesNotMatch(shown, /private-body/);
-    assert.ok(read('curl.log').endsWith(`http://localhost:${base}/map\n`));
+    assert.ok(read('curl.log').endsWith(`http://localhost:${base}/kart\n`));
 
     writeFileSync(join(root, 'map.fails'), '');
     assert.match(status(), /weather=unknown/);

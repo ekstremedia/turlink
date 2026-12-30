@@ -1,5 +1,5 @@
 //! The headers of an answer that must never be kept or indexed: the page of a share code (`/t/{code}`), whether the
-//! code still reads (`/api/shared/{code}/status`) and the owner's page of a trip (`/trips/{uuid}`).
+//! code still reads (`/api/shared/{code}/status`) and the owner's page of a trip (`/turer/{uuid}`).
 
 use laravel::http::{Next, Request, Response, middleware};
 

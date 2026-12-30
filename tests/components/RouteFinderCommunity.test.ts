@@ -194,7 +194,7 @@ describe('walker routes', () => {
         expect(rows()[3]!.textContent).toContain('Tur 5');
         expect(dialog()!.querySelector('[aria-current]')).toBeNull();
         expect(id(dialog()!, 'author-routes-more')).toBeNull();
-        expect(id(dialog()!, 'author-routes-all')?.getAttribute('href')).toBe('/routes/' + uuid(1) + '/author');
+        expect(id(dialog()!, 'author-routes-all')?.getAttribute('href')).toBe('/ruter/' + uuid(1) + '/forfatter');
         expect(authorReads()).toEqual([recent]);
 
         server.queue.push(
@@ -234,7 +234,7 @@ describe('walker routes', () => {
         await vi.waitFor(() => expect(text(host, 'author-route')).toContain(published.title));
         expect(id(host, 'author-routes-retry')).toBeNull();
         expect(document.activeElement).toBe(id(host, 'author-route'));
-        expect(id(host, 'author-routes-all')?.getAttribute('href')).toBe('/routes/' + uuid(1) + '/author');
+        expect(id(host, 'author-routes-all')?.getAttribute('href')).toBe('/ruter/' + uuid(1) + '/forfatter');
         expect(authorReads()).toEqual([recent, recent]);
     });
 
@@ -302,7 +302,7 @@ describe('walker routes', () => {
         const host = await open('admin', { ascent_m: null, duration_s: null, places: [] });
         await press(id(host, 'route-more'));
         const link = id(host, 'route-admin')!;
-        expect(link.getAttribute('href')).toBe('/admin/reviews?route=' + uuid(1));
+        expect(link.getAttribute('href')).toBe('/admin/turforslag?route=' + uuid(1));
         expect(link.getAttribute('target')).toBe('_blank');
         expect(link.getAttribute('rel')).toContain('noopener');
         expect(id(host, 'route-friend')).toBeNull();
@@ -349,9 +349,9 @@ describe('walker routes', () => {
         expect(text(host, 'route-places')).toContain('Ved elva');
         expect(text(host, 'route-description')).toBe('<b>tekst</b>');
         expect(id(host, 'route-preview')!.querySelector('b')).toBeNull();
-        expect(id(host, 'route-report-signin')!.getAttribute('href')).toBe('/login');
+        expect(id(host, 'route-report-signin')!.getAttribute('href')).toBe('/logg-inn');
         await press(id(host, 'route-more'));
-        expect(id(host, 'route-more-login')!.getAttribute('href')).toBe('/login');
+        expect(id(host, 'route-more-login')!.getAttribute('href')).toBe('/logg-inn');
         expect(id(host, 'route-copy')).toBeNull();
         expect(id(host, 'route-amend')).toBeNull();
         expect(id(host, 'route-report-open')).toBeNull();
@@ -366,7 +366,7 @@ describe('walker routes', () => {
         const host = await open(true);
         post.mockResolvedValueOnce({ status: 409 });
         await press(id(host, 'route-more'));
-        expect(id(host, 'route-amend')!.getAttribute('href')).toBe('/gpx#amend=' + uuid(1) + '.93');
+        expect(id(host, 'route-amend')!.getAttribute('href')).toBe('/rediger-kart#amend=' + uuid(1) + '.93');
         await press(id(host, 'route-copy'));
         await vi.waitFor(() =>
             expect(post).toHaveBeenCalledWith('POST', 'route-plans', { copy_id: uuid(1), copy_revision: '93' }),

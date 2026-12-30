@@ -36,16 +36,16 @@ function showAbout() {
         <BrandMark :href="path('/')" :label="t('nav.home_label')" />
         <nav class="wide-nav" :aria-label="t('nav.main')">
             <a :href="path('/')">{{ t('nav.home') }}</a>
-            <a :href="path('/map')">{{ t('nav.map') }}</a>
-            <a :href="path('/gpx')">{{ t('nav.gpx') }}</a>
+            <a :href="path('/kart')">{{ t('nav.map') }}</a>
+            <a :href="path('/rediger-kart')">{{ t('nav.gpx') }}</a>
             <button type="button" @click="aboutOpen = true">{{ t('nav.about') }}</button>
         </nav>
         <div class="header-end">
             <ReadingTools :languages="languages" />
             <span class="divider"></span>
-            <a class="login when-guest" :href="path('/login')">{{ t('nav.login') }}</a>
-            <a class="btn outline when-guest" :href="path('/register')">{{ t('nav.register') }}</a>
-            <a class="btn outline when-account" :href="path('/profile')"
+            <a class="login when-guest" :href="path('/logg-inn')">{{ t('nav.login') }}</a>
+            <a class="btn outline when-guest" :href="path('/opprett-konto')">{{ t('nav.register') }}</a>
+            <a class="btn outline when-account" :href="path('/profil')"
                 ><AppIcon name="circle-user-round" />{{ t('nav.profile') }}</a
             >
             <button type="button" class="square burger" :aria-label="t('nav.open_menu')" @click="menuOpen = true">
@@ -57,12 +57,12 @@ function showAbout() {
     <AppDialog :open="menuOpen" :title="t('nav.menu')" @close="menuOpen = false">
         <nav class="stack" :aria-label="t('nav.menu')">
             <a :href="path('/')"><AppIcon name="house" />{{ t('nav.home') }}</a>
-            <a :href="path('/map')"><AppIcon name="map-pin" />{{ t('nav.map') }}</a>
-            <a :href="path('/gpx')"><AppIcon name="route" />{{ t('nav.gpx') }}</a>
+            <a :href="path('/kart')"><AppIcon name="map-pin" />{{ t('nav.map') }}</a>
+            <a :href="path('/rediger-kart')"><AppIcon name="route" />{{ t('nav.gpx') }}</a>
             <button type="button" @click="showAbout"><AppIcon name="info" />{{ t('nav.about') }}</button>
-            <a class="when-guest" :href="path('/login')"><AppIcon name="log-in" />{{ t('nav.login') }}</a>
-            <a class="when-guest" :href="path('/register')"><AppIcon name="user-plus" />{{ t('nav.register') }}</a>
-            <a class="when-account" :href="path('/profile')"><AppIcon name="user-round" />{{ t('nav.profile') }}</a>
+            <a class="when-guest" :href="path('/logg-inn')"><AppIcon name="log-in" />{{ t('nav.login') }}</a>
+            <a class="when-guest" :href="path('/opprett-konto')"><AppIcon name="user-plus" />{{ t('nav.register') }}</a>
+            <a class="when-account" :href="path('/profil')"><AppIcon name="user-round" />{{ t('nav.profile') }}</a>
         </nav>
     </AppDialog>
 

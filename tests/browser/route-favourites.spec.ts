@@ -48,7 +48,7 @@ const watched = (page: Page) =>
 /** The finder, searched of what the map shows round the made-up routes. */
 async function open(page: Page) {
     await page.goto('about:blank');
-    await page.goto(`${catalogue.url}/map#find`);
+    await page.goto(`${catalogue.url}/kart#find`);
     await expect.poll(() => liveLayers(page).then((layers) => layers.length), { timeout: 30_000 }).toBeGreaterThan(0);
     await expect(page.getByTestId('route-state')).not.toHaveText(nb['routes.state.searching']!);
     await jumpTo(page, { lat: 61.64, lon: 8.31 }, 11.5);
@@ -372,11 +372,11 @@ test('a guest’s favourite that is gone is told so once it is pressed, and can 
 });
 
 async function logIn(page: Page, username: string) {
-    await page.goto(`${catalogue.url}/login`);
+    await page.goto(`${catalogue.url}/logg-inn`);
     await page.getByLabel(texts('account.field.email'), { exact: true }).fill(`${username}@example.com`);
     await page.getByLabel(texts('account.field.password'), { exact: true }).fill(PASSWORD);
     await page.getByRole('button', { name: texts('account.login.submit'), exact: true }).click();
-    await expect(page).toHaveURL(/\/profile$/);
+    await expect(page).toHaveURL(/\/profil$/);
 }
 
 test('an account’s favourites are there in another browser, the gone one too', async ({ page, browser }) => {
@@ -445,7 +445,7 @@ const noIsKept = (page: Page) =>
 /** The map as it opens, with whatever it asks then. */
 async function openMap(page: Page) {
     await page.goto('about:blank');
-    await page.goto(`${catalogue.url}/map`);
+    await page.goto(`${catalogue.url}/kart`);
     await expect.poll(() => liveLayers(page).then((layers) => layers.length), { timeout: 30_000 }).toBeGreaterThan(0);
 }
 

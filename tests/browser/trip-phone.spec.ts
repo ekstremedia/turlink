@@ -1,4 +1,4 @@
-// A trip's page on a phone (R49 of docs/map-screen.md), in the BUILT app on /gpx: below 920 px the page scrolls, from the
+// A trip's page on a phone (R49 of docs/map-screen.md), in the BUILT app on /rediger-kart: below 920 px the page scrolls, from the
 // top the map (about 60 % of the screen, the whole route in view), our own play row, the name and numbers and the graphs, and
 // no panel of kart3d's lies on the map; the graph's line never leaves its box; from 920 px nothing is changed. The share page
 // and the owner's page have the same view (`sharing.spec.ts`). The walk is made up here, round the middle of the example

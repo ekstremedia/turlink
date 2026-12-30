@@ -1,4 +1,4 @@
-// The live map of `/map` is made by kart3d's `createMapViewer`, so that the map has real
+// The live map of `/kart` is made by kart3d's `createMapViewer`, so that the map has real
 // terrain in 3D and not a tilted flat picture. `startLiveMap` is run with a fake viewer and a fake map (no WebGL), and what is
 // pinned is what TurLink decides: how the viewer is made (our terrain archive, 2D first, no kart3d camera takeover), that our
 // own layers are put on whatever style the viewer reports, that the style's hillshade gives way to kart3d's in 3D, and that

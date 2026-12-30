@@ -157,8 +157,8 @@ export function resolveStyle(style: StyleJson, tilesUrl: string, origin: string)
         throw new Error('the style has no basemap and terrain sources');
     }
     const { sources, sprite, glyphs } = mapResources(style, tilesUrl, origin);
-    // The terrain's credit loses its English label on the source too, as `/map` writes it: the compact credits of a phone
-    // show a source's text as it stands.
+    // The terrain's credit loses its English label on the source too, as `/kart` writes it: the compact credits of a
+    // phone show a source's text as it stands.
     const dem = sources.terrain as { attribution?: string };
     dem.attribution = withoutLabel(dem.attribution ?? '');
 

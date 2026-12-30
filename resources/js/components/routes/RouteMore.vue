@@ -63,7 +63,7 @@ async function copy() {
         });
         if (!session.current() || lifetime.signal.aborted) return;
         if ((status === 200 || status === 201) && typeof body?.id === 'string')
-            window.location.assign(path('/gpx') + '#plan=' + encodeURIComponent(body.id));
+            window.location.assign(path('/rediger-kart') + '#plan=' + encodeURIComponent(body.id));
         else error.value = refusalOf(status, i18n);
     } catch {
         error.value = t('routes.community.failed');
@@ -71,10 +71,10 @@ async function copy() {
         pending.value = false;
     }
 }
-const review = computed(() => path('/admin/reviews') + '?route=' + encodeURIComponent(props.id));
+const review = computed(() => path('/admin/turforslag') + '?route=' + encodeURIComponent(props.id));
 // Keep both ids in the fragment. Opening the editor writes nothing and never silently switches to a newer line.
 const amend = computed(
-    () => path('/gpx') + '#amend=' + encodeURIComponent(props.id) + '.' + encodeURIComponent(props.revision),
+    () => path('/rediger-kart') + '#amend=' + encodeURIComponent(props.id) + '.' + encodeURIComponent(props.revision),
 );
 </script>
 
@@ -133,7 +133,7 @@ const amend = computed(
                     <AppIcon name="shield-check" :size="19" />{{ t('routes.community.admin') }}
                 </a>
             </template>
-            <a v-else class="map-menu-row" data-testid="route-more-login" :href="path('/login')">
+            <a v-else class="map-menu-row" data-testid="route-more-login" :href="path('/logg-inn')">
                 <AppIcon name="log-in" :size="19" />{{
                     props.walk ? t('routes.community.login') : t('routes.community.signin')
                 }}

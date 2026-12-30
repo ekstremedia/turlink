@@ -1,5 +1,5 @@
 /*
- * The colours and the shadow that only the map screen (`/map`) has (`docs/map-screen.md`, R41). The same
+ * The colours and the shadow that only the map screen (`/kart`) has (`docs/map-screen.md`, R41). The same
  * in both themes: they are drawn over a map photo, whose colours are not the theme's. They are tokens like the rest of
  * `tokens.css` (and `tests/design_sources.test.mjs` reads them the same way), but a file of their own: `tokens.css` is
  * inlined in the landing page, which would pay for them in every response without ever drawing them. Imported by `map.css`.

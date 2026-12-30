@@ -61,7 +61,8 @@ test('the ridge beside the hiker stays put as daylight fades', async () => {
 });
 
 test('the example row of the tool has a thumbnail of its own, a few KB, and not the landing photograph', () => {
-    // The 223 KB photograph is the landing page's background; a 38 px thumbnail must not make /gpx download it.
+    // The 223 KB photograph is the landing page's background; a 38 px thumbnail must not make /rediger-kart download
+    // it.
     const thumb = join(root, 'public/images/morning-thumb.webp');
     assert.ok(existsSync(thumb), 'public/images/morning-thumb.webp exists');
     assert.ok(statSync(thumb).size < 4_000, `the thumbnail is ${statSync(thumb).size} bytes`);
@@ -98,7 +99,7 @@ test('the tokens and the shared parts are one file each, read by both kinds of p
         assert.ok(design.includes(`include_str!("../../resources/css/${file}")`));
         assert.ok(!app.includes(file));
     }
-    // The `/tech-stack` rules belong only to the plain `/tech-stack` views.
+    // The `/teknologi` rules belong only to the plain `/teknologi` views.
     assert.ok(design.includes('include_str!("../../resources/css/tech-stack.css")'));
     assert.ok(!app.includes('tech-stack.css'));
     // The quiet page is the landing page, Log in and My profile, so the other pages' stylesheet does not carry it.
@@ -137,7 +138,7 @@ test('the colours are defined once', () => {
     for (const view of plainViews) {
         assert.ok(!/--base:\s*#/.test(read(view)), `${view} defines no colours`);
     }
-    // `/tech-stack` mixes every rock colour from tokens.css rather than writing hex literals.
+    // `/teknologi` mixes every rock colour from tokens.css rather than writing hex literals.
     const techStackLiterals = [...read('resources/css/tech-stack.css').matchAll(/(?<![\w&])#[0-9a-fA-F]{3,8}\b/g)].map(
         (m) => m[0],
     );

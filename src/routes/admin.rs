@@ -48,15 +48,22 @@ pub fn routes(route: &mut Router) {
     }
 }
 
+/// A page's address as the routes of the group write theirs: without `/admin`. What a form posts to is written out below:
+/// those addresses are no pages and are not Norwegian.
+fn below(page: &str) -> &str {
+    page.strip_prefix("/admin").unwrap_or(page)
+}
+
 /// Every module of the panel, with paths relative to `/admin`. Outside local development the
 /// administrator must have confirmed within the last two hours.
 fn modules(route: &mut Router, locale: Locale) {
     route.get("/", async move || dashboard::show(locale).await);
-    route.get("/users", async move |query: Query<users::Listing>, request: Request| {
-        users::index(locale, query, request).await
-    });
-    // Before `/users/{user}`, which would take `create` for an account's number.
-    route.get("/users/create", async move || users::create(locale).await);
+    route.get(
+        below(users::PATH),
+        async move |query: Query<users::Listing>, request: Request| users::index(locale, query, request).await,
+    );
+    // `ny` is a fixed segment, so it wins over the `{user}` of the account's page below, whatever the order.
+    route.get(below(users::CREATE_PATH), async move || users::create(locale).await);
     route.post("/users", async move |admin: Authenticated<User>, request: Request| {
         users::store(admin, request).await
     });
@@ -70,7 +77,7 @@ fn modules(route: &mut Router, locale: Locale) {
         },
     );
     route.get(
-        "/users/{user}",
+        &format!("{}/{{user}}", below(users::PATH)),
         async move |admin: Authenticated<User>, id: Params<i64>| users::show(locale, admin, id).await,
     );
     route.patch(
@@ -112,13 +119,13 @@ fn modules(route: &mut Router, locale: Locale) {
         },
     );
     route.get(
-        "/actions",
+        below(actions::PATH),
         async move |query: Query<actions::Listing>, tiles: Section<Tiles>| actions::index(locale, query, tiles).await,
     );
     route.patch("/settings", settings::update);
     route.patch("/settings/routes", settings::routes);
     route.get(
-        "/reviews",
+        below(reviews::PATH),
         async move |admin: Authenticated<User>,
                     query: Query<reviews::Listing>,
                     tiles: Section<Tiles>,
@@ -214,7 +221,7 @@ pub fn behind_the_door(route: &mut Router, locale: Locale, routes: impl FnOnce(&
 
 /// Where an administrator confirms: the only admin routes that need no confirmation.
 fn door(route: &mut Router, locale: Locale) {
-    route.get("/confirm", async move |user: Authenticated<User>| {
+    route.get(below(confirmations::PATH), async move |user: Authenticated<User>| {
         confirmations::create(locale, user).await
     });
     route.post(

@@ -2,10 +2,11 @@
 // untouched, in particular any address a future signed-in or shared page might have.
 import { describe, expect, it } from 'vite-plus/test';
 import {
+    OLD_PAGE_SCOPES,
     PAGE_SCOPES,
     assetsCacheName,
-    langOfScope,
     pagesCacheName,
+    oldScopeOf,
     scopeOf,
     staleCaches,
 } from '../../resources/js/sw/names';
@@ -28,18 +29,33 @@ const ask = (path: string, more: Partial<Asked> = {}): Asked => ({
 const kind = (asked: Asked, role: Role = nb) => classify(asked, role, ORIGIN).kind;
 
 describe('the roles of the registrations', () => {
-    it('are the four languages and the page workers, and nothing else', () => {
-        expect(roleOf('/gpx')).toEqual({ kind: 'page', lang: 'nb', path: '/gpx' });
-        expect(roleOf('/es/gpx')).toEqual({ kind: 'page', lang: 'es', path: '/es/gpx' });
+    it('are the four languages at both addresses of the tool and the page workers, and nothing else', () => {
+        expect(roleOf('/gpx')).toEqual({ kind: 'page', lang: 'nb', path: '/gpx', documents: 'nb' });
+        expect(roleOf('/es/gpx')).toEqual({ kind: 'page', lang: 'es', path: '/es/gpx', documents: 'es' });
+        expect(roleOf('/rediger-kart')).toEqual({ kind: 'page', lang: 'nb', path: '/rediger-kart', documents: 'kb' });
+        expect(roleOf('/es/rediger-kart')).toMatchObject({ lang: 'es', documents: 'ks' });
         expect(workers).toEqual({ kind: 'workers' });
-        for (const scope of ['/', '/nn', '/en', '/es', '/gpx/', '/fr/gpx', '/build/', '/tiles/']) {
+        for (const scope of ['/', '/nn', '/en', '/es', '/gpx/', '/fr/gpx', '/rediger-kart/', '/build/', '/tiles/']) {
             expect(roleOf(scope), scope).toBeNull();
         }
     });
 
+    // The first worker kept a language's document under the language's two letters, and a registration that still runs it
+    // deletes the files of every build that no document cache it can read names.
+    it('names a document cache of its own for each scope, in the shape the first worker reads', () => {
+        const names = [...Object.values(PAGE_SCOPES), ...Object.values(OLD_PAGE_SCOPES)].map((scope) => {
+            const role = roleOf(scope)!;
+            return pagesCacheName(role.kind === 'page' ? role.documents : '', 'b1');
+        });
+        expect(new Set(names).size).toBe(8);
+        for (const name of names) expect(name).toMatch(/^gpx-pages-[a-z]{2}-\w+$/);
+        // The old scopes go on with the names they have on people's devices.
+        expect(names.slice(4)).toEqual(['nb', 'nn', 'en', 'es'].map((lang) => `gpx-pages-${lang}-b1`));
+    });
+
     it('never has a scope that covers the landing page', () => {
         // A scope is a path prefix: the landing page is `/`, `/nn`, `/en` and `/es`, so no scope may be a prefix of one of them.
-        for (const scope of [...Object.values(PAGE_SCOPES), '/build/assets/']) {
+        for (const scope of [...Object.values(PAGE_SCOPES), ...Object.values(OLD_PAGE_SCOPES), '/build/assets/']) {
             for (const landing of ['/', '/nn', '/en', '/es']) {
                 expect(landing.startsWith(scope), `${scope} would control ${landing}`).toBe(false);
             }
@@ -47,10 +63,10 @@ describe('the roles of the registrations', () => {
     });
 
     it('is found from the language of the page, Bokmål for one the tool does not have', () => {
-        expect(scopeOf('nn')).toBe('/nn/gpx');
-        expect(scopeOf('fr')).toBe('/gpx');
-        expect(langOfScope('/en/gpx')).toBe('en');
-        expect(langOfScope('/build/assets/')).toBeNull();
+        expect(scopeOf('nn')).toBe('/nn/rediger-kart');
+        expect(scopeOf('fr')).toBe('/rediger-kart');
+        expect(oldScopeOf('nn')).toBe('/nn/gpx');
+        expect(oldScopeOf('fr')).toBe('/gpx');
     });
 });
 
@@ -70,6 +86,19 @@ describe('what the worker answers', () => {
         expect(kind(ask('/gpx', { mode: 'cors' }))).toBe('pass');
         expect(kind(ask('/gpx/anything', { mode: 'navigate' }))).toBe('pass');
         expect(kind(ask('/gpx', { mode: 'navigate' }), workers)).toBe('pass');
+    });
+
+    it('the document at the new address, with the manifest at the address it has always had', () => {
+        const moved = roleOf('/rediger-kart')!;
+        expect(kind(ask('/rediger-kart', { mode: 'navigate' }), moved)).toBe('page');
+        expect(kind(ask('/gpx', { mode: 'navigate' }), moved)).toBe('pass');
+        expect(kind(ask('/rediger-kart', { mode: 'navigate' }))).toBe('pass');
+        for (const path of ['/rediger-kart?x', '/rediger-kart/share/x', '/rediger-kartfoo']) {
+            expect(kind(ask(path, { mode: 'navigate' }), moved), path).toBe('pass');
+        }
+        expect(kind(ask('/gpx.webmanifest'), moved)).toBe('manifest');
+        expect(kind(ask('/nn/gpx.webmanifest'), roleOf('/nn/rediger-kart')!)).toBe('manifest');
+        expect(kind(ask('/rediger-kart.webmanifest'), moved)).toBe('pass');
     });
 
     it('the manifest of its own language', () => {

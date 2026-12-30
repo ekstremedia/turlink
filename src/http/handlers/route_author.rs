@@ -11,6 +11,9 @@ use super::api::community_routes::author;
 use crate::models::User;
 use crate::support::Locale;
 
+/// The page's address in Bokmål. It is nobody's public page, so it is not in `PublicPage`.
+pub const PATH: &str = "/ruter/{id}/forfatter";
+
 /// Independent pages let the route search stay in place while reading older edits.
 #[laravel::query]
 pub struct Listing {
@@ -53,7 +56,7 @@ pub async fn show(
         _ => None,
     };
 
-    let mut address = format!("/routes/{id}/author");
+    let mut address = PATH.replace("{id}", &id.to_string());
     if let Some(query) = request.uri().query() {
         address.push('?');
         address.push_str(query);

@@ -1,4 +1,4 @@
-// The selected public route in `/map` view links (`docs/web-map.md`, "Addresses"):
+// The selected public route in `/kart` view links (`docs/web-map.md`, "Addresses"):
 //   * opening a link with `r=<22-char base62>` on desktop and phone lays out the finder before applying the camera so
 //     the link's centre lands in the middle of the remaining map area, opens the exact route/outing on the public tab
 //     without `leadTo`, without framing to the route's bounds, and without starting follow;
@@ -194,7 +194,7 @@ for (const [label, viewport] of [
 
             const LINK_LAT = 61.6365;
             const LINK_LON = 8.3135;
-            await page.goto(`/map#13/${LINK_LAT}/${LINK_LON}&r=${CODE_A}`);
+            await page.goto(`/kart#13/${LINK_LAT}/${LINK_LON}&r=${CODE_A}`);
             await liveMapReady(page);
 
             // Finder is open on the public tab with the exact route previewed (NOT replaced by its outing via leadTo).
@@ -264,7 +264,7 @@ test('a pasted link opens even when the map writes its own view over it at that 
             if (own) history.replaceState(history.state, '', own);
         });
     });
-    await page.goto('/map#13/61.6365/8.3135');
+    await page.goto('/kart#13/61.6365/8.3135');
     await liveMapReady(page);
     // The map writes its view once it has been moved.
     await pan(page, 40, 0);
@@ -297,7 +297,7 @@ test('a route opened by its own link is shown, also when the first position come
         await route.fallback();
     });
     const asked = page.waitForRequest(`**/api/routes/${ROUTE_A}`);
-    await page.goto(`/map?r=${ROUTE_A}`);
+    await page.goto(`/kart?r=${ROUTE_A}`);
     await liveMapReady(page);
     await asked;
     await expect(page.getByTestId('map-finder')).toBeVisible();
@@ -318,7 +318,7 @@ test('selecting a public route updates location.hash with r=, and closing the pr
     const problems = watchForProblems(page, baseURL!);
     await stubCatalogue(page);
 
-    await page.goto('/map#13/61.6365/8.3135');
+    await page.goto('/kart#13/61.6365/8.3135');
     await liveMapReady(page);
 
     await page.getByTestId('map-find').click();
@@ -369,7 +369,7 @@ test('a followable public outing link does not auto-follow, and following keeps 
 
     const outingId = outingUuid(ROUND.n);
     const outingCode = encodeRouteId(outingId)!;
-    await page.goto(`/map#13/61.6365/8.3135&r=${outingCode}`);
+    await page.goto(`/kart#13/61.6365/8.3135&r=${outingCode}`);
     await liveMapReady(page);
 
     // Followable outing opens in preview without auto-following.
@@ -400,7 +400,7 @@ test('unknown / 404 route id still opens the link camera and tells the user the 
     page.on('pageerror', (error) => pageErrors.push(error.message));
     await stubCatalogue(page);
 
-    await page.goto(`/map#13/61.6365/8.3135&r=${CODE_UNKNOWN}`);
+    await page.goto(`/kart#13/61.6365/8.3135&r=${CODE_UNKNOWN}`);
     await liveMapReady(page);
 
     await expect(page.getByTestId('map-finder')).toBeVisible();
@@ -428,7 +428,7 @@ test.describe('during an active recording and with private trips', () => {
         const problems = watchForProblems(page, baseURL!);
         const asked = await stubCatalogue(page);
 
-        await page.goto('/map');
+        await page.goto('/kart');
         await liveMapReady(page);
 
         await page.getByTestId('map-record').click();
@@ -486,7 +486,7 @@ test.describe('during an active recording and with private trips', () => {
             }),
         );
 
-        await page.goto(`/map#13/61.6365/8.3135&walk=${shareCode}`);
+        await page.goto(`/kart#13/61.6365/8.3135&walk=${shareCode}`);
         await liveMapReady(page);
         await expect(page.getByTestId('map-pair')).toBeVisible();
         await pan(page, 60, 0);

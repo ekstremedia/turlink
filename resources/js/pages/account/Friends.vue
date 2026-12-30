@@ -22,7 +22,7 @@ defineProps<{
 <template>
     <QuietShell summit class="profile friends-page" :languages="languages">
         <template #link>
-            <Link :href="path('/profile')" class="quiet-link">{{ t('nav.profile') }}</Link>
+            <Link :href="path('/profil')" class="quiet-link">{{ t('nav.profile') }}</Link>
         </template>
         <FriendsView :viewer-id="viewerId" :friendships="friendships" :blocks="blocks" :api="api" />
     </QuietShell>

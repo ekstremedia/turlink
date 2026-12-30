@@ -139,8 +139,8 @@ describe('withMessages', () => {
         const own = withMessages(i18nFor('nb', {}), () => ({}));
 
         expect(own.locale).toBe('nb');
-        expect(own.path('/map')).toBe('/map');
-        expect(withMessages(i18nFor('en', {}), () => ({})).path('/map')).toBe('/en/map');
+        expect(own.path('/kart')).toBe('/kart');
+        expect(withMessages(i18nFor('en', {}), () => ({})).path('/kart')).toBe('/en/kart');
         expect(own.number(1234.5)).toBe('1\u00a0234,5');
     });
 });

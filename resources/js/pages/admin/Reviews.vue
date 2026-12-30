@@ -155,7 +155,7 @@ function address(filters: Filters, page = 1) {
     if (filters.sort !== 'created_at') query.set('sort', filters.sort);
     if (filters.dir === 'desc') query.set('dir', filters.dir);
     if (page > 1) query.set('page', String(page));
-    return path('/admin/reviews') + (query.size ? `?${query}` : '');
+    return path('/admin/turforslag') + (query.size ? `?${query}` : '');
 }
 function visit(filters: Partial<Filters>, replace = false) {
     clearTimeout(timer);
@@ -246,7 +246,7 @@ async function editCopy(row: Row, adminId: number) {
             error.value = failed(reply.status);
             return;
         }
-        window.location.assign(path('/gpx') + '#plan=' + encodeURIComponent(reply.body.id));
+        window.location.assign(path('/rediger-kart') + '#plan=' + encodeURIComponent(reply.body.id));
     } catch {
         error.value = failed(0);
     } finally {
@@ -310,7 +310,7 @@ async function decide(action: 'approve' | 'reject' | 'remove' | 'resolve') {
 <template>
     <AdminShell :languages="languages">
         <h1>{{ t('admin.reviews.title') }}</h1>
-        <Link v-if="linkedRoute" class="admin-link" :href="path('/admin/reviews') + '?status=all'">{{
+        <Link v-if="linkedRoute" class="admin-link" :href="path('/admin/turforslag') + '?status=all'">{{
             t('admin.reviews.all_routes')
         }}</Link>
         <div v-else class="admin-choices" role="group" :aria-label="t('admin.reviews.queue')">
@@ -363,7 +363,7 @@ async function decide(action: 'approve' | 'reject' | 'remove' | 'resolve') {
                     v-for="row in published"
                     :key="row.route_id"
                     class="admin-link"
-                    :href="path('/map') + '?r=' + row.route_id"
+                    :href="path('/kart') + '?r=' + row.route_id"
                     target="_blank"
                     rel="noopener"
                 >
@@ -427,7 +427,7 @@ async function decide(action: 'approve' | 'reject' | 'remove' | 'resolve') {
             <span ref="meta" hidden></span>
             <template v-if="seen && detail">
                 <div class="review-meta">
-                    <Link v-if="sender && seen.username" class="admin-link" :href="path(`/admin/users/${sender}`)"
+                    <Link v-if="sender && seen.username" class="admin-link" :href="path(`/admin/brukere/${sender}`)"
                         >@{{ seen.username }}</Link
                     >
                     <span>{{ moment(seen.created_at) }}</span>
@@ -435,7 +435,7 @@ async function decide(action: 'approve' | 'reject' | 'remove' | 'resolve') {
                     <a
                         v-if="detail.route && detail.published === seen.id"
                         class="admin-link"
-                        :href="path('/map') + '?r=' + seen.route_id"
+                        :href="path('/kart') + '?r=' + seen.route_id"
                         target="_blank"
                         rel="noopener"
                         >{{ t('admin.reviews.open_map') }}</a
@@ -443,7 +443,7 @@ async function decide(action: 'approve' | 'reject' | 'remove' | 'resolve') {
                     <a
                         v-if="detail.canEdit"
                         class="btn primary review-editor"
-                        :href="path('/gpx') + '#revision=' + seen.route_id"
+                        :href="path('/rediger-kart') + '#revision=' + seen.route_id"
                     >
                         <AppIcon name="pencil" :size="16" />{{ t('admin.reviews.edit') }}
                     </a>
@@ -498,9 +498,13 @@ async function decide(action: 'approve' | 'reject' | 'remove' | 'resolve') {
                             {{ number(detail.report.lon, { maximumFractionDigits: 6 }) }}°
                         </p>
                     </template>
-                    <a class="admin-link" :href="path('/map') + '?r=' + seen.route_id" target="_blank" rel="noopener">{{
-                        t('admin.reviews.open_map')
-                    }}</a>
+                    <a
+                        class="admin-link"
+                        :href="path('/kart') + '?r=' + seen.route_id"
+                        target="_blank"
+                        rel="noopener"
+                        >{{ t('admin.reviews.open_map') }}</a
+                    >
                     <p v-if="detail.line" class="review-warning">{{ otherLine(detail.line, seen) }}</p>
                     <p v-if="seen.title === 'privacy'" class="review-checks">{{ t('admin.reviews.private') }}</p>
                     <p v-if="detail.report.expires_on">

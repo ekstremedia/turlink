@@ -99,7 +99,7 @@ async function read(retry = false) {
         <a
             v-if="rows.length"
             class="btn primary"
-            :href="path('/routes/' + encodeURIComponent(id) + '/author')"
+            :href="path('/ruter/' + encodeURIComponent(id) + '/forfatter')"
             data-testid="author-routes-all"
         >
             {{ t('routes.author.all') }} <AppIcon name="chevron-right" :size="18" />

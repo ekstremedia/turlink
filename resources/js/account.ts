@@ -74,7 +74,7 @@ export const expiredKey = import.meta.env.MODE === 'mark-map' ? previewExpiredKe
 /**
  * Writes down on this device whether someone is signed in, and tells the document now (the inline
  * script reads it only when a page loads). It is a hint for the header's links and nothing more: the server
- * decides who may see `/profile`. Storage may be refused (private browsing), and then the hint is only the
+ * decides who may see `/profil`. Storage may be refused (private browsing), and then the hint is only the
  * document's for as long as it stays open.
  */
 export function rememberAccount(signedIn: boolean, reason?: 'expired') {

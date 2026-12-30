@@ -1,4 +1,4 @@
-// The hidden `/tech-stack` page (open and locked views): architectural bento card layout,
+// The hidden `/teknologi` page (open and locked views): architectural bento card layout,
 // accessibility (axe-core, contrast, 44 px keyboard targets in both themes), narrow 320 px
 // phone width without sideways scrolling, long Spanish lines staying aligned in the 2-column
 // bento grid, and the bottom-line promises (no external hosts, no script/stylesheet files, no cookies).
@@ -10,8 +10,8 @@ const LAYER_IDS = ['frameworks', 'frontend', 'backend', 'database', 'apps'] as c
 const UNLOCK_WORD = process.env.TECH_STACK_PASSWORD || 'tech-stack-browser-test';
 
 for (const [label, path, fewest] of [
-    ['open page', '/tech-stack', 2],
-    ['locked page', '/tech-stack?locked', 4],
+    ['open page', '/teknologi', 2],
+    ['locked page', '/teknologi?locked', 4],
 ] as const) {
     for (const theme of ['dark', 'light'] as const) {
         test(`${label}, ${theme}: axe, contrast and ${TARGET} px keyboard targets pass`, async ({
@@ -41,7 +41,7 @@ for (const [label, path, fewest] of [
 
 test('no sideways scrolling at 320 px on open, Spanish and locked pages', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
-    for (const path of ['/tech-stack', '/es/tech-stack', '/tech-stack?locked']) {
+    for (const path of ['/teknologi', '/es/teknologi', '/teknologi?locked']) {
         await page.goto(path);
         const overflow = await page.evaluate(
             () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -52,7 +52,7 @@ test('no sideways scrolling at 320 px on open, Spanish and locked pages', async 
 
 test('long Spanish lines keep the hiking trail waypoints aligned and free of overflow', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
-    await page.goto('/es/tech-stack');
+    await page.goto('/es/teknologi');
 
     const layers = await page.evaluate(() => {
         const sections = [...document.querySelectorAll<HTMLElement>('.stack-layer')];
@@ -109,7 +109,7 @@ test('both open and locked pages make zero external requests, load no script or 
 }) => {
     const origin = new URL(baseURL!).origin;
 
-    for (const path of ['/tech-stack', '/tech-stack?locked']) {
+    for (const path of ['/teknologi', '/teknologi?locked']) {
         const externalRequests: string[] = [];
         const unexpectedLocalRequests: string[] = [];
         const onRequest = (request: import('@playwright/test').Request) => {
@@ -119,7 +119,7 @@ test('both open and locked pages make zero external requests, load no script or 
                 if (parsed.origin !== origin) {
                     externalRequests.push(url);
                 } else if (
-                    parsed.pathname !== '/tech-stack' &&
+                    parsed.pathname !== '/teknologi' &&
                     !parsed.pathname.startsWith('/fonts/') &&
                     !parsed.pathname.startsWith('/favicon.')
                 ) {
@@ -156,11 +156,11 @@ test.describe('the opening reveal and the wrong-word shake', () => {
     }) => {
         await page.emulateMedia({ reducedMotion: 'no-preference' });
         await page.setViewportSize({ width: 1280, height: 900 });
-        await page.goto('/tech-stack?locked');
+        await page.goto('/teknologi?locked');
 
         await page.locator('#lock-word').fill(UNLOCK_WORD);
         const [response] = await Promise.all([
-            page.waitForResponse((res) => res.url().endsWith('/tech-stack') && res.request().method() === 'POST'),
+            page.waitForResponse((res) => res.url().endsWith('/teknologi') && res.request().method() === 'POST'),
             page.locator('.lock-form button[type="submit"]').click(),
         ]);
         expect(response.status()).toBe(200);
@@ -223,18 +223,18 @@ test.describe('the opening reveal and the wrong-word shake', () => {
             page.locator('header .lang a[lang="es"]').click(),
         ]);
         expect(translation.method()).toBe('GET');
-        await expect(page).toHaveURL('/es/tech-stack?locked');
+        await expect(page).toHaveURL('/es/teknologi?locked');
         await expect(page.locator('#lock-word')).toHaveValue('');
     });
 
     test('POST unlock with reduced motion draws no reveal overlay and runs no animations', async ({ page }) => {
         await page.emulateMedia({ reducedMotion: 'reduce' });
         await page.setViewportSize({ width: 1280, height: 900 });
-        await page.goto('/tech-stack?locked');
+        await page.goto('/teknologi?locked');
 
         await page.locator('#lock-word').fill(UNLOCK_WORD);
         const [response] = await Promise.all([
-            page.waitForResponse((res) => res.url().endsWith('/tech-stack') && res.request().method() === 'POST'),
+            page.waitForResponse((res) => res.url().endsWith('/teknologi') && res.request().method() === 'POST'),
             page.locator('.lock-form button[type="submit"]').click(),
         ]);
         expect(response.status()).toBe(200);
@@ -261,7 +261,7 @@ test.describe('the opening reveal and the wrong-word shake', () => {
 
     test('developer-site GET opens without any reveal overlay or animation', async ({ page }) => {
         await page.emulateMedia({ reducedMotion: 'no-preference' });
-        await page.goto('/tech-stack');
+        await page.goto('/teknologi');
 
         const state = await page.evaluate(() => ({
             isOpening: document.querySelectorAll('.is-opening').length,
@@ -280,10 +280,10 @@ test.describe('the opening reveal and the wrong-word shake', () => {
             reducedMotion: 'no-preference',
         });
         const noJsPage = await noJsContext.newPage();
-        await noJsPage.goto('/tech-stack?locked');
+        await noJsPage.goto('/teknologi?locked');
         await noJsPage.locator('#lock-word').fill('definitely-wrong');
         const [wrongResp] = await Promise.all([
-            noJsPage.waitForResponse((res) => res.url().endsWith('/tech-stack') && res.request().method() === 'POST'),
+            noJsPage.waitForResponse((res) => res.url().endsWith('/teknologi') && res.request().method() === 'POST'),
             noJsPage.locator('.lock-form button[type="submit"]').click(),
         ]);
         expect(wrongResp.status()).toBe(422);
@@ -296,10 +296,10 @@ test.describe('the opening reveal and the wrong-word shake', () => {
         // Motion allowed (JS enabled so we can inspect computed animationName & Web Animations).
         const motionContext = await browser.newContext({ reducedMotion: 'no-preference' });
         const motionPage = await motionContext.newPage();
-        await motionPage.goto('/tech-stack?locked');
+        await motionPage.goto('/teknologi?locked');
         await motionPage.locator('#lock-word').fill('definitely-wrong');
         const [motionResp] = await Promise.all([
-            motionPage.waitForResponse((res) => res.url().endsWith('/tech-stack') && res.request().method() === 'POST'),
+            motionPage.waitForResponse((res) => res.url().endsWith('/teknologi') && res.request().method() === 'POST'),
             motionPage.locator('.lock-form button[type="submit"]').click(),
         ]);
         expect(motionResp.status()).toBe(422);
@@ -322,12 +322,10 @@ test.describe('the opening reveal and the wrong-word shake', () => {
         // Reduced motion: shake class is present, but no animation runs.
         const reducedContext = await browser.newContext({ reducedMotion: 'reduce' });
         const reducedPage = await reducedContext.newPage();
-        await reducedPage.goto('/tech-stack?locked');
+        await reducedPage.goto('/teknologi?locked');
         await reducedPage.locator('#lock-word').fill('definitely-wrong');
         const [reducedResp] = await Promise.all([
-            reducedPage.waitForResponse(
-                (res) => res.url().endsWith('/tech-stack') && res.request().method() === 'POST',
-            ),
+            reducedPage.waitForResponse((res) => res.url().endsWith('/teknologi') && res.request().method() === 'POST'),
             reducedPage.locator('.lock-form button[type="submit"]').click(),
         ]);
         expect(reducedResp.status()).toBe(422);

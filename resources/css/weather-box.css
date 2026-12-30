@@ -185,7 +185,7 @@
 }
 @media (max-width: 743.98px) {
     /* The screen's layout for the sheet (`forecasting`, `MapScreen.vue`) is here and not in `map.css`: only a page that has
-       fetched the panel can be in it, and `/map` does not carry it up front. The terrain ends where the sheet begins, the bar
+       fetched the panel can be in it, and `/kart` does not carry it up front. The terrain ends where the sheet begins, the bar
        out or not, and a finder on its way out holds no room there. */
     .map-screen.forecasting.no-bar:not(.immersive) {
         --clear: 0px;

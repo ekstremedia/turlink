@@ -29,7 +29,7 @@ pub fn show(locale: Locale) -> View {
             contours => CONTOUR_HEART,
             icons => &*ICONS,
             home_href => locale.path("/"),
-            about_href => locale.path("/about"),
+            about_href => locale.path(PublicPage::About.path()),
             topics => &*TOPICS,
         },
     )

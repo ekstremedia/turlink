@@ -156,7 +156,7 @@ async fn an_authorization_is_private_to_one_session_even_for_the_same_account(ap
     app.delete(format!("/profile/sign-ins/browser-{others}"))
         .with_cookies_from(&first)
         .await
-        .assert_redirect_to("/profile");
+        .assert_redirect_to("/profil");
     app.post("/account/updates/auth")
         .with_cookies_from(&other)
         .json(data.clone())

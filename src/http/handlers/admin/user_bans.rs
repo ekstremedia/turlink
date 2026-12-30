@@ -54,7 +54,11 @@ pub async fn store(
         inertia::flash("notice", "admin.notice.already_banned")?;
     }
 
-    Ok(users::back_to_table_or(locale, &headers, &format!("/admin/users/{id}")))
+    Ok(users::back_to_table_or(
+        locale,
+        &headers,
+        &format!("{}/{id}", users::PATH),
+    ))
 }
 
 /// Lifts the ban and goes back as [`store`] does. Public links work again; the person signs in again.
@@ -75,5 +79,9 @@ pub async fn destroy(
     .await?;
     inertia::flash("notice", "admin.notice.unbanned")?;
 
-    Ok(users::back_to_table_or(locale, &headers, &format!("/admin/users/{id}")))
+    Ok(users::back_to_table_or(
+        locale,
+        &headers,
+        &format!("{}/{id}", users::PATH),
+    ))
 }

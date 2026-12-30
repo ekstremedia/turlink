@@ -51,7 +51,7 @@ test.describe('a dialog', () => {
     const open = (page: Page) => page.getByRole('button', { name: 'Hjelp' }).click();
 
     test('eases in and out, and is out of reach on its way out', async ({ page }) => {
-        await page.goto('/gpx');
+        await page.goto('/rediger-kart');
         await halfway(page, () => open(page));
         expect(await progress(about(page))).toBeGreaterThan(0);
         expect(await progress(about(page))).toBeLessThan(1);
@@ -75,7 +75,7 @@ test.describe('a dialog', () => {
     });
 
     test('turns round when it is opened again on its way out, and a second Escape does no harm', async ({ page }) => {
-        await page.goto('/gpx');
+        await page.goto('/rediger-kart');
         await open(page);
         await expect.poll(() => progress(about(page))).toBe(1);
         await halfway(page, () => page.keyboard.press('Escape'));
@@ -95,7 +95,7 @@ test.describe('a dialog', () => {
 
     test('switches at once with reduced motion', async ({ page }) => {
         await page.emulateMedia({ reducedMotion: 'reduce' });
-        await page.goto('/gpx');
+        await page.goto('/rediger-kart');
         await open(page);
         expect(await progress(about(page))).toBe(1);
         // Nor does the veil over the page fade.
@@ -162,7 +162,7 @@ test.describe('the weather chip and its panel are one thing', () => {
         for (const side of ['left', 'top', 'width', 'height'] as const)
             expect(Math.abs(seen![side] - wanted![side]), `${what}: ${side}`).toBeLessThanOrEqual(within);
     }
-    async function open(page: Page, baseURL: string, width: number, height: number, path = '/map') {
+    async function open(page: Page, baseURL: string, width: number, height: number, path = '/kart') {
         await weather(page, baseURL, { full: true });
         await page.setViewportSize({ width, height });
         await page.goto(path);
@@ -300,7 +300,7 @@ test.describe('the weather chip and its panel are one thing', () => {
         });
 
     test('beside the finder it opens from the chip’s place there', async ({ page, baseURL }) => {
-        await open(page, baseURL!, 1440, 900, '/map#14/61.6365/8.3135');
+        await open(page, baseURL!, 1440, 900, '/kart#14/61.6365/8.3135');
         await page.getByTestId('map-find').click();
         await expect.poll(async () => (await look(page)).chip!.left).toBeCloseTo(392 + 12, 0);
         await still(page);
@@ -441,7 +441,7 @@ test.describe('the weather chip and its panel are one thing', () => {
 test('the forecast pane and its chip glide aside for the finder, and back', async ({ page, baseURL }) => {
     await weather(page, baseURL!, { full: true });
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/map#14/61.6365/8.3135');
+    await page.goto('/kart#14/61.6365/8.3135');
     await liveMapReady(page);
     const left = async (testid: string) => (await page.getByTestId(testid).boundingBox())!.x;
     const still = () => page.waitForFunction(() => document.getAnimations().length === 0);
@@ -481,8 +481,8 @@ for (const [motion, fades] of [
             ),
         );
         await page.goto('/');
-        await page.locator('a[href="/login"]').first().click();
-        await page.waitForURL('**/login');
+        await page.locator('a[href="/logg-inn"]').first().click();
+        await page.waitForURL('**/logg-inn');
         await expect.poll(() => page.evaluate(() => (window as { faded?: boolean }).faded)).toBe(fades);
     });
 
@@ -611,7 +611,7 @@ test('what the map screen opens with is there in its first picture, and nothing 
         }).observe({ type: 'layout-shift', buffered: true });
     });
     await emptyCatalogue(page);
-    await page.goto('/map');
+    await page.goto('/kart');
     await liveMapReady(page);
     await expect(page.getByTestId('map-3d')).toBeVisible();
     expect(await page.evaluate(() => (window as unknown as { moved: string[] }).moved)).toEqual([]);
@@ -634,7 +634,7 @@ test.describe('the map screen', () => {
     const settled = (page: Page) =>
         expect.poll(() => page.evaluate(() => document.getAnimations().length), { timeout: 5000 }).toBe(0);
     async function open(page: Page) {
-        await page.goto('/map');
+        await page.goto('/kart');
         await liveMapReady(page);
         await page.evaluate(() => {
             const host = document.querySelector('[data-map="host"]') as unknown as Record<symbol, any>;

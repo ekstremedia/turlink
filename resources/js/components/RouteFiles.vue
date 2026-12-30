@@ -72,7 +72,7 @@ async function plan() {
             release();
             failed();
         };
-        router.visit(path('/gpx') + '#plan', {
+        router.visit(path('/rediger-kart') + '#plan', {
             onCancel: cancel,
             onError: cancel,
             onSuccess: (page) => {

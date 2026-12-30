@@ -24,7 +24,7 @@ const list = useTemplateRef<HTMLElement>('list');
 const { shown, leaving } = useLeaving(() => open.value, list);
 
 // As the map's menus do (`map/dismiss.ts`), and written here again on purpose: shared, those lines became a file of their
-// own that every visitor of `/map` had to fetch.
+// own that every visitor of `/kart` had to fetch.
 const leave = (to: EventTarget | null) => {
     if (to && !root.value?.contains(to as Node)) open.value = false;
 };
@@ -69,7 +69,7 @@ function choose(action: AccountAction) {
         <div v-if="shown" class="admin-menu-place">
             <ul :id="id" ref="list" class="comes from-button" :inert="leaving">
                 <li>
-                    <Link :href="path(`/admin/users/${account.id}`)">
+                    <Link :href="path(`/admin/brukere/${account.id}`)">
                         <AppIcon name="user-round" :size="18" />{{ t('admin.user.view') }}
                     </Link>
                 </li>

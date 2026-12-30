@@ -1,11 +1,12 @@
-// A trip the server holds, made into what the trip view opens (`/trips/{uuid}` and `/t/{code}`).
+// A trip the server holds, made into what the trip view opens (`/turer/{uuid}` and `/t/{code}`).
 //
 // The two pages read one of two answers: `GET /account/trips/{uuid}` for the owner and `GET /api/shared/{code}` for a code
 // (`docs/app-api.md`, "One trip and its track" and "By link or view code"), both with the track as flat arrays. The trip view
 // (`components/TripView.vue`) shows what the viewer has open, and the viewer opens a GPX document that the WebAssembly core
-// reads, so that every number on the page is the core's, here as on `/gpx`. So the arrays become a GPX document, in the page,
-// once. Nothing about it leaves the page: the document is made from the answer and handed to the parser in memory. (The GPX the
-// person may download is the server's own file, `GET .../gpx`, which the share allows or refuses: never this document.)
+// reads, so that every number on the page is the core's, here as on `/rediger-kart`. So the arrays become a GPX
+// document, in the page, once. Nothing about it leaves the page: the document is made from the answer and handed to the
+// parser in memory. (The GPX the person may download is the server's own file, `GET .../gpx`, which the share allows or
+// refuses: never this document.)
 
 import type { WalkPlace } from './story';
 

@@ -37,7 +37,7 @@ const figures = computed(() =>
         key,
         label: t(`admin.figure.${key}`),
         value: number(props.figures[key]),
-        href: key === 'accounts' ? path('/admin/users') : `${path('/admin/users')}?filter=${key}`,
+        href: key === 'accounts' ? path('/admin/brukere') : `${path('/admin/brukere')}?filter=${key}`,
     })),
 );
 

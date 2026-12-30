@@ -196,10 +196,10 @@ describe('a field that saves itself', () => {
         await type(input(host, 'name'), 'Ola Ny');
         leave(input(host, 'name'));
 
-        requests[0]!.answer(423, { message: 'admin.confirm.again', confirm: '/admin/confirm' });
+        requests[0]!.answer(423, { message: 'admin.confirm.again', confirm: '/admin/bekreft' });
         await settle();
 
-        expect(inertia.visits[0]!.url).toBe('/admin/confirm');
+        expect(inertia.visits[0]!.url).toBe('/admin/bekreft');
         expect(input(host, 'name').value).toBe('Ola Eksempel');
     });
 
@@ -418,7 +418,7 @@ describe('making an account', () => {
 
         expect(host.querySelector('[data-testid="new-password"]')!.textContent).toBe('Zx4tQ9mB2rLp7KdW');
         expect(host.textContent).toContain('Kontoen @kari_prove er opprettet.');
-        expect(host.querySelector('a[href="/admin/users/12"]')).not.toBeNull();
+        expect(host.querySelector('a[href="/admin/brukere/12"]')).not.toBeNull();
         expect(inertia.visits).toHaveLength(0);
 
         button(host, nb['admin.create.another']).click();

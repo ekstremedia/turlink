@@ -217,9 +217,9 @@ test.describe('several spikes', () => {
 test.describe('in each language', () => {
     for (const [path, heading, done] of [
         // The thousands separator is the browser's own (and Spanish does not group four digits): `.?` and the like.
-        ['/nn/gpx', 'Moglege GPS-hopp: 1', /^Fjerna: punkt 1.?101\.$/],
-        ['/en/gpx', 'Possible GPS jumps: 1', /^Removed: point 1,101\.$/],
-        ['/es/gpx', 'Posibles saltos de GPS: 1', /^Eliminación hecha: punto 1.?101\.$/],
+        ['/nn/rediger-kart', 'Moglege GPS-hopp: 1', /^Fjerna: punkt 1.?101\.$/],
+        ['/en/rediger-kart', 'Possible GPS jumps: 1', /^Removed: point 1,101\.$/],
+        ['/es/rediger-kart', 'Posibles saltos de GPS: 1', /^Eliminación hecha: punto 1.?101\.$/],
     ] as const) {
         test(`${path}: the panel and what it says`, async ({ page }) => {
             await openPage(page, path);

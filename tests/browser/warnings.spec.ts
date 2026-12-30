@@ -1,6 +1,6 @@
-// The warnings on `/map` in the BUILT app (R52): what the browser really sends, where the areas lie on either base map, the
-// press that opens the whole warning, the sign on the weather chip and the rows of the forecast panel, the keyboard, and
-// both themes. The server under test has the warnings OFF
+// The warnings on `/kart` in the BUILT app (R52): what the browser really sends, where the areas lie on either base
+// map, the press that opens the whole warning, the sign on the weather chip and the rows of the forecast panel, the
+// keyboard, and both themes. The server under test has the warnings OFF
 // (`start-app.sh`), so that no test can reach NVE: a test switches them on in the page's own document and answers
 // `/api/warnings*` itself, with a made-up square for a region and for each flood and landslide area. What is read from the answers is the unit and component tests'
 // (`tests/unit/warnings*.test.ts`, `tests/components/WarningSheet.test.ts`).
@@ -191,7 +191,7 @@ async function warned(
         },
     );
     await page.route(
-        (url) => /^(\/(nn|en|es))?\/map$/.test(url.pathname),
+        (url) => /^(\/(nn|en|es))?\/kart$/.test(url.pathname),
         async (route) => {
             const response = await route.fetch();
             const body = await response.text();
@@ -207,7 +207,7 @@ async function warned(
 }
 
 async function openMap(page: Page) {
-    await page.goto('/map#8/61.5/8.5');
+    await page.goto('/kart#8/61.5/8.5');
     await expect(page.getByTestId('map-record')).toBeVisible();
     await liveMapReady(page);
 }
@@ -812,7 +812,7 @@ test.describe('at a position', () => {
         const net = await warned(page, baseURL!, { weather: true });
         // At the position, so that the zone is made around what is looked at.
         const open = async () => {
-            await page.goto('/map');
+            await page.goto('/kart');
             await expect(page.getByTestId('map-record')).toBeVisible();
             await liveMapReady(page);
         };

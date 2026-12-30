@@ -46,6 +46,7 @@
     "walk.connected": "Conexión establecida",
     "walk.first_update": "Los primeros datos del paseo aparecerán aquí automáticamente.",
     "walk.lost": "Reconectando…",
+    "walk.silent": "Se perdió el contacto con el teléfono a las {time}. Esta página se actualizará sola cuando vuelva.",
     "walk.live": "Paseo en directo",
     "walk.last_position": "Última posición a las {time}",
     "walk.distance": "Distancia",
@@ -1271,6 +1272,7 @@
     "meta.map.title": "Mapa de senderismo de Noruega: busca y graba rutas",
     "meta.map.description": "Mira las rutas señalizadas de Noruega en el mapa, encuentra tu posición y graba tu recorrido. No necesitas cuenta.",
     "meta.map.noscript": "El mapa necesita JavaScript. Actívalo en el navegador para ver el mapa.",
+    "changelog.note.live_link_waits": "Al seguir una ruta con enlace, la página avisa si el teléfono pierde el contacto y continúa cuando vuelve.",
     "changelog.note.friends_form": "Tu perfil muestra cuántas solicitudes de amistad tienes pendientes. En la página de amigos, elige «Añadir amigo» para abrir el formulario.",
     "changelog.note.profile": "Elige el idioma y el tema en la parte superior de cada página. En tu perfil, encontrarás tus amigos, estadísticas y rutas juntos encima de los ajustes.",
 
@@ -1283,6 +1285,7 @@
     "changelog.note.route_authors": "Pulsa el nombre del autor para ver sus cuatro últimas rutas y elige «Ver todas» para buscar en sus rutas y consultar los cambios públicos.",
     "changelog.note.map_links": "El mapa ahora muestra la ruta o el lugar de un enlace, también si ya está abierto.",
     "changelog.note.route_photos": "Añade fotos al editar o seguir una ruta y explóralas en el mapa. Cualquiera puede ver las fotos publicadas y sus coordenadas GPS.",
+    "changelog.note.norwegian_addresses": "Las páginas tienen ahora direcciones en noruego. Los enlaces antiguos siguen funcionando.",
     "changelog.note.follow_panel": "Consulta los detalles de la ruta junto al mapa mientras la sigues.",
     "changelog.note.route_profile": "Sigue el perfil de elevación en el mapa y abre lugares en Google Maps desde los detalles de la ruta.",
     "changelog.note.editor_map": "Selecciona un punto en el editor GPX para centrar el mapa en él.",

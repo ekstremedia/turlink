@@ -7,6 +7,7 @@ use laravel::{crypt, db, mail};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use crate::http::handlers::profile;
 use crate::mail::VerifyEmail;
 use crate::models::User;
 use crate::support::{Locale, hex};
@@ -46,7 +47,7 @@ pub async fn store(
     session: Session,
     Authenticated(user): Authenticated<User>,
 ) -> laravel::Result<Redirect> {
-    let back = Redirect::to(locale.path("/profile"));
+    let back = Redirect::to(locale.path(profile::PATH));
     if user.email_verified_at.is_some() || user.is_banned() {
         return Ok(back);
     }
@@ -83,7 +84,7 @@ pub async fn update(
     Authenticated(user): Authenticated<User>,
     Valid(form): Valid<Confirmation>,
 ) -> laravel::Result<Redirect> {
-    let back = Redirect::to(locale.path("/profile"));
+    let back = Redirect::to(locale.path(profile::PATH));
     if let Some(proof) = challenge(&session, &user)
         && form.code.as_deref().map(str::trim) == Some(proof.code.as_str())
     {

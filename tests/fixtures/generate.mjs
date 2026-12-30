@@ -46,7 +46,7 @@ const START_TIME_S = Date.UTC(2026, 6, 4, 6, 30, 0) / 1000;
 
 /**
  * The example trip of the TESTS (`jotunheimen`): the tile fixtures are cut around it. The example a visitor opens on
- * `/gpx` is another file, `public/examples/trollstien.gpx`, which nothing here makes.
+ * `/rediger-kart` is another file, `public/examples/trollstien.gpx`, which nothing here makes.
  *
  * Where it starts: on the shore at the east end of Gjende, in Jotunheimen, chosen from
  * general knowledge of the area and moved until no point of the walk is on the water (the terrain model

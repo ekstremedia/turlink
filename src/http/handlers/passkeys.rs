@@ -14,6 +14,7 @@ use serde::Deserialize;
 use serde_json::json;
 use webauthn_rs::prelude::RegisterPublicKeyCredential;
 
+use crate::http::handlers::profile;
 use crate::http::middleware::admin;
 use crate::models::{Passkey, User};
 use crate::support::Locale;
@@ -100,7 +101,7 @@ pub async fn update(
     update!(passkey { name: form.name.trim() }).await?;
     inertia::flash("notice", "account.notice.passkey_renamed")?;
 
-    Ok(Redirect::to(locale.path("/profile")))
+    Ok(Redirect::to(locale.path(profile::PATH)))
 }
 
 /// Removes one of the account's passkeys and goes back to the profile. Another account's passkey is a
@@ -113,5 +114,5 @@ pub async fn destroy(
     Passkey::owned_by(user.id, id).await?.delete().await?;
     inertia::flash("notice", "account.notice.passkey_removed")?;
 
-    Ok(Redirect::to(locale.path("/profile")))
+    Ok(Redirect::to(locale.path(profile::PATH)))
 }

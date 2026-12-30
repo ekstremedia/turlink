@@ -344,7 +344,7 @@ async fn door(app: &Application, round: usize) -> laravel::Result<TestResponse> 
         .with_ip(address(round))
         .form([("email", admin.user.email.as_str()), ("password", test_password())])
         .await;
-    session.assert_redirect_to("/profile");
+    session.assert_redirect_to("/profil");
     let opened = app
         .post("/admin/confirm")
         .with_cookies_from(&session)
@@ -360,7 +360,7 @@ async fn delete_selected(app: &Application, door: &TestResponse, ids: [u64; 2]) 
     let status = app
         .delete("/admin/users")
         .with_cookies_from(door)
-        .from("/admin/users")
+        .from("/admin/brukere")
         .json(json!({ "ids": ids, "count": "2" }))
         .await
         .status()

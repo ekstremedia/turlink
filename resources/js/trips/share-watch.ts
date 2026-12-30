@@ -1,6 +1,7 @@
 // Whether a link still reads while its trip is on the screen (`GET /api/shared/{code}/status`, `docs/app-api.md`): the page of a
-// code (`pages/SharedTrip.vue`) and the route followed from one on `/map` (`trips/model.ts`) ask when the page is shown again and
-// once a minute while it is visible, so that a trip whose link was withdrawn goes from a page that is already open.
+// code (`pages/SharedTrip.vue`) and the route followed from one on `/kart` (`trips/model.ts`) ask when the page is
+// shown again and once a minute while it is visible, so that a trip whose link was withdrawn goes from a page that is
+// already open.
 //
 // Only a `204` and a `404` say anything. No network, a `429`, a server error or a sign-in page of some Wi-Fi leaves the trip and
 // its known end as they were, and the next question comes no sooner for it.

@@ -1,9 +1,9 @@
 // The check that the app under test serves this checkout's front-end build. A pure function of
-// what the caller read (manifest text, the /gpx response), so `tests/browser_support.test.mjs`
+// what the caller read (manifest text, the /rediger-kart response), so `tests/browser_support.test.mjs`
 // can cover every refusal without a server. Node runs that test on this file directly, so it
 // must stay free of imports and of syntax that needs compiling (enums, decorators).
 
-/** What `global-setup.ts` found: the manifest on disk (if any) and the app's answer for `/gpx`. */
+/** What `global-setup.ts` found: the manifest on disk (if any) and the app's answer for `/rediger-kart`. */
 export interface ServedBuild {
     /** Contents of `public/build/manifest.json`, or undefined when there is none. */
     manifest: string | undefined;
@@ -33,7 +33,7 @@ export function checkServedBuild({ manifest, baseURL, status, html }: ServedBuil
 
     if (status < 200 || status > 299) {
         throw new Error(
-            `${baseURL}/gpx answered HTTP ${status}, not 200. A 400 means the server's APP_URL does not match\n` +
+            `${baseURL}/rediger-kart answered HTTP ${status}, not 200. A 400 means the server's APP_URL does not match\n` +
                 `the address the tests use (the suite sets it when it starts the server itself); a 404 or 5xx means\n` +
                 'the server there is not this app, or is broken. Its own log says which.',
         );

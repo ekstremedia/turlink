@@ -3,11 +3,11 @@
 // tested in `sw-*.test.ts`; that the two work together in a real browser is `tests/browser/offline.spec.ts`.
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import {
-    activeOrFailed,
     applyUpdate,
     ask,
     begin,
     clearTiles,
+    installedOrFailed,
     tilesKept,
     watchForUpdate,
 } from '../../resources/js/gpx/offline-client';
@@ -370,7 +370,7 @@ describe('asking the worker', () => {
     });
 });
 
-describe('waiting for the worker to be active', () => {
+describe('waiting for what a registration is installing', () => {
     /** A worker whose state the test changes. */
     function worker(state: string) {
         const listeners: Array<() => void> = [];
@@ -384,38 +384,44 @@ describe('waiting for the worker to be active', () => {
         };
     }
 
-    it('is at once for a registration that has an active worker, or none being installed', async () => {
-        await expect(
-            activeOrFailed({ active: {} as ServiceWorker, installing: null, waiting: null }),
-        ).resolves.toBeUndefined();
-        await expect(activeOrFailed({ active: null, installing: null, waiting: null })).resolves.toBeUndefined();
+    it('is at once for a registration that installs nothing, with an active worker or without', async () => {
+        await expect(installedOrFailed({ installing: null })).resolves.toBeUndefined();
     });
 
-    it('is when the worker being installed turns active', async () => {
+    // Not `activated`: a new build waits while tabs of the old one are open, and may wait for days.
+    it('is when the worker being installed has installed', async () => {
         const installing = worker('installing');
         let done = false;
-        const waiting = activeOrFailed({
-            active: null,
-            installing: installing as unknown as ServiceWorker,
-            waiting: null,
-        }).then(() => (done = true));
+        const waiting = installedOrFailed({ installing: installing as unknown as ServiceWorker }).then(
+            () => (done = true),
+        );
 
-        installing.become('installed');
         await Promise.resolve();
         expect(done).toBe(false);
 
-        installing.become('activated');
+        installing.become('installed');
+        await waiting;
+        expect(done).toBe(true);
+    });
+
+    // A copy installed at the first address, at the first visit after a deploy.
+    it('is not at once where an old worker is active while the new build is still installing', async () => {
+        const installing = worker('installing');
+        const registration = { active: {}, waiting: null, installing: installing as unknown as ServiceWorker };
+        let done = false;
+        const waiting = installedOrFailed(registration).then(() => (done = true));
+
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(done).toBe(false);
+
+        installing.become('installed');
         await waiting;
         expect(done).toBe(true);
     });
 
     it('is also when the install failed (the worker turns redundant), which `container.ready` would never say', async () => {
         const installing = worker('installing');
-        const waiting = activeOrFailed({
-            active: null,
-            installing: installing as unknown as ServiceWorker,
-            waiting: null,
-        });
+        const waiting = installedOrFailed({ installing: installing as unknown as ServiceWorker });
 
         installing.become('redundant');
 
@@ -502,25 +508,37 @@ describe('beginning', () => {
 
 describe('taking a waiting version into use', () => {
     /** A page with a registration in `begin`'s module state: `begin` made it, so the test goes through `begin`. */
-    async function begun(waiting: { postMessage: ReturnType<typeof fakeWorker>['postMessage'] } | null) {
+    async function begun(
+        waiting: { postMessage: ReturnType<typeof fakeWorker>['postMessage'] } | null,
+        more: {
+            getRegistration?: ReturnType<typeof vi.fn>;
+            /** The worker that controls the page: the watched registration's active one, if nothing else is said. */
+            controller?: object | null;
+            /** The watched registration's active worker; `null` while its first one is installing. */
+            active?: object | null;
+            onUpdate?: () => void;
+        } = {},
+    ) {
         const container = new EventTarget() as EventTarget & {
             controller: object | null;
             ready: Promise<unknown>;
             register: ReturnType<typeof vi.fn>;
         };
-        container.controller = {};
+        const active = more.active === undefined ? {} : more.active;
+        container.controller = more.controller === undefined ? active : more.controller;
         const registration = {
             waiting,
-            active: {},
+            active,
             installing: null,
             update: async () => {},
             addEventListener: () => {},
         };
         container.register = vi.fn(async () => registration);
         container.ready = Promise.resolve(registration);
+        if (more.getRegistration) Object.assign(container, { getRegistration: more.getRegistration });
         vi.stubGlobal('navigator', { serviceWorker: container });
         vi.stubGlobal('caches', { has: async () => false });
-        await begin({ locale: 'es', onUpdate: () => {}, onTilesKept: () => {} });
+        await begin({ locale: 'es', onUpdate: more.onUpdate ?? (() => {}), onTilesKept: () => {} });
         return container;
     }
 
@@ -528,9 +546,79 @@ describe('taking a waiting version into use', () => {
         const container = await begun(null);
 
         expect(container.register.mock.calls.map(([url, options]) => [url, options.scope])).toEqual([
-            ['/gpx-sw.js', '/es/gpx'],
+            ['/gpx-sw.js', '/es/rediger-kart'],
             ['/gpx-sw.js', '/build/assets/'],
         ]);
+    });
+
+    // An installed copy from before the tool moved stays at `/es/gpx` (`pages/Gpx.vue`): that registration controls it,
+    // so it is the one kept up and watched, and the new address gets one all the same.
+    it('registers the old scope too, and first, for a page that stayed at the old address', async () => {
+        vi.stubGlobal('location', { pathname: '/es/gpx' });
+        const container = await begun(null);
+
+        expect(container.register.mock.calls.map(([, options]) => options.scope)).toEqual([
+            '/es/gpx',
+            '/es/rediger-kart',
+            '/build/assets/',
+        ]);
+    });
+
+    it('takes the waiting version of the old scope into use on a page that stayed at the old address', async () => {
+        vi.stubGlobal('location', { pathname: '/es/gpx', reload: () => {} });
+        const waiting = fakeWorker(() => ({ ok: true }));
+        await begun(waiting);
+
+        expect(await applyUpdate()).toBe('reloading');
+        expect(waiting.messages).toEqual([{ type: 'activate' }]);
+    });
+
+    // Nothing visits the old scope from here, so its registration would hold an old build's files for good.
+    it('asks a registration left at the old address to update itself', async () => {
+        vi.stubGlobal('location', { pathname: '/es/rediger-kart' });
+        const update = vi.fn(async () => {});
+        const getRegistration = vi.fn(async () => ({ scope: 'https://t.test/es/gpx', update }));
+
+        await begun(null, { getRegistration });
+
+        expect(getRegistration).toHaveBeenCalledWith('/es/gpx');
+        expect(update).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves a registration of another scope alone when there is none at the old address', async () => {
+        vi.stubGlobal('location', { pathname: '/es/rediger-kart' });
+        const update = vi.fn(async () => {});
+        // `getRegistration` answers with whatever scope covers the address, which is not ours to ask.
+        const getRegistration = vi.fn(async () => ({ scope: 'https://t.test/', update }));
+
+        await begun(null, { getRegistration });
+
+        expect(update).not.toHaveBeenCalled();
+    });
+
+    it('says that a version waits where the watched registration is the one that controls the page', async () => {
+        const onUpdate = vi.fn();
+
+        await begun(
+            fakeWorker(() => ({ ok: true })),
+            { onUpdate },
+        );
+
+        expect(onUpdate).toHaveBeenCalledTimes(1);
+    });
+
+    // A tab that came by the old address is the old registration's, though the page watches the new one: its version
+    // could not take the tab over, and its button would do nothing.
+    it('says nothing of a version waiting where another registration controls the page', async () => {
+        const onUpdate = vi.fn();
+        const waiting = fakeWorker(() => ({ ok: true }));
+
+        await begun(waiting, { controller: {}, onUpdate });
+        // Nor of the new registration's first worker, which is installed, and waiting, before it is active.
+        await begun(waiting, { controller: {}, active: null, onUpdate });
+        await begun(waiting, { controller: null, active: null, onUpdate });
+
+        expect(onUpdate).not.toHaveBeenCalled();
     });
 
     it('reloads the page when the worker agrees, and does not when another tab holds the old version', async () => {

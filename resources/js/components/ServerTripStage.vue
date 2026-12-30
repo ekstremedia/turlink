@@ -1,12 +1,13 @@
 <script setup lang="ts">
-// The stage of the two trip pages (`pages/Trip.vue`, the owner's `/trips/{uuid}`, and `pages/SharedTrip.vue`, a share code's
-// `/t/{code}`): reads a trip the server holds, opens it in the viewer the /gpx tool uses (so every number is the core's) and
-// shows it in the trip view, **read-only** (no `editing`, no `keep`: no tools, no spike suggestions, no "stays on this device"
-// line, no export dialog; the pages offer the server's own GPX where it is allowed).
+// The stage of the two trip pages (`pages/Trip.vue`, the owner's `/turer/{uuid}`, and `pages/SharedTrip.vue`, a share code's
+// `/t/{code}`): reads a trip the server holds, opens it in the viewer the /rediger-kart tool uses (so every number is
+// the core's) and shows it in the trip view, **read-only** (no `editing`, no `keep`: no tools, no spike suggestions, no
+// "stays on this device" line, no export dialog; the pages offer the server's own GPX where it is allowed).
 //
-// Like /gpx it is loaded in parts: this component and the page's small model are what the page carries up front; the trip view
-// (map, inspector, graphs) is its own chunk (`gpx/trip-view.ts`), asked for from the moment the page is mounted, so that it
-// travels while the trip is read. The WebAssembly core is fetched only once there is a trip to measure.
+// Like /rediger-kart it is loaded in parts: this component and the page's small model are what the page carries up
+// front; the trip view (map, inspector, graphs) is its own chunk (`gpx/trip-view.ts`), asked for from the moment the
+// page is mounted, so that it travels while the trip is read. The WebAssembly core is fetched only once there is a trip
+// to measure.
 //
 // What it can be in (`trips/server-page.ts`): reading, showing the trip, the trip not there (a withdrawn code or a deleted trip:
 // for a code the same sentence the server's own "no longer available" page says), a trip with no point, or a failure. A refusal

@@ -1,4 +1,4 @@
-//! Facts and version extraction for `/tech-stack` (`src/support/tech_stack.rs` and `build.rs`).
+//! Facts and version extraction for `/teknologi` (`src/support/tech_stack.rs` and `build.rs`).
 
 use std::cmp::Ordering;
 use std::fs;
@@ -495,7 +495,7 @@ fn tech_stack_config_folds_hashes_and_never_prints_the_word() {
 #[laravel::test(app = locked_app)]
 async fn locked_wrong_and_throttled_responses_leak_no_part_in_any_language(app: Application) {
     for (idx, locale) in Locale::ALL.into_iter().enumerate() {
-        let path = locale.path("/tech-stack");
+        let path = locale.path("/teknologi");
 
         // GET locked page: public, max-age=300, ETag, X-Robots-Tag: noindex, no cookie.
         let get_resp = app.get(&path).await;
@@ -609,7 +609,7 @@ async fn capitals_spaces_and_unicode_nfc_are_forgiven_and_open_the_page(app: App
         .enumerate()
     {
         let ip = IpAddr::V4(Ipv4Addr::new(203, 0, 113, 1 + idx as u8));
-        let response = app.post("/en/tech-stack").with_ip(ip).form([("word", candidate)]).await;
+        let response = app.post("/en/teknologi").with_ip(ip).form([("word", candidate)]).await;
 
         response
             .assert_ok()
@@ -621,7 +621,7 @@ async fn capitals_spaces_and_unicode_nfc_are_forgiven_and_open_the_page(app: App
 
         // Translating a one-response unlock goes back to the lock without sending the word again.
         response
-            .assert_see_html(r#"href="/es/tech-stack?locked""#)
+            .assert_see_html(r#"href="/es/teknologi?locked""#)
             .assert_dont_see(LOCK_WORD);
     }
 }
@@ -632,7 +632,7 @@ async fn empty_missing_whitespace_and_very_long_words_are_refused(app: Applicati
     let ip = IpAddr::V4(Ipv4Addr::new(203, 0, 113, 50));
 
     for payload in [Some(""), Some("   \t  "), Some(long_word.as_str()), None] {
-        let req = app.post("/tech-stack").with_ip(ip);
+        let req = app.post("/teknologi").with_ip(ip);
         let response = match payload {
             Some(word) => req.form([("word", word)]).await,
             None => req.await,
@@ -654,24 +654,20 @@ async fn rate_limit_counts_per_network_including_ipv6_64(app: Application) {
     let ipv4_b = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 11));
 
     for _ in 0..10 {
-        app.post("/tech-stack")
+        app.post("/teknologi")
             .with_ip(ipv4_a)
             .form([("word", "wrong")])
             .await
             .assert_status(StatusCode::UNPROCESSABLE_ENTITY);
     }
-    let blocked = app
-        .post("/tech-stack")
-        .with_ip(ipv4_a)
-        .form([("word", LOCK_WORD)])
-        .await;
+    let blocked = app.post("/teknologi").with_ip(ipv4_a).form([("word", LOCK_WORD)]).await;
     blocked
         .assert_status(StatusCode::TOO_MANY_REQUESTS)
         .assert_header_present("retry-after");
     assert_keep_private(&blocked);
 
     // Another IPv4 network's first try succeeds.
-    app.post("/tech-stack")
+    app.post("/teknologi")
         .with_ip(ipv4_b)
         .form([("word", LOCK_WORD)])
         .await
@@ -685,13 +681,13 @@ async fn rate_limit_counts_per_network_including_ipv6_64(app: Application) {
 
     for i in 0..10 {
         let addr = if i % 2 == 0 { v6_a1 } else { v6_a2 };
-        app.post("/en/tech-stack")
+        app.post("/en/teknologi")
             .with_ip(addr)
             .form([("word", "wrong")])
             .await
             .assert_status(StatusCode::UNPROCESSABLE_ENTITY);
     }
-    app.post("/tech-stack")
+    app.post("/teknologi")
         .with_ip(v6_a2)
         .form([("word", LOCK_WORD)])
         .await
@@ -699,7 +695,7 @@ async fn rate_limit_counts_per_network_including_ipv6_64(app: Application) {
         .assert_header_present("retry-after");
 
     // A different IPv6 /64 still succeeds on its first try.
-    app.post("/tech-stack")
+    app.post("/teknologi")
         .with_ip(v6_b)
         .form([("word", LOCK_WORD)])
         .await
@@ -709,7 +705,7 @@ async fn rate_limit_counts_per_network_including_ipv6_64(app: Application) {
 
 #[laravel::test(app = locked_app)]
 async fn get_locked_supports_etag_and_empty_304(app: Application) {
-    let first = app.get("/tech-stack").await;
+    let first = app.get("/teknologi").await;
     first
         .assert_ok()
         .assert_header("cache-control", "public, max-age=300")
@@ -717,7 +713,7 @@ async fn get_locked_supports_etag_and_empty_304(app: Application) {
         .assert_header_missing("set-cookie");
     let etag = first.header("etag").expect("ETag header present").to_owned();
 
-    let second = app.get("/tech-stack").header("if-none-match", &etag).await;
+    let second = app.get("/teknologi").header("if-none-match", &etag).await;
     second
         .assert_status(StatusCode::NOT_MODIFIED)
         .assert_header("cache-control", "public, max-age=300")
@@ -732,7 +728,7 @@ async fn without_a_word_in_production_get_and_post_answer_the_ordinary_404(app: 
     unknown_post.assert_not_found();
 
     for locale in Locale::ALL {
-        let path = locale.path("/tech-stack");
+        let path = locale.path("/teknologi");
         let get_resp = app.get(&path).await;
         get_resp
             .assert_not_found()
@@ -743,6 +739,9 @@ async fn without_a_word_in_production_get_and_post_answer_the_ordinary_404(app: 
         let post_resp = app.post(&path).form([("word", "anything")]).await;
         post_resp.assert_not_found().assert_header_missing("set-cookie");
         assert_eq!(post_resp.text(), unknown_post.text());
+
+        // A redirect from the old address would give away that there is a page to lock.
+        app.get(locale.path("/tech-stack")).await.assert_not_found();
     }
 }
 
@@ -751,12 +750,12 @@ async fn a_blank_password_in_production_counts_as_unset_and_answers_404(app: App
     let unknown_post = app.post("/no-such-page").form([("word", "   ")]).await;
     unknown_post.assert_not_found();
 
-    app.get("/tech-stack")
+    app.get("/teknologi")
         .await
         .assert_not_found()
         .assert_inertia()
         .component("Error");
-    let post_resp = app.post("/tech-stack").form([("word", "   ")]).await;
+    let post_resp = app.post("/teknologi").form([("word", "   ")]).await;
     post_resp.assert_not_found().assert_header_missing("set-cookie");
     assert_eq!(post_resp.text(), unknown_post.text());
 }
@@ -764,7 +763,7 @@ async fn a_blank_password_in_production_counts_as_unset_and_answers_404(app: App
 #[laravel::test(app = dev_site_without_word)]
 async fn developer_site_opens_on_get_unless_locked_query_and_requires_matching_host(app: Application) {
     // Matching developer Host opens directly with keep_private headers, no ETag and language switcher.
-    let open = app.get("/en/tech-stack").header("host", "localhost:8140").await;
+    let open = app.get("/en/teknologi").header("host", "localhost:8140").await;
     open.assert_ok()
         .assert_view_is("tech_stack")
         .assert_see("Vue, Vapor mode")
@@ -777,7 +776,7 @@ async fn developer_site_opens_on_get_unless_locked_query_and_requires_matching_h
 
     // Dev-site open GET does not answer 304 even with If-None-Match: *.
     let not_304 = app
-        .get("/en/tech-stack")
+        .get("/en/teknologi")
         .header("host", "localhost:8140")
         .header("if-none-match", "*")
         .await;
@@ -788,7 +787,7 @@ async fn developer_site_opens_on_get_unless_locked_query_and_requires_matching_h
     assert_keep_private(&not_304);
 
     // `?locked` forces the locked page even on a developer's own site.
-    let forced_lock = app.get("/en/tech-stack?locked").header("host", "localhost:8140").await;
+    let forced_lock = app.get("/en/teknologi?locked").header("host", "localhost:8140").await;
     forced_lock
         .assert_ok()
         .assert_view_is("tech_stack_locked")
@@ -799,7 +798,7 @@ async fn developer_site_opens_on_get_unless_locked_query_and_requires_matching_h
     assert_no_tech_stack_leaks(Locale::En, &forced_lock.text(), "dev-site ?locked");
 
     // Another Host header gets the lock, never the open page.
-    let wrong_host = app.get("/en/tech-stack").header("host", "example.org:8140").await;
+    let wrong_host = app.get("/en/teknologi").header("host", "example.org:8140").await;
     wrong_host
         .assert_ok()
         .assert_view_is("tech_stack_locked")
@@ -811,7 +810,7 @@ async fn developer_site_opens_on_get_unless_locked_query_and_requires_matching_h
 
     // POST always checks the word, even on a developer's site (no password set -> 422).
     let post_resp = app
-        .post("/en/tech-stack")
+        .post("/en/teknologi")
         .header("host", "localhost:8140")
         .form([("word", "anything")])
         .await;
@@ -824,14 +823,14 @@ async fn developer_site_opens_on_get_unless_locked_query_and_requires_matching_h
 #[laravel::test(app = dev_site_with_word)]
 async fn developer_site_post_still_requires_the_right_word(app: Application) {
     // GET still opens directly on a developer's own site even when a password is configured.
-    let open_get = app.get("/tech-stack").header("host", "localhost:8140").await;
+    let open_get = app.get("/teknologi").header("host", "localhost:8140").await;
     open_get
         .assert_ok()
         .assert_view_is("tech_stack")
         .assert_header_missing("etag");
     assert_keep_private(&open_get);
 
-    app.post("/tech-stack")
+    app.post("/teknologi")
         .header("host", "localhost:8140")
         .form([("word", "wrong")])
         .await
@@ -839,18 +838,18 @@ async fn developer_site_post_still_requires_the_right_word(app: Application) {
         .assert_view_is("tech_stack_locked");
 
     let ok = app
-        .post("/tech-stack")
+        .post("/teknologi")
         .header("host", "localhost:8140")
         .form([("word", LOCK_WORD)])
         .await;
     ok.assert_ok().assert_view_is("tech_stack");
     assert_keep_private(&ok);
-    ok.assert_see_html(r#"href="/es/tech-stack?locked""#);
+    ok.assert_see_html(r#"href="/es/teknologi?locked""#);
 }
 
 #[laravel::test(app = production_with_word_and_loopback_url)]
 async fn production_with_loopback_url_and_host_still_gets_the_lock(app: Application) {
-    let response = app.get("/en/tech-stack").header("host", "localhost:8140").await;
+    let response = app.get("/en/teknologi").header("host", "localhost:8140").await;
     response
         .assert_ok()
         .assert_view_is("tech_stack_locked")
@@ -863,7 +862,7 @@ async fn production_with_loopback_url_and_host_still_gets_the_lock(app: Applicat
 
 #[laravel::test(app = local_with_public_url)]
 async fn local_env_with_public_app_url_gets_the_lock(app: Application) {
-    app.get("/tech-stack")
+    app.get("/teknologi")
         .header("host", "turlink.no")
         .await
         .assert_ok()
@@ -874,7 +873,7 @@ async fn local_env_with_public_app_url_gets_the_lock(app: Application) {
 #[laravel::test(app = locked_app_with_unreachable_database)]
 async fn right_word_opens_the_page_even_when_the_database_is_down(app: Application) {
     let response = app
-        .post("/en/tech-stack")
+        .post("/en/teknologi")
         .with_ip(IpAddr::V4(Ipv4Addr::new(198, 51, 100, 99)))
         .form([("word", LOCK_WORD)])
         .await;
@@ -893,8 +892,8 @@ fn robots_txt_does_not_name_tech_stack() {
     let robots = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("public/robots.txt"))
         .expect("read public/robots.txt");
     assert!(
-        !robots.contains("tech-stack"),
-        "public/robots.txt must not name /tech-stack"
+        !robots.contains("tech-stack") && !robots.contains("teknologi"),
+        "public/robots.txt must not name the hidden page"
     );
 }
 
@@ -902,7 +901,7 @@ fn robots_txt_does_not_name_tech_stack() {
 // The open page, its promises and pinned sizes
 // ---------------------------------------------------------------------------
 
-const TECH_STACK_ADDRESSES: [&str; 4] = ["/tech-stack", "/nn/tech-stack", "/en/tech-stack", "/es/tech-stack"];
+const TECH_STACK_ADDRESSES: [&str; 4] = ["/teknologi", "/nn/teknologi", "/en/teknologi", "/es/teknologi"];
 
 fn inline_scripts(html: &str) -> Vec<&str> {
     html.split("<script")
@@ -977,7 +976,7 @@ fn assert_self_contained_html(address: &str, kind: &str, response: &TestResponse
 #[laravel::test(app = locked_app)]
 async fn open_page_renders_every_layer_and_part_in_every_language(app: Application) {
     for (idx, locale) in Locale::ALL.into_iter().enumerate() {
-        let path = locale.path("/tech-stack");
+        let path = locale.path("/teknologi");
         let ip = IpAddr::V4(Ipv4Addr::new(198, 51, 100, 120 + idx as u8));
         let response = app.post(&path).with_ip(ip).form([("word", LOCK_WORD)]).await;
         response.assert_ok().assert_view_is("tech_stack");
@@ -1070,17 +1069,17 @@ async fn both_tech_stack_pages_fulfill_the_bottom_line_promises(app: Application
 /// the theme transition, the contour heart and the header language menu inline. The locked page also carries the
 /// script that keeps the typed word in place. The open POST uses ordinary links back to the translated lock.
 const TECH_STACK_LOCKED_MEASURED: [(&str, usize); 4] = [
-    ("/tech-stack", 44_589),
-    ("/nn/tech-stack", 44_577),
-    ("/en/tech-stack", 44_742),
-    ("/es/tech-stack", 44_551),
+    ("/teknologi", 44_589),
+    ("/nn/teknologi", 44_577),
+    ("/en/teknologi", 44_742),
+    ("/es/teknologi", 44_551),
 ];
 
 const TECH_STACK_OPEN_MEASURED: [(&str, usize); 4] = [
-    ("/tech-stack", 61_038),
-    ("/nn/tech-stack", 61_042),
-    ("/en/tech-stack", 61_200),
-    ("/es/tech-stack", 61_058),
+    ("/teknologi", 61_038),
+    ("/nn/teknologi", 61_042),
+    ("/en/teknologi", 61_200),
+    ("/es/teknologi", 61_058),
 ];
 
 #[laravel::test(app = locked_app)]
@@ -1132,7 +1131,7 @@ async fn the_locked_and_open_pages_stay_small_in_every_language(app: Application
 #[laravel::test(app = dev_site_with_word)]
 async fn opening_reveal_runs_only_on_post_unlock_and_shake_only_on_wrong_word(app: Application) {
     // Developer-site GET opens directly without the reveal overlay or opening class.
-    let dev_open = app.get("/tech-stack").header("host", "localhost:8140").await;
+    let dev_open = app.get("/teknologi").header("host", "localhost:8140").await;
     dev_open.assert_ok().assert_view_is("tech_stack");
     let dev_html = dev_open.text();
     let dev_body = dev_html.split_once("<body>").expect("body tag").1;
@@ -1150,7 +1149,7 @@ async fn opening_reveal_runs_only_on_post_unlock_and_shake_only_on_wrong_word(ap
     );
 
     // Locked GET does not shake.
-    let locked_get = app.get("/tech-stack?locked").header("host", "localhost:8140").await;
+    let locked_get = app.get("/teknologi?locked").header("host", "localhost:8140").await;
     locked_get.assert_ok().assert_view_is("tech_stack_locked");
     let locked_html = locked_get.text();
     let locked_body = locked_html.split_once("<body>").expect("body tag").1;
@@ -1159,7 +1158,7 @@ async fn opening_reveal_runs_only_on_post_unlock_and_shake_only_on_wrong_word(ap
     // POST wrong word (422) carries the shake class on the emblem.
     let ip = IpAddr::V4(Ipv4Addr::new(198, 51, 100, 210));
     let wrong = app
-        .post("/tech-stack")
+        .post("/teknologi")
         .header("host", "localhost:8140")
         .with_ip(ip)
         .form([("word", "wrong-word")])
@@ -1174,7 +1173,7 @@ async fn opening_reveal_runs_only_on_post_unlock_and_shake_only_on_wrong_word(ap
 
     // POST right word (200) carries the opening class and the aria-hidden reveal overlay.
     let post_open = app
-        .post("/tech-stack")
+        .post("/teknologi")
         .header("host", "localhost:8140")
         .with_ip(ip)
         .form([("word", LOCK_WORD)])
@@ -1196,7 +1195,7 @@ async fn opening_reveal_runs_only_on_post_unlock_and_shake_only_on_wrong_word(ap
 
     // Exhaust the remaining 8 tries (2 already used) and verify 429 does NOT shake.
     for _ in 0..8 {
-        app.post("/tech-stack")
+        app.post("/teknologi")
             .header("host", "localhost:8140")
             .with_ip(ip)
             .form([("word", "still-wrong")])
@@ -1204,7 +1203,7 @@ async fn opening_reveal_runs_only_on_post_unlock_and_shake_only_on_wrong_word(ap
             .assert_status(StatusCode::UNPROCESSABLE_ENTITY);
     }
     let throttled = app
-        .post("/tech-stack")
+        .post("/teknologi")
         .header("host", "localhost:8140")
         .with_ip(ip)
         .form([("word", "still-wrong")])

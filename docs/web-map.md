@@ -1,6 +1,6 @@
 # The map in the browser
 
-`/map` shows the map, records a walk, and shows a person's trips, the route catalogue and friends. Read this before you
+`/kart` shows the map, records a walk, and shows a person's trips, the route catalogue and friends. Read this before you
 change its code in `resources/js/map`, `record`, `trips`, `routes` or `components/map`.
 
 What the screen must do, and what may leave the device, is in [map-screen.md](map-screen.md). Its rules have numbers
@@ -63,7 +63,7 @@ break it easily:
 
 - Host components are virtual-DOM on purpose. A Vapor `<component :is>` adds 2.4 kB to the first file of every page.
 - The map's chunk may import only types from `trips/`. A shared module makes the bundler cut out a runtime chunk, which
-  `/gpx` then loads up front.
+  `/rediger-kart` then loads up front.
 
 A map left open through a release still asks for the files of its own build. The live site keeps them for a week
 (`bin/keep-assets.sh`). After that `MapNotes.vue` hears Vite's `vite:preloadError`, asks whether its own script is still
@@ -215,20 +215,20 @@ switch is beside it. During route following on a phone the navbar is hidden, so 
 The address follows the view, so that a copied link opens the same map:
 
 ```
-/map#14.2/61.5/8.8                      zoom / latitude / longitude
-/map#14.2/61.5/8.8/30/45&satellite      a bearing, a pitch (one that is given means 3D) and a layer
+/kart#14.2/61.5/8.8                      zoom / latitude / longitude
+/kart#14.2/61.5/8.8/30/45&satellite      a bearing, a pitch (one that is given means 3D) and a layer
 ```
 
-`map/view-link.ts` reads and writes the format. The server writes it in emails (`src/support/map_link.rs`), since an
-installed app opens every link to `/map` and reads only what is after the `#`. `tests/fixtures/map-links.json` holds the
-two together.
+`map/view-link.ts` reads and writes the format. The server writes it in emails (`src/support/map_link.rs`). An installed
+app opens the addresses that its own version names, so it must accept `/kart` and also `/map`, which links already sent
+have. It reads only what is after the `#`. `tests/fixtures/map-links.json` holds the format to the server's links.
 
 - What a link leaves out has a fixed meaning, whatever the settings of the person who opens it.
 - The layers in a link apply to that visit and are not saved.
 - Unknown words are ignored, so an older client can open a newer link.
 - `r=` names a public route. A private trip is never written to the address.
-- `/map?r=<id>`, without a place, opens a route on the website and shows all of it. Older emails and exported GPX files
-  have it, so it must go on working.
+- `/kart?r=<id>`, without a place, opens a route on the website and shows all of it. Older emails and exported GPX files
+  have `/map?r=<id>`, which redirects there with the query kept, so it must go on working.
 - `#walk=<code>` starts to follow a shared trip and is then taken out of the address. `#find` opens the finder.
 
 `map/view-writer.ts` writes at most every 400 ms, and passes on `history.state`, where Inertia keeps its page. To remove
@@ -280,7 +280,7 @@ back to flat if the terrain does not load.
 
 ## Offline
 
-`/map` has no service worker. An open page goes on recording without a network and sends the walk later, but the page
+`/kart` has no service worker. An open page goes on recording without a network and sends the walk later, but the page
 cannot be opened without one. The worker belongs to the GPX tool ([offline.md](offline.md)). Where the tool has
 been used, it also answers for the scripts that MapLibre runs as workers.
 
@@ -302,7 +302,7 @@ all our maps use it. Something else that came, such as a new reading of a live l
 - **Tiles**, and an archive whose header could not be read, are `map/lost-tiles.ts`. MapLibre never asks for them again
   while they are in view. They are read first and handed to MapLibre when they can be had, or the coarser picture that
   stands in for them would blink at every try. One is read alone, and the others only when the server works. One that
-  failed goes last. `/map` and a trip's map say so when parts are missing after the first try. A live link and the
+  failed goes last. `/kart` and a trip's map say so when parts are missing after the first try. A live link and the
   preview of a route say nothing. `LaneSource` gives each range 15 seconds, including the header and directories
   that several requests can be waiting for. A timeout releases the shared read from `ArchiveCache`.
 - **The marked routes' tiles** are `map/route-tiles.ts`, which asks the gate of a recorded walk first.

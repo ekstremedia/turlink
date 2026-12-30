@@ -1,4 +1,4 @@
-// The map of `/map`: kart3d's map viewer (`createMapViewer`) over our own style (`live-style.ts`), with the person's
+// The map of `/kart`: kart3d's map viewer (`createMapViewer`) over our own style (`live-style.ts`), with the person's
 // position, the line of the walk being recorded, and the two base layers. Loaded only as a chunk of its own once the page is up
 // (`live.ts`). kart3d makes the MapLibre map and owns what makes 3D real: the terrain, the tilt, the sky and its hillshade; the
 // page has its own tool column, so the viewer is made with `controls: false`, `credits: false` and no camera of its own
@@ -36,7 +36,8 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import '../../css/trip-map.css';
 import type { GeoFix } from '../record/types';
 // Types only: the map's chunk imports no code of the trips (a module shared with the page makes the bundler cut a runtime chunk
-// that `/gpx` would load up front, `tests/bundle/gpx.test.mjs`); the page does the work and hands the map what it draws.
+// that `/rediger-kart` would load up front, `tests/bundle/gpx.test.mjs`); the page does the work and hands the map what
+// it draws.
 import type { TripMarker } from '../trips/api';
 import type { Box } from '../trips/geometry';
 import type { HeatTrails } from '../trips/heat-trails';
@@ -91,7 +92,8 @@ export interface LiveMapOptions {
     /** What of either base layer shows from the first draw on. */
     details: MapDetails;
     /**
-     * Camera pose from an opened `/map` view link: applied at start and marks the map as moved so the first fix does not jump.
+     * Camera pose from an opened `/kart` view link: applied at start and marks the map as moved so the first fix does
+     * not jump.
      */
     camera?: MapCamera;
     /** The page's language: the words of kart3d's own messages on the map (a terrain that did not come). */
@@ -130,7 +132,7 @@ export interface LiveMapOptions {
     /**
      * The inner SVG of the footprints on a marker (`icons.footprints`). The page hands it in so that the map's chunk does not
      * import the icons itself: the page's own chunk has them, and a second importer would split them into a chunk of their own
-     * that `/gpx` would load up front (`tests/bundle/gpx.test.mjs`).
+     * that `/rediger-kart` would load up front (`tests/bundle/gpx.test.mjs`).
      */
     markerIcon?: string;
 }
@@ -173,7 +175,8 @@ export interface LiveMap {
     zoomTo(zoom: number): void;
     /** Flat or 3D: kart3d turns the terrain on and tilts the map, or takes both away. `onMode` tells the page what is on. */
     setMode(mode: MapMode): void;
-    /** Moves the map to a `/map` view link's pose and mode, marking the map as moved and holding the link's pitch in 3D. */
+    /** Moves the map to a `/kart` view link's pose and mode, marking the map as moved and holding the link's pitch in
+     * 3D. */
     setCamera(camera: MapCamera): void;
     /**
      * Frames what is drawn (R38, `frame.ts`), else the start view; never past zoom 16, with room left for the panes of the review
@@ -216,7 +219,7 @@ export interface LiveMap {
     setPlacing(radius: number | null): void;
     /** The place at the middle of the map: where a zone being placed goes. */
     centreOfMap(): { lat: number; lon: number };
-    /** The current camera pose and 2D/3D mode, for writing `/map`'s view fragment. */
+    /** The current camera pose and 2D/3D mode, for writing `/kart`'s view fragment. */
     camera(): MapCamera;
     /** How many points the walk's line has on the map now (for the browser tests). */
     lineLength(): number;

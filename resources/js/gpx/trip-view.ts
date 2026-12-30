@@ -6,9 +6,9 @@
  * retries a later render gets the same failure. A visitor whose network dropped for a moment would then have a page that
  * can never show a trip again short of a reload. This loader forgets a failure when the next file begins to open, so that
  * the next open runs the import again, and it exposes the failure as a flag that the page turns into a sentence in its
- * alert region (`gpx.error.view_failed` on /gpx). The trip pages (`ServerTripStage.vue`) load the view and the trip's
- * story with it, and have a button instead of a next file. (A browser that remembers a failed module fetch for the page's
- * life, as some do, still needs a reload; the import is made again regardless.)
+ * alert region (`gpx.error.view_failed` on /rediger-kart). The trip pages (`ServerTripStage.vue`) load the view and the
+ * trip's story with it, and have a button instead of a next file. (A browser that remembers a failed module fetch for
+ * the page's life, as some do, still needs a reload; the import is made again regardless.)
  */
 import { ref, shallowRef, type Component, type ShallowRef } from 'vue';
 

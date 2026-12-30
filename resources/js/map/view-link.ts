@@ -1,4 +1,4 @@
-// The URL fragment format for `/map`: a pure parser and serializer with no Vue and no MapLibre imports.
+// The URL fragment format for `/kart`: a pure parser and serializer with no Vue and no MapLibre imports.
 //
 // Examples:
 //   #14.2/61.5/8.8
@@ -21,7 +21,7 @@ export interface ViewDetails {
     peaks: boolean;
 }
 
-/** A parsed map view from a `/map` fragment. */
+/** A parsed map view from a `/kart` fragment. */
 export interface MapViewLink {
     zoom: number;
     lat: number;
@@ -213,7 +213,7 @@ function parseCamera(segment: string): ParsedCamera | null {
 }
 
 /**
- * Parse a `/map` URL fragment (with or without a leading `#`).
+ * Parse a `/kart` URL fragment (with or without a leading `#`).
  *
  * Returns `view: null` when no valid camera is present, while still extracting `walk` and `find` words if present.
  * Unknown words and invalid `r=` route codes are ignored rather than failing the rest of the view.

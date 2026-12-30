@@ -120,14 +120,14 @@ describe('the door', () => {
     });
 
     it("runs the passkey ceremony at the door's address and goes where the server says", async () => {
-        passkeyApi.login.mockResolvedValue('/admin/users?page=2');
+        passkeyApi.login.mockResolvedValue('/admin/brukere?page=2');
         const host = await confirmPage(true);
 
         passkeyButton(host)!.click();
 
         await vi.waitFor(() => expect(inertia.visits).toHaveLength(1));
         expect(passkeyApi.login.mock.calls[0]![1]).toEqual({ at: '/admin/confirm/passkey' });
-        expect(inertia.visits[0]!.url).toBe('/admin/users?page=2');
+        expect(inertia.visits[0]!.url).toBe('/admin/brukere?page=2');
     });
 
     it.each([

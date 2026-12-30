@@ -15,11 +15,15 @@ use serde_json::{Value, json};
 use crate::config::contact::Contact;
 use crate::features;
 use crate::http::guards::Accounts;
+use crate::http::handlers::profile;
 use crate::http::middleware::browser::{COOKIE, ThisBrowser};
 use crate::http::middleware::{recent_sign_in, reset_by_email_offered};
 use crate::models::{Standing, User};
 use crate::support::Locale;
 use crate::support::security_mail::{self, Change};
+
+/// The login page's address, without the language's prefix. The form posts to `/login`, which stays.
+pub const PATH: &str = "/logg-inn";
 
 /// How many wrong passwords one address may try for one email address: a burst of five, then
 /// one more every twelve seconds. A try is counted before the password is looked at, so that many sent at once
@@ -88,7 +92,7 @@ pub(super) async fn check_login(login: &ValidRequest<Login>) -> laravel::Result<
 pub async fn create(locale: Locale, request: Request) -> laravel::Result<Page> {
     head::merge(
         locale
-            .head("/login", locale.t("meta.login.description"))
+            .head(PATH, locale.t("meta.login.description"))
             .title(locale.t("account.login.title")),
     );
 
@@ -110,7 +114,7 @@ pub async fn create(locale: Locale, request: Request) -> laravel::Result<Page> {
             canRegister => features::can_register().await?,
             canReset => reset_by_email_offered(),
             messages => messages,
-            languages => Locale::switcher("/login"),
+            languages => Locale::switcher(PATH),
         },
     ))
 }
@@ -162,7 +166,7 @@ pub async fn store(
     crate::support::friend_mail::remember_language(user.id, locale).await;
     security_mail::notify(&user, locale, Change::SignIn).await;
 
-    Ok(Redirect::to(locale.path("/profile")).with_cookie(cookie))
+    Ok(Redirect::to(locale.path(profile::PATH)).with_cookie(cookie))
 }
 
 /// Logs this browser out, and no other, and goes to the landing page with a full page load: it is

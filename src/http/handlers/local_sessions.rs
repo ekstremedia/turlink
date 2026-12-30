@@ -9,6 +9,7 @@ use laravel::inertia;
 use laravel::prelude::*;
 use serde_json::json;
 
+use crate::http::handlers::profile;
 use crate::http::middleware::admin;
 use crate::http::middleware::browser::{COOKIE, ThisBrowser};
 use crate::models::User;
@@ -63,7 +64,7 @@ pub async fn store(
     let destination = if panel {
         admin::return_to(&session, locale)
     } else {
-        locale.path("/profile")
+        locale.path(profile::PATH)
     };
     Ok(Redirect::to(destination).without_cookie(COOKIE))
 }

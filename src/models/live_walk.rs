@@ -152,6 +152,8 @@ pub(crate) struct Proof {
     /// The planned route to show with the public link. Only the request that saves the link reads it. An offer or a
     /// renewal leaves the stored route alone.
     pub(crate) public_route: Option<String>,
+    /// Keep the link for a while when the recorder goes silent, and tell the viewers.
+    pub(crate) waits: bool,
     /// Which stored trip the device means ([`Trip::upload_generation`]).
     pub(crate) generation: String,
     /// The trip's [`Trip::revision`] as the server last told this device.
@@ -205,6 +207,7 @@ struct Source {
     public_mask: i32,
     public_has_route: bool,
     public_protected: bool,
+    public_waits: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     public_preview: Option<String>,
     #[serde(skip)]
@@ -287,7 +290,7 @@ async fn read(trip: &Trip, proof: Option<&Proof>) -> laravel::Result<Source> {
     db::query!(
         "SELECT CASE WHEN s.source_until > statement_timestamp() AND s.grant_until > statement_timestamp()
                     AND s.verified_next_seq = t.next_seq THEN s.public_mask ELSE 0 END AS public_mask,
-                s.public_password_hash IS NOT NULL AS public_protected,
+                s.public_password_hash IS NOT NULL AS public_protected, s.public_waits,
                 (s.public_route IS NOT NULL AND s.public_mask <> 0 AND s.source_until > statement_timestamp()
                     AND s.grant_until > statement_timestamp()
                     AND s.verified_next_seq = t.next_seq) IS TRUE AS public_has_route,
@@ -437,7 +440,8 @@ pub(crate) async fn replace(
         // A client that names another mask, or none, does not know of the link there is, and must not renew it.
         laravel::abort_if(
             source.public_mask != proof.public_mask.unwrap_or(0)
-                || (source.public_mask != 0 && (source.public_protected || matches!(audience, Audience::Online))),
+                || (source.public_mask != 0
+                    && (source.public_protected || source.public_waits || matches!(audience, Audience::Online))),
             412,
         )?;
         if source.public_mask == 0 {
@@ -483,7 +487,9 @@ async fn start_epoch(
         "UPDATE live_sources SET epoch = epoch + 1, consent_epoch = epoch + 1, confirmation = {confirmation},
              pulse = 0, dirty_at = NULL, suspended_at = NULL,
              projection_version = projection_version + 1, api_token_id = {sign_in},
-             source_until = statement_timestamp() + interval '60 seconds', expiry_pending = true,
+             source_until = statement_timestamp()
+                + CASE WHEN public_waits THEN interval '30 minutes' ELSE interval '60 seconds' END,
+             expiry_pending = true,
              grant_until = CASE WHEN {fresh} THEN statement_timestamp() + interval '8 hours' ELSE grant_until END
           WHERE trip_id = {id} AND ({fresh} OR
                 (grant_until > statement_timestamp() AND source_until > statement_timestamp()))"
@@ -607,7 +613,7 @@ pub(crate) async fn request(
             laravel::abort_if(
                 (!source.empty() && !source.active)
                     || source.public_mask != proof.public_mask.unwrap_or(0)
-                    || (source.public_mask != 0 && source.public_protected),
+                    || (source.public_mask != 0 && (source.public_protected || source.public_waits)),
                 412,
             )?;
             if source.public_mask == 0 {
@@ -672,7 +678,7 @@ pub(crate) async fn request(
     }
 }
 
-/// Keeps the sharing alive for another 60 seconds, if it has not run out. The request names the `pulse` of the state it
+/// Keeps the sharing alive for another 60 seconds, or 30 minutes for a link that waits, if it has not run out. The request names the `pulse` of the state it
 /// saw and each renewal raises it, so that a repeated request cannot keep a silent recorder's walk alive.
 pub(crate) async fn renew(user: &User, uuid: Uuid, proof: Proof, pulse: i64) -> laravel::Result<Value> {
     db::transaction(async |_| {
@@ -689,7 +695,8 @@ pub(crate) async fn renew(user: &User, uuid: Uuid, proof: Proof, pulse: i64) -> 
         let id = trip.id;
         let changed = db::query!(
             "UPDATE live_sources SET pulse = pulse + 1, api_token_id = {sign_in},
-                    source_until = statement_timestamp() + interval '60 seconds'
+                    source_until = statement_timestamp()
+                        + CASE WHEN public_waits THEN interval '30 minutes' ELSE interval '60 seconds' END
               WHERE trip_id = {id} AND source_until > statement_timestamp() AND grant_until > statement_timestamp()"
         )
         .update()
@@ -815,7 +822,8 @@ pub(crate) async fn stop_all(owner: u64) -> laravel::Result<()> {
 async fn clear_public(id: u64) -> laravel::Result<()> {
     db::query!(
         "UPDATE live_sources SET public_mask = 0, public_digest = NULL, public_short_digest = NULL,
-                public_nonce = NULL, public_route = NULL, public_preview = NULL, public_password_hash = NULL
+                public_nonce = NULL, public_route = NULL, public_preview = NULL, public_password_hash = NULL,
+                public_waits = false
           WHERE trip_id = {id} AND public_mask <> 0"
     )
     .update()
@@ -856,6 +864,9 @@ pub(crate) async fn public(
         // ordinary stop instead.
         laravel::abort_if(mask == 0 && (!friends || source.public_mask == 0), 412)?;
         laravel::abort_if(friends && !source.active, 412)?;
+        // Friends and a link share one lease, and friends are promised that a silent walk is hidden within the minute.
+        let waits = proof.waits && mask != 0;
+        laravel::abort_if(friends && waits, 412)?;
         let codes = if mask == 0 {
             clear_public(id).await?;
             None
@@ -878,7 +889,8 @@ pub(crate) async fn public(
             db::query!(
                 "UPDATE live_sources SET public_mask = {mask}, public_digest = {digest},
                     public_short_digest = {short_digest}, public_nonce = {nonce}, public_preview = {preview},
-                    public_password_hash = {password}, public_route = {route}::jsonb
+                    public_password_hash = {password}, public_route = {route}::jsonb,
+                    public_waits = {waits}
                   WHERE trip_id = {id}"
             )
             .update()

@@ -46,6 +46,7 @@
     "walk.connected": "Tilkoblet",
     "walk.first_update": "De første turdataene vises her automatisk.",
     "walk.lost": "Venter på kontakt …",
+    "walk.silent": "Mistet kontakten med telefonen kl. {time}. Siden oppdateres av seg selv når den er tilbake.",
     "walk.live": "På tur",
     "walk.last_position": "Siste posisjon kl. {time}",
     "walk.distance": "Distanse",
@@ -1271,6 +1272,7 @@
     "meta.map.title": "Turkart: finn turer og ta opp din egen",
     "meta.map.description": "Se merkede turruter i Norge på kartet, finn posisjonen din og ta opp turen. Du trenger ikke konto.",
     "meta.map.noscript": "Kartet trenger JavaScript. Slå det på i nettleseren for å se kartet.",
+    "changelog.note.live_link_waits": "Når du følger en tur med lenke, får du beskjed hvis telefonen mister kontakten. Siden fortsetter når den er tilbake.",
     "changelog.note.friends_form": "På profilen ser du hvor mange venneforespørsler som venter. På vennesiden åpner du skjemaet med «Legg til venn».",
     "changelog.note.profile": "Språk og tema ligger øverst på sidene. På profilen finner du venner, statistikk og rutene dine samlet over innstillingene.",
 
@@ -1283,6 +1285,7 @@
     "changelog.note.route_authors": "Trykk på et navn for å se de fire nyeste rutene, og velg «Se alle» for å søke i rutene og se offentlige endringer.",
     "changelog.note.map_links": "Kartet viser nå ruten eller stedet i en lenke, også når kartet allerede er åpent.",
     "changelog.note.route_photos": "Legg til bilder når du redigerer eller følger en rute, og bla gjennom dem på kartet. Publiserte bilder er synlige for alle og beholder GPS-koordinatene.",
+    "changelog.note.norwegian_addresses": "Sidene har fått norske adresser. Gamle lenker virker fortsatt.",
     "changelog.note.follow_panel": "Åpne ruteinformasjonen ved siden av kartet mens du følger en tur.",
     "changelog.note.route_profile": "Følg høydeprofilen på kartet og åpne steder fra rutedetaljene i Google Maps.",
     "changelog.note.editor_map": "Velg et veipunkt i GPX-verktøyet for å vise det midt på kartet.",

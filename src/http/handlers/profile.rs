@@ -18,6 +18,12 @@ use crate::support::Locale;
 use crate::support::clashes::refuse_clash;
 use crate::support::security_mail::{self, Change};
 
+/// The profile's address, without the language's prefix. Its forms send to `/profile` and under it, which stay.
+pub const PATH: &str = "/profil";
+
+/// The address of the form that edits the profile, without the language's prefix.
+pub const EDIT_PATH: &str = "/profil/rediger";
+
 /// How many times an hour one account may try a username or an email address that is not its own:
 /// `username_taken` and `email_taken` tell whether a name or an address exists, so the lookup is limited
 /// (`docs/app-api.md`, "Edit the profile and the settings"). The site's `PUT /profile`, `PATCH /api/me` and
@@ -338,7 +344,7 @@ pub async fn show(locale: Locale, session: Session, Authenticated(user): Authent
                 "nav.",
                 "common.",
             ]),
-            languages => Locale::switcher("/profile"),
+            languages => Locale::switcher(PATH),
             viewerId => user.id,
             friendRequests => friend_requests,
             emailVerified => user.email_verified_at.is_some(),
@@ -377,7 +383,7 @@ pub fn edit(locale: Locale) -> Page {
                 "nav.",
                 "common.",
             ]),
-            languages => Locale::switcher("/profile/edit"),
+            languages => Locale::switcher(EDIT_PATH),
             canReset => reset_by_email_offered(),
         },
     )
@@ -392,7 +398,7 @@ pub async fn update(
     form.save(user, locale).await?;
     inertia::flash("notice", "account.notice.saved")?;
 
-    Ok(Redirect::to(locale.path("/profile")))
+    Ok(Redirect::to(locale.path(PATH)))
 }
 
 /// Deletes the account for good, after the password was checked, and goes to the landing page

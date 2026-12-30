@@ -1,8 +1,9 @@
 // The two trip pages in jsdom, over the REAL WebAssembly core and the real trip view (only the map, which needs WebGL, is a stand-in):
-// `/trips/{uuid}`, the owner's page of one trip, and `/t/{code}`, the page of a share code. What each reads and with which
-// credentials, what is on the page (the numbers, the bar's links, the sharer's name and what the share hides), that the view is
-// READ-ONLY (no editing tools, no kept-copy line, no export), what a trip that is not there says, and the words in each language.
-// The server's side of the same pages is `tests/trip_pages.rs`; the real browser's is `tests/browser/sharing.spec.ts`.
+// `/turer/{uuid}`, the owner's page of one trip, and `/t/{code}`, the page of a share code. What each reads and with
+// which credentials, what is on the page (the numbers, the bar's links, the sharer's name and what the share hides),
+// that the view is READ-ONLY (no editing tools, no kept-copy line, no export), what a trip that is not there says, and
+// the words in each language. The server's side of the same pages is `tests/trip_pages.rs`; the real browser's is
+// `tests/browser/sharing.spec.ts`.
 import { readFileSync } from 'node:fs';
 import type { Component } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
@@ -152,7 +153,7 @@ describe("the owner's page of a trip, /trips/{uuid}", () => {
         const host = mountPage(Trip, ownerProps(), { locale: 'en', messages: en });
 
         expect(byId(host, 'trip-gpx')!.getAttribute('href')).toBe(`/account/trips/${UUID}/gpx`);
-        expect(byId(host, 'trip-map')!.getAttribute('href')).toBe('/en/map');
+        expect(byId(host, 'trip-map')!.getAttribute('href')).toBe('/en/kart');
         expect(byId(host, 'trip-share')!.textContent!.trim()).toBe('Share');
     });
 
@@ -192,7 +193,7 @@ describe("the owner's page of a trip, /trips/{uuid}", () => {
             en['stats.unknown'],
             '0 m',
         ]);
-        expect(q(host, '.stats-choice a')?.getAttribute('href')).toBe('/en/profile#body-measurements');
+        expect(q(host, '.stats-choice a')?.getAttribute('href')).toBe('/en/profil#body-measurements');
         expect(asked.filter(([url]) => url.includes('/account/'))).toHaveLength(1);
     });
 
@@ -435,8 +436,8 @@ describe('the page of a share code, /t/{code}', () => {
         const nbPage = mountPage(SharedTrip, sharedProps());
         const enPage = mountPage(SharedTrip, sharedProps(), { locale: 'en', messages: en });
 
-        expect(q(nbPage, '#shared-walk-same')!.getAttribute('href')).toBe(`/map#walk=${CODE}`);
-        expect(q(enPage, '#shared-walk-same')!.getAttribute('href')).toBe(`/en/map#walk=${CODE}`);
+        expect(q(nbPage, '#shared-walk-same')!.getAttribute('href')).toBe(`/kart#walk=${CODE}`);
+        expect(q(enPage, '#shared-walk-same')!.getAttribute('href')).toBe(`/en/kart#walk=${CODE}`);
         expect(q(enPage, '#shared-walk-same')!.textContent!.trim()).toBe('Walk the same trip');
     });
 

@@ -31,7 +31,7 @@ test.beforeEach(({ context }) => steadyGeolocation(context));
 const row = (page: Page, made: Made) => page.getByTestId(`route-row-${uuid(made.n)}`);
 const button = (page: Page) => page.getByTestId('route-follow');
 async function open(page: Page, shown = ROUND) {
-    await page.goto('/map#find');
+    await page.goto('/kart#find');
     await liveMapReady(page);
     await expect(row(page, shown)).toBeVisible();
 }
@@ -680,7 +680,7 @@ for (const [kind, width, height] of [
         context.on('request', (request) =>
             sent.push(`${request.url()} ${request.method()} ${request.postData() ?? ''}`),
         );
-        await page.goto('/map#find');
+        await page.goto('/kart#find');
         await liveMapReady(page);
         // The device has been asked where it is before the route is opened, as after a press on the location button.
         await page.getByTestId('map-finder-close').click();
@@ -758,7 +758,7 @@ for (const [kind, width, height] of [
         await page.setViewportSize({ width, height });
         const problems = watchForProblems(page, baseURL!);
         await outings(page, [NETWORK]);
-        await page.goto('/map#find');
+        await page.goto('/kart#find');
         await liveMapReady(page);
         await page.getByTestId('map-finder-close').click();
         await page.getByTestId('map-locate').click();
@@ -869,7 +869,7 @@ for (const [width, height] of [
     }) => {
         await page.setViewportSize({ width, height });
         await outings(page, [LONG]);
-        await page.goto('/map');
+        await page.goto('/kart');
         await liveMapReady(page);
         await page.getByTestId('map-find').click();
         await follow(page, LONG);
