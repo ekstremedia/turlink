@@ -1,6 +1,8 @@
 /** A site of its own for a worktree (`bin/worktree.sh`): in a scratch repository, with stubbed tools. */
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { once } from 'node:events';
+import { existsSync, readFileSync, realpathSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { join } from 'node:path';
 import test from 'node:test';
 import {
@@ -64,6 +66,7 @@ test('make worktree makes the branch and the worktree from origin/main and start
     assert.deepEqual([setting(directory, 'REDIS_DB'), setting(directory, 'REDIS_CACHE_DB')], ['2', '3']);
     assert.equal(Buffer.from(setting(directory, 'APP_KEY').replace('base64:', ''), 'base64').length, 32);
     assert.equal(setting(directory, 'MAIL_HOST'), '127.0.0.1');
+    assert.equal(setting(directory, 'FRIEND_MAIL_DEMO'), 'true');
     assert.equal(setting(directory, 'TILES_PATH'), join(main, 'storage/tiles'));
     assert.equal(setting(directory, 'SATELLITE_ENABLED'), 'false');
     assert.doesNotMatch(readFileSync(join(directory, '.env'), 'utf8'), /MAIN-CHECKOUT/);
@@ -81,7 +84,7 @@ test('make worktree makes the branch and the worktree from origin/main and start
     const started = read('app.log').trim().split('\n').sort();
     assert.deepEqual(
         started,
-        ['migrate', '', 'queue:work', 'queue:work', 'reverb:start']
+        ['migrate', 'dev:accounts', '', 'queue:work', 'queue:work', 'reverb:start']
             .map((command) => `${command}|${dbUrl('turlink_wgpx_preview')}|unset`)
             .sort(),
     );
@@ -113,6 +116,24 @@ test('a configured account is left alone unless the caller opts in to copying it
     assert.equal(read('login.log'), '');
 });
 
+test('the administrator in .env gets the login button, and a running site restarts for it once', async (t) => {
+    const { main, ok, tool, read, site } = await scratch(t);
+    const directory = site('trial');
+    const before = running(directory);
+    const env = join(main, '.env');
+    writeFileSync(env, readFileSync(env, 'utf8') + 'TEST_ADMIN_USERNAME=boss\n');
+    ok(tool, 'site', { args: ['name=trial'] });
+    const after = running(directory);
+    assert.notEqual(after.server, before.server);
+    assert.equal(read('login.log'), 'server|boss|unset\n');
+    ok(tool, 'site', { args: ['name=trial'] });
+    assert.deepEqual(running(directory), after);
+
+    const made = read('app.log').match(/^dev:accounts\|/gm).length;
+    assert.equal(ok(tool, 'accounts', { args: ['name=trial'] }).stderr, '');
+    assert.equal(read('app.log').match(/^dev:accounts\|.*turlink_wtrial\|unset$/gm).length, made + 1);
+});
+
 test('opting in on a running site restarts it with the local login', async (t) => {
     const { main, ok, tool, read, site } = await scratch(t);
     const directory = site('trial');
@@ -135,13 +156,96 @@ test("a site gets the account of the main checkout's site, before it starts", as
     assert.match(steps[0], /^migrate\|/);
     // From `turlink` into the site's own database and never the tests', the password in the environment alone.
     assert.equal(steps[1], 'copy turlink turlink_wtrial walker|turlink:secret@127.0.0.1:5440|');
-    assert.equal(steps.length, 2 + roles.length);
+    // After the copy, which leaves an account that is there alone.
+    assert.match(steps[2], /^dev:accounts\|/);
+    assert.equal(steps.length, 3 + roles.length);
     assert.equal(read('login.log'), 'server|walker|unset\n', 'only the server gets the copied account');
     assert.doesNotMatch(setup.all, /walker/);
     assert.doesNotMatch(readFileSync(join(root, 'turlink-web-trial/.env'), 'utf8'), /^PROD_SYNC_USER=|walker/m);
 });
 
+test('every site gets the accounts of the main checkout’s .env, and a later run brings what changed', async (t) => {
+    const { main, ok, tool, read, site } = await scratch(t);
+    const env = join(main, '.env');
+    const before = readFileSync(env, 'utf8');
+    const directory = site('trial');
+    assert.equal(setting(directory, 'TEST_USER_PASSWORD'), '', 'the main checkout has none');
+    assert.equal(setting(directory, 'TEST_USER_USERNAME'), 'testtestesen');
+
+    const accounts = [
+        'TEST_USER_PASSWORD="made up & | \\\\ 1"',
+        'TEST_ADMIN_NAME="Åse Made Up"',
+        'TEST_ADMIN_USERNAME=walker',
+        'TEST_ADMIN_EMAIL=walker@example.com',
+        "TEST_ADMIN_PASSWORD='made up 2'",
+    ];
+    writeFileSync(env, `${before}${accounts.join('\n')}\n`);
+    const processes = running(directory);
+    const again = ok(tool, 'site', { args: ['name=trial'] });
+    const own = readFileSync(join(directory, '.env'), 'utf8').split('\n');
+    // As they are written there, so that the app reads the same value.
+    for (const line of accounts) assert.equal(own.filter((other) => other === line).length, 1, line);
+    assert.equal(setting(directory, 'TEST_USER_USERNAME'), 'testtestesen', 'what the main checkout lacks stays');
+    assert.equal(statSync(join(directory, '.env')).mode & 0o777, 0o600);
+    assert.equal(read('app.log').match(/^dev:accounts\|/gm).length, 2);
+    assert.notEqual(running(directory).server, processes.server, 'the login button needs a new server');
+    assert.doesNotMatch(again.all + read('psql.log') + read('env.log'), /made up|Made Up|walker/);
+});
+
+test('weather and radar come along when the main checkout has them on, and only then', async (t) => {
+    const { root, main, ok, tool } = await scratch(t);
+    const env = join(main, '.env');
+    const before = readFileSync(env, 'utf8');
+    const agent = 'YR_USER_AGENT="made-up test@example.com"\n';
+    const directory = join(root, 'turlink-web-trial');
+    const switches = () => [setting(directory, 'YR_ENABLED'), setting(directory, 'RADAR_ENABLED')];
+
+    writeFileSync(env, `${before}YR_ENABLED=true\nRADAR_ENABLED=true\n`);
+    ok(tool, 'worktree', { args: ['name=trial'] });
+    assert.deepEqual(switches(), ['false', 'false'], 'without a user agent nobody is asked');
+
+    writeFileSync(env, `${before}${agent}RADAR_ENABLED=true\n`);
+    ok(tool, 'site', { args: ['name=trial'] });
+    assert.deepEqual(switches(), ['false', 'true']);
+
+    writeFileSync(env, `${before}${agent}YR_ENABLED=true\nRADAR_ENABLED=true\n`);
+    const run = ok(tool, 'site', { args: ['name=trial', 'with=warnings'] });
+    assert.deepEqual(switches(), ['true', 'true']);
+    assert.equal(setting(directory, 'WARNINGS_ENABLED'), 'true');
+    assert.match(run.stdout, /verified: warnings,weather,radar/);
+    assert.doesNotMatch(run.all, /test@example/);
+});
+
+test('a site whose branch cannot make the accounts starts without them, and says so', async (t) => {
+    const { root, ok, tool, base } = await scratch(t);
+    writeFileSync(join(root, 'accounts.fails'), '');
+    const run = ok(tool, 'worktree', { args: ['name=older'] });
+    assert.match(run.stdout, /note: the accounts in \.env are not all on this site/);
+    assert.match(run.stdout, new RegExp(`site: http://localhost:${base} `));
+});
+
 // Run from a checkout whose script is older, a new site would quietly miss what its own branch copies.
+test('the test user’s requests are added to a running site when the main checkout has both accounts', async (t) => {
+    const { root, main, git, ok, tool, read } = await scratch(t);
+    const script = join(main, 'bin/example-data.mjs');
+    write(script, `#!/bin/sh\necho "review $*" >> "${root}/app.log"\n[ ! -f "${root}/review.fails" ]\n`, 0o755);
+    git(main, 'add', 'bin');
+    git(main, 'commit', '-q', '-m', 'Review requests');
+    git(main, 'push', '-q', 'origin', 'main');
+    ok(tool, 'worktree', { args: ['name=trial'] });
+    assert.doesNotMatch(read('app.log'), /^review/m);
+
+    const env = join(main, '.env');
+    writeFileSync(env, `${readFileSync(env, 'utf8')}TEST_USER_PASSWORD=a\nTEST_ADMIN_PASSWORD=b\n`);
+    ok(tool, 'site', { args: ['name=trial'] });
+    const directory = realpathSync(join(root, 'turlink-web-trial'));
+    assert.ok(read('app.log').includes(`review turlink_wtrial ${directory}\n`));
+
+    writeFileSync(join(root, 'review.fails'), '');
+    const failed = ok(tool, 'site', { args: ['name=trial'] });
+    assert.match(failed.stdout, /note: the example walks and requests are not all there/);
+});
+
 test("a site is filled by its own branch's scripts, wherever make is run", async (t) => {
     const { root, main, git, ok, tool, read } = await scratch(t);
     for (const what of ['account', 'routes']) {
@@ -218,7 +322,7 @@ test('one command prepares weather and local routes, checks the map and can be r
     assert.equal(readFileSync(source, 'utf8'), original);
     assert.equal(statSync(join(directory, '.env')).mode & 0o777, 0o600);
     assert.doesNotMatch(run.all, /test@example|ignored|YR_OTHER/);
-    assert.match(read('app.log'), /^migrate.*\nroutes turlink turlink_wtrial\|.*\nroutes:tiles\|/);
+    assert.match(read('app.log'), /^migrate.*\ndev:accounts.*\nroutes turlink turlink_wtrial\|.*\nroutes:tiles\|/);
     assert.match(read('curl.log'), new RegExp(`:${base}/kart\\n`));
     assert.deepEqual(
         read('curl.log')
@@ -236,7 +340,7 @@ test('one command prepares weather and local routes, checks the map and can be r
 test('adding options to a running site changes only that site and preserves other settings', async (t) => {
     const { main, tool, ok, site, read } = await scratch(t);
     const source = join(main, '.env');
-    writeFileSync(source, readFileSync(source, 'utf8') + 'YR_ENABLED=true\nYR_USER_AGENT="Weather Demo"\n');
+    writeFileSync(source, readFileSync(source, 'utf8') + 'YR_USER_AGENT="Weather Demo"\n');
     const other = site('other');
     const neighbour = running(other);
     const directory = site('trial');
@@ -249,6 +353,7 @@ test('adding options to a running site changes only that site and preserves othe
     assert.equal(setting(directory, 'YR_USER_AGENT'), '"Weather Demo"');
     assert.equal(setting(directory, 'YR_ENABLED'), 'false');
     assert.notEqual(running(directory).server, initial.server);
+    writeFileSync(source, readFileSync(source, 'utf8') + 'YR_ENABLED=true\n');
     ok(tool, 'site', { args: ['name=trial', 'with=weather'] });
     assert.equal(setting(directory, 'YR_ENABLED'), 'true');
     assert.equal(setting(directory, 'APP_KEY'), key);
@@ -356,9 +461,81 @@ test('a second run changes nothing', async (t) => {
     assert.equal(readFileSync(join(directory, '.env'), 'utf8'), before.env);
     assert.equal(readFileSync(join(directory, '.env.testing'), 'utf8'), before.testing);
     assert.equal(read('npm.log'), before.npm);
-    assert.equal(read('cargo.log'), before.cargo);
+    assert.equal(read('cargo.log'), before.cargo.repeat(3), 'Cargo is asked each time what changed');
     assert.deepEqual(running(directory), before.processes);
     assert.equal(read('psql.log').match(/CREATE DATABASE/g).length, 2);
+});
+
+test('a site is built again when its code changed, and only the part that did', async (t) => {
+    const { root, ok, tool, read, site } = await scratch(t);
+    const directory = site('trial');
+    const again = () => ok(tool, 'site', { args: ['name=trial'] });
+    const builds = () => read('npm.log').match(/run build$/gm).length;
+    const first = running(directory);
+
+    // A file's time has whole seconds here.
+    const later = new Date(Date.now() + 5000);
+    const component = join(directory, 'resources/js/Changed.vue');
+    write(component, '<template />\n');
+    utimesSync(component, later, later);
+    writeFileSync(join(directory, 'public/hot'), 'http://localhost:1\n');
+    again();
+    assert.equal(builds(), 2, 'a dev server that is gone does not count');
+
+    const rust = running(directory);
+    writeFileSync(join(root, 'application'), `${application(root)}# changed\n`);
+    utimesSync(component, new Date(0), new Date(0));
+    again();
+    assert.equal(builds(), 2);
+    assert.notEqual(running(directory).server, rust.server, 'the server runs what was built');
+    assert.notEqual(rust.server, first.server);
+});
+
+test('make dev starts the site, and then the dev server unless one runs', async (t) => {
+    const { ok, tool, read, site } = await scratch(t);
+    const directory = site('trial');
+    const before = running(directory);
+    const component = join(directory, 'resources/js/Changed.vue');
+    write(component, '<template />\n');
+    utimesSync(component, new Date(Date.now() + 5000), new Date(Date.now() + 5000));
+    ok(tool, 'dev', { args: ['name=trial'] });
+    assert.equal(read('npm.log').match(/run build$/gm).length, 1, 'Vite needs no build');
+    assert.match(read('npm.log'), /^turlink-web-trial run dev:vite$/m);
+    assert.deepEqual(running(directory), before);
+
+    const vite = createServer().listen(0, '127.0.0.1');
+    await once(vite, 'listening');
+    t.after(() => vite.close());
+    const address = `http://localhost:${vite.address().port}`;
+    writeFileSync(join(directory, 'public/hot'), address);
+    assert.match(
+        ok(tool, 'dev', { args: ['name=trial'] }).stdout,
+        new RegExp(`running for this site already: ${address}`),
+    );
+    assert.equal(read('npm.log').match(/dev:vite/g).length, 1);
+});
+
+test('make site-reset empties the site’s own database after asking, and fills it again', async (t) => {
+    const { ok, make, tool, read, site } = await scratch(t);
+    const directory = site('trial');
+    const other = site('other');
+    const photo = join(directory, 'storage/app/private/route-photos/1/full.avif');
+    write(photo, 'made up');
+    const before = running(directory);
+    const neighbour = running(other);
+
+    assert.notEqual(make(tool, 'site-reset', { args: ['name=trial'], input: 'n\n' }).status, 0);
+    assert.deepEqual(running(directory), before);
+    assert.doesNotMatch(read('psql.log'), /DROP/);
+
+    const run = ok(tool, 'site-reset', { args: ['name=trial'], input: 'y\n' });
+    assert.match(run.stdout, /dropped database turlink_wtrial\ncreated database turlink_wtrial\n/);
+    assert.deepEqual(read('psql.log').match(/DROP DATABASE[^;]*?"[^"]+"/g), [
+        'DROP DATABASE IF EXISTS "turlink_wtrial"',
+    ]);
+    assert.notEqual(running(directory).server, before.server);
+    assert.deepEqual(running(other), neighbour);
+    assert.ok(!existsSync(photo));
 });
 
 test("the main checkout's compiled dependencies are cloned, and never its binary", async (t) => {

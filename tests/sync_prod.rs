@@ -1051,6 +1051,51 @@ fn a_worktrees_site_gets_the_account_with_its_trips_and_nobody_elses() {
     assert_eq!(lab.sql("local", EVERYTHING), tried);
 }
 
+/// `dev:accounts` gives a new site the account before anybody asks for the copy.
+#[test]
+fn a_bare_account_becomes_the_copy_and_a_used_one_stays() {
+    let Some(lab) = Lab::new() else { return };
+    lab.furnish();
+    lab.sql(
+        "local",
+        "INSERT INTO users (name, username, email, password, created_at, updated_at)
+         VALUES ('Bare', 'stranger', 'bare@example.com', 'bare-hash', now(), now())",
+    );
+    let number = "SELECT id FROM users WHERE username = 'stranger'";
+    let bare = lab.sql("local", number);
+    // An example walk (bin/lib/example-walks.mjs) is not something the person made.
+    lab.sql(
+        "local",
+        "INSERT INTO trips (user_id, uuid, started_at, created_at, updated_at)
+         SELECT id, '00000000-0000-4000-8000-000000000001', now(), now(), now() FROM users WHERE username = 'stranger'",
+    );
+
+    let run = lab.copy("stranger");
+    assert!(run.ok && run.text.contains("copied the account"), "{}", run.text);
+    assert_eq!(lab.sql("local", ACCOUNT), lab.sql("production", ACCOUNT));
+    assert_eq!(
+        lab.sql("local", number),
+        bare,
+        "it is the same account, with its sign-ins"
+    );
+    let trips = TRIPS.replace("walker", "stranger");
+    assert_eq!(lab.sql("local", &trips), lab.sql("production", &trips));
+
+    // Nothing left but the trace of a deleted trip: somebody has used it.
+    lab.sql(
+        "local",
+        "DELETE FROM passkeys; DELETE FROM route_favourites; DELETE FROM contributed_routes; DELETE FROM route_plans;
+         DELETE FROM trips WHERE user_id = (SELECT id FROM users WHERE username = 'stranger');
+         INSERT INTO deleted_trips (user_id, uuid, deleted_at)
+         SELECT id, '00000000-0000-4000-8000-000000000004', now() FROM users WHERE username = 'stranger'
+             ON CONFLICT DO NOTHING",
+    );
+    let used = lab.sql("local", EVERYTHING);
+    let again = lab.copy("stranger");
+    assert!(again.ok && again.text.is_empty(), "{}", again.text);
+    assert_eq!(lab.sql("local", EVERYTHING), used);
+}
+
 /// A worktree's branch is often at other migrations than the main checkout.
 #[test]
 fn an_account_is_copied_between_two_schemas_or_not_at_all() {

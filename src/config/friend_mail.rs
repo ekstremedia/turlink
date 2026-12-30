@@ -64,19 +64,23 @@ fn local_origin(url: &str) -> bool {
 fn local_catcher(env: &Env, environment: &Environment, smtp: &Smtp) -> bool {
     smtp.encryption == Encryption::None
         && match smtp.host.as_deref() {
+            // A worktree's site runs on the host, beside the catcher that the Docker stack reaches by name.
+            Some("127.0.0.1") if *environment == Environment::Local => shared_catcher(smtp),
             Some("127.0.0.1" | "::1") => {
                 *environment == Environment::Testing
                     && env.get::<bool>("FRIEND_MAIL_TEST_CATCHER") == Some(true)
                     && env.get::<u16>("MAIL_PORT").is_some_and(|port| port >= 1024)
                     && smtp.credentials.is_none()
             }
-            Some("host.docker.internal") => {
-                *environment == Environment::Local
-                    && smtp.port == 1025
-                    && matches!(&smtp.credentials, Some((user, password)) if user == "turlink" && password == "turlink")
-            }
+            Some("host.docker.internal") => *environment == Environment::Local && shared_catcher(smtp),
             _ => false,
         }
+}
+
+/// The developer's one Mailpit, by the port and the made-up login that every site of TurLink uses for it.
+fn shared_catcher(smtp: &Smtp) -> bool {
+    smtp.port == 1025
+        && matches!(&smtp.credentials, Some((user, password)) if user == "turlink" && password == "turlink")
 }
 
 #[cfg(test)]
@@ -147,6 +151,23 @@ mod tests {
             assert!(!allowed("testing", "http://localhost:8140", "127.0.0.1", port, "", ""));
         }
         assert!(!allowed("local", "http://localhost:8140", "127.0.0.1", "51025", "", ""));
+        assert!(!allowed("local", "http://localhost:8150", "127.0.0.1", "1025", "", ""));
+        assert!(!allowed(
+            "production",
+            "http://localhost:8150",
+            "127.0.0.1",
+            "1025",
+            "turlink",
+            "turlink"
+        ));
+        assert!(allowed(
+            "local",
+            "http://localhost:8150",
+            "127.0.0.1",
+            "1025",
+            "turlink",
+            "turlink"
+        ));
         assert!(
             local_settings(&Env::from_iter([
                 ("APP_ENV", "testing"),

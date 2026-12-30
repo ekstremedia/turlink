@@ -1,4 +1,4 @@
-//! One click into the account copied to a local developer site. The launcher picks the account,
+//! One click into the administrator of a local developer site, or the account copied to it. The launcher picks the account,
 //! the server decides access, and the browser chooses only between profile and panel.
 
 use laravel::OrAbort;

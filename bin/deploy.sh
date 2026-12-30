@@ -428,6 +428,12 @@ run X cargo build --release --locked
 
 ui_begin migrate "Running database migrations"
 run X "./$BINARY" migrate --force
+# The accounts in .env that every local site has. The command refuses production by itself; here it is never asked.
+case "$PROFILE" in
+docker | container)
+	run X "./$BINARY" dev:accounts || warn "the accounts in .env were not all made (see the log)"
+	;;
+esac
 
 # Vite empties public/build, and pages that are open still ask for its files.
 # They are put aside and put back beside the new ones, also when the build

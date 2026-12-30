@@ -4,9 +4,12 @@
 #
 #   worktree.sh create --name=N [--with=weather,routes]  branch feat/N from origin/main in ../<main checkout>-N, then `site`
 #   worktree.sh site [--name=N] [--with=weather,routes]  set up what is missing and start the site
+#   worktree.sh dev [--name=N]    `site`, then Vite's dev server in the foreground
+#   worktree.sh reset [--name=N]  ask, then empty that site's own database and fill it as a new one
 #   worktree.sh routes [--name=N] copy the marked routes of the main checkout's site to that worktree's
 #   worktree.sh stop [--name=N]   stop that worktree's processes
 #   worktree.sh status [--name=N] the address, database, processes and served map switches
+#   worktree.sh accounts [--name=N] that site's accounts, with the passwords in its .env
 #   worktree.sh remove [--name=N] list, ask, then drop its databases and remove the directory (the branch stays)
 #   worktree.sh hint              the line `make context` shows in a worktree with no .env
 #
@@ -16,7 +19,8 @@
 # This script drops databases and deletes a directory, so: it only drops a database named `turlink_w…` that the
 # worktree's own .env or .env.testing holds (and its numbered test copies), never one that another checkout
 # holds; it only reads the main checkout's database `turlink` (copy_from_main); the main checkout and a production
-# machine are refused for every command; and no database URL, key or password is ever printed.
+# machine are refused for every command; and no database URL, key or password is ever printed, except by `accounts`,
+# which is there to show the local ones.
 set -euo pipefail
 # A caller's Git variables (a hook, an alias) would point every `git` here at another repository.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES \
@@ -350,8 +354,12 @@ start_process() {
 		cd "$dir"
 		bare_environment
 		# Keep the shortcut out of the worktree's .env, builds, queues and migration commands.
-		if [ "$role" = server ] && [ -n "${login_user:-}" ]; then
-			export DEV_LOGIN_USER="$login_user"
+		if [ "$role" = server ]; then
+			: >target/site/login
+			if [ -n "${server_login:-}" ]; then
+				export DEV_LOGIN_USER="$server_login"
+				echo on >target/site/login
+			fi
 		fi
 		# Agents can end the command's whole process group on return. A new session survives that too.
 		# Unquoted on purpose: the arguments are words of our own.
@@ -442,6 +450,7 @@ write_env() {
 	set_env "$new" MAIL_USERNAME turlink
 	set_env "$new" MAIL_PASSWORD turlink
 	set_env "$new" MAIL_ENCRYPTION none
+	set_env "$new" FRIEND_MAIL_DEMO true
 	set_env "$new" TILES_PATH "$main/storage/tiles"
 	mv "$new" "$dir/.env"
 	umask "$mask"
@@ -529,18 +538,48 @@ build() {
 			# Each kind is named, so that no `omit`, exported or in an .npmrc, leaves one out.
 			npm ci --no-audit --no-fund --include=dev --include=optional --include=peer
 		fi
-		if [ ! -f public/build/manifest.json ] || [ ! -f public/build/gpx-sw.js ]; then
-			npm run build
-		fi
-		if [ ! -x target/release/turlink-web ]; then
-			cargo build --release --locked
-		fi
+		if frontend_changed; then npm run build; fi
+		# Cargo knows what changed, and says so in under a second when nothing did.
+		cargo build --release --locked
 	)
+}
+
+# Whether public/build is missing or older than what it is made of. While Vite's dev server runs, the site serves that
+# (`make dev`), and a build would be for nobody.
+frontend_changed() {
+	local built=public/build/manifest.json
+	[ -f "$built" ] && [ -f public/build/gpx-sw.js ] || return 0
+	! dev_server >/dev/null || return 1
+	local sources=(resources crates lang package-lock.json vite*.config.ts)
+	# Vite takes the WebAssembly core as it was built last, and everything else from its source.
+	[ "$command" != dev ] || sources=(crates)
+	[ -n "$(find "${sources[@]}" -path resources/wasm -prune -o -type f -newer "$built" -print 2>/dev/null |
+		head -n 1)" ]
+}
+
+# The address of this worktree's Vite, while it answers. A Vite that was killed can leave public/hot behind.
+dev_server() {
+	local address
+	address="$(cat "$dir/public/hot" 2>/dev/null)" && [[ "$address" =~ :([0-9]+)/?$ ]] && listening "${BASH_REMATCH[1]}" &&
+		echo "$address"
+}
+
+# A server that started before the last build still runs the old one.
+outdated() {
+	local started="$dir/target/site/login"
+	[ "$dir/target/release/turlink-web" -nt "$started" ] || [ "$dir/public/build/manifest.json" -nt "$started" ]
 }
 
 # `copy_from_main <script> [argument…]`: what the main checkout's site has, into this worktree's. The worktree's own
 # script knows its tables; the one of the checkout that make was run in can be older and leave some out without a word.
-copy_from_main() (
+copy_from_main() {
+	local script="$1"
+	shift
+	own_script "$script" turlink "$database" "$@"
+}
+
+# `own_script <script> [argument…]`: a script of the worktree's own that reads or writes the stack's databases.
+own_script() (
 	script="$dir/bin/$1"
 	[ -x "$script" ] || script="$here/bin/$1"
 	shift
@@ -548,7 +587,7 @@ copy_from_main() (
 	unset PGHOSTADDR PGSERVICE PGSERVICEFILE
 	export PGHOST=127.0.0.1 PGPORT="$db_port" PGUSER="$db_user" PGPASSWORD="$db_password" PGCONNECT_TIMEOUT=3
 	PATH="$(dirname "$psql_bin"):$PATH"
-	exec "$script" turlink "$database" "$@"
+	exec "$script" "$@"
 )
 
 # Only with=account can copy the local account and its trips. bin/copy-account.sh leaves an existing
@@ -588,9 +627,49 @@ install_routes() {
 	) || die "could not draw the paths; retry with make site-routes"
 }
 
+# The accounts every local site has (`dev:accounts`): what the main checkout's .env says of them goes into this site's
+# own, each line as it is written there, quotes included. The running site does not read them, so it is left alone.
+configure_accounts() (
+	umask 077
+	local file key
+	file="$(mktemp "$dir/.env.site.XXXXXX")"
+	trap 'rm -f "$file" "$file.tmp"' EXIT
+	cat "$dir/.env" >"$file"
+	for key in TEST_{USER,ADMIN}_{NAME,USERNAME,EMAIL,PASSWORD}; do
+		[ -n "$(read_env "$key" "$main/.env")" ] || continue
+		set_env "$file" "$key" "$(sed -n "/^$key=/{s/^$key=//;p;q;}" "$main/.env")"
+	done
+	cmp -s "$dir/.env" "$file" || mv "$file" "$dir/.env"
+)
+
+# After the account's copy, which leaves an account that is there alone. A branch from before the command has none,
+# and its site works without.
+make_accounts() {
+	(
+		cd "$dir" || exit
+		bare_environment
+		exec target/release/turlink-web dev:accounts
+	) || echo "note: the accounts in .env are not all on this site; the reason is above, and make site tries again"
+}
+
+# Walks, and something for the administrator to answer, when both people in .env have an account. No mail is sent.
+example_data() {
+	[ -n "$(read_env TEST_USER_PASSWORD "$main/.env")" ] && [ -n "$(read_env TEST_ADMIN_PASSWORD "$main/.env")" ] || return 0
+	own_script example-data.mjs "$database" "$dir" ||
+		echo "note: the example walks and requests are not all there; the reason is above, and make site tries again"
+}
+
 # Only an explicit selection on this run can bring in local settings or data.
 wants() {
 	[[ ",$features," == *",$1,"* ]]
+}
+
+# Weather and radar come along without being asked for where the main checkout has them on. Nothing else is turned on by
+# itself, so a clone that never enabled a service asks nobody.
+add_main_features() {
+	[ -n "$(read_env YR_USER_AGENT "$main/.env")" ] || return 0
+	if ! wants weather && [ "$(read_env YR_ENABLED "$main/.env")" = true ]; then features="${features:+$features,}weather"; fi
+	if ! wants radar && [ "$(read_env RADAR_ENABLED "$main/.env")" = true ]; then features="${features:+$features,}radar"; fi
 }
 
 # Check before creating a branch or touching an existing site. Never turn on a disabled weather service by accident.
@@ -706,6 +785,18 @@ lock_of() {
 		current && /^locked/'
 }
 
+# For a person who wants to log in. It prints passwords, so nothing else here calls it.
+list_accounts() {
+	[ -f "$dir/.env" ] || die "there is no site at $dir yet: make site"
+	held="$(claims "$dir")"
+	read_site
+	(
+		cd "$dir" || exit
+		bare_environment
+		exec target/release/turlink-web dev:accounts --list
+	)
+}
+
 # An optional fixture shared by this clone's worktrees. read_site has checked the port and exclusive
 # database claim. Refuse a changed binding even on resume, when the account might already exist.
 local_admin() (
@@ -745,6 +836,43 @@ SQL
 	[ "$result" = ready ] || die "local admin unavailable: account conflict or ban"
 )
 
+# The site, and Vite in front of it until Ctrl-C: a change in Vue, TypeScript or CSS shows at once, without a build.
+# The site itself runs on afterwards, with the frontend that was built last.
+dev() {
+	local address
+	setup_site
+	if address="$(dev_server)"; then
+		echo "Vite is running for this site already: $address"
+		return
+	fi
+	echo "Vue, TypeScript and CSS now update by themselves. After a change in Rust: make site"
+	exec 8>&-
+	cd "$dir"
+	exec npm run dev:vite
+}
+
+# Back to how a new site starts: an empty database of its own, filled again. Nothing of another checkout is touched.
+reset_site() {
+	local answer photos="$dir/storage/app/private/route-photos"
+	[ -f "$dir/.env" ] || die "there is no site at $dir yet: make site"
+	require_services
+	held="$(claims "$dir")"
+	read_site
+	echo "This empties $database, the database of $dir: its accounts, walks, routes and everything you did there."
+	printf 'Start again from a new site? [y/N] '
+	read -r answer || answer=''
+	[[ "$answer" == y || "$answer" == yes ]] || die "nothing was changed"
+	lock_worktree
+	# Read again: another checkout may have taken the database while the question waited.
+	held="$(claims "$dir")"
+	read_site
+	stop_processes
+	drop_database "$database"
+	databases=''
+	[ -L "$dir/storage" ] || rm -rf "$photos"
+	setup_site
+}
+
 setup_site() {
 	# Git holds this lock while it checks a new worktree out: it is there while another run makes the worktree, and
 	# stays when that one is killed.
@@ -774,13 +902,21 @@ setup_site() {
 		target/release/turlink-web migrate --force
 	)
 	if wants account; then copy_account; fi
-	local_admin
+	# The administrator in .env comes first: that one's password is in a place its owner can read.
+	[ -n "$(read_env TEST_ADMIN_PASSWORD "$main/.env")" ] || local_admin
+	configure_accounts
+	make_accounts
 	if wants routes; then install_routes; fi
 	configure_map
-	# The login shortcut lives in the server process only. A running site must pick it up too.
-	if [ -n "${login_user:-}" ]; then stop_processes; fi
+	# The login shortcut lives in the server process only. A running site must pick it up too: a copied account always,
+	# and otherwise the administrator, once.
+	server_login="${login_user:-$(read_env TEST_ADMIN_USERNAME "$dir/.env")}"
+	if [ -n "${login_user:-}" ] || { [ -n "$server_login" ] && [ ! -s "$dir/target/site/login" ]; } || outdated; then
+		stop_processes
+	fi
 	start_site
 	verify_site
+	example_data
 	[ -d "$(read_env TILES_PATH "$dir/.env")" ] || echo "note: no map tiles at TILES_PATH, so the map has no base map"
 	echo "site: http://localhost:$port  (database $database, $dir)"
 }
@@ -961,7 +1097,7 @@ run() {
 	named=''
 	features=''
 	# Never inherit these names or export the account or weather user agent to the build.
-	unset databases weather_agent login_user DEV_LOGIN_USER DEV_LOGIN_DOCKER
+	unset databases weather_agent login_user server_login DEV_LOGIN_USER DEV_LOGIN_DOCKER
 	for argument in "$@"; do
 		case "$argument" in
 		--name=*)
@@ -982,8 +1118,8 @@ run() {
 		return
 	fi
 	case "$command" in
-	create | site | routes | stop | status | remove) ;;
-	*) die "usage: worktree.sh create|site|routes|stop|status|remove [--name=NAME] | hint" ;;
+	create | site | dev | reset | routes | stop | status | accounts | remove) ;;
+	*) die "usage: worktree.sh create|site|dev|reset|routes|stop|status|accounts|remove [--name=NAME] | hint" ;;
 	esac
 	# On a production machine the checkout's binary is the live one: nothing here may stop, build or remove it.
 	require_docker_host || exit 1
@@ -993,6 +1129,11 @@ run() {
 		redis_port="$(stack_port REDIS_PORT "${TURLINK_REDIS_PORT:-}" 6390)"
 	fi
 	if [ -n "$features" ]; then check_options; fi
+	if [[ "$command" = create || "$command" = site || "$command" = dev || "$command" = reset ]]; then
+		add_main_features
+		# Reads the user agent for what was added.
+		if [ -n "$features" ]; then check_options; fi
+	fi
 	[ -z "$named" ] || [ -n "$name" ] || die "name= is empty"
 	if [ "$command" = create ]; then
 		create
@@ -1001,6 +1142,8 @@ run() {
 	target
 	case "$command" in
 	site) setup_site ;;
+	dev) dev ;;
+	reset) reset_site ;;
 	routes) copy_routes ;;
 	stop)
 		lock_worktree
@@ -1008,6 +1151,7 @@ run() {
 		stop_processes
 		;;
 	status) status ;;
+	accounts) list_accounts ;;
 	remove) remove ;;
 	esac
 }

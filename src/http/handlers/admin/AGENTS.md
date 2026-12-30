@@ -7,9 +7,9 @@
 no private trip, share or token. A place is shown only in what somebody sent in, a route or a report.
 [Administration](../../../../docs/administration.md#what-administrators-see) has the whole list.
 
-- **Who gets in.** `users.is_admin`, set only by the commands `admin:grant` and `admin:revoke`. A guest is sent to log
-  in, and anybody else gets an ordinary `404`. The door then asks for the password or a passkey again, except on a
-  developer's own site. Both guards sit on route groups, never on one route.
+- **Who gets in.** `users.is_admin`, set only by the commands `admin:grant` and `admin:revoke`, and by
+  `dev:accounts` on a developer's own site. A guest is sent to log in, and anybody else gets an ordinary `404`. The door
+  then asks for the password or a passkey again, except on a developer's own site. Both guards sit on route groups, never on one route.
 - **Changing an account** locks it through `users::editable`, which refuses administrators and oneself.
 - **The log** is written in the same transaction as the change (`AdminAction::record`). It names fields, never a value,
   address, token, note or position.
