@@ -34,7 +34,7 @@ define wait_for_up
 	echo "no 200 from http://127.0.0.1:$(SERVER_PORT)/up after 30s; see make prod-logs" >&2; exit 1
 endef
 
-.PHONY: help help-mark help-maintainer context worktree site site-routes site-stop site-status worktree-remove verify routes-check routes-sync routes-practice routes-status routes-find routes-publish routes-rollback routes-resume routes-close routes-reopen routes-suspend routes-lift routes-imports routes-follow mark mark-map mark-walk mark-status mark-route mark-repair mark-reset mark-reset-apply mark-request mark-accept mark-decline mark-cancel mark-remove mark-demo mark-share mark-withdraw mark-inbox mark-seen mark-block mark-unblock mark-invites tiles tiles-fixtures up down restart build rebuild logs status shell psql redis cmd test check migrate fresh ps clean deploy sync-prod \
+.PHONY: help help-mark help-maintainer context worktree site site-routes site-stop site-status accounts worktree-remove verify routes-check routes-sync routes-practice routes-status routes-find routes-publish routes-rollback routes-resume routes-close routes-reopen routes-suspend routes-lift routes-imports routes-follow mark mark-map mark-walk mark-status mark-route mark-repair mark-reset mark-reset-apply mark-request mark-accept mark-decline mark-cancel mark-remove mark-demo mark-share mark-withdraw mark-inbox mark-seen mark-block mark-unblock mark-invites tiles tiles-fixtures up down restart build rebuild logs status shell psql redis cmd test check migrate fresh ps clean deploy sync-prod \
 	prod-restart prod-rust prod-assets prod-migrate prod-status prod-logs docker-only native-only
 
 # The MCP server reads each command's description from the three lists (bin/agent/discovery.mjs).
@@ -56,6 +56,7 @@ help:
 	@echo "               a new site has none, and no search finds any"
 	@echo "  site-stop    Stop that worktree's site processes and no others (name= for another worktree)"
 	@echo "  site-status  Print the worktree's address, database, running processes and served map switches"
+	@echo "  accounts     List this site's local accounts, with the passwords in .env (name= for a worktree's)"
 	@echo "  worktree-remove  List, ask, then remove the worktree (or name=), its processes and its"
 	@echo "               turlink_w databases; the branch stays"
 	@echo "  verify       Run the full local suite with a test database, psql and pg_dump"
@@ -185,6 +186,12 @@ site-stop:
 
 site-status:
 	@./bin/worktree.sh status $(call mark-option,name,name)
+
+# A worktree's site runs outside Docker. The main checkout's is the stack.
+accounts:
+	@if [ -d .git ] && [ -z '$(if $(name),yes)' ]; then \
+		bash -eu -c '. bin/lib/workspace.sh; require_docker_host' && docker compose exec $(APP) $(BIN) dev:accounts --list; \
+	else ./bin/worktree.sh accounts $(call mark-option,name,name); fi
 
 worktree-remove:
 	@./bin/worktree.sh remove $(call mark-option,name,name)

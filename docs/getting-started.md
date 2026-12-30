@@ -82,6 +82,10 @@ The accounts are made when the containers start, by `make deploy` and `make fres
 with Cargo, use `cargo run -- dev:accounts`. An account that is there already keeps its password. `dev:accounts` only
 works with a local `APP_ENV`, `APP_URL` and database, and never on the machine that runs the live site.
 
+The login page of these sites has a button that signs you in as the administrator, on your own machine only. `make
+accounts` lists the site's accounts, with the passwords in `.env` that still open them. It shows them in the terminal, so
+do not paste the output anywhere.
+
 ## Mail
 
 The site can run without a mail catcher. To read test mail, first run `make up` as above. Set
@@ -183,7 +187,7 @@ satellite imagery off. You can add options to
 | `account` | The main site's local account named by `PROD_SYNC_USER` in the main checkout's `.env`, including its password hash, passkey records, map settings and finished trips. An existing copy is left alone, but one that has nothing yet becomes the copy, password included. |
 
 Use `with=account` only on a trusted branch with a test account. The copy reads the local database.
-`PROD_SYNC_USER` also selects the Docker site's local login shortcut. A successful `make site with=account` restarts
+`PROD_SYNC_USER` also selects the Docker site's local login shortcut when `.env` names no administrator. A successful `make site with=account` restarts
 a running worktree site to enable that shortcut there. Changed map options also restart the site. Omitting an
 option later leaves copied data and saved settings in place.
 

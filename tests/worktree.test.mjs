@@ -113,6 +113,24 @@ test('a configured account is left alone unless the caller opts in to copying it
     assert.equal(read('login.log'), '');
 });
 
+test('the administrator in .env gets the login button, and a running site restarts for it once', async (t) => {
+    const { main, ok, tool, read, site } = await scratch(t);
+    const directory = site('trial');
+    const before = running(directory);
+    const env = join(main, '.env');
+    writeFileSync(env, readFileSync(env, 'utf8') + 'TEST_ADMIN_USERNAME=boss\n');
+    ok(tool, 'site', { args: ['name=trial'] });
+    const after = running(directory);
+    assert.notEqual(after.server, before.server);
+    assert.equal(read('login.log'), 'server|boss|unset\n');
+    ok(tool, 'site', { args: ['name=trial'] });
+    assert.deepEqual(running(directory), after);
+
+    const made = read('app.log').match(/^dev:accounts\|/gm).length;
+    ok(tool, 'accounts', { args: ['name=trial'] });
+    assert.equal(read('app.log').match(/^dev:accounts\|.*turlink_wtrial\|unset$/gm).length, made + 1);
+});
+
 test('opting in on a running site restarts it with the local login', async (t) => {
     const { main, ok, tool, read, site } = await scratch(t);
     const directory = site('trial');
@@ -167,7 +185,7 @@ test('every site gets the accounts of the main checkout’s .env, and a later ru
     assert.equal(setting(directory, 'TEST_USER_USERNAME'), 'testtestesen', 'what the main checkout lacks stays');
     assert.equal(statSync(join(directory, '.env')).mode & 0o777, 0o600);
     assert.equal(read('app.log').match(/^dev:accounts\|/gm).length, 2);
-    assert.deepEqual(running(directory), processes, 'the site runs on');
+    assert.notEqual(running(directory).server, processes.server, 'the login button needs a new server');
     assert.doesNotMatch(again.all + read('psql.log') + read('env.log'), /made up|Made Up|walker/);
 });
 

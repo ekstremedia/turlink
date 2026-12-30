@@ -83,6 +83,26 @@ async fn both_accounts_are_made_once_and_can_sign_in(app: Application) -> larave
     Ok(())
 }
 
+#[laravel::test(app = local)]
+async fn the_list_shows_a_password_only_when_it_opens_the_account(app: Application) -> laravel::Result<()> {
+    account("mari").await?;
+    account("kari").await?;
+    app.command("dev:accounts").await.assert_successful();
+
+    let list = app.command("dev:accounts --list").await;
+    list.assert_successful();
+    let line = |name: &str| {
+        let found = list.output().lines().find(|line| line.contains(name));
+        found.expect("a line for the account").to_owned()
+    };
+    assert!(line(" testtestesen ").starts_with("user") && line(" testtestesen ").ends_with(test_password()));
+    assert!(line(" mari ").starts_with("admin") && line(" mari ").ends_with("(not the one in .env)"));
+    assert!(line(" kari ").ends_with("(not in .env)"));
+    assert!(!list.output().contains(other_password()));
+
+    Ok(())
+}
+
 /// The account may be the copy of a real one, with walks: it only becomes an administrator.
 #[laravel::test(app = local)]
 async fn an_account_that_is_there_keeps_its_password(app: Application) -> laravel::Result<()> {
@@ -152,6 +172,9 @@ async fn production_never_gets_them(app: Application) -> laravel::Result<()> {
         .await
         .assert_exit_code(1)
         .assert_error_output_contains("No account is made here");
+    let list = app.command("dev:accounts --list").await;
+    list.assert_exit_code(1);
+    assert!(!list.output().contains("mari"));
 
     assert_eq!(User::query().count().await?, 1);
     assert!(!found("mari").await?.expect("the account").is_admin);

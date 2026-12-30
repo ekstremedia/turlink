@@ -376,13 +376,13 @@ test('Docker waits for the app inside the container, even with a different host 
     assert.ok(healthcheck.start_period, 'leave time for the first build');
 });
 
-test('the Docker login uses only the sync account and publishes the app on loopback', () => {
+test('the Docker login uses only the administrator or the sync account and publishes the app on loopback', () => {
     const { services } = parse(readFileSync(new URL('../docker-compose.yml', import.meta.url), 'utf8'));
     const { environment, ports } = services.turlink;
     assert.deepEqual(ports, ['127.0.0.1:${APP_PORT:-8140}:8140']);
     assert.equal(environment.APP_URL, 'http://localhost:${APP_PORT:-8140}');
     assert.equal(environment.DEV_LOGIN_DOCKER, 'true');
-    assert.equal(environment.DEV_LOGIN_USER, '${PROD_SYNC_USER:-}');
+    assert.equal(environment.DEV_LOGIN_USER, '${TEST_ADMIN_USERNAME:-${PROD_SYNC_USER:-}}');
 });
 
 test('the Docker stack sends its mail to a catcher on the host, and has none of its own', () => {

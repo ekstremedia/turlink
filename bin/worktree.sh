@@ -7,6 +7,7 @@
 #   worktree.sh routes [--name=N] copy the marked routes of the main checkout's site to that worktree's
 #   worktree.sh stop [--name=N]   stop that worktree's processes
 #   worktree.sh status [--name=N] the address, database, processes and served map switches
+#   worktree.sh accounts [--name=N] that site's accounts, with the passwords in its .env
 #   worktree.sh remove [--name=N] list, ask, then drop its databases and remove the directory (the branch stays)
 #   worktree.sh hint              the line `make context` shows in a worktree with no .env
 #
@@ -16,7 +17,8 @@
 # This script drops databases and deletes a directory, so: it only drops a database named `turlink_w…` that the
 # worktree's own .env or .env.testing holds (and its numbered test copies), never one that another checkout
 # holds; it only reads the main checkout's database `turlink` (copy_from_main); the main checkout and a production
-# machine are refused for every command; and no database URL, key or password is ever printed.
+# machine are refused for every command; and no database URL, key or password is ever printed, except by `accounts`,
+# which is there to show the local ones.
 set -euo pipefail
 # A caller's Git variables (a hook, an alias) would point every `git` here at another repository.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES \
@@ -350,8 +352,12 @@ start_process() {
 		cd "$dir"
 		bare_environment
 		# Keep the shortcut out of the worktree's .env, builds, queues and migration commands.
-		if [ "$role" = server ] && [ -n "${login_user:-}" ]; then
-			export DEV_LOGIN_USER="$login_user"
+		if [ "$role" = server ]; then
+			: >target/site/login
+			if [ -n "${server_login:-}" ]; then
+				export DEV_LOGIN_USER="$server_login"
+				echo on >target/site/login
+			fi
 		fi
 		# Agents can end the command's whole process group on return. A new session survives that too.
 		# Unquoted on purpose: the arguments are words of our own.
@@ -739,6 +745,17 @@ lock_of() {
 		current && /^locked/'
 }
 
+# For a person who wants to log in. It prints passwords, so nothing else here calls it.
+list_accounts() {
+	[ -f "$dir/.env" ] || die "there is no site at $dir yet: make site"
+	read_site
+	(
+		cd "$dir" || exit
+		bare_environment
+		exec target/release/turlink-web dev:accounts --list
+	)
+}
+
 setup_site() {
 	# Git holds this lock while it checks a new worktree out: it is there while another run makes the worktree, and
 	# stays when that one is killed.
@@ -772,8 +789,10 @@ setup_site() {
 	make_accounts
 	if wants routes; then install_routes; fi
 	configure_map
-	# The login shortcut lives in the server process only. A running site must pick it up too.
-	if [ -n "${login_user:-}" ]; then stop_processes; fi
+	# The login shortcut lives in the server process only. A running site must pick it up too: a copied account always,
+	# and otherwise the administrator, once.
+	server_login="${login_user:-$(read_env TEST_ADMIN_USERNAME "$dir/.env")}"
+	if [ -n "${login_user:-}" ] || { [ -n "$server_login" ] && [ ! -s "$dir/target/site/login" ]; }; then stop_processes; fi
 	start_site
 	verify_site
 	[ -d "$(read_env TILES_PATH "$dir/.env")" ] || echo "note: no map tiles at TILES_PATH, so the map has no base map"
@@ -956,7 +975,7 @@ run() {
 	named=''
 	features=''
 	# Never inherit these names or export the account or weather user agent to the build.
-	unset databases weather_agent login_user DEV_LOGIN_USER DEV_LOGIN_DOCKER
+	unset databases weather_agent login_user server_login DEV_LOGIN_USER DEV_LOGIN_DOCKER
 	for argument in "$@"; do
 		case "$argument" in
 		--name=*)
@@ -977,8 +996,8 @@ run() {
 		return
 	fi
 	case "$command" in
-	create | site | routes | stop | status | remove) ;;
-	*) die "usage: worktree.sh create|site|routes|stop|status|remove [--name=NAME] | hint" ;;
+	create | site | routes | stop | status | accounts | remove) ;;
+	*) die "usage: worktree.sh create|site|routes|stop|status|accounts|remove [--name=NAME] | hint" ;;
 	esac
 	# On a production machine the checkout's binary is the live one: nothing here may stop, build or remove it.
 	require_docker_host || exit 1
@@ -1008,6 +1027,7 @@ run() {
 		stop_processes
 		;;
 	status) status ;;
+	accounts) list_accounts ;;
 	remove) remove ;;
 	esac
 }

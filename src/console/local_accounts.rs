@@ -1,7 +1,8 @@
 //! The accounts every developer's own site has: a test user, and the developer as an administrator.
 //!
 //! ```shell
-//! turlink-web dev:accounts
+//! turlink-web dev:accounts          # make them
+//! turlink-web dev:accounts --list   # show every account of this site, with the passwords that .env knows
 //! ```
 //!
 //! `make worktree`, `make site`, the Docker stack's start, `make deploy` of that stack and `make fresh` run it. The
@@ -13,6 +14,7 @@ use std::path::Path;
 use laravel::config::Section;
 use laravel::config::database::{ConnectionConfig, Source};
 use laravel::console::{Console, command};
+use laravel::hash;
 use laravel::model::create;
 
 use super::admins::{self, Change};
@@ -27,9 +29,13 @@ const LIVE_SITE: &str = "/etc/supervisor/conf.d/turlink-web.conf";
 
 /// Make the test user and the administrator of .env, on a developer's own machine only.
 ///
-/// An account that is there already keeps its password and all it has. The output names neither of them.
+/// An account that is there already keeps its password and all it has. The output names neither of them, unless a
+/// person asks for the list.
 #[command("dev:accounts")]
 pub async fn create_accounts(
+    /// Show the accounts of this site and the passwords in .env, and make none.
+    #[arg(long)]
+    list: bool,
     accounts: Section<LocalAccounts>,
     developer: Section<Developer>,
     console: &mut Console,
@@ -42,9 +48,13 @@ pub async fn create_accounts(
         database,
         Path::new(LIVE_SITE).exists(),
     ) {
-        console.error(format!("No account is made here: {reason}."));
+        let what = if list { "shown" } else { "made" };
+        console.error(format!("No account is {what} here: {reason}."));
 
         return Ok(1);
+    }
+    if list {
+        return show(&accounts, console).await;
     }
 
     let tester = ensure("The test user", "TEST_USER_", accounts.tester.as_ref(), false, console).await?;
@@ -58,6 +68,26 @@ pub async fn create_accounts(
     .await?;
 
     Ok(u8::from(!(tester && administrator)))
+}
+
+/// Every account, oldest first. The database has only hashes, so a password is shown when the one in `.env` opens it.
+async fn show(accounts: &LocalAccounts, console: &mut Console) -> laravel::Result<u8> {
+    let configured = [&accounts.tester, &accounts.administrator];
+    for user in User::query().order_by(User::id.asc()).get().await? {
+        let ours = configured
+            .iter()
+            .filter_map(|account| account.as_ref())
+            .find(|account| account.username == user.username);
+        let password = match ours {
+            Some(account) if hash::check(&account.password, &user.password).await => account.password.as_str(),
+            Some(_) => "(not the one in .env)",
+            None => "(not in .env)",
+        };
+        let role = if user.is_admin { "admin" } else { "user" };
+        console.line(format!("{role:<6} {:<24} {:<32} {password}", user.username, user.email));
+    }
+
+    Ok(0)
 }
 
 /// Why this is not a developer's own site, or `None` when it is. Each reason alone is enough, so that one setting
