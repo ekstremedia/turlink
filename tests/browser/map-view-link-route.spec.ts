@@ -253,6 +253,34 @@ for (const [label, viewport] of [
     });
 }
 
+test('a pasted link opens even when the map writes its own view over it at that moment', async ({ page, baseURL }) => {
+    await stubImagery(page, baseURL!);
+    await stubCatalogue(page);
+    // The browser tells of a new fragment a moment after the paste, and a map that has just come to rest may write in
+    // between. This listener is there before the page's own, and writes at that very moment.
+    await page.addInitScript(() => {
+        addEventListener('hashchange', () => {
+            const own = (window as any).ownView as string | undefined;
+            if (own) history.replaceState(history.state, '', own);
+        });
+    });
+    await page.goto('/map#13/61.6365/8.3135');
+    await liveMapReady(page);
+    // The map writes its view once it has been moved.
+    await pan(page, 40, 0);
+    await expect.poll(() => page.evaluate(() => location.hash)).not.toBe('#13/61.6365/8.3135');
+
+    await page.evaluate((hash) => {
+        (window as any).ownView = location.hash;
+        location.hash = hash;
+    }, `#12.5/61.72/8.45&r=${CODE_B}`);
+
+    await expect(page.getByTestId('route-preview-title')).toHaveText('Testløypa ved leiren');
+    await expect.poll(async () => (await readCameraAndTerrain(page, 61.72, 8.45)).lat).toBeCloseTo(61.72, 2);
+    // The address is the link's again too.
+    await expect.poll(() => page.evaluate(() => location.hash)).toContain(`&r=${CODE_B}`);
+});
+
 test('selecting a public route updates location.hash with r=, and closing the preview removes it', async ({
     page,
     baseURL,

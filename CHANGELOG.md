@@ -5,6 +5,8 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Open a pasted map link every time. A map that had just come to rest could write its own view over the link before it
+  was read, and the link was lost.
 - Run the checks on every pull request and every push to `main`, without a label. A new push stops the run before it,
   and one check, “All checks”, tells whether everything passed.
 - Measure how much of the code the tests run, and ask for at least 90 per cent of the lines in Rust and in the browser.
