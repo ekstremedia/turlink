@@ -120,7 +120,7 @@ test.describe('opening a file', () => {
         const problems = watchForProblems(page, baseURL!);
 
         // The landing page's "Try an example trip" is this address.
-        await page.goto('/gpx#example');
+        await page.goto('/rediger-kart#example');
 
         await expect(status(page)).toContainText('Åpnet Eksempelturen: 1\u00a0357 punkter.');
         await expect(totals(page, 'distance')).toHaveText('4,13 km');
@@ -138,16 +138,16 @@ test.describe('opening a file', () => {
     });
 
     test('an address ending in #example opens it in the language of the address', async ({ page }) => {
-        await page.goto('/en/gpx#example');
+        await page.goto('/en/rediger-kart#example');
 
         await expect(status(page)).toContainText('Opened Example trip:');
-        expect(new URL(page.url()).pathname).toBe('/en/gpx');
+        expect(new URL(page.url()).pathname).toBe('/en/rediger-kart');
         expect(new URL(page.url()).hash).toBe('');
     });
 
     test('an address ending in #draw starts a route to draw by itself, once', async ({ page }) => {
         // The welcome panel's "Create a new route" does the same by hand (draw.spec.ts).
-        await page.goto('/gpx#draw');
+        await page.goto('/rediger-kart#draw');
 
         await expect(status(page)).toContainText('Tegner');
         await expect(page.locator('[data-map="host"]')).toHaveAttribute('data-map-phase', 'shown', { timeout: 30_000 });
@@ -160,8 +160,38 @@ test.describe('opening a file', () => {
         await expect(page.locator('[data-edit="tool-draw"]')).toHaveCount(0);
     });
 
+    // `/gpx` is the tool's first address. It serves the page, which changes the address bar without a new request.
+    test('the first address changes to the new one and keeps the query and the fragment', async ({ page }) => {
+        const documents: string[] = [];
+        page.on('request', (request) => {
+            if (request.resourceType() === 'document') documents.push(new URL(request.url()).pathname);
+        });
+
+        await openPage(page, '/en/gpx?from=a%20b#eksempel');
+
+        await expect(page).toHaveURL('/en/rediger-kart?from=a%20b#eksempel');
+        expect(documents).toEqual(['/en/gpx']);
+    });
+
+    test('a start at the first address opens what it asks for at the new one', async ({ page }) => {
+        await page.goto('/gpx#example');
+
+        await expect(status(page)).toContainText('Åpnet Eksempelturen: 1\u00a0357 punkter.');
+        await expect(page).toHaveURL('/rediger-kart');
+    });
+
+    // An installed copy from before the move stays where it was installed: a change of address would leave its scope.
+    test('an installed copy keeps the first address, and its start works there', async ({ page }) => {
+        await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }));
+
+        await page.goto('/gpx?from=home#example');
+
+        await expect(status(page)).toContainText('Åpnet Eksempelturen: 1\u00a0357 punkter.');
+        await expect(page).toHaveURL('/gpx?from=home');
+    });
+
     test('an address ending in anything else opens nothing', async ({ page }) => {
-        await openPage(page, '/gpx#eksempel');
+        await openPage(page, '/rediger-kart#eksempel');
 
         await expect(status(page)).toHaveText('');
         expect(new URL(page.url()).hash).toBe('#eksempel');
@@ -508,7 +538,7 @@ test.describe('a file that cannot be shown', () => {
                 body: Buffer.from(UNLINKABLE_MODULE),
             }),
         );
-        await openPage(page, '/es/gpx');
+        await openPage(page, '/es/rediger-kart');
 
         await page.getByLabel(ZONE_ES).setInputFiles(fixture('loop'));
 
@@ -563,7 +593,7 @@ test.describe('a file that cannot be shown', () => {
     });
 
     test('says so in the language of the page', async ({ page }) => {
-        await openPage(page, '/es/gpx');
+        await openPage(page, '/es/rediger-kart');
 
         await page.getByLabel(ZONE_ES).setInputFiles(fixture('not-gpx'));
 
@@ -657,7 +687,7 @@ test.describe('nothing leaves the page', () => {
             expect(body).toBeNull();
             if (flags.has(path)) continue;
             expect(path).toMatch(
-                /^\/gpx$|^\/build\/assets\/[\w.-]+\.(js|css)$|^\/fonts\/[\w-]+\.woff2$|^\/images\/(contours\.svg|morning-thumb\.webp)$/,
+                /^\/rediger-kart$|^\/build\/assets\/[\w.-]+\.(js|css)$|^\/fonts\/[\w-]+\.woff2$|^\/images\/(contours\.svg|morning-thumb\.webp)$/,
             );
             expect(path).not.toMatch(/\/parse-[\w-]+\.js$/);
         }
@@ -669,7 +699,7 @@ test.describe('nothing leaves the page', () => {
         const opened = openingAssets();
         expect(idle.paths.filter(({ path }) => opened.has(path))).toEqual([]);
         expect(idle.paths.filter(isTripViewStyle)).toEqual([]);
-        expect(idle.paths.map(({ path }) => path)).toContain('/gpx');
+        expect(idle.paths.map(({ path }) => path)).toContain('/rediger-kart');
         // The worker is asked for at load, with no file in sight: it is not the file that starts it.
         expect(idle.paths.filter(isWorkerScript)).toHaveLength(1);
 

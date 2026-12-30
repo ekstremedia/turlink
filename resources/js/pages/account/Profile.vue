@@ -152,7 +152,7 @@ function verifyEmail(send: boolean) {
                 }
             },
             onHttpException: ({ status }: { status: number }) => {
-                if (status === 412) router.get(path('/profile'), {}, { replace: true });
+                if (status === 412) router.get(path('/profil'), {}, { replace: true });
                 else verificationError.value = status === 429 ? t('account.error.throttled') : t('error.generic');
                 return false;
             },
@@ -184,7 +184,7 @@ function changePicture(method: 'post' | 'delete') {
         preserveScroll: true,
         onSuccess: () => void (pictureOpen.value = false),
         onHttpException: ({ status }: { status: number }) => {
-            if (status === 412) router.get(path('/profile'), {}, { replace: true });
+            if (status === 412) router.get(path('/profil'), {}, { replace: true });
             else pictureError.value = status === 429 ? t('account.error.throttled') : t('error.generic');
             return false;
         },
@@ -408,7 +408,7 @@ function destroy() {
 <template>
     <QuietShell summit class="profile me" :languages="languages">
         <template #link>
-            <a class="quiet-link" :href="path('/map')">{{ t('nav.to_map') }}</a>
+            <a class="quiet-link" :href="path('/kart')">{{ t('nav.to_map') }}</a>
         </template>
 
         <div class="me-who">
@@ -437,7 +437,7 @@ function destroy() {
                     >
                 </p>
             </div>
-            <Link :href="path('/profile/edit')" class="me-edit" :aria-label="t('account.profile.edit')">
+            <Link :href="path('/profil/rediger')" class="me-edit" :aria-label="t('account.profile.edit')">
                 <AppIcon name="pencil" :size="20" />
                 <span class="label">{{ t('account.profile.edit_short') }}</span>
             </Link>
@@ -467,7 +467,7 @@ function destroy() {
 
         <!-- A fresh document keeps the private lists current when returning through browser history. -->
         <nav class="me-shortcuts" :aria-label="t('nav.profile')">
-            <a :href="path('/friends')" data-testid="profile-friends">
+            <a :href="path('/venner')" data-testid="profile-friends">
                 <span class="me-request-icon">
                     <AppIcon name="user-round" :size="22" />
                     <RequestBadge :key="viewerId" :count="requests" data-testid="profile-friends-badge" />
@@ -479,11 +479,11 @@ function destroy() {
                     </span></span
                 >
             </a>
-            <a :href="path('/stats')" data-testid="profile-stats">
+            <a :href="path('/statistikk')" data-testid="profile-stats">
                 <AppIcon name="chart-spline" :size="22" />
                 <span>{{ t('nav.stats') }}</span>
             </a>
-            <a :href="path('/gpx') + '#library'" data-testid="profile-plans">
+            <a :href="path('/rediger-kart') + '#library'" data-testid="profile-plans">
                 <AppIcon name="route" :size="22" />
                 <span>{{ t('account.profile.plans') }}</span>
             </a>
@@ -496,7 +496,7 @@ function destroy() {
                 </div>
                 <ul class="me-rows">
                     <li>
-                        <Link :href="path('/profile/edit')" class="me-row">
+                        <Link :href="path('/profil/rediger')" class="me-row">
                             <span>{{ t('account.field.email') }}</span>
                             <span class="me-value">
                                 <span data-detail="email">{{ user?.email }}</span>
@@ -740,8 +740,10 @@ function destroy() {
         <template #foot>
             <SaidLine :text="lost && !deleting && t('error.generic')" class="field-error" role="alert" />
             <nav :aria-label="t('nav.more')">
-                <a :href="path('/privacy')" target="_blank" rel="noopener noreferrer">{{ t('nav.about_privacy') }}</a>
-                <a :href="path('/terms')" target="_blank" rel="noopener noreferrer">{{ t('nav.about_terms') }}</a>
+                <a :href="path('/personvern')" target="_blank" rel="noopener noreferrer">{{
+                    t('nav.about_privacy')
+                }}</a>
+                <a :href="path('/vilkar')" target="_blank" rel="noopener noreferrer">{{ t('nav.about_terms') }}</a>
             </nav>
             <div class="me-outs">
                 <button type="button" class="me-out" :disabled="leaving" @click="logout">

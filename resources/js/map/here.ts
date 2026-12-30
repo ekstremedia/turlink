@@ -2,7 +2,7 @@
 // route to draw.
 //
 // The position is asked for by a press alone ("Show my position", or "Create a new route"), once for each and never watched, and
-// it is kept nowhere: it places the dot and moves the camera. The live map of `/map` follows a walker and has its own
+// it is kept nowhere: it places the dot and moves the camera. The live map of `/kart` follows a walker and has its own
 // (`live-map.ts`); the two share the dot's look (`css/trip-map.css`).
 //
 // The button stands in kart3d's own column of buttons (`rail.ts`), after "Show the whole route".
@@ -65,7 +65,7 @@ const DRAWING_ZOOM = 14;
 /** How long the page says that no position was found. */
 const MISSING_MS = 8000;
 
-/** Lucide's `locate`, as `map-icons.ts` has it for `/map`: that file is the live map's and is not fetched here. */
+/** Lucide's `locate`, as `map-icons.ts` has it for `/kart`: that file is the live map's and is not fetched here. */
 const LOCATE = '<path d="M2 12h3M19 12h3M12 2v3M12 19v3"/><circle cx="12" cy="12" r="7"/>';
 
 /** Puts the button among kart3d's in `options.host`. */

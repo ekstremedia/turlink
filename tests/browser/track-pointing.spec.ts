@@ -1,4 +1,4 @@
-// Pointing at one of one's own trips on `/map`, in the BUILT app in a real browser (`map/track-pointing.ts`): a row of
+// Pointing at one of one's own trips on `/kart`, in the BUILT app in a real browser (`map/track-pointing.ts`): a row of
 // "Mine og delte", a line or its footprints brings that trip forward, and the other lines and footprints step back. The
 // trips are made up, put on the server as the app puts them (`trips-support.ts`), so the specs skip without the
 // throwaway database.
@@ -52,7 +52,7 @@ async function open(page: Page) {
     const east = randomUUID();
     await seedTrip(page, west, 'Vestrunden', routeFrom(WEST), Date.now() - 2 * 86_400_000);
     await seedTrip(page, east, 'Østrunden', routeFrom(EAST));
-    await page.goto('/map');
+    await page.goto('/kart');
     await liveMapReady(page);
     await expect(page.getByTestId(`map-marker-${west}`)).toBeAttached();
     await jumpTo(page, BETWEEN, 14);

@@ -2,18 +2,28 @@
 //! (`support::public_pages`), and what is made from that list: `/sitemap.xml` and `/llms.txt`.
 //!
 //! A new page fails `every_page_is_public_or_says_why_not` until somebody has decided which it is.
+//!
+//! The documents of the public, signed-in and administrators' pages are also held to linking straight to a page.
+
+mod support;
 
 use std::collections::BTreeSet;
 
 use app::config::developer::Developer;
 use app::config::legal::VERSION;
+use app::models::User;
 use app::support::Locale;
+use app::support::locale::SITE_URL;
+use app::support::moved::{MOVED, Moved};
 use app::support::public_pages::PublicPage;
+use laravel::model::create;
 use laravel::testing::prelude::*;
+use support::accounts::{administrator, test_password};
+use support::people::{Mount, Site};
 
 /// Every address a GET answers that is not a public page, and why it is not in the sitemap. An address that ends in `/` covers
 /// all under it. A page here that anyone can open must answer `noindex`, or be of no use to somebody who searches.
-const NOT_LISTED: [(&str, &str); 32] = [
+const NOT_LISTED: [(&str, &str); 55] = [
     ("/{fallback}", "the 404 of every address there is not"),
     ("/_workflow/", "the framework's own"),
     ("/api/", "the apps' JSON"),
@@ -24,13 +34,19 @@ const NOT_LISTED: [(&str, &str); 32] = [
     ("/broadcasting/", "the live connection's own"),
     ("/community-texts", "localized JSON loaded by the route library"),
     (
-        "/routes/{id}/author",
+        "/ruter/{id}/forfatter",
         "a current public byline with viewer-specific friend actions, noindex",
     ),
     ("/map/", "texts the map fetches: JSON, not pages"),
     ("/.well-known/", "app associations and the public security contact"),
     ("/tiles/", "the map's files"),
     ("/examples/", "a GPX file"),
+    // Not a redirect, unlike the rows below: an installed copy of the tool stays at its first address, and an iPhone
+    // would open a move out of it in a browser sheet, perhaps without the projects saved in the app (docs/seo.md).
+    (
+        "/gpx",
+        "the tool's first address: the same page, whose canonical address is /rediger-kart",
+    ),
     ("/gpx.webmanifest", "for a browser that installs the tool"),
     ("/gpx-sw.js", "the tool's service worker"),
     ("/sitemap.xml", "the list itself"),
@@ -42,20 +58,42 @@ const NOT_LISTED: [(&str, &str); 32] = [
     ("/w", "per-walk link, noindex"),
     ("/live", "earlier per-walk links, noindex"),
     ("/t/", "a shared trip is for those who have its link: noindex"),
+    ("/map", "permanent redirect to /kart"),
+    ("/about", "permanent redirect to /om"),
+    ("/changelog", "permanent redirect to /oppdateringer"),
+    ("/privacy", "permanent redirect to /personvern"),
+    ("/terms", "permanent redirect to /vilkar"),
+    ("/tech-stack", "permanent redirect to /teknologi"),
     ("/sources", "permanent redirect to /kilder"),
-    ("/tech-stack", "hidden on purpose: noindex"),
-    ("/login", "a form; nobody searches for it who does not know the site"),
-    ("/register", "a form, and closed at times"),
-    ("/forgot-password", "a form"),
-    ("/reset-password/", "one person's link: noindex"),
+    ("/routes/{id}/author", "permanent redirect to /ruter/{id}/forfatter"),
+    ("/login", "permanent redirect to /logg-inn"),
+    ("/register", "permanent redirect to /opprett-konto"),
+    ("/forgot-password", "permanent redirect to /glemt-passord"),
+    ("/reset-password/{token}", "permanent redirect to /nytt-passord/{token}"),
+    ("/profile", "permanent redirect to /profil"),
+    ("/profile/edit", "permanent redirect to /profil/rediger"),
+    ("/stats", "permanent redirect to /statistikk"),
+    ("/friends", "permanent redirect to /venner"),
+    ("/trips/{uuid}", "permanent redirect to /turer/{uuid}"),
+    ("/admin/users", "permanent redirect to /admin/brukere"),
+    ("/admin/users/create", "permanent redirect to /admin/brukere/ny"),
+    ("/admin/users/{user}", "permanent redirect to /admin/brukere/{user}"),
+    ("/admin/actions", "permanent redirect to /admin/logg"),
+    ("/admin/reviews", "permanent redirect to /admin/turforslag"),
+    ("/admin/confirm", "permanent redirect to /admin/bekreft"),
+    ("/teknologi", "hidden on purpose: noindex"),
+    ("/logg-inn", "a form; nobody searches for it who does not know the site"),
+    ("/opprett-konto", "a form, and closed at times"),
+    ("/glemt-passord", "a form"),
+    ("/nytt-passord/", "one person's link: noindex"),
     ("/vendor/", "the weather's icons"),
 ];
 
 /// What only a signed-in person can open. A visitor and a robot are sent to log in.
 // Statistics are the signed-in owner’s recordings.
-const SIGNED_IN: [&str; 5] = ["/stats", "/profile", "/profile/", "/friends", "/trips/"];
+const SIGNED_IN: [&str; 5] = ["/statistikk", "/profil", "/profil/", "/venner", "/turer/"];
 
-/// What the longest `/about` may weigh, uncompressed: the measure and about 0.5 %, so that growth is a decision.
+/// What the longest `/om` may weigh, uncompressed: the measure and about 0.5 %, so that growth is a decision.
 /// Measured on the Mac 20,235 / 20,238 / 20,347 / 20,473. The theme script that follows the device (decided 2026-12-24) adds
 /// 156 bytes: 20,391 / 20,394 / 20,503 / 20,629.
 /// With the same photo layers and colour fade as the front page, 23,609 / 23,612 / 23,721 / 23,847.
@@ -129,6 +167,277 @@ fn every_page_is_public_or_says_why_not(app: Application) {
         undecided.is_empty(),
         "{undecided:?}: add each to `PublicPage`, or to `NOT_LISTED` here with the reason (docs/seo.md)"
     );
+}
+
+/// A site with the lock word set, so that the hidden page and its old address are there.
+fn with_tech_stack() -> Application {
+    app::testing::configure()
+        .with_envs([("TECH_STACK_PASSWORD", "synthetic-word")])
+        .create()
+}
+
+/// `address` with something in each of its `{name}`s: escapes that decoding and encoding again would change.
+fn filled(address: String) -> String {
+    ["{id}", "{token}", "{uuid}", "{user}"]
+        .into_iter()
+        .fold(address, |address, name| address.replace(name, "a%20b%2Fc+d"))
+}
+
+/// The old addresses a form still posts to: what a person reads has moved, what is sent to stays.
+const STILL_POSTED_TO: [&str; 5] = [
+    "/login",
+    "/register",
+    "/forgot-password",
+    "/admin/users",
+    "/admin/confirm",
+];
+
+/// Old links never stop working (`docs/seo.md`). Each answers `301` to the new address in its own language, with what
+/// stood in the address and the query as they were written, and without a session.
+#[laravel::test(app = with_tech_stack)]
+async fn every_old_address_moves_for_good_and_keeps_its_query(app: Application) {
+    for Moved { from, to, private } in MOVED {
+        for locale in Locale::ALL {
+            let old = filled(locale.path(from));
+            let new = filled(locale.path(to));
+            for query in ["", "?r=X%2CY&y=1+2&page=2&empty="] {
+                let response = app.get(format!("{old}{query}")).await;
+                response
+                    .assert_status(301)
+                    .assert_header("location", &format!("{new}{query}"))
+                    .assert_header_missing("set-cookie");
+                if private {
+                    response
+                        .assert_header("cache-control", "private, no-store")
+                        .assert_header("x-robots-tag", "noindex")
+                        .assert_header("referrer-policy", "no-referrer");
+                }
+            }
+        }
+    }
+}
+
+/// A moved address answers only for reading: a form that posts to an address that stays is never sent elsewhere.
+#[laravel::test(app = with_tech_stack)]
+async fn an_old_address_redirects_nothing_but_reading(app: Application) {
+    for Moved { from, .. } in MOVED {
+        let response = app.post(filled(from.to_owned())).await;
+        if STILL_POSTED_TO.contains(&from) {
+            let status = response.status().as_u16();
+            assert!(!matches!(status, 301 | 404 | 405), "{from}: {status}");
+        } else {
+            response.assert_status(405);
+            assert!(response.header("location").is_none(), "{from}");
+        }
+    }
+    // The profile is saved and deleted where it was: a guest meets the guard there, not the redirect of the page.
+    app.put("/profile").await.assert_redirect_to("/logg-inn");
+    app.delete("/profile").await.assert_redirect_to("/logg-inn");
+    // And so is an account in the panel.
+    app.patch("/admin/users/7").await.assert_redirect_to("/logg-inn");
+    app.delete("/admin/users/7").await.assert_redirect_to("/logg-inn");
+    app.delete("/admin/users").await.assert_redirect_to("/logg-inn");
+}
+
+/// Every row of the table is one of the redirects named above, and leads to an address that answers.
+#[laravel::test(app = with_tech_stack)]
+fn the_table_of_moved_addresses_has_every_old_address_and_leads_to_pages(app: Application) {
+    let named: BTreeSet<(&str, &str)> = NOT_LISTED
+        .iter()
+        .filter_map(|(address, why)| Some((*address, why.strip_prefix("permanent redirect to ")?)))
+        .collect();
+    let moved: BTreeSet<(&str, &str)> = MOVED.iter().map(|row| (row.from, row.to)).collect();
+    assert_eq!(moved, named);
+
+    let routes = app.routes();
+    for Moved { to, .. } in MOVED {
+        for locale in Locale::ALL {
+            let address = locale.path(to);
+            assert!(
+                routes
+                    .iter()
+                    .any(|route| route.uri == address && route.methods.iter().any(|method| method == "GET")),
+                "{address}"
+            );
+        }
+    }
+}
+
+/// The tool's first address, which serves the page instead of redirecting and is not for our own links either.
+const FIRST_TOOL_ADDRESS: &str = "/gpx";
+
+/// Whether `path` is an old address in any language. A `{name}` in the table stands for any one segment.
+fn has_moved(path: &str) -> bool {
+    if Locale::ALL.iter().any(|locale| locale.path(FIRST_TOOL_ADDRESS) == path) {
+        return true;
+    }
+    MOVED.iter().any(|row| {
+        Locale::ALL.into_iter().any(|locale| {
+            let old = locale.path(row.from);
+            old.split('/').count() == path.split('/').count()
+                && old
+                    .split('/')
+                    .zip(path.split('/'))
+                    .all(|(expected, found)| expected == found || expected.starts_with('{'))
+        })
+    })
+}
+
+/// Where the document at `address` links and posts to on this site: in its HTML, and in the data an Inertia page carries.
+/// A relative link is followed from the address, as a browser does.
+fn own_links(address: &str, html: &str) -> Vec<String> {
+    let (beside, _) = address.rsplit_once('/').expect("an address starts with `/`");
+    let html = html.replace(r"\/", "/");
+    [r#"href=""#, r#"href":""#, r#"action=""#]
+        .iter()
+        .flat_map(|start| html.split(start).skip(1))
+        .filter_map(|rest| rest.split(['"', '\\']).next())
+        .map(|link| link.strip_prefix(SITE_URL).unwrap_or(link))
+        .map(|link| link.split(['?', '#']).next().unwrap_or_default())
+        // Nothing is left of a link within the page; a colon marks another site, a mail or a picture in the link.
+        .filter(|link| !link.is_empty() && !link.contains(':') && !link.contains("{{"))
+        .map(|link| {
+            if link.starts_with('/') {
+                link.to_owned()
+            } else {
+                format!("{beside}/{link}")
+            }
+        })
+        .collect()
+}
+
+/// The sitemap and `llms.txt` name the tool once, at the address it has now.
+#[laravel::test]
+async fn the_tools_first_address_is_in_no_list_of_pages(app: Application) {
+    for list in ["/sitemap.xml", "/llms.txt"] {
+        let text = app.get(list).await.text();
+        assert!(text.contains("/rediger-kart"), "{list}");
+        for locale in Locale::ALL {
+            let first = locale.url(FIRST_TOOL_ADDRESS);
+            assert!(
+                !text
+                    .split(['"', '<', '>', '(', ')', ' ', '\n'])
+                    .any(|word| word == first),
+                "{list}: {first}"
+            );
+        }
+    }
+}
+
+/// Our own links go straight to a page, never by way of a redirect. What only a script draws is not in the document and
+/// not looked at here.
+#[laravel::test(app = with_tech_stack)]
+async fn no_public_page_links_to_an_address_that_has_moved(app: Application) {
+    let hidden = Locale::ALL.map(|locale| locale.path("/teknologi"));
+    let mut old = BTreeSet::new();
+    for address in addresses().into_iter().map(|(_, _, address)| address).chain(hidden) {
+        let response = app.get(&address).await;
+        response.assert_ok();
+        let links = own_links(&address, &response.text());
+        assert!(!links.is_empty(), "{address}: no link was found");
+        old.extend(
+            links
+                .into_iter()
+                .filter(|link| has_moved(link))
+                .map(|link| format!("{address} -> {link}")),
+        );
+    }
+    assert!(old.is_empty(), "{old:#?}");
+}
+
+/// The same of the account's pages, whose documents carry the language switcher's links as data.
+#[laravel::test]
+async fn no_account_page_links_to_an_address_that_has_moved(app: Application) -> laravel::Result<()> {
+    let user = create!(User::factory() { username: "mari" }).await?;
+    let mut old = BTreeSet::new();
+    for locale in Locale::ALL {
+        let guests = ["/logg-inn", "/opprett-konto", "/glemt-passord", "/nytt-passord/a-token"];
+        let own = ["/profil", "/profil/rediger", "/statistikk", "/venner"];
+        for (page, signed_in) in guests
+            .into_iter()
+            .map(|page| (page, false))
+            .chain(own.map(|page| (page, true)))
+        {
+            let address = locale.path(page);
+            let request = app.get(&address);
+            let response = if signed_in {
+                request.acting_as(&user).await
+            } else {
+                request.await
+            };
+            response.assert_ok();
+            let links = own_links(&address, &response.text());
+            assert!(!links.is_empty(), "{address}: no link was found");
+            old.extend(
+                links
+                    .into_iter()
+                    .filter(|link| has_moved(link))
+                    .map(|link| format!("{address} -> {link}")),
+            );
+        }
+    }
+    assert!(old.is_empty(), "{old:#?}");
+
+    Ok(())
+}
+
+/// And of a trip's own page and the panel's, which need something to show and an open door.
+#[laravel::test]
+async fn no_trip_or_admin_page_links_to_an_address_that_has_moved(app: Application) -> laravel::Result<()> {
+    let site = Site::on(&app, Mount::Account);
+    let owner = site.person("mari").await?;
+    let trip = format!("/turer/{}", site.ended_walk(&owner, 30).await);
+
+    let admin = administrator("admin").await?;
+    let session = app
+        .post("/login")
+        .form([("email", admin.email.as_str()), ("password", test_password())])
+        .await;
+    let door = app
+        .post("/admin/confirm")
+        .with_cookies_from(&session)
+        .form([("password", test_password())])
+        .await;
+    door.assert_redirect_to("/admin");
+    let account = format!("/admin/brukere/{}", owner.user.id);
+    let panel = [
+        "/admin",
+        "/admin/brukere",
+        "/admin/brukere/ny",
+        &account,
+        "/admin/logg",
+        "/admin/turforslag",
+        "/admin/bekreft",
+    ];
+
+    let mut old = BTreeSet::new();
+    for locale in Locale::ALL {
+        for (page, of_panel) in panel
+            .into_iter()
+            .map(|page| (page, true))
+            .chain([(trip.as_str(), false)])
+        {
+            let address = locale.path(page);
+            let request = app.get(&address);
+            let response = if of_panel {
+                request.with_cookies_from(&door).await
+            } else {
+                request.acting_as(&owner.user).await
+            };
+            response.assert_ok();
+            let links = own_links(&address, &response.text());
+            assert!(!links.is_empty(), "{address}: no link was found");
+            old.extend(
+                links
+                    .into_iter()
+                    .filter(|link| has_moved(link))
+                    .map(|link| format!("{address} -> {link}")),
+            );
+        }
+    }
+    assert!(old.is_empty(), "{old:#?}");
+
+    Ok(())
 }
 
 /// The fragment stays in the browser. Both generations of links open the same private viewer directly.
@@ -328,12 +637,12 @@ fn partial_draft() -> Application {
 
 #[laravel::test(app = partial_draft)]
 async fn the_reviewer_can_see_partial_local_facts_and_check_missing_settings_without_printing_values(app: Application) {
-    app.get("/privacy")
+    app.get("/personvern")
         .await
         .assert_see("Synthetic supplier")
         .assert_see("Synthetic transfer")
         .assert_see(Locale::Nb.t("legal.shared.draft"));
-    app.get("/terms").await.assert_dont_see("Synthetic supplier");
+    app.get("/vilkar").await.assert_dont_see("Synthetic supplier");
     app.command("privacy:check")
         .await
         .assert_exit_code(1)
@@ -358,7 +667,7 @@ async fn the_notice_check_accepts_all_four_languages_without_printing_the_notice
 #[laravel::test(app = approved)]
 async fn both_dated_notices_are_readable_without_scripts_and_revalidate_on_every_visit(app: Application) {
     for locale in Locale::ALL {
-        for (document, other) in [("/privacy", "/terms"), ("/terms", "/privacy")] {
+        for (document, other) in [("/personvern", "/vilkar"), ("/vilkar", "/personvern")] {
             let path = locale.path(document);
             let response = app.get(&path).await;
             response
@@ -377,7 +686,7 @@ async fn both_dated_notices_are_readable_without_scripts_and_revalidate_on_every
             let html = response.text();
             assert_eq!(html.matches("<script").count(), 2);
             let words = without_scripts(&html);
-            if document == "/privacy" {
+            if document == "/personvern" {
                 assert!(words.contains(&format!("Hosting {}", locale.code())));
                 response.assert_see(&format!("Server <test> {}", locale.code()));
                 response
@@ -414,7 +723,7 @@ async fn both_dated_notices_are_readable_without_scripts_and_revalidate_on_every
 
 #[laravel::test(app = identified)]
 async fn local_previews_never_pass_for_an_approved_agreement(app: Application) {
-    for path in ["/en/privacy", "/en/terms"] {
+    for path in ["/en/personvern", "/en/vilkar"] {
         app.get(path)
             .await
             .assert_see("Example <Operator>")
@@ -437,7 +746,7 @@ fn unfinished_identity() -> Application {
 /// Nobody else's name stands in for a site that has not said who runs it, and no heading is left without its answer.
 async fn assert_unidentified(app: Application) {
     for locale in Locale::ALL {
-        for document in ["/privacy", "/terms"] {
+        for document in ["/personvern", "/vilkar"] {
             app.get(locale.path(document))
                 .await
                 .assert_ok()
@@ -463,10 +772,10 @@ async fn an_unfinished_marker_is_never_shown_as_the_operator(app: Application) {
 /// `contact` is the address the settings hold: people can reach the operator while the notices are in review.
 async fn assert_unpublished(app: Application, contact: Option<&str>) {
     // The ordinary switch is open in this synthetic site. Missing approval closes both entry points.
-    app.get("/register").await.assert_inertia().equals("open", false);
-    app.get("/login").await.assert_inertia().equals("canRegister", false);
+    app.get("/opprett-konto").await.assert_inertia().equals("open", false);
+    app.get("/logg-inn").await.assert_inertia().equals("canRegister", false);
     app.post("/register")
-        .from("/register")
+        .from("/opprett-konto")
         .form([("name", "Example")])
         .await
         .assert_redirect_back_with_errors(&["email"]);
@@ -474,7 +783,7 @@ async fn assert_unpublished(app: Application, contact: Option<&str>) {
     refused.assert_status(422);
     assert_eq!(refused.json()["message"], "account.error.registration_closed");
     for locale in Locale::ALL {
-        let path = locale.path("/privacy");
+        let path = locale.path("/personvern");
         app.get(&path)
             .await
             .assert_see("Example <Operator>")
@@ -493,7 +802,7 @@ async fn assert_unpublished(app: Application, contact: Option<&str>) {
             .assert_dont_see("Transfer ")
             .assert_dont_see("[[decision]]")
             .assert_dont_see(VERSION);
-        app.get(locale.path("/terms"))
+        app.get(locale.path("/vilkar"))
             .await
             .assert_see(locale.t("legal.shared.pending"))
             .assert_see("Example <Operator>")
@@ -501,7 +810,7 @@ async fn assert_unpublished(app: Application, contact: Option<&str>) {
             .assert_dont_see(VERSION)
             .assert_dont_see(Locale::En.t("legal.privacy.rights_title"))
             .assert_dont_see(Locale::En.t("legal.terms.rules_title"));
-        for document in ["/privacy", "/terms"] {
+        for document in ["/personvern", "/vilkar"] {
             let page = app.get(locale.path(document)).await;
             match contact {
                 Some(address) => page.assert_see_html(&format!(r#"href="mailto:{address}""#)),
@@ -529,18 +838,20 @@ async fn approving_a_version_without_a_contact_cannot_publish_it(app: Applicatio
 /// The words before the script are for the pages that send them: any other Vue page has an empty element, as Inertia writes it.
 #[laravel::test]
 async fn a_page_that_sends_no_opening_words_has_none(app: Application) {
-    for address in ["/map", "/login"] {
+    for address in ["/kart", "/logg-inn"] {
         app.get(address).await.assert_see_html(r#"<div id="app"></div>"#);
     }
-    app.get("/gpx").await.assert_dont_see_html(r#"<div id="app"></div>"#);
-    app.get("/login").await.assert_dont_see_html("<noscript><main");
+    app.get("/rediger-kart")
+        .await
+        .assert_dont_see_html(r#"<div id="app"></div>"#);
+    app.get("/logg-inn").await.assert_dont_see_html("<noscript><main");
 }
 
 /// Each question is a heading with its answer right under it, and the page leads on with real links.
 #[laravel::test]
 async fn the_questions_are_answered_in_every_language(app: Application) {
     for locale in Locale::ALL {
-        let response = app.get(locale.path("/about")).await;
+        let response = app.get(locale.path("/om")).await;
         response.assert_head().schema("Organization");
         for question in ["account", "open", "upload", "routes", "private"] {
             response.assert_see_html(&format!(
@@ -549,13 +860,13 @@ async fn the_questions_are_answered_in_every_language(app: Application) {
                 locale.t(&format!("about.{question}_a")),
             ));
         }
-        for address in ["/", "/map", "/gpx", "/login"] {
+        for address in ["/", "/kart", "/rediger-kart", "/logg-inn"] {
             response.assert_see_html(&format!(r#"href="{}""#, locale.path(address)));
         }
         // The front page is where people and robots come from.
         app.get(locale.path("/")).await.assert_see_html(&format!(
             r#"<a href="{}">{}</a>"#,
-            locale.path("/about"),
+            locale.path("/om"),
             locale.t("nav.about")
         ));
     }
@@ -565,7 +876,7 @@ async fn the_questions_are_answered_in_every_language(app: Application) {
 #[laravel::test]
 async fn the_questions_page_inlines_the_contour_heart_and_loads_only_fonts(app: Application) {
     for locale in Locale::ALL {
-        let response = app.get(locale.path("/about")).await;
+        let response = app.get(locale.path("/om")).await;
         response
             .assert_header("cache-control", "public, max-age=300")
             .assert_header_present("etag")
@@ -729,7 +1040,7 @@ async fn reporting_does_not_require_an_account_or_the_publication_of_terms(app: 
 #[laravel::test]
 async fn the_public_history_is_the_same_on_the_home_page_and_in_settings(app: Application) {
     for locale in Locale::ALL {
-        let path = locale.path("/changelog");
+        let path = locale.path("/oppdateringer");
         app.get(locale.path("/"))
             .await
             .assert_see_html(&format!("href=\"{path}\""));
@@ -791,7 +1102,7 @@ async fn sources_are_public_cacheable_and_have_the_same_permalinks_in_every_lang
         page.assert_ok()
             .assert_header_missing("set-cookie")
             .assert_header("cache-control", "public, no-cache")
-            .assert_dont_see_html("/tech-stack")
+            .assert_dont_see_html("/teknologi")
             .assert_dont_see_html("php.net")
             .assert_dont_see_html("<iframe");
         app.get(&path)

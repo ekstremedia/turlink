@@ -67,7 +67,7 @@ test('a theme chosen on the landing page is the theme of the tool', async ({ pag
     await page.goto('/en');
     await page.getByRole('button', { name: 'Use the light theme' }).click();
 
-    await page.goto('/en/gpx');
+    await page.goto('/en/rediger-kart');
     expect(await theme(page)).toBe('light');
 });
 
@@ -106,9 +106,9 @@ test('the landing page works with scripts switched off: dark, and the languages 
     await expect(languages.locator('a[aria-current]')).toHaveAttribute('lang', 'es');
     // And the page's words are in the document of the tool and the map too, before any script.
     for (const [path, heading] of [
-        ['/en/about', 'What is TurLink?'],
-        ['/en/gpx', 'Open a GPX file'],
-        ['/en/map', 'Map and recording'],
+        ['/en/om', 'What is TurLink?'],
+        ['/en/rediger-kart', 'Open a GPX file'],
+        ['/en/kart', 'Map and recording'],
     ] as const) {
         await page.goto(path);
         await expect(page.getByRole('heading', { level: 1 }), path).toHaveText(heading);
@@ -126,7 +126,7 @@ test('the header keeps Log in or the profile alongside the language flag', async
     await page.evaluate(() => localStorage.setItem('turlink-account', '1'));
     await page.reload();
     await expect(header.getByRole('link', { name: 'My profile' })).toBeVisible();
-    await expect(header.getByRole('link', { name: 'My profile' })).toHaveAttribute('href', '/en/profile');
+    await expect(header.getByRole('link', { name: 'My profile' })).toHaveAttribute('href', '/en/profil');
     await expect(header.getByRole('link', { name: 'Log in' })).toBeHidden();
 });
 
@@ -135,10 +135,10 @@ test('"About TurLink" is a page of its own, one press from the front page and wi
 }) => {
     await page.goto('/');
     await page.getByRole('link', { name: 'Om TurLink' }).click();
-    await page.waitForURL('**/about');
+    await page.waitForURL('**/om');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Hva er TurLink?');
-    await expect(page.getByRole('link', { name: 'Åpne kartet' })).toHaveAttribute('href', '/map');
-    await expect(page.getByRole('link', { name: 'Åpne GPX-verktøyet' })).toHaveAttribute('href', '/gpx');
+    await expect(page.getByRole('link', { name: 'Åpne kartet' })).toHaveAttribute('href', '/kart');
+    await expect(page.getByRole('link', { name: 'Åpne GPX-verktøyet' })).toHaveAttribute('href', '/rediger-kart');
 });
 
 test('the landing page is one screen on every device: nothing to scroll, in no language', async ({ page }) => {
@@ -164,7 +164,7 @@ test('the landing page is one screen on every device: nothing to scroll, in no l
 
 test('the live viewer and the rest of the site ease a theme press without freezing the page', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'no-preference' });
-    for (const path of ['/en/w', '/en/login', '/en/gpx', '/en/tech-stack']) {
+    for (const path of ['/en/w', '/en/logg-inn', '/en/rediger-kart', '/en/teknologi']) {
         await page.goto(path);
         const toggle = page.locator('[data-theme-switch]:visible').first();
         await expect(toggle).toBeVisible();

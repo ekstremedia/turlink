@@ -1,4 +1,4 @@
-//! What is new: one list of released changes, read by everyone on `/changelog` and in both apps.
+//! What is new: one list of released changes, read by everyone on `/oppdateringer` and in both apps.
 //!
 //! `docs/changelog.md` says how a note gets into `resources/changelog.json` and when it is shown.
 
@@ -11,6 +11,7 @@ use laravel::time::civil::Date;
 use laravel::view::View;
 use serde::{Deserialize, Serialize};
 
+use crate::http::handlers::{profile, sessions};
 use crate::support::Locale;
 use crate::support::design::{CHANGELOG_CSS, CONTOUR_HEART, ICONS};
 use crate::support::public_pages::PublicPage;
@@ -30,8 +31,8 @@ pub async fn show(locale: Locale) -> View {
             contours => CONTOUR_HEART,
             icons => &*ICONS,
             home_href => locale.path("/"),
-            login_href => locale.path("/login"),
-            profile_href => locale.path("/profile"),
+            login_href => locale.path(sessions::PATH),
+            profile_href => locale.path(profile::PATH),
             releases => history.releases,
         },
     )

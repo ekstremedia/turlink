@@ -26,7 +26,7 @@ test.beforeEach(async ({ baseURL, context }, testInfo) => {
         isIP(new URL(baseURL!).hostname) !== 0,
         `passkeys need a domain name as the relying party and the base URL is an IP address (${baseURL}): use http://localhost:<port>`,
     );
-    // Other browser scenarios also start conditional ceremonies on /login. Each test gets its own address budget.
+    // Other browser scenarios also start conditional ceremonies on /logg-inn. Each test gets its own address budget.
     const address = `2001:db8:1::${testInfo.workerIndex.toString(16)}:${(++clients).toString(16)}`;
     await context.setExtraHTTPHeaders({ 'X-Forwarded-For': address });
 });
@@ -148,10 +148,10 @@ test('register, add a passkey from the offer, rename it, log in with the button 
     // Log out, and log in from the login page with the passkey alone: no email, no password.
     await page.getByRole('button', { name: t('nb', 'account.profile.logout') }).click();
     await expect(page).toHaveURL('/');
-    await page.goto('/login');
+    await page.goto('/logg-inn');
     await expect(field(page, 'account.field.email')).toHaveAttribute('autocomplete', 'username webauthn');
     await page.getByRole('button', { name: t('nb', 'account.login.passkey') }).click();
-    await expect(page).toHaveURL('/profile');
+    await expect(page).toHaveURL('/profil');
     await expect(page.locator('[data-detail="email"]')).toHaveText(who.email);
     expect(await page.evaluate(() => localStorage.getItem('turlink-account'))).not.toBeNull();
     // The server wrote down the use, and the device counted it.
@@ -159,8 +159,8 @@ test('register, add a passkey from the offer, rename it, log in with the button 
     expect((await held(cdp, id))[0]!.signCount).toBeGreaterThan(made!.signCount);
 
     // A visitor who is signed in is not shown the login page, passkey or no.
-    await page.goto('/login');
-    await expect(page).toHaveURL('/profile');
+    await page.goto('/logg-inn');
+    await expect(page).toHaveURL('/profil');
 
     // Removing the only passkey is allowed, and from then on the device's key is useless: the one answer.
     await rows(page)
@@ -173,17 +173,17 @@ test('register, add a passkey from the offer, rename it, log in with the button 
     await expect(section(page).getByRole('button', { name: t('nb', 'account.passkey.add') })).toBeFocused();
     await page.getByRole('button', { name: t('nb', 'account.profile.logout') }).click();
     await expect(page).toHaveURL('/');
-    await page.goto('/login');
+    await page.goto('/logg-inn');
     await page.getByRole('button', { name: t('nb', 'account.login.passkey') }).click();
     await expect(page.getByRole('alert')).toHaveText(t('nb', 'account.error.passkey'));
-    await expect(page).toHaveURL('/login');
+    await expect(page).toHaveURL('/logg-inn');
     expect(await page.evaluate(() => localStorage.getItem('turlink-account'))).toBeNull();
 
     // The password was never taken away.
     await field(page, 'account.field.email').fill(who.email);
     await field(page, 'account.field.password').fill(PASSWORD);
     await page.getByRole('button', { name: t('nb', 'account.login.submit'), exact: true }).click();
-    await expect(page).toHaveURL('/profile');
+    await expect(page).toHaveURL('/profil');
 
     // One refusal: the button's request for the passkey that had been removed.
     expectNoProblems(problems, baseURL!, 1);
@@ -207,8 +207,8 @@ test('the login page logs in by itself when the browser offers the passkey, and 
 
     // The request that waits from the moment the page opens is answered by the device (a person would pick the
     // passkey in the email field's list): the visitor is in without touching the form.
-    await page.goto('/login');
-    await expect(page).toHaveURL('/profile');
+    await page.goto('/logg-inn');
+    await expect(page).toHaveURL('/profil');
     await expect(page.locator('[data-detail="email"]')).toHaveText(who.email);
     expect((await held(cdp, id))[0]!.signCount).toBeGreaterThan(0);
 
@@ -223,17 +223,17 @@ test('the login page logs in by itself when the browser offers the passkey, and 
     await expect(page).toHaveURL('/');
     const asked: string[] = [];
     page.on('request', (request) => request.method() === 'POST' && asked.push(new URL(request.url()).pathname));
-    await page.goto('/login');
+    await page.goto('/logg-inn');
     await expect(page.getByRole('alert')).toHaveText(t('nb', 'account.error.passkey'));
     await expect.poll(() => asked.filter((path) => path === '/login/passkey').length).toBe(3);
     await page.waitForTimeout(500);
     expect(asked.filter((path) => path === '/login/passkey')).toHaveLength(3);
-    await expect(page).toHaveURL('/login');
+    await expect(page).toHaveURL('/logg-inn');
 
     await field(page, 'account.field.email').fill(who.email);
     await field(page, 'account.field.password').fill(PASSWORD);
     await page.getByRole('button', { name: t('nb', 'account.login.submit'), exact: true }).click();
-    await expect(page).toHaveURL('/profile');
+    await expect(page).toHaveURL('/profil');
 
     // The three refused picks of the removed passkey.
     expectNoProblems(problems, baseURL!, 3);
@@ -242,7 +242,7 @@ test('the login page logs in by itself when the browser offers the passkey, and 
 test('the login page waits for a passkey in the email field, and the button takes over from it', async ({ page }) => {
     // A device with nothing on it: the waiting request finds no passkey and the button's own request neither.
     await device(page);
-    await page.goto('/login');
+    await page.goto('/logg-inn');
 
     await page.getByRole('button', { name: t('nb', 'account.login.passkey') }).click();
     await expect(page.getByRole('alert')).toHaveText(t('nb', 'account.error.passkey'));
@@ -256,7 +256,7 @@ test('a browser without WebAuthn sees no button and no section', async ({ page }
     });
     const who = someone();
 
-    await page.goto('/login');
+    await page.goto('/logg-inn');
     await expect(page.getByRole('button', { name: t('nb', 'account.login.submit'), exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: t('nb', 'account.login.passkey') })).toHaveCount(0);
 
@@ -269,13 +269,13 @@ test('a browser without WebAuthn sees no button and no section', async ({ page }
 test('the profile of another language speaks it: the ceremony routes are under the prefix too', async ({ page }) => {
     await device(page);
     const who = someone();
-    await page.goto('/en/register');
+    await page.goto('/en/opprett-konto');
     await page.getByLabel(t('en', 'account.field.name'), { exact: true }).fill(who.name);
     await page.getByLabel(t('en', 'account.field.username'), { exact: true }).fill(who.username);
     await page.getByLabel(t('en', 'account.field.email'), { exact: true }).fill(who.email);
     await page.getByLabel(t('en', 'account.field.password'), { exact: true }).fill(PASSWORD);
     await page.getByRole('button', { name: t('en', 'account.register.submit') }).click();
-    await expect(page).toHaveURL('/en/profile');
+    await expect(page).toHaveURL('/en/profil');
 
     const requests: string[] = [];
     page.on('request', (request) => request.method() === 'POST' && requests.push(new URL(request.url()).pathname));
@@ -291,8 +291,8 @@ test('the profile of another language speaks it: the ceremony routes are under t
     await page.getByRole('button', { name: t('en', 'account.profile.logout') }).click();
     await expect(page).toHaveURL('/en');
     // The login page waits for the passkey by itself, and its two requests are under the prefix too.
-    await page.goto('/en/login');
-    await expect(page).toHaveURL('/en/profile');
+    await page.goto('/en/logg-inn');
+    await expect(page).toHaveURL('/en/profil');
     expect(requests).toEqual(['/en/logout', '/en/login/passkey/options', '/en/login/passkey']);
 });
 
@@ -424,29 +424,29 @@ test.describe('accessibility of the passkey screens, in both themes', () => {
             await page.addInitScript((theme) => localStorage.setItem('turlink-theme', theme), theme);
 
             // The login page with its passkey button and a refusal showing.
-            await page.goto('/login');
+            await page.goto('/logg-inn');
             await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
             await page.getByRole('button', { name: t('nb', 'account.login.passkey') }).click();
             await expect(page.getByRole('alert')).toBeVisible();
-            await check(page, '/login');
+            await check(page, '/logg-inn');
 
             // The profile with the offer, then with a passkey in the list, then while one is being renamed.
             await register(page, someone());
             await expect(page.locator('aside.passkey-offer')).toBeVisible();
-            await check(page, '/profile (offer)');
+            await check(page, '/profil (offer)');
 
             await page
                 .locator('aside.passkey-offer')
                 .getByRole('button', { name: t('nb', 'account.passkey.add') })
                 .click();
             await expect(rows(page)).toHaveCount(1);
-            await check(page, '/profile (list)');
+            await check(page, '/profil (list)');
 
             await rows(page)
                 .first()
                 .getByRole('button', { name: new RegExp(`^${t('nb', 'account.passkey.rename')}:`) })
                 .click();
-            await check(page, '/profile (rename)');
+            await check(page, '/profil (rename)');
 
             // And the dialog that asks who it is, with its passkey button.
             await comeBack(page);
@@ -461,11 +461,11 @@ test.describe('accessibility of the passkey screens, in both themes', () => {
                 .getByRole('button', { name: t('nb', 'nav.close') })
                 .focus();
             const stops = await tabThrough(page, { from: 'dialog' });
-            expect(stops.filter((stop) => stop.inDialog).length, '/profile (confirm) has controls to reach').toBe(6);
+            expect(stops.filter((stop) => stop.inDialog).length, '/profil (confirm) has controls to reach').toBe(6);
             expect(stops.map((stop) => nameOf(stop)).filter(Boolean).length).toBe(stops.length);
-            expect(faults(stops), '/profile (confirm)').toEqual([]);
-            expect(await lowContrast(page, 'dialog[open]'), '/profile (confirm)').toEqual([]);
-            expect(await axeViolations(page, 'dialog[open]'), '/profile (confirm)').toEqual([]);
+            expect(faults(stops), '/profil (confirm)').toEqual([]);
+            expect(await lowContrast(page, 'dialog[open]'), '/profil (confirm)').toEqual([]);
+            expect(await axeViolations(page, 'dialog[open]'), '/profil (confirm)').toEqual([]);
         });
     }
 

@@ -1,8 +1,8 @@
 <script setup lang="ts">
-// The /map page: the map, your position, and recording a walk. The page is the same document for everyone (no session, no
-// cookie, cacheable: `src/routes/pages.rs`), so who is looking is found out here, in the browser: `GET /account/me`, and only
-// when this device's `turlink-account` hint says someone is signed in (`record/account.ts`). The walk is kept on the device
-// first and sent to the account in numbered batches (`record/sync.ts`); a guest's stays on the device.
+// The /kart page: the map, your position, and recording a walk. The page is the same document for everyone (no session,
+// no cookie, cacheable: `src/routes/pages.rs`), so who is looking is found out here, in the browser: `GET /account/me`,
+// and only when this device's `turlink-account` hint says someone is signed in (`record/account.ts`). The walk is kept
+// on the device first and sent to the account in numbered batches (`record/sync.ts`); a guest's stays on the device.
 //
 // This page is the virtual-DOM component Inertia needs; the screen is Vapor components over one controller
 // (`record/controller.ts`). What this page loads up front is the controller and the screen. The share sheet is the page's to

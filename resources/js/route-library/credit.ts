@@ -21,7 +21,7 @@ export function creditFile(bytes: ArrayBuffer | string, credit: SourceCredit) {
     const document = new TextDecoder().decode(bytes);
     const links = sources(credit)
         .map((item) => {
-            const url = location.origin + '/map?r=' + encodeURIComponent(item.id);
+            const url = location.origin + '/kart?r=' + encodeURIComponent(item.id);
             return '<link href="' + xml(url) + '"><text>' + xml(line(item)) + '</text></link>';
         })
         .join('');

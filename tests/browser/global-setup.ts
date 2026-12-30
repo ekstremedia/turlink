@@ -55,7 +55,7 @@ async function checkWebgl() {
 /** The app must be serving this checkout's `public/build`: see `checkServedBuild`. */
 async function checkBuild(baseURL: string) {
     const manifestPath = ['public/build/manifest.json', 'public/build/.vite/manifest.json'].find(existsSync);
-    const response = await fetch(`${baseURL}/gpx`);
+    const response = await fetch(`${baseURL}/rediger-kart`);
     checkServedBuild({
         manifest: manifestPath && readFileSync(manifestPath, 'utf8'),
         baseURL,

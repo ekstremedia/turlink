@@ -144,12 +144,12 @@ export async function pressDownload(page: Page) {
 export const status = (page: Page) => page.locator('[data-viewer="status"]');
 
 /**
- * Opens /gpx and waits only until the page is up, NOT until the parsing worker is. The page asks
+ * Opens /rediger-kart and waits only until the page is up, NOT until the parsing worker is. The page asks
  * for the worker the moment it is mounted, before a file can be chosen; a test that waited for
  * the worker here would hide a page that only started it when a file was opened. So a test goes
  * straight from here to choosing a file, and the worker script may still be arriving.
  */
-export async function openPage(page: Page, path = '/gpx') {
+export async function openPage(page: Page, path = '/rediger-kart') {
     await page.goto(path);
     await expect(page.getByRole('button', { name: /eksempel|example|ejemplo/i })).toBeVisible();
 }
@@ -461,7 +461,7 @@ export async function openTrip(page: Page, name: string) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// The live map of `/map`, read through the handle it keeps on its host (`LIVE_KEY` in `resources/js/map/live-map.ts`)
+// The live map of `/kart`, read through the handle it keeps on its host (`LIVE_KEY` in `resources/js/map/live-map.ts`)
 
 /** How many points the walk's line has on the map: -1 until the live map is up. */
 export const lineLength = (page: Page) =>

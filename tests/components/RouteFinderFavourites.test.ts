@@ -414,11 +414,11 @@ describe('the favourites in "Mine and shared"', () => {
     });
 
     describe('beside a link that names a route (`r=`)', () => {
-        /** `/map` opened from a link to route or outing `n`, with nothing pressed. */
+        /** `/kart` opened from a link to route or outing `n`, with nothing pressed. */
         async function linked(
             n: number,
             harness = setupMap(),
-            address = `/map#14.2/60.01/10.09&r=${encodeRouteId(uuid(n))}`,
+            address = `/kart#14.2/60.01/10.09&r=${encodeRouteId(uuid(n))}`,
         ) {
             history.replaceState(null, '', address);
             await harness.ctl.init();
@@ -432,15 +432,15 @@ describe('the favourites in "Mine and shared"', () => {
             await settle();
             return { host, ...harness };
         }
-        afterEach(() => history.replaceState(null, '', '/map'));
+        afterEach(() => history.replaceState(null, '', '/kart'));
 
         it('frames the route named by an approval mail and consumes its query once, in every locale', async () => {
             const fake = fakeMap();
             map.fake = fake.live;
-            const { host } = await linked(1, setupMap(), '/es/map?r=' + uuid(1) + '&keep=yes');
+            const { host } = await linked(1, setupMap(), '/es/kart?r=' + uuid(1) + '&keep=yes');
             await vi.waitFor(() => expect(text(host, 'route-preview-title')).toBe('Runde 1'));
             await vi.waitFor(() => expect(fake.moves.map((move) => move.how)).toContain('fit'));
-            expect(location.pathname + location.search).toBe('/es/map?keep=yes');
+            expect(location.pathname + location.search).toBe('/es/kart?keep=yes');
         });
 
         it('keeps a linked camera and route ahead of the mail’s query', async () => {
@@ -449,7 +449,7 @@ describe('the favourites in "Mine and shared"', () => {
             const { host } = await linked(
                 1,
                 setupMap(),
-                `/map?r=${uuid(2)}#14.2/60.01/10.09&r=${encodeRouteId(uuid(1))}`,
+                `/kart?r=${uuid(2)}#14.2/60.01/10.09&r=${encodeRouteId(uuid(1))}`,
             );
             await vi.waitFor(() => expect(text(host, 'route-preview-title')).toBe('Runde 1'));
             expect(fake.moves.map((move) => move.how)).not.toContain('fit');
@@ -457,7 +457,7 @@ describe('the favourites in "Mine and shared"', () => {
         });
 
         it.each(['invalid', uuid(1) + '&r=' + uuid(2)])('ignores a malformed approval link %s', async (query) => {
-            const { ctl } = await linked(1, setupMap(), '/map?r=' + query);
+            const { ctl } = await linked(1, setupMap(), '/kart?r=' + query);
             expect(ctl.state.panel).toBe('none');
             expect(previews()).toHaveLength(0);
         });

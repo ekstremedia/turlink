@@ -92,7 +92,7 @@ function field(name: string) {
     const key = [`account.field.${name}`, `admin.log.field.${name}`].find((key) => i18n.has(key));
     return key ? t(key) : name;
 }
-const address = (page: number) => path('/admin/actions') + (page > 1 ? `?page=${page}` : '');
+const address = (page: number) => path('/admin/logg') + (page > 1 ? `?page=${page}` : '');
 </script>
 
 <template>
@@ -116,7 +116,7 @@ const address = (page: number) => path('/admin/actions') + (page > 1 ? `?page=${
             </template>
             <template #what="{ row }">{{ t(`admin.action.${row.action}`) }}</template>
             <template #account="{ row }">
-                <Link v-if="row.account" class="admin-link" :href="path(`/admin/users/${row.user_id}`)">
+                <Link v-if="row.account" class="admin-link" :href="path(`/admin/brukere/${row.user_id}`)">
                     @{{ row.account }}
                 </Link>
                 <template v-else-if="row.user_id !== null">{{ t('admin.log.deleted', { id: row.user_id }) }}</template>
@@ -156,7 +156,7 @@ const address = (page: number) => path('/admin/actions') + (page > 1 ? `?page=${
                     <Link
                         v-if="seen.row.user_id && seen.row.account"
                         class="admin-link"
-                        :href="path(`/admin/users/${seen.row.user_id}`)"
+                        :href="path(`/admin/brukere/${seen.row.user_id}`)"
                         >@{{ seen.row.account }}</Link
                     >
                     <span v-else-if="!seen.row.account && seen.row.user_id !== null">{{

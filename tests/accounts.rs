@@ -2,7 +2,7 @@
 //! the four languages (`src/http/handlers/{registrations,sessions,profile}.rs`).
 //!
 //! The account pages are the first routes of the `web` group, so they set a session cookie; the
-//! pages that look the same to everyone (`/`, `/gpx`) must still set none. The server answers
+//! pages that look the same to everyone (`/`, `/rediger-kart`) must still set none. The server answers
 //! validation errors as text keys (`account.error.*`) and the page translates them, so these
 //! tests read keys. Every person here is made up.
 
@@ -102,8 +102,8 @@ async fn users() -> u64 {
 async fn the_register_and_login_pages_are_for_guests_in_every_language(app: Application) {
     for locale in Locale::ALL {
         for (page, component, title) in [
-            ("/register", "account/Register", "account.register.title"),
-            ("/login", "account/Login", "account.login.title"),
+            ("/opprett-konto", "account/Register", "account.register.title"),
+            ("/logg-inn", "account/Login", "account.login.title"),
         ] {
             let response = app.get(locale.path(page)).await;
 
@@ -126,12 +126,12 @@ async fn the_register_and_login_pages_are_for_guests_in_every_language(app: Appl
 
 #[laravel::test]
 async fn a_page_names_itself_and_its_alternates_in_the_head(app: Application) {
-    app.get("/en/register")
+    app.get("/en/opprett-konto")
         .await
         .assert_ok()
         .assert_see_html("<title data-inertia=\"title\">Create account")
-        .assert_see(r#"href="https://turlink.no/en/register""#)
-        .assert_see(r#"href="https://turlink.no/register" hreflang="nb""#);
+        .assert_see(r#"href="https://turlink.no/en/opprett-konto""#)
+        .assert_see(r#"href="https://turlink.no/opprett-konto" hreflang="nb""#);
 }
 
 #[laravel::test]
@@ -141,23 +141,23 @@ async fn a_logged_in_visitor_is_sent_from_the_guest_pages_to_the_profile_in_the_
     let user = mari().await?;
 
     for locale in Locale::ALL {
-        for page in ["/register", "/login"] {
+        for page in ["/opprett-konto", "/logg-inn"] {
             app.get(locale.path(page))
                 .acting_as(&user)
                 .await
-                .assert_redirect_to(locale.path("/profile"));
+                .assert_redirect_to(locale.path("/profil"));
         }
         // The forms are as closed as the pages: nothing is created or tried.
         app.post(locale.path("/register"))
             .acting_as(&user)
             .form(registration(&[]))
             .await
-            .assert_redirect_to(locale.path("/profile"));
+            .assert_redirect_to(locale.path("/profil"));
         app.post(locale.path("/login"))
             .acting_as(&user)
             .form(login_form("mari@example.com", test_password()))
             .await
-            .assert_redirect_to(locale.path("/profile"));
+            .assert_redirect_to(locale.path("/profil"));
     }
     assert_eq!(users().await, 1);
 
@@ -171,10 +171,10 @@ async fn a_guest_is_sent_from_the_account_pages_to_the_login_page_in_the_same_la
     let user = mari().await?;
 
     for locale in Locale::ALL {
-        let login = locale.path("/login");
+        let login = locale.path("/logg-inn");
 
-        app.get(locale.path("/profile")).await.assert_redirect_to(&login);
-        app.get(locale.path("/profile/edit")).await.assert_redirect_to(&login);
+        app.get(locale.path("/profil")).await.assert_redirect_to(&login);
+        app.get(locale.path("/profil/rediger")).await.assert_redirect_to(&login);
         app.post(locale.path("/profile/gravatar"))
             .await
             .assert_redirect_to(&login);
@@ -202,7 +202,7 @@ async fn a_guest_is_sent_from_the_account_pages_to_the_login_page_in_the_same_la
 
 #[laravel::test]
 async fn a_client_that_wants_json_gets_a_401_from_the_account_pages_not_a_login_form(app: Application) {
-    app.get("/profile")
+    app.get("/profil")
         .header("accept", "application/json")
         .await
         .assert_status(401);
@@ -210,13 +210,13 @@ async fn a_client_that_wants_json_gets_a_401_from_the_account_pages_not_a_login_
 
 #[laravel::test]
 async fn the_account_pages_set_a_session_cookie_and_the_public_pages_set_none(app: Application) {
-    for path in ["/register", "/login", "/en/register"] {
+    for path in ["/opprett-konto", "/logg-inn", "/en/opprett-konto"] {
         app.get(path).await.assert_ok().assert_header_present("set-cookie");
     }
 
-    // `/` and `/gpx` stay the same for everyone, so a shared cache may keep them: no session, no cookie.
+    // `/` and `/rediger-kart` stay the same for everyone, so a shared cache may keep them: no session, no cookie.
     for locale in Locale::ALL {
-        for page in ["/", "/gpx"] {
+        for page in ["/", "/rediger-kart"] {
             app.get(locale.path(page))
                 .await
                 .assert_ok()
@@ -227,7 +227,7 @@ async fn the_account_pages_set_a_session_cookie_and_the_public_pages_set_none(ap
 
 #[laravel::test]
 async fn the_tool_page_knows_nothing_of_accounts(app: Application) {
-    app.get("/gpx")
+    app.get("/rediger-kart")
         .await
         .assert_ok()
         .assert_inertia()
@@ -280,7 +280,7 @@ async fn registering_creates_the_account_logs_in_and_goes_to_the_profile_in_the_
             .form(registration(&[("username", username), ("email", email)]))
             .await;
 
-        response.assert_redirect_to(locale.path("/profile"));
+        response.assert_redirect_to(locale.path("/profil"));
         let user = User::first_where(User::email.eq(email))
             .await?
             .expect("the account exists");
@@ -328,7 +328,7 @@ async fn the_username_and_the_email_are_stored_in_lower_case(app: Application) {
     app.post("/register")
         .form(registration(&[("username", "Ola_E"), ("email", "Ola@Example.COM")]))
         .await
-        .assert_redirect_to("/profile");
+        .assert_redirect_to("/profil");
 
     app.assert_database_has("users", json!({ "username": "ola_e", "email": "ola@example.com" }))
         .await;
@@ -435,7 +435,7 @@ async fn each_rule_of_the_register_form_is_enforced_with_a_message_in_the_pages_
         let response = app
             .post("/register")
             .with_ip([203, 0, 113, row as u8 + 1])
-            .from("/register")
+            .from("/opprett-konto")
             .form(fields)
             .await;
 
@@ -464,7 +464,7 @@ async fn the_edges_of_the_register_rules_are_allowed(app: Application) {
                 ("password", password),
             ])
             .await
-            .assert_redirect_to("/profile");
+            .assert_redirect_to("/profil");
     }
 }
 
@@ -483,7 +483,11 @@ async fn a_username_or_an_email_taken_while_registering_is_the_forms_own_refusal
             _ => rival::takes_the_email().await?,
         }
 
-        let response = app.post("/register").from("/register").form(registration(&[])).await;
+        let response = app
+            .post("/register")
+            .from("/opprett-konto")
+            .form(registration(&[]))
+            .await;
 
         response.assert_redirect_back_with_errors(&[field]);
         response.assert_invalid_messages(&[(field, key)]);
@@ -501,7 +505,7 @@ async fn a_username_or_an_email_that_exists_in_other_casing_is_taken(app: Applic
 
     let response = app
         .post("/register")
-        .from("/register")
+        .from("/opprett-konto")
         .form(registration(&[("username", "MARI"), ("email", "Mari@Example.COM")]))
         .await;
 
@@ -517,7 +521,7 @@ async fn a_username_or_an_email_that_exists_in_other_casing_is_taken(app: Applic
 #[laravel::test]
 async fn a_failed_form_does_not_keep_the_password(app: Application) {
     app.post("/register")
-        .from("/register")
+        .from("/opprett-konto")
         .form(registration(&[("username", "x")]))
         .await
         .assert_session_has_input("name", "Ola Eksempel")
@@ -549,13 +553,13 @@ async fn registering_is_limited_per_address(app: Application) {
         .with_ip([203, 0, 113, 8])
         .form(registration(&[]))
         .await
-        .assert_redirect_to("/profile");
+        .assert_redirect_to("/profil");
     app.travel(61.minutes());
     app.post("/register")
         .with_ip([203, 0, 113, 7])
         .form(registration(&[("username", "ola_f"), ("email", "ola.f@example.com")]))
         .await
-        .assert_redirect_to("/profile");
+        .assert_redirect_to("/profil");
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -575,7 +579,7 @@ async fn logging_in_goes_to_the_profile_in_the_same_language_and_remembers_the_d
             .await;
 
         response
-            .assert_redirect_to(locale.path("/profile"))
+            .assert_redirect_to(locale.path("/profil"))
             .assert_authenticated_as(&user);
         assert!(
             browser_cookie(&response).is_some(),
@@ -594,7 +598,7 @@ async fn the_email_may_be_typed_in_any_casing(app: Application) -> laravel::Resu
     app.post("/login")
         .form(login_form("Mari@EXAMPLE.com", test_password()))
         .await
-        .assert_redirect_to("/profile")
+        .assert_redirect_to("/profil")
         .assert_authenticated_as(&user);
 
     Ok(())
@@ -606,12 +610,12 @@ async fn a_wrong_email_and_a_wrong_password_get_the_same_answer(app: Application
 
     let unknown_email = app
         .post("/login")
-        .from("/login")
+        .from("/logg-inn")
         .form(login_form("nobody@example.com", test_password()))
         .await;
     let wrong_password = app
         .post("/login")
-        .from("/login")
+        .from("/logg-inn")
         .form(login_form("mari@example.com", other_password()))
         .await;
 
@@ -640,7 +644,7 @@ async fn renewing_an_old_hash_cannot_undo_a_password_change(app: Application) ->
     change_after_the_first_read("password", "'changed'").await?;
 
     app.post("/login")
-        .from("/login")
+        .from("/logg-inn")
         .form(login_form(&user.email, test_password()))
         .await
         .assert_invalid_messages(&[("email", "account.error.credentials")])
@@ -666,7 +670,7 @@ async fn each_rule_of_the_login_form_is_enforced(app: Application) {
             "account.error.password_required",
         ),
     ] {
-        let response = app.post("/login").from("/login").form(fields).await;
+        let response = app.post("/login").from("/logg-inn").form(fields).await;
 
         response.assert_invalid_messages(&[(field, message)]);
         response.assert_guest();
@@ -683,7 +687,7 @@ async fn a_password_over_the_limit_is_refused_as_a_text_key_not_in_the_framework
 
     let login = app
         .post("/login")
-        .from("/login")
+        .from("/logg-inn")
         .form(login_form("mari@example.com", &too_long))
         .await;
     login.assert_invalid_messages(&[("password", "account.error.credentials")]);
@@ -692,7 +696,7 @@ async fn a_password_over_the_limit_is_refused_as_a_text_key_not_in_the_framework
     let delete = app
         .delete("/profile")
         .acting_as(&user)
-        .from("/profile")
+        .from("/profil")
         .form([("password", too_long.as_str())])
         .await;
     delete.assert_invalid_messages(&[("password", "account.error.password_long")]);
@@ -710,7 +714,7 @@ async fn five_wrong_passwords_for_one_email_and_address_close_the_form_for_a_whi
     let user = mari().await?;
     let try_with = async |password: &str| {
         app.post("/login")
-            .from("/login")
+            .from("/logg-inn")
             .with_ip([203, 0, 113, 7])
             .form(login_form("mari@example.com", password))
             .await
@@ -740,13 +744,13 @@ async fn five_wrong_passwords_for_one_email_and_address_close_the_form_for_a_whi
         .with_ip([203, 0, 113, 8])
         .form(login_form("mari@example.com", test_password()))
         .await
-        .assert_redirect_to("/profile");
+        .assert_redirect_to("/profil");
 
     // A token comes back every twelve seconds, as the limit is a bucket and not a ban.
     app.travel(13.seconds());
     try_with(test_password())
         .await
-        .assert_redirect_to("/profile")
+        .assert_redirect_to("/profil")
         .assert_authenticated_as(&user);
 
     Ok(())
@@ -816,7 +820,7 @@ async fn a_success_clears_the_count_of_wrong_passwords(app: Application) -> lara
     mari().await?;
     let try_with = async |password: &str| {
         app.post("/login")
-            .from("/login")
+            .from("/logg-inn")
             .form(login_form("mari@example.com", password))
             .await
     };
@@ -824,7 +828,7 @@ async fn a_success_clears_the_count_of_wrong_passwords(app: Application) -> lara
     for _ in 0..4 {
         try_with(other_password()).await.assert_invalid(&["email"]);
     }
-    try_with(test_password()).await.assert_redirect_to("/profile");
+    try_with(test_password()).await.assert_redirect_to("/profil");
 
     // Five more are allowed again: the four before the success are forgotten.
     for _ in 0..5 {
@@ -882,9 +886,9 @@ async fn logging_out_from_a_stale_map_preserves_the_replacement_session_and_sign
             .assert_header_contains("x-account-mismatch", "1")
             .assert_header_contains("cache-control", "no-store");
     }
-    app.get("/profile").with_cookies_from(&login).await.assert_ok();
+    app.get("/profil").with_cookies_from(&login).await.assert_ok();
     app.travel(3.hours());
-    app.get("/profile").with_cookies_from(&login).await.assert_ok();
+    app.get("/profil").with_cookies_from(&login).await.assert_ok();
     app.post("/en/logout")
         .acting_as(&current)
         .header("X-Expected-Account", current.id.to_string().as_str())
@@ -957,7 +961,7 @@ async fn gravatar_requires_a_deliberate_import_and_only_its_current_opaque_addre
             .await
     };
     assert!(photo().await?.is_none());
-    app.get("/profile")
+    app.get("/profil")
         .with_cookies_from(&login)
         .await
         .assert_inertia()
@@ -1006,14 +1010,14 @@ async fn gravatar_requires_a_deliberate_import_and_only_its_current_opaque_addre
     app.post("/es/profile/gravatar")
         .with_cookies_from(&login)
         .await
-        .assert_redirect_to("/es/profile");
+        .assert_redirect_to("/es/profil");
     let refreshed = photo().await?.unwrap();
     assert_ne!(first, refreshed);
     app.get(&url).await.assert_status(404);
     app.delete("/profile/gravatar")
         .acting_as(&other)
         .await
-        .assert_redirect_to("/profile");
+        .assert_redirect_to("/profil");
     let latest = format!("/avatars/{refreshed}");
     app.get(&latest).await.assert_ok();
     app.delete("/en/profile/gravatar")
@@ -1049,7 +1053,7 @@ async fn legacy_gravatars_need_a_fresh_verified_import_and_never_trigger_public_
         .unwrap();
     let url = format!("/avatars/{key}");
     for attempt in 0..=2 {
-        app.get("/profile")
+        app.get("/profil")
             .acting_as(&user)
             .await
             .assert_inertia()
@@ -1060,7 +1064,7 @@ async fn legacy_gravatars_need_a_fresh_verified_import_and_never_trigger_public_
         app.post("/profile/gravatar")
             .acting_as(&user)
             .await
-            .assert_redirect_to("/profile");
+            .assert_redirect_to("/profil");
     }
     let fresh = db::query!("SELECT image_id::text FROM user_gravatars WHERE user_id={id} AND opted_in_at IS NOT NULL")
         .scalar::<String>()
@@ -1074,7 +1078,7 @@ async fn legacy_gravatars_need_a_fresh_verified_import_and_never_trigger_public_
     app.delete("/profile/gravatar")
         .acting_as(&user)
         .await
-        .assert_redirect_to("/profile");
+        .assert_redirect_to("/profil");
     db::query!("UPDATE users SET email='another@example.com' WHERE id={id}")
         .statement()
         .await?;
@@ -1082,7 +1086,7 @@ async fn legacy_gravatars_need_a_fresh_verified_import_and_never_trigger_public_
     app.post("/profile/gravatar")
         .acting_as(&user)
         .await
-        .assert_redirect_to("/profile");
+        .assert_redirect_to("/profil");
     app.assert_database_count("user_gravatars", 0).await;
     http.assert_sent_count(3);
     Ok(())
@@ -1103,7 +1107,7 @@ async fn unverified_accounts_can_delete_but_cannot_import_gravatars(app: Applica
     app.post("/profile/gravatar")
         .acting_as(&user)
         .await
-        .assert_redirect_to("/profile");
+        .assert_redirect_to("/profil");
     let unverified = User::find(id).await?.unwrap();
     let login = app.post("/login").form(login_form(&user.email, test_password())).await;
     app.post("/profile/gravatar")
@@ -1117,7 +1121,7 @@ async fn unverified_accounts_can_delete_but_cannot_import_gravatars(app: Applica
     app.delete("/profile/gravatar")
         .acting_as(&unverified)
         .await
-        .assert_redirect_to("/profile");
+        .assert_redirect_to("/profil");
     app.assert_database_count("user_gravatars", 0).await;
     http.assert_sent_count(0);
     Ok(())
@@ -1135,7 +1139,7 @@ async fn gravatar_requests_are_limited_across_languages_and_removal_still_works(
         app.post("/profile/gravatar")
             .acting_as(&user)
             .await
-            .assert_redirect_to("/profile");
+            .assert_redirect_to("/profil");
     }
     app.assert_database_count("user_gravatars", 0).await;
     app.post("/es/profile/gravatar")
@@ -1145,7 +1149,7 @@ async fn gravatar_requests_are_limited_across_languages_and_removal_still_works(
     app.delete("/profile/gravatar")
         .acting_as(&user)
         .await
-        .assert_redirect_to("/profile");
+        .assert_redirect_to("/profil");
     http.assert_sent_count(10);
     Ok(())
 }
@@ -1194,8 +1198,8 @@ async fn the_profile_pages_hold_exactly_the_three_things_the_person_typed(app: A
 
     for locale in Locale::ALL {
         for (page, component) in [
-            ("/profile", "account/Profile"),
-            ("/profile/edit", "account/ProfileEdit"),
+            ("/profil", "account/Profile"),
+            ("/profil/rediger", "account/ProfileEdit"),
         ] {
             let response = app.get(locale.path(page)).acting_as(&user).await;
 
@@ -1236,7 +1240,7 @@ async fn the_profile_pages_hold_exactly_the_three_things_the_person_typed(app: A
 async fn a_profile_page_is_for_its_owner_only_and_not_for_search_engines(app: Application) -> laravel::Result<()> {
     let user = mari().await?;
 
-    app.get("/en/profile")
+    app.get("/en/profil")
         .acting_as(&user)
         .await
         .assert_ok()
@@ -1256,7 +1260,7 @@ async fn the_profile_pages_are_private_and_never_stored_but_the_public_pages_sta
     let user = mari().await?;
 
     for locale in Locale::ALL {
-        for page in ["/profile", "/profile/edit"] {
+        for page in ["/profil", "/profil/rediger"] {
             let path = locale.path(page);
             let response = app.get(&path).acting_as(&user).await;
 
@@ -1266,7 +1270,7 @@ async fn the_profile_pages_are_private_and_never_stored_but_the_public_pages_sta
         }
 
         // A guest is redirected: nothing in that answer needs hiding.
-        let redirect = app.get(locale.path("/profile")).await;
+        let redirect = app.get(locale.path("/profil")).await;
         redirect.assert_status(302);
         assert!(
             redirect
@@ -1275,7 +1279,7 @@ async fn the_profile_pages_are_private_and_never_stored_but_the_public_pages_sta
             "a redirect to the login page is not private"
         );
 
-        for page in ["/", "/gpx"] {
+        for page in ["/", "/rediger-kart"] {
             let response = app.get(locale.path(page)).await;
             response.assert_ok();
             response.assert_header_contains("cache-control", "public");
@@ -1314,7 +1318,7 @@ async fn the_profile_greets_with_the_text_key_of_the_notice(app: Application) ->
         .equals("auth.user.name", "Mari Ny");
 
     // The notice is shown once: the next visit has none.
-    app.get("/profile")
+    app.get("/profil")
         .with_cookies_from(&page)
         .await
         .assert_inertia()
@@ -1338,7 +1342,7 @@ async fn updating_changes_the_name_the_username_and_the_email(app: Application) 
             .acting_as(&user)
             .form(fields)
             .await
-            .assert_redirect_to(locale.path("/profile"));
+            .assert_redirect_to(locale.path("/profil"));
     }
 
     app.assert_database_has(
@@ -1360,7 +1364,7 @@ async fn saving_what_is_already_there_is_not_a_clash_with_oneself(app: Applicati
         .acting_as(&user)
         .form(profile_form(&[("username", "MARI"), ("email", "MARI@example.com")]))
         .await
-        .assert_redirect_to("/profile");
+        .assert_redirect_to("/profil");
 
     // A password sent with it is not looked at: a try that the hour's limit does not count would be a guess for free.
     let mut fields = profile_form(&[("name", "Mari Ny")]);
@@ -1369,7 +1373,7 @@ async fn saving_what_is_already_there_is_not_a_clash_with_oneself(app: Applicati
         .acting_as(&user)
         .form(fields)
         .await
-        .assert_redirect_to("/profile");
+        .assert_redirect_to("/profil");
     app.assert_database_has("users", json!({ "id": user.id, "name": "Mari Ny" }))
         .await;
 
@@ -1401,7 +1405,7 @@ async fn a_new_email_address_needs_the_password_and_without_it_nothing_is_saved(
             let response = app
                 .put(locale.path("/profile"))
                 .acting_as(&user)
-                .from(&locale.path("/profile/edit"))
+                .from(&locale.path("/profil/rediger"))
                 .form(new_address(password))
                 .await;
 
@@ -1424,7 +1428,7 @@ async fn a_new_email_address_needs_the_password_and_without_it_nothing_is_saved(
         .acting_as(&user)
         .form(new_address(Some(test_password())))
         .await
-        .assert_redirect_to("/profile");
+        .assert_redirect_to("/profil");
     app.assert_database_has(
         "users",
         json!({ "id": user.id, "name": "Mari Ny", "email": "elsewhere@example.com", "email_verified_at": null }),
@@ -1448,7 +1452,7 @@ async fn a_password_changed_while_the_address_is_saved_keeps_the_old_address(app
     let response = app
         .put("/profile")
         .with_cookies_from(&session)
-        .from("/profile/edit")
+        .from("/profil/rediger")
         .form(new_address(Some(test_password())))
         .await;
 
@@ -1475,7 +1479,7 @@ async fn a_ban_while_the_profile_is_saved_leaves_it_as_it_was(app: Application) 
         .with_cookies_from(&session)
         .form(new_address(Some(test_password())))
         .await
-        .assert_redirect_to("/profile");
+        .assert_redirect_to("/profil");
 
     // Nothing of the form: not the address, and not the name it came with.
     let kept = db::query!("SELECT name || ' ' || email FROM accounts_behind")
@@ -1495,7 +1499,7 @@ async fn a_new_email_is_not_confirmed_but_an_old_one_stays_so(app: Application) 
         .acting_as(&user)
         .form(profile_form(&[("name", "Mari Ny")]))
         .await
-        .assert_redirect_to("/profile");
+        .assert_redirect_to("/profil");
     app.assert_database_missing("users", json!({ "id": user.id, "email_verified_at": null }))
         .await;
 
@@ -1505,7 +1509,7 @@ async fn a_new_email_is_not_confirmed_but_an_old_one_stays_so(app: Application) 
         .acting_as(&user)
         .form(fields)
         .await
-        .assert_redirect_to("/profile");
+        .assert_redirect_to("/profil");
     app.assert_database_has("users", json!({ "id": user.id, "email_verified_at": null }))
         .await;
 
@@ -1546,7 +1550,7 @@ async fn each_rule_of_the_edit_form_is_enforced_and_a_refusal_changes_nothing(ap
         let response = app
             .put("/profile")
             .acting_as(&user)
-            .from("/profile/edit")
+            .from("/profil/rediger")
             .form(fields)
             .await;
 
@@ -1582,7 +1586,7 @@ async fn a_username_or_an_email_taken_while_the_profile_is_saved_is_the_forms_ow
         let response = app
             .put("/profile")
             .acting_as(&user)
-            .from("/profile/edit")
+            .from("/profil/rediger")
             .form(fields)
             .await;
 
@@ -1612,7 +1616,7 @@ async fn the_profile_is_given_the_settings_and_the_words_of_a_refusal_in_every_l
         json!({ "share_hide_ends_m": 200, "share_gpx": false, "share_link_days": 30, "accept_friend_requests": true });
 
     for locale in Locale::ALL {
-        app.get(locale.path("/profile"))
+        app.get(locale.path("/profil"))
             .acting_as(&user)
             .await
             .assert_inertia()
@@ -1635,7 +1639,7 @@ async fn the_profile_is_given_the_settings_and_the_words_of_a_refusal_in_every_l
             });
     }
     // They are changed there and nowhere else, so the edit page has neither them nor their words.
-    app.get("/profile/edit")
+    app.get("/profil/rediger")
         .acting_as(&user)
         .await
         .assert_inertia()
@@ -1659,7 +1663,7 @@ async fn a_link_that_never_expires_is_sent_to_the_page_without_a_number(app: App
         .await?;
 
     let never = User::find(user.id).await?.expect("the account");
-    app.get("/profile").acting_as(&never).await.assert_inertia().equals(
+    app.get("/profil").acting_as(&never).await.assert_inertia().equals(
         "settings",
         json!({ "share_hide_ends_m": 200, "share_gpx": false, "accept_friend_requests": true }),
     );
@@ -1710,7 +1714,7 @@ async fn the_edit_form_saves_the_settings_with_the_profile_as_the_page_sends_the
             ("settings[share_link_days]", "7"),
         ])
         .await
-        .assert_redirect_to("/profile");
+        .assert_redirect_to("/profil");
     let stored = User::find(user.id).await?.expect("the account");
     assert_eq!(
         (
@@ -1725,7 +1729,7 @@ async fn the_edit_form_saves_the_settings_with_the_profile_as_the_page_sends_the
         .acting_as(&stored)
         .form(profile_form(&[("name", "Mari Tre")]))
         .await
-        .assert_redirect_to("/profile");
+        .assert_redirect_to("/profil");
     let stored = User::find(user.id).await?.expect("the account");
     assert_eq!(stored.name, "Mari Tre");
     assert_eq!(
@@ -1756,7 +1760,7 @@ async fn a_setting_out_of_its_range_is_refused_with_its_key_on_the_form_and_noth
         let response = app
             .put("/profile")
             .acting_as(&user)
-            .from("/profile/edit")
+            .from("/profil/rediger")
             .header("x-inertia", "true")
             .json(json!({
                 "name": "Mari Ny", "username": "mari", "email": "mari@example.com", "settings": settings
@@ -1806,7 +1810,7 @@ async fn deleting_needs_the_password_and_a_wrong_one_deletes_nothing(app: Applic
         let response = app
             .delete("/profile")
             .acting_as(&user)
-            .from("/profile")
+            .from("/profil")
             .form(fields)
             .await;
 
@@ -1855,7 +1859,7 @@ async fn deleting_removes_the_account_and_its_sessions_and_loads_the_landing_pag
     app.post("/register")
         .form(registration(&[("username", "mari"), ("email", "mari@example.com")]))
         .await
-        .assert_redirect_to("/profile");
+        .assert_redirect_to("/profil");
 
     Ok(())
 }
@@ -1937,39 +1941,39 @@ async fn a_session_planted_before_logging_in_is_no_use_afterwards(app: Applicati
     mari().await?;
 
     // The visitor had a session before (an attacker could have handed it to them) ...
-    let planted = app.get("/login").await;
+    let planted = app.get("/logg-inn").await;
     let login = app
         .post("/login")
         .with_cookies_from(&planted)
         .form(login_form("mari@example.com", test_password()))
         .await;
-    login.assert_redirect_to("/profile");
+    login.assert_redirect_to("/profil");
 
     // ... and the logged-in session has another id: the planted one is a guest's, and stays one.
-    app.get("/profile")
+    app.get("/profil")
         .with_cookies_from(&planted)
         .await
-        .assert_redirect_to("/login");
-    app.get("/profile").with_cookies_from(&login).await.assert_ok();
+        .assert_redirect_to("/logg-inn");
+    app.get("/profil").with_cookies_from(&login).await.assert_ok();
 
     Ok(())
 }
 
 #[laravel::test]
 async fn a_session_planted_before_registering_is_no_use_afterwards(app: Application) {
-    let planted = app.get("/register").await;
+    let planted = app.get("/opprett-konto").await;
     let registered = app
         .post("/register")
         .with_cookies_from(&planted)
         .form(registration(&[]))
         .await;
-    registered.assert_redirect_to("/profile");
+    registered.assert_redirect_to("/profil");
 
-    app.get("/profile")
+    app.get("/profil")
         .with_cookies_from(&planted)
         .await
-        .assert_redirect_to("/login");
-    app.get("/profile").with_cookies_from(&registered).await.assert_ok();
+        .assert_redirect_to("/logg-inn");
+    app.get("/profil").with_cookies_from(&registered).await.assert_ok();
 }
 
 #[laravel::test]
@@ -2023,9 +2027,9 @@ async fn the_browsers_cookie_keeps_it_in_after_its_session_has_run_out(app: Appl
         .await;
 
     // The session lasts two hours; the browser's cookie is what is left of the login after that.
-    app.get("/profile").with_cookies_from(&laptop).await.assert_ok();
+    app.get("/profil").with_cookies_from(&laptop).await.assert_ok();
     app.travel(3.hours());
-    app.get("/profile").with_cookies_from(&laptop).await.assert_ok();
+    app.get("/profil").with_cookies_from(&laptop).await.assert_ok();
 
     Ok(())
 }
@@ -2049,14 +2053,14 @@ async fn logging_out_leaves_another_browser_signed_in_also_after_its_session_has
         .await
         .assert_redirect_to("/");
 
-    app.get("/profile").with_cookies_from(&laptop).await.assert_ok();
+    app.get("/profil").with_cookies_from(&laptop).await.assert_ok();
     app.travel(3.hours());
-    app.get("/profile").with_cookies_from(&laptop).await.assert_ok();
+    app.get("/profil").with_cookies_from(&laptop).await.assert_ok();
     // The one that logged out stays out, whatever it kept.
-    app.get("/profile")
+    app.get("/profil")
         .with_cookies_from(&phone)
         .await
-        .assert_redirect_to("/login");
+        .assert_redirect_to("/logg-inn");
 
     Ok(())
 }

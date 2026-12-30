@@ -331,8 +331,8 @@ describe('a change of the zones', () => {
         expect(net.rain.calls).toHaveLength(2);
     });
 
-    // `/map`'s address keeps the view (`map/view-writer.ts`), its middle as a layout had left it: a reload can start on a
-    // cell nobody looked at.
+    // `/kart`'s address keeps the view (`map/view-writer.ts`), its middle as a layout had left it: a reload can start
+    // on a cell nobody looked at.
     it('asks once for the cell a reloaded page starts on, even when the layout shifted it', async () => {
         const SHIFTED = { ...PEAK, lat: 61.5431 };
         const URL_SHIFTED = '/api/weather?lat=61.54&lon=8.73';

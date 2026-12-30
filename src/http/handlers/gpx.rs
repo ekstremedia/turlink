@@ -10,6 +10,10 @@ use crate::config::tiles::Tiles;
 use crate::support::Locale;
 use crate::support::public_pages::PublicPage;
 
+/// The tool's first address, in Bokmål. It serves the page still, without a redirect, for the copies installed there
+/// (`routes::pages`), and it is the identity the manifest gives the app, so that a browser sees the same one.
+pub const FIRST_PATH: &str = "/gpx";
+
 /// The page's own colour (`--base`) in the default (dark) theme: the installed app's title bar and splash screen.
 /// The toolbar is a shade lighter (`--surface`, `#102c24`). A manifest has one colour and cannot follow the theme the
 /// visitor picks; the page's `theme-color` tag does (`partials/theme.html` writes it; the head below adds none).
@@ -94,7 +98,7 @@ pub fn show(locale: Locale, tiles: Section<Tiles>) -> Page {
         props! {
             locale => locale.code(),
             messages => words,
-            languages => Locale::switcher("/gpx"),
+            languages => Locale::switcher(PublicPage::Gpx.path()),
             // Only read when a trip is shown, by the lazily loaded map (resources/js/map).
             tilesUrl => tiles.url.as_str(),
             satelliteEnabled => tiles.satellite_enabled,
@@ -115,17 +119,19 @@ pub fn show(locale: Locale, tiles: Section<Tiles>) -> Page {
     .with_view_data("unsupported", locale.t("meta.gpx.unsupported"))
 }
 
-/// The web app manifest of the tool in `locale`: what a browser needs to install `/gpx` (or `/nn/gpx`, ...) as an
-/// app. One per language, because the name, the description and the address the app opens at differ; the scope is
-/// that address, so the installed app is the tool and nothing else of the site, and the landing page is outside it.
+/// The web app manifest of the tool in `locale`: what a browser needs to install `/rediger-kart` (or
+/// `/nn/rediger-kart`, ...) as an app. One per language, because the name, the description and the address the app
+/// opens at differ; the scope is that address, so the installed app is the tool and nothing else of the site, and the
+/// landing page is outside it. The `id` and the manifest's own address are the ones the tool started with
+/// ([`FIRST_PATH`]): changed, a browser would take it for another app.
 ///
 /// `file_handlers` makes the installed app an option when a `.gpx` file is opened on the desktop (Chrome and Edge; where a
 /// browser ignores the member nothing is lost): the file reaches the page through `launchQueue` (`gpx/offline.ts`)
 /// and is read in the browser like one the visitor chose, never uploaded.
 pub fn manifest(locale: Locale) -> Response {
-    let start = locale.path("/gpx");
+    let start = locale.path(PublicPage::Gpx.path());
     let manifest = json!({
-        "id": start,
+        "id": locale.path(FIRST_PATH),
         "name": format!("TurLink {}", locale.t("gpx.title")),
         "short_name": "TurLink GPX",
         "description": locale.t("meta.gpx.description"),

@@ -62,7 +62,8 @@
         "changelog.note.route_authors",
         "changelog.note.follow_panel",
         "changelog.note.route_photos",
-        "changelog.note.map_links"
+        "changelog.note.map_links",
+        "changelog.note.norwegian_addresses"
     ],
     "published": [
         {

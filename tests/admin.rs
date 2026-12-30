@@ -42,21 +42,21 @@ enum Needs {
 /// Every route of the panel, relative to `/admin` (and `/nn/admin`, `/en/admin`, `/es/admin`).
 const ROUTES: &[(&str, &str, Needs)] = &[
     ("GET", "", Needs::Confirmation),
-    ("GET", "/users", Needs::Confirmation),
+    ("GET", "/brukere", Needs::Confirmation),
     ("POST", "/users", Needs::Confirmation),
     ("DELETE", "/users", Needs::Confirmation),
-    ("GET", "/users/create", Needs::Confirmation),
-    ("GET", "/users/{user}", Needs::Confirmation),
+    ("GET", "/brukere/ny", Needs::Confirmation),
+    ("GET", "/brukere/{user}", Needs::Confirmation),
     ("PATCH", "/users/{user}", Needs::Confirmation),
     ("DELETE", "/users/{user}", Needs::Confirmation),
     ("POST", "/users/{user}/password", Needs::Confirmation),
     ("DELETE", "/users/{user}/sessions", Needs::Confirmation),
     ("POST", "/users/{user}/ban", Needs::Confirmation),
     ("DELETE", "/users/{user}/ban", Needs::Confirmation),
-    ("GET", "/actions", Needs::Confirmation),
+    ("GET", "/logg", Needs::Confirmation),
     ("PATCH", "/settings", Needs::Confirmation),
     ("PATCH", "/settings/routes", Needs::Confirmation),
-    ("GET", "/reviews", Needs::Confirmation),
+    ("GET", "/turforslag", Needs::Confirmation),
     ("POST", "/reviews/details", Needs::Confirmation),
     ("POST", "/reviews/routes", Needs::Confirmation),
     ("POST", "/reviews/reports", Needs::Confirmation),
@@ -73,10 +73,21 @@ const ROUTES: &[(&str, &str, Needs)] = &[
     ("DELETE", "/mark/friends/{friendship}", Needs::DevSite),
     ("POST", "/mark/browser", Needs::DevSite),
     ("DELETE", "/mark/browser", Needs::DevSite),
-    ("GET", "/confirm", Needs::Nothing),
+    ("GET", "/bekreft", Needs::Nothing),
     ("POST", "/confirm", Needs::Nothing),
     ("POST", "/confirm/passkey/options", Needs::Nothing),
     ("POST", "/confirm/passkey", Needs::Nothing),
+];
+
+/// The pages of the panel that have moved, old and new, relative to `/admin` (`support::moved`). The old address is read
+/// and nothing else: a write to it is still a row of [`ROUTES`].
+const MOVED_PAGES: &[(&str, &str)] = &[
+    ("/users", "/brukere"),
+    ("/users/create", "/brukere/ny"),
+    ("/users/{user}", "/brukere/{user}"),
+    ("/actions", "/logg"),
+    ("/reviews", "/turforslag"),
+    ("/confirm", "/bekreft"),
 ];
 
 /// Logs in with the password: the response holds the session.
@@ -85,7 +96,7 @@ async fn sign_in(app: &Application, user: &User) -> TestResponse {
         .post("/login")
         .form([("email", user.email.as_str()), ("password", test_password())])
         .await;
-    response.assert_redirect_to("/profile");
+    response.assert_redirect_to("/profil");
 
     response
 }
@@ -136,7 +147,9 @@ fn the_table_names_every_admin_route(app: Application) {
         .flat_map(|locale| {
             ROUTES
                 .iter()
-                .map(move |(method, path, _)| ((*method).to_owned(), locale.path(&format!("/admin{path}"))))
+                .map(|(method, path, _)| (*method, *path))
+                .chain(MOVED_PAGES.iter().map(|(from, _)| ("GET", *from)))
+                .map(move |(method, path)| (method.to_owned(), locale.path(&format!("/admin{path}"))))
         })
         .collect();
 
@@ -192,7 +205,7 @@ async fn visit(
 /// What a route of the door answers an administrator, whether or not the door is open.
 fn assert_door(response: &TestResponse, method: &str, path: &str, what: &str) {
     match (method, path) {
-        ("GET", "/confirm") => {
+        ("GET", "/bekreft") => {
             response.assert_ok().assert_inertia().component("admin/Confirm");
         }
         ("POST", "/confirm") => {
@@ -226,7 +239,7 @@ async fn assert_stopped_at_the_door(app: &Application, who: Option<&User>, sessi
                     response.assert_status(404);
                 }
                 Needs::Confirmation if *method == "GET" => {
-                    response.assert_redirect_to(locale.path("/admin/confirm"));
+                    response.assert_redirect_to(locale.path("/admin/bekreft"));
                 }
                 Needs::Confirmation => {
                     response.assert_status(423);
@@ -234,6 +247,38 @@ async fn assert_stopped_at_the_door(app: &Application, who: Option<&User>, sessi
             }
         }
     }
+}
+
+/// An old address tells nobody whether the panel is there: a guest, an ordinary account and an administrator, with the
+/// door open or not, get the very same answer. Who gets in is decided at the new address, as the walks below show.
+#[laravel::test]
+async fn an_old_address_of_a_page_answers_everyone_alike(app: Application) -> laravel::Result<()> {
+    let user = account("ola").await?;
+    let admin = administrator("mari").await?;
+    let session = open_door(&app, &admin).await;
+
+    for locale in Locale::ALL {
+        for (from, to) in MOVED_PAGES {
+            let old = format!("{}?q=ola&page=2", address(locale, from, user.id));
+            let new = format!("{}?q=ola&page=2", address(locale, to, user.id));
+            for response in [
+                app.get(old.as_str()).await,
+                app.get(old.as_str()).acting_as(&user).await,
+                app.get(old.as_str()).acting_as(&admin).await,
+                app.get(old.as_str()).with_cookies_from(&session).await,
+            ] {
+                response
+                    .assert_status(301)
+                    .assert_header("location", &new)
+                    .assert_header("cache-control", "private, no-store")
+                    .assert_header("x-robots-tag", "noindex")
+                    .assert_header("referrer-policy", "no-referrer")
+                    .assert_header_missing("set-cookie");
+            }
+        }
+    }
+
+    Ok(())
 }
 
 #[laravel::test]
@@ -245,12 +290,12 @@ async fn a_guest_is_sent_to_log_in_from_every_admin_route(app: Application) {
             if *method == "GET" {
                 visit(&app, method, &address, None, None)
                     .await
-                    .assert_redirect_to(locale.path("/login"));
+                    .assert_redirect_to(locale.path("/logg-inn"));
             } else {
                 // A form gets the page, and a script a 401.
                 request(&app, method, &address)
                     .await
-                    .assert_redirect_to(locale.path("/login"));
+                    .assert_redirect_to(locale.path("/logg-inn"));
                 visit(&app, method, &address, None, None).await.assert_status(401);
             }
         }
@@ -280,7 +325,7 @@ async fn anyone_else_signed_in_gets_the_ordinary_404_on_every_admin_route(app: A
                 // The page is the one a signed-in person gets for a trip that is not theirs, head and props, once each
                 // one's own address is taken out. An address no route matches never asks who is visiting
                 // (`routes::pages`), so its page has no account in it to compare with.
-                let trip = "/trips/0b6f9a1e-5c3d-4e7a-9b21-7d4c8e2f1a60";
+                let trip = "/turer/0b6f9a1e-5c3d-4e7a-9b21-7d4c8e2f1a60";
                 let refused = visit(&app, method, &locale.path(trip), Some(&user), None).await;
                 refused.assert_status(404);
                 assert_eq!(
@@ -511,10 +556,10 @@ async fn a_write_without_a_confirmation_does_nothing_and_asks_again(app: Applica
     let stopped = app
         .post("/admin/probe")
         .with_cookies_from(&session)
-        .from("/admin/users?page=2")
+        .from("/admin/brukere?page=2")
         .await;
-    stopped.assert_redirect_to("/admin/confirm");
-    let door = app.get("/admin/confirm").with_cookies_from(&stopped).await;
+    stopped.assert_redirect_to("/admin/bekreft");
+    let door = app.get("/admin/bekreft").with_cookies_from(&stopped).await;
     door.assert_ok().assert_see("admin.confirm.again");
     assert_eq!(logged().await.len(), 1, "nothing was done");
 
@@ -524,7 +569,7 @@ async fn a_write_without_a_confirmation_does_nothing_and_asks_again(app: Applica
         .with_cookies_from(&door)
         .form([("password", test_password())])
         .await;
-    opened.assert_redirect_to("/admin/users?page=2");
+    opened.assert_redirect_to("/admin/brukere?page=2");
     app.post("/admin/probe")
         .with_cookies_from(&opened)
         .await
@@ -542,22 +587,22 @@ async fn a_script_is_told_to_confirm_again_and_the_door_still_knows_the_page(app
     let stopped = app
         .post("/admin/probe")
         .with_cookies_from(&session)
-        .from("https://turlink.no/admin/users/7")
+        .from("https://turlink.no/admin/brukere/7")
         .json(json!({}))
         .await;
 
     stopped.assert_status(423);
     assert_eq!(
         stopped.json(),
-        json!({ "message": "admin.confirm.again", "confirm": "/admin/confirm" })
+        json!({ "message": "admin.confirm.again", "confirm": "/admin/bekreft" })
     );
     assert!(logged().await.is_empty());
     // The script goes to the confirm page, which says why.
-    let door = app.get("/admin/confirm").with_cookies_from(&stopped).await;
+    let door = app.get("/admin/bekreft").with_cookies_from(&stopped).await;
     door.assert_ok().assert_see("admin.confirm.again");
     confirm_with(&app, &door, test_password())
         .await
-        .assert_redirect_to("/admin/users/7");
+        .assert_redirect_to("/admin/brukere/7");
 
     Ok(())
 }
@@ -575,7 +620,7 @@ async fn an_inertia_form_is_a_page_visit_and_not_a_script(app: Application) -> l
         .header("accept", "text/html, application/xhtml+xml")
         .await;
 
-    stopped.assert_redirect_to("/admin/confirm");
+    stopped.assert_redirect_to("/admin/bekreft");
     assert!(logged().await.is_empty());
 
     Ok(())
@@ -623,7 +668,7 @@ async fn writes_are_limited_per_administrator_and_reads_are_not(app: Application
             .assert_header("cache-control", "private, no-store")
             .assert_header("x-robots-tag", "noindex");
     }
-    app.get("/admin/confirm").acting_as(&admin).await.assert_ok();
+    app.get("/admin/bekreft").acting_as(&admin).await.assert_ok();
     app.post("/admin/confirm/passkey/options")
         .acting_as(&other)
         .json(json!({}))
@@ -647,7 +692,7 @@ async fn only_the_accounts_password_opens_the_door(app: Application) -> laravel:
     app.get("/admin")
         .with_cookies_from(&refused)
         .await
-        .assert_redirect_to("/admin/confirm");
+        .assert_redirect_to("/admin/bekreft");
 
     let stopped = app.get("/admin").with_cookies_from(&refused).await;
     let opened = confirm_with(&app, &stopped, test_password()).await;
@@ -751,7 +796,7 @@ async fn confirm_with_passkey(app: &Application, session: &TestResponse, device:
 
 /// What the confirm page says about passkeys: whether to offer one, and whether to say why it does not.
 async fn offers(app: &Application, session: &TestResponse, passkeys: bool, reenrol: bool) {
-    app.get("/admin/confirm")
+    app.get("/admin/bekreft")
         .with_cookies_from(session)
         .await
         .assert_inertia()
@@ -798,7 +843,7 @@ async fn a_passkey_added_without_a_confirmation_does_not_open_the_door(app: Appl
     app.get("/admin")
         .with_cookies_from(&refused)
         .await
-        .assert_redirect_to("/admin/confirm");
+        .assert_redirect_to("/admin/bekreft");
 
     // They are passkeys all the same: each one logs in.
     for device in [&browser, &phone, &late] {
@@ -840,7 +885,7 @@ async fn a_passkey_added_while_confirmed_opens_the_door(app: Application) -> lar
     refused.assert_invalid_messages(&[("credential", "account.error.passkey")]);
 
     let stopped = app.get("/admin").with_cookies_from(&refused).await;
-    stopped.assert_redirect_to("/admin/confirm");
+    stopped.assert_redirect_to("/admin/bekreft");
     let opened = confirm_with_passkey(&app, &stopped, &key).await;
 
     opened.assert_ok();
@@ -885,7 +930,7 @@ async fn a_passkey_answer_without_user_verification_is_refused_at_the_door(app: 
     app.get("/admin")
         .with_cookies_from(&refused)
         .await
-        .assert_redirect_to("/admin/confirm");
+        .assert_redirect_to("/admin/bekreft");
 
     Ok(())
 }
@@ -940,7 +985,7 @@ async fn a_confirmation_started_for_one_account_does_not_finish_for_another(app:
             .acting_as(&kari)
             .with_cookies_from(&refused)
             .await
-            .assert_redirect_to("/admin/confirm");
+            .assert_redirect_to("/admin/bekreft");
     }
 
     Ok(())
@@ -955,19 +1000,19 @@ async fn logging_out_closes_the_door(app: Application) -> laravel::Result<()> {
     app.get("/admin")
         .with_cookies_from(&gone)
         .await
-        .assert_redirect_to("/login");
+        .assert_redirect_to("/logg-inn");
     // The same browser, logged in again.
     let again = app
         .post("/login")
         .with_cookies_from(&gone)
         .form([("email", admin.email.as_str()), ("password", test_password())])
         .await;
-    again.assert_redirect_to("/profile");
+    again.assert_redirect_to("/profil");
 
     app.get("/admin")
         .with_cookies_from(&again)
         .await
-        .assert_redirect_to("/admin/confirm");
+        .assert_redirect_to("/admin/bekreft");
 
     Ok(())
 }
@@ -988,18 +1033,18 @@ async fn ending_another_browser_leaves_this_ones_door_open(app: Application) -> 
     app.delete(format!("/profile/sign-ins/browser-{theirs}"))
         .with_cookies_from(&here)
         .await
-        .assert_redirect_to("/profile");
+        .assert_redirect_to("/profil");
 
     app.get("/admin").with_cookies_from(&here).await.assert_ok();
     app.get("/admin")
         .with_cookies_from(&there)
         .await
-        .assert_redirect_to("/login");
+        .assert_redirect_to("/logg-inn");
     // "Log out everywhere else" keeps the session it is asked in, and so the door.
     app.delete("/profile/sign-ins")
         .with_cookies_from(&here)
         .await
-        .assert_redirect_to("/profile");
+        .assert_redirect_to("/profil");
     app.get("/admin").with_cookies_from(&here).await.assert_ok();
 
     Ok(())
@@ -1026,7 +1071,7 @@ async fn the_browsers_cookie_alone_meets_a_closed_door(app: Application) -> lara
     app.get("/admin")
         .header("cookie", &kept)
         .await
-        .assert_redirect_to("/admin/confirm");
+        .assert_redirect_to("/admin/bekreft");
 
     Ok(())
 }
@@ -1035,10 +1080,10 @@ async fn the_browsers_cookie_alone_meets_a_closed_door(app: Application) -> lara
 async fn the_door_is_never_kept_or_indexed(app: Application) -> laravel::Result<()> {
     let admin = administrator("mari").await?;
 
-    let page = app.get("/admin/confirm").acting_as(&admin).await;
+    let page = app.get("/admin/bekreft").acting_as(&admin).await;
     page.assert_ok().assert_see("noindex");
     let redirect = app.get("/admin").acting_as(&admin).await;
-    redirect.assert_redirect_to("/admin/confirm");
+    redirect.assert_redirect_to("/admin/bekreft");
     let locked = app.post("/admin/probe").acting_as(&admin).json(json!({})).await;
     locked.assert_status(423);
 
@@ -1068,7 +1113,7 @@ async fn another_accounts_passkey_is_refused_at_the_door(app: Application) -> la
     app.get("/admin")
         .with_cookies_from(&refused)
         .await
-        .assert_redirect_to("/admin/confirm");
+        .assert_redirect_to("/admin/bekreft");
     // Refused before anything of the other account's passkey was written.
     assert_eq!(Passkey::of(kari.id).await?[0].last_used_at, None);
 
@@ -1108,7 +1153,7 @@ async fn the_door_speaks_the_language_of_its_address(app: Application) -> larave
     let admin = administrator("mari").await?;
 
     for locale in Locale::ALL {
-        app.get(locale.path("/admin/confirm"))
+        app.get(locale.path("/admin/bekreft"))
             .acting_as(&admin)
             .await
             .assert_ok()
@@ -1135,7 +1180,7 @@ async fn the_door_speaks_the_language_of_its_address(app: Application) -> larave
 async fn the_door_is_sent_only_the_texts_it_shows(app: Application) -> laravel::Result<()> {
     let admin = administrator("mari").await?;
 
-    app.get("/admin/confirm")
+    app.get("/admin/bekreft")
         .acting_as(&admin)
         .await
         .assert_ok()
@@ -1235,14 +1280,14 @@ async fn confirming_on_the_profile_does_not_open_the_door(app: Application) -> l
         .await;
     by_password.assert_status(204);
     let stopped = app.get("/admin").with_cookies_from(&by_password).await;
-    stopped.assert_redirect_to("/admin/confirm");
+    stopped.assert_redirect_to("/admin/bekreft");
     let by_passkey = confirm_on_the_profile(&app, &stopped, &phone).await;
     by_passkey.assert_ok();
 
     app.get("/admin")
         .with_cookies_from(&by_passkey)
         .await
-        .assert_redirect_to("/admin/confirm");
+        .assert_redirect_to("/admin/bekreft");
     assert_eq!(may_add(&app, &by_passkey).await, 200);
     // And the door still takes no passkey that may not open it.
     app.post("/admin/confirm/passkey/options")
@@ -1274,7 +1319,7 @@ async fn an_answer_to_one_of_the_two_ceremonies_does_not_finish_the_other(app: A
     app.get("/admin")
         .with_cookies_from(&refused)
         .await
-        .assert_redirect_to("/admin/confirm");
+        .assert_redirect_to("/admin/bekreft");
 
     // The door's ceremony, answered on the profile.
     let session = sign_in(&app, &admin).await;
@@ -1350,7 +1395,7 @@ async fn no_form_and_no_api_can_make_an_administrator(app: Application) -> larav
             ("is_admin", "true"),
         ])
         .await
-        .assert_redirect_to("/profile");
+        .assert_redirect_to("/profil");
     app.post("/api/auth/register")
         .json(json!({
             "name": "Per Eksempel", "username": "per", "email": "per@example.com",
@@ -1363,7 +1408,7 @@ async fn no_form_and_no_api_can_make_an_administrator(app: Application) -> larav
         .acting_as(&mari)
         .form([("name", "Mari"), ("is_admin", "true")])
         .await
-        .assert_redirect_to("/profile");
+        .assert_redirect_to("/profil");
     let patched = app
         .patch("/account/me")
         .acting_as(&mari)
@@ -1384,7 +1429,7 @@ async fn only_an_administrators_profile_offers_the_way_in(app: Application) -> l
     let user = account("kari").await?;
 
     for (who, offered) in [(&admin, true), (&user, false)] {
-        app.get("/profile")
+        app.get("/profil")
             .acting_as(who)
             .await
             .assert_inertia()

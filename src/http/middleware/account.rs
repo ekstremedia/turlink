@@ -4,8 +4,8 @@
 //!
 //! The framework has `RedirectIfAuthenticated` and `Authenticate` for this, but they send
 //! everybody to the one handler marked `#[laravel::auth::page(..)]`, and TurLink has a login page
-//! and a profile per language (`/login`, `/en/login`, ...): a visitor at `/en/profile` must land
-//! on `/en/login`, not on the Bokmål page.
+//! and a profile per language (`/logg-inn`, `/en/logg-inn`, ...): a visitor at `/en/profil` must land
+//! on `/en/logg-inn`, not on the Bokmål page.
 
 use laravel::auth::Auth;
 use laravel::http::header::{self, HeaderValue};
@@ -13,6 +13,7 @@ use laravel::http::{Next, Request, Response, StatusCode, middleware};
 use laravel::prelude::*;
 
 use crate::config::updates::broker;
+use crate::http::handlers::{profile, sessions};
 use crate::models::User;
 use crate::support::Locale;
 use crate::support::updates::scope;
@@ -21,7 +22,7 @@ use crate::support::updates::scope;
 #[middleware]
 pub async fn guests_only(auth: Auth<User>, request: Request, next: Next, locale: Locale) -> laravel::Result<Response> {
     if auth.check().await? {
-        return Ok(Redirect::to(locale.path("/profile")).into_response());
+        return Ok(Redirect::to(locale.path(profile::PATH)).into_response());
     }
 
     Ok(next.run(request).await)
@@ -39,7 +40,7 @@ pub async fn account_only(auth: Auth<User>, request: Request, next: Next, locale
         laravel::abort!(401);
     }
 
-    Ok(Redirect::to(locale.path("/login")).into_response())
+    Ok(Redirect::to(locale.path(sessions::PATH)).into_response())
 }
 
 /// Makes every request to `/account` ask for JSON, whatever its `Accept` says (`fetch` sends `*/*`, a browser

@@ -3,7 +3,7 @@
 // and a close button, over its distance, ascent and time. A trip is opened from the finder or from its footprints marker; the
 // profile and actions follow the numbers on wide maps, and stand at the foot on phones. The menu holds the GPX, the rename and
 // the delete (each of the last two asks first, in a dialog) and, for a trip the server holds, "Share" (a link to the owner review
-// for a synced walk) and "Open page" (a plain link to `/trips/{uuid}`, which the screen's own link check treats as it does any
+// for a synced walk) and "Open page" (a plain link to `/turer/{uuid}`, which the screen's own link check treats as it does any
 // link that leaves the page: while a walk is kept it asks first). A trip that exists on this device only has neither: the server
 // has no page of it, and nothing to share. A trip that could not be read says so once, in the toast, and the review closes. "Trim
 // turen" turns the controller at the foot into the trimmer (`TrimHost.vue`), and the card then leaves its numbers to it.
@@ -219,7 +219,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
                                 <!-- A real link uses the map's existing leave guard during a recording. -->
                                 <a
                                     v-if="cut === 'offer'"
-                                    :href="path(`/trips/${card.trip.uuid}`) + '#share'"
+                                    :href="path(`/turer/${card.trip.uuid}`) + '#share'"
                                     :data-testid="`map-trip-share-${card.trip.uuid}`"
                                     @click="menuOpen = false"
                                 >
@@ -239,7 +239,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
                             </li>
                             <li>
                                 <a
-                                    :href="path(`/trips/${card.trip.uuid}`)"
+                                    :href="path(`/turer/${card.trip.uuid}`)"
                                     :data-testid="`map-trip-page-${card.trip.uuid}`"
                                     @click="menuOpen = false"
                                     ><AppIcon name="route" />{{ t('map.trips.open_page') }}</a
@@ -311,7 +311,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
                 v-if="cut === 'offer'"
                 class="btn outline map-publish"
                 data-testid="map-review-publish"
-                :href="path('/trips/' + encodeURIComponent(card.trip.uuid)) + '#suggest'"
+                :href="path('/turer/' + encodeURIComponent(card.trip.uuid)) + '#suggest'"
             >
                 <AppIcon name="map-pinned" :size="18" />{{ t('map.review.publish') }}
             </a>

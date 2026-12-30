@@ -86,7 +86,7 @@ async fn login_status(app: &Application, email: &str, password: &str) -> u16 {
 /// The browser's form on the page that asks for a link.
 async fn ask(app: &Application, locale: Locale, email: &str) -> TestResponse {
     app.post(locale.path("/forgot-password"))
-        .from(&locale.path("/forgot-password"))
+        .from(&locale.path("/glemt-passord"))
         .form([("email", email)])
         .await
 }
@@ -96,7 +96,7 @@ async fn ask(app: &Application, locale: Locale, email: &str) -> TestResponse {
 async fn assert_the_usual_answer(app: &Application, email: &str) {
     let asked = app
         .post("/forgot-password")
-        .from("/forgot-password")
+        .from("/glemt-passord")
         .form([("email", email)])
         .follow_redirects()
         .await;
@@ -124,9 +124,9 @@ fn links(mail: &mail::MailFake) -> Vec<String> {
 }
 
 fn token(link: &str) -> &str {
-    link.split_once("/reset-password/")
-        .and_then(|(_, rest)| rest.split_once('?'))
-        .map(|(token, _)| token)
+    link.split_once('?')
+        .and_then(|(path, _)| path.rsplit_once('/'))
+        .map(|(_, token)| token)
         .expect("a link with a token")
 }
 
@@ -186,11 +186,11 @@ async fn the_whole_way_in_every_language(app: Application) -> laravel::Result<()
         let handle = format!("mari_{}", locale.code());
         let user = account(&handle).await?;
 
-        app.get(locale.path("/login"))
+        app.get(locale.path("/logg-inn"))
             .await
             .assert_inertia()
             .equals("canReset", true);
-        let form = app.get(locale.path("/forgot-password")).await;
+        let form = app.get(locale.path("/glemt-passord")).await;
         form.assert_ok()
             .assert_see_html(&format!(r#"<html lang="{}""#, locale.code()));
         form.assert_inertia()
@@ -201,7 +201,7 @@ async fn the_whole_way_in_every_language(app: Application) -> laravel::Result<()
 
         ask(&app, locale, &user.email)
             .await
-            .assert_redirect_to(locale.path("/forgot-password"));
+            .assert_redirect_to(locale.path("/glemt-passord"));
 
         let emails = mail.queued::<ResetPasswordMail>();
         assert_eq!(emails.len(), sent + 1);
@@ -227,7 +227,7 @@ async fn the_whole_way_in_every_language(app: Application) -> laravel::Result<()
         ] {
             assert!(text.contains(part), "{part:?} is missing from:\n{text}");
         }
-        let page = locale.path("/reset-password/");
+        let page = locale.path("/nytt-passord/");
         assert!(link.starts_with(&page), "{link} is not under {page}");
 
         let opened = app.get(link.as_str()).await;
@@ -253,7 +253,7 @@ async fn the_whole_way_in_every_language(app: Application) -> laravel::Result<()
                 ("password", other_password()),
             ])
             .await;
-        done.assert_redirect_to(locale.path("/profile"))
+        done.assert_redirect_to(locale.path("/profil"))
             .assert_header("cache-control", "private, no-store");
         mail.assert_queued_where::<SecurityMail>(|notice| {
             notice.has_to(user.email.as_str())
@@ -263,7 +263,7 @@ async fn the_whole_way_in_every_language(app: Application) -> laravel::Result<()
                 && [notice.html(), notice.text()].into_iter().all(|body| {
                     body.is_some_and(|body| {
                         body.contains(locale.t("mail.security.password_reset"))
-                            && body.contains(&format!("{SITE}{}", locale.path("/profile")))
+                            && body.contains(&format!("{SITE}{}", locale.path("/profil")))
                             && !body.contains(&handle)
                             && !body.contains(&user.email)
                             && !body.contains(token(&link))
@@ -271,7 +271,7 @@ async fn the_whole_way_in_every_language(app: Application) -> laravel::Result<()
                     })
                 })
         });
-        let profile = app.get(locale.path("/profile")).with_cookies_from(&done).await;
+        let profile = app.get(locale.path("/profil")).with_cookies_from(&done).await;
         profile.assert_ok();
         profile
             .assert_inertia()
@@ -310,7 +310,7 @@ async fn the_link_is_built_from_the_sites_own_address_whatever_the_request_says(
     assert_page(&app, &link, Some("mari")).await;
     choose(&app, &user.email, token(&link), other_password())
         .await
-        .assert_redirect_to("/profile");
+        .assert_redirect_to("/profil");
 
     Ok(())
 }
@@ -370,7 +370,7 @@ async fn a_link_works_once_and_only_the_newest_one_for_an_hour(app: Application)
     assert_page(&app, &second, Some("mari")).await;
     choose(&app, &user.email, token(&second), other_password())
         .await
-        .assert_redirect_to("/profile");
+        .assert_redirect_to("/profil");
     assert_page(&app, &second, None).await;
     let changed = stored_password(&user).await?;
     refused(&app, &second, &user.email, &User::new_password(), DEAD).await;
@@ -401,8 +401,8 @@ async fn a_link_is_for_one_address_and_dies_when_the_account_changes_it(app: App
     assert_page(&app, &karis, None).await;
     refused(&app, &link, &kari.email, other_password(), DEAD).await;
     refused(&app, &link, "nobody@example.com", other_password(), DEAD).await;
-    assert_page(&app, &format!("/reset-password/{}", token(&link)), None).await;
-    assert_page(&app, "/reset-password/not-a-token?email=mari%40example.com", None).await;
+    assert_page(&app, &format!("/nytt-passord/{}", token(&link)), None).await;
+    assert_page(&app, "/nytt-passord/not-a-token?email=mari%40example.com", None).await;
     assert_eq!(stored_password(&kari).await?, before);
     assert_page(&app, &link, Some("mari")).await;
 
@@ -437,7 +437,7 @@ async fn the_new_password_follows_the_rules_of_a_new_account_and_a_refusal_keeps
 
     choose(&app, &user.email, token(&link), &other_password()[..8])
         .await
-        .assert_redirect_to("/profile");
+        .assert_redirect_to("/profil");
 
     Ok(())
 }
@@ -452,7 +452,7 @@ async fn the_form_refuses_what_is_not_an_email_address(app: Application) {
     ] {
         let response = app
             .post("/forgot-password")
-            .from("/forgot-password")
+            .from("/glemt-passord")
             .form([("email", email)])
             .follow_redirects()
             .await;
@@ -480,7 +480,7 @@ async fn every_sign_in_ends_but_the_passkeys_and_other_accounts(app: Application
             .post("/login")
             .form([("email", user.email.as_str()), ("password", test_password())])
             .await;
-        response.assert_redirect_to("/profile");
+        response.assert_redirect_to("/profil");
         response
     };
     let old_browser = sign_in(&mari).await;
@@ -497,7 +497,7 @@ async fn every_sign_in_ends_but_the_passkeys_and_other_accounts(app: Application
     let link = link_for(&app, &mail, &mari).await;
     choose(&app, &mari.email, token(&link), other_password())
         .await
-        .assert_redirect_to("/profile");
+        .assert_redirect_to("/profil");
 
     app.get("/api/me")
         .header("authorization", format!("Bearer {phone}").as_str())
@@ -509,15 +509,15 @@ async fn every_sign_in_ends_but_the_passkeys_and_other_accounts(app: Application
         0
     );
     // The session and the cookie of the browser that was signed in.
-    app.get("/profile/edit")
+    app.get("/profil/rediger")
         .with_cookies_from(&old_browser)
         .await
-        .assert_redirect_to("/login");
+        .assert_redirect_to("/logg-inn");
     let passkeys = db::query!("SELECT count(*) FROM passkeys WHERE user_id = {id}")
         .scalar::<i64>()
         .await?;
     assert_eq!(passkeys, Some(1));
-    app.get("/profile/edit").with_cookies_from(&karis).await.assert_ok();
+    app.get("/profil/rediger").with_cookies_from(&karis).await.assert_ok();
 
     Ok(())
 }
@@ -545,7 +545,7 @@ async fn a_reset_that_cannot_end_the_sign_ins_changes_nothing_and_keeps_the_link
     db::query!("DROP TRIGGER fail ON api_tokens").statement().await?;
     choose(&app, &user.email, token(&link), other_password())
         .await
-        .assert_redirect_to("/profile");
+        .assert_redirect_to("/profil");
 
     Ok(())
 }
@@ -581,20 +581,20 @@ async fn a_browser_signed_in_to_the_account_stays_signed_in(app: Application) ->
         ])
         .await;
 
-    done.assert_redirect_to("/profile");
-    let profile = app.get("/profile").with_cookies_from(&done).await;
+    done.assert_redirect_to("/profil");
+    let profile = app.get("/profil").with_cookies_from(&done).await;
     profile.assert_ok();
     profile
         .assert_inertia()
         .flash("notice", "account.notice.password_reset");
     // The new cookie keeps it signed in once the session has run out.
     db::query!("DELETE FROM sessions").delete().await?;
-    app.get("/profile/edit").with_cookies_from(&done).await.assert_ok();
+    app.get("/profil/rediger").with_cookies_from(&done).await.assert_ok();
     // The other browser is out, its cookie included, and this one has one row.
-    app.get("/profile/edit")
+    app.get("/profil/rediger")
         .with_cookies_from(&there)
         .await
-        .assert_redirect_to("/login");
+        .assert_redirect_to("/logg-inn");
     let id = user.id;
     let rows = db::query!("SELECT count(*) FROM browser_sign_ins WHERE user_id = {id}")
         .scalar::<i64>()
@@ -634,8 +634,8 @@ async fn a_browser_signed_in_to_another_account_is_told_so_and_stays_on_its_own(
         ])
         .await;
 
-    done.assert_redirect_to("/profile");
-    let profile = app.get("/profile").with_cookies_from(&done).await;
+    done.assert_redirect_to("/profil");
+    let profile = app.get("/profil").with_cookies_from(&done).await;
     profile.assert_ok();
     profile
         .assert_inertia()
@@ -714,7 +714,7 @@ async fn the_forms_are_refused_from_another_site_without_a_token(app: Applicatio
 async fn ask_signed_in(app: &Application, locale: Locale, user: &User) -> TestResponse {
     app.post(locale.path("/profile/password-link"))
         .acting_as(user)
-        .from(&locale.path("/profile/edit"))
+        .from(&locale.path("/profil/rediger"))
         // The address is the account's own, whatever is posted.
         .form([("email", "someone.else@example.com")])
         .await
@@ -735,8 +735,8 @@ async fn a_signed_in_person_is_sent_the_link_at_their_own_address_in_every_langu
 
         let asked = ask_signed_in(&app, locale, &user).await;
 
-        asked.assert_redirect_to(locale.path("/profile/edit"));
-        app.get(locale.path("/profile/edit"))
+        asked.assert_redirect_to(locale.path("/profil/rediger"));
+        app.get(locale.path("/profil/rediger"))
             .acting_as(&user)
             .with_cookies_from(&asked)
             .await
@@ -748,7 +748,7 @@ async fn a_signed_in_person_is_sent_the_link_at_their_own_address_in_every_langu
         assert!(sent.has_to(&user.email));
         assert_eq!(sent.mailable().locale, locale);
         let link = links(&mail).pop().expect("a link");
-        assert!(link.starts_with(&locale.path("/reset-password/")), "{link}");
+        assert!(link.starts_with(&locale.path("/nytt-passord/")), "{link}");
         assert_page(&app, &link, Some("mari")).await;
     }
 
@@ -763,7 +763,7 @@ async fn a_guest_cannot_ask_for_a_signed_in_persons_link(app: Application) -> la
     for locale in Locale::ALL {
         app.post(locale.path("/profile/password-link"))
             .await
-            .assert_redirect_to(locale.path("/login"));
+            .assert_redirect_to(locale.path("/logg-inn"));
     }
     app.post("/profile/password-link")
         .header("accept", "application/json")
@@ -787,7 +787,7 @@ async fn the_signed_in_link_counts_in_the_five_an_hour_of_the_address(app: Appli
     let asked = ask_signed_in(&app, Locale::Nb, &user).await;
 
     // The usual answer and no mail.
-    asked.assert_redirect_to("/profile/edit");
+    asked.assert_redirect_to("/profil/rediger");
     assert_eq!(links(&mail).len(), 5);
 
     Ok(())
@@ -820,7 +820,7 @@ async fn the_link_is_offered_wherever_a_signed_in_person_is_asked_for_the_passwo
     update!(user { is_admin: true }).await?;
 
     for locale in Locale::ALL {
-        for page in ["/profile", "/profile/edit", "/admin/confirm"] {
+        for page in ["/profil", "/profil/rediger", "/admin/bekreft"] {
             app.get(locale.path(page))
                 .acting_as(&user)
                 .await
@@ -878,7 +878,7 @@ async fn a_signed_in_person_is_offered_no_link_that_production_cannot_send(_app:
         .create();
 
     production
-        .get("/profile")
+        .get("/profil")
         .acting_as(&user)
         .await
         .assert_inertia()
@@ -888,7 +888,7 @@ async fn a_signed_in_person_is_offered_no_link_that_production_cannot_send(_app:
     }
 
     for locale in Locale::ALL {
-        for page in ["/profile", "/profile/edit", "/admin/confirm"] {
+        for page in ["/profil", "/profil/rediger", "/admin/bekreft"] {
             production
                 .get(locale.path(page))
                 .acting_as(&user)
@@ -933,7 +933,7 @@ async fn a_post_no_reset_page_would_send_is_a_dead_link_and_leaves_nothing_in_th
                 ("password", other_password()),
             ])
             .await
-            .assert_redirect_to("/en/reset-password/invalid?email=")
+            .assert_redirect_to("/en/nytt-passord/invalid?email=")
             .assert_invalid_messages(&[("email", DEAD)]);
         let kept = db::query!("SELECT string_agg(payload, ' ') FROM sessions")
             .scalar::<String>()
@@ -942,12 +942,12 @@ async fn a_post_no_reset_page_would_send_is_a_dead_link_and_leaves_nothing_in_th
         assert!(!kept.contains(real), "{token_field}={posted} {email_field}: {kept}");
         assert!(!kept.contains("_old_input"), "{kept}");
     }
-    assert_page(&app, "/en/reset-password/invalid?email=", None).await;
+    assert_page(&app, "/en/nytt-passord/invalid?email=", None).await;
     assert_eq!(stored_password(&user).await?, before);
     // The link itself still works.
     choose(&app, email, real, other_password())
         .await
-        .assert_redirect_to("/profile");
+        .assert_redirect_to("/profil");
 
     Ok(())
 }
@@ -960,7 +960,7 @@ async fn choose_from(
     email: &str,
     password: &str,
 ) -> TestResponse {
-    app.post("/reset-password")
+    app.post(Locale::of_path(link).path("/reset-password"))
         .header("x-inertia", "true")
         .with_cookies_from(cookies)
         .form([("token", token(link)), ("email", email), ("password", password)])
@@ -974,7 +974,7 @@ async fn a_refusal_goes_back_to_the_link_whatever_page_was_loaded_since(app: App
     let link = link_for(&app, &mail, &user).await;
     let opened = app.get(link.as_str()).await;
     // Another tab, in the same browser: it is now the last page the session saw.
-    let elsewhere = app.get("/en/login").with_cookies_from(&opened).await;
+    let elsewhere = app.get("/en/logg-inn").with_cookies_from(&opened).await;
 
     for (email, password, key) in [
         (
@@ -1003,14 +1003,14 @@ async fn the_way_out_after_a_reset_is_a_full_page_load(app: Application) -> lara
     let mail = mail::fake();
     let mari = account("mari").await?;
     account("kari").await?;
-    let guest = app.get("/login").await;
+    let guest = app.get("/logg-inn").await;
     let link = link_for(&app, &mail, &mari).await;
 
     let done = choose_from(&app, &guest, &link, &mari.email, other_password()).await;
 
     // A new document, without the reset page's referrer policy. The notice is still there when it is read.
-    done.assert_status(409).assert_header("x-inertia-location", "/profile");
-    app.get("/profile")
+    done.assert_status(409).assert_header("x-inertia-location", "/profil");
+    app.get("/profil")
         .with_cookies_from(&done)
         .await
         .assert_ok()
@@ -1026,8 +1026,8 @@ async fn the_way_out_after_a_reset_is_a_full_page_load(app: Application) -> lara
     app.travel(61.seconds());
     let link = link_for(&app, &mail, &mari).await;
     let done = choose_from(&app, &karis, &link, &mari.email, &User::new_password()).await;
-    done.assert_status(409).assert_header("x-inertia-location", "/profile");
-    app.get("/profile")
+    done.assert_status(409).assert_header("x-inertia-location", "/profil");
+    app.get("/profil")
         .with_cookies_from(&done)
         .await
         .assert_inertia()
@@ -1058,11 +1058,11 @@ async fn a_password_set_right_after_the_reset_leaves_the_browser_signed_out(app:
 
     let done = choose_from(&app, &opened, &link, &user.email, other_password()).await;
 
-    done.assert_status(409).assert_header("x-inertia-location", "/login");
-    app.get("/profile/edit")
+    done.assert_status(409).assert_header("x-inertia-location", "/logg-inn");
+    app.get("/profil/rediger")
         .with_cookies_from(&done)
         .await
-        .assert_redirect_to("/login");
+        .assert_redirect_to("/logg-inn");
 
     Ok(())
 }
@@ -1127,9 +1127,9 @@ async fn what_is_no_email_address_is_a_dead_link(app: Application) -> laravel::R
     let token = token(&link);
 
     for query in ["email=a%00b", "email=mari%00%40example.com", "email=%00", "email=mari"] {
-        assert_page(&app, &format!("/reset-password/{token}?{query}"), None).await;
+        assert_page(&app, &format!("/nytt-passord/{token}?{query}"), None).await;
     }
-    assert_page(&app, "/reset-password/a%00b?email=mari%40example.com", None).await;
+    assert_page(&app, "/nytt-passord/a%00b?email=mari%40example.com", None).await;
     for email in ["a\0b", "mari\0@example.com"] {
         choose(&app, email, token, other_password())
             .await
@@ -1144,31 +1144,80 @@ async fn what_is_no_email_address_is_a_dead_link(app: Application) -> laravel::R
     Ok(())
 }
 
+/// A link in a mail that was sent before the page moved names the old address. It leads to the form with the token
+/// and the email address as they were written, and the new password can be chosen there.
+#[laravel::test(app = site_app)]
+async fn a_link_mailed_before_the_page_moved_still_works(app: Application) -> laravel::Result<()> {
+    let mail = mail::fake();
+
+    for locale in Locale::ALL {
+        let user = account(&format!("mari_{}", locale.code())).await?;
+        ask(&app, locale, &user.email).await.assert_redirect();
+        let link = links(&mail).pop().expect("a link");
+        let sent_before = link.replacen("/nytt-passord/", "/reset-password/", 1);
+        assert_ne!(sent_before, link);
+
+        app.get(sent_before.as_str())
+            .await
+            .assert_status(301)
+            .assert_header("location", &link);
+        assert_page(&app, &link, Some(&user.username)).await;
+        choose_in(&app, locale, &user.email, token(&link), other_password())
+            .await
+            .assert_redirect_to(locale.path("/profil"));
+        assert_eq!(login_status(&app, &user.email, other_password()).await, 200);
+    }
+
+    Ok(())
+}
+
 /// Sessions are rows that can be read, so the reset page's address is kept out of them: `StartSession` would
-/// keep it as the previous page, and a refused form's input with it.
+/// keep it as the previous page, and a refused form's input with it. The address a link was mailed with before the
+/// page moved holds the token too.
 #[laravel::test(app = site_app)]
 async fn the_token_is_never_written_to_the_session(app: Application) -> laravel::Result<()> {
     let mail = mail::fake();
     let user = account("mari").await?;
     let link = link_for(&app, &mail, &user).await;
+    let token = token(&link);
+    let (_, query) = link.split_once('?').expect("the email address");
     let stored = async || {
         db::query!("SELECT string_agg(payload, ' ') FROM sessions")
             .scalar::<String>()
             .await
     };
 
-    let before = app.get("/en/login").await;
-    let opened = app.get(link.as_str()).with_cookies_from(&before).await;
-    let kept = stored().await?.expect("a session");
-    // The payload can be read, and it still holds the page before.
-    assert!(kept.contains("login"), "{kept}");
-    assert!(!kept.contains(token(&link)), "{kept}");
+    for locale in Locale::ALL {
+        let page = locale.path(&format!("/nytt-passord/{token}?{query}"));
+        // A link mailed before the page moved names the old address.
+        let sent_before = locale.path(&format!("/reset-password/{token}?{query}"));
+        let before = app.get(locale.path("/logg-inn")).await;
 
-    let refused = choose_from(&app, &opened, &link, &user.email, &other_password()[..5]).await;
-    refused.assert_redirect_to(link.as_str());
-    let kept = stored().await?.expect("a session");
-    assert!(!kept.contains(token(&link)), "{kept}");
-    assert!(!kept.contains("_old_input"), "{kept}");
+        let moved = app.get(sent_before.as_str()).with_cookies_from(&before).await;
+        moved
+            .assert_status(301)
+            .assert_header("location", &page)
+            .assert_header("cache-control", "private, no-store")
+            .assert_header("x-robots-tag", "noindex")
+            .assert_header("referrer-policy", "no-referrer")
+            .assert_header_missing("set-cookie");
+        let opened = app.get(page.as_str()).with_cookies_from(&before).await;
+        opened
+            .assert_ok()
+            .assert_header("cache-control", "private, no-store")
+            .assert_header("x-robots-tag", "noindex")
+            .assert_header("referrer-policy", "no-referrer");
+        let kept = stored().await?.expect("a session");
+        // The payload can be read, and it still holds the page before.
+        assert!(kept.contains("logg-inn"), "{kept}");
+        assert!(!kept.contains(token), "{kept}");
+
+        let refused = choose_from(&app, &opened, &page, &user.email, &other_password()[..5]).await;
+        refused.assert_redirect_to(page.as_str());
+        let kept = stored().await?.expect("a session");
+        assert!(!kept.contains(token), "{kept}");
+        assert!(!kept.contains("_old_input"), "{kept}");
+    }
 
     Ok(())
 }
@@ -1253,7 +1302,7 @@ async fn a_burst_of_sign_ins_cannot_silence_a_password_change(app: Application) 
     let change = async |current: &str| {
         app.put("/es/profile/password")
             .acting_as(&user)
-            .from("/es/profile/edit")
+            .from("/es/profil/rediger")
             .form([("current_password", current), ("password", other_password())])
             .await
     };
@@ -1261,7 +1310,7 @@ async fn a_burst_of_sign_ins_cannot_silence_a_password_change(app: Application) 
         .await
         .assert_redirect_back_with_errors(&["current_password"]);
     mail.assert_queued_times::<SecurityMail>(3);
-    change(test_password()).await.assert_redirect_to("/es/profile");
+    change(test_password()).await.assert_redirect_to("/es/profil");
     mail.assert_queued_times::<SecurityMail>(4);
     mail.assert_queued_where::<SecurityMail>(|notice| {
         notice.has_to(&user.email)
@@ -1282,7 +1331,7 @@ async fn a_reset_on_an_unverified_address_sends_no_follow_up(app: Application) -
     let link = link_for(&app, &mail, &user).await;
     choose(&app, &user.email, token(&link), other_password())
         .await
-        .assert_redirect_to("/profile");
+        .assert_redirect_to("/profil");
     assert!(mail.queued::<SecurityMail>().is_empty());
     Ok(())
 }
@@ -1294,7 +1343,7 @@ async fn a_failed_security_notice_does_not_undo_an_address_change(app: Applicati
         .acting_as(&user)
         .form([("current_password", test_password()), ("email", "new@example.com")])
         .await
-        .assert_redirect_to("/profile");
+        .assert_redirect_to("/profil");
     assert_eq!(User::find(user.id).await?.unwrap().email, "new@example.com");
     Ok(())
 }
@@ -1306,7 +1355,7 @@ async fn a_mail_that_cannot_be_queued_is_reported_and_answered_as_usual(app: App
 
     ask(&app, Locale::Nb, &user.email)
         .await
-        .assert_redirect_to("/forgot-password")
+        .assert_redirect_to("/glemt-passord")
         .assert_reported::<db::DatabaseError>();
 
     assert_the_usual_answer(&app, &user.email).await;
@@ -1320,15 +1369,15 @@ async fn production_offers_nothing_while_its_mail_only_goes_to_the_log(app: Appl
     let mail = mail::fake();
 
     for locale in Locale::ALL {
-        app.get(locale.path("/login"))
+        app.get(locale.path("/logg-inn"))
             .await
             .assert_ok()
             .assert_inertia()
             .equals("canReset", false);
-        app.get(locale.path("/forgot-password")).await.assert_not_found();
+        app.get(locale.path("/glemt-passord")).await.assert_not_found();
         app.post(locale.path("/profile/password-link")).await.assert_not_found();
         ask(&app, locale, "mari@example.com").await.assert_not_found();
-        app.get(locale.path("/reset-password/token?email=mari%40example.com"))
+        app.get(locale.path("/nytt-passord/token?email=mari%40example.com"))
             .await
             .assert_not_found();
         choose_in(&app, locale, "mari@example.com", "token", other_password())
@@ -1340,14 +1389,14 @@ async fn production_offers_nothing_while_its_mail_only_goes_to_the_log(app: Appl
 
 #[laravel::test(app = staging_without_a_mailer)]
 async fn staging_also_keeps_reset_links_out_of_logs(app: Application) {
-    app.get("/login").await.assert_inertia().equals("canReset", false);
-    app.get("/forgot-password").await.assert_not_found();
+    app.get("/logg-inn").await.assert_inertia().equals("canReset", false);
+    app.get("/glemt-passord").await.assert_not_found();
 }
 
 #[laravel::test(app = production_with_a_mailer)]
 async fn production_offers_it_once_a_mailer_is_set(app: Application) {
-    app.get("/login").await.assert_inertia().equals("canReset", true);
-    app.get("/forgot-password").await.assert_ok();
+    app.get("/logg-inn").await.assert_inertia().equals("canReset", true);
+    app.get("/glemt-passord").await.assert_ok();
 }
 
 /// The person has just chosen the password, so the browser the reset signs in may add a passkey at once.
@@ -1359,7 +1408,7 @@ async fn a_reset_is_a_recent_sign_in(app: Application) -> laravel::Result<()> {
 
     let done = choose(&app, &user.email, token(&link), other_password()).await;
 
-    done.assert_redirect_to("/profile");
+    done.assert_redirect_to("/profil");
     app.post("/profile/passkeys/options")
         .with_cookies_from(&done)
         .await

@@ -48,7 +48,7 @@ it('puts Layers first and dismisses the choices without requesting imagery or pe
     expect(get('outdoor')?.getAttribute('aria-pressed')).toBe('true');
     expect(get('satellite')?.getAttribute('aria-pressed')).toBe('false');
     expect(menu.textContent).toContain(nb['map.layers.satellite_notice']);
-    expect(menu.querySelector('a')?.getAttribute('href')).toBe('/privacy#satellite');
+    expect(menu.querySelector('a')?.getAttribute('href')).toBe('/personvern#satellite');
     get('satellite')!.focus();
     get('satellite')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await nextTick();

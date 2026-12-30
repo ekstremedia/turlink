@@ -1,6 +1,6 @@
-// The live map's entry: everything of `/map` that needs MapLibre, reached by the page only through a dynamic
-// `import('../map/live')` once the page is up. The landing page, `/gpx` and the first paint of `/map` never fetch this chunk
-// (`tests/bundle/gpx.test.mjs` pins that). kart3d's map viewer is part of this chunk, not of the page.
+// The live map's entry: everything of `/kart` that needs MapLibre, reached by the page only through a dynamic
+// `import('../map/live')` once the page is up. The landing page, `/rediger-kart` and the first paint of `/kart` never
+// fetch this chunk (`tests/bundle/gpx.test.mjs` pins that). kart3d's map viewer is part of this chunk, not of the page.
 export { nameMap } from './strings';
 export { fetchStyle, startLiveMap } from './live-map';
 export type { BaseLayer, LiveMap } from './live-map';

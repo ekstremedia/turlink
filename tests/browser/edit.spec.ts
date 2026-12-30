@@ -611,9 +611,9 @@ test.describe('the graph and the break', () => {
 
 test.describe('in each language', () => {
     for (const [path, toggle, undo, done] of [
-        ['/nn/gpx', 'Rediger', 'Angre', 'Redigering er på.'],
-        ['/en/gpx', 'Edit', 'Undo', 'Editing is on.'],
-        ['/es/gpx', 'Editar', 'Deshacer', 'La edición está activada.'],
+        ['/nn/rediger-kart', 'Rediger', 'Angre', 'Redigering er på.'],
+        ['/en/rediger-kart', 'Edit', 'Undo', 'Editing is on.'],
+        ['/es/rediger-kart', 'Editar', 'Deshacer', 'La edición está activada.'],
     ] as const) {
         test(`${path}: the tools and what they say`, async ({ page }) => {
             await openPage(page, path);

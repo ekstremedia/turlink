@@ -208,9 +208,9 @@ test.describe('the first view', () => {
 
     test('the controls speak Nynorsk, English and Spanish with the page', async ({ page }) => {
         for (const [path, label, play] of [
-            ['/nn/gpx', 'Visning: 3D', 'Spel av'],
-            ['/en/gpx', 'View: 3D', 'Play'],
-            ['/es/gpx', 'Vista: 3D', 'Reproducir'],
+            ['/nn/rediger-kart', 'Visning: 3D', 'Spel av'],
+            ['/en/rediger-kart', 'View: 3D', 'Play'],
+            ['/es/rediger-kart', 'Vista: 3D', 'Reproducir'],
         ] as const) {
             await openPage(page, path);
             await page.getByRole('button', { name: /eksempel|example|ejemplo/i }).click();
@@ -845,7 +845,7 @@ test.describe('outside Norway', () => {
     });
 
     test('and in Spanish', async ({ page }) => {
-        await openPage(page, '/es/gpx');
+        await openPage(page, '/es/rediger-kart');
         await page.getByLabel(ZONE_ES).setInputFiles(fixture('spain'));
         await mapReady(page);
 

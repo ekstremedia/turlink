@@ -143,7 +143,7 @@ describe('a route from the account with changes that are not saved', () => {
         expect(warns()).toBe(true);
         expect(reload).not.toHaveBeenCalled();
         expect(await idbStore().load()).toBeNull();
-        expect(host.querySelector('a[href="/login"]')?.getAttribute('target')).toBe('_blank');
+        expect(host.querySelector('a[href="/logg-inn"]')?.getAttribute('target')).toBe('_blank');
 
         rememberAccount(true);
         mapOpenedBy(7);

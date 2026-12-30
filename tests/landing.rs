@@ -142,7 +142,7 @@ async fn the_page_has_one_main_button_and_it_opens_the_map_in_every_language(app
 
         assert!(
             page.contains(&format!(
-                r#"<a class="btn primary big" href="{prefix}/map">{words}</a>"#
+                r#"<a class="btn primary big" href="{prefix}/kart">{words}</a>"#
             )),
             "{address}: the button that opens the map is missing"
         );
@@ -155,18 +155,26 @@ async fn the_page_leads_to_the_tool_and_the_account_in_its_own_language(app: App
     for (address, prefix) in [("/", ""), ("/nn", "/nn"), ("/en", "/en"), ("/es", "/es")] {
         let response = app.get(address).await;
 
-        for page in ["/map", "/gpx", "/about", "/privacy", "/terms", "/login", "/profile"] {
+        for page in [
+            "/kart",
+            "/rediger-kart",
+            "/om",
+            "/personvern",
+            "/vilkar",
+            "/logg-inn",
+            "/profil",
+        ] {
             response.assert_see_html(&format!(r#"href="{prefix}{page}""#));
         }
         // A new account is made from the login page.
-        response.assert_dont_see_html(&format!(r#"href="{prefix}/register""#));
+        response.assert_dont_see_html(&format!(r#"href="{prefix}/opprett-konto""#));
     }
 
     // Both links are in the document; the device's hint picks one (base.css).
     app.get("/en")
         .await
-        .assert_see_html(r#"<a class="quiet-link when-guest" href="/en/login">Log in</a>"#)
-        .assert_see_html(r#"<a class="quiet-link when-account" href="/en/profile">My profile</a>"#);
+        .assert_see_html(r#"<a class="quiet-link when-guest" href="/en/logg-inn">Log in</a>"#)
+        .assert_see_html(r#"<a class="quiet-link when-account" href="/en/profil">My profile</a>"#);
 }
 
 /// One flag opens the four links without scripts. The Norwegian variants share a flag and keep distinct names.

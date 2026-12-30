@@ -1,4 +1,4 @@
-//! The friends page, `/friends` (and `/nn/…`, `/en/…`, `/es/…`): who the account is friends with, who has asked it and
+//! The friends page, `/venner` (and `/nn/…`, `/en/…`, `/es/…`): who the account is friends with, who has asked it and
 //! whom it has asked, and whom it has blocked (`docs/app-api.md`, "Friends and blocks").
 //!
 //! The page only **starts** from the two lists, read here once so that it needs no request to draw. Every action it
@@ -17,6 +17,9 @@ use laravel::prelude::*;
 use crate::config::friend_mail::FriendMail;
 use crate::models::{Block, Friendship, User};
 use crate::support::Locale;
+
+/// The page's address, without the language's prefix.
+pub const PATH: &str = "/venner";
 
 /// Shows the friends page in `locale` to the account.
 pub async fn show(locale: Locale, Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
@@ -46,7 +49,7 @@ pub async fn show(locale: Locale, Authenticated(user): Authenticated<User>) -> l
                 "nav.",
                 "common.",
             ]),
-            languages => Locale::switcher("/friends"),
+            languages => Locale::switcher(PATH),
             viewerId => user.id,
             friendships => friendships,
             blocks => blocks,

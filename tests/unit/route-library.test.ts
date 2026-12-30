@@ -88,7 +88,7 @@ describe('private plans and published snapshots', () => {
             licence: 'CC-BY-4.0',
         };
         const file = creditFile(planBytes(route), credit);
-        expect(file).toContain(location.origin + '/map?r=' + original.id);
+        expect(file).toContain(location.origin + '/kart?r=' + original.id);
         expect(file).toContain('Rock &amp; &lt;stream&gt;');
         expect(file).toContain('Hill · Walkers · CC-BY-4.0');
         expect(creditLine(credit)).toContain('CC0');

@@ -496,7 +496,7 @@ test('route checks the served app before prompting and only confirmed coordinate
     manifest('assets/wrong.js');
     await assert.rejects(command('route'), /does not match the served build/);
     assert.deepEqual(readFileSync(route), initial);
-    assert.ok(requests.every((request) => request === '/gpx'));
+    assert.ok(requests.every((request) => request === '/rediger-kart'));
     manifest();
 
     const centre = markTestWaypoints[0];

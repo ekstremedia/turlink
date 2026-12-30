@@ -1,7 +1,8 @@
 /**
  * Where the finder's route views come from, on demand (`RouteHost.vue`): their code is a chunk of its own, with the route client
- * and the model, and it is no part of what `/map` loads to start. Their texts are `/map/route-texts`, fetched the way the share
- * sheet's are. One object, shared by the host and the tests, which replace the field to make a fetch fail or wait.
+ * and the model, and it is no part of what `/kart` loads to start. Their texts are `/map/route-texts`, fetched the way
+ * the share sheet's are. One object, shared by the host and the tests, which replace the field to make a fetch fail or
+ * wait.
  *
  * Both are fetched ahead of the press: when the pointer or the focus comes to "Find routes", which a finger's pointer does as
  * it touches (`MapDock.vue`), and once the map has come to rest and the browser is idle (`MapCanvas.vue`).

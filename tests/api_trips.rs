@@ -97,7 +97,7 @@ async fn sign_in(app: &Application, mount: Mount, email: &str) -> Credential {
                 .post("/login")
                 .form([("email", email), ("password", test_password())])
                 .await;
-            login.assert_redirect_to("/profile");
+            login.assert_redirect_to("/profil");
 
             Credential::Session(Box::new(login))
         }

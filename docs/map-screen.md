@@ -1,6 +1,6 @@
 # The map screen
 
-This is the contract for `/map` and for the first screen of the Android and iPhone apps: what is on the screen, what
+This is the contract for `/kart` and for the first screen of the Android and iPhone apps: what is on the screen, what
 each control does, and what a client may never do with somebody's position. Read it before you change anything that a
 person sees or records on the map.
 
@@ -54,7 +54,7 @@ texts.
 
 ### R3. The address
 
-`/map`, `/nn/map`, `/en/map` and `/es/map` are one public page that is the same for everyone: cacheable, with no session
+`/kart`, `/nn/kart`, `/en/kart` and `/es/kart` are one public page that is the same for everyone: cacheable, with no session
 and no cookie. Who is looking is found afterwards with `GET /account/me`, and only where the browser remembers a sign-in
 (`turlink-account`). A guest's visit makes no `/account` request.
 
@@ -341,7 +341,7 @@ requests are accepted, and the weight and height a person may have entered, whic
 
 **[app]** Settings, About, has the list of released changes, for guests too, newest first and in the app's language. It
 is asked for when it is opened. An empty list and a request that failed say so, and the latter offers to try again.
-**[web]** The front page links to the same list at `/changelog`.
+**[web]** The front page links to the same list at `/oppdateringer`.
 
 ## Old trips, following and sharing
 
@@ -416,7 +416,7 @@ same with a hidden zone and without. Nothing is asked while a walk is recorded o
 
 ### R31. A saved trip
 
-It can be renamed, deleted and downloaded as GPX. **[web]** The owner can also correct it at `/trips/{uuid}#edit`.
+It can be renamed, deleted and downloaded as GPX. **[web]** The owner can also correct it at `/turer/{uuid}#edit`.
 
 ### R32. The flyover in the app
 

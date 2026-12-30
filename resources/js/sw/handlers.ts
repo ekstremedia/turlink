@@ -1,14 +1,14 @@
 // What the service worker does, written as a function of its environment so that a test can run it with an in-memory
 // cache and a `fetch` it controls (`worker.ts` is the thin file that hands it the real ones and listens for the events).
 //
-// WHAT IT IS FOR. `/gpx` installs as an app and opens, with no network, in every language the visitor has used: the
+// WHAT IT IS FOR. The tool installs as an app and opens, with no network, in every language the visitor has used: the
 // page, the example trip, the WebAssembly reader and the map's code. It is deliberately NOT a general cache. Which
 // requests it touches is `routes.ts`'s allow-list; the rest are never answered by it (no `respondWith`), so the browser
 // treats them as if no worker existed.
 //
 // THE LIFECYCLE, and why it is written this way:
 //   * install   downloads the build's files into `gpx-assets-<build>` (skipping what a sibling registration already
-//               fetched) and, for a page registration, its own language's document into `gpx-pages-<lang>-<build>`.
+//               fetched) and, for a page registration, the document at its own address into `gpx-pages-<scope>-<build>`.
 //               It fails as a whole if one file fails, so a worker is never active with half a build.
 //   * waiting   a new build's worker does NOT `skipWaiting`: while a tab runs the old build, its own lazily loaded
 //               chunks, worker and module are the old build's, and the old worker (which has them) must keep serving it.
@@ -19,7 +19,7 @@
 //   * activate  deletes the caches of builds nobody uses, enables navigation preload so the worker's start-up never
 //               delays the document, and claims the tabs that have no worker yet (the first visit's own tab). It can claim
 //               without harm: a worker only activates when no tab is controlled by the one it replaces.
-import { assetsCacheName, pagesCacheName, staleCaches } from './names';
+import { OLD_PAGE_SCOPES, PAGE_SCOPES, assetsCacheName, pagesCacheName, staleCaches } from './names';
 import { type Role, type Route, classify, manifestPath, roleOf } from './routes';
 import { type CacheLike, type CacheStorageLike, createTileCache } from './tiles';
 
@@ -50,7 +50,7 @@ export interface ClientLike {
 /** Everything the worker takes from the browser, so that a test can hand it an in-memory cache and a `fetch` it controls. */
 export interface Environment {
     plan: BuildPlan;
-    /** The registration's scope, as a path: `/gpx`, `/nn/gpx`, ..., or `/build/assets/`. */
+    /** The registration's scope, as a path: `/rediger-kart`, `/nn/rediger-kart`, ..., or `/build/assets/`. */
     scope: string;
     origin: string;
     caches: Caches;
@@ -99,14 +99,15 @@ const CONDITIONAL = ['if-range', 'if-match', 'if-none-match', 'if-modified-since
 /**
  * The service worker of one registration, as handlers `worker.ts` wires to the browser's events: `onInstall`, `onActivate`,
  * `onFetch` (which answers only what `routes.ts` allows), `onMessage` (`build`, `clear-tiles`, `activate`), and `tiles`, the
- * tile cache it uses. `env.scope` decides what it is for: one language's page, or the page's own workers.
+ * tile cache it uses. `env.scope` decides what it is for: the page at one address, or the page's own workers.
  */
 export function createWorker(env: Environment) {
     const { plan, caches, origin } = env;
     const role = roleFor(env.scope);
-    const lang = role.kind === 'page' ? role.lang : null;
+    const own = role.kind === 'page' ? role.documents : null;
     // The workers' registration has no document of its own: the paths below are used only where a page is answered.
     const pagePath = role.kind === 'page' ? role.path : '';
+    const manifest = role.kind === 'page' ? manifestPath(role.lang) : '';
     const sleep = env.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
     const timeout = env.networkTimeoutMs ?? NETWORK_TIMEOUT_MS;
     const here = (path: string) => `${origin}${path}`;
@@ -126,7 +127,7 @@ export function createWorker(env: Environment) {
 
     const assets = () => caches.open(assetsCacheName(plan.build));
     const documents = () =>
-        lang ? caches.open(pagesCacheName(lang, plan.build)) : Promise.reject(new Error('no documents here'));
+        own ? caches.open(pagesCacheName(own, plan.build)) : Promise.reject(new Error('no documents here'));
 
     /** Keeps `response` in `cache` under `url`, for a 200 only (a 206 or an error is not a file). */
     const keep = (cache: Promise<CacheLike>, url: string, response: Response) =>
@@ -157,7 +158,7 @@ export function createWorker(env: Environment) {
     }
 
     async function activate(): Promise<void> {
-        const stale = staleCaches(await caches.keys(), plan.build, lang);
+        const stale = staleCaches(await caches.keys(), plan.build, own);
         await Promise.all(stale.map((name) => caches.delete(name)));
         if (role.kind === 'page') await env.navigationPreload?.enable().catch(() => {});
         await env.clients.claim();
@@ -242,7 +243,7 @@ export function createWorker(env: Environment) {
             case 'page':
                 return page(event, here(pagePath), documents, isOurs);
             case 'manifest':
-                return page(event, here(manifestPath(pagePath)), documents, async () => true);
+                return page(event, here(manifest), documents, async () => true);
             case 'immutable':
                 return immutable(event);
             case 'static':
@@ -287,9 +288,13 @@ export function createWorker(env: Environment) {
         } else if (type === 'activate' && role.kind === 'page') {
             // Taking over replaces the files under a tab that is running the old build, and it would do it to every tab
             // this registration controls at once: so only a tab that is alone may ask for it. "Controls" is the scope, a
-            // path PREFIX (`names.ts`): `/gpx/share/x` and `/gpxfoo` are under `/gpx`, so a tab there counts too.
+            // path PREFIX (`names.ts`): `/rediger-kart/share/x` and `/rediger-kartfoo` are under `/rediger-kart`, so a
+            // tab there counts too. Both addresses of the language count: a tab that came by the old one says the new
+            // one once it has changed it.
+            const scopes = [PAGE_SCOPES[role.lang], OLD_PAGE_SCOPES[role.lang]];
             const others = (await env.clients.matchAll({ type: 'window', includeUncontrolled: true })).filter(
-                (one) => one.id !== event.source?.id && inScope(new URL(one.url).pathname, role.path),
+                (one) =>
+                    one.id !== event.source?.id && scopes.some((scope) => inScope(new URL(one.url).pathname, scope)),
             );
             if (others.length > 0) return reply({ ok: false, reason: 'other-tabs' });
             await env.skipWaiting();
@@ -333,7 +338,8 @@ function keepable(response: Response): boolean {
     return directives.includes('public') && !directives.includes('private') && !directives.includes('no-store');
 }
 
-/** Whether `path` is in a scope, which is a path prefix: `/gpx` holds `/gpx`, `/gpx/share/x` and `/gpxfoo`. */
+/** Whether `path` is in a scope, which is a path prefix: `/rediger-kart` holds `/rediger-kart`, `/rediger-kart/share/x`
+ * and `/rediger-kartfoo`. */
 function inScope(path: string, scope: string): boolean {
     return path.startsWith(scope);
 }

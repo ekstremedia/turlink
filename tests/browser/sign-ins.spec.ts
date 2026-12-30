@@ -30,11 +30,11 @@ const rowButton = (page: Page) =>
 const endOthers = (page: Page) => page.getByRole('button', { name: t('account.sign_ins.end_others'), exact: true });
 
 async function logIn(page: Page, email: string) {
-    await page.goto('/login');
+    await page.goto('/logg-inn');
     await page.getByLabel(t('account.field.email'), { exact: true }).fill(email);
     await page.getByLabel(t('account.field.password'), { exact: true }).fill(PASSWORD);
     await page.getByRole('button', { name: t('account.login.submit'), exact: true }).click();
-    await expect(page).toHaveURL('/profile');
+    await expect(page).toHaveURL('/profil');
 }
 
 /** Another browser, with cookies of its own, that has not been anywhere yet. */
@@ -66,7 +66,7 @@ test('two browsers end one another from the list on the profile', async ({ page:
     await expect(first.getByRole('status')).toHaveText(t('account.notice.signed_out'));
     await expect(rows(first)).toHaveCount(1);
     await second.reload();
-    await expect(second).toHaveURL('/login');
+    await expect(second).toHaveURL('/logg-inn');
 
     // Back again, the second ends the first, from the button that ends every other one and its dialog.
     await logIn(second, email);
@@ -79,10 +79,10 @@ test('two browsers end one another from the list on the profile', async ({ page:
     await expect(second.getByRole('status')).toHaveText(t('account.notice.signed_out_others'));
     await expect(rows(second)).toHaveCount(1);
 
-    await first.goto('/profile');
-    await expect(first).toHaveURL('/login');
+    await first.goto('/profil');
+    await expect(first).toHaveURL('/logg-inn');
     await second.reload();
-    await expect(second).toHaveURL('/profile');
+    await expect(second).toHaveURL('/profil');
     await second.context().close();
 });
 
@@ -100,11 +100,11 @@ test('the list, its fold and its dialog pass the accessibility checks in both th
     await page.reload();
     await expect(rows(page)).toHaveCount(5);
     await expect(page.getByRole('button', { name: t('account.sign_ins.show_all', { count: '6' }) })).toBeVisible();
-    await judge(page, '/profile (sign-ins)');
+    await judge(page, '/profil (sign-ins)');
 
     await endOthers(page).click();
     await expect(page.getByRole('dialog', { name: t('account.sign_ins.end_others') })).toBeVisible();
-    await judge(page, '/profile (end every other)', { dialog: true, fewest: 1 });
+    await judge(page, '/profil (end every other)', { dialog: true, fewest: 1 });
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toBeHidden();
 
@@ -112,8 +112,8 @@ test('the list, its fold and its dialog pass the accessibility checks in both th
     await page.setViewportSize({ width: 390, height: 780 });
     const fold = page.getByRole('button', { name: t('account.sign_ins.title') });
     await expect(rows(page).first()).toBeHidden();
-    await judge(page, '/profile (folded, 390 px)');
+    await judge(page, '/profil (folded, 390 px)');
     await fold.click();
     await expect(rows(page).first()).toBeVisible();
-    await judge(page, '/profile (unfolded, 390 px)');
+    await judge(page, '/profil (unfolded, 390 px)');
 });

@@ -19,7 +19,7 @@ and [full map credits](../tests/fixtures/tiles/NOTICE).
 
 Shading and contour lines on TurLink’s outdoor map show how the ground rises and falls. Use Map layers to show or hide contours, huts and peaks.
 
-[Open the map](https://turlink.no/en/map)
+[Open the map](https://turlink.no/en/kart)
 
 <a id="openstreetmap"></a>
 
@@ -59,7 +59,7 @@ When you zoom out, Natural Earth supplies coastlines, country borders and major 
 
 When the site offers Satellite and you allow it, your browser fetches aerial and satellite images directly from Esri. Sources include Esri, Vantor, Earthstar Geographics and the GIS User Community.
 
-[World Imagery © Esri](https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9) · [Esri terms](https://www.esri.com/en-us/legal/terms/master-agreement) · [Privacy](https://turlink.no/en/privacy#satellite)
+[World Imagery © Esri](https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9) · [Esri terms](https://www.esri.com/en-us/legal/terms/master-agreement) · [Privacy](https://turlink.no/en/personvern#satellite)
 
 <a id="terrain"></a>
 
@@ -147,7 +147,7 @@ We review routes suggested by walkers before they appear on the map. Each contri
 
 Dashed green lines show where you walked on earlier trips. You keep the rights to your tracks and choose who you share them with.
 
-[Terms of service](https://turlink.no/en/terms)
+[Terms of service](https://turlink.no/en/vilkar)
 
 <a id="heatmap"></a>
 
@@ -155,7 +155,7 @@ Dashed green lines show where you walked on earlier trips. You keep the rights t
 
 The more of your trips pass through a place, the warmer its colour on the map. You can include trips that friends have shared with you.
 
-[Open the map](https://turlink.no/en/map)
+[Open the map](https://turlink.no/en/kart)
 
 <a id="gpx"></a>
 
@@ -163,7 +163,7 @@ The more of your trips pass through a place, the warmer its colour on the map. Y
 
 GPX is a file format for moving routes, tracks and waypoints between apps and GPS devices. TurLink can open and edit these files in your browser.
 
-[GPX 1.1](https://www.topografix.com/gpx.asp) · [GPX tool](https://turlink.no/en/gpx)
+[GPX 1.1](https://www.topografix.com/gpx.asp) · [GPX tool](https://turlink.no/en/rediger-kart)
 
 <a id="google-maps"></a>
 

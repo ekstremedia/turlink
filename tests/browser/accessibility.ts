@@ -1,4 +1,4 @@
-// The accessibility checks the browser specs share (`accessibility.spec.ts` for /gpx and the landing page,
+// The accessibility checks the browser specs share (`accessibility.spec.ts` for /rediger-kart and the landing page,
 // `account.spec.ts` and `passkeys.spec.ts` for the account pages): tab through a page and judge every stop, find text
 // that is too faint against what is behind it, and run axe-core over the page. The first two are written out, each with
 // the number it comes from; axe-core, a development dependency, is a second opinion that knows rules these two do not:

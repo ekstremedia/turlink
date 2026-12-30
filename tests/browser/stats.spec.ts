@@ -77,19 +77,19 @@ async function inspect(page: Page, state: string) {
 }
 
 test('signed-in entry points lead to the empty calendar and a way back to the map', async ({ page }) => {
-    await page.goto('/map');
+    await page.goto('/kart');
     await liveMapReady(page);
     await page.getByTestId('map-menu').click();
     await expect(page.getByTestId('map-menu-login')).toBeVisible();
     await expect(page.getByTestId('map-menu-stats')).toHaveCount(0);
     await register(page, t);
-    await expect(page.getByTestId('profile-stats')).toHaveAttribute('href', '/stats');
-    await page.goto('/map');
+    await expect(page.getByTestId('profile-stats')).toHaveAttribute('href', '/statistikk');
+    await page.goto('/kart');
     await liveMapReady(page);
     await page.getByTestId('map-menu').click();
     await page.getByTestId('map-menu-stats').click();
     await expect(page.getByText(t('stats.none'))).toBeVisible();
-    await expect(page.locator('main a[href="/map"]')).toBeVisible();
+    await expect(page.locator('main a[href="/kart"]')).toBeVisible();
     await expect(page.getByTestId('stats-ridge')).toHaveCount(0);
 });
 
@@ -97,7 +97,7 @@ test('the numbers line up below their labels and changing language keeps the per
     await page.setViewportSize({ width: 390, height: 844 });
     await register(page, t);
     await walk(page, 25, 72);
-    await page.goto('/stats#2025');
+    await page.goto('/statistikk#2025');
     const ridge = page.getByTestId('stats-ridge');
     await expect(ridge).toHaveAccessibleName(t('stats.distance'));
     await page.evaluate(() => document.fonts.ready);
@@ -117,7 +117,7 @@ test('the numbers line up below their labels and changing language keeps the per
     await expect(ridge).toHaveAccessibleName(t('stats.time'));
     await page.locator('.lang > summary').click();
     await page.locator('.lang a[hreflang="en"]').click();
-    await expect(page).toHaveURL(/\/en\/stats#2025$/);
+    await expect(page).toHaveURL(/\/en\/statistikk#2025$/);
     await expect(page.getByTestId('stats-year')).toHaveAttribute('aria-pressed', 'true');
     await expect.soft(page.getByTestId('stats-year')).toHaveText(en['stats.year']!);
     await expect.soft(page.getByTestId('stats-metric-0')).toContainText(en['stats.distance']!);
@@ -270,13 +270,13 @@ test('optional profile measurements persist, adjust active calories and can be c
     await page.mouse.move(1, 1);
     await inspect(page, 'five-calories');
 
-    await page.goto('/profile#body-measurements');
+    await page.goto('/profil#body-measurements');
     await save('weight_kg', '83.5', 83.5);
     await save('height_cm', '180', 180);
     await page.getByTestId('profile-stats').click();
     await energy.click();
     await expect(estimate).not.toHaveText(first);
-    await page.goto('/profile#body-measurements');
+    await page.goto('/profil#body-measurements');
     await save('weight_kg', '', null);
     await save('height_cm', '', null);
     await page.reload();
@@ -318,7 +318,7 @@ test('older details can be retried and the next day reuses the loaded month', as
         if (reads.length === 1) await route.fulfill({ status: 503, json: {} });
         else await route.continue();
     });
-    await page.goto('/stats#2025-10-05');
+    await page.goto('/statistikk#2025-10-05');
     await page.getByText(t('stats.retry')).click();
     await expect(page.getByRole('link', { name: /Tur 5/ })).toBeVisible();
     await page.getByTestId('stats-next').click();
@@ -339,7 +339,7 @@ test('changing day cancels an older read and returning after an account change h
         await route.continue();
     });
     const request = page.waitForRequest(path);
-    await page.goto('/stats#2025-10-05');
+    await page.goto('/statistikk#2025-10-05');
     const pending = await request;
     const cancelled = page.waitForEvent('requestfailed', { predicate: (r) => r === pending, timeout: 10_000 });
     try {
@@ -357,7 +357,7 @@ test('changing day cancels an older read and returning after an account change h
         window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
     });
     const calendar = page.getByTestId('stats-page');
-    await expect(calendar.getByRole('link')).toHaveAttribute('href', '/login');
+    await expect(calendar.getByRole('link')).toHaveAttribute('href', '/logg-inn');
     await expect(calendar).not.toContainText('Tur 25');
     await expect(page.getByTestId('stats-ridge')).toHaveCount(0);
 });
@@ -366,7 +366,7 @@ test('an excluded trip stays out after reload, and a failed save restores the sw
     await register(page, t);
     const uuid = await walk(page, 20, 45);
     const endpoint = `/account/trips/${uuid}`;
-    await page.goto(`/trips/${uuid}`);
+    await page.goto(`/turer/${uuid}`);
     const choice = page.getByTestId('trip-stats');
     await expect(choice).toHaveRole('switch');
     await expect(choice).toHaveAttribute('aria-checked', 'true');
@@ -381,7 +381,7 @@ test('an excluded trip stays out after reload, and a failed save restores the sw
     await choice.click();
     await expect(page.getByText(t('trip.page.stats_failed'))).toBeVisible();
     await expect(choice).toHaveAttribute('aria-checked', 'false');
-    await page.goto('/stats');
+    await page.goto('/statistikk');
     await expect(page.getByText(t('stats.none'))).toBeVisible();
 });
 
@@ -418,21 +418,21 @@ test('two years of walks show the all-time records and open a year with the mous
     test.skip(!readMarker(), 'the synthetic history needs a throwaway database');
     const username = await register(page, t);
     twoYears(username);
-    await page.goto('/es/stats#all');
+    await page.goto('/es/statistikk#all');
     const ridge = page.getByTestId('stats-ridge');
     await expect(ridge).toHaveAttribute('aria-valuemax', '23');
     await expect(page.getByTestId('stats-records')).toBeVisible();
     await inspect(page, 'two-years');
     const records = page.getByTestId('stats-records');
-    await expect(records.locator('a[href^="/es/trips/"]')).toHaveCount(2);
+    await expect(records.locator('a[href^="/es/turer/"]')).toHaveCount(2);
     await records.locator('a[href^="#"]').first().click();
-    await expect(page).toHaveURL(/\/es\/stats#\d{4}-\d{2}-\d{2}$/);
+    await expect(page).toHaveURL(/\/es\/statistikk#\d{4}-\d{2}-\d{2}$/);
     await expect(page.getByRole('link', { name: /Ettermiddagstur/ })).toBeVisible();
     await page.getByTestId('stats-all').click();
     await expect(ridge).toHaveAttribute('aria-valuemax', '23');
     // Pick a whole year in the middle, where several months contribute.
     await ridge.click({ position: { x: (await ridge.boundingBox())!.width / 2, y: 40 } });
-    await expect(page).toHaveURL(/\/es\/stats#\d{4}$/);
+    await expect(page).toHaveURL(/\/es\/statistikk#\d{4}$/);
     await expect(page.getByTestId('stats-records')).toBeHidden();
     await inspect(page, 'two-years-year');
 });
@@ -451,7 +451,7 @@ test('one finished walk in the owner view and sharing sheet', async ({ page }) =
         heights: (i) => 720 + 54 * (1 - Math.cos(radians(i))),
         steps: (i) => 19 * i,
     });
-    await page.goto('/trips/' + uuid + '#share');
+    await page.goto('/turer/' + uuid + '#share');
     await expect(page.getByTestId('share-preview')).toBeVisible();
     await expect(page.locator('#gpx-trip-title')).toBeAttached();
     const shared = page.getByTestId('share-walk-summary');
@@ -473,7 +473,7 @@ test('one finished walk in the owner view and sharing sheet', async ({ page }) =
     await expect(page.getByTestId('share-sheet')).toBeHidden();
     await expect(overview.locator('strong')).toHaveText(readings);
     await captureWalk(page, 'walk');
-    await page.goto('/stats#2025-11-09');
+    await page.goto('/statistikk#2025-11-09');
     for (const [i, reading] of readings.entries())
         await expect(page.getByTestId(i ? 'stats-metric-' + i : 'stats-value')).toContainText(reading);
 });
@@ -482,17 +482,17 @@ test('a missing weight links to the profile in the walk and sharing sheet', asyn
     await register(page, t);
     const uuid = await walk(page, 8, 90);
     for (const locale of ['es', 'nn']) {
-        await page.goto('/' + locale + '/trips/' + uuid + '#share');
+        await page.goto('/' + locale + '/turer/' + uuid + '#share');
         const sheet = page.getByTestId('share-walk-summary');
         const link = sheet.locator('a');
-        await expect(link).toHaveAttribute('href', '/' + locale + '/profile#body-measurements');
+        await expect(link).toHaveAttribute('href', '/' + locale + '/profil#body-measurements');
         expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
         await captureWalk(page, 'share', locale);
         await page.keyboard.press('Escape');
         await expect(page.getByTestId('share-sheet')).toBeHidden();
         await expect(page.locator('.stats-choice a')).toHaveAttribute(
             'href',
-            '/' + locale + '/profile#body-measurements',
+            '/' + locale + '/profil#body-measurements',
         );
         await captureWalk(page, 'walk', locale);
     }

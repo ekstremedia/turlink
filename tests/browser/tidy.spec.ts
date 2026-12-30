@@ -56,18 +56,18 @@ for (const size of SIZES) {
         const { look, end } = await walk(page, size);
         for (const [state, path] of [
             ['front', '/'],
-            ['about', '/about'],
+            ['about', '/om'],
             ['sources', '/kilder'],
-            ['changelog', '/changelog'],
-            ['privacy', '/privacy'],
-            ['terms', '/terms'],
-            ['login', '/login'],
-            ['register', '/register'],
-            ['forgot', '/forgot-password'],
-            ['reset', '/reset-password/dead?email=nobody%40example.com'],
+            ['changelog', '/oppdateringer'],
+            ['privacy', '/personvern'],
+            ['terms', '/vilkar'],
+            ['login', '/logg-inn'],
+            ['register', '/opprett-konto'],
+            ['forgot', '/glemt-passord'],
+            ['reset', '/nytt-passord/dead?email=nobody%40example.com'],
             ['gone', '/t/AAAAAAAAAAAAAAAAAAAAAA'],
             ['nowhere', '/nowhere'],
-            ['gpx', '/gpx'],
+            ['gpx', '/rediger-kart'],
         ] as const) {
             await page.goto(path);
             await expect(page.locator('h1').first()).toBeAttached();
@@ -82,7 +82,7 @@ for (const size of SIZES) {
         const { look, end } = await walk(page, size);
         await weather(page, baseURL!, { full: true });
         await outings(page, [ROUND, MARKED, NETWORK]);
-        await page.goto('/map');
+        await page.goto('/kart');
         await liveMapReady(page);
         await checkHeader(page);
         await look('map');
@@ -140,11 +140,11 @@ for (const size of SIZES) {
             routeFrom(START, 60).map(({ lon }, i) => ({ lon, lat: START.lat + i * 0.00018 })),
         );
         for (const [state, path] of [
-            ['profile', '/profile'],
-            ['profile-edit', '/profile/edit'],
-            ['friends', '/friends'],
-            ['stats', '/stats'],
-            ['trip', `/trips/${uuid}`],
+            ['profile', '/profil'],
+            ['profile-edit', '/profil/rediger'],
+            ['friends', '/venner'],
+            ['stats', '/statistikk'],
+            ['trip', `/turer/${uuid}`],
         ] as const) {
             await page.goto(path);
             await expect(page.locator('h1').first()).toBeAttached();
@@ -167,10 +167,10 @@ for (const size of SIZES) {
         await administrator(page);
         for (const [state, path] of [
             ['admin', '/admin'],
-            ['admin-users', '/admin/users'],
-            ['admin-new', '/admin/users/create'],
-            ['admin-log', '/admin/actions'],
-            ['admin-reviews', '/admin/reviews'],
+            ['admin-users', '/admin/brukere'],
+            ['admin-new', '/admin/brukere/ny'],
+            ['admin-log', '/admin/logg'],
+            ['admin-reviews', '/admin/turforslag'],
         ] as const) {
             await page.goto(path);
             await expect(page.locator('h1').first()).toBeAttached();

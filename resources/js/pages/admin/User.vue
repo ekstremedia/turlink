@@ -70,7 +70,7 @@ const actions = useTemplateRef('actions');
 
 <template>
     <AdminShell :languages="languages">
-        <Link class="admin-link" :href="path('/admin/users')">{{ t('admin.user.back') }}</Link>
+        <Link class="admin-link" :href="path('/admin/brukere')">{{ t('admin.user.back') }}</Link>
         <p class="case-note">{{ t('admin.user.title') }}</p>
         <h1>{{ account.name }}</h1>
         <p v-if="!editable" class="case-note">{{ t('admin.user.protected') }}</p>

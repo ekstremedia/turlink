@@ -78,7 +78,7 @@ function address({ q, filter, sort, dir }: typeof props.filters, page = 1) {
     if (dir !== natural(sort)) query.set('dir', dir);
     if (page > 1) query.set('page', String(page));
     const text = query.toString();
-    return path('/admin/users') + (text && `?${text}`);
+    return path('/admin/brukere') + (text && `?${text}`);
 }
 
 /** Asks for the first page of the list with `choice`, and with what the search field holds now. */
@@ -162,7 +162,7 @@ function deleteSelected() {
 <template>
     <AdminShell :languages="languages">
         <h1>{{ t('admin.users.title') }}</h1>
-        <Link class="btn primary admin-new" :href="path('/admin/users/create')">{{ t('admin.users.create') }}</Link>
+        <Link class="btn primary admin-new" :href="path('/admin/brukere/ny')">{{ t('admin.users.create') }}</Link>
         <form class="admin-search" role="search" @submit.prevent="visit({}, true)">
             <input
                 :value="search"
@@ -204,7 +204,7 @@ function deleteSelected() {
             @sort="sortBy"
         >
             <template #name="{ row }">
-                <Link class="admin-link" :href="path(`/admin/users/${row.id}`)">{{ row.name }}</Link>
+                <Link class="admin-link" :href="path(`/admin/brukere/${row.id}`)">{{ row.name }}</Link>
             </template>
             <template #username="{ row }">@{{ row.username }}</template>
             <template #email="{ row }">{{ row.email }}</template>

@@ -140,7 +140,7 @@ async fn adding_a_passkey_keeps_the_public_key_and_lists_it(app: Application) ->
     assert_eq!(rows[0].user_id, user.id);
 
     // The profile lists it, with a notice the next page shows once.
-    let profile = app.get("/profile").with_cookies_from(&session).await;
+    let profile = app.get("/profil").with_cookies_from(&session).await;
     profile
         .assert_inertia()
         .component("account/Profile")
@@ -248,7 +248,11 @@ async fn adding_is_for_a_signed_in_account_and_answers_json_with_a_401(app: Appl
             .await
             .assert_status(401);
         // A form post is sent to the login page of the same language.
-        let login = if path.starts_with("/en") { "/en/login" } else { "/login" };
+        let login = if path.starts_with("/en") {
+            "/en/logg-inn"
+        } else {
+            "/logg-inn"
+        };
         app.post(path).await.assert_redirect_to(login);
     }
 }
@@ -295,7 +299,7 @@ async fn a_challenge_is_used_once(app: Application) -> laravel::Result<()> {
     app.delete(format!("/profile/passkeys/{id}"))
         .with_cookies_from(&session)
         .await
-        .assert_redirect_to("/profile");
+        .assert_redirect_to("/profil");
     refused(
         &app.post("/profile/passkeys")
             .with_cookies_from(&session)
@@ -420,7 +424,7 @@ async fn a_default_name_is_never_one_the_account_has_already(app: Application) -
     app.delete(format!("/profile/passkeys/{first}"))
         .with_cookies_from(&session)
         .await
-        .assert_redirect_to("/profile");
+        .assert_redirect_to("/profil");
     add(&app, &session, &mut Authenticator::new(4)).await.assert_status(201);
     // One the person named like a default is skipped too.
     let second = passkeys_of(&user).await[0].id;
@@ -428,7 +432,7 @@ async fn a_default_name_is_never_one_the_account_has_already(app: Application) -
         .with_cookies_from(&session)
         .form([("name", "Passnøkkel 5")])
         .await
-        .assert_redirect_to("/profile");
+        .assert_redirect_to("/profil");
     add(&app, &session, &mut Authenticator::new(5)).await.assert_status(201);
 
     let names: Vec<_> = passkeys_of(&user)
@@ -691,7 +695,7 @@ async fn a_sign_in_is_recent_for_ten_minutes(app: Application) -> laravel::Resul
             .await,
     );
     // Nothing else about the session changed: it is signed in as before.
-    app.get("/profile").with_cookies_from(&session).await.assert_ok();
+    app.get("/profil").with_cookies_from(&session).await.assert_ok();
 
     Ok(())
 }
@@ -739,7 +743,7 @@ async fn a_browser_brought_back_by_its_cookie_has_no_recent_sign_in(app: Applica
         .await;
 
     unconfirmed(&back);
-    app.get("/profile").with_cookies_from(&back).await.assert_ok();
+    app.get("/profil").with_cookies_from(&back).await.assert_ok();
     unconfirmed(&start_adding(&app, &back).await);
 
     Ok(())
@@ -776,7 +780,7 @@ async fn registering_and_logging_in_with_a_passkey_are_recent_sign_ins(app: Appl
             ("password", test_password()),
         ])
         .await;
-    registered.assert_redirect_to("/profile");
+    registered.assert_redirect_to("/profil");
     start_adding(&app, &registered).await.assert_ok();
     app.travel(11.minutes());
     unconfirmed(&start_adding(&app, &registered).await);
@@ -801,7 +805,7 @@ async fn changing_the_password_is_a_recent_sign_in_and_logging_out_elsewhere_is_
 
     // "Log out everywhere else" asks for no password, so it proves nothing about who pressed it.
     let elsewhere = app.delete("/profile/sign-ins").with_cookies_from(&session).await;
-    elsewhere.assert_redirect_to("/profile");
+    elsewhere.assert_redirect_to("/profil");
     unconfirmed(&start_adding(&app, &elsewhere).await);
 
     let changed = app
@@ -809,7 +813,7 @@ async fn changing_the_password_is_a_recent_sign_in_and_logging_out_elsewhere_is_
         .with_cookies_from(&elsewhere)
         .form([("current_password", test_password()), ("password", "battery-staple")])
         .await;
-    changed.assert_redirect_to("/profile");
+    changed.assert_redirect_to("/profil");
     start_adding(&app, &changed).await.assert_ok();
 
     Ok(())
@@ -1105,7 +1109,7 @@ async fn a_passkey_logs_in_like_a_password_does(app: Application) -> laravel::Re
     let response = log_in(&app, &started, &phone, 1).await;
 
     response.assert_ok();
-    assert_eq!(response.json(), json!({ "redirect": "/profile" }));
+    assert_eq!(response.json(), json!({ "redirect": "/profil" }));
     response.assert_authenticated_as(&user);
     // The device is remembered, as after a password login.
     let kept = response
@@ -1118,7 +1122,7 @@ async fn a_passkey_logs_in_like_a_password_does(app: Application) -> laravel::Re
         .to_owned();
     assert!(kept.contains("Max-Age=34560000"), "400 days: {kept}");
     assert_eq!(response.cookie("remember_web"), None);
-    app.get("/profile").with_cookies_from(&response).await.assert_ok();
+    app.get("/profil").with_cookies_from(&response).await.assert_ok();
     let id = user.id;
     let rows = db::query!("SELECT count(*) FROM browser_sign_ins WHERE user_id = {id}")
         .scalar::<i64>()
@@ -1191,7 +1195,7 @@ async fn the_login_goes_to_the_profile_of_the_pages_language(app: Application) -
             .await;
 
         response.assert_ok();
-        assert_eq!(response.json(), json!({ "redirect": locale.path("/profile") }));
+        assert_eq!(response.json(), json!({ "redirect": locale.path("/profil") }));
     }
 
     Ok(())
@@ -1208,11 +1212,11 @@ async fn the_session_is_new_after_a_passkey_login(app: Application) -> laravel::
     login.assert_ok();
 
     // ... and the logged-in session has another id: the planted one is a guest's, and stays one.
-    app.get("/profile")
+    app.get("/profil")
         .with_cookies_from(&planted)
         .await
-        .assert_redirect_to("/login");
-    app.get("/profile").with_cookies_from(&login).await.assert_ok();
+        .assert_redirect_to("/logg-inn");
+    app.get("/profil").with_cookies_from(&login).await.assert_ok();
 
     Ok(())
 }
@@ -1567,7 +1571,7 @@ async fn a_removed_passkey_no_longer_logs_in(app: Application) -> laravel::Resul
     app.delete(format!("/profile/passkeys/{id}"))
         .with_cookies_from(&session)
         .await
-        .assert_redirect_to("/profile");
+        .assert_redirect_to("/profil");
     app.post("/logout").with_cookies_from(&session).await;
 
     let started = start_login(&app, "").await;
@@ -1585,7 +1589,7 @@ async fn the_login_ceremony_is_for_guests(app: Application) -> laravel::Result<(
             app.post(locale.path(path))
                 .acting_as(&user)
                 .await
-                .assert_redirect_to(locale.path("/profile"));
+                .assert_redirect_to(locale.path("/profil"));
         }
     }
 
@@ -1642,7 +1646,7 @@ async fn each_rule_of_the_rename_is_enforced_and_a_refusal_changes_nothing(app: 
         let response = app
             .put(format!("/profile/passkeys/{id}"))
             .with_cookies_from(&session)
-            .from("/profile")
+            .from("/profil")
             .form([("name", name)])
             .await;
         response.assert_redirect_back_with_errors(&["name"]);
@@ -1654,7 +1658,7 @@ async fn each_rule_of_the_rename_is_enforced_and_a_refusal_changes_nothing(app: 
         .with_cookies_from(&session)
         .form([("name", "x".repeat(60))])
         .await
-        .assert_redirect_to("/profile");
+        .assert_redirect_to("/profil");
 
     Ok(())
 }
@@ -1679,7 +1683,7 @@ async fn removing_the_last_passkey_is_allowed_and_the_password_still_logs_in(app
     assert!(passkeys_of(&user).await.is_empty());
     password_login(&app, "mari@example.com")
         .await
-        .assert_redirect_to("/profile");
+        .assert_redirect_to("/profil");
 
     Ok(())
 }
@@ -1721,7 +1725,7 @@ async fn the_profile_lists_only_its_own_passkeys(app: Application) -> laravel::R
     kari().await?;
     let karis = password_login(&app, "kari@example.com").await;
 
-    app.get("/profile")
+    app.get("/profil")
         .with_cookies_from(&karis)
         .await
         .assert_inertia()

@@ -48,7 +48,11 @@ async fn only_the_configured_account_can_sign_in_in_each_language(app: Applicati
     let owner = account("mari").await?;
     let other = administrator("kari").await?;
     for locale in Locale::ALL {
-        let page = app.get(locale.path("/login")).with_ip(LOCAL).header("host", HOST).await;
+        let page = app
+            .get(locale.path("/logg-inn"))
+            .with_ip(LOCAL)
+            .header("host", HOST)
+            .await;
         page.assert_ok().assert_dont_see("mari@example.com");
         page.assert_inertia()
             .equals("localLogin.profile", locale.t("dev_login.profile"))
@@ -61,7 +65,7 @@ async fn only_the_configured_account_can_sign_in_in_each_language(app: Applicati
             .form([("username", "kari"), ("next", "//example.org")])
             .await;
         entered
-            .assert_redirect_to(locale.path("/profile"))
+            .assert_redirect_to(locale.path("/profil"))
             .assert_authenticated_as(&owner);
         app.get("/admin").with_cookies_from(&entered).await.assert_status(404);
         app.post("/profile/passkeys/options")
@@ -77,7 +81,7 @@ async fn only_the_configured_account_can_sign_in_in_each_language(app: Applicati
     press(&app, "/login/local")
         .with_cookies_from(&signed_in)
         .await
-        .assert_redirect_to("/profile")
+        .assert_redirect_to("/profil")
         .assert_authenticated_as(&other);
     Ok(())
 }
@@ -85,11 +89,11 @@ async fn only_the_configured_account_can_sign_in_in_each_language(app: Applicati
 #[laravel::test(app = local)]
 async fn admin_returns_to_the_requested_panel_without_storing_confirmation(app: Application) -> laravel::Result<()> {
     let owner = administrator("mari").await?;
-    let path = "/nn/admin/users?page=2";
+    let path = "/nn/admin/brukere?page=2";
     let guest = app.get(path).with_ip(LOCAL).header("host", HOST).await;
-    guest.assert_redirect_to("/nn/login");
+    guest.assert_redirect_to("/nn/logg-inn");
     let page = app
-        .get("/nn/login")
+        .get("/nn/logg-inn")
         .with_cookies_from(&guest)
         .with_ip(LOCAL)
         .header("host", HOST)
@@ -109,13 +113,13 @@ async fn admin_returns_to_the_requested_panel_without_storing_confirmation(app: 
         .with_ip([203, 0, 113, 9])
         .header("host", HOST)
         .await
-        .assert_redirect_to("/nn/admin/confirm");
+        .assert_redirect_to("/nn/admin/bekreft");
     app.post("/profile/passkeys/options")
         .with_cookies_from(&entered)
         .await
         .assert_status(423);
     press(&app, "/login/local-panel").await.assert_redirect_to("/admin");
-    let guest = app.get("/es/admin/actions").with_ip(LOCAL).header("host", HOST).await;
+    let guest = app.get("/es/admin/logg").with_ip(LOCAL).header("host", HOST).await;
     press(&app, "/en/login/local-panel")
         .with_cookies_from(&guest)
         .await
@@ -124,7 +128,7 @@ async fn admin_returns_to_the_requested_panel_without_storing_confirmation(app: 
 }
 
 async fn unavailable(app: &Application) {
-    app.get("/login")
+    app.get("/logg-inn")
         .with_ip(LOCAL)
         .header("host", HOST)
         .await
@@ -160,7 +164,7 @@ async fn the_listener_origin_and_owner_must_all_match(app: Application) -> larav
         (BRIDGE, HOST),
         ([203, 0, 113, 1], HOST),
     ] {
-        app.get("/login")
+        app.get("/logg-inn")
             .with_ip(ip)
             .header("host", host)
             .await
@@ -247,7 +251,7 @@ async fn only_the_docker_gateway_can_skip_the_prompt_for_the_owner(app: Applicat
         .header("host", HOST)
         .acting_as(&other)
         .await
-        .assert_redirect_to("/admin/confirm");
+        .assert_redirect_to("/admin/bekreft");
     let peer = [172, 19, 0, 2];
     app.post("/login/local-panel")
         .with_ip(peer)
@@ -261,6 +265,6 @@ async fn only_the_docker_gateway_can_skip_the_prompt_for_the_owner(app: Applicat
         .header("host", HOST)
         .with_cookies_from(&entered)
         .await
-        .assert_redirect_to("/admin/confirm");
+        .assert_redirect_to("/admin/bekreft");
     Ok(())
 }

@@ -7,10 +7,10 @@ const { t, path } = useI18n();
 
 <template>
     <div class="row flex-wrap justify-center">
-        <a class="btn plain" :href="path('/privacy')" target="_blank" rel="noopener noreferrer">
+        <a class="btn plain" :href="path('/personvern')" target="_blank" rel="noopener noreferrer">
             {{ t('nav.about_privacy') }}
         </a>
-        <a class="btn plain" :href="path('/terms')" target="_blank" rel="noopener noreferrer">
+        <a class="btn plain" :href="path('/vilkar')" target="_blank" rel="noopener noreferrer">
             {{ t('nav.about_terms') }}
         </a>
     </div>

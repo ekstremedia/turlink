@@ -142,10 +142,10 @@ async function confirm() {
                 </template>
             </div>
             <div v-if="guest" class="row confirm">
-                <a class="btn outline" :href="path('/login')" target="_blank" rel="noopener noreferrer">{{
+                <a class="btn outline" :href="path('/logg-inn')" target="_blank" rel="noopener noreferrer">{{
                     t('nav.login')
                 }}</a>
-                <a class="btn primary" :href="path('/register')" target="_blank" rel="noopener noreferrer">{{
+                <a class="btn primary" :href="path('/opprett-konto')" target="_blank" rel="noopener noreferrer">{{
                     t('nav.register')
                 }}</a>
             </div>

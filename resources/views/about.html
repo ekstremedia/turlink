@@ -1,7 +1,8 @@
 {#
-    The common questions and their answers, `/about` (src/http/handlers/about.rs): each question is a heading and its answer begins
-    in the first sentence under it, so that a person, a search engine and an assistant all find it (docs/seo.md). A plain view like the
-    front page: one response, CSS inline, inline theme and language scripts and nothing from other hosts. Every text is lang/<code>.json (`t`).
+    The common questions and their answers, `/om` (src/http/handlers/about.rs): each question is a heading and its
+    answer begins in the first sentence under it, so that a person, a search engine and an assistant all find it
+    (docs/seo.md). A plain view like the front page: one response, CSS inline, inline theme and language scripts and
+    nothing from other hosts. Every text is lang/<code>.json (`t`).
 -#}
 {%- macro icon(name, size=20) -%}
 <svg aria-hidden="true" width="{{ size }}" height="{{ size }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">{{ icons[name] | safe }}</svg>

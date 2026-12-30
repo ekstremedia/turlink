@@ -339,7 +339,7 @@ export async function scenario(
     const server = createServer(async (req, res) => {
         requests.push(req.url);
         if (await respond?.(req, res)) return;
-        if (req.url === '/gpx') return res.end('<script src="/build/assets/app.js"></script>');
+        if (req.url === '/rediger-kart') return res.end('<script src="/build/assets/app.js"></script>');
         if (req.url === '/api/auth/altcha') {
             assert.equal(req.method, 'GET');
             assert.equal(req.headers.cookie, undefined);

@@ -57,9 +57,9 @@ signs out other devices but keeps the passkeys. Signing in and adding a passkey 
 
 ## The site's own routes
 
-They also exist under `/nn`, `/en` and `/es`. Like any form they need the CSRF token, or `Sec-Fetch-Site: same-origin`
-from the browser. The `POST` routes answer JSON, or an empty `204` from `/profile/confirm`. The others go back to the
-profile.
+They also exist under `/nn`, `/en` and `/es`, and kept their addresses when the profile page moved to `/profil`. Like
+any form they need the CSRF token, or `Sec-Fetch-Site: same-origin` from the browser. The `POST` routes answer JSON, or
+an empty `204` from `/profile/confirm`. The others go back to the profile.
 
 | Route | Does |
 | --- | --- |

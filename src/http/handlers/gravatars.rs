@@ -6,6 +6,7 @@ use laravel::inertia;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 
+use crate::http::handlers::profile;
 use crate::models::User;
 use crate::support::Locale;
 use crate::support::gravatar::{self, Failure};
@@ -47,7 +48,7 @@ pub async fn show(Params(id): Params<String>) -> laravel::Result<Response> {
 pub async fn store(locale: Locale, Authenticated(user): Authenticated<User>) -> laravel::Result<Redirect> {
     let Some(import) = reserve(&user).await? else {
         inertia::flash("notice", "account.gravatar.verify")?;
-        return Ok(Redirect::to(locale.path("/profile")));
+        return Ok(Redirect::to(locale.path(profile::PATH)));
     };
     let owner = user.id;
     let notice = match gravatar::photo(&user.email).await {
@@ -64,7 +65,7 @@ pub async fn store(locale: Locale, Authenticated(user): Authenticated<User>) -> 
         }
     };
     inertia::flash("notice", notice)?;
-    Ok(Redirect::to(locale.path("/profile")))
+    Ok(Redirect::to(locale.path(profile::PATH)))
 }
 
 /// Lock and recheck the current email before sending its hash, even if the signed-in profile is stale.
@@ -99,7 +100,7 @@ pub async fn destroy(locale: Locale, Authenticated(user): Authenticated<User>) -
         .statement()
         .await?;
     inertia::flash("notice", "account.gravatar.removed")?;
-    Ok(Redirect::to(locale.path("/profile")))
+    Ok(Redirect::to(locale.path(profile::PATH)))
 }
 
 #[cfg(test)]
@@ -121,7 +122,7 @@ mod tests {
         app.delete("/profile/gravatar")
             .acting_as(&user)
             .await
-            .assert_redirect_to("/profile");
+            .assert_redirect_to("/profil");
         assert!(!save(user.id, delayed, b"late").await?);
         assert_eq!(current(user.id).await?, (None, false));
         Ok(())

@@ -48,7 +48,7 @@ function someone(code: Code) {
 const field = (page: Page, code: Code, key: string) => page.getByLabel(t(code, key), { exact: true });
 
 async function logIn(page: Page, code: Code, who: { prefix: string; email: string }, password = PASSWORD) {
-    await page.goto(`${who.prefix}/login`);
+    await page.goto(`${who.prefix}/logg-inn`);
     await field(page, code, 'account.field.email').fill(who.email);
     await field(page, code, 'account.field.password').fill(password);
     await page.getByRole('button', { name: t(code, 'account.login.submit'), exact: true }).click();
@@ -67,18 +67,21 @@ for (const code of Object.keys(LANGUAGES) as Code[]) {
         await expect(page.getByRole('heading', { level: 1 })).toHaveText(who.name);
         await expect(page).toHaveTitle(new RegExp(`^${t(code, 'account.profile.title')}`));
         await expect(page.getByRole('status')).toHaveText(t(code, 'account.notice.registered'));
-        for (const document of ['privacy', 'terms']) {
+        for (const [document, address] of [
+            ['privacy', 'personvern'],
+            ['terms', 'vilkar'],
+        ]) {
             await expect(
                 page.getByRole('link', { name: t(code, `nav.about_${document}`), exact: true }),
-            ).toHaveAttribute('href', `${who.prefix}/${document}`);
+            ).toHaveAttribute('href', `${who.prefix}/${address}`);
         }
         await expect(page.locator('[data-detail="username"]')).toHaveText(`@${who.username}`);
         await expect(page.locator('[data-detail="email"]')).toHaveText(who.email);
         expect(await hint(page)).not.toBeNull();
 
         // A guest page is not for someone who is signed in.
-        await page.goto(`${who.prefix}/login`);
-        await expect(page).toHaveURL(`${who.prefix}/profile`);
+        await page.goto(`${who.prefix}/logg-inn`);
+        await expect(page).toHaveURL(`${who.prefix}/profil`);
 
         // The landing page is cached and knows nothing of the session: the device's hint is what shows "My profile".
         await page.goto(who.prefix || '/');
@@ -86,11 +89,11 @@ for (const code of Object.keys(LANGUAGES) as Code[]) {
         await expect(profileLink).toBeVisible();
         await expect(page.getByRole('link', { name: t(code, 'nav.login') })).toBeHidden();
         await profileLink.click();
-        await expect(page).toHaveURL(`${who.prefix}/profile`);
+        await expect(page).toHaveURL(`${who.prefix}/profil`);
 
         // Edit: the form starts as the profile is, a refusal says why, and a save leads back with a notice.
         await page.getByRole('link', { name: t(code, 'account.profile.edit') }).click();
-        await expect(page).toHaveURL(`${who.prefix}/profile/edit`);
+        await expect(page).toHaveURL(`${who.prefix}/profil/rediger`);
         await expect(field(page, code, 'account.field.name')).toHaveValue(who.name);
         await field(page, code, 'account.field.username').fill('no');
         await page.getByRole('button', { name: t(code, 'account.edit.submit') }).click();
@@ -108,7 +111,7 @@ for (const code of Object.keys(LANGUAGES) as Code[]) {
         await expect(current).toHaveValue('');
         await current.fill(PASSWORD);
         await page.getByRole('button', { name: t(code, 'account.edit.submit') }).click();
-        await expect(page).toHaveURL(`${who.prefix}/profile`);
+        await expect(page).toHaveURL(`${who.prefix}/profil`);
         await expect(page.getByRole('heading', { level: 1 })).toHaveText(updated.name);
         await expect(page.locator('[data-detail="username"]')).toHaveText(`@${updated.username}`);
         await expect(page.locator('[data-detail="email"]')).toHaveText(updated.email);
@@ -129,7 +132,7 @@ for (const code of Object.keys(LANGUAGES) as Code[]) {
             );
         expect(air).toBeGreaterThanOrEqual(16);
         await page.getByRole('button', { name: t(code, 'account.change_password.submit') }).click();
-        await expect(page).toHaveURL(`${who.prefix}/profile`);
+        await expect(page).toHaveURL(`${who.prefix}/profil`);
         await expect(page.getByRole('status')).toHaveText(t(code, 'account.notice.password_changed'));
 
         // Log out: the landing page, in the same language, with the hint gone, and the profile is closed again.
@@ -138,8 +141,8 @@ for (const code of Object.keys(LANGUAGES) as Code[]) {
         expect(await hint(page)).toBeNull();
         await expect(page.getByRole('link', { name: t(code, 'nav.login') })).toBeVisible();
         await expect(page.getByRole('link', { name: t(code, 'nav.profile') })).toBeHidden();
-        await page.goto(`${who.prefix}/profile`);
-        await expect(page).toHaveURL(`${who.prefix}/login`);
+        await page.goto(`${who.prefix}/profil`);
+        await expect(page).toHaveURL(`${who.prefix}/logg-inn`);
 
         // A wrong password is refused with one answer, and the form keeps the email and drops the password.
         await logIn(page, code, updated, 'not the password');
@@ -150,7 +153,7 @@ for (const code of Object.keys(LANGUAGES) as Code[]) {
 
         // The new address signs in, and all three changes survive a new session.
         await logIn(page, code, updated, changed);
-        await expect(page).toHaveURL(`${who.prefix}/profile`);
+        await expect(page).toHaveURL(`${who.prefix}/profil`);
         await expect(page.getByRole('heading', { level: 1 })).toHaveText(updated.name);
         await expect(page.locator('[data-detail="username"]')).toHaveText(`@${updated.username}`);
         await expect(page.locator('[data-detail="email"]')).toHaveText(updated.email);
@@ -163,7 +166,7 @@ for (const code of Object.keys(LANGUAGES) as Code[]) {
         await dialog.getByLabel(t(code, 'account.field.password'), { exact: true }).fill('not the password');
         await dialog.getByRole('button', { name: t(code, 'account.profile.delete') }).click();
         await expect(dialog.getByText(t(code, 'account.error.password_wrong'))).toBeVisible();
-        await expect(page).toHaveURL(`${who.prefix}/profile`);
+        await expect(page).toHaveURL(`${who.prefix}/profil`);
         expect(await hint(page)).not.toBeNull();
 
         await dialog.getByLabel(t(code, 'account.field.password'), { exact: true }).fill(changed);
@@ -188,7 +191,7 @@ test('the links below the headings switch between login and signup in the curren
     await page.setViewportSize({ width: 375, height: 667 });
     for (const code of ['nb', 'nn', 'en', 'es'] as const) {
         const prefix = code === 'nb' ? '' : `/${code}`;
-        await page.goto(`${prefix}/login`);
+        await page.goto(`${prefix}/logg-inn`);
         const prompt = page.locator('form > h1 + .enter-switch');
         await expect(prompt).toContainText(t(code, 'account.login.no_account'));
         await page.evaluate(() => document.fonts.ready);
@@ -199,13 +202,13 @@ test('the links below the headings switch between login and signup in the curren
         await expect(tools.locator('[data-theme-switch]')).toBeInViewport({ ratio: 1 });
         const controls = await tools.boundingBox();
         await prompt.getByRole('link', { name: t(code, 'nav.register') }).click();
-        await expect(page).toHaveURL(`${prefix}/register`);
+        await expect(page).toHaveURL(`${prefix}/opprett-konto`);
         await expect(page.locator('form .enter-intro')).toHaveCount(0);
         await expect(prompt).toContainText(t(code, 'account.register.has_account'));
         expect(await brand.boundingBox()).toEqual(position);
         expect(await tools.boundingBox()).toEqual(controls);
         await prompt.getByRole('link', { name: t(code, 'nav.login') }).click();
-        await expect(page).toHaveURL(`${prefix}/login`);
+        await expect(page).toHaveURL(`${prefix}/logg-inn`);
         await expect(prompt).toContainText(t(code, 'account.login.no_account'));
         expect(await brand.boundingBox()).toEqual(position);
         expect(await tools.boundingBox()).toEqual(controls);
@@ -215,7 +218,7 @@ test('the links below the headings switch between login and signup in the curren
 test('login slides left for signup and returns from the left, unless motion is reduced', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.emulateMedia({ reducedMotion: 'no-preference' });
-    await page.goto('/login');
+    await page.goto('/logg-inn');
     // Hold the snapshots as soon as the browser creates them, even if a slow frame takes longer than the slide.
     await page.evaluate(() => {
         const start = document.startViewTransition.bind(document);
@@ -230,12 +233,12 @@ test('login slides left for signup and returns from the left, unless motion is r
             return transition;
         };
     });
-    for (const [from, to, direction] of [
-        ['login', 'register', -1],
-        ['register', 'login', 1],
+    for (const [from, to, address, direction] of [
+        ['login', 'register', '/opprett-konto', -1],
+        ['register', 'login', '/logg-inn', 1],
     ] as const) {
         await page.locator('.enter-switch a').click();
-        await expect(page).toHaveURL(`/${to}`);
+        await expect(page).toHaveURL(address);
         await page.waitForFunction(() =>
             document.getAnimations().some((animation) => animation.playState === 'paused'),
         );
@@ -295,7 +298,7 @@ test('ALTCHA runs locally on submit and a failed check can be retried without po
         return route.continue();
     });
 
-    await page.goto('/register');
+    await page.goto('/opprett-konto');
     await expect(page.locator('.enter-note')).toHaveText(t('nb', 'account.register.private'));
     await expect(page.locator('form')).not.toContainText(/altcha/i);
     await field(page, 'nb', 'account.field.username').fill(who.username);
@@ -313,14 +316,14 @@ test('ALTCHA runs locally on submit and a failed check can be retried without po
     await expect(field(page, 'nb', 'account.field.email')).toHaveValue(who.email);
 
     await submit.click();
-    await expect(page).toHaveURL('/profile', { timeout: 30_000 });
+    await expect(page).toHaveURL('/profil', { timeout: 30_000 });
     expect(checks).toBe(2);
     expect(registrations).toBe(1);
     expect(external).toEqual([]);
 });
 
 test('leaving the signup name fills only an untouched empty username', async ({ page }) => {
-    await page.goto('/register');
+    await page.goto('/opprett-konto');
     const name = field(page, 'nb', 'account.field.name');
     const username = field(page, 'nb', 'account.field.username');
     await name.fill('Åse Nord');
@@ -340,7 +343,7 @@ test('a taken full-name suggestion gets four digits and signup uses its own fres
     const occupied = someone('nb').username.padEnd(24, 'x');
     await register(page, (key) => t('nb', key), { username: occupied });
     await page.context().clearCookies();
-    await page.goto('/register');
+    await page.goto('/opprett-konto');
     const name = field(page, 'nb', 'account.field.name');
     const username = field(page, 'nb', 'account.field.username');
     let challenges = 0;
@@ -365,7 +368,7 @@ test('a taken full-name suggestion gets four digits and signup uses its own fres
     const terms = page.locator('input[name="terms_version"]');
     if (await terms.count()) await terms.check();
     await page.getByRole('button', { name: t('nb', 'account.register.submit') }).click();
-    await expect(page).toHaveURL('/profile', { timeout: 30_000 });
+    await expect(page).toHaveURL('/profil', { timeout: 30_000 });
     await expect(page.locator('[data-detail="username"]')).toHaveText(`@${offered}`);
     expect(challenges).toBe(2);
 });
@@ -373,7 +376,7 @@ test('a taken full-name suggestion gets four digits and signup uses its own fres
 test('an empty register form says what is missing, in the language of the page, and puts the cursor on the first field', async ({
     page,
 }) => {
-    await page.goto('/es/register');
+    await page.goto('/es/opprett-konto');
     await page.getByRole('button', { name: t('es', 'account.register.submit') }).click();
 
     for (const key of ['name_required', 'username_required', 'email_required', 'password_required']) {
@@ -389,13 +392,13 @@ test('an empty register form says what is missing, in the language of the page, 
 
 test('Register is all in sight without scrolling, on a phone and on a computer', async ({ page }) => {
     for (const [width, height, whole, path] of [
-        [390, 844, true, '/register'],
-        [360, 740, true, '/register'],
-        [1280, 800, true, '/register'],
-        [1280, 800, true, '/en/register'],
-        [1366, 768, true, '/register'],
+        [390, 844, true, '/opprett-konto'],
+        [360, 740, true, '/opprett-konto'],
+        [1280, 800, true, '/opprett-konto'],
+        [1280, 800, true, '/en/opprett-konto'],
+        [1366, 768, true, '/opprett-konto'],
         // The smallest iPhone with its browser's bars showing: the button is in sight, and the foot line a little below.
-        [375, 667, false, '/register'],
+        [375, 667, false, '/opprett-konto'],
     ] as const) {
         await page.setViewportSize({ width, height });
         await page.goto(path);
@@ -408,7 +411,7 @@ test('Register is all in sight without scrolling, on a phone and on a computer',
 
 test('what a refused form says stands on the page’s ground, and not on the photograph', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto('/register');
+    await page.goto('/opprett-konto');
     await field(page, 'nb', 'account.field.password').fill('1234567');
     await page.getByRole('button', { name: t('nb', 'account.register.submit') }).click();
     await expect(page.locator('.field-error').first()).toBeVisible();
@@ -424,7 +427,7 @@ test('what a refused form says stands on the page’s ground, and not on the pho
 });
 
 test('the password can be shown and hidden, and a short one is refused', async ({ page }) => {
-    await page.goto('/register');
+    await page.goto('/opprett-konto');
     const password = field(page, 'nb', 'account.field.password');
     await password.fill('1234567');
     await expect(password).toHaveAttribute('type', 'password');
@@ -440,10 +443,10 @@ test('the password can be shown and hidden, and a short one is refused', async (
 
 test('the profile and its edit page are closed to a visitor who is not signed in', async ({ page }) => {
     for (const [path, goes] of [
-        ['/profile', '/login'],
-        ['/profile/edit', '/login'],
-        ['/en/profile', '/en/login'],
-        ['/nn/profile/edit', '/nn/login'],
+        ['/profil', '/logg-inn'],
+        ['/profil/rediger', '/logg-inn'],
+        ['/en/profil', '/en/logg-inn'],
+        ['/nn/profil/rediger', '/nn/logg-inn'],
     ]) {
         await page.goto(path!);
         await expect(page).toHaveURL(goes!);
@@ -480,7 +483,7 @@ test('on a phone the account links are in the menu, and follow whether this devi
     await page.keyboard.press('Escape');
 
     // And after logging out, the two ways in are back.
-    await page.goto('/profile');
+    await page.goto('/profil');
     await page.getByRole('button', { name: t('nb', 'account.profile.logout') }).click();
     await expect(page).toHaveURL('/');
     await page.goto('/finnes-ikke');
@@ -493,7 +496,7 @@ test('a field of the login form is its whole row, its error stands in the row, a
     page,
 }) => {
     await page.setViewportSize({ width: 320, height: 640 });
-    await page.goto('/es/login');
+    await page.goto('/es/logg-inn');
     const email = field(page, 'es', 'account.field.email');
     const row = page.locator('.field-row').first();
     const box = (await row.boundingBox())!;
@@ -544,9 +547,9 @@ test('the Spanish site header keeps every action in reach at larger text sizes',
 
 test('the English signup link fits below the login heading and leaves the header clear at 320 px', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
-    await page.goto('/en/login');
+    await page.goto('/en/logg-inn');
     const signup = page.locator('form > h1 + .enter-switch').getByRole('link', { name: t('en', 'nav.register') });
-    await expect(signup).toHaveAttribute('href', '/en/register');
+    await expect(signup).toHaveAttribute('href', '/en/opprett-konto');
     await page.evaluate(() => document.fonts.ready);
     await expect(signup).toBeInViewport({ ratio: 1 });
     const title = (await page.locator('form > h1').boundingBox())!;
@@ -573,8 +576,8 @@ test('the phone profile keeps theme and language in the header and changes langu
     await page.getByRole('button', { name: t('nb', 'account.sign_ins.title') }).click();
     await header.locator('.lang > summary').click();
     await header.locator('.lang a[hreflang="es"]').click();
-    await expect(page).toHaveURL('/es/profile');
-    await expect(header.getByRole('link', { name: t('es', 'nav.to_map') })).toHaveAttribute('href', '/es/map');
+    await expect(page).toHaveURL('/es/profil');
+    await expect(header.getByRole('link', { name: t('es', 'nav.to_map') })).toHaveAttribute('href', '/es/kart');
     await expect(page.getByRole('button', { name: t('es', 'account.sign_ins.title') })).toHaveAttribute(
         'aria-expanded',
         'true',
@@ -593,13 +596,13 @@ test('editing on a phone keeps the draft when changing theme and language from t
     await header.getByRole('button', { name: t('nb', 'nav.theme_light') }).click();
     await header.locator('.lang > summary').click();
     await header.locator('.lang a[hreflang="es"]').click();
-    await expect(page).toHaveURL('/es/profile/edit');
+    await expect(page).toHaveURL('/es/profil/rediger');
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
     await expect(field(page, 'es', 'account.field.name')).toHaveValue(who.renamed);
     const back = header.getByRole('link', { name: t('es', 'nav.profile') });
-    await expect(back).toHaveAttribute('href', '/es/profile');
+    await expect(back).toHaveAttribute('href', '/es/profil');
     await back.click();
-    await expect(page).toHaveURL('/es/profile');
+    await expect(page).toHaveURL('/es/profil');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(who.name);
 });
 
@@ -618,7 +621,7 @@ test('account pages fetch only the selected ridge photo on phones', async ({ pag
             await page.goto('about:blank');
             await page.emulateMedia({ colorScheme });
             const photo = colorScheme === 'dark' ? 'sunset' : 'daylight';
-            for (const path of signedIn ? ['/profile', '/profile/edit', '/friends'] : ['/register', '/login']) {
+            for (const path of signedIn ? ['/profil', '/profil/rediger', '/venner'] : ['/opprett-konto', '/logg-inn']) {
                 photos.length = 0;
                 await page.goto(path, { waitUntil: 'networkidle' });
                 await expect(page).toHaveURL(path);
@@ -667,7 +670,7 @@ test('a setting is saved the moment it is changed, survives a reload, and goes b
     await isSaved();
     // Back to the page from another, which Inertia draws from its history, and then from the server.
     await page.getByRole('link', { name: nb('account.profile.edit') }).click();
-    await expect(page).toHaveURL('/profile/edit');
+    await expect(page).toHaveURL('/profil/rediger');
     await page.goBack();
     await isSaved();
     await page.reload();
@@ -691,7 +694,7 @@ test('a setting is never saved for another account that has signed in to the bro
     const first = someone('nb');
     await register(page, nb, first);
     const other = await page.context().newPage();
-    await other.goto('/profile');
+    await other.goto('/profil');
     await other.getByRole('button', { name: nb('account.profile.logout') }).click();
     await expect(other).toHaveURL('/');
     const second = { ...someone('nb'), name: 'Per Prøvesen' };
@@ -712,7 +715,7 @@ test('a long name and a long address do not widen the profile on a 320 px phone,
     const nb = (key: string) => t('nb', key);
     const who = someone('nb');
     await register(page, nb, { ...who, name: `Kristoffer ${'Bjørnsen'.repeat(9)}` });
-    await page.goto('/profile/edit');
+    await page.goto('/profil/rediger');
     const long = `${who.username}.${'w'.repeat(30)}@${'example'.repeat(6)}.com`;
     await field(page, 'nb', 'account.field.email').fill(long);
     await field(page, 'nb', 'account.edit.password').fill(PASSWORD);
@@ -723,13 +726,13 @@ test('a long name and a long address do not widen the profile on a 320 px phone,
     // The address is said again, inside a sentence, once the link for a forgotten password is sent to it.
     const forgot = { name: nb('account.forgot.title'), exact: true };
     const sent = nb('account.forgot.sent_own').replace('{email}', long);
-    await page.goto('/profile/edit');
+    await page.goto('/profil/rediger');
     await page.getByRole('button', forgot).click();
     await expect(page.getByText(sent, { exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
 
     // A modal dialog scrolls by itself, so what is too wide in it never widens the document.
-    await page.goto('/profile');
+    await page.goto('/profil');
     await page.getByRole('button', { name: nb('account.profile.delete'), exact: true }).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByRole('button', forgot).click();
@@ -753,7 +756,7 @@ test('a long name and a long address do not widen the profile on a 320 px phone,
 });
 
 test('the language links keep the page: the register form in another language is the same form', async ({ page }) => {
-    await page.goto('/register');
+    await page.goto('/opprett-konto');
     const name = page.locator('input[name="name"]');
     await name.fill('Test walker');
     const trigger = page.locator('.lang > summary');
@@ -769,7 +772,7 @@ test('the language links keep the page: the register form in another language is
     expect(english).not.toBe(norwegian);
     await page.getByRole('link', { name: 'English' }).click();
 
-    await expect(page).toHaveURL('/en/register');
+    await expect(page).toHaveURL('/en/opprett-konto');
     await expect(name).toHaveValue('Test walker');
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
     await expect(trigger).toHaveAccessibleName('Language: English');
@@ -790,7 +793,7 @@ test.describe('accessibility of the four pages, in both themes', () => {
             await page.addInitScript((theme) => localStorage.setItem('turlink-theme', theme), theme);
 
             // The guest pages first, then the signed-in ones, each with some errors showing where the page has a form.
-            for (const path of ['/register', '/login']) {
+            for (const path of ['/opprett-konto', '/logg-inn']) {
                 await page.goto(path);
                 await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
                 await page.getByRole('button', { name: /^(Opprett konto|Logg inn)$/ }).click();
@@ -800,10 +803,10 @@ test.describe('accessibility of the four pages, in both themes', () => {
 
             await register(page, (key) => t('nb', key), who);
             await expect(page.getByRole('status')).toBeVisible();
-            await check(page, '/profile');
+            await check(page, '/profil');
 
-            await page.goto('/profile/edit');
-            await check(page, '/profile/edit');
+            await page.goto('/profil/rediger');
+            await check(page, '/profil/rediger');
         });
     }
 
@@ -816,21 +819,21 @@ test.describe('accessibility of the four pages, in both themes', () => {
         const sent = page.getByText(t('nb', 'account.forgot.sent_own', { email: who.email }), { exact: true });
 
         // A new address brings the password field and its link; the line under it once the link is sent.
-        await page.goto('/profile/edit');
+        await page.goto('/profil/rediger');
         await field(page, 'nb', 'account.field.email').fill(`new.${who.email}`);
         await expect(field(page, 'nb', 'account.edit.password')).toBeVisible();
-        await judge(page, '/profile/edit (new address)', { fewest: 5 });
+        await judge(page, '/profil/rediger (new address)', { fewest: 5 });
         await page.locator('form').first().getByRole('button', forgot).click();
         await expect(sent).toBeVisible();
-        await judge(page, '/profile/edit (link sent)', { fewest: 5 });
+        await judge(page, '/profil/rediger (link sent)', { fewest: 5 });
 
         // The delete dialog offers the same.
-        await page.goto('/profile');
+        await page.goto('/profil');
         await page.getByRole('button', { name: t('nb', 'account.profile.delete'), exact: true }).click();
         const dialog = page.getByRole('dialog', { name: t('nb', 'account.delete.title') });
         await dialog.getByRole('button', forgot).click();
         await expect(dialog.getByText(t('nb', 'account.forgot.sent_own', { email: who.email }))).toBeVisible();
-        await judge(page, '/profile (delete)', { dialog: true });
+        await judge(page, '/profil (delete)', { dialog: true });
     });
 
     // The guest pages in every language (they need no account): the same judgement, and the texts are the longest in Spanish.
@@ -848,24 +851,24 @@ test.describe('accessibility of the four pages, in both themes', () => {
                 // A refused register form counts against the 20 an hour of the browser's own address: here it is
                 // judged as it opens (its errors are judged by the test above), the login form (30 a minute) with
                 // its errors showing.
-                await page.goto(`${prefix}/register`);
+                await page.goto(`${prefix}/opprett-konto`);
                 await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-                await check(page, `${prefix}/register`);
+                await check(page, `${prefix}/opprett-konto`);
 
-                await page.goto(`${prefix}/login`);
+                await page.goto(`${prefix}/logg-inn`);
                 await page.locator('main form button[type="submit"]').click();
                 await expect(page.locator('.field-error').first()).toBeVisible();
-                await check(page, `${prefix}/login`);
+                await check(page, `${prefix}/logg-inn`);
 
                 // The forgotten password: the form, and what a dead link shows. Neither sends a mail.
-                await page.goto(`${prefix}/forgot-password`);
+                await page.goto(`${prefix}/glemt-passord`);
                 await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-                await check(page, `${prefix}/forgot-password`);
+                await check(page, `${prefix}/glemt-passord`);
 
-                await page.goto(`${prefix}/reset-password/dead?email=nobody%40example.com`);
+                await page.goto(`${prefix}/nytt-passord/dead?email=nobody%40example.com`);
                 await expect(page.getByRole('alert')).toBeVisible();
                 // Five stops: the brand, the header's link, the button, the language and the theme.
-                await check(page, `${prefix}/reset-password`, 4);
+                await check(page, `${prefix}/nytt-passord`, 4);
             });
         }
     }

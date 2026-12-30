@@ -1,10 +1,12 @@
 //! Addresses of a public route on the map, for what is read outside the site. An installed app takes over every link to
-//! `/map` and reads only what is after the `#`, so the route is named there (`docs/web-map.md`, "Addresses").
+//! the map and reads only what is after the `#`, so the route is named there (`docs/web-map.md`, "Addresses").
 //! `resources/js/map/view-link.ts` reads and writes the same on the website.
 
 use std::f64::consts::TAU;
 
 use laravel::str::Uuid;
+
+use crate::support::public_pages::PublicPage;
 
 /// The digits of a route's code, `0` first.
 const DIGITS: &[u8; 62] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
@@ -20,7 +22,7 @@ const ROUTE_PX: f64 = 280.0;
 /// The farthest out and the closest that a link goes. A short path needs something around it to be recognised by.
 const ZOOMS: (f64, f64) = (4.0, 15.0);
 
-/// `/map#zoom/latitude/longitude&r=code`: the route selected, and all of `[west, south, east, north]` in sight.
+/// `/kart#zoom/latitude/longitude&r=code`: the route selected, and all of `[west, south, east, north]` in sight.
 pub fn to_route(id: Uuid, [west, south, east, north]: [f64; 4]) -> String {
     let up = |lat: f64| lat.to_radians().tan().asinh() / TAU;
     let side = ((east - west) / 360.0).max(up(north) - up(south));
@@ -30,7 +32,7 @@ pub fn to_route(id: Uuid, [west, south, east, north]: [f64; 4]) -> String {
     let degrees = |value: f64| (value * 1e5).round() / 1e5;
     let (lat, lon) = (degrees((south + north) / 2.0), degrees((west + east) / 2.0));
 
-    format!("/map#{zoom}/{lat}/{lon}&r={}", code(id))
+    format!("{}#{zoom}/{lat}/{lon}&r={}", PublicPage::Map.path(), code(id))
 }
 
 /// A route's id with fewer characters.
@@ -85,6 +87,6 @@ mod tests {
     /// A route without any extent is still a place to look at.
     #[test]
     fn one_point_is_shown_close_by() {
-        assert!(to_route(Uuid::nil(), [10.0, 60.0, 10.0, 60.0]).starts_with("/map#15/60/10&r="));
+        assert!(to_route(Uuid::nil(), [10.0, 60.0, 10.0, 60.0]).starts_with("/kart#15/60/10&r="));
     }
 }

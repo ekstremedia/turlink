@@ -1,13 +1,14 @@
 <script setup lang="ts">
-// The owner's page of one trip, `/trips/{uuid}` (`src/http/handlers/trip_pages.rs`): the trip's numbers, graphs, map and 3D
+// The owner's page of one trip, `/turer/{uuid}` (`src/http/handlers/trip_pages.rs`): the trip's numbers, graphs, map and 3D
 // flyover, owner tools and a share sheet around the server copy (`GET /account/trips/{uuid}`). Only the owner has the page
 // (anyone else gets the same `404` as for a trip that does not exist), and it needs the session, so it is
 // never cached: `private, no-store`.
 //
 // The page is the virtual-DOM component Inertia needs; the trip view is a chunk of its own, loaded on demand (`ServerTripStage`),
-// like /gpx's: what this page carries up front is the bar, the stage's small model and the share sheet. The server sends the
-// trip's uuid, name and whether it is finished, **never a point**: the browser reads the track itself, so a trip's page is as
-// light as the page of a trip that does not exist, and a long trip is thinned by the server's own cap on points, not here.
+// like /rediger-kart's: what this page carries up front is the bar, the stage's small model and the share sheet. The
+// server sends the trip's uuid, name and whether it is finished, **never a point**: the browser reads the track itself,
+// so a trip's page is as light as the page of a trip that does not exist, and a long trip is thinned by the server's
+// own cap on points, not here.
 //
 // A trip still being recorded cannot be shared (the server refuses, `api.error.trip_running`), so the page says so instead of
 // offering the sheet. The GPX is the server's own file (`GET /account/trips/{uuid}/gpx`), a plain link: the browser downloads it.
@@ -286,7 +287,7 @@ const words = computed(() => ({
             <TripPageBar :languages="languages" :title="t('trip.page.title')">
                 <a
                     class="btn outline export"
-                    :href="path('/map')"
+                    :href="path('/kart')"
                     :aria-label="t('trip.page.map')"
                     :title="t('trip.page.map')"
                     data-testid="trip-map"
@@ -326,7 +327,7 @@ const words = computed(() => ({
             >
                 <div v-if="walk" class="walk-readings comes from-above">
                     <WalkSummary :walk="walk" data-testid="trip-walk-summary" />
-                    <a v-if="walk.active_kcal == null" :href="path('/profile') + '#body-measurements'">{{
+                    <a v-if="walk.active_kcal == null" :href="path('/profil') + '#body-measurements'">{{
                         t('stats.add_weight')
                     }}</a>
                 </div>
@@ -391,7 +392,7 @@ const words = computed(() => ({
                 >
                     <p class="muted-line">{{ t('trip.page.private_stats') }}</p>
                     <WalkSummary :walk="walk" compact />
-                    <a v-if="walk.active_kcal == null" :href="path('/profile') + '#body-measurements'">{{
+                    <a v-if="walk.active_kcal == null" :href="path('/profil') + '#body-measurements'">{{
                         t('stats.add_weight')
                     }}</a>
                 </div>

@@ -304,7 +304,7 @@ async fn the_panel_is_not_there_under_another_host_name(app: Application) -> lar
 
 /// Whether the log page is sent the text for one of Mark's actions, and the one for an ordinary action.
 async fn log_texts(app: &Application, session: &TestResponse) -> laravel::Result<(bool, bool)> {
-    let response = app.get("/admin/actions").with_cookies_from(session).await;
+    let response = app.get("/admin/logg").with_cookies_from(session).await;
     response.assert_ok();
     let page = response.assert_inertia();
     let messages = page.prop("messages").expect("the page has texts");
@@ -340,7 +340,7 @@ async fn a_log_with_no_row_of_marks_is_sent_no_text_of_marks(app: Application) -
 async fn only_a_local_admin_on_the_configured_listener_skips_the_extra_prompt(app: Application) -> laravel::Result<()> {
     let admin = administrator().await?;
     let other = account("kari").await?;
-    for path in ["/admin", "/nn/admin/actions", "/es/admin/reviews"] {
+    for path in ["/admin", "/nn/admin/logg", "/es/admin/turforslag"] {
         app.get(path)
             .acting_as(&admin)
             .with_ip([127, 0, 0, 1])
@@ -348,7 +348,7 @@ async fn only_a_local_admin_on_the_configured_listener_skips_the_extra_prompt(ap
             .await
             .assert_ok();
     }
-    app.get("/admin/confirm")
+    app.get("/admin/bekreft")
         .acting_as(&admin)
         .with_ip([127, 0, 0, 1])
         .header("host", "127.0.0.1:8140")
@@ -366,7 +366,7 @@ async fn only_a_local_admin_on_the_configured_listener_skips_the_extra_prompt(ap
             .with_ip(ip)
             .header("host", host)
             .await
-            .assert_redirect_to("/admin/confirm");
+            .assert_redirect_to("/admin/bekreft");
     }
     Ok(())
 }
@@ -379,7 +379,7 @@ async fn production_on_loopback_still_needs_confirmation(app: Application) -> la
         .with_ip([127, 0, 0, 1])
         .header("host", "localhost:8140")
         .await
-        .assert_redirect_to("/admin/confirm");
+        .assert_redirect_to("/admin/bekreft");
     Ok(())
 }
 
@@ -2050,7 +2050,7 @@ async fn sign_ins_of(account: &User) -> laravel::Result<u64> {
 
 /// Whether the session of `response` is signed in, as its profile page answers.
 async fn signed_in(app: &Application, response: &TestResponse) -> bool {
-    app.get("/profile")
+    app.get("/profil")
         .with_cookies_from(response)
         .await
         .status()
@@ -2085,13 +2085,13 @@ async fn a_link_signs_a_browser_in_as_mark_once_and_without_being_remembered(app
     let entered = enter(&app, MARKS_HOST, &token).await;
 
     entered
-        .assert_redirect_to("/profile")
+        .assert_redirect_to("/profil")
         .assert_header("cache-control", "private, no-store")
         .assert_header("referrer-policy", "no-referrer");
     // No cookie is handed out: the one this names is only ever removed. The sign-in is listed all the same.
     entered.assert_cookie_expired("turlink_browser");
     assert_eq!(sign_ins_of(&mark).await?, 1);
-    app.get("/profile")
+    app.get("/profil")
         .with_cookies_from(&entered)
         .await
         .assert_ok()
@@ -2134,7 +2134,7 @@ async fn a_link_is_refused_late_on_another_host_and_with_another_secret(app: App
         .await
         .assert_status(405);
     // None of those spent it.
-    enter(&app, MARKS_HOST, &token).await.assert_redirect_to("/profile");
+    enter(&app, MARKS_HOST, &token).await.assert_redirect_to("/profil");
 
     let replaced = link(&app, &session).await;
     let token = link(&app, &session).await;
@@ -2391,7 +2391,7 @@ async fn entering_as_mark_ends_the_sign_in_the_browser_had(app: Application) -> 
             .with_cookies_from(&before)
             .form([("token", token.as_str())])
             .await
-            .assert_redirect_to("/profile");
+            .assert_redirect_to("/profil");
 
         assert_eq!(sign_ins_of(&mark).await?, left, "the earlier sign-in is still listed");
         assert_eq!(sign_ins_of(&kari).await?, 0);
@@ -2423,11 +2423,11 @@ async fn entering_as_mark_removes_whoever_the_browser_remembered(app: Applicatio
         press(&app, &session, "DELETE", "/admin/mark/browser", json!({})).await;
 
         // The browser's cookies: what the earlier sign-in left, as the entry changed them.
-        app.get("/profile")
+        app.get("/profil")
             .with_cookies_from(&before)
             .with_cookies_from(&entered)
             .await
-            .assert_redirect_to("/login");
+            .assert_redirect_to("/logg-inn");
     }
 
     Ok(())
@@ -2521,7 +2521,7 @@ async fn closed_registration_lets_marks_tools_create_him_and_nobody_else(app: Ap
 
     sign_up(&app, DEVELOPER_HOST, "/register", "mark_skog", MARKS_ADDRESS)
         .await
-        .assert_redirect_to("/profile");
+        .assert_redirect_to("/profil");
     assert!(User::first_where(User::username.eq("mark_skog")).await?.is_some());
 
     Ok(())

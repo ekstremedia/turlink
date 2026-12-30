@@ -34,7 +34,7 @@ describe('Error page', () => {
             const host = mount(status);
             expect(host.querySelectorAll('main .walk-contours[aria-hidden="true"]')).toHaveLength(1);
             expect(said(host)).toContain(nb[`error.${status}` as keyof typeof nb]);
-            expect(host.querySelectorAll('main a[href="/map"]')).toHaveLength(status === 404 ? 1 : 0);
+            expect(host.querySelectorAll('main a[href="/kart"]')).toHaveLength(status === 404 ? 1 : 0);
         }
     });
 
@@ -58,7 +58,7 @@ describe('Error page', () => {
         expect(host.querySelector('header .brand')?.getAttribute('href')).toBe('/en');
         expect([...host.querySelectorAll('main a')].map((link) => link.getAttribute('href'))).toEqual([
             '/en',
-            '/en/map',
+            '/en/kart',
         ]);
         expect(said(host)).toBe('404Page not found.HomeMap');
     });

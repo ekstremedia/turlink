@@ -27,13 +27,13 @@ const modules = computed(() => {
     const mark = page.props.mark_menu as string | undefined;
     return [
         { href: path('/admin'), label: t('admin.nav.overview'), icon: 'gauge' as const },
-        { href: path('/admin/users'), label: t('admin.nav.users'), icon: 'user-round' as const },
+        { href: path('/admin/brukere'), label: t('admin.nav.users'), icon: 'user-round' as const },
         {
-            href: path('/admin/reviews'),
+            href: path('/admin/turforslag'),
             label: t('admin.nav.reviews') + (page.props.pending_reviews ? ` (${page.props.pending_reviews})` : ''),
             icon: 'route' as const,
         },
-        { href: path('/admin/actions'), label: t('admin.nav.log'), icon: 'history' as const },
+        { href: path('/admin/logg'), label: t('admin.nav.log'), icon: 'history' as const },
         ...(mark ? [{ href: path('/admin/mark'), label: mark, icon: 'route' as const }] : []),
     ];
 });
