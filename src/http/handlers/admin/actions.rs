@@ -12,6 +12,9 @@ use crate::config::tiles::Tiles;
 use crate::models::AdminAction;
 use crate::support::Locale;
 
+/// The log's page.
+pub const PATH: &str = "/admin/logg";
+
 /// The log's address. A page that is no number is dropped.
 #[laravel::query]
 pub struct Listing {
@@ -55,8 +58,8 @@ pub async fn index(locale: Locale, Query(listing): Query<Listing>, tiles: Sectio
     .select_as::<Entry>()
     .await?;
     let address = match page {
-        1 => "/admin/actions".to_owned(),
-        page => format!("/admin/actions?page={page}"),
+        1 => PATH.to_owned(),
+        page => format!("{PATH}?page={page}"),
     };
 
     let mut prefixes = vec![

@@ -575,7 +575,7 @@ test('the administrators’ table keeps its words whole', async ({ page }) => {
     await administrator(page);
     for (const width of [820, 1024, 1100, 1440]) {
         await page.setViewportSize({ width, height: 900 });
-        await page.goto('/admin/users');
+        await page.goto('/admin/brukere');
         // An ordinary name: a word of it stands on one line.
         const name = page.locator('tbody .admin-link').first();
         await name.evaluate((link) => (link.textContent = 'Kari Kartleser'));

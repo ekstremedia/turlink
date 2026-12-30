@@ -478,7 +478,7 @@ async fn the_front_page_shows_the_setting_and_the_log_keeps_each_change(app: App
 
     let expected = ["close_registration", "open_registration"].map(|action| (action.to_owned(), None, Vec::new()));
     assert_eq!(logged().await?, expected);
-    app.get("/admin/actions")
+    app.get("/admin/logg")
         .with_cookies_from(&door)
         .await
         .assert_ok()

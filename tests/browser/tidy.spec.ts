@@ -167,10 +167,10 @@ for (const size of SIZES) {
         await administrator(page);
         for (const [state, path] of [
             ['admin', '/admin'],
-            ['admin-users', '/admin/users'],
-            ['admin-new', '/admin/users/create'],
-            ['admin-log', '/admin/actions'],
-            ['admin-reviews', '/admin/reviews'],
+            ['admin-users', '/admin/brukere'],
+            ['admin-new', '/admin/brukere/ny'],
+            ['admin-log', '/admin/logg'],
+            ['admin-reviews', '/admin/turforslag'],
         ] as const) {
             await page.goto(path);
             await expect(page.locator('h1').first()).toBeAttached();

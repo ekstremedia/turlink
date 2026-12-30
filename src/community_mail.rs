@@ -10,6 +10,7 @@ use laravel::queue::{Queueable, job};
 use laravel::str::Uuid;
 use laravel::view::{data, view};
 
+use crate::http::handlers::admin::reviews;
 use crate::models::User;
 use crate::support::public_pages::PublicPage;
 use crate::support::{Locale, community, map_link};
@@ -241,14 +242,14 @@ impl Mailable for ReviewNotice {
                 locale.t("mail.reviews.alert"),
                 locale.t("mail.reviews.waiting"),
                 locale.t("mail.reviews.review"),
-                "/admin/reviews?kind=reports".to_string(),
+                format!("{}?kind=reports", reviews::PATH),
             )
         } else if self.alert {
             (
                 locale.t("mail.reviews.route_alert"),
                 locale.t("mail.reviews.route_waiting"),
                 locale.t("mail.reviews.route_review"),
-                format!("/admin/reviews?q={}", event.route_id),
+                format!("{}?q={}", reviews::PATH, event.route_id),
             )
         } else if event.amendment {
             let (title, body) = match event.status.as_str() {

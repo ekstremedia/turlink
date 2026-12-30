@@ -76,7 +76,7 @@ async fn patch(app: &Application, door: &TestResponse, id: u64, body: Value) -> 
 async fn delete(app: &Application, door: &TestResponse, id: u64, username: &str) -> TestResponse {
     app.delete(format!("/admin/users/{id}").as_str())
         .with_cookies_from(door)
-        .from(format!("/admin/users/{id}").as_str())
+        .from(format!("/admin/brukere/{id}").as_str())
         .form([("username", username)])
         .await
 }
@@ -91,7 +91,7 @@ async fn new_password(app: &Application, door: &TestResponse, id: u64) -> TestRe
 async fn sign_out(app: &Application, door: &TestResponse, id: u64) -> TestResponse {
     app.delete(format!("/admin/users/{id}/sessions").as_str())
         .with_cookies_from(door)
-        .from(format!("/admin/users/{id}").as_str())
+        .from(format!("/admin/brukere/{id}").as_str())
         .await
 }
 
@@ -199,7 +199,7 @@ async fn a_created_account_gets_a_password_that_is_answered_once_and_kept_nowher
     // Not in a flash, a session or a page.
     let payloads = db::query!("SELECT payload FROM sessions").select_as::<String>().await?;
     assert!(payloads.iter().all(|payload| !payload.contains(&password)));
-    let page = app.get("/admin/users/create").with_cookies_from(&door).await;
+    let page = app.get("/admin/brukere/ny").with_cookies_from(&door).await;
     page.assert_ok().assert_inertia().component("admin/UserCreate");
     assert!(!page.text().contains(&password));
 
@@ -458,7 +458,7 @@ async fn an_administrators_account_and_ones_own_cannot_be_changed(app: Applicati
         assert_eq!(login_status(&app, &target.email, PASSWORD).await, 200);
 
         let page = app
-            .get(format!("/admin/users/{id}").as_str())
+            .get(format!("/admin/brukere/{id}").as_str())
             .with_cookies_from(&door)
             .await;
         page.assert_inertia().equals("editable", false);
@@ -466,7 +466,7 @@ async fn an_administrators_account_and_ones_own_cannot_be_changed(app: Applicati
     app.get("/profil").with_cookies_from(&theirs).await.assert_ok();
     assert!(logged().await.is_empty());
 
-    app.get(format!("/admin/users/{}", ola.id).as_str())
+    app.get(format!("/admin/brukere/{}", ola.id).as_str())
         .with_cookies_from(&door)
         .await
         .assert_inertia()
@@ -564,8 +564,8 @@ async fn signing_out_everywhere_ends_sessions_cookies_and_tokens_and_nothing_els
 
     let response = sign_out(&app, &door, ola.id).await;
 
-    response.assert_redirect_to(format!("/admin/users/{}", ola.id).as_str());
-    app.get(format!("/admin/users/{}", ola.id).as_str())
+    response.assert_redirect_to(format!("/admin/brukere/{}", ola.id).as_str());
+    app.get(format!("/admin/brukere/{}", ola.id).as_str())
         .with_cookies_from(&response)
         .await
         .assert_ok()
@@ -635,8 +635,8 @@ async fn a_deleted_account_is_gone_its_devices_are_told_and_the_log_remains(app:
     // As it is written on the pages, with its `@` and whatever the case.
     let response = delete(&app, &door, ola.id, " @OLA ").await;
 
-    response.assert_redirect_to("/admin/users");
-    app.get("/admin/users")
+    response.assert_redirect_to("/admin/brukere");
+    app.get("/admin/brukere")
         .with_cookies_from(&response)
         .await
         .assert_ok()
@@ -652,7 +652,7 @@ async fn a_deleted_account_is_gone_its_devices_are_told_and_the_log_remains(app:
         logged().await,
         [entry(Action::Update, &ola, &["name"]), entry(Action::Delete, &ola, &[]),]
     );
-    let page = app.get("/admin/actions").with_cookies_from(&door).await;
+    let page = app.get("/admin/logg").with_cookies_from(&door).await;
     assert_eq!(page.assert_inertia().page().props["rows"][0]["account"], Value::Null);
 
     Ok(())
@@ -663,7 +663,7 @@ async fn a_deleted_account_is_gone_its_devices_are_told_and_the_log_remains(app:
 // ---------------------------------------------------------------------------------------------
 
 /// A list an administrator has searched, sorted and paged in.
-const LIST: &str = "/admin/users?q=eksempel&sort=name&page=2";
+const LIST: &str = "/admin/brukere?q=eksempel&sort=name&page=2";
 
 /// The table's delete of the selected accounts, as its dialog sends it.
 async fn delete_selected(app: &Application, door: &TestResponse, ids: &[u64], count: &str) -> TestResponse {
@@ -687,7 +687,7 @@ async fn the_selected_accounts_are_deleted_together_and_the_list_is_shown_again(
     let response = delete_selected(&app, &door, &[per.id, ola.id], " 2 ").await;
 
     response.assert_redirect_to(LIST);
-    app.get("/admin/users")
+    app.get("/admin/brukere")
         .with_cookies_from(&response)
         .await
         .assert_ok()

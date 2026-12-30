@@ -14,6 +14,7 @@ use laravel::rate_limit::{self, Limit};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
+use crate::http::handlers::admin::confirmations;
 use crate::http::handlers::sessions;
 use crate::http::middleware::recent_sign_in;
 use crate::models::User;
@@ -76,7 +77,7 @@ pub async fn admins_only(auth: Auth<User>, request: Request, next: Next, locale:
     }
 
     let response = if request.method().is_safe()
-        && request.path() == locale.path("/admin/confirm")
+        && request.path() == locale.path(confirmations::PATH)
         && local_panel(&request, &user)
     {
         Redirect::to(locale.path("/admin")).into_response()
@@ -136,7 +137,7 @@ pub async fn confirmed_only(
         None => session.forget(RETURN_TO),
     }
 
-    let confirm = locale.path("/admin/confirm");
+    let confirm = locale.path(confirmations::PATH);
     // A script goes to the confirm page itself, and finds the same notice there as a form's visit.
     if !reading {
         inertia::flash("notice", "admin.confirm.again")?;
@@ -195,12 +196,14 @@ pub fn is_confirmed(session: &Session, user_id: u64) -> bool {
     })
 }
 
-/// The path and query of `address` when it is a page of the panel in `locale`, and not the door itself.
+/// The path and query of `address` when it is a page of the panel in `locale`, and not the door itself: neither its page,
+/// which would send the administrator round in a loop, nor where its forms post (`/admin/confirm`).
 /// Only these two parts are used, so an address from another host cannot lead anywhere else.
 fn within_panel(locale: Locale, address: &Uri) -> Option<String> {
     let panel = locale.path("/admin");
     let rest = address.path().strip_prefix(&panel)?;
-    if !(rest.is_empty() || rest.starts_with('/')) || rest.starts_with("/confirm") {
+    let door = address.path().starts_with(&locale.path(confirmations::PATH)) || rest.starts_with("/confirm");
+    if !(rest.is_empty() || rest.starts_with('/')) || door {
         return None;
     }
 
@@ -217,19 +220,23 @@ mod tests {
 
         assert_eq!(page("/en/admin").as_deref(), Some("/en/admin"));
         assert_eq!(
-            page("https://turlink.no/en/admin/users?page=2").as_deref(),
-            Some("/en/admin/users?page=2")
+            page("https://turlink.no/en/admin/brukere?page=2").as_deref(),
+            Some("/en/admin/brukere?page=2")
         );
         // Another host's path is only ever a path of ours.
         assert_eq!(
-            page("https://example.com/en/admin/users").as_deref(),
-            Some("/en/admin/users")
+            page("https://example.com/en/admin/brukere").as_deref(),
+            Some("/en/admin/brukere")
         );
 
         for elsewhere in [
             "/admin",
             "/en/administrator",
             "/en/profile",
+            // The door itself, which would send the administrator round in a loop, and where it is answered. The
+            // second is also the door's old address.
+            "/en/admin/bekreft",
+            "/en/admin/bekreft?page=2",
             "/en/admin/confirm",
             "/en/admin/confirm/passkey",
             "https://example.com/",

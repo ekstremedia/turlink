@@ -155,7 +155,7 @@ function address(filters: Filters, page = 1) {
     if (filters.sort !== 'created_at') query.set('sort', filters.sort);
     if (filters.dir === 'desc') query.set('dir', filters.dir);
     if (page > 1) query.set('page', String(page));
-    return path('/admin/reviews') + (query.size ? `?${query}` : '');
+    return path('/admin/turforslag') + (query.size ? `?${query}` : '');
 }
 function visit(filters: Partial<Filters>, replace = false) {
     clearTimeout(timer);
@@ -310,7 +310,7 @@ async function decide(action: 'approve' | 'reject' | 'remove' | 'resolve') {
 <template>
     <AdminShell :languages="languages">
         <h1>{{ t('admin.reviews.title') }}</h1>
-        <Link v-if="linkedRoute" class="admin-link" :href="path('/admin/reviews') + '?status=all'">{{
+        <Link v-if="linkedRoute" class="admin-link" :href="path('/admin/turforslag') + '?status=all'">{{
             t('admin.reviews.all_routes')
         }}</Link>
         <div v-else class="admin-choices" role="group" :aria-label="t('admin.reviews.queue')">
@@ -427,7 +427,7 @@ async function decide(action: 'approve' | 'reject' | 'remove' | 'resolve') {
             <span ref="meta" hidden></span>
             <template v-if="seen && detail">
                 <div class="review-meta">
-                    <Link v-if="sender && seen.username" class="admin-link" :href="path(`/admin/users/${sender}`)"
+                    <Link v-if="sender && seen.username" class="admin-link" :href="path(`/admin/brukere/${sender}`)"
                         >@{{ seen.username }}</Link
                     >
                     <span>{{ moment(seen.created_at) }}</span>

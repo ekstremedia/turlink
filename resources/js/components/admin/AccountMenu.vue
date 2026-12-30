@@ -69,7 +69,7 @@ function choose(action: AccountAction) {
         <div v-if="shown" class="admin-menu-place">
             <ul :id="id" ref="list" class="comes from-button" :inert="leaving">
                 <li>
-                    <Link :href="path(`/admin/users/${account.id}`)">
+                    <Link :href="path(`/admin/brukere/${account.id}`)">
                         <AppIcon name="user-round" :size="18" />{{ t('admin.user.view') }}
                     </Link>
                 </li>

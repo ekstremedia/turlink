@@ -129,7 +129,7 @@ test('review without heights has a visible slider and asks for a reason only whe
     const { username } = await administrator(page);
     const title = 'Dalstien ' + username;
     const id = await submit(page, title, false, false);
-    await page.goto('/admin/reviews?q=' + username);
+    await page.goto('/admin/turforslag?q=' + username);
     await page.getByRole('button', { name: title }).click();
     const dialog = page.getByRole('dialog');
     const slider = dialog.getByTestId('review-scrub');
@@ -198,7 +198,7 @@ test('select a known route directly, find the approval and open its editor or ad
     }
     const title = 'Bekkestien ' + username;
     const id = await submit(page, title, true);
-    await page.goto('/admin/reviews?q=' + username);
+    await page.goto('/admin/turforslag?q=' + username);
     const row = page.locator('tbody tr').filter({ hasText: title });
     await row.getByRole('checkbox').check();
     await expect(row).toContainText(t('admin.reviews.state.pending'));
@@ -221,7 +221,7 @@ test('select a known route directly, find the approval and open its editor or ad
     const address = await picture.getAttribute('src');
     await page.getByTestId('route-more').click();
     const link = page.getByTestId('route-admin');
-    await expect(link).toHaveAttribute('href', '/admin/reviews?route=' + id);
+    await expect(link).toHaveAttribute('href', '/admin/turforslag?route=' + id);
     await expect(page.getByTestId('route-friend')).toHaveCount(0);
     await page.goto((await link.getAttribute('href'))!);
     await expect(dialog).toContainText(title);
@@ -401,7 +401,7 @@ test('inspect the map and notes, then approve the checked row from the list', as
         await expect(page).toHaveURL(/\/gpx/);
         const adminPlans = await (await page.request.get('/account/route-plans')).json();
         expect(adminPlans.plans).toHaveLength(1);
-        await page.goto('/admin/actions');
+        await page.goto('/admin/logg');
         const action = page
             .locator('tbody tr')
             .filter({ hasText: title })
@@ -471,7 +471,7 @@ test('inspect the map and notes, then approve the checked row from the list', as
         await reader.getByTestId('route-report-message').fill(note);
         await reader.getByTestId('route-report-submit').click();
         await expect(reader.getByTestId('route-report-sent')).toBeVisible();
-        await page.goto('/admin/reviews?kind=reports');
+        await page.goto('/admin/turforslag?kind=reports');
         await page.getByRole('searchbox').fill(visitor);
         await expect.poll(() => new URL(page.url()).searchParams.get('q')).toBe(visitor);
         await expect(page.locator('tbody tr')).toHaveCount(1);
@@ -511,7 +511,7 @@ test('compare a second walker’s corrections to the published route before and 
     const { username } = await administrator(page);
     const title = 'Brook ' + username;
     const id = await submit(page, title, true);
-    await page.goto('/admin/reviews?q=' + username);
+    await page.goto('/admin/turforslag?q=' + username);
     const dialog = page.getByRole('dialog');
     const approve = async () => {
         await dialog.getByRole('button', { name: t('admin.reviews.approve') }).click();
@@ -527,7 +527,7 @@ test('compare a second walker’s corrections to the published route before and 
     const anonymous = 'Meadow ' + username;
     await submit(page, newer, true);
     await submit(page, anonymous);
-    await page.goto('/admin/reviews?q=' + username);
+    await page.goto('/admin/turforslag?q=' + username);
     for (const name of [newer, anonymous]) {
         await page.locator('tbody tr').filter({ hasText: name }).getByRole('checkbox').check();
     }
@@ -549,7 +549,7 @@ test('compare a second walker’s corrections to the published route before and 
             data: { ...data, revision: 1, changes: 'Corrected a bend and added a toilet.' },
         });
         expect(result.ok()).toBe(true);
-        await page.goto('/admin/reviews?q=' + handle);
+        await page.goto('/admin/turforslag?q=' + handle);
         await page.getByRole('button', { name: title, exact: true }).click();
         await expect(dialog.getByRole('link', { name: '@' + handle, exact: true })).toBeVisible();
         await expect(dialog).toContainText(t('admin.reviews.owner').replace('{name}', '@' + username));
@@ -592,7 +592,7 @@ test('compare a second walker’s corrections to the published route before and 
         await page.setViewportSize({ width: 375, height: 740 });
         expect(await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
         await approve();
-        await page.goto('/admin/reviews?route=' + id);
+        await page.goto('/admin/turforslag?route=' + id);
         await compare.click();
         await expect(diff).toContainText('Open daily');
         await expect(dialog).toContainText(t('admin.reviews.version').replace('{n}', '2'));

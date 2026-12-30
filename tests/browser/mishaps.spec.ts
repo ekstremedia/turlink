@@ -285,7 +285,7 @@ test.describe('with motion', () => {
         await administrator(page);
         for (const size of [PHONE, { width: 1440, height: 900 }]) {
             await page.setViewportSize(size);
-            await page.goto('/admin/users');
+            await page.goto('/admin/brukere');
             const cog = page.locator('.admin-menu > button').last();
             await cog.click();
             await page.waitForTimeout(500);
@@ -315,7 +315,7 @@ test('the administrators’ pages fit a small phone: the table, and both buttons
         for (const width of [320, 390]) {
             await page.setViewportSize({ width, height: 700 });
             // Exercise the longest username even when another test has just added a newer account.
-            await page.goto(`${prefix}/admin/users?q=${username}`);
+            await page.goto(`${prefix}/admin/brukere?q=${username}`);
             const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
             expect(wide, `the table, ${prefix} ${width}`).toBeLessThanOrEqual(0);
             await page.getByRole('checkbox', { name: username }).check();

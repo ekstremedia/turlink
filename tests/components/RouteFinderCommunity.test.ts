@@ -302,7 +302,7 @@ describe('walker routes', () => {
         const host = await open('admin', { ascent_m: null, duration_s: null, places: [] });
         await press(id(host, 'route-more'));
         const link = id(host, 'route-admin')!;
-        expect(link.getAttribute('href')).toBe('/admin/reviews?route=' + uuid(1));
+        expect(link.getAttribute('href')).toBe('/admin/turforslag?route=' + uuid(1));
         expect(link.getAttribute('target')).toBe('_blank');
         expect(link.getAttribute('rel')).toContain('noopener');
         expect(id(host, 'route-friend')).toBeNull();

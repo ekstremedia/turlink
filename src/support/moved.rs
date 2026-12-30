@@ -33,7 +33,7 @@ const fn private(from: &'static str, to: &'static str) -> Moved {
 }
 
 /// Every address that has moved.
-pub const MOVED: [Moved; 17] = [
+pub const MOVED: [Moved; 23] = [
     open("/map", "/kart"),
     open("/about", "/om"),
     open("/changelog", "/oppdateringer"),
@@ -51,6 +51,14 @@ pub const MOVED: [Moved; 17] = [
     private("/stats", "/statistikk"),
     private("/friends", "/venner"),
     private("/trips/{uuid}", "/turer/{uuid}"),
+    // The panel's redirects tell nobody whether it is there: everyone is sent on, and the new address decides who gets in.
+    // `create` stands before `{user}`, which would take it for an account's number.
+    private("/admin/users", "/admin/brukere"),
+    private("/admin/users/create", "/admin/brukere/ny"),
+    private("/admin/users/{user}", "/admin/brukere/{user}"),
+    private("/admin/actions", "/admin/logg"),
+    private("/admin/reviews", "/admin/turforslag"),
+    private("/admin/confirm", "/admin/bekreft"),
 ];
 
 impl Moved {

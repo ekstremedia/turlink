@@ -360,7 +360,7 @@ async fn delete_selected(app: &Application, door: &TestResponse, ids: [u64; 2]) 
     let status = app
         .delete("/admin/users")
         .with_cookies_from(door)
-        .from("/admin/users")
+        .from("/admin/brukere")
         .json(json!({ "ids": ids, "count": "2" }))
         .await
         .status()

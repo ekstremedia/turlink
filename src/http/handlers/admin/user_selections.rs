@@ -63,5 +63,5 @@ pub async fn destroy(
     inertia.clear_history();
     inertia::flash("notice", "admin.notice.deleted_selected")?;
 
-    Ok(users::back_to_table_or(locale, &headers, "/admin/users"))
+    Ok(users::back_to_table_or(locale, &headers, users::PATH))
 }

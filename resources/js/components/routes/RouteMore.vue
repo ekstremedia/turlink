@@ -71,7 +71,7 @@ async function copy() {
         pending.value = false;
     }
 }
-const review = computed(() => path('/admin/reviews') + '?route=' + encodeURIComponent(props.id));
+const review = computed(() => path('/admin/turforslag') + '?route=' + encodeURIComponent(props.id));
 // Keep both ids in the fragment. Opening the editor writes nothing and never silently switches to a newer line.
 const amend = computed(
     () => path('/gpx') + '#amend=' + encodeURIComponent(props.id) + '.' + encodeURIComponent(props.revision),

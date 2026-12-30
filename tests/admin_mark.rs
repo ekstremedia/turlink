@@ -304,7 +304,7 @@ async fn the_panel_is_not_there_under_another_host_name(app: Application) -> lar
 
 /// Whether the log page is sent the text for one of Mark's actions, and the one for an ordinary action.
 async fn log_texts(app: &Application, session: &TestResponse) -> laravel::Result<(bool, bool)> {
-    let response = app.get("/admin/actions").with_cookies_from(session).await;
+    let response = app.get("/admin/logg").with_cookies_from(session).await;
     response.assert_ok();
     let page = response.assert_inertia();
     let messages = page.prop("messages").expect("the page has texts");
@@ -340,7 +340,7 @@ async fn a_log_with_no_row_of_marks_is_sent_no_text_of_marks(app: Application) -
 async fn only_a_local_admin_on_the_configured_listener_skips_the_extra_prompt(app: Application) -> laravel::Result<()> {
     let admin = administrator().await?;
     let other = account("kari").await?;
-    for path in ["/admin", "/nn/admin/actions", "/es/admin/reviews"] {
+    for path in ["/admin", "/nn/admin/logg", "/es/admin/turforslag"] {
         app.get(path)
             .acting_as(&admin)
             .with_ip([127, 0, 0, 1])
@@ -348,7 +348,7 @@ async fn only_a_local_admin_on_the_configured_listener_skips_the_extra_prompt(ap
             .await
             .assert_ok();
     }
-    app.get("/admin/confirm")
+    app.get("/admin/bekreft")
         .acting_as(&admin)
         .with_ip([127, 0, 0, 1])
         .header("host", "127.0.0.1:8140")
@@ -366,7 +366,7 @@ async fn only_a_local_admin_on_the_configured_listener_skips_the_extra_prompt(ap
             .with_ip(ip)
             .header("host", host)
             .await
-            .assert_redirect_to("/admin/confirm");
+            .assert_redirect_to("/admin/bekreft");
     }
     Ok(())
 }
@@ -379,7 +379,7 @@ async fn production_on_loopback_still_needs_confirmation(app: Application) -> la
         .with_ip([127, 0, 0, 1])
         .header("host", "localhost:8140")
         .await
-        .assert_redirect_to("/admin/confirm");
+        .assert_redirect_to("/admin/bekreft");
     Ok(())
 }
 

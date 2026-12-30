@@ -266,10 +266,10 @@ test('one local click opens the owner profile or the requested admin panel', asy
             await page.close();
         }
         const admin = await panel.newPage();
-        await admin.goto('/admin/users?page=1');
+        await admin.goto('/admin/brukere?page=1');
         await expect(admin).toHaveURL('/logg-inn');
         await admin.getByRole('button', { name: t('dev_login.panel'), exact: true }).click();
-        await expect(admin).toHaveURL('/admin/users?page=1');
+        await expect(admin).toHaveURL('/admin/brukere?page=1');
     } finally {
         for (const context of [registration, profile, panel]) await context.close();
         await site.remove();
@@ -385,7 +385,7 @@ test('an administrator walks Mark from the panel, and a restart leaves the walk 
         await expect(page.getByRole('button', { name: t('admin.mark.start'), exact: true })).toBeVisible();
         await sound(page);
 
-        await page.goto('/admin/actions');
+        await page.goto('/admin/logg');
         for (const name of ['setup', 'start', 'resume', 'pause', 'unlock', 'end'])
             await expect(page.getByRole('cell', { name: t(`admin.action.mark_${name}`) }).first()).toBeVisible();
         expect(watched.flat()).toEqual([]);
@@ -446,7 +446,7 @@ test('an administrator accepts one request made to Mark and declines another', a
         expect(await unwanted.states()).toEqual([]);
         await sound(page);
 
-        await page.goto('/admin/actions');
+        await page.goto('/admin/logg');
         for (const name of ['accept', 'decline'])
             await expect(page.getByRole('cell', { name: t(`admin.action.mark_${name}`) })).toHaveCount(1);
         expect(problems).toEqual([]);
@@ -564,7 +564,7 @@ test('a friend sees Mark’s walk until sharing stops, and a browser opens as Ma
         await action(page, 'end').click();
         await expect(detail(page, 'walk')).toHaveText(t('admin.mark.state.finished'), { timeout: 30_000 });
 
-        await page.goto('/admin/actions');
+        await page.goto('/admin/logg');
         for (const name of ['request_live', 'stop_sharing', 'open_browser', 'sign_out'])
             await expect(page.getByRole('cell', { name: t(`admin.action.mark_${name}`) }).first()).toBeVisible();
         expect(problems).toEqual([]);

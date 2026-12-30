@@ -345,7 +345,10 @@ async fn approval_records_the_review_of_each_opened_version_and_rolls_back_an_in
     let (_, first) = submit(&site, &owner, "Woodland").await?;
     let (_, second) = submit(&site, &owner, "Lake").await?;
     queue.assert_not_pushed::<SendReviewNotice>();
-    let list = app.get("/admin/reviews?sort=title&page=99").with_cookies_from(&a).await;
+    let list = app
+        .get("/admin/turforslag?sort=title&page=99")
+        .with_cookies_from(&a)
+        .await;
     list.assert_ok()
         .assert_inertia()
         .component("admin/Reviews")
@@ -367,7 +370,7 @@ async fn approval_records_the_review_of_each_opened_version_and_rolls_back_an_in
     ] {
         assert!(messages[format!("community.editor.{field}")].is_string(), "{field}");
     }
-    app.get("/admin/reviews?q=wOOd")
+    app.get("/admin/turforslag?q=wOOd")
         .with_cookies_from(&a)
         .await
         .assert_ok()
@@ -419,7 +422,7 @@ async fn approval_records_the_review_of_each_opened_version_and_rolls_back_an_in
             .await?,
         Some(2)
     );
-    app.get("/admin/reviews")
+    app.get("/admin/turforslag")
         .with_cookies_from(&a)
         .await
         .assert_inertia()
@@ -445,7 +448,7 @@ async fn queue_approval_publishes_the_selected_versions_together_without_faking_
         .await
         .assert_status(409);
     assert_eq!(mail.sent::<ReviewNotice>().len(), 4);
-    app.get("/admin/actions")
+    app.get("/admin/logg")
         .with_cookies_from(&a)
         .await
         .assert_inertia()
@@ -474,7 +477,7 @@ async fn queue_approval_publishes_the_selected_versions_together_without_faking_
             .iter()
             .all(|m| m.has_to(&owner.user.email) && m.subject() == Locale::Es.t("mail.reviews.published"))
     );
-    app.get("/admin/actions")
+    app.get("/admin/logg")
         .with_cookies_from(&a)
         .await
         .assert_inertia()
@@ -521,7 +524,7 @@ async fn the_log_opens_the_acted_on_version_read_only_and_loses_access_on_withdr
     decide(&app, &a, &[version], "approve_selected")
         .await
         .assert_status(409);
-    let log = app.get("/admin/actions").with_cookies_from(&a).await;
+    let log = app.get("/admin/logg").with_cookies_from(&a).await;
     log.assert_ok()
         .assert_inertia()
         .equals("rows.0.route_title", "First title")
@@ -541,7 +544,7 @@ async fn the_log_opens_the_acted_on_version_read_only_and_loses_access_on_withdr
     update["revision"] = json!(2);
     site.put(&owner, &path, update).await.assert_ok();
     inspect(review).await.assert_status(409);
-    let log = app.get("/admin/actions").with_cookies_from(&a).await;
+    let log = app.get("/admin/logg").with_cookies_from(&a).await;
     log.assert_inertia().equals("total", 2);
     assert!(!log.text().contains("First title"));
     Ok(())
@@ -565,7 +568,7 @@ async fn the_log_and_selected_approval_recheck_the_account(app: Application) -> 
         .await
         .assert_status(409);
     assert!(
-        !app.get("/admin/actions")
+        !app.get("/admin/logg")
             .with_cookies_from(&a)
             .await
             .text()
@@ -602,7 +605,7 @@ async fn old_actions_are_linked_only_for_unambiguous_writes_in_the_same_transact
         review_history::migrate(tx).await
     })
     .await?;
-    let log = app.get("/admin/actions").with_cookies_from(&a).await;
+    let log = app.get("/admin/logg").with_cookies_from(&a).await;
     let page = log.assert_inertia();
     assert!(page.page().props["messages"]["community.editor.amend_added"].is_string());
     log.assert_inertia()
@@ -666,7 +669,7 @@ async fn replacing_rejecting_or_removing_a_revision_never_approves_it_by_acciden
     .assert_ok();
     assert_eq!(site.get(&owner, &path).await.json()["reason"], "Check this");
     for (filter, title) in [("accepted", "A"), ("rejected", "C"), ("all", "C")] {
-        app.get(format!("/admin/reviews?status={filter}"))
+        app.get(format!("/admin/turforslag?status={filter}"))
             .with_cookies_from(&a)
             .await
             .assert_inertia()
@@ -726,7 +729,10 @@ async fn only_approved_routes_show_the_deciding_admin_and_keep_the_date_after_ac
     let session = door(&app, &administrator("reading").await?).await;
     let (_, version) = submit(&site, &owner, "Path").await?;
     let row = async || {
-        let page = app.get("/admin/reviews?status=all").with_cookies_from(&session).await;
+        let page = app
+            .get("/admin/turforslag?status=all")
+            .with_cookies_from(&session)
+            .await;
         page.assert_inertia().page().props["rows"][0].clone()
     };
     let pending = row().await;
@@ -758,7 +764,7 @@ async fn a_link_from_the_public_map_opens_only_the_published_version_even_with_a
     let second = administrator("second").await?;
     let b = door(&app, &second).await;
     let (id, version) = submit(&site, &owner, "Published path").await?;
-    let link = format!("/admin/reviews?route={id}");
+    let link = format!("/admin/turforslag?route={id}");
     let open = async || app.get(&link).with_cookies_from(&a).await;
     let inspect = async || post(&app, &a, "details", json!({"published":version})).await;
     open()
@@ -797,7 +803,11 @@ async fn a_link_from_the_public_map_opens_only_the_published_version_even_with_a
         .equals("rows.0.approved_by", owner.username())
         .equals("total", 1);
     assert!(!page.text().contains("New draft"));
-    let filtered = async |query: &str| app.get(format!("/admin/reviews?{query}")).with_cookies_from(&b).await;
+    let filtered = async |query: &str| {
+        app.get(format!("/admin/turforslag?{query}"))
+            .with_cookies_from(&b)
+            .await
+    };
     filtered("status=accepted&q=Published")
         .await
         .assert_inertia()
@@ -824,14 +834,14 @@ async fn a_link_from_the_public_map_opens_only_the_published_version_even_with_a
     assert_eq!(linked["route"]["title"], "Published path");
     assert!(linked["previous"].is_null());
     for route in ["", "invalid", "00000000-0000-0000-0000-000000000000"] {
-        app.get(format!("/admin/reviews?route={route}"))
+        app.get(format!("/admin/turforslag?route={route}"))
             .with_cookies_from(&a)
             .await
             .assert_inertia()
             .equals("linkedRoute", true)
             .equals("total", 0);
     }
-    let queue = app.get("/admin/reviews").with_cookies_from(&a).await;
+    let queue = app.get("/admin/turforslag").with_cookies_from(&a).await;
     queue
         .assert_inertia()
         .equals("rows.0.title", "New draft")
@@ -1053,7 +1063,7 @@ async fn privacy_reports_never_publish_and_observations_can_expire_or_be_resolve
             .await;
         response.assert_status(201);
         let id = response.json()["id"].as_str().unwrap().to_owned();
-        app.get("/admin/reviews?kind=reports&q=obstacle")
+        app.get("/admin/turforslag?kind=reports&q=obstacle")
             .with_cookies_from(&a)
             .await
             .assert_inertia()
@@ -1147,7 +1157,7 @@ async fn hazards_stay_with_the_line_and_never_leave_it_unsaid(app: Application) 
     let approve = async |report: &str| post(&app, &a, "reports", json!({"id":report,"action":"approve"})).await;
     let inspect = async |report: &str| post(&app, &a, "details", json!({"report":report})).await.json();
     let waiting = async || {
-        let page = app.get("/admin/reviews").with_cookies_from(&a).await;
+        let page = app.get("/admin/turforslag").with_cookies_from(&a).await;
         page.assert_inertia().page().props["rows"][0].clone()
     };
     let (id, first) = submit(&site, &owner, "Forest").await?;
@@ -1273,7 +1283,7 @@ async fn notifications_wait_for_commit_and_deliver_only_the_intended_content(app
     let alert = sent.iter().find(|m| m.has_to(&admin.email)).unwrap();
     let receipt = sent.iter().find(|m| m.has_to(&owner.user.email)).unwrap();
     assert!(alert.subject().contains(Locale::Nb.t("mail.reviews.route_alert")));
-    assert!(alert.html().unwrap().contains(&format!("/admin/reviews?q={id}")));
+    assert!(alert.html().unwrap().contains(&format!("/admin/turforslag?q={id}")));
     assert!(alert.html().unwrap().contains(&format!("@{}", owner.username())));
     assert!(alert.text().unwrap().contains(&format!("@{}", owner.username())));
     assert!(receipt.subject().contains(Locale::Es.t("mail.reviews.received")));
@@ -1284,7 +1294,7 @@ async fn notifications_wait_for_commit_and_deliver_only_the_intended_content(app
             .contains(Locale::Es.t("mail.reviews.confirmation"))
     );
     assert!(receipt.html().unwrap().contains("/es/gpx#submissions"));
-    assert!(!receipt.html().unwrap().contains("/admin/reviews"));
+    assert!(!receipt.html().unwrap().contains("/admin/turforslag"));
     for message in &sent {
         assert!(message.subject().contains("Synthetic"));
         let html = message.html().unwrap();
@@ -1466,7 +1476,7 @@ async fn queued_mail_rechecks_withdrawal_and_admin_access_and_keeps_both_roles_d
         sent.iter()
             .all(|m| m.has_to(&owner.user.email) && m.subject().contains("Current"))
     );
-    assert!(sent.iter().any(|m| m.html().unwrap().contains("/admin/reviews")));
+    assert!(sent.iter().any(|m| m.html().unwrap().contains("/admin/turforslag")));
     assert!(sent.iter().any(|m| m.html().unwrap().contains("/es/gpx#submissions")));
     Ok(())
 }

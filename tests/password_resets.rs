@@ -813,7 +813,7 @@ async fn the_link_is_offered_wherever_a_signed_in_person_is_asked_for_the_passwo
     update!(user { is_admin: true }).await?;
 
     for locale in Locale::ALL {
-        for page in ["/profil", "/profil/rediger", "/admin/confirm"] {
+        for page in ["/profil", "/profil/rediger", "/admin/bekreft"] {
             app.get(locale.path(page))
                 .acting_as(&user)
                 .await
@@ -881,7 +881,7 @@ async fn a_signed_in_person_is_offered_no_link_that_production_cannot_send(_app:
     }
 
     for locale in Locale::ALL {
-        for page in ["/profil", "/profil/rediger", "/admin/confirm"] {
+        for page in ["/profil", "/profil/rediger", "/admin/bekreft"] {
             production
                 .get(locale.path(page))
                 .acting_as(&user)

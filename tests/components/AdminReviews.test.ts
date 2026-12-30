@@ -1,5 +1,5 @@
-// The queue of submitted routes and reports in `/admin/reviews`, in jsdom: what a decision sends and what the dialog does with each
-// answer, or with none. The log of `/admin/actions` reads the same submissions. The server is a stubbed `fetch`; its own side is `tests/admin_reviews.rs`, and the whole walk in a real
+// The queue of submitted routes and reports in `/admin/turforslag`, in jsdom: what a decision sends and what the dialog does with each
+// answer, or with none. The log of `/admin/logg` reads the same submissions. The server is a stubbed `fetch`; its own side is `tests/admin_reviews.rs`, and the whole walk in a real
 // browser `tests/browser/admin-reviews.spec.ts`.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import Actions from '../../resources/js/pages/admin/Actions.vue';
@@ -86,7 +86,7 @@ const pass = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
 
 function queue(row: Record<string, unknown>) {
     return mountPage(Reviews, {
-        languages: [{ code: 'nb', name: 'Norsk bokmål', href: '/admin/reviews' }],
+        languages: [{ code: 'nb', name: 'Norsk bokmål', href: '/admin/turforslag' }],
         rows: [row],
         total: 1,
         page: 1,
@@ -215,7 +215,7 @@ describe('reading what was submitted, which can be a line of some megabytes', ()
         'the queue': () => queue(ROUTE),
         'the log': () =>
             mountPage(Actions, {
-                languages: [{ code: 'nb', name: 'Norsk bokmål', href: '/admin/actions' }],
+                languages: [{ code: 'nb', name: 'Norsk bokmål', href: '/admin/logg' }],
                 rows: [
                     {
                         id: 5,

@@ -17,7 +17,7 @@ use laravel::testing::prelude::*;
 
 /// Every address a GET answers that is not a public page, and why it is not in the sitemap. An address that ends in `/` covers
 /// all under it. A page here that anyone can open must answer `noindex`, or be of no use to somebody who searches.
-const NOT_LISTED: [(&str, &str); 48] = [
+const NOT_LISTED: [(&str, &str); 54] = [
     ("/{fallback}", "the 404 of every address there is not"),
     ("/_workflow/", "the framework's own"),
     ("/api/", "the apps' JSON"),
@@ -63,6 +63,12 @@ const NOT_LISTED: [(&str, &str); 48] = [
     ("/stats", "permanent redirect to /statistikk"),
     ("/friends", "permanent redirect to /venner"),
     ("/trips/{uuid}", "permanent redirect to /turer/{uuid}"),
+    ("/admin/users", "permanent redirect to /admin/brukere"),
+    ("/admin/users/create", "permanent redirect to /admin/brukere/ny"),
+    ("/admin/users/{user}", "permanent redirect to /admin/brukere/{user}"),
+    ("/admin/actions", "permanent redirect to /admin/logg"),
+    ("/admin/reviews", "permanent redirect to /admin/turforslag"),
+    ("/admin/confirm", "permanent redirect to /admin/bekreft"),
     ("/teknologi", "hidden on purpose: noindex"),
     ("/logg-inn", "a form; nobody searches for it who does not know the site"),
     ("/opprett-konto", "a form, and closed at times"),
@@ -160,13 +166,19 @@ fn with_tech_stack() -> Application {
 
 /// `address` with something in each of its `{name}`s: escapes that decoding and encoding again would change.
 fn filled(address: String) -> String {
-    ["{id}", "{token}", "{uuid}"]
+    ["{id}", "{token}", "{uuid}", "{user}"]
         .into_iter()
         .fold(address, |address, name| address.replace(name, "a%20b%2Fc+d"))
 }
 
 /// The old addresses a form still posts to: what a person reads has moved, what is sent to stays.
-const STILL_POSTED_TO: [&str; 3] = ["/login", "/register", "/forgot-password"];
+const STILL_POSTED_TO: [&str; 5] = [
+    "/login",
+    "/register",
+    "/forgot-password",
+    "/admin/users",
+    "/admin/confirm",
+];
 
 /// Old links never stop working (`docs/seo.md`). Each answers `301` to the new address in its own language, with what
 /// stood in the address and the query as they were written, and without a session.
@@ -209,6 +221,10 @@ async fn an_old_address_redirects_nothing_but_reading(app: Application) {
     // The profile is saved and deleted where it was: a guest meets the guard there, not the redirect of the page.
     app.put("/profile").await.assert_redirect_to("/logg-inn");
     app.delete("/profile").await.assert_redirect_to("/logg-inn");
+    // And so is an account in the panel.
+    app.patch("/admin/users/7").await.assert_redirect_to("/logg-inn");
+    app.delete("/admin/users/7").await.assert_redirect_to("/logg-inn");
+    app.delete("/admin/users").await.assert_redirect_to("/logg-inn");
 }
 
 /// Every row of the table is one of the redirects named above, and leads to an address that answers.

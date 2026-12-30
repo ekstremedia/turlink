@@ -95,7 +95,7 @@ async fn door(app: &Application, admin: &User) -> TestResponse {
 async fn ban(app: &Application, door: &TestResponse, id: u64, note: &str) -> TestResponse {
     app.post(format!("/admin/users/{id}/ban").as_str())
         .with_cookies_from(door)
-        .from(format!("/admin/users/{id}").as_str())
+        .from(format!("/admin/brukere/{id}").as_str())
         .json(json!({ "note": note }))
         .await
 }
@@ -103,7 +103,7 @@ async fn ban(app: &Application, door: &TestResponse, id: u64, note: &str) -> Tes
 async fn unban(app: &Application, door: &TestResponse, id: u64) -> TestResponse {
     app.delete(format!("/admin/users/{id}/ban").as_str())
         .with_cookies_from(door)
-        .from(format!("/admin/users/{id}").as_str())
+        .from(format!("/admin/brukere/{id}").as_str())
         .await
 }
 
@@ -480,7 +480,7 @@ async fn a_ban_ends_every_sign_in_and_unbanning_opens_the_account(app: Applicati
     let door = door(&app, &admin).await;
     let user = account("ola").await?;
     let ways = Ways::of(&app, user.clone()).await;
-    let url = format!("/admin/users/{}", user.id);
+    let url = format!("/admin/brukere/{}", user.id);
 
     let response = ban(&app, &door, user.id, "Spam.\nTwice.").await;
 
@@ -549,9 +549,9 @@ async fn a_new_password_and_signing_out_everywhere_leave_a_banned_account_banned
     let password = response.json()["password"].as_str().expect("a password").to_owned();
     app.delete(format!("/admin/users/{}/sessions", user.id).as_str())
         .with_cookies_from(&door)
-        .from(format!("/admin/users/{}", user.id).as_str())
+        .from(format!("/admin/brukere/{}", user.id).as_str())
         .await
-        .assert_redirect_to(format!("/admin/users/{}", user.id).as_str());
+        .assert_redirect_to(format!("/admin/brukere/{}", user.id).as_str());
 
     let now = reload(user.id).await;
     assert_ne!(now.password.as_str(), banned.password.as_str());
@@ -610,7 +610,7 @@ async fn deleting_a_banned_account_tells_no_device_that_it_is_gone(app: Applicat
         .with_cookies_from(&door)
         .form([("username", "ola")])
         .await
-        .assert_redirect_to("/admin/users");
+        .assert_redirect_to("/admin/brukere");
 
     assert!(User::find(user.id).await?.is_none());
     let token = app.get("/api/me").token(&ways.token).await;
@@ -649,7 +649,7 @@ async fn two_administrators_banning_at_once_make_one_ban(app: Application) -> la
     let note = reload(user.id).await.ban_note.expect("a note");
 
     // The one that comes later is told so, and the first note stands.
-    let url = format!("/admin/users/{}", user.id);
+    let url = format!("/admin/brukere/{}", user.id);
     let again = ban(&app, &second, user.id, "third").await;
     app.get(url.as_str())
         .with_cookies_from(&again)

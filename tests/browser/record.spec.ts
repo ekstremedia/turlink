@@ -968,7 +968,7 @@ test.describe('signed in', () => {
         });
         const admin = await office.newPage();
         await administrator(admin);
-        await admin.goto(`/admin/users?q=${username}`);
+        await admin.goto(`/admin/brukere?q=${username}`);
         await admin.getByRole('link', { name: 'Kari Kartleser' }).click();
         const status = admin.locator('[data-detail="status"] dd');
         await expect(status).toHaveText(t('admin.status.open'));
