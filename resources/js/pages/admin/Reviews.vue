@@ -2,7 +2,17 @@
 // Inspect a submission, a public version reached from the map, or a report. Fetch each snapshot on demand.
 import '../../../css/admin-reviews.css';
 import { Link, router } from '@inertiajs/vue3';
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
+import {
+    computed,
+    defineAsyncComponent,
+    nextTick,
+    onBeforeUnmount,
+    onMounted,
+    ref,
+    shallowRef,
+    useTemplateRef,
+    watch,
+} from 'vue';
 import { useAdminDates } from '../../admin';
 import { adminRequest, LINE_TIMEOUT_MS } from '../../admin-requests';
 import AdminShell from '../../components/admin/AdminShell.vue';
@@ -16,13 +26,20 @@ import SaidLine from '../../components/ui/SaidLine.vue';
 import { useI18n, type LanguageLink } from '../../i18n';
 import { useLeaving } from '../../motion';
 
+import PlaceIcon from '../../components/PlaceIcon.vue';
+import { placeKind } from '../../place-icons';
+import ReviewPhoto from '../../components/admin/ReviewPhoto.vue';
+
 interface Row {
     id: number;
     report: string | null;
+    photo?: string;
+    place_kind?: string;
     route_id: string;
     revision: number | null;
     title: string;
     username: string | null;
+    profile?: string;
     created_at: string;
     status: string;
     reviewed: boolean;
@@ -57,7 +74,6 @@ interface Detail {
 }
 interface Filters {
     q: string;
-    kind: 'reports' | 'routes';
     status: string;
     sort: string;
     dir: 'asc' | 'desc';
@@ -72,14 +88,14 @@ const props = defineProps<{
     filters: Filters;
     tilesUrl: string;
     linkedRoute?: boolean;
+    reviewViewer?: number;
 }>();
 const { t, path, number } = useI18n();
 const { moment } = useAdminDates();
-const reports = computed(() => props.filters.kind === 'reports');
 const columns = computed(() => [
     {
         key: 'title',
-        label: reports.value ? t('admin.reviews.report') : t('admin.reviews.route'),
+        label: t('admin.reviews.item'),
         typed: true,
         sortable: true,
     },
@@ -88,12 +104,15 @@ const columns = computed(() => [
     { key: 'status', label: t('admin.reviews.status'), sortable: true },
 ]);
 const selected = ref<number[]>([]);
-const title = (row: Row) => (row.report ? t(`admin.reviews.category.${row.title}`) : row.title);
+const title = (row: Row) =>
+    row.report ? t(`admin.reviews.category.${row.title}`) : row.title || t('admin.reviews.photo');
 const selectable = (row: Row) => !row.report && row.status === 'pending';
 const checked = (row: Row) => selectable(row) && row.reviewed;
 const picked = computed(() => props.rows.filter((row) => selectable(row) && selected.value.includes(row.id)));
-const canSelect = computed(() => !reports.value && props.rows.some(selectable));
+const canSelect = computed(() => props.rows.some(selectable));
 const bulk = ref(false);
+const declining = ref(false);
+const photosOnly = computed(() => picked.value.length > 0 && picked.value.every((row) => row.photo));
 const current = shallowRef<Row | null>(null);
 const detail = shallowRef<Detail | null>(null);
 // Reports and older submissions name their sender as owner. A revision can have a different sender.
@@ -110,6 +129,7 @@ const { shown: counted, leaving: unpicked } = useLeaving(
     useTemplateRef<HTMLElement>('selection'),
     () => field.value,
 );
+const correction = ref<{ along_m: number; revision: string } | null>(null);
 const reason = ref('');
 const explaining = ref<'reject' | 'remove' | null>(null);
 const message = ref<HTMLTextAreaElement>();
@@ -124,7 +144,31 @@ const search = ref(props.filters.q);
 let timer: ReturnType<typeof setTimeout> | undefined;
 let asked = props.filters;
 const life = new AbortController();
+const queueFields = ['rows', 'total', 'page', 'pages', 'filters', 'pending_reviews'];
+async function watchQueue(id: number) {
+    const [{ listen }, { createAccountApi }] = await Promise.all([
+        import('../../record/updates'),
+        import('../../record/api'),
+    ]);
+    if (life.signal.aborted) return;
+    const active = () => !life.signal.aborted && props.reviewViewer === id;
+    const retire = () => life.abort();
+    const api = createAccountApi({ viewer: { id, current: active, mismatch: retire, refused: async () => retire() } });
+    const stop = listen(
+        api,
+        active,
+        async (fresh) => {
+            if (!fresh() || busy.value || search.value.trim() !== props.filters.q) return;
+            await new Promise<void>((resolve) =>
+                router.reload({ only: queueFields, showProgress: false, onFinish: () => resolve() }),
+            );
+        },
+        { viewer: id, cost: () => 1, pollLists: true },
+    );
+    life.signal.addEventListener('abort', stop, { once: true });
+}
 onMounted(() => {
+    if (props.reviewViewer) void watchQueue(props.reviewViewer);
     if (props.linkedRoute && props.rows[0]) void inspect(props.rows[0]);
 });
 const cancelTimer = router.on('before', () => clearTimeout(timer));
@@ -142,14 +186,37 @@ watch(
 );
 watch(
     () => props.rows,
-    (rows) => {
-        selected.value = selected.value.filter((id) => rows.some((row) => row.id === id && selectable(row)));
+    (rows, previous) => {
+        // A photo's table key is its page position. Keep the selection attached to its UUID.
+        const prior = selected.value.length;
+        selected.value = selected.value.flatMap((id) => {
+            const old = previous.find((row) => row.id === id);
+            const next = rows.find((row) => selectable(row) && (old?.photo ? row.photo === old.photo : row.id === id));
+            return next ? [next.id] : [];
+        });
+        const open = current.value;
+        if (
+            !busy.value &&
+            ((bulk.value && prior !== selected.value.length) ||
+                (open &&
+                    !rows.some(
+                        (row) =>
+                            row.status === open.status &&
+                            (open.photo
+                                ? row.photo === open.photo
+                                : open.report
+                                  ? row.report === open.report
+                                  : row.id === open.id),
+                    )))
+        ) {
+            close();
+            result.value = t('admin.reviews.stale');
+        }
     },
 );
 
 function address(filters: Filters, page = 1) {
     const query = new URLSearchParams();
-    if (filters.kind === 'reports') query.set('kind', filters.kind);
     if (filters.q) query.set('q', filters.q);
     if (filters.status !== 'pending') query.set('status', filters.status);
     if (filters.sort !== 'created_at') query.set('sort', filters.sort);
@@ -184,7 +251,9 @@ function close() {
     current.value = null;
 }
 /** What went wrong stays in the dialog while it goes, and the next one that opens begins without it. */
-function openBulk() {
+function openBulk(decline = false) {
+    reason.value = '';
+    declining.value = decline;
     error.value = '';
     bulk.value = true;
 }
@@ -215,6 +284,8 @@ async function inspect(row: Row) {
     explaining.value = null;
     reasonButton = null;
     expires.value = '';
+    correction.value = null;
+    if (row.photo) return;
     const answer = await adminRequest(
         'POST',
         path('/admin/reviews/details'),
@@ -280,15 +351,18 @@ async function decide(action: 'approve' | 'reject' | 'remove' | 'resolve') {
     busy.value = true;
     error.value = '';
     const reasonText = action === 'reject' || action === 'remove' ? reason.value.trim() : null;
-    const endpoint = item?.report ? 'reports' : 'routes';
-    const payload = item?.report
-        ? { id: item.report, action, reason: reasonText, expires_on: expires.value || null }
-        : {
-              ids: item ? [item.id] : selected.value,
-              action: !item && action === 'approve' ? 'approve_selected' : action,
-              reason: reasonText,
-              published: action === 'remove' ? detail.value?.published : null,
-          };
+    const endpoint = item?.photo ? 'photos' : item?.report ? 'reports' : 'routes';
+    const payload = item?.photo
+        ? { id: item.photo, action, reason: reasonText, ...(action === 'approve' ? correction.value : null) }
+        : item?.report
+          ? { id: item.report, action, reason: reasonText, expires_on: expires.value || null }
+          : {
+                ids: item ? [item.id] : picked.value.filter((row) => !row.photo).map((row) => row.id),
+                photos: item ? undefined : picked.value.flatMap((row) => (row.photo ? [row.photo] : [])),
+                action: item ? action : action === 'approve' ? 'approve_selected' : 'reject_selected',
+                reason: reasonText,
+                published: action === 'remove' ? detail.value?.published : null,
+            };
     const answer = await adminRequest('POST', path(`/admin/reviews/${endpoint}`), payload);
     busy.value = false;
     if (answer.status !== 200) {
@@ -296,14 +370,19 @@ async function decide(action: 'approve' | 'reject' | 'remove' | 'resolve') {
         return;
     }
     close();
-    published.value = action === 'approve' && !item?.report ? (item ? [item] : picked.value) : [];
+    published.value =
+        action === 'approve' && !item?.report && !item?.photo
+            ? item
+                ? [item]
+                : picked.value.filter((row) => !row.photo)
+            : [];
     result.value = t(`admin.reviews.done.${action}`);
     if (!item) {
         selected.value = [];
         // The button that opened the dialog goes with what was picked.
         void nextTick(() => field.value?.focus());
     }
-    router.reload({ only: ['rows', 'total', 'page', 'pages', 'filters', 'pending_reviews'] });
+    router.reload({ only: queueFields });
 }
 </script>
 
@@ -313,14 +392,6 @@ async function decide(action: 'approve' | 'reject' | 'remove' | 'resolve') {
         <Link v-if="linkedRoute" class="admin-link" :href="path('/admin/turforslag') + '?status=all'">{{
             t('admin.reviews.all_routes')
         }}</Link>
-        <div v-else class="admin-choices" role="group" :aria-label="t('admin.reviews.queue')">
-            <button type="button" :aria-pressed="!reports" @click="visit({ kind: 'routes', status: 'pending', q: '' })">
-                {{ t('admin.reviews.routes') }}
-            </button>
-            <button type="button" :aria-pressed="reports" @click="visit({ kind: 'reports', status: 'pending', q: '' })">
-                {{ t('admin.reviews.reports') }}
-            </button>
-        </div>
         <form v-if="!linkedRoute" class="admin-search review-search" role="search" @submit.prevent="visit({}, true)">
             <input
                 :value="search"
@@ -339,7 +410,7 @@ async function decide(action: 'approve' | 'reject' | 'remove' | 'resolve') {
                 @change="visit({ status: ($event.target as HTMLSelectElement).value })"
             >
                 <option
-                    v-for="state in ['pending', 'accepted', 'rejected', reports ? 'resolved' : 'removed', 'all']"
+                    v-for="state in ['pending', 'accepted', 'rejected', 'resolved', 'removed', 'all']"
                     :key="state"
                     :value="state"
                 >
@@ -350,7 +421,10 @@ async function decide(action: 'approve' | 'reject' | 'remove' | 'resolve') {
                 <button type="button" data-testid="review-clear" class="btn outline" @click="selected = []">
                     <AppIcon name="x" :size="16" />{{ t('admin.reviews.clear') }}
                 </button>
-                <button type="button" class="btn primary" @click="openBulk">
+                <button v-if="photosOnly" type="button" class="btn outline" @click="openBulk(true)">
+                    {{ t('admin.reviews.decline_selected', { count: number(counted) }) }}
+                </button>
+                <button type="button" class="btn primary" @click="openBulk()">
                     <AppIcon name="check" :size="18" />{{ t('admin.reviews.bulk', { count: number(counted) }) }}
                 </button>
             </div>
@@ -372,7 +446,7 @@ async function decide(action: 'approve' | 'reject' | 'remove' | 'resolve') {
             </template>
         </p>
         <button
-            v-if="!reports && filters.status === 'pending' && (result || !total)"
+            v-if="filters.status === 'pending' && (result || !total)"
             class="admin-link"
             type="button"
             @click="visit({ status: 'accepted', q: '' })"
@@ -398,10 +472,37 @@ async function decide(action: 'approve' | 'reject' | 'remove' | 'resolve') {
             "
         >
             <template #title="{ row }"
-                ><button type="button" class="admin-link review-open" @click="inspect(row)">{{ title(row) }}</button>
-                <small v-if="row.revision">{{ t('admin.reviews.version', { n: number(row.revision) }) }}</small>
+                ><button type="button" class="admin-link review-open" @click="inspect(row)">
+                    <img
+                        v-if="row.photo"
+                        :src="path('/admin/reviews/photos/' + row.photo) + '?size=thumbnail'"
+                        :alt="row.title ? t('admin.reviews.photo') : ''"
+                        loading="lazy"
+                        width="52"
+                        height="52"
+                    />
+                    <span class="review-caption">
+                        <span>{{ title(row) }}</span>
+                        <small v-if="row.place_kind" class="review-marker">
+                            <PlaceIcon :kind="row.place_kind" badge />
+                            {{ t('admin.reviews.marker_photo') }} · {{ t(`trip.story.${placeKind(row.place_kind)}`) }}
+                        </small>
+                    </span>
+                </button>
+                <small v-if="row.report">{{ t('admin.reviews.report') }}</small>
+                <small v-else-if="row.revision">{{ t('admin.reviews.version', { n: number(row.revision) }) }}</small>
             </template>
-            <template #username="{ row }">{{ row.username ? '@' + row.username : '—' }}</template>
+            <template #username="{ row }">
+                <a
+                    v-if="row.profile"
+                    class="admin-link"
+                    :href="path(row.profile)"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    >@{{ row.username }}</a
+                >
+                <template v-else>{{ row.username ? '@' + row.username : '—' }}</template>
+            </template>
             <template #created_at="{ row }">{{ moment(row.created_at) }}</template>
             <template #status="{ row }">
                 <span class="review-status" :data-state="checked(row) ? 'reviewed' : row.status">
@@ -418,14 +519,72 @@ async function decide(action: 'approve' | 'reject' | 'remove' | 'resolve') {
         </AdminTable>
         <AppDialog
             :open="!!current"
-            :title="seen ? title(seen) : ''"
+            :title="seen?.place_kind ? t('admin.reviews.marker_photo') : seen ? title(seen) : ''"
             class="admin-review"
             :class="{ 'route-review': seen && detail?.route }"
             @close="close"
         >
             <!-- Always there, so that the way out can be told also while the row is being fetched, or could not be. -->
             <span ref="meta" hidden></span>
-            <template v-if="seen && detail">
+            <template v-if="seen?.photo">
+                <ReviewPhoto
+                    @move="correction = $event"
+                    :key="seen.photo"
+                    :photo="seen.photo"
+                    :place-kind="seen.place_kind"
+                    :route="seen.route_id"
+                    :title="title(seen)"
+                >
+                    <a
+                        v-if="seen.profile"
+                        class="admin-link"
+                        :href="path(seen.profile)"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        >@{{ seen.username }}</a
+                    >
+                    <span v-else-if="seen.username">@{{ seen.username }}</span>
+                    <span>{{ moment(seen.created_at) }}</span>
+                </ReviewPhoto>
+                <div v-if="explaining" class="review-decision">
+                    <div class="field review-reason">
+                        <label for="photo-reason">{{ t('admin.reviews.photo_reason') }}</label>
+                        <div class="control">
+                            <textarea
+                                id="photo-reason"
+                                ref="message"
+                                v-model="reason"
+                                :disabled="busy"
+                                maxlength="1000"
+                                rows="3"
+                                required
+                            />
+                        </div>
+                    </div>
+                    <div class="review-actions">
+                        <button type="button" class="btn outline" :disabled="busy" @click="cancelReason">
+                            {{ t('admin.reviews.cancel') }}
+                        </button>
+                        <button
+                            type="button"
+                            class="btn danger"
+                            :disabled="busy || !reason.trim()"
+                            @click="decide('reject')"
+                        >
+                            {{ t('admin.reviews.reject') }}
+                        </button>
+                    </div>
+                </div>
+                <div :hidden="!!explaining" class="review-actions">
+                    <button type="button" class="btn outline" :disabled="busy" @click="explain('reject', $event)">
+                        {{ t('admin.reviews.reject') }}
+                    </button>
+                    <button type="button" class="btn primary" :disabled="busy" @click="decide('approve')">
+                        {{ t(correction === null ? 'admin.reviews.approve' : 'admin.reviews.save_pin') }}
+                    </button>
+                </div>
+            </template>
+            <template v-else-if="seen && detail">
                 <div class="review-meta">
                     <Link v-if="sender && seen.username" class="admin-link" :href="path(`/admin/brukere/${sender}`)"
                         >@{{ seen.username }}</Link
@@ -623,31 +782,55 @@ async function decide(action: 'approve' | 'reject' | 'remove' | 'resolve') {
         </AppDialog>
         <AppDialog
             :open="bulk"
-            :title="t('admin.reviews.bulk', { count: number(approving?.length ?? 0) })"
+            :title="
+                t(declining ? 'admin.reviews.decline_selected' : 'admin.reviews.bulk', {
+                    count: number(approving?.length ?? 0),
+                })
+            "
             @close="close"
         >
-            <p v-if="approving?.some((row) => !row.reviewed)" class="review-warning">
+            <p v-if="!declining && approving?.some((row) => !row.reviewed)" class="review-warning">
                 {{ t('admin.reviews.direct') }}
             </p>
             <ul ref="picks" class="review-picks">
                 <li v-for="row in approving ?? []" :key="row.id">
-                    <strong>{{ row.title }}</strong>
-                    <small
-                        ><template v-if="row.username">@{{ row.username }} · </template
-                        >{{ t('admin.reviews.version', { n: number(row.revision!) }) }}</small
-                    >
+                    <img
+                        v-if="row.photo"
+                        :src="path('/admin/reviews/photos/' + row.photo) + '?size=thumbnail'"
+                        :alt="row.title ? t('admin.reviews.photo') : ''"
+                    />
+                    <strong>{{ title(row) }}</strong>
+                    <small>
+                        <template v-if="row.username">@{{ row.username }}</template>
+                        <template v-if="row.revision"
+                            >{{ row.username ? ' · ' : ''
+                            }}{{ t('admin.reviews.version', { n: number(row.revision) }) }}</template
+                        >
+                    </small>
                     <span v-if="row.reports_lost" class="review-warning">{{
                         t('admin.reviews.reports_lost', { count: number(row.reports_lost) })
                     }}</span>
                 </li>
             </ul>
+            <div v-if="declining" class="field review-reason">
+                <label for="photo-reason">{{ t('admin.reviews.photo_reason') }}</label>
+                <div class="control">
+                    <textarea id="photo-reason" v-model="reason" :disabled="busy" maxlength="1000" rows="3" required />
+                </div>
+            </div>
             <SaidLine :text="error" role="alert" />
             <div class="review-actions">
                 <button type="button" class="btn outline" :disabled="busy" @click="close">
                     {{ t('admin.reviews.cancel') }}
                 </button>
-                <button type="button" class="btn primary" :disabled="busy || !picked.length" @click="decide('approve')">
-                    {{ t('admin.reviews.approve') }}
+                <button
+                    type="button"
+                    class="btn"
+                    :class="declining ? 'danger' : 'primary'"
+                    :disabled="busy || !picked.length || (declining && (!photosOnly || !reason.trim()))"
+                    @click="decide(declining ? 'reject' : 'approve')"
+                >
+                    {{ t(declining ? 'admin.reviews.reject' : 'admin.reviews.approve') }}
                 </button>
             </div>
         </AppDialog>

@@ -17,7 +17,8 @@ pub(super) struct Revision {
     revision: i64,
     old_points: usize,
     points: usize,
-    line_changed: bool,
+    /// Whether the preview should emphasize the route itself.
+    pub(super) line_changed: bool,
 }
 
 /// Only the editor's explanation and the public changes enter the template.
@@ -71,16 +72,63 @@ impl Revision {
                 items.push(format!("{} · {label}", locale.t("mail.reviews.changed")));
             }
         }
+        let start = items.len();
         place_changes(locale, &old["places"], &new["places"], &mut items);
+        if items.len() == start && old["places"] != new["places"] {
+            items.push(format!(
+                "{} · {}",
+                locale.t("mail.reviews.changed"),
+                locale.t("community.editor.amend_order")
+            ));
+        }
+        let mut summary = change_summary(new["changes"].as_str().unwrap_or_default());
+        if !items.is_empty()
+            && let Some(note) = editor_note(&summary)
+        {
+            summary = Cow::Owned(note.to_owned());
+        }
         Summary {
             heading: locale
                 .t("mail.reviews.versions")
                 .replace("{before}", &self.previous.to_string())
                 .replace("{after}", &self.revision.to_string()),
-            summary: change_summary(new["changes"].as_str().unwrap_or_default()),
+            summary,
             items,
         }
     }
+}
+
+// Submission.vue stores localized automatic history, a blank line, then the optional personal note.
+// The recipient may use a different language. Leave free-form and legacy explanations intact.
+fn editor_note(text: &str) -> Option<&str> {
+    let (history, note) = text.split_once("\n\n").unwrap_or((text, ""));
+    let generated = Locale::ALL.into_iter().any(|lang| {
+        !history.is_empty()
+            && history.lines().all(|line| {
+                if let Some(bullet) = line.strip_prefix("• ") {
+                    return [
+                        "community.editor.amend_added",
+                        "community.editor.amend_edited",
+                        "community.editor.amend_moved",
+                        "community.editor.amend_removed",
+                    ]
+                    .iter()
+                    .any(|key| {
+                        lang.t(key)
+                            .split_once("{items}")
+                            .is_some_and(|(start, end)| bullet.starts_with(start) && bullet.ends_with(end))
+                    });
+                }
+                lang.t("community.editor.amend_more")
+                    .split_once("{count}")
+                    .is_some_and(|(start, end)| {
+                        line.strip_prefix(start)
+                            .and_then(|s| s.strip_suffix(end))
+                            .is_some_and(|n| n.parse::<usize>().is_ok())
+                    })
+            })
+    });
+    generated.then_some(note)
 }
 
 fn describe(locale: Locale, field: &str, value: &Value) -> String {
@@ -120,8 +168,8 @@ fn place_label(locale: Locale, place: &Value) -> String {
     let key = format!("trip.story.{kind}");
     let kind = locale.t(&key);
     match place_name(place) {
-        Some(name) => format!("{kind} · {name}"),
-        None => kind.to_owned(),
+        Some(name) if name.trim().to_lowercase() != kind.to_lowercase() => format!("{kind} · {name}"),
+        _ => kind.to_owned(),
     }
 }
 
@@ -261,6 +309,26 @@ mod tests {
                 "Removed · Bus stop",
             ]
         );
+    }
+
+    #[test]
+    fn generated_bullets_and_repeated_kind_names_are_not_printed_twice() {
+        let mut edit = Revision {
+            before: json!({"places":[]}),
+            after: json!({"places":[{"kind":"water","name":"Vann"}],"changes":"• La til vann."}),
+            previous: 1,
+            revision: 2,
+            old_points: 3,
+            points: 3,
+            line_changed: false,
+        };
+        let diff = edit.summary(Locale::Nb);
+        assert_eq!(diff.items, ["Lagt til · Vann"]);
+        assert_eq!(diff.summary, "");
+        edit.after["changes"] = json!("• La til vann.\n\n• Fresh spring.\n\nOpen daily.");
+        assert_eq!(edit.summary(Locale::En).summary, "• Fresh spring.\n\nOpen daily.");
+        edit.after["changes"] = json!("• Check in winter.");
+        assert_eq!(edit.summary(Locale::En).summary, "• Check in winter.");
     }
 
     #[test]

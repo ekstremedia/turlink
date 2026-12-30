@@ -7,6 +7,10 @@
     width: 44px;
     height: 44px;
 }
+.photo-anchor.photo-arrival {
+    --small: 0.6;
+    transform-origin: bottom center;
+}
 .route-photo-marker {
     position: relative;
     width: 44px;
@@ -36,7 +40,17 @@
     pointer-events: none;
 }
 .photo-anchor img.missing {
-    visibility: hidden;
+    display: none;
+}
+.photo-anchor :is(.route-photo-marker, .photo-choice):has(img.missing)::before {
+    content: '';
+    display: block;
+    width: 24px;
+    height: 20px;
+    margin: auto;
+    border-radius: 4px;
+    border: 2px solid var(--map-paper-ink);
+    background: linear-gradient(135deg, transparent 50%, var(--map-paper-ink) 51%) center / 14px 12px no-repeat;
 }
 .route-photo-marker:hover,
 .route-photo-marker:focus-visible,
@@ -75,8 +89,8 @@
     gap: 3px;
     border: 2px solid var(--ring);
     border-radius: 99px;
-    background: var(--map-paper-ink);
-    color: var(--ring);
+    background: var(--surface);
+    color: var(--ink);
     box-shadow: var(--lift);
     transition:
         scale var(--t-small) var(--ease),
@@ -123,4 +137,100 @@
 }
 .photo-step.previous::after {
     rotate: -135deg;
+}
+
+/* Scroll the route preview independently of the map. */
+.photo-carousel,
+.photo-carousel-frame,
+.photo-row {
+    display: flex;
+    align-items: center;
+}
+.photo-carousel-frame {
+    min-width: 0;
+    flex: 1;
+}
+.photo-carousel-frame .back {
+    rotate: 180deg;
+}
+.photo-track {
+    overflow-x: auto;
+    scrollbar-width: none;
+    scroll-snap-type: x mandatory;
+    overscroll-behavior-x: contain;
+}
+@media (prefers-reduced-motion: no-preference) {
+    .photo-track {
+        scroll-behavior: smooth;
+    }
+}
+.photo-row {
+    gap: 8px;
+    width: max-content;
+}
+.photo-row button {
+    scroll-snap-align: start;
+    background: var(--raised);
+    border-radius: var(--radius);
+    overflow: hidden;
+}
+.photo-row img {
+    display: block;
+    width: 88px;
+    height: 72px;
+    object-fit: cover;
+}
+.photo-row button:is(:hover, :focus-visible) {
+    outline: 3px solid var(--gold);
+    outline-offset: -3px;
+}
+.photo-highlight {
+    pointer-events: none;
+    z-index: 6;
+}
+.photo-highlight .route-photo-marker {
+    display: grid;
+    scale: 1.35;
+    transform-origin: bottom center;
+    outline: 2px solid var(--ring);
+    transition: scale var(--t-small) var(--ease);
+}
+@starting-style {
+    .photo-highlight .route-photo-marker {
+        scale: 1;
+    }
+}
+
+.photo-row button,
+.photo-choice.awaiting-review {
+    position: relative;
+}
+.photo-row .photo-status,
+.photo-grid .photo-status {
+    position: absolute;
+    inset: auto 0 0;
+    padding: 4px 2px;
+    background: var(--gold);
+    color: #102c24;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+}
+.photo-anchor .awaiting-review {
+    outline: 3px solid var(--gold);
+}
+.photo-anchor .awaiting-review::before {
+    content: '';
+    position: absolute;
+    top: -4px;
+    left: -4px;
+    width: 16px;
+    height: 16px;
+    background:
+        linear-gradient(#102c24, #102c24) 6px 2px / 2px 6px no-repeat,
+        linear-gradient(#102c24, #102c24) 6px 6px / 5px 2px no-repeat,
+        var(--gold);
+    border: 1px solid #102c24;
+    border-radius: 50%;
 }

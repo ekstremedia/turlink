@@ -1,5 +1,12 @@
 {
     "web": [
+        "changelog.note.photo_pins",
+        "changelog.note.place_photos",
+        "changelog.note.approval_cards",
+        "changelog.note.map_reviews",
+        "changelog.note.review_list",
+        "changelog.note.photo_reviews",
+        "changelog.note.route_mail_preview",
         "changelog.note.profile_requests",
         "changelog.note.radar_playback",
         "changelog.note.correction_tools",
@@ -61,6 +68,7 @@
         "changelog.note.route_profile",
         "changelog.note.route_authors",
         "changelog.note.follow_panel",
+        "changelog.note.retained_routes",
         "changelog.note.route_photos",
         "changelog.note.map_links",
         "changelog.note.norwegian_addresses"

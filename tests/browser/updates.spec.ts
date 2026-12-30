@@ -11,6 +11,8 @@ import { expect, type Browser, type BrowserContext, type Page, type Request } fr
 import { BASE_URL, databaseMissing, databaseName, readMarker } from './database';
 import { openFinder } from './follow-support';
 import { own, stop, test } from './owned';
+import { grant } from './administrator';
+import { submit } from './review-support';
 import { signupProof } from './registration-support';
 import { jumpTo, liveMapReady, sourceData } from './support';
 import { untidy } from './tidy';
@@ -118,6 +120,7 @@ async function fixture(mailPort?: string) {
     return {
         origin,
         broker,
+        grantAdmin: (username: string) => grant(username, env.DATABASE_URL),
         worker,
         reverb,
         async sql(statement: string) {
@@ -318,6 +321,68 @@ test('a private request updates both open map badges over the verified socket', 
     await isolated(browser, async (stack) => {
         stack.worker();
         await exercise(browser, stack.origin, stack);
+    });
+});
+
+test('admin reviews follow submissions and decisions in another tab over the private socket', async ({ browser }) => {
+    await isolated(browser, async (stack, group) => {
+        stack.worker();
+        const admin = await group.person();
+        const sender = await group.person();
+        stack.grantAdmin(admin.username);
+        const first = admin.page;
+        const opened = first.waitForEvent('popup');
+        await first.evaluate(() => {
+            window.open('/profil/rediger', '_blank');
+        });
+        const second = await opened;
+        const events = observe(second);
+        const url = '/admin/turforslag?q=' + sender.username + '&dir=desc';
+        await first.goto(url);
+        await second.goto(url);
+        await expect.poll(events.joined, JOINING).toBe(1);
+        const map = await admin.anotherSession();
+        const mapEvents = observe(map);
+        await map.goto('/kart');
+        await expect.poll(mapEvents.joined, JOINING).toBe(1);
+        const shortcut = map.getByTestId('map-admin');
+        const badge = map.getByTestId('map-admin-badge');
+        await expect(shortcut).toHaveAttribute('href', '/admin/turforslag');
+        await expect(badge).toHaveCount(0);
+        await sender.page.goto('/kart');
+        await expect(sender.page.getByTestId('map-friends')).toBeVisible();
+        await expect(sender.page.getByTestId('map-admin')).toHaveCount(0);
+        const title = 'Synthetic forest walk';
+        await submit(sender.page, title);
+        await expect(second.locator('.review-open', { hasText: title })).toBeVisible({ timeout: 15000 });
+        await expect(first.locator('.review-open', { hasText: title })).toBeVisible({ timeout: 15000 });
+        await expect(badge).toHaveText('1', { timeout: 15000 });
+        await expect(badge).toHaveClass(/comes/);
+        for (const width of [320, 360, 375, 440, 500, 744, 800, 864, 920, 1100, 1440]) {
+            await map.setViewportSize({ width, height: 850 });
+            await expect(shortcut).toBeInViewport({ ratio: 1 });
+            const friends = (await map.getByTestId('map-friends').boundingBox())!;
+            const box = (await shortcut.boundingBox())!;
+            expect(box.x).toBeGreaterThanOrEqual(friends.x + friends.width - 1);
+            await expect(map.getByTestId('map-menu')).toBeInViewport({ ratio: 1 });
+            if (width >= 744) {
+                const bar = (await map.locator('.map-bar').boundingBox())!;
+                const controls = (await map.locator('.map-header-end').boundingBox())!;
+                expect(bar.x + bar.width).toBeLessThanOrEqual(controls.x);
+            }
+            await shortcut.click({ trial: true });
+        }
+        await first.locator('tbody input[type=checkbox]').check();
+        await first.locator('.review-selection .primary').click();
+        await first.getByRole('dialog').locator('.primary').click();
+        await expect(second.locator('.review-open', { hasText: title })).toHaveCount(0, { timeout: 15000 });
+        await expect(second.getByRole('searchbox')).toHaveValue(sender.username);
+        await expect(badge).toHaveCount(0, { timeout: 15000 });
+        await shortcut.click();
+        await expect(map).toHaveURL(stack.origin + '/admin/turforslag');
+        await map.close();
+        expect(events.changes().length).toBeGreaterThanOrEqual(2);
+        await second.close();
     });
 });
 

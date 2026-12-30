@@ -17,7 +17,7 @@ pub async fn edit(_user: Authenticated<User>, Params(id): Params<String>) -> lar
                    END), latest.status = 'pending'
            FROM public_contributed_routes p JOIN contributed_routes r ON r.id = p.route_id
            JOIN contributed_route_versions latest ON latest.id = r.latest_version
-          WHERE r.id = {id} AND r.owner_id IS NOT NULL"
+          WHERE r.id = {id}"
     )
     .select_one_as::<(Value, bool)>()
     .await?
@@ -60,7 +60,7 @@ impl Base {
         {
             invalid!("changes" => "api.error.invalid");
         }
-        db::query!("SELECT id FROM contributed_routes WHERE id = {id} AND owner_id IS NOT NULL FOR UPDATE")
+        db::query!("SELECT id FROM contributed_routes WHERE id = {id} AND published_version IS NOT NULL FOR UPDATE")
             .scalar::<Uuid>()
             .await?
             .or_abort(404)?;

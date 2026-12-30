@@ -1,4 +1,4 @@
-// Account-bound gallery requests. Only the camera GPS travels alongside the processed JPEG and the chosen pin.
+// Account-bound gallery requests. Camera GPS and capture time travel alongside the processed JPEG and the chosen pin.
 import { dispatch } from '../record/dispatch';
 import type { Metres } from '../record/types';
 import type { Reply } from '../record/sync';
@@ -6,18 +6,37 @@ import type { libraryAccount } from '../route-library/account';
 import { publicId } from '../routes/contract';
 import type { PhotoGps, PhotoPlace } from './prepare';
 
+/** A public place in the version being viewed. */
+export interface PhotoMarker {
+    place_kind: string;
+    lon: number;
+    lat: number;
+    name: string;
+}
+
 /** Uploads belong to a saved plan, the selected catalogue route, or an owned walk. */
 export interface PhotoTarget {
+    /** Available captions for photos opened from the whole route, without filtering that album. */
+    places?: readonly PhotoMarker[];
+    place?: PhotoMarker;
     kind: 'plan' | 'route' | 'trip';
     id: string;
     revision: string | number;
 }
 
-/** The API stores a position on the line, or an explicitly unplaced photograph. */
-export type Photo = { id: string; gps?: PhotoGps } & (
-    | Pick<PhotoPlace, 'lat' | 'lon' | 'method'>
-    | { lat: null; lon: null; method: null }
-);
+/** A photo in the private or public gallery. */
+export type Photo = {
+    /** Set only on private queue results from the admin guard. */
+    forReview?: boolean;
+    /** Published work that opens the sender’s public page for a reviewer. */
+    profile?: string;
+    place_kind?: string;
+    review?: 'pending' | 'accepted' | 'rejected';
+    id: string;
+    gps?: PhotoGps;
+    taken_at_ms?: number;
+    photographer?: string;
+} & (Pick<PhotoPlace, 'lat' | 'lon' | 'method'> | { lat: null; lon: null; method: null });
 
 /** A gallery is bound to the person who opened it, including during a CSRF retry. */
 export type Account = NonNullable<Awaited<ReturnType<typeof libraryAccount>>>;
@@ -32,7 +51,7 @@ function collection(target: PhotoTarget) {
 
 function isPhoto(value: unknown): value is Photo {
     if (!value || typeof value !== 'object') return false;
-    const { id, lat, lon, method, gps } = value as Partial<Photo>;
+    const { id, lat, lon, method, gps, taken_at_ms, photographer } = value as Partial<Photo>;
     if (
         gps !== undefined &&
         (!gps ||
@@ -42,6 +61,14 @@ function isPhoto(value: unknown): value is Photo {
             !(Math.abs(gps.lon) <= 180))
     )
         return false;
+    if (photographer !== undefined && (typeof photographer !== 'string' || !/^[a-z0-9_]{3,24}$/.test(photographer)))
+        return false;
+    if (taken_at_ms !== undefined && (!Number.isSafeInteger(taken_at_ms) || Math.abs(taken_at_ms) > 8640000000000000))
+        return false;
+    const { review, place_kind } = value as Partial<Photo>;
+    if (place_kind !== undefined && (typeof place_kind !== 'string' || !place_kind || method !== 'manual'))
+        return false;
+    if (review !== undefined && !['accepted', 'pending', 'rejected'].includes(review)) return false;
     if (!publicId(id)) return false;
     if (method === null) return lat === null && lon === null;
     return (
@@ -123,7 +150,7 @@ function encoded(blob: Blob): Promise<string> {
 export async function savePhoto(
     account: Account,
     target: PhotoTarget,
-    photo: { blob: Blob; gps: PhotoGps | null } | { id: string },
+    photo: { blob: Blob; gps: PhotoGps | null; taken_at_ms?: number | null } | { id: string },
     place: PhotoPlace | null,
     check: (place: PhotoPlace | null) => Promise<void>,
 ): Promise<Photo> {
@@ -132,10 +159,12 @@ export async function savePhoto(
         'blob' in photo
             ? {
                   ...position,
+                  place_kind: target.place?.place_kind,
                   revision: String(target.revision),
                   image: await encoded(photo.blob),
                   gps: photo.gps,
-                  ...(target.kind === 'route' ? { public: true } : {}),
+                  taken_at_ms: photo.taken_at_ms,
+                  ...(target.kind === 'route' ? { public: true, locale: document.documentElement.lang || 'nb' } : {}),
               }
             : position;
     let refused: unknown;
@@ -170,4 +199,31 @@ export async function savePhoto(
 export async function deletePhoto(account: Account, photo: Photo) {
     const { status } = await account.api.routes('DELETE', `route-photos/${photo.id}`);
     if (status !== 204) throw new PhotoRequestError(status);
+}
+
+/** A locked panel must never redirect a walker away from a route during a background read. */
+export async function reviewPhotos(target: PhotoTarget, signal: AbortSignal): Promise<Photo[]> {
+    if (target.kind !== 'route' || !publicId(target.id)) return [];
+    try {
+        const response = await fetch(`/admin/reviews/routes/${target.id}/photos`, {
+            signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+            headers: { Accept: 'application/json' },
+            cache: 'no-store',
+            redirect: 'error',
+        });
+        if (!response.ok) return [];
+        return photos({ status: response.status, body: await response.json() }, 100)
+            .filter((photo) => photo.review === 'pending')
+            .map((photo) => ({ ...photo, forReview: true }));
+    } catch {
+        return [];
+    }
+}
+
+/** Pending images have no public rendition, even for their uploader. */
+export function thumbnail(photo: Photo) {
+    if (photo.forReview) return `/admin/reviews/photos/${photo.id}?size=thumbnail`;
+    return photo.review === 'pending'
+        ? `/account/route-photos/${photo.id}/thumbnail`
+        : `/api/routes/photos/${photo.id}/thumbnail`;
 }

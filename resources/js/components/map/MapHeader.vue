@@ -1,6 +1,6 @@
 <script setup vapor lang="ts">
 // The map's navbar (`map-header`), the compact variant of the site's: the brand (a link to the landing page), My position,
-// Friends for an account, language, theme and menu. From 744 px the action or recording bar stands between the brand and the
+// Friends for an account, reviews for admins, language, theme and menu. From 744 px the action or recording bar stands between the brand and the
 // rest (`map.css` puts it there; in the document it is the element after this one). Friends counts visible walkers separately
 // from requests waiting (R7). Trips shared with the person are counted on Find routes (`MapDock.vue`), so the menu's button
 // carries nothing. In full screen the navbar has slid out over the top and is `inert`. The site's
@@ -34,6 +34,13 @@ const { t, path } = i18n;
 
 const walking = computed(() => props.ctl.state.live?.positions?.size ?? 0);
 const liveLabel = computed(() => t('map.menu.friends_live', { count: i18n.number(walking.value) }));
+const reviews = computed(() => {
+    const account = props.ctl.state.account;
+    return account.kind === 'account' && account.me.admin === true ? (account.me.badges.pending_reviews ?? 0) : null;
+});
+const reviewLabel = computed(
+    () => t('map.menu.admin_reviews') + (reviews.value ? ' (' + i18n.number(reviews.value) + ')' : ''),
+);
 const requests = computed(() => {
     const account = props.ctl.state.account;
     return account.kind === 'account' ? account.me.badges.friend_requests : 0;
@@ -66,7 +73,7 @@ watch(
 </script>
 
 <template>
-    <header class="map-header" data-testid="map-header" :inert="away">
+    <header class="map-header" :class="{ moderator: reviews !== null }" data-testid="map-header" :inert="away">
         <BrandMark :href="path('/')" :label="t('nav.home_label')" data-testid="map-home" />
         <div class="map-header-end">
             <LocateButton v-if="!reviewing" :ctl="ctl" :away="away" />
@@ -98,6 +105,17 @@ watch(
                     ><template v-if="requests">, {{ waitingText(i18n, requests) }}</template>
                 </span>
             </button>
+            <a
+                v-if="reviews !== null && ctl.state.account.kind === 'account'"
+                class="ctl row map-admin"
+                :href="path('/admin/turforslag')"
+                data-testid="map-admin"
+                :title="reviewLabel"
+                :aria-label="reviewLabel"
+            >
+                <AppIcon name="shield-check" :size="22" />
+                <RequestBadge :key="ctl.state.account.owner" :count="reviews" data-testid="map-admin-badge" />
+            </a>
             <ReadingTools :languages="languages" />
             <button
                 type="button"

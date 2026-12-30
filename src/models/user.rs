@@ -403,7 +403,7 @@ impl User {
         db::query!(
             "UPDATE contributed_routes r SET latest_version = r.published_version
                FROM contributed_route_versions v
-              WHERE v.id = r.latest_version AND v.submitted_by = {id} AND r.owner_id <> {id}
+              WHERE v.id = r.latest_version AND v.submitted_by = {id} AND r.owner_id IS DISTINCT FROM {id}
                 AND v.base_revision IS NOT NULL AND v.status <> 'accepted' AND r.published_version IS NOT NULL"
         )
         .statement()
@@ -498,7 +498,7 @@ impl User {
             Self::retire_proposals(id).await?;
             db::query!(
                 "DELETE FROM contributed_route_versions v USING contributed_routes r
-                  WHERE r.id = v.route_id AND r.owner_id <> {id} AND v.submitted_by = {id}
+                  WHERE r.id = v.route_id AND r.owner_id IS DISTINCT FROM {id} AND v.submitted_by = {id}
                     AND v.base_revision IS NOT NULL AND v.status <> 'accepted'"
             )
             .delete()

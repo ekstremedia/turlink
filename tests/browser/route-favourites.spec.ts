@@ -42,7 +42,7 @@ test.afterAll(() => catalogue?.stop());
 
 const watched = (page: Page) =>
     watchForProblems(page, catalogue.url, (request) =>
-        /\/api\/routes\/(search|[0-9a-f-]+\/(?:line|reports)\?revision=\d+)$/.test(request.url()),
+        /\/api\/routes\/(search|[0-9a-f-]+\/(?:line|reports|photos)\?revision=\d+)$/.test(request.url()),
     );
 
 /** The finder, searched of what the map shows round the made-up routes. */

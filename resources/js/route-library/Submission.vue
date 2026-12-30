@@ -53,7 +53,10 @@ const accepted = ref(false);
 const walked = ref(false);
 const stages = ['choose', 'details', 'sharing', 'confirm'] as const;
 const lastStep = stages.length - 1;
-const page = ref(0);
+// Revisions already have a public cut. Keep the slider available beside the map.
+const startPage = previous ? 1 : 0;
+const page = ref(startPage);
+const steps = stages.map((stage, index) => ({ stage, index })).slice(startPage);
 const body = ref<HTMLElement>();
 const activity = ref(previous?.activity ?? 'walking');
 const grade = ref(previous?.grade ?? 'easy');
@@ -166,7 +169,7 @@ watch([first, last, segment], () => {
 const availablePhotos = computed(() => {
     if (!props.photos?.length || page.value !== 2) return [];
     const lines = [cut.value.map(([x, y]): [number, number] => [x, y])];
-    return props.photos.filter((photo) => !photo.method || (props.core.distanceToLine(lines, photo) ?? Infinity) <= 1);
+    return props.photos.filter((photo) => photo.method && (props.core.distanceToLine(lines, photo) ?? Infinity) <= 1);
 });
 const lineChanged = computed(() => !!amendment && !!changedLine(amendment.route.segments[0]!, cut.value));
 const submission = computed<RouteData>(() => ({
@@ -328,7 +331,7 @@ function submit() {
     <form class="route-form" @submit.prevent="submit" data-testid="submit-route">
         <ol class="publish-steps">
             <li
-                v-for="(stage, index) of stages"
+                v-for="({ stage, index }, numberIndex) of steps"
                 :key="stage"
                 :aria-current="page === index ? 'step' : undefined"
                 :class="{ complete: page > index }"
@@ -342,7 +345,7 @@ function submit() {
                 >
                     <span
                         ><AppIcon v-if="page > index" name="check" :size="15" /><template v-else>{{
-                            index + 1
+                            numberIndex + 1
                         }}</template></span
                     >
                     <b>{{ t(`community.editor.${stage}`) }}</b>
@@ -364,6 +367,16 @@ function submit() {
                 />
                 <div class="route-caption">
                     <strong>{{ distance(length * (finish === 'return_same_way' ? 2 : 1)) }}</strong>
+                    <button
+                        v-if="previous && page === 1"
+                        type="button"
+                        class="publish-reset"
+                        data-testid="optional-trim"
+                        :disabled="busy"
+                        @click="go(0)"
+                    >
+                        <AppIcon name="scissors" :size="17" />{{ t('community.editor.trim') }}
+                    </button>
                     <template v-if="page === 0">
                         <button
                             v-if="outside"
@@ -788,7 +801,12 @@ function submit() {
             </button>
         </div>
         <div v-else class="publish-actions">
-            <button type="button" class="btn outline" :disabled="busy" @click="go(page - 1)">
+            <button
+                type="button"
+                class="btn outline"
+                :disabled="busy"
+                @click="go(previous && page === 0 ? 1 : page === startPage ? -1 : page - 1)"
+            >
                 {{ t('community.editor.back') }}
             </button>
             <button class="btn primary" data-testid="route-next" :disabled="busy || !ready">

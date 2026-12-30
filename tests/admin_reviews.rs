@@ -17,29 +17,14 @@ mod backfill_reported_lines;
 mod review_mail;
 
 use app::community_mail::{ReviewNotice, SendReviewNotice};
-use app::models::User;
 use app::support::{Locale, map_link};
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use laravel::{db, mail, queue};
 use review_mail::{draft, mail_app, submit};
 use serde_json::{Value, json};
-use support::accounts::{administrator, test_password};
+use support::accounts::{administrator, door, test_password};
 use support::people::{Mount, Person, Site};
-
-async fn door(app: &Application, admin: &User) -> TestResponse {
-    let session = app
-        .post("/login")
-        .form([("email", admin.email.as_str()), ("password", test_password())])
-        .await;
-    let open = app
-        .post("/admin/confirm")
-        .with_cookies_from(&session)
-        .form([("password", test_password())])
-        .await;
-    open.assert_redirect_to("/admin");
-    open
-}
 
 async fn post(app: &Application, session: &TestResponse, route: &str, body: Value) -> TestResponse {
     app.post(format!("/admin/reviews/{route}"))
@@ -824,10 +809,10 @@ async fn a_link_from_the_public_map_opens_only_the_published_version_even_with_a
         .assert_inertia()
         .equals("rows.0.title", "New draft")
         .equals("total", 1);
-    filtered("kind=reports&status=accepted")
+    filtered("kind=reports&status=accepted") // Old bookmarks also open the unified queue.
         .await
         .assert_inertia()
-        .equals("total", 0);
+        .equals("total", 1);
     let linked = inspect().await.json();
     assert_eq!(linked["canEdit"], false);
     assert_eq!(linked["hasNewer"], true);
@@ -1363,7 +1348,7 @@ async fn notifications_wait_for_commit_and_deliver_only_the_intended_content(app
     .assert_ok();
     let sent = mail.sent::<ReviewNotice>();
     assert_eq!(sent.len(), 5);
-    assert!(sent[3].html().unwrap().contains("kind=reports"));
+    assert!(sent[3].html().unwrap().contains("/admin/turforslag"));
     assert!(sent[4].has_to(owner.user.email.as_str()));
     assert_eq!(sent[4].subject(), Locale::Nn.t("mail.reviews.report"));
     leads_to_the_map(&sent[4], "/nn");
@@ -1536,7 +1521,8 @@ async fn a_route_edit_has_a_private_review_and_a_localized_diff_for_both_partici
     };
     let mut edit = draft("North loop");
     edit["revision"] = json!(1);
-    edit["changes"] = json!("Marked the facilities near the bridge");
+    edit["changes"] =
+        json!("• Added toilet (Bridge <b>WC</b>).\n• Updated route line.\n\nMarked the facilities near the bridge");
     edit["show_author"] = json!(true);
     edit["locale"] = json!("en");
     edit["route"]["segments"][0][1][1] = json!(60.00347);
@@ -1566,6 +1552,20 @@ async fn a_route_edit_has_a_private_review_and_a_localized_diff_for_both_partici
     assert!(sent.last().unwrap().has_to(&editor.user.email));
     assert!(sent.last().unwrap().text().unwrap().contains("Check the bridge"));
 
+    // The test shares a transaction clock. Separate the previous approval from the later upload.
+    db::query!("UPDATE contributed_route_versions SET reviewed_at=now()-interval '1 day' WHERE id={original}")
+        .statement()
+        .await?;
+    // One photo predates the original approval, another arrived between approvals.
+    let photographer = owner.id();
+    db::query!(
+        "INSERT INTO route_photos(owner_id,kind,subject,target,edition,image,thumbnail,lon,lat,method,created_at,updated_at)
+         VALUES ({photographer},'route',{id}::uuid,'community',{original},''::bytea,''::bytea,10.001,60.002,'manual',now(),now()),
+                ({photographer},'route',{id}::uuid,'community',{original},''::bytea,''::bytea,10.01,60.01,'manual',
+                 now()-interval '2 days',now()-interval '2 days')"
+    )
+    .statement()
+    .await?;
     // A declined proposal has not changed the published base.
     site.post(&editor, &path, edit.clone()).await.assert_ok();
     let before = mail.sent::<ReviewNotice>().len();
@@ -1578,7 +1578,17 @@ async fn a_route_edit_has_a_private_review_and_a_localized_diff_for_both_partici
         let notice = sent[before..].iter().find(|m| m.has_to(&person.user.email)).unwrap();
         assert_eq!(notice.subject(), locale.t("mail.reviews.edit_published"));
         assert!(!notice.html().unwrap().contains("<b>WC</b>"));
+        let bytes = notice.attachments()[0].bytes().await?;
+        let mut reader = png::Decoder::new(std::io::Cursor::new(bytes)).read_info().unwrap();
+        let mut pixels = vec![0; reader.output_buffer_size().unwrap()];
+        reader.next_frame(&mut pixels).unwrap();
+        assert!(pixels.contains(&6), "missing new place marker");
+        assert!(pixels.contains(&14), "existing place should be muted");
+        assert!(pixels.contains(&7), "missing new public photo marker");
+        assert!(pixels.contains(&15), "existing photo should be muted");
         for body in [notice.html().unwrap(), notice.text().unwrap()] {
+            assert!(!body.contains("• Added"), "automatic summary repeated");
+            assert_eq!(body.matches("Bridge").count(), 1);
             for visible in [
                 "Marked the facilities near the bridge",
                 "Bridge",
@@ -1613,5 +1623,514 @@ async fn a_route_edit_has_a_private_review_and_a_localized_diff_for_both_partici
     let sent = mail.sent::<ReviewNotice>();
     assert_eq!(sent.len(), before + 1);
     assert!(sent.last().unwrap().has_to(&owner.user.email));
+    // On the next, title-only revision, the same pins and line are now context.
+    let bytes = sent.last().unwrap().attachments()[0].bytes().await?;
+    let mut reader = png::Decoder::new(std::io::Cursor::new(bytes)).read_info().unwrap();
+    let mut pixels = vec![0; reader.output_buffer_size().unwrap()];
+    reader.next_frame(&mut pixels).unwrap();
+    for colour in [3, 6, 7] {
+        assert!(!pixels.contains(&colour));
+        assert!(pixels.contains(&(colour + 8)));
+    }
+    Ok(())
+}
+
+/// A retained public walk can still receive reviewed corrections without assigning a new owner.
+#[laravel::test]
+async fn a_retained_public_walk_accepts_reviewed_edits(app: Application) -> laravel::Result<()> {
+    let site = Site::on(&app, Mount::Account);
+    let owner = site.person("owner").await?;
+    let editor = site.person("editor").await?;
+    let session = door(&app, &administrator("reviewer").await?).await;
+    let (id, first) = submit(&site, &owner, "Creek").await?;
+    decide(&app, &session, &[first], "approve_selected").await.assert_ok();
+    owner.user.erase().await?;
+    let path = format!("/contributed-routes/{id}");
+    let open = format!("{path}/edit");
+    let base = site.get(&editor, &open).await;
+    base.assert_ok();
+    assert!(base.json()["route"]["author"].is_null());
+    let mut proposal = draft("River");
+    proposal["revision"] = json!(1);
+    proposal["show_author"] = json!(true);
+    proposal["changes"] = json!("New title");
+    let departing = site.person("departing").await?;
+    site.post(&departing, &format!("{path}/revisions"), proposal.clone())
+        .await
+        .assert_ok();
+    app.get("/admin/turforslag")
+        .with_cookies_from(&session)
+        .await
+        .assert_inertia()
+        .equals("pending_reviews", 1);
+    departing.user.erase().await?;
+    site.get(&editor, &open).await.assert_ok();
+    let mut banned = site.person("banned").await?;
+    site.post(&banned, &format!("{path}/revisions"), proposal.clone())
+        .await
+        .assert_ok();
+    banned.user.ban(None).await?;
+    site.get(&editor, &open).await.assert_ok();
+    app.get(format!("/api/routes/{id}")).await.assert_ok();
+    site.post(&editor, &format!("{path}/revisions"), proposal)
+        .await
+        .assert_ok();
+    site.get(&editor, &open).await.assert_status(409);
+    let next = db::query!("SELECT latest_version FROM contributed_routes WHERE id={id}::uuid AND owner_id IS NULL AND published_version={first}")
+        .scalar::<i64>().await?.unwrap();
+    decide(&app, &session, &[next], "approve_selected").await.assert_ok();
+    let updated = site.get(&editor, &open).await.json();
+    assert_eq!(updated["route"]["title"], "River");
+    assert!(updated["route"]["author"].is_null());
+    Ok(())
+}
+
+/// Only submitted photos enter the review queue. Each can receive just one decision.
+#[laravel::test(app=mail_app)]
+async fn direct_route_photos_wait_for_an_admin(app: Application) -> laravel::Result<()> {
+    let mail = mail::fake();
+    let site = Site::on(&app, Mount::Account);
+    let owner = site.person("walker").await?;
+    let session = door(&app, &administrator("reviewer").await?).await;
+    let (route, version) = submit(&site, &owner, "River").await?;
+    decide(&app, &session, &[version], "approve_selected").await.assert_ok();
+    submit(&site, &owner, "Alpine").await?;
+    let user = owner.id();
+    let mut byline = None;
+    for action in ["approve", "reject"] {
+        let before = mail.sent::<ReviewNotice>().len();
+        let id = db::query!("INSERT INTO route_photos(owner_id,kind,target,subject,edition,image,thumbnail,lon,lat,method,review)
+            VALUES ({user},'route','community',{route}::uuid,{version},'sample'::bytea,'thumb'::bytea,10.0,60.0,'manual','pending')
+            RETURNING id::text").scalar::<String>().await?.unwrap();
+        app.get("/admin/turforslag")
+            .with_cookies_from(&session)
+            .await
+            .assert_inertia()
+            .equals("rows.0.title", "Alpine")
+            .equals("rows.1.photo", id.clone())
+            .equals("pending_reviews", 2)
+            .equals("total", 2);
+        for query in ["q=River", "q=walker&sort=title&dir=desc"] {
+            app.get(format!("/admin/turforslag?{query}"))
+                .with_cookies_from(&session)
+                .await
+                .assert_inertia()
+                .equals("rows.0.photo", id.clone())
+                .equals("rows.0.title", "River");
+        }
+        let listing = app.get("/admin/turforslag").with_cookies_from(&session).await;
+        if let Some(ref path) = byline {
+            listing.assert_inertia().equals("rows.1.profile", path);
+        } else {
+            listing
+                .assert_inertia()
+                .equals("rows.1.profile", format!("/admin/brukere/{user}"));
+        }
+        let placement = post(&app, &session, "details", json!({"photo":id})).await.json();
+        assert_eq!(placement["title"], "River");
+        assert_eq!(placement["revision"], version.to_string());
+        post(
+            &app,
+            &session,
+            "photos",
+            json!({"id":id,"action":"approve","along_m":100,"revision":"obsolete"}),
+        )
+        .await
+        .assert_status(409);
+        post(
+            &app,
+            &session,
+            "photos",
+            json!({"id":id,"action":"approve","along_m":100}),
+        )
+        .await
+        .assert_status(422);
+        assert_eq!(placement["lon"], 10.0);
+        assert!(placement["lines"][0][0][0].is_number());
+        let image = format!("/admin/reviews/photos/{id}");
+        app.get(&image)
+            .with_cookies_from(&session)
+            .await
+            .assert_ok()
+            .assert_header("cache-control", "private, no-store");
+        let public = format!("/api/routes/photos/{id}/image");
+        app.get(&public).await.assert_status(404);
+        post(
+            &app,
+            &session,
+            "photos",
+            json!({"id":id,"action":"reject","reason":"  "}),
+        )
+        .await
+        .assert_status(422);
+        post(
+            &app,
+            &session,
+            "photos",
+            json!({"id":id,"action":"approve","along_m":999999,"revision":placement["revision"]}),
+        )
+        .await
+        .assert_status(422);
+        assert_eq!(mail.sent::<ReviewNotice>().len(), before);
+        if action == "approve" {
+            post(
+                &app,
+                &session,
+                "photos",
+                json!({"id":id,"action":action,"along_m":100,"revision":placement["revision"]}),
+            )
+            .await
+            .assert_ok();
+            let moved = db::query!("SELECT lat FROM route_photos WHERE id={id}::uuid")
+                .scalar::<f64>()
+                .await?
+                .unwrap();
+            assert!(moved > 60.0 && moved < 60.001);
+            let sent = mail.sent::<ReviewNotice>();
+            assert_eq!(sent.len(), before + 1);
+            assert!(sent[before].has_to(owner.user.email.as_str()));
+            let html = sent[before].html().unwrap();
+            assert!(html.contains("River") && html.contains("Bildebidrag godkjent") && html.contains(&route));
+            assert!(!html.contains(&id));
+            assert_eq!(html.matches("src=\"cid:").count(), 2);
+            for body in [html, sent[before].text().unwrap()] {
+                assert!(body.contains("100 m fra start"), "{body}");
+            }
+        } else {
+            post(
+                &app,
+                &session,
+                "photos",
+                json!({"id":id,"action":action,"reason":"Too blurry <b>here</b>"}),
+            )
+            .await
+            .assert_ok();
+            let sent = mail.sent::<ReviewNotice>();
+            assert_eq!(sent.len(), before + 1);
+            assert!(sent[before].has_to(owner.user.email.as_str()));
+            let html = sent[before].html().unwrap();
+            assert!(!html.contains("cid:"));
+            assert!(html.contains("Too blurry &lt;b&gt;here&lt;/b&gt;") && html.contains("River"));
+            assert!(!html.contains(&id));
+        }
+        app.get(&image).with_cookies_from(&session).await.assert_status(404);
+        post(&app, &session, "details", json!({"photo":id}))
+            .await
+            .assert_status(404);
+        post(&app, &session, "photos", json!({"id":id,"action":"approve"}))
+            .await
+            .assert_status(409);
+        app.get(&public)
+            .await
+            .assert_status(if action == "approve" { 200 } else { 404 });
+        if action == "approve" {
+            db::query!(
+                "UPDATE route_photos SET photographer=(SELECT username FROM users WHERE id={user}) WHERE id={id}::uuid"
+            )
+            .statement()
+            .await?;
+            byline = Some(format!("/ruter/{route}/forfatter?photo={id}"));
+        }
+        site.get(&owner, &format!("/route-photos/{id}/image")).await.assert_ok();
+    }
+    app.get("/admin/turforslag")
+        .with_cookies_from(&session)
+        .await
+        .assert_inertia()
+        .equals("total", 1);
+    Ok(())
+}
+
+/// A stale photo cancels the entire mixed selection. Photo-only decisions work without version IDs.
+# [laravel::test(app=mail_app)]
+async fn mixed_selection_is_atomic(app: Application) -> laravel::Result<()> {
+    let mail = mail::fake();
+    let site = Site::on(&app, Mount::Account);
+    let owner = site.person("walker").await?;
+    let session = door(&app, &administrator("reviewer").await?).await;
+    let (route, version) = submit(&site, &owner, "River").await?;
+    decide(&app, &session, &[version], "approve_selected").await.assert_ok();
+    let (_, other) = submit(&site, &owner, "Hill").await?;
+    let user = owner.id();
+    let photos = db::query!("INSERT INTO route_photos(owner_id,kind,target,subject,edition,image,thumbnail,lon,lat,method,review)
+        SELECT {user},'route','community',{route}::uuid,{version},'sample'::bytea,'thumb'::bytea,10.0,60.0,'manual','pending'
+        FROM generate_series(1,5) RETURNING id::text").select_as::<(String,)>().await?;
+    let ids = photos.into_iter().map(|p| p.0).collect::<Vec<_>>();
+    let send = async |versions: &[i64], selected: &[String], action: &str| {
+        post(
+            &app,
+            &session,
+            "routes",
+            json!({"ids":versions,"photos":selected,"action":action,"reason":(action=="reject_selected").then_some("Blurry")}),
+        )
+        .await
+    };
+    send(&[other], &ids, "reject_selected").await.assert_status(422);
+    let before = mail.sent::<ReviewNotice>().len();
+    post(
+        &app,
+        &session,
+        "routes",
+        json!({"ids":[],"photos":ids,"action":"reject_selected"}),
+    )
+    .await
+    .assert_status(422);
+    send(&[], &ids[..2], "reject_selected").await.assert_ok();
+    send(&[], &ids, "reject_selected").await.assert_status(409);
+    let notices = mail.sent::<ReviewNotice>();
+    assert_eq!(notices.len(), before + 1);
+    assert!(notices[before].has_to(owner.user.email.as_str()));
+    assert!(notices[before].html().unwrap().contains("Blurry"));
+    send(&[other], &ids, "approve_selected").await.assert_status(409);
+    app.get("/admin/turforslag")
+        .with_cookies_from(&session)
+        .await
+        .assert_inertia()
+        .equals("total", 4);
+    send(&[], &ids[2..4], "approve_selected").await.assert_ok();
+    let counts = db::query!(
+        "SELECT count(*) FILTER (WHERE action='approve_photo'), count(*) FILTER (WHERE action='reject_photo')
+        FROM admin_actions WHERE user_id={user} AND fields='[]'::jsonb"
+    )
+    .select_one_as::<(i64, i64)>()
+    .await?;
+    assert_eq!(counts, Some((2, 2)));
+    let sent = mail.sent::<ReviewNotice>();
+    assert_eq!(sent.len(), before + 2);
+    let approved = sent[before + 1].html().unwrap();
+    assert!(approved.contains("Bildebidrag godkjent"));
+    assert_eq!(approved.matches("src=\"cid:").count(), 4);
+    assert!(approved.contains("Bilde 2 av 2"));
+    send(&[other], &ids[4..], "approve_selected").await.assert_ok();
+    app.get("/admin/turforslag")
+        .with_cookies_from(&session)
+        .await
+        .assert_inertia()
+        .equals("total", 0);
+    Ok(())
+}
+
+/// The email pairs the published pin with a small, camera-free copy even when the uploader retained GPS.
+#[laravel::test(app=mail_app)]
+async fn approval_cards_follow_the_route_and_strip_camera_metadata(app: Application) -> laravel::Result<()> {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    let mail = mail::fake();
+    let _disk = laravel::storage::fake("local")?;
+    let site = Site::on(&app, Mount::Account);
+    let owner = site.person("walker").await?;
+    let session = door(&app, &administrator("reviewer").await?).await;
+    let (route, version) = submit(&site, &owner, "River").await?;
+    decide(&app, &session, &[version], "approve_selected").await.assert_ok();
+    let mut ids = vec![];
+    for (lon, lat, kind) in [(10.01, 60.01, None), (10.001, 60.002, Some("parking"))] {
+        let mut png = std::io::Cursor::new(Vec::new());
+        let image = image::RgbImage::from_fn(322, 24, |x, y| {
+            image::Rgb([x as u8, y as u8, if kind.is_some() { 90 } else { 190 }])
+        });
+        image.write_to(&mut png, image::ImageFormat::Png).unwrap();
+        if kind.is_some() {
+            site.post(
+                &owner,
+                &format!("/route-photos/for/route/{route}"),
+                json!({"revision":version.to_string(),"public":true,"image":STANDARD.encode(png.get_ref()),
+                       "lon":lon,"lat":lat,"method":"manual","place_kind":"toilet"}),
+            )
+            .await
+            .assert_status(422);
+        }
+        let upload = site
+            .post(
+                &owner,
+                &format!("/route-photos/for/route/{route}"),
+                json!({
+                    "revision":version.to_string(),"public":true,"image":STANDARD.encode(png.into_inner()),
+                    "lon":lon,"lat":lat,"method":"manual","place_kind":kind,"gps":{"lat":60.0001,"lon":10.0001}
+                }),
+            )
+            .await;
+        upload.assert_status(201);
+        assert_eq!(upload.json()["place_kind"], json!(kind));
+        ids.push(upload.json()["id"].clone());
+    }
+    post(
+        &app,
+        &session,
+        "photos",
+        json!({"id":ids[1],"action":"approve","along_m":10,"revision":version.to_string()}),
+    )
+    .await
+    .assert_status(422);
+    site.put(
+        &owner,
+        &format!("/route-photos/{}", ids[1].as_str().unwrap()),
+        json!({"lon":10.0,"lat":60.0,"method":"manual"}),
+    )
+    .await
+    .assert_status(422);
+    let pending = format!("/admin/reviews/routes/{route}/photos");
+    let ordinary = app
+        .post("/login")
+        .form([("email", owner.user.email.as_str()), ("password", test_password())])
+        .await;
+    app.get(&pending).with_cookies_from(&ordinary).await.assert_status(404);
+    let previews = app.get(&pending).with_cookies_from(&session).await;
+    previews.assert_header("cache-control", "private, no-store");
+    let previews = previews.json();
+    let waiting = previews["photos"].as_array().unwrap();
+    assert_eq!(waiting.len(), 2);
+    // This anonymous route and the two unpublished photos cannot anchor a public profile.
+    assert!(waiting.iter().all(|p| p.get("profile").is_none()));
+    assert!(
+        waiting
+            .iter()
+            .any(|p| p["id"] == ids[1] && p["place_kind"] == "parking")
+    );
+    assert!(
+        waiting
+            .iter()
+            .all(|p| p.get("gps").is_none() && p.get("image").is_none())
+    );
+    let details = post(&app, &session, "details", json!({"photo":ids[1]})).await.json();
+    assert_eq!(details["place"], "North");
+    let page = app.get("/admin/turforslag").with_cookies_from(&session).await;
+    let queue = page.assert_inertia();
+    let rows = queue.prop("rows").unwrap().as_array().unwrap();
+    assert!(
+        rows.iter()
+            .any(|row| row["photo"] == ids[1] && row["place_kind"] == "parking")
+    );
+    assert!(
+        rows.iter()
+            .any(|row| row["photo"] == ids[0] && row.get("place_kind").is_none())
+    );
+    let gallery = format!("/api/routes/{route}/photos?revision={version}");
+    assert_eq!(app.get(&gallery).await.json()["photos"], json!([]));
+    let own = site
+        .get(&owner, &format!("/route-photos/for/route/{route}"))
+        .await
+        .json();
+    assert!(
+        own["photos"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|f| f["place_kind"] == "parking" && f["review"] == "pending")
+    );
+    post(
+        &app,
+        &session,
+        "routes",
+        json!({"ids":[],"photos":ids,"action":"approve_selected"}),
+    )
+    .await
+    .assert_ok();
+    assert_eq!(
+        app.get(&pending).with_cookies_from(&session).await.json()["photos"],
+        json!([])
+    );
+    let sent = mail.sent::<ReviewNotice>();
+    let message = sent.last().unwrap();
+    let html = message.html().unwrap();
+    let gallery = format!("/api/routes/{route}/photos?revision={version}");
+    let photos = app.get(&gallery).await.json();
+    assert!(
+        photos["photos"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|f| f["id"] == ids[1] && f["place_kind"] == "parking")
+    );
+    assert!(html.find(" m fra start").unwrap() < html.find("km fra start").unwrap());
+    assert!(!message.text().unwrap().contains("cid:"));
+    assert_eq!(message.attachments().len(), 4);
+    for pair in message.attachments().as_chunks::<2>().0 {
+        assert_eq!(pair[0].mime_type(), "image/avif");
+        assert_eq!(pair[1].mime_type(), "image/png");
+        let bytes = pair[0].bytes().await?;
+        assert!(!bytes.windows(4).any(|w| w == b"Exif"));
+        let info = avif_parse::read_avif(&mut bytes.as_ref())
+            .unwrap()
+            .primary_item_metadata()
+            .unwrap();
+        assert_eq!(info.max_frame_width.get(), 320);
+        for part in pair {
+            let cid = format!("cid:{}", part.content_id().unwrap());
+            assert!(html.contains(&cid));
+        }
+    }
+    // A second reviewer has this ordinary photo open when the new revision goes live.
+    let user = owner.id();
+    let waiting = db::query!("INSERT INTO route_photos(owner_id,kind,target,subject,edition,image,thumbnail,lon,lat,method,review)
+        VALUES ({user},'route','community',{route}::uuid,{version},'sample'::bytea,'thumb'::bytea,10.0,60.0,'manual','pending')
+        RETURNING id::text").scalar::<String>().await?.unwrap();
+    let inspected = post(&app, &session, "details", json!({"photo":waiting})).await.json();
+    // A removed place must not silently turn into a regular photo near the line.
+    let mut edit = draft("River");
+    edit["revision"] = json!(1);
+    edit["changes"] = json!("Removed the parking area");
+    edit["show_author"] = json!(true);
+    edit["route"]["places"] = json!([]);
+    site.post(&owner, &format!("/contributed-routes/{route}/revisions"), edit)
+        .await
+        .assert_ok();
+    let revised = db::query!("SELECT latest_version FROM contributed_routes WHERE id={route}::uuid")
+        .scalar::<i64>()
+        .await?
+        .unwrap();
+    decide(&app, &session, &[revised], "approve_selected").await.assert_ok();
+    post(
+        &app,
+        &session,
+        "photos",
+        json!({"id":waiting,"action":"approve","along_m":100,"revision":inspected["revision"]}),
+    )
+    .await
+    .assert_status(409);
+    let reopened = post(&app, &session, "details", json!({"photo":waiting})).await.json();
+    assert_eq!(reopened["revision"], revised.to_string());
+    assert_eq!(reopened["lat"], 60.0);
+    let remaining = app
+        .get(format!("/api/routes/{route}/photos?revision={revised}"))
+        .await
+        .json();
+    assert_eq!(remaining["photos"].as_array().unwrap().len(), 1);
+    assert_eq!(remaining["photos"][0]["id"], ids[0]);
+    Ok(())
+}
+
+/// A catalogue withdrawal removes the image from both queues and invalidates an open decision.
+#[laravel::test(app=mail_app)]
+async fn obsolete_catalogue_photos_cannot_be_approved(app: Application) -> laravel::Result<()> {
+    let _mail = mail::fake();
+    let site = Site::on(&app, Mount::Account);
+    let user = site.person("walker").await?.id();
+    let session = door(&app, &administrator("reviewer").await?).await;
+    for target in ["route:obsolete", "outing:123"] {
+        let (id,route) = db::query!("INSERT INTO route_photos(owner_id,kind,target,subject,image,thumbnail,lon,lat,method,review)
+            VALUES ({user},'route',{target},gen_random_uuid(),'sample'::bytea,'thumb'::bytea,10.0,60.0,'manual','pending')
+            RETURNING id::text,subject::text").select_one_as::<(String,String)>().await?.unwrap();
+        app.get("/admin/turforslag")
+            .with_cookies_from(&session)
+            .await
+            .assert_inertia()
+            .equals("total", 0)
+            .equals("pending_reviews", 0);
+        let path = format!("/admin/reviews/routes/{route}/photos");
+        assert_eq!(
+            app.get(&path).with_cookies_from(&session).await.json()["photos"],
+            json!([])
+        );
+        post(&app, &session, "photos", json!({"id":id,"action":"approve"}))
+            .await
+            .assert_status(409);
+        post(
+            &app,
+            &session,
+            "routes",
+            json!({"ids":[],"photos":[id],"action":"approve_selected"}),
+        )
+        .await
+        .assert_status(409);
+    }
     Ok(())
 }

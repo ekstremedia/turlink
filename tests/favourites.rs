@@ -1274,3 +1274,55 @@ async fn combined_search_uses_the_published_indexes_and_a_small_response(app: Ap
     assert!(name.contains("contributions_search"), "{name}");
     Ok(())
 }
+
+/// Use the published catalogue fixture to check both reviewer links and withdrawal of a superseded outing.
+#[laravel::test]
+async fn only_current_catalogue_photos_link_reviewers_to_the_sender(app: Application) -> laravel::Result<()> {
+    use support::accounts::{administrator, door};
+    let catalogue = published().await;
+    let session = door(&app, &administrator("reviewer").await?).await;
+    let site = Site::on(&app, Mount::Account);
+    let mut pending = None;
+    for (name, route) in [("marka", catalogue.alone), ("skogen", catalogue.whole.outing)] {
+        let owner = site.person(name).await?.id();
+        let target = app::support::community::report_target(route, "").await?;
+        let photo = db::query!("INSERT INTO route_photos(owner_id,kind,target,subject,image,thumbnail,lon,lat,method,review,photographer)
+            SELECT id,'route',{target},{route},'sample'::bytea,'thumb'::bytea,10.0,60.0,'manual','accepted',username FROM users WHERE id={owner}
+            RETURNING id::text").scalar::<String>().await?.unwrap();
+        let id = db::query!(
+            "INSERT INTO route_photos(owner_id,kind,target,subject,image,thumbnail,lon,lat,method,review)
+            VALUES ({owner},'route',{target},{route},'sample'::bytea,'thumb'::bytea,10.0,60.0,'manual','pending')
+            RETURNING id::text"
+        )
+        .scalar::<String>()
+        .await?
+        .unwrap();
+        let link = format!("/ruter/{route}/forfatter?photo={photo}");
+        app.get(format!("/admin/turforslag?q={route}"))
+            .with_cookies_from(&session)
+            .await
+            .assert_inertia()
+            .equals("rows.0.profile", link.clone());
+        let list = app
+            .get(format!("/admin/reviews/routes/{route}/photos"))
+            .with_cookies_from(&session)
+            .await
+            .json();
+        assert_eq!(list["photos"][0]["profile"], link);
+        app.get(link).await.assert_ok();
+        pending = Some(id);
+    }
+    renewed(&catalogue).await;
+    app.get("/admin/turforslag")
+        .with_cookies_from(&session)
+        .await
+        .assert_inertia()
+        .equals("total", 1)
+        .equals("rows.0.route_id", catalogue.alone.to_string());
+    app.post("/admin/reviews/photos")
+        .with_cookies_from(&session)
+        .json(json!({"id":pending,"action":"approve"}))
+        .await
+        .assert_status(409);
+    Ok(())
+}

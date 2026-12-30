@@ -2,6 +2,7 @@
 //! and administrator status at delivery so old jobs cannot disclose a withdrawn submission.
 
 mod changes;
+mod photos;
 mod preview;
 
 use laravel::db::{self, Json};
@@ -83,6 +84,7 @@ async fn enqueue(version: Option<i64>, report: Option<Uuid>, status: &'static st
     for (recipient, status) in recipients {
         let job = SendReviewNotice {
             recipient,
+            photos: None,
             version,
             report,
             status,
@@ -94,10 +96,32 @@ async fn enqueue(version: Option<i64>, report: Option<Uuid>, status: &'static st
     Ok(())
 }
 
+/// Send one private explanation per uploader and route after a successful batch.
+pub(crate) async fn photos_decided(recipient: i64, photos: Vec<Uuid>, approved: bool) -> laravel::Result<()> {
+    if laravel::config().mail.default.eq_ignore_ascii_case("log") {
+        return Ok(());
+    }
+    db::after_commit(async move || {
+        let job = SendReviewNotice {
+            recipient,
+            photos: Some(photos),
+            version: None,
+            report: None,
+            status: if approved { "photo_approved" } else { "photo_declined" }.into(),
+        };
+        if let Err(error) = job.dispatch().await {
+            laravel::report(error);
+        }
+        Ok(())
+    })
+    .await
+}
+
 /// A queued notification. The stored event contains no addresses, notes, places or title.
 #[derive(Clone, Queueable)]
 pub struct SendReviewNotice {
     recipient: i64,
+    photos: Option<Vec<Uuid>>,
     version: Option<i64>,
     report: Option<Uuid>,
     status: String,
@@ -112,7 +136,7 @@ struct Event {
     reason: Option<String>,
     sender: Option<String>,
     distance_m: Option<f64>,
-    preview: Option<Json<Vec<(f64, f64)>>>,
+    preview: Option<Json<preview::Preview>>,
     amendment: bool,
     changes: Option<Json<changes::Revision>>,
 }
@@ -131,7 +155,17 @@ impl SendReviewNotice {
             &self.status
         };
         let recipient = self.recipient;
-        let event = if let Some(version) = self.version {
+        let event = if let Some(photos) = &self.photos {
+            let ids = serde_json::json!(photos).to_string();
+            db::query!("SELECT p.review_locale AS locale,CASE WHEN p.review='accepted' THEN 'photo_approved' ELSE 'photo_declined' END AS status,p.subject AS route_id,r.title,p.review_reason AS reason,
+                        NULL::text AS sender,NULL::float8 AS distance_m,NULL::jsonb AS preview,false AS amendment,NULL::jsonb AS changes
+                        FROM route_photos p LEFT JOIN public_contributed_routes r ON p.target='community' AND r.route_id=p.subject
+                        WHERE p.owner_id={recipient} AND (
+                            (p.review='rejected' AND p.review_reason IS NOT NULL)
+                            OR (p.review='accepted' AND EXISTS(SELECT 1 FROM published_route_photos visible WHERE visible.id=p.id)))
+                        AND p.id IN (SELECT value::uuid FROM jsonb_array_elements_text({ids}::jsonb))
+                        ORDER BY p.created_at DESC LIMIT 1").select_one_as::<Event>().await?
+        } else if let Some(version) = self.version {
             let approved = expected == "accepted";
             let removed = expected == "removed";
             // A new pending edit does not invalidate an approval notice for the published version.
@@ -147,7 +181,21 @@ impl SendReviewNotice {
                         r.id AS route_id, shown.title, v.reason,
                         CASE WHEN {alert} THEN u.username
                              WHEN {approved} AND v.base_revision IS NOT NULL THEN v.metadata->>'editor' END AS sender,
-                        (shown.metadata->>'distance_m')::float8 AS distance_m, shown.preview,
+                        (shown.metadata->>'distance_m')::float8 AS distance_m,
+                        jsonb_build_object(
+                            'line', shown.preview,
+                            'places', ARRAY(SELECT jsonb_build_array(place->'lon',place->'lat',
+                                                NOT EXISTS (SELECT FROM jsonb_array_elements(base.metadata->'places') old
+                                                            WHERE old = place))
+                                            FROM jsonb_array_elements(shown.metadata->'places') place),
+                            'photos', ARRAY(SELECT jsonb_build_array(f.lon,f.lat,
+                                                base.id IS NULL OR f.edition=shown.id OR
+                                                (f.updated_at > base.reviewed_at AND f.updated_at <= shown.reviewed_at))
+                                            FROM published_route_photos f
+                                            WHERE {approved} AND f.subject=r.id AND f.target='community'
+                                              AND f.lon IS NOT NULL
+                                            ORDER BY f.created_at DESC,f.id LIMIT 100)
+                        ) AS preview,
                         v.base_revision IS NOT NULL AND NOT r.removed AS amendment,
                         CASE WHEN base.id IS NOT NULL THEN jsonb_build_object(
                             'before',base.metadata, 'after',v.metadata,
@@ -157,11 +205,11 @@ impl SendReviewNotice {
                         ) END AS changes
                    FROM contributed_routes r JOIN contributed_route_versions v ON v.route_id = r.id
                    JOIN contributed_route_versions shown ON shown.id = CASE WHEN {removed} THEN r.published_version ELSE v.id END
-                   JOIN users owner ON owner.id = r.owner_id AND owner.banned_at IS NULL
+                   LEFT JOIN users owner ON owner.id = r.owner_id
                    JOIN users u ON u.id = CASE WHEN {removed} OR v.base_revision IS NULL THEN r.owner_id ELSE v.submitted_by END
                    LEFT JOIN contributed_route_versions base ON {approved} AND base.route_id = r.id
                          AND base.revision = v.base_revision AND base.status = 'accepted'
-                  WHERE v.id = {version} AND NOT r.withdrawn AND r.deleted_at IS NULL AND u.banned_at IS NULL
+                  WHERE v.id = {version} AND NOT r.withdrawn AND r.deleted_at IS NULL AND u.banned_at IS NULL AND owner.banned_at IS NULL
                     AND v.id = CASE WHEN {approved} THEN r.published_version ELSE r.latest_version END
                     AND ({alert} OR u.id = {recipient} OR ({approved} AND r.owner_id = {recipient}))"
             )
@@ -188,9 +236,19 @@ impl SendReviewNotice {
         if user.is_banned() || expected != event.status || (alert && !user.is_admin) {
             return Ok(());
         }
-        // Only the precomputed, at-most-64-point submitted line is ever drawn. No trip read or public image URL.
-        let image = if let Some(Json(points)) = event.preview.take() {
-            let bytes = laravel::task::spawn_blocking(move || preview::render(&points)).await??;
+        let cards = if expected == "photo_approved" {
+            let cards = photos::cards(&mut event, recipient, self.photos.as_deref().unwrap_or_default()).await?;
+            if cards.is_empty() {
+                return Ok(());
+            }
+            cards
+        } else {
+            vec![]
+        };
+        // Only the simplified line and visible marker positions enter the PNG. No trip read or photo bytes.
+        let image = if let Some(Json(preview)) = event.preview.take() {
+            let highlight_line = event.changes.as_ref().is_none_or(|revision| revision.line_changed);
+            let bytes = laravel::task::spawn_blocking(move || preview.render(highlight_line)).await??;
             Some(Attachment::from_bytes(bytes, "turlink.png"))
         } else {
             None
@@ -209,6 +267,7 @@ impl SendReviewNotice {
                 event,
                 alert,
                 image,
+                cards,
                 bounds,
             })
             .await?;
@@ -221,6 +280,7 @@ pub struct ReviewNotice {
     event: Event,
     alert: bool,
     image: Option<Attachment>,
+    cards: Vec<photos::Card>,
     bounds: Option<[f64; 4]>,
 }
 
@@ -237,12 +297,26 @@ impl Mailable for ReviewNotice {
             Some(bounds) => map_link::to_route(event.route_id, bounds),
             None => format!("{}?r={}", PublicPage::Map.path(), event.route_id),
         };
-        let (title, body, button, path) = if self.alert && report {
+        let (title, body, button, path) = if event.status == "photo_approved" {
+            (
+                locale.t("mail.reviews.photo_approved"),
+                locale.t("mail.reviews.photo_live"),
+                locale.t("mail.reviews.map"),
+                on_map(),
+            )
+        } else if event.status == "photo_declined" {
+            (
+                locale.t("mail.reviews.photo_declined"),
+                locale.t("mail.reviews.photo_feedback"),
+                locale.t("mail.reviews.map"),
+                on_map(),
+            )
+        } else if self.alert && report {
             (
                 locale.t("mail.reviews.alert"),
                 locale.t("mail.reviews.waiting"),
                 locale.t("mail.reviews.review"),
-                format!("{}?kind=reports", reviews::PATH),
+                reviews::PATH.to_string(),
             )
         } else if self.alert {
             (
@@ -327,6 +401,31 @@ impl Mailable for ReviewNotice {
             preview = Some(format!("cid:{cid}"));
             message = message.embed(cid, image.clone());
         }
+        let mut cards = Vec::new();
+        for (i, card) in self.cards.iter().enumerate() {
+            let id = laravel::str::uuid().to_string();
+            message = message.embed(id.clone(), card.image.clone());
+            let map = if let Some(image) = &card.map {
+                let cid = laravel::str::uuid().to_string();
+                message = message.embed(cid.clone(), image.clone());
+                Some(format!("cid:{cid}"))
+            } else {
+                None
+            };
+            let label = locale
+                .t("community.photos.photo")
+                .replace("{number}", &(i + 1).to_string())
+                .replace("{total}", &self.cards.len().to_string());
+            let location = card.metres.map_or_else(
+                || locale.t("community.photos.unplaced").to_owned(),
+                |m| {
+                    locale
+                        .t("community.photos.distance")
+                        .replace("{distance}", &distance(locale, m))
+                },
+            );
+            cards.push(serde_json::json!({"image":format!("cid:{id}"),"map":map,"label":label,"location":location}));
+        }
         let changes = event.changes.as_ref().map(|Json(revision)| revision.summary(locale));
         Ok(message.view(view(
             "mail.route-review",
@@ -340,7 +439,7 @@ impl Mailable for ReviewNotice {
                     locale.t("mail.reviews.sender")
                 },
                 distance => event.distance_m.map(|m| distance(locale, m)),
-                changes,
+                changes, cards,
                 preview, preview_alt => locale.t("mail.reviews.preview"),
                 reason => if self.alert { None } else { event.reason.as_deref() },
                 fallback => locale.t("mail.reset.fallback"),

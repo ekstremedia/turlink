@@ -200,6 +200,7 @@ export function readBadges(
             const reply = body as unknown as Me | undefined;
             if (status !== 200 || reply?.user?.id !== me.user.id || !validBadges(reply.badges)) return retryAfter ?? 0;
             if (me.badges !== before) continue;
+            me.admin = reply.admin === true;
             me.badges = reply.badges;
             verified = answer.sharedRevision;
             return;

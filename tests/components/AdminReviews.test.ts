@@ -93,7 +93,6 @@ function queue(row: Record<string, unknown>) {
         pages: 1,
         filters: {
             q: '',
-            kind: row.report ? 'reports' : 'routes',
             status: 'pending',
             sort: 'created_at',
             dir: 'asc',
@@ -330,4 +329,63 @@ describe('a new version that takes published reports off its route', () => {
         const dialog = await opened({ ...ROUTE, reports_lost: 2 }, SUBMITTED);
         expect(dialog.querySelector('.review-warning')?.textContent).toBe(lost);
     });
+});
+
+it('identifies the upload with a thumbnail and links the sender to their own public byline', async () => {
+    const host = queue({
+        ...ROUTE,
+        photo: REPORT.report,
+        revision: null,
+        profile: '/ruter/' + REPORT.route_id + '/forfatter',
+    });
+    await pass();
+    expect(host.querySelector('.review-open img')?.getAttribute('alt')).toBe(nb['admin.reviews.photo']);
+    expect(host.querySelector('tbody')!.textContent).not.toContain(nb['admin.reviews.photo']);
+    expect(host.querySelector('tbody a')?.getAttribute('href')).toBe('/ruter/' + REPORT.route_id + '/forfatter');
+});
+
+vi.mock('../../resources/js/route-photos/RoutePhotos.vue', async () => {
+    const { h } = await import('vue');
+    return {
+        PlacementMap: {
+            emits: ['pick'],
+            setup(_: unknown, { emit }: { emit: (name: string, point: object) => void }) {
+                return () => h('button', { class: 'miss', onClick: () => emit('pick', { lon: 11, lat: 61 }) });
+            },
+        },
+        measurePlacement: async () => ({
+            lengthM: 500,
+            nearest: ({ lon }: { lon: number }) => (lon === 10 ? { alongM: 10 } : null),
+            at: (alongM: number) => ({ alongM }),
+        }),
+    };
+});
+
+it('keeps the corrected pin on a missed click and sends the inspected revision', async () => {
+    const dialog = await opened(
+        { ...ROUTE, photo: REPORT.report, revision: null },
+        {
+            lines: [
+                [
+                    [10, 60],
+                    [10.01, 60],
+                ],
+            ],
+            lon: 10,
+            lat: 60,
+            revision: '31',
+        },
+    );
+    await vi.dynamicImportSettled();
+    await pass();
+    const slider = dialog.querySelector<HTMLInputElement>('input[type=range]')!;
+    slider.value = '120';
+    slider.dispatchEvent(new Event('input'));
+    await pass();
+    dialog.querySelector<HTMLButtonElement>('.miss')!.click();
+    await pass();
+    expect(slider.value).toBe('120');
+    button(dialog, 'admin.reviews.save_pin').click();
+    await pass();
+    expect(requests.at(-1)?.body).toMatchObject({ action: 'approve', along_m: 120, revision: '31' });
 });

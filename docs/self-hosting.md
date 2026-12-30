@@ -79,6 +79,12 @@ and each disk together. The server stores a full-size AVIF and a thumbnail. Both
 camera position. The worker checks every minute for pairs with no remaining reference. It reclaims interrupted
 uploads after an hour and retries failed deletions. Account for any version retention on the bucket itself.
 
+After migrating and restarting both processes, test with a synthetic picture on a test route. Submit it from a
+place marker and check that a signed-out visitor cannot see either size while it awaits review. Approve it from
+the map, then check the thumbnail and full picture as a guest. Verify that the approval email shows the right
+place. Delete the picture and check that both URLs stop serving it. Check the worker logs for storage errors
+and confirm that the backup includes the configured disk.
+
 ## Build and update
 
 Run this in `/srv/turlink` the first time and after every `git pull`:

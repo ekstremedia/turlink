@@ -128,11 +128,13 @@ rgb = { version = "0.8", default-features = false }
 # Write only the chosen GPS fields back to the two AVIF files. BSD-2-Clause.
 kamadak-exif = "0.6.2"
 
+# Repackage the encoded thumbnail without camera metadata for mail (MPL-2.0 and BSD-3-Clause).
+avif-parse = "2.1"
+avif-serialize = "0.8"
+
 [dev-dependencies]
 # Generate the test account's older and slower hashes at a different cost from the app's.
 bcrypt = "0.19"
-# Read the dimensions of converted route photos independently of the encoder.
-avif-parse = "2.1"
 # The fake SMTP server of `tests/smtp.rs` listens on a socket.
 tokio = { version = "1", features = ["net", "rt", "test-util"] }
 # And speaks TLS there, with a certificate made for each test. Both use `ring`, as lettre does. MIT OR Apache-2.0.

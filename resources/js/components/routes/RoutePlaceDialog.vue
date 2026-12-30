@@ -36,6 +36,7 @@ const coordinate = (value: number) => number(value, { minimumFractionDigits: 5, 
                 </span>
             </div>
             <p v-if="shown.note">{{ shown.note }}</p>
+            <slot />
             <div class="route-place-actions">
                 <button type="button" class="btn primary" data-testid="route-place-zoom" @click="emit('zoom')">
                     <AppIcon name="locate" :size="18" />{{ t('map.tools.zoom_in') }}

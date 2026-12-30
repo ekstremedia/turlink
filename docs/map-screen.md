@@ -60,6 +60,8 @@ and no cookie. Who is looking is found afterwards with `GET /account/me`, and on
 
 ### R7. Badges, no push
 
+**[web]** Administrators have a link to the review queue beside Friends. Its badge counts pending reviews and animates on changes.
+
 New friend requests are counted on Friends and newly shared trips on Find routes. No client sends push notifications for
 them. The server emails about a friend request when mail is set up. **[web]** The first count is quiet. A request that
 arrives while the page is open shows a message that opens Friends. Where the server has no websocket the counts are read
@@ -542,15 +544,27 @@ The details panel shows that route's places and reports on the map. Closing it h
 route line selected. Press the route name to reopen the details and bring back the pins. Going back to the
 list or clearing the selection restores the layers according to the person's current settings.
 
-**[web]** Guests can browse **Photos** in a public route's details. Sign in to add photos. Before **Publish photos**,
-say that everyone can read the camera position in both sizes. A selected public route shows its placed photos
+**[web]** Guests can swipe through photos in a public route's details. Show arrows only when the row overflows.
+Hover or focus a thumbnail to enlarge it at its location on the map. Press to open it. Signed-in walkers
+can choose **Add photos** under **More**, even on an empty route. Preview each photo with a route outline, pin and distance.
+Offer the slider for missing or off-route positions. Require a pin on every photo before publication. Show progress during publication and return to the map with new
+pins in front on success. Mark pending photos in the uploader's carousel, gallery and map. Confirmed administrators can open pending photos and approve them in the viewer. Other visitors see only
+approved photos. Before **Submit for review**, explain that
+the username, capture time and camera position are public. Anonymous submissions omit the name. A selected public route shows its placed photos
 until the selection is cleared, including while the panel is collapsed. Group nearby photos behind one thumbnail
 with a count. Hover or tap a group to see up to three photos, and use the arrows to browse the rest. A press
-opens that photo in the gallery. **Show on map** focuses on the chosen photo until the gallery reopens.
+opens that photo in the gallery. **Show on map** highlights the chosen photo without hiding the others when zooming.
 
 **[web]** The editor has the same gallery. Save a new plan to the account first. Photos on a plan or trip stay
 private unless chosen for publication. Show whether a pin came from GPS, capture time or manual placement.
-The uploader can set or move a pin by distance along the line, remove the pin or delete the photo.
+For a regular route photo, the uploader can set or move a pin by distance along the line, remove a private pin
+or delete the photo.
+
+**[web]** Hover or focus a place in the list to highlight its map icon. Open the marker to browse its photos in
+the same carousel and viewer as the route. Selecting **Add photos** here fixes the location to that place, even
+when it lies off the route. Show the place icon and name below the route outline beside the publication notice.
+During review, keep the marker fixed and omit the placement slider. The viewer identifies the sender and links
+to their public page when available.
 
 **[web]** A walker's route shows the byline and any shared walk date under the title, before the figures and
 description. Press the picture or current username to see up to four of that walker's latest credited routes,

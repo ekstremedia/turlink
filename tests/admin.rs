@@ -60,6 +60,9 @@ const ROUTES: &[(&str, &str, Needs)] = &[
     ("POST", "/reviews/details", Needs::Confirmation),
     ("POST", "/reviews/routes", Needs::Confirmation),
     ("POST", "/reviews/reports", Needs::Confirmation),
+    ("GET", "/reviews/photos/{photo}", Needs::Confirmation),
+    ("GET", "/reviews/routes/{route}/photos", Needs::Confirmation),
+    ("POST", "/reviews/photos", Needs::Confirmation),
     ("GET", "/mark", Needs::DevSite),
     ("POST", "/mark/setup", Needs::DevSite),
     ("POST", "/mark/driver", Needs::DevSite),
@@ -163,6 +166,8 @@ fn address(locale: Locale, path: &str, user: u64) -> String {
         .replace("{user}", &user.to_string())
         // Mark's routes are not there in the test application, whatever the number.
         .replace("{friendship}", "1")
+        .replace("{photo}", "00000000-0000-0000-0000-000000000001")
+        .replace("{route}", "00000000-0000-0000-0000-000000000001")
 }
 
 /// A request of the table, with nothing on it yet.
@@ -343,6 +348,12 @@ async fn anyone_else_signed_in_gets_the_ordinary_404_on_every_admin_route(app: A
 /// Blank the unprefixed path in tags and JSON. Keep the language prefixes so the switcher's links
 /// must still agree in every language.
 fn without_address(response: &TestResponse, address: &str) -> String {
+    // The language switcher links to this same address in every locale.
+    let address = ["/nn/", "/en/", "/es/"]
+        .into_iter()
+        .find_map(|prefix| address.strip_prefix(prefix).map(|rest| format!("/{rest}")))
+        .unwrap_or_else(|| address.to_owned());
+    let address = address.as_str();
     response
         .text()
         .replace(&address.replace('/', "\\/"), "ADDRESS")
@@ -372,6 +383,14 @@ async fn a_confirmed_administrator_reaches_every_admin_route(app: Application) -
             if *needs == Needs::Nothing {
                 assert_door(&response, method, path, &address);
             } else if *needs == Needs::DevSite {
+                response.assert_status(404);
+            } else if *path == "/reviews/routes/{route}/photos" {
+                response
+                    .assert_ok()
+                    .assert_header("cache-control", "private, no-store")
+                    .assert_see(r#""photos":[]"#);
+            } else if *path == "/reviews/photos/{photo}" {
+                // Passing the door cannot make a nonexistent contribution visible.
                 response.assert_status(404);
             } else if *method != "GET" {
                 // Past the guards, with nothing to act on: the input is refused, or the account is one's own.

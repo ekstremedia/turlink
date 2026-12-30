@@ -258,7 +258,7 @@ export interface Me {
         /** What was chosen in the layers panel, only what was (`record/map-choices.ts`). */
         map?: Record<string, unknown>;
     };
-    badges: { friend_requests: number; shared_trips: number };
+    badges: { friend_requests: number; shared_trips: number; pending_reviews?: number };
     server_time: string;
 }
 
@@ -269,6 +269,8 @@ export function validBadges(value: Me['badges'] | undefined): value is Me['badge
         Number.isSafeInteger(value.friend_requests) &&
         value.friend_requests >= 0 &&
         Number.isSafeInteger(value.shared_trips) &&
-        value.shared_trips >= 0
+        value.shared_trips >= 0 &&
+        (value.pending_reviews === undefined ||
+            (Number.isSafeInteger(value.pending_reviews) && value.pending_reviews >= 0))
     );
 }

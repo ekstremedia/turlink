@@ -706,6 +706,45 @@ lock_of() {
 		current && /^locked/'
 }
 
+# An optional fixture shared by this clone's worktrees. read_site has checked the port and exclusive
+# database claim. Refuse a changed binding even on resume, when the account might already exist.
+local_admin() (
+	local file slug result row
+	file="$main/.git/turlink-worktree-admin"
+	[ -f "$file" ] || return 0
+	slug="$(name_from_directory)"
+	[[ "$(read_env APP_ENV "$dir/.env")" == local &&
+		"$(read_env SERVER_HOST "$dir/.env")" == 127.0.0.1 &&
+		"$(read_env APP_URL "$dir/.env")" == "http://localhost:$port" &&
+		"$database" == "turlink_w${slug//-/_}" &&
+		"$(read_env DATABASE_URL "$dir/.env")" == "$(database_url "$database")" ]] ||
+		die "local admin requires a loopback site and its own matching database"
+	[[ ! -L "$file" && -O "$file" && -n "$(find "$file" -perm 600 -print)" ]] ||
+		die "local admin needs a private file (mode 600)"
+	# Validate before passing data to psql so no line can end COPY or introduce a command.
+	row="$(cat "$file")"
+	LC_ALL=C awk -F '\t' 'NR != 1 || NF != 3 || $1 !~ /^[a-z0-9_]{3,24}$/ ||
+		$2 !~ /^[a-z0-9._+-]+@[a-z0-9.-]+$/ || $3 !~ /^\$2[by]\$12\$[.\/A-Za-z0-9]{53}$/ {exit 1}
+		END {if (NR != 1) exit 1}' <<<"$row" || die "invalid local admin file"
+	unset PGHOSTADDR PGSERVICE PGSERVICEFILE
+	export PGPASSWORD="$db_password" PGCONNECT_TIMEOUT=3
+	# Never promote an existing account or overwrite its password. A collision must be resolved explicitly.
+	result="$("$psql_bin" -X -h 127.0.0.1 -p "$db_port" -U "$db_user" -d "$database" -v ON_ERROR_STOP=1 -qtA -f - <<SQL
+BEGIN;
+CREATE TEMP TABLE fixture (username text, email text, password text) ON COMMIT DROP;
+COPY fixture FROM STDIN;
+$row
+\.
+INSERT INTO users (name, username, email, password, is_admin, created_at, updated_at)
+SELECT username, username, email, password, true, now(), now() FROM fixture
+ON CONFLICT DO NOTHING;
+SELECT 'ready' FROM users JOIN fixture USING (username, email) WHERE is_admin AND banned_at IS NULL;
+COMMIT;
+SQL
+	)"
+	[ "$result" = ready ] || die "local admin unavailable: account conflict or ban"
+)
+
 setup_site() {
 	# Git holds this lock while it checks a new worktree out: it is there while another run makes the worktree, and
 	# stays when that one is killed.
@@ -735,6 +774,7 @@ setup_site() {
 		target/release/turlink-web migrate --force
 	)
 	if wants account; then copy_account; fi
+	local_admin
 	if wants routes; then install_routes; fi
 	configure_map
 	# The login shortcut lives in the server process only. A running site must pick it up too.

@@ -145,10 +145,20 @@ search, sort and independent page numbers for routes and edits, so Back restores
 ### Route photos
 
 `route-photos/PhotoButton.vue` opens the same gallery from the finder, followed route and editor. Only the
-signed-in person's own list enables edits, even when merged with a public gallery. **Show on map** focuses on a
-single thumbnail. A selected public preview asks once for its published list, by route ID and revision. Search
+signed-in person's own list enables edits, even when merged with a public gallery. **Show on map** puts the chosen
+photo first so it remains the cover of its group while zooming. Other groups stay visible. The amendment
+editor uses the approved line for photo edits. New photos are reviewed separately. Signed-in uploaders see
+their pending photos alongside public pins, using their account URLs. Amendments start on Details and keep
+the previous cut unless the editor chooses Trim route beside the preview map. A selected public preview asks once for its published list by route ID and revision. Search
 results, recorded positions and private albums are never part of this request. The preview keeps the markers
-while collapsed and drops them on deselection. A change in the gallery refreshes the markers.
+while collapsed and drops them on deselection. `PhotoCarousel.vue` reuses that list, including unplaced photos.
+A resize observer compares the thumbnail row with the space available before arrows are added. Selecting a
+thumbnail opens it in list order. A change in the gallery refreshes both the row and the markers.
+Before publishing, review one prepared image at a time locally and adjust each missing position with the
+distance slider. Expand the route outline to load a larger outdoor map with optional hillshade and contours.
+Tapping near the line uses the same positioner as the slider. Done keeps the draft and Back restores it.
+After confirmation, show upload progress. Return to the map on success and put new pins
+first in their groups. A failed batch keeps the gallery open with the error.
 
 `route-photos/markers.ts` groups placed photos by screen distance, anchored to a photo on the line. The map
 loads only visible covers, at most four on narrow maps and seven on wider ones. A hover or tap expands a group
@@ -157,7 +167,7 @@ opens first, followed by the rest of its group. Only the gallery loads full imag
 
 `prepare.ts` reads GPS and capture time locally. It accepts JPEG, PNG, WebP and, where the browser can decode
 them, HEIC and HEIF, up to 25 MiB and 64 megapixels. It sends an upright JPEG up to 2,048 pixels on its longer
-side, with camera GPS sent separately. The server encodes both saved sizes as AVIF. See [the API](app-api.md#route-photos) and [privacy](privacy.md#route-photos).
+side, with camera GPS and capture time sent separately. The server encodes both saved sizes as AVIF. See [the API](app-api.md#route-photos) and [privacy](privacy.md#route-photos).
 
 With no usable GPS, try the capture time against the open track's timestamps or the current recording. Use the
 camera's offset if present, otherwise the device's local time on that date. Take an exact fix or the nearer of

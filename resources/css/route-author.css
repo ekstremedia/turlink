@@ -361,3 +361,16 @@
         margin-top: 1.5rem;
     }
 }
+
+.author-photos {
+    margin-bottom: 1.5rem;
+}
+.author-photos .author-edits a {
+    grid-template-columns: auto minmax(0, 1fr);
+    overflow-wrap: anywhere;
+}
+.author-photos img {
+    grid-row: span 2;
+    border-radius: var(--radius);
+    object-fit: cover;
+}
