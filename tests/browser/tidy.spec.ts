@@ -61,10 +61,10 @@ for (const size of SIZES) {
             ['changelog', '/oppdateringer'],
             ['privacy', '/personvern'],
             ['terms', '/vilkar'],
-            ['login', '/login'],
-            ['register', '/register'],
-            ['forgot', '/forgot-password'],
-            ['reset', '/reset-password/dead?email=nobody%40example.com'],
+            ['login', '/logg-inn'],
+            ['register', '/opprett-konto'],
+            ['forgot', '/glemt-passord'],
+            ['reset', '/nytt-passord/dead?email=nobody%40example.com'],
             ['gone', '/t/AAAAAAAAAAAAAAAAAAAAAA'],
             ['nowhere', '/nowhere'],
             ['gpx', '/gpx'],
@@ -140,11 +140,11 @@ for (const size of SIZES) {
             routeFrom(START, 60).map(({ lon }, i) => ({ lon, lat: START.lat + i * 0.00018 })),
         );
         for (const [state, path] of [
-            ['profile', '/profile'],
-            ['profile-edit', '/profile/edit'],
-            ['friends', '/friends'],
-            ['stats', '/stats'],
-            ['trip', `/trips/${uuid}`],
+            ['profile', '/profil'],
+            ['profile-edit', '/profil/rediger'],
+            ['friends', '/venner'],
+            ['stats', '/statistikk'],
+            ['trip', `/turer/${uuid}`],
         ] as const) {
             await page.goto(path);
             await expect(page.locator('h1').first()).toBeAttached();

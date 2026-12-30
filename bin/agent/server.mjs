@@ -214,6 +214,9 @@ register(
     },
 );
 
+/** The address of each page `browser_login` can open. */
+const PAGES = { profile: '/profil', 'profile/edit': '/profil/rediger' };
+
 async function browserHandoff(session, locale, page) {
     const browser = new URL(session.origin);
     // An IPv6 process on localhost must never receive the cookie meant for the verified IPv4 listener.
@@ -226,7 +229,7 @@ async function browserHandoff(session, locale, page) {
         });
     // The profile header sets the account hint that the public map checks before requesting /account/me.
     const base = browser.origin + (locale === 'nb' ? '' : '/' + locale);
-    const destination = base + '/' + page;
+    const destination = base + PAGES[page];
     const url = await handoff(destination, session.cookie, undefined, checkBrowser);
     return {
         url,

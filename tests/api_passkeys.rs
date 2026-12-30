@@ -1329,7 +1329,7 @@ async fn a_web_session_is_not_a_token(app: Application) -> laravel::Result<()> {
         .post("/login")
         .form([("email", "mari@example.com"), ("password", PASSWORD)])
         .await;
-    app.get("/profile").with_cookies_from(&session).await.assert_ok();
+    app.get("/profil").with_cookies_from(&session).await.assert_ok();
 
     let response = app.get("/api/me").with_cookies_from(&session).await;
 
@@ -1589,7 +1589,7 @@ async fn the_app_and_the_site_share_one_count_of_wrong_passwords(app: Applicatio
     // Three tries on the site's form and two in the app are five.
     for _ in 0..3 {
         app.post("/login")
-            .from("/login")
+            .from("/logg-inn")
             .form([("email", "mari@example.com"), ("password", "wrong-horse")])
             .await
             .assert_invalid_messages(&[("email", "account.error.credentials")]);
@@ -1615,7 +1615,7 @@ async fn signing_in_on_the_app_clears_every_wrong_password_on_the_site(app: Appl
     let user = mari().await?;
     let wrong = async || {
         app.post("/login")
-            .from("/login")
+            .from("/logg-inn")
             .form([("email", user.email.as_str()), ("password", "wrong-horse")])
             .await
     };

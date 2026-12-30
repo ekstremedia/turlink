@@ -349,9 +349,9 @@ describe('walker routes', () => {
         expect(text(host, 'route-places')).toContain('Ved elva');
         expect(text(host, 'route-description')).toBe('<b>tekst</b>');
         expect(id(host, 'route-preview')!.querySelector('b')).toBeNull();
-        expect(id(host, 'route-report-signin')!.getAttribute('href')).toBe('/login');
+        expect(id(host, 'route-report-signin')!.getAttribute('href')).toBe('/logg-inn');
         await press(id(host, 'route-more'));
-        expect(id(host, 'route-more-login')!.getAttribute('href')).toBe('/login');
+        expect(id(host, 'route-more-login')!.getAttribute('href')).toBe('/logg-inn');
         expect(id(host, 'route-copy')).toBeNull();
         expect(id(host, 'route-amend')).toBeNull();
         expect(id(host, 'route-report-open')).toBeNull();

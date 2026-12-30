@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The stage of the two trip pages (`pages/Trip.vue`, the owner's `/trips/{uuid}`, and `pages/SharedTrip.vue`, a share code's
+// The stage of the two trip pages (`pages/Trip.vue`, the owner's `/turer/{uuid}`, and `pages/SharedTrip.vue`, a share code's
 // `/t/{code}`): reads a trip the server holds, opens it in the viewer the /gpx tool uses (so every number is the core's) and
 // shows it in the trip view, **read-only** (no `editing`, no `keep`: no tools, no spike suggestions, no "stays on this device"
 // line, no export dialog; the pages offer the server's own GPX where it is allowed).

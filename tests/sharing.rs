@@ -347,11 +347,11 @@ async fn read_trip(site: &Site<'_>, reader: &Person, uuid: &str, seen: Seen, wha
     }
 }
 
-/// The owner's own page of a trip, `/trips/{uuid}`: **the owner's, and no one else's**. A friend the trip is shared with
+/// The owner's own page of a trip, `/turer/{uuid}`: **the owner's, and no one else's**. A friend the trip is shared with
 /// reads the cut trip through the JSON routes above and has no page of it (the friends' page is `Shared with me`), so
 /// every reader but the owner gets the `404` of a trip that is not there, to the byte.
 async fn read_trip_page(app: &Application, reader: &Person, uuid: &str, seen: Seen, what: &str) {
-    let page = app.get(format!("/trips/{uuid}")).acting_as(&reader.user).await;
+    let page = app.get(format!("/turer/{uuid}")).acting_as(&reader.user).await;
 
     match seen {
         Seen::Whole => {
@@ -361,7 +361,7 @@ async fn read_trip_page(app: &Application, reader: &Person, uuid: &str, seen: Se
         }
         Seen::Cut { .. } | Seen::Gone => {
             let ghost = laravel::str::uuid().to_string();
-            let never = app.get(format!("/trips/{ghost}")).acting_as(&reader.user).await;
+            let never = app.get(format!("/turer/{ghost}")).acting_as(&reader.user).await;
             assert_eq!(page.status().as_u16(), 404, "{what}: {}", page.text());
             // The page names the address it was asked for, and nothing else differs from the page of a trip that was
             // never there.

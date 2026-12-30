@@ -7,6 +7,7 @@ use laravel::head;
 use laravel::prelude::*;
 use laravel::view::View;
 
+use crate::http::handlers::{profile, sessions};
 use crate::support::Locale;
 use crate::support::design::{ICONS, LANDING_CSS};
 use crate::support::public_pages::PublicPage;
@@ -52,8 +53,8 @@ pub fn show(locale: Locale) -> View {
             about_href => locale.path(PublicPage::About.path()),
             privacy_href => locale.path(PublicPage::Privacy.path()),
             terms_href => locale.path(PublicPage::Terms.path()),
-            login_href => locale.path("/login"),
-            profile_href => locale.path("/profile"),
+            login_href => locale.path(sessions::PATH),
+            profile_href => locale.path(profile::PATH),
         },
     )
 }

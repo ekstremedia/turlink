@@ -224,7 +224,7 @@ test('one local click opens the owner profile or the requested admin panel', asy
         await register(setup, t, { username });
         await setup.close();
         const owner = await profile.newPage();
-        await owner.goto('/login');
+        await owner.goto('/logg-inn');
         const button = (key: string) => owner.getByRole('button', { name: t(key), exact: true });
         await expect(button('dev_login.panel')).toHaveCount(0);
         await owner.locator('input[name=email]').fill('somebody@example.com');
@@ -232,7 +232,7 @@ test('one local click opens the owner profile or the requested admin panel', asy
         const post = owner.waitForRequest((r) => r.url() === site.origin + '/login/local');
         await button('dev_login.profile').click();
         expect((await post).postDataJSON()).toEqual({});
-        await expect(owner).toHaveURL('/profile');
+        await expect(owner).toHaveURL('/profil');
         expect((await profile.cookies()).some((cookie) => cookie.name === 'turlink_browser')).toBe(false);
         await owner.close();
         grant(username, site.database);
@@ -245,7 +245,7 @@ test('one local click opens the owner profile or the requested admin panel', asy
             const page = await panel.newPage();
             if ('tag' in size) await sized(page, size);
             else await page.setViewportSize({ width: size.width, height: size.height });
-            await page.goto('/es/login');
+            await page.goto('/es/logg-inn');
             await expect(page.locator('.local-login button')).toHaveCount(2);
             expect(await untidyDown(page)).toEqual([]);
             if (process.env.TURLINK_SHOTS) {
@@ -267,7 +267,7 @@ test('one local click opens the owner profile or the requested admin panel', asy
         }
         const admin = await panel.newPage();
         await admin.goto('/admin/users?page=1');
-        await expect(admin).toHaveURL('/login');
+        await expect(admin).toHaveURL('/logg-inn');
         await admin.getByRole('button', { name: t('dev_login.panel'), exact: true }).click();
         await expect(admin).toHaveURL('/admin/users?page=1');
     } finally {
@@ -532,18 +532,18 @@ test('a friend sees Mark’s walk until sharing stops, and a browser opens as Ma
         // first, and kept (the browser's own cookie).
         const marks = site.origin.replace('localhost', '127.0.0.1');
         const earlier = await context.newPage();
-        await earlier.goto(`${marks}/login`);
+        await earlier.goto(`${marks}/logg-inn`);
         await earlier.getByLabel(t('account.field.email'), { exact: true }).fill(`${username}@example.com`);
         await earlier.getByLabel(t('account.field.password'), { exact: true }).fill('correct horse battery');
         await earlier.getByRole('button', { name: t('account.login.submit'), exact: true }).click();
-        await expect(earlier).toHaveURL(`${marks}/profile`);
+        await expect(earlier).toHaveURL(`${marks}/profil`);
         expect((await context.cookies(marks)).map((cookie) => cookie.name)).toContain('turlink_browser');
         await earlier.close();
         await expect(detail(page, 'browser')).toHaveText(t('admin.mark.no'));
         const [asMark] = await Promise.all([context.waitForEvent('page'), action(page, 'open-as').click()]);
         // The tab is blank until the panel's tool has signed in as Mark, which may take its 60 s: wait as long as
         // for the other presses that run a tool.
-        await expect(asMark).toHaveURL(`${marks}/profile`, { timeout: 90_000 });
+        await expect(asMark).toHaveURL(`${marks}/profil`, { timeout: 90_000 });
         await expect(asMark.locator('main')).toContainText('mark_skog');
         await expect(detail(page, 'browser')).toHaveText(t('admin.mark.signed_in'), { timeout: 15_000 });
         await page.reload();
@@ -554,10 +554,10 @@ test('a friend sees Mark’s walk until sharing stops, and a browser opens as Ma
         await expect(page.getByText(t('admin.notice.mark_signed_out'))).toBeVisible({ timeout: 30_000 });
         await expect(detail(page, 'browser')).toHaveText(t('admin.mark.no'));
         // A guest: not Mark, and not whoever was remembered there before him.
-        await asMark.goto(`${marks}/profile`);
-        await expect(asMark).toHaveURL(`${marks}/login`);
+        await asMark.goto(`${marks}/profil`);
+        await expect(asMark).toHaveURL(`${marks}/logg-inn`);
         await asMark.reload();
-        await expect(asMark).toHaveURL(`${marks}/login`);
+        await expect(asMark).toHaveURL(`${marks}/logg-inn`);
         // The administrator and the driver are as they were.
         await page.reload();
         await expectWalking(page);

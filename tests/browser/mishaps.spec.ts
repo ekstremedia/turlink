@@ -232,7 +232,7 @@ test.describe('with motion', () => {
         await seedTrip(page, uuid, 'Prøveturen', routeFrom(START, 30));
         for (const width of [390, 1440]) {
             await page.setViewportSize({ width, height: 844 });
-            await page.goto(`/trips/${uuid}`);
+            await page.goto(`/turer/${uuid}`);
             await page.getByTestId('trip-share').click();
             await expect(page.getByTestId('share-friends')).toBeVisible();
             expect(await closing(page), `share ${width}`).toHaveLength(1);
@@ -433,7 +433,7 @@ test('without a connection, logging in and out say so, and nothing unasked for i
     const uncaught: string[] = [];
     page.on('pageerror', (error) => uncaught.push(error.message));
     await page.route('**/login/passkey/options', (route) => route.abort());
-    await page.goto('/login');
+    await page.goto('/logg-inn');
     await page.waitForTimeout(500);
     await expect(page.locator('.field-error')).toHaveCount(0);
     await page.getByLabel(t('account.field.email'), { exact: true }).fill('ingen@example.com');

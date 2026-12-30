@@ -4,6 +4,7 @@
 use laravel::mail::{Mailable, Message};
 use laravel::view::{data, view};
 
+use crate::http::handlers::{friends, profile};
 use crate::support::Locale;
 use crate::support::public_pages::PublicPage;
 
@@ -51,7 +52,7 @@ impl Mailable for SecurityMail {
                 note => locale.t("mail.security.note"),
                 button => locale.t("account.profile.title"),
                 fallback => locale.t("mail.reset.fallback"),
-                url => format!("{}{}", laravel::config().app.url.trim_end_matches('/'), locale.path("/profile")),
+                url => format!("{}{}", laravel::config().app.url.trim_end_matches('/'), locale.path(profile::PATH)),
             },
         )))
     }
@@ -112,7 +113,7 @@ impl Mailable for VerifyEmail {
                 code => &self.code,
                 fallback => locale.t("mail.reset.fallback"),
                 button => locale.t("account.profile.title"),
-                url => format!("{}{}", laravel::config().app.url.trim_end_matches('/'), locale.path("/profile")),
+                url => format!("{}{}", laravel::config().app.url.trim_end_matches('/'), locale.path(profile::PATH)),
                 note => locale.t("mail.verify.note"),
             },
         )))
@@ -143,7 +144,7 @@ impl Mailable for AccountNotice {
                 locale.t("mail.request.subject"),
                 locale.t("mail.request.body"),
                 locale.t("mail.request.button"),
-                "/friends",
+                friends::PATH,
             ),
         };
         let url = format!(

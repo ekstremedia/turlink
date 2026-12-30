@@ -74,7 +74,7 @@ test('one navigation opens a signed-in profile and a fresh browser can reuse the
             const [item] = CallToolResultSchema.parse(reply).content;
             if (item.type !== 'text' || reply.isError) throw new Error('The browser login tool refused the handoff.');
             const { url, username, mapUrl } = JSON.parse(item.text);
-            await navigateHandoff(tab, url, `${baseURL}${locale === 'nb' ? '' : '/' + locale}/profile`);
+            await navigateHandoff(tab, url, `${baseURL}${locale === 'nb' ? '' : '/' + locale}/profil`);
             await expect(tab.locator('[data-detail="username"]')).toHaveText('@' + username);
             expect((await tab.context().cookies()).some((cookie) => cookie.name === 'turlink_browser')).toBe(false);
             const account = tab.waitForResponse(`${baseURL}/account/me`);
@@ -465,10 +465,10 @@ async function markBrowser(browser: Browser, live: boolean) {
                 ...(isMark && { locale: 'en' }),
             });
             expect(URL.parse(url)?.hostname).toBe(new URL(base).hostname);
-            expect(destination === base + '/profile', 'Profile destination').toBe(true);
+            expect(destination === base + '/profil', 'Profile destination').toBe(true);
             expect(mapUrl === base + '/kart', 'Map destination').toBe(true);
             expect(gpxUrl === base + '/gpx', 'GPX destination').toBe(true);
-            await navigateHandoff(tab, url, base + '/profile');
+            await navigateHandoff(tab, url, base + '/profil');
             await expect(tab.locator('[data-detail="username"]')).toHaveText('@' + username);
             expect((await tab.context().cookies()).some((cookie) => cookie.name === 'turlink_browser')).toBe(false);
             return username;
@@ -780,7 +780,7 @@ async function markBrowser(browser: Browser, live: boolean) {
                 // A refused navigation can leave the browser sitting on a credential URL.
                 let safeDiagnostic = false;
                 try {
-                    await navigateHandoff(mark, refusedNavigation.url, markOrigin + '/profile');
+                    await navigateHandoff(mark, refusedNavigation.url, markOrigin + '/profil');
                 } catch (error) {
                     safeDiagnostic =
                         error instanceof Error && error.message === 'The private browser handoff could not be opened.';
@@ -932,7 +932,7 @@ test('Mark setup finishes private walks on the disposable server and keeps accou
             };
         const owner = await browser.newPage();
         try {
-            await owner.goto(origin + '/login');
+            await owner.goto(origin + '/logg-inn');
             const seed = readFileSync(resolve(cwd, '.env.agent-mcp'));
             const derive = (field: string) =>
                 createHmac('sha256', seed).update(`${origin}/mark/${field}`).digest('hex');
@@ -955,7 +955,7 @@ test('Mark setup finishes private walks on the disposable server and keeps accou
             );
             const ownerPath = '/account/trips/' + fixtures.loop.uuid;
             const history = owner.waitForResponse(origin + ownerPath);
-            await owner.goto(origin + '/trips/' + fixtures.loop.uuid);
+            await owner.goto(origin + '/turer/' + fixtures.loop.uuid);
             await expect(owner.getByTestId('trip-share')).toBeVisible();
             expect((await history).status()).toBe(200);
             const shares = await owner.request.get(origin + ownerPath + '/shares');
@@ -1120,7 +1120,7 @@ test('Mark plays one side of the demo and preserves manual direct shares on repe
                 pointsSent: 963,
                 httpRequests: 18,
             });
-            await page.goto('/en/friends');
+            await page.goto('/en/venner');
             await expect(page.getByTestId('friends-requests-in')).toContainText('mark_skog');
             expect(await act('demo')).toMatchObject({ relationship: 'outgoing', outcome: 'waiting', httpRequests: 8 });
             await expect(act('accept')).rejects.toThrow(/relationship: outgoing/);
@@ -1536,7 +1536,7 @@ test('DEV replay uses only the selected cut while the viewer records and clears 
                     ).status(),
                 ).toBe(201);
                 expect(await run('demo', '--peer=' + peer)).toMatchObject({ relationship: 'accepted' });
-                await page.goto('/en/profile');
+                await page.goto('/en/profil');
                 await page.evaluate(() => localStorage.setItem('turlink-record', JSON.stringify({ interval: 2 })));
                 await page.goto('/en/kart');
                 await liveMapReady(page);
@@ -1883,7 +1883,7 @@ test('DEV replay uses only the selected cut while the viewer records and clears 
                 await page.unroute('**/account/trips/*');
                 // Reverse the order. A newly opened tab's very first /me owns the deletion.
                 // The existing tab's replay loses the hint before that first response arrives.
-                await page.goto('/en/profile');
+                await page.goto('/en/profil');
                 await page.goto('/en/kart');
                 await liveMapReady(page);
                 await page.getByTestId('map-record').click();
@@ -1928,7 +1928,7 @@ test('DEV replay uses only the selected cut while the viewer records and clears 
                 // The list reader and the automatic CSRF refresh have no deletion UI of their own.
                 // Both must deliver their 401 to the same session as an explicit replay check.
                 for (const csrf of [false, true]) {
-                    await page.goto('/en/profile');
+                    await page.goto('/en/profil');
                     await page.goto('/en/kart');
                     await liveMapReady(page);
                     expect(
@@ -2082,7 +2082,7 @@ test('DEV replay rejects lookalikes and cancels outstanding reads on a cross-tab
                 ).toBe(201);
                 expect(await certified(manualPath)).toBeUndefined();
 
-                await account.goto('/en/friends');
+                await account.goto('/en/venner');
                 // The Spanish controls and review remain clickable in a short landscape viewport.
                 await page.setViewportSize({ width: 568, height: 320 });
                 await page.goto('/es/kart');
@@ -2304,7 +2304,7 @@ test('DEV replay rejects lookalikes and cancels outstanding reads on a cross-tab
                 expect(await certified(path)).toBeUndefined();
 
                 // The very first opted-in review also owns the one-time deletion notice.
-                await page.goto('/en/profile');
+                await page.goto('/en/profil');
                 await page.goto('/en/kart');
                 await liveMapReady(page);
                 const second = state.fixtures['out-and-back'].uuid;

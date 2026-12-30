@@ -988,7 +988,7 @@ export function createController(deps: ControllerDeps): Controller {
             if (answer === 'export') {
                 if (oldest) await exportTrip(oldest.uuid);
             } else if (answer === 'signin') {
-                deps.navigate('/login');
+                deps.navigate('/logg-inn');
             } else {
                 await makeRoomForGuest(deps.store);
                 if (version !== ownerVersion) return;

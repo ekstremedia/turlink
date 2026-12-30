@@ -566,7 +566,7 @@ describe('the guest limit (R9a)', () => {
     it('goes to the sign-in page when the person would rather sign in', async () => {
         const it = await atLimit();
         await it.ctl.answerGuestLimit('signin');
-        expect(it.log.navigated).toEqual(['/login']);
+        expect(it.log.navigated).toEqual(['/logg-inn']);
     });
 
     it('deletes the oldest and records when the person continues', async () => {

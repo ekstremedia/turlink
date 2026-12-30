@@ -11,6 +11,7 @@ use laravel::model::update;
 use laravel::prelude::*;
 use laravel::validation::invalid;
 
+use crate::http::handlers::{profile, sessions};
 use crate::http::middleware::browser::{Browser, ThisBrowser};
 use crate::http::middleware::recent_sign_in;
 use crate::models::{Standing, User};
@@ -72,13 +73,13 @@ pub async fn update(
         None => None,
     };
     let Some(cookie) = cookie else {
-        return Ok(Redirect::to(locale.path("/login")));
+        return Ok(Redirect::to(locale.path(sessions::PATH)));
     };
     // The password of today was just checked.
     recent_sign_in::record(&session, id);
     inertia::flash("notice", "account.notice.password_changed")?;
 
-    Ok(Redirect::to(locale.path("/profile")).with_cookie(cookie))
+    Ok(Redirect::to(locale.path(profile::PATH)).with_cookie(cookie))
 }
 
 /// Signs this browser in to account `id` after [`User::end_sign_ins`], with a new session and a new sign-in,

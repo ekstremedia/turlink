@@ -176,7 +176,7 @@ test('select a known route directly, find the approval and open its editor or ad
     test.skip(!!databaseMissing() || !readMarker(), 'The admin test needs the suite database.');
     test.setTimeout(90_000);
     const { username } = await administrator(page);
-    await page.goto('/profile');
+    await page.goto('/profil');
     await page.getByTestId('profile-gravatar').click();
     const initial = page.getByRole('dialog', { name: t('account.gravatar.title') });
     await expect(initial).toBeVisible();
@@ -242,7 +242,7 @@ test('select a known route directly, find the approval and open its editor or ad
         await visitor.keyboard.press('Escape');
         await expect(visitor.getByTestId('route-friend')).toBeHidden();
         await expect(visitor.getByTestId('route-author').locator('img')).toHaveAttribute('src', address!);
-        await page.goto('/profile');
+        await page.goto('/profil');
         await expect(page.locator('.me-avatar img')).toHaveAttribute('src', address!);
         await page.getByTestId('profile-gravatar').click();
         await dialog.getByRole('button', { name: t('account.gravatar.remove') }).click();

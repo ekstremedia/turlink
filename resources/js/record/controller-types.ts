@@ -77,7 +77,7 @@ export interface ControllerDeps {
     clearHint(): void;
     /** Local replay may distinguish an expired session from an explicit logout. */
     clearExpired?(): void;
-    /** A page of the site, by its address without the language prefix (`/login`): the page adds the prefix. */
+    /** A page of the site, by its address without the language prefix (`/logg-inn`): the page adds the prefix. */
     navigate(path: string): void;
     download(name: string, bytes: Uint8Array): void;
     /** A timer, for the bound on the upload at logout. */

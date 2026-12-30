@@ -12,12 +12,16 @@ use laravel::validation::invalid;
 
 use crate::config::legal;
 use crate::features;
+use crate::http::handlers::{profile, sessions};
 use crate::http::middleware::browser::ThisBrowser;
 use crate::http::middleware::recent_sign_in;
 use crate::models::User;
 use crate::rules::UsernameFormat;
 use crate::support::Locale;
 use crate::support::clashes::refuse_clash;
+
+/// The register page's address, without the language's prefix. The form posts to `/register`, which stays.
+pub const PATH: &str = "/opprett-konto";
 
 /// What a new account is made of. The messages are text keys (`account.error.*` in
 /// `lang/*.json`): the page translates them, so the server needs no catalogue of its own for the
@@ -114,7 +118,7 @@ impl Register {
 pub async fn create(locale: Locale) -> laravel::Result<Page> {
     head::merge(
         locale
-            .head("/register", locale.t("meta.register.description"))
+            .head(PATH, locale.t("meta.register.description"))
             .title(locale.t("account.register.title")),
     );
 
@@ -135,7 +139,7 @@ pub async fn create(locale: Locale) -> laravel::Result<Page> {
                 "nav.",
                 "common.",
             ]),
-            languages => Locale::switcher("/register"),
+            languages => Locale::switcher(PATH),
         },
     ))
 }
@@ -153,7 +157,7 @@ pub async fn store(
 
     // Refused only if the account was closed in the instant since it was made.
     let Ok(cookie) = browser.sign_in(&auth, &session, &user).await? else {
-        return Ok(Redirect::to(locale.path("/login")));
+        return Ok(Redirect::to(locale.path(sessions::PATH)));
     };
     recent_sign_in::record(&session, user.id);
     crate::support::friend_mail::remember_language(user.id, locale).await;
@@ -162,5 +166,5 @@ pub async fn store(
     // Once, right after registering: the profile offers a passkey (a browser that cannot make one hides the offer).
     inertia::flash("passkey_offer", true)?;
 
-    Ok(Redirect::to(locale.path("/profile")).with_cookie(cookie))
+    Ok(Redirect::to(locale.path(profile::PATH)).with_cookie(cookie))
 }

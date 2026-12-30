@@ -72,7 +72,7 @@ fn assert_needs_proof(answer: &TestResponse) {
 
 #[laravel::test(app = protected)]
 async fn registrations_negotiate_a_fresh_private_challenge(app: Application) {
-    app.get("/en/register")
+    app.get("/en/opprett-konto")
         .await
         .assert_inertia()
         .equals("altchaRequired", true);
@@ -192,15 +192,15 @@ async fn a_check_precedes_validation_and_reveals_no_account_fields(app: Applicat
     }
     for locale in Locale::ALL {
         let path = locale.path("/register");
-        register(&app, &path).await.assert_redirect_to(&path);
+        register(&app, &path).await.assert_redirect_to(page_of(&path));
     }
     let mut form = mari().to_vec();
     form.push(("altcha", "invalid"));
     app.post("/register")
-        .from("/register")
+        .from("/opprett-konto")
         .form(form)
         .await
-        .assert_redirect_to("/register")
+        .assert_redirect_to("/opprett-konto")
         .assert_session_missing_input("altcha")
         .assert_session_missing_input("password");
     assert!(!exists("mari").await?);
@@ -223,7 +223,7 @@ async fn a_signed_proof_works_once_across_form_and_api(app: Application) -> lara
     app.post("/nn/register")
         .form(form)
         .await
-        .assert_redirect_to("/nn/profile");
+        .assert_redirect_to("/nn/profil");
     assert!(exists("mari").await?);
     let data = json!({"name":"Ola", "email":"ola@example.com","username":"ola","password":PASSWORD,"altcha":answer});
     assert_needs_proof(&register_in_the_app(&app, data).await);
@@ -285,7 +285,7 @@ async fn door(app: &Application) -> laravel::Result<TestResponse> {
         .post("/login")
         .form([("email", "sjef@example.com"), ("password", PASSWORD)])
         .await;
-    session.assert_redirect_to("/profile");
+    session.assert_redirect_to("/profil");
     let opened = app
         .post("/admin/confirm")
         .with_cookies_from(&session)
@@ -314,7 +314,12 @@ fn mari() -> [(&'static str, &'static str); 4] {
 }
 
 async fn register(app: &Application, path: &str) -> TestResponse {
-    app.post(path).from(path).form(mari()).await
+    app.post(path).from(&page_of(path)).form(mari()).await
+}
+
+/// The register page in the language of `path`, where its form posts to.
+fn page_of(path: &str) -> String {
+    path.replace("/register", "/opprett-konto")
 }
 
 async fn register_in_the_app(app: &Application, body: Value) -> TestResponse {
@@ -344,19 +349,19 @@ async fn closed_registration_refuses_the_site_in_every_language(app: Application
     for locale in Locale::ALL {
         let path = locale.path("/register");
 
-        let page = app.get(path.as_str()).await;
+        let page = app.get(page_of(&path)).await;
         page.assert_ok().assert_see(CLOSED);
         page.assert_inertia()
             .component("account/Register")
             .equals("open", false);
         // The login page does not lead there either.
-        app.get(locale.path("/login"))
+        app.get(locale.path("/logg-inn"))
             .await
             .assert_inertia()
             .component("account/Login")
             .equals("canRegister", false);
         // Back to the page, which says why.
-        register(&app, &path).await.assert_redirect_to(&path);
+        register(&app, &path).await.assert_redirect_to(page_of(&path));
     }
     assert!(!exists("mari").await?);
 
@@ -395,7 +400,7 @@ async fn signing_in_and_the_panels_own_accounts_go_on_while_it_is_closed(app: Ap
     let door = door(&app).await?;
     switch(&app, &door, false).await.assert_ok();
 
-    app.get("/login").await.assert_ok();
+    app.get("/logg-inn").await.assert_ok();
     app.post("/api/auth/login")
         .json(json!({ "email": "sjef@example.com", "password": PASSWORD }))
         .await
@@ -424,10 +429,10 @@ async fn opening_it_again_lets_people_in(app: Application) -> laravel::Result<()
 
     opened.assert_ok();
     assert_eq!(opened.json(), json!({ "value": true }));
-    app.get("/register").await.assert_inertia().equals("open", true);
-    app.get("/login").await.assert_inertia().equals("canRegister", true);
+    app.get("/opprett-konto").await.assert_inertia().equals("open", true);
+    app.get("/logg-inn").await.assert_inertia().equals("canRegister", true);
     let registered = register(&app, "/register").await;
-    registered.assert_redirect_to("/profile");
+    registered.assert_redirect_to("/profil");
     // The new browser is kept signed in like one that logged in: a row, and its own cookie.
     assert!(registered.cookie("turlink_browser").is_some());
     let rows = db::query!(
@@ -494,7 +499,7 @@ async fn a_change_that_says_nothing_is_refused(app: Application) -> laravel::Res
             .assert_status(422);
     }
     assert!(logged().await?.is_empty());
-    register(&app, "/register").await.assert_redirect_to("/profile");
+    register(&app, "/register").await.assert_redirect_to("/profil");
 
     Ok(())
 }
@@ -503,14 +508,14 @@ async fn a_change_that_says_nothing_is_refused(app: Application) -> laravel::Res
 #[laravel::test(app = app_with_the_sites_stores)]
 async fn a_change_that_cannot_be_logged_is_not_made(app: Application) -> laravel::Result<()> {
     let door = door(&app).await?;
-    app.get("/register").await.assert_inertia().equals("open", true);
+    app.get("/opprett-konto").await.assert_inertia().equals("open", true);
     db::query!("ALTER TABLE admin_actions ADD CONSTRAINT nothing_more CHECK (false) NOT VALID")
         .statement()
         .await?;
 
     switch(&app, &door, false).await.assert_status(500);
 
-    app.get("/register").await.assert_inertia().equals("open", true);
+    app.get("/opprett-konto").await.assert_inertia().equals("open", true);
 
     Ok(())
 }
@@ -545,7 +550,7 @@ fn published() -> Application {
 async fn acceptance_belongs_to_the_published_terms_and_the_language_shown(app: Application) -> laravel::Result<()> {
     let mail = laravel::mail::fake();
     let version = app::config::legal::VERSION;
-    app.get("/nn/register")
+    app.get("/nn/opprett-konto")
         .await
         .assert_inertia()
         .equals("termsVersion", version);
@@ -554,7 +559,9 @@ async fn acceptance_belongs_to_the_published_terms_and_the_language_shown(app: A
         json!({"version": version, "altcha_required":false, "username_suggestions":true})
     );
 
-    register(&app, "/nn/register").await.assert_redirect_to("/nn/register");
+    register(&app, "/nn/register")
+        .await
+        .assert_redirect_to("/nn/opprett-konto");
     assert!(!exists("mari").await?);
     mail.assert_sent_times::<AccountNotice>(0);
     let mut form = mari().to_vec();
@@ -562,7 +569,7 @@ async fn acceptance_belongs_to_the_published_terms_and_the_language_shown(app: A
     app.post("/nn/register")
         .form(form)
         .await
-        .assert_redirect_to("/nn/profile");
+        .assert_redirect_to("/nn/profil");
 
     let mut body = json!({"name":"Ola", "email":"ola@example.com", "username":"ola", "password":PASSWORD});
     for (v, language) in [(None, "en"), (Some("outdated"), "en"), (Some(version), "other")] {
@@ -602,7 +609,7 @@ async fn a_draft_never_records_agreement_even_when_the_client_sends_a_version(ap
     );
     let mut form = mari().to_vec();
     form.push(("terms_version", app::config::legal::VERSION));
-    app.post("/register").form(form).await.assert_redirect_to("/profile");
+    app.post("/register").form(form).await.assert_redirect_to("/profil");
     assert_eq!(
         db::query!(
             "SELECT terms_version IS NULL AND terms_locale IS NULL AND terms_accepted_at IS NULL

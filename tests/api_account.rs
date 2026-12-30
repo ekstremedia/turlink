@@ -60,7 +60,7 @@ async fn sign_in(app: &Application, mount: Mount, email: &str) -> Credential {
                 .post("/login")
                 .form([("email", email), ("password", PASSWORD)])
                 .await;
-            login.assert_redirect_to("/profile");
+            login.assert_redirect_to("/profil");
 
             Credential::Session(Box::new(login))
         }
@@ -595,7 +595,7 @@ fn app_in_english() -> Application {
 async fn a_refusal_is_a_key_whatever_language_the_server_is_told_to_speak(app: Application) -> laravel::Result<()> {
     for prefix in ["", "/nn", "/en", "/es"] {
         app.post(format!("{prefix}/login"))
-            .from(&format!("{prefix}/login"))
+            .from(&format!("{prefix}/logg-inn"))
             .form([("email", ""), ("password", "")])
             .await
             .assert_invalid_messages(&[
@@ -635,7 +635,7 @@ async fn wrong_passwords_for_a_new_address_count_in_the_identity_limit(app: Appl
         .assert_status(429);
     app.put("/profile")
         .acting_as(&mari)
-        .from("/profile/edit")
+        .from("/profil/rediger")
         .form([("email", "elsewhere@example.com"), ("current_password", PASSWORD)])
         .await
         .assert_invalid_messages(&[("email", "account.error.throttled")]);
@@ -991,7 +991,7 @@ async fn past_the_limit_a_request_with_a_field_that_cannot_be_read_says_nothing_
     let form = app
         .put("/profile")
         .acting_as(&mari)
-        .from("/profile/edit")
+        .from("/profil/rediger")
         .form([
             ("username", "kari"),
             ("email", "kari@example.com"),
@@ -1053,7 +1053,7 @@ async fn the_identity_limit_is_one_counter_for_the_app_the_web_map_and_the_site_
                 ("email", "mari@example.com"),
             ])
             .await;
-        form.assert_redirect_to("/profile");
+        form.assert_redirect_to("/profil");
     }
     assert_eq!(tries, 20);
 
@@ -1096,7 +1096,7 @@ async fn the_identity_limit_is_one_counter_for_the_app_the_web_map_and_the_site_
         let form = app
             .put("/profile")
             .acting_as(&mari_now)
-            .from("/profile/edit")
+            .from("/profil/rediger")
             .header("x-inertia", "true")
             .header("accept", "text/html, application/xhtml+xml")
             .form(fields)
@@ -1307,7 +1307,7 @@ async fn twenty_registrations_an_hour_per_address_counted_with_the_sites_own_for
             .with_ip(address)
             .form(form(number))
             .await
-            .assert_redirect_to("/profile");
+            .assert_redirect_to("/profil");
     }
     for number in 10..20 {
         let mut body = registration();
@@ -2405,7 +2405,7 @@ async fn a_delete_that_is_refused_writes_no_tombstone_and_the_credentials_stay_g
     }
     app.delete("/profile")
         .with_cookies_from(cookies_of(&browser))
-        .from("/profile")
+        .from("/profil")
         .form([("password", "wrong-horse")])
         .await
         .assert_redirect_back_with_errors(&["password"]);

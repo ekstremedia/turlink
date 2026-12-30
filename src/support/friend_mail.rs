@@ -7,6 +7,7 @@ use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::config::friend_mail::FriendMail;
+use crate::http::handlers::friends;
 use crate::support::locale::{Locale, text_key};
 use crate::support::smtp::CatcherError;
 
@@ -315,6 +316,6 @@ async fn event_message(
     Ok(Some((
         to,
         locale.t(subject),
-        format!("{}\n\n{origin}{}", locale.t(body), locale.path("/friends")),
+        format!("{}\n\n{origin}{}", locale.t(body), locale.path(friends::PATH)),
     )))
 }

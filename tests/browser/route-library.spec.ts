@@ -287,7 +287,7 @@ test('the open route can still be saved after it was deleted on another device',
 test('pressing Send again after a lost answer leaves one suggestion', async ({ page }) => {
     const id = randomUUID();
     await seedTrip(page, id, 'Forest path', points);
-    await page.goto('/trips/' + id + '#suggest');
+    await page.goto('/turer/' + id + '#suggest');
     const panel = page.getByTestId('submit-route');
     await panel.getByTestId('publish-step-3').click();
     await panel.getByTestId('route-walked').check();
@@ -341,7 +341,7 @@ test('suggest a trimmed continuous part of an owner walk without editing its rec
     const id = randomUUID();
     await seedTrip(page, id, 'Forest path', points, Date.parse('2025-02-10T23:45:00Z'));
     await page.setViewportSize({ width: 1728, height: 878 });
-    await page.goto('/trips/' + id + '#suggest');
+    await page.goto('/turer/' + id + '#suggest');
     await expect(page.getByTestId('plan-preview')).toBeVisible();
     await page.locator('.plan-height summary').click();
     await fits(page);
@@ -368,7 +368,7 @@ test('publish a whole walk including decimal heights and two breaks from the fin
         breakAt: [5, 9],
         heights: (i) => 62.1234567891234 + Math.sin(i),
     });
-    await page.goto('/trips/' + id);
+    await page.goto('/turer/' + id);
     await page.getByTestId('contribute-walk').click();
     const panel = page.getByTestId('submit-route');
     await expect(panel).toContainText(t('community.editor.audience'));
@@ -416,7 +416,7 @@ test('preview map zoom controls and wheel keep the selected route available on a
     await seedTrip(page, id, 'Lake trail', points);
     await page.setViewportSize({ width: 375, height: 760 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.goto('/trips/' + id + '#suggest');
+    await page.goto('/turer/' + id + '#suggest');
     const preview = page.getByTestId('plan-preview');
     const pins = preview.locator('.plan-pin');
     await expect(pins).toHaveCount(2);
@@ -444,7 +444,7 @@ test('preview map zoom controls and wheel keep the selected route available on a
 test('filter suggestions with their own previews and reach secondary actions on a phone', async ({ page }) => {
     const id = randomUUID();
     await seedTrip(page, id, 'Forest path', points);
-    await page.goto('/trips/' + id + '#suggest');
+    await page.goto('/turer/' + id + '#suggest');
     const back = page.getByTestId('submit-route').getByRole('button', { name: t('community.editor.back') });
     await expect(back).toBeVisible();
     const pending = {
@@ -511,7 +511,7 @@ test('filter suggestions with their own previews and reach secondary actions on 
 test('a hidden zone added before sending requires a separate decision on the reviewed copy', async ({ page }) => {
     const id = randomUUID();
     await seedTrip(page, id, 'Woodland trail', points);
-    await page.goto('/trips/' + id + '#suggest');
+    await page.goto('/turer/' + id + '#suggest');
     const panel = page.getByTestId('submit-route');
     await panel.getByTestId('publish-whole').click();
     await panel.getByTestId('publish-step-3').click();

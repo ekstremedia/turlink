@@ -929,7 +929,7 @@ async fn friend_mail_queues_only_current_events_and_keeps_smtp_outcomes_safe(app
     app.post("/en/login")
         .json(json!({"email":recipient.user.email,"password":support::people::PASSWORD}))
         .await
-        .assert_redirect_to("/en/profile");
+        .assert_redirect_to("/en/profil");
     login_mail.assert_queued_times::<app::mail::SecurityMail>(1);
     drop(login_mail);
     let rollback = db::transaction(async |_| {
@@ -1093,8 +1093,8 @@ async fn friend_mail_queues_only_current_events_and_keeps_smtp_outcomes_safe(app
     assert!(messages[0].data.contains("Subject: Prueba TurLink"));
     assert!(messages[0].data.contains("https://turlink.no/es"));
     assert!(messages[1].data.contains("Subject: New friend request on TurLink"));
-    assert!(messages[1].data.contains("http://localhost:8159/en/friends"));
-    assert!(messages[2].data.contains("http://localhost:8159/friends"));
+    assert!(messages[1].data.contains("http://localhost:8159/en/venner"));
+    assert!(messages[2].data.contains("http://localhost:8159/venner"));
 
     let api = Site::on(&app, Mount::Api);
     api.post(&sender, "/friends", json!({"username":other.username()}))
@@ -1213,7 +1213,7 @@ async fn disabled_catcher_cannot_preview_queue_or_execute_friend_mail(app: Appli
         .header("x-expected-account", sender.id().to_string())
         .await
         .assert_status(404);
-    app.get("/en/friends")
+    app.get("/en/venner")
         .acting_as(&sender.user)
         .await
         .assert_ok()

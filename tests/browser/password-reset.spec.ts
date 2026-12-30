@@ -99,7 +99,7 @@ async function site(browser: Browser) {
     /** The path of the newest link the server has mailed since the last one read. */
     async function mailedLink() {
         // A message holds its link more than once (the button and the plain text).
-        const links = () => [...new Set(log.match(/\/reset-password\/[\w-]+\?email=[\w%]+/g))];
+        const links = () => [...new Set(log.match(/\/nytt-passord\/[\w-]+\?email=[\w%]+/g))];
         await expect.poll(() => links().length).toBeGreaterThan(read);
         read = links().length;
         return links().at(-1)!;
@@ -108,7 +108,7 @@ async function site(browser: Browser) {
     /** Asks for a link in a browser of its own and gives back the path the email would open. */
     async function linkFor(email: string) {
         const page = await visitor();
-        await page.goto('/forgot-password');
+        await page.goto('/glemt-passord');
         await field(page, 'account.field.email').fill(email);
         await press(page, 'account.forgot.submit');
         await expect(page.getByRole('status')).toHaveText(t('account.forgot.sent'));
@@ -125,7 +125,7 @@ async function site(browser: Browser) {
 }
 
 async function logIn(page: Page, email: string, password: string) {
-    await page.goto('/login');
+    await page.goto('/logg-inn');
     await field(page, 'account.field.email').fill(email);
     await field(page, 'account.field.password').fill(password);
     await press(page, 'account.login.submit');
@@ -139,22 +139,22 @@ test('from Log in to a new password, with each page on the way judged in both th
     const page = await visitor();
 
     // The address typed on Log in comes along, and is not put in the web address.
-    await page.goto('/login');
+    await page.goto('/logg-inn');
     await field(page, 'account.field.email').fill(email);
     await page.getByRole('link', { name: t('account.forgot.title'), exact: true }).click();
-    await expect(page).toHaveURL('/forgot-password');
+    await expect(page).toHaveURL('/glemt-passord');
     await expect(field(page, 'account.field.email')).toHaveValue(email);
     await press(page, 'account.forgot.submit');
     await expect(page.getByRole('status')).toHaveText(t('account.forgot.sent'));
-    await judge(page, '/forgot-password (sent)');
+    await judge(page, '/glemt-passord (sent)');
 
     await page.goto(await mailedLink());
     await expect(field(page, 'account.field.email')).toHaveValue(email);
-    await judge(page, '/reset-password');
+    await judge(page, '/nytt-passord');
     await field(page, 'account.reset.password').fill(`${PASSWORD} anew`);
     await press(page, 'account.reset.submit');
 
-    await expect(page).toHaveURL('/profile');
+    await expect(page).toHaveURL('/profil');
     await expect(page.getByRole('status')).toHaveText(t('account.notice.password_reset'));
     await press(page, 'account.profile.logout');
     await expect(page).toHaveURL('/');
@@ -163,7 +163,7 @@ test('from Log in to a new password, with each page on the way judged in both th
     await logIn(page, email, PASSWORD);
     await expect(page.getByText(t('account.error.credentials'), { exact: true })).toBeVisible();
     await logIn(page, email, `${PASSWORD} anew`);
-    await expect(page).toHaveURL('/profile');
+    await expect(page).toHaveURL('/profil');
 
     // A link for another account than the one signed in says whose password it changes, and who stays signed in.
     await page.goto(await linkFor(other));
@@ -172,20 +172,20 @@ test('from Log in to a new password, with each page on the way judged in both th
             t('account.reset.other_account').replace('{current}', 'forgot_it').replace('{account}', 'someone_else'),
         ),
     ).toBeVisible();
-    await judge(page, '/reset-password (another account)');
+    await judge(page, '/nytt-passord (another account)');
 });
 
 test('a dead link leads to a new one, and a mistyped address is refused on that page', async ({ browser }) => {
     const { visitor } = await site(browser);
     const page = await visitor();
-    await page.goto('/reset-password/dead?email=nobody%40example.com');
+    await page.goto('/nytt-passord/dead?email=nobody%40example.com');
 
     await page.getByRole('link', { name: t('account.reset.again'), exact: true }).click();
     await field(page, 'account.field.email').fill('mari@');
     await press(page, 'account.forgot.submit');
 
     await expect(page.getByText(t('account.error.email_format'), { exact: true })).toBeVisible();
-    await expect(page).toHaveURL('/forgot-password');
+    await expect(page).toHaveURL('/glemt-passord');
 });
 
 test('Log in from a live link refuses a wrong password on Log in', async ({ browser }) => {
@@ -201,7 +201,7 @@ test('Log in from a live link refuses a wrong password on Log in', async ({ brow
     await press(page, 'account.login.submit');
 
     await expect(page.getByText(t('account.error.credentials'), { exact: true })).toBeVisible();
-    await expect(page).toHaveURL('/login');
+    await expect(page).toHaveURL('/logg-inn');
 });
 
 test('a refused password stays on the link, whatever another tab has loaded since', async ({ browser }) => {
@@ -210,7 +210,7 @@ test('a refused password stays on the link, whatever another tab has loaded sinc
     const page = await visitor();
     await page.goto(link);
     // The same browser, so the same session, which now remembers this page as the last one.
-    await (await page.context().newPage()).goto('/login');
+    await (await page.context().newPage()).goto('/logg-inn');
 
     await field(page, 'account.reset.password').fill('short');
     await press(page, 'account.reset.submit');
@@ -229,14 +229,14 @@ test('after a reset the profile says so, and a refused change stays where it was
     await field(page, 'account.reset.password').fill(`${PASSWORD} again`);
     await press(page, 'account.reset.submit');
 
-    await expect(page).toHaveURL('/profile');
+    await expect(page).toHaveURL('/profil');
     await expect(page.getByRole('status')).toHaveText(t('account.notice.password_reset'));
     await page.getByRole('link', { name: t('account.profile.edit'), exact: true }).click();
     await field(page, 'account.field.username').fill('name_is_taken');
     await page.getByRole('button', { name: t('account.edit.submit'), exact: true }).click();
 
     await expect(page.getByText(t('account.error.username_taken'), { exact: true })).toBeVisible();
-    await expect(page).toHaveURL('/profile/edit');
+    await expect(page).toHaveURL('/profil/rediger');
 });
 
 test('a signed-in person is sent the link from where the password is asked for, and keeps what was typed', async ({
@@ -256,13 +256,13 @@ test('a signed-in person is sent the link from where the password is asked for, 
     await form.getByRole('button', { name: t('account.forgot.title'), exact: true }).click();
 
     await expect(form.getByRole('status')).toHaveText(sent);
-    await expect(page).toHaveURL('/profile/edit');
+    await expect(page).toHaveURL('/profil/rediger');
     await expect(field(page, 'account.field.email')).toHaveValue('elsewhere@example.com');
     expect(await mailedLink()).toContain('email=forgot%5Finside%40example%2Ecom');
 
     await field(page, 'account.edit.password').fill(PASSWORD);
     await page.getByRole('button', { name: t('account.edit.submit'), exact: true }).click();
-    await expect(page).toHaveURL('/profile');
+    await expect(page).toHaveURL('/profil');
     await expect(page.locator('[data-detail="email"]')).toHaveText('elsewhere@example.com');
 
     // The delete dialog stays open and says it there.
@@ -271,5 +271,5 @@ test('a signed-in person is sent the link from where the password is asked for, 
     await dialog.getByRole('button', { name: t('account.forgot.title'), exact: true }).click();
 
     await expect(dialog.getByRole('status')).toHaveText(sent.replace('forgot_inside@', 'elsewhere@'));
-    await expect(page).toHaveURL('/profile');
+    await expect(page).toHaveURL('/profil');
 });

@@ -44,13 +44,13 @@ function submit() {
 <template>
     <QuietShell summit class="enter" :languages="languages">
         <template #link>
-            <a v-if="auth.user" class="quiet-link" :href="path('/profile')">{{ t('nav.profile') }}</a>
-            <a v-else class="quiet-link" :href="path('/login')">{{ t('nav.login') }}</a>
+            <a v-if="auth.user" class="quiet-link" :href="path('/profil')">{{ t('nav.profile') }}</a>
+            <a v-else class="quiet-link" :href="path('/logg-inn')">{{ t('nav.login') }}</a>
         </template>
         <div v-if="dead" class="enter-dead comes from-above">
             <h1>{{ t('account.reset.title') }}</h1>
             <p class="enter-intro" role="alert">{{ t('account.error.reset_link') }}</p>
-            <a class="btn primary big full" :href="path('/forgot-password')">{{ t('account.reset.again') }}</a>
+            <a class="btn primary big full" :href="path('/glemt-passord')">{{ t('account.reset.again') }}</a>
         </div>
         <form v-else novalidate @submit.prevent="submit">
             <h1>{{ t('account.reset.title') }}</h1>

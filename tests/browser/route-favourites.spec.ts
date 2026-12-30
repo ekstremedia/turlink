@@ -372,11 +372,11 @@ test('a guest’s favourite that is gone is told so once it is pressed, and can 
 });
 
 async function logIn(page: Page, username: string) {
-    await page.goto(`${catalogue.url}/login`);
+    await page.goto(`${catalogue.url}/logg-inn`);
     await page.getByLabel(texts('account.field.email'), { exact: true }).fill(`${username}@example.com`);
     await page.getByLabel(texts('account.field.password'), { exact: true }).fill(PASSWORD);
     await page.getByRole('button', { name: texts('account.login.submit'), exact: true }).click();
-    await expect(page).toHaveURL(/\/profile$/);
+    await expect(page).toHaveURL(/\/profil$/);
 }
 
 test('an account’s favourites are there in another browser, the gone one too', async ({ page, browser }) => {

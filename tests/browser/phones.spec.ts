@@ -280,7 +280,7 @@ test('on its side a phone keeps every main answer in sight, and what stands at t
     await register(page, t);
     const trip = randomUUID();
     await seedTrip(page, trip, 'Prøveturen', PLACES);
-    await page.goto(`/trips/${trip}`);
+    await page.goto(`/turer/${trip}`);
     await page.getByTestId('trip-share').click();
     await expect(page.getByTestId('share-link-intro')).toBeVisible();
     await whole('share-make', 'dialog');

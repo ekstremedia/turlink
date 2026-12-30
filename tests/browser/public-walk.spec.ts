@@ -724,7 +724,7 @@ test('a guest can register in a new tab without passing along the share or looki
     const register = dialog.getByRole('link', { name: 'Create account' });
     await expect(register).toHaveAttribute('rel', 'noopener noreferrer');
     const [tab] = await Promise.all([page.context().waitForEvent('page'), register.click()]);
-    await expect(tab).toHaveURL('/en/register');
+    await expect(tab).toHaveURL('/en/opprett-konto');
     expect(await tab.evaluate(() => [document.referrer, window.opener])).toEqual(['', null]);
     await tab.close();
     await expect(page).toHaveURL(link);

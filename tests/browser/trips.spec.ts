@@ -170,7 +170,7 @@ test('pressing a marker opens the review: the numbers, the line on the map, a ha
     await expect(page.getByTestId('map-review-play')).toHaveAttribute('data-state', 'idle');
 
     // The pencil uses the map's normal leave guard.
-    await expect(page.getByTestId('map-review-edit')).toHaveAttribute('href', `/trips/${uuid}#edit`);
+    await expect(page.getByTestId('map-review-edit')).toHaveAttribute('href', `/turer/${uuid}#edit`);
     await page.getByTestId('map-review-close').click();
     await expect(page.getByTestId('map-review')).toHaveCount(0);
     await expect(page.getByTestId('map-dock')).toBeVisible();

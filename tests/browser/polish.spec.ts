@@ -387,7 +387,7 @@ test('the share sheet and the trimmer cut no ring, and the sheet does not jump w
         await held;
         await route.continue();
     });
-    await page.goto(`/trips/${uuid}`);
+    await page.goto(`/turer/${uuid}`);
     await page.getByTestId('trip-share').click();
     await expect(page.getByTestId('share-loading')).toBeVisible();
     const before = (await dialog(page).boundingBox())!.height;
@@ -730,14 +730,14 @@ async function checkPhotographs(page: Page, path: string, dark: string, light: s
     expect(photographs).toEqual([light]);
 }
 
-for (const path of ['/', '/personvern', '/login', '/register', '/profile', '/profile/edit']) {
+for (const path of ['/', '/personvern', '/logg-inn', '/opprett-konto', '/profil', '/profil/rediger']) {
     for (const [width, suffix] of [
         [390, '-phone'],
         [1440, ''],
     ] as const) {
         test(`${path} fetches only its theme's photograph at ${width} px`, async ({ page }) => {
             await page.setViewportSize({ width, height: 844 });
-            if (path.startsWith('/profile')) {
+            if (path.startsWith('/profil')) {
                 needDatabase();
                 await register(page, t);
                 // Leave the freshly opened profile and disable its warm image cache before measuring a direct visit.

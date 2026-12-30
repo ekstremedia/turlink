@@ -287,7 +287,7 @@ async fn live_and_activity_want_the_apps_token_and_controls_are_the_owners(app: 
         .post("/login")
         .form([("email", owner.user.email.as_str()), ("password", PASSWORD)])
         .await;
-    browser.assert_redirect_to("/profile");
+    browser.assert_redirect_to("/profil");
     app.get("/account/live")
         .header("accept", "application/json")
         .with_cookies_from(&browser)
@@ -468,7 +468,7 @@ async fn an_app_sign_in_that_ends_takes_its_share_and_what_was_shown_with_it(app
                     .acting_as(&owner.user)
                     .form([("current_password", PASSWORD), ("password", "a-new-horse")])
                     .await
-                    .assert_redirect_to("/profile");
+                    .assert_redirect_to("/profil");
             }
             _ => {
                 let user = owner.id();

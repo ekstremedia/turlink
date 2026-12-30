@@ -49,7 +49,7 @@ export type EditOutcome = { ok: true } | { ok: false; code: string };
 
 /**
  * Where an open file came from: chosen or dropped by the visitor, a route they began to draw, the example trip, a trip kept
- * on the device, or a trip the server holds (the trip pages of `/trips/{uuid}` and `/t/{code}`, which keep nothing: they have no
+ * on the device, or a trip the server holds (the trip pages of `/turer/{uuid}` and `/t/{code}`, which keep nothing: they have no
  * editing). Only the first two are ever kept again (a drawn route from its first point: it starts from
  * the blank document, `blank.ts`).
  */

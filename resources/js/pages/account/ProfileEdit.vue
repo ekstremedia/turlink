@@ -74,7 +74,7 @@ function changePassword() {
 <template>
     <QuietShell summit class="profile me-editor" :languages="languages">
         <template #link>
-            <Link :href="path('/profile')" class="quiet-link">{{ t('nav.profile') }}</Link>
+            <Link :href="path('/profil')" class="quiet-link">{{ t('nav.profile') }}</Link>
         </template>
         <h1>{{ t('account.edit.title') }}</h1>
         <div class="me-forms">
@@ -104,7 +104,7 @@ function changePassword() {
                     <button type="submit" class="btn primary" :disabled="form.processing">
                         {{ t('account.edit.submit') }}
                     </button>
-                    <Link :href="path('/profile')">{{ t('account.edit.cancel') }}</Link>
+                    <Link :href="path('/profil')">{{ t('account.edit.cancel') }}</Link>
                 </div>
                 <SaidLine :text="lost && t('error.generic')" class="field-error" role="alert" />
             </form>

@@ -11,7 +11,7 @@
 // map and the graphs behind it are inert, so that Tab and a screen reader's cursor stay in the sheet. While the trip is
 // being edited there is no sheet: the tools are the inspector (`editing` in the grid's classes).
 //
-// Without `editing` the view is **read-only**: the trip pages of an account's own trip and of a share code (`/trips/{uuid}`,
+// Without `editing` the view is **read-only**: the trip pages of an account's own trip and of a share code (`/turer/{uuid}`,
 // `/t/{code}`) show a trip the server holds, which is not a file to edit or keep on this device. Then there are no editing tools,
 // no handles, no spike suggestions, no line about a kept copy and no export dialog (those pages offer the server's own GPX).
 import { accountPlan } from '../gpx/account-plan';

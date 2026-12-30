@@ -28,7 +28,7 @@ async fn browser(app: &Application, user: &User) -> TestResponse {
         .post("/login")
         .form([("email", user.email.as_str()), ("password", PASSWORD)])
         .await;
-    response.assert_redirect_to("/profile");
+    response.assert_redirect_to("/profil");
 
     response
 }
@@ -41,11 +41,11 @@ async fn login_status(app: &Application, email: &str, password: &str) -> u16 {
         .as_u16()
 }
 
-/// The form of `/profile/edit`.
+/// The form of `/profil/rediger`.
 async fn change(app: &Application, session: &TestResponse, current: &str, new: &str) -> TestResponse {
     app.put("/profile/password")
         .with_cookies_from(session)
-        .from("/profile/edit")
+        .from("/profil/rediger")
         .form([("current_password", current), ("password", new)])
         .await
 }
@@ -79,18 +79,18 @@ async fn this_browser_stays_signed_in_and_every_other_sign_in_ends(app: Applicat
 
     let changed = change(&app, &here, PASSWORD, NEW).await;
 
-    changed.assert_redirect_to("/profile");
+    changed.assert_redirect_to("/profil");
     // The edit page from here on: the profile page would read the made-up passkey.
-    app.get("/profile/edit")
+    app.get("/profil/rediger")
         .with_cookies_from(&changed)
         .await
         .assert_ok()
         .assert_see("account.notice.password_changed");
     // The other browser has a session and its cookie from before: neither counts.
-    app.get("/profile/edit")
+    app.get("/profil/rediger")
         .with_cookies_from(&there)
         .await
-        .assert_redirect_to("/login");
+        .assert_redirect_to("/logg-inn");
     app.get("/api/me")
         .header("authorization", format!("Bearer {token}").as_str())
         .await
@@ -101,13 +101,13 @@ async fn this_browser_stays_signed_in_and_every_other_sign_in_ends(app: Applicat
         .scalar::<i64>()
         .await?;
     assert_eq!(passkeys, Some(1));
-    app.get("/profile").with_cookies_from(&karis).await.assert_ok();
+    app.get("/profil").with_cookies_from(&karis).await.assert_ok();
     assert_eq!(login_status(&app, &mari.email, PASSWORD).await, 422);
     assert_eq!(login_status(&app, &mari.email, NEW).await, 200);
 
     // This browser's new cookie signs it in again once the session has run out.
     db::query!("DELETE FROM sessions").delete().await?;
-    app.get("/profile/edit").with_cookies_from(&changed).await.assert_ok();
+    app.get("/profil/rediger").with_cookies_from(&changed).await.assert_ok();
 
     Ok(())
 }
@@ -143,11 +143,11 @@ async fn a_password_set_by_someone_else_right_after_the_change_leaves_this_brows
 
     let changed = change(&app, &here, PASSWORD, NEW).await;
 
-    changed.assert_redirect_to("/login");
-    app.get("/profile/edit")
+    changed.assert_redirect_to("/logg-inn");
+    app.get("/profil/rediger")
         .with_cookies_from(&changed)
         .await
-        .assert_redirect_to("/login");
+        .assert_redirect_to("/logg-inn");
 
     Ok(())
 }
@@ -192,7 +192,7 @@ async fn a_ban_during_the_change_leaves_the_password_as_it_was(app: Application)
 
     let answered = change(&app, &here, PASSWORD, NEW).await;
 
-    answered.assert_redirect_to("/login");
+    answered.assert_redirect_to("/logg-inn");
     // The ban is what ends the sign-ins; the refused change touches nothing.
     assert_eq!(stored_password_and_token_count(&mari).await?, (before, 1));
 
@@ -223,7 +223,7 @@ async fn a_refused_change_changes_and_ends_nothing(app: Application) -> laravel:
             .assert_invalid_messages(&[(field, key)]);
     }
 
-    app.get("/profile").with_cookies_from(&there).await.assert_ok();
+    app.get("/profil").with_cookies_from(&there).await.assert_ok();
     assert_eq!(login_status(&app, &mari.email, PASSWORD).await, 200);
 
     Ok(())
@@ -234,7 +234,7 @@ async fn a_guest_cannot_change_a_password(app: Application) {
     app.put("/profile/password")
         .form([("current_password", PASSWORD), ("password", NEW)])
         .await
-        .assert_redirect_to("/login");
+        .assert_redirect_to("/logg-inn");
 }
 
 #[laravel::test(app = app_with_database_sessions)]
@@ -312,17 +312,17 @@ async fn the_command_sets_a_new_password_and_ends_every_sign_in(app: Application
     assert_eq!(login_status(&app, &mari.email, PASSWORD).await, 422);
     assert_eq!(tokens_of(&mari).await?, 0);
     // The session and the browser's cookie are both from before.
-    app.get("/profile/edit")
+    app.get("/profil/rediger")
         .with_cookies_from(&maris)
         .await
-        .assert_redirect_to("/login");
+        .assert_redirect_to("/logg-inn");
     let passkeys = db::query!("SELECT count(*) FROM passkeys WHERE user_id = {id}")
         .scalar::<i64>()
         .await?;
     assert_eq!(passkeys, Some(1));
     assert_eq!(login_status(&app, &mari.email, &password).await, 200);
 
-    app.get("/profile").with_cookies_from(&karis).await.assert_ok();
+    app.get("/profil").with_cookies_from(&karis).await.assert_ok();
     assert_eq!(login_status(&app, &kari.email, PASSWORD).await, 200);
 
     Ok(())

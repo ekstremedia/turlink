@@ -10,8 +10,8 @@ async fn guest_owner_and_other_account(app: Application) -> laravel::Result<()> 
     let other = site.person("friend").await?;
     let uuid = site.ended_walk(&owner, 30).await;
     for prefix in ["", "/nn", "/en", "/es"] {
-        let path = format!("{prefix}/stats");
-        app.get(&path).await.assert_redirect_to(format!("{prefix}/login"));
+        let path = format!("{prefix}/statistikk");
+        app.get(&path).await.assert_redirect_to(format!("{prefix}/logg-inn"));
         let page = app.get(&path).acting_as(&owner.user).await;
         page.assert_ok()
             .assert_header_contains("cache-control", "private")

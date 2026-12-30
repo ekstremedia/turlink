@@ -192,7 +192,7 @@ describe("the owner's page of a trip, /trips/{uuid}", () => {
             en['stats.unknown'],
             '0 m',
         ]);
-        expect(q(host, '.stats-choice a')?.getAttribute('href')).toBe('/en/profile#body-measurements');
+        expect(q(host, '.stats-choice a')?.getAttribute('href')).toBe('/en/profil#body-measurements');
         expect(asked.filter(([url]) => url.includes('/account/'))).toHaveLength(1);
     });
 

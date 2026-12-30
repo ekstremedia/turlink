@@ -36,7 +36,7 @@ export async function register(page: Page, texts: (key: string) => string, someo
     await page.context().setExtraHTTPHeaders({ 'X-Forwarded-For': documentationAddress(worker, made) });
     const { name = 'Kari Kartleser', username = `t${run}${made.toString(36)}w${worker}`, prefix = '' } = someone;
     made++;
-    await page.goto(`${prefix}/register`);
+    await page.goto(`${prefix}/opprett-konto`);
     // Set the chosen username first so leaving the name does not start an unnecessary availability check.
     await page.getByLabel(texts('account.field.username'), { exact: true }).fill(username);
     await page.getByLabel(texts('account.field.name'), { exact: true }).fill(name);
@@ -47,6 +47,6 @@ export async function register(page: Page, texts: (key: string) => string, someo
     if (await terms.count()) await terms.check();
     await page.getByRole('button', { name: texts('account.register.submit') }).click();
     // The password's hash takes a whole core by design, and on a busy machine it waits for one.
-    await expect(page).toHaveURL(`${prefix}/profile`, { timeout: 30_000 });
+    await expect(page).toHaveURL(`${prefix}/profil`, { timeout: 30_000 });
     return username;
 }

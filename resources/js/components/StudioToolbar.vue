@@ -125,7 +125,7 @@ function tryExample() {
         <div class="bar-end">
             <a
                 class="square when-account"
-                :href="path('/profile')"
+                :href="path('/profil')"
                 :aria-label="t('nav.profile')"
                 :title="t('nav.profile')"
             >
@@ -219,7 +219,7 @@ function tryExample() {
             </button>
             <!-- The toolbar has no room for the profile link on a phone once the Overview/Edit
                  switch is there (below 920 px). -->
-            <a class="when-account" :href="path('/profile')" data-menu="profile">
+            <a class="when-account" :href="path('/profil')" data-menu="profile">
                 <AppIcon name="circle-user-round" />{{ t('nav.profile') }}
             </a>
         </div>

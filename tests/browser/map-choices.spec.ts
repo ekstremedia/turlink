@@ -61,11 +61,11 @@ test('what one device chooses, the account’s next device shows', async ({ page
         // Before the login the new device is a guest's, with the defaults.
         await openPanel(other);
         await stands(other, DEFAULTS);
-        await other.goto('/login');
+        await other.goto('/logg-inn');
         await other.getByLabel(t('account.field.email'), { exact: true }).fill(`${username}@example.com`);
         await other.getByLabel(t('account.field.password'), { exact: true }).fill(PASSWORD);
         await other.getByRole('button', { name: t('account.login.submit') }).click();
-        await expect(other).not.toHaveURL(/login/);
+        await expect(other).not.toHaveURL(/logg-inn/);
         await openPanel(other);
         await stands(other, chosen);
 

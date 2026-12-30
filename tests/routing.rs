@@ -157,7 +157,7 @@ fn without_a_database() -> Application {
 #[laravel::test(app = without_a_database)]
 async fn an_unknown_address_is_a_404_while_the_database_is_down(app: Application) {
     // A page of the `web` group needs its session, which shows that this application really has no database.
-    app.get("/login").await.assert_status(500);
+    app.get("/logg-inn").await.assert_status(500);
 
     for path in ["/no-such-page", "/en/no-such-page"] {
         app.get(path)

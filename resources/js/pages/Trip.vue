@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The owner's page of one trip, `/trips/{uuid}` (`src/http/handlers/trip_pages.rs`): the trip's numbers, graphs, map and 3D
+// The owner's page of one trip, `/turer/{uuid}` (`src/http/handlers/trip_pages.rs`): the trip's numbers, graphs, map and 3D
 // flyover, owner tools and a share sheet around the server copy (`GET /account/trips/{uuid}`). Only the owner has the page
 // (anyone else gets the same `404` as for a trip that does not exist), and it needs the session, so it is
 // never cached: `private, no-store`.
@@ -326,7 +326,7 @@ const words = computed(() => ({
             >
                 <div v-if="walk" class="walk-readings comes from-above">
                     <WalkSummary :walk="walk" data-testid="trip-walk-summary" />
-                    <a v-if="walk.active_kcal == null" :href="path('/profile') + '#body-measurements'">{{
+                    <a v-if="walk.active_kcal == null" :href="path('/profil') + '#body-measurements'">{{
                         t('stats.add_weight')
                     }}</a>
                 </div>
@@ -391,7 +391,7 @@ const words = computed(() => ({
                 >
                     <p class="muted-line">{{ t('trip.page.private_stats') }}</p>
                     <WalkSummary :walk="walk" compact />
-                    <a v-if="walk.active_kcal == null" :href="path('/profile') + '#body-measurements'">{{
+                    <a v-if="walk.active_kcal == null" :href="path('/profil') + '#body-measurements'">{{
                         t('stats.add_weight')
                     }}</a>
                 </div>

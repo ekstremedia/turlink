@@ -998,7 +998,7 @@ async fn only_a_current_public_byline_can_offer_contact_or_a_gravatar_even_if_th
     app.delete("/profile/gravatar")
         .acting_as(&owner.user)
         .await
-        .assert_redirect_to("/profile");
+        .assert_redirect_to("/profil");
     let disabled = preview().await;
     assert_eq!(disabled["community"]["can_contact"], true);
     assert!(disabled["community"].get("gravatar").is_none());

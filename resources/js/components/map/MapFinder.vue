@@ -570,7 +570,7 @@ watch(
                 <div ref="ownList" class="map-finder-scroll">
                     <div v-if="guest" class="map-ask" data-testid="map-finder-signin">
                         <p>{{ t('map.trips.guest_note') }}</p>
-                        <a class="btn primary" :href="path('/login')">{{ t('map.trips.signin') }}</a>
+                        <a class="btn primary" :href="path('/logg-inn')">{{ t('map.trips.signin') }}</a>
                     </div>
 
                     <FavouritesHost

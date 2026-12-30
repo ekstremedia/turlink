@@ -378,7 +378,7 @@ test('separate personas get stable credentials and only the verified session rea
     const { env, read, cwd } = await connect(t);
     env(origin);
     const first = await read('browser_login');
-    assert.equal(first.destination, origin + '/profile');
+    assert.equal(first.destination, origin + '/profil');
     assert.equal(statSync(resolve(cwd, '.env.agent-mcp')).mode & 0o777, 0o600);
     assert.ok(!JSON.stringify(first).includes(account.password));
     const redirect = await fetch(first.url, { redirect: 'manual' });
@@ -389,7 +389,7 @@ test('separate personas get stable credentials and only the verified session rea
     assert.equal(redirect.headers.get('referrer-policy'), 'no-referrer');
     const again = await read('browser_login', { locale: 'nn', page: 'profile/edit' });
     assert.equal(again.username, first.username);
-    assert.equal(again.destination, origin + '/nn/profile/edit');
+    assert.equal(again.destination, origin + '/nn/profil/rediger');
     assert.equal(again.mapUrl, origin + '/nn/kart');
     assert.equal(again.gpxUrl, origin + '/nn/gpx');
     const other = await read('browser_login', { persona: 'secondary' });
@@ -409,7 +409,7 @@ function visit(url, options) {
 }
 
 test('the loopback redirect refuses another host, method, path, reuse and expiry', async () => {
-    const destination = 'http://127.0.0.1:8140/profile';
+    const destination = 'http://127.0.0.1:8140/profil';
     const url = await handoff(destination, 'turlink_session=test');
     assert.equal(await visit(url, { headers: { Host: 'elsewhere.invalid' } }), 404);
     assert.equal(await visit(url, { method: 'POST' }), 404);

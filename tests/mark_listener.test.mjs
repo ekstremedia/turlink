@@ -224,7 +224,7 @@ test('Mark browser redemption refuses a replacement listener on the same origin'
     const call = await markStdio(t, path('.'));
     const reply = await call('browser_login', { persona: 'mark', locale: 'nn', page: 'profile/edit' });
     assert.equal(reply.isError, false);
-    assert.equal(reply.result.destination, origin + '/nn/profile/edit');
+    assert.equal(reply.result.destination, origin + '/nn/profil/rediger');
     const before = requests.length;
     await replaceListener();
     const url = new URL(reply.result.url);

@@ -28,7 +28,7 @@ async fn browser(app: &Application, user: &User) -> TestResponse {
         .post("/login")
         .form([("email", user.email.as_str()), ("password", PASSWORD)])
         .await;
-    response.assert_redirect_to("/profile");
+    response.assert_redirect_to("/profil");
 
     response
 }
@@ -299,7 +299,7 @@ async fn each_field_is_saved_alone_and_logged_by_its_name(app: Application) -> l
         fields.map(|field| entry(Action::Update, &ola, &[field]))
     );
     // An edit signs nobody out.
-    app.get("/profile").with_cookies_from(&theirs).await.assert_ok();
+    app.get("/profil").with_cookies_from(&theirs).await.assert_ok();
 
     Ok(())
 }
@@ -463,7 +463,7 @@ async fn an_administrators_account_and_ones_own_cannot_be_changed(app: Applicati
             .await;
         page.assert_inertia().equals("editable", false);
     }
-    app.get("/profile").with_cookies_from(&theirs).await.assert_ok();
+    app.get("/profil").with_cookies_from(&theirs).await.assert_ok();
     assert!(logged().await.is_empty());
 
     app.get(format!("/admin/users/{}", ola.id).as_str())
@@ -575,11 +575,11 @@ async fn signing_out_everywhere_ends_sessions_cookies_and_tokens_and_nothing_els
         refusals(&app, &token, &theirs).await,
         (unauthenticated.clone(), unauthenticated.clone())
     );
-    app.get("/profile")
+    app.get("/profil")
         .cookie("turlink_browser", &kept)
         .await
-        .assert_redirect_to("/login");
-    app.get("/profile").with_cookies_from(&pers).await.assert_ok();
+        .assert_redirect_to("/logg-inn");
+    app.get("/profil").with_cookies_from(&pers).await.assert_ok();
     assert_eq!(login_status(&app, &ola.email, PASSWORD).await, 200, "the same password");
     assert_eq!(logged().await, [entry(Action::SignOut, &ola, &[])]);
 
@@ -647,7 +647,7 @@ async fn a_deleted_account_is_gone_its_devices_are_told_and_the_log_remains(app:
     }
     let deleted = json!("api.error.account_deleted");
     assert_eq!(refusals(&app, &token, &theirs).await, (deleted.clone(), deleted));
-    app.get("/profile").with_cookies_from(&pers).await.assert_ok();
+    app.get("/profil").with_cookies_from(&pers).await.assert_ok();
     assert_eq!(
         logged().await,
         [entry(Action::Update, &ola, &["name"]), entry(Action::Delete, &ola, &[]),]

@@ -9,6 +9,7 @@ use laravel::db;
 use laravel::prelude::*;
 use laravel::validation::ValidRequest;
 
+use crate::http::handlers::profile;
 use crate::http::middleware::browser::{COOKIE, ThisBrowser};
 use crate::models::{Action, AdminAction, User};
 use crate::support::Locale;
@@ -51,5 +52,5 @@ pub async fn store(
     })
     .await?;
 
-    Ok(Redirect::to(locale.path("/profile")).without_cookie(COOKIE))
+    Ok(Redirect::to(locale.path(profile::PATH)).without_cookie(COOKIE))
 }

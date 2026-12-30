@@ -54,7 +54,7 @@ test('a guest can reach sign-in for account walks without fetching private trips
     await openPage(page);
     await welcome(page).click();
     await expect(walk(page, 'login')).toBeVisible();
-    await expect(walk(page, 'login')).toHaveAttribute('href', /\/login(?:\?|$)/);
+    await expect(walk(page, 'login')).toHaveAttribute('href', /\/logg-inn(?:\?|$)/);
     await expect(walk(page, 'row')).toHaveCount(0);
     await page.keyboard.press('Escape');
     await expect(walk(page, 'login')).toBeHidden();

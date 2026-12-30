@@ -1,6 +1,6 @@
 // Friends, blocks and what is shared with them in the BUILT app, in a real browser:
 //
-//   * `/friends`: two accounts befriend (a request, its count on the map's menu, accept), the page never says which of its
+//   * `/venner`: two accounts befriend (a request, its count on the map's menu, accept), the page never says which of its
 //     reasons refused a name (an unknown name, a blocked one and a name that blocked us read the same), a friend is removed or
 //     blocked only after a question, and the focus never falls to the page behind a row that went;
 //   * the share sheet's friend part: a trip is shared with a friend, who finds it under "Shared with me" on the map with a count
@@ -124,7 +124,7 @@ async function openFinder(page: Page, prefix = '') {
 
 /** The trip's own page, with the sheet open. */
 async function openSheet(page: Page, uuid: string, prefix = '') {
-    await page.goto(`${prefix}/trips/${uuid}`);
+    await page.goto(`${prefix}/turer/${uuid}`);
     await expect(page.locator('#gpx-trip-title')).toBeVisible({ timeout: 30_000 });
     await page.getByTestId('trip-share').click();
     await expect(page.getByTestId('share-sheet')).toBeVisible();
@@ -133,8 +133,8 @@ async function openSheet(page: Page, uuid: string, prefix = '') {
 
 test('a guest is sent to the login page of the language, and learns nothing of the page', async ({ page }) => {
     for (const language of LANGUAGES) {
-        await page.goto(`${prefixOf(language)}/friends`);
-        await expect(page).toHaveURL(new RegExp(`${prefixOf(language)}/login$`));
+        await page.goto(`${prefixOf(language)}/venner`);
+        await expect(page).toHaveURL(new RegExp(`${prefixOf(language)}/logg-inn$`));
         await expect(page.locator('body')).not.toContainText(t('friends.add', language));
     }
 });
@@ -388,7 +388,7 @@ test('history conceals old names during account verification and can recover a m
     page.on('request', (request) => {
         if (request.url().endsWith('/account/me')) reads.push(request.url());
     });
-    await page.goto('/en/friends');
+    await page.goto('/en/venner');
     await expect(page.getByTestId('friends-list')).toContainText(second.username);
     expect(reads).toEqual([]);
     for (const peer of [second, other]) {
@@ -414,7 +414,7 @@ test('history conceals old names during account verification and can recover a m
     await page.getByTestId('friend-confirm-yes').click();
     await expect(page.getByTestId(`friend-remove-${removable}`)).toHaveCount(0);
     await page.getByTestId('friends-settings').click();
-    await expect(page).toHaveURL('/en/profile');
+    await expect(page).toHaveURL('/en/profil');
     await page.goBack();
     await expect(page.getByTestId('friends-list')).toContainText(second.username);
     await expect(page.getByTestId('friends-list')).not.toContainText(other.username);
@@ -422,7 +422,7 @@ test('history conceals old names during account verification and can recover a m
     await befriend(first, other);
     reads.length = 0;
     await page.getByTestId('friends-settings').click();
-    await expect(page).toHaveURL('/en/profile');
+    await expect(page).toHaveURL('/en/profil');
     const cookies = await other.context.cookies();
     await first.context.clearCookies();
     await first.context.addCookies(cookies);
@@ -464,7 +464,7 @@ test('two accounts befriend: the request, its count on the map’s menu, accepti
     // Ola asks by username. Success closes the form and returns focus to the button.
     // Landing on the private page with a session cookie but no device hint sets it before the action captures its viewer.
     await ola.page.evaluate(() => localStorage.removeItem('turlink-account'));
-    await ola.page.goto('/friends');
+    await ola.page.goto('/venner');
     await ola.page.setViewportSize({ width: 375, height: 667 });
     const addFriend = ola.page.getByTestId('friend-add-toggle');
     const peer = ola.page.getByTestId('friends-add-field');
@@ -490,7 +490,7 @@ test('two accounts befriend: the request, its count on the map’s menu, accepti
     await kari.page.goto('/kart');
     await expect(kari.page.getByTestId('map-record')).toBeVisible();
     await expect(kari.page.getByTestId('map-friends-badge')).toHaveText('1');
-    await kari.page.goto('/friends');
+    await kari.page.goto('/venner');
 
     // The request is hers to answer. Accepting takes the row away; the focus goes to the line that says so, not to the page.
     const incoming = kari.page.getByTestId('friends-requests-in');
@@ -670,7 +670,7 @@ test('removing a friend asks first, ends what was shared, and leaves the focus o
     expect(shared.status(), await shared.text()).toBe(201);
     expect((await readTrip(friend.page, uuid)).status).toBe(200);
 
-    await owner.page.goto('/friends');
+    await owner.page.goto('/venner');
     await owner.page.locator('[data-testid^="friend-remove-"]').click();
     // The question names what it ends; "Cancel" leaves everything as it was.
     const dialog = owner.page.getByTestId('friend-confirm');
@@ -708,7 +708,7 @@ test('a block ends the friendship, and the blocked one’s refusal reads exactly
     await befriend(blocker, blocked);
 
     // The blocker blocks from the friend's row, after the question. The row goes into the list of the blocked.
-    await blocker.page.goto('/friends');
+    await blocker.page.goto('/venner');
     // A block that the server limits (the count of lookups is spent) is said on the status line, and the add field is not marked
     // invalid for something it did not do.
     await blocker.page.route(
@@ -745,14 +745,14 @@ test('a block ends the friendship, and the blocked one’s refusal reads exactly
     await expect(blocker.page.getByTestId('friends-empty')).toBeVisible();
 
     // The blocked one sees no sign of it: no block, no request, an empty friends list.
-    await blocked.page.goto('/friends');
+    await blocked.page.goto('/venner');
     await expect(blocked.page.getByTestId('friends-empty')).toBeVisible();
     await expect(blocked.page.getByTestId('friends-blocked')).toHaveCount(0);
     await expect(blocked.page.getByTestId('friends-requests-out')).toHaveCount(0);
 
     // Asking the one who blocked, and asking a name nobody has, give the same words, in the same place, in every language.
     for (const language of LANGUAGES) {
-        await blocked.page.goto(`${prefixOf(language)}/friends`);
+        await blocked.page.goto(`${prefixOf(language)}/venner`);
         await blocked.page.getByTestId('friend-add-toggle').click();
         const field = blocked.page.getByTestId('friends-add-field');
         const error = blocked.page.getByTestId('friends-error');
@@ -778,7 +778,7 @@ test('a block ends the friendship, and the blocked one’s refusal reads exactly
     await expect(blocker.page.getByTestId('friends-notice')).toBeFocused();
     await expect(blocker.page.getByTestId('friends-blocked')).toHaveCount(0);
     await expect(blocker.page.getByTestId('friends-empty')).toBeVisible();
-    await blocked.page.goto('/friends');
+    await blocked.page.goto('/venner');
     await blocked.page.getByTestId('friend-add-toggle').click();
     await blocked.page.getByTestId('friends-add-field').fill(blocker.username);
     await blocked.page.getByTestId('friends-add').click();
@@ -855,7 +855,7 @@ test.describe('accessibility', () => {
                     needDatabase();
                     const context = await open(browser, baseURL!, viewer, from(0));
                     const page = await context.newPage();
-                    await page.goto(`${prefixOf(language)}/friends`);
+                    await page.goto(`${prefixOf(language)}/venner`);
                     await expect(page.getByTestId('friends-page')).toBeVisible();
                     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
                     await expect(page.locator('html')).toHaveAttribute('lang', language);
@@ -972,7 +972,7 @@ test.describe('accessibility', () => {
                     await expect(page.getByTestId('friends-requests-in')).toBeVisible();
                     await expect(page.getByTestId('friends-settings')).toHaveAttribute(
                         'href',
-                        `${prefixOf(language)}/profile`,
+                        `${prefixOf(language)}/profil`,
                     );
                     expect(
                         await page
@@ -1047,7 +1047,7 @@ test('Profile opens Friends with the two server lists and no repeated account re
     needDatabase();
     const viewer = await person(browser, baseURL!);
     const { page } = viewer;
-    await page.goto('/en/profile');
+    await page.goto('/en/profil');
     const reads: string[] = [];
     page.on('request', (request) => {
         const path = new URL(request.url()).pathname;
@@ -1064,7 +1064,7 @@ test('Settings waits for a pending standalone Ask before an Inertia visit and Ba
     const sender = await person(browser, baseURL!);
     const recipient = await person(browser, baseURL!);
     const { page } = sender;
-    await page.goto('/en/friends');
+    await page.goto('/en/venner');
     let release!: () => void;
     const gate = new Promise<void>((resolve) => (release = resolve));
     let writes = 0;
@@ -1083,7 +1083,7 @@ test('Settings waits for a pending standalone Ask before an Inertia visit and Ba
         await settings.evaluate((element) => (element as HTMLElement).click());
         await expect(settings).toBeDisabled({ timeout: 2000 });
         await expect(page.getByTestId('friends-add')).toBeDisabled();
-        await expect(page).toHaveURL(/\/en\/friends$/);
+        await expect(page).toHaveURL(/\/en\/venner$/);
         // On a phone the disabled button's words wrap inside the screen.
         await page.setViewportSize({ width: 320, height: 640 });
         const box = (await settings.boundingBox())!;
@@ -1093,10 +1093,10 @@ test('Settings waits for a pending standalone Ask before an Inertia visit and Ba
         release();
     }
     await expect(page.getByTestId('friends-notice')).toHaveText(t('friends.request_sent', 'en', { name: NAME }));
-    const visit = page.waitForRequest((request) => request.url().endsWith('/en/profile'));
+    const visit = page.waitForRequest((request) => request.url().endsWith('/en/profil'));
     await settings.click();
     expect(await (await visit).headerValue('X-Inertia')).toBe('true');
-    await expect(page).toHaveURL(/\/en\/profile$/);
+    await expect(page).toHaveURL(/\/en\/profil$/);
     await page.goBack();
     await expect(page.getByTestId('friends-requests-out')).toContainText(recipient.username);
     expect(writes).toBe(1);

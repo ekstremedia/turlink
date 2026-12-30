@@ -766,7 +766,7 @@ test.describe('signed in', () => {
         await expect(summary).toContainText(t('stats.unknown'));
         await captureWalk(page, 'saved');
         await page.getByTestId('map-saved-stats').click();
-        await expect(page).toHaveURL(/\/trips\/[a-f0-9-]+$/);
+        await expect(page).toHaveURL(/\/turer\/[a-f0-9-]+$/);
         await expect(page.getByTestId('trip-walk-summary').locator('strong')).toHaveText(readings);
     });
     test('cancelling first use leaves the recorder idle and choosing Never keeps a walk on this device', async ({
@@ -990,7 +990,7 @@ test.describe('signed in', () => {
         await expect(page.getByText(t('map.error.sign_in_again'))).toBeVisible();
 
         const signIn = async () => {
-            await page.goto('/login');
+            await page.goto('/logg-inn');
             await page.getByLabel(t('account.field.email'), { exact: true }).fill(`${username}@example.com`);
             await page.getByLabel(t('account.field.password'), { exact: true }).fill(PASSWORD);
             await page.getByRole('button', { name: t('account.login.submit'), exact: true }).click();
@@ -1004,7 +1004,7 @@ test.describe('signed in', () => {
         await office.close();
 
         await signIn();
-        await expect(page).toHaveURL('/profile');
+        await expect(page).toHaveURL('/profil');
         await openMap(page);
         await expect
             .poll(async () => (await serverTrips(page)).find((trip) => trip.uuid === uuid)?.ended_at_ms ?? null, {

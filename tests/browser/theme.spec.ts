@@ -126,7 +126,7 @@ test('the header keeps Log in or the profile alongside the language flag', async
     await page.evaluate(() => localStorage.setItem('turlink-account', '1'));
     await page.reload();
     await expect(header.getByRole('link', { name: 'My profile' })).toBeVisible();
-    await expect(header.getByRole('link', { name: 'My profile' })).toHaveAttribute('href', '/en/profile');
+    await expect(header.getByRole('link', { name: 'My profile' })).toHaveAttribute('href', '/en/profil');
     await expect(header.getByRole('link', { name: 'Log in' })).toBeHidden();
 });
 
@@ -164,7 +164,7 @@ test('the landing page is one screen on every device: nothing to scroll, in no l
 
 test('the live viewer and the rest of the site ease a theme press without freezing the page', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'no-preference' });
-    for (const path of ['/en/w', '/en/login', '/en/gpx', '/en/teknologi']) {
+    for (const path of ['/en/w', '/en/logg-inn', '/en/gpx', '/en/teknologi']) {
         await page.goto(path);
         const toggle = page.locator('[data-theme-switch]:visible').first();
         await expect(toggle).toBeVisible();

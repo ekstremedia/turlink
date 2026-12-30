@@ -85,10 +85,10 @@ async function logout() {
 <template>
     <AppDialog :open="ui.menuOpen" :title="t('nav.menu')" pane @close="close">
         <nav data-testid="map-menu-dialog" :aria-label="t('nav.menu')">
-            <a v-if="signedIn" class="map-menu-row" :href="path('/profile')" data-testid="map-menu-profile"
+            <a v-if="signedIn" class="map-menu-row" :href="path('/profil')" data-testid="map-menu-profile"
                 ><AppIcon name="user-round" />{{ t('nav.profile') }}</a
             >
-            <a v-else class="map-menu-row" :href="path('/login')" data-testid="map-menu-login"
+            <a v-else class="map-menu-row" :href="path('/logg-inn')" data-testid="map-menu-login"
                 ><AppIcon name="log-in" />{{ t('nav.login') }}</a
             >
             <button
@@ -119,7 +119,7 @@ async function logout() {
             <a
                 v-if="state.account.kind === 'account'"
                 class="map-menu-row"
-                :href="path('/stats')"
+                :href="path('/statistikk')"
                 data-testid="map-menu-stats"
                 ><AppIcon name="chart-spline" />{{ t('nav.stats') }}</a
             >

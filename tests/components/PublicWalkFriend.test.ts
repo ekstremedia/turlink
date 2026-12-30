@@ -54,7 +54,7 @@ it('offers guests registration without a lookup or a write', async () => {
     await nextTick();
     const dialog = host.querySelector('dialog[open]')!;
     expect(dialog.textContent).toContain('@walker');
-    const register = dialog.querySelector('a[href="/register"]')!;
+    const register = dialog.querySelector('a[href="/opprett-konto"]')!;
     expect(register.textContent).toContain(nb['nav.register']);
     expect(register.getAttribute('target')).toBe('_blank');
     expect(register.getAttribute('rel')).toBe('noopener noreferrer');

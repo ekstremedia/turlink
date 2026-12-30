@@ -175,8 +175,8 @@ function people(browser: Browser, origin: string) {
                 });
                 expect(answer.status()).toBe(302);
                 // Start signed in on a page without its own subscription, including for tests that open a raw socket.
-                await view.goto('/profile/edit');
-                await expect(view).toHaveURL(origin + '/profile/edit');
+                await view.goto('/profil/rediger');
+                await expect(view).toHaveURL(origin + '/profil/rediger');
             }
             await login(page);
             async function anotherSession() {
@@ -247,7 +247,7 @@ async function exercise(browser: Browser, origin: string, stack?: Stack) {
         const map = observe(view);
         const friends = observe(sender.page);
         await view.goto('/kart');
-        await sender.page.goto('/friends');
+        await sender.page.goto('/venner');
         await expect.poll(map.joined, { ...JOINING, message: 'map subscribed' }).toBe(1);
         await expect.poll(friends.joined, { ...JOINING, message: 'Friends subscribed' }).toBe(1);
         expect(map.sockets).toEqual([origin.replace('http:', 'ws:') + '/updates']);
@@ -328,7 +328,7 @@ test('Profile and Friends update an incoming request in two open tabs without a 
         const recipient = await group.person();
         const friends = recipient.page;
         const listEvents = observe(friends);
-        await friends.goto('/friends');
+        await friends.goto('/venner');
         await expect.poll(listEvents.joined, JOINING).toBe(1);
         const opened = friends.waitForEvent('popup');
         await friends.evaluate(() => {
@@ -337,7 +337,7 @@ test('Profile and Friends update an incoming request in two open tabs without a 
         const profile = await opened;
         const badgeEvents = observe(profile);
         await profile.setViewportSize({ width: 375, height: 667 });
-        await profile.goto('/profile');
+        await profile.goto('/profil');
         await expect.poll(badgeEvents.joined, JOINING).toBe(1);
         const badge = profile.getByTestId('profile-friends-badge');
         const incoming = friends.getByTestId('friends-requests-in');
@@ -509,7 +509,7 @@ async function request(sender: Person, recipient: Person) {
     expect(response.status()).toBe(201);
 }
 
-/** A subscriber that never cooperates with client teardown. Keep the connection alive on /profile/edit. */
+/** A subscriber that never cooperates with client teardown. Keep the connection alive on /profil/rediger. */
 async function hold(page: Page) {
     const events = observe(page);
     const connection = await page.evaluateHandle(async () => {
@@ -644,7 +644,7 @@ test('subscribe race, visibility, manual refresh during broker loss and reconnec
             },
             { times: 1 },
         );
-        await page.goto('/friends');
+        await page.goto('/venner');
         await expect.poll(() => events.paths).toContain('/account/updates/auth');
         await request(first, recipient);
         await expect.poll(() => stack.sql("SELECT count(*) FROM jobs WHERE queue = 'updates'")).toBe('0');
@@ -846,7 +846,7 @@ test('a remembered login after expiry renews the private scope and receives the 
         const recipient = await group.person();
         const page = recipient.page;
         const events = observe(page);
-        await page.goto('/friends');
+        await page.goto('/venner');
         await expect.poll(events.joined, JOINING).toBe(1);
         await expect.poll(() => events.paths).toContain('/account/friends');
         await page.waitForLoadState('networkidle');
@@ -969,7 +969,7 @@ test('a transient passive list failure retries the hint without a second request
         const recipient = await group.person();
         const page = recipient.page;
         const events = observe(page);
-        await page.goto('/friends');
+        await page.goto('/venner');
         await expect.poll(events.joined, JOINING).toBe(1);
         await expect.poll(() => events.paths).toContain('/account/friends');
         let failures = 0;
@@ -1302,7 +1302,7 @@ for (const connected of [true, false])
             if (connected) await expect.poll(() => events.paths.includes('/account/live')).toBe(true);
             const popup = page.waitForEvent('popup');
             await page.evaluate(() => {
-                window.open('/en/friends');
+                window.open('/en/venner');
             });
             const other = await popup;
             try {
@@ -1357,7 +1357,7 @@ test('a private business refusal renews a visible Friends subscription', async (
         const recipient = await group.person();
         const page = recipient.page;
         const events = observe(page);
-        await page.goto('/friends');
+        await page.goto('/venner');
         await expect.poll(events.joined, JOINING).toBe(1);
         await page.waitForLoadState('networkidle');
         expect(
@@ -1395,7 +1395,7 @@ test('a prolonged socket chunk outage recovers on reconnect without reloading th
             },
             { times: 3 },
         );
-        await page.goto('/friends');
+        await page.goto('/venner');
         await expect.poll(() => interrupted, { timeout: 8000 }).toBe(3);
         await page.waitForLoadState('networkidle');
         expect(events.sockets).toHaveLength(0);
@@ -1418,7 +1418,7 @@ test('activity and effective cuts stay current on two maps and Friends, without 
         const peers = await friend.anotherSession();
         const map = friend.page;
         const connections = [owner.page, map, peers].map(observe);
-        await Promise.all([owner.page.goto('/friends'), map.goto('/kart'), peers.goto('/kart')]);
+        await Promise.all([owner.page.goto('/venner'), map.goto('/kart'), peers.goto('/kart')]);
         await expect.poll(() => connections.map((c) => c.joined()), JOINING).toEqual([1, 1, 1]);
         await request(owner, friend);
         await expect(map.getByTestId('map-friends-badge')).toHaveText('1');
@@ -1519,7 +1519,7 @@ test('the owner page refreshes its friend picker only while sharing and drops a 
         const uuid = randomUUID();
         await seedTrip(owner.page, uuid, 'Picker walk', routeFrom(START));
         const events = observe(owner.page);
-        await owner.page.goto('/trips/' + uuid);
+        await owner.page.goto('/turer/' + uuid);
         await expect(owner.page.getByTestId('trip-share')).toBeVisible();
         expect(events.sockets).toHaveLength(0);
         await owner.page.getByTestId('trip-share').click();
@@ -1682,7 +1682,7 @@ test('exhausted passive reads conceal retired friend requests until the same vie
         const page = viewer.page;
         await request(sender, viewer);
         const events = observe(page);
-        await page.goto('/friends');
+        await page.goto('/venner');
         await expect.poll(events.joined, JOINING).toBe(1);
         await expect(page.getByTestId('friends-requests-in')).toContainText(sender.username);
         const id = (await (await sender.page.request.get('/account/friends')).json()).friendships[0].id;
@@ -1738,7 +1738,7 @@ test('a worker losing the broker retries the committed friend request without it
         const recipient = await group.person();
         const page = recipient.page;
         const events = observe(page);
-        await page.goto('/friends');
+        await page.goto('/venner');
         await expect.poll(events.joined, JOINING).toBe(1);
         await stop(broker);
         await request(sender, recipient);
@@ -2398,7 +2398,7 @@ test('the map rechecks a timed-out write and discards the owner picker, selectio
         await page.getByTestId('route-tab-mine').click();
         await page.getByTestId('map-trip-' + uuid).click();
         const open = async () => {
-            if (new URL(page.url()).pathname.startsWith('/trips/')) return page.getByTestId('trip-share').click();
+            if (new URL(page.url()).pathname.startsWith('/turer/')) return page.getByTestId('trip-share').click();
             await page.getByTestId('map-trip-menu-' + uuid).click();
             await page.getByTestId('map-trip-share-' + uuid).click();
             await expect(page.getByTestId('share-make')).toBeVisible();
@@ -2759,7 +2759,7 @@ test('the DEV invitation recovers status and focus on both narrow Friends surfac
                 Array.from(section.querySelectorAll('button')).every(
                     (button) => button.getBoundingClientRect().right <= section.getBoundingClientRect().right,
                 );
-            await page.goto('/es/friends');
+            await page.goto('/es/venner');
             await expect(page.getByTestId('friends-empty')).toBeVisible();
             await expect(page.getByTestId('friends-invite-preview')).toHaveCount(0);
             await page.getByTestId('friends-invite').click();
@@ -3889,7 +3889,7 @@ test('a real recording offers its trail without another GPS fix and withdraws it
         await expect(owner.getByTestId('live-audience')).toContainText('Awaiting a reply');
         await owner.keyboard.press('Escape');
         const visitFromFriends = async (page: Page, move = false) => {
-            await page.goto('/en/friends');
+            await page.goto('/en/venner');
             await page.locator('[data-testid^="friend-accept-"]').click();
             const show = page.getByTestId('friends-show-on-map');
             await expect(show).toBeVisible();

@@ -38,11 +38,12 @@ async fn public_sign_up_welcomes_the_new_walker_once_in_their_language(app: Appl
             ("password", PASSWORD),
         ];
         let path = locale.path("/register");
+        let page = locale.path("/opprett-konto");
         app.post(&path)
             .form(fields)
             .await
-            .assert_redirect_to(locale.path("/profile"));
-        app.post(&path).from(&path).form(fields).await.assert_redirect_to(&path);
+            .assert_redirect_to(locale.path("/profil"));
+        app.post(&path).from(&page).form(fields).await.assert_redirect_to(&page);
         let sent = mail.sent::<AccountNotice>();
         assert_eq!(sent.len(), index + 1);
         let welcome = sent.last().unwrap();
@@ -68,7 +69,7 @@ async fn only_a_new_pending_request_mails_the_addressee_on_either_mount(app: App
         app.post("/es/login")
             .form([("email", walker.user.email.as_str()), ("password", PASSWORD)])
             .await
-            .assert_redirect_to("/es/profile");
+            .assert_redirect_to("/es/profil");
         let request = json!({"username":walker.username()});
         site.post(&asker, "/friends", request.clone()).await.assert_status(201);
         site.post(&asker, "/friends", request).await.assert_ok();
@@ -81,7 +82,7 @@ async fn only_a_new_pending_request_mails_the_addressee_on_either_mount(app: App
         assert!(notice.has_to(walker.user.email.as_str()));
         assert_eq!(notice.subject(), Locale::Es.t("mail.request.subject"));
         for part in [notice.html().unwrap(), notice.text().unwrap()] {
-            assert!(part.contains(&format!("{SITE}/es/friends")));
+            assert!(part.contains(&format!("{SITE}/es/venner")));
             assert!(!part.contains(&asker.user.email));
             assert!(!part.contains(asker.username()));
         }

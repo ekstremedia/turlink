@@ -1,6 +1,6 @@
 // The trip pages and the share sheet in the BUILT app, in a real browser:
 //
-//   * the owner's page `/trips/{uuid}`: the read-only overview, the separate correction editor, export and a guest's login redirect;
+//   * the owner's page `/turer/{uuid}`: the read-only overview, the separate correction editor, export and a guest's login redirect;
 //   * the share sheet: a link made with what the form says, copied, listed, and withdrawn;
 //   * the page of that link, `/t/{code}`, opened in a CLEAN browser context (no cookie, no account): the sharer's name, the hidden
 //     ends CUT (the numbers and the track the page reads are the cut trip's), the GPX only where the share allows it, no cookie set,
@@ -136,7 +136,7 @@ test('the owner’s page shows the trip from the server, read-only, and a guest 
     const uuid = randomUUID();
     await seedTrip(page, uuid, 'Rundt vannet', routeFrom(START));
 
-    const response = await page.goto(`/trips/${uuid}`);
+    const response = await page.goto(`/turer/${uuid}`);
     expect(response!.status()).toBe(200);
     // The account's own page is never kept: not by the browser, not by a shared cache.
     expect(response!.headers()['cache-control']).toMatch(/private/);
@@ -160,8 +160,8 @@ test('the owner’s page shows the trip from the server, read-only, and a guest 
     // Someone with no session is sent to the login page, and learns nothing of the trip.
     const guest = await cleanContext(browser, baseURL!, '198.51.100.51');
     const guestPage = await guest.newPage();
-    await guestPage.goto(`/trips/${uuid}`);
-    await expect(guestPage).toHaveURL(/\/login$/);
+    await guestPage.goto(`/turer/${uuid}`);
+    await expect(guestPage).toHaveURL(/\/logg-inn$/);
     await expect(guestPage.locator('body')).not.toContainText('Rundt vannet');
     await guest.close();
 });
@@ -192,7 +192,7 @@ for (const width of [390, 1280]) {
         page.on('request', (r) => {
             if (r.method() !== 'GET' && r.url().includes(base)) writes.push(r.method());
         });
-        await page.goto('/trips/' + uuid);
+        await page.goto('/turer/' + uuid);
         await tripShown(page);
         const story = page.getByTestId('trip-story');
         await expect(story).toContainText('Private gate');
@@ -248,7 +248,7 @@ test('a link is made in the sheet, copied, opens in a clean browser with the end
     await register(page, t);
     const uuid = randomUUID();
     await seedTrip(page, uuid, 'Kveldsrunde', routeFrom(START));
-    await page.goto(`/trips/${uuid}`);
+    await page.goto(`/turer/${uuid}`);
     await tripShown(page);
 
     // The sheet: its form starts from the account's settings (200 m hidden, no GPX, thirty days); here it hides 200 m and allows the GPX.
@@ -788,12 +788,12 @@ test('the review’s menu on the map has "Share", which opens the sheet, and "Op
 
     await page.getByTestId(`map-trip-menu-${uuid}`).click();
     await expect(page.getByTestId(`map-trip-share-${uuid}`)).toBeVisible();
-    await expect(page.getByTestId(`map-trip-page-${uuid}`)).toHaveAttribute('href', `/trips/${uuid}`);
-    await expect(page.getByTestId(`map-trip-share-${uuid}`)).toHaveAttribute('href', `/trips/${uuid}#share`);
+    await expect(page.getByTestId(`map-trip-page-${uuid}`)).toHaveAttribute('href', `/turer/${uuid}`);
+    await expect(page.getByTestId(`map-trip-share-${uuid}`)).toHaveAttribute('href', `/turer/${uuid}#share`);
     expect(sheetAsked()).toEqual([]);
     leaving = true;
     await page.getByTestId(`map-trip-share-${uuid}`).click();
-    await expect(page).toHaveURL(`/trips/${uuid}#share`);
+    await expect(page).toHaveURL(`/turer/${uuid}#share`);
     await expect(page.getByTestId('share-sheet')).toBeVisible();
     await expect(page.getByRole('heading', { name: t('share.sheet.title') })).toBeVisible();
     await page.getByTestId('share-make').click();
@@ -801,7 +801,7 @@ test('the review’s menu on the map has "Share", which opens the sheet, and "Op
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('share-sheet')).toBeHidden();
 
-    await expect(page).toHaveURL(`/trips/${uuid}`);
+    await expect(page).toHaveURL(`/turer/${uuid}`);
     await tripShown(page);
     // Reopening the choices lists the new link.
     await page.getByTestId('trip-share').click();
@@ -870,7 +870,7 @@ test('on a narrow phone nothing is drawn over the graph’s notes, with and with
             [360, 640],
         ] as const) {
             await page.setViewportSize({ width, height });
-            await page.goto(`/trips/${uuid}`);
+            await page.goto(`/turer/${uuid}`);
             await tripShown(page);
             // A WebView's text zoom makes every `rem` larger: the last round is a third larger.
             for (const fontSize of ['100%', '130%']) {
@@ -891,7 +891,7 @@ test('on a narrow phone nothing is drawn over the graph’s notes, with and with
 
     // From 920 px the inspector is a side panel that scrolls on its own: what is in it makes neither the map nor the page taller.
     await page.setViewportSize({ width: 1280, height: 700 });
-    await page.goto(`/trips/${trips[0]!.uuid}`);
+    await page.goto(`/turer/${trips[0]!.uuid}`);
     await tripShown(page);
     const panel = page.locator('.work > .inspector');
     expect(await panel.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
@@ -919,7 +919,7 @@ test('the owner’s page and the page of a code scroll on a phone, with the play
         [412, 915],
     ] as const) {
         for (const [who, visitor, path] of [
-            ['the owner', page, `/trips/${uuid}`],
+            ['the owner', page, `/turer/${uuid}`],
             ['a friend', friend, `/t/${code}`],
         ] as const) {
             const at = `${who} at ${width}x${height}`;
@@ -1009,7 +1009,7 @@ test('on a narrow phone with larger text, the bar of both trip pages keeps the m
 
     for (const language of LANGUAGES) {
         for (const [who, path, words, key] of [
-            [page, `/trips/${uuid}`, 'trip-share', 'trip.page.share'],
+            [page, `/turer/${uuid}`, 'trip-share', 'trip.page.share'],
             [friend, `/t/${links[0]!.code}`, 'shared-walk-same', 'share.page.walk_same'],
             [friend, `/t/${links[1]!.code}`, 'shared-walk-same', 'share.page.walk_same'],
         ] as const) {
@@ -1075,7 +1075,7 @@ test.describe('accessibility', () => {
                 });
                 await context.addInitScript((theme) => localStorage.setItem('turlink-theme', theme), theme);
                 const page = await context.newPage();
-                await page.goto(`${prefixOf(language)}/trips/${uuid}`);
+                await page.goto(`${prefixOf(language)}/turer/${uuid}`);
                 await tripShown(page);
                 await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
                 await expect(page.locator('html')).toHaveAttribute('lang', language);
@@ -1143,7 +1143,7 @@ test.describe('accessibility', () => {
                 });
                 await context.addInitScript((theme) => localStorage.setItem('turlink-theme', theme), theme);
                 const page = await context.newPage();
-                await page.goto(`${prefixOf(language)}/trips/${uuid}`);
+                await page.goto(`${prefixOf(language)}/turer/${uuid}`);
                 await tripShown(page);
                 await page.getByTestId('trip-share').click();
                 await expect(page.getByTestId('share-make')).toBeVisible();
@@ -1179,7 +1179,7 @@ test.describe('accessibility', () => {
         needDatabase();
         for (const [path, context] of [
             [
-                `/trips/${uuid}`,
+                `/turer/${uuid}`,
                 await browser.newContext({
                     baseURL,
                     storageState: state!,
@@ -1222,7 +1222,7 @@ test('a failed note survives a reload and a successful retry returns to the same
     await register(page, t);
     const uuid = randomUUID();
     await seedTrip(page, uuid, 'Ridge', routeFrom(START));
-    await page.goto('/trips/' + uuid);
+    await page.goto('/turer/' + uuid);
     await tripShown(page);
     const path = '**/account/trips/' + uuid;
     await page.route(path, (route) => (route.request().method() === 'PATCH' ? route.abort() : route.continue()));
@@ -1263,7 +1263,7 @@ for (const width of [360, 390, 1280]) {
             await register(page, t);
             const uuid = randomUUID();
             await seedTrip(page, uuid, 'Lake', routeFrom(START));
-            await page.goto('/trips/' + uuid);
+            await page.goto('/turer/' + uuid);
             await tripShown(page);
             const press = async (id: string) => {
                 const button = page.getByTestId(id);
@@ -1317,7 +1317,7 @@ test('a hidden zone blocks a parking place before the request leaves this browse
     await register(page, t);
     const uuid = randomUUID();
     await seedTrip(page, uuid, 'Park', routeFrom(START));
-    await page.goto('/trips/' + uuid);
+    await page.goto('/turer/' + uuid);
     await tripShown(page);
     await hideStart(page);
     let writes = 0;
@@ -1336,7 +1336,7 @@ test('saved corrections recheck a hidden zone added after staging a parking plac
     await register(page, t);
     const uuid = randomUUID();
     await seedTrip(page, uuid, 'Park', routeFrom(START));
-    await page.goto('/trips/' + uuid + '#edit');
+    await page.goto('/turer/' + uuid + '#edit');
     await tripShown(page);
     const url = '/account/trips/' + uuid;
     const writes: string[] = [];
@@ -1380,7 +1380,7 @@ test('saved corrections disable save when the title and description return to th
     await register(page, t);
     const uuid = randomUUID();
     await seedTrip(page, uuid, 'Lake', routeFrom(START));
-    await page.goto('/trips/' + uuid + '#edit');
+    await page.goto('/turer/' + uuid + '#edit');
     await tripShown(page);
     const save = page.getByTestId('fix-save');
     const details = async (title: string, description: string) => {
@@ -1412,7 +1412,7 @@ test('saved corrections refuse an incomplete line before accepting point indices
         json.trip.totals.point_count++;
         await route.fulfill({ response, json });
     });
-    await page.goto('/trips/' + uuid + '#edit');
+    await page.goto('/turer/' + uuid + '#edit');
     await expect(page.getByTestId('walk-correction').getByRole('alert')).toHaveText(t('trip.page.failed'));
     await expect(page.getByTestId('fix-save')).toHaveCount(0);
 });
@@ -1425,7 +1425,7 @@ test('saved corrections drag one visible sample directly in Select and save only
     const read = async () =>
         (await (await page.request.get('/account/trips/' + uuid + '/corrections?editor=1')).json()).track;
     const original = await read();
-    await page.goto('/trips/' + uuid + '#edit');
+    await page.goto('/turer/' + uuid + '#edit');
     await tripShown(page);
     await mapStill(page);
     const grab = await inViewer(
@@ -1470,7 +1470,7 @@ test('saved corrections keep long labels in view and refuse a stale box selectio
     const uuid = randomUUID();
     await seedTrip(page, uuid, 'Lake', routeFrom(START, 39));
     await page.setViewportSize({ width: 320, height: 640 });
-    await page.goto('/es/trips/' + uuid + '#edit');
+    await page.goto('/es/turer/' + uuid + '#edit');
     await tripShown(page);
     await expect.soft(page.getByTestId('fix-trim')).toBeInViewport({ ratio: 1, timeout: 1500 });
     await page.setViewportSize({ width: 667, height: 375 });
@@ -1518,7 +1518,7 @@ test('a correction opened on desktop keeps its tools clear of the map credits af
     const uuid = randomUUID();
     await seedTrip(page, uuid, 'Lake', routeFrom(START, 39));
     await page.setViewportSize({ width: 1280, height: 820 });
-    await page.goto('/trips/' + uuid + '#edit');
+    await page.goto('/turer/' + uuid + '#edit');
     await tripShown(page);
     await expect(page.locator('.drawing-dock')).toBeVisible();
     await expect(page.locator('.kart3d-credits')).toBeVisible();
@@ -1545,7 +1545,7 @@ test('switching languages in a walk correction keeps the draft and its undo hist
     const uuid = randomUUID();
     await seedTrip(page, uuid, 'Lake', routeFrom(START, 39));
     await page.setViewportSize({ width: 375, height: 667 });
-    await page.goto('/trips/' + uuid + '#edit');
+    await page.goto('/turer/' + uuid + '#edit');
     await tripShown(page);
     await plot(page).click();
     await expect(page.getByTestId('fix-selection')).toBeVisible();
@@ -1558,7 +1558,7 @@ test('switching languages in a walk correction keeps the draft and its undo hist
     await expect(page.locator('.toolbar [data-theme-switch]')).toBeVisible();
     await page.locator('.toolbar .lang > summary').click();
     await page.locator('.toolbar a[hreflang="en"]').click();
-    await expect(page).toHaveURL('/en/trips/' + uuid + '#edit');
+    await expect(page).toHaveURL('/en/turer/' + uuid + '#edit');
     await expect(save).toHaveText(t('walk.edit.save', 'en'));
     await expect(save).toBeEnabled();
     await expect(undo).toHaveAccessibleName(t('gpx.edit.undo', 'en'));
@@ -1583,7 +1583,7 @@ for (const width of [390, 844, 1280]) {
             const url = '/account/trips/' + uuid;
             const read = async () => (await (await page.request.get(url)).json()).track;
             const original = await read();
-            await page.goto('/trips/' + uuid + '#edit');
+            await page.goto('/turer/' + uuid + '#edit');
             const editor = page.getByTestId('walk-correction');
             const panel = page.getByTestId('walk-panel');
             const remaining = (count: number) =>
@@ -1602,7 +1602,7 @@ for (const width of [390, 844, 1280]) {
             await expect(tool('undo')).toBeDisabled();
             await expect(tool('redo')).toBeDisabled();
             await tripShown(page);
-            await expect(page).toHaveURL('/trips/' + uuid + '#edit');
+            await expect(page).toHaveURL('/turer/' + uuid + '#edit');
             await expect(editor.getByTestId('gpx-smooth-note')).toHaveCount(0);
 
             // A northbound walk must fit above the tool dock, including its very first fix.
@@ -1661,7 +1661,7 @@ for (const width of [390, 844, 1280]) {
             await tripShown(page);
             expect(await read()).toEqual(original);
             // Reloading a finished review should not open the editor again.
-            await expect(page).toHaveURL('/trips/' + uuid);
+            await expect(page).toHaveURL('/turer/' + uuid);
         });
 
         test('title, description and a toilet stay in the draft through undo and save with a cut', async ({
@@ -1674,7 +1674,7 @@ for (const width of [390, 844, 1280]) {
             await seedTrip(page, uuid, 'Lake', routeFrom(START, 39));
             const read = async () => await (await page.request.get('/account/trips/' + uuid)).json();
             const action = (id: string) => press(page.getByTestId(id));
-            await page.goto('/trips/' + uuid + '#edit');
+            await page.goto('/turer/' + uuid + '#edit');
             await tripShown(page);
             await action('write-walk');
             await page.getByTestId('walk-name').fill('Around the lake');
@@ -1785,7 +1785,7 @@ for (const width of [390, 844, 1280]) {
             const action = (id: string) => press(page.getByTestId(id));
             const editor = page.getByTestId('walk-correction');
             const save = page.getByTestId('fix-save');
-            await page.goto('/trips/' + uuid);
+            await page.goto('/turer/' + uuid);
             await tripShown(page);
             await expect(page.getByTestId('correct-walk').locator('svg > *').first()).toBeAttached();
             await action('correct-walk');
@@ -1871,7 +1871,7 @@ test('owner export includes stops and offers the uncut original only after a cor
         data: { action: 'trim', revision, first: 2, last: 15 },
     });
     expect(cut.status()).toBe(200);
-    await page.goto('/trips/' + uuid);
+    await page.goto('/turer/' + uuid);
     await tripShown(page);
     await page.getByTestId('walk-export').click();
     const file = async (key: string) => {
@@ -1900,7 +1900,7 @@ test('one measured pause can be added once or dismissed for this walk', async ({
     for (const take of [false, true]) {
         const uuid = randomUUID();
         await seedTrip(page, uuid, 'Pond', places);
-        await page.goto('/trips/' + uuid);
+        await page.goto('/turer/' + uuid);
         await tripShown(page);
         await expect(page.getByTestId('walk-hint')).toContainText('5 min');
         expect((await (await page.request.get('/account/trips/' + uuid)).json()).places).toBeUndefined();
@@ -1947,7 +1947,7 @@ test('a new plan from a corrected walk is independent and carries no recording o
     const shared = await read('/api/shared/' + link.code);
     expect(original.count).toBe(14);
     expect(shared.count).toBeLessThan(14);
-    await page.goto('/trips/' + uuid);
+    await page.goto('/turer/' + uuid);
     await tripShown(page);
     await page.getByTestId('walk-export').click();
     await page.locator('[data-export="plan"]').click();

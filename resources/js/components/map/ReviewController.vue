@@ -132,7 +132,7 @@ async function follow() {
                 </button>
                 <a
                     v-if="editable"
-                    :href="path(`/trips/${trip.uuid}`) + '#edit'"
+                    :href="path(`/turer/${trip.uuid}`) + '#edit'"
                     class="btn outline map-review-edit"
                     data-testid="map-review-edit"
                     :aria-label="t('map.review.edit')"

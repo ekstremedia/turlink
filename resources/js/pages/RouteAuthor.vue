@@ -178,7 +178,7 @@ async function ask() {
                     >
                         <AppIcon name="user-plus" />{{ t('routes.community.add_friend') }}
                     </button>
-                    <a v-else class="btn outline" :href="path('/friends')" data-testid="author-relationship">
+                    <a v-else class="btn outline" :href="path('/venner')" data-testid="author-relationship">
                         <AppIcon :name="relationship === 'received' ? 'user-plus' : 'check'" />
                         {{ t(`contributor.${relationship}`) }}
                     </a>

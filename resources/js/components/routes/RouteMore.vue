@@ -133,7 +133,7 @@ const amend = computed(
                     <AppIcon name="shield-check" :size="19" />{{ t('routes.community.admin') }}
                 </a>
             </template>
-            <a v-else class="map-menu-row" data-testid="route-more-login" :href="path('/login')">
+            <a v-else class="map-menu-row" data-testid="route-more-login" :href="path('/logg-inn')">
                 <AppIcon name="log-in" :size="19" />{{
                     props.walk ? t('routes.community.login') : t('routes.community.signin')
                 }}

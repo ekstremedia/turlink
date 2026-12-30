@@ -1,4 +1,4 @@
-// A trip the server holds, made into what the trip view opens (`/trips/{uuid}` and `/t/{code}`).
+// A trip the server holds, made into what the trip view opens (`/turer/{uuid}` and `/t/{code}`).
 //
 // The two pages read one of two answers: `GET /account/trips/{uuid}` for the owner and `GET /api/shared/{code}` for a code
 // (`docs/app-api.md`, "One trip and its track" and "By link or view code"), both with the track as flat arrays. The trip view

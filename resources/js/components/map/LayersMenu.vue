@@ -200,7 +200,7 @@ function full() {
             <SaidLine :text="heatNote" class="map-ask" role="status" data-testid="map-heat-note" />
             <p v-if="asking" class="map-ask comes" data-testid="map-heat-signin">
                 {{ t('map.guest.sign_in_for') }}
-                <a class="btn primary" :href="path('/login')">{{ t('nav.login') }}</a>
+                <a class="btn primary" :href="path('/logg-inn')">{{ t('nav.login') }}</a>
             </p>
         </div>
         <div v-if="ui.radar" role="group" aria-labelledby="map-layers-weather">

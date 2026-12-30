@@ -50,7 +50,7 @@ async fn browser_called(app: &Application, user: &User, user_agent: &str) -> Tes
         .header("user-agent", user_agent)
         .form([("email", user.email.as_str()), ("password", PASSWORD)])
         .await;
-    response.assert_redirect_to("/profile");
+    response.assert_redirect_to("/profil");
 
     response
 }
@@ -64,7 +64,7 @@ fn cookie_of(login: &TestResponse) -> String {
 
 /// A page only a signed-in person gets, asked for with the browser's cookie and no session.
 async fn comes_back(app: &Application, cookie: &str) -> TestResponse {
-    app.get("/profile/edit").cookie(COOKIE, cookie).await
+    app.get("/profil/rediger").cookie(COOKIE, cookie).await
 }
 
 /// Whether the browser is signed in, with the session and with the cookie alone. A browser that is not is sent
@@ -72,7 +72,7 @@ async fn comes_back(app: &Application, cookie: &str) -> TestResponse {
 async fn signed_in(app: &Application, login: &TestResponse) -> bool {
     // The cookie is named too: the client drops one that has expired on the application's clock.
     let with_session = app
-        .get("/profile/edit")
+        .get("/profil/rediger")
         .with_cookies_from(login)
         .cookie(COOKIE, cookie_of(login))
         .await;
@@ -81,9 +81,9 @@ async fn signed_in(app: &Application, login: &TestResponse) -> bool {
         without.assert_ok();
         return true;
     }
-    with_session.assert_redirect_to("/login");
+    with_session.assert_redirect_to("/logg-inn");
     with_session.assert_cookie_expired(COOKIE);
-    without.assert_redirect_to("/login");
+    without.assert_redirect_to("/logg-inn");
     without.assert_cookie_expired(COOKIE);
 
     false
@@ -153,7 +153,7 @@ async fn give_a_passkey(user: &User) -> laravel::Result<()> {
 
 /// What the next page tells the person after `response` (the edit page: it reads no passkey).
 async fn assert_notice(app: &Application, response: &TestResponse, key: &str) {
-    app.get("/profile/edit")
+    app.get("/profil/rediger")
         .with_cookies_from(response)
         .await
         .assert_inertia()
@@ -174,7 +174,7 @@ async fn security_mail_follows_new_password_sign_ins_but_not_session_or_cookie_r
         .post("/es/login")
         .form([("email", user.email.as_str()), ("password", PASSWORD)])
         .await;
-    login.assert_redirect_to("/es/profile");
+    login.assert_redirect_to("/es/profil");
     assert!(signed_in(&app, &login).await);
     mail.assert_queued_times::<SecurityMail>(1);
     mail.assert_queued_where::<SecurityMail>(|m| {
@@ -291,10 +291,10 @@ async fn the_profile_lists_the_same_sign_ins_in_every_language(app: Application)
 
     // The browser is named in the page's language, so no page needs the rule in its script.
     for (address, name) in [
-        ("/profile", "Firefox på Windows"),
-        ("/nn/profile", "Firefox på Windows"),
-        ("/en/profile", "Firefox on Windows"),
-        ("/es/profile", "Firefox en Windows"),
+        ("/profil", "Firefox på Windows"),
+        ("/nn/profil", "Firefox på Windows"),
+        ("/en/profil", "Firefox on Windows"),
+        ("/es/profil", "Firefox en Windows"),
     ] {
         let response = app.get(address).with_cookies_from(&here).await;
 
@@ -369,7 +369,7 @@ async fn the_profile_ends_one_sign_in_and_comes_back_with_a_notice(app: Applicat
         .with_cookies_from(&here)
         .await;
 
-    response.assert_redirect_to("/en/profile");
+    response.assert_redirect_to("/en/profil");
     assert!(!works(&app, &lost).await);
     assert!(works(&app, &tablet).await);
     assert_notice(&app, &response, "account.notice.signed_out").await;
@@ -497,7 +497,7 @@ async fn every_other_from_the_profile_keeps_this_browser(app: Application) -> la
 
     let response = app.delete("/en/profile/sign-ins").with_cookies_from(&here).await;
 
-    response.assert_redirect_to("/en/profile");
+    response.assert_redirect_to("/en/profil");
     assert_notice(&app, &response, "account.notice.signed_out_others").await;
     assert!(!signed_in(&app, &there).await);
     assert!(!works(&app, &token).await);
@@ -524,7 +524,7 @@ async fn a_browser_ended_while_its_request_was_on_the_way_ends_nothing(app: Appl
 
     let response = app.delete("/profile/sign-ins").with_cookies_from(&here).await;
 
-    response.assert_redirect_to("/login");
+    response.assert_redirect_to("/logg-inn");
     assert!(works(&app, &token).await);
     // The other browser's row is still there; only the asking one is gone.
     assert_eq!(browsers_of(&mari).await?, 1);
@@ -542,7 +542,7 @@ async fn an_account_banned_while_the_request_was_on_the_way_ends_nothing(app: Ap
     app.delete("/profile/sign-ins")
         .with_cookies_from(&here)
         .await
-        .assert_redirect_to("/login");
+        .assert_redirect_to("/logg-inn");
 
     assert_eq!(rows_of(&mari).await?, 1);
 
@@ -605,9 +605,9 @@ async fn the_routes_need_a_sign_in(app: Application) -> laravel::Result<()> {
         assert_eq!(response.json(), json!({ "message": "api.error.unauthenticated" }));
     }
     for address in ["/profile/sign-ins".to_owned(), format!("/profile/sign-ins/{id}")] {
-        app.delete(&address).await.assert_redirect_to("/login");
+        app.delete(&address).await.assert_redirect_to("/logg-inn");
         // Nor is a token the site's session.
-        app.delete(&address).token(&token).await.assert_redirect_to("/login");
+        app.delete(&address).token(&token).await.assert_redirect_to("/logg-inn");
     }
     assert!(works(&app, &token).await);
 
@@ -638,7 +638,7 @@ async fn a_banned_account_is_refused_everywhere(app: Application) -> laravel::Re
         app.delete(&address)
             .with_cookies_from(&here)
             .await
-            .assert_redirect_to("/login");
+            .assert_redirect_to("/logg-inn");
     }
     assert_eq!(rows_of(&mari).await?, 1);
 
@@ -682,10 +682,10 @@ async fn ending_sign_ins_is_limited_per_account(app: Application) -> laravel::Re
     let (maris, karis) = (browser(&app, &mari).await, browser(&app, &kari).await);
     let rest = async |login: &TestResponse| app.delete("/profile/sign-ins").with_cookies_from(login).await;
     for _ in 0..10 {
-        rest(&maris).await.assert_redirect_to("/profile");
+        rest(&maris).await.assert_redirect_to("/profil");
     }
     rest(&maris).await.assert_status(429);
-    rest(&karis).await.assert_redirect_to("/profile");
+    rest(&karis).await.assert_redirect_to("/profil");
 
     Ok(())
 }
@@ -890,7 +890,7 @@ async fn an_ended_browser_is_out_at_its_next_request_with_or_without_its_session
     app.delete(format!("/profile/sign-ins/{id}"))
         .with_cookies_from(&here)
         .await
-        .assert_redirect_to("/profile");
+        .assert_redirect_to("/profil");
 
     // A web page sends it to log in; the map's JSON and a write get the plain 401 and do nothing.
     app.get("/account/me")
@@ -902,7 +902,7 @@ async fn an_ended_browser_is_out_at_its_next_request_with_or_without_its_session
         .with_cookies_from(&there)
         .form([("name", "Ended"), ("username", "mari"), ("email", "mari@example.com")])
         .await
-        .assert_redirect_to("/login");
+        .assert_redirect_to("/logg-inn");
     assert_eq!(User::find(mari.id).await?.expect("there").name, mari.name);
     assert!(!signed_in(&app, &there).await);
     assert!(signed_in(&app, &here).await);
@@ -941,7 +941,7 @@ async fn a_browser_that_comes_back_gets_a_new_session_and_cookie_and_proves_noth
         .assert_status(423);
     // A request in the session it was given renews nothing.
     app.travel(2.seconds());
-    let again = app.get("/profile/edit").with_cookies_from(&back).await;
+    let again = app.get("/profil/rediger").with_cookies_from(&back).await;
     again.assert_ok();
     assert_eq!(again.cookie(COOKIE), None);
     assert!(used().await? > first);
@@ -960,17 +960,17 @@ async fn a_request_on_its_way_cannot_bring_an_ended_browser_back(app: Applicatio
     app.travel(61.seconds());
     rival::ends_the_browser().await?;
 
-    let first = app.get("/profile/edit").with_cookies_from(&with_session).await;
+    let first = app.get("/profil/rediger").with_cookies_from(&with_session).await;
     first.assert_ok();
     let second = comes_back(&app, &cookie_of(&cookie_alone)).await;
     second.assert_ok();
     assert_eq!(browsers_of(&mari).await?, 0);
 
     for response in [&first, &second] {
-        app.get("/profile/edit")
+        app.get("/profil/rediger")
             .with_cookies_from(response)
             .await
-            .assert_redirect_to("/login");
+            .assert_redirect_to("/logg-inn");
     }
     assert!(!signed_in(&app, &with_session).await);
     assert!(!signed_in(&app, &cookie_alone).await);
@@ -1010,10 +1010,10 @@ async fn the_cookies_of_the_release_before_sign_nobody_in(app: Application) -> l
 
     // With its session, which has no sign-in behind it, and with the remember cookie alone.
     for response in [
-        app.get("/profile/edit").with_cookies_from(&old).await,
-        app.get("/profile/edit").cookie("remember_web", &remembered).await,
+        app.get("/profil/rediger").with_cookies_from(&old).await,
+        app.get("/profil/rediger").cookie("remember_web", &remembered).await,
     ] {
-        response.assert_redirect_to("/login");
+        response.assert_redirect_to("/logg-inn");
         response.assert_cookie_expired("remember_web");
     }
     assert_eq!(browsers_of(&mari).await?, 0);
@@ -1076,7 +1076,7 @@ async fn a_new_password_ends_every_browser_but_the_one_that_chose_it(app: Applic
         .form([("current_password", PASSWORD), ("password", "a-new-horse")])
         .await;
 
-    response.assert_redirect_to("/profile");
+    response.assert_redirect_to("/profil");
     assert!(!signed_in(&app, &there).await);
     assert!(!signed_in(&app, &here).await);
     assert!(signed_in(&app, &response).await);

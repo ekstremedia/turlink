@@ -478,8 +478,8 @@ for (const [motion, fades] of [
             ),
         );
         await page.goto('/');
-        await page.locator('a[href="/login"]').first().click();
-        await page.waitForURL('**/login');
+        await page.locator('a[href="/logg-inn"]').first().click();
+        await page.waitForURL('**/logg-inn');
         await expect.poll(() => page.evaluate(() => (window as { faded?: boolean }).faded)).toBe(fades);
     });
 

@@ -609,7 +609,7 @@ async function saveBeforeLeaving() {
         <h1>{{ t('community.editor.login') }}</h1>
         <p role="alert">{{ t('community.editor.expired') }}</p>
         <div class="plan-actions">
-            <a class="btn primary" :href="path('/login')" target="_blank" rel="noopener noreferrer">{{
+            <a class="btn primary" :href="path('/logg-inn')" target="_blank" rel="noopener noreferrer">{{
                 t('community.editor.login')
             }}</a>
             <button type="button" class="btn outline" :disabled="busy" data-testid="resume-plan" @click="resume">
@@ -625,7 +625,7 @@ async function saveBeforeLeaving() {
                 <p v-if="mode === 'unavailable'" />
                 <template v-else-if="!session">
                     <p>{{ t('community.editor.login_note') }}</p>
-                    <a class="btn primary" :href="path('/login')">{{ t('community.editor.login') }}</a>
+                    <a class="btn primary" :href="path('/logg-inn')">{{ t('community.editor.login') }}</a>
                 </template>
                 <template v-else-if="mode === 'plans' || mode === 'submissions'">
                     <div v-if="!owner" class="pills plan-tabs" role="group" :aria-label="t('gpx.picture.library')">

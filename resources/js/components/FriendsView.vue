@@ -316,7 +316,7 @@ async function rediscover() {
     if (answer.status === 200 && user && Number.isSafeInteger(user.id) && user.id > 0) {
         rememberAccount(true);
         rememberAccountId(user.id);
-        return location.replace(path('/friends'));
+        return location.replace(path('/venner'));
     }
     if (answer.status !== 401) return retire(answer.status === 429 ? 'throttled' : 'offline');
     rememberAccount(false, 'expired');
@@ -1653,8 +1653,8 @@ async function confirmed() {
             >
                 {{ t('friends.settings') }}
             </button>
-            <a v-else-if="ctl" :href="path('/profile')" data-testid="friends-settings">{{ t('friends.settings') }}</a>
-            <Link v-else :href="path('/profile')" data-testid="friends-settings">
+            <a v-else-if="ctl" :href="path('/profil')" data-testid="friends-settings">{{ t('friends.settings') }}</a>
+            <Link v-else :href="path('/profil')" data-testid="friends-settings">
                 <AppIcon name="shield-check" :size="19" />{{ t('friends.settings')
                 }}<AppIcon name="chevron-right" :size="16" />
             </Link>
@@ -1672,7 +1672,7 @@ async function confirmed() {
             <p role="status">
                 {{ reason === 'deleted' ? t('api.error.account_deleted') : t('api.error.unauthenticated') }}
             </p>
-            <a :href="path('/login')" class="btn outline" data-testid="friends-sign-in">{{ t('nav.login') }}</a>
+            <a :href="path('/logg-inn')" class="btn outline" data-testid="friends-sign-in">{{ t('nav.login') }}</a>
         </template>
         <template v-else>
             <p role="status">

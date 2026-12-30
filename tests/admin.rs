@@ -85,7 +85,7 @@ async fn sign_in(app: &Application, user: &User) -> TestResponse {
         .post("/login")
         .form([("email", user.email.as_str()), ("password", PASSWORD)])
         .await;
-    response.assert_redirect_to("/profile");
+    response.assert_redirect_to("/profil");
 
     response
 }
@@ -245,12 +245,12 @@ async fn a_guest_is_sent_to_log_in_from_every_admin_route(app: Application) {
             if *method == "GET" {
                 visit(&app, method, &address, None, None)
                     .await
-                    .assert_redirect_to(locale.path("/login"));
+                    .assert_redirect_to(locale.path("/logg-inn"));
             } else {
                 // A form gets the page, and a script a 401.
                 request(&app, method, &address)
                     .await
-                    .assert_redirect_to(locale.path("/login"));
+                    .assert_redirect_to(locale.path("/logg-inn"));
                 visit(&app, method, &address, None, None).await.assert_status(401);
             }
         }
@@ -280,7 +280,7 @@ async fn anyone_else_signed_in_gets_the_ordinary_404_on_every_admin_route(app: A
                 // The page is the one a signed-in person gets for a trip that is not theirs, head and props, once each
                 // one's own address is taken out. An address no route matches never asks who is visiting
                 // (`routes::pages`), so its page has no account in it to compare with.
-                let trip = "/trips/0b6f9a1e-5c3d-4e7a-9b21-7d4c8e2f1a60";
+                let trip = "/turer/0b6f9a1e-5c3d-4e7a-9b21-7d4c8e2f1a60";
                 let refused = visit(&app, method, &locale.path(trip), Some(&user), None).await;
                 refused.assert_status(404);
                 assert_eq!(
@@ -955,14 +955,14 @@ async fn logging_out_closes_the_door(app: Application) -> laravel::Result<()> {
     app.get("/admin")
         .with_cookies_from(&gone)
         .await
-        .assert_redirect_to("/login");
+        .assert_redirect_to("/logg-inn");
     // The same browser, logged in again.
     let again = app
         .post("/login")
         .with_cookies_from(&gone)
         .form([("email", admin.email.as_str()), ("password", PASSWORD)])
         .await;
-    again.assert_redirect_to("/profile");
+    again.assert_redirect_to("/profil");
 
     app.get("/admin")
         .with_cookies_from(&again)
@@ -988,18 +988,18 @@ async fn ending_another_browser_leaves_this_ones_door_open(app: Application) -> 
     app.delete(format!("/profile/sign-ins/browser-{theirs}"))
         .with_cookies_from(&here)
         .await
-        .assert_redirect_to("/profile");
+        .assert_redirect_to("/profil");
 
     app.get("/admin").with_cookies_from(&here).await.assert_ok();
     app.get("/admin")
         .with_cookies_from(&there)
         .await
-        .assert_redirect_to("/login");
+        .assert_redirect_to("/logg-inn");
     // "Log out everywhere else" keeps the session it is asked in, and so the door.
     app.delete("/profile/sign-ins")
         .with_cookies_from(&here)
         .await
-        .assert_redirect_to("/profile");
+        .assert_redirect_to("/profil");
     app.get("/admin").with_cookies_from(&here).await.assert_ok();
 
     Ok(())
@@ -1350,7 +1350,7 @@ async fn no_form_and_no_api_can_make_an_administrator(app: Application) -> larav
             ("is_admin", "true"),
         ])
         .await
-        .assert_redirect_to("/profile");
+        .assert_redirect_to("/profil");
     app.post("/api/auth/register")
         .json(json!({
             "name": "Per Eksempel", "username": "per", "email": "per@example.com",
@@ -1363,7 +1363,7 @@ async fn no_form_and_no_api_can_make_an_administrator(app: Application) -> larav
         .acting_as(&mari)
         .form([("name", "Mari"), ("is_admin", "true")])
         .await
-        .assert_redirect_to("/profile");
+        .assert_redirect_to("/profil");
     let patched = app
         .patch("/account/me")
         .acting_as(&mari)
@@ -1384,7 +1384,7 @@ async fn only_an_administrators_profile_offers_the_way_in(app: Application) -> l
     let user = account("kari").await?;
 
     for (who, offered) in [(&admin, true), (&user, false)] {
-        app.get("/profile")
+        app.get("/profil")
             .acting_as(who)
             .await
             .assert_inertia()

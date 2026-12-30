@@ -1287,7 +1287,7 @@ describe('leaving the map while a walk is kept (R34)', () => {
             expect(settings.hasAttribute('href')).toBe(false);
             expect((settings as HTMLButtonElement).disabled).toBe(true);
             finish();
-            await vi.waitFor(() => expect(id(h.host, 'friends-settings')?.getAttribute('href')).toBe('/profile'));
+            await vi.waitFor(() => expect(id(h.host, 'friends-settings')?.getAttribute('href')).toBe('/profil'));
             clickLink(id(h.host, 'friends-settings')!);
             await settle();
             expect(id(h.host, 'map-leave')).not.toBeNull();
@@ -1534,7 +1534,7 @@ describe('the menu', () => {
             'map-language-en',
             'map-theme',
         ]);
-        expect(id(host, 'map-menu-login')!.getAttribute('href')).toBe('/login');
+        expect(id(host, 'map-menu-login')!.getAttribute('href')).toBe('/logg-inn');
         expect(id(host, 'map-menu-gpx')!.getAttribute('href')).toBe('/gpx');
     });
 
@@ -1554,8 +1554,8 @@ describe('the menu', () => {
 
         await press(id(host, 'map-menu'));
         expect(rows(host).slice(0, 6)).toEqual(['profile', 'stats', 'gpx', 'settings', 'about', 'logout']);
-        expect(id(host, 'map-menu-profile')!.getAttribute('href')).toBe('/profile');
-        expect(id(host, 'map-menu-stats')!.getAttribute('href')).toBe('/stats');
+        expect(id(host, 'map-menu-profile')!.getAttribute('href')).toBe('/profil');
+        expect(id(host, 'map-menu-stats')!.getAttribute('href')).toBe('/statistikk');
     });
 
     it('gives a guest no Friends in the navbar', async () => {
@@ -2741,7 +2741,7 @@ describe('the notes', () => {
         screen.ctl.state.notes.signin = true;
         await settle();
         expect(screen.host.querySelector('.map-walk-notes')?.textContent).toContain('Logg inn igjen');
-        expect(screen.host.querySelector('.map-note-link')?.getAttribute('href')).toBe('/login');
+        expect(screen.host.querySelector('.map-note-link')?.getAttribute('href')).toBe('/logg-inn');
     });
 
     it('says a walk the server refused is kept on the device, with its GPX still to export, and tells a deleted walk apart', async () => {
@@ -3067,7 +3067,7 @@ describe('the finder', () => {
         const rows = screen.host.querySelectorAll('button[data-testid^="map-trip-g"]');
         expect(rows).toHaveLength(3);
         expect(rows[0]!.textContent).toContain('1,2\u00a0km');
-        expect(id(screen.host, 'map-finder-signin')!.querySelector('a')!.getAttribute('href')).toBe('/login');
+        expect(id(screen.host, 'map-finder-signin')!.querySelector('a')!.getAttribute('href')).toBe('/logg-inn');
 
         await downloadGpx(screen.host, 'g4');
         // g4 is the newest of the five, a day before the synthetic walk's own day.
@@ -3656,8 +3656,8 @@ describe('the ghosts and their footprints', () => {
 
         it('opens the saved walk with its sharing choices, without fetching the sheet on the map', async () => {
             const { host, ctl, asked } = await reviewServerTrip();
-            expect(id(host, 'map-trip-page-srv')!.getAttribute('href')).toBe('/trips/srv');
-            expect(id(host, 'map-trip-share-srv')!.getAttribute('href')).toBe('/trips/srv#share');
+            expect(id(host, 'map-trip-page-srv')!.getAttribute('href')).toBe('/turer/srv');
+            expect(id(host, 'map-trip-share-srv')!.getAttribute('href')).toBe('/turer/srv#share');
             expect(ctl.state.sharing.uuid).toBeNull();
             expect(asked).toEqual([]);
         });
@@ -3677,7 +3677,7 @@ describe('the ghosts and their footprints', () => {
         it("writes the page's address with the language's prefix", async () => {
             const { host } = await reviewServerTrip(en);
 
-            expect(id(host, 'map-trip-page-srv')!.getAttribute('href')).toBe('/en/trips/srv');
+            expect(id(host, 'map-trip-page-srv')!.getAttribute('href')).toBe('/en/turer/srv');
         });
 
         it('has neither for a trip that exists on this device only: the server holds no page of it', async () => {
@@ -5468,8 +5468,8 @@ describe('Shared with me and the friend’s trip in review', () => {
         await press(id(screen.host, 'map-trip-w1'));
 
         expect(id(screen.host, 'map-review-owner')).toBeNull();
-        expect(id(screen.host, 'map-review-publish')?.getAttribute('href')).toBe('/trips/w1#suggest');
-        expect(id(screen.host, 'map-review-edit')?.getAttribute('href')).toBe('/trips/w1#edit');
+        expect(id(screen.host, 'map-review-publish')?.getAttribute('href')).toBe('/turer/w1#suggest');
+        expect(id(screen.host, 'map-review-edit')?.getAttribute('href')).toBe('/turer/w1#edit');
     });
 
     async function openFriendTrip(gpx: boolean) {
@@ -6601,7 +6601,7 @@ describe('cutting a trip (Trim turen)', () => {
         it('shows the walk from the end reply and links to its own page until the account changes', async () => {
             const { host, ctl } = await walked({ points: POINTS.slice(0, 13), summary: true });
             await vi.waitFor(() => expect(id(host, 'map-saved-summary')?.textContent).toContain('9 kcal'));
-            expect(id(host, 'map-saved-stats')?.getAttribute('href')).toBe('/trips/' + UUID);
+            expect(id(host, 'map-saved-stats')?.getAttribute('href')).toBe('/turer/' + UUID);
             expect(id(host, 'map-saved-stats')?.textContent).toContain(nb['nav.stats']);
             expect(id(host, 'map-saved-local')).toBeNull();
             await ctl.accountFound(GUEST_PAGE);
@@ -6613,7 +6613,7 @@ describe('cutting a trip (Trim turen)', () => {
         it('offers publishing the newly synced walk until dismissed, never a waiting upload', async () => {
             const { host } = await walked({ points: POINTS.slice(0, 13) });
             await vi.waitFor(() =>
-                expect(id(host, 'map-saved-publish')?.getAttribute('href')).toBe('/trips/' + UUID + '#suggest'),
+                expect(id(host, 'map-saved-publish')?.getAttribute('href')).toBe('/turer/' + UUID + '#suggest'),
             );
             await press(id(host, 'map-note-publish')!.querySelector('button'));
             await vi.waitFor(() => expect(id(host, 'map-saved-publish')).toBeNull());

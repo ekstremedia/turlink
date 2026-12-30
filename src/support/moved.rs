@@ -33,7 +33,7 @@ const fn private(from: &'static str, to: &'static str) -> Moved {
 }
 
 /// Every address that has moved.
-pub const MOVED: [Moved; 8] = [
+pub const MOVED: [Moved; 17] = [
     open("/map", "/kart"),
     open("/about", "/om"),
     open("/changelog", "/oppdateringer"),
@@ -42,6 +42,15 @@ pub const MOVED: [Moved; 8] = [
     open("/tech-stack", "/teknologi"),
     open("/sources", "/kilder"),
     private("/routes/{id}/author", "/ruter/{id}/forfatter"),
+    private("/login", "/logg-inn"),
+    private("/register", "/opprett-konto"),
+    private("/forgot-password", "/glemt-passord"),
+    private("/reset-password/{token}", "/nytt-passord/{token}"),
+    private("/profile", "/profil"),
+    private("/profile/edit", "/profil/rediger"),
+    private("/stats", "/statistikk"),
+    private("/friends", "/venner"),
+    private("/trips/{uuid}", "/turer/{uuid}"),
 ];
 
 impl Moved {

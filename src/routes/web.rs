@@ -25,9 +25,10 @@ use crate::models::User;
 use crate::support::Locale;
 
 /// The account pages, once per language like the public pages (`pages.rs` says why the
-/// addresses are spelled out): `/register`, `/login`, `/forgot-password`, `/reset-password/{token}`,
-/// `/profile` and `/profile/edit` in Bokmål, and the same under `/nn`, `/en` and `/es`. A handler is
-/// given the language of its route, so every redirect stays in it.
+/// addresses are spelled out): `/opprett-konto`, `/logg-inn`, `/glemt-passord`, `/nytt-passord/{token}`,
+/// `/profil` and `/profil/rediger` in Bokmål, and the same under `/nn`, `/en` and `/es`. A handler is
+/// given the language of its route, so every redirect stays in it. Their forms post to the addresses the
+/// pages had before (`/login`, `/profile`, ...), which stay; reading those redirects (`support::moved`).
 pub fn routes(route: &mut Router) {
     for locale in Locale::ALL {
         let at = |page: &str| locale.path(page);
@@ -43,7 +44,9 @@ pub fn routes(route: &mut Router) {
             .middleware((keep_private, Throttle::per_minute(120).bucket("route-author")));
 
         route.middleware(guests_only(locale)).group(|route| {
-            route.get(&at("/register"), async move || registrations::create(locale).await);
+            route.get(&at(registrations::PATH), async move || {
+                registrations::create(locale).await
+            });
             // Twenty accounts an hour from one address is a household; more is a script.
             route
                 .post(
@@ -57,7 +60,7 @@ pub fn routes(route: &mut Router) {
                 )
                 .middleware((Throttle::per_hour(20).bucket("register"), while_registration_is_open));
 
-            route.get(&at("/login"), async move |request: Request| {
+            route.get(&at(sessions::PATH), async move |request: Request| {
                 sessions::create(locale, request).await
             });
             for (path, panel) in [("/login/local", false), ("/login/local-panel", true)] {
@@ -107,7 +110,7 @@ pub fn routes(route: &mut Router) {
         // A forgotten password. Outside `guests_only`: the emailed link must work in whatever browser opens it, and
         // the page of a dead link leads back to the form. Nowhere while production's mail only goes to the log.
         route.middleware(while_reset_by_email_is_offered).group(|route| {
-            route.get(&at("/forgot-password"), async move || {
+            route.get(&at(password_resets::PATH), async move || {
                 password_resets::create(locale).await
             });
             // Twenty an hour from one address, as for registering; the handler counts each email address too.
@@ -135,7 +138,7 @@ pub fn routes(route: &mut Router) {
             // throttle so that a `429` carries the headers too.
             route
                 .get(
-                    &at("/reset-password/{token}"),
+                    &at(&format!("{}/{{token}}", password_resets::RESET_PATH)),
                     async move |auth: Auth<User>,
                                 passwords: Passwords<User>,
                                 Params(token): Params<String>,
@@ -176,10 +179,10 @@ pub fn routes(route: &mut Router) {
                     .middleware(account_session);
 
                 route.get(
-                    &at("/profile"),
+                    &at(profile::PATH),
                     async move |session: Session, user: Authenticated<User>| profile::show(locale, session, user).await,
                 );
-                route.get(&at("/profile/edit"), async move || profile::edit(locale));
+                route.get(&at(profile::EDIT_PATH), async move || profile::edit(locale));
 
                 // Verification and recovery both require a working mail transport.
                 route
@@ -221,13 +224,13 @@ pub fn routes(route: &mut Router) {
                     })
                     .middleware((account_session, Throttle::per_minute(10).bucket("gravatar-remove")));
 
-                route.get(&at("/stats"), async move |user: Authenticated<User>| {
+                route.get(&at(statistics::PATH), async move |user: Authenticated<User>| {
                     statistics::show(locale, user).await
                 });
 
                 // The friends page: the two lists it starts from. What it does goes to `/account/friends`
                 // and `/account/blocks`, which are the same handlers as the app's.
-                route.get(&at("/friends"), async move |user: Authenticated<User>| {
+                route.get(&at(friends::PATH), async move |user: Authenticated<User>| {
                     friends::show(locale, user).await
                 });
 
@@ -236,7 +239,7 @@ pub fn routes(route: &mut Router) {
                 // `keep_private` keeps it out of the `Referer` of what the page asks for.
                 route
                     .get(
-                        &at("/trips/{uuid}"),
+                        &at(trip_pages::PATH),
                         async move |user: Authenticated<User>, Params(uuid): Params<String>, tiles: Section<Tiles>| {
                             trip_pages::show(locale, user, uuid, tiles).await
                         },

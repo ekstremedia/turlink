@@ -187,7 +187,7 @@ test('the toolbar links to the profile only on a device that has logged in (the 
     await page.reload();
 
     await expect(page.getByRole('link', { name: 'Min profil' })).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Min profil' })).toHaveAttribute('href', '/profile');
+    await expect(page.getByRole('link', { name: 'Min profil' })).toHaveAttribute('href', '/profil');
 });
 
 test('the theme switch of the toolbar is the site’s: it switches, remembers and changes the page’s colour', async ({

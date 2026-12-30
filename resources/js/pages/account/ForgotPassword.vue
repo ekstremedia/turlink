@@ -28,8 +28,8 @@ function submit() {
 <template>
     <QuietShell summit class="enter" :languages="languages">
         <template #link>
-            <Link v-if="auth.user" class="quiet-link" :href="path('/profile')">{{ t('nav.profile') }}</Link>
-            <Link v-else class="quiet-link" :href="path('/login')">{{ t('nav.login') }}</Link>
+            <Link v-if="auth.user" class="quiet-link" :href="path('/profil')">{{ t('nav.profile') }}</Link>
+            <Link v-else class="quiet-link" :href="path('/logg-inn')">{{ t('nav.login') }}</Link>
         </template>
         <form novalidate @submit.prevent="submit">
             <h1>{{ t('account.forgot.title') }}</h1>

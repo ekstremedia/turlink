@@ -878,7 +878,7 @@ async fn a_deleted_browser_must_prove_the_expected_owner(app: Application) -> la
             .post("/login")
             .form([("email", deleted.user.email.as_str()), ("password", PASSWORD)])
             .await;
-        login.assert_redirect_to("/profile");
+        login.assert_redirect_to("/profil");
         if cookie_alone {
             db::query!("DELETE FROM sessions WHERE user_id = {id}").delete().await?;
         }

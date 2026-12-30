@@ -344,7 +344,7 @@ async fn door(app: &Application, round: usize) -> laravel::Result<TestResponse> 
         .with_ip(address(round))
         .form([("email", admin.user.email.as_str()), ("password", PASSWORD)])
         .await;
-    session.assert_redirect_to("/profile");
+    session.assert_redirect_to("/profil");
     let opened = app
         .post("/admin/confirm")
         .with_cookies_from(&session)

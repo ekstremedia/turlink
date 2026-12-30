@@ -347,7 +347,7 @@ async fn a_banned_account_with_an_old_hash_is_told_it_is_closed(app: Application
     assert_eq!(answer.json()["errors"]["email"][0], BANNED);
     assert_eq!(reload(id).await.password.as_str(), old);
     set_flag(&user, false).await?;
-    log_in(&app, &user).await.assert_redirect_to("/profile");
+    log_in(&app, &user).await.assert_redirect_to("/profil");
     assert!(!laravel::hash::needs_rehash(&reload(id).await.password));
 
     Ok(())
@@ -360,7 +360,7 @@ async fn a_closed_account_is_told_where_to_write(app: Application) -> laravel::R
     let device = Ways::of(&app, user.clone()).await.device;
     set_flag(&user, true).await?;
 
-    let page = app.get("/login").await;
+    let page = app.get("/logg-inn").await;
     assert_eq!(
         page.assert_inertia().page().props["messages"][BANNED],
         "Kontoen er stengt. Kontakt oss hvis du mener det er feil: kontakt@example.com"
@@ -398,7 +398,7 @@ async fn without_an_address_a_closed_account_is_only_told_that_it_is_closed(app:
     let user = account("ola").await?;
     set_flag(&user, true).await?;
 
-    let page = app.get("/en/login").await;
+    let page = app.get("/en/logg-inn").await;
     assert_eq!(
         page.assert_inertia().page().props["messages"][BANNED],
         "The account is closed."
@@ -428,9 +428,9 @@ async fn a_closed_account_gets_no_reset_link_and_an_earlier_one_changes_nothing(
     app.post("/forgot-password")
         .form([("email", user.email.as_str())])
         .await
-        .assert_redirect_to("/forgot-password");
+        .assert_redirect_to("/glemt-passord");
     let url = mail.queued::<ResetPasswordMail>()[0].mailable().url.clone();
-    let (_, rest) = url.split_once("/reset-password/").expect("a reset link");
+    let (_, rest) = url.split_once("/nytt-passord/").expect("a reset link");
     let token = rest.split_once('?').expect("a query").0.to_owned();
     let password = reload(user.id).await.password.as_str().to_owned();
     user.ban(None).await?;
@@ -464,7 +464,7 @@ async fn a_closed_account_gets_no_reset_link_and_an_earlier_one_changes_nothing(
     app.post("/forgot-password")
         .form([("email", user.email.as_str())])
         .await
-        .assert_redirect_to("/forgot-password");
+        .assert_redirect_to("/glemt-passord");
     mail.assert_queued_times::<ResetPasswordMail>(1);
 
     Ok(())
@@ -519,7 +519,7 @@ async fn a_ban_ends_every_sign_in_and_unbanning_opens_the_account(app: Applicati
     );
     // The ended sign-ins stay ended; the person signs in again.
     app.get("/api/me").token(&ways.token).await.assert_status(401);
-    log_in(&app, &user).await.assert_redirect_to("/profile");
+    log_in(&app, &user).await.assert_redirect_to("/profil");
 
     // Unbanning an open account changes nothing and ends nobody's sign-in.
     unban(&app, &door, user.id).await.assert_redirect_to(url.as_str());
@@ -1161,7 +1161,7 @@ async fn a_banned_accounts_gravatar_cannot_be_read_by_its_old_address(app: Appli
 async fn local_sign_in_refuses_a_banned_owner(app: Application) -> laravel::Result<()> {
     let user = account("ola").await?;
     set_flag(&user, true).await?;
-    app.get("/login")
+    app.get("/logg-inn")
         .with_ip([127, 0, 0, 1])
         .header("host", "localhost:8150")
         .await
