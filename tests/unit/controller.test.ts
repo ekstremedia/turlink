@@ -2091,7 +2091,7 @@ describe('logging out', () => {
         expect(it.server.kinds()).toEqual(['put', 'points', 'end']);
         expect(it.log.logouts).toBe(1);
         expect(it.log.cleared).toBe(1);
-        expect(it.log.navigated).toEqual(['/map']);
+        expect(it.log.navigated).toEqual(['/kart']);
         expect((await it.store.trips(ME)).map((trip) => trip.uuid)).toEqual(['a']);
     });
 
@@ -2128,7 +2128,7 @@ describe('logging out', () => {
         await h.ctl.init();
         await h.store.putMeta('zone-offered', 'upload');
         await h.ctl.logout();
-        expect(h.log.navigated).toEqual(['/map']);
+        expect(h.log.navigated).toEqual(['/kart']);
         await h.ctl.pressRecord();
         expect(h.ctl.state.recorder.phase).toBe('idle');
         expect(await h.store.allTrips()).toEqual([]);
@@ -2176,7 +2176,7 @@ describe('logging out', () => {
         expire();
         await leaving;
         expect(h.log.logouts).toBe(1);
-        expect(h.log.navigated).toEqual(['/map']);
+        expect(h.log.navigated).toEqual(['/kart']);
     });
 
     it.each(['before dispatch', 'before reply'])(
@@ -5018,7 +5018,7 @@ describe('the first sign-in and the guest’s favourites (R10a)', () => {
         await favourites.load();
         expect(favourites.list()).toHaveLength(1);
         await h.ctl.logout();
-        expect(h.log.navigated).toEqual(['/map']);
+        expect(h.log.navigated).toEqual(['/kart']);
         // Even were the same account remembered again before the page is gone.
         h.remember(7);
         expect(favourites.list()).toBeNull();

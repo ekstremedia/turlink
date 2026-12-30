@@ -1,4 +1,4 @@
-//! What is new: one list of released changes, read by everyone on `/changelog` and in both apps.
+//! What is new: one list of released changes, read by everyone on `/oppdateringer` and in both apps.
 //!
 //! `docs/changelog.md` says how a note gets into `resources/changelog.json` and when it is shown.
 

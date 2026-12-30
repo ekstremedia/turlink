@@ -152,7 +152,7 @@ describe("the owner's page of a trip, /trips/{uuid}", () => {
         const host = mountPage(Trip, ownerProps(), { locale: 'en', messages: en });
 
         expect(byId(host, 'trip-gpx')!.getAttribute('href')).toBe(`/account/trips/${UUID}/gpx`);
-        expect(byId(host, 'trip-map')!.getAttribute('href')).toBe('/en/map');
+        expect(byId(host, 'trip-map')!.getAttribute('href')).toBe('/en/kart');
         expect(byId(host, 'trip-share')!.textContent!.trim()).toBe('Share');
     });
 
@@ -435,8 +435,8 @@ describe('the page of a share code, /t/{code}', () => {
         const nbPage = mountPage(SharedTrip, sharedProps());
         const enPage = mountPage(SharedTrip, sharedProps(), { locale: 'en', messages: en });
 
-        expect(q(nbPage, '#shared-walk-same')!.getAttribute('href')).toBe(`/map#walk=${CODE}`);
-        expect(q(enPage, '#shared-walk-same')!.getAttribute('href')).toBe(`/en/map#walk=${CODE}`);
+        expect(q(nbPage, '#shared-walk-same')!.getAttribute('href')).toBe(`/kart#walk=${CODE}`);
+        expect(q(enPage, '#shared-walk-same')!.getAttribute('href')).toBe(`/en/kart#walk=${CODE}`);
         expect(q(enPage, '#shared-walk-same')!.textContent!.trim()).toBe('Walk the same trip');
     });
 

@@ -1323,7 +1323,7 @@ async fn notifications_wait_for_commit_and_deliver_only_the_intended_content(app
     assert_eq!(sent[2].subject(), Locale::Es.t("mail.reviews.published"));
     // An installed app opens the address and reads only what is after the `#`: a place, and the route beside it.
     let on_map = map_link::to_route(id.parse().unwrap(), [10.0, 60.0, 10.01, 60.01]);
-    assert!(on_map.starts_with("/map#13.2/60.005/10.005&r="), "{on_map}");
+    assert!(on_map.starts_with("/kart#13.2/60.005/10.005&r="), "{on_map}");
     let leads_to_the_map = |message: &mail::SentEmail<ReviewNotice>, language: &str| {
         let html = message.html().unwrap();
         let address = format!("{language}{on_map}");
@@ -1389,7 +1389,7 @@ async fn notifications_wait_for_commit_and_deliver_only_the_intended_content(app
         .assert_ok();
     let sent = mail.sent::<ReviewNotice>();
     assert_eq!(sent.len(), 7);
-    assert!(sent[6].html().unwrap().contains(&format!("/en/map?r={id}")));
+    assert!(sent[6].html().unwrap().contains(&format!("/en/kart?r={id}")));
     Ok(())
 }
 
@@ -1572,7 +1572,7 @@ async fn a_route_edit_has_a_private_review_and_a_localized_diff_for_both_partici
                 locale.t("trip.story.toilet"),
                 locale.t("mail.reviews.line_changed"),
                 &format!("@{}", editor.username()),
-                &format!("/map?r={id}"),
+                &format!("/kart?r={id}"),
             ] {
                 assert!(body.contains(visible), "missing {visible}");
             }

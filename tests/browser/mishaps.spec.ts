@@ -30,7 +30,7 @@ function needDatabase() {
     test.skip(missing !== null, missing ?? '');
 }
 
-async function openMap(page: Page, path = '/map') {
+async function openMap(page: Page, path = '/kart') {
     await emptyCatalogue(page);
     await page.goto(path);
     await liveMapReady(page);
@@ -55,7 +55,7 @@ async function review(page: Page, prefix = '') {
     await register(page, t);
     const uuid = randomUUID();
     await seedTrip(page, uuid, 'Prøveturen', routeFrom(START, 30));
-    await openMap(page, `${prefix}/map`);
+    await openMap(page, `${prefix}/kart`);
     await page.getByTestId('map-find').click();
     await page.getByTestId('route-tab-mine').click();
     await page.getByTestId(`map-trip-${uuid}`).click();

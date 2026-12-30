@@ -77,19 +77,19 @@ async function inspect(page: Page, state: string) {
 }
 
 test('signed-in entry points lead to the empty calendar and a way back to the map', async ({ page }) => {
-    await page.goto('/map');
+    await page.goto('/kart');
     await liveMapReady(page);
     await page.getByTestId('map-menu').click();
     await expect(page.getByTestId('map-menu-login')).toBeVisible();
     await expect(page.getByTestId('map-menu-stats')).toHaveCount(0);
     await register(page, t);
     await expect(page.getByTestId('profile-stats')).toHaveAttribute('href', '/stats');
-    await page.goto('/map');
+    await page.goto('/kart');
     await liveMapReady(page);
     await page.getByTestId('map-menu').click();
     await page.getByTestId('map-menu-stats').click();
     await expect(page.getByText(t('stats.none'))).toBeVisible();
-    await expect(page.locator('main a[href="/map"]')).toBeVisible();
+    await expect(page.locator('main a[href="/kart"]')).toBeVisible();
     await expect(page.getByTestId('stats-ridge')).toHaveCount(0);
 });
 

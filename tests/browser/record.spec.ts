@@ -91,8 +91,8 @@ test.beforeEach(async ({ context }) => {
 // The finder's public view asks for marked routes when it opens; these tests are about the walks.
 test.beforeEach(({ page }) => emptyCatalogue(page));
 
-/** Opens `/map` and waits for the whole screen: the buttons, and the map behind them. */
-async function openMap(page: Page, path = '/map') {
+/** Opens `/kart` and waits for the whole screen: the buttons, and the map behind them. */
+async function openMap(page: Page, path = '/kart') {
     await page.goto(path);
     await expect(page.getByTestId('map-record')).toBeVisible();
     await liveMapReady(page);
@@ -257,7 +257,7 @@ test.describe('with the location allowed', () => {
         const english = language.locator('a[hreflang="en"]');
         await english.click();
         await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-        await expect(page).toHaveURL(/\/en\/map(?:#.*)?$/);
+        await expect(page).toHaveURL(/\/en\/kart(?:#.*)?$/);
         await expect(page.getByTestId('map-leave')).toHaveCount(0);
         await expect(page.getByTestId('map-settings')).toBeVisible();
         await expect(language).toContainText('Language');
@@ -505,13 +505,13 @@ test.describe('with the location allowed', () => {
         await page.getByTestId('map-menu-gpx').click();
         await expect(page.getByTestId('map-leave')).toBeVisible();
         // The page did not move, and the walk is not touched behind the question.
-        await expect(page).toHaveURL(/\/map$/);
+        await expect(page).toHaveURL(/\/kart$/);
         await expect(page.getByTestId('map-leave-go')).toHaveText(t('map.leave.go'));
 
         // Stay: the question goes, the focus comes back to what asked, and the walk goes on as if nothing had been pressed.
         await page.getByTestId('map-leave-stay').click();
         await expect(page.getByTestId('map-leave')).toHaveCount(0);
-        await expect(page).toHaveURL(/\/map$/);
+        await expect(page).toHaveURL(/\/kart$/);
         await expect(page.getByTestId('map-menu')).toBeFocused();
         await expect(page.getByTestId('map-status')).toHaveAttribute('data-state', 'recording');
         await walk(page, 3, 3);
@@ -523,7 +523,7 @@ test.describe('with the location allowed', () => {
         await expect(page.getByTestId('map-leave')).toBeVisible();
         await page.getByTestId('map-leave-go').click();
         await expect(page).toHaveURL(/\/gpx$/);
-        await page.goto('/map');
+        await page.goto('/kart');
         await walkRecovered(page);
         await liveMapReady(page);
         await expect.poll(() => lineLength(page)).toBe(4);

@@ -1110,7 +1110,7 @@ function visitMap() {
     )
         return;
     const cancel = openFriend(id, friendship);
-    router.visit(path('/map'), {
+    router.visit(path('/kart'), {
         onCancel: cancel,
         onError: cancel,
         onSuccess: (page) => {

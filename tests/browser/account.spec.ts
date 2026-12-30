@@ -72,10 +72,13 @@ for (const code of Object.keys(LANGUAGES) as Code[]) {
         await expect(page.getByRole('heading', { level: 1 })).toHaveText(who.name);
         await expect(page).toHaveTitle(new RegExp(`^${t(code, 'account.profile.title')}`));
         await expect(page.getByRole('status')).toHaveText(t(code, 'account.notice.registered'));
-        for (const document of ['privacy', 'terms']) {
+        for (const [document, address] of [
+            ['privacy', 'personvern'],
+            ['terms', 'vilkar'],
+        ]) {
             await expect(
                 page.getByRole('link', { name: t(code, `nav.about_${document}`), exact: true }),
-            ).toHaveAttribute('href', `${who.prefix}/${document}`);
+            ).toHaveAttribute('href', `${who.prefix}/${address}`);
         }
         await expect(page.locator('[data-detail="username"]')).toHaveText(`@${who.username}`);
         await expect(page.locator('[data-detail="email"]')).toHaveText(who.email);
@@ -579,7 +582,7 @@ test('the phone profile keeps theme and language in the header and changes langu
     await header.locator('.lang > summary').click();
     await header.locator('.lang a[hreflang="es"]').click();
     await expect(page).toHaveURL('/es/profile');
-    await expect(header.getByRole('link', { name: t('es', 'nav.to_map') })).toHaveAttribute('href', '/es/map');
+    await expect(header.getByRole('link', { name: t('es', 'nav.to_map') })).toHaveAttribute('href', '/es/kart');
     await expect(page.getByRole('button', { name: t('es', 'account.sign_ins.title') })).toHaveAttribute(
         'aria-expanded',
         'true',

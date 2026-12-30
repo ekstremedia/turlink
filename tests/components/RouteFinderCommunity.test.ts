@@ -194,7 +194,7 @@ describe('walker routes', () => {
         expect(rows()[3]!.textContent).toContain('Tur 5');
         expect(dialog()!.querySelector('[aria-current]')).toBeNull();
         expect(id(dialog()!, 'author-routes-more')).toBeNull();
-        expect(id(dialog()!, 'author-routes-all')?.getAttribute('href')).toBe('/routes/' + uuid(1) + '/author');
+        expect(id(dialog()!, 'author-routes-all')?.getAttribute('href')).toBe('/ruter/' + uuid(1) + '/forfatter');
         expect(authorReads()).toEqual([recent]);
 
         server.queue.push(
@@ -234,7 +234,7 @@ describe('walker routes', () => {
         await vi.waitFor(() => expect(text(host, 'author-route')).toContain(published.title));
         expect(id(host, 'author-routes-retry')).toBeNull();
         expect(document.activeElement).toBe(id(host, 'author-route'));
-        expect(id(host, 'author-routes-all')?.getAttribute('href')).toBe('/routes/' + uuid(1) + '/author');
+        expect(id(host, 'author-routes-all')?.getAttribute('href')).toBe('/ruter/' + uuid(1) + '/forfatter');
         expect(authorReads()).toEqual([recent, recent]);
     });
 

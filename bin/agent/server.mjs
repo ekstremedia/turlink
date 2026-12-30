@@ -233,7 +233,7 @@ async function browserHandoff(session, locale, page) {
         destination,
         username: session.username,
         expiresInSeconds: 60,
-        mapUrl: base + '/map',
+        mapUrl: base + '/kart',
         gpxUrl: base + '/gpx',
     };
 }

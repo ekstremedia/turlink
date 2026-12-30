@@ -7,6 +7,7 @@
 //! `web.rs` instead.
 
 use laravel::config::Section;
+use laravel::http::Redirect;
 use laravel::http::middleware::{CacheHeaders, Throttle};
 use laravel::inertia;
 use laravel::prelude::*;
@@ -23,6 +24,7 @@ use crate::http::handlers::{
 };
 use crate::http::middleware::{HandleInertiaRequests, MemoryThrottle, keep_private, keep_tiles};
 use crate::support::Locale;
+use crate::support::moved::MOVED;
 use crate::support::public_pages::PublicPage;
 
 /// Registers each page once per language: `/` and `/gpx` in Bokmål, `/nn`, `/en`, `/es` and
@@ -48,9 +50,26 @@ pub fn routes(route: &mut Router, tech_stack_enabled: bool) {
             .get(&locale.path("/"), async move || landing::show(locale))
             .middleware(CacheHeaders::new().public().max_age(5.minutes()).etag());
 
+        // Where pages used to be: for reading only, with the query kept, and no session (`support::moved`).
+        for row in MOVED {
+            // Without the hidden page, its old address would give away that there is one.
+            if row.to == tech_stack::PATH && !tech_stack_enabled {
+                continue;
+            }
+            let redirect = route.get(&locale.path(row.from), async move |request: Request| {
+                let uri = request.uri();
+                Redirect::to(row.destination(locale, uri.path(), uri.query())).status(301)
+            });
+            if row.private {
+                redirect.middleware(keep_private);
+            }
+        }
+
         // The common questions with their answers: a plain page like the front page, and kept as long.
         route
-            .get(&locale.path("/about"), async move || about::show(locale))
+            .get(&locale.path(PublicPage::About.path()), async move || {
+                about::show(locale)
+            })
             .middleware(CacheHeaders::new().public().max_age(5.minutes()).etag());
 
         // Revalidate the guide so links and licence changes reach returning readers.
@@ -60,11 +79,11 @@ pub fn routes(route: &mut Router, tech_stack_enabled: bool) {
             })
             .middleware(CacheHeaders::new().public().no_cache().etag());
 
-        route.permanent_redirect(&locale.path("/sources"), &locale.path(PublicPage::Sources.path()));
-
         // What is new, on the page as soon as a release has published it.
         route
-            .get(&locale.path("/changelog"), async move || changelog::show(locale).await)
+            .get(&locale.path(PublicPage::Changelog.path()), async move || {
+                changelog::show(locale).await
+            })
             .middleware(CacheHeaders::new().public().no_cache().etag());
 
         // A new agreement must be visible on the next visit, including from an open registration form.
@@ -97,7 +116,7 @@ pub fn routes(route: &mut Router, tech_stack_enabled: bool) {
         // account nothing. `no-cache` and an ETag for the reason the tool has them: the document names hashed assets.
         route
             .get(
-                &locale.path("/map"),
+                &locale.path(PublicPage::Map.path()),
                 async move |tiles: Section<Tiles>,
                             yr: Section<YrConfig>,
                             warnings: Section<Warnings>,
@@ -185,13 +204,13 @@ pub fn routes(route: &mut Router, tech_stack_enabled: bool) {
             .get(&locale.path("/gpx.webmanifest"), async move || gpx::manifest(locale))
             .middleware(CacheHeaders::new().public().no_cache().etag());
 
-        // The hidden `/tech-stack` page: registered only when `TECH_STACK_PASSWORD` is configured or
+        // The hidden `/teknologi` page: registered only when `TECH_STACK_PASSWORD` is configured or
         // the environment is local, so production without a word answers the site's
         // ordinary 404. `cache_locked` applies `public, max-age=300` + `ETag`/`304` only to locked
         // `GET` responses (never dev-site open responses); `keep_private` covers every `POST`.
         if tech_stack_enabled {
             route
-                .get(&locale.path("/tech-stack"), async move |request: Request| {
+                .get(&locale.path(tech_stack::PATH), async move |request: Request| {
                     tech_stack::show(locale, request).await
                 })
                 .middleware(tech_stack::cache_locked);
@@ -199,7 +218,7 @@ pub fn routes(route: &mut Router, tech_stack_enabled: bool) {
             let limit = tech_stack_limit.clone();
             route
                 .post(
-                    &locale.path("/tech-stack"),
+                    &locale.path(tech_stack::PATH),
                     async move |config: Section<TechStack>, request: Request| {
                         tech_stack::unlock(locale, config, limit.clone(), request).await
                     },

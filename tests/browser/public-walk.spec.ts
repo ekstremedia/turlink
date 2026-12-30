@@ -486,7 +486,7 @@ test('invalid links stay local and statistics-only walks never load the map', as
         await expect(page.locator('.walk-contours')).toHaveCSS('mask-image', /linear-gradient/);
         const map = page.getByRole('link', { name: 'Open the map' });
         await expect(map).toBeInViewport({ ratio: 1 });
-        await expect(map).toHaveAttribute('href', '/en/map');
+        await expect(map).toHaveAttribute('href', '/en/kart');
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     }
     expect(reads).toBe(0);
@@ -524,11 +524,11 @@ test('a viewer chooses Satellite explicitly and keeps the same walk, camera and 
     await expect(id('layer-outdoor')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('map-satellite-notice')).toContainText('Esri');
     const details = page.getByTestId('map-satellite-notice').getByRole('link');
-    await expect(details).toHaveAttribute('href', '/en/privacy#satellite');
+    await expect(details).toHaveAttribute('href', '/en/personvern#satellite');
     const opened = page.waitForEvent('popup');
     await details.click();
     const privacy = await opened;
-    await expect(privacy).toHaveURL('/en/privacy#satellite');
+    await expect(privacy).toHaveURL('/en/personvern#satellite');
     await expect(privacy.locator('#satellite')).toBeInViewport();
     expect(await privacy.evaluate(() => window.opener === null && document.referrer === '')).toBe(true);
     await privacy.close();

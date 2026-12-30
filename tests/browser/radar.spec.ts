@@ -42,7 +42,7 @@ async function radared(
         (route) => route.fulfill({ json: route.request().url().includes('/rain') ? nowcast() : week() }),
     );
     await page.route(
-        (url) => /^(\/(nn|en|es))?\/map$/.test(url.pathname),
+        (url) => /^(\/(nn|en|es))?\/kart$/.test(url.pathname),
         async (route) => {
             const response = await route.fetch();
             const body = await response.text();
@@ -57,7 +57,7 @@ async function radared(
     return { asked, foreign };
 }
 
-async function openMap(page: Page, path = '/map') {
+async function openMap(page: Page, path = '/kart') {
     await page.goto(`${path}#8/61.5/8.5`);
     await expect(page.getByTestId('map-record')).toBeVisible();
     await liveMapReady(page);
@@ -310,7 +310,7 @@ test('the hour is gone through by key and by finger, and the picture stays where
     expect(await time(page)).toBe(at);
 });
 
-for (const path of ['/map', '/nn/map', '/en/map', '/es/map']) {
+for (const path of ['/kart', '/nn/kart', '/en/kart', '/es/kart']) {
     test(`${path}: the phone forecast uses the chart space when radar cannot see the place`, async ({
         page,
         baseURL,
@@ -355,7 +355,7 @@ for (const path of ['/map', '/nn/map', '/en/map', '/es/map']) {
                 { timeout: 3000 },
             );
             if (SHOTS) await toggle.hover();
-            await shot(page, `coverage-${path === '/map' ? 'nb' : path.split('/')[1]}-${width}-${size}`);
+            await shot(page, `coverage-${path === '/kart' ? 'nb' : path.split('/')[1]}-${width}-${size}`);
             const { text, button, days, track } = await words.evaluate((element) => {
                 const range = document.createRange();
                 range.selectNodeContents(element);
@@ -379,7 +379,7 @@ for (const path of ['/map', '/nn/map', '/en/map', '/es/map']) {
             if (width >= 360 && width <= 440) expect.soft(button.width, label).toBeGreaterThanOrEqual(96);
             expect.soft(width - track.x - track.width, label).toBe(16);
             expect.soft(text.right, label).toBeLessThanOrEqual(button.x);
-            if ((width >= 360 || path === '/map') && size === 100) expect.soft(text.lines, label).toBe(1);
+            if ((width >= 360 || path === '/kart') && size === 100) expect.soft(text.lines, label).toBe(1);
             const gap = days.y - Math.max(text.bottom, button.y + button.height);
             expect.soft(gap, label).toBe(height <= 640 ? 5 : 9);
         }
@@ -813,7 +813,7 @@ test('radar under the forecast remains reachable across resizes, large text and 
     page.on('pageerror', (error) => errors.push(error));
     await page.setViewportSize({ width: 1244, height: 882 });
     await radared(page, baseURL!, { weather: true });
-    await openMap(page, '/es/map');
+    await openMap(page, '/es/kart');
     await switchOn(page);
     await page.getByTestId('map-weather').click();
     const column = page.locator('.wx-stack');
@@ -869,10 +869,10 @@ test('radar under the forecast remains reachable across resizes, large text and 
 });
 
 for (const [name, path] of [
-    ['Bokmål', '/map'],
-    ['Nynorsk', '/nn/map'],
-    ['English', '/en/map'],
-    ['Spanish', '/es/map'],
+    ['Bokmål', '/kart'],
+    ['Nynorsk', '/nn/kart'],
+    ['English', '/en/kart'],
+    ['Spanish', '/es/kart'],
 ] as const) {
     test(`${name}: on a phone of 320 px all of the strip is there, beside the tools, and in one row in full screen`, async ({
         page,

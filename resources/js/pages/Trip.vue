@@ -286,7 +286,7 @@ const words = computed(() => ({
             <TripPageBar :languages="languages" :title="t('trip.page.title')">
                 <a
                     class="btn outline export"
-                    :href="path('/map')"
+                    :href="path('/kart')"
                     :aria-label="t('trip.page.map')"
                     :title="t('trip.page.map')"
                     data-testid="trip-map"

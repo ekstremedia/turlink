@@ -151,7 +151,7 @@ case "$last" in
 */api/weather|*/api/weather/rain)
     case "$*" in *'Accept: application/json'*) ;; *) exit 1 ;; esac
     [ -f "${root}/\${last##*/}.off" ] && echo 404 || echo 422 ;;
-*/map)
+*/kart)
     [ ! -f "${root}/map.fails" ] || exit 22
     if [ -f "${root}/map.off" ]; then
         echo '{"weather":false,"warnings":false,"radar":true,"satelliteEnabled":false,"other":"private-body"}'

@@ -56,11 +56,11 @@ for (const size of SIZES) {
         const { look, end } = await walk(page, size);
         for (const [state, path] of [
             ['front', '/'],
-            ['about', '/about'],
+            ['about', '/om'],
             ['sources', '/kilder'],
-            ['changelog', '/changelog'],
-            ['privacy', '/privacy'],
-            ['terms', '/terms'],
+            ['changelog', '/oppdateringer'],
+            ['privacy', '/personvern'],
+            ['terms', '/vilkar'],
             ['login', '/login'],
             ['register', '/register'],
             ['forgot', '/forgot-password'],
@@ -82,7 +82,7 @@ for (const size of SIZES) {
         const { look, end } = await walk(page, size);
         await weather(page, baseURL!, { full: true });
         await outings(page, [ROUND, MARKED, NETWORK]);
-        await page.goto('/map');
+        await page.goto('/kart');
         await liveMapReady(page);
         await checkHeader(page);
         await look('map');

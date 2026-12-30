@@ -176,7 +176,7 @@ test('suggest a new marker on an existing route without creating a private copy'
     expect(data.route.places).toMatchObject([{ kind: 'toilet', name: toilet.name }, { kind: 'parking' }]);
     expect(data).not.toHaveProperty('plan_id');
     expect(data).not.toHaveProperty('trip_id');
-    await expect(page.getByTestId('route-library').getByRole('link')).toHaveAttribute('href', '/map?r=' + id);
+    await expect(page.getByTestId('route-library').getByRole('link')).toHaveAttribute('href', '/kart?r=' + id);
     expect((await (await page.request.get('/account/route-plans')).json()).plans).toHaveLength(0);
 });
 
@@ -495,7 +495,7 @@ test('filter suggestions with their own previews and reach secondary actions on 
         await expect(rows).toContainText(pending.title);
         await tabs.getByTestId('suggestion-filter-published').click();
         await expect(rows).toHaveCount(1);
-        await expect(rows.getByRole('link')).toHaveAttribute('href', '/map?r=' + published.id);
+        await expect(rows.getByRole('link')).toHaveAttribute('href', '/kart?r=' + published.id);
         await tabs.getByTestId('suggestion-filter-all').click();
     }
     const lake = rows.filter({ hasText: published.title });

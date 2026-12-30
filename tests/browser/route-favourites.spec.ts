@@ -48,7 +48,7 @@ const watched = (page: Page) =>
 /** The finder, searched of what the map shows round the made-up routes. */
 async function open(page: Page) {
     await page.goto('about:blank');
-    await page.goto(`${catalogue.url}/map#find`);
+    await page.goto(`${catalogue.url}/kart#find`);
     await expect.poll(() => liveLayers(page).then((layers) => layers.length), { timeout: 30_000 }).toBeGreaterThan(0);
     await expect(page.getByTestId('route-state')).not.toHaveText(nb['routes.state.searching']!);
     await jumpTo(page, { lat: 61.64, lon: 8.31 }, 11.5);
@@ -445,7 +445,7 @@ const noIsKept = (page: Page) =>
 /** The map as it opens, with whatever it asks then. */
 async function openMap(page: Page) {
     await page.goto('about:blank');
-    await page.goto(`${catalogue.url}/map`);
+    await page.goto(`${catalogue.url}/kart`);
     await expect.poll(() => liveLayers(page).then((layers) => layers.length), { timeout: 30_000 }).toBeGreaterThan(0);
 }
 

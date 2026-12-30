@@ -154,7 +154,7 @@ test('the owner’s page shows the trip from the server, read-only, and a guest 
     }
     await expect(page.locator('[data-graph-id]').first()).toBeVisible();
     await expect(page.getByTestId('trip-gpx')).toHaveAttribute('href', `/account/trips/${uuid}/gpx`);
-    await expect(page.getByTestId('trip-map')).toHaveAttribute('href', '/map');
+    await expect(page.getByTestId('trip-map')).toHaveAttribute('href', '/kart');
     expect(problems.filter((problem) => !/Failed to load resource/.test(problem))).toEqual([]);
 
     // Someone with no session is sent to the login page, and learns nothing of the trip.
@@ -305,7 +305,7 @@ test('a link is made in the sheet, copied, opens in a clean browser with the end
         await expect(there.locator(absent), absent).toHaveCount(0);
     }
     await expect(there.locator('#shared-gpx')).toHaveAttribute('href', `/api/shared/${code}/gpx`);
-    await expect(there.locator('#shared-walk-same')).toHaveAttribute('href', `/map#walk=${code}`);
+    await expect(there.locator('#shared-walk-same')).toHaveAttribute('href', `/kart#walk=${code}`);
     expect(await friend.cookies()).toEqual([]);
     expect(problems.filter((problem) => !/Failed to load resource/.test(problem))).toEqual([]);
 
@@ -474,7 +474,7 @@ test('"Walk the same trip" opens the map and follows the cut route of the code, 
     await tripShown(there);
     await there.locator('#shared-walk-same').click();
 
-    await expect(there).toHaveURL(/\/map$/);
+    await expect(there).toHaveURL(/\/kart$/);
     await liveMapReady(there);
     // The route is followed at once: the bar names the trip, and the code is out of the address.
     await expect(there.getByTestId('map-pair')).toBeVisible();
@@ -729,7 +729,7 @@ test.describe('a link that ends while its trip is on somebody’s screen', () =>
         await friend.grantPermissions(['geolocation']);
         await friend.setGeolocation({ latitude: START.lat, longitude: START.lon, accuracy: 8 });
         await there.locator('#shared-walk-same').click();
-        await expect(there).toHaveURL(/\/map$/);
+        await expect(there).toHaveURL(/\/kart$/);
         await liveMapReady(there);
         await expect(there.getByTestId('map-pair')).toBeVisible();
         await setHidden(there, false);
@@ -774,7 +774,7 @@ test('the review’s menu on the map has "Share", which opens the sheet, and "Op
     await register(page, t);
     const uuid = randomUUID();
     await seedTrip(page, uuid, 'Fra kartet', routeFrom(START));
-    await page.goto('/map');
+    await page.goto('/kart');
     await expect(page.getByTestId('map-record')).toBeVisible();
     await liveMapReady(page);
     await page.getByTestId(`map-marker-${uuid}`).click();
@@ -814,7 +814,7 @@ test('a guest’s map never asks for the share sheet or its texts, and the map p
 }) => {
     const fetched: string[] = [];
     page.on('request', (request) => fetched.push(new URL(request.url()).pathname));
-    const document = await page.goto('/map');
+    const document = await page.goto('/kart');
     await expect(page.getByTestId('map-record')).toBeVisible();
     await liveMapReady(page);
 
@@ -822,8 +822,8 @@ test('a guest’s map never asks for the share sheet or its texts, and the map p
     expect(fetched.filter((path) => /share-texts|ShareSheet/.test(path))).toEqual([]);
 });
 
-test('a link to "/map#find" opens the map with the finder', async ({ page }) => {
-    await page.goto('/map#find');
+test('a link to "/kart#find" opens the map with the finder', async ({ page }) => {
+    await page.goto('/kart#find');
     await expect(page.getByTestId('map-finder')).toBeVisible();
 });
 

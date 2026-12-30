@@ -114,7 +114,7 @@ async function holdAccountReads(page: Page): Promise<() => void> {
 
 /** The finder of the map, open, with the live map started. */
 async function openFinder(page: Page, prefix = '') {
-    await page.goto(`${prefix}/map`);
+    await page.goto(`${prefix}/kart`);
     await expect(page.getByTestId('map-record')).toBeVisible();
     await liveMapReady(page);
     await page.getByTestId('map-find').click();
@@ -142,7 +142,7 @@ test('a guest is sent to the login page of the language, and learns nothing of t
 test('a guest map fetches neither account data nor the Friends panel', async ({ page }) => {
     const requests: string[] = [];
     page.on('request', (request) => requests.push(new URL(request.url()).pathname));
-    await page.goto('/en/map');
+    await page.goto('/en/kart');
     await expect(page.getByTestId('map-record')).toBeVisible();
     await page.getByTestId('map-menu').click();
     await expect(page.getByTestId('map-menu-login')).toBeVisible();
@@ -159,7 +159,7 @@ test('the map handles stale Cancel after Accept, refreshes both badges, and retu
     const recipient = await person(browser, baseURL!);
     const { page } = sender;
     const viewer = recipient.page;
-    await page.goto('/en/map');
+    await page.goto('/en/kart');
     await page.route('**/account/blocks', (route) => route.fulfill({ status: 503 }), { times: 1 });
     await page.getByTestId('map-friends').click();
     await page.getByTestId('friend-add-toggle').click();
@@ -197,7 +197,7 @@ test('the map handles stale Cancel after Accept, refreshes both badges, and retu
     await expect(page.getByTestId('friends-notice')).toHaveText(t('friends.request_sent', 'en', { name: NAME }));
     const cancel = page.locator('[data-testid^="friend-cancel-"]');
     await expect(cancel).toBeVisible();
-    await viewer.goto('/map');
+    await viewer.goto('/kart');
     await expect(viewer.getByTestId('map-friends-badge')).toHaveText('1');
     await viewer.getByTestId('map-friends').press('Enter');
     await viewer.locator('[data-testid^="friend-accept-"]').click();
@@ -223,7 +223,7 @@ test('the map handles stale Cancel after Accept, refreshes both badges, and retu
     await expect(page.getByTestId('friends-blocked')).toContainText(recipient.username);
     await page.locator('[data-testid^="friend-unblock-"]').click();
     await expect(page.getByTestId('friends-blocked')).toHaveCount(0);
-    await expect(page).toHaveURL('/en/map');
+    await expect(page).toHaveURL('/en/kart');
 
     // Reopen after the browser lost the cookie. The first private reads retire the old lists and badge. The map's own are held
     // meanwhile: one on its way would bring the cookie back, and one after it would take the button away before it is pressed.
@@ -251,7 +251,7 @@ test('the first recording upload waits for its original account when another tab
     const owner = (await (await page.request.get('/account/me')).json()).user.id;
     const other = (await (await replacement.page.request.get('/account/me')).json()).user.id;
     await page.addInitScript(() => localStorage.setItem('turlink-record', JSON.stringify({ interval: 2 })));
-    await page.goto('/en/map');
+    await page.goto('/en/kart');
     await expect(page.getByTestId('map-friends')).toBeVisible();
     await liveMapReady(page);
     await page.getByTestId('map-record').click();
@@ -285,7 +285,7 @@ test('the first recording upload waits for its original account when another tab
     // Leave first: an answer still on its way to this page would put the replacement's session cookie back.
     await page.goto('about:blank');
     await original.context.addCookies(cookies);
-    await page.goto('/en/map');
+    await page.goto('/en/kart');
     await expect.poll(async () => (await readTrip(page, uuid)).body?.trip?.next_seq, { timeout: 20000 }).toBe(2);
     expect((await readTrip(replacement.page, uuid)).status).toBe(404);
     await Promise.all([original, replacement].map((person) => person.context.close()));
@@ -302,7 +302,7 @@ test('logout during a stalled flush cannot sign out the replacement viewer or in
     const expected = (await (await page.request.get('/account/me')).json()).user.id;
     const replacement = (await (await other.page.request.get('/account/me')).json()).user.id;
     const cookies = await other.context.cookies();
-    await page.goto('/en/map');
+    await page.goto('/en/kart');
     await expect(page.getByTestId('map-friends')).toBeVisible();
     await liveMapReady(page);
     await page.getByTestId('map-record').click();
@@ -351,7 +351,7 @@ test('reopening hides pending and blocked names until validation, then dismisses
     const { page } = original;
     expect((await write(page, 'post', '/account/friends', { username: other.username })).status()).toBe(201);
     expect((await write(page, 'post', '/account/blocks', { username: blocked.username })).status()).toBe(201);
-    await page.goto('/en/map');
+    await page.goto('/en/kart');
     await page.getByTestId('map-friends').click();
     await expect(page.getByTestId('friends-blocked')).toContainText(blocked.username);
     await expect(page.getByTestId('friends-requests-out')).toContainText(other.username);
@@ -487,7 +487,7 @@ test('two accounts befriend: the request, its count on the map’s menu, accepti
     await expect(ola.page.getByTestId('friends-requests-out').locator('[data-testid^="friend-cancel-"]')).toBeVisible();
 
     // Kari's map counts the request on the navbar's Friends; the page of friends has it too.
-    await kari.page.goto('/map');
+    await kari.page.goto('/kart');
     await expect(kari.page.getByTestId('map-record')).toBeVisible();
     await expect(kari.page.getByTestId('map-friends-badge')).toHaveText('1');
     await kari.page.goto('/friends');
@@ -505,7 +505,7 @@ test('two accounts befriend: the request, its count on the map’s menu, accepti
     await ola.page.reload();
     await expect(ola.page.getByTestId('friends-list')).toContainText(`@${kari.username}`);
     await expect(ola.page.getByTestId('friends-requests-out')).toHaveCount(0);
-    await kari.page.goto('/map');
+    await kari.page.goto('/kart');
     await expect(kari.page.getByTestId('map-record')).toBeVisible();
     await expect(kari.page.getByTestId('map-friends-badge')).toHaveCount(0);
 
@@ -565,7 +565,7 @@ test('a trip shared with a friend from the sheet is under "Shared with me", the 
     await expect(owner.page.getByTestId('share-friend-shares')).toContainText('200 m');
 
     // The friend's map counts it, and opening the group reads the list and marks it seen: the count goes, and stays gone.
-    await friend.page.goto('/map');
+    await friend.page.goto('/kart');
     await expect(friend.page.getByTestId('map-record')).toBeVisible();
     await liveMapReady(friend.page);
     await expect(friend.page.getByTestId('map-find-badge')).toHaveText('1');

@@ -212,7 +212,7 @@ test('select a known route directly, find the approval and open its editor or ad
     await expect(row.locator('.review-approval')).toContainText('@' + username);
     await expect(row).toContainText(t('admin.reviews.state.accepted'));
     await expect(row.getByRole('checkbox')).toHaveCount(0);
-    await page.goto('/map?r=' + id);
+    await page.goto('/kart?r=' + id);
     await liveMapReady(page);
     const picture = page.getByTestId('route-author').locator('img');
     await expect(picture).toBeVisible();
@@ -233,7 +233,7 @@ test('select a known route directly, find the approval and open its editor or ad
     const visitor = await browser.newPage({ baseURL });
     try {
         await register(visitor, t);
-        await visitor.goto('/map?r=' + id);
+        await visitor.goto('/kart?r=' + id);
         await liveMapReady(visitor);
         await expect(visitor.getByTestId('route-author')).toContainText(username);
         await visitor.getByTestId('route-more').click();
@@ -380,7 +380,7 @@ test('inspect the map and notes, then approve the checked row from the list', as
         await expect(page.getByText(t('admin.reviews.done.approve'), { exact: true })).toBeVisible();
         await expect(page.getByRole('link', { name: t('admin.reviews.open_map') })).toHaveAttribute(
             'href',
-            '/map?r=' + id,
+            '/kart?r=' + id,
         );
         const saved = await sender.request.get(`/account/contributed-routes/${id}`);
         expect((await saved.json()).status).toBe('accepted');
@@ -414,7 +414,7 @@ test('inspect the map and notes, then approve the checked row from the list', as
         await page.keyboard.press('Escape');
 
         // A guest discovers the approved snapshot by name without a direct link or sign-in.
-        await reader.goto('/map#14/60.001/10.001');
+        await reader.goto('/kart#14/60.001/10.001');
         await liveMapReady(reader);
         await reader.getByTestId('map-find').click();
         const result = reader.getByTestId('route-results').getByRole('button').filter({ hasText: title });
@@ -443,7 +443,8 @@ test('inspect the map and notes, then approve the checked row from the list', as
         // A second walker sees the actual catalogue response. No route or account request is stubbed.
         await reader.setViewportSize({ width: 390, height: 844 });
         const visitor = await register(reader, t);
-        const address = `/map#14/60.001/10.001&r=${encodeRouteId(id)}`;
+        const address = `/kart#14/60.001/10.001&r=${encodeRouteId(id)}`;
+        // Exported GPX files hold the address from before the map moved, which must go on opening the route.
         await reader.goto(`/map?r=${id}`);
         await liveMapReady(reader);
         await expect(preview).toContainText('Synthetic review text');
@@ -595,7 +596,7 @@ test('compare a second walker’s corrections to the published route before and 
         await compare.click();
         await expect(diff).toContainText('Open daily');
         await expect(dialog).toContainText(t('admin.reviews.version').replace('{n}', '2'));
-        await editor.goto('/map?r=' + id);
+        await editor.goto('/kart?r=' + id);
         await liveMapReady(editor);
         await expect(editor.getByTestId('route-author')).toContainText(username);
         await editor.getByTestId('route-author-open').click();
@@ -700,7 +701,7 @@ test('compare a second walker’s corrections to the published route before and 
     // A guest on a phone sees the creator's credited routes, including the approved edit by another walker.
     const guest = await browser.newPage({ baseURL, viewport: { width: 390, height: 844 }, hasTouch: true });
     try {
-        await guest.goto('/map?r=' + id);
+        await guest.goto('/kart?r=' + id);
         await liveMapReady(guest);
         const author = guest.getByTestId('route-author');
         const details = guest.getByTestId('route-details');
@@ -774,20 +775,20 @@ test('a byline previews four routes, then opens the searchable collection, publi
     const reader = await browser.newPage({ baseURL, viewport: { width: 1440, height: 900 } });
     try {
         await register(reader, t);
-        await reader.goto('/map?r=' + anchor);
+        await reader.goto('/kart?r=' + anchor);
         await liveMapReady(reader);
         await reader.getByTestId('route-author-open').click();
         await expect(reader.getByTestId('author-route')).toContainText(titles.slice(1).reverse());
         await expect(reader.getByTestId('author-route')).toHaveCount(4);
         await reader.getByTestId('author-routes-all').click();
-        await expect(reader).toHaveURL('/routes/' + anchor + '/author');
+        await expect(reader).toHaveURL('/ruter/' + anchor + '/forfatter');
         const rows = reader.getByTestId('author-result');
         await expect(rows).toHaveCount(5);
         await expect(rows.first()).toContainText('Cedar hill');
         await expect(reader.getByTestId('author-stats').locator('dd').first()).toHaveText('5');
         await expect(reader.getByTestId('author-page')).not.toContainText('Uncredited trail');
         await expect(reader.getByTestId('author-edit')).toContainText('Updated the description of the bridge.');
-        await expect(reader.getByTestId('author-edit').locator('a')).toHaveAttribute('href', '/map?r=' + anchor);
+        await expect(reader.getByTestId('author-edit').locator('a')).toHaveAttribute('href', '/kart?r=' + anchor);
         expect(await axeViolations(reader, 'main')).toEqual([]);
         await reader.getByTestId('sort-title').click();
         await expect(rows.first()).toContainText('Alder grove');
@@ -811,7 +812,7 @@ test('a byline previews four routes, then opens the searchable collection, publi
         await reader.reload();
         await expect(reader.getByTestId('author-relationship')).toHaveText(t('contributor.sent'));
         await reader.setViewportSize({ width: 320, height: 568 });
-        await reader.goto('/es/routes/' + anchor + '/author');
+        await reader.goto('/es/ruter/' + anchor + '/forfatter');
         await expect(rows).toHaveCount(5);
         await reader.getByRole('combobox').selectOption('title');
         await expect(rows.first()).toContainText('Alder grove');

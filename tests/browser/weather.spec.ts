@@ -18,7 +18,7 @@ test.beforeEach(({ context }) => steadyGeolocation(context));
 /** Set to a directory to keep pictures of the chip and the panel there. */
 const SHOTS = process.env.TURLINK_SHOTS;
 
-async function openMap(page: Page, path = '/map') {
+async function openMap(page: Page, path = '/kart') {
     await page.goto(path);
     await expect(page.getByTestId('map-record')).toBeVisible();
     await liveMapReady(page);
@@ -117,7 +117,7 @@ test('weather stays on the map through a hidden zone, a reload and a close zoom'
     const rain = () => net.rainAsked.map((request) => new URL(request.url()).search);
     const here = '?lat=61.64&lon=8.31';
     const south = '?lat=61.63&lon=8.31';
-    await openMap(page, `/map#14/${HERE.latitude}/${HERE.longitude}`);
+    await openMap(page, `/kart#14/${HERE.latitude}/${HERE.longitude}`);
     await expect(chip(page)).toBeVisible();
 
     await page.getByTestId('map-menu').click();
@@ -241,7 +241,7 @@ for (const theme of ['dark', 'light'] as const) {
 // A person's zoom cannot leave both standing: there is no chip below zoom 8, and no offer until the scale bar says 20 km
 // (about zoom 7.5). A move the map makes by itself looks nowhere new, so the chip stays while the offer comes, as the two
 // also meet for as long as a zoom out is under way.
-for (const path of ['/map', '/es/map']) {
+for (const path of ['/kart', '/es/kart']) {
     test(`the chip and the button to come in to the paths stand apart on ${path}`, async ({ page, baseURL }) => {
         test.setTimeout(90_000);
         await weather(page, baseURL!, { stale: true });
@@ -275,7 +275,7 @@ for (const path of ['/map', '/es/map']) {
                 return !button.contains(on);
             });
             expect(covered, `${width}x${height}`).toBe(false);
-            if (SHOTS) await page.screenshot({ path: `${SHOTS}/offer-${width}-${path === '/map' ? 'nb' : 'es'}.png` });
+            if (SHOTS) await page.screenshot({ path: `${SHOTS}/offer-${width}-${path === '/kart' ? 'nb' : 'es'}.png` });
         }
     });
 }
@@ -284,7 +284,7 @@ for (const path of ['/map', '/es/map']) {
 test('asks about the place a view link opens, not the start view or the position', async ({ page, baseURL }) => {
     const net = await weather(page, baseURL!);
     const asked = () => net.asked.map((request) => new URL(request.url()).search);
-    await openMap(page, '/map#12/62.1/9.2');
+    await openMap(page, '/kart#12/62.1/9.2');
     await expect.poll(asked).toEqual(['?lat=62.10&lon=9.20']);
     await page.evaluate(() => (location.hash = '#12/61.9/9.4'));
     await expect.poll(asked).toEqual(['?lat=62.10&lon=9.20', '?lat=61.90&lon=9.40']);
@@ -310,10 +310,10 @@ for (const [width, height] of [
 
 /** The panel's title and the start of its credit, in the four languages. */
 const LANGUAGES = [
-    ['/map', 'Værvarsel', 'Data fra MET Norway'],
-    ['/nn/map', 'Vêrvarsel', 'Data frå MET Norway'],
-    ['/en/map', 'Weather forecast', 'Data from MET Norway'],
-    ['/es/map', 'Pronóstico del tiempo', 'Datos de MET Norway'],
+    ['/kart', 'Værvarsel', 'Data fra MET Norway'],
+    ['/nn/kart', 'Vêrvarsel', 'Data frå MET Norway'],
+    ['/en/kart', 'Weather forecast', 'Data from MET Norway'],
+    ['/es/kart', 'Pronóstico del tiempo', 'Datos de MET Norway'],
 ] as const;
 
 const box = (page: Page) => page.getByTestId('map-weather-box');
@@ -686,7 +686,7 @@ test.describe('a phone: a sheet at the foot of the screen, in the finder’s pla
         baseURL,
     }) => {
         await weather(page, baseURL!, { full: true });
-        await openMap(page, '/es/map');
+        await openMap(page, '/es/kart');
         await openPanel(page);
         const sizes = () =>
             page.evaluate(() => [
@@ -772,7 +772,7 @@ test.describe('the lowest thing on the map', () => {
     async function followRound(page: Page) {
         await outings(page);
         await page.setViewportSize({ width: 1440, height: 900 });
-        await openMap(page, '/map#find');
+        await openMap(page, '/kart#find');
         await page.getByTestId(`route-row-${uuid(ROUND.n)}`).click();
         await page.getByTestId('route-follow').click();
         await expect(page.getByTestId('map-pair')).toBeVisible();
@@ -909,7 +909,7 @@ for (const [width, height] of [
             (route) => route.fulfill({ json: week({ now, symbols: ['heavyrainshowersandthunder_day'] }) }),
         );
         await page.setViewportSize({ width, height });
-        await openMap(page, '/es/map');
+        await openMap(page, '/es/kart');
         await openPanel(page);
         const row = () =>
             title(page).evaluate((name) => {
@@ -935,10 +935,10 @@ test('links to Yr by the cell our server was asked for, beside the close button'
     const { asked, foreign } = await weather(page, baseURL!, { full: true });
     await page.setViewportSize({ width: 320, height: 568 });
     for (const [path, said, address] of [
-        ['/map', 'Åpne i Yr', 'nb/v%C3%A6rvarsel/daglig-tabell'],
-        ['/nn/map', 'Opne i Yr', 'nn/v%C3%AArvarsel/dagleg-tabell'],
-        ['/en/map', 'Open in Yr', 'en/forecast/daily-table'],
-        ['/es/map', 'Abrir en Yr', 'en/forecast/daily-table'],
+        ['/kart', 'Åpne i Yr', 'nb/v%C3%A6rvarsel/daglig-tabell'],
+        ['/nn/kart', 'Opne i Yr', 'nn/v%C3%AArvarsel/dagleg-tabell'],
+        ['/en/kart', 'Open in Yr', 'en/forecast/daily-table'],
+        ['/es/kart', 'Abrir en Yr', 'en/forecast/daily-table'],
     ] as const) {
         await openMap(page, path);
         await openPanel(page);
@@ -1136,7 +1136,7 @@ for (const theme of ['dark', 'light'] as const) {
                 expect(outer.y).toBeGreaterThanOrEqual(0);
                 expect(outer.x + outer.width).toBeLessThanOrEqual(width);
                 expect(outer.y + outer.height).toBeLessThanOrEqual(height);
-                if (SHOTS && path === '/map' && [320, 390, 667, 1440].includes(width))
+                if (SHOTS && path === '/kart' && [320, 390, 667, 1440].includes(width))
                     await page.screenshot({ path: `${SHOTS}/${theme}-${width}-box.png` });
             }
         }

@@ -27,7 +27,7 @@ type Switch = keyof typeof SWITCHES;
 
 /** Opens the map with its layers panel. */
 async function openPanel(page: Page) {
-    await page.goto('/map');
+    await page.goto('/kart');
     await liveMapReady(page);
     await page.getByTestId('map-layers').click();
     await expect(page.getByTestId('map-layers-menu')).toBeVisible();

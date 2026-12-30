@@ -466,7 +466,7 @@ async function markBrowser(browser: Browser, live: boolean) {
             });
             expect(URL.parse(url)?.hostname).toBe(new URL(base).hostname);
             expect(destination === base + '/profile', 'Profile destination').toBe(true);
-            expect(mapUrl === base + '/map', 'Map destination').toBe(true);
+            expect(mapUrl === base + '/kart', 'Map destination').toBe(true);
             expect(gpxUrl === base + '/gpx', 'GPX destination').toBe(true);
             await navigateHandoff(tab, url, base + '/profile');
             await expect(tab.locator('[data-detail="username"]')).toHaveText('@' + username);
@@ -499,7 +499,7 @@ async function markBrowser(browser: Browser, live: boolean) {
                         socket.on('close', () => (disconnected = true));
                     });
                 });
-                await primary.goto('/map');
+                await primary.goto('/kart');
                 await liveMapReady(primary);
                 await expect.poll(() => subscriptions).toBeGreaterThan(0);
                 const badge = primary.getByTestId('map-friends-badge');
@@ -1161,7 +1161,7 @@ test('Mark plays one side of the demo and preserves manual direct shares on repe
             );
             expect((await page.request.get(loopGpx, { headers })).status()).toBe(403);
             expect((await page.request.get(outGpx, { headers })).status()).toBe(200);
-            await page.goto('/en/map');
+            await page.goto('/en/kart');
             await expect(page.getByTestId('map-find-badge')).toHaveText('2');
             const viewed = page.waitForResponse(
                 (response) =>
@@ -1538,7 +1538,7 @@ test('DEV replay uses only the selected cut while the viewer records and clears 
                 expect(await run('demo', '--peer=' + peer)).toMatchObject({ relationship: 'accepted' });
                 await page.goto('/en/profile');
                 await page.evaluate(() => localStorage.setItem('turlink-record', JSON.stringify({ interval: 2 })));
-                await page.goto('/en/map');
+                await page.goto('/en/kart');
                 await liveMapReady(page);
                 const state = JSON.parse(readFileSync(resolve(cwd, '.env.mark-state'), 'utf8'))[origin];
                 const uuid = state.fixtures.loop.uuid;
@@ -1837,7 +1837,7 @@ test('DEV replay uses only the selected cut while the viewer records and clears 
                 // Another map tab can receive a plain upload refusal before this tab's one-shot
                 // deletion. The captured account's walks still go after its shared hint has gone.
                 const uploader = await page.context().newPage();
-                await uploader.goto(origin + '/en/map');
+                await uploader.goto(origin + '/en/kart');
                 await liveMapReady(uploader);
                 // The preview consumed the one deletion message. The storage event can prompt /me
                 // in the first tab, where this synthetic expired session must also look signed out.
@@ -1884,7 +1884,7 @@ test('DEV replay uses only the selected cut while the viewer records and clears 
                 // Reverse the order. A newly opened tab's very first /me owns the deletion.
                 // The existing tab's replay loses the hint before that first response arrives.
                 await page.goto('/en/profile');
-                await page.goto('/en/map');
+                await page.goto('/en/kart');
                 await liveMapReady(page);
                 await page.getByTestId('map-record').click();
                 await expect(page.getByTestId('map-numbers')).toBeVisible();
@@ -1906,7 +1906,7 @@ test('DEV replay uses only the selected cut while the viewer records and clears 
                     await route.fulfill({ status: 401, json: { message: 'api.error.account_deleted' } });
                 });
                 const asked = newcomer.waitForRequest('**/account/me');
-                await newcomer.goto(origin + '/en/map');
+                await newcomer.goto(origin + '/en/kart');
                 await asked;
                 const generation = await page.evaluate(() => localStorage.getItem('turlink-account-generation'));
                 await page.route(
@@ -1929,7 +1929,7 @@ test('DEV replay uses only the selected cut while the viewer records and clears 
                 // Both must deliver their 401 to the same session as an explicit replay check.
                 for (const csrf of [false, true]) {
                     await page.goto('/en/profile');
-                    await page.goto('/en/map');
+                    await page.goto('/en/kart');
                     await liveMapReady(page);
                     expect(
                         await page.evaluate(() => localStorage.getItem('turlink-mark-expired-generation')),
@@ -2085,7 +2085,7 @@ test('DEV replay rejects lookalikes and cancels outstanding reads on a cross-tab
                 await account.goto('/en/friends');
                 // The Spanish controls and review remain clickable in a short landscape viewport.
                 await page.setViewportSize({ width: 568, height: 320 });
-                await page.goto('/es/map');
+                await page.goto('/es/kart');
                 await liveMapReady(page);
                 await page.getByTestId('map-find').click();
                 await page.getByTestId('route-tab-mine').click();
@@ -2139,7 +2139,7 @@ test('DEV replay rejects lookalikes and cancels outstanding reads on a cross-tab
                 await page.getByTestId('mark-stop').click();
                 await page.setViewportSize({ width: 1120, height: 800 });
                 const hold = async (follow = false) => {
-                    await page.goto('/en/map');
+                    await page.goto('/en/kart');
                     await liveMapReady(page);
                     const review = async () => {
                         await openFinder(page);
@@ -2181,7 +2181,7 @@ test('DEV replay rejects lookalikes and cancels outstanding reads on a cross-tab
                     return release;
                 };
                 // After Stop, the next Shared list can reveal a tighter cut for the route still followed.
-                await page.goto('/en/map');
+                await page.goto('/en/kart');
                 await liveMapReady(page);
                 const reviewLoop = async () => {
                     await openFinder(page);
@@ -2236,7 +2236,7 @@ test('DEV replay rejects lookalikes and cancels outstanding reads on a cross-tab
                     Object.defineProperty(window, 'BroadcastChannel', { value: undefined }),
                 );
                 await account.reload();
-                await page.goto('/en/map');
+                await page.goto('/en/kart');
                 await liveMapReady(page);
                 let resumeReview!: () => void;
                 const pendingReview = new Promise<void>((done) => (resumeReview = done));
@@ -2305,7 +2305,7 @@ test('DEV replay rejects lookalikes and cancels outstanding reads on a cross-tab
 
                 // The very first opted-in review also owns the one-time deletion notice.
                 await page.goto('/en/profile');
-                await page.goto('/en/map');
+                await page.goto('/en/kart');
                 await liveMapReady(page);
                 const second = state.fixtures['out-and-back'].uuid;
                 await page.route(

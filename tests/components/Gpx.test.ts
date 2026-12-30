@@ -211,8 +211,11 @@ describe('the page', () => {
         host.querySelector<HTMLButtonElement>('[data-tool="help"]')!.click();
         await nextTick();
         const dialog = host.querySelector('dialog')!;
-        for (const page of ['privacy', 'terms'] as const) {
-            const link = dialog.querySelector<HTMLAnchorElement>(`a[href="/en/${page}"]`)!;
+        for (const [page, address] of [
+            ['privacy', 'personvern'],
+            ['terms', 'vilkar'],
+        ] as const) {
+            const link = dialog.querySelector<HTMLAnchorElement>(`a[href="/en/${address}"]`)!;
             expect(link.textContent!.trim()).toBe(en[`nav.about_${page}`]);
             expect(link.target).toBe('_blank');
             expect(link.relList.contains('noreferrer')).toBe(true);

@@ -35,7 +35,7 @@ pub fn routes(route: &mut Router) {
         // A live byline is public, but the friend action belongs to this visitor.
         route
             .get(
-                &at("/routes/{id}/author"),
+                &at(route_author::PATH),
                 async move |id: Params<String>, query: Query<route_author::Listing>, request: Request| {
                     route_author::show(locale, id, query, request).await
                 },

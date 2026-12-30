@@ -191,7 +191,7 @@ async function warned(
         },
     );
     await page.route(
-        (url) => /^(\/(nn|en|es))?\/map$/.test(url.pathname),
+        (url) => /^(\/(nn|en|es))?\/kart$/.test(url.pathname),
         async (route) => {
             const response = await route.fetch();
             const body = await response.text();
@@ -207,7 +207,7 @@ async function warned(
 }
 
 async function openMap(page: Page) {
-    await page.goto('/map#8/61.5/8.5');
+    await page.goto('/kart#8/61.5/8.5');
     await expect(page.getByTestId('map-record')).toBeVisible();
     await liveMapReady(page);
 }
@@ -812,7 +812,7 @@ test.describe('at a position', () => {
         const net = await warned(page, baseURL!, { weather: true });
         // At the position, so that the zone is made around what is looked at.
         const open = async () => {
-            await page.goto('/map');
+            await page.goto('/kart');
             await expect(page.getByTestId('map-record')).toBeVisible();
             await liveMapReady(page);
         };

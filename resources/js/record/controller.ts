@@ -415,7 +415,7 @@ export function createController(deps: ControllerDeps): Controller {
         // The same document gets no storage event and navigation itself can stall.
         concealPrivateMap(controller);
         deps.clearHint();
-        deps.navigate('/map');
+        deps.navigate('/kart');
         return true;
     }
 

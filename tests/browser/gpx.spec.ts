@@ -267,7 +267,7 @@ test.describe('the landing page without JavaScript', () => {
 
         await expect(page).toHaveURL('/nn');
         await expect(page.locator('html')).toHaveAttribute('lang', 'nn');
-        await expect(page.getByRole('link', { name: 'Opne kartet' })).toHaveAttribute('href', '/nn/map');
+        await expect(page.getByRole('link', { name: 'Opne kartet' })).toHaveAttribute('href', '/nn/kart');
     });
 });
 
@@ -297,14 +297,14 @@ test('an unknown address offers Home and Map together on a phone in every langua
         const start = main.getByRole('link', { name: home, exact: true });
         const open = main.getByRole('link', { name: map, exact: true });
         await expect(start).toHaveAttribute('href', prefix || '/');
-        await expect(open).toHaveAttribute('href', prefix + '/map');
+        await expect(open).toHaveAttribute('href', prefix + '/kart');
         await page.evaluate(() => document.fonts.ready);
         await expect(open).toBeInViewport({ ratio: 1 });
         expect((await open.boundingBox())!.y).toBe((await start.boundingBox())!.y);
         expect(await untidy(page)).toEqual([]);
     }
     await page.getByRole('main').getByRole('link', { name: 'Mapa' }).click();
-    await expect(page).toHaveURL(/\/es\/map(?:#.*)?$/);
+    await expect(page).toHaveURL(/\/es\/kart(?:#.*)?$/);
 });
 
 // The server writes the page's first words, and Vue draws them again when its script has come. They must stand where they stood.
@@ -366,7 +366,7 @@ test('without scripts the tool says first that it needs them, and the map says w
     await page.getByRole('link', { name: 'English' }).click();
     await expect(page).toHaveURL('/en/gpx');
 
-    await page.goto('/map');
+    await page.goto('/kart');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Kart og opptak');
     await page.getByRole('link', { name: 'Om TurLink' }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Hva er TurLink?');

@@ -195,7 +195,7 @@ describe('the addresses that the server writes in a mail', () => {
 
     it.each(examples)('opens the route and shows all of it: $about', ({ route, bounds, link }) => {
         const address = new URL(link, 'https://example.test');
-        expect(address.pathname + address.search).toBe('/map');
+        expect(address.pathname + address.search).toBe('/kart');
         const { view } = readView(address.hash);
         expect(view).toMatchObject({ route, mode: '2d', layer: 'outdoor' });
 

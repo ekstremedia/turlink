@@ -5,6 +5,7 @@ use laravel::mail::{Mailable, Message};
 use laravel::view::{data, view};
 
 use crate::support::Locale;
+use crate::support::public_pages::PublicPage;
 
 /// The account event, without device details, addresses, authentication material or location.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -135,7 +136,7 @@ impl Mailable for AccountNotice {
                 locale.t("mail.welcome.subject"),
                 locale.t("mail.welcome.body"),
                 locale.t("mail.welcome.button"),
-                "/map",
+                PublicPage::Map.path(),
             ),
             Self::FriendRequest(locale) => (
                 locale,

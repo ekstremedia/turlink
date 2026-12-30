@@ -646,7 +646,7 @@ async fn an_author_list_requires_a_current_named_byline_on_every_public_route(ap
     let pending = site.post(&owner, "/contributed-routes", numbered(3)).await.json();
     for hidden in [&unnamed[..], &withdrawn, pending["id"].as_str().unwrap(), "bad-id"] {
         app.get(format!("/api/routes/{hidden}/author")).await.assert_status(404);
-        app.get(format!("/routes/{hidden}/author")).await.assert_status(404);
+        app.get(format!("/ruter/{hidden}/forfatter")).await.assert_status(404);
         app.get(format!("{url}?before={hidden}")).await.assert_status(404);
     }
     app.get(format!("{url}?before={foreign}")).await.assert_status(404);
@@ -693,7 +693,7 @@ async fn an_author_list_requires_a_current_named_byline_on_every_public_route(ap
         .statement()
         .await?;
     app.get(&url).await.assert_status(404);
-    app.get(format!("/routes/{id}/author")).await.assert_status(404);
+    app.get(format!("/ruter/{id}/forfatter")).await.assert_status(404);
     let (current, _) = approved(&site, &other).await?;
     let fresh = app.get(format!("/api/routes/{current}/author")).await.json();
     assert_eq!(fresh["author"], taken);
@@ -706,7 +706,7 @@ async fn an_author_list_requires_a_current_named_byline_on_every_public_route(ap
 }
 
 async fn author_page(app: &Application, id: &str, query: &str) -> Value {
-    let page = app.get(format!("/routes/{id}/author{query}")).await;
+    let page = app.get(format!("/ruter/{id}/forfatter{query}")).await;
     page.assert_ok().assert_inertia().component("RouteAuthor");
     Value::Object(page.assert_inertia().page().props.clone())
 }

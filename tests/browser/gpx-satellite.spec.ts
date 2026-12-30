@@ -12,7 +12,7 @@ async function openLayers(page: Page) {
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
     const menu = page.getByTestId('gpx-layers-menu');
     await expect(menu.getByTestId('map-satellite-notice')).toContainText('Esri');
-    await expect(menu.getByRole('link')).toHaveAttribute('href', /\/privacy#satellite$/);
+    await expect(menu.getByRole('link')).toHaveAttribute('href', /\/personvern#satellite$/);
     for (const id of ['gpx-outdoor', 'gpx-satellite']) {
         const button = menu.getByTestId(id);
         await expect(button).toBeInViewport({ ratio: 1 });
@@ -101,7 +101,7 @@ test('the GPX editor keeps the edit and camera through consent, Outdoor and with
     await expectLayer(page, true);
     const other = await page.context().newPage();
     const stub = await stubImagery(other, baseURL!, false);
-    await other.goto('/privacy');
+    await other.goto('/personvern');
     await other.evaluate(() => localStorage.removeItem('turlink-esri-v1'));
     await other.close();
     await expectLayer(page, false);

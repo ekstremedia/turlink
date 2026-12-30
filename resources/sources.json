@@ -4,7 +4,7 @@
         "entries": [
             {
                 "id": "outdoor",
-                "links": [["sources.link.open_the_map", "map"]]
+                "links": [["sources.link.open_the_map", "kart"]]
             },
             {
                 "id": "openstreetmap",
@@ -44,7 +44,7 @@
                         "https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9"
                     ],
                     ["sources.link.esri_terms", "https://www.esri.com/en-us/legal/terms/master-agreement"],
-                    ["sources.link.privacy", "privacy#satellite"]
+                    ["sources.link.privacy", "personvern#satellite"]
                 ]
             }
         ]
@@ -134,11 +134,11 @@
             },
             {
                 "id": "trips",
-                "links": [["sources.link.terms_of_service", "terms"]]
+                "links": [["sources.link.terms_of_service", "vilkar"]]
             },
             {
                 "id": "heatmap",
-                "links": [["sources.link.open_the_map", "map"]]
+                "links": [["sources.link.open_the_map", "kart"]]
             },
             {
                 "id": "gpx",

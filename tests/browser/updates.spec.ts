@@ -246,7 +246,7 @@ async function exercise(browser: Browser, origin: string, stack?: Stack) {
         const view = recipient.page;
         const map = observe(view);
         const friends = observe(sender.page);
-        await view.goto('/map');
+        await view.goto('/kart');
         await sender.page.goto('/friends');
         await expect.poll(map.joined, { ...JOINING, message: 'map subscribed' }).toBe(1);
         await expect.poll(friends.joined, { ...JOINING, message: 'Friends subscribed' }).toBe(1);
@@ -375,7 +375,7 @@ test('new requests animate the Friends badge and toast without moving focus or r
         const events = observe(page);
         await page.emulateMedia({ reducedMotion: 'no-preference' });
         await page.setViewportSize({ width: 390, height: 844 });
-        await page.goto('/en/map');
+        await page.goto('/en/kart');
         await page.addStyleTag({ content: 'html { font-size: 200% }' });
         await expect.poll(events.joined, JOINING).toBe(1);
         const button = page.getByTestId('map-friends');
@@ -463,7 +463,7 @@ test('pressing a request toast opens the incoming list and leaves the decision t
         const { page } = recipient;
         const events = observe(page);
         await page.setViewportSize({ width: 390, height: 568 });
-        await page.goto('/en/map');
+        await page.goto('/en/kart');
         await expect.poll(events.joined, JOINING).toBe(1);
         const toast = page.getByTestId('friend-request-toast');
         const panel = page.getByTestId('map-friends-panel');
@@ -717,7 +717,7 @@ test('exact origin before upgrade, guest silence, no public publisher or forged 
         const page = await browser.newPage({ baseURL: origin });
         try {
             const guest = observe(page);
-            await page.goto('/map');
+            await page.goto('/kart');
             await expect(page.getByTestId('map-record')).toBeVisible();
             expect(guest.sockets).toHaveLength(0);
             expect(guest.paths).not.toContain('/account/updates');
@@ -808,7 +808,7 @@ test('an invalidation during panel opening survives the older read and preserves
         const sender = await group.person();
         const page = viewer.page;
         const events = observe(page);
-        await page.goto('/map');
+        await page.goto('/kart');
         await expect.poll(events.joined, JOINING).toBe(1);
         let release!: () => void;
         let captured!: () => void;
@@ -995,7 +995,7 @@ test('a visible map recovers the socket after ordinary HTTP renews its session',
         const recipient = await group.person();
         const page = recipient.page;
         const events = observe(page);
-        await page.goto('/map');
+        await page.goto('/kart');
         await expect.poll(events.joined, JOINING).toBe(1);
         await page.waitForLoadState('networkidle');
         expect(
@@ -1028,7 +1028,7 @@ test('a restored map binds the replacement generation for the same owner', async
         const recipient = await group.person();
         const page = recipient.page;
         const events = observe(page);
-        await page.goto('/map');
+        await page.goto('/kart');
         await expect.poll(events.joined, JOINING).toBe(1);
         await page.evaluate(() => {
             window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
@@ -1059,7 +1059,7 @@ test('the built map retries an interrupted lazy socket import and receives the n
             },
             { times: 1 },
         );
-        await page.goto('/map');
+        await page.goto('/kart');
         await expect.poll(() => interrupted).toBe(1);
         await expect.poll(events.joined, JOINING).toBe(1);
         await request(sender, recipient);
@@ -1147,7 +1147,7 @@ test('an unavailable live overlay module cannot disable ordinary friendship noti
         });
         const fix = await sensor(view);
         const events = observe(view);
-        await view.goto('/map');
+        await view.goto('/kart');
         await expect.poll(() => missing).toBeGreaterThan(0);
         await expect.poll(events.joined, JOINING).toBe(1);
         await request(sender, recipient);
@@ -1260,7 +1260,7 @@ test('unavailable live controls leave ordinary map friendship actions usable', a
         const page = recipient.page;
         await request(sender, recipient);
         await page.route(/\/build\/assets\/LiveWalks-[^/]+\.js$/, (route) => route.abort('failed'));
-        await page.goto('/en/map');
+        await page.goto('/en/kart');
         await liveMapReady(page);
         await page.getByTestId('map-friends').click();
         const retry = page.getByTestId('map-live-retry');
@@ -1295,7 +1295,7 @@ for (const connected of [true, false])
             const { page, id } = await group.person();
             const events = observe(page);
             if (!connected) await page.route('**/account/updates', (route) => route.fulfill({ status: 204 }));
-            await page.goto('/en/map');
+            await page.goto('/en/kart');
             await liveMapReady(page);
             await expect.poll(() => events.paths.includes('/account/updates')).toBe(true);
             await expect.poll(events.joined, JOINING).toBe(connected ? 1 : 0);
@@ -1418,7 +1418,7 @@ test('activity and effective cuts stay current on two maps and Friends, without 
         const peers = await friend.anotherSession();
         const map = friend.page;
         const connections = [owner.page, map, peers].map(observe);
-        await Promise.all([owner.page.goto('/friends'), map.goto('/map'), peers.goto('/map')]);
+        await Promise.all([owner.page.goto('/friends'), map.goto('/kart'), peers.goto('/kart')]);
         await expect.poll(() => connections.map((c) => c.joined()), JOINING).toEqual([1, 1, 1]);
         await request(owner, friend);
         await expect(map.getByTestId('map-friends-badge')).toHaveText('1');
@@ -1472,7 +1472,7 @@ test('a failed activity read recovers online and page restoration cannot bring b
         const map = viewer.page;
         const events = observe(map);
         await request(owner, viewer);
-        await map.goto('/map');
+        await map.goto('/kart');
         await expect.poll(events.joined, JOINING).toBe(1);
         await map.route('**/account/activity', (route) => route.abort());
         await map.getByTestId('map-friends').click();
@@ -1652,7 +1652,7 @@ test('a later friendship inherits an expiry and a closed finder never acknowledg
         const third = await group.person();
         const events = observe(later.page);
         const unrelated = observe(third.page);
-        await Promise.all([later.page.goto('/map'), third.page.goto('/map')]);
+        await Promise.all([later.page.goto('/kart'), third.page.goto('/kart')]);
         await expect.poll(() => [events.joined(), unrelated.joined()], JOINING).toEqual([1, 1]);
         const uuid = randomUUID();
         await seedTrip(owner.page, uuid, 'Inherited walk', routeFrom(START));
@@ -1772,7 +1772,7 @@ for (const lost of [true, false])
             expect(grant.status()).toBe(201);
             await request(owner, viewer);
             await page.route(/\/build\/assets\/updates-[^/]+\.js$/, (route) => route.abort());
-            await page.goto('/map');
+            await page.goto('/kart');
             await expect(page.getByTestId('map-friends-badge')).toHaveText('1');
             await page.getByTestId('map-find').click();
             await page.getByTestId('route-tab-mine').click();
@@ -1824,7 +1824,7 @@ test('a late direct detail cannot restore a wider route after group fallback and
             data: { kind: 'all_friends', hide_ends_m: 100, gpx: false },
         });
         expect(groupGrant.status()).toBe(201);
-        await page.goto('/map');
+        await page.goto('/kart');
         await expect.poll(events.joined, JOINING).toBe(1);
         await page.getByTestId('map-find').click();
         await page.getByTestId('route-tab-mine').click();
@@ -1903,7 +1903,7 @@ test('losing the broker during a received withdrawal hides the shared review and
         await sensor(page);
         const events = observe(page);
         const socket = page.waitForEvent('websocket');
-        await page.goto('/map');
+        await page.goto('/kart');
         const subscription = await socket;
         await expect.poll(events.joined, JOINING).toBe(1);
         await liveMapReady(page);
@@ -2028,7 +2028,7 @@ test('an unrelated live position preserves Follow while recording until the fini
 
         await sensor(page);
         const events = observe(page);
-        await page.goto('/map');
+        await page.goto('/kart');
         await expect.poll(events.joined, JOINING).toBe(1);
         await liveMapReady(page);
         const list = page.waitForResponse('**/account/trips/shared?*');
@@ -2103,7 +2103,7 @@ test('activity announces new names once, wraps at 320px and retains focus and ol
         const page = viewer.page;
         const events = observe(page);
         await page.setViewportSize({ width: 320, height: 720 });
-        await page.goto('/map');
+        await page.goto('/kart');
         await expect.poll(events.joined, JOINING).toBe(1);
         await page.getByTestId('map-friends').click();
         const live = page.getByTestId('activity-announcement');
@@ -2367,7 +2367,7 @@ test('an empty friend cut stays visible without dates or geometry until explicit
         });
         expect(grant.status()).toBe(201);
         const events = observe(viewer.page);
-        await viewer.page.goto('/map');
+        await viewer.page.goto('/kart');
         await expect(viewer.page.getByTestId('map-find-badge')).toHaveText('1');
         expect(events.paths).not.toContain('/account/trips/shared/seen');
         await viewer.page.getByTestId('map-find').click();
@@ -2393,7 +2393,7 @@ test('the map rechecks a timed-out write and discards the owner picker, selectio
         const uuid = randomUUID();
         const page = owner.page;
         await seedTrip(page, uuid, 'Map picker', routeFrom(START));
-        await page.goto('/map');
+        await page.goto('/kart');
         await page.getByTestId('map-find').click();
         await page.getByTestId('route-tab-mine').click();
         await page.getByTestId('map-trip-' + uuid).click();
@@ -2451,7 +2451,7 @@ test('a lost read acknowledgement drains a real intervening request and a reopen
         const next = await group.person();
         const page = viewer.page;
         const events = observe(page);
-        await page.goto('/map');
+        await page.goto('/kart');
         await expect.poll(events.joined, JOINING).toBe(1);
         await page.getByTestId('map-friends').click();
         await request(sender, viewer);
@@ -2545,7 +2545,7 @@ for (const first of [true, false])
             expect(grant.status()).toBe(201);
             await stop(broker);
             const page = viewer.page;
-            await page.goto('/map');
+            await page.goto('/kart');
             await liveMapReady(page);
             await jumpTo(page, START, 13);
             if (!first) {
@@ -2737,7 +2737,7 @@ test('an existing finite grant expires after publication is enabled without crea
             UPDATE trip_shares SET expires_at=clock_timestamp()+interval '4 seconds'`);
         expect(await stack.sql('SELECT count(*) FROM update_outbox')).toBe('0');
         const events = observe(viewer.page);
-        await viewer.page.goto('/map');
+        await viewer.page.goto('/kart');
         await expect.poll(events.joined, JOINING).toBe(1);
         await expect(viewer.page.getByTestId('map-find-badge')).toHaveText('1');
         stack.worker();
@@ -2822,7 +2822,7 @@ test('the DEV invitation recovers status and focus on both narrow Friends surfac
                 },
                 { times: 1 },
             );
-            await page.goto('/es/map');
+            await page.goto('/es/kart');
             await page.getByTestId('map-friends').click();
             const panel = page.getByTestId('map-friends-panel');
             const retry = panel.getByTestId('map-friends-retry');
@@ -2941,7 +2941,7 @@ test('two independent tabs show the committed upload setting on startup and reco
             return (mode: string) => recordUploadMode(store, mode);
         });
         await settings.evaluate((choose) => choose('after'));
-        await page.goto('/map');
+        await page.goto('/kart');
         await page.getByTestId('map-menu').click();
         await page.getByTestId('map-menu-settings').click();
         const upload = page.getByTestId('map-setting-upload');
@@ -3649,7 +3649,7 @@ test('a real recording offers its trail without another GPS fix and withdraws it
         // No subscription and no new fixes needed at acceptance. HTTP alone must open the exact walk.
         await viewer.route('**/account/updates', (route) => route.fulfill({ status: 204 }));
         const events = observe(viewer);
-        await Promise.all([owner.goto('/en/map'), viewer.goto('/en/map')]);
+        await Promise.all([owner.goto('/en/kart'), viewer.goto('/en/kart')]);
         await liveMapReady(viewer);
         await owner.getByTestId('map-record').click();
         await owner.getByTestId('map-zone-offer-skip').click();
@@ -3906,7 +3906,7 @@ test('a real recording offers its trail without another GPS fix and withdraws it
                 { times: 1 },
             );
             await show.click();
-            await expect(page).toHaveURL(stack.origin + '/en/map');
+            await expect(page).toHaveURL(stack.origin + '/en/kart');
             await liveMapReady(page);
             const observed = await observeFits(page);
             if (move) {
@@ -4019,7 +4019,7 @@ test('a real recording offers its trail without another GPS fix and withdraws it
             .toBe(true);
         expect(await peerCamera.evaluate((log) => log.fits)).toBe(2);
         const stream = observe(direct.page);
-        await direct.page.goto('/en/map');
+        await direct.page.goto('/en/kart');
         await liveMapReady(direct.page);
         await expect.poll(() => stream.joined(), JOINING).toBe(1);
         const directCamera = await observeFits(direct.page);
@@ -4039,7 +4039,7 @@ test('a real recording offers its trail without another GPS fix and withdraws it
         await owner.keyboard.press('Escape');
         const lostEvents = observe(lost.page);
         const sent = lost.page.waitForEvent('websocket');
-        await lost.page.goto('/en/map');
+        await lost.page.goto('/en/kart');
         const subscription = await sent;
         await liveMapReady(lost.page);
         await expect.poll(lostEvents.joined, JOINING).toBe(1);
@@ -4111,7 +4111,7 @@ test('Share in the recording bar can upload just this walk with Never selected, 
     await isolated(browser, async (stack, group) => {
         const { page } = await group.person();
         const fix = await sensor(page);
-        await page.goto('/map');
+        await page.goto('/kart');
         await page.getByTestId('map-record').click();
         await page.getByTestId('map-offer-upload').selectOption('never');
         await page.getByTestId('map-zone-offer-skip').click();
@@ -4191,7 +4191,7 @@ test('a public walk link made before the first GPS fix shows a stationary walker
                 value: { writeText: async (text: string) => (copied = text), readText: async () => copied },
             });
         });
-        await page.goto('/en/map');
+        await page.goto('/en/kart');
         await page.getByTestId('map-record').click();
         await expect(page.getByTestId('map-offer-upload')).toHaveValue('live');
         // The map got a position before recording. Its watch does not repeat it while we stand still.
@@ -4249,7 +4249,7 @@ test('public walk link follows the recorder without login and closes on Stop', a
                 value: async (data: ShareData) => (sent.shared = data.url),
             });
         });
-        await page.goto('/en/map');
+        await page.goto('/en/kart');
         await page.getByTestId('map-record').click();
         await page.getByTestId('map-zone-offer-skip').click();
         await expect(page.getByTestId('map-numbers')).toBeVisible();

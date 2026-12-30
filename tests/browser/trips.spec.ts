@@ -41,9 +41,9 @@ function needDatabase() {
     test.skip(missing !== null, missing ?? '');
 }
 
-/** Opens `/map` and waits for the screen and the map behind it. */
+/** Opens `/kart` and waits for the screen and the map behind it. */
 async function openMap(page: Page) {
-    await page.goto('/map');
+    await page.goto('/kart');
     await expect(page.getByTestId('map-record')).toBeVisible();
     await liveMapReady(page);
 }
@@ -398,7 +398,7 @@ for (const [screen, size, pane] of [
         await page.getByTestId('map-layers').click();
         if (!pane) {
             await pressTwice(() => expect(page.getByTestId('map-heat-signin')).toBeVisible());
-            await expect(page).toHaveURL(/\/map$/);
+            await expect(page).toHaveURL(/\/kart$/);
         }
 
         await register(page, t);

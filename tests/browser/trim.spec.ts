@@ -62,7 +62,7 @@ function watchReview(page: Page, baseURL: string) {
     );
     async function openReview(uuid: string) {
         reloading = true;
-        await page.goto('/map');
+        await page.goto('/kart');
         reloading = false;
         await liveMapReady(page);
         await page.getByTestId('map-find').click();
@@ -185,7 +185,7 @@ test('a walk recorded in this browser, sent and then cut, shows the cut line and
     await page.addInitScript(() => localStorage.setItem('turlink-record', JSON.stringify({ interval: 2 })));
     await register(page, t);
     const { problems, openReview } = watchReview(page, baseURL!);
-    await page.goto('/map');
+    await page.goto('/kart');
     await liveMapReady(page);
     await page.getByTestId('map-record').click();
     const offer = page.getByTestId('map-zone-offer-skip');
@@ -244,7 +244,7 @@ test('a recording that ends in a drive says so after Save, and opens the trimmer
     await page.addInitScript(() => localStorage.setItem('turlink-record', JSON.stringify({ interval: 2 })));
     await register(page, t);
     const problems = watchForProblems(page, baseURL!);
-    await page.goto('/map');
+    await page.goto('/kart');
     await liveMapReady(page);
     await page.getByTestId('map-record').click();
     const offer = page.getByTestId('map-zone-offer-skip');

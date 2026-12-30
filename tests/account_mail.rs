@@ -48,7 +48,7 @@ async fn public_sign_up_welcomes_the_new_walker_once_in_their_language(app: Appl
         let welcome = sent.last().unwrap();
         assert!(welcome.has_to(address.as_str()));
         assert_eq!(welcome.subject(), locale.t("mail.welcome.subject"));
-        let link = format!("{SITE}{}", locale.path("/map"));
+        let link = format!("{SITE}{}", locale.path("/kart"));
         for part in [welcome.html().unwrap(), welcome.text().unwrap()] {
             assert!(part.contains(&link));
             assert!(part.contains(locale.t("mail.welcome.button")));
@@ -108,7 +108,7 @@ async fn app_registration_uses_bokmal_and_a_rejected_registration_never_mails(ap
     mail.assert_sent_where::<AccountNotice>(|welcome| {
         welcome.has_to("walker@example.com")
             && welcome.subject() == Locale::Nb.t("mail.welcome.subject")
-            && welcome.text().unwrap().contains(&format!("{SITE}/map"))
+            && welcome.text().unwrap().contains(&format!("{SITE}/kart"))
     });
     Ok(())
 }

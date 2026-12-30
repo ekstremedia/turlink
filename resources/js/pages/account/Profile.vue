@@ -408,7 +408,7 @@ function destroy() {
 <template>
     <QuietShell summit class="profile me" :languages="languages">
         <template #link>
-            <a class="quiet-link" :href="path('/map')">{{ t('nav.to_map') }}</a>
+            <a class="quiet-link" :href="path('/kart')">{{ t('nav.to_map') }}</a>
         </template>
 
         <div class="me-who">
@@ -740,8 +740,10 @@ function destroy() {
         <template #foot>
             <SaidLine :text="lost && !deleting && t('error.generic')" class="field-error" role="alert" />
             <nav :aria-label="t('nav.more')">
-                <a :href="path('/privacy')" target="_blank" rel="noopener noreferrer">{{ t('nav.about_privacy') }}</a>
-                <a :href="path('/terms')" target="_blank" rel="noopener noreferrer">{{ t('nav.about_terms') }}</a>
+                <a :href="path('/personvern')" target="_blank" rel="noopener noreferrer">{{
+                    t('nav.about_privacy')
+                }}</a>
+                <a :href="path('/vilkar')" target="_blank" rel="noopener noreferrer">{{ t('nav.about_terms') }}</a>
             </nav>
             <div class="me-outs">
                 <button type="button" class="me-out" :disabled="leaving" @click="logout">

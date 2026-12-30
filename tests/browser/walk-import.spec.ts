@@ -72,7 +72,7 @@ test('a guest records on the map and opens the finished walk from this device in
     await walkingClock(context);
     await page.addInitScript(() => localStorage.setItem('turlink-record', JSON.stringify({ interval: 2 })));
     const { entries } = logRequests(page);
-    await page.goto('/map');
+    await page.goto('/kart');
     await liveMapReady(page);
     await page.getByTestId('map-record').click();
     await page.getByTestId('map-zone-offer-skip').click();

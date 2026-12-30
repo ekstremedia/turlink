@@ -66,18 +66,18 @@ async fn an_unknown_language_or_the_bokmal_prefix_is_a_404(app: Application) {
 #[laravel::test]
 async fn every_page_names_itself_and_all_its_translations(app: Application) {
     const MAP: [(&str, &str, &str); 4] = [
-        ("/map", "nb", ""),
-        ("/nn/map", "nn", ""),
-        ("/en/map", "en", ""),
-        ("/es/map", "es", ""),
+        ("/kart", "nb", ""),
+        ("/nn/kart", "nn", ""),
+        ("/en/kart", "en", ""),
+        ("/es/kart", "es", ""),
     ];
     const ABOUT: [(&str, &str, &str); 4] = [
-        ("/about", "nb", ""),
-        ("/nn/about", "nn", ""),
-        ("/en/about", "en", ""),
-        ("/es/about", "es", ""),
+        ("/om", "nb", ""),
+        ("/nn/om", "nn", ""),
+        ("/en/om", "en", ""),
+        ("/es/om", "es", ""),
     ];
-    for (page, paths) in [("/", LANDING), ("/gpx", GPX), ("/map", MAP), ("/about", ABOUT)] {
+    for (page, paths) in [("/", LANDING), ("/gpx", GPX), ("/kart", MAP), ("/om", ABOUT)] {
         for (path, code, _) in paths {
             let own = Locale::ALL.into_iter().find(|locale| locale.code() == code).unwrap();
             let response = app.get(path).await;
@@ -91,7 +91,7 @@ async fn every_page_names_itself_and_all_its_translations(app: Application) {
             // A visitor in none of the four languages gets Bokmål, the default. A plain page writes
             // its head into the HTML; an Inertia page also holds it as page data, one string per tag.
             let x_default = format!(r#"href="{}" hreflang="x-default""#, Locale::Nb.url(page));
-            if page == "/" || page == "/about" {
+            if page == "/" || page == "/om" {
                 assert!(
                     response.text().contains(&x_default),
                     "{path} has no x-default alternate"
@@ -114,7 +114,7 @@ async fn every_page_names_itself_and_all_its_translations(app: Application) {
 async fn the_landing_page_links_to_the_map_and_the_tool_in_the_same_language(app: Application) {
     for (landing, _, _) in LANDING {
         let locale = Locale::ALL.iter().find(|locale| locale.path("/") == landing).unwrap();
-        let map = locale.path("/map");
+        let map = locale.path("/kart");
         let expected = locale.path("/gpx");
 
         app.get(landing)

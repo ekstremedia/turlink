@@ -8,7 +8,7 @@ const { t, path } = useI18n();
 
 <template>
     <p class="legal-line">
-        <a :href="path('/privacy')" target="_blank" rel="noopener noreferrer">{{ t('nav.about_privacy') }}</a>
-        <a :href="path('/terms')" target="_blank" rel="noopener noreferrer">{{ t('nav.about_terms') }}</a>
+        <a :href="path('/personvern')" target="_blank" rel="noopener noreferrer">{{ t('nav.about_privacy') }}</a>
+        <a :href="path('/vilkar')" target="_blank" rel="noopener noreferrer">{{ t('nav.about_terms') }}</a>
     </p>
 </template>

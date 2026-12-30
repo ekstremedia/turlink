@@ -66,7 +66,7 @@ const walkable = computed(() => !props.trip.too_short && stage.value !== 'gone' 
             <a
                 v-if="walkable"
                 class="btn primary"
-                :href="`${path('/map')}#walk=${code}`"
+                :href="`${path('/kart')}#walk=${code}`"
                 data-testid="shared-walk-same"
                 id="shared-walk-same"
             >

@@ -501,7 +501,7 @@ test('the front page leaves the ridge clear of contour lines', async ({ page }) 
     await page.goto('/');
     await expect(page.locator('.ridge.sunset')).toBeVisible();
     await expect(page.locator('.page-contours, #heart')).toHaveCount(0);
-    await expect(page.locator('.btn.big')).toHaveAttribute('href', '/map');
+    await expect(page.locator('.btn.big')).toHaveAttribute('href', '/kart');
 });
 
 for (const width of [390, 1440]) {
@@ -513,7 +513,7 @@ for (const width of [390, 1440]) {
             if (request.url().endsWith('.webp')) photos.push(new URL(request.url()).pathname);
         });
         await page.setViewportSize({ width, height: 844 });
-        for (const path of ['/about', '/tech-stack', '/tech-stack?locked']) {
+        for (const path of ['/om', '/teknologi', '/teknologi?locked']) {
             await page.goto(path);
             await page.evaluate(() => document.fonts.ready);
             const drawing = page.locator('.page-contours[aria-hidden="true"]');
@@ -540,7 +540,7 @@ for (const width of [390, 1440]) {
 
 test('the Spanish release heading fits between the margins at 200% text', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto('/es/changelog');
+    await page.goto('/es/oppdateringer');
     await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
     await page.evaluate(() => document.fonts.ready);
     const heading = page.locator('main h1');
@@ -580,7 +580,7 @@ for (const theme of ['dark', 'light'] as const) {
         await page.emulateMedia({ colorScheme: theme });
         for (const width of [320, 390, 1100, 1728]) {
             await page.setViewportSize({ width, height: 844 });
-            await page.goto('/es/about', { waitUntil: 'networkidle' });
+            await page.goto('/es/om', { waitUntil: 'networkidle' });
             for (const selector of ['.answers h1 + p', '.quiet-link.when-guest']) {
                 expect(await overPicture(page, page.locator(selector)), `${width} ${selector}`).toBeGreaterThanOrEqual(
                     4.5,

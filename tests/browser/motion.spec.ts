@@ -159,7 +159,7 @@ test.describe('the weather chip and its panel are one thing', () => {
         for (const side of ['left', 'top', 'width', 'height'] as const)
             expect(Math.abs(seen![side] - wanted![side]), `${what}: ${side}`).toBeLessThanOrEqual(within);
     }
-    async function open(page: Page, baseURL: string, width: number, height: number, path = '/map') {
+    async function open(page: Page, baseURL: string, width: number, height: number, path = '/kart') {
         await weather(page, baseURL, { full: true });
         await page.setViewportSize({ width, height });
         await page.goto(path);
@@ -297,7 +297,7 @@ test.describe('the weather chip and its panel are one thing', () => {
         });
 
     test('beside the finder it opens from the chip’s place there', async ({ page, baseURL }) => {
-        await open(page, baseURL!, 1440, 900, '/map#14/61.6365/8.3135');
+        await open(page, baseURL!, 1440, 900, '/kart#14/61.6365/8.3135');
         await page.getByTestId('map-find').click();
         await expect.poll(async () => (await look(page)).chip!.left).toBeCloseTo(392 + 12, 0);
         await still(page);
@@ -438,7 +438,7 @@ test.describe('the weather chip and its panel are one thing', () => {
 test('the forecast pane and its chip glide aside for the finder, and back', async ({ page, baseURL }) => {
     await weather(page, baseURL!, { full: true });
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/map#14/61.6365/8.3135');
+    await page.goto('/kart#14/61.6365/8.3135');
     await liveMapReady(page);
     const left = async (testid: string) => (await page.getByTestId(testid).boundingBox())!.x;
     const still = () => page.waitForFunction(() => document.getAnimations().length === 0);
@@ -611,7 +611,7 @@ test('what the map screen opens with is there in its first picture, and nothing 
         }).observe({ type: 'layout-shift', buffered: true });
     });
     await emptyCatalogue(page);
-    await page.goto('/map');
+    await page.goto('/kart');
     await liveMapReady(page);
     await expect(page.getByTestId('map-3d')).toBeVisible();
     expect(await page.evaluate(() => (window as unknown as { moved: string[] }).moved)).toEqual([]);
@@ -634,7 +634,7 @@ test.describe('the map screen', () => {
     const settled = (page: Page) =>
         expect.poll(() => page.evaluate(() => document.getAnimations().length), { timeout: 5000 }).toBe(0);
     async function open(page: Page) {
-        await page.goto('/map');
+        await page.goto('/kart');
         await liveMapReady(page);
         await page.evaluate(() => {
             const host = document.querySelector('[data-map="host"]') as unknown as Record<symbol, any>;

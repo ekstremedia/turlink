@@ -57,7 +57,7 @@ test('a loop has a way home both ways round, and the goal is not reached where t
     const uuid = randomUUID();
     // About a kilometre: three steps north, 0.004 degrees east, back south and home along the parallel the start is on.
     await seedTrip(page, uuid, 'Rundturen', [along(0), along(3), along(3, 0.004), along(0, 0.004), along(0)]);
-    await page.goto('/map');
+    await page.goto('/kart');
     await liveMapReady(page);
     await moveTo(context, along(1));
     await follow(page, uuid);
@@ -102,7 +102,7 @@ test('the bar says that one is on the route or how far off it, and of a goal how
     await register(page, t);
     const uuid = randomUUID();
     await seedTrip(page, uuid, 'Fjellrunden', routeFrom(START));
-    await page.goto('/map');
+    await page.goto('/kart');
     await expect(page.getByTestId('map-record')).toBeVisible();
     await liveMapReady(page);
     const dock = (await page.locator('.map-bar').boundingBox())!;
@@ -173,7 +173,7 @@ test('the walk has a half of its own, says nothing of the route in its sheet, an
     await register(page, t);
     const uuid = randomUUID();
     await seedTrip(page, uuid, 'Fjellrunden', routeFrom(START));
-    await page.goto('/map');
+    await page.goto('/kart');
     await liveMapReady(page);
     await follow(page, uuid);
     await page.getByTestId('map-record').click();

@@ -83,7 +83,7 @@ async function cutRings(page: Page, scope: string, most = 60) {
     return cut;
 }
 
-async function openMap(page: Page, path = '/map') {
+async function openMap(page: Page, path = '/kart') {
     await emptyCatalogue(page);
     await page.goto(path);
     await liveMapReady(page);
@@ -229,8 +229,8 @@ test('the settings’ controls are the site’s: whole boxes in the accent colou
 });
 
 for (const [path, language] of [
-    ['/map', 'nb'],
-    ['/es/map', 'es'],
+    ['/kart', 'nb'],
+    ['/es/kart', 'es'],
 ] as const)
     test(`the forecast panel (${language}): ✕ in its corner, nothing past its sides, and whole rings, scrolled too`, async ({
         page,
@@ -730,7 +730,7 @@ async function checkPhotographs(page: Page, path: string, dark: string, light: s
     expect(photographs).toEqual([light]);
 }
 
-for (const path of ['/', '/privacy', '/login', '/register', '/profile', '/profile/edit']) {
+for (const path of ['/', '/personvern', '/login', '/register', '/profile', '/profile/edit']) {
     for (const [width, suffix] of [
         [390, '-phone'],
         [1440, ''],

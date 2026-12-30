@@ -494,7 +494,7 @@ test('a friend sees Mark’s walk until sharing stops, and a browser opens as Ma
         const listed = page.locator(`[data-friend="${username}"]`);
         await expect(listed).toContainText(t('admin.mark.friend.outgoing'));
         const sees = async () => (await friend.request.get(`/account/live/${trip}`)).status();
-        await friend.goto('/map');
+        await friend.goto('/kart');
         await liveMapReady(friend);
         await friend.getByTestId('map-friends').click();
         await expect(friend.locator('[data-testid^="friend-accept-"]')).toBeVisible();
@@ -511,7 +511,7 @@ test('a friend sees Mark’s walk until sharing stops, and a browser opens as Ma
         await expect(listed).toContainText(t('admin.mark.friend.outgoing'));
         await expectWalking(page);
 
-        await friend.goto('/map');
+        await friend.goto('/kart');
         await liveMapReady(friend);
         await friend.getByTestId('map-friends').click();
         await friend.locator('[data-testid^="friend-accept-"]').click();
@@ -614,7 +614,7 @@ test('walking Mark accepts friends and shares the whole walk with each open map 
         await register(second, t);
         const sees = async (page: Page) => (await page.request.get('/account/live/' + trip)).status();
         for (const page of [first, second]) {
-            await page.goto('/map');
+            await page.goto('/kart');
             const drive = await watchDirections(page);
             await liveMapReady(page);
             await page.getByTestId('map-friends').click();
@@ -761,7 +761,7 @@ test('walking Mark accepts friends and shares the whole walk with each open map 
         // While idle he waits. The third viewer closes Friends before the new walk begins.
         const third = await closed.newPage();
         await register(third, t);
-        await third.goto('/map');
+        await third.goto('/kart');
         await liveMapReady(third);
         await third.getByTestId('map-friends').click();
         await third.getByTestId('friend-add-toggle').click();

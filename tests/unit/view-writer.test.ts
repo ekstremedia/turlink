@@ -9,7 +9,7 @@ import {
 
 /** Minimal fake `location` + `history` pair that updates `location.hash` on `replaceState`. */
 function fakeBrowser(
-    initial = { pathname: '/map', search: '', hash: '', state: { page: { component: 'Map' } } as unknown },
+    initial = { pathname: '/kart', search: '', hash: '', state: { page: { component: 'Map' } } as unknown },
 ) {
     const location: WriterLocation & { hash: string } = {
         pathname: initial.pathname,
@@ -48,7 +48,7 @@ describe('createViewWriter', () => {
 
         writer.write('#14/61.5/8.8');
         expect(browser.calls).toHaveLength(1);
-        expect(browser.calls[0]?.url).toBe('/map#14/61.5/8.8');
+        expect(browser.calls[0]?.url).toBe('/kart#14/61.5/8.8');
 
         vi.advanceTimersByTime(100);
         writer.write('#14.1/61.51/8.81');
@@ -61,7 +61,7 @@ describe('createViewWriter', () => {
         // At 400 ms, the trailing flush commits only the last value.
         vi.advanceTimersByTime(1);
         expect(browser.calls).toHaveLength(2);
-        expect(browser.calls[1]?.url).toBe('/map#14.2/61.52/8.82');
+        expect(browser.calls[1]?.url).toBe('/kart#14.2/61.52/8.82');
 
         // A further burst after the flush starts a fresh 400 ms window.
         vi.advanceTimersByTime(50);
@@ -69,15 +69,15 @@ describe('createViewWriter', () => {
         expect(browser.calls).toHaveLength(2);
         vi.advanceTimersByTime(WRITE_INTERVAL_MS - 50);
         expect(browser.calls).toHaveLength(3);
-        expect(browser.calls[2]?.url).toBe('/map#14.3/61.53/8.83');
+        expect(browser.calls[2]?.url).toBe('/kart#14.3/61.53/8.83');
 
         writer.dispose();
     });
 
     it('preserves history.state, pathname and search query', () => {
-        const inertiaState = { page: { component: 'Map', url: '/en/map?from=home' }, scrollRegions: [] };
+        const inertiaState = { page: { component: 'Map', url: '/en/kart?from=home' }, scrollRegions: [] };
         const browser = fakeBrowser({
-            pathname: '/en/map',
+            pathname: '/en/kart',
             search: '?from=home',
             hash: '',
             state: inertiaState,
@@ -88,13 +88,13 @@ describe('createViewWriter', () => {
 
         expect(browser.calls).toHaveLength(1);
         expect(browser.calls[0]?.state).toBe(inertiaState);
-        expect(browser.calls[0]?.url).toBe('/en/map?from=home#12/60/10&satellite');
+        expect(browser.calls[0]?.url).toBe('/en/kart?from=home#12/60/10&satellite');
 
         writer.dispose();
     });
 
     it('skips replaceState when the target hash already equals location.hash', () => {
-        const browser = fakeBrowser({ pathname: '/map', search: '', hash: '#14/61.5/8.8', state: null });
+        const browser = fakeBrowser({ pathname: '/kart', search: '', hash: '#14/61.5/8.8', state: null });
         const writer = createViewWriter({ location: browser.location, history: browser.history });
 
         writer.write('#14/61.5/8.8');
@@ -125,7 +125,7 @@ describe('createViewWriter', () => {
 
         writer.flush();
         expect(browser.calls).toHaveLength(2);
-        expect(browser.calls[1]?.url).toBe('/map#14.5/61.55/8.85');
+        expect(browser.calls[1]?.url).toBe('/kart#14.5/61.55/8.85');
 
         vi.advanceTimersByTime(WRITE_INTERVAL_MS);
         expect(browser.calls).toHaveLength(2);
@@ -147,7 +147,7 @@ describe('createViewWriter', () => {
 
         writer.write('#15/62/9');
         expect(browser.calls).toHaveLength(2);
-        expect(browser.calls[1]?.url).toBe('/map#15/62/9');
+        expect(browser.calls[1]?.url).toBe('/kart#15/62/9');
 
         writer.dispose();
     });

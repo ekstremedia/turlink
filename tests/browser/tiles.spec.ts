@@ -113,7 +113,7 @@ test('a second visit to the map fetches no tile again, and another browser has o
     const visit = async (context: BrowserContext) => {
         tiles.length = 0;
         const page = await context.newPage();
-        await page.goto(`http://localhost:${(slow.address() as AddressInfo).port}/map#13/${START.lat}/${START.lon}`);
+        await page.goto(`http://localhost:${(slow.address() as AddressInfo).port}/kart#13/${START.lat}/${START.lon}`);
         await liveMapReady(page);
         // The hillshade and the contours come after the base map: until nothing new has been asked for a while.
         let seen = -1;

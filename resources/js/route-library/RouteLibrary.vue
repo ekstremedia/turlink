@@ -784,7 +784,7 @@ async function saveBeforeLeaving() {
                         <a
                             v-if="mode === 'sent' && source?.amendment"
                             class="btn outline"
-                            :href="path('/map') + '?r=' + source.amendment.id"
+                            :href="path('/kart') + '?r=' + source.amendment.id"
                         >
                             {{ t('community.editor.map') }}
                         </a>

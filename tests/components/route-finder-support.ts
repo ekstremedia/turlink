@@ -124,7 +124,7 @@ export const component = routeFinderSource.component;
 
 beforeEach(() => {
     localStorage.clear();
-    window.history.replaceState({}, '', '/map');
+    window.history.replaceState({}, '', '/kart');
     map.started.length = 0;
     map.fake = null;
     server.asked.length = 0;

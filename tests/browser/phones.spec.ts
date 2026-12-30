@@ -37,7 +37,7 @@ async function account(page: Page) {
     return uuid;
 }
 async function mine(page: Page) {
-    await page.goto('/map');
+    await page.goto('/kart');
     await liveMapReady(page);
     await page.getByTestId('map-find').click();
     await page.getByTestId('route-tab-mine').click();
@@ -109,7 +109,7 @@ test('a reviewed trip and the trimmer’s line stay in sight when the device is 
 /** Follows the stand-in catalogue's first route from the finder. */
 async function follow(page: Page) {
     await outings(page);
-    await page.goto('/map');
+    await page.goto('/kart');
     await liveMapReady(page);
     await page.getByTestId('map-find').click();
     await page.locator('[data-testid^="route-row-"]').first().click();
@@ -169,7 +169,7 @@ test('a route followed from the finder is framed clear of the forecast that is o
     await weather(page, baseURL!, { full: true });
     await page.setViewportSize({ width: 1440, height: 900 });
     await outings(page);
-    await page.goto('/map');
+    await page.goto('/kart');
     await liveMapReady(page);
     await page.getByTestId('map-find').click();
     await page.locator('[data-testid^="route-row-"]').first().click();
@@ -187,7 +187,7 @@ const cut = (page: Page, part: string) => page.locator(part).evaluate((box) => b
 test('the menu and the layers panel show every row on a phone on its side', async ({ page }) => {
     await page.setViewportSize({ width: 800, height: 360 });
     await account(page);
-    await page.goto('/map');
+    await page.goto('/kart');
     await liveMapReady(page);
     await page.getByTestId('map-menu').click();
     await expect(page.locator('dialog[open]')).toBeInViewport({ ratio: 1 });
@@ -207,7 +207,7 @@ test('the signed-in menu keeps the language and theme controls in sight in lands
         [740, 360],
     ] as const) {
         await page.setViewportSize({ width, height });
-        await page.goto('/es/map');
+        await page.goto('/es/kart');
         await liveMapReady(page);
         await page.getByTestId('map-menu').click();
         await expect(page.getByTestId('map-menu-stats')).toBeVisible();
@@ -242,7 +242,7 @@ test('a phone on its side has the answers of a question and of the walk’s shee
     await page.setViewportSize({ width: 740, height: 360 });
     await weather(page, baseURL!, { full: true });
     await outings(page, [ROUND]);
-    await page.goto('/map');
+    await page.goto('/kart');
     await liveMapReady(page);
     await page.getByTestId('map-weather').click();
     await expect(page.getByTestId('map-tools')).toBeHidden();
@@ -287,7 +287,7 @@ test('on its side a phone keeps every main answer in sight, and what stands at t
 
     await weather(page, baseURL!, { full: true });
     await outings(page, [ROUND]);
-    await page.goto('/map');
+    await page.goto('/kart');
     await liveMapReady(page);
     await page.getByTestId('map-menu').click();
     await expect(page.getByTestId('map-tools')).toBeHidden();
@@ -327,7 +327,7 @@ test('the layers panel with the warnings keeps its rows whole on a phone on its 
         (route) => route.abort('internetdisconnected'),
     );
     await page.route(
-        (url) => url.pathname === '/es/map',
+        (url) => url.pathname === '/es/kart',
         async (route) => {
             const response = await route.fetch();
             const body = await response.text();
@@ -335,7 +335,7 @@ test('the layers panel with the warnings keeps its rows whole on a phone on its 
         },
     );
     // Spanish has the longest words of the three days and of the map's details.
-    await page.goto('/es/map');
+    await page.goto('/es/kart');
     await liveMapReady(page);
     await page.getByTestId('map-layers').click();
     await page.getByTestId('map-layer-avalanche').click();
@@ -376,7 +376,7 @@ test('the layers panel with the warnings keeps its rows whole on a phone on its 
 });
 
 test('a dialog opened with a finger shows no focus ring, and one opened with a key does', async ({ page }) => {
-    await page.goto('/map');
+    await page.goto('/kart');
     await liveMapReady(page);
     const ring = () => page.evaluate(() => getComputedStyle(document.activeElement!).outlineStyle);
     await page.getByTestId('map-menu').tap();

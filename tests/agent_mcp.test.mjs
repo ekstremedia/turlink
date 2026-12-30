@@ -390,7 +390,7 @@ test('separate personas get stable credentials and only the verified session rea
     const again = await read('browser_login', { locale: 'nn', page: 'profile/edit' });
     assert.equal(again.username, first.username);
     assert.equal(again.destination, origin + '/nn/profile/edit');
-    assert.equal(again.mapUrl, origin + '/nn/map');
+    assert.equal(again.mapUrl, origin + '/nn/kart');
     assert.equal(again.gpxUrl, origin + '/nn/gpx');
     const other = await read('browser_login', { persona: 'secondary' });
     assert.notEqual(first.username, other.username);

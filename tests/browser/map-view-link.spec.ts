@@ -41,6 +41,14 @@ const readMap = (page: Page) =>
         };
     });
 
+test('a link from before the map moved opens it with the query and the fragment', async ({ page, baseURL }) => {
+    const problems = watchForProblems(page, baseURL!);
+    await page.goto('/en/map?from=old#13.5/61.6365/8.3135/25');
+    await liveMapReady(page);
+    await expect(page).toHaveURL('/en/kart?from=old#13.5/61.6365/8.3135/25');
+    expect(problems).toEqual([]);
+});
+
 test.describe('with location allowed', () => {
     const HERE = { latitude: 59.9139, longitude: 10.7522, accuracy: 8 };
     test.use({ permissions: ['geolocation'], geolocation: HERE });
@@ -53,7 +61,7 @@ test.describe('with location allowed', () => {
         const { foreign } = await stubImagery(page, baseURL!);
         const problems = watchForProblems(page, baseURL!);
 
-        await page.goto('/map#13.5/61.6365/8.3135/25');
+        await page.goto('/kart#13.5/61.6365/8.3135/25');
         await liveMapReady(page);
 
         // Position dot arrives from geolocation, yet the camera stays on the link's coordinates.
@@ -125,7 +133,7 @@ test.describe('with location allowed', () => {
             return route.fulfill({ status: 404, contentType: 'application/json', body: '{}' });
         });
 
-        await page.goto('/map');
+        await page.goto('/kart');
         await liveMapReady(page);
         await page.getByTestId('map-record').click();
         await page.getByTestId('map-zone-offer-skip').click();
@@ -160,11 +168,11 @@ test.describe('with location allowed', () => {
         expect(problems).toEqual([]);
     });
 
-    test('keeps an untouched /map plain across startup and the first automatic GPS fix', async ({ page, baseURL }) => {
+    test('keeps an untouched /kart plain across startup and the first automatic GPS fix', async ({ page, baseURL }) => {
         const { foreign } = await stubImagery(page, baseURL!);
         const problems = watchForProblems(page, baseURL!);
 
-        await page.goto('/map');
+        await page.goto('/kart');
         await liveMapReady(page);
         await expect(page.getByTestId('map-position')).toBeVisible();
         // Wait past the 400 ms throttle window after the first GPS fix settles.
@@ -183,7 +191,7 @@ test('opens a 3D link with custom bearing and tilt, and also tilt 0, holding bot
     const { foreign } = await stubImagery(page, baseURL!);
     const problems = watchForProblems(page, baseURL!);
 
-    await page.goto('/map#14/61.5/8.8/35/42');
+    await page.goto('/kart#14/61.5/8.8/35/42');
     await liveMapReady(page);
     await expect(page.getByTestId('map-3d')).toHaveAttribute('aria-pressed', 'true');
     // Wait longer than kart3d's 600 ms pitch ease to confirm kart3d never overwrites the link's pitch with 60°.
@@ -194,7 +202,7 @@ test('opens a 3D link with custom bearing and tilt, and also tilt 0, holding bot
     expect(tilted.pitch).toBeCloseTo(42, 1);
 
     // 3D link with pitch 0: still 3D (terrain on), pitch holds at 0.
-    await page.goto('/map#14/61.5/8.8/20/0');
+    await page.goto('/kart#14/61.5/8.8/20/0');
     await liveMapReady(page);
     await expect(page.getByTestId('map-3d')).toHaveAttribute('aria-pressed', 'true');
     await page.waitForTimeout(900);
@@ -235,7 +243,7 @@ test('shows a link’s satellite and detail overlay without writing to localStor
     page.on('pageerror', (error) => problems.push(`uncaught: ${error.message}`));
     page.on('console', (message) => message.type() === 'error' && problems.push(`console: ${message.text()}`));
 
-    await page.goto('/map#14/61.5/8.8&satellite&paths&-peaks');
+    await page.goto('/kart#14/61.5/8.8&satellite&paths&-peaks');
     await liveMapReady(page);
 
     // Map shows Satellite with Esri credits, peaks off. The retired paths word has no effect.
@@ -276,11 +284,11 @@ test('#find and #walk= still work alone and beside a view', async ({ page, baseU
     page.on('pageerror', (error) => pageErrors.push(error.message));
 
     // `#find` alone opens the finder.
-    await page.goto('/map#find');
+    await page.goto('/kart#find');
     await expect(page.getByTestId('map-finder')).toBeVisible();
 
     // `#find` beside a view opens the finder AND sets the camera.
-    await page.goto('/map#13/61.6/8.4&find');
+    await page.goto('/kart#13/61.6/8.4&find');
     await liveMapReady(page);
     await expect(page.getByTestId('map-finder')).toBeVisible();
     const withFind = await readMap(page);
@@ -294,14 +302,14 @@ test('#find and #walk= still work alone and beside a view', async ({ page, baseU
         return route.fulfill({ status: 404, contentType: 'application/json', body: '{}' });
     });
     const code = 'AbCdEfGhIjKlMnOpQrStUv';
-    await page.goto(`/map#walk=${code}`);
+    await page.goto(`/kart#walk=${code}`);
     await liveMapReady(page);
     await expect.poll(() => sharedCalls).toContain(`/api/shared/${code}`);
     await expect.poll(() => page.evaluate(() => location.hash)).toBe('');
 
     // `#walk=` beside a view strips `walk=` while keeping the view fragment and calling `/api/shared/<code>`.
     sharedCalls.length = 0;
-    await page.goto(`/map#13/61.6/8.4&walk=${code}`);
+    await page.goto(`/kart#13/61.6/8.4&walk=${code}`);
     await liveMapReady(page);
     await expect.poll(() => sharedCalls).toContain(`/api/shared/${code}`);
     await expect.poll(() => page.evaluate(() => location.hash)).toBe('#13/61.6/8.4');
@@ -339,7 +347,7 @@ test('writes the address on interaction without growing history, preserves Inert
     const requestUrls: string[] = [];
     page.on('request', (request) => requestUrls.push(request.url()));
 
-    await page.goto('/map');
+    await page.goto('/kart');
     await liveMapReady(page);
 
     // An untouched `/map` stays plain after startup settles.
@@ -409,12 +417,12 @@ test('writes the address on interaction without growing history, preserves Inert
     const canvas = await page.locator('.maplibregl-canvas').first().elementHandle();
     const enLink = page.getByTestId('map-language-en');
     await expect(enLink).toBeVisible();
-    expect(await enLink.getAttribute('href')).toBe(`/en/map${writtenHash}`);
+    expect(await enLink.getAttribute('href')).toBe(`/en/kart${writtenHash}`);
     await enLink.click();
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
     expect(await canvas!.evaluate((node) => node.isConnected)).toBe(true);
     await expect(page.locator('.maplibregl-canvas').first()).toHaveAccessibleName('Map');
-    await expect(page).toHaveURL(new RegExp(`/en/map${writtenHash.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`));
+    await expect(page).toHaveURL(new RegExp(`/en/kart${writtenHash.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`));
     await liveMapReady(page);
     await expect(page.getByTestId('map-3d')).toHaveAttribute('aria-pressed', 'true');
     await expect.poll(async () => (await readMap(page)).layers).toContain('imagery');
@@ -449,7 +457,7 @@ test('share view button copies on desktop, reports refused clipboard, sits last 
     });
 
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto('/map');
+    await page.goto('/kart');
     await liveMapReady(page);
 
     // Works on an untouched /map without any server request.
@@ -488,7 +496,7 @@ test('share view button copies on desktop, reports refused clipboard, sits last 
     await expect(page.getByTestId('map-toast')).toHaveText(nb['map.tools.share_copied']);
     const copied = await page.evaluate(() => (window as unknown as { __copied: string[] }).__copied);
     expect(copied).toHaveLength(1);
-    expect(copied[0]).toMatch(new RegExp(`^${baseURL!.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/map#\\d`));
+    expect(copied[0]).toMatch(new RegExp(`^${baseURL!.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/kart#\\d`));
     expect(apiRequests).toEqual([]);
 
     // Refused clipboard announces the failure.
@@ -532,7 +540,7 @@ test.describe('share view button on touch', () => {
             });
         });
 
-        await page.goto('/map');
+        await page.goto('/kart');
         await liveMapReady(page);
 
         const shareBtn = page.getByTestId('map-view-share');
@@ -558,7 +566,7 @@ test.describe('share view button on touch', () => {
         await shareBtn.tap();
         const shared = await page.evaluate(() => (window as unknown as { __shared: Array<{ url?: string }> }).__shared);
         expect(shared).toHaveLength(1);
-        expect(shared[0]?.url).toMatch(new RegExp(`^${baseURL!.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/map#\\d`));
+        expect(shared[0]?.url).toMatch(new RegExp(`^${baseURL!.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/kart#\\d`));
         await expect(page.getByTestId('map-toast')).toHaveCount(0);
 
         // Dismissing the native share sheet is silent.

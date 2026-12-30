@@ -363,7 +363,7 @@ async function decide(action: 'approve' | 'reject' | 'remove' | 'resolve') {
                     v-for="row in published"
                     :key="row.route_id"
                     class="admin-link"
-                    :href="path('/map') + '?r=' + row.route_id"
+                    :href="path('/kart') + '?r=' + row.route_id"
                     target="_blank"
                     rel="noopener"
                 >
@@ -435,7 +435,7 @@ async function decide(action: 'approve' | 'reject' | 'remove' | 'resolve') {
                     <a
                         v-if="detail.route && detail.published === seen.id"
                         class="admin-link"
-                        :href="path('/map') + '?r=' + seen.route_id"
+                        :href="path('/kart') + '?r=' + seen.route_id"
                         target="_blank"
                         rel="noopener"
                         >{{ t('admin.reviews.open_map') }}</a
@@ -498,9 +498,13 @@ async function decide(action: 'approve' | 'reject' | 'remove' | 'resolve') {
                             {{ number(detail.report.lon, { maximumFractionDigits: 6 }) }}°
                         </p>
                     </template>
-                    <a class="admin-link" :href="path('/map') + '?r=' + seen.route_id" target="_blank" rel="noopener">{{
-                        t('admin.reviews.open_map')
-                    }}</a>
+                    <a
+                        class="admin-link"
+                        :href="path('/kart') + '?r=' + seen.route_id"
+                        target="_blank"
+                        rel="noopener"
+                        >{{ t('admin.reviews.open_map') }}</a
+                    >
                     <p v-if="detail.line" class="review-warning">{{ otherLine(detail.line, seen) }}</p>
                     <p v-if="seen.title === 'privacy'" class="review-checks">{{ t('admin.reviews.private') }}</p>
                     <p v-if="detail.report.expires_on">
