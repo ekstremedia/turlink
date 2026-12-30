@@ -57,12 +57,15 @@ const notForPeople = [
 ];
 
 test('the example settings hold nobody’s own details', () => {
+    // The test user of a local site is made up, all but its password.
+    const madeUp = { TEST_USER_USERNAME: 'testtestesen', TEST_USER_EMAIL: 'test@test.no' };
     for (const name of names.filter((name) =>
-        /^(CONTACT_|LEGAL_|.*(PASSWORD|KEY|SECRET|USERNAME|USER_AGENT)$)/.test(name),
+        /^(CONTACT_|LEGAL_|TEST_ADMIN_|.*(PASSWORD|KEY|SECRET|USERNAME|USER_AGENT)$)/.test(name),
     ))
-        assert.equal(valueOf(name), '', `${name} must be empty`);
+        assert.equal(valueOf(name), madeUp[name] ?? '', `${name} must be empty`);
     for (const [address] of example.matchAll(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g))
-        assert.match(address, /@(example\.com|127\.0\.0\.1)$/, 'an address in the example is made up');
+        if (address !== madeUp.TEST_USER_EMAIL)
+            assert.match(address, /@(example\.com|127\.0\.0\.1)$/, 'an address in the example is made up');
     assert.doesNotMatch(example, /\/(home|Users)\//, 'no path on somebody’s machine');
 });
 

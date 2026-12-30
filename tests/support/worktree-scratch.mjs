@@ -84,7 +84,8 @@ if [ -n "\${DEV_LOGIN_USER+set}\${DEV_LOGIN_DOCKER+set}" ]; then
     echo "\${1:-server}|\${DEV_LOGIN_USER-unset}|\${DEV_LOGIN_DOCKER-unset}" >> "${root}/login.log"
 fi
 [ "$1" = routes:tiles ] && [ -f "${root}/tiles.fails" ] && exit 1
-case "$1" in migrate | routes:tiles) exit 0 ;; esac
+[ "$1" = dev:accounts ] && [ -f "${root}/accounts.fails" ] && { echo 'unknown command' >&2; exit 2; }
+case "$1" in migrate | dev:accounts | routes:tiles) exit 0 ;; esac
 while :; do sleep 0.2; done
 `;
 }

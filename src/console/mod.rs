@@ -2,6 +2,7 @@
 
 mod accounts;
 mod admins;
+mod local_accounts;
 mod privacy;
 mod route_catalogue;
 mod route_publication;

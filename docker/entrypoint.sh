@@ -35,6 +35,8 @@ until pg_isready -q -d "$DATABASE_URL"; do
 	sleep 1
 done
 ./target/release/turlink-web migrate --force
+# The accounts in .env, if any (TEST_USER_… and TEST_ADMIN_…). The binary can be older than this file and lack the command.
+./target/release/turlink-web dev:accounts || echo "entrypoint: the accounts in .env are not all there; see above"
 
 # Reverb is local to this container. The processes in it share one signing key, made anew at each start.
 export BROADCAST_CONNECTION=reverb

@@ -13,6 +13,9 @@ make cmd c='admin:grant <username>'                     # the Docker stack
 ./target/release/turlink-web admin:grant <username>     # a native server
 ```
 
+On your own machine, [`.env` can name an administrator](getting-started.md#accounts-that-are-always-there) that every
+local site gets.
+
 `admin:revoke` takes it back. Both count from the account's next request. A banned account cannot be made an
 administrator.
 

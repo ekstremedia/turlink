@@ -125,7 +125,7 @@ test('a port that something else listens on starts nothing', async (t) => {
     assert.notEqual(run.status, 0);
     assert.match(run.stderr, /something else listens on port/);
     assert.deepEqual(running(directory), {});
-    assert.equal(read('app.log').trim().split('\n').length, 1, 'only the migration ran');
+    assert.match(read('app.log'), /^migrate\|.*\ndev:accounts\|.*\n$/, 'no process of the site was started');
 });
 
 test('make worktree refuses before it makes anything', async (t) => {

@@ -588,6 +588,31 @@ install_routes() {
 	) || die "could not draw the paths; retry with make site-routes"
 }
 
+# The accounts every local site has (`dev:accounts`): what the main checkout's .env says of them goes into this site's
+# own, each line as it is written there, quotes included. The running site does not read them, so it is left alone.
+configure_accounts() (
+	umask 077
+	local file key
+	file="$(mktemp "$dir/.env.site.XXXXXX")"
+	trap 'rm -f "$file" "$file.tmp"' EXIT
+	cat "$dir/.env" >"$file"
+	for key in TEST_{USER,ADMIN}_{NAME,USERNAME,EMAIL,PASSWORD}; do
+		[ -n "$(read_env "$key" "$main/.env")" ] || continue
+		set_env "$file" "$key" "$(sed -n "/^$key=/{s/^$key=//;p;q;}" "$main/.env")"
+	done
+	cmp -s "$dir/.env" "$file" || mv "$file" "$dir/.env"
+)
+
+# After the account's copy, which leaves an account that is there alone. A branch from before the command has none,
+# and its site works without.
+make_accounts() {
+	(
+		cd "$dir" || exit
+		bare_environment
+		exec target/release/turlink-web dev:accounts
+	) || echo "note: the accounts in .env are not all on this site; the reason is above, and make site tries again"
+}
+
 # Only an explicit selection on this run can bring in local settings or data.
 wants() {
 	[[ ",$features," == *",$1,"* ]]
@@ -735,6 +760,8 @@ setup_site() {
 		target/release/turlink-web migrate --force
 	)
 	if wants account; then copy_account; fi
+	configure_accounts
+	make_accounts
 	if wants routes; then install_routes; fi
 	configure_map
 	# The login shortcut lives in the server process only. A running site must pick it up too.
