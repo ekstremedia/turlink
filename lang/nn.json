@@ -1280,7 +1280,7 @@
     "changelog.note.approval_cards": "Når bilete blir godkjende, viser e-posten kvart bilete og plasseringa på ruta.",
     "changelog.note.map_reviews": "Administratorar kan opne vurderingskøen ved sida av Venner på kartet. Talet blir oppdatert automatisk. Du kan òg godkjenne bilete direkte på kartet.",
     "changelog.note.review_list": "Opne vurderingskøar blir oppdaterte automatisk. Du får e-post ved godkjenning eller avslag.",
-    "changelog.note.source_code": "Du finn no kjeldekoden til TurLink nedst på framsida.",
+    "changelog.note.source_code": "Du finn kjeldekoden på framsida og kan lese om korleis du kan bidra på «Om TurLink».",
     "changelog.note.photo_pins": "Når du vurderer eit bilete, beheld du plasseringa du har valt sjølv om du trykkjer utanfor ruta.",
     "changelog.note.photo_reviews": "Du ser nye rutebilete med ein gong. Andre ser dei etter godkjenning. Når du føreslår endringar, kan du velje om du vil beskjere ruta.",
     "changelog.note.live_link_waits": "Når du følgjer ein tur med lenkje, får du beskjed om telefonen mistar kontakten. Sida held fram når han er tilbake.",
@@ -1599,6 +1599,9 @@
     "about.routes_a": "Vi merkjer rutene med «Frå turgåarar» for godkjende turforslag eller «Turrutebasen» for data frå Kartverket. © Kartverket, CC BY 4.0, omarbeidd av TurLink.",
     "about.private_q": "Kven kan sjå turane mine?",
     "about.private_a": "Berre du ser turen til du deler han. På ein avslutta tur er vanlegvis 200 m i kvar ende skjulte. Ved direktedeling kan begge endar visast. Du vel kva del av eit turforslag som blir offentleg ved godkjenning.",
+    "about.contribute_q": "Korleis kan eg bidra?",
+    "about.contribute_a": "TurLink er eit {project}. Hjelp meg å gjere det endå betre! Meld frå om feil, føreslå forbetringar eller bidra med kode.",
+    "about.contribute_project": "prosjekt med open kjeldekode",
 
     "preview.start": "Simuler Mark",
     "preview.initials": "MK",

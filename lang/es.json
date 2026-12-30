@@ -1280,7 +1280,7 @@
     "changelog.note.approval_cards": "El correo de aprobación muestra cada foto y su ubicación en la ruta.",
     "changelog.note.map_reviews": "Los administradores pueden abrir la cola de revisión junto a Amigos en el mapa. El contador se actualiza automáticamente. También pueden aprobar fotos directamente en el mapa.",
     "changelog.note.review_list": "Las colas abiertas se actualizan automáticamente. Recibirás un correo cuando se apruebe o rechace tu envío.",
-    "changelog.note.source_code": "Ya puedes consultar el código fuente de TurLink desde el pie de la página de inicio.",
+    "changelog.note.source_code": "Ya puedes consultar el código fuente en la página de inicio y ver cómo contribuir en «Sobre TurLink».",
     "changelog.note.photo_pins": "Al revisar una foto, si pulsas fuera de la ruta se conserva la ubicación que elegiste.",
     "changelog.note.photo_reviews": "Ves tus fotos de la ruta al instante. Los demás las ven tras la aprobación. Al proponer cambios, puedes elegir si recortar la ruta.",
     "changelog.note.live_link_waits": "Al seguir una ruta con enlace, la página avisa si el teléfono pierde el contacto y continúa cuando vuelve.",
@@ -1599,6 +1599,9 @@
     "about.routes_a": "«De senderistas» indica propuestas aprobadas. «Turrutebasen» indica rutas de Kartverket. © Kartverket, CC BY 4.0. Datos procesados por TurLink.",
     "about.private_q": "¿Quién puede ver mis rutas?",
     "about.private_a": "Solo tú hasta que la compartas. En rutas terminadas se ocultan por defecto 200 m en cada extremo. En directo pueden verse ambos. Tú eliges qué tramo de una propuesta se publica si se aprueba.",
+    "about.contribute_q": "¿Cómo puedo contribuir?",
+    "about.contribute_a": "TurLink es un {project}. ¡Ayúdame a mejorarlo! Puedes informar de errores, sugerir mejoras o aportar código.",
+    "about.contribute_project": "proyecto de código abierto",
 
     "preview.start": "Simular a Mark",
     "preview.initials": "MK",

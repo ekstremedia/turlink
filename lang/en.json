@@ -1280,7 +1280,7 @@
     "changelog.note.approval_cards": "Approval emails now show each photo and its position along the route.",
     "changelog.note.map_reviews": "Admins can open the review queue beside Friends on the map. The pending count updates automatically. Admins can also approve photos directly on the map.",
     "changelog.note.review_list": "Open review queues update automatically. You’ll receive an email when your submission is approved or declined.",
-    "changelog.note.source_code": "You can now find TurLink’s source code at the bottom of the homepage.",
+    "changelog.note.source_code": "You can find the source code on the homepage and learn how to contribute on the About page.",
     "changelog.note.photo_pins": "When reviewing a photo, clicking away from the route keeps your corrected pin in place.",
     "changelog.note.photo_reviews": "You see your new route photos immediately. Others see them after approval. When suggesting changes, trimming the route is optional.",
     "changelog.note.live_link_waits": "When you follow a walk by link, the page tells you if the phone loses contact and continues when it is back.",
@@ -1599,6 +1599,9 @@
     "about.routes_a": "“From walkers” marks approved suggestions. “Turrutebasen” marks routes from the Norwegian Mapping Authority. © Kartverket, CC BY 4.0, processed by TurLink.",
     "about.private_q": "Who can see my trips?",
     "about.private_a": "Only you until you share. Finished trips hide 200 m at each end by default. Live sharing can show both ends. You choose which section of a suggested route becomes public if approved.",
+    "about.contribute_q": "How can I contribute?",
+    "about.contribute_a": "TurLink is an {project}. Help me make it even better! Report a bug, suggest an improvement or contribute code.",
+    "about.contribute_project": "open source project",
 
     "preview.start": "Simulate Mark",
     "preview.initials": "MK",

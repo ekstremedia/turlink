@@ -1280,7 +1280,7 @@
     "changelog.note.approval_cards": "Når bilder blir godkjent, viser e-posten hvert bilde og plasseringen på ruta.",
     "changelog.note.map_reviews": "Administratorer kan åpne vurderingskøen ved siden av Venner på kartet. Antallet oppdateres automatisk. Du kan også godkjenne bilder direkte på kartet.",
     "changelog.note.review_list": "Åpne vurderingskøer oppdateres automatisk. Du får e-post ved godkjenning eller avslag.",
-    "changelog.note.source_code": "Du finner nå kildekoden til TurLink nederst på forsiden.",
+    "changelog.note.source_code": "Du finner kildekoden på forsiden og kan lese om hvordan du kan bidra på «Om TurLink».",
     "changelog.note.photo_pins": "Når du vurderer et bilde, beholder du plasseringen du har valgt selv om du trykker utenfor ruta.",
     "changelog.note.photo_reviews": "Nye rutebilder vises for deg med én gang og for andre etter godkjenning. Når du foreslår endringer, kan du velge om du vil beskjære ruta.",
     "changelog.note.live_link_waits": "Når du følger en tur med lenke, får du beskjed hvis telefonen mister kontakten. Siden fortsetter når den er tilbake.",
@@ -1599,6 +1599,9 @@
     "about.routes_a": "Vi merker rutene med «Fra turgåere» for godkjente turforslag eller «Turrutebasen» for data fra Kartverket. © Kartverket, CC BY 4.0, bearbeidet av TurLink.",
     "about.private_q": "Hvem kan se turene mine?",
     "about.private_a": "Bare du ser turen til du deler den. På en avsluttet tur skjules normalt 200 m i hver ende. Ved direktedeling kan begge ender vises. Du velger hvilken del av et turforslag som blir offentlig ved godkjenning.",
+    "about.contribute_q": "Hvordan kan jeg bidra?",
+    "about.contribute_a": "TurLink er et {project}. Hjelp meg å gjøre det enda bedre! Meld fra om feil, foreslå forbedringer eller bidra med kode.",
+    "about.contribute_project": "prosjekt med åpen kildekode",
 
     "preview.start": "Simuler Mark",
     "preview.initials": "MK",

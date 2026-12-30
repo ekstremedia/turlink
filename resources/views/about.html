@@ -58,6 +58,9 @@
                 <a class="onward" href="{{ sources_href }}">{{ t["about.sources"] }}</a>
                 <h2>{{ t["about.private_q"] }}</h2>
                 <p>{{ t["about.private_a"] }}</p>
+                {% set before, after = t["about.contribute_a"] | split("{project}") -%}
+                <h2>{{ t["about.contribute_q"] }}</h2>
+                <p>{{ before }}<a class="onward" href="{{ repository_href }}" rel="noreferrer">{{ t["about.contribute_project"] }}</a>{{ after }}</p>
                 {% endblock %}
             </main>
         </div>

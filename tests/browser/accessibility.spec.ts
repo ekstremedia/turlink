@@ -387,8 +387,8 @@ for (const language of LANGUAGES) {
             await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
 
             const stops = await tabThrough(page, { from: 'top' });
-            // The brand and one link, the map, the tool, the route source, the language and the theme.
-            expect(stops.length, stops.map((stop) => `${stop.tag} ${stop.where} ${nameOf(stop)}`).join('\n')).toBe(7);
+            // The brand, account, language, theme, map, GPX tool, route source and GitHub.
+            expect(stops.length, stops.map((stop) => `${stop.tag} ${stop.where} ${nameOf(stop)}`).join('\n')).toBe(8);
             expect(faults(stops)).toEqual([]);
             expect(await axeViolations(page)).toEqual([]);
             for (const width of [320, 390, 1440]) {

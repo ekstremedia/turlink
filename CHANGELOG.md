@@ -5,7 +5,7 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
-- Link to TurLink’s source code from the homepage footer in all four languages.
+- Link to TurLink’s source code from the homepage footer and explain how to contribute on the About page in all four languages.
 
 - Set the advisory Codecov target for changed lines to 80 per cent. CI still requires 90 per cent each for Rust and web code.
 
