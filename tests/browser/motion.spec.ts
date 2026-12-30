@@ -136,10 +136,18 @@ test.describe('the weather chip and its panel are one thing', () => {
         });
     /** Presses `selector` and holds every movement at `ms`, before a frame has gone by. */
     async function press(page: Page, selector: string, ms: number) {
-        await page.evaluate(async (selector) => {
-            document.querySelector<HTMLElement>(selector)!.click();
-            await new Promise((done) => setTimeout(done, 0));
-        }, selector);
+        // Held in the same breath: a slow redraw between two calls could outlast the whole movement.
+        await page.evaluate(
+            async ([selector, ms]) => {
+                document.querySelector<HTMLElement>(selector)!.click();
+                await new Promise((done) => setTimeout(done, 0));
+                for (const animation of document.getAnimations()) {
+                    animation.pause();
+                    animation.currentTime = ms;
+                }
+            },
+            [selector, ms] as const,
+        );
         await hold(page, ms);
     }
     const hold = (page: Page, ms: number) =>
