@@ -5,6 +5,8 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Keep a public live link for 30 minutes when the phone that asked for it loses contact. Its page says when contact was
+  lost and goes on by itself. Other links and friends still lose the walk within a minute (#41).
 - Keep private paths out of debug assertions and sensitive values out of test failures. Generate credentials for
   account tests and check the WebAssembly answer buffers without dereferencing returned pointers.
 - Start test processes without a shell and check map addresses, GPX namespaces, inline scripts and theme selectors

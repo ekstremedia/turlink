@@ -46,6 +46,7 @@
     "walk.connected": "Conexión establecida",
     "walk.first_update": "Los primeros datos del paseo aparecerán aquí automáticamente.",
     "walk.lost": "Reconectando…",
+    "walk.silent": "Se perdió el contacto con el teléfono a las {time}. Esta página se actualizará sola cuando vuelva.",
     "walk.live": "Paseo en directo",
     "walk.last_position": "Última posición a las {time}",
     "walk.distance": "Distancia",
@@ -1271,6 +1272,7 @@
     "meta.map.title": "Mapa de senderismo de Noruega: busca y graba rutas",
     "meta.map.description": "Mira las rutas señalizadas de Noruega en el mapa, encuentra tu posición y graba tu recorrido. No necesitas cuenta.",
     "meta.map.noscript": "El mapa necesita JavaScript. Actívalo en el navegador para ver el mapa.",
+    "changelog.note.live_link_waits": "Al seguir una ruta con enlace, la página avisa si el teléfono pierde el contacto y continúa cuando vuelve.",
     "changelog.note.friends_form": "Tu perfil muestra cuántas solicitudes de amistad tienes pendientes. En la página de amigos, elige «Añadir amigo» para abrir el formulario.",
     "changelog.note.profile": "Elige el idioma y el tema en la parte superior de cada página. En tu perfil, encontrarás tus amigos, estadísticas y rutas juntos encima de los ajustes.",
 

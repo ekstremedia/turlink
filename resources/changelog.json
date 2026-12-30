@@ -1,5 +1,6 @@
 {
     "web": [
+        "changelog.note.live_link_waits",
         "changelog.note.profile_requests",
         "changelog.note.radar_playback",
         "changelog.note.correction_tools",

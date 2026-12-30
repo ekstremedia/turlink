@@ -46,6 +46,7 @@
     "walk.connected": "Tilkoblet",
     "walk.first_update": "De første turdataene vises her automatisk.",
     "walk.lost": "Venter på kontakt …",
+    "walk.silent": "Mistet kontakten med telefonen kl. {time}. Siden oppdateres av seg selv når den er tilbake.",
     "walk.live": "På tur",
     "walk.last_position": "Siste posisjon kl. {time}",
     "walk.distance": "Distanse",
@@ -1271,6 +1272,7 @@
     "meta.map.title": "Turkart: finn turer og ta opp din egen",
     "meta.map.description": "Se merkede turruter i Norge på kartet, finn posisjonen din og ta opp turen. Du trenger ikke konto.",
     "meta.map.noscript": "Kartet trenger JavaScript. Slå det på i nettleseren for å se kartet.",
+    "changelog.note.live_link_waits": "Når du følger en tur med lenke, får du beskjed hvis telefonen mister kontakten. Siden fortsetter når den er tilbake.",
     "changelog.note.friends_form": "På profilen ser du hvor mange venneforespørsler som venter. På vennesiden åpner du skjemaet med «Legg til venn».",
     "changelog.note.profile": "Språk og tema ligger øverst på sidene. På profilen finner du venner, statistikk og rutene dine samlet over innstillingene.",
 
