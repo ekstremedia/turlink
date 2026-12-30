@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { parse } from 'yaml';
-import { checkDescription, hasNewEntry, needsApproval } from '../bin/check-pr.mjs';
+import { checkDescription, explainsNoEntry, hasNewEntry, isDependencyUpdate, needsApproval } from '../bin/check-pr.mjs';
 
 const template = readFileSync('.github/pull_request_template.md', 'utf8');
 const filled = template
@@ -45,6 +45,21 @@ test('the changelog needs a new bullet in Unreleased, not a moved line or a chan
     assert.ok(!hasNewEntry(before, before.replace('- First', '-    ')));
 });
 
+test('a change without a changelog line says why, where a reader can see it', () => {
+    assert.ok(explainsNoEntry('Text\r\nNo changelog: this reverts #12, which was never released.\r\n'));
+    for (const bad of [
+        null,
+        '',
+        'No changelog',
+        'No changelog:',
+        'No changelog: \nText',
+        'No changelog: n/a',
+        template,
+    ])
+        assert.ok(!explainsNoEntry(bad), String(bad));
+    assert.ok(!explainsNoEntry('<!-- No changelog: hidden from the reviewer -->'));
+});
+
 const owner = { id: 1 };
 const outsider = { id: 2 };
 const pull = { user: outsider, base: { repo: { owner, id: 3 } }, head: { sha: 'latest', repo: { id: 4 } } };
@@ -56,6 +71,15 @@ test('only the owner opening a branch in this repository can proceed without the
     const local = { ...pull, head: { ...pull.head, repo: pull.base.repo } };
     assert.ok(needsApproval(local, []));
     assert.ok(!needsApproval({ ...local, user: owner }, []));
+});
+
+test('Dependabot is spared the template, never the approval', () => {
+    const user = { id: 3, login: 'dependabot[bot]', type: 'Bot' };
+    const update = { ...pull, user, head: { ...pull.head, repo: pull.base.repo } };
+    assert.ok(isDependencyUpdate(update));
+    assert.ok(needsApproval(update, []));
+    assert.ok(!isDependencyUpdate({ ...update, user: { ...user, type: 'User' } }));
+    assert.ok(!isDependencyUpdate({ ...update, user: { ...user, login: 'renovate[bot]' } }));
 });
 
 test('a new push, dismissal or request for changes requires fresh maintainer approval', () => {
@@ -81,12 +105,10 @@ test('editing the body or review reruns only the read-only contribution check', 
     assert.equal(checkout.with['persist-credentials'], false);
     assert.equal(checkout.with['fetch-depth'], 2);
     for (const step of job.steps) assert.doesNotMatch(step.run ?? '', /\$\{\{/);
-    const run = job.steps.at(-1).run;
-    assert.match(run, /git show HEAD\^1:bin\/check-pr\.mjs/);
-    assert.match(run, /node "\$checker" --github/);
 });
 
-test('the CLI checks the working tree locally and both parents of the test merge on Actions', (t) => {
+/** A repository of its own, with what a test needs to write files, commit and run a command in it. */
+function repository(t) {
     const cwd = mkdtempSync(join(tmpdir(), 'contribution-'));
     t.after(() => rmSync(cwd, { recursive: true, force: true }));
     const write = (name, text) => writeFileSync(join(cwd, name), text);
@@ -96,16 +118,58 @@ test('the CLI checks the working tree locally and both parents of the test merge
             ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false', ...args],
             { cwd, encoding: 'utf8' },
         ).trim();
-    const run = (...args) =>
-        spawnSync(process.execPath, [resolve('bin/check-pr.mjs'), ...args], {
-            cwd,
-            encoding: 'utf8',
-            env: { ...process.env, RUNNER_TEMP: cwd, OUTSIDE: 'true' },
-        });
+    const run = (command, args, env) =>
+        spawnSync(command, args, { cwd, encoding: 'utf8', env: { ...process.env, RUNNER_TEMP: cwd, ...env } });
     git('init', '-q', '-b', 'main');
     mkdirSync(join(cwd, '.github'));
+    mkdirSync(join(cwd, 'bin'));
     copyFileSync('.github/pull_request_template.md', join(cwd, '.github/pull_request_template.md'));
     write('CHANGELOG.md', '## Unreleased\n');
+    return { cwd, write, git, run };
+}
+
+test('the rules on main judge a pull request that loosens them, also when the owner opened it', (t) => {
+    const { cwd, write, git, run } = repository(t);
+    const { steps } = parse(readFileSync('.github/workflows/pr-quality.yml', 'utf8')).jobs.contribution;
+    const check = () => run('bash', ['-e', '-c', steps.at(-1).run]);
+    const submit = (body) => {
+        const repo = { owner, id: 3 };
+        const head = { sha: git('rev-parse', 'HEAD^2'), repo };
+        write('pull.json', JSON.stringify({ user: owner, base: { repo }, head, body }));
+        write('reviews.json', '[[]]');
+    };
+    git('add', '.');
+    git('commit', '-qm', 'Before the rules');
+    git('switch', '-qc', 'rules');
+    copyFileSync('bin/check-pr.mjs', join(cwd, 'bin/check-pr.mjs'));
+    write('CHANGELOG.md', '## Unreleased\n- Check pull requests\n');
+    git('add', 'bin', 'CHANGELOG.md');
+    git('commit', '-qm', 'Add the rules');
+    git('switch', '-q', 'main');
+    git('merge', '--no-ff', '-qm', 'Test merge', 'rules');
+    submit('');
+    assert.match(check().stderr, /Fill in/, 'the pull request that adds the rules follows them');
+    submit(filled);
+    assert.equal(check().status, 0);
+
+    git('switch', '-qc', 'loosen');
+    write('bin/check-pr.mjs', '');
+    write('.github/pull_request_template.md', '');
+    git('commit', '-qam', 'Loosen the rules');
+    git('switch', '-q', 'main');
+    git('merge', '--no-ff', '-qm', 'Test merge', 'loosen');
+    submit('');
+    const refused = check();
+    assert.equal(refused.status, 1);
+    assert.match(refused.stderr, /Fill in “What and why”/);
+    assert.match(refused.stderr, /Add a bullet/);
+    submit(filled + '\nNo changelog: only the rules change.');
+    assert.equal(check().status, 0);
+});
+
+test('the CLI checks the working tree locally and both parents of the test merge on Actions', (t) => {
+    const { write, git, run: start } = repository(t);
+    const run = (...args) => start(process.execPath, [resolve('bin/check-pr.mjs'), ...args], { RULES: 'HEAD^1' });
     git('add', '.');
     git('commit', '-qm', 'Base');
     git('switch', '-qc', 'topic');

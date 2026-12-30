@@ -2,10 +2,12 @@
 
 <!-- Report security or privacy problems privately using SECURITY.md. -->
 <!-- What changes for someone using or maintaining TurLink? Link the issue if there is one. Use Closes #123 only for completed work. -->
+<!-- If CHANGELOG.md needs no new line, as for a revert, write "No changelog:" and the reason on a line of its own. -->
 
 ## How I checked it
 
 <!-- Commands and results, including the regression test for a fix. For shared changes, name affected clients. Say what you skipped and why. -->
+<!-- New texts belong in all four files in lang/. Say which need a translator. For changed data, services, assets or tools, update the sources and credits and run "npm run sources". -->
 
 ## Visual review
 
@@ -18,4 +20,4 @@
 ## Checklist
 
 - [ ] I reviewed the diff, including the tests, documentation and changelog.
-- [ ] I checked for private data and secrets in the change and its attachments.
+- [ ] The change, its examples, logs and screenshots contain no real tracks, positions, names, share links, tokens or other private data.

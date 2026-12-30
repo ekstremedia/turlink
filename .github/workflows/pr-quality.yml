@@ -37,12 +37,10 @@ jobs:
                   fetch-depth: 2
 
             - name: Check the description, changelog and approval
-              env:
-                  OUTSIDE: ${{ github.event.pull_request.user.id != github.event.repository.owner.id || github.event.pull_request.head.repo.id != github.event.repository.id }}
               run: |
-                  checker=bin/check-pr.mjs
-                  if [[ "$OUTSIDE" == true ]]; then
-                      checker="$RUNNER_TEMP/check-pr.mjs"
-                      git show HEAD^1:bin/check-pr.mjs > "$checker"
-                  fi
-                  node "$checker" --github
+                  # The rules on main judge every pull request, the owner's too, so none can loosen its own check.
+                  # Only a base from before these rules lacks them. Then the pull request brings its own.
+                  export RULES=HEAD^1
+                  git cat-file -e "$RULES:bin/check-pr.mjs" 2>/dev/null || RULES=HEAD
+                  git show "$RULES:bin/check-pr.mjs" > "$RUNNER_TEMP/check-pr.mjs"
+                  node "$RUNNER_TEMP/check-pr.mjs" --github

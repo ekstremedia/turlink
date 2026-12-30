@@ -8,9 +8,15 @@ const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trimEnd
 
 const templatePath = '.github/pull_request_template.md';
 
+/** What a reader sees: GitHub hides comments, also one that is never closed. */
+const visible = (body) => (body ?? '').replaceAll('\r', '').replace(/<!--[\s\S]*?(?:-->|$)/g, '');
+
+/** An answer that says nothing. */
+const isBlank = (answer) => !answer || /^(?:n\/?a|none|todo|tbd|not applicable|[-.]+)[.!]?$/i.test(answer);
+
 /** Derive the required headings and confirmations from the repository template. */
 export function checkDescription(body, template = read(templatePath)) {
-    const text = (body ?? '').replaceAll('\r', '').replace(/<!--[\s\S]*?(?:-->|$)/g, '');
+    const text = visible(body);
     const errors = [];
     const sections = new Map();
     for (const section of text.split(/^## +/m).slice(1)) {
@@ -18,8 +24,7 @@ export function checkDescription(body, template = read(templatePath)) {
         sections.set(title.trim(), lines.join('\n').trim());
     }
     for (const [, name] of template.matchAll(/^## (.+)$/gm)) {
-        const answer = sections.get(name);
-        if (!answer || /^(?:n\/?a|none|todo|tbd|not applicable|[-.]+)[.!]?$/i.test(answer)) {
+        if (isBlank(sections.get(name))) {
             errors.push(`Fill in “${name}”. Explain anything that does not apply.`);
         }
     }
@@ -51,6 +56,17 @@ export function hasNewEntry(before, after) {
     return current.length > previous.length && current.some((entry) => !previous.includes(entry));
 }
 
+/** A revert or a corrected note has nothing new to tell. The description then says why, where a reviewer sees it. */
+export function explainsNoEntry(body) {
+    const reason = visible(body)
+        .match(/^No changelog:(.*)$/im)?.[1]
+        .trim();
+    return !isBlank(reason);
+}
+
+/** Dependabot cannot fill in a template, and stops rebasing a branch that somebody else pushes to. */
+export const isDependencyUpdate = (pull) => pull.user.login === 'dependabot[bot]' && pull.user.type === 'Bot';
+
 /** GitHub returns reviews oldest first. A comment alone does not change the last decision. */
 export function needsApproval(pull, reviews) {
     const { id: owner } = pull.base.repo.owner;
@@ -61,8 +77,8 @@ export function needsApproval(pull, reviews) {
 
 function checkChange(body, base, template) {
     const errors = checkDescription(body, template);
-    if (!hasNewEntry(git('show', base + ':CHANGELOG.md'), read('CHANGELOG.md'))) {
-        errors.push('Add a bullet under ## Unreleased in CHANGELOG.md.');
+    if (!explainsNoEntry(body) && !hasNewEntry(git('show', base + ':CHANGELOG.md'), read('CHANGELOG.md'))) {
+        errors.push('Add a bullet under ## Unreleased in CHANGELOG.md, or write “No changelog: ” and the reason.');
     }
     return errors;
 }
@@ -73,8 +89,8 @@ function checkGitHub() {
     // GitHub's test merge has the base as its first parent and the submitted revision as its second.
     if (git('rev-parse', 'HEAD^2') !== pull.head.sha)
         return ['The branch changed. Check the run on the latest commit.'];
-    const template = process.env.OUTSIDE === 'true' ? git('show', 'HEAD^1:' + templatePath) : read(templatePath);
-    const errors = checkChange(pull.body, 'HEAD^1', template);
+    const template = git('show', process.env.RULES + ':' + templatePath);
+    const errors = isDependencyUpdate(pull) ? [] : checkChange(pull.body, 'HEAD^1', template);
     if (needsApproval(pull, metadata('reviews').flat())) {
         errors.push('Waiting for the repository owner to approve the latest commit on GitHub.');
     }

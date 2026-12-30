@@ -1161,7 +1161,7 @@
         "tests/browser/big.spec.ts": "afc59b8e50a98a170399d93f",
         "tests/test_databases.rs": "94b0fed715e2ec96ddc1538c",
         "docs/testing.md#Testing": "3815cdea3d650d857115b7e7",
-        "AGENTS.md#Checks": "e25abb68ea2377dc83384861",
+        "AGENTS.md#Checks": "3916e805938d2b2d58fd5ed1",
         "tests/fixtures/api/README.md#API response fixtures": "78768ce374184f094ef82620"
     },
     "tooling": {
@@ -1169,10 +1169,10 @@
         "package.json": "0e8db668e2ec76a6f5b8114d",
         ".github/dependabot.yml": "d26519915e83ac994b97fce2",
         ".github/copilot-instructions.md": "afe25264b5a8fd1c2fd6e834",
-        ".github/pull_request_template.md": "930a691a1c71360cd4246f9d",
+        ".github/pull_request_template.md": "712ea1cfe39f58c2cd9628f4",
         ".github/workflows/ci.yml": "f58bcfda5c5cfad138e9b10a",
-        ".github/workflows/pr-quality.yml": "bb118708c4546960a4f318bf",
-        "bin/check-pr.mjs": "724deb07bd5576d2a98ffc43",
+        ".github/workflows/pr-quality.yml": "725c6fec0f736bee74da2f77",
+        "bin/check-pr.mjs": "e27a719a74225037a2db6d9d",
         ".github/ISSUE_TEMPLATE/config.yml": "13e86887070742eca9a96f06",
         ".github/ISSUE_TEMPLATE/bug.yml": "c6dc4832b39752673d71eeae",
         ".github/ISSUE_TEMPLATE/feature.yml": "f3bc2c7cbcabaf02d505842e",
@@ -1235,7 +1235,7 @@
         "tests/browser/agent-mcp.spec.ts": "880b581ef6264d0b7387a7c0",
         "tests/deploy_scripts.rs": "c90cfed0b9d3829e4a2fb5a7",
         "tests/changelog.test.mjs": "8b9fbaf60e9e1509c3b214c3",
-        "tests/pull_request.test.mjs": "d70257d8cf9dbb542051a1b9",
+        "tests/pull_request.test.mjs": "efa8890c27c99dc18f17ecf8",
         "tests/sync_prod.rs": "3d7270fb700bb0194633681d",
         "tests/sync_tables.rs": "041383e419e853e143838b79",
         "tests/env_example.test.mjs": "1ffe11c7cc1c8a3882bbc5d1",
@@ -1247,9 +1247,9 @@
         "docs/privacy.md#Rules a change must keep": "6f62ac2e981a124873fdd5a5",
         "docs/self-hosting.md#The proxy": "b0a826c43e05e0871b3b49bf",
         "docs/self-hosting.md#Backup": "9cd591a1fec51118a3656cdd",
-        "CONTRIBUTING.md#Changing something": "2935cf9a04dd54cd98e044da",
+        "CONTRIBUTING.md#Changing something": "151edf5ce3fd05951c30f60b",
         "CONTRIBUTING.md#Changes that need something extra": "9b91d1f12a19800842b30942",
-        "docs/development-workflow.md#From a change to a merge": "835064dd69dbc39c24fbbfd0",
+        "docs/development-workflow.md#From a change to a merge": "a732b94d7fafefa8558726d1",
         "docs/changelog.md#How a note is published": "c9b22dd3e03a6d56d6eb753c",
         "docs/getting-started.md#Mail": "460ca2ea21cb0649bec2ebe9",
         "docs/agent-tools.md#TurLink MCP": "43e5c306e7c19bbf5acd4f69",
@@ -1597,7 +1597,7 @@
         "docs/getting-started.md#A second clone": "24f05a6fb64be429e2efc8b2",
         "docs/getting-started.md#A site for a worktree": "6bdeeca41a6a03d399dc4dad",
         "AGENTS.md#Starting a task": "fae264c754623487c4ed86a0",
-        "CONTRIBUTING.md#Changing something": "2935cf9a04dd54cd98e044da"
+        "CONTRIBUTING.md#Changing something": "151edf5ce3fd05951c30f60b"
     },
     "weather": {
         "src/http/handlers/api/weather.rs": "567751eb3099ea19862ce814",

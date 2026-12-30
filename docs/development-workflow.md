@@ -37,7 +37,8 @@ instructions or paid review service. You are responsible for the diff and the ev
   Record what you saw and what you could not check. A passing browser test alone cannot verify the layout.
 - Add a new bullet under **Unreleased** in [CHANGELOG.md](../CHANGELOG.md). Follow the
   [change checklist](../CONTRIBUTING.md#changes-that-need-something-extra) for user-facing notes, translations,
-  documentation, licences and API compatibility.
+  documentation, licences and API compatibility. A revert or a corrected note may need no bullet. Then write
+  `No changelog:` and the reason on a line of its own in the description.
 - For API, map and recording changes, check the shared fixtures and name the affected clients. Say which
   Android and iOS checks you ran or skipped. You can contribute without access to the app repositories.
 - Read the complete diff against the base, including generated files. Check privacy, access control, races,
@@ -57,9 +58,9 @@ clone. The local check compares the working tree with the common ancestor and le
 node bin/check-pr.mjs /tmp/pr.md upstream/main
 ```
 
-Ask someone other than the author to review the diff against both the issue and the project rules. For an owner
-change this can be a separate agent. Record what was reviewed, fix material findings and recheck affected areas.
-A contributor can open a PR to request that review. An agent review cannot grant maintainer approval.
+Opening a PR asks the owner to review it. TurLink has one maintainer so far, so nobody else can approve the owner's
+own PRs. Read such a diff once more against the issue and the project rules, or have a separate agent do it, and say
+in the PR what was reviewed. Fix material findings and recheck affected areas. An agent review cannot grant approval.
 
 ## Review and merge
 
@@ -68,18 +69,21 @@ A contributor can open a PR to request that review. An agent review cannot grant
 - **Contribution** checks the description, confirmations and developer changelog. For any PR other than one
   opened by the repository owner from a branch here, it also waits for the owner's GitHub approval of the latest
   commit. This includes bot PRs. Editing the description or submitting a review reruns this small job separately.
-  A new push requires another approval. Fill in the same template and changelog for dependency updates.
+  A new push requires another approval. If an earlier run stays red after the approval, rerun it: it reads the
+  reviews again. Dependabot's PRs need the approval but neither the template nor a changelog line.
 - **Only administrators can merge** into `main`. A separate GitHub rule requires a current PR, resolved
-  conversations and passing checks even for administrators. There is no automatic merge of incoming PRs.
+  conversations and passing checks even for administrators.
 - **Maintainers** inspect [untrusted diffs safely](../CONTRIBUTING.md#reviewing-a-pull-request), especially changes
-  to workflows, this check and the rules themselves. Outside PRs use the base branch's checker and template.
-  A PR can also propose edits to the workflow that calls the checker, so verify the approval and the final diff
-  on GitHub before enabling auto-merge. The check cannot verify the truth of the answers.
+  to workflows, this check and the rules themselves. Every PR, the owner's too, is judged by the checker
+  and template on `main`. A PR can still propose edits to the workflow that calls the checker, so verify the approval
+  and the final diff on GitHub before merging. The check cannot verify the truth of the answers.
   Allowing a CI run is separate from approving a change. Never give a fork secrets or run its code with write access.
 - Keep the branch current with `main`, resolve conversations and investigate failed jobs. Reproduce failures and
   fix the cause. Retry a transient failure only with a reason. Keep related corrections in one push.
-- Once review is complete and merge is authorized, the maintainer can enable auto-merge on that PR. Watch the
-  required checks through completion and verify the merge commit. Never bypass protections. Report blockers and
-  any outstanding follow-ups. Merging does not authorize deployment.
+- **Auto-merge waits for the owner's word.** Never turn it on when a PR is opened or because its checks are green.
+  When the owner says that this PR may merge, bring it up to date, fix what fails and turn on auto-merge, so that
+  GitHub merges once every required check has passed. Verify the merge commit. The word covers that PR as it was
+  reviewed: turn auto-merge off and ask again before adding anything else. Never bypass protections. Report blockers
+  and any outstanding follow-ups. Merging does not authorize deployment.
 - Close only resolved issues. Remove only your own clean, merged worktree and branch after checking for local
   edits. Leave other work, sites and databases alone.

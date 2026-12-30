@@ -21,8 +21,8 @@ applies to reports, discussions and reviews.
 
 ## Changing something
 
-Follow the [contribution workflow](docs/development-workflow.md) for fork setup, visual checks, independent
-review and merge. The same rules apply to every contributor and coding agent. No personal plugins are required.
+Follow the [contribution workflow](docs/development-workflow.md) for fork setup, visual checks, review
+and merge. The same checks apply to every contributor and coding agent. No personal plugins are required.
 
 1. Open an issue first for anything bigger than a small fix, so that nobody builds something that cannot be merged.
 2. Get the site running with [Getting started](docs/getting-started.md), and read [AGENTS.md](AGENTS.md). It has the
@@ -34,8 +34,9 @@ review and merge. The same rules apply to every contributor and coding agent. No
 6. Open the pull request, and say what you ran, what you did not run, and what you looked at yourself.
 
 The checks start by themselves, and a new push stops those of the one before it. For your first pull request a
-maintainer starts them. Every pull request needs independent review, passing “All checks” and “Contribution”
-checks, a current branch and resolved conversations. The repository owner approves outside contributions on GitHub.
+maintainer starts them. Every pull request needs passing “All checks” and “Contribution” checks, a current branch
+and resolved conversations. The repository owner approves every pull request but their own. TurLink has one maintainer
+so far, so nobody else can approve those.
 
 ### Reviewing a pull request
 

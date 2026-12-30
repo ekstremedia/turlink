@@ -113,9 +113,11 @@ make verify                        # everything, which takes a while
 
 Before pushing, review the whole diff and run the checks for all affected areas. Never weaken a check to make it pass.
 For visible changes, inspect the actual desktop and phone layouts in both themes. Record results, skipped checks and
-risks in the [pull request template](.github/pull_request_template.md). Get an independent review before merging.
-Only enable auto-merge with maintainer authorization. Monitor the required checks and confirm the merge before
-reporting completion. Keep deployment separate.
+risks in the [pull request template](.github/pull_request_template.md). The owner approves every pull request but
+their own.
+
+Never turn on auto-merge when you open a pull request. Only when the owner says that this one may merge, finish the
+checks, turn it on and confirm the merge. Keep deployment separate.
 
 ## Release notes
 
