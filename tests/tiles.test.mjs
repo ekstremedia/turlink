@@ -744,7 +744,7 @@ test('a dry run prints every step in order and downloads and writes nothing', ()
         assert.match(result.stdout, /--maxzoom=12/, "the terrain stops at 12, the top of Mapterhorn's planet file");
 
         // The terrain has the basemap's coverage: the world to z6, the area from z7, merged.
-        const planet = 'https://download.mapterhorn.com/planet.pmtiles';
+        const planet = /https:\/\/download\.mapterhorn\.com\/planet\.pmtiles/.source;
 
         assert.match(
             result.stdout,

@@ -8,7 +8,7 @@ mod accounts;
 #[path = "support/later_read.rs"]
 mod later_read;
 
-use accounts::{PASSWORD, account, app_with_database_sessions};
+use accounts::{account, app_with_database_sessions, other_password, test_password};
 use app::http::handlers::api::tokens::{self, Proof};
 use app::models::{ApiToken, User};
 use laravel::db;
@@ -20,13 +20,11 @@ use laravel::testing::prelude::*;
 use later_read::change_after_the_first_read;
 use serde_json::json;
 
-const NEW: &str = "battery-staple";
-
 /// Logs in on the site: the response holds the browser's session and its own cookie.
 async fn browser(app: &Application, user: &User) -> TestResponse {
     let response = app
         .post("/login")
-        .form([("email", user.email.as_str()), ("password", PASSWORD)])
+        .form([("email", user.email.as_str()), ("password", test_password())])
         .await;
     response.assert_redirect_to("/profile");
 
@@ -70,14 +68,14 @@ async fn this_browser_stays_signed_in_and_every_other_sign_in_ends(app: Applicat
     let karis = browser(&app, &kari).await;
     let token = app
         .post("/api/auth/login")
-        .json(json!({ "email": mari.email, "password": PASSWORD }))
+        .json(json!({ "email": mari.email, "password": test_password() }))
         .await
         .json()["token"]
         .as_str()
         .expect("a token")
         .to_owned();
 
-    let changed = change(&app, &here, PASSWORD, NEW).await;
+    let changed = change(&app, &here, test_password(), other_password()).await;
 
     changed.assert_redirect_to("/profile");
     // The edit page from here on: the profile page would read the made-up passkey.
@@ -102,8 +100,8 @@ async fn this_browser_stays_signed_in_and_every_other_sign_in_ends(app: Applicat
         .await?;
     assert_eq!(passkeys, Some(1));
     app.get("/profile").with_cookies_from(&karis).await.assert_ok();
-    assert_eq!(login_status(&app, &mari.email, PASSWORD).await, 422);
-    assert_eq!(login_status(&app, &mari.email, NEW).await, 200);
+    assert_eq!(login_status(&app, &mari.email, test_password()).await, 422);
+    assert_eq!(login_status(&app, &mari.email, other_password()).await, 200);
 
     // This browser's new cookie signs it in again once the session has run out.
     db::query!("DELETE FROM sessions").delete().await?;
@@ -141,7 +139,7 @@ async fn a_password_set_by_someone_else_right_after_the_change_leaves_this_brows
         .statement()
         .await?;
 
-    let changed = change(&app, &here, PASSWORD, NEW).await;
+    let changed = change(&app, &here, test_password(), other_password()).await;
 
     changed.assert_redirect_to("/login");
     app.get("/profile/edit")
@@ -173,7 +171,7 @@ async fn a_password_set_by_someone_else_during_the_change_refuses_it(app: Applic
     let before = mari.password.as_str().to_owned();
     change_after_the_first_read("password", "(password || 'x')::varchar(255)").await?;
 
-    let refused = change(&app, &here, PASSWORD, NEW).await;
+    let refused = change(&app, &here, test_password(), other_password()).await;
 
     refused.assert_invalid_messages(&[("current_password", "account.error.password_wrong")]);
     assert_eq!(stored_password_and_token_count(&mari).await?, (before, 1));
@@ -190,7 +188,7 @@ async fn a_ban_during_the_change_leaves_the_password_as_it_was(app: Application)
     let before = mari.password.as_str().to_owned();
     change_after_the_first_read("banned_at", "now()").await?;
 
-    let answered = change(&app, &here, PASSWORD, NEW).await;
+    let answered = change(&app, &here, test_password(), other_password()).await;
 
     answered.assert_redirect_to("/login");
     // The ban is what ends the sign-ins; the refused change touches nothing.
@@ -209,14 +207,24 @@ async fn a_refused_change_changes_and_ends_nothing(app: Application) -> laravel:
     for (current, new, field, key) in [
         (
             "wrong-password",
-            NEW,
+            other_password(),
             "current_password",
             "account.error.password_wrong",
         ),
-        ("", NEW, "current_password", "account.error.password_required"),
-        (PASSWORD, "", "password", "account.error.password_required"),
-        (PASSWORD, "short77", "password", "account.error.password_short"),
-        (PASSWORD, long.as_str(), "password", "account.error.password_long"),
+        (
+            "",
+            other_password(),
+            "current_password",
+            "account.error.password_required",
+        ),
+        (test_password(), "", "password", "account.error.password_required"),
+        (test_password(), "short77", "password", "account.error.password_short"),
+        (
+            test_password(),
+            long.as_str(),
+            "password",
+            "account.error.password_long",
+        ),
     ] {
         change(&app, &here, current, new)
             .await
@@ -224,7 +232,7 @@ async fn a_refused_change_changes_and_ends_nothing(app: Application) -> laravel:
     }
 
     app.get("/profile").with_cookies_from(&there).await.assert_ok();
-    assert_eq!(login_status(&app, &mari.email, PASSWORD).await, 200);
+    assert_eq!(login_status(&app, &mari.email, test_password()).await, 200);
 
     Ok(())
 }
@@ -232,7 +240,7 @@ async fn a_refused_change_changes_and_ends_nothing(app: Application) -> laravel:
 #[laravel::test]
 async fn a_guest_cannot_change_a_password(app: Application) {
     app.put("/profile/password")
-        .form([("current_password", PASSWORD), ("password", NEW)])
+        .form([("current_password", test_password()), ("password", other_password())])
         .await
         .assert_redirect_to("/login");
 }
@@ -244,11 +252,15 @@ async fn ten_tries_a_minute_are_allowed(app: Application) -> laravel::Result<()>
     app.travel_to(laravel::now());
 
     for _ in 0..10 {
-        change(&app, &here, "wrong-password", NEW).await.assert_redirect();
+        change(&app, &here, "wrong-password", other_password())
+            .await
+            .assert_redirect();
     }
 
-    change(&app, &here, PASSWORD, NEW).await.assert_status(429);
-    assert_eq!(login_status(&app, &mari.email, PASSWORD).await, 200);
+    change(&app, &here, test_password(), other_password())
+        .await
+        .assert_status(429);
+    assert_eq!(login_status(&app, &mari.email, test_password()).await, 200);
 
     Ok(())
 }
@@ -258,7 +270,10 @@ async fn no_token_follows_a_password_that_was_changed_while_it_was_checked(app: 
     let mari = account("mari").await?;
     // The login has read the account and accepted the old password; the change lands before the token is made.
     let mut changed = User::find(mari.id).await?.expect("there");
-    update!(changed { password: NEW }).await?;
+    update!(changed {
+        password: other_password()
+    })
+    .await?;
 
     assert!(tokens::issue(&mari, Some("Pixel 9"), Proof::Password).await.is_err());
     assert_eq!(tokens_of(&mari).await?, 0);
@@ -279,12 +294,8 @@ async fn password_from_the_command(app: &Application, username: &str) -> String 
     let ran = app.command(&format!("account:password {username}")).await;
     ran.assert_successful();
     let password = ran.output().trim().to_owned();
-    assert_eq!(
-        password.len(),
-        16,
-        "one generated password and nothing else: {password:?}"
-    );
-    assert!(password.chars().all(|c| c.is_ascii_alphanumeric()), "{password:?}");
+    assert_eq!(password.len(), 16, "one generated password and nothing else");
+    assert!(password.chars().all(|c| c.is_ascii_alphanumeric()));
     assert!(!ran.error_output().contains(&password), "said once, on stdout only");
 
     password
@@ -303,13 +314,13 @@ async fn the_command_sets_a_new_password_and_ends_every_sign_in(app: Application
     .await?;
     let maris = browser(&app, &mari).await;
     let karis = browser(&app, &kari).await;
-    assert_eq!(login_status(&app, &mari.email, PASSWORD).await, 200);
+    assert_eq!(login_status(&app, &mari.email, test_password()).await, 200);
     assert_eq!(tokens_of(&mari).await?, 1);
 
     // Usernames are stored lower-case.
     let password = password_from_the_command(&app, "Mari").await;
 
-    assert_eq!(login_status(&app, &mari.email, PASSWORD).await, 422);
+    assert_eq!(login_status(&app, &mari.email, test_password()).await, 422);
     assert_eq!(tokens_of(&mari).await?, 0);
     // The session and the browser's cookie are both from before.
     app.get("/profile/edit")
@@ -323,7 +334,7 @@ async fn the_command_sets_a_new_password_and_ends_every_sign_in(app: Application
     assert_eq!(login_status(&app, &mari.email, &password).await, 200);
 
     app.get("/profile").with_cookies_from(&karis).await.assert_ok();
-    assert_eq!(login_status(&app, &kari.email, PASSWORD).await, 200);
+    assert_eq!(login_status(&app, &kari.email, test_password()).await, 200);
 
     Ok(())
 }
@@ -369,7 +380,7 @@ async fn the_command_refuses_an_unknown_username(app: Application) -> laravel::R
     ran.assert_exit_code(1)
         .assert_error_output_contains("No account has the username `nobody`.");
     assert_eq!(ran.output(), "", "no password without an account");
-    assert_eq!(login_status(&app, &mari.email, PASSWORD).await, 200);
+    assert_eq!(login_status(&app, &mari.email, test_password()).await, 200);
 
     Ok(())
 }

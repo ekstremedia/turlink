@@ -23,7 +23,7 @@ use laravel::testing::prelude::*;
 use laravel::testing::{TestRequest, TestResponse};
 use laravel::time::ToSpan;
 use serde_json::{Value, json};
-use support::accounts::{PASSWORD, app_with_database_sessions};
+use support::accounts::{app_with_database_sessions, test_password};
 use support::people::{assert_private, assert_refused};
 
 /// 2025-12-18 10:00:00 UTC, the moment the contract's examples start.
@@ -86,7 +86,7 @@ async fn sign_in(app: &Application, mount: Mount, email: &str) -> Credential {
         Mount::Api => {
             let login = app
                 .post("/api/auth/login")
-                .json(json!({ "email": email, "password": PASSWORD, "device": "Pixel 9" }))
+                .json(json!({ "email": email, "password": test_password(), "device": "Pixel 9" }))
                 .await;
             login.assert_ok();
 
@@ -95,7 +95,7 @@ async fn sign_in(app: &Application, mount: Mount, email: &str) -> Credential {
         Mount::Account => {
             let login = app
                 .post("/login")
-                .form([("email", email), ("password", PASSWORD)])
+                .form([("email", email), ("password", test_password())])
                 .await;
             login.assert_redirect_to("/profile");
 
@@ -105,7 +105,7 @@ async fn sign_in(app: &Application, mount: Mount, email: &str) -> Credential {
 }
 
 /// Which request to make.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 enum Method {
     Get,
     Put,
@@ -129,13 +129,13 @@ impl<'a> Scene<'a> {
         let mari = create!(User::factory() {
             username: format!("mari_{tag}"),
             email: format!("mari_{tag}@example.com"),
-            password: PASSWORD,
+            password: test_password(),
         })
         .await?;
         let kari = create!(User::factory() {
             username: format!("kari_{tag}"),
             email: format!("kari_{tag}@example.com"),
-            password: PASSWORD,
+            password: test_password(),
         })
         .await?;
         let who = sign_in(app, mount, &mari.email).await;
@@ -473,7 +473,7 @@ async fn a_trip_that_is_wrong_is_refused_with_a_key_and_nothing_is_made(app: App
             let uuid = laravel::str::uuid();
             let answer = scene.put(&format!("/trips/{uuid}"), body.clone()).await;
 
-            assert_refused(&answer, field, key, &format!("{mount:?} {body}"));
+            assert_refused(&answer, field, key, mount.tag());
             assert!(
                 Trip::with_uuid(uuid).await?.is_none(),
                 "{mount:?} {body}: nothing was made"
@@ -539,8 +539,8 @@ async fn a_path_that_is_not_a_lower_case_version_4_uuid_is_a_404_on_every_route(
                     .send(Some(&scene.who), method, &route, if with_body { body() } else { None })
                     .await;
 
-                assert_eq!(answer.status().as_u16(), 404, "{mount:?} {route}: {}", answer.text());
-                assert_private(&answer, &route);
+                assert_eq!(answer.status().as_u16(), 404, "{mount:?} {method:?}");
+                assert_private(&answer, mount.tag());
             }
         }
     }
@@ -579,13 +579,13 @@ async fn a_request_with_no_credential_is_a_401_with_a_key_on_every_route(app: Ap
             };
             let answer = request.header("accept", "application/json").await;
 
-            assert_eq!(answer.status().as_u16(), 401, "{mount:?} {route}");
+            assert_eq!(answer.status().as_u16(), 401, "{mount:?} {method:?}");
             assert_eq!(
                 answer.json(),
                 json!({ "message": "api.error.unauthenticated" }),
-                "{mount:?} {route}"
+                "{mount:?} {method:?}"
             );
-            assert_private(&answer, &route);
+            assert_private(&answer, mount.tag());
             // The site's session mount may hand a guest its XSRF cookie; the app's mount never sets one.
             if matches!(mount, Mount::Api) {
                 answer.assert_header_missing("set-cookie");
@@ -637,11 +637,11 @@ async fn another_accounts_trip_is_a_404_on_every_route_and_is_not_changed(app: A
         ] {
             let answer = scene.send(kari, method, &route, body).await;
 
-            assert_eq!(answer.status().as_u16(), 404, "{mount:?} {route}: {}", answer.text());
-            assert_private(&answer, &route);
+            assert_eq!(answer.status().as_u16(), 404, "{mount:?} {method:?}");
+            assert_private(&answer, mount.tag());
             assert!(
                 !answer.text().contains(&uuid),
-                "{mount:?} {route}: the answer does not name the trip"
+                "{mount:?} {method:?}: the answer must not name the trip"
             );
         }
 
@@ -729,7 +729,7 @@ async fn a_bad_body_is_a_422_before_the_trip_is_looked_up_and_a_good_one_on_anot
             ] {
                 let answer = scene.send(kari, method, &route, body).await;
 
-                assert_refused(&answer, field, key, &format!("{mount:?} {label} {route}"));
+                assert_refused(&answer, field, key, label);
             }
         }
 
@@ -761,7 +761,7 @@ async fn a_bad_body_is_a_422_before_the_trip_is_looked_up_and_a_good_one_on_anot
         ] {
             let answer = scene.send(kari, method, &route, body).await;
 
-            assert_eq!(answer.status().as_u16(), 404, "{mount:?} {route}: {}", answer.text());
+            assert_eq!(answer.status().as_u16(), 404, "{mount:?} {method:?}");
         }
         assert_eq!(scene.summary(&uuid).await, before, "{mount:?}: nothing changed");
         assert_eq!(points_stored(&uuid).await, 10);
@@ -881,7 +881,7 @@ async fn five_hundred_points_are_one_batch_and_five_hundred_and_one_are_refused(
         let route = format!("/trips/{uuid}/points");
 
         let too_many = scene.post(&route, json!({ "points": walk(0, 501) })).await;
-        assert_refused(&too_many, "points", "api.error.out_of_range", &format!("{mount:?} 501"));
+        assert_refused(&too_many, "points", "api.error.out_of_range", mount.tag());
         assert_eq!(points_stored(&uuid).await, 0);
 
         let full = scene.post(&route, json!({ "points": walk(0, 500) })).await;
@@ -1048,7 +1048,7 @@ async fn a_batch_that_is_wrong_in_itself_names_its_key_and_stores_nothing(app: A
         for (body, field, key) in &cases {
             let answer = scene.post(&format!("/trips/{uuid}/points"), body.clone()).await;
 
-            assert_refused(&answer, field, key, &format!("{mount:?} {field}"));
+            assert_refused(&answer, field, key, mount.tag());
         }
         assert_eq!(
             points_stored(&uuid).await,
@@ -1381,12 +1381,7 @@ async fn ranges_are_cut_to_what_exists_joined_and_counted_by_the_pair(app: Appli
         let too_many = scene
             .delete(&format!("/trips/{uuid}/points?ranges={}", pairs(101)))
             .await;
-        assert_refused(
-            &too_many,
-            "ranges",
-            "api.error.invalid",
-            &format!("{mount:?} 101 pairs"),
-        );
+        assert_refused(&too_many, "ranges", "api.error.invalid", mount.tag());
     }
 
     Ok(())
@@ -1403,15 +1398,10 @@ async fn a_bad_range_is_refused_on_ranges_and_deletes_nothing(app: Application) 
         ] {
             let answer = scene.delete(&format!("/trips/{uuid}/points?ranges={bad}")).await;
 
-            assert_refused(&answer, "ranges", "api.error.invalid", &format!("{mount:?} {bad}"));
+            assert_refused(&answer, "ranges", "api.error.invalid", mount.tag());
         }
         let missing = scene.delete(&format!("/trips/{uuid}/points")).await;
-        assert_refused(
-            &missing,
-            "ranges",
-            "api.error.required",
-            &format!("{mount:?} no ranges"),
-        );
+        assert_refused(&missing, "ranges", "api.error.required", mount.tag());
         let blank = scene.delete(&format!("/trips/{uuid}/points?ranges=")).await;
         assert_eq!(blank.status().as_u16(), 422, "{mount:?}: {}", blank.text());
         assert_eq!(points_stored(&uuid).await, 6, "{mount:?}");
@@ -1677,7 +1667,7 @@ async fn a_bad_name_end_or_language_is_refused_and_changes_nothing(app: Applicat
         for (body, field, key) in cases {
             let answer = scene.patch(&route, body.clone()).await;
 
-            assert_refused(&answer, field, key, &format!("{mount:?} {body}"));
+            assert_refused(&answer, field, key, mount.tag());
         }
         assert_eq!(scene.summary(&uuid).await, before, "{mount:?}: nothing changed");
     }
@@ -1994,7 +1984,7 @@ async fn a_list_that_is_asked_wrongly_is_refused_on_the_key_it_was_about(app: Ap
         ] {
             let answer = scene.get(&format!("/trips?{query}")).await;
 
-            assert_refused(&answer, field, key, &format!("{mount:?} {query}"));
+            assert_refused(&answer, field, key, mount.tag());
         }
         scene.get("/trips?limit=1").await.assert_ok();
         scene.get("/trips?limit=100").await.assert_ok();
@@ -2447,7 +2437,7 @@ async fn a_track_that_is_asked_for_wrongly_is_refused_on_the_key_it_was_about(ap
         ] {
             let answer = scene.get(&format!("/trips/{uuid}?{query}")).await;
 
-            assert_refused(&answer, field, key, &format!("{mount:?} {query}"));
+            assert_refused(&answer, field, key, mount.tag());
         }
         scene
             .get(&format!("/trips/{uuid}?max_points=2&fields=speed,speed"))
@@ -2582,7 +2572,7 @@ async fn deleting_a_trip_removes_it_everywhere_and_leaves_a_tombstone_the_uuid_c
         ] {
             let answer = scene.send(Some(&scene.who), method, &route, body).await;
 
-            assert_eq!(answer.status().as_u16(), 404, "{mount:?} {route}: {}", answer.text());
+            assert_eq!(answer.status().as_u16(), 404, "{mount:?} {method:?}");
         }
         let list = scene.get("/trips").await.json();
         assert_eq!(list["trips"].as_array().map(Vec::len), Some(1));
@@ -2661,7 +2651,7 @@ async fn a_view_code_is_made_for_an_ended_trip_and_refused_for_a_running_one(app
 
         let running = scene.trip_with(3).await;
         let refused = scene.post(&format!("/trips/{running}/view"), json!({})).await;
-        assert_refused(&refused, "trip", "api.error.trip_running", &format!("{mount:?}"));
+        assert_refused(&refused, "trip", "api.error.trip_running", mount.tag());
     }
 
     Ok(())
@@ -2880,12 +2870,12 @@ async fn a_deleted_accounts_token_and_session_are_told_it_is_gone_on_every_trip_
         // The account deletes itself from another device: the app's own route, with the password.
         let phone = app
             .post("/api/auth/login")
-            .json(json!({ "email": email, "password": PASSWORD, "device": "Pixel 9" }))
+            .json(json!({ "email": email, "password": test_password(), "device": "Pixel 9" }))
             .await;
         let phone = phone.json()["token"].as_str().expect("a token").to_owned();
         app.delete("/api/me")
             .token(&phone)
-            .json(json!({ "password": PASSWORD }))
+            .json(json!({ "password": test_password() }))
             .await
             .assert_status(204);
         assert_eq!(
@@ -2937,13 +2927,13 @@ async fn a_deleted_accounts_token_and_session_are_told_it_is_gone_on_every_trip_
         ] {
             let answer = scene.send(Some(&scene.who), method, &route, body).await;
 
-            assert_eq!(answer.status().as_u16(), 401, "{mount:?} {route}: {}", answer.text());
+            assert_eq!(answer.status().as_u16(), 401, "{mount:?} {method:?}");
             assert_eq!(
                 answer.json(),
                 json!({ "message": "api.error.account_deleted" }),
-                "{mount:?} {route}"
+                "{mount:?} {method:?}"
             );
-            assert_private(&answer, &route);
+            assert_private(&answer, mount.tag());
         }
     }
 
@@ -2969,7 +2959,7 @@ async fn conditional_deletion_preserves_changed_or_shared_trips(app: Application
         let first_revision = finished.json()["revision"].as_str().expect("a revision").to_owned();
         let guard = scene.get(&unshared).await;
         guard.assert_ok();
-        assert_private(&guard, &unshared);
+        assert_private(&guard, mount.tag());
         assert_eq!(guard.json()["revision"], first_revision);
         assert_eq!(guard.json()["has_shares"], false);
         scene.send(None, Method::Get, &unshared, None).await.assert_status(401);
@@ -3507,7 +3497,7 @@ async fn an_end_that_was_left_keeps_its_time_and_takes_later_points(app: Applica
         let resent = scene
             .patch(&format!("/trips/{uuid}"), json!({ "ended_at_ms": at(6) }))
             .await;
-        assert_refused(&resent, "ended_at_ms", "api.error.out_of_range", &format!("{mount:?}"));
+        assert_refused(&resent, "ended_at_ms", "api.error.out_of_range", mount.tag());
     }
 
     Ok(())
@@ -3579,7 +3569,7 @@ async fn a_cut_that_cannot_be_made_is_refused_and_changes_nothing(app: Applicati
         let scene = Scene::on(&app, mount).await?;
         let running = scene.trip_with(10).await;
         let refused = scene.trim(&running, json!({ "from_seq": 2 })).await;
-        assert_refused(&refused, "trip", "api.error.trip_running", &format!("{mount:?}"));
+        assert_refused(&refused, "trip", "api.error.trip_running", mount.tag());
         assert_eq!(points_stored(&running).await, 10);
 
         let uuid = scene.ended_trip(10).await;
@@ -3613,7 +3603,7 @@ async fn a_cut_that_cannot_be_made_is_refused_and_changes_nothing(app: Applicati
             ),
         ] {
             let refused = scene.trim(&uuid, ends.clone()).await;
-            assert_refused(&refused, field, key, &format!("{mount:?} {ends}"));
+            assert_refused(&refused, field, key, mount.tag());
         }
         assert_eq!(scene.summary(&uuid).await, before, "{mount:?}");
         assert_eq!(points_stored(&uuid).await, 7, "{mount:?}");

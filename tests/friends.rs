@@ -269,12 +269,7 @@ async fn a_username_that_is_not_one_is_refused_with_the_sites_keys(app: Applicat
         ];
         for (body, key) in cases {
             for route in ["/friends", "/blocks"] {
-                assert_refused(
-                    &site.post(&mari, route, body.clone()).await,
-                    "username",
-                    key,
-                    &format!("{mount:?} {route} {body}"),
-                );
+                assert_refused(&site.post(&mari, route, body.clone()).await, "username", key, route);
             }
         }
     }
@@ -317,7 +312,7 @@ async fn every_name_that_cannot_be_asked_gets_the_one_answer_and_no_other(app: A
             closed.username(),
         ] {
             let refused = site.post(&mari, "/friends", json!({ "username": name })).await;
-            assert_refused(&refused, "username", UNAVAILABLE, &format!("{mount:?} {name}"));
+            assert_refused(&refused, "username", UNAVAILABLE, mount.tag());
             answers.push(refused.text());
         }
         assert!(
@@ -346,7 +341,7 @@ async fn every_name_that_cannot_be_asked_gets_the_one_answer_and_no_other(app: A
                 &site.post(&mari, "/blocks", json!({ "username": name })).await,
                 "username",
                 UNAVAILABLE,
-                name,
+                "unavailable account",
             );
         }
         // A person who takes no requests may still ask, and asking them back is accepting: the two requests are
@@ -937,13 +932,13 @@ async fn a_deleted_accounts_token_is_told_so_on_every_social_route_and_a_revoked
         let answer = site
             .send(Some(&mari), method, &route, Some(json!({ "username": ola.username() })))
             .await;
-        assert_eq!(answer.status().as_u16(), 401, "{route}");
+        assert_eq!(answer.status().as_u16(), 401, "{method:?}");
         assert_eq!(
             answer.json(),
             json!({ "message": "api.error.account_deleted" }),
-            "{route}"
+            "{method:?}"
         );
-        assert_private(&answer, &route);
+        assert_private(&answer, "deleted account");
     }
 
     Ok(())
@@ -1083,8 +1078,8 @@ async fn the_cuts_only_a_friendships_shares_kept_go_when_it_is_removed_blocked_o
 
         for uuid in [&by_removal, &by_block, &by_deletion, &for_everyone, &both] {
             let (cuts, cells) = stored_cuts(uuid).await;
-            assert_eq!(cuts, 1, "{mount:?} {uuid}: a cut for the share");
-            assert!(cells > 0, "{mount:?} {uuid}: and its cells");
+            assert_eq!(cuts, 1, "{mount:?}: a cut for the share");
+            assert!(cells > 0, "{mount:?}: and its cells");
         }
 
         // Ola is removed: the trip only shared with her loses its cut, the others keep theirs.

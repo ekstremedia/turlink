@@ -7,7 +7,7 @@ mod accounts;
 #[path = "support/later_read.rs"]
 mod later_read;
 
-use accounts::{PASSWORD, account};
+use accounts::{account, other_password, test_password};
 use app::mail::{Change, ResetPasswordMail, SecurityMail};
 use app::models::{ApiToken, User};
 use app::support::Locale;
@@ -21,7 +21,6 @@ use laravel::testing::prelude::*;
 use later_read::change_after_the_first_read;
 use serde_json::{Value, json};
 
-const NEW: &str = "battery-staple";
 /// `APP_URL` of these tests: a site that is neither the machine's own nor turlink.no, so that a link says where
 /// its address came from.
 const SITE: &str = "http://turlink.test";
@@ -251,7 +250,7 @@ async fn the_whole_way_in_every_language(app: Application) -> laravel::Result<()
             .form([
                 ("token", token(&link)),
                 ("email", user.email.as_str()),
-                ("password", NEW),
+                ("password", other_password()),
             ])
             .await;
         done.assert_redirect_to(locale.path("/profile"))
@@ -268,7 +267,7 @@ async fn the_whole_way_in_every_language(app: Application) -> laravel::Result<()
                             && !body.contains(&handle)
                             && !body.contains(&user.email)
                             && !body.contains(token(&link))
-                            && !body.contains(NEW)
+                            && !body.contains(other_password())
                     })
                 })
         });
@@ -278,8 +277,8 @@ async fn the_whole_way_in_every_language(app: Application) -> laravel::Result<()
             .assert_inertia()
             .flash("notice", "account.notice.password_reset")
             .equals("auth.user.username", handle.as_str());
-        assert_eq!(login_status(&app, &user.email, PASSWORD).await, 422);
-        assert_eq!(login_status(&app, &user.email, NEW).await, 200);
+        assert_eq!(login_status(&app, &user.email, test_password()).await, 422);
+        assert_eq!(login_status(&app, &user.email, other_password()).await, 200);
     }
 
     Ok(())
@@ -295,7 +294,7 @@ async fn the_link_is_built_from_the_sites_own_address_whatever_the_request_says(
         name: "Mari \"M\", <Eksempel>",
         username: "mari",
         email: "mari+tur&kart@example.com",
-        password: PASSWORD,
+        password: test_password(),
     })
     .await?;
 
@@ -309,7 +308,7 @@ async fn the_link_is_built_from_the_sites_own_address_whatever_the_request_says(
     let link = links(&mail).pop().expect("a link");
     assert!(link.ends_with("?email=mari%2Btur%26kart%40example%2Ecom"), "{link}");
     assert_page(&app, &link, Some("mari")).await;
-    choose(&app, &user.email, token(&link), NEW)
+    choose(&app, &user.email, token(&link), other_password())
         .await
         .assert_redirect_to("/profile");
 
@@ -364,17 +363,17 @@ async fn a_link_works_once_and_only_the_newest_one_for_an_hour(app: Application)
 
     // Replaced.
     assert_page(&app, &first, None).await;
-    refused(&app, &first, &user.email, NEW, DEAD).await;
+    refused(&app, &first, &user.email, other_password(), DEAD).await;
     assert_eq!(stored_password(&user).await?, before);
 
     // Used.
     assert_page(&app, &second, Some("mari")).await;
-    choose(&app, &user.email, token(&second), NEW)
+    choose(&app, &user.email, token(&second), other_password())
         .await
         .assert_redirect_to("/profile");
     assert_page(&app, &second, None).await;
     let changed = stored_password(&user).await?;
-    refused(&app, &second, &user.email, "a-third-password", DEAD).await;
+    refused(&app, &second, &user.email, &User::new_password(), DEAD).await;
     assert_eq!(stored_password(&user).await?, changed);
 
     // Too old: alive at 59 minutes, dead at 61.
@@ -384,7 +383,7 @@ async fn a_link_works_once_and_only_the_newest_one_for_an_hour(app: Application)
     assert_page(&app, &third, Some("mari")).await;
     app.travel(2.minutes());
     assert_page(&app, &third, None).await;
-    refused(&app, &third, &user.email, "a-third-password", DEAD).await;
+    refused(&app, &third, &user.email, &User::new_password(), DEAD).await;
     assert_eq!(stored_password(&user).await?, changed);
 
     Ok(())
@@ -400,8 +399,8 @@ async fn a_link_is_for_one_address_and_dies_when_the_account_changes_it(app: App
 
     let karis = link.replace("mari%40", "kari%40");
     assert_page(&app, &karis, None).await;
-    refused(&app, &link, &kari.email, NEW, DEAD).await;
-    refused(&app, &link, "nobody@example.com", NEW, DEAD).await;
+    refused(&app, &link, &kari.email, other_password(), DEAD).await;
+    refused(&app, &link, "nobody@example.com", other_password(), DEAD).await;
     assert_page(&app, &format!("/reset-password/{}", token(&link)), None).await;
     assert_page(&app, "/reset-password/not-a-token?email=mari%40example.com", None).await;
     assert_eq!(stored_password(&kari).await?, before);
@@ -412,7 +411,7 @@ async fn a_link_is_for_one_address_and_dies_when_the_account_changes_it(app: App
     })
     .await?;
     assert_page(&app, &link, None).await;
-    refused(&app, &link, "mari@example.com", NEW, DEAD).await;
+    refused(&app, &link, "mari@example.com", other_password(), DEAD).await;
 
     Ok(())
 }
@@ -426,13 +425,17 @@ async fn the_new_password_follows_the_rules_of_a_new_account_and_a_refusal_keeps
     let before = stored_password(&user).await?;
     let link = link_for(&app, &mail, &user).await;
 
-    refused(&app, &link, &user.email, "", "account.error.password_required").await;
-    refused(&app, &link, &user.email, "seven77", "account.error.password_short").await;
+    for (length, error) in [
+        (0, "account.error.password_required"),
+        (7, "account.error.password_short"),
+    ] {
+        refused(&app, &link, &user.email, &other_password()[..length], error).await;
+    }
     refused(&app, &link, &user.email, &"ø".repeat(37), "account.error.password_long").await;
     assert_eq!(stored_password(&user).await?, before);
     assert!(mail.queued::<SecurityMail>().is_empty());
 
-    choose(&app, &user.email, token(&link), "eight888")
+    choose(&app, &user.email, token(&link), &other_password()[..8])
         .await
         .assert_redirect_to("/profile");
 
@@ -475,7 +478,7 @@ async fn every_sign_in_ends_but_the_passkeys_and_other_accounts(app: Application
     let sign_in = async |user: &User| {
         let response = app
             .post("/login")
-            .form([("email", user.email.as_str()), ("password", PASSWORD)])
+            .form([("email", user.email.as_str()), ("password", test_password())])
             .await;
         response.assert_redirect_to("/profile");
         response
@@ -484,7 +487,7 @@ async fn every_sign_in_ends_but_the_passkeys_and_other_accounts(app: Application
     let karis = sign_in(&kari).await;
     let phone = app
         .post("/api/auth/login")
-        .json(json!({ "email": mari.email, "password": PASSWORD }))
+        .json(json!({ "email": mari.email, "password": test_password() }))
         .await
         .json()["token"]
         .as_str()
@@ -492,7 +495,7 @@ async fn every_sign_in_ends_but_the_passkeys_and_other_accounts(app: Application
         .to_owned();
 
     let link = link_for(&app, &mail, &mari).await;
-    choose(&app, &mari.email, token(&link), NEW)
+    choose(&app, &mari.email, token(&link), other_password())
         .await
         .assert_redirect_to("/profile");
 
@@ -534,11 +537,13 @@ async fn a_reset_that_cannot_end_the_sign_ins_changes_nothing_and_keeps_the_link
         .statement()
         .await?;
 
-    choose(&app, &user.email, token(&link), NEW).await.assert_status(500);
+    choose(&app, &user.email, token(&link), other_password())
+        .await
+        .assert_status(500);
 
     assert_eq!(stored_password(&user).await?, before);
     db::query!("DROP TRIGGER fail ON api_tokens").statement().await?;
-    choose(&app, &user.email, token(&link), NEW)
+    choose(&app, &user.email, token(&link), other_password())
         .await
         .assert_redirect_to("/profile");
 
@@ -551,11 +556,11 @@ async fn a_browser_signed_in_to_the_account_stays_signed_in(app: Application) ->
     let user = account("mari").await?;
     let here = app
         .post("/login")
-        .form([("email", user.email.as_str()), ("password", PASSWORD)])
+        .form([("email", user.email.as_str()), ("password", test_password())])
         .await;
     let there = app
         .post("/login")
-        .form([("email", user.email.as_str()), ("password", PASSWORD)])
+        .form([("email", user.email.as_str()), ("password", test_password())])
         .await;
     let link = link_for(&app, &mail, &user).await;
 
@@ -572,7 +577,7 @@ async fn a_browser_signed_in_to_the_account_stays_signed_in(app: Application) ->
         .form([
             ("token", token(&link)),
             ("email", user.email.as_str()),
-            ("password", NEW),
+            ("password", other_password()),
         ])
         .await;
 
@@ -608,7 +613,7 @@ async fn a_browser_signed_in_to_another_account_is_told_so_and_stays_on_its_own(
     let kari = account("kari").await?;
     let karis = app
         .post("/login")
-        .form([("email", kari.email.as_str()), ("password", PASSWORD)])
+        .form([("email", kari.email.as_str()), ("password", test_password())])
         .await;
     let link = link_for(&app, &mail, &mari).await;
 
@@ -625,7 +630,7 @@ async fn a_browser_signed_in_to_another_account_is_told_so_and_stays_on_its_own(
         .form([
             ("token", token(&link)),
             ("email", mari.email.as_str()),
-            ("password", NEW),
+            ("password", other_password()),
         ])
         .await;
 
@@ -636,8 +641,8 @@ async fn a_browser_signed_in_to_another_account_is_told_so_and_stays_on_its_own(
         .assert_inertia()
         .flash("notice", "account.notice.password_reset_other")
         .equals("auth.user.username", "kari");
-    assert_eq!(login_status(&app, &mari.email, NEW).await, 200);
-    assert_eq!(login_status(&app, &kari.email, PASSWORD).await, 200);
+    assert_eq!(login_status(&app, &mari.email, other_password()).await, 200);
+    assert_eq!(login_status(&app, &kari.email, test_password()).await, 200);
 
     Ok(())
 }
@@ -657,9 +662,11 @@ async fn twenty_requests_an_hour_and_ten_tries_a_minute_are_allowed_from_one_add
     ask(&app, Locale::Nb, "one-more@example.com").await.assert_status(429);
 
     for _ in 0..10 {
-        choose(&app, "nobody@example.com", "guess", NEW).await.assert_redirect();
+        choose(&app, "nobody@example.com", "guess", other_password())
+            .await
+            .assert_redirect();
     }
-    choose(&app, "nobody@example.com", "guess", NEW)
+    choose(&app, "nobody@example.com", "guess", other_password())
         .await
         .assert_status(429)
         .assert_header("cache-control", "private, no-store")
@@ -690,7 +697,7 @@ async fn the_forms_are_refused_from_another_site_without_a_token(app: Applicatio
             .form([
                 ("token", token(&link)),
                 ("email", user.email.as_str()),
-                ("password", NEW),
+                ("password", other_password()),
             ])
             .await,
     ] {
@@ -920,7 +927,11 @@ async fn a_post_no_reset_page_would_send_is_a_dead_link_and_leaves_nothing_in_th
     ] {
         app.post("/en/reset-password")
             .with_cookies_from(&opened)
-            .form([(token_field, posted), (email_field, address), ("password", NEW)])
+            .form([
+                (token_field, posted),
+                (email_field, address),
+                ("password", other_password()),
+            ])
             .await
             .assert_redirect_to("/en/reset-password/invalid?email=")
             .assert_invalid_messages(&[("email", DEAD)]);
@@ -934,7 +945,9 @@ async fn a_post_no_reset_page_would_send_is_a_dead_link_and_leaves_nothing_in_th
     assert_page(&app, "/en/reset-password/invalid?email=", None).await;
     assert_eq!(stored_password(&user).await?, before);
     // The link itself still works.
-    choose(&app, email, real, NEW).await.assert_redirect_to("/profile");
+    choose(&app, email, real, other_password())
+        .await
+        .assert_redirect_to("/profile");
 
     Ok(())
 }
@@ -964,8 +977,12 @@ async fn a_refusal_goes_back_to_the_link_whatever_page_was_loaded_since(app: App
     let elsewhere = app.get("/en/login").with_cookies_from(&opened).await;
 
     for (email, password, key) in [
-        (user.email.as_str(), "short", "account.error.password_short"),
-        ("nobody@example.com", NEW, DEAD),
+        (
+            user.email.as_str(),
+            &other_password()[..5],
+            "account.error.password_short",
+        ),
+        ("nobody@example.com", other_password(), DEAD),
     ] {
         let response = choose_from(&app, &elsewhere, &link, email, password).await;
         let back = if email == user.email {
@@ -989,7 +1006,7 @@ async fn the_way_out_after_a_reset_is_a_full_page_load(app: Application) -> lara
     let guest = app.get("/login").await;
     let link = link_for(&app, &mail, &mari).await;
 
-    let done = choose_from(&app, &guest, &link, &mari.email, NEW).await;
+    let done = choose_from(&app, &guest, &link, &mari.email, other_password()).await;
 
     // A new document, without the reset page's referrer policy. The notice is still there when it is read.
     done.assert_status(409).assert_header("x-inertia-location", "/profile");
@@ -1003,12 +1020,12 @@ async fn the_way_out_after_a_reset_is_a_full_page_load(app: Application) -> lara
     // Signed in to another account: the same, with the other notice.
     let karis = app
         .post("/login")
-        .form([("email", "kari@example.com"), ("password", PASSWORD)])
+        .form([("email", "kari@example.com"), ("password", test_password())])
         .await;
     app.freeze_time();
     app.travel(61.seconds());
     let link = link_for(&app, &mail, &mari).await;
-    let done = choose_from(&app, &karis, &link, &mari.email, "a-third-password").await;
+    let done = choose_from(&app, &karis, &link, &mari.email, &User::new_password()).await;
     done.assert_status(409).assert_header("x-inertia-location", "/profile");
     app.get("/profile")
         .with_cookies_from(&done)
@@ -1039,7 +1056,7 @@ async fn a_password_set_right_after_the_reset_leaves_the_browser_signed_out(app:
         .statement()
         .await?;
 
-    let done = choose_from(&app, &opened, &link, &user.email, NEW).await;
+    let done = choose_from(&app, &opened, &link, &user.email, other_password()).await;
 
     done.assert_status(409).assert_header("x-inertia-location", "/login");
     app.get("/profile/edit")
@@ -1069,7 +1086,7 @@ async fn a_link_that_stops_working_during_the_reset_is_refused_in_our_words(app:
         .statement()
         .await?;
 
-    choose(&app, &user.email, token(&link), NEW)
+    choose(&app, &user.email, token(&link), other_password())
         .await
         .assert_redirect_to(link.as_str())
         .assert_invalid_messages(&[("email", DEAD)]);
@@ -1089,7 +1106,7 @@ async fn a_ban_that_lands_during_the_reset_keeps_the_password(app: Application) 
     // Of the column's own type: Postgres refuses a statement it has already planned whose columns change type.
     change_after_the_first_read("banned_at", "localtimestamp(6)").await?;
 
-    choose(&app, &user.email, token(&link), NEW)
+    choose(&app, &user.email, token(&link), other_password())
         .await
         .assert_redirect_to(link.as_str())
         .assert_invalid_messages(&[("email", "account.error.banned")]);
@@ -1114,7 +1131,7 @@ async fn what_is_no_email_address_is_a_dead_link(app: Application) -> laravel::R
     }
     assert_page(&app, "/reset-password/a%00b?email=mari%40example.com", None).await;
     for email in ["a\0b", "mari\0@example.com"] {
-        choose(&app, email, token, NEW)
+        choose(&app, email, token, other_password())
             .await
             .assert_invalid_messages(&[("email", DEAD)]);
     }
@@ -1147,7 +1164,7 @@ async fn the_token_is_never_written_to_the_session(app: Application) -> laravel:
     assert!(kept.contains("login"), "{kept}");
     assert!(!kept.contains(token(&link)), "{kept}");
 
-    let refused = choose_from(&app, &opened, &link, &user.email, "short").await;
+    let refused = choose_from(&app, &opened, &link, &user.email, &other_password()[..5]).await;
     refused.assert_redirect_to(link.as_str());
     let kept = stored().await?.expect("a session");
     assert!(!kept.contains(token(&link)), "{kept}");
@@ -1194,14 +1211,14 @@ async fn changing_the_email_alerts_only_the_old_verified_address_on_each_mount(
                 request.token(&token).await
             }
         };
-        edit(&user.email, PASSWORD)
+        edit(&user.email, test_password())
             .await
             .assert_status(if index == 0 { 302 } else { 200 });
         edit(&new, "wrong")
             .await
             .assert_status(if index == 0 { 302 } else { 422 });
         assert!(mail.queued::<SecurityMail>().is_empty());
-        edit(&new, PASSWORD)
+        edit(&new, test_password())
             .await
             .assert_status(if index == 0 { 302 } else { 200 });
         mail.assert_queued_times::<SecurityMail>(1);
@@ -1212,12 +1229,12 @@ async fn changing_the_email_alerts_only_the_old_verified_address_on_each_mount(
                 && !notice.has_to(&new)
                 && [notice.html(), notice.text()].into_iter().all(|body| {
                     body.is_some_and(|body| {
-                        !body.contains(&new) && !body.contains(&user.email) && !body.contains(PASSWORD)
+                        !body.contains(&new) && !body.contains(&user.email) && !body.contains(test_password())
                     })
                 })
         });
         // The new mailbox has never been verified, even if a stale authenticated model still says otherwise.
-        edit(&format!("later{index}@example.com"), PASSWORD)
+        edit(&format!("later{index}@example.com"), test_password())
             .await
             .assert_status(if index == 0 { 302 } else { 200 });
         mail.assert_queued_times::<SecurityMail>(1);
@@ -1230,21 +1247,21 @@ async fn a_burst_of_sign_ins_cannot_silence_a_password_change(app: Application) 
     let mail = mail::fake();
     let user = account("walker").await?;
     for _ in 0..4 {
-        assert_eq!(login_status(&app, &user.email, PASSWORD).await, 200);
+        assert_eq!(login_status(&app, &user.email, test_password()).await, 200);
     }
     mail.assert_queued_times::<SecurityMail>(3);
     let change = async |current: &str| {
         app.put("/es/profile/password")
             .acting_as(&user)
             .from("/es/profile/edit")
-            .form([("current_password", current), ("password", NEW)])
+            .form([("current_password", current), ("password", other_password())])
             .await
     };
     change("wrong")
         .await
         .assert_redirect_back_with_errors(&["current_password"]);
     mail.assert_queued_times::<SecurityMail>(3);
-    change(PASSWORD).await.assert_redirect_to("/es/profile");
+    change(test_password()).await.assert_redirect_to("/es/profile");
     mail.assert_queued_times::<SecurityMail>(4);
     mail.assert_queued_where::<SecurityMail>(|notice| {
         notice.has_to(&user.email)
@@ -1263,7 +1280,7 @@ async fn a_reset_on_an_unverified_address_sends_no_follow_up(app: Application) -
     })
     .await?;
     let link = link_for(&app, &mail, &user).await;
-    choose(&app, &user.email, token(&link), NEW)
+    choose(&app, &user.email, token(&link), other_password())
         .await
         .assert_redirect_to("/profile");
     assert!(mail.queued::<SecurityMail>().is_empty());
@@ -1275,7 +1292,7 @@ async fn a_failed_security_notice_does_not_undo_an_address_change(app: Applicati
     let user = account("walker").await?;
     app.put("/profile")
         .acting_as(&user)
-        .form([("current_password", PASSWORD), ("email", "new@example.com")])
+        .form([("current_password", test_password()), ("email", "new@example.com")])
         .await
         .assert_redirect_to("/profile");
     assert_eq!(User::find(user.id).await?.unwrap().email, "new@example.com");
@@ -1314,7 +1331,7 @@ async fn production_offers_nothing_while_its_mail_only_goes_to_the_log(app: Appl
         app.get(locale.path("/reset-password/token?email=mari%40example.com"))
             .await
             .assert_not_found();
-        choose_in(&app, locale, "mari@example.com", "token", NEW)
+        choose_in(&app, locale, "mari@example.com", "token", other_password())
             .await
             .assert_not_found();
     }
@@ -1340,7 +1357,7 @@ async fn a_reset_is_a_recent_sign_in(app: Application) -> laravel::Result<()> {
     let user = account("mari").await?;
     let link = link_for(&app, &mail, &user).await;
 
-    let done = choose(&app, &user.email, token(&link), NEW).await;
+    let done = choose(&app, &user.email, token(&link), other_password()).await;
 
     done.assert_redirect_to("/profile");
     app.post("/profile/passkeys/options")

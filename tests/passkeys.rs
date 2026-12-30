@@ -18,7 +18,7 @@ use laravel::model::create;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use serde_json::{Value, json};
-use support::accounts::{PASSWORD, kari, mari};
+use support::accounts::{kari, mari, other_password, test_password};
 use support::{Authenticator, b64, rival, unb64};
 
 const RP_ID: &str = "turlink.no";
@@ -32,7 +32,7 @@ const KEY_ERROR: &str = "account.error.passkey";
 /// Logs in with the password (the first login on a device) and returns the response that holds the session.
 async fn password_login(app: &Application, email: &str) -> TestResponse {
     app.post("/login")
-        .form([("email", email), ("password", PASSWORD)])
+        .form([("email", email), ("password", test_password())])
         .await
 }
 
@@ -773,7 +773,7 @@ async fn registering_and_logging_in_with_a_passkey_are_recent_sign_ins(app: Appl
             ("name", "Per Eksempel"),
             ("username", "per"),
             ("email", "per@example.com"),
-            ("password", PASSWORD),
+            ("password", test_password()),
         ])
         .await;
     registered.assert_redirect_to("/profile");
@@ -807,7 +807,7 @@ async fn changing_the_password_is_a_recent_sign_in_and_logging_out_elsewhere_is_
     let changed = app
         .put("/profile/password")
         .with_cookies_from(&elsewhere)
-        .form([("current_password", PASSWORD), ("password", "battery-staple")])
+        .form([("current_password", test_password()), ("password", "battery-staple")])
         .await;
     changed.assert_redirect_to("/profile");
     start_adding(&app, &changed).await.assert_ok();
@@ -820,7 +820,7 @@ async fn the_password_gives_a_recent_sign_in_and_a_new_session_id(app: Applicati
     mari().await?;
     let session = an_old_sign_in(&app).await;
 
-    let confirmed = confirm(&app, &session, PASSWORD).await;
+    let confirmed = confirm(&app, &session, test_password()).await;
 
     confirmed.assert_status(204);
     start_adding(&app, &confirmed).await.assert_ok();
@@ -836,7 +836,7 @@ async fn a_wrong_or_missing_password_confirms_nothing(app: Application) -> larav
     let mut session = an_old_sign_in(&app).await;
 
     for (password, key) in [
-        ("wrong-password".to_owned(), "account.error.password_wrong"),
+        (other_password().to_owned(), "account.error.password_wrong"),
         (String::new(), "account.error.password_required"),
         ("x".repeat(73), "account.error.password_long"),
     ] {
@@ -857,14 +857,14 @@ async fn wrong_passwords_in_the_dialog_count_with_the_logins(app: Application) -
 
     // Five wrong ones here, then even the right one is refused, here and on the login form.
     for _ in 0..5 {
-        session = confirm(&app, &session, "wrong-password").await;
+        session = confirm(&app, &session, other_password()).await;
         session.assert_invalid_messages(&[("password", "account.error.password_wrong")]);
     }
-    let throttled = confirm(&app, &session, PASSWORD).await;
+    let throttled = confirm(&app, &session, test_password()).await;
     throttled.assert_invalid_messages(&[("password", "account.error.throttled")]);
     unconfirmed(&start_adding(&app, &throttled).await);
     app.post("/login")
-        .json(json!({ "email": "mari@example.com", "password": PASSWORD }))
+        .json(json!({ "email": "mari@example.com", "password": test_password() }))
         .await
         .assert_invalid_messages(&[("email", "account.error.throttled")]);
 
@@ -872,10 +872,10 @@ async fn wrong_passwords_in_the_dialog_count_with_the_logins(app: Application) -
     let karis = password_login(&app, "kari@example.com").await;
     for _ in 0..5 {
         app.post("/login")
-            .form([("email", "kari@example.com"), ("password", "wrong-password")])
+            .form([("email", "kari@example.com"), ("password", other_password())])
             .await;
     }
-    confirm(&app, &karis, PASSWORD)
+    confirm(&app, &karis, test_password())
         .await
         .assert_invalid_messages(&[("password", "account.error.throttled")]);
 
@@ -889,9 +889,9 @@ async fn a_right_password_clears_the_count_of_wrong_ones(app: Application) -> la
 
     for round in 0..2 {
         for _ in 0..4 {
-            session = confirm(&app, &session, "wrong-password").await;
+            session = confirm(&app, &session, other_password()).await;
         }
-        session = confirm(&app, &session, PASSWORD).await;
+        session = confirm(&app, &session, test_password()).await;
         assert_eq!(session.status(), 204, "round {round}");
     }
 
@@ -902,9 +902,9 @@ async fn a_right_password_clears_the_count_of_wrong_ones(app: Application) -> la
 #[laravel::test]
 async fn passwords_tried_at_once_are_counted_before_they_are_checked(app: Application) -> laravel::Result<()> {
     let user = mari().await?;
-    // `PASSWORD` at bcrypt cost 9, where the tests hash at 4: looking takes so long that every one of the eight
+    // `test_password()` at bcrypt cost 9, where the tests hash at 4: looking takes so long that every one of the eight
     // is at the count before the first has been answered.
-    let (id, slow) = (user.id, "$2y$09$wbysXV6ic2lOYdQkE3hoh.YeiBPgl9bAO1bRe.Uw8syMiORlJ8B7S");
+    let (id, slow) = (user.id, support::accounts::test_hash(9));
     db::query!("UPDATE users SET password = {slow} WHERE id = {id}")
         .update()
         .await?;
@@ -912,7 +912,7 @@ async fn passwords_tried_at_once_are_counted_before_they_are_checked(app: Applic
     let wrong = || {
         app.post("/profile/confirm")
             .acting_as(&user)
-            .json(json!({ "password": "wrong-password" }))
+            .json(json!({ "password": other_password() }))
     };
     let (a, b, c, d, e, f, g, h) = tokio::join!(wrong(), wrong(), wrong(), wrong(), wrong(), wrong(), wrong(), wrong());
 
@@ -1018,7 +1018,7 @@ async fn confirming_is_for_a_signed_in_account(app: Application) {
         "/profile/confirm/passkey",
     ] {
         app.post(path)
-            .json(json!({ "password": PASSWORD }))
+            .json(json!({ "password": test_password() }))
             .await
             .assert_status(401);
     }
@@ -1398,7 +1398,7 @@ async fn every_way_of_failing_is_the_same_answer(app: Application) -> laravel::R
     let session = password_login(&app, "mari@example.com").await;
     app.delete("/profile")
         .with_cookies_from(&session)
-        .form([("password", PASSWORD)])
+        .form([("password", test_password())])
         .await;
     let started = start_login(&app, "").await;
     answers.push(log_in(&app, &started, &phone, 1).await);
@@ -1762,7 +1762,7 @@ async fn a_ceremony_request_from_another_site_is_refused_without_a_token(app: Ap
         app.post("/profile/confirm")
             .header("sec-fetch-site", elsewhere)
             .with_cookies_from(&session)
-            .json(json!({ "password": PASSWORD }))
+            .json(json!({ "password": test_password() }))
             .await,
         app.post("/profile/confirm/passkey/options")
             .header("sec-fetch-site", elsewhere)
@@ -1897,7 +1897,7 @@ async fn deleting_the_account_deletes_its_passkeys_and_no_one_elses(app: Applica
 
     app.delete("/profile")
         .with_cookies_from(&session)
-        .form([("password", PASSWORD)])
+        .form([("password", test_password())])
         .await;
 
     assert!(passkeys_of(&mari).await.is_empty());

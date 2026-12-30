@@ -12,7 +12,7 @@ use laravel::Application;
 use laravel::db;
 use laravel::testing::prelude::*;
 use serde_json::{Value, json};
-use support::people::{Method, Mount, PASSWORD, Site, T0};
+use support::people::{Method, Mount, Site, T0, test_password};
 
 fn directory() -> PathBuf {
     std::env::temp_dir().join(format!("live-logs-{}", std::process::id()))
@@ -50,7 +50,7 @@ async fn no_position_secret_or_token_is_logged(app: Application) {
     let pair = site.befriend(&owner, &friend).await;
     let token = app
         .post("/api/auth/login")
-        .json(json!({ "email": owner.user.email, "password": PASSWORD }))
+        .json(json!({ "email": owner.user.email, "password": test_password() }))
         .await
         .json()["token"]
         .as_str()

@@ -16,7 +16,7 @@ use laravel::testing::prelude::*;
 use serde_json::{Value, json};
 use std::ops::RangeInclusive;
 
-pub use super::accounts::PASSWORD;
+pub use super::accounts::test_password;
 
 /// 2025-12-18 10:00:00 UTC.
 pub const T0: i64 = 1_766_052_000_000;
@@ -95,7 +95,7 @@ impl<'a> Site<'a> {
             name: format!("{} Eksempel", handle.to_uppercase()),
             username: format!("{handle}_{tag}"),
             email: format!("{handle}_{tag}@example.com"),
-            password: PASSWORD,
+            password: test_password(),
         })
         .await?;
         let token = ApiToken::issue(&user, Some("Pixel 9")).await?;
@@ -300,26 +300,26 @@ pub fn leaks(document: &Value, count: usize, left: Option<&RangeInclusive<usize>
 // ---------------------------------------------------------------------------------------------
 
 /// `private, no-store`: no cache between the client and the server may keep the answer.
-pub fn assert_private(response: &TestResponse, what: &str) {
+#[track_caller]
+pub fn assert_private(response: &TestResponse, what: &'static str) {
     for part in ["private", "no-store"] {
         assert!(
             response
                 .header("cache-control")
                 .is_some_and(|value| value.contains(part)),
-            "{what}: {:?}",
-            response.header("cache-control")
+            "{what} is missing cache directive {part}"
         );
     }
 }
 
 /// The 422 of one refused field: its key as `message`, and as the field's only error.
-pub fn assert_refused(response: &TestResponse, field: &str, key: &str, what: &str) {
-    assert_eq!(response.status().as_u16(), 422, "{what}: {}", response.text());
+/// Accept only static case labels so a failure cannot print a request path, body or username.
+#[track_caller]
+pub fn assert_refused(response: &TestResponse, field: &str, key: &str, what: &'static str) {
+    assert_eq!(response.status().as_u16(), 422, "{what}");
     assert_private(response, what);
-    assert_eq!(
-        response.json(),
-        json!({ "message": key, "errors": { field: [key] } }),
-        "{what}: {}",
-        response.text()
+    assert!(
+        response.json() == json!({ "message": key, "errors": { field: [key] } }),
+        "{what}: expected only {key} for {field}"
     );
 }

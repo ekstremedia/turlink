@@ -696,7 +696,10 @@ mod tests {
     fn the_tools_get_the_stacks_address_and_port_and_no_secret() {
         assert!(PASSED.contains(&"APP_URL") && PASSED.contains(&"SERVER_PORT"));
         for secret in ["KEY", "SECRET", "PASSWORD", "TOKEN", "DATABASE", "REDIS"] {
-            assert!(PASSED.iter().all(|name| !name.contains(secret)), "{secret}");
+            assert!(
+                PASSED.iter().all(|name| !name.contains(secret)),
+                "a private setting was passed to Mark"
+            );
         }
     }
 }

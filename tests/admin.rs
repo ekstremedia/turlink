@@ -21,7 +21,7 @@ use laravel::testing::prelude::*;
 use laravel::testing::{TestRequest, TestResponse};
 use laravel::time::ToSpan;
 use serde_json::{Map, Value, json};
-use support::accounts::{PASSWORD, account, administrator};
+use support::accounts::{account, administrator, other_password, test_password};
 use support::{Authenticator, b64};
 
 const RP_ID: &str = "turlink.no";
@@ -83,7 +83,7 @@ const ROUTES: &[(&str, &str, Needs)] = &[
 async fn sign_in(app: &Application, user: &User) -> TestResponse {
     let response = app
         .post("/login")
-        .form([("email", user.email.as_str()), ("password", PASSWORD)])
+        .form([("email", user.email.as_str()), ("password", test_password())])
         .await;
     response.assert_redirect_to("/profile");
 
@@ -104,7 +104,7 @@ async fn open_door(app: &Application, user: &User) -> TestResponse {
     let opened = app
         .post("/admin/confirm")
         .with_cookies_from(&session)
-        .form([("password", PASSWORD)])
+        .form([("password", test_password())])
         .await;
     opened.assert_redirect_to("/admin");
 
@@ -522,7 +522,7 @@ async fn a_write_without_a_confirmation_does_nothing_and_asks_again(app: Applica
     let opened = app
         .post("/admin/confirm")
         .with_cookies_from(&door)
-        .form([("password", PASSWORD)])
+        .form([("password", test_password())])
         .await;
     opened.assert_redirect_to("/admin/users?page=2");
     app.post("/admin/probe")
@@ -555,7 +555,7 @@ async fn a_script_is_told_to_confirm_again_and_the_door_still_knows_the_page(app
     // The script goes to the confirm page, which says why.
     let door = app.get("/admin/confirm").with_cookies_from(&stopped).await;
     door.assert_ok().assert_see("admin.confirm.again");
-    confirm_with(&app, &door, PASSWORD)
+    confirm_with(&app, &door, test_password())
         .await
         .assert_redirect_to("/admin/users/7");
 
@@ -642,7 +642,7 @@ async fn only_the_accounts_password_opens_the_door(app: Application) -> laravel:
     let admin = administrator("mari").await?;
     let session = sign_in(&app, &admin).await;
 
-    let refused = confirm_with(&app, &session, "wrong-password").await;
+    let refused = confirm_with(&app, &session, other_password()).await;
     refused.assert_invalid_messages(&[("password", "account.error.password_wrong")]);
     app.get("/admin")
         .with_cookies_from(&refused)
@@ -650,7 +650,7 @@ async fn only_the_accounts_password_opens_the_door(app: Application) -> laravel:
         .assert_redirect_to("/admin/confirm");
 
     let stopped = app.get("/admin").with_cookies_from(&refused).await;
-    let opened = confirm_with(&app, &stopped, PASSWORD).await;
+    let opened = confirm_with(&app, &stopped, test_password()).await;
     opened.assert_redirect_to("/admin");
     app.get("/admin").with_cookies_from(&opened).await.assert_ok();
 
@@ -666,12 +666,12 @@ async fn the_door_and_the_login_share_one_count_of_wrong_passwords(app: Applicat
     // Wrong at the login form, then refused at the door with the right password.
     for _ in 0..5 {
         app.post("/login")
-            .form([("email", mari.email.as_str()), ("password", "wrong-password")])
+            .form([("email", mari.email.as_str()), ("password", other_password())])
             .await;
     }
     app.post("/admin/confirm")
         .acting_as(&mari)
-        .json(json!({ "password": PASSWORD }))
+        .json(json!({ "password": test_password() }))
         .await
         .assert_invalid_messages(&[("password", "account.error.throttled")]);
 
@@ -679,12 +679,12 @@ async fn the_door_and_the_login_share_one_count_of_wrong_passwords(app: Applicat
     for _ in 0..5 {
         app.post("/admin/confirm")
             .acting_as(&kari)
-            .json(json!({ "password": "wrong-password" }))
+            .json(json!({ "password": other_password() }))
             .await
             .assert_invalid_messages(&[("password", "account.error.password_wrong")]);
     }
     app.post("/login")
-        .json(json!({ "email": kari.email, "password": PASSWORD }))
+        .json(json!({ "email": kari.email, "password": test_password() }))
         .await
         .assert_invalid_messages(&[("email", "account.error.throttled")]);
 
@@ -707,7 +707,7 @@ async fn add_passkey(app: &Application, session: &TestResponse, device: &mut Aut
 async fn add_app_passkey(app: &Application, user: &User, device: &mut Authenticator) {
     let token = app
         .post("/api/auth/login")
-        .json(json!({ "email": user.email, "password": PASSWORD, "device": "Pixel 9" }))
+        .json(json!({ "email": user.email, "password": test_password(), "device": "Pixel 9" }))
         .await
         .json()["token"]
         .as_str()
@@ -782,7 +782,7 @@ async fn a_passkey_added_without_a_confirmation_does_not_open_the_door(app: Appl
     let again = app
         .post("/profile/confirm")
         .with_cookies_from(&opened)
-        .json(json!({ "password": PASSWORD }))
+        .json(json!({ "password": test_password() }))
         .await;
     again.assert_status(204);
     add_passkey(&app, &again, &mut late).await;
@@ -960,7 +960,7 @@ async fn logging_out_closes_the_door(app: Application) -> laravel::Result<()> {
     let again = app
         .post("/login")
         .with_cookies_from(&gone)
-        .form([("email", admin.email.as_str()), ("password", PASSWORD)])
+        .form([("email", admin.email.as_str()), ("password", test_password())])
         .await;
     again.assert_redirect_to("/profile");
 
@@ -1018,7 +1018,7 @@ async fn the_browsers_cookie_alone_meets_a_closed_door(app: Application) -> lara
         .and_then(|cookie| cookie.split(';').next())
         .expect("the browser's cookie")
         .to_owned();
-    confirm_with(&app, &session, PASSWORD)
+    confirm_with(&app, &session, test_password())
         .await
         .assert_redirect_to("/admin");
 
@@ -1122,7 +1122,7 @@ async fn the_door_speaks_the_language_of_its_address(app: Application) -> larave
     let session = sign_in(&app, &admin).await;
     app.post("/en/admin/confirm")
         .with_cookies_from(&session)
-        .form([("password", PASSWORD)])
+        .form([("password", test_password())])
         .await
         .assert_redirect_to("/en/admin");
 
@@ -1209,7 +1209,7 @@ async fn the_door_gives_a_recent_sign_in_by_password_and_by_passkey(app: Applica
         let opened = if with_passkey {
             confirm_with_passkey(&app, &session, &phone).await
         } else {
-            confirm_with(&app, &session, PASSWORD).await
+            confirm_with(&app, &session, test_password()).await
         };
 
         assert_eq!(may_add(&app, &opened).await, 200, "passkey: {with_passkey}");
@@ -1231,7 +1231,7 @@ async fn confirming_on_the_profile_does_not_open_the_door(app: Application) -> l
     let by_password = app
         .post("/profile/confirm")
         .with_cookies_from(&session)
-        .json(json!({ "password": PASSWORD }))
+        .json(json!({ "password": test_password() }))
         .await;
     by_password.assert_status(204);
     let stopped = app.get("/admin").with_cookies_from(&by_password).await;
@@ -1346,7 +1346,7 @@ async fn no_form_and_no_api_can_make_an_administrator(app: Application) -> larav
             ("name", "Ola Eksempel"),
             ("username", "ola"),
             ("email", "ola@example.com"),
-            ("password", PASSWORD),
+            ("password", test_password()),
             ("is_admin", "true"),
         ])
         .await
@@ -1354,7 +1354,7 @@ async fn no_form_and_no_api_can_make_an_administrator(app: Application) -> larav
     app.post("/api/auth/register")
         .json(json!({
             "name": "Per Eksempel", "username": "per", "email": "per@example.com",
-            "password": PASSWORD, "is_admin": true,
+            "password": test_password(), "is_admin": true,
         }))
         .await
         .assert_status(201);
