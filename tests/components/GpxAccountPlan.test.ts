@@ -21,7 +21,7 @@ vi.mock('../../resources/js/map', () => ({
     startTripMap: ({ cursor }: { cursor: { fromGraph(metres: number): void } }) => {
         map.cursors.push(cursor);
         return {
-            viewer: { getMap: () => null },
+            viewer: { getMap: () => null, onStyleLoad: () => () => {} },
             destroy: () => {},
             setTrack: () => {},
             setSuggestions: () => {},
