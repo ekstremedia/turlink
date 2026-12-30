@@ -24,15 +24,16 @@ async function scratch(t) {
     const log = () => readFileSync(join(root, 'psql.log'), 'utf8');
     // Whose token it is stands beside its hash.
     const who = (hash) => new RegExp(`hash=${hash} -v username=(\\S+)`).exec(log())[1];
-    const walks = {};
+    const walks = new Map();
     const shares = [];
     const answers = (method, url, body, hash) => {
         if (url.includes('route-photos')) return { photos };
-        if (url === '/api/trips') return { trips: Object.values(walks).filter((walk) => walk.owner === who(hash)) };
+        if (url === '/api/trips') return { trips: [...walks.values()].filter((walk) => walk.owner === who(hash)) };
         if (url === '/api/friends') return { friendships: [{ id: 9, user: { username: 'boss' } }] };
         const [, uuid, rest] = /^\/api\/trips\/([^/]+)(.*)$/.exec(url);
         if (deleted.includes(uuid)) return null;
-        const walk = (walks[uuid] ??= { uuid, owner: who(hash), points: [] });
+        if (!walks.has(uuid)) walks.set(uuid, { uuid, owner: who(hash), points: [] });
+        const walk = walks.get(uuid);
         if (rest === '/points') walk.points.push(...body.points);
         else if (rest === '/unshared') return { revision: 'made-up' };
         else if (rest) shares.push({ uuid, rest, ...body });
@@ -50,6 +51,7 @@ async function scratch(t) {
         else if (method === 'POST' && url.includes('route-photos')) photos.push({ url, ...body });
         const answer = response.statusCode === 401 ? {} : answers(method, url, body, hash);
         if (!answer) response.statusCode = 404;
+        response.setHeader('content-type', 'application/json');
         response.end(JSON.stringify(answer ?? {}));
     }).listen(0, 'localhost');
     await once(server, 'listening');
@@ -128,9 +130,9 @@ test('each person gets walks of Trollstien, and the friend shares one', async (t
     const { walks, shares, run } = await scratch(t);
     const first = await run();
     assert.equal(first.code, 0, first.error);
-    const owners = Object.values(walks).map((walk) => walk.owner);
+    const owners = [...walks.values()].map((walk) => walk.owner);
     assert.deepEqual(owners, ['boss', 'boss', 'boss', 'tester', 'tester', 'vennvennesen']);
-    for (const { name, points, started_at_ms: start, ended_at_ms: end } of Object.values(walks)) {
+    for (const { name, points, started_at_ms: start, ended_at_ms: end } of walks.values()) {
         assert.match(name, /Trollstien/);
         assert.ok(points.length > 500 && points.every((point, seq) => point.seq === seq));
         assert.deepEqual([points[0].t, points.at(-1).t], [start, end]);
@@ -139,19 +141,19 @@ test('each person gets walks of Trollstien, and the friend shares one', async (t
     assert.equal(shares.length, 1);
     assert.deepEqual([shares[0].rest, shares[0].username, shares[0].revision], ['/friend-share/9', 'boss', 'made-up']);
 
-    const before = JSON.stringify(walks);
+    const before = JSON.stringify([...walks.values()]);
     assert.equal((await run()).code, 0);
-    assert.equal(JSON.stringify(walks), before, 'a second run adds nothing');
+    assert.equal(JSON.stringify([...walks.values()]), before, 'a second run adds nothing');
 });
 
 test('somebody with walks of their own gets none, and a deleted one stays deleted', async (t) => {
     const { walks, deleted, run } = await scratch(t);
-    walks.own = { uuid: 'own', owner: 'boss', ended_at_ms: 1 };
+    walks.set('own', { uuid: 'own', owner: 'boss', ended_at_ms: 1 });
     deleted.push('00000000-0000-4000-8000-000000000004');
     const ran = await run();
     assert.equal(ran.code, 0, ran.error);
     assert.deepEqual(
-        Object.values(walks).map((walk) => walk.owner),
+        [...walks.values()].map((walk) => walk.owner),
         ['boss', 'tester', 'vennvennesen'],
     );
 });

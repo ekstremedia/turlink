@@ -1594,7 +1594,7 @@
         "bin/sync-tables.txt": "ab7b6898c76da9f401dba664",
         "docker/supervisor/supervisord.conf": "171899898320d1d194dc6e70",
         "tests/worktree.test.mjs": "7c8c2bf07c1927855eac3a5e",
-        "tests/example_data.test.mjs": "db5d5917631821ac15126c00",
+        "tests/example_data.test.mjs": "369203193bbadb09da477399",
         "tests/ci.test.mjs": "416fc682fcc6008043c3f0b3",
         "tests/worktree_refusals.test.mjs": "1ffae149268cb19bc5ea614f",
         "tests/worktree_remove.test.mjs": "4fa9bc924a8688e40df9ab45",
