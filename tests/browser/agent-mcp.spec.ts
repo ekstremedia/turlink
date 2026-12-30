@@ -701,8 +701,9 @@ async function markBrowser(browser: Browser, live: boolean) {
                 expect(continued.position.t).toBeGreaterThan(moved.position.t + 10_000);
                 expect(continued.projection_version).toBeGreaterThan(moved.projection_version);
                 await expect.poll(() => rendered(continued.position), { timeout: 10_000 }).toBe(true);
-                const segments = await trail();
-                expect(segments?.length).toBe(2);
+                // The trail is out of sight while the server confirms the next position.
+                let segments: Awaited<ReturnType<typeof trail>>;
+                await expect.poll(async () => (segments = await trail())?.length, { timeout: 10_000 }).toBe(2);
                 expect(JSON.stringify(segments?.[0]) === JSON.stringify(beforeGap?.[0])).toBe(true);
                 expect((await stranger.request.get(display)).status()).toBe(404);
                 // There is no accessible header in fullscreen when the focused marker goes away.
