@@ -61,7 +61,8 @@
         "changelog.note.route_profile",
         "changelog.note.route_authors",
         "changelog.note.follow_panel",
-        "changelog.note.route_photos"
+        "changelog.note.route_photos",
+        "changelog.note.map_links"
     ],
     "published": [
         {
