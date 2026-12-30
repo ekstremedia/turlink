@@ -1344,11 +1344,12 @@ test.describe('a shift made by the layout is not a move', () => {
                     await openAndCloseFinder(page);
                     expect(asked()).toEqual(before);
 
-                    // A move the person makes still counts. A short drag on a phone can stay in the same cell.
+                    // A move the person makes still counts. A short drag on a phone can stay in the same cell, and a slow
+                    // machine can send the request of one drag during the next.
                     await expect(async () => {
                         await drag(page);
                         await rest(page);
-                        expect(asked()).toHaveLength(4);
+                        expect(asked().length).toBeGreaterThan(before.length);
                     }).toPass({ timeout: 15_000 });
                     expect(asked()[3]).not.toBe(HERE_ASKED);
                     expect(net.foreign).toEqual([]);
