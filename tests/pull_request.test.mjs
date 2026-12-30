@@ -37,6 +37,9 @@ test('the changelog needs a new bullet in Unreleased, not a moved line or a chan
     const before = '# Changelog\n\n## Unreleased\n\n- First\n- Second\n\n## Previous\n- Old';
     assert.ok(hasNewEntry(before, before.replace('- First', '- New fix\n- First')));
     assert.ok(!hasNewEntry(before, before));
+    assert.ok(!hasNewEntry(before, before.replace('- First', '- First.')));
+    assert.ok(!hasNewEntry(before, before.replace('- First', '- First\n- First')));
+    assert.ok(hasNewEntry(before, before.replace('- First', '- First\n  with a new detail\n- First')));
     assert.ok(!hasNewEntry(before, before.replace('- Old', '- Different')));
     assert.ok(!hasNewEntry(before, before.replace('- First\n- Second', '- Second\n- First')));
     assert.ok(!hasNewEntry(before, before.replace('- First', '-    ')));
@@ -78,7 +81,9 @@ test('editing the body or review reruns only the read-only contribution check', 
     assert.equal(checkout.with['persist-credentials'], false);
     assert.equal(checkout.with['fetch-depth'], 2);
     for (const step of job.steps) assert.doesNotMatch(step.run ?? '', /\$\{\{/);
-    assert.match(job.steps.at(-1).run, /node bin\/check-pr\.mjs/);
+    const run = job.steps.at(-1).run;
+    assert.match(run, /git show HEAD\^1:bin\/check-pr\.mjs/);
+    assert.match(run, /node "\$checker" --github/);
 });
 
 test('the CLI checks the working tree locally and both parents of the test merge on Actions', (t) => {
@@ -95,7 +100,7 @@ test('the CLI checks the working tree locally and both parents of the test merge
         spawnSync(process.execPath, [resolve('bin/check-pr.mjs'), ...args], {
             cwd,
             encoding: 'utf8',
-            env: { ...process.env, RUNNER_TEMP: cwd },
+            env: { ...process.env, RUNNER_TEMP: cwd, OUTSIDE: 'true' },
         });
     git('init', '-q', '-b', 'main');
     mkdirSync(join(cwd, '.github'));

@@ -6,9 +6,10 @@ import { pathToFileURL } from 'node:url';
 const read = (path) => readFileSync(path, 'utf8');
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trimEnd();
 
+const templatePath = '.github/pull_request_template.md';
+
 /** Derive the required headings and confirmations from the repository template. */
-export function checkDescription(body) {
-    const template = read('.github/pull_request_template.md');
+export function checkDescription(body, template = read(templatePath)) {
     const text = (body ?? '').replaceAll('\r', '').replace(/<!--[\s\S]*?(?:-->|$)/g, '');
     const errors = [];
     const sections = new Map();
@@ -32,17 +33,22 @@ export function checkDescription(body) {
 }
 
 function entries(changelog) {
-    const section = changelog.split(/^## /m).find((part) => part.startsWith('Unreleased\n'));
+    const section = changelog
+        .replaceAll('\r', '')
+        .split(/^## /m)
+        .find((part) => part.startsWith('Unreleased\n'));
     return (section ?? '')
-        .split('\n')
-        .filter((line) => /^- +\S/.test(line))
-        .map((line) => line.trimEnd());
+        .split(/^- +/m)
+        .slice(1)
+        .map((entry) => entry.trim().replace(/\s+/g, ' '))
+        .filter(Boolean);
 }
 
 /** Look only at developer notes. Published release notes are a separate list. */
 export function hasNewEntry(before, after) {
-    const previous = new Set(entries(before));
-    return entries(after).some((line) => !previous.has(line));
+    const previous = entries(before);
+    const current = entries(after);
+    return current.length > previous.length && current.some((entry) => !previous.includes(entry));
 }
 
 /** GitHub returns reviews oldest first. A comment alone does not change the last decision. */
@@ -53,26 +59,31 @@ export function needsApproval(pull, reviews) {
     return decision?.state !== 'APPROVED' || decision.commit_id !== pull.head.sha;
 }
 
-function check(file) {
-    const hosted = file === '--github';
-    const metadata = (name) => JSON.parse(read(process.env.RUNNER_TEMP + '/' + name + '.json'));
-    const pull = hosted ? metadata('pull') : null;
-    const errors = checkDescription(hosted ? pull.body : read(file));
-    // Actions checks out GitHub's test merge. Its first parent is the base and its second is the submitted revision.
-    const base = hosted ? 'HEAD^1' : git('merge-base', 'HEAD', process.argv[3] ?? 'origin/main');
+function checkChange(body, base, template) {
+    const errors = checkDescription(body, template);
     if (!hasNewEntry(git('show', base + ':CHANGELOG.md'), read('CHANGELOG.md'))) {
         errors.push('Add a bullet under ## Unreleased in CHANGELOG.md.');
     }
-    if (hosted && git('rev-parse', 'HEAD^2') !== pull.head.sha) {
-        errors.push('The branch changed. Check the run on the latest commit.');
-    } else if (hosted && needsApproval(pull, metadata('reviews').flat())) {
+    return errors;
+}
+
+function checkGitHub() {
+    const metadata = (name) => JSON.parse(read(process.env.RUNNER_TEMP + '/' + name + '.json'));
+    const pull = metadata('pull');
+    // GitHub's test merge has the base as its first parent and the submitted revision as its second.
+    if (git('rev-parse', 'HEAD^2') !== pull.head.sha)
+        return ['The branch changed. Check the run on the latest commit.'];
+    const template = process.env.OUTSIDE === 'true' ? git('show', 'HEAD^1:' + templatePath) : read(templatePath);
+    const errors = checkChange(pull.body, 'HEAD^1', template);
+    if (needsApproval(pull, metadata('reviews').flat())) {
         errors.push('Waiting for the repository owner to approve the latest commit on GitHub.');
     }
     return errors;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-    const errors = check(process.argv[2]);
+    const [, , file, base = 'origin/main'] = process.argv;
+    const errors = file === '--github' ? checkGitHub() : checkChange(read(file), git('merge-base', 'HEAD', base));
     for (const error of errors) console.error(error);
     if (errors.length) process.exitCode = 1;
 }

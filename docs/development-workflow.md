@@ -18,6 +18,7 @@ instructions or paid review service. You are responsible for the diff and the ev
    git worktree add --no-track -b fix/missing-pin ../turlink-missing-pin upstream/main
    cd ../turlink-missing-pin
    make context
+   npm ci
    ```
 
    With a direct clone, [make worktree](getting-started.md#a-site-for-a-worktree) also sets up a site.
@@ -37,6 +38,8 @@ instructions or paid review service. You are responsible for the diff and the ev
 - Add a new bullet under **Unreleased** in [CHANGELOG.md](../CHANGELOG.md). Follow the
   [change checklist](../CONTRIBUTING.md#changes-that-need-something-extra) for user-facing notes, translations,
   documentation, licences and API compatibility.
+- For API, map and recording changes, check the shared fixtures and name the affected clients. Say which
+  Android and iOS checks you ran or skipped. You can contribute without access to the app repositories.
 - Read the complete diff against the base, including generated files. Check privacy, access control, races,
   query costs and unintended files. Never lower a budget, skip a test or change coverage exclusions to get green.
 
@@ -66,8 +69,12 @@ A contributor can open a PR to request that review. An agent review cannot grant
   opened by the repository owner from a branch here, it also waits for the owner's GitHub approval of the latest
   commit. This includes bot PRs. Editing the description or submitting a review reruns this small job separately.
   A new push requires another approval. Fill in the same template and changelog for dependency updates.
+- **Only administrators can merge** into `main`. A separate GitHub rule requires a current PR, resolved
+  conversations and passing checks even for administrators. There is no automatic merge of incoming PRs.
 - **Maintainers** inspect [untrusted diffs safely](../CONTRIBUTING.md#reviewing-a-pull-request), especially changes
-  to workflows, this check and the rules themselves. A check can verify that answers exist, not that they are true.
+  to workflows, this check and the rules themselves. Outside PRs use the base branch's checker and template.
+  A PR can also propose edits to the workflow that calls the checker, so verify the approval and the final diff
+  on GitHub before enabling auto-merge. The check cannot verify the truth of the answers.
   Allowing a CI run is separate from approving a change. Never give a fork secrets or run its code with write access.
 - Keep the branch current with `main`, resolve conversations and investigate failed jobs. Reproduce failures and
   fix the cause. Retry a transient failure only with a reason. Keep related corrections in one push.

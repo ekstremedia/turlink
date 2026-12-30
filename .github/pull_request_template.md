@@ -1,10 +1,11 @@
 ## What and why
 
+<!-- Report security or privacy problems privately using SECURITY.md. -->
 <!-- What changes for someone using or maintaining TurLink? Link the issue if there is one. Use Closes #123 only for completed work. -->
 
 ## How I checked it
 
-<!-- Commands and results, including the regression test for a fix. Say what you skipped and why. -->
+<!-- Commands and results, including the regression test for a fix. For shared changes, name affected clients. Say what you skipped and why. -->
 
 ## Visual review
 

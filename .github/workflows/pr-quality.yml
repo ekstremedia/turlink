@@ -37,4 +37,12 @@ jobs:
                   fetch-depth: 2
 
             - name: Check the description, changelog and approval
-              run: node bin/check-pr.mjs --github
+              env:
+                  OUTSIDE: ${{ github.event.pull_request.user.id != github.event.repository.owner.id || github.event.pull_request.head.repo.id != github.event.repository.id }}
+              run: |
+                  checker=bin/check-pr.mjs
+                  if [[ "$OUTSIDE" == true ]]; then
+                      checker="$RUNNER_TEMP/check-pr.mjs"
+                      git show HEAD^1:bin/check-pr.mjs > "$checker"
+                  fi
+                  node "$checker" --github
