@@ -9,6 +9,12 @@
             <div>
                 <h1>{{ t["sources.heading"] }}</h1>
                 <p>{{ t["sources.intro"] }}</p>
+                {% if repository_href is defined -%}
+                <div class="guide-code">
+                    <span>{{ t["sources.open_source"] }}</span>
+                    <a class="onward" href="{{ repository_href }}" rel="noreferrer">{% include "partials.github" %}{{ t["sources.github"] }}</a>
+                </div>
+                {%- endif %}
                 <label class="guide-search control" hidden>
                     <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
                     <input type="search" autocomplete="off" aria-label="{{ t['sources.search'] }}" placeholder="{{ t['sources.search_hint'] }}">

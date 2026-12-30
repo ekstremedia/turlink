@@ -3,6 +3,7 @@
 // teardown after a timeout too, with the limit it has here. A spec that owns something imports `test` from this file.
 import type { ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
+import { createServer } from 'node:net';
 import { test as base } from '@playwright/test';
 
 /** How long a process has to leave after SIGTERM before it is killed. */
@@ -20,6 +21,16 @@ export function own(close: () => Promise<unknown>) {
     const run = () => (closing ??= close());
     owned.push(run);
     return run;
+}
+
+/** A loopback port for a test that starts its own server. */
+export async function freePort() {
+    const socket = createServer().listen(0, '127.0.0.1');
+    await once(socket, 'listening');
+    const address = socket.address();
+    if (!address || typeof address === 'string') throw new Error('No loopback port');
+    await new Promise<void>((done) => socket.close(() => done()));
+    return String(address.port);
 }
 
 /** Ends a process, by force when it does not leave in time. */

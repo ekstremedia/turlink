@@ -1,0 +1,46 @@
+{# An interlude on a local build. This document has no dependency on the assets being replaced. #}
+<!DOCTYPE html>
+<html lang="{{ locale }}" data-theme="dark">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>{{ t["rebuilding.title"] }}</title>
+        {% include "partials.theme" %}
+        <style>{{ css | safe }}</style>
+        <noscript><meta http-equiv="refresh" content="6"></noscript>
+    </head>
+    <body>
+        <main>
+            {% include "partials.campsite" %}
+            <h1>{{ t["rebuilding.title"] }}</h1>
+            <p role="status">{{ t["rebuilding.message"] }}</p>
+        </main>
+        <script>
+            // A restart briefly drops connections. Only the ready server may replace this document.
+            async function check() {
+                const controller = new AbortController();
+                const timeout = setTimeout(() => controller.abort(), 5000);
+                try {
+                    const response = await fetch('/', {
+                        method: 'HEAD',
+                        headers: { 'X-TurLink-Rebuild': '1' },
+                        cache: 'no-store',
+                        credentials: 'omit',
+                        redirect: 'error',
+                        signal: controller.signal,
+                    });
+                    if (response.ok) {
+                        location.reload();
+                        return;
+                    }
+                } catch {
+                    // Supervisor is between processes.
+                } finally {
+                    clearTimeout(timeout);
+                }
+                setTimeout(check, 3000);
+            }
+            setTimeout(check, 3000);
+        </script>
+    </body>
+</html>

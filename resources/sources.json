@@ -507,6 +507,7 @@
                 "id": "lucide",
                 "links": [
                     ["sources.link.lucide", "https://lucide.dev/"],
+                    ["sources.link.feather", "https://github.com/feathericons/feather/blob/main/icons/github.svg"],
                     ["sources.link.isc_mit", "https://lucide.dev/license"]
                 ]
             }

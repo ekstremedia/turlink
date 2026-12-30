@@ -39,6 +39,11 @@
     text-decoration: underline;
     text-underline-offset: 4px;
 }
+/* Let the link wrap with the sentence while keeping a full touch target. */
+.answers p .onward {
+    display: inline;
+    padding-block: 12px;
+}
 @media (min-width: 700px) {
     .answers .quiet-main {
         padding: 48px 0 88px;

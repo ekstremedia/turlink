@@ -57,6 +57,8 @@ done
 . bin/lib/deploy-ui.project.sh
 # shellcheck source=bin/lib/services-banner.sh
 . bin/lib/services-banner.sh
+# shellcheck source=bin/lib/rebuilding.sh
+. bin/lib/rebuilding.sh
 
 finished() {
 	printf "\n  %s●%s %s%s%s\n\n" "$C_GREEN" "$C_RESET" "$C_BOLD" "$1" "$C_RESET"
@@ -206,7 +208,7 @@ fi
 SERVER_PORT=$(read_env SERVER_PORT)
 case "$PROFILE" in
 host-prod) HEALTH_URL="http://127.0.0.1:${SERVER_PORT:-8000}/up" ;;
-docker) HEALTH_URL="http://127.0.0.1:$(read_env APP_PORT | grep . || echo 8140)/up" ;;
+docker) HEALTH_URL=$(docker_health_url) ;;
 container) HEALTH_URL="http://127.0.0.1:${SERVER_PORT:-8140}/up" ;;
 *) HEALTH_URL='' ;;
 esac
@@ -376,18 +378,10 @@ app_container_ready() {
 	echo "container ready (waited ${waited}s for its entrypoint)"
 }
 
-health_check() {
-	local tries=0
-	until curl -fsS --max-time 2 "$HEALTH_URL" >/dev/null 2>&1; do
-		tries=$((tries + 1))
-		if [ "$tries" -ge 30 ]; then
-			echo "no 200 from $HEALTH_URL after 30s"
-			return 1
-		fi
-		sleep 1
-	done
-	echo "$HEALTH_URL answered 200"
-}
+if [ "$DRY_RUN" != 1 ] && { [ "$PROFILE" = docker ] || [ "$PROFILE" = container ]; }; then
+	begin_rebuild
+	ui_on_exit_add finish_rebuild
+fi
 
 if [ "$PROFILE" = docker ]; then
 	ui_begin up "Starting containers"

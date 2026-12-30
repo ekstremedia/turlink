@@ -5,6 +5,13 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Show a waiting page during local Docker builds and return to the requested address after restart. Keep the GitHub
+  notices compatible with the previous server while a deploy updates templates.
+
+- Add `make update-web` to pull and rebuild just the Docker web server, with `NO_PULL=1` for local edits.
+
+- Link to TurLink’s source code from the homepage footer and the sources guide, and explain how to contribute on the About page.
+
 - Give contributors and coding agents one review process. Check the PR description, changelog and approval
   separately so text edits do not restart the test suite (#52).
 

@@ -72,6 +72,7 @@ impl Checkout {
             "bin/lib/deploy-ui.sh",
             "bin/lib/deploy-ui.project.sh",
             "bin/lib/services-banner.sh",
+            "bin/lib/rebuilding.sh",
             "bin/lib/wasm.sh",
         ] {
             fs::copy(repo().join(script), dir.join(script)).unwrap();
@@ -357,6 +358,7 @@ esac
 shift
 echo "$*" >>calls
 if [ "$1" = cargo ]; then
+    [ ! -d storage/app/rebuilding ] || exit 1
     [ "$SCENARIO" != build ] || exit 1
     touch building
     tries=0
@@ -795,6 +797,80 @@ fn a_local_env_without_docker_builds_and_migrates_but_restarts_nothing() {
     assert!(run.stdout.contains("profile=host-local"), "{}", run.stdout);
     assert!(run.stdout.contains("cargo build --release"));
     assert!(!run.stdout.contains("supervisorctl"));
+}
+
+/// Updating a running Docker site needs only the current branch, the Rust build and the web process.
+#[test]
+fn update_web_only_restarts_the_web_server_after_a_successful_build() {
+    let checkout = Checkout::with_env(LOCAL_ENV);
+    checkout.use_docker();
+    let pull = "TOOL git pull --ff-only\n";
+    let build = "TOOL docker compose exec -T turlink cargo build --release --locked\n";
+    let restart = "TOOL docker compose exec -T turlink supervisorctl restart server\n";
+    for (flag, prefix) in [("NO_PULL=0", pull), ("NO_PULL=1", "")] {
+        let run = checkout.run("make", &["-s", "update-web", flag]);
+        assert!(run.ok, "{}", run.stderr);
+        assert_eq!(
+            run.stdout,
+            format!("{prefix}{build}{restart}http://127.0.0.1:8140/up answered 200\n")
+        );
+    }
+
+    write_stub(
+        &checkout.dir.join("bin"),
+        "docker",
+        "#!/bin/sh\necho \"TOOL docker $*\"\nexit 1\n",
+    );
+    let failed = checkout.run("make", &["-s", "update-web"]);
+    assert!(!failed.ok);
+    assert_eq!(failed.stdout, format!("{pull}{build}"));
+
+    checkout.supervise(&checkout.dir);
+    let refused = checkout.run("make", &["-s", "update-web"]);
+    assert!(!refused.ok && refused.stderr.contains("refusing"), "{}", refused.stderr);
+    assert!(refused.stdout.is_empty(), "{}", refused.stdout);
+}
+
+/// A command must keep its own marker until health is confirmed, then clear it even on failure.
+#[test]
+fn local_builds_show_the_waiting_page_through_the_health_check() {
+    if skipped_in_container("local_builds_show_the_waiting_page_through_the_health_check") {
+        return;
+    }
+    for target in ["update-web", "deploy"] {
+        let checkout = Checkout::with_env(&format!("{LOCAL_ENV}APP_PORT='8151' # a second checkout\n"));
+        checkout.use_docker();
+        let bin = checkout.dir.join("bin");
+        let markers = checkout.dir.join("storage/app/rebuilding");
+        write_stub(
+            &bin,
+            "curl",
+            r#"#!/bin/sh
+if test -f storage/app/rebuilding/job.*; then echo "$*" > healthy; fi
+"#,
+        );
+        let run = checkout.run("make", &[target, "NO_PULL=1", "PLAIN=1"]);
+        assert!(run.ok, "{target}: {}{}", run.stdout, run.stderr);
+        let health = fs::read_to_string(checkout.dir.join("healthy")).unwrap();
+        assert!(health.contains("http://127.0.0.1:8151/up"), "{health}");
+        assert!(!markers.exists());
+
+        write_stub(
+            &bin,
+            "docker",
+            r#"#!/bin/sh
+case "$*" in
+    'compose version') exit 0 ;;
+    *'compose ps'*) echo running ;;
+    *'cargo build'*) test -f storage/app/rebuilding/job.* && touch building; exit 1 ;;
+esac
+"#,
+        );
+        let failed = checkout.run("make", &[target, "NO_PULL=1", "PLAIN=1"]);
+        assert!(!failed.ok);
+        assert!(checkout.dir.join("building").exists(), "{target}: {}", failed.stderr);
+        assert!(!markers.exists());
+    }
 }
 
 /// The three service lines of the banner, as `make up` and `make deploy` both print them.

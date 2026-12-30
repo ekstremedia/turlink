@@ -34,10 +34,18 @@ and whether the server offers username suggestions.
 
 | Command | What it does |
 | --- | --- |
+| `make update-web` | Fast-forwards the current branch, builds Rust in the running app container and restarts only the web server. Use `NO_PULL=1` for local edits. |
 | `make deploy NO_PULL=1` | Builds your changes, migrates and restarts |
 | `make restart` | Restarts the containers to read app settings again. For Compose settings such as ports or `DOCKER_MAIL_HOST`, run `make up` |
 | `make cmd c='route:list'` | Runs a command of the app |
 | `make down` | Stops the containers. `make clean` also **deletes the database** |
+
+Use `make update-web` for server code, translations and styles embedded in public pages. A failed pull or build stops
+the update before the restart. Use `make deploy` when you also need migrations, frontend assets or updated workers.
+
+Once the local server has this feature, visits during `make update-web` and `make deploy` show a campsite while
+the build runs. The browser waits through the restart and opens the address you asked for, including its query and
+fragment. Pages already open stay put. Production keeps serving the current site during the build.
 
 `make help` lists the rest.
 

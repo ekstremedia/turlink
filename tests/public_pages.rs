@@ -101,7 +101,8 @@ const SIGNED_IN: [&str; 5] = ["/statistikk", "/profil", "/profil/", "/venner", "
 /// Inlining the heart and removing the two ridge layers measures 35,598 / 35,610 / 35,652 / 35,751.
 /// The shared header with inline flags and a check for the chosen language measures 36,715 / 36,721 / 36,921 / 36,784.
 /// No photo is requested, even after a theme change (tests/browser/front-page.spec.ts).
-const ABOUT_BYTES: usize = 37_106;
+/// The contribution question and its inline repository link bring this to 37,131 / 37,142 / 37,323 / 37,198.
+const ABOUT_BYTES: usize = 37_510;
 
 /// Every public page in every language: the page, the language and the address.
 fn addresses() -> Vec<(PublicPage, Locale, String)> {
@@ -860,6 +861,15 @@ async fn the_questions_are_answered_in_every_language(app: Application) {
                 locale.t(&format!("about.{question}_a")),
             ));
         }
+        let project = format!(
+            r#"<a class="onward" href="https://github.com/ekstremedia/turlink" rel="noreferrer">{}</a>"#,
+            locale.t("about.contribute_project"),
+        );
+        response.assert_see_html(&format!(
+            "<h2>{}</h2>\n                <p>{}</p>",
+            locale.t("about.contribute_q"),
+            locale.t("about.contribute_a").replace("{project}", &project),
+        ));
         for address in ["/", "/kart", "/rediger-kart", "/logg-inn"] {
             response.assert_see_html(&format!(r#"href="{}""#, locale.path(address)));
         }
@@ -1111,6 +1121,11 @@ async fn sources_are_public_cacheable_and_have_the_same_permalinks_in_every_lang
             .assert_status(304);
 
         let html = without_scripts(&page.text());
+        let intro = html.split_once(r#"class="guide-search control""#).unwrap().0;
+        assert!(intro.contains(locale.t("sources.open_source")));
+        assert!(intro.contains(r#"href="https://github.com/ekstremedia/turlink" rel="noreferrer""#));
+        assert!(intro.contains(locale.t("sources.github")));
+
         let mut ids = BTreeSet::new();
         for part in html.split(r#"<article id=""#).skip(1) {
             let (id, content) = part.split_once('"').unwrap();

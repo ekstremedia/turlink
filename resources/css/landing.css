@@ -29,6 +29,10 @@
 .front .quiet-foot nav a {
     min-width: 44px;
 }
+/* The empty end of the icon’s 44 px target can use the page margin, keeping Spanish on two lines at 360 px. */
+.front .quiet-foot .github {
+    margin-right: -16px;
+}
 /* The heading people see on the front page is `.say`, two lines beside an `h1` that only screen readers get; the page of a
    dead `/t/{code}` has a plain `h1`, drawn the same way. */
 .front h1,

@@ -9,6 +9,14 @@
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
+/// The local waiting page must work even while Vite replaces its assets.
+pub static REBUILDING_CSS: LazyLock<String> = LazyLock::new(|| {
+    compact(concat!(
+        include_str!("../../resources/css/tokens.css"),
+        include_str!("../../resources/css/rebuilding.css"),
+    ))
+});
+
 /// The landing page and its two photographs of the ridge.
 pub static LANDING_CSS: LazyLock<String> = LazyLock::new(|| {
     compact(concat!(

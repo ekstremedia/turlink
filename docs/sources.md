@@ -589,9 +589,9 @@ Noto Sans is the typeface for place names on the map. We use the letter shapes p
 
 ### [Lucide and Feather](https://turlink.no/en/kilder#lucide)
 
-Many of our button icons come from Lucide (ISC), including designs originally from Feather (MIT). We draw our own weather symbols using Lucide’s clouds and moons.
+Many of our button icons come from Lucide (ISC), including designs originally from Feather (MIT). We draw our own weather symbols using Lucide’s clouds and moons. The GitHub icon on the homepage and in this guide comes from Feather.
 
-[Lucide](https://lucide.dev/) · [ISC + MIT](https://lucide.dev/license)
+[Lucide](https://lucide.dev/) · [Feather](https://github.com/feathericons/feather/blob/main/icons/github.svg) · [ISC + MIT](https://lucide.dev/license)
 
 <a id="licences"></a>
 

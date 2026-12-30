@@ -147,6 +147,8 @@ export function commands(filter = '', markAvailable = false) {
                       'site-reset':
                           'deletes data: empties one worktree’s own database, after asking, and fills it as a new site; only for a site you made or when the maintainer asks',
                       'site-stop': 'stops the processes of one worktree’s site',
+                      'update-web':
+                          'pulls the current branch unless NO_PULL=1, builds Rust and restarts the Docker web server',
                       'worktree-remove':
                           'deletes data: a worktree’s directory and databases, after asking; only for a worktree you made or when the maintainer asks',
                       mark: 'can create a local synthetic account and trips',

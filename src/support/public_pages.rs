@@ -10,6 +10,9 @@ use laravel::head::{Head, OgImage, OgType};
 use crate::support::Locale;
 use crate::support::locale::SITE_URL;
 
+/// TurLink’s repository, shared by the homepage, About page and sources guide.
+pub const REPOSITORY_URL: &str = "https://github.com/ekstremedia/turlink";
+
 /// The picture beside a shared link, drawn by `npm run share-image`. The services keep it for as long as they like: a
 /// changed picture needs a new name.
 const SHARE_IMAGE: &str = "/images/share.jpg";

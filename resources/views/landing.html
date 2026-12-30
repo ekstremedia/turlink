@@ -71,6 +71,11 @@
                     <a href="{{ sources_href }}">{{ sources_label }}</a>
                     <a href="{{ privacy_href }}">{{ t["nav.about_privacy"] }}</a>
                     <a href="{{ terms_href }}">{{ t["nav.about_terms"] }}</a>
+                    {% if repository_href is defined -%}
+                    <a class="github" href="{{ repository_href }}" rel="noreferrer" aria-label="{{ t['landing.github'] }}" title="{{ t['landing.github'] }}">
+                        {% include "partials.github" %}
+                    </a>
+                    {%- endif %}
                 </nav>
             </footer>
         </div>

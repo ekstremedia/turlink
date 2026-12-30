@@ -10,7 +10,7 @@ use crate::http::handlers::{profile, sessions};
 use crate::support::Locale;
 use crate::support::design::{ABOUT_CSS, CONTOUR_HEART, ICONS};
 use crate::support::locale::SITE_URL;
-use crate::support::public_pages::PublicPage;
+use crate::support::public_pages::{PublicPage, REPOSITORY_URL};
 
 /// Shows the page in `locale`: a plain view like the front page. It is the one page that says who stands behind the site in a way
 /// a search engine can read (`Organization`), because the front page has no room for another script.
@@ -34,6 +34,7 @@ pub fn show(locale: Locale) -> View {
             contours => CONTOUR_HEART,
             icons => &*ICONS,
             home_href => locale.path("/"),
+            repository_href => REPOSITORY_URL,
             map_href => locale.path(PublicPage::Map.path()),
             sources_href => locale.path(PublicPage::Sources.path()) + "#turrutebasen",
             gpx_href => locale.path(PublicPage::Gpx.path()),
