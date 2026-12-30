@@ -163,7 +163,7 @@ The more of your trips pass through a place, the warmer its colour on the map. Y
 
 GPX is a file format for moving routes, tracks and waypoints between apps and GPS devices. TurLink can open and edit these files in your browser.
 
-[GPX 1.1](https://www.topografix.com/gpx.asp) · [GPX tool](https://turlink.no/en/gpx)
+[GPX 1.1](https://www.topografix.com/gpx.asp) · [GPX tool](https://turlink.no/en/rediger-kart)
 
 <a id="google-maps"></a>
 

@@ -1,4 +1,4 @@
-//! The `/gpx` tool page: a public Inertia page that behaves like a static one.
+//! The tool page at `/rediger-kart`: a public Inertia page that behaves like a static one. `/gpx` is its first address.
 //! It runs outside the `web` group, so it must set no cookie, ask browsers to
 //! revalidate (its document names hashed assets that a deploy replaces) and
 //! answer a revalidation with an empty 304.
@@ -16,7 +16,7 @@ async fn storage_notice_names_the_local_map_key_and_the_account_copy(app: Applic
     ] {
         let text = locale.t("gpx.keep.privacy");
         assert!(text.contains(key) && text.contains(account), "{text}");
-        app.get(locale.path("/gpx"))
+        app.get(locale.path("/rediger-kart"))
             .await
             .assert_inertia()
             .satisfies("messages", |messages: serde_json::Value| {
@@ -27,7 +27,7 @@ async fn storage_notice_names_the_local_map_key_and_the_account_copy(app: Applic
 
 #[laravel::test]
 async fn the_gpx_page_is_an_inertia_page(app: Application) {
-    app.get("/gpx")
+    app.get("/rediger-kart")
         .await
         .assert_ok()
         .assert_inertia()
@@ -44,7 +44,12 @@ fn imagery_enabled() -> Application {
 
 #[laravel::test(app = imagery_enabled)]
 async fn the_editor_offers_imagery_without_sending_any_external_address(app: Application) {
-    for path in ["/gpx", "/nn/gpx", "/en/gpx", "/es/gpx"] {
+    for path in [
+        "/rediger-kart",
+        "/nn/rediger-kart",
+        "/en/rediger-kart",
+        "/es/rediger-kart",
+    ] {
         let page = app.get(path).await;
         page.assert_inertia()
             .equals("satelliteEnabled", true)
@@ -60,7 +65,7 @@ async fn the_editor_offers_imagery_without_sending_any_external_address(app: App
 #[laravel::test]
 async fn the_gpx_page_names_itself_in_the_server_html(app: Application) {
     // Set on the server, so the title is there before any JavaScript runs.
-    app.get("/gpx")
+    app.get("/rediger-kart")
         .await
         .assert_ok()
         .assert_see_html("<title data-inertia=\"title\">Åpne og rett GPX-filer på kartet ·");
@@ -68,7 +73,7 @@ async fn the_gpx_page_names_itself_in_the_server_html(app: Application) {
 
 #[laravel::test]
 async fn the_gpx_page_sets_no_cookies_and_must_be_revalidated(app: Application) {
-    app.get("/gpx")
+    app.get("/rediger-kart")
         .await
         .assert_ok()
         .assert_header_missing("set-cookie")
@@ -78,10 +83,10 @@ async fn the_gpx_page_sets_no_cookies_and_must_be_revalidated(app: Application) 
 
 #[laravel::test]
 async fn a_browser_with_the_current_gpx_page_gets_an_empty_304(app: Application) {
-    let first = app.get("/gpx").await;
+    let first = app.get("/rediger-kart").await;
     let etag = first.header("etag").expect("the gpx page sends an ETag");
 
-    let revalidation = app.get("/gpx").header("if-none-match", etag).await;
+    let revalidation = app.get("/rediger-kart").header("if-none-match", etag).await;
 
     revalidation.assert_status(304);
     assert!(revalidation.text().is_empty(), "a 304 carries no body");
@@ -91,12 +96,12 @@ async fn a_browser_with_the_current_gpx_page_gets_an_empty_304(app: Application)
 /// document, and the two must not share a cache entry.
 #[laravel::test]
 async fn an_inertia_visit_gets_json_that_varies_from_the_document(app: Application) {
-    let document = app.get("/gpx").await;
+    let document = app.get("/rediger-kart").await;
     // A visit must send the asset version back, or Inertia answers 409.
     let version = document.assert_inertia().page().version.clone();
 
     let visit = app
-        .get("/gpx")
+        .get("/rediger-kart")
         .header("x-inertia", "true")
         .header("x-inertia-version", &version)
         .await;
@@ -120,11 +125,13 @@ async fn the_gpx_page_stays_small(app: Application) {
     // The offline editor also explains how to keep a draft when the storage is slow. Only the site flag
     // travels when imagery is disabled. The editor has a photo button and an offline error message. The gallery's
     // remaining texts wait for a press. Measured after the build at 32,920 / 32,943 / 32,583 / 34,864 bytes.
+    // The tool's address became /rediger-kart, which the head (canonical, the other languages, the preview, as tags and
+    // as data) and the language links write out: measured at 33,127 / 33,150 / 32,790 / 35,071 bytes.
     const PINS: [(&str, usize); 4] = [
-        ("/gpx", 33_085),
-        ("/nn/gpx", 33_108),
-        ("/en/gpx", 32_746),
-        ("/es/gpx", 35_039),
+        ("/rediger-kart", 33_293),
+        ("/nn/rediger-kart", 33_316),
+        ("/en/rediger-kart", 32_954),
+        ("/es/rediger-kart", 35_246),
     ];
     let mut sizes = Vec::new();
     for (path, pin) in PINS {
@@ -144,10 +151,13 @@ async fn the_gpx_page_stays_small(app: Application) {
 #[laravel::test]
 async fn the_gpx_page_carries_a_message_for_a_browser_that_cannot_run_it(app: Application) {
     let sentences = [
-        ("/gpx", "GPX-verktøyet trenger JavaScript og WebAssembly."),
-        ("/nn/gpx", "GPX-verktøyet treng JavaScript og WebAssembly."),
-        ("/en/gpx", "The GPX tool needs JavaScript and WebAssembly."),
-        ("/es/gpx", "La herramienta GPX necesita JavaScript y WebAssembly."),
+        ("/rediger-kart", "GPX-verktøyet trenger JavaScript og WebAssembly."),
+        ("/nn/rediger-kart", "GPX-verktøyet treng JavaScript og WebAssembly."),
+        ("/en/rediger-kart", "The GPX tool needs JavaScript and WebAssembly."),
+        (
+            "/es/rediger-kart",
+            "La herramienta GPX necesita JavaScript y WebAssembly.",
+        ),
     ];
     for (path, sentence) in sentences {
         let html = app.get(path).await.text();
@@ -184,7 +194,12 @@ async fn only_the_gpx_page_carries_the_unsupported_browser_message(app: Applicat
 /// browser code: `TILES_URL` can move them to a web server or another host of ours.
 #[laravel::test]
 async fn the_gpx_page_says_where_the_map_files_are(app: Application) {
-    for path in ["/gpx", "/nn/gpx", "/en/gpx", "/es/gpx"] {
+    for path in [
+        "/rediger-kart",
+        "/nn/rediger-kart",
+        "/en/rediger-kart",
+        "/es/rediger-kart",
+    ] {
         app.get(path)
             .await
             .assert_ok()
@@ -198,29 +213,52 @@ async fn the_gpx_page_says_where_the_map_files_are(app: Application) {
 // The worker's own behaviour is tested in the browser (tests/browser/offline.spec.ts) and in
 // tests/unit/sw-*.test.ts; what the server owes it is here.
 
-/// Each language of the tool: the address of the page and what its manifest must say.
-const LANGUAGES: [(&str, &str, &str); 4] = [
-    ("nb", "/gpx", "/gpx.webmanifest"),
-    ("nn", "/nn/gpx", "/nn/gpx.webmanifest"),
-    ("en", "/en/gpx", "/en/gpx.webmanifest"),
-    ("es", "/es/gpx", "/es/gpx.webmanifest"),
+/// Each language of the tool: the address of the page, what its manifest is at and the tool's first address. The manifest
+/// and the app's identity stay where they were, so that a browser sees the same app.
+const LANGUAGES: [(&str, &str, &str, &str); 4] = [
+    ("nb", "/rediger-kart", "/gpx.webmanifest", "/gpx"),
+    ("nn", "/nn/rediger-kart", "/nn/gpx.webmanifest", "/nn/gpx"),
+    ("en", "/en/rediger-kart", "/en/gpx.webmanifest", "/en/gpx"),
+    ("es", "/es/rediger-kart", "/es/gpx.webmanifest", "/es/gpx"),
 ];
+
+/// A copy installed at the first address stays there (an iPhone keeps the scope it was installed with), so that address
+/// answers with the tool itself and not with a redirect. The canonical address is the new one.
+#[laravel::test]
+async fn the_first_address_serves_the_tool_and_names_the_new_one(app: Application) {
+    for (_, page, _, first) in LANGUAGES {
+        let old = app.get(first).await;
+        old.assert_ok()
+            .assert_header_missing("location")
+            .assert_header_missing("set-cookie")
+            .assert_header_contains("cache-control", "public")
+            .assert_header_present("etag");
+        old.assert_head()
+            .link("canonical", &format!("https://turlink.no{page}"));
+        let new = app.get(page).await;
+        let (old, new) = (old.assert_inertia(), new.assert_inertia());
+        assert_eq!(old.page().component, new.page().component, "{first}");
+        assert_eq!(old.page().props, new.page().props, "{first}");
+    }
+}
 
 #[laravel::test]
 async fn every_language_of_the_tool_links_its_own_manifest(app: Application) {
-    for (code, page, manifest) in LANGUAGES {
-        let response = app.get(page).await;
-        response.assert_ok();
-        // In the server's own HTML (`data-inertia` marks what the page's head may replace), so a browser finds them
-        // before any script runs.
-        response.assert_see_html(&format!(
-            r#"<link data-inertia="manifest" rel="manifest" href="{manifest}">"#
-        ));
-        response.assert_see_html(r#"rel="apple-touch-icon" href="/icons/gpx-192.png""#);
-        assert!(
-            !response.text().contains("serviceWorker"),
-            "{code}: the document starts no worker; the page's idle code does"
-        );
+    for (code, page, manifest, first) in LANGUAGES {
+        for address in [page, first] {
+            let response = app.get(address).await;
+            response.assert_ok();
+            // In the server's own HTML (`data-inertia` marks what the page's head may replace), so a browser finds them
+            // before any script runs.
+            response.assert_see_html(&format!(
+                r#"<link data-inertia="manifest" rel="manifest" href="{manifest}">"#
+            ));
+            response.assert_see_html(r#"rel="apple-touch-icon" href="/icons/gpx-192.png""#);
+            assert!(
+                !response.text().contains("serviceWorker"),
+                "{code}: the document starts no worker; the page's idle code does"
+            );
+        }
     }
 }
 
@@ -230,8 +268,8 @@ async fn every_language_of_the_tool_links_its_own_manifest(app: Application) {
 #[laravel::test]
 async fn the_toolbar_gets_its_texts_from_the_page_and_nothing_about_who_is_visiting(app: Application) {
     for (path, brand, theme) in [
-        ("/gpx", "TurLink, hjem", "Bruk lyst tema"),
-        ("/en/gpx", "TurLink, home", "Use the light theme"),
+        ("/rediger-kart", "TurLink, hjem", "Bruk lyst tema"),
+        ("/en/rediger-kart", "TurLink, home", "Use the light theme"),
     ] {
         let page = app.get(path).await;
         page.assert_ok().assert_inertia().missing("auth");
@@ -275,7 +313,12 @@ async fn the_toolbar_gets_its_texts_from_the_page_and_nothing_about_who_is_visit
 /// Inertia head (`data-inertia`, replaced by the client) has none beside it.
 #[laravel::test]
 async fn the_gpx_page_has_one_theme_colour_and_it_is_the_one_the_theme_switch_rewrites(app: Application) {
-    for path in ["/gpx", "/nn/gpx", "/en/gpx", "/es/gpx"] {
+    for path in [
+        "/rediger-kart",
+        "/nn/rediger-kart",
+        "/en/rediger-kart",
+        "/es/rediger-kart",
+    ] {
         let html = app.get(path).await.text();
 
         assert_eq!(html.matches(r#"name="theme-color""#).count(), 1, "{path}");
@@ -292,7 +335,7 @@ async fn the_gpx_page_has_one_theme_colour_and_it_is_the_one_the_theme_switch_re
 
 #[laravel::test]
 async fn the_manifest_makes_the_tool_installable_in_its_own_language(app: Application) {
-    for (code, page, manifest) in LANGUAGES {
+    for (code, page, manifest, first) in LANGUAGES {
         let response = app.get(manifest).await;
         response
             .assert_ok()
@@ -303,7 +346,8 @@ async fn the_manifest_makes_the_tool_installable_in_its_own_language(app: Applic
 
         let body = response.json();
         assert_eq!(body["lang"], code);
-        assert_eq!(body["id"], page);
+        // The identity an installed app has had from the start.
+        assert_eq!(body["id"], first);
         // The app opens at the tool and owns only the tool: the landing page and the rest of the site are outside its scope.
         assert_eq!(body["start_url"], page);
         assert_eq!(body["scope"], page);
@@ -330,7 +374,7 @@ async fn the_manifest_makes_the_tool_installable_in_its_own_language(app: Applic
 #[laravel::test]
 async fn each_language_names_the_app_in_its_own_words(app: Application) {
     let mut names = Vec::new();
-    for (_, _, manifest) in LANGUAGES {
+    for (_, _, manifest, _) in LANGUAGES {
         names.push(app.get(manifest).await.json()["name"].as_str().unwrap().to_owned());
     }
     assert_eq!(names[0], "TurLink GPX-verktøy");
@@ -394,11 +438,14 @@ async fn a_browser_with_the_current_manifest_gets_an_empty_304(app: Application)
 #[laravel::test]
 async fn the_manifest_scopes_are_the_scopes_the_worker_is_registered_under(app: Application) {
     let names = std::fs::read_to_string("resources/js/sw/names.ts").expect("the worker's names");
-    for (code, page, manifest) in LANGUAGES {
-        assert!(
-            names.contains(&format!("{code}: '{page}'")),
-            "resources/js/sw/names.ts does not register {code} under {page}"
-        );
+    for (code, page, manifest, first) in LANGUAGES {
+        // The new address, and the first one, whose registrations must go on updating.
+        for scope in [page, first] {
+            assert!(
+                names.contains(&format!("{code}: '{scope}'")),
+                "resources/js/sw/names.ts does not register {code} under {scope}"
+            );
+        }
         assert_eq!(app.get(manifest).await.json()["scope"], page);
     }
 }

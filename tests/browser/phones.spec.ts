@@ -533,7 +533,7 @@ test('at 360 px all six footer links wrap below the map button without overlappi
 
 test('a phone can reach all four languages next to the theme switch in the GPX toolbar', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
-    await page.goto('/gpx');
+    await page.goto('/rediger-kart');
     await expect(page.locator('.toolbar [data-theme-switch]')).toBeInViewport({ ratio: 1 });
     await page.locator('.toolbar .lang > summary').tap();
     const languages = page.locator('.toolbar .lang a');

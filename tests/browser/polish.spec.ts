@@ -330,7 +330,7 @@ test('the map itself shows that it has the focus, and has a name in the page’s
     expect(await ring(page)).toEqual(['solid', 0]);
     await expect(page.locator('.maplibregl-canvas')).toHaveAttribute('aria-label', 'Kart');
 
-    await page.goto('/gpx');
+    await page.goto('/rediger-kart');
     await page.setInputFiles('#gpx-file', fixture('spikes-timed'));
     await mapReady(page);
     await page.keyboard.press('Tab');
@@ -669,7 +669,7 @@ test.describe('with motion', () => {
         await page.getByTestId('map-zone-cancel').click();
         await fades(page.locator('.map-crosshair'));
 
-        await page.goto('/gpx');
+        await page.goto('/rediger-kart');
         await page.setInputFiles('#gpx-file', fixture('spikes-timed'));
         await mapReady(page);
         await page.context().setOffline(true);
@@ -684,7 +684,7 @@ test('the tool’s panel: numbers on one line, no loose sentence after editing, 
     page,
 }) => {
     await page.setViewportSize({ width: 768, height: 1024 });
-    await page.goto('/gpx');
+    await page.goto('/rediger-kart');
     await page.setInputFiles('#gpx-file', fixture('spikes-timed'));
     await mapReady(page);
     const feet = await page
@@ -702,7 +702,7 @@ test('the tool’s panel: numbers on one line, no loose sentence after editing, 
     await expect(said).toHaveText(t('gpx.edit.off'));
     expect((await said.boundingBox())!.height).toBeLessThanOrEqual(1);
 
-    await page.goto('/gpx');
+    await page.goto('/rediger-kart');
     await page.setInputFiles('#gpx-file', fixture('waypoints-only'));
     await expect(page.locator('.kart3d-dock')).toBeAttached();
     await expect(page.locator('.kart3d-dock')).toBeHidden();

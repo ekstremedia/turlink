@@ -155,7 +155,15 @@ async fn the_page_leads_to_the_tool_and_the_account_in_its_own_language(app: App
     for (address, prefix) in [("/", ""), ("/nn", "/nn"), ("/en", "/en"), ("/es", "/es")] {
         let response = app.get(address).await;
 
-        for page in ["/kart", "/gpx", "/om", "/personvern", "/vilkar", "/logg-inn", "/profil"] {
+        for page in [
+            "/kart",
+            "/rediger-kart",
+            "/om",
+            "/personvern",
+            "/vilkar",
+            "/logg-inn",
+            "/profil",
+        ] {
             response.assert_see_html(&format!(r#"href="{prefix}{page}""#));
         }
         // A new account is made from the login page.

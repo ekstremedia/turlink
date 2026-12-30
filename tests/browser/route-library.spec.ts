@@ -112,7 +112,7 @@ test('suggest a new marker on an existing route without creating a private copy'
     };
     await page.route(path + '/edit', (r) => r.fulfill({ json: { id, version_id: '93', revision: 3, route } }));
     await page.route(path + '/revisions', (r) => r.fulfill({ json: { id } }));
-    await page.goto('/gpx#amend=' + id + '.93');
+    await page.goto('/rediger-kart#amend=' + id + '.93');
     await mapReady(page);
     await expect(page.locator('[data-edit="toggle"]')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('[data-tool=save]')).toHaveCount(0);

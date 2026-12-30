@@ -641,9 +641,9 @@ test.describe('when keeping goes wrong, the open trip is never lost', () => {
 
 test.describe('the languages', () => {
     for (const [path, offer, button] of [
-        ['/nn/gpx', 'Hald fram redigeringa', 'Last ned GPX-fil'],
-        ['/en/gpx', 'Continue editing', 'Download GPX file'],
-        ['/es/gpx', 'Seguir editando', 'Descargar archivo GPX'],
+        ['/nn/rediger-kart', 'Hald fram redigeringa', 'Last ned GPX-fil'],
+        ['/en/rediger-kart', 'Continue editing', 'Download GPX file'],
+        ['/es/rediger-kart', 'Seguir editando', 'Descargar archivo GPX'],
     ] as const) {
         test(`${path} says it in its own language`, async ({ page }) => {
             await page.goto(path);

@@ -67,7 +67,7 @@ for (const size of SIZES) {
             ['reset', '/nytt-passord/dead?email=nobody%40example.com'],
             ['gone', '/t/AAAAAAAAAAAAAAAAAAAAAA'],
             ['nowhere', '/nowhere'],
-            ['gpx', '/gpx'],
+            ['gpx', '/rediger-kart'],
         ] as const) {
             await page.goto(path);
             await expect(page.locator('h1').first()).toBeAttached();

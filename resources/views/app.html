@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 {#- The language is the page's `locale` prop: a page of the `web` group has it from the address
-    (HandleInertiaRequests), and so has its error page. `/gpx` passes `lang` beside its props. -#}
+    (HandleInertiaRequests), and so has its error page. The GPX tool passes `lang` beside its props. -#}
 <html lang="{{ lang | default(page.props.locale) | default('nb') }}" data-theme="dark"{% if page.component == "account/Friends" %} data-friends-viewer="{{ page.props.viewerId }}"{% endif %}>
     <head>
         <meta charset="utf-8">
@@ -37,7 +37,7 @@
         {%- if without_scripts %}
         <noscript><main style="display:grid;gap:1rem;margin:2rem auto;max-width:40rem;padding:0 1rem"><h1 style="font-size:2rem">{{ without_scripts.heading }}</h1><p>{{ without_scripts.about }}</p><p>{{ without_scripts.needs }}</p><p><a href="{{ without_scripts.more_href }}" style="text-decoration:underline">{{ without_scripts.more }}</a></p></main></noscript>
         {%- endif %}
-        {#- The /gpx tool needs WebAssembly and module scripts. A browser without them, or with scripts off, gets this sentence in
+        {#- The GPX tool needs WebAssembly and module scripts. A browser without them, or with scripts off, gets this sentence in
             the page's language instead of an empty page. The check is this inline script (old browsers skip the module scripts
             above, so the app's own code cannot run it), written in the oldest JavaScript. A Worker is not needed: the reader
             falls back to the main thread (`resources/js/gpx/parser.ts`). The sentence is hidden by an inline style and not the

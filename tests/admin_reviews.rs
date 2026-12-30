@@ -1293,7 +1293,7 @@ async fn notifications_wait_for_commit_and_deliver_only_the_intended_content(app
             .unwrap()
             .contains(Locale::Es.t("mail.reviews.confirmation"))
     );
-    assert!(receipt.html().unwrap().contains("/es/gpx#submissions"));
+    assert!(receipt.html().unwrap().contains("/es/rediger-kart#submissions"));
     assert!(!receipt.html().unwrap().contains("/admin/turforslag"));
     for message in &sent {
         assert!(message.subject().contains("Synthetic"));
@@ -1433,7 +1433,7 @@ async fn each_new_revision_gets_a_receipt_even_without_an_administrator(app: App
     assert!(sent.iter().all(|m| m.has_to(&owner.user.email)));
     assert!(sent[0].subject().contains("High ridge"));
     assert!(sent[1].subject().contains("Lower ridge"));
-    assert!(sent[1].html().unwrap().contains("/en/gpx#submissions"));
+    assert!(sent[1].html().unwrap().contains("/en/rediger-kart#submissions"));
     assert_ne!(
         sent[0].attachments()[0].bytes().await?,
         sent[1].attachments()[0].bytes().await?
@@ -1477,7 +1477,10 @@ async fn queued_mail_rechecks_withdrawal_and_admin_access_and_keeps_both_roles_d
             .all(|m| m.has_to(&owner.user.email) && m.subject().contains("Current"))
     );
     assert!(sent.iter().any(|m| m.html().unwrap().contains("/admin/turforslag")));
-    assert!(sent.iter().any(|m| m.html().unwrap().contains("/es/gpx#submissions")));
+    assert!(
+        sent.iter()
+            .any(|m| m.html().unwrap().contains("/es/rediger-kart#submissions"))
+    );
     Ok(())
 }
 

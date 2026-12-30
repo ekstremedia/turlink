@@ -37,7 +37,7 @@ function showAbout() {
         <nav class="wide-nav" :aria-label="t('nav.main')">
             <a :href="path('/')">{{ t('nav.home') }}</a>
             <a :href="path('/kart')">{{ t('nav.map') }}</a>
-            <a :href="path('/gpx')">{{ t('nav.gpx') }}</a>
+            <a :href="path('/rediger-kart')">{{ t('nav.gpx') }}</a>
             <button type="button" @click="aboutOpen = true">{{ t('nav.about') }}</button>
         </nav>
         <div class="header-end">
@@ -58,7 +58,7 @@ function showAbout() {
         <nav class="stack" :aria-label="t('nav.menu')">
             <a :href="path('/')"><AppIcon name="house" />{{ t('nav.home') }}</a>
             <a :href="path('/kart')"><AppIcon name="map-pin" />{{ t('nav.map') }}</a>
-            <a :href="path('/gpx')"><AppIcon name="route" />{{ t('nav.gpx') }}</a>
+            <a :href="path('/rediger-kart')"><AppIcon name="route" />{{ t('nav.gpx') }}</a>
             <button type="button" @click="showAbout"><AppIcon name="info" />{{ t('nav.about') }}</button>
             <a class="when-guest" :href="path('/logg-inn')"><AppIcon name="log-in" />{{ t('nav.login') }}</a>
             <a class="when-guest" :href="path('/opprett-konto')"><AppIcon name="user-plus" />{{ t('nav.register') }}</a>

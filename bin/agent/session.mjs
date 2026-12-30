@@ -71,7 +71,7 @@ async function localRequest(
 ) {
     if (!origin || loopbackOrigin(origin) !== origin) throw new LocalSessionError('Expected a pinned loopback origin.');
     const { host } = new URL(origin);
-    const headers = { Host: host, Accept: path === '/gpx' ? 'text/html' : 'application/json' };
+    const headers = { Host: host, Accept: path === '/rediger-kart' ? 'text/html' : 'application/json' };
     const body = form ? new URLSearchParams(form).toString() : json === undefined ? undefined : JSON.stringify(json);
     if (body !== undefined) {
         headers['Content-Type'] = form ? 'application/x-www-form-urlencoded' : 'application/json';
@@ -217,14 +217,14 @@ export async function frontend(origin, { strict = false, signal } = {}) {
     if (!hot && !manifest) return 'not built';
     if (!origin) return 'built locally';
     try {
-        const { status, body } = await localRequest(origin, '/gpx', { signal });
+        const { status, body } = await localRequest(origin, '/rediger-kart', { signal });
         if (!hot) checkServedBuild({ manifest: readFileSync(manifest, 'utf8'), baseURL: origin, status, html: body });
         else if (status !== 200 || !body.includes(`"${hot}/@vite/client"`))
-            return 'could not match the local build to /gpx';
+            return 'could not match the local build to /rediger-kart';
         return 'matches';
     } catch (error) {
         if (strict && error instanceof LocalSessionError) throw error;
-        return 'could not match the local build to /gpx';
+        return 'could not match the local build to /rediger-kart';
     }
 }
 

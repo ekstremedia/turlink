@@ -494,7 +494,7 @@ test.describe('with the location allowed', () => {
         // With no walk a link just goes: nothing is asked.
         await page.getByTestId('map-menu').click();
         await page.getByTestId('map-menu-gpx').click();
-        await expect(page).toHaveURL(/\/gpx$/);
+        await expect(page).toHaveURL(/\/rediger-kart$/);
         await openMap(page);
 
         await startRecording(page);
@@ -522,7 +522,7 @@ test.describe('with the location allowed', () => {
         await page.getByTestId('map-menu-gpx').click();
         await expect(page.getByTestId('map-leave')).toBeVisible();
         await page.getByTestId('map-leave-go').click();
-        await expect(page).toHaveURL(/\/gpx$/);
+        await expect(page).toHaveURL(/\/rediger-kart$/);
         await page.goto('/kart');
         await walkRecovered(page);
         await liveMapReady(page);

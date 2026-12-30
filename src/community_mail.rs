@@ -277,7 +277,7 @@ impl Mailable for ReviewNotice {
                 locale.t("mail.reviews.received"),
                 locale.t("mail.reviews.confirmation"),
                 locale.t("mail.reviews.submissions"),
-                "/gpx#submissions".to_string(),
+                format!("{}#submissions", PublicPage::Gpx.path()),
             )
         } else if report {
             let body = match event.status.as_str() {
@@ -308,7 +308,7 @@ impl Mailable for ReviewNotice {
                 locale.t("mail.reviews.decision"),
                 body,
                 locale.t("mail.reviews.library"),
-                "/gpx#submissions".to_string(),
+                format!("{}#submissions", PublicPage::Gpx.path()),
             )
         };
         let url = format!(

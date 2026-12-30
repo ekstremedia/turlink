@@ -1,4 +1,4 @@
-// Browser tests for the /gpx page's shell: it boots Inertia, mounts the Vapor components inside it
+// Browser tests for the /rediger-kart page's shell: it boots Inertia, mounts the Vapor components inside it
 // and shows them in the language of the address. Component tests cannot show that the build and the
 // page wire up; this does. Opening files is in `viewer.spec.ts`.
 import { expect, test } from '@playwright/test';
@@ -9,7 +9,7 @@ import { untidy } from './tidy';
 test('the page mounts its Vapor components inside Inertia', async ({ page, baseURL }) => {
     const problems = watchForProblems(page, baseURL!);
 
-    await page.goto('/gpx');
+    await page.goto('/rediger-kart');
 
     // The page is rendered by the client (no SSR), so the controls exist only once JavaScript ran.
     await expect(page.getByRole('button', { name: 'Prøv eksempelturen' })).toBeVisible();
@@ -22,7 +22,7 @@ test('the page mounts its Vapor components inside Inertia', async ({ page, baseU
 // example row and the zone's name.
 const languages = [
     {
-        path: '/gpx',
+        path: '/rediger-kart',
         lang: 'nb',
         heading: 'Åpne en GPX-fil',
         tool: 'GPX-verktøy',
@@ -32,7 +32,7 @@ const languages = [
         draw: 'Lag en ny rute',
     },
     {
-        path: '/nn/gpx',
+        path: '/nn/rediger-kart',
         lang: 'nn',
         heading: 'Opne ei GPX-fil',
         tool: 'GPX-verktøy',
@@ -42,7 +42,7 @@ const languages = [
         draw: 'Lag ei ny rute',
     },
     {
-        path: '/en/gpx',
+        path: '/en/rediger-kart',
         lang: 'en',
         heading: 'Open a GPX file',
         tool: 'GPX tool',
@@ -52,7 +52,7 @@ const languages = [
         draw: 'Create a new route',
     },
     {
-        path: '/es/gpx',
+        path: '/es/rediger-kart',
         lang: 'es',
         heading: 'Abrir un archivo GPX',
         tool: 'Herramienta GPX',
@@ -84,7 +84,7 @@ for (const { path, lang, heading, tool, title, example, zone, draw } of language
 test('the welcome screen has its parts: the toolbar, the panel with its zone and rows, the privacy line', async ({
     page,
 }) => {
-    await page.goto('/gpx');
+    await page.goto('/rediger-kart');
 
     const toolbar = page.getByRole('banner');
     await expect(toolbar.getByRole('link', { name: 'TurLink, hjem' })).toHaveAttribute('href', '/');
@@ -160,7 +160,7 @@ test('the whole GPX welcome panel and languages fit on laptops and phones with e
 });
 
 test('"Help" opens what the site says about itself, with a way into the example trip', async ({ page }) => {
-    await page.goto('/gpx');
+    await page.goto('/rediger-kart');
     await page.getByRole('button', { name: 'Hjelp' }).click();
 
     const help = page.getByRole('dialog', { name: 'Om TurLink' });
@@ -180,7 +180,7 @@ test('"Help" opens what the site says about itself, with a way into the example 
 test('the toolbar links to the profile only on a device that has logged in (the same hint as the landing page)', async ({
     page,
 }) => {
-    await page.goto('/gpx');
+    await page.goto('/rediger-kart');
     await expect(page.getByRole('link', { name: 'Min profil' })).toBeHidden();
 
     await page.evaluate(() => localStorage.setItem('turlink-account', '1'));
@@ -193,7 +193,7 @@ test('the toolbar links to the profile only on a device that has logged in (the 
 test('the theme switch of the toolbar is the site’s: it switches, remembers and changes the page’s colour', async ({
     page,
 }) => {
-    await page.goto('/gpx');
+    await page.goto('/rediger-kart');
     const toolbar = page.getByRole('banner');
     const colour = () => page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor);
     expect(await colour()).toBe('rgb(8, 31, 25)');
@@ -227,7 +227,7 @@ test('the language switcher links to the same page in each language, and stores 
 
     await nav.getByRole('link', { name: 'English' }).click();
 
-    await expect(page).toHaveURL('/en/gpx');
+    await expect(page).toHaveURL('/en/rediger-kart');
     await expect(page.getByRole('button', { name: 'Try the example trip' })).toBeVisible();
     await expect(toggle).toHaveAccessibleName('Language: English');
     await toggle.click();
@@ -239,7 +239,7 @@ test('the language switcher links to the same page in each language, and stores 
 
     // The way back is a link too, and the page there is Bokmål again.
     await nav.getByRole('link', { name: 'Norsk bokmål' }).click();
-    await expect(page).toHaveURL('/gpx');
+    await expect(page).toHaveURL('/rediger-kart');
     await expect(page.getByRole('button', { name: 'Prøv eksempelturen' })).toBeVisible();
 
     expect(problems).toEqual([]);
@@ -255,7 +255,7 @@ test.describe('the landing page without JavaScript', () => {
         // The main button leads to the map, and the tool is one click away in the line at the foot.
         await page.getByRole('navigation', { name: 'Más' }).getByRole('link', { name: 'Herramienta GPX' }).click();
 
-        await expect(page).toHaveURL('/es/gpx');
+        await expect(page).toHaveURL('/es/rediger-kart');
     });
 
     test('switches language with a plain link', async ({ page }) => {
@@ -335,7 +335,7 @@ for (const [width, height] of [
 
         // The moment before: the stylesheet is there and the script is not.
         await page.route('**/*.js', (route) => route.abort());
-        await page.goto('/gpx');
+        await page.goto('/rediger-kart');
         await expect(page.getByRole('button', { name: 'Prøv eksempelturen' })).toHaveCount(0);
         const before = await places();
 
@@ -357,14 +357,14 @@ test('without scripts the tool says first that it needs them, and the map says w
     });
     const page = await context.newPage();
 
-    await page.goto('/gpx');
+    await page.goto('/rediger-kart');
     const sentence = await page.locator('#tl-unsupported').boundingBox();
     const heading = await page.getByRole('heading', { name: 'Åpne en GPX-fil' }).boundingBox();
     expect(sentence!.y).toBeGreaterThanOrEqual(0);
     expect(sentence!.y + sentence!.height).toBeLessThan(heading!.y);
     await page.locator('.toolbar .lang > summary').click();
     await page.getByRole('link', { name: 'English' }).click();
-    await expect(page).toHaveURL('/en/gpx');
+    await expect(page).toHaveURL('/en/rediger-kart');
 
     await page.goto('/kart');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Kart og opptak');

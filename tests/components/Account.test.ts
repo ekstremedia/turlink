@@ -198,7 +198,7 @@ describe('SiteHeader', () => {
         )!;
 
         expect(header.querySelector('.brand')?.getAttribute('href')).toBe('/es');
-        expect(header.querySelector('nav a[href="/es/gpx"]')).not.toBeNull();
+        expect(header.querySelector('nav a[href="/es/rediger-kart"]')).not.toBeNull();
         // The map is one of the site's main places, in the header on every page that has one.
         expect(header.querySelector('nav a[href="/es/kart"]')?.textContent).toBe('Mapa');
         expect(header.querySelector('a.when-guest[href="/es/logg-inn"]')).not.toBeNull();
@@ -247,7 +247,7 @@ describe('SiteHeader', () => {
         await nextTick();
         expect(menu.hasAttribute('open')).toBe(false);
         expect(about.hasAttribute('open')).toBe(true);
-        expect(about.querySelector('a.btn')!.getAttribute('href')).toBe('/gpx#example');
+        expect(about.querySelector('a.btn')!.getAttribute('href')).toBe('/rediger-kart#example');
         expect(about.querySelector('a[href="/personvern"]')?.textContent).toContain(nb['nav.about_privacy']);
         expect(about.querySelector('a[href="/vilkar"]')?.textContent).toContain(nb['nav.about_terms']);
 
@@ -1367,9 +1367,11 @@ describe('Profile', () => {
         expect(nb.querySelector('[data-testid="profile-friends"]')!.getAttribute('href')).toBe('/venner');
         expect(nb.querySelector('[data-testid="profile-friends"]')!.textContent!.trim()).toBe('Venner');
         expect(shortcuts.querySelector('[data-testid="profile-friends"]')!.getAttribute('href')).toBe('/en/venner');
-        expect(nb.querySelector('[data-testid="profile-plans"]')!.getAttribute('href')).toBe('/gpx#library');
+        expect(nb.querySelector('[data-testid="profile-plans"]')!.getAttribute('href')).toBe('/rediger-kart#library');
         expect(nb.querySelector('[data-testid="profile-plans"]')!.textContent!.trim()).toBe('Mine ruter');
-        expect(shortcuts.querySelector('[data-testid="profile-plans"]')!.getAttribute('href')).toBe('/en/gpx#library');
+        expect(shortcuts.querySelector('[data-testid="profile-plans"]')!.getAttribute('href')).toBe(
+            '/en/rediger-kart#library',
+        );
     });
 
     it('writes a name as text, never as markup', () => {

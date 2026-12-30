@@ -1,4 +1,4 @@
-// What the installed kart3d can do for the map TurLink draws on /gpx: put a host's own
+// What the installed kart3d can do for the map TurLink draws on /rediger-kart: put a host's own
 // vector style under its terrain and route, and drop the route card, the profile and the layer list
 // from its built-in controls while the map controls stay. Without WebGL (jsdom has none) a viewer has no
 // map but still builds its controls, which is what these tests read. The map itself is checked in a
@@ -52,7 +52,7 @@ function open(options: RouteViewerOptions = {}) {
     };
 }
 
-/** One basemap and TurLink's own terrain: what the map on /gpx hands kart3d. The basemap is a placeholder, hidden when the style is put on. */
+/** One basemap and TurLink's own terrain: what the map on /rediger-kart hands kart3d. The basemap is a placeholder, hidden when the style is put on. */
 const ownSources: SourcesConfig = {
     basemaps: {
         outdoor: {
@@ -71,7 +71,7 @@ const ownSources: SourcesConfig = {
     },
 };
 
-/** The options /gpx gives the viewer: its own map, and no card, profile or layer list. */
+/** The options /rediger-kart gives the viewer: its own map, and no card, profile or layer list. */
 const gpxOptions: RouteViewerOptions = {
     sources: ownSources,
     basemap: 'outdoor',

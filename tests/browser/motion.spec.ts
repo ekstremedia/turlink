@@ -53,7 +53,7 @@ test.describe('a dialog', () => {
     const open = (page: Page) => page.getByRole('button', { name: 'Hjelp' }).click();
 
     test('eases in and out, and is out of reach on its way out', async ({ page }) => {
-        await page.goto('/gpx');
+        await page.goto('/rediger-kart');
         await open(page);
         await halfway(page);
         expect(await progress(about(page))).toBeGreaterThan(0);
@@ -79,7 +79,7 @@ test.describe('a dialog', () => {
     });
 
     test('turns round when it is opened again on its way out, and a second Escape does no harm', async ({ page }) => {
-        await page.goto('/gpx');
+        await page.goto('/rediger-kart');
         await open(page);
         await expect.poll(() => progress(about(page))).toBe(1);
         await page.keyboard.press('Escape');
@@ -100,7 +100,7 @@ test.describe('a dialog', () => {
 
     test('switches at once with reduced motion', async ({ page }) => {
         await page.emulateMedia({ reducedMotion: 'reduce' });
-        await page.goto('/gpx');
+        await page.goto('/rediger-kart');
         await open(page);
         expect(await progress(about(page))).toBe(1);
         // Nor does the veil over the page fade.

@@ -144,7 +144,7 @@
                 "id": "gpx",
                 "links": [
                     ["sources.link.gpx_1_1", "https://www.topografix.com/gpx.asp"],
-                    ["sources.link.gpx_tool", "gpx"]
+                    ["sources.link.gpx_tool", "rediger-kart"]
                 ]
             },
             {

@@ -17,7 +17,7 @@ use laravel::testing::prelude::*;
 
 /// Every address a GET answers that is not a public page, and why it is not in the sitemap. An address that ends in `/` covers
 /// all under it. A page here that anyone can open must answer `noindex`, or be of no use to somebody who searches.
-const NOT_LISTED: [(&str, &str); 54] = [
+const NOT_LISTED: [(&str, &str); 55] = [
     ("/{fallback}", "the 404 of every address there is not"),
     ("/_workflow/", "the framework's own"),
     ("/api/", "the apps' JSON"),
@@ -35,6 +35,12 @@ const NOT_LISTED: [(&str, &str); 54] = [
     ("/.well-known/", "app associations and the public security contact"),
     ("/tiles/", "the map's files"),
     ("/examples/", "a GPX file"),
+    // Not a redirect, unlike the rows below: an installed copy of the tool stays at its first address, and an iPhone
+    // would open a move out of it in a browser sheet, perhaps without the projects saved in the app (docs/seo.md).
+    (
+        "/gpx",
+        "the tool's first address: the same page, whose canonical address is /rediger-kart",
+    ),
     ("/gpx.webmanifest", "for a browser that installs the tool"),
     ("/gpx-sw.js", "the tool's service worker"),
     ("/sitemap.xml", "the list itself"),
@@ -251,8 +257,14 @@ fn the_table_of_moved_addresses_has_every_old_address_and_leads_to_pages(app: Ap
     }
 }
 
+/// The tool's first address, which serves the page instead of redirecting and is not for our own links either.
+const FIRST_TOOL_ADDRESS: &str = "/gpx";
+
 /// Whether `path` is an old address in any language. A `{name}` in the table stands for any one segment.
 fn has_moved(path: &str) -> bool {
+    if Locale::ALL.iter().any(|locale| locale.path(FIRST_TOOL_ADDRESS) == path) {
+        return true;
+    }
     MOVED.iter().any(|row| {
         Locale::ALL.into_iter().any(|locale| {
             let old = locale.path(row.from);
@@ -286,6 +298,24 @@ fn own_links(address: &str, html: &str) -> Vec<String> {
             }
         })
         .collect()
+}
+
+/// The sitemap and `llms.txt` name the tool once, at the address it has now.
+#[laravel::test]
+async fn the_tools_first_address_is_in_no_list_of_pages(app: Application) {
+    for list in ["/sitemap.xml", "/llms.txt"] {
+        let text = app.get(list).await.text();
+        assert!(text.contains("/rediger-kart"), "{list}");
+        for locale in Locale::ALL {
+            let first = locale.url(FIRST_TOOL_ADDRESS);
+            assert!(
+                !text
+                    .split(['"', '<', '>', '(', ')', ' ', '\n'])
+                    .any(|word| word == first),
+                "{list}: {first}"
+            );
+        }
+    }
 }
 
 /// Our own links go straight to a page, never by way of a redirect. What only a script draws is not in the document and
@@ -746,7 +776,9 @@ async fn a_page_that_sends_no_opening_words_has_none(app: Application) {
     for address in ["/kart", "/logg-inn"] {
         app.get(address).await.assert_see_html(r#"<div id="app"></div>"#);
     }
-    app.get("/gpx").await.assert_dont_see_html(r#"<div id="app"></div>"#);
+    app.get("/rediger-kart")
+        .await
+        .assert_dont_see_html(r#"<div id="app"></div>"#);
     app.get("/logg-inn").await.assert_dont_see_html("<noscript><main");
 }
 
@@ -763,7 +795,7 @@ async fn the_questions_are_answered_in_every_language(app: Application) {
                 locale.t(&format!("about.{question}_a")),
             ));
         }
-        for address in ["/", "/kart", "/gpx", "/logg-inn"] {
+        for address in ["/", "/kart", "/rediger-kart", "/logg-inn"] {
             response.assert_see_html(&format!(r#"href="{}""#, locale.path(address)));
         }
         // The front page is where people and robots come from.

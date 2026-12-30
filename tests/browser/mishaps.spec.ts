@@ -337,7 +337,7 @@ test('the GPX tool’s bar: the brand and controls stay clear on a phone and a l
 }) => {
     await page.addInitScript(() => localStorage.setItem('turlink-account', '1'));
     await page.setViewportSize({ width: 320, height: 700 });
-    await page.goto('/gpx');
+    await page.goto('/rediger-kart');
     await page.setInputFiles('#gpx-file', fixture('spikes-timed'));
     await mapReady(page);
     for (const [width, size] of [
@@ -417,7 +417,7 @@ test('the focus goes into the finder on a phone, and back to the button that ope
 
 test('a double press on Export leaves its dialog open (L17)', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/gpx');
+    await page.goto('/rediger-kart');
     await page.setInputFiles('#gpx-file', fixture('spikes-timed'));
     await mapReady(page);
     await page.locator('.bar-end .export').dblclick();

@@ -44,7 +44,7 @@ test('checks workspace, served build and the Docker port before sending credenti
             assert.equal((await run('status')).status, 'unverified');
         }
     }
-    assert.ok(requests.every((route) => ['/gpx', '/account/me'].includes(route)));
+    assert.ok(requests.every((route) => ['/rediger-kart', '/account/me'].includes(route)));
     assert.ok(!existsSync(path('.env.agent-mcp')));
     assert.equal((await run('ensure')).created, true);
 });
@@ -55,7 +55,7 @@ test('a checkout that runs Vite’s dev server is matched by the app that serves
     let served = 'http://[::1]:5173';
     const { path, configure, run, command } = await scenario(t, {
         respond(req, res) {
-            if (req.url !== '/gpx') return false;
+            if (req.url !== '/rediger-kart') return false;
             res.end(`<script type="module" src="${served}/@vite/client"></script>`);
             return true;
         },
@@ -73,7 +73,7 @@ test('a live walk is offered from a site Vite’s dev server serves, with no bui
     const hot = 'http://[::1]:5173';
     const { path, configure, run, state, origin } = await scenario(t, {
         respond(req, res) {
-            if (req.url !== '/gpx') return false;
+            if (req.url !== '/rediger-kart') return false;
             res.end(`<script type="module" src="${hot}/@vite/client"></script>`);
             return true;
         },
@@ -187,7 +187,7 @@ for (const owner of ['native', 'docker']) {
         manifest();
         if (owner === 'docker') docker(path('.'));
         await assert.rejects(command('ensure'), /listener|serving worktree/);
-        assert.deepEqual(requests, ['/gpx', '/account/me']);
+        assert.deepEqual(requests, ['/rediger-kart', '/account/me']);
         assert.ok(!existsSync(path('.env.agent-mcp')));
     });
 }
@@ -210,7 +210,7 @@ for (const [during, expected] of Object.entries({
         manifest();
         state.concurrent = true;
         await assert.rejects(command('ensure'), /native listener/);
-        assert.deepEqual(requests, ['/gpx', '/account/me', ...expected]);
+        assert.deepEqual(requests, ['/rediger-kart', '/account/me', ...expected]);
     });
 }
 

@@ -483,7 +483,7 @@ function destroy() {
                 <AppIcon name="chart-spline" :size="22" />
                 <span>{{ t('nav.stats') }}</span>
             </a>
-            <a :href="path('/gpx') + '#library'" data-testid="profile-plans">
+            <a :href="path('/rediger-kart') + '#library'" data-testid="profile-plans">
                 <AppIcon name="route" :size="22" />
                 <span>{{ t('account.profile.plans') }}</span>
             </a>

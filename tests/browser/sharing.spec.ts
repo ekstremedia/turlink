@@ -1951,7 +1951,7 @@ test('a new plan from a corrected walk is independent and carries no recording o
     await tripShown(page);
     await page.getByTestId('walk-export').click();
     await page.locator('[data-export="plan"]').click();
-    await expect(page).toHaveURL('/gpx');
+    await expect(page).toHaveURL('/rediger-kart');
     await expect(status(page)).toContainText('14 punkter');
     await expect(page.locator('[data-edit="tools"]')).toBeVisible();
     await plot(page).click();

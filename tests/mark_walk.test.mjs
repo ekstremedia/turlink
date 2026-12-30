@@ -322,6 +322,6 @@ test('the live CLI refuses replay assets before opening an account session', asy
     writeFileSync(file, JSON.stringify(preview));
     const before = requests.length;
     await assert.rejects(command('request-live', '--peer=walk_peer', '--live-trip-id=' + tripId), /ordinary map/);
-    assert.deepEqual(requests.slice(before), ['/gpx', '/account/me']);
+    assert.deepEqual(requests.slice(before), ['/rediger-kart', '/account/me']);
     assert.equal(state.liveRequests, undefined);
 });

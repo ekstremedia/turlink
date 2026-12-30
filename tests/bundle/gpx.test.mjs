@@ -827,13 +827,14 @@ test('the JavaScript /gpx loads before a file is opened stays at what it was mea
         ],
         `expected the entry, the page, the chunks it shares with the account pages and with /map, and the registration code, got ${[...files].join(', ')}`,
     );
-    // The notices load only when followed: 546 bytes, and 343 to 348 gzipped, depending on the build's hashes.
+    // The notices load only when followed. With their Norwegian addresses (/personvern, /vilkar): 548 bytes, and 351 to
+    // 352 gzipped, depending on the build's hashes.
     const links = Object.values(manifest).find((entry) => entry.name === 'LegalLinks');
     assert.ok(links && files.has(links.file));
     assert.deepEqual(links.imports, ['resources/js/app.ts']);
     assert.deepEqual([...(links.assets ?? []), ...(links.css ?? []), ...(links.dynamicImports ?? [])], []);
     assert.doesNotMatch(text(links.file), /\/\//);
-    assert.ok(sizes(links.file).raw < 549 && sizes(links.file).gzip < 350, JSON.stringify(sizes(links.file)));
+    assert.ok(sizes(links.file).raw < 551 && sizes(links.file).gzip < 354, JSON.stringify(sizes(links.file)));
     assert.ok(raw < 363_009, `the JavaScript before a file is opened is ${raw} bytes`);
     assert.ok(gzip < 128_718, `the JavaScript before a file is opened is ${gzip} bytes gzipped`);
     assert.ok(brotli < 113_011, `the JavaScript before a file is opened is ${brotli} bytes with Brotli`);
@@ -1174,20 +1175,22 @@ test('the worker is built, is not a chunk of the page, and nothing in the page n
 });
 
 test('the registration code is small and the page that waits for it is little bigger for it', () => {
-    // 1,833 / 866, and a tenth of room.
+    // The tool has two addresses, and this code registers the worker for both: the new one, and the old one for a copy
+    // installed there, or asks what was left at it to update. 2,158 / 1,011 (1,833 / 866 before), and a tenth of room.
     const client = manifest['resources/js/gpx/offline-client.ts'].file;
-    assert.ok(sizes(client).raw < 2_000, `the registration code is ${sizes(client).raw} bytes`);
-    assert.ok(sizes(client).gzip < 960, `the registration code is ${sizes(client).gzip} bytes gzipped`);
+    assert.ok(sizes(client).raw < 2_374, `the registration code is ${sizes(client).raw} bytes`);
+    assert.ok(sizes(client).gzip < 1_112, `the registration code is ${sizes(client).gzip} bytes gzipped`);
 });
 
 test('the worker is one small file, with no map, no parser and no other host in it', () => {
     // The worker lists the three local flags so the language menu also works offline. The browser checks this file on
     // every visit. The editor includes its photo button offline. The gallery and EXIF reader need a connection
-    // and stay out of the install. Measured 14,546 / 5,704.
+    // and stay out of the install. The worker serves the tool at its new address and, for the copies installed there, at
+    // its old one: measured 14,800 / 5,807 (14,546 / 5,718 before).
     // What needs the network anyway is not on its list: a walk's actions and story, the route library and the calendar.
     assert.doesNotMatch(text(WORKER), /WalkActions-|TripStory-|RouteLibrary-|PreviewMap-|Stats-|GpxSatellite-/);
-    assert.ok(sizes(WORKER).raw < 14_619, `the worker is ${sizes(WORKER).raw} bytes`);
-    assert.ok(sizes(WORKER).gzip < 5_736, `the worker is ${sizes(WORKER).gzip} bytes gzipped`);
+    assert.ok(sizes(WORKER).raw < 14_874, `the worker is ${sizes(WORKER).raw} bytes`);
+    assert.ok(sizes(WORKER).gzip < 5_836, `the worker is ${sizes(WORKER).gzip} bytes gzipped`);
     const script = text(WORKER);
     // The names of the files it keeps are in it (the map's chunk and workers); the code of the map is not.
     const code = script.replace(/\/build\/assets\/[\w.@-]+/g, '');

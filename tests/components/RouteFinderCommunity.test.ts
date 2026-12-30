@@ -366,7 +366,7 @@ describe('walker routes', () => {
         const host = await open(true);
         post.mockResolvedValueOnce({ status: 409 });
         await press(id(host, 'route-more'));
-        expect(id(host, 'route-amend')!.getAttribute('href')).toBe('/gpx#amend=' + uuid(1) + '.93');
+        expect(id(host, 'route-amend')!.getAttribute('href')).toBe('/rediger-kart#amend=' + uuid(1) + '.93');
         await press(id(host, 'route-copy'));
         await vi.waitFor(() =>
             expect(post).toHaveBeenCalledWith('POST', 'route-plans', { copy_id: uuid(1), copy_revision: '93' }),

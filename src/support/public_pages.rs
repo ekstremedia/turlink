@@ -53,7 +53,7 @@ impl PublicPage {
         match self {
             PublicPage::Front => "/",
             PublicPage::Map => "/kart",
-            PublicPage::Gpx => "/gpx",
+            PublicPage::Gpx => "/rediger-kart",
             PublicPage::About => "/om",
             PublicPage::Sources => "/kilder",
             PublicPage::Changelog => "/oppdateringer",

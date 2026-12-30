@@ -63,7 +63,7 @@ async function copy() {
         });
         if (!session.current() || lifetime.signal.aborted) return;
         if ((status === 200 || status === 201) && typeof body?.id === 'string')
-            window.location.assign(path('/gpx') + '#plan=' + encodeURIComponent(body.id));
+            window.location.assign(path('/rediger-kart') + '#plan=' + encodeURIComponent(body.id));
         else error.value = refusalOf(status, i18n);
     } catch {
         error.value = t('routes.community.failed');
@@ -74,7 +74,7 @@ async function copy() {
 const review = computed(() => path('/admin/turforslag') + '?route=' + encodeURIComponent(props.id));
 // Keep both ids in the fragment. Opening the editor writes nothing and never silently switches to a newer line.
 const amend = computed(
-    () => path('/gpx') + '#amend=' + encodeURIComponent(props.id) + '.' + encodeURIComponent(props.revision),
+    () => path('/rediger-kart') + '#amend=' + encodeURIComponent(props.id) + '.' + encodeURIComponent(props.revision),
 );
 </script>
 

@@ -14,10 +14,10 @@ const LANDING: [(&str, &str, &str); 4] = [
 ];
 
 const GPX: [(&str, &str, &str); 4] = [
-    ("/gpx", "nb", "Åpne og rett GPX-filer på kartet"),
-    ("/nn/gpx", "nn", "Opne og rett GPX-filer på kartet"),
-    ("/en/gpx", "en", "Open and edit GPX files on a map"),
-    ("/es/gpx", "es", "Abre y edita archivos GPX en un mapa"),
+    ("/rediger-kart", "nb", "Åpne og rett GPX-filer på kartet"),
+    ("/nn/rediger-kart", "nn", "Opne og rett GPX-filer på kartet"),
+    ("/en/rediger-kart", "en", "Open and edit GPX files on a map"),
+    ("/es/rediger-kart", "es", "Abre y edita archivos GPX en un mapa"),
 ];
 
 #[laravel::test]
@@ -51,9 +51,9 @@ async fn an_unknown_language_or_the_bokmal_prefix_is_a_404(app: Application) {
     // `/nb` would be a second address for the page at `/`, so there is none.
     for path in [
         "/nb",
-        "/nb/gpx",
+        "/nb/rediger-kart",
         "/fr",
-        "/fr/gpx",
+        "/fr/rediger-kart",
         "/NN",
         "/gpx/en",
         "/en/gpx/more",
@@ -77,7 +77,7 @@ async fn every_page_names_itself_and_all_its_translations(app: Application) {
         ("/en/om", "en", ""),
         ("/es/om", "es", ""),
     ];
-    for (page, paths) in [("/", LANDING), ("/gpx", GPX), ("/kart", MAP), ("/om", ABOUT)] {
+    for (page, paths) in [("/", LANDING), ("/rediger-kart", GPX), ("/kart", MAP), ("/om", ABOUT)] {
         for (path, code, _) in paths {
             let own = Locale::ALL.into_iter().find(|locale| locale.code() == code).unwrap();
             let response = app.get(path).await;
@@ -115,7 +115,7 @@ async fn the_landing_page_links_to_the_map_and_the_tool_in_the_same_language(app
     for (landing, _, _) in LANDING {
         let locale = Locale::ALL.iter().find(|locale| locale.path("/") == landing).unwrap();
         let map = locale.path("/kart");
-        let expected = locale.path("/gpx");
+        let expected = locale.path("/rediger-kart");
 
         app.get(landing)
             .await
@@ -158,7 +158,7 @@ async fn the_tool_pages_get_the_same_four_links_as_page_data(app: Application) {
         for (index, locale) in Locale::ALL.into_iter().enumerate() {
             page.equals(&format!("languages.{index}.code"), locale.code())
                 .equals(&format!("languages.{index}.name"), locale.name())
-                .equals(&format!("languages.{index}.href"), locale.path("/gpx"));
+                .equals(&format!("languages.{index}.href"), locale.path("/rediger-kart"));
         }
         page.equals("locale", current);
     }
@@ -218,7 +218,7 @@ async fn the_landing_pages_are_public_and_the_tool_pages_must_be_revalidated(app
 
 #[laravel::test]
 async fn a_tool_page_carries_only_the_messages_of_its_own_language(app: Application) {
-    let spanish = app.get("/es/gpx").await.text();
+    let spanish = app.get("/es/rediger-kart").await.text();
 
     assert!(spanish.contains("o suelta el archivo aqu"));
     // None of the other three languages, and none of the landing page's texts.
@@ -236,7 +236,7 @@ async fn a_tool_page_carries_only_the_messages_of_its_own_language(app: Applicat
 /// too would be bytes nobody reads. The tool page gets exactly the texts it shows.
 #[laravel::test]
 async fn a_tool_page_sends_only_the_texts_it_shows(app: Application) {
-    let page = app.get("/en/gpx").await.assert_inertia();
+    let page = app.get("/en/rediger-kart").await.assert_inertia();
 
     let messages = page.page().props["messages"].as_object().expect("messages are sent");
     let mut keys: Vec<_> = messages.keys().map(String::as_str).collect();
@@ -301,9 +301,15 @@ async fn a_tool_page_sends_only_the_texts_it_shows(app: Application) {
 
 #[laravel::test]
 async fn an_inertia_visit_to_a_tool_page_keeps_its_language(app: Application) {
-    let version = app.get("/en/gpx").await.assert_inertia().page().version.clone();
+    let version = app
+        .get("/en/rediger-kart")
+        .await
+        .assert_inertia()
+        .page()
+        .version
+        .clone();
 
-    app.get("/en/gpx")
+    app.get("/en/rediger-kart")
         .header("x-inertia", "true")
         .header("x-inertia-version", &version)
         .await

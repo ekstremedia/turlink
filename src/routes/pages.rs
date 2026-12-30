@@ -27,8 +27,8 @@ use crate::support::Locale;
 use crate::support::moved::MOVED;
 use crate::support::public_pages::PublicPage;
 
-/// Registers each page once per language: `/` and `/gpx` in Bokmål, `/nn`, `/en`, `/es` and
-/// `/nn/gpx`, `/en/gpx`, `/es/gpx` in the others. The routes are spelled out (not a
+/// Registers each page once per language: `/` and `/kart` in Bokmål, `/nn`, `/en`, `/es` and
+/// `/nn/kart`, `/en/kart`, `/es/kart` in the others. The routes are spelled out (not a
 /// `/{locale}` parameter) because a parameter would also match `/favicon.ico`, `/robots.txt`
 /// and every other file in `public/`, which Laravel serves only after routing; this way
 /// `/nb`, `/fr` and the rest are plain unknown addresses and answer 404.
@@ -102,14 +102,18 @@ pub fn routes(route: &mut Router, tech_stack_enabled: bool) {
         // deletes the old ones. The live site keeps them a week for the pages that
         // are open (`bin/keep-assets.sh`), but a document kept by a browser or a
         // proxy could point at files that no longer exist.
-        route
-            .get(&locale.path("/gpx"), async move |tiles: Section<Tiles>| {
-                gpx::show(locale, tiles)
-            })
-            .middleware((
-                inertia::middleware(HandleInertiaRequests::public_page()),
-                CacheHeaders::new().public().no_cache().etag(),
-            ));
+        // Its first address answers with the page too, and not with a redirect, which would take a copy installed there
+        // out of its scope (`docs/seo.md`). The canonical link is the new one.
+        for path in [PublicPage::Gpx.path(), gpx::FIRST_PATH] {
+            route
+                .get(&locale.path(path), async move |tiles: Section<Tiles>| {
+                    gpx::show(locale, tiles)
+                })
+                .middleware((
+                    inertia::middleware(HandleInertiaRequests::public_page()),
+                    CacheHeaders::new().public().no_cache().etag(),
+                ));
+        }
 
         // The map and recording page: the same document for everyone, like the GPX tool above, so it has no session and
         // sets no cookie. Whose map it is, is found out in the browser from the device's own hint, and a guest asks the
@@ -194,7 +198,7 @@ pub fn routes(route: &mut Router, tech_stack_enabled: bool) {
             .middleware((
                 keep_private,
                 Throttle::per_minute(60).bucket("shared-page"),
-                // A valid code is an Inertia page, which needs this middleware and not the `web` group (see `/gpx`).
+                // A valid code is an Inertia page, which needs this middleware and not the `web` group (see the tool).
                 inertia::middleware(HandleInertiaRequests::public_page()),
             ));
 
@@ -252,8 +256,9 @@ pub fn routes(route: &mut Router, tech_stack_enabled: bool) {
         )
         .middleware(CacheHeaders::new().public().max_age(1.hour()).etag());
 
-    // The tool's service worker, built into `public/build/`. At the root so that it may control `/gpx` and `/nn/gpx`;
-    // `no-cache` because the browser finds a new version of the tool by fetching this address again. No cookie, no session.
+    // The tool's service worker, built into `public/build/`. At the root so that it may control the tool at both of its
+    // addresses; `no-cache` because the browser finds a new version of the tool by fetching this address again. No cookie,
+    // no session.
     route
         .get("/gpx-sw.js", worker::show)
         .middleware(CacheHeaders::new().public().no_cache());

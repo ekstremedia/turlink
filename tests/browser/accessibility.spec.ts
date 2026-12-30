@@ -1,4 +1,4 @@
-// Accessibility of everything on /gpx outside the map's canvas, in the BUILT app: the page is tabbed
+// Accessibility of everything on /rediger-kart outside the map's canvas, in the BUILT app: the page is tabbed
 // through in each of its four languages, with a trip open, editing on, the drawing tools out and a suggestion
 // listed, and every stop must be there to see, carry a name in the page's own language, show where the focus is and
 // be big enough to hit with a finger. Then what moves the focus away from a control (an edit that disables the
@@ -35,10 +35,10 @@ import {
 test.setTimeout(120_000);
 
 const LANGUAGES = [
-    { code: 'nb', path: '/gpx', example: 'Prøv eksempelturen' },
-    { code: 'nn', path: '/nn/gpx', example: 'Prøv eksempelturen' },
-    { code: 'en', path: '/en/gpx', example: 'Try the example trip' },
-    { code: 'es', path: '/es/gpx', example: 'Probar la ruta de ejemplo' },
+    { code: 'nb', path: '/rediger-kart', example: 'Prøv eksempelturen' },
+    { code: 'nn', path: '/nn/rediger-kart', example: 'Prøv eksempelturen' },
+    { code: 'en', path: '/en/rediger-kart', example: 'Try the example trip' },
+    { code: 'es', path: '/es/rediger-kart', example: 'Probar la ruta de ejemplo' },
 ] as const;
 
 /** Opens the synthetic trip with a spike and puts the page in its busiest state: editing on and the drawing tools out. */
@@ -328,7 +328,7 @@ for (const language of LANGUAGES) {
     for (const theme of ['dark', 'light'] as const) {
         test(`the landing page, ${language.code}, ${theme}: stops, contrast and axe`, async ({ page }) => {
             await page.addInitScript((theme) => localStorage.setItem('turlink-theme', theme), theme);
-            await page.goto(language.path.replace(/\/?gpx$/, '') || '/');
+            await page.goto(language.path.replace(/\/?rediger-kart$/, '') || '/');
             await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
             await expect(page.locator('html')).toHaveAttribute('lang', language.code);
 
@@ -344,7 +344,7 @@ for (const language of LANGUAGES) {
             await page.setViewportSize({ width: 320, height: 700 });
             await page.addInitScript((theme) => localStorage.setItem('turlink-theme', theme), theme);
             for (const documentName of ['personvern', 'vilkar']) {
-                await page.goto(language.path.replace(/gpx$/, documentName));
+                await page.goto(language.path.replace(/rediger-kart$/, documentName));
                 await expect(page.locator('html')).toHaveAttribute('lang', language.code);
                 await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
                 await expect(page.locator('main h1')).toBeVisible();
@@ -365,7 +365,7 @@ for (const language of LANGUAGES) {
             page,
         }) => {
             await page.addInitScript((theme) => localStorage.setItem('turlink-theme', theme), theme);
-            await page.goto(language.path.replace(/gpx$/, 'oppdateringer'));
+            await page.goto(language.path.replace(/rediger-kart$/, 'oppdateringer'));
             await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
             await expect(page.locator('.release').first()).toBeVisible();
             expect(faults(await tabThrough(page, { from: 'top' }))).toEqual([]);
@@ -379,7 +379,7 @@ for (const language of LANGUAGES) {
 
         test(`the questions and answers, ${language.code}, ${theme}: stops, contrast and axe`, async ({ page }) => {
             await page.addInitScript((theme) => localStorage.setItem('turlink-theme', theme), theme);
-            await page.goto(language.path.replace(/gpx$/, 'om'));
+            await page.goto(language.path.replace(/rediger-kart$/, 'om'));
             await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
 
             const stops = await tabThrough(page, { from: 'top' });
@@ -449,7 +449,7 @@ for (const theme of ['dark', 'light'] as const) {
 }
 
 test('the language links are four named links, the current one marked', async ({ page }) => {
-    await openPage(page, '/en/gpx');
+    await openPage(page, '/en/rediger-kart');
     await page.locator('.toolbar .lang > summary').click();
     const links = page.locator('.toolbar .lang a');
     await expect(links).toHaveText(['Norsk bokmål', 'Nynorsk', 'English', 'Español']);
@@ -747,7 +747,7 @@ test('the graph tabs are one stop, move with the arrow keys, and show the graph 
 // recorded, the tool column's targets, and full screen for a visitor who asked for no motion.
 const MAP_SCREENS = LANGUAGES.map((language) => ({
     ...language,
-    path: `${language.path.replace(/\/?gpx$/, '')}/kart`,
+    path: `${language.path.replace(/\/?rediger-kart$/, '')}/kart`,
 }));
 
 test.describe('the map screen', () => {

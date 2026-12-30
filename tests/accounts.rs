@@ -2,7 +2,7 @@
 //! the four languages (`src/http/handlers/{registrations,sessions,profile}.rs`).
 //!
 //! The account pages are the first routes of the `web` group, so they set a session cookie; the
-//! pages that look the same to everyone (`/`, `/gpx`) must still set none. The server answers
+//! pages that look the same to everyone (`/`, `/rediger-kart`) must still set none. The server answers
 //! validation errors as text keys (`account.error.*`) and the page translates them, so these
 //! tests read keys. Every person here is made up.
 
@@ -214,9 +214,9 @@ async fn the_account_pages_set_a_session_cookie_and_the_public_pages_set_none(ap
         app.get(path).await.assert_ok().assert_header_present("set-cookie");
     }
 
-    // `/` and `/gpx` stay the same for everyone, so a shared cache may keep them: no session, no cookie.
+    // `/` and `/rediger-kart` stay the same for everyone, so a shared cache may keep them: no session, no cookie.
     for locale in Locale::ALL {
-        for page in ["/", "/gpx"] {
+        for page in ["/", "/rediger-kart"] {
             app.get(locale.path(page))
                 .await
                 .assert_ok()
@@ -227,7 +227,7 @@ async fn the_account_pages_set_a_session_cookie_and_the_public_pages_set_none(ap
 
 #[laravel::test]
 async fn the_tool_page_knows_nothing_of_accounts(app: Application) {
-    app.get("/gpx")
+    app.get("/rediger-kart")
         .await
         .assert_ok()
         .assert_inertia()
@@ -1276,7 +1276,7 @@ async fn the_profile_pages_are_private_and_never_stored_but_the_public_pages_sta
             "a redirect to the login page is not private"
         );
 
-        for page in ["/", "/gpx"] {
+        for page in ["/", "/rediger-kart"] {
             let response = app.get(locale.path(page)).await;
             response.assert_ok();
             response.assert_header_contains("cache-control", "public");

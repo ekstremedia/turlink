@@ -246,7 +246,7 @@ async function editCopy(row: Row, adminId: number) {
             error.value = failed(reply.status);
             return;
         }
-        window.location.assign(path('/gpx') + '#plan=' + encodeURIComponent(reply.body.id));
+        window.location.assign(path('/rediger-kart') + '#plan=' + encodeURIComponent(reply.body.id));
     } catch {
         error.value = failed(0);
     } finally {
@@ -443,7 +443,7 @@ async function decide(action: 'approve' | 'reject' | 'remove' | 'resolve') {
                     <a
                         v-if="detail.canEdit"
                         class="btn primary review-editor"
-                        :href="path('/gpx') + '#revision=' + seen.route_id"
+                        :href="path('/rediger-kart') + '#revision=' + seen.route_id"
                     >
                         <AppIcon name="pencil" :size="16" />{{ t('admin.reviews.edit') }}
                     </a>

@@ -32,7 +32,7 @@ pub const PATH: &str = "/turer/{uuid}";
 /// The pages of a trip the server holds, this one and `shared_page`, never have either: the browser opens a recorded
 /// track (`gpxFromTrack` in `resources/js/trips/server-trip.ts` writes a `<trk>`, no `<rte>` and not the blank document
 /// a drawing starts from). The `gpx.graph.` and `gpx.totals.` prefixes would send them anyway, as bytes nobody reads;
-/// `/gpx`, where one draws, still gets them.
+/// the GPX tool, where one draws, still gets them.
 const DRAWN_ROUTE_TEXTS: [&str; 3] = [
     "gpx.graph.computed_drawn",
     "gpx.graph.no_heights_drawn",

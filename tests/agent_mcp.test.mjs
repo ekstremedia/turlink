@@ -210,7 +210,7 @@ test('mark_walk discovers bounded route and action choices without an app', asyn
 test('context checks the served frontend against this checkout before a browser visit', async (t) => {
     const { cwd, env, read } = await connect(t);
     const origin = await app(t, (req, res) => {
-        if (req.url === '/gpx') return res.end('<script src="/build/assets/app.js"></script>');
+        if (req.url === '/rediger-kart') return res.end('<script src="/build/assets/app.js"></script>');
         res.writeHead(401).end('{"message":"api.error.unauthenticated"}');
     });
     env(origin);
@@ -391,7 +391,7 @@ test('separate personas get stable credentials and only the verified session rea
     assert.equal(again.username, first.username);
     assert.equal(again.destination, origin + '/nn/profil/rediger');
     assert.equal(again.mapUrl, origin + '/nn/kart');
-    assert.equal(again.gpxUrl, origin + '/nn/gpx');
+    assert.equal(again.gpxUrl, origin + '/nn/rediger-kart');
     const other = await read('browser_login', { persona: 'secondary' });
     assert.notEqual(first.username, other.username);
 });

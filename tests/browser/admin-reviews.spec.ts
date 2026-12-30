@@ -398,7 +398,7 @@ test('inspect the map and notes, then approve the checked row from the list', as
         await expect(remove).toBeFocused();
         await expect(dialog.getByRole('button', { name: t('admin.reviews.copy') })).toBeVisible();
         await dialog.getByRole('button', { name: t('admin.reviews.copy') }).click();
-        await expect(page).toHaveURL(/\/gpx/);
+        await expect(page).toHaveURL(/\/rediger-kart/);
         const adminPlans = await (await page.request.get('/account/route-plans')).json();
         expect(adminPlans.plans).toHaveLength(1);
         await page.goto('/admin/logg');
@@ -481,7 +481,7 @@ test('inspect the map and notes, then approve the checked row from the list', as
         await expect(dialog.locator('.plan-place')).toHaveCount(1);
         await dialog.getByRole('button', { name: t('admin.reviews.approve') }).click();
         await expect(dialog).toHaveCount(0);
-        await reader.goto('/gpx');
+        await reader.goto('/rediger-kart');
         await reader.goto(address);
         await expect(preview).toContainText(note);
         await expect(reader.locator('.walker-pin')).toHaveCount(2);

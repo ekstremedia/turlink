@@ -123,7 +123,7 @@ async function logout() {
                 data-testid="map-menu-stats"
                 ><AppIcon name="chart-spline" />{{ t('nav.stats') }}</a
             >
-            <a class="map-menu-row" :href="path('/gpx')" data-testid="map-menu-gpx"
+            <a class="map-menu-row" :href="path('/rediger-kart')" data-testid="map-menu-gpx"
                 ><AppIcon name="route" />{{ t('nav.gpx') }}</a
             >
             <button type="button" class="map-menu-row" data-testid="map-menu-settings" @click="openSettings">

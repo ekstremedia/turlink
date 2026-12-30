@@ -6,9 +6,10 @@
 //
 // The rules, all of them (a path is matched whole, with NO query string at all, and only on our own origin, only for GET):
 //
-//   page      the tool's own document, only as a navigation and only at this registration's own address (`/gpx`, `/nn/gpx`, ...).
-//             `/gpx?x` and `/gpx/share/x` are not it, though the registration's scope (a path PREFIX) covers them.
-//   manifest  this language's web app manifest.
+//   page      the tool's own document, only as a navigation and only at this registration's own address
+//             (`/rediger-kart`, or `/gpx` for a registration made there). `?x` and `/share/x` after it are not it, though
+//             the registration's scope (a path PREFIX) covers them.
+//   manifest  this language's web app manifest, at the one address it has for both.
 //   immutable the build's hashed scripts, styles, language flags and WebAssembly module. Their names change with
 //             the content, so a copy kept is never out of date.
 //   static    the few unhashed files of ours the tool needs to open offline: the example trip, the app's icons, the start
@@ -21,11 +22,11 @@
 // (`url.origin !== origin`) passes it on; its style, `/map/satellite.json`, is not in `STATIC`, so it is neither kept
 // at install nor answered from a copy. The layer is asked for only while it is chosen and is not kept offline
 // (docs/map-tiles.md, "The satellite layer"). `tests/unit/sw-routes.test.ts` and `sw-worker.test.ts` pin both.
-import { type Lang, langOfScope } from './names';
+import { type Lang, OLD_PAGE_SCOPES, pageOfScope } from './names';
 import { type ByteRange, parseRange } from './tiles';
 
-/** What a registration is for: one language's page, or the page's own workers. */
-export type Role = { kind: 'page'; lang: Lang; path: string } | { kind: 'workers' };
+/** What a registration is for: the page at one address in one language, or the page's own workers. */
+export type Role = { kind: 'page'; lang: Lang; path: string; documents: string } | { kind: 'workers' };
 
 /** What the worker needs to know of a request. */
 export interface Asked {
@@ -70,13 +71,16 @@ const STATIC = [
 /** A PMTiles archive whose name carries `-YYYY-MM`: the rule of `src/http/middleware/tile_cache.rs` for a year-long cache. */
 const VERSIONED_ARCHIVE = /^\/tiles\/([\w.-]*-\d{4}-(?:0[1-9]|1[0-2])\.pmtiles)$/;
 
-/** The manifest of a language: `/gpx.webmanifest`, `/nn/gpx.webmanifest`, ... */
-export const manifestPath = (pagePath: string) => `${pagePath}.webmanifest`;
+/**
+ * The manifest of a language: `/gpx.webmanifest`, `/nn/gpx.webmanifest`, ... It did not move with the tool, so that a
+ * browser sees the same app (`src/http/handlers/gpx.rs`).
+ */
+export const manifestPath = (lang: Lang) => `${OLD_PAGE_SCOPES[lang]}.webmanifest`;
 
 /** The role of the registration whose scope is `scope` (a path). */
 export function roleOf(scope: string): Role | null {
-    const lang = langOfScope(scope);
-    return lang ? { kind: 'page', lang, path: scope } : scope === '/build/assets/' ? { kind: 'workers' } : null;
+    const page = pageOfScope(scope);
+    return page ? { kind: 'page', path: scope, ...page } : scope === '/build/assets/' ? { kind: 'workers' } : null;
 }
 
 /** Which of the allow-list's rules `asked` falls under for `role`, on `origin`; `pass` for everything else. */
@@ -98,7 +102,7 @@ export function classify(asked: Asked, role: Role, origin: string): Route {
     if (url.search !== '' && !(archive && /^\?lane=\d+$/.test(url.search))) return PASS;
 
     if (role.kind === 'page' && asked.mode === 'navigate' && path === role.path) return { kind: 'page' };
-    if (role.kind === 'page' && path === manifestPath(role.path)) return { kind: 'manifest' };
+    if (role.kind === 'page' && path === manifestPath(role.lang)) return { kind: 'manifest' };
     if (HASHED.test(path) || FLAG.test(path)) return { kind: 'immutable' };
     if (STATIC.some((rule) => rule.test(path))) return { kind: 'static' };
 

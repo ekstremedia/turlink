@@ -338,7 +338,7 @@ async fn the_trip_pages_send_no_text_of_a_drawn_route(app: Application) -> larav
         owned.assert_ok();
         let shared = site.page(&format!("{prefix}/t/{code}")).await;
         shared.assert_ok();
-        let tool = site.page(&format!("{prefix}/gpx")).await;
+        let tool = site.page(&format!("{prefix}/rediger-kart")).await;
         tool.assert_ok();
 
         for key in DRAWN {

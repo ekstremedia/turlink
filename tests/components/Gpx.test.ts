@@ -1,4 +1,4 @@
-// The /gpx page as a whole in jsdom: a virtual-DOM page made of Vapor components, with the reader
+// The /rediger-kart page as a whole in jsdom: a virtual-DOM page made of Vapor components, with the reader
 // running on the main thread (jsdom has no workers, which is the fallback path) over the REAL
 // WebAssembly core (`npm run build:wasm`), served by the stand-in `fetch`. Files come in the three
 // ways, a refusal shows its own message in an alert, and nothing is requested but the example, the
@@ -60,7 +60,7 @@ vi.mock('../../resources/js/map', () => {
     };
 });
 
-const languages = [{ code: 'nb', name: 'Norsk bokmål', href: '/gpx' }];
+const languages = [{ code: 'nb', name: 'Norsk bokmål', href: '/rediger-kart' }];
 const STYLE = '/map/outdoor.json';
 /** How often the page (the one virtual-DOM component) has been rendered again since it was mounted. */
 const renders = { updates: 0 };
@@ -191,7 +191,7 @@ describe('the page', () => {
         const host = mountPage();
 
         const foot = host.querySelector('footer')!;
-        expect(host.querySelector('header .lang a[href="/gpx"]')).not.toBeNull();
+        expect(host.querySelector('header .lang a[href="/rediger-kart"]')).not.toBeNull();
         expect(host.querySelector('header .lang + .theme-control [data-theme-switch]')).not.toBeNull();
         expect(foot.querySelector('a, [data-theme-switch]')).toBeNull();
         expect(foot.querySelector('[data-update="area"]')).not.toBeNull();
@@ -237,11 +237,48 @@ describe('the page', () => {
     });
 
     describe('opened from the address', () => {
-        // The landing page links to `/gpx#example`, and a drawing starts from `/gpx#draw`: the page does what the button
+        // The landing page links to `/rediger-kart#example`, and a drawing starts from `/rediger-kart#draw`: the page does what the button
         // of the same name does (`gpx/start.ts` reads the fragment; the Inertia visit that takes it out of the address is
         // asked for what it needs and answered by nobody here, which is not what these cases are about).
         beforeEach(() => inertia.reset());
         afterEach(() => history.replaceState(null, '', '/'));
+
+        // The tool moved from `/gpx`, which still serves it. An ordinary tab changes what it says; an installed copy
+        // keeps the address it was installed at, which a move out of its scope would take it away from.
+        it('at the old address, changes it to the new one and keeps the query and the fragment', async () => {
+            history.replaceState(null, '', '/gpx?x=1#eksempel');
+            mountPage();
+
+            await vi.waitFor(() =>
+                expect(inertia.visits.map((visit) => visit.url)).toEqual(['/rediger-kart?x=1#eksempel']),
+            );
+        });
+
+        it('at the old address in an installed copy, leaves it', async () => {
+            vi.stubGlobal('matchMedia', (query: string) => ({
+                matches: query === '(display-mode: standalone)',
+                addEventListener: () => {},
+                removeEventListener: () => {},
+            }));
+            history.replaceState(null, '', '/gpx#eksempel');
+            mountPage();
+            await new Promise((resolve) => setTimeout(resolve, 20));
+
+            expect(inertia.visits).toEqual([]);
+        });
+
+        it('at the old address in a copy on an iPhone home screen, takes only the start out', async () => {
+            Object.defineProperty(navigator, 'standalone', { configurable: true, value: true });
+            try {
+                history.replaceState(null, '', '/gpx?x=1#example');
+                const host = mountPage();
+
+                await vi.waitFor(() => expect(host.querySelector('[data-total]')).not.toBeNull());
+                expect(inertia.visits.map((visit) => visit.url)).toEqual(['/gpx?x=1']);
+            } finally {
+                delete (navigator as { standalone?: boolean }).standalone;
+            }
+        });
 
         it('#example opens the example trip, as the row does, and is taken out of the address', async () => {
             history.replaceState(null, '', '/gpx?x=1#example');
@@ -254,11 +291,11 @@ describe('the page', () => {
             // a busy machine (the full `make verify`) that moment was long enough to fail this once.
             await vi.waitFor(() => expect(host.querySelector('[data-total]')).not.toBeNull());
             // Used once: the address the router replaces it with has no fragment, and keeps the path and the query.
-            expect(inertia.visits.map((visit) => visit.url)).toEqual(['/gpx?x=1']);
+            expect(inertia.visits.map((visit) => visit.url)).toEqual(['/rediger-kart?x=1']);
         });
 
         it('#draw starts in pan mode with the profile already visible', async () => {
-            history.replaceState(null, '', '/gpx#draw');
+            history.replaceState(null, '', '/rediger-kart#draw');
             const host = mountPage();
 
             await vi.waitFor(() =>
@@ -267,11 +304,11 @@ describe('the page', () => {
             await vi.waitFor(() =>
                 expect(host.querySelector('[data-edit="tool-pan"]')!.getAttribute('aria-pressed')).toBe('true'),
             );
-            expect(inertia.visits.map((visit) => visit.url)).toEqual(['/gpx']);
+            expect(inertia.visits.map((visit) => visit.url)).toEqual(['/rediger-kart']);
         });
 
         it('anything else in the address opens nothing, and leaves the address as it is', async () => {
-            history.replaceState(null, '', '/gpx#eksempel');
+            history.replaceState(null, '', '/rediger-kart#eksempel');
             const host = mountPage();
             await new Promise((resolve) => setTimeout(resolve, 20));
 

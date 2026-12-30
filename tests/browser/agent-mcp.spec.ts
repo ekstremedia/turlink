@@ -467,7 +467,7 @@ async function markBrowser(browser: Browser, live: boolean) {
             expect(URL.parse(url)?.hostname).toBe(new URL(base).hostname);
             expect(destination === base + '/profil', 'Profile destination').toBe(true);
             expect(mapUrl === base + '/kart', 'Map destination').toBe(true);
-            expect(gpxUrl === base + '/gpx', 'GPX destination').toBe(true);
+            expect(gpxUrl === base + '/rediger-kart', 'GPX destination').toBe(true);
             await navigateHandoff(tab, url, base + '/profil');
             await expect(tab.locator('[data-detail="username"]')).toHaveText('@' + username);
             expect((await tab.context().cookies()).some((cookie) => cookie.name === 'turlink_browser')).toBe(false);

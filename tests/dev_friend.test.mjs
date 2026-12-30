@@ -116,7 +116,7 @@ test('a refused or unsupported challenge cannot send a signup or mark it pending
     ]) {
         requests.length = 0;
         await assert.rejects(command('ensure'), /throttled|challenge|valid JSON/);
-        assert.deepEqual(requests, ['/gpx', '/account/me', '/login', '/api/auth/altcha']);
+        assert.deepEqual(requests, ['/rediger-kart', '/account/me', '/login', '/api/auth/altcha']);
         assert.deepEqual(readFileSync(record), original);
     }
 });
@@ -203,7 +203,7 @@ test('a two-field uniqueness collision retries once and rechecks identity and hi
     state.trips = [{ uuid: '8ab5c2ab-c8d5-4fd1-a549-ccca0e859b54' }];
     await assert.rejects(command('ensure'), /already owns trips/);
     assert.deepEqual(requests, [
-        '/gpx',
+        '/rediger-kart',
         '/account/me',
         '/login',
         '/api/auth/altcha',
@@ -356,7 +356,7 @@ test('saved fixture IDs, timestamps and the supported version are validated befo
         await assert.rejects(command('ensure'), /saved state/);
         assert.equal(readFileSync(record, 'utf8'), bytes);
     }
-    assert.ok(requests.every((req) => req === '/gpx' || req === '/account/me'));
+    assert.ok(requests.every((req) => req === '/rediger-kart' || req === '/account/me'));
 });
 
 test('refuses collisions, lost state with history, and mismatched verified identities', async (t) => {
@@ -585,7 +585,7 @@ test('auth refusals preserve retry timing, redact diagnostics and never follow r
         assert.deepEqual(readFileSync(path('.env.mark-state')), before);
     }
     assert.equal(requests.filter((route) => route === '/login').length, 8);
-    assert.ok(requests.every((route) => ['/gpx', '/account/me', '/login'].includes(route)));
+    assert.ok(requests.every((route) => ['/rediger-kart', '/account/me', '/login'].includes(route)));
 });
 
 test('the session helper sends typed JSON and allows requests only under the local account mount', async (t) => {

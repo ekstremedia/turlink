@@ -1536,7 +1536,7 @@ async fn community_words_are_cached_without_accounts_and_only_loaded_on_demand(a
         assert!(words.contains_key("community.editor.sent_note"));
         assert!(words.keys().all(|k| k.starts_with("community.")));
         assert!(
-            !app.get(format!("{prefix}/gpx"))
+            !app.get(format!("{prefix}/rediger-kart"))
                 .await
                 .text()
                 .contains("community.editor.sent_note")

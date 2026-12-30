@@ -467,7 +467,7 @@ describe('the screen and its ids', () => {
     it('links Create route to the GPX tool’s new route and Home from the brand, in the page’s language', async () => {
         const { host } = await mountScreen();
         expect(accessibleName(id(host, 'map-draw')!)).toBe('Lag rute');
-        expect(id(host, 'map-draw')!.getAttribute('href')).toBe('/gpx#draw');
+        expect(id(host, 'map-draw')!.getAttribute('href')).toBe('/rediger-kart#draw');
         expect(id(host, 'map-home')!.getAttribute('href')).toBe('/');
     });
 
@@ -1535,7 +1535,7 @@ describe('the menu', () => {
             'map-theme',
         ]);
         expect(id(host, 'map-menu-login')!.getAttribute('href')).toBe('/logg-inn');
-        expect(id(host, 'map-menu-gpx')!.getAttribute('href')).toBe('/gpx');
+        expect(id(host, 'map-menu-gpx')!.getAttribute('href')).toBe('/rediger-kart');
     });
 
     it('has the languages as links by their codes, named in full, with the page’s own marked', async () => {
