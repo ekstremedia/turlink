@@ -1,0 +1,78 @@
+# From a change to a merge
+
+The same rules apply whether you write the change yourself or use an agent. You need no personal plugins, private
+instructions or paid review service. You are responsible for the diff and the evidence you submit.
+
+## Before you start
+
+1. Read [the project rules](../AGENTS.md) and any more specific `AGENTS.md` in the directories you change.
+   Give those files to your agent if it does not read them automatically.
+2. For work larger than a small fix, find or open an [issue](https://github.com/ekstremedia/turlink/issues).
+   Agree on what will count as done. Report security and privacy problems [privately](../SECURITY.md).
+3. Start from the latest upstream `main` in a separate worktree. Without write access, fork the repository,
+   add the original repository as `upstream` and push only to your fork. For example, from your clone:
+
+   ```sh
+   git remote add upstream https://github.com/ekstremedia/turlink.git  # once
+   git fetch upstream main
+   git worktree add --no-track -b fix/missing-pin ../turlink-missing-pin upstream/main
+   cd ../turlink-missing-pin
+   make context
+   ```
+
+   With a direct clone, [make worktree](getting-started.md#a-site-for-a-worktree) also sets up a site.
+   Keep secrets and real walks out of the workspace used for untrusted code.
+
+## Before you push
+
+- Reuse existing components. Keep the change focused and cover success, refusal and edge cases. For a bug,
+  reproduce it with a failing test first. Confirm the fix with that test.
+- Choose [checks for the files you changed](testing.md). Run the relevant suites together before pushing.
+  For CI changes run `node --test tests/ci.test.mjs tests/pull_request.test.mjs`. Check bundle sizes after
+  frontend builds. Always run `git diff --check` and `npm run test:guide`.
+- For UI changes, inspect actual screens or screenshots on a phone and desktop, in light and dark themes.
+  Check alignment, clipping, keyboard focus, long translations and the applicable empty, loading and error
+  states. Try relevant roles, including signed-out visitors and administrators. Use synthetic data.
+  Record what you saw and what you could not check. A passing browser test alone cannot verify the layout.
+- Add a new bullet under **Unreleased** in [CHANGELOG.md](../CHANGELOG.md). Follow the
+  [change checklist](../CONTRIBUTING.md#changes-that-need-something-extra) for user-facing notes, translations,
+  documentation, licences and API compatibility.
+- Read the complete diff against the base, including generated files. Check privacy, access control, races,
+  query costs and unintended files. Never lower a budget, skip a test or change coverage exclusions to get green.
+
+## Open a pull request
+
+Use the [template](../.github/pull_request_template.md). Keep the headings and tick both confirmations once true.
+Give concrete results, explain skipped checks and describe remaining risks. For example, a visual review can say
+“N/A — this change only adds a server test.” Use `Closes #123` only if the issue is fully resolved.
+Keep unfinished work in draft.
+
+To check your saved description and changelog before pushing, run the command below. Use `origin/main` for a direct
+clone. The local check compares the working tree with the common ancestor and leaves GitHub approval to the server.
+
+```sh
+node bin/check-pr.mjs /tmp/pr.md upstream/main
+```
+
+Ask someone other than the author to review the diff against both the issue and the project rules. For an owner
+change this can be a separate agent. Record what was reviewed, fix material findings and recheck affected areas.
+A contributor can open a PR to request that review. An agent review cannot grant maintainer approval.
+
+## Review and merge
+
+- **All checks** covers builds, tests, lint, dependency checks and the required 90% line coverage for Rust and
+  web code separately. Codecov's 80% target for changed lines is advisory.
+- **Contribution** checks the description, confirmations and developer changelog. For any PR other than one
+  opened by the repository owner from a branch here, it also waits for the owner's GitHub approval of the latest
+  commit. This includes bot PRs. Editing the description or submitting a review reruns this small job separately.
+  A new push requires another approval. Fill in the same template and changelog for dependency updates.
+- **Maintainers** inspect [untrusted diffs safely](../CONTRIBUTING.md#reviewing-a-pull-request), especially changes
+  to workflows, this check and the rules themselves. A check can verify that answers exist, not that they are true.
+  Allowing a CI run is separate from approving a change. Never give a fork secrets or run its code with write access.
+- Keep the branch current with `main`, resolve conversations and investigate failed jobs. Reproduce failures and
+  fix the cause. Retry a transient failure only with a reason. Keep related corrections in one push.
+- Once review is complete and merge is authorized, the maintainer can enable auto-merge on that PR. Watch the
+  required checks through completion and verify the merge commit. Never bypass protections. Report blockers and
+  any outstanding follow-ups. Merging does not authorize deployment.
+- Close only resolved issues. Remove only your own clean, merged worktree and branch after checking for local
+  edits. Leave other work, sites and databases alone.

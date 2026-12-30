@@ -6,6 +6,7 @@ them.
 | To change something | |
 | --- | --- |
 | [Contributing](../CONTRIBUTING.md) | From an idea to a merged change |
+| [Contribution workflow](development-workflow.md) | Forks, local checks, independent review and auto-merge |
 | [Rules for every change](../AGENTS.md) | For people and coding agents |
 | [Testing](testing.md) | Which test for what, and how to run it |
 | [Performance](performance.md) | Targets, a checklist and what we learned |

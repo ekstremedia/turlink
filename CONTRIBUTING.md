@@ -21,6 +21,9 @@ applies to reports, discussions and reviews.
 
 ## Changing something
 
+Follow the [contribution workflow](docs/development-workflow.md) for fork setup, visual checks, independent
+review and merge. The same rules apply to every contributor and coding agent. No personal plugins are required.
+
 1. Open an issue first for anything bigger than a small fix, so that nobody builds something that cannot be merged.
 2. Get the site running with [Getting started](docs/getting-started.md), and read [AGENTS.md](AGENTS.md). It has the
    rules for the code, for people as much as for coding agents.
@@ -31,7 +34,8 @@ applies to reports, discussions and reviews.
 6. Open the pull request, and say what you ran, what you did not run, and what you looked at yourself.
 
 The checks start by themselves, and a new push stops those of the one before it. For your first pull request a
-maintainer starts them. A maintainer reviews every pull request, and “All checks” must pass before a merge.
+maintainer starts them. Every pull request needs independent review, passing “All checks” and “Contribution”
+checks, a current branch and resolved conversations. The repository owner approves outside contributions on GitHub.
 
 ### Reviewing a pull request
 

@@ -1,17 +1,20 @@
 ## What and why
 
-<!-- Explain the change. If it finishes an issue, use "Closes #123". Link partial work without closing the issue. -->
-<!-- Report security or privacy problems privately using SECURITY.md. -->
+<!-- What changes for someone using or maintaining TurLink? Link the issue if there is one. Use Closes #123 only for completed work. -->
 
 ## How I checked it
 
-<!-- The checks you ran, the ones you did not run, and what you looked at yourself. docs/testing.md says which to run. -->
+<!-- Commands and results, including the regression test for a fix. Say what you skipped and why. -->
+
+## Visual review
+
+<!-- For UI changes, describe what you inspected on desktop and phone in both themes. Otherwise write N/A and the reason. -->
+
+## Review and risks
+
+<!-- Mention independent review, unresolved concerns, compatibility, rollout or follow-up work. If review is pending, say so. -->
 
 ## Checklist
 
-- [ ] Tests come with the change, and a bug fix has one that failed without it
-- [ ] I looked at each changed page or screen in light and dark, and at a phone's width
-- [ ] New texts are in all four languages in `lang/`, or I say here which need a translator
-- [ ] I updated the sources, licences and credits for changed data, services, assets or tools and ran `npm run sources` where needed
-- [ ] The documents that tell of it are changed
-- [ ] Examples, logs and screenshots contain no real tracks, names, share links or tokens
+- [ ] I reviewed the diff, including the tests, documentation and changelog.
+- [ ] I checked for private data and secrets in the change and its attachments.
