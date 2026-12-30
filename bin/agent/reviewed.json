@@ -1846,7 +1846,7 @@
         "docs/map-screen.md#The precipitation radar": "948a3672541440f3b0f5794b"
     },
     "photos": {
-        "resources/js/route-photos/PhotoButton.vue": "260778c37ceb08e19f562f5d",
+        "resources/js/route-photos/PhotoButton.vue": "bcf68c00c766d5cfce385a28",
         "resources/js/route-photos/PhotoMap.vue": "2c72656afc69df5c1882a7ea",
         "resources/js/route-photos/PhotoCarousel.vue": "2fcc090308636a99be6bf44e",
         "resources/js/route-photos/RoutePhotos.vue": "6471f3713670bfa0affccb9c",
@@ -1897,6 +1897,7 @@
         "tests/unit/route-library.test.ts": "cf8cbf69b2d1acd828cc70f3",
         "tests/unit/core.test.ts": "ef3d39c5bcc6ba0e9a38fee0",
         "tests/unit/track.test.ts": "600f68ac9a852e821420347c",
+        "tests/components/PhotoButton.test.ts": "51afe34430f35196d0e8f3c7",
         "tests/components/PhotoMap.test.ts": "ed389982761065128a76aafe",
         "tests/components/PhotoCarousel.test.ts": "356c7970d29e7df882fe07ff",
         "tests/components/RoutePhotos.test.ts": "7c455910668039f550706d1f",

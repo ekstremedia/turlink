@@ -146,8 +146,18 @@ watch(
     { immediate: true },
 );
 
+// getMap() alone is not reactive. The album may arrive before the editor creates its map.
+const editorMap = shallowRef<import('maplibre-gl').Map>();
 watch(
-    [() => props.view?.live()?.map ?? props.editor?.viewer.getMap(), focused, pins],
+    () => props.editor,
+    (editor, _, cleanup) => {
+        editorMap.value = undefined;
+        if (editor) cleanup(editor.viewer.onStyleLoad(({ map }) => (editorMap.value = map)));
+    },
+    { immediate: true },
+);
+watch(
+    [() => props.view?.live()?.map ?? editorMap.value, focused, pins],
     async ([map, point, all], _, cleanup) => {
         if (!map?.project || !map.getContainer || (!point && !all.length)) return;
         let gone = false;
