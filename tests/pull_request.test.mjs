@@ -118,20 +118,22 @@ function repository(t) {
             ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false', ...args],
             { cwd, encoding: 'utf8' },
         ).trim();
-    const run = (command, args, env) =>
-        spawnSync(command, args, { cwd, encoding: 'utf8', env: { ...process.env, RUNNER_TEMP: cwd, ...env } });
+    const options = { cwd, encoding: 'utf8', env: { ...process.env, RUNNER_TEMP: cwd } };
+    // Two helpers, so that no path from this machine can reach the shell.
+    const node = (args, env) => spawnSync(process.execPath, args, { ...options, env: { ...options.env, ...env } });
+    const bash = (script) => spawnSync('bash', ['-e', '-c', script], options);
     git('init', '-q', '-b', 'main');
     mkdirSync(join(cwd, '.github'));
     mkdirSync(join(cwd, 'bin'));
     copyFileSync('.github/pull_request_template.md', join(cwd, '.github/pull_request_template.md'));
     write('CHANGELOG.md', '## Unreleased\n');
-    return { cwd, write, git, run };
+    return { cwd, write, git, node, bash };
 }
 
 test('the rules on main judge a pull request that loosens them, also when the owner opened it', (t) => {
-    const { cwd, write, git, run } = repository(t);
+    const { cwd, write, git, bash } = repository(t);
     const { steps } = parse(readFileSync('.github/workflows/pr-quality.yml', 'utf8')).jobs.contribution;
-    const check = () => run('bash', ['-e', '-c', steps.at(-1).run]);
+    const check = () => bash(steps.at(-1).run);
     const submit = (body) => {
         const repo = { owner, id: 3 };
         const head = { sha: git('rev-parse', 'HEAD^2'), repo };
@@ -168,8 +170,8 @@ test('the rules on main judge a pull request that loosens them, also when the ow
 });
 
 test('the CLI checks the working tree locally and both parents of the test merge on Actions', (t) => {
-    const { write, git, run: start } = repository(t);
-    const run = (...args) => start(process.execPath, [resolve('bin/check-pr.mjs'), ...args], { RULES: 'HEAD^1' });
+    const { write, git, node } = repository(t);
+    const run = (...args) => node([resolve('bin/check-pr.mjs'), ...args], { RULES: 'HEAD^1' });
     git('add', '.');
     git('commit', '-qm', 'Base');
     git('switch', '-qc', 'topic');

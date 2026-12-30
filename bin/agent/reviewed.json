@@ -1235,7 +1235,7 @@
         "tests/browser/agent-mcp.spec.ts": "880b581ef6264d0b7387a7c0",
         "tests/deploy_scripts.rs": "c90cfed0b9d3829e4a2fb5a7",
         "tests/changelog.test.mjs": "8b9fbaf60e9e1509c3b214c3",
-        "tests/pull_request.test.mjs": "efa8890c27c99dc18f17ecf8",
+        "tests/pull_request.test.mjs": "261e284ebfa12aef0ebc744b",
         "tests/sync_prod.rs": "3d7270fb700bb0194633681d",
         "tests/sync_tables.rs": "041383e419e853e143838b79",
         "tests/env_example.test.mjs": "1ffe11c7cc1c8a3882bbc5d1",
