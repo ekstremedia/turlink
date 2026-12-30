@@ -121,6 +121,8 @@ async function ask(url, options) {
 const [from, to, site, link] = process.argv.slice(2);
 if (!link) fail('usage: review-requests.mjs FROM TO SITE ROUTE');
 const route = routeId(link);
+// Never the main checkout's own database (bin/worktree.sh names the others).
+if (!/^turlink_w[a-z0-9_]+$/.test(to)) fail(`${to} is not the database of a worktree’s site`);
 const env = parseEnv(readFileSync(join(site, '.env'), 'utf8'));
 if (!/^http:\/\/localhost:\d+$/.test(env.APP_URL)) fail('that is not a local site');
 

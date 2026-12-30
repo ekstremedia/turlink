@@ -1,6 +1,6 @@
 /** A site of its own for a worktree (`bin/worktree.sh`): in a scratch repository, with stubbed tools. */
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import {
@@ -204,6 +204,28 @@ test('a site whose branch cannot make the accounts starts without them, and says
 });
 
 // Run from a checkout whose script is older, a new site would quietly miss what its own branch copies.
+test('photos to review are added to a running site when the main checkout names a route', async (t) => {
+    const { root, main, git, ok, tool, read } = await scratch(t);
+    const script = join(main, 'bin/review-requests.mjs');
+    write(script, `#!/bin/sh\necho "review $*" >> "${root}/app.log"\n[ ! -f "${root}/review.fails" ]\n`, 0o755);
+    git(main, 'add', 'bin');
+    git(main, 'commit', '-q', '-m', 'Review photos');
+    git(main, 'push', '-q', 'origin', 'main');
+    ok(tool, 'worktree', { args: ['name=trial'] });
+    assert.doesNotMatch(read('app.log'), /^review/m);
+
+    writeFileSync(
+        join(main, '.env'),
+        `${readFileSync(join(main, '.env'), 'utf8')}TEST_REVIEW_ROUTE="/kart#1/2/3&r=x"\n`,
+    );
+    ok(tool, 'site', { args: ['name=trial'] });
+    const directory = realpathSync(join(root, 'turlink-web-trial'));
+    assert.match(read('app.log'), new RegExp(`^review turlink turlink_wtrial ${directory} /kart#1/2/3&r=x$`, 'm'));
+
+    writeFileSync(join(root, 'review.fails'), '');
+    assert.match(ok(tool, 'site', { args: ['name=trial'] }).stdout, /note: the photos to review are not all there/);
+});
+
 test("a site is filled by its own branch's scripts, wherever make is run", async (t) => {
     const { root, main, git, ok, tool, read } = await scratch(t);
     for (const what of ['account', 'routes']) {
