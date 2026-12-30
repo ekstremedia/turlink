@@ -935,23 +935,27 @@ test.describe('after a reload', () => {
 });
 
 test.describe('the 3D view', () => {
-    test('previews the drawn route on the terrain, with the same line as the flat map', async ({ page, baseURL }) => {
-        const problems = watchForProblems(page, baseURL!);
-        await startDrawing(page);
-        const places = walkedPlaces(4);
-        await viewOver(page, places[0]!);
-        await clickPlaces(page, places);
+    test(
+        'previews the drawn route on the terrain, with the same line as the flat map',
+        { tag: '@slow-3d' },
+        async ({ page, baseURL }) => {
+            const problems = watchForProblems(page, baseURL!);
+            await startDrawing(page);
+            const places = walkedPlaces(4);
+            await viewOver(page, places[0]!);
+            await clickPlaces(page, places);
 
-        await inViewer(page, (v) => v.setMode('3d'));
-        await expect.poll(() => inViewer(page, (v) => v.getState().mode), { timeout: 30_000 }).toBe('3d');
-        await expect.poll(() => inViewer(page, (v) => v.getState().terrain), { timeout: 30_000 }).toBe('ok');
+            await inViewer(page, (v) => v.setMode('3d'));
+            await expect.poll(() => inViewer(page, (v) => v.getState().mode), { timeout: 30_000 }).toBe('3d');
+            await expect.poll(() => inViewer(page, (v) => v.getState().terrain), { timeout: 30_000 }).toBe('ok');
 
-        expect(await routeCoordinates(page)).toHaveLength(4);
-        // A point can still be drawn from the buttons in 3D.
-        await tool(page, 'draw-north').click();
-        await expect(status(page)).toContainText('5 punkter');
-        expect(without(problems)).toEqual([]);
-    });
+            expect(await routeCoordinates(page)).toHaveLength(4);
+            // A point can still be drawn from the buttons in 3D.
+            await tool(page, 'draw-north').click();
+            await expect(status(page)).toContainText('5 punkter');
+            expect(without(problems)).toEqual([]);
+        },
+    );
 });
 
 test.describe('direct editing on a route', () => {

@@ -18,7 +18,7 @@ const { t, path } = useI18n();
             <p>{{ t('nav.about_intro') }}</p>
             <h3>{{ t('nav.about_tool.title') }}</h3>
             <p>{{ t('nav.about_tool.text') }}</p>
-            <a class="btn primary full" :href="`${path('/gpx')}#example`"
+            <a class="btn primary full" :href="`${path('/rediger-kart')}#example`"
                 ><AppIcon name="circle-play" />{{ t('nav.example') }}</a
             >
             <LegalLinks />

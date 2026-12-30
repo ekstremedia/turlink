@@ -1,4 +1,4 @@
-//! The friends page, `/friends` (and `/nn/friends`, `/en/friends`, `/es/friends`): the account's friendships
+//! The friends page, `/venner` (and `/nn/venner`, `/en/venner`, `/es/venner`): the account's friendships
 //! and blocks as the page starts from them. It is in the `web` group behind `account_only`, so a guest goes to the login
 //! page of the language, and what it answers is `private, no-store`.
 //!
@@ -32,7 +32,7 @@ async fn the_page_is_the_accounts_own_in_every_language_and_no_cache_may_keep_it
     let mari = site.person("mari").await?;
 
     for locale in Locale::ALL {
-        let page = app.get(locale.path("/friends")).acting_as(&mari.user).await;
+        let page = app.get(locale.path("/venner")).acting_as(&mari.user).await;
         page.assert_ok()
             .assert_header_contains("cache-control", "private")
             .assert_header_contains("cache-control", "no-store")
@@ -60,9 +60,9 @@ async fn the_page_is_the_accounts_own_in_every_language_and_no_cache_may_keep_it
 #[laravel::test]
 async fn a_guest_is_sent_to_the_login_page_of_the_language(app: Application) -> laravel::Result<()> {
     for locale in Locale::ALL {
-        app.get(locale.path("/friends"))
+        app.get(locale.path("/venner"))
             .await
-            .assert_redirect_to(locale.path("/login"));
+            .assert_redirect_to(locale.path("/logg-inn"));
     }
 
     Ok(())
@@ -97,7 +97,7 @@ async fn the_page_starts_from_the_friendships_and_blocks_of_the_account_and_nobo
 
     // The profile can show the count before the socket joins, without loading friendship details.
     for (viewer, waiting) in [(&mari, 1), (&petra, 0), (&fred, 0), (&pelle, 1)] {
-        app.get("/profile")
+        app.get("/profil")
             .acting_as(&viewer.user)
             .await
             .assert_inertia()
@@ -106,7 +106,7 @@ async fn the_page_starts_from_the_friendships_and_blocks_of_the_account_and_nobo
             .missing("friendships");
     }
 
-    let page = app.get("/friends").acting_as(&mari.user).await;
+    let page = app.get("/venner").acting_as(&mari.user).await;
     page.assert_ok();
     let props = page.assert_inertia();
     props
@@ -159,7 +159,7 @@ async fn being_blocked_leaves_nothing_on_the_blockeds_page(app: Application) -> 
         .await
         .assert_status(201);
 
-    let page = app.get("/friends").acting_as(&mari.user).await;
+    let page = app.get("/venner").acting_as(&mari.user).await;
     page.assert_ok();
     page.assert_inertia().has_count("friendships", 0).has_count("blocks", 0);
     assert!(
@@ -168,7 +168,7 @@ async fn being_blocked_leaves_nothing_on_the_blockeds_page(app: Application) -> 
     );
     // Everything the page carries besides the viewer's own account is the same as a stranger's page carries: the lists, the words
     // and the language links. The blocked account's page is no different from the page of someone who never met anyone.
-    let strangers = app.get("/friends").acting_as(&pia.user).await;
+    let strangers = app.get("/venner").acting_as(&pia.user).await;
     strangers.assert_ok();
     assert_eq!(
         carried(&page),
@@ -209,7 +209,7 @@ async fn the_page_asks_nothing_about_a_username_by_itself(app: Application) -> l
 
     // An address that names a username is no lookup: the page is the same and the lookup count is untouched.
     let page = app
-        .get(format!("/friends?username={}", fred.username()))
+        .get(format!("/venner?username={}", fred.username()))
         .acting_as(&mari.user)
         .await;
     page.assert_ok();

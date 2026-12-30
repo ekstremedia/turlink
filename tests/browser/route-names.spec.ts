@@ -108,7 +108,7 @@ const dots = async (page: Page) => (await sourceData(page, 'found-dots'))?.featu
 
 /** The finder, searched of what the map shows round a place. */
 async function open(page: Page, { lon = 8.31, lat = 61.64, zoom = 11.5, language = '' } = {}) {
-    await page.goto(`${catalogue.url}${language}/map#find`);
+    await page.goto(`${catalogue.url}${language}/kart#find`);
     // On a phone the panel takes most of the height, so the map is lower than `liveMapReady` asks for.
     await expect.poll(() => liveLayers(page).then((layers) => layers.length), { timeout: 30_000 }).toBeGreaterThan(0);
     // The opening's search first, so that the one asked for by the move below is the last.
@@ -127,7 +127,7 @@ const type = (page: Page, text: string) => field(page).fill(text);
 // The server here is not `start-app.sh`'s and runs in this checkout, so it reads its `.env`. The document says what
 // its pages would ask for, so nothing is asked of NVE or MET to find out.
 test('serves from a server of its own that asks no outside source, whatever the .env says', async ({ request }) => {
-    const document = await (await request.get(`${catalogue.url}/map`)).text();
+    const document = await (await request.get(`${catalogue.url}/kart`)).text();
 
     expect(document.match(/"(weather|warnings)":\w+/g)).toEqual(['"weather":false', '"warnings":false']);
 });
@@ -368,7 +368,7 @@ test.describe('on a map that opens too far out', () => {
         });
         const there = () => onMap(page, (map) => !!map.getLayer('found-routes'));
         const visibility = () => onMap(page, (map) => map.getLayoutProperty('found-routes', 'visibility') as string);
-        await page.goto(`${catalogue.url}/map${AFAR}&find`);
+        await page.goto(`${catalogue.url}/kart${AFAR}&find`);
         await expect(pill(page)).toBeVisible();
         await expect.poll(there).toBe(true);
         await idle(page);
@@ -407,7 +407,7 @@ test.describe('on a map that opens too far out', () => {
         test(`lets the open layers lie over the button, on ${kind}`, async ({ page }) => {
             const { foreign } = await stubImagery(page, catalogue.url);
             await page.setViewportSize({ width, height });
-            await page.goto(`${catalogue.url}/map${AFAR}&find`);
+            await page.goto(`${catalogue.url}/kart${AFAR}&find`);
             await expect(pill(page)).toBeVisible();
 
             await page.getByTestId('map-layers').click();
@@ -452,7 +452,7 @@ test.describe('on a map that opens too far out', () => {
             (url) => url.pathname.endsWith('/line'),
             (route) => line.opened.then(() => route.continue()),
         );
-        await page.goto(`${catalogue.url}/map${AFAR}&find`);
+        await page.goto(`${catalogue.url}/kart${AFAR}&find`);
         await expect(pill(page)).toBeVisible();
         await type(page, 'sørliåsen');
         await rows(page).filter({ hasText: 'Sørliåsen' }).getByRole('button').click();
@@ -489,7 +489,7 @@ test.describe('on a map that opens too far out', () => {
 
     test('names the source on the map while anything of the catalogue is drawn from afar', async ({ page }) => {
         const credits = page.getByTestId('map-credits');
-        await page.goto(`${catalogue.url}/map${AFAR}&find`);
+        await page.goto(`${catalogue.url}/kart${AFAR}&find`);
         await expect(pill(page)).toBeVisible();
         await expect.poll(() => onMap(page, (map) => !!map.getLayer('found-routes'))).toBe(true);
         // Nothing of an area is drawn from here.
@@ -549,7 +549,7 @@ test.describe('on a map that opens too far out', () => {
             page,
         }) => {
             await page.clock.install();
-            await page.goto(`${catalogue.url}/map${AFAR}`);
+            await page.goto(`${catalogue.url}/kart${AFAR}`);
             await expect
                 .poll(() => liveLayers(page).then((layers) => layers.length), { timeout: 30_000 })
                 .toBeGreaterThan(0);

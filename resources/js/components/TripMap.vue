@@ -9,8 +9,8 @@
 // file has asked for none of it. The style is fetched in parallel with that code, from our own origin
 // like every other file of the map, and once per page load (`gpx/map-style.ts`).
 //
-// Code or a style that was lost on the way is asked for again, by itself (`map/retry.ts`) and with "Try again": on `/gpx` a
-// reload of the page can cost edits that are only in its memory.
+// Code or a style that was lost on the way is asked for again, by itself (`map/retry.ts`) and with "Try again": on
+// `/rediger-kart` a reload of the page can cost edits that are only in its memory.
 //
 // What the visitor needs to be told (no 3D, little detail outside Norway, no position found, a map that could not be
 // drawn) is said here, in the page's language, in a live region beside the map; the controls inside

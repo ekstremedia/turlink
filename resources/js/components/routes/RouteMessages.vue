@@ -323,7 +323,7 @@ async function save() {
         <p v-else-if="sent" ref="thanks" class="comes from-above" role="status" data-testid="route-report-sent">
             {{ t('routes.community.sent') }}
         </p>
-        <a v-else-if="!viewer" class="route-action comes" :href="path('/login')" data-testid="route-report-signin">{{
+        <a v-else-if="!viewer" class="route-action comes" :href="path('/logg-inn')" data-testid="route-report-signin">{{
             walk ? t('routes.community.login') : t('routes.community.signin')
         }}</a>
         <template v-else>

@@ -60,7 +60,7 @@ Keep the project name for the life of this checkout so that `make down` reaches 
 
 ## Make an account
 
-Open `/en/register` or follow **Create account** below the login heading. Use made-up details for a local test.
+Open `/en/opprett-konto` or follow **Create account** below the login heading. Use made-up details for a local test.
 Leave the username blank and move out of the name field to try a suggestion. For example, `Åse Nord` gives
 `aasenord`, with four random digits added if it is taken. You can replace it before signing up. Other people
 can find you by username.
@@ -102,7 +102,7 @@ The map files are over 5 GB and are not in Git. Without them you can record walk
 on an empty background and a note says so.
 
 The quick way is the small map the tests use, about ten kilometres of Jotunheimen. Set this in `.env`, run
-`make restart` and open <http://localhost:8140/en/map#12/61.51/8.73>.
+`make restart` and open <http://localhost:8140/en/kart#12/61.51/8.73>.
 
 ```shell
 TILES_PATH=tests/fixtures/tiles

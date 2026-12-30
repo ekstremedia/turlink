@@ -185,9 +185,9 @@ describe('SiteHeader', () => {
         const host = mountVapor(SiteHeader, { languages: LANGUAGES });
         const header = host.querySelector('header')!;
 
-        expect(header.querySelector('a.when-guest[href="/login"]')?.textContent).toBe('Logg inn');
-        expect(header.querySelector('a.when-guest[href="/register"]')?.textContent).toBe('Opprett konto');
-        expect(header.querySelector('a.when-account[href="/profile"]')?.textContent).toBe('Min profil');
+        expect(header.querySelector('a.when-guest[href="/logg-inn"]')?.textContent).toBe('Logg inn');
+        expect(header.querySelector('a.when-guest[href="/opprett-konto"]')?.textContent).toBe('Opprett konto');
+        expect(header.querySelector('a.when-account[href="/profil"]')?.textContent).toBe('Min profil');
         expect(header.querySelector('.brand')?.getAttribute('href')).toBe('/');
         expect(header.querySelector('[data-theme-switch]')).not.toBeNull();
     });
@@ -198,11 +198,11 @@ describe('SiteHeader', () => {
         )!;
 
         expect(header.querySelector('.brand')?.getAttribute('href')).toBe('/es');
-        expect(header.querySelector('nav a[href="/es/gpx"]')).not.toBeNull();
+        expect(header.querySelector('nav a[href="/es/rediger-kart"]')).not.toBeNull();
         // The map is one of the site's main places, in the header on every page that has one.
-        expect(header.querySelector('nav a[href="/es/map"]')?.textContent).toBe('Mapa');
-        expect(header.querySelector('a.when-guest[href="/es/login"]')).not.toBeNull();
-        expect(header.querySelector('a.when-account[href="/es/profile"]')).not.toBeNull();
+        expect(header.querySelector('nav a[href="/es/kart"]')?.textContent).toBe('Mapa');
+        expect(header.querySelector('a.when-guest[href="/es/logg-inn"]')).not.toBeNull();
+        expect(header.querySelector('a.when-account[href="/es/profil"]')).not.toBeNull();
     });
 
     it('keeps the hint of this device true to what the server says of the visitor', async () => {
@@ -247,9 +247,9 @@ describe('SiteHeader', () => {
         await nextTick();
         expect(menu.hasAttribute('open')).toBe(false);
         expect(about.hasAttribute('open')).toBe(true);
-        expect(about.querySelector('a.btn')!.getAttribute('href')).toBe('/gpx#example');
-        expect(about.querySelector('a[href="/privacy"]')?.textContent).toContain(nb['nav.about_privacy']);
-        expect(about.querySelector('a[href="/terms"]')?.textContent).toContain(nb['nav.about_terms']);
+        expect(about.querySelector('a.btn')!.getAttribute('href')).toBe('/rediger-kart#example');
+        expect(about.querySelector('a[href="/personvern"]')?.textContent).toContain(nb['nav.about_privacy']);
+        expect(about.querySelector('a[href="/vilkar"]')?.textContent).toContain(nb['nav.about_terms']);
 
         about.querySelector<HTMLButtonElement>('button[aria-label="Lukk"]')!.click();
         await nextTick();
@@ -441,7 +441,7 @@ describe('Register', () => {
 
     it('links both documents without asking anyone to agree to a draft', () => {
         const host = mount('en');
-        for (const document of ['privacy', 'terms']) {
+        for (const document of ['personvern', 'vilkar']) {
             const link = host.querySelector(`form a[href="/en/${document}"]`)!;
             expect(
                 link.compareDocumentPosition(host.querySelector('form input')!) & Node.DOCUMENT_POSITION_FOLLOWING,
@@ -476,10 +476,10 @@ describe('Register', () => {
     });
 
     it.each([
-        ['nb', true, nb, '/login'],
-        ['nb', false, nb, '/login'],
-        ['en', true, en, '/en/login'],
-        ['en', false, en, '/en/login'],
+        ['nb', true, nb, '/logg-inn'],
+        ['nb', false, nb, '/logg-inn'],
+        ['en', true, en, '/en/logg-inn'],
+        ['en', false, en, '/en/logg-inn'],
     ] as const)('offers login below the signup heading in %s (open: %s)', (locale, open, messages, href) => {
         const host = mount(locale, open);
         const prompt = host.querySelector(`${open ? 'form' : '.enter-dead'} > h1 + .enter-switch`);
@@ -739,8 +739,8 @@ describe('Login', () => {
     });
 
     it.each([
-        ['nb', nb, '/register'],
-        ['en', en, '/en/register'],
+        ['nb', nb, '/opprett-konto'],
+        ['en', en, '/en/opprett-konto'],
     ] as const)('offers signup below the login heading and before the fields in %s', (locale, messages, href) => {
         const host = mount(locale);
         const prompt = host.querySelector('form > h1 + .enter-switch');
@@ -816,7 +816,7 @@ describe('The forgotten password on Log in', () => {
     it('is offered under the password, in the language of the page, only where the site can send the link', () => {
         const link = forgot(mount(true, 'en'))!;
 
-        expect(link.getAttribute('href')).toBe('/en/forgot-password');
+        expect(link.getAttribute('href')).toBe('/en/glemt-passord');
         expect(link.textContent!.trim()).toBe(en['account.login.forgot']);
         expect(forgot(mount(false))).toBeNull();
     });
@@ -828,7 +828,7 @@ describe('The forgotten password on Log in', () => {
         await type(field(host, 'email'), 'mari@example.com');
 
         forgot(host)!.click();
-        expect(forgot(host)!.getAttribute('href')).toBe('/forgot-password');
+        expect(forgot(host)!.getAttribute('href')).toBe('/glemt-passord');
         unmountPages();
         const props = { languages: LANGUAGES, auth: { user: null } };
 
@@ -891,8 +891,8 @@ describe('ForgotPassword', () => {
     it('leads back to Log in, or to the profile of a browser that is signed in', () => {
         const link = (host: HTMLElement) => host.querySelector('.quiet-link')!.getAttribute('href');
 
-        expect(link(mount())).toBe('/login');
-        expect(link(mount({ user: MARI }))).toBe('/profile');
+        expect(link(mount())).toBe('/logg-inn');
+        expect(link(mount({ user: MARI }))).toBe('/profil');
     });
 });
 
@@ -943,7 +943,7 @@ describe('ResetPassword', () => {
         expect(host.querySelector('input')).toBeNull();
         expect(host.querySelector('[role="alert"]')!.textContent).toBe(en['account.error.reset_link']);
         const again = host.querySelector('a.btn')!;
-        expect(again.getAttribute('href')).toBe('/en/forgot-password');
+        expect(again.getAttribute('href')).toBe('/en/glemt-passord');
         expect(again.textContent!.trim()).toBe(en['account.reset.again']);
     });
 
@@ -979,7 +979,7 @@ describe('ResetPassword', () => {
         expect(host.querySelector('.enter-intro')!.textContent!.trim()).toBe(
             'Du er logget inn som @kari. Her velger du passord for @mari, og du blir værende på din egen konto.',
         );
-        expect(host.querySelector('.quiet-link')!.getAttribute('href')).toBe('/profile');
+        expect(host.querySelector('.quiet-link')!.getAttribute('href')).toBe('/profil');
         expect(mount().querySelector('.enter-intro')).toBeNull();
     });
 
@@ -1010,7 +1010,7 @@ describe('ResetPassword', () => {
             ...links(mount({ auth: { user: MARI }, signedInAs: 'mari' })),
         ];
 
-        expect(ways.map((link) => link.getAttribute('href'))).toEqual(['/en/login', '/en/forgot-password', '/profile']);
+        expect(ways.map((link) => link.getAttribute('href'))).toEqual(['/en/logg-inn', '/en/glemt-passord', '/profil']);
         // A plain event exercises the router without asking jsdom to load a new document.
         for (const link of ways) {
             expect(link.dispatchEvent(new Event('click', { bubbles: true, cancelable: true }))).toBe(true);
@@ -1103,10 +1103,10 @@ describe('Profile', () => {
         expect(host.querySelector('.me-avatar')!.textContent).toBe('ME');
         expect(host.querySelector('.me-avatar')!.getAttribute('aria-hidden')).toBe('true');
         const edit = host.querySelector('.me-edit')!;
-        expect(edit.getAttribute('href')).toBe('/profile/edit');
+        expect(edit.getAttribute('href')).toBe('/profil/rediger');
         expect(edit.getAttribute('aria-label')).toBe('Rediger profil');
-        expect(detail(host, 'email').closest('a')!.getAttribute('href')).toBe('/profile/edit');
-        expect(host.querySelector('.quiet-link')!.getAttribute('href')).toBe('/map');
+        expect(detail(host, 'email').closest('a')!.getAttribute('href')).toBe('/profil/rediger');
+        expect(host.querySelector('.quiet-link')!.getAttribute('href')).toBe('/kart');
         expect(host.querySelector('.quiet-link')!.textContent).toBe('Til kartet');
         expect(host.querySelector('[data-testid="profile-admin"]')).toBeNull();
         expect(button(host, 'Logg ut')).toBeDefined();
@@ -1281,7 +1281,7 @@ describe('Profile', () => {
             expect(settings.querySelector('[role="alert"]')!.textContent).toBe(en['account.error.throttled']);
             button(host, en['account.gravatar.remove']).click();
             expect(inertia.visits[1]!.httpException!(412)).toBe(false);
-            expect(inertia.visits[2]).toMatchObject({ url: '/en/profile', method: 'get', options: { replace: true } });
+            expect(inertia.visits[2]).toMatchObject({ url: '/en/profil', method: 'get', options: { replace: true } });
         });
 
         it.each(['account.gravatar.missing', 'account.gravatar.unavailable'] as const)(
@@ -1362,14 +1362,16 @@ describe('Profile', () => {
 
         const shortcuts = en.querySelector('nav.me-shortcuts')!;
         expect(shortcuts.querySelectorAll('a')).toHaveLength(3);
-        expect(shortcuts.querySelector('[data-testid="profile-stats"]')!.getAttribute('href')).toBe('/en/stats');
+        expect(shortcuts.querySelector('[data-testid="profile-stats"]')!.getAttribute('href')).toBe('/en/statistikk');
         expect(nb.querySelector('.me-account [data-detail="email"]')).not.toBeNull();
-        expect(nb.querySelector('[data-testid="profile-friends"]')!.getAttribute('href')).toBe('/friends');
+        expect(nb.querySelector('[data-testid="profile-friends"]')!.getAttribute('href')).toBe('/venner');
         expect(nb.querySelector('[data-testid="profile-friends"]')!.textContent!.trim()).toBe('Venner');
-        expect(shortcuts.querySelector('[data-testid="profile-friends"]')!.getAttribute('href')).toBe('/en/friends');
-        expect(nb.querySelector('[data-testid="profile-plans"]')!.getAttribute('href')).toBe('/gpx#library');
+        expect(shortcuts.querySelector('[data-testid="profile-friends"]')!.getAttribute('href')).toBe('/en/venner');
+        expect(nb.querySelector('[data-testid="profile-plans"]')!.getAttribute('href')).toBe('/rediger-kart#library');
         expect(nb.querySelector('[data-testid="profile-plans"]')!.textContent!.trim()).toBe('Mine ruter');
-        expect(shortcuts.querySelector('[data-testid="profile-plans"]')!.getAttribute('href')).toBe('/en/gpx#library');
+        expect(shortcuts.querySelector('[data-testid="profile-plans"]')!.getAttribute('href')).toBe(
+            '/en/rediger-kart#library',
+        );
     });
 
     it('writes a name as text, never as markup', () => {
@@ -1789,14 +1791,14 @@ describe('Login with a passkey', () => {
     it('waits in the autofill from the moment the page opens, and goes where the server says once one is picked', async () => {
         passkeyApi.supported.mockReturnValue(true);
         passkeyApi.autofill.mockResolvedValue(true);
-        passkeyApi.login.mockResolvedValue('/profile');
+        passkeyApi.login.mockResolvedValue('/profil');
 
         mount();
         await settle();
 
         expect(passkeyApi.login).toHaveBeenCalledTimes(1);
         expect(passkeyApi.login.mock.calls[0]![1]).toMatchObject({ conditional: true });
-        expect(inertia.visits).toMatchObject([{ method: 'get', url: '/profile' }]);
+        expect(inertia.visits).toMatchObject([{ method: 'get', url: '/profil' }]);
         // The device remembers that someone is signed in, as after a password.
         expect(localStorage.getItem('turlink-account')).toBe('1');
     });
@@ -1831,7 +1833,7 @@ describe('Login with a passkey', () => {
         await settle();
         expect(passkeyButton(host)!.disabled).toBe(true);
 
-        answer('/profile');
+        answer('/profil');
         await settle();
         expect(passkeyButton(host)!.disabled).toBe(false);
     });
@@ -3166,7 +3168,7 @@ describe('ProfileEdit', () => {
         // The password is changed by a form of its own, below.
         expect(host.querySelector('form')!.querySelector('input[type="password"]')).toBeNull();
         expect(submitButton(host).textContent!.trim()).toBe('Lagre endringer');
-        expect(host.querySelector('.account-links a')!.getAttribute('href')).toBe('/profile');
+        expect(host.querySelector('.account-links a')!.getAttribute('href')).toBe('/profil');
     });
 
     it('sends the three fields to PUT /profile, and cannot be sent twice while it is out', async () => {
@@ -3188,9 +3190,9 @@ describe('ProfileEdit', () => {
 
     it('saves in the language of the page, and cancels back to the profile in it', async () => {
         const host = mount('en');
-        expect(host.querySelector('.quiet-head .quiet-link')!.getAttribute('href')).toBe('/en/profile');
+        expect(host.querySelector('.quiet-head .quiet-link')!.getAttribute('href')).toBe('/en/profil');
         expect(host.querySelector('.quiet-head .quiet-link')!.textContent!.trim()).toBe(en['nav.profile']);
-        expect(host.querySelector('.account-links a')!.getAttribute('href')).toBe('/en/profile');
+        expect(host.querySelector('.account-links a')!.getAttribute('href')).toBe('/en/profil');
 
         await submit(host);
         expect(inertia.visits[0]!.url).toBe('/en/profile');

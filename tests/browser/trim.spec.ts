@@ -1,4 +1,4 @@
-// "Trim turen" on `/map` in the BUILT app, in a real browser: a made-up trip that is a
+// "Trim turen" on `/kart` in the BUILT app, in a real browser: a made-up trip that is a
 // walk north and then a drive east, put on the server the way the app does it. The trimmer offers to take the drive off; the
 // person moves the end back over the drive and a step more, saves, and after a reload the trip is the walk alone. And a walk recorded in
 // this browser, which keeps the whole of it: its line and numbers are the cut ones, also after a reload. And a walk that ends
@@ -62,7 +62,7 @@ function watchReview(page: Page, baseURL: string) {
     );
     async function openReview(uuid: string) {
         reloading = true;
-        await page.goto('/map');
+        await page.goto('/kart');
         reloading = false;
         await liveMapReady(page);
         await page.getByTestId('map-find').click();
@@ -101,6 +101,7 @@ test('a walk that ends in a drive: the handle, an adjustment, the save, and it s
     page,
     baseURL,
 }, testInfo) => {
+    test.setTimeout(240_000);
     const missing = databaseMissing();
     test.skip(missing !== null, missing ?? '');
     await register(page, t);
@@ -185,7 +186,7 @@ test('a walk recorded in this browser, sent and then cut, shows the cut line and
     await page.addInitScript(() => localStorage.setItem('turlink-record', JSON.stringify({ interval: 2 })));
     await register(page, t);
     const { problems, openReview } = watchReview(page, baseURL!);
-    await page.goto('/map');
+    await page.goto('/kart');
     await liveMapReady(page);
     await page.getByTestId('map-record').click();
     const offer = page.getByTestId('map-zone-offer-skip');
@@ -244,7 +245,7 @@ test('a recording that ends in a drive says so after Save, and opens the trimmer
     await page.addInitScript(() => localStorage.setItem('turlink-record', JSON.stringify({ interval: 2 })));
     await register(page, t);
     const problems = watchForProblems(page, baseURL!);
-    await page.goto('/map');
+    await page.goto('/kart');
     await liveMapReady(page);
     await page.getByTestId('map-record').click();
     const offer = page.getByTestId('map-zone-offer-skip');

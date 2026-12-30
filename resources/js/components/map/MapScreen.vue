@@ -18,8 +18,8 @@
 //     of its own, so wherever the focus is), else full screen, else what full screen hid: the review (the
 //     trimmer first), then the finder;
 //   * the finder, a friend's details and the forecast share the room below the map on a phone;
-//   * the address `/map#find`, which opens the finder (links from before the landing page had one button), and
-//     `/map#walk={code}`, which follows the trip a share code reads ("Walk the same trip" on `/t/{code}`);
+//   * the address `/kart#find`, which opens the finder (links from before the landing page had one button), and
+//     `/kart#walk={code}`, which follows the trip a share code reads ("Walk the same trip" on `/t/{code}`);
 //   * the page's clock, once a second while a walk exists, for the numbers and the pause reminder (`ctl.tick`);
 //   * the question before a link would leave the page while a walk is kept (R34), and the browser's own while one is recorded;
 //   * the toast for a saved walk.
@@ -759,7 +759,7 @@ function onLinkClick(event: MouseEvent) {
     ui.leaving = { kind: 'link', address: link.href };
 }
 
-/** The person chose to leave: follow the link, or log out (which ends the walk, sends what is queued and goes to `/map`). */
+/** The person chose to leave: follow the link, or log out, which ends the walk, sends the queue and opens `/kart`. */
 async function leave(what: Leaving) {
     // Logout may be blocked or fail. Only a link navigates with a recording still in progress.
     if (what.kind === 'logout') return props.ctl.logout();
@@ -768,7 +768,7 @@ async function leave(what: Leaving) {
 }
 
 /**
- * "Walk the same trip" of a shared page (`/t/{code}`) comes here as `/map#walk={code}` (or beside a view): the cut
+ * "Walk the same trip" of a shared page (`/t/{code}`) comes here as `/kart#walk={code}` (or beside a view): the cut
  * route the code reads is followed at once, with no account (the route is `GET /api/shared/{code}`). The fragment never
  * reaches the server. The code is taken out of the address first, in place and through Inertia, which owns the history
  * entry (`pages/Gpx.vue` says why a bare `replaceState` does not hold), so that a reload does not start the route again
@@ -785,9 +785,12 @@ function walkFromCode(code: string, viewLink: MapViewLink | null) {
 let hashTurn = 0;
 let cancelHashApply: (() => void) | null = null;
 
-/** Applies a pasted or changed fragment without reloading the page or touching any recording in progress. */
-function onHashChange() {
-    const parsed = readView(location.hash);
+/**
+ * Applies a pasted or changed fragment without reloading the page or touching any recording in progress. The browser tells
+ * of the change a moment after it: the map may have written its own view over the link by then, so the event's address is read.
+ */
+function onHashChange({ newURL }: HashChangeEvent) {
+    const parsed = readView(newURL ? new URL(newURL).hash : location.hash);
     if (parsed.view) {
         cancelHashApply?.();
         writer.cancel();

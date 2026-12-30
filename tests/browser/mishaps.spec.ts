@@ -9,6 +9,7 @@ import { register } from './accounts-support';
 import { administrator } from './administrator';
 import { databaseMissing, readMarker } from './database';
 import { steadyGeolocation } from './geolocation';
+import { halfway, release } from './motion-support';
 import { emptyCatalogue, fixture, liveMapReady, mapReady } from './support';
 import { START, routeFrom, seedTrip } from './trips-support';
 
@@ -30,7 +31,7 @@ function needDatabase() {
     test.skip(missing !== null, missing ?? '');
 }
 
-async function openMap(page: Page, path = '/map') {
+async function openMap(page: Page, path = '/kart') {
     await emptyCatalogue(page);
     await page.goto(path);
     await liveMapReady(page);
@@ -55,7 +56,7 @@ async function review(page: Page, prefix = '') {
     await register(page, t);
     const uuid = randomUUID();
     await seedTrip(page, uuid, 'Prøveturen', routeFrom(START, 30));
-    await openMap(page, `${prefix}/map`);
+    await openMap(page, `${prefix}/kart`);
     await page.getByTestId('map-find').click();
     await page.getByTestId('route-tab-mine').click();
     await page.getByTestId(`map-trip-${uuid}`).click();
@@ -218,10 +219,14 @@ test.describe('with motion', () => {
             };
             requestAnimationFrame(look);
         });
-        await box.locator('> .modal-head button').click();
-        await page.waitForTimeout(600);
+        // Held on its way out for a few frames, so that a slow machine has drawn some of it too.
+        await halfway(page, () => box.locator('> .modal-head button').click());
+        const drawn = () => page.evaluate(() => (window as any).heights.length as number);
+        const held = await drawn();
+        await expect.poll(drawn).toBeGreaterThan(held + 2);
+        await release(page);
+        await expect(box).toBeHidden();
         const heights = await page.evaluate(() => (window as any).heights as string[]);
-        expect(heights.length).toBeGreaterThan(5);
         return [...new Set(heights)];
     }
 
@@ -232,7 +237,7 @@ test.describe('with motion', () => {
         await seedTrip(page, uuid, 'Prøveturen', routeFrom(START, 30));
         for (const width of [390, 1440]) {
             await page.setViewportSize({ width, height: 844 });
-            await page.goto(`/trips/${uuid}`);
+            await page.goto(`/turer/${uuid}`);
             await page.getByTestId('trip-share').click();
             await expect(page.getByTestId('share-friends')).toBeVisible();
             expect(await closing(page), `share ${width}`).toHaveLength(1);
@@ -285,7 +290,7 @@ test.describe('with motion', () => {
         await administrator(page);
         for (const size of [PHONE, { width: 1440, height: 900 }]) {
             await page.setViewportSize(size);
-            await page.goto('/admin/users');
+            await page.goto('/admin/brukere');
             const cog = page.locator('.admin-menu > button').last();
             await cog.click();
             await page.waitForTimeout(500);
@@ -315,7 +320,7 @@ test('the administrators’ pages fit a small phone: the table, and both buttons
         for (const width of [320, 390]) {
             await page.setViewportSize({ width, height: 700 });
             // Exercise the longest username even when another test has just added a newer account.
-            await page.goto(`${prefix}/admin/users?q=${username}`);
+            await page.goto(`${prefix}/admin/brukere?q=${username}`);
             const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
             expect(wide, `the table, ${prefix} ${width}`).toBeLessThanOrEqual(0);
             await page.getByRole('checkbox', { name: username }).check();
@@ -337,7 +342,7 @@ test('the GPX tool’s bar: the brand and controls stay clear on a phone and a l
 }) => {
     await page.addInitScript(() => localStorage.setItem('turlink-account', '1'));
     await page.setViewportSize({ width: 320, height: 700 });
-    await page.goto('/gpx');
+    await page.goto('/rediger-kart');
     await page.setInputFiles('#gpx-file', fixture('spikes-timed'));
     await mapReady(page);
     for (const [width, size] of [
@@ -417,7 +422,7 @@ test('the focus goes into the finder on a phone, and back to the button that ope
 
 test('a double press on Export leaves its dialog open (L17)', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/gpx');
+    await page.goto('/rediger-kart');
     await page.setInputFiles('#gpx-file', fixture('spikes-timed'));
     await mapReady(page);
     await page.locator('.bar-end .export').dblclick();
@@ -433,7 +438,7 @@ test('without a connection, logging in and out say so, and nothing unasked for i
     const uncaught: string[] = [];
     page.on('pageerror', (error) => uncaught.push(error.message));
     await page.route('**/login/passkey/options', (route) => route.abort());
-    await page.goto('/login');
+    await page.goto('/logg-inn');
     await page.waitForTimeout(500);
     await expect(page.locator('.field-error')).toHaveCount(0);
     await page.getByLabel(t('account.field.email'), { exact: true }).fill('ingen@example.com');

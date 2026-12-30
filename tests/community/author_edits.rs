@@ -44,7 +44,7 @@ async fn author_edits_require_a_live_credit_and_an_approved_public_revision(app:
             "changes":history["revisions"][0]["changes"]}])
     );
     // Editing an anonymous route never creates a byline on that route.
-    app.get(format!("/routes/{id}/author")).await.assert_status(404);
+    app.get(format!("/ruter/{id}/forfatter")).await.assert_status(404);
     let author = owner.id();
     db::query!("UPDATE users SET banned_at=now() WHERE id={author}")
         .statement()
@@ -92,7 +92,7 @@ async fn author_edits_page_within_public_history_and_do_not_move_to_a_reused_nam
     )
     .statement()
     .await?;
-    let url = format!("/en/routes/{anchor}/author");
+    let url = format!("/en/ruter/{anchor}/forfatter");
     let first = author_page(&app, &anchor, "").await;
     assert_eq!(first["stats"]["edits"], 21);
     assert_eq!(first["edits"].as_array().unwrap().len(), 20);

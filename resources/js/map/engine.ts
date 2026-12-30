@@ -1,7 +1,7 @@
 // The trip map's engine: kart3d's real route viewer, with the height source and the contour worker the shared protocols give.
 // Loaded only inside the lazily loaded trip map chunk (`index.ts`), never by the page. What MapLibre needs before any map
 // (the worker, the `pmtiles://` protocol, the terrain reader, the contour worker) is `protocols.ts`, which the live map on
-// `/map` uses too; it is re-exported here so that this file stays the one place the trip map reads it from.
+// `/kart` uses too; it is re-exported here so that this file stays the one place the trip map reads it from.
 import { createRouteViewer } from 'kart3d/route';
 import { AttributionControl, Marker } from 'maplibre-gl';
 import { devicePosition } from './device-position';

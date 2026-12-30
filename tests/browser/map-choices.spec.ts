@@ -27,7 +27,7 @@ type Switch = keyof typeof SWITCHES;
 
 /** Opens the map with its layers panel. */
 async function openPanel(page: Page) {
-    await page.goto('/map');
+    await page.goto('/kart');
     await liveMapReady(page);
     await page.getByTestId('map-layers').click();
     await expect(page.getByTestId('map-layers-menu')).toBeVisible();
@@ -61,11 +61,11 @@ test('what one device chooses, the account’s next device shows', async ({ page
         // Before the login the new device is a guest's, with the defaults.
         await openPanel(other);
         await stands(other, DEFAULTS);
-        await other.goto('/login');
+        await other.goto('/logg-inn');
         await other.getByLabel(t('account.field.email'), { exact: true }).fill(`${username}@example.com`);
         await other.getByLabel(t('account.field.password'), { exact: true }).fill(PASSWORD);
         await other.getByRole('button', { name: t('account.login.submit') }).click();
-        await expect(other).not.toHaveURL(/login/);
+        await expect(other).not.toHaveURL(/logg-inn/);
         await openPanel(other);
         await stands(other, chosen);
 
@@ -88,8 +88,12 @@ test('a choice the server could not be told is kept, and told at the next visit'
     await page.route('**/account/me', (route) =>
         route.request().method() === 'PATCH' ? route.abort() : route.continue(),
     );
+    const lost = page.waitForEvent('requestfailed', (r) => r.url().endsWith('/account/me') && r.method() === 'PATCH');
     await page.getByTestId(SWITCHES.peaks).click();
     await stands(page, DEFAULTS);
+    await lost;
+    // The page tries again by itself: the way opens only once it has gone.
+    await page.goto('about:blank');
     await page.unroute('**/account/me');
 
     // The next visit replays the choice even though the account still has peaks turned off.

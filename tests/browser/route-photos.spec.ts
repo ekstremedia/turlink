@@ -132,7 +132,7 @@ test('save from the editor, match by GPS and time and preview the published phot
     }
     const guest = await browser.newPage({ baseURL });
     try {
-        await guest.goto('/map?r=' + id);
+        await guest.goto('/kart?r=' + id);
         await liveMapReady(guest);
         const publicGallery = guest.getByTestId('route-photo-gallery');
         const marker = guest.getByTestId('route-photo-marker');
@@ -180,7 +180,7 @@ test('hover a group, browse three thumbnails at a time and open the chosen photo
     await page.route('**/api/routes/' + id + '/photos?*', (route) => route.fulfill({ json: { photos } }));
     await page.route('**/account/route-photos/for/route/' + id, (route) => route.fulfill({ json: { photos: [] } }));
     await page.route('**/api/routes/photos/*/*', (route) => route.fulfill({ body: buffer, contentType: mimeType }));
-    await page.goto('/map');
+    await page.goto('/kart');
     await liveMapReady(page);
     await openFinder(page);
     await page.getByTestId('route-row-' + id).click();
@@ -229,7 +229,7 @@ test('publication requires confirmation in both the finder and the followed rout
         return route.fulfill({ json: { photos: [] } });
     });
     await page.setViewportSize({ width: 375, height: 760 });
-    await page.goto('/map');
+    await page.goto('/kart');
     await liveMapReady(page);
     await openFinder(page);
     await page.getByTestId('route-row-' + id).click();

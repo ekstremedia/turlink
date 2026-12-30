@@ -1,4 +1,4 @@
-//! The hidden `/tech-stack` page and its word lock, in every language.
+//! The hidden `/teknologi` page and its word lock, in every language.
 //!
 //! Plain server-rendered views routed outside the `web` group (`src/routes/pages.rs`): no session,
 //! no cookies, no script files, no stylesheet files and nothing from other hosts.
@@ -23,7 +23,10 @@ use crate::http::middleware::MemoryThrottle;
 use crate::support::design::{CONTOUR_HEART, ICONS, TECH_STACK_CSS};
 use crate::support::{Locale, dev_site, tech_stack};
 
-/// Form body submitted to `POST /tech-stack`. Kept optional so a missing field is handled as a
+/// The page's address in Bokmål. Hidden, so it is not in `PublicPage`.
+pub const PATH: &str = "/teknologi";
+
+/// Form body submitted to `POST /teknologi`. Kept optional so a missing field is handled as a
 /// wrong word (`422` with our locked view) rather than a generic validation error.
 #[laravel::input]
 #[validate(anyone)]
@@ -31,7 +34,7 @@ struct UnlockInput {
     word: Option<String>,
 }
 
-/// Applies `public, max-age=300` and `ETag`/`304` to locked `GET /tech-stack` responses, while
+/// Applies `public, max-age=300` and `ETag`/`304` to locked `GET /teknologi` responses, while
 /// letting developer-site open responses pass through untouched (`private, no-store`, no `ETag`).
 #[middleware]
 pub async fn cache_locked(request: Request, next: Next) -> laravel::Result<Response> {
@@ -46,7 +49,7 @@ pub async fn cache_locked(request: Request, next: Next) -> laravel::Result<Respo
         .await
 }
 
-/// Shows `/tech-stack` on `GET`: the open page on a developer's own site (unless `?locked` is
+/// Shows `/teknologi` on `GET`: the open page on a developer's own site (unless `?locked` is
 /// requested), and the cacheable locked page everywhere else.
 pub async fn show(locale: Locale, request: Request) -> Response {
     if is_dev_open(&request) {
@@ -59,7 +62,7 @@ pub async fn show(locale: Locale, request: Request) -> Response {
     locked_page(locale, StatusCode::OK, None, false).with_header("x-robots-tag", "noindex")
 }
 
-/// Checks the submitted word on `POST /tech-stack`:
+/// Checks the submitted word on `POST /teknologi`:
 /// - 11th try in 60 s from the same IPv4 address or IPv6 `/64` -> `429` + `Retry-After`
 /// - right word -> `200` with the open page and language links back to the translated lock
 /// - wrong, empty, missing or overlong word -> `422` with the locked page (`aria-invalid` + `autofocus`)
@@ -109,12 +112,12 @@ fn locked_page(locale: Locale, status: StatusCode, error: Option<&str>, invalid:
         data! {
             locale => locale.code(),
             t => locale.messages(&["tech_stack.lock.", "nav.home_label", "nav.theme_", "common.language"]),
-            languages => Locale::switcher("/tech-stack?locked"),
+            languages => Locale::switcher(&locked_address()),
             css => TECH_STACK_CSS.as_str(),
             contours => CONTOUR_HEART,
             icons => &*ICONS,
             home_href => locale.path("/"),
-            form_action => locale.path("/tech-stack"),
+            form_action => locale.path(PATH),
             error => error.unwrap_or(""),
             invalid => invalid,
             shake => error == Some("wrong"),
@@ -124,7 +127,7 @@ fn locked_page(locale: Locale, status: StatusCode, error: Option<&str>, invalid:
     .into_response()
 }
 
-/// Renders the open `/tech-stack` view with an optional latest-release line.
+/// Renders the open `/teknologi` view with an optional latest-release line.
 ///
 /// A successful POST gets the reveal and ordinary links back to a fresh lock in each language.
 /// Only a developer's GET can translate the open page in place.
@@ -149,7 +152,7 @@ fn open_page(locale: Locale, animate_open: bool) -> Response {
         data! {
             locale => locale.code(),
             t => locale.messages(&["tech_stack.open.", "nav.home_label", "nav.theme_", "common.language"]),
-            languages => Locale::switcher(if animate_open { "/tech-stack?locked" } else { "/tech-stack" }),
+            languages => Locale::switcher(&if animate_open { locked_address() } else { PATH.to_owned() }),
             animate_open => animate_open,
             css => TECH_STACK_CSS.as_str(),
             contours => CONTOUR_HEART,
@@ -161,6 +164,11 @@ fn open_page(locale: Locale, animate_open: bool) -> Response {
         },
     )
     .into_response()
+}
+
+/// The address that shows the lock on a developer's own site too.
+fn locked_address() -> String {
+    format!("{PATH}?locked")
 }
 
 /// Returns `true` when this request should render the developer-site open page on `GET`.

@@ -6,7 +6,8 @@ import { rememberAccount, type AuthProps } from '../account';
 
 /**
  * Writes down on this device what the server says of the visitor, on every page of the `web` group (they share `auth`), for as
- * long as the component lives. A public page (`/gpx`) shares no `auth`: it has no say, and the stored hint stays as it was.
+ * long as the component lives. A public page (`/rediger-kart`) shares no `auth`: it has no say, and the stored hint
+ * stays as it was.
  */
 export function useAccountHint() {
     const page = usePage<Partial<AuthProps>>();

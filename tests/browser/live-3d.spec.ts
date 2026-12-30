@@ -1,4 +1,4 @@
-// `/map` in 3D, in the BUILT app and a real browser: the live map is kart3d's map viewer, so the 3D button gives it
+// `/kart` in 3D, in the BUILT app and a real browser: the live map is kart3d's map viewer, so the 3D button gives it
 // real terrain. Plain MapLibre without a terrain only slants the flat tiles.
 //
 //   * the map starts flat: no terrain, no tilt;
@@ -39,7 +39,7 @@ test('a manual switch dissolves the last painted map without blocking gestures o
     const { foreign } = await stubImagery(page, baseURL!);
     const problems = watchForProblems(page, baseURL!);
     await page.emulateMedia({ reducedMotion: 'no-preference' });
-    await page.goto('/map');
+    await page.goto('/kart');
     await liveMapReady(page);
     // The flat style starts drawing its hillshade after the first idle event.
     await expect.poll(async () => (await view(page)).hillshade, { timeout: 30_000 }).toBe('visible');
@@ -75,7 +75,7 @@ test('starts flat, gets real terrain and a tilt from the 3D button, and is flat 
 }) => {
     const { foreign } = await stubImagery(page, baseURL!);
     const problems = watchForProblems(page, baseURL!);
-    await page.goto('/map');
+    await page.goto('/kart');
     await liveMapReady(page);
 
     // Flat to begin with: nothing to fetch before the first picture, and a pitch of 0.
@@ -114,42 +114,46 @@ test('starts flat, gets real terrain and a tilt from the 3D button, and is flat 
     expect(problems).toEqual([]);
 });
 
-test('keeps its terrain and its tilt through Satellite and back to Outdoor', async ({ page, baseURL }) => {
-    const { foreign } = await stubImagery(page, baseURL!);
-    await page.goto('/map');
-    await liveMapReady(page);
-    await modeButton(page).click();
-    await expect.poll(async () => (await view(page)).pitch).toBeGreaterThan(0);
+test(
+    'keeps its terrain and its tilt through Satellite and back to Outdoor',
+    { tag: '@slow-3d' },
+    async ({ page, baseURL }) => {
+        const { foreign } = await stubImagery(page, baseURL!);
+        await page.goto('/kart');
+        await liveMapReady(page);
+        await modeButton(page).click();
+        await expect.poll(async () => (await view(page)).pitch).toBeGreaterThan(0);
 
-    const choose = async (layer: 'outdoor' | 'satellite') => {
-        await page.getByTestId('map-layers').click();
-        await page.getByTestId(`map-layer-${layer}`).click();
-        await expect(page.getByTestId(`map-layer-${layer}`)).toHaveAttribute('data-state', 'on');
-        await page.keyboard.press('Escape');
-    };
+        const choose = async (layer: 'outdoor' | 'satellite') => {
+            await page.getByTestId('map-layers').click();
+            await page.getByTestId(`map-layer-${layer}`).click();
+            await expect(page.getByTestId(`map-layer-${layer}`)).toHaveAttribute('data-state', 'on');
+            await page.keyboard.press('Escape');
+        };
 
-    await choose('satellite');
-    await expect.poll(async () => (await view(page)).layers).toContain('imagery');
-    let now = await view(page);
-    expect(now.terrain?.kind, 'Satellite keeps kart3d’s terrain (a new style would wipe it)').toBe('raster-dem');
-    expect(now.pitch).toBeGreaterThan(0);
-    expect(now.layers).toContain('record-line');
+        await choose('satellite');
+        await expect.poll(async () => (await view(page)).layers).toContain('imagery');
+        let now = await view(page);
+        expect(now.terrain?.kind, 'Satellite keeps kart3d’s terrain (a new style would wipe it)').toBe('raster-dem');
+        expect(now.pitch).toBeGreaterThan(0);
+        expect(now.layers).toContain('record-line');
 
-    await choose('outdoor');
-    await expect.poll(async () => (await view(page)).layers).not.toContain('imagery');
-    now = await view(page);
-    expect(now.terrain?.kind).toBe('raster-dem');
-    expect(now.pitch).toBeGreaterThan(0);
-    expect(now.layers).toContain('landcover');
-    expect(foreign).toEqual([]);
-});
+        await choose('outdoor');
+        await expect.poll(async () => (await view(page)).layers).not.toContain('imagery');
+        now = await view(page);
+        expect(now.terrain?.kind).toBe('raster-dem');
+        expect(now.pitch).toBeGreaterThan(0);
+        expect(now.layers).toContain('landcover');
+        expect(foreign).toEqual([]);
+    },
+);
 
 test('in 3D the view the page judges against the hidden zones is the whole tilted footprint, and fit and the middle keep the tilt', async ({
     page,
     baseURL,
 }) => {
     await stubImagery(page, baseURL!);
-    await page.goto('/map');
+    await page.goto('/kart');
     await liveMapReady(page);
 
     /** The map's bounds, its centre, the centre of the screen as a place, the pitch and `centreOfMap`, read in the page. */
@@ -211,7 +215,7 @@ test('a terrain that does not come is kart3d’s status line, in the page’s la
     await stubImagery(page, baseURL!);
     await page.route('**/tiles/terrain-*.pmtiles*', (route) => route.fulfill({ status: 404 }));
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto('/map');
+    await page.goto('/kart');
     await liveMapReady(page);
 
     await modeButton(page).click();

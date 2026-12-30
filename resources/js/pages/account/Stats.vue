@@ -117,7 +117,7 @@ const picked = computed(() => graph.value[selected.value]);
 const habitsHere = computed(() => habits(key.value, slice.value, props.overview.months, detail.value));
 const value = computed(() => picked.value?.values ?? total.value);
 const hour = (n: number) => String(n % 24).padStart(2, '0') + ':00';
-const trip = (uuid: string) => path('/trips/' + uuid);
+const trip = (uuid: string) => path('/turer/' + uuid);
 function label(s: string) {
     if (s === 'all') return periods.value.all;
     if (s.length === 4) return s;
@@ -239,10 +239,10 @@ onBeforeUnmount(() => {
 </script>
 <template>
     <QuietShell class="statistics" :languages="languages">
-        <template #link><a class="quiet-link" :href="path('/map')">{{ t('nav.to_map') }}</a></template>
+        <template #link><a class="quiet-link" :href="path('/kart')">{{ t('nav.to_map') }}</a></template>
         <div data-testid="stats-page" class="stats-body">
             <h1>{{ t('nav.stats') }}</h1>
-            <a v-if="retired" class="quiet-link" :href="path('/login')">{{ t('nav.login') }}</a>
+            <a v-if="retired" class="quiet-link" :href="path('/logg-inn')">{{ t('nav.login') }}</a>
             <template v-else>
                 <a v-if="unfinished" class="stats-running" :href="trip(unfinished.uuid)">
                     {{
@@ -255,7 +255,7 @@ onBeforeUnmount(() => {
                 </a>
                 <div v-if="!days.length" class="stats-empty">
                     <p>{{ t('stats.none') }}</p>
-                    <a class="btn primary" :href="path('/map')">{{ t('nav.to_map') }}</a>
+                    <a class="btn primary" :href="path('/kart')">{{ t('nav.to_map') }}</a>
                 </div>
                 <template v-else>
                     <div class="stats-tabs">
@@ -427,11 +427,11 @@ onBeforeUnmount(() => {
                 </template>
                 <p class="stats-note" v-if="days.length">
                     <template v-if="energy">{{ t('stats.estimate') }}</template>
-                    <a v-else :href="path('/profile') + '#body-measurements'">{{ t('stats.add_weight') }}</a>
+                    <a v-else :href="path('/profil') + '#body-measurements'">{{ t('stats.add_weight') }}</a>
                 </p>
                 <p class="stats-rules">{{ t('stats.rules') }}</p>
             </template>
         </div>
-        <template #foot><a class="quiet-link" :href="path('/profile')">{{ t('nav.profile') }}</a></template>
+        <template #foot><a class="quiet-link" :href="path('/profil')">{{ t('nav.profile') }}</a></template>
     </QuietShell>
 </template>

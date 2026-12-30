@@ -145,7 +145,7 @@ export async function weather(
     );
     if (on) {
         await page.route(
-            (url) => /^(\/(nn|en|es))?\/map$/.test(url.pathname),
+            (url) => /^(\/(nn|en|es))?\/kart$/.test(url.pathname),
             async (route) => {
                 const response = await route.fetch();
                 const body = await response.text();

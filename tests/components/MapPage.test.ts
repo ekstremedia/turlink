@@ -1,5 +1,6 @@
-// The /map page itself (`pages/Map.vue`): what it shows while the device's store opens, when it cannot be opened, and when it turns
-// out afterwards that it cannot be read. The screen has its own tests (`MapScreen.test.ts`), and stands in here.
+// The /kart page itself (`pages/Map.vue`): what it shows while the device's store opens, when it cannot be opened, and
+// when it turns out afterwards that it cannot be read. The screen has its own tests (`MapScreen.test.ts`), and stands
+// in here.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { h, provide, reactive } from 'vue';
 import { createI18n, I18N_KEY } from '../../resources/js/i18n';

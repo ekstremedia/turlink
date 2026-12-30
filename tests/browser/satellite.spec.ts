@@ -162,17 +162,17 @@ test('saved and shared layers stay on Outdoor until this browser permits the pro
         if (!localStorage.getItem('turlink-record'))
             localStorage.setItem('turlink-record', JSON.stringify({ layer: 'satellite', creditsRead: true }));
     });
-    await page.goto('/map#14/61.5/8.8&satellite');
+    await page.goto('/kart#14/61.5/8.8&satellite');
     await liveMapReady(page);
     await page.getByTestId('map-layers').click();
     await expect(page.getByTestId('map-layer-outdoor')).toHaveAttribute('data-state', 'on');
     await expect(page.getByTestId('map-satellite-notice')).toContainText('Esri');
     const details = page.getByTestId('map-satellite-notice').getByRole('link');
-    await expect(details).toHaveAttribute('href', '/privacy#satellite');
+    await expect(details).toHaveAttribute('href', '/personvern#satellite');
     const opened = page.waitForEvent('popup');
     await details.click();
     const privacy = await opened;
-    await expect(privacy).toHaveURL('/privacy#satellite');
+    await expect(privacy).toHaveURL('/personvern#satellite');
     await expect(privacy.locator('#satellite')).toBeInViewport();
     expect(await privacy.evaluate(() => window.opener === null && document.referrer === '')).toBe(true);
     await privacy.close();
@@ -206,7 +206,7 @@ test('the map screen’s credits stand open for Satellite until OK, and are a bu
     baseURL,
 }) => {
     const { foreign } = await stubImagery(page, baseURL!);
-    await page.goto('/map');
+    await page.goto('/kart');
     await liveMapReady(page);
     const [box, ok, button] = ['box', 'ok', 'button'].map((part) => page.getByTestId(`map-credits-${part}`)) as [
         Locator,
@@ -287,7 +287,7 @@ for (const [name, width, height] of SIZES)
         await page.setViewportSize({ width, height });
         // The box takes its place at once, so that it can be measured.
         await page.emulateMedia({ reducedMotion: 'reduce' });
-        await page.goto('/map');
+        await page.goto('/kart');
         await liveMapReady(page);
         const box = page.getByTestId('map-credits-box');
         const button = page.getByTestId('map-credits-button');
@@ -354,7 +354,7 @@ test.describe('with a walk', () => {
             await stubImagery(page, baseURL!);
             await page.setViewportSize({ width, height });
             await page.emulateMedia({ reducedMotion: 'reduce' });
-            await page.goto('/map');
+            await page.goto('/kart');
             await liveMapReady(page);
             const box = page.getByTestId('map-credits-box');
             const button = page.getByTestId('map-credits-button');

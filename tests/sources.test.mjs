@@ -20,7 +20,7 @@ test('one permalink per topic and source, with reading links to providers or loc
             assert.ok(links.length, id);
             for (const [label, href] of links) {
                 assert.ok(label.startsWith('sources.'), label);
-                if (['map', 'gpx', 'terms', 'privacy#satellite'].includes(href)) continue;
+                if (['kart', 'rediger-kart', 'vilkar', 'personvern#satellite'].includes(href)) continue;
                 assert.equal(new URL(href).protocol, 'https:', href);
             }
         }

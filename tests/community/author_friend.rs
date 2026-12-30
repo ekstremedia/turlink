@@ -113,8 +113,8 @@ async fn only_a_signed_in_visitor_sees_their_own_relationship_with_the_author(ap
     let visitor = site.person("visitor").await?;
     let (id, _) = approved(&site, &owner).await?;
     let (other, _) = approved(&site, &visitor).await?;
-    let url = format!("/routes/{id}/author");
-    let second = format!("/routes/{other}/author");
+    let url = format!("/ruter/{id}/forfatter");
+    let second = format!("/ruter/{other}/forfatter");
     assert_eq!(action(&app, &url, None).await, Value::Null);
     assert_eq!(action(&app, &url, Some(&owner)).await, Value::Null);
     let request = json!({"username":owner.username(),"byline":id});

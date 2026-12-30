@@ -10,10 +10,10 @@ test.use({ permissions: ['geolocation'], geolocation: { latitude: 61.6365, longi
 test.beforeEach(({ context }) => steadyGeolocation(context));
 
 const LANGUAGES = [
-    ['nb', '/map'],
-    ['nn', '/nn/map'],
-    ['en', '/en/map'],
-    ['es', '/es/map'],
+    ['nb', '/kart'],
+    ['nn', '/nn/kart'],
+    ['en', '/en/kart'],
+    ['es', '/es/kart'],
 ] as const;
 /** A small phone, phones, phones on their side, the iPad mini on its end, tablets, and desktops, with the edges of each breakpoint. */
 const WIDTHS = [
@@ -197,7 +197,7 @@ for (const [language, path] of LANGUAGES)
 test('the controls of the navbar stand on one line, and the bar is one, under the map or in the navbar', async ({
     page,
 }) => {
-    await page.goto('/map');
+    await page.goto('/kart');
     await liveMapReady(page);
     const box = async (testid: string) => (await page.getByTestId(testid).boundingBox())!;
     const line = async (...testids: string[]) => {
@@ -232,7 +232,7 @@ test('the controls of the navbar stand on one line, and the bar is one, under th
 test('the navbar keeps both reading controls reachable over the map and changes language in place', async ({
     page,
 }) => {
-    await page.goto('/map');
+    await page.goto('/kart');
     await liveMapReady(page);
     const header = page.getByTestId('map-header');
     const languages = header.locator('.lang summary');
@@ -274,7 +274,7 @@ test('the navbar keeps both reading controls reachable over the map and changes 
 
 test('the main button stands on the middle of a wide window', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/map');
+    await page.goto('/kart');
     const box = (await page.getByTestId('map-record').boundingBox())!;
     expect(Math.abs(box.x + box.width / 2 - 720)).toBeLessThanOrEqual(1);
 });
@@ -289,7 +289,7 @@ test('the layers panel has the tools’ upper edge, and both it and the menu are
         [1280, 800],
     ]) {
         await page.setViewportSize({ width: width!, height: height! });
-        await page.goto('/map');
+        await page.goto('/kart');
         await liveMapReady(page);
         await page.getByTestId('map-layers').click();
         const panel = page.getByTestId('map-layers-menu');
@@ -342,7 +342,7 @@ for (const [width, height] of [
     }) => {
         await page.setViewportSize({ width, height });
         await page.emulateMedia({ reducedMotion: 'reduce' });
-        await page.goto('/map');
+        await page.goto('/kart');
         await liveMapReady(page);
         const at = async (part: string) => (await page.locator(part).boundingBox())!;
         const terrain = await at('.map-terrain');
@@ -373,7 +373,7 @@ test.describe('with a finger', () => {
     test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
 
     test('zoom is in the layers panel, and not among the tools', async ({ page }) => {
-        await page.goto('/map');
+        await page.goto('/kart');
         await liveMapReady(page);
         await expect(page.getByTestId('map-zoom-in')).toBeHidden();
         await page.getByTestId('map-layers').tap();
@@ -383,7 +383,7 @@ test.describe('with a finger', () => {
 });
 
 test('zoom is among the tools with a mouse, and not in the layers panel', async ({ page }) => {
-    await page.goto('/map');
+    await page.goto('/kart');
     await liveMapReady(page);
     await expect(page.getByTestId('map-zoom-in')).toBeVisible();
     await page.getByTestId('map-layers').click();
@@ -395,7 +395,7 @@ test('on the smallest screen zoom is in the layers panel with a mouse too, and e
     page,
 }) => {
     await page.setViewportSize({ width: 320, height: 568 });
-    await page.goto('/map');
+    await page.goto('/kart');
     await liveMapReady(page);
     await expect(page.getByTestId('map-zoom-in')).toBeHidden();
     await page.getByTestId('map-layers').click();
@@ -434,7 +434,7 @@ for (const [width, height] of [
         }) => {
             await weather(page, baseURL!, { full: true });
             await page.setViewportSize({ width, height });
-            await page.goto('/map#14/61.6365/8.3135');
+            await page.goto('/kart#14/61.6365/8.3135');
             await liveMapReady(page);
             if (finder) {
                 await page.getByTestId('map-find').click();

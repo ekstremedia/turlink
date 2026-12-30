@@ -13,9 +13,9 @@ const chosen = new WeakMap<Controller, Activity[]>();
 
 <script setup vapor lang="ts">
 // The finder's public view, "Routes" (R39 of `docs/map-screen.md`). A chunk of its own with
-// the route client and the model (`routes/finder.ts`), no part of what `/map` loads to start: brought by `map/RouteHost.vue`,
-// and fetched ahead of that (`map/route-finder-source.ts`). The tabs that choose between it and "Mine and shared" are
-// `map/MapFinder.vue`'s, as that view is.
+// the route client and the model (`routes/finder.ts`), no part of what `/kart` loads to start: brought by
+// `map/RouteHost.vue`, and fetched ahead of that (`map/route-finder-source.ts`). The tabs that choose between it and
+// "Mine and shared" are `map/MapFinder.vue`'s, as that view is.
 //
 // Top down: one field with the name and, after a thin line, the activities, which open as a small sheet over the list; one line
 // that says how many routes are in the area on show, or the sentence of the state, with its button (`routes/line.ts`); the
@@ -70,7 +70,8 @@ const props = defineProps<{
     tab: 'public' | 'mine';
     /** The finder is before the person (open, and not behind full screen). */
     open: boolean;
-    /** A public route or outing id requested by a `/map` view link (`r=`), or `{ id: null, seq }` to clear an open preview. */
+    /** A public route or outing id requested by a `/kart` view link (`r=`), or `{ id: null, seq }` to clear an open
+     * preview. */
     linkRoute?: LinkedRoute | null;
 }>();
 const emit = defineEmits<{

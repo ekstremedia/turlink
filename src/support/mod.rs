@@ -14,6 +14,7 @@ pub mod locale;
 pub mod map_link;
 pub mod mark;
 pub mod mark_browser;
+pub mod moved;
 pub mod passkeys;
 pub mod place_names;
 pub mod public_pages;

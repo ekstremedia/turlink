@@ -1,4 +1,4 @@
-// A browser the /gpx tool cannot run in is told so in the language of the address, not left with a blank page: no
+// A browser the /rediger-kart tool cannot run in is told so in the language of the address, not left with a blank page: no
 // WebAssembly (the core that reads GPX), no module scripts (the app) or no scripts at all. The check is an inline script in
 // the document's shell, so it runs where the app's bundle cannot. What the tool can do WITHOUT is also pinned: a browser
 // with no Worker reads on the main thread and is not turned away, and one with no WebGL still gets the numbers and the graph
@@ -7,10 +7,10 @@ import { expect, test } from '@playwright/test';
 import { fixture, openPage, status, totals, ZONE } from './support';
 
 const SENTENCES = [
-    { path: '/gpx', text: 'GPX-verktøyet trenger JavaScript og WebAssembly.' },
-    { path: '/nn/gpx', text: 'GPX-verktøyet treng JavaScript og WebAssembly.' },
-    { path: '/en/gpx', text: 'The GPX tool needs JavaScript and WebAssembly.' },
-    { path: '/es/gpx', text: 'La herramienta GPX necesita JavaScript y WebAssembly.' },
+    { path: '/rediger-kart', text: 'GPX-verktøyet trenger JavaScript og WebAssembly.' },
+    { path: '/nn/rediger-kart', text: 'GPX-verktøyet treng JavaScript og WebAssembly.' },
+    { path: '/en/rediger-kart', text: 'The GPX tool needs JavaScript and WebAssembly.' },
+    { path: '/es/rediger-kart', text: 'La herramienta GPX necesita JavaScript y WebAssembly.' },
 ];
 
 for (const { path, text } of SENTENCES) {
@@ -35,7 +35,7 @@ for (const { path, text } of SENTENCES) {
 test('with scripts switched off the same sentence is shown, from the document alone', async ({ browser, baseURL }) => {
     const context = await browser.newContext({ javaScriptEnabled: false, baseURL });
     const page = await context.newPage();
-    await page.goto('/en/gpx');
+    await page.goto('/en/rediger-kart');
 
     await expect(page.locator('#tl-unsupported')).toBeVisible();
     await expect(page.locator('#tl-unsupported')).toHaveText(/needs JavaScript and WebAssembly/);
@@ -43,7 +43,7 @@ test('with scripts switched off the same sentence is shown, from the document al
 });
 
 test('a browser that supports the tool never sees the sentence', async ({ page }) => {
-    await openPage(page, '/es/gpx');
+    await openPage(page, '/es/rediger-kart');
 
     await expect(page.locator('#tl-unsupported')).toBeHidden();
     // It is in the document all the same, for the browsers that need it.
@@ -71,7 +71,7 @@ test('without WebGL the numbers and the graphs stay, and the map says why in the
             return /webgl/.test(type) ? null : getContext.call(this, type, ...(rest as []));
         };
     });
-    await openPage(page, '/en/gpx');
+    await openPage(page, '/en/rediger-kart');
     await page.getByRole('button', { name: 'Try the example trip' }).click();
 
     await expect(page.locator('[data-map="no-webgl"]')).toContainText('does not support WebGL');

@@ -1,4 +1,4 @@
-//! The owner's page of one of their trips, `/trips/{uuid}` (and `/nn/…`, `/en/…`, `/es/…`): the trip view
+//! The owner's page of one of their trips, `/turer/{uuid}` (and `/nn/…`, `/en/…`, `/es/…`): the trip view
 //! (numbers, graphs, the map with its 3D flyover) read from the server, with the share sheet and the GPX.
 //!
 //! It is in the `web` group behind `account_only`, so a guest is sent to the login page of the language, and every
@@ -25,11 +25,14 @@ use crate::http::handlers::api::trips::trip_uuid;
 use crate::models::{Reading, Trip, TripPolicy, User};
 use crate::support::Locale;
 
+/// The page's address, without the language's prefix.
+pub const PATH: &str = "/turer/{uuid}";
+
 /// The trip view's texts that only a route drawn on the map can show (`gpx.totals.heading_planned` a planned one too).
 /// The pages of a trip the server holds, this one and `shared_page`, never have either: the browser opens a recorded
 /// track (`gpxFromTrack` in `resources/js/trips/server-trip.ts` writes a `<trk>`, no `<rte>` and not the blank document
 /// a drawing starts from). The `gpx.graph.` and `gpx.totals.` prefixes would send them anyway, as bytes nobody reads;
-/// `/gpx`, where one draws, still gets them.
+/// the GPX tool, where one draws, still gets them.
 const DRAWN_ROUTE_TEXTS: [&str; 3] = [
     "gpx.graph.computed_drawn",
     "gpx.graph.no_heights_drawn",
@@ -44,7 +47,7 @@ pub(super) fn without_drawn_route_texts(
     texts
 }
 
-/// Shows `/trips/{uuid}` in `locale` to `user`, who must own the trip.
+/// Shows `/turer/{uuid}` in `locale` to `user`, who must own the trip.
 pub async fn show(
     locale: Locale,
     Authenticated(user): Authenticated<User>,
@@ -75,7 +78,7 @@ pub async fn show(
                 "stats.walked", "stats.time", "stats.steps", "stats.climb", "stats.calories", "stats.kcal", "stats.unknown",
                 "stats.add_weight",
             ])),
-            languages => Locale::switcher(&format!("/trips/{}", trip.uuid)),
+            languages => Locale::switcher(&PATH.replace("{uuid}", &trip.uuid.to_string())),
             tilesUrl => tiles.url.as_str(),
             viewerId => user.id,
             hideEndsM => user.share_hide_ends_m,

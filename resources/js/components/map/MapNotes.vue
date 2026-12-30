@@ -316,14 +316,14 @@ const visible = computed(() =>
                     <a
                         class="map-note-link"
                         data-testid="map-saved-stats"
-                        :href="path('/trips/' + encodeURIComponent(note.publish))"
+                        :href="path('/turer/' + encodeURIComponent(note.publish))"
                         :title="note.text"
                         >{{ t('nav.stats') }}</a
                     >
                     <a
                         class="btn map-note-action map-publish"
                         data-testid="map-saved-publish"
-                        :href="path('/trips/' + encodeURIComponent(note.publish)) + '#suggest'"
+                        :href="path('/turer/' + encodeURIComponent(note.publish)) + '#suggest'"
                         >{{ t('map.review.publish') }}</a
                     >
                 </span>
@@ -341,7 +341,7 @@ const visible = computed(() =>
                 </span>
             </span>
             <span v-else>{{ note.text }}</span>
-            <a v-if="note.signin" class="map-note-link" :href="path('/login')">{{ t('nav.login') }}</a>
+            <a v-if="note.signin" class="map-note-link" :href="path('/logg-inn')">{{ t('nav.login') }}</a>
             <button
                 v-if="note.retry"
                 type="button"

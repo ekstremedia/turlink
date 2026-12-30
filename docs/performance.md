@@ -12,10 +12,10 @@ the time until the largest thing on the screen is painted.
 | --- | --- | --- |
 | LCP, front page, first visit | under 1 s | 0.9 s |
 | LCP, Log in, first visit | under 1 s | 1.4 s, missed |
-| LCP, `/map`, first visit | under 2 s | 3.7 s, missed |
+| LCP, `/kart`, first visit | under 2 s | 3.7 s, missed |
 | The base map is drawn, later visit | under 1 s | 0.9 s |
 | From a press to something visible | under 100 ms | 23 to 79 ms for finder, menu and layers |
-| Layout shift (CLS) and blocked main thread (TBT), `/map` | 0.001 and 60 ms | 0 and 61 ms |
+| Layout shift (CLS) and blocked main thread (TBT), `/kart` | 0.001 and 60 ms | 0 and 61 ms |
 | The server's own time | page 5 ms, other reads 100 ms | met, except a heatmap of thousands of trips |
 
 ## Before something new ships
@@ -34,13 +34,13 @@ the time until the largest thing on the screen is painted.
 
 Tests catch growth without telemetry. A pin is usually the measured size plus 0.5 %. The
 [bundle tests](../tests/bundle/gpx.test.mjs) set the exact limits for JavaScript before a file opens on
-`/gpx` and before the map itself loads on `/map`. They measure raw, gzip and Brotli sizes.
+`/rediger-kart` and before the map itself loads on `/kart`. They measure raw, gzip and Brotli sizes.
 
 | What is pinned | Where |
 | --- | --- |
 | The front page and its three inline scripts | `tests/landing.rs` |
-| `/about`, `/tech-stack` | `tests/public_pages.rs`, `tests/tech_stack.rs` |
-| `/gpx`, `/map` and the trip pages | `tests/gpx.rs`, `tests/map.rs`, `tests/trip_pages.rs` |
+| `/om`, `/teknologi` | `tests/public_pages.rs`, `tests/tech_stack.rs` |
+| `/rediger-kart`, `/kart` and the trip pages | `tests/gpx.rs`, `tests/map.rs`, `tests/trip_pages.rs` |
 | JSON answers | The route's own tests, like `tests/weather_rain.rs` |
 | Scripts, stylesheets, workers, the WebAssembly core | `tests/bundle/gpx.test.mjs` |
 | From a press on the example trip to a usable preview | `tests/browser/speed.spec.ts` |
@@ -69,16 +69,16 @@ When a pin fails:
 
 - **The wait is the network and the JavaScript, not the server.** Rust answers a page in 1 to 5 ms. A page drawn by Vue
   waits for about 100 kB of shared script, so a page that is mostly text is a server-rendered view.
-- **A Vue page can have its first words in the HTML.** `/gpx` does (`opening` in `resources/views/app.html`). Its first
+- **A Vue page can have its first words in the HTML.** `/rediger-kart` does (`opening` in `resources/views/app.html`). Its first
   paint went from 2.3 to 0.9 s, for 0.6 kB.
 - **Find out what the largest paint is.** On the front page it is the photograph. A narrower one for phones, and WOFF2
-  fonts, took the page from 199 to 90 kB. On `/map` it is the credits' text, so time the base map as well.
+  fonts, took the page from 199 to 90 kB. On `/kart` it is the credits' text, so time the base map as well.
 - **A text that changes later can become the largest paint.** Chrome counts an element when its text is first painted. A
   new element for each word in the front page's heading moved LCP from 0.4 to 4.1 s. Now two elements take turns. The
   waiting one has opacity .001, because at 0 it does not count as painted.
 - **Fetch ahead at the sign of a press, not with the page.** Fetched when its menu opened, the share sheet answered a
   press in 32 ms instead of 580. Ask `mayFetchAhead` first (`resources/js/record/ahead.ts`): it respects data saver.
-- **Collect version information at build time.** `/tech-stack` uses recorded dependency and app versions plus a
+- **Collect version information at build time.** `/teknologi` uses recorded dependency and app versions plus a
   local release record. Opening the page never probes the host, database or cache for installed versions.
 - **Every page pays for what the shared script imports.** Vue's `<Transition>` adds some 8 kB, `<Teleport>` 3 to 5 kB
   and `v-model` on a text field 0.8 kB. Use `resources/css/motion.css`, a `popover`, and `:value` with `@input`.

@@ -527,7 +527,7 @@ async function apply() {
                         {{ mode === 'delete' ? t('community.editor.delete') : t('community.photos.save') }}
                     </button>
                 </template>
-                <a v-else-if="!session" class="btn primary" :href="base.path('/login')">{{
+                <a v-else-if="!session" class="btn primary" :href="base.path('/logg-inn')">{{
                     t('community.editor.login')
                 }}</a>
                 <template v-else-if="pending.length">

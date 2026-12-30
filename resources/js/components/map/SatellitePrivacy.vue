@@ -9,7 +9,7 @@ const { t, path } = useI18n();
     <p class="text-[0.8125rem]/4 text-muted">
         <a
             class="flex min-h-11 items-center"
-            :href="path('/privacy') + '#satellite'"
+            :href="path('/personvern') + '#satellite'"
             target="_blank"
             rel="noopener noreferrer"
         >

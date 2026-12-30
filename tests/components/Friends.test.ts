@@ -161,7 +161,7 @@ describe('the lists', () => {
     it('links to the profile settings, where a request is accepted or not', async () => {
         const host = mount(fakeApi());
 
-        expect(q(host, 'friends-settings')!.getAttribute('href')).toBe('/profile');
+        expect(q(host, 'friends-settings')!.getAttribute('href')).toBe('/profil');
     });
 });
 

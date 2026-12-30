@@ -241,7 +241,7 @@ test('mark_walk discovers bounded route and action choices without an app', asyn
 test('context checks the served frontend against this checkout before a browser visit', async (t) => {
     const { cwd, env, read } = await connect(t);
     const origin = await app(t, (req, res) => {
-        if (req.url === '/gpx') return res.end('<script src="/build/assets/app.js"></script>');
+        if (req.url === '/rediger-kart') return res.end('<script src="/build/assets/app.js"></script>');
         res.writeHead(401).end('{"message":"api.error.unauthenticated"}');
     });
     env(origin);
@@ -409,7 +409,7 @@ test('separate personas get stable credentials and only the verified session rea
     const { env, read, cwd } = await connect(t);
     env(origin);
     const first = await read('browser_login');
-    assert.equal(first.destination, origin + '/profile');
+    assert.equal(first.destination, origin + '/profil');
     assert.equal(statSync(resolve(cwd, '.env.agent-mcp')).mode & 0o777, 0o600);
     assert.ok(!JSON.stringify(first).includes(account.password));
     const redirect = await fetch(first.url, { redirect: 'manual' });
@@ -420,9 +420,9 @@ test('separate personas get stable credentials and only the verified session rea
     assert.equal(redirect.headers.get('referrer-policy'), 'no-referrer');
     const again = await read('browser_login', { locale: 'nn', page: 'profile/edit' });
     assert.equal(again.username, first.username);
-    assert.equal(again.destination, origin + '/nn/profile/edit');
-    assert.equal(again.mapUrl, origin + '/nn/map');
-    assert.equal(again.gpxUrl, origin + '/nn/gpx');
+    assert.equal(again.destination, origin + '/nn/profil/rediger');
+    assert.equal(again.mapUrl, origin + '/nn/kart');
+    assert.equal(again.gpxUrl, origin + '/nn/rediger-kart');
     const other = await read('browser_login', { persona: 'secondary' });
     assert.notEqual(first.username, other.username);
 });
@@ -440,7 +440,7 @@ function visit(url, options) {
 }
 
 test('the loopback redirect refuses another host, method, path, reuse and expiry', async () => {
-    const destination = 'http://127.0.0.1:8140/profile';
+    const destination = 'http://127.0.0.1:8140/profil';
     const url = await handoff(destination, 'turlink_session=test');
     assert.equal(await visit(url, { headers: { Host: 'elsewhere.invalid' } }), 404);
     assert.equal(await visit(url, { method: 'POST' }), 404);
@@ -507,7 +507,7 @@ test('the guide points at real code, tests and current section lines', async (t)
     assert.match(guide('pages').reuse, /header.*language flag.*theme icon/);
     assert.match(guide('translations').reuse, /details menus.*current flag.*Norwegian/);
     assert.ok(guide('tiles').code.includes('resources/js/components/map/SatellitePrivacy.vue'));
-    assert.match(guide('tiles').reuse, /privacy#satellite/);
+    assert.match(guide('tiles').reuse, /personvern#satellite/);
     assert.ok(guide('ui').code.includes('resources/js/pages/Error.vue'));
     assert.match(guide('ui').reuse, /Home and Map.*404/);
     assert.ok(guide('ui').tests.includes('tests/browser/gpx.spec.ts'));
@@ -523,7 +523,7 @@ test('the guide points at real code, tests and current section lines', async (t)
         assert.match(guide(area).reuse, /CONTOUR_HEART/);
     }
     assert.match(guide('ui').reuse, /opacity.*make-contour-heart\.mjs/);
-    assert.match(guide('ui').reuse, /About.*locked.*tech-stack/);
+    assert.match(guide('ui').reuse, /About.*locked.*teknologi/);
     assert.match(guide('pages').reuse, /legal.*ridge/);
     assert.ok(guide('radar').code.includes('resources/js/components/map/MapTools.vue'));
     assert.ok(guide('radar').code.includes('resources/js/components/map/MapCredits.vue'));

@@ -18,6 +18,7 @@ use serde::Deserialize;
 use serde_json::json;
 use webauthn_rs::prelude::{DiscoverableAuthentication, PublicKeyCredential};
 
+use crate::http::handlers::profile;
 use crate::http::middleware::browser::ThisBrowser;
 use crate::http::middleware::recent_sign_in;
 use crate::models::{Standing, User};
@@ -81,6 +82,6 @@ pub async fn store(
     crate::support::friend_mail::remember_language(user.id, locale).await;
     security_mail::notify(&user, locale, Change::SignIn).await;
 
-    let answer = Json(json!({ "redirect": locale.path("/profile") }));
+    let answer = Json(json!({ "redirect": locale.path(profile::PATH) }));
     Ok(answer.into_response().with_cookie(cookie))
 }

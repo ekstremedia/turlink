@@ -43,9 +43,9 @@ async function lifecycle(page: Page) {
     const field = (key: string) => page.getByLabel(t(key), { exact: true });
     const password = page.getByTestId('new-password');
 
-    await page.goto('/admin/users');
+    await page.goto('/admin/brukere');
     await page.getByRole('link', { name: t('admin.users.create') }).click();
-    await expect(page).toHaveURL('/admin/users/create');
+    await expect(page).toHaveURL('/admin/brukere/ny');
     await field('account.field.name').fill('Kari Prøve');
     await field('account.field.username').fill(username);
     await field('account.field.email').fill(`${username}@example.com`);
@@ -59,11 +59,11 @@ async function lifecycle(page: Page) {
     await expect(field('account.field.username')).toHaveValue('');
 
     // Found by its username, and opened.
-    await page.goto('/admin/users');
+    await page.goto('/admin/brukere');
     await page.locator('input[type="search"]').fill(username);
     await expect(page.locator('tbody [role="row"]')).toHaveCount(1);
     await page.getByRole('link', { name: 'Kari Prøve' }).click();
-    await expect(page).toHaveURL(/\/admin\/users\/\d+$/);
+    await expect(page).toHaveURL(/\/admin\/brukere\/\d+$/);
 
     // A name saves on Enter and can be taken back; a switch saves when pressed.
     const name = field('account.field.name');
@@ -74,7 +74,7 @@ async function lifecycle(page: Page) {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Kari Endret');
     // Away and Back: the saved name, not the one the page first came with.
     await page.getByRole('link', { name: t('admin.nav.log') }).click();
-    await expect(page).toHaveURL('/admin/actions');
+    await expect(page).toHaveURL('/admin/logg');
     await page.goBack();
     await expect(name).toHaveValue('Kari Endret');
     await page.reload();
@@ -130,7 +130,7 @@ async function lifecycle(page: Page) {
     await sound(page);
     await confirm.fill(username);
     await dialog.getByRole('button', { name: t('admin.user.delete') }).click();
-    await expect(page).toHaveURL('/admin/users');
+    await expect(page).toHaveURL('/admin/brukere');
     await expect(page.getByText(t('admin.notice.deleted'))).toBeVisible();
     await page.locator('input[type="search"]').fill(username);
     await expect(page.getByText(t('admin.users.empty'))).toBeVisible();
@@ -156,7 +156,7 @@ async function fromTheTable(page: Page) {
         );
         expect(status).toBe(201);
     }
-    const list = `/admin/users?q=${prefix}&sort=name`;
+    const list = `/admin/brukere?q=${prefix}&sort=name`;
     const rows = page.locator('tbody [role="row"]');
     const row = (name: string) => rows.filter({ hasText: name });
     const cog = (name: string) => row(name).locator('[data-action="menu"]');
@@ -169,7 +169,7 @@ async function fromTheTable(page: Page) {
 
     // Every column orders the list, by its header.
     await page.locator('[data-sort="trips"]').click();
-    await expect(page).toHaveURL(`/admin/users?q=${prefix}&sort=trips`);
+    await expect(page).toHaveURL(`/admin/brukere?q=${prefix}&sort=trips`);
     await expect(rows).toHaveCount(4);
     await page.goto(list);
 
@@ -266,30 +266,30 @@ for (const [device, width] of [
 
         // A figure opens the list it counts.
         await page.locator('[data-figure="new"]').click();
-        await expect(page).toHaveURL('/admin/users?filter=new');
+        await expect(page).toHaveURL('/admin/brukere?filter=new');
         await expect(page.locator('[data-filter="new"]')).toHaveAttribute('aria-pressed', 'true');
 
         // Search: the address follows the typing in place, and keeps the filter.
         const search = page.locator('input[type="search"]');
         await search.fill(who.username);
-        await expect(page).toHaveURL(`/admin/users?q=${who.username}&filter=new`);
+        await expect(page).toHaveURL(`/admin/brukere?q=${who.username}&filter=new`);
         await expect(search).toBeFocused();
         await expect(page.locator('tbody [role="row"]')).toHaveCount(1);
 
         // Order, then Back to the order before it.
         await page.locator('[data-sort="name"]').click();
-        await expect(page).toHaveURL(`/admin/users?q=${who.username}&filter=new&sort=name`);
+        await expect(page).toHaveURL(`/admin/brukere?q=${who.username}&filter=new&sort=name`);
         await expect(page.getByRole('columnheader', { name: t('account.field.name'), exact: true })).toHaveAttribute(
             'aria-sort',
             'ascending',
         );
         await page.goBack();
-        await expect(page).toHaveURL(`/admin/users?q=${who.username}&filter=new`);
+        await expect(page).toHaveURL(`/admin/brukere?q=${who.username}&filter=new`);
         await sound(page);
 
         // One account's page.
         await page.getByRole('link', { name: 'Ada Administrator' }).click();
-        await expect(page).toHaveURL(/\/admin\/users\/\d+$/);
+        await expect(page).toHaveURL(/\/admin\/brukere\/\d+$/);
         await expect(page.locator('[data-detail="username"] dd')).toHaveText(`@${who.username}`);
         await expect(page.locator('[data-detail="status"] dd')).toHaveText(t('admin.status.admin'));
         await sound(page);
@@ -298,7 +298,7 @@ for (const [device, width] of [
 
         // The log, which now has those actions.
         await page.getByRole('link', { name: t('admin.nav.log') }).click();
-        await expect(page).toHaveURL('/admin/actions');
+        await expect(page).toHaveURL('/admin/logg');
         await expect(page.getByRole('heading', { level: 1 })).toHaveText(t('admin.log.title'));
         await sound(page);
 

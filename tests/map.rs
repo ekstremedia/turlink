@@ -6,7 +6,12 @@
 use laravel::testing::prelude::*;
 
 /// The four addresses and the language each answers in.
-const PAGES: [(&str, &str); 4] = [("/map", "nb"), ("/nn/map", "nn"), ("/en/map", "en"), ("/es/map", "es")];
+const PAGES: [(&str, &str); 4] = [
+    ("/kart", "nb"),
+    ("/nn/kart", "nn"),
+    ("/en/kart", "en"),
+    ("/es/kart", "es"),
+];
 
 #[laravel::test]
 async fn the_map_page_is_an_inertia_page_in_every_language(app: Application) {
@@ -31,7 +36,7 @@ fn imagery_enabled() -> Application {
 
 #[laravel::test(app = imagery_enabled)]
 async fn enabling_imagery_only_offers_the_choice(app: Application) {
-    let page = app.get("/map").await;
+    let page = app.get("/kart").await;
     page.assert_inertia().equals("satelliteEnabled", true);
     assert!(!page.text().contains("arcgisonline"));
 }
@@ -47,10 +52,10 @@ async fn the_map_page_names_itself_in_the_server_html(app: Application) {
             .assert_see_html("<title data-inertia=\"title\">")
             .assert_see("TurLink");
     }
-    app.get("/map")
+    app.get("/kart")
         .await
         .assert_see("Turkart: finn turer og ta opp din egen");
-    app.get("/en/map")
+    app.get("/en/kart")
         .await
         .assert_see("Norway hiking map: find trails and record walks");
 }
@@ -70,10 +75,10 @@ async fn the_map_page_sets_no_cookies_and_must_be_revalidated(app: Application) 
 
 #[laravel::test]
 async fn a_browser_with_the_current_map_page_gets_an_empty_304(app: Application) {
-    let first = app.get("/map").await;
+    let first = app.get("/kart").await;
     let etag = first.header("etag").expect("the map page sends an ETag");
 
-    let revalidation = app.get("/map").header("if-none-match", etag).await;
+    let revalidation = app.get("/kart").header("if-none-match", etag).await;
 
     revalidation.assert_status(304);
     assert!(revalidation.text().is_empty(), "a 304 carries no body");
@@ -83,12 +88,12 @@ async fn a_browser_with_the_current_map_page_gets_an_empty_304(app: Application)
 /// answered with a cookie. The account is found in the browser, by a request the page makes itself.
 #[laravel::test]
 async fn the_map_page_is_the_same_document_for_everyone(app: Application) {
-    let guest = app.get("/map").await;
+    let guest = app.get("/kart").await;
     let with_cookie = app
-        .get("/map")
+        .get("/kart")
         .header("cookie", "turlink-session=abc; XSRF-TOKEN=def")
         .await;
-    let with_token = app.get("/map").header("authorization", "Bearer tl_x").await;
+    let with_token = app.get("/kart").header("authorization", "Bearer tl_x").await;
 
     with_cookie.assert_ok().assert_header_missing("set-cookie");
     with_token.assert_ok().assert_header_missing("set-cookie");
@@ -106,12 +111,12 @@ async fn the_map_page_is_the_same_document_for_everyone(app: Application) {
 /// entry.
 #[laravel::test]
 async fn an_inertia_visit_gets_json_that_varies_from_the_document(app: Application) {
-    let document = app.get("/map").await;
+    let document = app.get("/kart").await;
     // A visit must send the asset version back, or Inertia answers 409.
     let version = document.assert_inertia().page().version.clone();
 
     let visit = app
-        .get("/map")
+        .get("/kart")
         .header("x-inertia", "true")
         .header("x-inertia-version", &version)
         .await;
@@ -127,7 +132,7 @@ async fn an_inertia_visit_gets_json_that_varies_from_the_document(app: Applicati
 /// ids' words, the `nav.` texts of the compact header, the menu and the About dialog, and the day names of a guest's walk.
 #[laravel::test]
 async fn the_map_page_carries_only_its_own_texts_in_its_own_language(app: Application) {
-    let spanish = app.get("/es/map").await.text();
+    let spanish = app.get("/es/kart").await.text();
 
     assert!(spanish.contains("Grabar ruta"), "the Spanish record button is missing");
     for foreign in [
@@ -143,7 +148,7 @@ async fn the_map_page_carries_only_its_own_texts_in_its_own_language(app: Applic
     // The head's texts are the server's: the browser is not sent them a second time as messages.
     assert!(!spanish.contains("meta.map.title"));
     // The contract's ids are the code's; the page's data holds texts only for what it shows.
-    let norwegian = app.get("/map").await;
+    let norwegian = app.get("/kart").await;
     norwegian.assert_inertia().has("messages").has("languages");
 }
 
@@ -154,7 +159,7 @@ async fn the_map_page_carries_only_its_own_texts_in_its_own_language(app: Applic
 #[laravel::test]
 async fn the_share_sheets_texts_come_on_their_own_and_not_with_the_map_page(app: Application) {
     for (prefix, code) in [("", "nb"), ("/nn", "nn"), ("/en", "en"), ("/es", "es")] {
-        let document = app.get(format!("{prefix}/map")).await.text();
+        let document = app.get(format!("{prefix}/kart")).await.text();
         assert!(document.contains("map.review.publish"));
         assert!(
             !document.contains("share.sheet."),
@@ -222,7 +227,7 @@ async fn the_share_sheets_texts_come_on_their_own_and_not_with_the_map_page(app:
 #[laravel::test]
 async fn the_route_views_texts_come_on_their_own_and_not_with_the_map_page(app: Application) {
     for (prefix, code) in [("", "nb"), ("/nn", "nn"), ("/en", "en"), ("/es", "es")] {
-        let document = app.get(format!("{prefix}/map")).await.text();
+        let document = app.get(format!("{prefix}/kart")).await.text();
         assert!(
             !document.contains("\"routes.") && !document.contains("catalogue.follow."),
             "{code}: the map page carries the route views' texts"
@@ -262,7 +267,7 @@ async fn the_route_views_texts_come_on_their_own_and_not_with_the_map_page(app: 
 #[laravel::test]
 async fn the_trimmers_texts_come_on_their_own_and_not_with_the_map_page(app: Application) {
     for (prefix, code) in [("", "nb"), ("/nn", "nn"), ("/en", "en"), ("/es", "es")] {
-        let document = app.get(format!("{prefix}/map")).await.text();
+        let document = app.get(format!("{prefix}/kart")).await.text();
         assert!(
             !document.contains("trim.confirm"),
             "{code}: the map page carries the trimmer's texts"
@@ -319,7 +324,7 @@ fn weather_on() -> Application {
 
 #[laravel::test(app = weather_on)]
 async fn a_site_with_the_weather_on_says_so_and_the_page_is_still_public(app: Application) {
-    app.get("/map")
+    app.get("/kart")
         .await
         .assert_ok()
         .assert_header_missing("set-cookie")
@@ -333,7 +338,7 @@ async fn a_site_with_the_weather_on_says_so_and_the_page_is_still_public(app: Ap
 #[laravel::test]
 async fn the_weathers_texts_come_on_their_own_and_not_with_the_map_page(app: Application) {
     for (prefix, code) in [("", "nb"), ("/nn", "nn"), ("/en", "en"), ("/es", "es")] {
-        let document = app.get(format!("{prefix}/map")).await.text();
+        let document = app.get(format!("{prefix}/kart")).await.text();
         assert!(
             !document.contains("weather.sym.") && !document.contains("weather.box."),
             "{code}: the map page carries the weather's texts"
@@ -389,7 +394,7 @@ fn warnings_on() -> Application {
 
 #[laravel::test(app = warnings_on)]
 async fn a_site_with_the_warnings_on_says_so_and_the_page_is_still_public(app: Application) {
-    app.get("/map")
+    app.get("/kart")
         .await
         .assert_ok()
         .assert_header_missing("set-cookie")
@@ -423,7 +428,7 @@ fn radar_without_a_name() -> Application {
 
 #[laravel::test(app = radar_on)]
 async fn a_site_with_the_radar_on_says_so_and_the_page_is_still_public(app: Application) {
-    app.get("/map")
+    app.get("/kart")
         .await
         .assert_ok()
         .assert_header_missing("set-cookie")
@@ -434,7 +439,7 @@ async fn a_site_with_the_radar_on_says_so_and_the_page_is_still_public(app: Appl
 
 #[laravel::test(app = radar_without_a_name)]
 async fn a_radar_that_nobody_can_ask_for_is_not_offered(app: Application) {
-    app.get("/map").await.assert_inertia().equals("radar", false);
+    app.get("/kart").await.assert_inertia().equals("radar", false);
 }
 
 /// The strip's words come with its code. The document has what stands before it: the switch, the credits, and a fetch of that
@@ -442,7 +447,7 @@ async fn a_radar_that_nobody_can_ask_for_is_not_offered(app: Application) {
 #[laravel::test]
 async fn the_radars_texts_come_on_their_own_and_not_with_the_map_page(app: Application) {
     for (prefix, code) in [("", "nb"), ("/nn", "nn"), ("/en", "en"), ("/es", "es")] {
-        let document = app.get(format!("{prefix}/map")).await.text();
+        let document = app.get(format!("{prefix}/kart")).await.text();
         assert!(
             document.contains("map.radar.switch") && !document.contains("radar.key."),
             "{code}: the map page has no name for the switch, or carries the strip's texts"
@@ -467,7 +472,7 @@ async fn the_radars_texts_come_on_their_own_and_not_with_the_map_page(app: Appli
 #[laravel::test]
 async fn the_warnings_texts_come_on_their_own_and_not_with_the_map_page(app: Application) {
     for (prefix, code) in [("", "nb"), ("/nn", "nn"), ("/en", "en"), ("/es", "es")] {
-        let document = app.get(format!("{prefix}/map")).await.text();
+        let document = app.get(format!("{prefix}/kart")).await.text();
         assert!(
             !document.contains("warnings.note.") && !document.contains("warnings.problem."),
             "{code}: the map page carries the warnings' texts"
@@ -525,11 +530,15 @@ fn the_weather_box_credits_met_at_the_packages_address() {
 async fn the_map_page_stays_small_in_every_language(app: Application) {
     // The offline screen explains failed reads of shared walks and can reload a replaced build, even
     // when it cannot fetch any more scripts. Measured after `npm run build`: 26,785 / 26,890 / 27,130 / 28,397 bytes.
+    //
+    // The Norwegian addresses add 16 bytes: `/kart` is one byte longer than `/map` in each of 19 places, `/om` three
+    // shorter than `/about`. Before them the document had already grown to 26,920 / 27,026 / 27,262 / 28,530, one byte
+    // over the Bokmål and Nynorsk pins. With them: 26,936 / 27,042 / 27,278 / 28,546.
     const PINS: [(&str, usize); 4] = [
-        ("/map", 26_919),
-        ("/nn/map", 27_025),
-        ("/en/map", 27_266),
-        ("/es/map", 28_539),
+        ("/kart", 27_071),
+        ("/nn/kart", 27_177),
+        ("/en/kart", 27_414),
+        ("/es/kart", 28_689),
     ];
     let mut sizes = Vec::new();
     for (path, pin) in PINS {

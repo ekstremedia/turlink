@@ -21,8 +21,7 @@ test('the route profile slides over the map and reverses without a gap', async (
     const top = () => chart.evaluate((e) => e.getBoundingClientRect().top);
     const expanded = await top();
     for (const fold of [true, false]) {
-        await toggle.press('Enter');
-        await halfway(page);
+        await halfway(page, () => toggle.press('Enter'));
         const middle = await top();
         expect(middle).toBeGreaterThan(expanded);
         const host = await page.locator('[data-map=host]').boundingBox();
@@ -38,8 +37,7 @@ test('the route profile slides over the map and reverses without a gap', async (
     }
 
     // A second press before the first slide finishes must leave no oversized map or stale overlay.
-    await toggle.press('Enter');
-    await halfway(page);
+    await halfway(page, () => toggle.press('Enter'));
     await toggle.press('Enter');
     await release(page);
     await expect(page.locator('.work.folding-profile')).toHaveCount(0);
@@ -53,16 +51,14 @@ test.describe('a dialog', () => {
     const open = (page: Page) => page.getByRole('button', { name: 'Hjelp' }).click();
 
     test('eases in and out, and is out of reach on its way out', async ({ page }) => {
-        await page.goto('/gpx');
-        await open(page);
-        await halfway(page);
+        await page.goto('/rediger-kart');
+        await halfway(page, () => open(page));
         expect(await progress(about(page))).toBeGreaterThan(0);
         expect(await progress(about(page))).toBeLessThan(1);
         await release(page);
         await expect.poll(() => progress(about(page))).toBe(1);
 
-        await page.keyboard.press('Escape');
-        await halfway(page);
+        await halfway(page, () => page.keyboard.press('Escape'));
         // Still drawn, on its way, and no longer something to press, to Tab to or to hear.
         await expect(about(page)).toBeVisible();
         expect(await progress(about(page))).toBeLessThan(1);
@@ -79,11 +75,10 @@ test.describe('a dialog', () => {
     });
 
     test('turns round when it is opened again on its way out, and a second Escape does no harm', async ({ page }) => {
-        await page.goto('/gpx');
+        await page.goto('/rediger-kart');
         await open(page);
         await expect.poll(() => progress(about(page))).toBe(1);
-        await page.keyboard.press('Escape');
-        await halfway(page);
+        await halfway(page, () => page.keyboard.press('Escape'));
         const before = await progress(about(page));
         await release(page);
         await open(page);
@@ -100,7 +95,7 @@ test.describe('a dialog', () => {
 
     test('switches at once with reduced motion', async ({ page }) => {
         await page.emulateMedia({ reducedMotion: 'reduce' });
-        await page.goto('/gpx');
+        await page.goto('/rediger-kart');
         await open(page);
         expect(await progress(about(page))).toBe(1);
         // Nor does the veil over the page fade.
@@ -141,10 +136,18 @@ test.describe('the weather chip and its panel are one thing', () => {
         });
     /** Presses `selector` and holds every movement at `ms`, before a frame has gone by. */
     async function press(page: Page, selector: string, ms: number) {
-        await page.evaluate(async (selector) => {
-            document.querySelector<HTMLElement>(selector)!.click();
-            await new Promise((done) => setTimeout(done, 0));
-        }, selector);
+        // Held in the same breath: a slow redraw between two calls could outlast the whole movement.
+        await page.evaluate(
+            async ([selector, ms]) => {
+                document.querySelector<HTMLElement>(selector)!.click();
+                await new Promise((done) => setTimeout(done, 0));
+                for (const animation of document.getAnimations()) {
+                    animation.pause();
+                    animation.currentTime = ms;
+                }
+            },
+            [selector, ms] as const,
+        );
         await hold(page, ms);
     }
     const hold = (page: Page, ms: number) =>
@@ -159,7 +162,7 @@ test.describe('the weather chip and its panel are one thing', () => {
         for (const side of ['left', 'top', 'width', 'height'] as const)
             expect(Math.abs(seen![side] - wanted![side]), `${what}: ${side}`).toBeLessThanOrEqual(within);
     }
-    async function open(page: Page, baseURL: string, width: number, height: number, path = '/map') {
+    async function open(page: Page, baseURL: string, width: number, height: number, path = '/kart') {
         await weather(page, baseURL, { full: true });
         await page.setViewportSize({ width, height });
         await page.goto(path);
@@ -297,7 +300,7 @@ test.describe('the weather chip and its panel are one thing', () => {
         });
 
     test('beside the finder it opens from the chip’s place there', async ({ page, baseURL }) => {
-        await open(page, baseURL!, 1440, 900, '/map#14/61.6365/8.3135');
+        await open(page, baseURL!, 1440, 900, '/kart#14/61.6365/8.3135');
         await page.getByTestId('map-find').click();
         await expect.poll(async () => (await look(page)).chip!.left).toBeCloseTo(392 + 12, 0);
         await still(page);
@@ -438,7 +441,7 @@ test.describe('the weather chip and its panel are one thing', () => {
 test('the forecast pane and its chip glide aside for the finder, and back', async ({ page, baseURL }) => {
     await weather(page, baseURL!, { full: true });
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/map#14/61.6365/8.3135');
+    await page.goto('/kart#14/61.6365/8.3135');
     await liveMapReady(page);
     const left = async (testid: string) => (await page.getByTestId(testid).boundingBox())!.x;
     const still = () => page.waitForFunction(() => document.getAnimations().length === 0);
@@ -478,8 +481,8 @@ for (const [motion, fades] of [
             ),
         );
         await page.goto('/');
-        await page.locator('a[href="/login"]').first().click();
-        await page.waitForURL('**/login');
+        await page.locator('a[href="/logg-inn"]').first().click();
+        await page.waitForURL('**/logg-inn');
         await expect.poll(() => page.evaluate(() => (window as { faded?: boolean }).faded)).toBe(fades);
     });
 
@@ -493,8 +496,7 @@ test('the drawing dock opens from the short toolbar without stretching the pen o
     const surface = dock.locator('.dock-surface');
     const start = (await surface.boundingBox())!.width;
     const pen = dock.locator('[data-edit=tool-draw]');
-    await pen.click();
-    await halfway(page);
+    await halfway(page, () => pen.click());
     const during = (await surface.boundingBox())!.width;
     expect(during).toBeGreaterThan(start);
     expect(during).toBeLessThan((await dock.boundingBox())!.width);
@@ -580,8 +582,7 @@ test('the details of a trip slide up from their row on a phone, over graphs that
     const toggle = page.locator('[data-trip="details"]');
     const row = await tops();
 
-    await toggle.click();
-    await halfway(page);
+    await halfway(page, () => toggle.click());
     const half = await tops();
     await release(page);
     await expect.poll(async () => (await tops()).graphs).toBe(0);
@@ -590,8 +591,7 @@ test('the details of a trip slide up from their row on a phone, over graphs that
     expect(half.sheet).toBeGreaterThan(up.sheet);
     expect([half.map, up.map]).toEqual([row.map, row.map]);
 
-    await toggle.click();
-    await halfway(page);
+    await halfway(page, () => toggle.click());
     expect((await tops()).sheet).toBeGreaterThan(up.sheet);
     expect((await tops()).sheet).toBeLessThan(row.sheet);
     await release(page);
@@ -611,7 +611,7 @@ test('what the map screen opens with is there in its first picture, and nothing 
         }).observe({ type: 'layout-shift', buffered: true });
     });
     await emptyCatalogue(page);
-    await page.goto('/map');
+    await page.goto('/kart');
     await liveMapReady(page);
     await expect(page.getByTestId('map-3d')).toBeVisible();
     expect(await page.evaluate(() => (window as unknown as { moved: string[] }).moved)).toEqual([]);
@@ -634,7 +634,7 @@ test.describe('the map screen', () => {
     const settled = (page: Page) =>
         expect.poll(() => page.evaluate(() => document.getAnimations().length), { timeout: 5000 }).toBe(0);
     async function open(page: Page) {
-        await page.goto('/map');
+        await page.goto('/kart');
         await liveMapReady(page);
         await page.evaluate(() => {
             const host = document.querySelector('[data-map="host"]') as unknown as Record<symbol, any>;
@@ -668,8 +668,7 @@ test.describe('the map screen', () => {
 
             await page.getByTestId('map-layers').click();
             await settled(page);
-            await page.getByTestId('map-fullscreen').click();
-            await halfway(page);
+            await halfway(page, () => page.getByTestId('map-fullscreen').click());
             const half = await box(header);
             expect(half.y, 'on its way over the top').toBeLessThan(0);
             expect(half.y).toBeGreaterThan(-headerAt.height);
@@ -683,8 +682,7 @@ test.describe('the map screen', () => {
             await same('in full screen');
             expect((await box(tools)).y).toBeCloseTo(12, 0);
 
-            await page.getByTestId('map-fullscreen').click();
-            await halfway(page);
+            await halfway(page, () => page.getByTestId('map-fullscreen').click());
             // The bars come in over a map that is as large as it was: no strip of the page's ground is seen.
             expect(await box(canvas)).toEqual({ x: 0, y: 0, width, height });
             await same('halfway out');
@@ -748,8 +746,7 @@ test.describe('the map screen', () => {
         const bar = page.locator('.map-finder-bar');
         const from = (await box(bar)).x;
 
-        await page.getByTestId('route-tab-mine').click();
-        await halfway(page);
+        await halfway(page, () => page.getByTestId('route-tab-mine').click());
         const between = (await box(bar)).x;
         await release(page);
         await settled(page);
@@ -760,14 +757,12 @@ test.describe('the map screen', () => {
         await settled(page);
 
         const sheet = page.getByTestId('route-chips');
-        await page.getByTestId('route-activities').click();
-        await halfway(page);
+        await halfway(page, () => page.getByTestId('route-activities').click());
         expect(await progress(sheet)).toBeGreaterThan(0);
         expect(await progress(sheet)).toBeLessThan(1);
         await release(page);
         await settled(page);
-        await page.keyboard.press('Escape');
-        await halfway(page);
+        await halfway(page, () => page.keyboard.press('Escape'));
         await expect(sheet).toBeVisible();
         expect(await sheet.evaluate((element) => (element as HTMLElement).inert)).toBe(true);
         await release(page);
@@ -886,8 +881,7 @@ test.describe('the map screen', () => {
             ['map-layers', page.getByTestId('map-layers-menu')],
             ['map-menu', page.locator('dialog.pane')],
         ] as const) {
-            await page.getByTestId(button).click();
-            await halfway(page);
+            await halfway(page, () => page.getByTestId(button).click());
             expect(await progress(part), button).toBeLessThan(1);
             const scale = await part.evaluate((element) => Number(getComputedStyle(element).scale));
             expect(scale, button).toBeGreaterThan(0.94);

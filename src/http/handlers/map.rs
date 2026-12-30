@@ -1,4 +1,4 @@
-//! The map and recording page, `/map`, in every language.
+//! The map and recording page, `/kart`, in every language.
 
 use laravel::config::Section;
 use laravel::head;
@@ -47,7 +47,7 @@ pub fn show(
                 "stats.walked", "stats.time", "stats.steps", "stats.climb", "stats.calories", "stats.kcal", "stats.unknown",
                 "units.metres", "units.kilometres", "units.duration_",
             ]),
-            languages => Locale::switcher("/map"),
+            languages => Locale::switcher(PublicPage::Map.path()),
             // Read by the lazily loaded map (resources/js/map/live-map.ts).
             tilesUrl => tiles.url.as_str(),
             satelliteEnabled => tiles.satellite_enabled,
@@ -68,7 +68,7 @@ pub fn show(
             "about": locale.t("meta.map.description"),
             "needs": locale.t("meta.map.noscript"),
             "more": locale.t("nav.about"),
-            "more_href": locale.path("/about"),
+            "more_href": locale.path(PublicPage::About.path()),
         }),
     )
 }

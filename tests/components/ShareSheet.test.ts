@@ -652,7 +652,7 @@ describe('sharing with friends', () => {
 
         expect(q(host, 'share-friends-form')).toBeNull();
         expect(q(host, 'share-friends-none')!.textContent).toContain(nb['share.sheet.friends_none']);
-        expect(q(host, 'share-friends-page')!.getAttribute('href')).toBe('/friends');
+        expect(q(host, 'share-friends-page')!.getAttribute('href')).toBe('/venner');
     });
 
     it('says the friends could not be read, and still offers the link', async () => {

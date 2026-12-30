@@ -1,6 +1,6 @@
 // A trip the server holds, made into what the trip view opens: the answer of `GET /account/trips/{uuid}` or
 // `GET /api/shared/{code}` read with care (a strange body is "no trip", never a throw), and the GPX document the core reads it
-// from. The numbers on the page are the core's, as on `/gpx`, so what must hold here is that the document says exactly the
+// from. The numbers on the page are the core's, as on `/rediger-kart`, so what must hold here is that the document says exactly the
 // points, the heights, the times and the breaks the server sent, and nothing else.
 import { describe, expect, it } from 'vite-plus/test';
 import { gpxFromTrack, parseServerTrip, planFromWalk, type ServerTrack } from '../../resources/js/trips/server-trip';

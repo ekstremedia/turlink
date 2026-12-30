@@ -18,9 +18,9 @@ function slide(visit: PendingVisit) {
 <template>
     <p class="enter-switch">
         <slot />
-        <Link v-if="to === 'login'" class="quiet-link" :href="path('/login')" @before="slide">{{
+        <Link v-if="to === 'login'" class="quiet-link" :href="path('/logg-inn')" @before="slide">{{
             t('nav.login')
         }}</Link>
-        <Link v-else class="quiet-link" :href="path('/register')" @before="slide">{{ t('nav.register') }}</Link>
+        <Link v-else class="quiet-link" :href="path('/opprett-konto')" @before="slide">{{ t('nav.register') }}</Link>
     </p>
 </template>

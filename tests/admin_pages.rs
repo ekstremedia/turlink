@@ -119,7 +119,7 @@ fn usernames(props: &Value) -> Vec<String> {
 }
 
 async fn listed(app: &Application, admin: &User, query: &str) -> Vec<String> {
-    usernames(&props(app, admin, &format!("/admin/users{query}")).await)
+    usernames(&props(app, admin, &format!("/admin/brukere{query}")).await)
 }
 
 fn keys(value: &Value) -> BTreeSet<&str> {
@@ -211,7 +211,7 @@ async fn the_dashboard_counts_norwegian_days_around_midnight_and_the_clock_chang
 
     // Each account figure is the length of the list it opens.
     for (filter, figure) in [("all", 8), ("new", 4), ("active", 1), ("banned", 1)] {
-        let list = self::props(&app, &admin, &format!("/admin/users?filter={filter}")).await;
+        let list = self::props(&app, &admin, &format!("/admin/brukere?filter={filter}")).await;
         assert_eq!(list["total"], figure, "{filter}");
     }
 
@@ -247,7 +247,7 @@ async fn a_row_holds_what_the_table_shows_and_nothing_else(app: Application) -> 
     trip(&admin, "2026-10-01T10:00:00Z", 100.0, true).await?;
     trip(&admin, "2026-10-02T10:00:00Z", 100.0, false).await?;
 
-    let props = props(&app, &admin, "/admin/users").await;
+    let props = props(&app, &admin, "/admin/brukere").await;
 
     assert_eq!(
         keys(&props["rows"][0]),
@@ -320,7 +320,7 @@ async fn search_matches_name_username_and_email_and_takes_wildcards_literally(ap
 
     // A very long search is cut, and is still a search.
     let long = "a".repeat(5_000);
-    let props = props(&app, &admin, &format!("/admin/users?q={long}")).await;
+    let props = props(&app, &admin, &format!("/admin/brukere?q={long}")).await;
     assert_eq!(props["filters"]["q"].as_str().map(str::len), Some(100));
     assert_eq!((&props["total"], &props["pages"]), (&json!(0), &json!(1)));
 
@@ -407,7 +407,7 @@ async fn each_filter_lists_its_accounts_and_an_unknown_value_is_dropped(app: App
     ] {
         assert_eq!(listed(&app, &admin, query).await, found, "{query}");
     }
-    let rows = props(&app, &admin, "/admin/users?filter=banned").await;
+    let rows = props(&app, &admin, "/admin/brukere?filter=banned").await;
     assert_eq!(rows["rows"][0]["status"], "banned");
 
     Ok(())
@@ -430,7 +430,7 @@ async fn a_page_holds_twenty_five_and_is_never_outside_the_list(app: Application
         ("?page=0", 1, 25),
         ("?page=-1", 1, 25),
     ] {
-        let props = props(&app, &admin, &format!("/admin/users{query}")).await;
+        let props = props(&app, &admin, &format!("/admin/brukere{query}")).await;
 
         assert_eq!(
             (props["page"].as_u64(), props["pages"].as_u64(), props["total"].as_u64()),
@@ -455,7 +455,7 @@ async fn last_seen_is_the_newest_trace_an_account_left(app: Application) -> lara
     let admin = administrator().await?;
     let user = account("Ola Eksempel", "ola").await?;
     let id = user.id as i64;
-    let seen = async || props(&app, &admin, "/admin/users?q=ola").await["rows"][0]["last_seen_at"].clone();
+    let seen = async || props(&app, &admin, "/admin/brukere?q=ola").await["rows"][0]["last_seen_at"].clone();
     assert_eq!(seen().await, Value::Null, "an account that did nothing but exist");
 
     // A browser that signed in, and then was used.
@@ -506,9 +506,9 @@ async fn the_language_links_keep_the_search_and_the_page(app: Application) -> la
     set_clock(&app, NOW);
     let admin = administrator().await?;
 
-    let props = props(&app, &admin, "/en/admin/users?q=mari&sort=name").await;
+    let props = props(&app, &admin, "/en/admin/brukere?q=mari&sort=name").await;
 
-    assert_eq!(props["languages"][1]["href"], "/nn/admin/users?q=mari&sort=name");
+    assert_eq!(props["languages"][1]["href"], "/nn/admin/brukere?q=mari&sort=name");
     assert_eq!(props["locale"], "en");
 
     Ok(())
@@ -543,7 +543,7 @@ async fn an_accounts_page_counts_what_it_has_and_never_shows_a_token(app: Applic
     signed_in_browser(&user).await?;
     set_clock(&app, "2026-10-27T13:00:00Z");
 
-    let response = open(&app, &admin, &format!("/admin/users/{id}")).await;
+    let response = open(&app, &admin, &format!("/admin/brukere/{id}")).await;
 
     response.assert_ok().assert_inertia().component("admin/User");
     let body = response.text();
@@ -573,7 +573,7 @@ async fn an_accounts_page_counts_what_it_has_and_never_shows_a_token(app: Applic
     for _ in 0..50 {
         ApiToken::issue(&user, None).await?;
     }
-    let props = self::props(&app, &admin, &format!("/admin/users/{id}")).await;
+    let props = self::props(&app, &admin, &format!("/admin/brukere/{id}")).await;
     assert_eq!(props["sign_ins"].as_array().map(Vec::len), Some(50));
     assert_eq!(props["counts"]["sign_ins"], 53);
 
@@ -593,14 +593,14 @@ async fn an_accounts_page_leaves_out_a_sign_in_that_has_run_out(app: Application
     set_clock(&app, NOW);
     let admin = administrator().await?;
 
-    let props = self::props(&app, &admin, &format!("/admin/users/{id}")).await;
+    let props = self::props(&app, &admin, &format!("/admin/brukere/{id}")).await;
 
     assert_eq!(props["counts"]["sign_ins"], 0);
     assert_eq!(props["sign_ins"], json!([]));
     assert_eq!(props["account"]["last_seen_at"], long_ago);
 
     ApiToken::issue(&user, Some("Pixel 9")).await?;
-    let props = self::props(&app, &admin, &format!("/admin/users/{id}")).await;
+    let props = self::props(&app, &admin, &format!("/admin/brukere/{id}")).await;
     assert_eq!(props["counts"]["sign_ins"], 1);
     assert_eq!(props["sign_ins"][0]["name"], "Pixel 9");
     assert_eq!(props["sign_ins"].as_array().map(Vec::len), Some(1));
@@ -615,10 +615,10 @@ async fn an_account_that_is_not_there_is_not_found(app: Application) -> laravel:
 
     // The last is one past the largest number the database holds.
     for path in [
-        "/admin/users/999999",
-        "/admin/users/nobody",
-        "/admin/users/-1",
-        "/admin/users/9223372036854775808",
+        "/admin/brukere/999999",
+        "/admin/brukere/nobody",
+        "/admin/brukere/-1",
+        "/admin/brukere/9223372036854775808",
     ] {
         open(&app, &admin, path).await.assert_status(404);
     }
@@ -643,7 +643,7 @@ async fn the_log_lists_the_newest_first_and_names_a_deleted_account_by_its_numbe
     AdminAction::record(admin.id, Action::Delete, Some(gone_id), &[]).await?;
     gone.erase().await?;
 
-    let props = props(&app, &admin, "/admin/actions").await;
+    let props = props(&app, &admin, "/admin/logg").await;
 
     assert_eq!(props["total"], 2);
     let rows = props["rows"].as_array().expect("rows");
@@ -672,13 +672,13 @@ async fn the_log_lists_the_newest_first_and_names_a_deleted_account_by_its_numbe
     for _ in 0..30 {
         AdminAction::record(admin.id, Action::SignOut, Some(user.id), &[]).await?;
     }
-    let second = self::props(&app, &admin, "/admin/actions?page=9").await;
+    let second = self::props(&app, &admin, "/admin/logg?page=9").await;
     assert_eq!(
         (&second["page"], &second["pages"], &second["total"]),
         (&json!(2), &json!(2), &json!(32))
     );
     assert_eq!(second["rows"].as_array().map(Vec::len), Some(7));
-    assert_eq!(second["languages"][2]["href"], "/en/admin/actions?page=2");
+    assert_eq!(second["languages"][2]["href"], "/en/admin/logg?page=2");
 
     Ok(())
 }
@@ -715,7 +715,7 @@ async fn the_pages_stay_small_in_every_language(app: Application) -> laravel::Re
 
     let mut too_big = Vec::new();
     for (locale, dashboard, users) in MEASURED {
-        for (path, measured) in [("/admin", dashboard), ("/admin/users", users)] {
+        for (path, measured) in [("/admin", dashboard), ("/admin/brukere", users)] {
             let path = locale.path(path);
             let size = props(&app, &admin, &path).await.to_string().len();
             let limit = measured + measured / 200;

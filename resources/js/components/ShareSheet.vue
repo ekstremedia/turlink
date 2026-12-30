@@ -530,7 +530,7 @@ const friendName = (share: Share) =>
                 <template v-else-if="state.candidates.length === 0">
                     <p class="muted-line" data-testid="share-friends-none">{{ t('share.sheet.friends_none') }}</p>
                     <!-- A button-sized link: a link in a line of text is 21 px high, short of the 44 px target. -->
-                    <a :href="path('/friends')" class="btn outline" data-testid="share-friends-page">{{
+                    <a :href="path('/venner')" class="btn outline" data-testid="share-friends-page">{{
                         t('share.sheet.friends_page')
                     }}</a>
                 </template>

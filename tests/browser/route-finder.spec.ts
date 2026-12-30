@@ -241,7 +241,7 @@ const title = (page: Page) => page.getByTestId('route-preview-title');
 
 /** The finder open from the address, with its list and the map's marks. */
 async function open(page: Page) {
-    await page.goto('/map#find');
+    await page.goto('/kart#find');
     await liveMapReady(page);
     await expect(rowOf(page, 1)).toBeVisible();
     await expect.poll(async () => (await dots(page)).length).toBe(3);
@@ -373,7 +373,7 @@ test.describe('a guest who has not said where they are', () => {
         test(`gets a list from the map's own start view at ${width}x${height}`, async ({ page }) => {
             const asked = await catalogue(page);
             await page.setViewportSize({ width, height });
-            await page.goto('/map#find');
+            await page.goto('/kart#find');
             await expect(rowOf(page, 1)).toBeVisible();
             expect(asked.searches).toHaveLength(1);
             const [west, south, east, north] = asked.searches[0]!.box as [number, number, number, number];
@@ -409,7 +409,7 @@ test.describe('a guest who has not said where they are', () => {
 test('asks once at the opening, and again only where the map shows another area', async ({ page, baseURL }) => {
     const problems = watchForProblems(page, baseURL!);
     const asked = await catalogue(page);
-    await page.goto('/map');
+    await page.goto('/kart');
     await liveMapReady(page);
     await expect(page.getByTestId('map-position')).toBeVisible();
     expect(asked.searches, 'the page asked before the finder was opened').toHaveLength(0);
@@ -444,7 +444,7 @@ test('asks once at the opening, and again only where the map shows another area'
     expect(asked.searches).toHaveLength(4);
     await expect(page.locator('.route-here.route-worth')).toHaveCount(0);
     const address = new URL(page.url());
-    expect(address.origin + address.pathname + address.search).toBe(`${baseURL}/map`);
+    expect(address.origin + address.pathname + address.search).toBe(`${baseURL}/kart`);
     expect(address.hash).toMatch(VIEW_ALONE);
     expect(problems).toEqual([]);
 });
@@ -475,7 +475,7 @@ test('asks about where the first fix brought the map, when the fix comes after t
             watch((fix) => (through ? success(fix) : void held.push(() => success(fix))), error, options);
     });
     const asked = await catalogue(page);
-    await page.goto('/map#find');
+    await page.goto('/kart#find');
     await expect(rowOf(page, 1)).toBeVisible();
     await page.waitForTimeout(1500);
     expect(asked.searches).toHaveLength(1);
@@ -503,7 +503,7 @@ test.describe('with motion', () => {
         }) => {
             const asked = await catalogue(page);
             await page.setViewportSize({ width, height });
-            await page.goto('/map#find');
+            await page.goto('/kart#find');
             await expect(rowOf(page, 1)).toBeVisible();
             await expect(page.getByTestId('map-position')).toBeVisible();
             await page.waitForTimeout(1500);
@@ -528,7 +528,7 @@ test.describe('with motion', () => {
 test('asks about what the map shows in 3D, and again when it is flat', async ({ page, baseURL }) => {
     await stubImagery(page, baseURL!);
     const asked = await catalogue(page);
-    await page.goto('/map#find');
+    await page.goto('/kart#find');
     await expect(rowOf(page, 1)).toBeVisible();
     await expect(page.getByTestId('map-position')).toBeVisible();
     await page.waitForTimeout(1500);
@@ -550,7 +550,7 @@ test('says offline in the count’s place where the map shows another area, and 
     context,
 }) => {
     const asked = await catalogue(page);
-    await page.goto('/map#find');
+    await page.goto('/kart#find');
     await expect(rowOf(page, 1)).toBeVisible();
     await page.waitForTimeout(1500);
     const before = asked.searches.length;
@@ -577,7 +577,7 @@ for (const [kind, width, height] of [
         const asked = await catalogue(page);
         await page.setViewportSize({ width, height });
         await page.clock.install();
-        await page.goto('/map');
+        await page.goto('/kart');
         await liveMapReady(page);
         await expect(page.getByTestId('map-position')).toBeVisible();
 
@@ -603,7 +603,7 @@ for (const [kind, width, height] of [
         let arrive!: (answer: object) => void;
         asked.queue.push(part(101, 150, 130, true), new Promise<object>((resolve) => (arrive = resolve)));
         await page.setViewportSize({ width, height });
-        await page.goto('/map#find');
+        await page.goto('/kart#find');
         const rows = page.locator('[data-testid^="route-row-"]');
         const coming = page.getByTestId('route-coming');
         // The number of them all stands from the first answer on.
@@ -680,7 +680,7 @@ test('keeps the count in its place in the narrow column while more is coming', a
     let arrive!: (answer: object) => void;
     asked.queue.push(part(101, 150, 130, true), new Promise<object>((resolve) => (arrive = resolve)));
     await page.setViewportSize({ width: 820, height: 1180 });
-    await page.goto('/map#find');
+    await page.goto('/kart#find');
     await expect(page.getByTestId('route-coming')).toHaveClass(/route-now/);
     const [count, line] = [page.getByTestId('route-area'), page.getByTestId('route-line')];
     const coming = (await count.boundingBox())!;
@@ -707,7 +707,7 @@ for (const [why, refusal, said, button] of [
     test(`keeps the rows when the rest stops at ${why}, with one button under the last`, async ({ page }) => {
         const asked = await catalogue(page);
         asked.queue.push(part(101, 150, 60, true), refusal);
-        await page.goto('/map#find');
+        await page.goto('/kart#find');
         const rows = page.locator('[data-testid^="route-row-"]');
         await expect(page.getByTestId('route-stopped')).toHaveText(nb[said]!);
         await expect(rows).toHaveCount(50);
@@ -737,7 +737,7 @@ for (const lang of ['nb', 'nn', 'en', 'es'] as const) {
         const asked = await catalogue(page);
         for (const width of [320, 390]) {
             await page.setViewportSize({ width, height: 800 });
-            await page.goto(`${lang === 'nb' ? '' : `/${lang}`}/map#find`);
+            await page.goto(`${lang === 'nb' ? '' : `/${lang}`}/kart#find`);
             await page.reload();
             await expect(rowOf(page, 1)).toBeVisible();
             await stacked(page);
@@ -780,7 +780,7 @@ for (const [kind, width, height] of [
         // The longest heading there is: a count of three figures.
         asked.queue.push(part(1, 175, 175));
         await page.setViewportSize({ width, height });
-        await page.goto('/map#find');
+        await page.goto('/kart#find');
         await expect(rowOf(page, 1)).toBeVisible();
         await page.addStyleTag({ content: 'html { font-size: 200% }' });
         const over = (locator: Locator) => locator.evaluate((element) => element.scrollWidth - element.clientWidth);
@@ -815,7 +815,7 @@ for (const [kind, width, height] of [
     test(`keeps the activities inside the panel of a low window, on ${kind}`, async ({ page }) => {
         await catalogue(page);
         await page.setViewportSize({ width, height });
-        await page.goto('/map#find');
+        await page.goto('/kart#find');
         await expect(rowOf(page, 1)).toBeVisible();
         const head = await box(page, HEAD);
         await page.getByTestId('route-activities').click();
@@ -862,7 +862,7 @@ test('ends the rows and the credit where the field ends, beside a scrollbar that
     );
     const asked = await catalogue(page);
     asked.queue.push(part(1, 30, 30));
-    await page.goto('/map#find');
+    await page.goto('/kart#find');
     await expect(rowOf(page, 1)).toBeVisible();
     const field = await box(page, FIELD);
     const scroller = list(page);
@@ -887,7 +887,7 @@ for (const [width, height] of [
     }) => {
         await catalogue(page);
         await page.setViewportSize({ width, height });
-        await page.goto('/map#find');
+        await page.goto('/kart#find');
         await expect(rowOf(page, 1)).toBeVisible();
         const inSight = async (locator: Locator) => {
             const [panel, box] = [
@@ -911,7 +911,7 @@ test('gives the activities two columns at every width, and one where the text is
     page,
 }) => {
     await catalogue(page);
-    await page.goto('/map#find');
+    await page.goto('/kart#find');
     await expect(rowOf(page, 1)).toBeVisible();
     await page.getByTestId('route-activities').click();
     const sheet = page.getByTestId('route-chips');
@@ -932,7 +932,7 @@ test('gives the activities two columns at every width, and one where the text is
 test('starts a new answer at its top, from wherever the list was scrolled to', async ({ page }) => {
     const asked = await catalogue(page);
     asked.queue.push(part(1, 175, 175));
-    await page.goto('/map#find');
+    await page.goto('/kart#find');
     await expect(rowOf(page, 1)).toBeVisible();
     const rows = list(page);
     const deep = async () => {
@@ -956,7 +956,7 @@ test('starts a new answer at its top, from wherever the list was scrolled to', a
 test('keeps the first row in sight in its place after a move, where it is among the new ones', async ({ page }) => {
     const asked = await catalogue(page);
     asked.queue.push(part(1, 175, 175));
-    await page.goto('/map#find');
+    await page.goto('/kart#find');
     await expect(rowOf(page, 1)).toBeVisible();
     await list(page).evaluate((element) => (element.scrollTop = 4000));
     await page.waitForTimeout(300);
@@ -986,7 +986,7 @@ for (const [kind, width, height] of [
         const asked = await catalogue(page);
         asked.queue.push(part(1, 175, 175));
         await page.setViewportSize({ width, height });
-        await page.goto('/map#find');
+        await page.goto('/kart#find');
         await expect(rowOf(page, 1)).toBeVisible();
         await list(page).evaluate((element) => (element.scrollTop = 4000));
         const line = page.getByTestId('route-line');
@@ -1018,7 +1018,7 @@ for (const [kind, width, height] of [
         const asked = await catalogue(page);
         asked.queue.push(part(1, 175, 175));
         await page.setViewportSize({ width, height });
-        await page.goto('/map#find');
+        await page.goto('/kart#find');
         await expect(rowOf(page, 1)).toBeVisible();
         const off = await page.getByTestId('route-results').evaluate(async (results) => {
             const frame = () => new Promise(requestAnimationFrame);
@@ -1038,7 +1038,7 @@ for (const [kind, width, height] of [
 
 test('keeps the panel open through a double click on Find routes', async ({ page }) => {
     await catalogue(page);
-    await page.goto('/map');
+    await page.goto('/kart');
     await liveMapReady(page);
     const find = page.getByTestId('map-find');
     await find.dblclick();
@@ -1061,7 +1061,7 @@ for (const [width, height, beside] of [
                 : route.fulfill({ status: 204 }),
         );
         await page.setViewportSize({ width, height });
-        await page.goto('/map#find');
+        await page.goto('/kart#find');
         await expect(rowOf(page, 1)).toBeVisible();
         await jumpTo(page, { lat: HERE.latitude, lon: HERE.longitude }, 7);
         const pill = page.getByTestId('route-zoom-in');
@@ -1429,7 +1429,7 @@ test.describe('without permission and without a position', () => {
     test('searches what the map shows, and offers a wider area only on a press', async ({ page }) => {
         const asked = await catalogue(page);
         asked.queue.push({ revision: '7', results: [], notice });
-        await page.goto('/map#find');
+        await page.goto('/kart#find');
         await expect(page.getByTestId('route-state')).toHaveText(nb['routes.state.empty']!);
         await expect(page.getByTestId('route-nearby')).toHaveCount(0);
         await expect(page.getByTestId('map-position')).toHaveCount(0);
@@ -1448,7 +1448,7 @@ test.describe('without permission and without a position', () => {
 test('widens a search that found nothing, only when that is pressed', async ({ page }) => {
     const asked = await catalogue(page);
     asked.queue.push({ revision: '7', results: [], notice });
-    await page.goto('/map#find');
+    await page.goto('/kart#find');
     await expect(page.getByTestId('route-state')).toHaveText(nb['routes.state.empty']!);
     await page.waitForTimeout(800);
     expect(asked.searches).toHaveLength(1);
@@ -1467,7 +1467,7 @@ test('widens a search that found nothing, only when that is pressed', async ({ p
 test('one press keeps widening until routes appear and then stops', async ({ page }) => {
     const asked = await catalogue(page);
     asked.queue.push(page1([]), page1([]), page1([]));
-    await page.goto('/map#find');
+    await page.goto('/kart#find');
     const widen = page.getByTestId('route-widen');
     await expect(widen).toBeVisible();
     const before = await camera(page);
@@ -1487,7 +1487,7 @@ test('an empty search at the area limit cannot widen again', async ({ page }) =>
     const asked = await catalogue(page);
     asked.queue.push(...Array.from({ length: 5 }, () => page1([])));
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto('/map#10/61.6365/8.3135&find');
+    await page.goto('/kart#10/61.6365/8.3135&find');
     const widen = page.getByTestId('route-widen');
     await widen.click();
     await expect.poll(() => asked.searches.length, { timeout: 7000 }).toBe(3);
@@ -1502,7 +1502,7 @@ test('zooming straight back in cancels widening before another search is needed'
     asked.queue.push(page1([]));
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.clock.install();
-    await page.goto('/map#find');
+    await page.goto('/kart#find');
     const widen = page.getByTestId('route-widen');
     await expect(widen).toBeEnabled();
     // The second press must beat the settled-map search, even when drawing the new tiles takes longer.
@@ -1523,7 +1523,7 @@ test('a pan during a wider search leaves the next empty view alone', async ({ pa
     const asked = await catalogue(page);
     let release!: (next: object) => void;
     asked.queue.push(page1([]), new Promise((resolve) => (release = resolve)), page1([]));
-    await page.goto('/map#find');
+    await page.goto('/kart#find');
     await page.getByTestId('route-widen').click();
     await expect.poll(() => asked.searches.length).toBe(2);
     await pan(page, 180, 0);
@@ -1563,7 +1563,7 @@ for (const width of [320, 1280]) {
                 },
             });
         });
-        await page.goto(`/map#14/61.6365/8.3135&r=${encodeRouteId(uuid(3))}`);
+        await page.goto(`/kart#14/61.6365/8.3135&r=${encodeRouteId(uuid(3))}`);
         await expect(page.getByTestId('route-details-length')).toContainText('12,6 km');
         await expect(page.getByTestId('route-details-added')).toContainText('19. des. 2026');
         await expect(page.getByTestId('route-preview-title')).toHaveText(name);
@@ -1821,7 +1821,7 @@ test('asks nothing of the person’s own or of what is shared while the public v
     test.skip(missing !== null, missing ?? '');
     await register(page, (key) => nb[key]!);
     await catalogue(page);
-    await page.goto('/map');
+    await page.goto('/kart');
     await liveMapReady(page);
     await expect(page.getByTestId('map-find')).toBeVisible();
     await page.waitForLoadState('networkidle');

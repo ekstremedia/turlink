@@ -1,7 +1,7 @@
 <script setup lang="ts">
-// The /gpx tool page: open a GPX file, read its totals, see it on the map and in graphs. The title and the texts come
-// from the server in the language of the address (`src/http/handlers/gpx.rs`); every visible string is a key in
-// `lang/*.json`.
+// The tool page at /rediger-kart (and at /gpx, its first address): open a GPX file, read its totals, see it on the map
+// and in graphs. The title and the texts come from the server in the language of the address
+// (`src/http/handlers/gpx.rs`); every visible string is a key in `lang/*.json`.
 //
 // The file never leaves the device. It is read here, measured by the Rust core running as WebAssembly in a
 // worker (`gpx/parser.ts`) and kept in memory until the page is closed or another file replaces it; no request
@@ -355,8 +355,23 @@ onMounted(() => {
         /^(?:plan|revision)=[a-f\d-]{36}$/i.test(fragment) ||
         /^amend=[a-f\d-]{36}\.\d{1,20}$/.test(fragment);
     const start = startFrom(location.hash);
-    if (start || account)
-        router.replace({ url: location.pathname + location.search, preserveScroll: true, preserveState: true });
+    // `/gpx` is the tool's first address and serves the same page. An ordinary tab says the new one, with what stood
+    // after it. An installed copy keeps the one it was installed at: a move out of its scope would open the tool in a
+    // browser sheet on an iPhone, perhaps without the projects saved in the app (docs/seo.md).
+    const installed =
+        window.matchMedia?.('(display-mode: standalone)').matches ||
+        (navigator as { standalone?: boolean }).standalone === true;
+    const moved = !installed && location.pathname === i18n.path('/gpx');
+    const used = !!start || account;
+    if (used || moved)
+        router.replace({
+            url:
+                (moved ? i18n.path('/rediger-kart') : location.pathname) +
+                location.search +
+                (used ? '' : location.hash),
+            preserveScroll: true,
+            preserveState: true,
+        });
     if (account) void library(fragment as Action);
     if (start === 'example') void openExample(t('gpx.open.example_name'));
     if (start === 'draw') void startDrawing();

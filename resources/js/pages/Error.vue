@@ -36,7 +36,7 @@ const text = computed(() => {
                     <a :href="path('/')" class="btn primary">
                         <AppIcon name="house" :size="19" />{{ t('nav.home') }}
                     </a>
-                    <a v-if="error.status === 404 && has('nav.map')" :href="path('/map')" class="btn outline">
+                    <a v-if="error.status === 404 && has('nav.map')" :href="path('/kart')" class="btn outline">
                         <AppIcon name="map-pinned" :size="19" />{{ t('nav.map') }}
                     </a>
                 </div>

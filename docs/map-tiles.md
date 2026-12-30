@@ -17,7 +17,7 @@ The two archives are too big for git, so a new clone has no map. Use the small t
 
 Set `TILES_PATH=tests/fixtures/tiles`, as in [Getting started](getting-started.md#the-map). The test tiles cover 8.64 to
 8.82° E and 61.47 to 61.56° N, by the lake Gjende in Jotunheimen. Elsewhere the map is empty close up, also around the
-example trip at `/gpx`. Open `tests/fixtures/gpx/jotunheimen.gpx` there instead, an invented walk inside the box.
+example trip at `/rediger-kart`. Open `tests/fixtures/gpx/jotunheimen.gpx` there instead, an invented walk inside the box.
 
 The real files have the same names, and browsers keep them for a year. Clear the site's data when you switch.
 

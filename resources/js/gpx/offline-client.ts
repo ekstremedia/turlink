@@ -1,8 +1,8 @@
 // The page's conversation with the browser's service worker API, loaded by `offline.ts` once the page is idle.
 //
 // It does three things:
-//   * registers the worker (`sw/worker.ts`): once for the page's own language and once for the scripts the page starts as
-//     workers (`sw/names.ts` says why there are two), and asks the browser to look for a new version of the worker;
+//   * registers the worker (`sw/worker.ts`): for the page's own language and for the scripts the page starts as workers
+//     (`sw/names.ts` says why), and asks the browser to look for a new version of the worker;
 //   * notices a new version that is installed and waiting, and takes it into use, and reloads, when the visitor asks and no
 //     other tab of the tool is open (the worker refuses otherwise, see `sw/handlers.ts`);
 //   * clears the tile cache for "Remove from this device".
@@ -11,7 +11,7 @@
 //
 // The worker is never told to `skipWaiting` by this file except through that one asked-for message, so a new version never
 // replaces the files under a trip that is open.
-import { SW_URL, TILES_CACHE, WORKER_SCOPE, scopeOf } from '../sw/names';
+import { SW_URL, TILES_CACHE, WORKER_SCOPE, oldScopeOf, scopeOf } from '../sw/names';
 
 /** What `begin` needs from the page: the language, and what to tell the page when something happens. */
 export interface Begin {
@@ -22,7 +22,7 @@ export interface Begin {
     onTilesKept: () => void;
 }
 
-/** The registration of the page's own language, once there is one. */
+/** The registration that the page is kept up to date by, once there is one. */
 let registration: ServiceWorkerRegistration | null = null;
 
 /** How long to wait for the worker to answer a message before going on without it. */
@@ -42,8 +42,8 @@ export function ask(target: Pick<ServiceWorker, 'postMessage'>, message: unknown
 }
 
 /**
- * Calls `onWaiting` when a new version of the worker has installed and waits, now or later. Only for a page that a worker
- * controls: with none, the first one simply takes over.
+ * Calls `onWaiting` when a new version of the worker has installed and waits, now or later. Only where `controlled` says
+ * that the registration's worker controls the page: else there is nothing the new one would take over from the page.
  */
 export function watchForUpdate(
     target: Pick<ServiceWorkerRegistration, 'waiting' | 'installing' | 'addEventListener'>,
@@ -63,18 +63,16 @@ export function watchForUpdate(
 }
 
 /**
- * Resolves when the registration has a worker that is active, or when the one being installed has failed (it turns
- * `redundant`): in both cases there is nothing more to wait for. `container.ready` would never resolve in the second.
+ * Resolves when the registration is installing nothing: the worker it was installing has all the files of its build, or
+ * the install has failed (it turns `redundant`). It does not wait for the worker to be active: a new build waits for as
+ * long as a tab of the old one is open. `container.ready` would never resolve after a failed install.
  */
-export function activeOrFailed(
-    target: Pick<ServiceWorkerRegistration, 'active' | 'installing' | 'waiting'>,
-): Promise<void> {
-    if (target.active) return Promise.resolve();
-    const worker = target.installing ?? target.waiting;
+export function installedOrFailed(target: Pick<ServiceWorkerRegistration, 'installing'>): Promise<void> {
+    const worker = target.installing;
     if (!worker) return Promise.resolve();
     return new Promise((resolve) => {
         const check = () => {
-            if (worker.state === 'activated' || worker.state === 'redundant') resolve();
+            if (worker.state !== 'installing') resolve();
         };
         worker.addEventListener('statechange', check);
         check();
@@ -86,6 +84,9 @@ export function activeOrFailed(
  * Resolves when that is done, also when the browser would not install the worker (the tile check is still made: tiles
  * kept on an earlier visit are the visitor's to remove whatever happens to the worker). Rejects only for a failure
  * of the tile check's own.
+ *
+ * A copy installed before the tool moved stays at the old address (`pages/Gpx.vue`). Its registration is the one that
+ * controls it, so it comes first and is the one watched for a new version; the new address is registered all the same.
  */
 export async function begin(options: Begin): Promise<void> {
     const container = navigator.serviceWorker;
@@ -93,21 +94,43 @@ export async function begin(options: Begin): Promise<void> {
         if ((event.data as { type?: unknown } | null)?.type === 'tiles-kept') options.onTilesKept();
     });
 
-    try {
-        registration = await container.register(SW_URL, { scope: scopeOf(options.locale) });
-        watchForUpdate(registration, () => container.controller !== null, options.onUpdate);
+    const moved = scopeOf(options.locale);
+    const old = oldScopeOf(options.locale);
+    const stayed = globalThis.location?.pathname === old;
 
-        // The second registration waits for the first to be active: they would otherwise download the same files at once.
-        // Not for ever: an install that fails (a file of the build is missing) must not stop the rest.
-        await activeOrFailed(registration);
-        const workers = await container.register(SW_URL, { scope: WORKER_SCOPE });
-        // Nothing visits this scope, so the browser would look for a new version of it only when a worker asks for a file.
-        void workers.update().catch(() => {});
+    try {
+        const watched = await container.register(SW_URL, { scope: stayed ? old : moved });
+        registration = watched;
+        // A tab that came by the old address is controlled by the registration made there, whatever it says now.
+        const controls = () => container.controller !== null && container.controller === watched.active;
+        watchForUpdate(watched, controls, options.onUpdate);
+
+        // Before the next registration, only an install already under way on the last one is waited for, so that the
+        // two do not download the same files at once. Not for ever: a failed install (a file of the build is missing)
+        // must not stop the rest.
+        let last = watched;
+        for (const scope of stayed ? [moved, WORKER_SCOPE] : [WORKER_SCOPE]) {
+            await installedOrFailed(last);
+            last = await container.register(SW_URL, { scope });
+            // Nothing visits these from here, so the browser would look for a new version only when it is asked.
+            void last.update().catch(() => {});
+        }
+        if (!stayed) await updateLeftBehind(container, old);
     } catch {
         // No worker (a private window, a policy): the page has no offline use, and goes on.
     }
 
     if (await tilesKept().catch(() => false)) options.onTilesKept();
+}
+
+/**
+ * A registration left at the old address is not visited any more, and would hold its build's files for good. Updated,
+ * it takes over once no tab of its own is open, and lets them go.
+ */
+async function updateLeftBehind(container: ServiceWorkerContainer, scope: string): Promise<void> {
+    const left = await container.getRegistration(scope);
+    // The answer is whichever registration covers the address, which need not be one made there.
+    if (left && new URL(left.scope).pathname === scope) void left.update().catch(() => {});
 }
 
 /** Whether the tile cache has a range in it. (`caches.open` would make the cache, so it is looked for first.) */

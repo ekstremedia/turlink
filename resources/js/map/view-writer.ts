@@ -1,7 +1,7 @@
-// Throttled URL fragment writer for `/map` (`docs/web-map.md`, "Addresses").
+// Throttled URL fragment writer for `/kart` (`docs/web-map.md`, "Addresses").
 //
 // Writes the fragment in place via `history.replaceState(history.state, '', ...)` so no new history entry is pushed
-// (Back leaves `/map`) and Inertia's page state in `history.state` stays intact. Calls are throttled to at most once
+// (Back leaves `/kart`) and Inertia's page state in `history.state` stays intact. Calls are throttled to at most once
 // every 400 ms with a trailing flush so the final view is always persisted, and `SecurityError`/`DOMException` from
 // browser `replaceState` rate-limiting is caught safely.
 
@@ -41,7 +41,7 @@ export interface ViewWriter {
 }
 
 /**
- * Creates a throttled fragment writer for `/map`.
+ * Creates a throttled fragment writer for `/kart`.
  *
  * Leading writes commit immediately once `intervalMs` has elapsed since the previous commit; any calls inside the
  * window coalesce into a single trailing commit at the end of the window so the last view is never lost.

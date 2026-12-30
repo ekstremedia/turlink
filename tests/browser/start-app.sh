@@ -44,7 +44,7 @@ export SESSION_DRIVER="${SESSION_DRIVER:-memory}"
 export CACHE_STORE="${CACHE_STORE:-memory}"
 # Without a key every page of the `web` group answers 500, and a checkout with no `.env` has none.
 export APP_KEY="${APP_KEY:-base64:$(head -c 32 /dev/urandom | base64)}"
-# Synthetic word for `/tech-stack` browser tests so the POST unlock flow is tested end to end.
+# Synthetic word for `/teknologi` browser tests so the POST unlock flow is tested end to end.
 export TECH_STACK_PASSWORD="${TECH_STACK_PASSWORD:-tech-stack-browser-test}"
 
 # The marker tells `account.spec.ts` there is a database to register accounts in, and the teardown which one to

@@ -168,7 +168,7 @@ function submit() {
                 />
             </div>
             <p v-if="canReset" class="enter-forgot">
-                <Link class="quiet-link" :href="path('/forgot-password')" @click="carryEmail(form.email)">
+                <Link class="quiet-link" :href="path('/glemt-passord')" @click="carryEmail(form.email)">
                     {{ t('account.login.forgot') }}
                 </Link>
             </p>

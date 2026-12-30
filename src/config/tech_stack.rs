@@ -1,4 +1,4 @@
-//! Configuration for the hidden `/tech-stack` lock (`TECH_STACK_PASSWORD`).
+//! Configuration for the hidden `/teknologi` lock (`TECH_STACK_PASSWORD`).
 //!
 //! The configured word is folded once at startup (Unicode NFC, lower case, all Unicode whitespace
 //! removed) and stored only as its SHA-256 digest so no `Debug` output or config inspection can
@@ -14,7 +14,7 @@ use unicode_normalization::UnicodeNormalization;
 /// immediately as a wrong word without normalizing or hashing.
 pub const MAX_WORD_BYTES: usize = 256;
 
-/// The `/tech-stack` lock settings (`TECH_STACK_PASSWORD`).
+/// The `/teknologi` lock settings (`TECH_STACK_PASSWORD`).
 #[derive(Clone, Section)]
 pub struct TechStack {
     #[env(with = password_hash_from_env)]

@@ -1,4 +1,4 @@
-// Names for everything the /gpx page can be operated with, in each of its four languages, in jsdom: the page is opened with a
+// Names for everything the /rediger-kart page can be operated with, in each of its four languages, in jsdom: the page is opened with a
 // trip, editing is turned on, the drawing tools are out, a point is selected and a suggestion is listed, and then every
 // button, link, input, slider and group is asked for its accessible name. Also: every region is named by a heading that
 // is there, every drawing is hidden from a screen reader (the graphs' values are text, in the slider and under it), and a
@@ -45,10 +45,10 @@ vi.mock('../../resources/js/map', () => ({
 const LANGUAGES = { nb, nn, en, es } as Record<string, Messages>;
 const wasm = readFileSync('resources/wasm/turlink_core.wasm');
 const languages = [
-    { code: 'nb', name: 'Norsk bokmål', href: '/gpx' },
-    { code: 'nn', name: 'Nynorsk', href: '/nn/gpx' },
-    { code: 'en', name: 'English', href: '/en/gpx' },
-    { code: 'es', name: 'Español', href: '/es/gpx' },
+    { code: 'nb', name: 'Norsk bokmål', href: '/rediger-kart' },
+    { code: 'nn', name: 'Nynorsk', href: '/nn/rediger-kart' },
+    { code: 'en', name: 'English', href: '/en/rediger-kart' },
+    { code: 'es', name: 'Español', href: '/es/rediger-kart' },
 ];
 
 /** Everything that can take the focus or be pressed, as a screen reader would list it. */

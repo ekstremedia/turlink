@@ -206,12 +206,12 @@ Signed-in people can offer a route of their own when an administrator allows it 
 - A submission is a **copy**. It gives nobody access to the trip it came from, and its points carry no times. Name, day
   and duration are the walker's choice. A private recording and its hidden ends stay out of the editor.
 - The walker confirms having walked it, accepts the terms and chooses CC BY 4.0 or CC0.
-- It is private until an administrator approves it in `/admin/reviews`.
+- It is private until an administrator approves it in `/admin/turforslag`.
 - The byline sits under the title. Anyone can press a current username to see up to four of the uploader's latest
   public routes credited to that name. A correction updates the row without changing its publication order.
   Selecting a row opens the route on the same map. [The API](app-api.md#routes-contributed-by-walkers) describes
   the list and its cursor.
-- **See all** opens `/routes/{id}/author` through that public route. Search titles or sort by title, activity, grade,
+- **See all** opens `/ruter/{id}/forfatter` through that public route. Search titles or sort by title, activity, grade,
   distance, climb or publication date. The totals cover all the author's public routes under that name. The separate
   list of approved edits links to the current routes and shows only changes still in their public history.
 - A published route’s detail panel uses the approved heights for its interactive profile. Hover over a marker or

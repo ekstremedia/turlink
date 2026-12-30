@@ -504,26 +504,30 @@ test.describe('on the map', () => {
         await expect(readout(page)).toContainText(`av ${point.count}:`);
     });
 
-    test('shows no handles in 3D, says so, and still edits with the buttons and keys', async ({ page }) => {
-        await openPage(page);
-        await openTrip(page, 'loop');
-        await startEditing(page);
-        await expect.poll(async () => (await handles(page)).length).toBe(3);
+    test(
+        'shows no handles in 3D, says so, and still edits with the buttons and keys',
+        { tag: '@slow-3d' },
+        async ({ page }) => {
+            await openPage(page);
+            await openTrip(page, 'loop');
+            await startEditing(page);
+            await expect.poll(async () => (await handles(page)).length).toBe(3);
 
-        // One toggle for the view: pressed is 3D.
-        const view = page.getByRole('button', { name: 'Visning: 3D' });
-        await view.click();
+            // One toggle for the view: pressed is 3D.
+            const view = page.getByRole('button', { name: 'Visning: 3D' });
+            await view.click();
 
-        await expect(page.locator('[data-map="edit-2d-only"]')).toBeVisible();
-        await expect.poll(async () => (await handles(page)).length).toBe(0);
-        await tool(page, 'trim-end').click();
-        // The trip got shorter (the comparison with the original says by how much; the totals are the overview's).
-        await expect(page.locator('[data-compare="distance"] [data-compare-cell="change"]')).toHaveText(/^−/);
+            await expect(page.locator('[data-map="edit-2d-only"]')).toBeVisible();
+            await expect.poll(async () => (await handles(page)).length).toBe(0);
+            await tool(page, 'trim-end').click();
+            // The trip got shorter (the comparison with the original says by how much; the totals are the overview's).
+            await expect(page.locator('[data-compare="distance"] [data-compare-cell="change"]')).toHaveText(/^−/);
 
-        await view.click();
-        await expect(page.locator('[data-map="edit-2d-only"]')).toHaveCount(0);
-        await expect.poll(async () => (await handles(page)).length).toBeGreaterThan(0);
-    });
+            await view.click();
+            await expect(page.locator('[data-map="edit-2d-only"]')).toHaveCount(0);
+            await expect.poll(async () => (await handles(page)).length).toBeGreaterThan(0);
+        },
+    );
 });
 
 test.describe('the graph and the break', () => {
@@ -607,9 +611,9 @@ test.describe('the graph and the break', () => {
 
 test.describe('in each language', () => {
     for (const [path, toggle, undo, done] of [
-        ['/nn/gpx', 'Rediger', 'Angre', 'Redigering er på.'],
-        ['/en/gpx', 'Edit', 'Undo', 'Editing is on.'],
-        ['/es/gpx', 'Editar', 'Deshacer', 'La edición está activada.'],
+        ['/nn/rediger-kart', 'Rediger', 'Angre', 'Redigering er på.'],
+        ['/en/rediger-kart', 'Edit', 'Undo', 'Editing is on.'],
+        ['/es/rediger-kart', 'Editar', 'Deshacer', 'La edición está activada.'],
     ] as const) {
         test(`${path}: the tools and what they say`, async ({ page }) => {
             await openPage(page, path);

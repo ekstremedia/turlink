@@ -506,10 +506,12 @@ export function routeLayer(
     }
 
     function moved(event: unknown) {
-        if ((event as { turlinkRoute?: boolean }).turlinkRoute || resizing) return;
+        const { turlinkRoute, firstFix } = event as { turlinkRoute?: boolean; firstFix?: boolean };
+        if (turlinkRoute || resizing) return;
         was = [touched, unframed, strayed];
         touched = strayed = true;
-        unframed = false;
+        // The map goes by itself to the first position: a route that was opened before it is still to be shown.
+        if (!firstFix) unframed = false;
     }
     /**
      * A new size is no move of the person's, as when a phone is turned. MapLibre says `movestart` and then `resize` in one
@@ -609,8 +611,8 @@ export function routeLayer(
         /**
          * A preview opens (or another takes its place), or closes. The camera before the first is kept until `forget`. The
          * chosen route is shown whole at once, where the list knows its extent, unless `options.frame` is `false` (a route
-         * opened from a `/map` view link keeps the link's camera). `path` is the route of an outing in no list, or, with none
-         * chosen, of the outings that are listed to choose among: it stays in front meanwhile.
+         * opened from a `/kart` view link keeps the link's camera). `path` is the route of an outing in no list, or,
+         * with none chosen, of the outings that are listed to choose among: it stays in front meanwhile.
          */
         choose(id: string | null, path?: string, options?: { frame?: boolean }) {
             // The outing in the place of its own path is the same press: a map that was moved since is left where it is.

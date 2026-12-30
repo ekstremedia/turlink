@@ -25,5 +25,9 @@ pub async fn destroy(
     .await?;
     inertia::flash("notice", "admin.notice.signed_out")?;
 
-    Ok(users::back_to_table_or(locale, &headers, &format!("/admin/users/{id}")))
+    Ok(users::back_to_table_or(
+        locale,
+        &headers,
+        &format!("{}/{id}", users::PATH),
+    ))
 }

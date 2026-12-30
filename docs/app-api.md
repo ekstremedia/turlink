@@ -159,7 +159,7 @@ POST /api/auth/register
   `password` at least 8 characters and at most 72 bytes. `device` names the sign-in and is optional.
 - Read `GET /api/auth/terms` afresh when opening registration. It gives
   `{ "version": …, "altcha_required": true, "username_suggestions": true }`.
-  Offer `/privacy` and `/terms` in the language shown (`nb` has no prefix, otherwise `/nn`, `/en` or `/es`). Ask for
+  Offer `/personvern` and `/vilkar` in the language shown (`nb` has no prefix, otherwise `/nn`, `/en` or `/es`). Ask for
   agreement to the terms and send the accepted version and language. On `422 account.error.terms`, reload and ask
   again. When `version` is `null` on a development site, omit both fields.
 - When `altcha_required` is true, request `GET /api/auth/altcha` before each suggestion and again on submission. These reads need no credentials

@@ -83,7 +83,7 @@ async function cutRings(page: Page, scope: string, most = 60) {
     return cut;
 }
 
-async function openMap(page: Page, path = '/map') {
+async function openMap(page: Page, path = '/kart') {
     await emptyCatalogue(page);
     await page.goto(path);
     await liveMapReady(page);
@@ -229,8 +229,8 @@ test('the settings’ controls are the site’s: whole boxes in the accent colou
 });
 
 for (const [path, language] of [
-    ['/map', 'nb'],
-    ['/es/map', 'es'],
+    ['/kart', 'nb'],
+    ['/es/kart', 'es'],
 ] as const)
     test(`the forecast panel (${language}): ✕ in its corner, nothing past its sides, and whole rings, scrolled too`, async ({
         page,
@@ -330,7 +330,7 @@ test('the map itself shows that it has the focus, and has a name in the page’s
     expect(await ring(page)).toEqual(['solid', 0]);
     await expect(page.locator('.maplibregl-canvas')).toHaveAttribute('aria-label', 'Kart');
 
-    await page.goto('/gpx');
+    await page.goto('/rediger-kart');
     await page.setInputFiles('#gpx-file', fixture('spikes-timed'));
     await mapReady(page);
     await page.keyboard.press('Tab');
@@ -387,7 +387,7 @@ test('the share sheet and the trimmer cut no ring, and the sheet does not jump w
         await held;
         await route.continue();
     });
-    await page.goto(`/trips/${uuid}`);
+    await page.goto(`/turer/${uuid}`);
     await page.getByTestId('trip-share').click();
     await expect(page.getByTestId('share-loading')).toBeVisible();
     const before = (await dialog(page).boundingBox())!.height;
@@ -575,7 +575,7 @@ test('the administrators’ table keeps its words whole', async ({ page }) => {
     await administrator(page);
     for (const width of [820, 1024, 1100, 1440]) {
         await page.setViewportSize({ width, height: 900 });
-        await page.goto('/admin/users');
+        await page.goto('/admin/brukere');
         // An ordinary name: a word of it stands on one line.
         const name = page.locator('tbody .admin-link').first();
         await name.evaluate((link) => (link.textContent = 'Kari Kartleser'));
@@ -658,18 +658,17 @@ test.describe('with motion', () => {
         await page.getByTestId('map-zone-add').click();
         await expect(page.locator('.map-crosshair')).toBeVisible();
         /** The part is stopped on its way out, where it is seen through, and then goes. A busy machine may draw no frame of it. */
-        const fades = async (part: Locator) => {
-            await halfway(page);
+        const fades = async (part: Locator, press?: () => Promise<unknown>) => {
+            await halfway(page, press);
             const opacity = await part.evaluate((element) => Number(getComputedStyle(element).opacity));
             expect(opacity).toBeGreaterThan(0);
             expect(opacity).toBeLessThan(1);
             await release(page);
             await expect(part).toHaveCount(0);
         };
-        await page.getByTestId('map-zone-cancel').click();
-        await fades(page.locator('.map-crosshair'));
+        await fades(page.locator('.map-crosshair'), () => page.getByTestId('map-zone-cancel').click());
 
-        await page.goto('/gpx');
+        await page.goto('/rediger-kart');
         await page.setInputFiles('#gpx-file', fixture('spikes-timed'));
         await mapReady(page);
         await page.context().setOffline(true);
@@ -684,7 +683,7 @@ test('the tool’s panel: numbers on one line, no loose sentence after editing, 
     page,
 }) => {
     await page.setViewportSize({ width: 768, height: 1024 });
-    await page.goto('/gpx');
+    await page.goto('/rediger-kart');
     await page.setInputFiles('#gpx-file', fixture('spikes-timed'));
     await mapReady(page);
     const feet = await page
@@ -702,7 +701,7 @@ test('the tool’s panel: numbers on one line, no loose sentence after editing, 
     await expect(said).toHaveText(t('gpx.edit.off'));
     expect((await said.boundingBox())!.height).toBeLessThanOrEqual(1);
 
-    await page.goto('/gpx');
+    await page.goto('/rediger-kart');
     await page.setInputFiles('#gpx-file', fixture('waypoints-only'));
     await expect(page.locator('.kart3d-dock')).toBeAttached();
     await expect(page.locator('.kart3d-dock')).toBeHidden();
@@ -730,14 +729,14 @@ async function checkPhotographs(page: Page, path: string, dark: string, light: s
     expect(photographs).toEqual([light]);
 }
 
-for (const path of ['/', '/privacy', '/login', '/register', '/profile', '/profile/edit']) {
+for (const path of ['/', '/personvern', '/logg-inn', '/opprett-konto', '/profil', '/profil/rediger']) {
     for (const [width, suffix] of [
         [390, '-phone'],
         [1440, ''],
     ] as const) {
         test(`${path} fetches only its theme's photograph at ${width} px`, async ({ page }) => {
             await page.setViewportSize({ width, height: 844 });
-            if (path.startsWith('/profile')) {
+            if (path.startsWith('/profil')) {
                 needDatabase();
                 await register(page, t);
                 // Leave the freshly opened profile and disable its warm image cache before measuring a direct visit.

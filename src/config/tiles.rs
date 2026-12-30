@@ -15,7 +15,7 @@ pub struct Tiles {
     pub path: String,
 
     /// The address the files are fetched from, with no trailing slash: a path on this host or a
-    /// full URL. The `/gpx` page reads it (the `tilesUrl` prop of `gpx::show`) and the map puts it in
+    /// full URL. The GPX tool reads it (the `tilesUrl` prop of `gpx::show`) and the map puts it in
     /// front of the archive names (`resources/js/map/style.ts`), as `resources/map/style.mjs` does for
     /// the style file. The app itself answers on `/tiles` whatever this says, so a web server in
     /// front may take the address over without the app noticing.

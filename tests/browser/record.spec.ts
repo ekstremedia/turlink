@@ -1,4 +1,4 @@
-// The recorder on `/map` in the BUILT app, in a real browser: a walk over a made-up
+// The recorder on `/kart` in the BUILT app, in a real browser: a walk over a made-up
 // route, played into the page with Playwright's own geolocation, and what comes of it.
 //
 //   * a guest records: the line on the map grows, the numbers on the bar move, Finish and Save trip keep the walk on the device,
@@ -91,8 +91,8 @@ test.beforeEach(async ({ context }) => {
 // The finder's public view asks for marked routes when it opens; these tests are about the walks.
 test.beforeEach(({ page }) => emptyCatalogue(page));
 
-/** Opens `/map` and waits for the whole screen: the buttons, and the map behind them. */
-async function openMap(page: Page, path = '/map') {
+/** Opens `/kart` and waits for the whole screen: the buttons, and the map behind them. */
+async function openMap(page: Page, path = '/kart') {
     await page.goto(path);
     await expect(page.getByTestId('map-record')).toBeVisible();
     await liveMapReady(page);
@@ -257,7 +257,7 @@ test.describe('with the location allowed', () => {
         const english = language.locator('a[hreflang="en"]');
         await english.click();
         await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-        await expect(page).toHaveURL(/\/en\/map(?:#.*)?$/);
+        await expect(page).toHaveURL(/\/en\/kart(?:#.*)?$/);
         await expect(page.getByTestId('map-leave')).toHaveCount(0);
         await expect(page.getByTestId('map-settings')).toBeVisible();
         await expect(language).toContainText('Language');
@@ -494,7 +494,7 @@ test.describe('with the location allowed', () => {
         // With no walk a link just goes: nothing is asked.
         await page.getByTestId('map-menu').click();
         await page.getByTestId('map-menu-gpx').click();
-        await expect(page).toHaveURL(/\/gpx$/);
+        await expect(page).toHaveURL(/\/rediger-kart$/);
         await openMap(page);
 
         await startRecording(page);
@@ -505,13 +505,13 @@ test.describe('with the location allowed', () => {
         await page.getByTestId('map-menu-gpx').click();
         await expect(page.getByTestId('map-leave')).toBeVisible();
         // The page did not move, and the walk is not touched behind the question.
-        await expect(page).toHaveURL(/\/map$/);
+        await expect(page).toHaveURL(/\/kart$/);
         await expect(page.getByTestId('map-leave-go')).toHaveText(t('map.leave.go'));
 
         // Stay: the question goes, the focus comes back to what asked, and the walk goes on as if nothing had been pressed.
         await page.getByTestId('map-leave-stay').click();
         await expect(page.getByTestId('map-leave')).toHaveCount(0);
-        await expect(page).toHaveURL(/\/map$/);
+        await expect(page).toHaveURL(/\/kart$/);
         await expect(page.getByTestId('map-menu')).toBeFocused();
         await expect(page.getByTestId('map-status')).toHaveAttribute('data-state', 'recording');
         await walk(page, 3, 3);
@@ -522,8 +522,8 @@ test.describe('with the location allowed', () => {
         await page.getByTestId('map-menu-gpx').click();
         await expect(page.getByTestId('map-leave')).toBeVisible();
         await page.getByTestId('map-leave-go').click();
-        await expect(page).toHaveURL(/\/gpx$/);
-        await page.goto('/map');
+        await expect(page).toHaveURL(/\/rediger-kart$/);
+        await page.goto('/kart');
         await walkRecovered(page);
         await liveMapReady(page);
         await expect.poll(() => lineLength(page)).toBe(4);
@@ -766,7 +766,7 @@ test.describe('signed in', () => {
         await expect(summary).toContainText(t('stats.unknown'));
         await captureWalk(page, 'saved');
         await page.getByTestId('map-saved-stats').click();
-        await expect(page).toHaveURL(/\/trips\/[a-f0-9-]+$/);
+        await expect(page).toHaveURL(/\/turer\/[a-f0-9-]+$/);
         await expect(page.getByTestId('trip-walk-summary').locator('strong')).toHaveText(readings);
     });
     test('cancelling first use leaves the recorder idle and choosing Never keeps a walk on this device', async ({
@@ -968,7 +968,7 @@ test.describe('signed in', () => {
         });
         const admin = await office.newPage();
         await administrator(admin);
-        await admin.goto(`/admin/users?q=${username}`);
+        await admin.goto(`/admin/brukere?q=${username}`);
         await admin.getByRole('link', { name: 'Kari Kartleser' }).click();
         const status = admin.locator('[data-detail="status"] dd');
         await expect(status).toHaveText(t('admin.status.open'));
@@ -990,7 +990,7 @@ test.describe('signed in', () => {
         await expect(page.getByText(t('map.error.sign_in_again'))).toBeVisible();
 
         const signIn = async () => {
-            await page.goto('/login');
+            await page.goto('/logg-inn');
             await page.getByLabel(t('account.field.email'), { exact: true }).fill(`${username}@example.com`);
             await page.getByLabel(t('account.field.password'), { exact: true }).fill(PASSWORD);
             await page.getByRole('button', { name: t('account.login.submit'), exact: true }).click();
@@ -1004,7 +1004,7 @@ test.describe('signed in', () => {
         await office.close();
 
         await signIn();
-        await expect(page).toHaveURL('/profile');
+        await expect(page).toHaveURL('/profil');
         await openMap(page);
         await expect
             .poll(async () => (await serverTrips(page)).find((trip) => trip.uuid === uuid)?.ended_at_ms ?? null, {

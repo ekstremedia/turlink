@@ -29,7 +29,7 @@ export interface I18n {
     has: (key: string) => boolean;
     /** The text for `key`, with each `{name}` replaced by `params.name`. */
     t: (key: string, params?: Record<string, string | number>) => string;
-    /** The address of `page` (`/` or a path such as `/login`) in the page's language, as `Locale::path` makes it. */
+    /** The address of `page` (`/` or a path such as `/logg-inn`) in the page's language, as `Locale::path` makes it. */
     path: (page: string) => string;
     /** A number written the way the language writes it (`1 234,5` or `1,234.5`). */
     number: (value: number, options?: Intl.NumberFormatOptions) => string;
@@ -81,7 +81,7 @@ export function createI18n(source: () => Partial<I18nProps>): I18n {
             return params ? text.replace(PLACEHOLDER, (match, name: string) => String(params[name] ?? match)) : text;
         },
         path(page) {
-            // Bokmål is at the root; the other languages sit under their code (`/en`, `/en/login`).
+            // Bokmål is at the root; the other languages sit under their code (`/en`, `/en/logg-inn`).
             const prefix = locale() === 'nb' ? '' : `/${locale()}`;
             return page === '/' ? prefix || '/' : `${prefix}${page}`;
         },

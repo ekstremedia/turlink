@@ -6,6 +6,7 @@ use laravel::view::View;
 
 use crate::config::contact::Contact;
 use crate::config::legal::{self, Legal};
+use crate::http::handlers::{profile, sessions};
 use crate::support::Locale;
 use crate::support::design::{ICONS, LEGAL_CSS};
 use crate::support::public_pages::PublicPage;
@@ -30,10 +31,10 @@ pub fn show(page: PublicPage, locale: Locale) -> View {
             css => LEGAL_CSS.as_str(),
             icons => &*ICONS,
             home_href => locale.path("/"),
-            login_href => locale.path("/login"),
-            profile_href => locale.path("/profile"),
-            privacy_href => locale.path("/privacy"),
-            terms_href => locale.path("/terms"),
+            login_href => locale.path(sessions::PATH),
+            profile_href => locale.path(profile::PATH),
+            privacy_href => locale.path(PublicPage::Privacy.path()),
+            terms_href => locale.path(PublicPage::Terms.path()),
             privacy,
             published,
             preview,

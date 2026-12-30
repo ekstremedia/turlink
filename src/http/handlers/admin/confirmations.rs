@@ -10,6 +10,9 @@ use crate::http::middleware::{admin, reset_by_email_offered};
 use crate::models::{Passkey, User};
 use crate::support::Locale;
 
+/// The confirm page. Its forms post to `/admin/confirm` and under it (`routes::admin`).
+pub const PATH: &str = "/admin/bekreft";
+
 /// The confirm page in `locale`. It offers a passkey only to an account with one that may open the door
 /// (`passkeys`), and says why to one whose passkeys all may not (`reenrol`).
 pub async fn create(locale: Locale, Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
@@ -34,7 +37,7 @@ pub async fn create(locale: Locale, Authenticated(user): Authenticated<User>) ->
                 "nav.",
                 "common.",
             ]),
-            languages => Locale::switcher("/admin/confirm"),
+            languages => Locale::switcher(PATH),
             passkeys,
             reenrol,
             canReset => reset_by_email_offered(),

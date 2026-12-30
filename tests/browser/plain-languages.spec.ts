@@ -24,7 +24,7 @@ test('the same front page keeps its photo, theme and word changes through langua
     await expect(page).toHaveURL('/en');
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
     await expect(page.locator('main h1')).toHaveText('Find, take and share walks on the map');
-    await expect(page.getByRole('link', { name: 'Open the map' })).toHaveAttribute('href', '/en/map');
+    await expect(page.getByRole('link', { name: 'Open the map' })).toHaveAttribute('href', '/en/kart');
     await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href', 'https://turlink.no/en');
     await expect(page.locator('meta[property="og:locale"]')).toHaveAttribute('content', /^en_/);
     const trigger = page.locator('header .lang summary');
@@ -62,7 +62,7 @@ test('the Norwegian flag keeps both written languages distinct and returns focus
     await expect(menu.locator('a[aria-current]')).toHaveText('Nynorsk');
 });
 
-for (const route of ['about', 'kilder']) {
+for (const route of ['om', 'kilder']) {
     test(`${route} shows the chosen flag and opens a menu of named flags`, async ({ page }) => {
         await page.goto(`/en/${route}`);
         const menu = page.locator('header details.lang');
@@ -98,15 +98,15 @@ test('a failed header language switch reopens the menu for a retry', async ({ pa
 
 test('the notices, questions and technology pages keep their address suffix and draft', async ({ page }) => {
     for (const [address, label] of [
-        ['/about', '¿Qué es TurLink?'],
-        ['/changelog', 'Novedades'],
+        ['/om', '¿Qué es TurLink?'],
+        ['/oppdateringer', 'Novedades'],
         ['/kilder#satellite', 'Detrás de TurLink'],
-        ['/privacy#satellite', 'Privacidad en tus rutas'],
-        ['/terms', 'Condiciones de uso'],
-        ['/tech-stack', 'Con qué está hecho TurLink'],
-        ['/tech-stack?locked', 'Esta página está bloqueada'],
+        ['/personvern#satellite', 'Privacidad en tus rutas'],
+        ['/vilkar', 'Condiciones de uso'],
+        ['/teknologi', 'Con qué está hecho TurLink'],
+        ['/teknologi?locked', 'Esta página está bloqueada'],
     ] as const) {
-        await page.goto(address === '/about' ? '/about?unrelated=1' : address);
+        await page.goto(address === '/om' ? '/om?unrelated=1' : address);
         await expect(page.locator('header .reading-tools .lang summary')).toBeVisible();
         await expect(page.locator('header .reading-tools [data-theme-switch]')).toBeVisible();
         await expect(page.locator('footer .lang, footer [data-theme-switch]')).toHaveCount(0);
@@ -124,7 +124,7 @@ test('the notices, questions and technology pages keep their address suffix and 
         await expect(page.locator('.lang')).not.toHaveAttribute('open');
         if (address.endsWith('?locked')) {
             await expect(page.locator('#lock-word')).toHaveValue('draft');
-            await expect(page.locator('.lock-form')).toHaveAttribute('action', '/es/tech-stack');
+            await expect(page.locator('.lock-form')).toHaveAttribute('action', '/es/teknologi');
         }
     }
 });
@@ -134,21 +134,21 @@ test('a slow language response cannot replace the later choice', async ({ page }
     const hold = new Promise<void>((resolve) => {
         release = resolve;
     });
-    await page.route('**/en/about', async (route) => {
+    await page.route('**/en/om', async (route) => {
         const response = await route.fetch();
         await hold;
         await route.fulfill({ response });
     });
-    await page.goto('/about');
-    const first = page.waitForRequest('**/en/about');
+    await page.goto('/om');
+    const first = page.waitForRequest('**/en/om');
     await choose(page, 'en');
     await first;
     await choose(page, 'nn');
     await expect(page.locator('main h1')).toHaveText('Kva er TurLink?');
-    const done = page.waitForResponse('**/en/about');
+    const done = page.waitForResponse('**/en/om');
     release();
     await done;
-    await expect(page).toHaveURL('/nn/about');
+    await expect(page).toHaveURL('/nn/om');
     await expect(page.locator('html')).toHaveAttribute('lang', 'nn');
 });
 
@@ -157,11 +157,11 @@ test('a pending translation keeps focus on the control the reader moved to', asy
     const hold = new Promise<void>((resolve) => {
         release = resolve;
     });
-    await page.route('**/en/about', async (route) => {
+    await page.route('**/en/om', async (route) => {
         await hold;
         await route.continue();
     });
-    await page.goto('/about');
+    await page.goto('/om');
     await choose(page, 'en');
     // WebKit’s default Tab order skips buttons. The swap must keep whichever control has focus.
     const theme = page.locator('[data-theme-switch]');
@@ -176,15 +176,15 @@ test('a pending translation keeps focus on the control the reader moved to', asy
 });
 
 test('a failed translation keeps the current page and its form available for another try', async ({ page }) => {
-    await page.goto('/tech-stack?locked');
+    await page.goto('/teknologi?locked');
     await page.locator('#lock-word').fill('a draft');
-    await page.route('**/es/tech-stack?locked', (route) => route.abort(), { times: 1 });
+    await page.route('**/es/teknologi?locked', (route) => route.abort(), { times: 1 });
     await choose(page, 'es');
     await expect(page.locator('.lang')).toHaveAttribute('open');
-    await expect(page).toHaveURL('/tech-stack?locked');
+    await expect(page).toHaveURL('/teknologi?locked');
     await expect(page.locator('#lock-word')).toHaveValue('a draft');
     await page.locator('.lang a[hreflang="es"]').click();
-    await expect(page).toHaveURL('/es/tech-stack?locked');
+    await expect(page).toHaveURL('/es/teknologi?locked');
     await expect(page.locator('#lock-word')).toHaveValue('a draft');
 });
 

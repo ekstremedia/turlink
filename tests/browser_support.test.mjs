@@ -34,11 +34,11 @@ test('the watcher accepts local blob images and rejects requests from other orig
 });
 
 /** What the watcher of a page makes of one request that failed. */
-function problemsOfFailed(url, errorText) {
+function problemsOfFailed(url, errorText, method = 'GET') {
     const heard = {};
     const page = { on: (event, handler) => (heard[event] = handler) };
     const problems = watchForProblems(page, 'http://localhost:8249');
-    heard.requestfailed({ url: () => url, failure: () => ({ errorText }) });
+    heard.requestfailed({ url: () => url, method: () => method, failure: () => ({ errorText }) });
     return problems;
 }
 
@@ -56,6 +56,24 @@ test('a route tile that the map called off is no problem, and one that failed is
         'http://localhost:8249/api/routes/search',
         'http://localhost:8249/api/trips/map/12/2142/1151',
     ]) {
+        assert.equal(problemsOfFailed(url, 'net::ERR_ABORTED').length, 1, url);
+    }
+});
+
+// A test that leaves a page, or closes a route's preview, calls off the reads that page had on their way.
+test('a read that a page left behind is no problem, and one that failed is', () => {
+    const photos = 'http://localhost:8249/api/routes/0d6f0d0e-7a43-4a2c-9a39-000000000002/photos';
+    const reads = [
+        `${photos}?revision=7`,
+        ...['updates', 'live'].map((name) => `http://localhost:8249/account/${name}`),
+    ];
+    for (const url of reads) {
+        assert.deepEqual(problemsOfFailed(url, 'net::ERR_ABORTED'), []);
+        assert.equal(problemsOfFailed(url, 'net::ERR_CONNECTION_REFUSED').length, 1, url);
+    }
+    // What is sent, and any other read, stays reported.
+    assert.equal(problemsOfFailed('http://localhost:8249/account/live', 'net::ERR_ABORTED', 'POST').length, 1);
+    for (const url of [photos, 'http://localhost:8249/account/me', 'http://localhost:8249/account/updates/auth']) {
         assert.equal(problemsOfFailed(url, 'net::ERR_ABORTED').length, 1, url);
     }
 });
@@ -99,7 +117,7 @@ test('a manifest that is not JSON, or lacks the app entry, is its own error, not
     refuses({ manifest: JSON.stringify({ 'resources/js/app.ts': {} }) }, /no entry for resources\/js\/app\.ts/);
 });
 
-test('a non-2xx answer from /gpx names the status and the usual cause of a 400', () => {
+test('a non-2xx answer from the tool names the status and the usual cause of a 400', () => {
     refuses({ status: 400, html: 'Bad Request' }, /HTTP 400.*APP_URL/s);
     refuses({ status: 500, html: '' }, /HTTP 500/);
 });

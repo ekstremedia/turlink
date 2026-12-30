@@ -1,9 +1,9 @@
 // Trimming a track with the WebAssembly core (`turlink_core::trim`, `tl_trim_start`, `tl_trim_measure`): which ends are worth
 // cutting, and what a cut keeps and loses.
 //
-// A module apart from `record/core.ts`, which `/map` loads up front: only what trims imports this one, so it travels with the
-// trimmer (`components/TrimStrip.vue`) when that is asked for. Each track gets an instance of the module of its own, so that its
-// memory goes with it, and nothing leaves the device.
+// A module apart from `record/core.ts`, which `/kart` loads up front: only what trims imports this one, so it travels
+// with the trimmer (`components/TrimStrip.vue`) when that is asked for. Each track gets an instance of the module of
+// its own, so that its memory goes with it, and nothing leaves the device.
 import type { LatLon } from './types';
 
 /** One fix of a track to trim; a recorded `Fix` fits as it is. An unknown value is left out or `null`. */

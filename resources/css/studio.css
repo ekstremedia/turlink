@@ -1508,7 +1508,7 @@ button.open-item:hover:not(:disabled),
     }
 }
 
-/* The trip pages (`/trips/{uuid}`, `/t/{code}`): the trip view under the toolbar, as the tool has it, with a line or two above it
+/* The trip pages (`/turer/{uuid}`, `/t/{code}`): the trip view under the toolbar, as the tool has it, with a line or two above it
    for the sharer's name and what the share hides, and the sentence a trip that is not there is replaced by. */
 .shared-facts p,
 .trip-simplified,

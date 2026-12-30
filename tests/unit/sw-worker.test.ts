@@ -42,6 +42,8 @@ function makeServer() {
         ['/map/glyphs/Noto%20Sans%20Regular/0-255.pbf', () => new Response('glyphs')],
         ['/gpx', () => html(DOCUMENT)],
         ['/nn/gpx', () => html(DOCUMENT)],
+        ['/rediger-kart', () => html(DOCUMENT)],
+        ['/nn/rediger-kart', () => html(DOCUMENT)],
         ['/gpx.webmanifest', () => html('{"name":"x"}')],
         ['/dashboard', () => new Response('private page')],
     ]);
@@ -708,5 +710,100 @@ describe('messages from the page', () => {
         expect(await send(fixture.worker, { type: 'something-else' })).toEqual([]);
         expect(await send(fixture.worker, null)).toEqual([]);
         expect(fixture.calls.skipWaiting).toBe(0);
+    });
+});
+
+// The tool moved from `/gpx` to `/rediger-kart`. A registration from before keeps its scope and its document, and the two
+// scopes of a language live side by side: a new build in one must not take away what the other opens with offline.
+describe('the two addresses of the tool', () => {
+    const NEXT: BuildPlan = {
+        build: 'b2',
+        entry: 'assets/app-CCCCCCCC.js',
+        precache: [{ url: '/build/assets/app-CCCCCCCC.js' }, { url: '/examples/trollstien.gpx', revision: 'r1' }],
+    };
+    const OLD = { scope: '/gpx', documents: 'nb', other: '/rediger-kart' };
+    const NEW = { scope: '/rediger-kart', documents: 'kb', other: '/gpx' };
+
+    /** The server after a deploy: both addresses answer with the new build's document, and the old files are gone. */
+    function deploy(server: ReturnType<typeof makeServer>) {
+        const next = () => html(`<html><script src="/build/${NEXT.entry}"></script>`);
+        server.files.set('/gpx', next).set('/rediger-kart', next);
+        server.files.delete('/build/assets/app-AAAAAAAA.js');
+        server.files.set('/build/assets/app-CCCCCCCC.js', () => new Response('next app'));
+    }
+
+    async function installed(scope: string, caches: MemoryCaches, server: ReturnType<typeof makeServer>, built = plan) {
+        const made = makeWorker(scope, { caches, server, plan: built });
+        await lifecycle(made.worker.onInstall);
+        await lifecycle(made.worker.onActivate);
+        return made;
+    }
+
+    it('an old registration installs with its own document, fetched from its own address', async () => {
+        const made = await installed('/nn/gpx', new MemoryCaches(), makeServer());
+        expect(made.server.asked).toContain('/nn/gpx');
+        expect(made.server.asked).not.toContain('/nn/rediger-kart');
+        expect(made.caches.held(pagesCacheName('nn', 'b1'))).toEqual([`${ORIGIN}/nn/gpx`]);
+    });
+
+    for (const [updated, kept] of [
+        [NEW, OLD],
+        [OLD, NEW],
+    ] as const) {
+        it(`a new build at ${updated.scope} leaves what ${kept.scope} opens with offline`, async () => {
+            const caches = new MemoryCaches();
+            const server = makeServer();
+            const before = await installed(kept.scope, caches, server);
+            await installed(updated.scope, caches, server);
+            deploy(server);
+            const after = await installed(updated.scope, caches, server, NEXT);
+            server.state.offline = true;
+
+            const old = await fetchOf(before.worker, navigate(kept.scope));
+            expect(await old!.text()).toContain(plan.entry);
+            expect(await (await fetchOf(before.worker, get('/build/assets/app-AAAAAAAA.js')))!.text()).toBe('app');
+            const next = await fetchOf(after.worker, navigate(updated.scope));
+            expect(await next!.text()).toContain(NEXT.entry);
+            expect(caches.held(pagesCacheName(updated.documents, 'b1'))).toEqual([]);
+            expect(caches.held(pagesCacheName(kept.documents, 'b1'))).toHaveLength(1);
+        });
+    }
+
+    it('the files of the old build go once neither address has a document of it', async () => {
+        const caches = new MemoryCaches();
+        const server = makeServer();
+        await installed('/gpx', caches, server);
+        await installed('/rediger-kart', caches, server);
+        deploy(server);
+        await installed('/rediger-kart', caches, server, NEXT);
+        await installed('/gpx', caches, server, NEXT);
+
+        expect([...caches.all.keys()].sort()).toEqual(
+            [assetsCacheName('b2'), pagesCacheName('kb', 'b2'), pagesCacheName('nb', 'b2')].sort(),
+        );
+    });
+
+    // A tab that came by the old address has had it changed in place: it is still the old registration's, whatever its
+    // address says, and a tab that stayed at `/gpx` shares the files of one at `/rediger-kart`.
+    it('does not take over while the tool is open at the other address of the same language', async () => {
+        for (const { scope, other } of [OLD, NEW]) {
+            const made = makeWorker(scope, {
+                tabs: [
+                    { id: 't1', url: `${ORIGIN}${scope}`, postMessage: () => {} },
+                    { id: 't2', url: `${ORIGIN}${other}`, postMessage: () => {} },
+                ],
+            });
+            const reply = vi.fn();
+            const waits: Promise<unknown>[] = [];
+            made.worker.onMessage({
+                data: { type: 'activate' },
+                source: { id: 't1' },
+                ports: [{ postMessage: reply }],
+                waitUntil: (promise) => void waits.push(promise),
+            });
+            await Promise.all(waits);
+            expect(reply, scope).toHaveBeenCalledWith({ ok: false, reason: 'other-tabs' });
+            expect(made.calls.skipWaiting, scope).toBe(0);
+        }
     });
 });

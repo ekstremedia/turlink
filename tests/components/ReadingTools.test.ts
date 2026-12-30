@@ -8,10 +8,10 @@ import { createI18n, I18N_KEY } from '../../resources/js/i18n';
 import en from '../../lang/en.json';
 
 const languages = [
-    { code: 'nb', name: 'Norsk bokmål', href: '/gpx' },
-    { code: 'nn', name: 'Nynorsk', href: '/nn/gpx' },
-    { code: 'en', name: 'English', href: '/en/gpx' },
-    { code: 'es', name: 'Español', href: '/es/gpx' },
+    { code: 'nb', name: 'Norsk bokmål', href: '/rediger-kart' },
+    { code: 'nn', name: 'Nynorsk', href: '/nn/rediger-kart' },
+    { code: 'en', name: 'English', href: '/en/rediger-kart' },
+    { code: 'es', name: 'Español', href: '/es/rediger-kart' },
 ];
 
 describe('ReadingTools', () => {
@@ -41,10 +41,10 @@ describe('ReadingTools', () => {
         const links = [...mountSwitcher().querySelectorAll('a')];
 
         expect(links.map((link) => [link.textContent?.trim(), link.getAttribute('href')])).toEqual([
-            ['Norsk bokmål', '/gpx'],
-            ['Nynorsk', '/nn/gpx'],
-            ['English', '/en/gpx'],
-            ['Español', '/es/gpx'],
+            ['Norsk bokmål', '/rediger-kart'],
+            ['Nynorsk', '/nn/rediger-kart'],
+            ['English', '/en/rediger-kart'],
+            ['Español', '/es/rediger-kart'],
         ]);
         expect(links.map((link) => link.getAttribute('lang'))).toEqual(['nb', 'nn', 'en', 'es']);
     });
@@ -66,7 +66,7 @@ describe('ReadingTools', () => {
         mountSwitcher().querySelectorAll('a')[1]!.click();
 
         expect(visit).toHaveBeenCalledOnce();
-        expect(visit.mock.calls[0]![0]).toEqual(new URL(`${location.origin}/nn/gpx`));
+        expect(visit.mock.calls[0]![0]).toEqual(new URL(`${location.origin}/nn/rediger-kart`));
         expect(localStorage.length).toBe(0);
         expect(document.cookie).toBe('');
     });

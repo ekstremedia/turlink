@@ -49,6 +49,12 @@ use crate::support::browser_names::described;
 use crate::support::clashes::refuse_clash;
 use crate::support::locale::text_key;
 
+/// The table of accounts.
+pub const PATH: &str = "/admin/brukere";
+
+/// The form that makes an account.
+pub const CREATE_PATH: &str = "/admin/brukere/ny";
+
 /// How many characters of a search are used.
 const SEARCH_LIMIT: usize = 100;
 
@@ -269,8 +275,8 @@ pub async fn index(locale: Locale, Query(listing): Query<Listing>, request: Requ
         .await?;
     // The switcher keeps the search and the page, so that changing language does not lose the place.
     let address = match request.uri().query() {
-        Some(query) => format!("/admin/users?{query}"),
-        None => "/admin/users".to_owned(),
+        Some(query) => format!("{PATH}?{query}"),
+        None => PATH.to_owned(),
     };
 
     Ok(inertia::render(
@@ -382,7 +388,7 @@ pub async fn show(
                 "nav.",
                 "common.",
             ])),
-            languages => Locale::switcher(&format!("/admin/users/{id}")),
+            languages => Locale::switcher(&format!("{PATH}/{id}")),
             account,
             counts,
             sign_ins,
@@ -416,7 +422,7 @@ pub async fn create(locale: Locale) -> laravel::Result<Page> {
                 "nav.",
                 "common.",
             ]),
-            languages => Locale::switcher("/admin/users/create"),
+            languages => Locale::switcher(CREATE_PATH),
         },
     ))
 }
@@ -627,7 +633,7 @@ pub async fn destroy(
     inertia.clear_history();
     inertia::flash("notice", "admin.notice.deleted")?;
 
-    Ok(back_to_table_or(locale, &headers, "/admin/users"))
+    Ok(back_to_table_or(locale, &headers, PATH))
 }
 
 /// Deletes an account that [`editable`] gave, and logs it. The transaction and its first lock
@@ -645,7 +651,7 @@ pub(super) fn back_to_table_or(locale: Locale, headers: &HeaderMap, page: &str) 
     let table = headers
         .get(header::REFERER)
         .and_then(|referer| referer.to_str().ok()?.parse::<Uri>().ok())
-        .filter(|from| from.path() == locale.path("/admin/users"))
+        .filter(|from| from.path() == locale.path(PATH))
         // The path and the query alone: another host's address is only ever a page of ours.
         .and_then(|from| Some(from.path_and_query()?.to_string()));
 

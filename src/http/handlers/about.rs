@@ -6,6 +6,7 @@ use laravel::head::schema::Organization;
 use laravel::prelude::*;
 use laravel::view::View;
 
+use crate::http::handlers::{profile, sessions};
 use crate::support::Locale;
 use crate::support::design::{ABOUT_CSS, CONTOUR_HEART, ICONS};
 use crate::support::locale::SITE_URL;
@@ -28,16 +29,16 @@ pub fn show(locale: Locale) -> View {
         data! {
             locale => locale.code(),
             t => locale.messages(&["about.", "landing.cta", "nav.", "common."]),
-            languages => Locale::switcher("/about"),
+            languages => Locale::switcher(PublicPage::About.path()),
             css => ABOUT_CSS.as_str(),
             contours => CONTOUR_HEART,
             icons => &*ICONS,
             home_href => locale.path("/"),
-            map_href => locale.path("/map"),
-            sources_href => locale.path("/kilder#turrutebasen"),
-            gpx_href => locale.path("/gpx"),
-            login_href => locale.path("/login"),
-            profile_href => locale.path("/profile"),
+            map_href => locale.path(PublicPage::Map.path()),
+            sources_href => locale.path(PublicPage::Sources.path()) + "#turrutebasen",
+            gpx_href => locale.path(PublicPage::Gpx.path()),
+            login_href => locale.path(sessions::PATH),
+            profile_href => locale.path(profile::PATH),
         },
     )
 }

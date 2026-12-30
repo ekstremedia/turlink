@@ -194,5 +194,5 @@ time without it.
 5. No position, code or token goes into the app's log (`tests/live_logs.rs`). The web server in front has
    [a log of its own](self-hosting.md#the-proxy).
 6. A new outside service is off by default, and our server asks it, not the browser.
-7. New wording in `/privacy` or `/terms` needs a new `VERSION` in `src/config/legal.rs`. That closes public sign-up
+7. New wording in `/personvern` or `/vilkar` needs a new `VERSION` in `src/config/legal.rs`. That closes public sign-up
    until the operator sets `LEGAL_PUBLISHED_VERSION` to it.

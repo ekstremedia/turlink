@@ -355,7 +355,7 @@ const profiles = computed(() =>
                 <WalkContours v-if="gone">
                     <h1>{{ t('share.page.unavailable_title') }}</h1>
                     <p>{{ t('share.page.unavailable') }}</p>
-                    <a class="btn primary" :href="path('/map')">
+                    <a class="btn primary" :href="path('/kart')">
                         <AppIcon name="map-pinned" :size="19" />{{ t('landing.cta') }}
                     </a>
                 </WalkContours>

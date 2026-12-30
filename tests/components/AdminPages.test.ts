@@ -85,7 +85,7 @@ describe('the users table', () => {
             nb['admin.users.status'],
             nb['admin.user.actions'],
         ]);
-        expect(cells[0]!.querySelector('a')!.getAttribute('href')).toBe('/admin/users/7');
+        expect(cells[0]!.querySelector('a')!.getAttribute('href')).toBe('/admin/brukere/7');
         expect(text(cells[1]!)).toBe('@ola');
         // 23:30 UTC on the 25th is the 26th in Norway.
         expect(text(cells[3]!)).toContain('26.');
@@ -124,16 +124,16 @@ describe('the users table', () => {
 
     it.each([
         // A new column starts in its own direction; the current one turns around. Defaults stay out of the address.
-        [NEWEST, 'name', '/admin/users?sort=name'],
-        [NEWEST, 'created', '/admin/users?dir=asc'],
-        [{ ...NEWEST, sort: 'name', dir: 'asc' }, 'name', '/admin/users?sort=name&dir=desc'],
-        [{ ...NEWEST, sort: 'name', dir: 'desc' }, 'name', '/admin/users?sort=name'],
-        [{ ...NEWEST, sort: 'name', dir: 'desc' }, 'created', '/admin/users'],
-        [{ ...NEWEST, q: 'ola', filter: 'new' }, 'email', '/admin/users?q=ola&filter=new&sort=email'],
-        [NEWEST, 'trips', '/admin/users?sort=trips'],
-        [{ ...NEWEST, sort: 'trips' }, 'trips', '/admin/users?sort=trips&dir=asc'],
-        [NEWEST, 'last_seen', '/admin/users?sort=last_seen'],
-        [NEWEST, 'status', '/admin/users?sort=status'],
+        [NEWEST, 'name', '/admin/brukere?sort=name'],
+        [NEWEST, 'created', '/admin/brukere?dir=asc'],
+        [{ ...NEWEST, sort: 'name', dir: 'asc' }, 'name', '/admin/brukere?sort=name&dir=desc'],
+        [{ ...NEWEST, sort: 'name', dir: 'desc' }, 'name', '/admin/brukere?sort=name'],
+        [{ ...NEWEST, sort: 'name', dir: 'desc' }, 'created', '/admin/brukere'],
+        [{ ...NEWEST, q: 'ola', filter: 'new' }, 'email', '/admin/brukere?q=ola&filter=new&sort=email'],
+        [NEWEST, 'trips', '/admin/brukere?sort=trips'],
+        [{ ...NEWEST, sort: 'trips' }, 'trips', '/admin/brukere?sort=trips&dir=asc'],
+        [NEWEST, 'last_seen', '/admin/brukere?sort=last_seen'],
+        [NEWEST, 'status', '/admin/brukere?sort=status'],
     ])('orders from %o by %s at %s, from the first page', async (filters, key, address) => {
         const host = await usersPage(filters);
 
@@ -152,8 +152,8 @@ describe('the users table', () => {
         host.querySelector<HTMLButtonElement>('[data-filter="all"]')!.click();
 
         expect(inertia.visits.map((visit) => visit.url)).toEqual([
-            '/admin/users?q=ola&filter=active',
-            '/admin/users?q=ola',
+            '/admin/brukere?q=ola&filter=active',
+            '/admin/brukere?q=ola',
         ]);
     });
 
@@ -170,7 +170,7 @@ describe('the users table', () => {
         expect(inertia.visits).toHaveLength(0);
         vi.advanceTimersByTime(1);
 
-        expect(inertia.visits.map((visit) => visit.url)).toEqual(['/admin/users?q=ola+%26+co&filter=new']);
+        expect(inertia.visits.map((visit) => visit.url)).toEqual(['/admin/brukere?q=ola+%26+co&filter=new']);
         expect(inertia.visits[0]!.options!.replace).toBe(true);
     });
 
@@ -184,7 +184,7 @@ describe('the users table', () => {
         host.querySelector('form')!.dispatchEvent(new Event('submit'));
         vi.advanceTimersByTime(1000);
 
-        expect(inertia.visits.map((visit) => visit.url)).toEqual(['/admin/users?q=kari']);
+        expect(inertia.visits.map((visit) => visit.url)).toEqual(['/admin/brukere?q=kari']);
     });
 
     it.each([
@@ -213,13 +213,13 @@ describe('the users table', () => {
         await nextTick();
 
         expect(inertia.visits.map((visit) => visit.url)).toEqual([
-            '/admin/users?q=ola&filter=banned',
-            '/admin/users?q=ola&filter=banned&sort=name',
-            '/admin/users?q=ola&filter=banned&sort=name&dir=desc',
+            '/admin/brukere?q=ola&filter=banned',
+            '/admin/brukere?q=ola&filter=banned&sort=name',
+            '/admin/brukere?q=ola&filter=banned&sort=name&dir=desc',
         ]);
         // The pages too are of the list last asked for.
         expect(host.querySelector('.admin-pager a[rel="next"]')!.getAttribute('href')).toBe(
-            '/admin/users?q=ola&filter=banned&sort=name&dir=desc&page=3',
+            '/admin/brukere?q=ola&filter=banned&sort=name&dir=desc&page=3',
         );
     });
 
@@ -244,7 +244,7 @@ describe('the users table', () => {
         await answer('ol');
         expect(input.value).toBe('ola ');
         vi.advanceTimersByTime(300);
-        expect(inertia.visits.map((visit) => visit.url)).toEqual(['/admin/users?q=ol', '/admin/users?q=ola']);
+        expect(inertia.visits.map((visit) => visit.url)).toEqual(['/admin/brukere?q=ol', '/admin/brukere?q=ola']);
         await answer('ola');
         expect(input.value).toBe('ola ');
 
@@ -260,7 +260,7 @@ describe('the users table', () => {
         const host = await usersPage({ q: 'ola', sort: 'name', dir: 'asc' });
 
         const links = all(host, '.admin-pager a').map((link) => link.getAttribute('href'));
-        expect(links).toEqual(['/admin/users?q=ola&sort=name', '/admin/users?q=ola&sort=name&page=3']);
+        expect(links).toEqual(['/admin/brukere?q=ola&sort=name', '/admin/brukere?q=ola&sort=name&page=3']);
         expect(text(host.querySelector('.admin-pager span'))).toBe('Side 2 av 3');
     });
 
@@ -417,7 +417,7 @@ describe('the menu of a row in the users table', () => {
         for (const row of [0, 1, 2]) {
             await open(host, row);
             expect(cogs(host)[row]!.getAttribute('aria-expanded')).toBe('true');
-            expect(entries(host)[0]!.getAttribute('href')).toBe(`/admin/users/${[7, 8, 1][row]}`);
+            expect(entries(host)[0]!.getAttribute('href')).toBe(`/admin/brukere/${[7, 8, 1][row]}`);
             offered.push(entries(host).map((entry) => entry.dataset.action));
             await open(host, row);
         }
@@ -520,10 +520,10 @@ describe('the dashboard', () => {
             text(link.querySelector('strong')),
         ]);
         expect(figures).toEqual([
-            ['/admin/users', written(1500)],
-            ['/admin/users?filter=new', '4'],
-            ['/admin/users?filter=active', '12'],
-            ['/admin/users?filter=banned', '1'],
+            ['/admin/brukere', written(1500)],
+            ['/admin/brukere?filter=new', '4'],
+            ['/admin/brukere?filter=active', '12'],
+            ['/admin/brukere?filter=banned', '1'],
         ]);
         // 12:00 UTC is 13:00 in Norway in winter.
         expect(host.textContent).toContain('13:00');
@@ -623,7 +623,7 @@ describe('the dashboard', () => {
 
 describe("an account's page", () => {
     it('shows who it is, what it has and where it is signed in', async () => {
-        inertia.page.url = '/admin/users/7';
+        inertia.page.url = '/admin/brukere/7';
         const host = mountPage(User, {
             ...AUTH,
             account: { ...OLA, status: 'open', last_seen_at: '2026-10-27T12:00:00Z' },
@@ -644,7 +644,7 @@ describe("an account's page", () => {
         expect(host.textContent).toContain(nb['admin.user.unnamed']);
         expect(host.textContent).toContain('Bare de 1 sist brukte vises.');
         const nav = host.querySelector('.admin-nav [aria-current="page"]')!;
-        expect(nav.getAttribute('href')).toBe('/admin/users');
+        expect(nav.getAttribute('href')).toBe('/admin/brukere');
     });
 });
 
@@ -680,7 +680,7 @@ describe('the log', () => {
                 `${nb['account.field.email']}, ${nb['account.field.name']}, Venneforespørsler, GPX-nedlasting`,
             ],
         ]);
-        expect(host.querySelector('tbody a')!.getAttribute('href')).toBe('/admin/users/7');
+        expect(host.querySelector('tbody a')!.getAttribute('href')).toBe('/admin/brukere/7');
         expect(host.querySelector('[aria-sort], [data-sort]')).toBeNull();
     });
 });

@@ -95,7 +95,7 @@ async fn door(app: &Application, admin: &User) -> TestResponse {
 async fn ban(app: &Application, door: &TestResponse, id: u64, note: &str) -> TestResponse {
     app.post(format!("/admin/users/{id}/ban").as_str())
         .with_cookies_from(door)
-        .from(format!("/admin/users/{id}").as_str())
+        .from(format!("/admin/brukere/{id}").as_str())
         .json(json!({ "note": note }))
         .await
 }
@@ -103,7 +103,7 @@ async fn ban(app: &Application, door: &TestResponse, id: u64, note: &str) -> Tes
 async fn unban(app: &Application, door: &TestResponse, id: u64) -> TestResponse {
     app.delete(format!("/admin/users/{id}/ban").as_str())
         .with_cookies_from(door)
-        .from(format!("/admin/users/{id}").as_str())
+        .from(format!("/admin/brukere/{id}").as_str())
         .await
 }
 
@@ -347,7 +347,7 @@ async fn a_banned_account_with_an_old_hash_is_told_it_is_closed(app: Application
     assert_eq!(answer.json()["errors"]["email"][0], BANNED);
     assert_eq!(reload(id).await.password.as_str(), old);
     set_flag(&user, false).await?;
-    log_in(&app, &user).await.assert_redirect_to("/profile");
+    log_in(&app, &user).await.assert_redirect_to("/profil");
     assert!(!laravel::hash::needs_rehash(&reload(id).await.password));
 
     Ok(())
@@ -360,7 +360,7 @@ async fn a_closed_account_is_told_where_to_write(app: Application) -> laravel::R
     let device = Ways::of(&app, user.clone()).await.device;
     set_flag(&user, true).await?;
 
-    let page = app.get("/login").await;
+    let page = app.get("/logg-inn").await;
     assert_eq!(
         page.assert_inertia().page().props["messages"][BANNED],
         "Kontoen er stengt. Kontakt oss hvis du mener det er feil: kontakt@example.com"
@@ -398,7 +398,7 @@ async fn without_an_address_a_closed_account_is_only_told_that_it_is_closed(app:
     let user = account("ola").await?;
     set_flag(&user, true).await?;
 
-    let page = app.get("/en/login").await;
+    let page = app.get("/en/logg-inn").await;
     assert_eq!(
         page.assert_inertia().page().props["messages"][BANNED],
         "The account is closed."
@@ -428,9 +428,9 @@ async fn a_closed_account_gets_no_reset_link_and_an_earlier_one_changes_nothing(
     app.post("/forgot-password")
         .form([("email", user.email.as_str())])
         .await
-        .assert_redirect_to("/forgot-password");
+        .assert_redirect_to("/glemt-passord");
     let url = mail.queued::<ResetPasswordMail>()[0].mailable().url.clone();
-    let (_, rest) = url.split_once("/reset-password/").expect("a reset link");
+    let (_, rest) = url.split_once("/nytt-passord/").expect("a reset link");
     let token = rest.split_once('?').expect("a query").0.to_owned();
     let password = reload(user.id).await.password.as_str().to_owned();
     user.ban(None).await?;
@@ -464,7 +464,7 @@ async fn a_closed_account_gets_no_reset_link_and_an_earlier_one_changes_nothing(
     app.post("/forgot-password")
         .form([("email", user.email.as_str())])
         .await
-        .assert_redirect_to("/forgot-password");
+        .assert_redirect_to("/glemt-passord");
     mail.assert_queued_times::<ResetPasswordMail>(1);
 
     Ok(())
@@ -480,7 +480,7 @@ async fn a_ban_ends_every_sign_in_and_unbanning_opens_the_account(app: Applicati
     let door = door(&app, &admin).await;
     let user = account("ola").await?;
     let ways = Ways::of(&app, user.clone()).await;
-    let url = format!("/admin/users/{}", user.id);
+    let url = format!("/admin/brukere/{}", user.id);
 
     let response = ban(&app, &door, user.id, "Spam.\nTwice.").await;
 
@@ -519,7 +519,7 @@ async fn a_ban_ends_every_sign_in_and_unbanning_opens_the_account(app: Applicati
     );
     // The ended sign-ins stay ended; the person signs in again.
     app.get("/api/me").token(&ways.token).await.assert_status(401);
-    log_in(&app, &user).await.assert_redirect_to("/profile");
+    log_in(&app, &user).await.assert_redirect_to("/profil");
 
     // Unbanning an open account changes nothing and ends nobody's sign-in.
     unban(&app, &door, user.id).await.assert_redirect_to(url.as_str());
@@ -549,9 +549,9 @@ async fn a_new_password_and_signing_out_everywhere_leave_a_banned_account_banned
     let password = response.json()["password"].as_str().expect("a password").to_owned();
     app.delete(format!("/admin/users/{}/sessions", user.id).as_str())
         .with_cookies_from(&door)
-        .from(format!("/admin/users/{}", user.id).as_str())
+        .from(format!("/admin/brukere/{}", user.id).as_str())
         .await
-        .assert_redirect_to(format!("/admin/users/{}", user.id).as_str());
+        .assert_redirect_to(format!("/admin/brukere/{}", user.id).as_str());
 
     let now = reload(user.id).await;
     assert_ne!(now.password.as_str(), banned.password.as_str());
@@ -610,7 +610,7 @@ async fn deleting_a_banned_account_tells_no_device_that_it_is_gone(app: Applicat
         .with_cookies_from(&door)
         .form([("username", "ola")])
         .await
-        .assert_redirect_to("/admin/users");
+        .assert_redirect_to("/admin/brukere");
 
     assert!(User::find(user.id).await?.is_none());
     let token = app.get("/api/me").token(&ways.token).await;
@@ -649,7 +649,7 @@ async fn two_administrators_banning_at_once_make_one_ban(app: Application) -> la
     let note = reload(user.id).await.ban_note.expect("a note");
 
     // The one that comes later is told so, and the first note stands.
-    let url = format!("/admin/users/{}", user.id);
+    let url = format!("/admin/brukere/{}", user.id);
     let again = ban(&app, &second, user.id, "third").await;
     app.get(url.as_str())
         .with_cookies_from(&again)
@@ -1161,7 +1161,7 @@ async fn a_banned_accounts_gravatar_cannot_be_read_by_its_old_address(app: Appli
 async fn local_sign_in_refuses_a_banned_owner(app: Application) -> laravel::Result<()> {
     let user = account("ola").await?;
     set_flag(&user, true).await?;
-    app.get("/login")
+    app.get("/logg-inn")
         .with_ip([127, 0, 0, 1])
         .header("host", "localhost:8150")
         .await

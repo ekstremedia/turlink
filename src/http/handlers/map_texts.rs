@@ -1,6 +1,6 @@
 //! Texts the map screen fetches only when it needs them.
 //!
-//! The `/map` document is the same for everyone and carries what every visitor's screen shows. The share sheet is for
+//! The `/kart` document is the same for everyone and carries what every visitor's screen shows. The share sheet is for
 //! an account that shares a trip, a small part of the visitors, and it needs about forty texts (nearly 2 kB in each
 //! language), so its words are not in the document: the browser asks for them when the sheet is first opened, together
 //! with the sheet's code (`resources/js/components/map/ShareHost.vue`). It is a separate handler, and not one more

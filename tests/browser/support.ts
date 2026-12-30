@@ -144,12 +144,12 @@ export async function pressDownload(page: Page) {
 export const status = (page: Page) => page.locator('[data-viewer="status"]');
 
 /**
- * Opens /gpx and waits only until the page is up, NOT until the parsing worker is. The page asks
+ * Opens /rediger-kart and waits only until the page is up, NOT until the parsing worker is. The page asks
  * for the worker the moment it is mounted, before a file can be chosen; a test that waited for
  * the worker here would hide a page that only started it when a file was opened. So a test goes
  * straight from here to choosing a file, and the worker script may still be arriving.
  */
-export async function openPage(page: Page, path = '/gpx') {
+export async function openPage(page: Page, path = '/rediger-kart') {
     await page.goto(path);
     await expect(page.getByRole('button', { name: /eksempel|example|ejemplo/i })).toBeVisible();
 }
@@ -164,10 +164,14 @@ export function watchForProblems(page: Page, baseURL: string, expectedAbort?: (r
     // sprite sheet of a map that was replaced (a second file) before it had finished loading it: they are cancelled.
     // Nor the address of the finder's paths, which the page calls off itself when their view goes while it is on its way,
     // and nor a tile of those paths, which MapLibre calls off when the camera leaves it (a jump just after they were
-    // asked for). Only a cancelled request: a sprite, a tile or an address that cannot be had (404, refused) is still a
-    // problem.
+    // asked for), nor the photos of a route whose preview closes before they have come, which the page calls off too.
+    // Nor what a page asks in the background, on its own, when a test leaves it before the answer: its private channel and
+    // the friends who are out.
+    // Only a cancelled request: a sprite, a tile or an address that cannot be had (404, refused) is still a problem.
     const origin = baseURL.replace(/\/$/, '');
     const pathTile = (url: string) => url.startsWith(`${origin}/api/routes/map/`) && /\/\d+\/\d+\/\d+$/.test(url);
+    const photos = (url: string) => url.startsWith(`${origin}/api/routes/`) && /\/photos\?revision=\d+$/.test(url);
+    const background = [`${origin}/account/updates`, `${origin}/account/live`];
     page.on('requestfailed', (request) => {
         const cancelled =
             request.failure()?.errorText.includes('ERR_ABORTED') &&
@@ -176,6 +180,8 @@ export function watchForProblems(page: Page, baseURL: string, expectedAbort?: (r
                     request.url(),
                 ) ||
                 pathTile(request.url()) ||
+                photos(request.url()) ||
+                (request.method() === 'GET' && background.includes(request.url())) ||
                 request.url() === `${origin}/api/routes/map`);
         if (!cancelled)
             problems.push(`request failed: ${request.url()} (${request.failure()?.errorText ?? 'no reason'})`);
@@ -455,7 +461,7 @@ export async function openTrip(page: Page, name: string) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// The live map of `/map`, read through the handle it keeps on its host (`LIVE_KEY` in `resources/js/map/live-map.ts`)
+// The live map of `/kart`, read through the handle it keeps on its host (`LIVE_KEY` in `resources/js/map/live-map.ts`)
 
 /** How many points the walk's line has on the map: -1 until the live map is up. */
 export const lineLength = (page: Page) =>

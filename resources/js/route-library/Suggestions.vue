@@ -152,7 +152,7 @@ function escape(event: KeyboardEvent) {
                 <a
                     v-if="p.published"
                     class="btn primary"
-                    :href="path('/map') + '?r=' + encodeURIComponent(p.id)"
+                    :href="path('/kart') + '?r=' + encodeURIComponent(p.id)"
                     :title="t('community.editor.map')"
                     :aria-label="t('community.editor.map')"
                 >
