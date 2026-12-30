@@ -20,6 +20,7 @@ import type { Zone } from '../../record/types';
 import { zonesReach } from '../../record/zones';
 import { readJson, DEADLINE_MS } from '../../routes/client';
 import { reportAnswer, type PreviewAnswer, type RouteReport } from '../../routes/contract';
+import { onRouteDecided } from '../../routes/decided';
 import { contributor, refusalOf } from '../../routes/contribute';
 import { useLeaving } from '../../motion';
 import RouteFold from './RouteFold.vue';
@@ -72,8 +73,8 @@ const line = computed(() => {
     return answered.value ? t('routes.preview.ask') : undefined;
 });
 
-/** The reports request is independently cancellable and never delays Follow. */
-onMounted(async () => {
+/** The reports request is independently cancellable and never delays Follow. Read again, it leaves what is shown alone. */
+async function read() {
     const request = new AbortController();
     const timer = setTimeout(() => request.abort(), DEADLINE_MS);
     signal.addEventListener('abort', () => request.abort(), { once: true });
@@ -92,14 +93,18 @@ onMounted(async () => {
         );
         // 50 reports of at most 2,000 Unicode characters each.
         const body: unknown = response.ok && (await readJson(response, 512 << 10));
-        if (reportAnswer(body)) answered.value = body.reports;
-        else failed.value = true;
+        if (reportAnswer(body)) {
+            answered.value = body.reports;
+            failed.value = false;
+        } else failed.value = !answered.value;
     } catch {
-        if (!signal.aborted) failed.value = true;
+        if (!signal.aborted) failed.value = !answered.value;
     } finally {
         clearTimeout(timer);
     }
-});
+}
+onMounted(read);
+onBeforeUnmount(onRouteDecided((hint) => !hint.polled && hint.id === id && void read()));
 
 // The familiar place pictograms stay on the canvas as the camera moves. No submitted text is used as markup.
 watchEffect((cleanup) => {

@@ -17,6 +17,7 @@ const items = computed(() => props.album.published.filter((photo) => atMarker(ph
             v-if="album.Carousel && items.length"
             :is="album.Carousel"
             :photos="items"
+            :marks="album.marks"
             :busy="album.busy"
             @open="album.openPlace(place, $event)"
         />

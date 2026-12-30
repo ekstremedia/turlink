@@ -1,4 +1,5 @@
 // Synthetic devices, photos and routes. Exercise both public visitors and a signed-in gallery with real request handling.
+import { h, ref, type Component } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import nb from '../../lang/nb.json';
 import { createAccountApi } from '../../resources/js/record/api';
@@ -69,8 +70,8 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-async function mount(kind: 'route' | 'plan' | 'trip' = 'route', initialIds?: string[]) {
-    const panel = mountPage(RoutePhotos, {
+async function mount(kind: 'route' | 'plan' | 'trip' = 'route', initialIds?: string[], decided = ref(0)) {
+    const props = {
         route: {
             lines: [
                 [
@@ -85,7 +86,8 @@ async function mount(kind: 'route' | 'plan' | 'trip' = 'route', initialIds?: str
         onLocate: locate,
         onChanged: changed,
         canLocate: true,
-    });
+    };
+    const panel = mountPage({ render: () => h(RoutePhotos as Component, { ...props, decided: decided.value }) });
     await vi.waitFor(() => expect(panel.querySelector('[aria-busy="false"]')).toBeTruthy());
     return panel;
 }
@@ -304,4 +306,23 @@ describe('route photo gallery', () => {
         expect(prepare).not.toHaveBeenCalled();
         expect(send).toHaveBeenCalledTimes(2);
     });
+});
+
+it('shows a decision in an open gallery, on the photo that is looked at', async () => {
+    let rows: object[] = [{ ...photo, review: 'pending' }];
+    send.mockImplementation(async (url) => answer({ photos: url === publicList ? [] : rows }));
+    const decided = ref(0);
+    const panel = await mount('route', [photo.id], decided);
+    const status = () => panel.querySelector('strong.photo-status')?.textContent?.trim();
+    await vi.waitFor(() => expect(status()).toBe(nb['photos.pending']));
+    rows = [{ ...photo, review: 'rejected' }];
+    decided.value++;
+    await vi.waitFor(() => expect(status()).toBe(nb['photos.rejected']));
+    // A photo that is about to be deleted keeps its question.
+    rows = [];
+    await click(panel, '.photo-actions .square');
+    const asked = send.mock.calls.length;
+    decided.value++;
+    await nextTick();
+    expect(send).toHaveBeenCalledTimes(asked);
 });

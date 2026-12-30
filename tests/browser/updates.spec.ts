@@ -386,6 +386,72 @@ test('admin reviews follow submissions and decisions in another tab over the pri
     });
 });
 
+test('an approved photo turns green on every open map of its route, and an approved name takes the old one’s place', async ({
+    browser,
+}) => {
+    await isolated(browser, async (stack, group) => {
+        stack.worker();
+        const [admin, sender, walker] = [await group.person(), await group.person(), await group.person()];
+        stack.grantAdmin(admin.username);
+        const route = await submit(sender.page, 'Synthetic ridge');
+        const version = await stack.sql(`SELECT latest_version FROM contributed_routes WHERE id='${route}'`);
+        await admin.page.goto('/admin/turforslag');
+        const decide = async (path: string, data: object) => {
+            const answer = await admin.page.request.post('/admin/reviews/' + path, {
+                headers: { 'X-XSRF-TOKEN': await xsrf(admin.page) },
+                data,
+            });
+            expect(answer.status()).toBe(200);
+        };
+        await decide('routes', { ids: [Number(version)], action: 'approve_selected' });
+        const photo = await stack.sql(
+            `INSERT INTO route_photos(owner_id,kind,target,subject,edition,image,thumbnail,lon,lat,method,review)
+             VALUES (${sender.id},'route','community','${route}',${version},'a','b',10.001,60.002,'manual','pending')
+             RETURNING id`,
+        );
+        // One who has nothing to do with the photo sees it come. The sender's is there, in review.
+        const [own, other] = [sender.page, walker.page];
+        const events = [observe(own), observe(other)];
+        for (const [i, page] of [own, other].entries()) {
+            await page.goto('/kart?r=' + route);
+            await expect(page.getByTestId('route-preview')).toBeVisible();
+            // The account's own channel, and the route's.
+            await expect.poll(events[i]!.joined, JOINING).toBe(2);
+        }
+        const waiting = own.locator('.route-photo-marker.awaiting-review');
+        await expect(waiting).toBeVisible({ timeout: 15_000 });
+        await expect(other.locator('.route-photo-marker')).toHaveCount(0);
+        await waiting.evaluate((marker) => {
+            const seen = ((window as unknown as { looks: string[] }).looks = []) as string[];
+            new MutationObserver(() => seen.push(marker.className)).observe(marker, { attributeFilter: ['class'] });
+        });
+        await decide('photos', { id: photo, action: 'approve' });
+        await expect(own.locator('.route-photo-marker.just-approved')).toBeVisible();
+        await expect(other.locator('.route-photo-marker')).toBeVisible();
+        const looks = () => own.evaluate(() => (window as unknown as { looks: string[] }).looks.at(-1));
+        await expect.poll(looks).toBe('route-photo-marker');
+        await expect(own.getByTestId('photo-carousel').locator('.photo-status')).toHaveCount(0);
+
+        // A new version, sent in by somebody else, is shown without a press.
+        const edit = await (await other.request.get(`/account/contributed-routes/${route}/edit`)).json();
+        await stack.sql(
+            `WITH next AS (
+                INSERT INTO contributed_route_versions(route_id,revision,snapshot,title,folded,activity,geom,preview,
+                    follow_line,locale,terms,submitted_by,base_revision)
+                SELECT route_id,revision+1,jsonb_set(snapshot,'{title}','"Synthetic summit"'),'Synthetic summit',
+                    'synthetic summit',activity,geom,preview,follow_line,locale,terms,${walker.id},revision
+                  FROM contributed_route_versions WHERE id=${edit.version_id} RETURNING id)
+             UPDATE contributed_routes SET latest_version=(SELECT id FROM next) WHERE id='${route}'`,
+        );
+        const next = await stack.sql(`SELECT latest_version FROM contributed_routes WHERE id='${route}'`);
+        await decide('routes', { ids: [Number(next)], action: 'approve_selected' });
+        for (const page of [own, other]) {
+            await expect(page.locator('h2[data-testid="route-preview-title"]')).toHaveText('Synthetic summit');
+        }
+        for (const { sockets } of events) expect(sockets).toHaveLength(1);
+    });
+});
+
 test('Profile and Friends update an incoming request in two open tabs without a refresh', async ({ browser }) => {
     await isolated(browser, async (stack, group) => {
         stack.worker();

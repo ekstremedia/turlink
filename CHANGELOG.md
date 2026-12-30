@@ -5,6 +5,11 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Show a reviewer's decision at once to everybody signed in who has the route open: photos, messages, a new version or a
+  removal, and the sender's list of suggestions. An approved photo's marker turns from gold to green and then white,
+  without a flicker. Each open route has a channel that says only `changed`. A site without the socket, as in
+  production, asks once a minute while a photo in review is on show.
+
 - Show a suggested change to a route that was copied from the public ones. Such a copy has no automatic checks, and the
   review dialog was blank on a local site, with only the buttons left.
 

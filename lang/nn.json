@@ -74,6 +74,7 @@
 
     "photos.rejected": "Avslått",
     "photos.pending": "Til vurdering",
+    "photos.approved": "Godkjent",
     "photos.button": "Bilete",
     "photos.add": "Legg til bilete",
     "photos.failed": "Får ikkje vist bilete.",
@@ -1281,6 +1282,7 @@
     "changelog.note.map_reviews": "Administratorar kan opne vurderingskøen ved sida av Venner på kartet. Talet blir oppdatert automatisk. Du kan òg godkjenne bilete direkte på kartet.",
     "changelog.note.review_list": "Opne vurderingskøar blir oppdaterte automatisk. Du får e-post ved godkjenning eller avslag.",
     "changelog.note.source_code": "Du finn kjeldekoden på framsida og kan lese om korleis du kan bidra på «Om TurLink».",
+    "changelog.note.live_approvals": "Når eit bilete du har sendt inn blir godkjent, ser du det på kartet utan å laste sida på nytt.",
     "changelog.note.photo_pins": "Når du vurderer eit bilete, beheld du plasseringa du har valt sjølv om du trykkjer utanfor ruta.",
     "changelog.note.photo_reviews": "Du ser nye rutebilete med ein gong. Andre ser dei etter godkjenning. Når du føreslår endringar, kan du velje om du vil beskjere ruta.",
     "changelog.note.live_link_waits": "Når du følgjer ein tur med lenkje, får du beskjed om telefonen mistar kontakten. Sida held fram når han er tilbake.",

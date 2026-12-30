@@ -60,6 +60,7 @@ import RouteCredit from './RouteCredit.vue';
 import RouteHead from './RouteHead.vue';
 import RoutePreview from './RoutePreview.vue';
 import { cut, followedId, lookedAt } from '../../routes/parts';
+import { onRouteDecided } from '../../routes/decided';
 import RouteRow from './RouteRow.vue';
 import '../../../css/community-finder.css';
 import type { RouteSource } from '../../routes/client';
@@ -177,7 +178,15 @@ const shownPreviewId = computed(() => {
     if (state.selected && !state.framePreview && state.previewStatus === 'loading') return state.selected.id;
     return null;
 });
-watch(shownPreviewId, (id) => emit('preview', id), { immediate: true });
+watch(
+    shownPreviewId,
+    (id) => {
+        app.openRoute = id ?? undefined;
+        emit('preview', id);
+    },
+    { immediate: true },
+);
+onBeforeUnmount(onRouteDecided(({ id, polled }) => !polled && id === shownPreviewId.value && void model.refresh()));
 const beside = inject(ROUTE_PREVIEW, null);
 /** Leave the preview in place behind the normal Friends dialog. Only the form's submit sends a request. */
 function addAuthor(username: string) {
@@ -206,6 +215,7 @@ const routeLine = computed(() => {
 watch(routeLine, (line) => beside && (beside.routeLine = line), { immediate: true });
 onBeforeUnmount(() => {
     gone = true;
+    app.openRoute = undefined;
     emit('preview', null);
     if (beside) beside.routeLine = beside.startAt = null;
     chosen.set(props.ctl, [...state.activities]);

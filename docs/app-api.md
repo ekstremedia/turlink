@@ -732,6 +732,10 @@ A page on a developer's site can be told when to read again. `GET /account/updat
 on the WebSocket `/updates`, or `204` where this is off, as it always is in production. `POST /account/updates/auth`
 signs in to it. The only message is `changed`, and the page then reads again. Apps ask instead.
 
+A page that shows a public route also joins `private-routes.{uuid}`, which any account may. It says `changed` when a
+reviewer has decided something about the route, never what or by whom. Without the socket, somebody with a photo in
+review on the open route asks once a minute.
+
 On `/account`, `GET trips/shared` also gives `seen_through`. Sent as `X-Seen-Through` with `POST trips/shared/seen`, it
 marks only what the person has seen. It is valid for ten minutes.
 

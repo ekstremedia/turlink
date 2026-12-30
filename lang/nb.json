@@ -74,6 +74,7 @@
 
     "photos.rejected": "Avslått",
     "photos.pending": "Til vurdering",
+    "photos.approved": "Godkjent",
     "photos.button": "Bilder",
     "photos.add": "Legg til bilder",
     "photos.failed": "Får ikke vist bilder.",
@@ -1281,6 +1282,7 @@
     "changelog.note.map_reviews": "Administratorer kan åpne vurderingskøen ved siden av Venner på kartet. Antallet oppdateres automatisk. Du kan også godkjenne bilder direkte på kartet.",
     "changelog.note.review_list": "Åpne vurderingskøer oppdateres automatisk. Du får e-post ved godkjenning eller avslag.",
     "changelog.note.source_code": "Du finner kildekoden på forsiden og kan lese om hvordan du kan bidra på «Om TurLink».",
+    "changelog.note.live_approvals": "Når et bilde du har sendt inn blir godkjent, ser du det på kartet uten å laste siden på nytt.",
     "changelog.note.photo_pins": "Når du vurderer et bilde, beholder du plasseringen du har valgt selv om du trykker utenfor ruta.",
     "changelog.note.photo_reviews": "Nye rutebilder vises for deg med én gang og for andre etter godkjenning. Når du foreslår endringer, kan du velge om du vil beskjære ruta.",
     "changelog.note.live_link_waits": "Når du følger en tur med lenke, får du beskjed hvis telefonen mister kontakten. Siden fortsetter når den er tilbake.",

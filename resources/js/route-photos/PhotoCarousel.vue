@@ -5,8 +5,9 @@ import AppIcon from '../components/ui/AppIcon.vue';
 import { loadCommunityTexts } from '../community';
 import { useI18n, type I18n } from '../i18n';
 import { thumbnail, type Photo } from './client';
+import type { Mark } from './markers';
 
-defineProps<{ photos: Photo[]; busy: boolean }>();
+defineProps<{ photos: Photo[]; busy: boolean; marks?: ReadonlyMap<string, Mark> }>();
 const emit = defineEmits<{ open: [id: string]; highlight: [id?: string] }>();
 const locale = useI18n();
 const words = shallowRef<I18n>();
@@ -78,9 +79,12 @@ function step(direction: number) {
                         @click="emit('open', photo.id)"
                     >
                         <img :src="thumbnail(photo)" loading="lazy" decoding="async" alt="" />
-                        <span v-if="photo.review === 'pending'" class="photo-status">{{
-                            locale.t('photos.pending')
-                        }}</span>
+                        <span
+                            v-if="photo.review === 'pending' || marks?.has(photo.id)"
+                            class="photo-status"
+                            :class="photo.review !== 'pending' && marks?.get(photo.id)"
+                            >{{ locale.t(photo.review === 'pending' ? 'photos.pending' : 'photos.approved') }}</span
+                        >
                     </button>
                 </div>
             </div>

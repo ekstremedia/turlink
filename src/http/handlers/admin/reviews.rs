@@ -455,6 +455,7 @@ pub struct Decision {
 
 #[derive(db::FromRow)]
 struct Locked {
+    route: Uuid,
     owner_id: Option<i64>,
     submitter: Option<i64>,
     current_base: bool,
@@ -516,7 +517,7 @@ async fn decide_one(
     // submission, including its latest draft, and the owner's notification belongs to that draft.
     let from_publication = action == Action::RemoveRoute && published == Some(version);
     let row = db::query!(
-        "SELECT r.owner_id, v.status, r.published_version, v.id AS latest_version, v.submitted_by AS submitter,
+        "SELECT r.id AS route, r.owner_id, v.status, r.published_version, v.id AS latest_version, v.submitted_by AS submitter,
                 (v.base_revision IS NULL AND r.owner_id IS NOT NULL) OR (e.id IS NOT NULL AND e.banned_at IS NULL AND EXISTS(
                    SELECT 1 FROM contributed_route_versions p WHERE p.id = r.published_version
                       AND p.revision = v.base_revision AND p.status = 'accepted')) AS current_base
@@ -596,7 +597,13 @@ async fn decide_one(
         .await?;
     }
     AdminAction::record_route(admin as u64, action, subject, version).await?;
-    if subject.is_some() {
+    crate::jobs::route_decided([row.route]).await?;
+    if let Some(sender) = subject {
+        // An open list of the sender's own suggestions shows the decision too.
+        let sender = sender as i64;
+        db::query!("SELECT wake_accounts(ARRAY[{sender}::bigint])")
+            .statement()
+            .await?;
         let status = match action {
             Action::ApproveRoute => "accepted",
             Action::RejectRoute => "rejected",
@@ -663,17 +670,18 @@ pub async fn moderate(
         }
     }
     db::transaction(async |_| {
-        let owner = db::query!(
+        let (owner, route) = db::query!(
             "UPDATE route_reports p SET status = {status}, reason = {reason}, expires_on = {expires}::date,
                     reviewed_by = {admin}, reviewed_at = now(), updated_at = now()
               FROM users u WHERE p.id = {id} AND u.id = p.owner_id AND u.banned_at IS NULL
                 AND (p.status = 'pending' OR (p.status = 'accepted' AND {status} = 'resolved'))
                 AND NOT (p.category = 'privacy' AND {status} = 'accepted')
-              RETURNING p.owner_id"
+              RETURNING p.owner_id, p.route_id"
         )
-        .scalar::<i64>()
+        .select_one_as::<(i64, Uuid)>()
         .await?
         .or_abort(409)?;
+        crate::jobs::route_decided([route]).await?;
         AdminAction::record(admin as u64, action, Some(owner as u64), &[]).await?;
         community_mail::moderated(id, status).await
     })
@@ -795,6 +803,7 @@ async fn decide_photos(
         Action::RejectPhoto
     };
     AdminAction::record_photos(admin, action, owners.iter().map(|row| row.0)).await?;
+    crate::jobs::route_decided(owners.iter().map(|row| row.1)).await?;
     let mut feedback = BTreeMap::new();
     for (owner, route, id) in owners {
         feedback.entry((owner, route)).or_insert_with(Vec::new).push(id);

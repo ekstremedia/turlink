@@ -228,6 +228,34 @@ async function list(own: boolean) {
     loading.value = false;
 }
 
+/** A reviewer's decision shows in an open list of suggestions, without a word of loading. */
+watch(
+    () => (mode.value === 'submissions' && !loading.value ? session.value : undefined),
+    async (account, _, cleanup) => {
+        if (!account) return;
+        let left = false;
+        let stop: (() => void) | undefined;
+        cleanup(() => {
+            left = true;
+            stop?.();
+        });
+        const module = await import('../record/updates').catch(() => null);
+        if (left || !module) return;
+        stop = module.listen(
+            account.api,
+            () => !left && current(),
+            async (fresh) => {
+                if (busy.value) return;
+                const { status, body } = await account.api.routes('GET', 'contributed-routes');
+                if (fresh() && !busy.value && status === 200 && Array.isArray(body?.routes)) {
+                    inbox.value = body as unknown as Inbox;
+                }
+            },
+            { viewer: account.id, cost: () => 1, pollLists: true },
+        );
+    },
+);
+
 async function fileSource() {
     const now = props.viewer?.state.value;
     if (now?.status !== 'ready') throw new Error('No file');

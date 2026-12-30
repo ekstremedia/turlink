@@ -4,10 +4,12 @@ import type { PhotoMarker } from './client';
 import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import { hasAccountHint } from '../account';
 import { useI18n } from '../i18n';
+import { SCREEN_MS } from '../motion';
+import { onRouteDecided } from '../routes/decided';
 import PhotoIcon from './PhotoIcon.vue';
 import type { TripMap } from '../map/trip-map';
 import type { MapView } from '../map/view';
-import type { PhotoPin } from './markers';
+import type { Mark, PhotoPin } from './markers';
 import type { Photo, PhotoTarget } from './client';
 import type { PhotoRoute } from './prepare';
 
@@ -39,15 +41,63 @@ const initialIds = shallowRef<string[]>();
 const focused = shallowRef<PhotoPin>();
 const pins = shallowRef<PhotoPin[]>([]);
 const highlighted = ref<string>();
+const refresh = ref(0);
+const decided = ref(0);
+/** How long an approved photo is green before it is like the others. */
+const APPROVED_MS = 1600;
+const marks = shallowRef<ReadonlyMap<string, Mark>>(new Map());
+let timers: ReturnType<typeof setTimeout>[] = [];
+let markers: typeof import('./markers') | undefined;
+function show(photos: Photo[]) {
+    published.value = photos;
+    pins.value = photos.length ? markers!.publicPins(photos, marks.value) : [];
+}
+function mark(ids: string[], as?: Mark) {
+    const next = new Map(marks.value);
+    for (const id of ids) {
+        if (as) next.set(id, as);
+        else next.delete(id);
+    }
+    marks.value = next;
+}
+/** Green, then white, and then nothing to tell it from the rest. */
+function celebrate(ids: string[]) {
+    if (!ids.length) return;
+    mark(ids, 'approved');
+    const later = (as: Mark | undefined, ms: number) =>
+        timers.push(
+            setTimeout(() => {
+                mark(ids, as);
+                show(published.value);
+            }, ms),
+        );
+    later('fading', APPROVED_MS);
+    later(undefined, APPROVED_MS + SCREEN_MS);
+}
+function forget() {
+    timers.forEach(clearTimeout);
+    timers = [];
+    marks.value = new Map();
+}
+onBeforeUnmount(forget);
 defineExpose({
     open: () => open(),
     published,
+    marks,
     Carousel,
     busy,
     failed,
     openPlace: (place: PhotoMarker, id?: string) => open(id ? [id] : undefined, id, place),
 });
-const refresh = ref(0);
+onBeforeUnmount(
+    onRouteDecided(({ id, polled }) => {
+        if (props.target?.kind !== 'route' || props.target.id !== id || props.editing) return;
+        // Without a socket only somebody who has a photo in review here asks again.
+        if (polled && !published.value.some((photo) => photo.review === 'pending')) return;
+        decided.value++;
+        refresh.value++;
+    }),
+);
 let arrivals = new Set<string>();
 function changed(added: Photo[] = []) {
     arrivals = new Set(added.map((item) => item.id));
@@ -106,10 +156,14 @@ function locate(point: PhotoPin & Pick<Photo, 'place_kind'>) {
 // A map can arrive after its deep-linked preview. Never replay a late answer on another selection.
 watch(
     [() => props.target?.id, () => props.target?.revision, refresh, () => props.admin],
-    async ([id], _, cleanup) => {
-        highlighted.value = undefined;
-        pins.value = [];
-        published.value = [];
+    async ([id, , , admin], [before, , , wasAdmin], cleanup) => {
+        // Read again, the photos stay where they are until the answer is here.
+        const quiet = !!published.value.length && id === before && admin === wasAdmin;
+        if (!quiet) {
+            forget();
+            highlighted.value = undefined;
+            show([]);
+        }
         const target = props.target;
         const may = props.preview;
         if (target?.kind !== 'route' || !id) return;
@@ -117,7 +171,7 @@ watch(
         const request = new AbortController();
         cleanup(() => request.abort());
         try {
-            const { publicPhotos, pendingPhotos, publicPins, PhotoCarousel } = await import('./markers');
+            const { publicPhotos, pendingPhotos, PhotoCarousel } = (markers = await import('./markers'));
             if ((may && !(await may())) || request.signal.aborted) return;
             let photos = await publicPhotos(target, request.signal);
             if (request.signal.aborted) return;
@@ -125,8 +179,8 @@ watch(
                 const retire = () => {
                     if (request.signal.aborted) return;
                     request.abort();
-                    published.value = [];
-                    pins.value = [];
+                    forget();
+                    show([]);
                     focused.value = undefined;
                 };
                 const pending = await pendingPhotos(target, request.signal, retire, props.admin);
@@ -136,11 +190,16 @@ watch(
             if (request.signal.aborted || (may && !(await may())) || request.signal.aborted) return;
             if (may) Carousel.value = PhotoCarousel;
             // Put a new photo on top when it shares a marker with an earlier upload.
-            photos.sort((a, b) => Number(arrivals.has(b.id)) - Number(arrivals.has(a.id)));
-            published.value = photos;
-            pins.value = publicPins(photos);
+            const order = new Map(published.value.map((photo, i) => [photo.id, i]));
+            const place = (photo: Photo) => (arrivals.has(photo.id) ? -2 : (order.get(photo.id) ?? -1));
+            photos.sort((a, b) => place(a) - place(b));
+            const waited = new Set(published.value.flatMap((photo) => (photo.review === 'pending' ? [photo.id] : [])));
+            celebrate(photos.flatMap(({ id, review }) => (review !== 'pending' && waited.has(id) ? [id] : [])));
+            show(photos);
         } catch {
-            // The line and its controls work offline. The gallery has its own error and retry.
+            // The line and its controls work offline. The gallery has its own error and retry. What only an account may
+            // see goes with the check of that account.
+            if (quiet && !request.signal.aborted) show(published.value.filter((photo) => photo.review !== 'pending'));
         }
     },
     { immediate: true },
@@ -156,21 +215,31 @@ watch(
     },
     { immediate: true },
 );
+let drawing = 0;
+let drawn: { map: unknown; point?: PhotoPin; layer: ReturnType<typeof import('./markers').showPins> } | undefined;
+function erase() {
+    drawing++;
+    drawn?.layer();
+    drawn = undefined;
+}
+onBeforeUnmount(erase);
 watch(
     [() => props.view?.live()?.map ?? editorMap.value, focused, pins],
-    async ([map, point, all], _, cleanup) => {
-        if (!map?.project || !map.getContainer || (!point && !all.length)) return;
-        let gone = false;
-        let remove: (() => void) | undefined;
-        cleanup(() => {
-            gone = true;
-            remove?.();
-        });
-        const layer = await import('./markers').catch(() => null);
-        if (gone || !layer) return;
+    async ([map, point, all]) => {
+        if (!map?.project || !map.getContainer || (!point && !all.length)) return erase();
         // A group uses its first photo as the cover. Keep the chosen point first at every zoom.
         const visible = point ? [point, ...all.filter((pin) => pin.id !== point.id)] : all;
-        remove = layer.showPins(map, visible, !!point, locale, open, arrivals);
+        // The same markers change in place, so that a colour eases into the next.
+        if (drawn?.map === map && drawn.point === point) {
+            drawn.layer.update(visible, arrivals);
+            arrivals = new Set();
+            return;
+        }
+        erase();
+        const mine = drawing;
+        const layer = await import('./markers').catch(() => null);
+        if (mine !== drawing || !layer) return;
+        drawn = { map, point, layer: layer.showPins(map, visible, !!point, locale, open, arrivals) };
         arrivals = new Set();
     },
     { immediate: true },
@@ -194,6 +263,7 @@ watch([highlighted, () => props.view?.live()?.map, route], async ([id, map, gall
         v-if="Carousel && published.length"
         :is="Carousel"
         :photos="published"
+        :marks="marks"
         :busy="busy"
         @highlight="highlighted = $event"
         @open="
@@ -224,6 +294,9 @@ watch([highlighted, () => props.view?.live()?.map, route], async ([id, map, gall
         :title="marker?.name ?? title"
         :amending="editing && target.kind === 'route'"
         :can-locate="!marker && (!!view || !!editor)"
+        :marks="marks"
+        :album="published"
+        :decided="decided"
         :reviews="admin ? published.filter((photo) => photo.forReview) : undefined"
         :initial-ids="initialIds"
         :selected-id="selectedId"

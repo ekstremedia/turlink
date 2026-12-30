@@ -124,7 +124,9 @@ const part = computed(() => (state.part === null ? undefined : state.preview?.se
 const result = computed(() => full.value ?? row.value);
 /** The head says what the row said, whatever order the preview tells the names in. */
 const title = computed(() => {
-    const summary = row.value ?? full.value;
+    // A version that was published while the route is open can have another name than the row that was pressed.
+    const renewed = row.value?.community_revision && row.value.community_revision !== state.preview?.revision;
+    const summary = (renewed && full.value) || (row.value ?? full.value);
     if (summary) return titleOf(summary, i18n);
     const { selected } = state;
     return (selected && !isListed(selected) && selected.name) || pathTitle('other', i18n);

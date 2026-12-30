@@ -166,6 +166,8 @@ export interface ControllerState {
     live?: import('../trips/live-friends').LiveFriends;
     /** The signed-in model or its bootstrap exhausted the lazy import attempts. */
     liveUnavailable?: boolean;
+    /** The public route on show in the finder, whose decisions the page listens for (`record/updates.ts`). */
+    openRoute?: string;
     ready: boolean;
     account: Discovered;
     recorder: RecorderState;

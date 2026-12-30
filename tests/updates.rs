@@ -2,7 +2,11 @@
 
 mod support;
 
-use app::jobs::FriendsChanged;
+#[path = "support/review_mail.rs"]
+#[allow(dead_code)] // The mailer is for the tests of mail.
+mod review_mail;
+
+use app::jobs::{FriendsChanged, RouteDecided};
 use app::models::{BrowserSignIn, Friendship};
 use laravel::testing::prelude::*;
 use laravel::{db, queue};
@@ -646,5 +650,96 @@ async fn direct_photo_changes_wake_only_reviewers(app: Application) -> laravel::
             .select_one_as::<(i64, i64)>()
             .await?;
     assert_eq!(counts, Some((2, 2)));
+    Ok(())
+}
+
+/// Everybody with the route open hears of a decision on the route's own channel, and learns nothing else from it.
+#[laravel::test(app = local)]
+async fn a_decision_tells_the_open_route_and_the_sender(app: Application) -> laravel::Result<()> {
+    let queue = queue::fake();
+    let _mail = laravel::mail::fake();
+    let site = Site::on(&app, Mount::Account);
+    let owner = site.person("walker").await?;
+    let user = owner.id() as i64;
+    let session = support::accounts::door(&app, &support::accounts::administrator("reviewer").await?).await;
+    let decide = async |path: &str, body: serde_json::Value| {
+        app.post(format!("/admin/reviews/{path}"))
+            .with_cookies_from(&session)
+            .json(body)
+            .await
+    };
+    let woken = async || {
+        db::query!("SELECT count(*) FROM update_outbox WHERE recipients=ARRAY[{user}::bigint]")
+            .scalar::<i64>()
+            .await
+    };
+    let (route, version) = review_mail::submit(&site, &owner, "River").await?;
+    db::query!("DELETE FROM update_outbox").delete().await?;
+    // A refused decision commits nothing, and so tells nobody.
+    decide(
+        "routes",
+        json!({"ids":[version, version + 1],"action":"approve_selected"}),
+    )
+    .await
+    .assert_status(409);
+    queue.assert_not_pushed::<RouteDecided>();
+    assert_eq!(woken().await?, Some(0));
+    decide("routes", json!({"ids":[version],"action":"approve_selected"}))
+        .await
+        .assert_ok();
+    let told = |times| {
+        queue.assert_pushed_times::<RouteDecided>(times);
+        queue.assert_pushed_where::<RouteDecided>(|job| job.route.to_string() == route && job.queue() == "updates");
+    };
+    told(1);
+    assert_eq!(woken().await?, Some(1));
+
+    let mut photos = Vec::new();
+    for _ in 0..2 {
+        photos.push(
+            db::query!(
+                "INSERT INTO route_photos(owner_id,kind,target,subject,edition,image,thumbnail,lon,lat,method,review)
+                 VALUES ({user},'route','community',{route}::uuid,{version},'a'::bytea,'b'::bytea,10.0,60.0,'manual','pending')
+                 RETURNING id::text"
+            )
+            .scalar::<String>()
+            .await?
+            .unwrap(),
+        );
+    }
+    // Two photos of one route are one hint.
+    decide("routes", json!({"ids":[],"photos":photos,"action":"approve_selected"}))
+        .await
+        .assert_ok();
+    told(2);
+
+    let fake = laravel::broadcast::fake();
+    RouteDecided {
+        route: route.parse().unwrap(),
+    }
+    .handle()
+    .await?;
+    assert_eq!(fake.broadcast_named("changed").len(), 1);
+    Ok(())
+}
+
+/// The channel of a route is for every account, and for no guest.
+#[laravel::test(app = local)]
+async fn any_account_may_listen_to_a_route_and_a_guest_may_not(app: Application) -> laravel::Result<()> {
+    let site = Site::on(&app, Mount::Account);
+    let person = site.person("walker").await?;
+    let route = laravel::str::uuid();
+    let ask = |channel: String| {
+        app.post("/account/updates/auth")
+            .json(json!({"socket_id":"123.456","channel_name":channel}))
+    };
+    ask(format!("private-routes.{route}")).await.assert_status(401);
+    let answer = ask(format!("private-routes.{route}")).acting_as(&person.user).await;
+    answer.assert_ok().assert_header_contains("cache-control", "no-store");
+    assert!(answer.json()["auth"].is_string());
+    ask("private-routes.everything".into())
+        .acting_as(&person.user)
+        .await
+        .assert_status(403);
     Ok(())
 }

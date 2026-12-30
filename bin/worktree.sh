@@ -443,7 +443,8 @@ write_env() {
 	set_env "$new" REVERB_SERVER_PORT $((port + reverb_offset))
 	set_env "$new" REVERB_APP_ALLOWED_ORIGINS localhost,127.0.0.1
 	set_env "$new" REVERB_APP_ACCEPT_CLIENT_EVENTS_FROM none
-	set_env "$new" REVERB_APP_MAX_CHANNELS_PER_CONNECTION 1
+	# One channel is the session's own and one the open route's.
+	set_env "$new" REVERB_APP_MAX_CHANNELS_PER_CONNECTION 2
 	# A mail catcher on this machine, such as Mailpit, which tags each message with the username.
 	set_env "$new" MAIL_MAILER smtp
 	set_env "$new" MAIL_HOST 127.0.0.1

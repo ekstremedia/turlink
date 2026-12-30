@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Each suggestion is the most recent revision of a route, even with an earlier edition still public.
-import { computed, ref, shallowRef } from 'vue';
+import { computed, ref, shallowRef, watch } from 'vue';
 import { closeWhenLeft } from '../components/map/dismiss';
 import AppIcon from '../components/ui/AppIcon.vue';
 import { useI18n } from '../i18n';
@@ -66,6 +66,12 @@ function show(filter: Filter, offset = 0) {
     selected.value = filter;
     start.value = offset;
 }
+
+// A decision can take the last row out of the page, or out of the filter, that is on show.
+watch(results, ({ length }) => {
+    if (!length) selected.value = 'all';
+    if (start.value >= length) start.value = Math.max(0, Math.ceil(length / pageSize) - 1) * pageSize;
+});
 
 const menuOpen = ref(false);
 const active = ref('');

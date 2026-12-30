@@ -367,4 +367,13 @@ dialog:has(> .photo-mapping) {
 }
 strong.photo-status {
     color: var(--accent);
+    transition:
+        color var(--t-screen) var(--ease),
+        opacity var(--t-screen) var(--ease);
+}
+strong.photo-status:is(.approved, .fading) {
+    color: var(--positive);
+}
+strong.photo-status.fading {
+    opacity: 0;
 }

@@ -217,10 +217,34 @@
     line-height: 1.2;
     overflow-wrap: anywhere;
 }
-.photo-anchor .awaiting-review {
-    outline: 3px solid var(--gold);
+/* An approval seen as it happens: gold turns green for a moment, and then there is only the white ring. */
+.photo-anchor,
+.photo-row,
+.photo-grid {
+    --approved: #43c083;
 }
-.photo-anchor .awaiting-review::before {
+:is(.photo-row, .photo-grid) .photo-status {
+    transition:
+        background-color var(--t-screen) var(--ease),
+        opacity var(--t-screen) var(--ease);
+}
+:is(.photo-row, .photo-grid) .photo-status:is(.approved, .fading) {
+    background: var(--approved);
+}
+:is(.photo-row, .photo-grid) .photo-status.fading {
+    opacity: 0;
+}
+.photo-anchor :is(.awaiting-review, .just-approved, .approval-fades) {
+    outline: 3px solid var(--gold);
+    transition: outline-color var(--t-screen) var(--ease);
+}
+.photo-anchor .just-approved {
+    outline-color: var(--approved);
+}
+.photo-anchor .approval-fades {
+    outline-color: transparent;
+}
+.photo-anchor :is(.awaiting-review, .just-approved, .approval-fades)::before {
     content: '';
     position: absolute;
     top: -4px;
@@ -233,4 +257,18 @@
         var(--gold);
     border: 1px solid #102c24;
     border-radius: 50%;
+    transition:
+        background-color var(--t-screen) var(--ease),
+        opacity var(--t-screen) var(--ease);
+}
+/* A tick in place of the clock's hands. */
+.photo-anchor :is(.just-approved, .approval-fades)::before {
+    background: var(--approved);
+    content: '✓';
+    color: #102c24;
+    font: 700 11px/14px var(--font);
+    text-align: center;
+}
+.photo-anchor .approval-fades::before {
+    opacity: 0;
 }

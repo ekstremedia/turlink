@@ -34,6 +34,48 @@ impl FriendsChanged {
     }
 }
 
+/// Tell whoever has one of these public routes open that a reviewer decided something about it. The hint names neither
+/// the decision nor its sender, and the page reads what it may see. Sent once the decision is committed.
+pub(crate) async fn route_decided(routes: impl IntoIterator<Item = laravel::str::Uuid>) -> laravel::Result<()> {
+    if broker().is_none() {
+        return Ok(());
+    }
+    let routes: std::collections::BTreeSet<_> = routes.into_iter().collect();
+    db::after_commit(async move || {
+        for route in routes {
+            if let Err(error) = (RouteDecided { route }).dispatch().on_connection("database").await {
+                laravel::report(error);
+            }
+        }
+        Ok(())
+    })
+    .await
+}
+
+/// A hint on the channel of one public route (`routes::channels`).
+#[derive(Queueable)]
+pub struct RouteDecided {
+    /// The route that a decision was about.
+    pub route: laravel::str::Uuid,
+}
+
+#[job(queue = "updates", tries = 5, backoff = [1.seconds(), 2.seconds(), 5.seconds(), 10.seconds()])]
+impl RouteDecided {
+    /// A repeated hint makes a page read once more, and nothing else.
+    pub async fn handle(self) -> laravel::Result<()> {
+        if broker().is_none() {
+            return Ok(());
+        }
+        tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            broadcast::private(format!("routes.{}", self.route)).send_now("changed", json!({})),
+        )
+        .await
+        .map_err(|_| laravel::Error::msg("the broker did not answer"))??;
+        Ok(())
+    }
+}
+
 /// Recover lost dispatches, exhausted queue retries, cascades and time-driven expiry on the updates worker.
 pub(crate) async fn relay() -> laravel::Result<()> {
     drain(None).await
