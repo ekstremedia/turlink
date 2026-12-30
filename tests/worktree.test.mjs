@@ -64,6 +64,7 @@ test('make worktree makes the branch and the worktree from origin/main and start
     assert.deepEqual([setting(directory, 'REDIS_DB'), setting(directory, 'REDIS_CACHE_DB')], ['2', '3']);
     assert.equal(Buffer.from(setting(directory, 'APP_KEY').replace('base64:', ''), 'base64').length, 32);
     assert.equal(setting(directory, 'MAIL_HOST'), '127.0.0.1');
+    assert.equal(setting(directory, 'FRIEND_MAIL_DEMO'), 'true');
     assert.equal(setting(directory, 'TILES_PATH'), join(main, 'storage/tiles'));
     assert.equal(setting(directory, 'SATELLITE_ENABLED'), 'false');
     assert.doesNotMatch(readFileSync(join(directory, '.env'), 'utf8'), /MAIN-CHECKOUT/);
@@ -222,26 +223,30 @@ test('a site whose branch cannot make the accounts starts without them, and says
 });
 
 // Run from a checkout whose script is older, a new site would quietly miss what its own branch copies.
-test('photos to review are added to a running site when the main checkout names a route', async (t) => {
+test('the test user’s requests are added to a running site when the main checkout has both accounts', async (t) => {
     const { root, main, git, ok, tool, read } = await scratch(t);
     const script = join(main, 'bin/review-requests.mjs');
     write(script, `#!/bin/sh\necho "review $*" >> "${root}/app.log"\n[ ! -f "${root}/review.fails" ]\n`, 0o755);
     git(main, 'add', 'bin');
-    git(main, 'commit', '-q', '-m', 'Review photos');
+    git(main, 'commit', '-q', '-m', 'Review requests');
     git(main, 'push', '-q', 'origin', 'main');
     ok(tool, 'worktree', { args: ['name=trial'] });
     assert.doesNotMatch(read('app.log'), /^review/m);
 
-    writeFileSync(
-        join(main, '.env'),
-        `${readFileSync(join(main, '.env'), 'utf8')}TEST_REVIEW_ROUTE="/kart#1/2/3&r=x"\n`,
-    );
+    const env = join(main, '.env');
+    const accounts = `${readFileSync(env, 'utf8')}TEST_USER_PASSWORD=a\nTEST_ADMIN_PASSWORD=b\n`;
+    writeFileSync(env, accounts);
     ok(tool, 'site', { args: ['name=trial'] });
-    const directory = realpathSync(join(root, 'turlink-web-trial'));
-    assert.match(read('app.log'), new RegExp(`^review turlink turlink_wtrial ${directory} /kart#1/2/3&r=x$`, 'm'));
+    const site = `review turlink turlink_wtrial ${realpathSync(join(root, 'turlink-web-trial'))}`;
+    assert.ok(read('app.log').includes(`${site}\n`));
 
+    const suggestion = join(main, 'storage/app/review-suggestion.json');
+    write(suggestion, '{}');
+    writeFileSync(env, `${accounts}TEST_REVIEW_ROUTE="/kart#1/2/3&r=x"\n`);
     writeFileSync(join(root, 'review.fails'), '');
-    assert.match(ok(tool, 'site', { args: ['name=trial'] }).stdout, /note: the photos to review are not all there/);
+    const failed = ok(tool, 'site', { args: ['name=trial'] });
+    assert.ok(read('app.log').includes(`${site} --route=/kart#1/2/3&r=x --suggestion=${realpathSync(suggestion)}\n`));
+    assert.match(failed.stdout, /note: the test user's requests are not all there/);
 });
 
 test("a site is filled by its own branch's scripts, wherever make is run", async (t) => {

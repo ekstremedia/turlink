@@ -86,9 +86,17 @@ The login page of these sites has a button that signs you in as the administrato
 `make accounts` lists the site's accounts, with the passwords in `.env` that still open them. It shows them in the
 terminal, so do not paste the output anywhere.
 
-To have something to review on every worktree site, add `TEST_REVIEW_ROUTE=` to the main checkout's `.env` with a link to
-a route that somebody has shared on the main site (`…/kart#…&r=…`). The new site gets a copy of that route, owned by the
-administrator. The test user has put a parking and a water marker on it, and four photos wait at `/admin/turforslag`.
+With both accounts filled in, every worktree site also starts with something to answer. The test user has sent the
+administrator a friend request. Two more things are up to you:
+
+- **Photos to review.** Add `TEST_REVIEW_ROUTE=` to the main checkout's `.env` with a link to a route that somebody has
+  shared on the main site (`…/kart#…&r=…`). The new site gets a copy of that route, owned by the administrator. The test
+  user has put a parking and a water marker on it, and four photos wait at `/admin/turforslag`.
+- **A suggested route.** Suggest one on any worktree site, then keep it in the main checkout, where Git ignores it. Set
+  `PGHOST`, `PGPORT`, `PGUSER` and `PGPASSWORD` for the stack's database first:
+  `bin/review-requests.mjs save turlink_w… ROUTE_ID > ../turlink/storage/app/review-suggestion.json`
+
+None of this sends mail when the site is set up. What you do with it afterwards does.
 
 ## Mail
 
@@ -112,7 +120,8 @@ If you published SMTP on a different host port, change `MAIL_PORT` in the worktr
 Run `docker stop turlink-mailpit` (use the name you chose) before `make down` to free the network and discard the test mail.
 
 The Compose setup above catches welcome and password reset emails. The friend mail demo is stricter.
-It only sends to a catcher at the default `host.docker.internal:1025` on a local Docker site. With
+It only sends to a catcher at port 1025 on your own machine: `host.docker.internal` for the local Docker site and
+`127.0.0.1` for a worktree's, with `turlink` as username and password. Its recipients are made up. With
 `DOCKER_MAIL_HOST=mailpit`, the invitation preview returns `404` and friend requests send no email.
 
 ## The map

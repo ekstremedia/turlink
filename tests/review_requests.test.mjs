@@ -1,6 +1,7 @@
 // What a worktree's site gets for the administrator to review (bin/review-requests.mjs), against a made-up site and psql.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -19,11 +20,14 @@ const places = [place, { ...place, lon: 10.2 }, { ...place, place_kind: 'parking
 async function scratch(t) {
     const root = mkdtempSync(join(tmpdir(), 'review-requests-'));
     const photos = [];
+    const log = () => readFileSync(join(root, 'psql.log'), 'utf8');
     const server = createServer(async (request, response) => {
         const body = request.method === 'POST' ? JSON.parse(await text(request)) : null;
         let answer = { photos };
-        if (request.url === '/api/auth/login') answer = { token: `made-up-${body.email}` };
-        else if (request.headers.authorization !== 'Bearer made-up-test@example.com') response.statusCode = 401;
+        const token = request.headers.authorization?.replace('Bearer ', '') ?? '';
+        const hash = createHash('sha256').update(token).digest('hex');
+        // A token the app would take, that was put in the database before and not signed in for.
+        if (!/^tl_[0-9A-Za-z]{43}$/.test(token) || !log().includes(`hash=${hash}`)) response.statusCode = 401;
         else if (body) photos.push({ url: request.url, ...body });
         response.end(JSON.stringify(answer));
     }).listen(0, 'localhost');
@@ -37,7 +41,7 @@ async function scratch(t) {
     mkdirSync(join(root, 'bin'));
     writeFileSync(
         join(root, 'bin/psql'),
-        `#!/bin/sh\ncat > /dev/null\necho "$*" >> '${root}/psql.log'\ncase "$2" in turlink) echo '${answers.from}' ;; *) echo '${answers.to}' ;; esac\n`,
+        `#!/bin/sh\ncat >> '${root}/sql.log'\necho "$*" >> '${root}/psql.log'\ncase "$2" in turlink) echo '${answers.from}' ;; *) echo '${answers.to}' ;; esac\n`,
     );
     chmodSync(join(root, 'bin/psql'), 0o755);
     const env = (url) =>
@@ -46,21 +50,25 @@ async function scratch(t) {
             `APP_URL=${url}\nTEST_USER_USERNAME=Tester\nTEST_USER_EMAIL=test@example.com\nTEST_USER_PASSWORD=made-up\nTEST_ADMIN_USERNAME=boss\n`,
         );
     env(`http://localhost:${server.address().port}`);
-    const run = async (link, to = 'turlink_wtrial') => {
-        const child = spawn(process.execPath, [script, 'turlink', to, root, link], {
-            env: { ...process.env, PATH: `${join(root, 'bin')}:${process.env.PATH}` },
-        });
+    const run = async (link, to = 'turlink_wtrial', ...more) => {
+        const child = spawn(
+            process.execPath,
+            [script, 'turlink', to, root, ...(link ? [`--route=${link}`] : []), ...more],
+            {
+                env: { ...process.env, PATH: `${join(root, 'bin')}:${process.env.PATH}` },
+            },
+        );
         const [out, error, [code]] = await Promise.all([text(child.stdout), text(child.stderr), once(child, 'close')]);
         return { out, error, code };
     };
-    return { photos, env, run, log: () => readFileSync(join(root, 'psql.log'), 'utf8') };
+    return { root, photos, env, run, log, sql: () => readFileSync(join(root, 'sql.log'), 'utf8') };
 }
 
 test('the test user sends two photos on the route and one for each marker, once', async (t) => {
-    const { photos, run, log } = await scratch(t);
+    const { photos, run, log, sql } = await scratch(t);
     const first = await run(route);
     assert.equal(first.code, 0, first.error);
-    assert.match(first.out, /^4 photos from the test user wait for review: .*\/admin\/turforslag$/m);
+    assert.match(first.out, /wait for the administrator: .*\/admin\/turforslag$/m);
     assert.deepEqual(
         photos.map((photo) => ({ ...photo, image: typeof photo.image })),
         places.map((spot) => ({
@@ -74,11 +82,26 @@ test('the test user sends two photos on the route and one for each marker, once'
     assert.equal(new Set(photos.map((photo) => photo.image)).size, 2);
     assert.match(log(), /-d turlink_wtrial .*admin=boss .*tester=tester/);
     assert.doesNotMatch(log(), /made-up/);
+    assert.match(sql(), /DELETE FROM api_tokens WHERE token_hash = :'hash';$/, 'nothing stays signed in');
 
     photos.pop();
-    assert.match((await run(route)).out, /^1 photos/);
-    assert.equal((await run(route)).out, '');
+    await run(route);
     assert.equal(photos.length, 4);
+    await run(route);
+    assert.equal(photos.length, 4);
+});
+
+test('a site without a route gets the friend request, and a saved suggestion when there is one', async (t) => {
+    const { root, photos, run, sql } = await scratch(t);
+    assert.equal((await run()).code, 0);
+    assert.match(sql(), /SET LOCAL turlink\.friend_mail = 'off';\nINSERT INTO friendships/);
+    assert.doesNotMatch(sql(), /INSERT INTO contributed_routes|api_tokens/);
+
+    const file = join(root, 'suggestion.json');
+    writeFileSync(file, JSON.stringify({ id: route, title: 'Made up' }));
+    assert.equal((await run(null, 'turlink_wtrial', `--suggestion=${file}`)).code, 0);
+    assert.match(sql(), /"title":"Made up"\}\$route\$::jsonb/);
+    assert.deepEqual(photos, []);
 });
 
 test('a link on the map names the route, and nothing else does', async (t) => {

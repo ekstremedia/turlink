@@ -1,22 +1,25 @@
 #!/usr/bin/env node
 /**
- * Gives a worktree's site something to review: the test user has put a parking and a water marker on a route, and four
- * photos wait for an administrator, two on the route and one on each marker. `make worktree` and `make site` run it
- * (bin/worktree.sh) when TEST_REVIEW_ROUTE in the main checkout's .env names a route of its site.
+ * Gives a worktree's site something for the administrator to answer, all from the test user: a friend request, a
+ * suggested route, and four photos on a published route, two along it and one on each of two markers. `make worktree`
+ * and `make site` run it (bin/worktree.sh).
  *
- *   review-requests.mjs FROM TO SITE ROUTE
+ *   review-requests.mjs FROM TO SITE [--route=ROUTE] [--suggestion=FILE]
+ *   review-requests.mjs save DATABASE ROUTE > FILE
  *
  * FROM and TO are local databases, read and written with libpq's own variables (PGHOST, PGPASSWORD …). SITE is the
- * worktree, running, with TEST_USER_… and TEST_ADMIN_… in its .env. ROUTE is a published route in FROM: its
- * id, or a link to it on the map.
+ * worktree, running, with TEST_USER_… and TEST_ADMIN_… in its .env. ROUTE is a route's id, or a link to it on the map:
+ * for --route one that is published in FROM. FILE is a suggestion that `save` wrote.
  *
- * The markers are written as an approved edit, because only a published marker can have a photo. The photos go through
- * the site's API as anybody's do. What is there already stays, so a second run adds only what is missing.
+ * Nothing here sends mail: the rows are written without the app's notices, and the photos are sent with a token made
+ * here, as signing in would warn the owner. What the administrator answers afterwards is mailed as usual. The markers
+ * are written as an approved edit, because only a published marker can have a photo. What is there already stays.
  */
 import { spawnSync } from 'node:child_process';
+import { createHash, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { parseEnv } from 'node:util';
+import { parseArgs, parseEnv } from 'node:util';
 
 const alphabet = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
 const pictures = ['1.jpg', '2.jpg'].map((name) => new URL(`../tests/fixtures/review-photos/${name}`, import.meta.url));
@@ -31,7 +34,7 @@ function routeId(text) {
     const id = /[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/i.exec(text)?.[0];
     if (id) return id.toLowerCase();
     const code = /(?:^|[#&]r=)([0-9A-Za-z]{22})(?:$|&)/.exec(text)?.[1];
-    if (!code) fail('TEST_REVIEW_ROUTE is neither a route’s id nor a link to one');
+    if (!code) fail('that is neither a route’s id nor a link to one');
     const hex = Array.from(code)
         .reduce((sum, character) => sum * 62n + BigInt(alphabet.indexOf(character)), 0n)
         .toString(16)
@@ -112,42 +115,101 @@ SELECT jsonb_build_object('revision', v.id::text, 'photos',
   FROM contributed_routes c JOIN contributed_route_versions v ON v.id = c.published_version WHERE c.id = :'route'::uuid;
 COMMIT;`;
 
+/** A suggestion that waits for review, as `furnishSuggestion` takes it. */
+const suggested = `
+SELECT jsonb_build_object('id', v.route_id, 'snapshot', v.snapshot, 'title', v.title, 'folded', v.folded,
+           'activity', v.activity, 'geom', v.geom::text, 'preview', v.preview, 'follow_line', v.follow_line,
+           'locale', v.locale, 'terms', v.terms)
+  FROM contributed_routes c JOIN contributed_route_versions v ON v.id = c.latest_version WHERE c.id = :'route'::uuid;`;
+
+/** The test user's suggestion, unless the site has had it. `community_mail` is told by the handler, not by the table. */
+const furnishSuggestion = (suggestion) => `
+WITH given AS (
+    SELECT $route$${suggestion}$route$::jsonb AS r, (SELECT id FROM users WHERE username = :'tester') AS tester
+), route AS (
+    INSERT INTO contributed_routes (id, owner_id) SELECT (r->>'id')::uuid, tester FROM given
+    ON CONFLICT DO NOTHING RETURNING id
+)
+INSERT INTO contributed_route_versions (route_id, revision, submitted_by, snapshot, title, folded, activity, geom,
+                                        preview, follow_line, locale, terms)
+SELECT route.id, 1, tester, r->'snapshot' || jsonb_build_object('author', :'tester'), r->>'title', r->>'folded',
+       r->>'activity', (r->>'geom')::geometry, r->'preview', r->'follow_line', r->>'locale', r->>'terms'
+  FROM route CROSS JOIN given;
+UPDATE contributed_routes c SET latest_version = v.id
+  FROM contributed_route_versions v WHERE v.route_id = c.id AND c.latest_version IS NULL;`;
+
+/** A request to the administrator, unless the two are friends or one has blocked the other. */
+const befriend = `
+BEGIN;
+SET LOCAL turlink.friend_mail = 'off';
+INSERT INTO friendships (requester_id, addressee_id, created_at, updated_at)
+SELECT t.id, a.id, now(), now() FROM users t CROSS JOIN users a
+ WHERE t.username = :'tester' AND a.username = :'admin'
+   AND NOT EXISTS (SELECT FROM blocks WHERE (blocker_id, blocked_id) IN ((t.id, a.id), (a.id, t.id)))
+ON CONFLICT DO NOTHING;
+COMMIT;`;
+
+const admit = `INSERT INTO api_tokens (user_id, token_hash, name, created_at, updated_at)
+SELECT id, :'hash', 'review-requests', now(), now() FROM users WHERE username = :'tester';`;
+
 async function ask(url, options) {
     const response = await fetch(url, { ...options, signal: AbortSignal.timeout(60_000) });
     if (!response.ok) fail(`the site answered ${response.status} to ${new URL(url).pathname}`);
     return response.json();
 }
 
-const [from, to, site, link] = process.argv.slice(2);
-if (!link) fail('usage: review-requests.mjs FROM TO SITE ROUTE');
-const route = routeId(link);
+/** The markers and the photos on the published route. The token lives only as long as this takes. */
+async function sendPhotos({ from, to, origin, route, names }) {
+    const row = psql(from, published, { route });
+    if (!row) fail('the main checkout’s site does not show that route');
+    if (row.includes('$route$')) fail('that route cannot be copied');
+    const wanted = JSON.parse(psql(to, furnish(row), { route, ...names }));
+
+    const token = `tl_${randomBytes(43).reduce((text, byte) => text + alphabet[byte % 62], '')}`;
+    const hash = createHash('sha256').update(token).digest('hex');
+    psql(to, admit, { hash, tester: names.tester });
+    process.on('exit', () => psql(to, `DELETE FROM api_tokens WHERE token_hash = :'hash';`, { hash }));
+    const headers = {
+        accept: 'application/json',
+        'content-type': 'application/json',
+        authorization: `Bearer ${token}`,
+    };
+
+    // In the order they are sent, also those that have been approved since.
+    const album = `${origin}/api/route-photos/for/route/${route}`;
+    const sent = (await ask(album, { headers })).photos.length;
+    for (const [index, place] of wanted.photos.entries()) {
+        if (index < sent) continue;
+        const image = readFileSync(pictures[index % pictures.length]).toString('base64');
+        const body = JSON.stringify({ ...place, image, revision: wanted.revision, public: true });
+        await ask(album, { method: 'POST', headers, body });
+    }
+}
+
+const { values, positionals } = parseArgs({
+    allowPositionals: true,
+    options: { route: { type: 'string' }, suggestion: { type: 'string' } },
+});
+const [from, to, site] = positionals;
+if (!site) fail('usage: review-requests.mjs FROM TO SITE [--route=ROUTE] [--suggestion=FILE] | save DATABASE ROUTE');
+if (from === 'save') {
+    const found = psql(to, suggested, { route: routeId(site) });
+    if (!found) fail('there is no such route');
+    console.log(found);
+    process.exit();
+}
+
 // Never the main checkout's own database (bin/worktree.sh names the others).
 if (!/^turlink_w[a-z0-9_]+$/.test(to)) fail(`${to} is not the database of a worktree’s site`);
 const env = parseEnv(readFileSync(join(site, '.env'), 'utf8'));
 if (!/^http:\/\/localhost:\d+$/.test(env.APP_URL)) fail('that is not a local site');
+const names = { admin: env.TEST_ADMIN_USERNAME.toLowerCase(), tester: env.TEST_USER_USERNAME.toLowerCase() };
 
-const json = { accept: 'application/json', 'content-type': 'application/json' };
-const session = await ask(`${env.APP_URL}/api/auth/login`, {
-    method: 'POST',
-    headers: json,
-    body: JSON.stringify({ email: env.TEST_USER_EMAIL, password: env.TEST_USER_PASSWORD, device: 'review-requests' }),
-});
-const headers = { ...json, authorization: `Bearer ${session.token}` };
-
-const row = psql(from, published, { route });
-if (!row) fail('the main checkout’s site does not show that route');
-if (row.includes('$route$')) fail('that route cannot be copied');
-const [admin, tester] = [env.TEST_ADMIN_USERNAME, env.TEST_USER_USERNAME].map((name) => name.toLowerCase());
-const wanted = JSON.parse(psql(to, furnish(row), { route, admin, tester }));
-
-// In the order they are sent, also those that have been approved since.
-const album = `${env.APP_URL}/api/route-photos/for/route/${route}`;
-const sent = (await ask(album, { headers })).photos.length;
-for (const [index, place] of wanted.photos.entries()) {
-    if (index < sent) continue;
-    const image = readFileSync(pictures[index % pictures.length]).toString('base64');
-    const body = JSON.stringify({ ...place, image, revision: wanted.revision, public: true });
-    await ask(album, { method: 'POST', headers, body });
+psql(to, befriend, names);
+if (values.suggestion) {
+    const suggestion = readFileSync(values.suggestion, 'utf8').trim();
+    if (suggestion.includes('$route$')) fail('that suggestion cannot be copied');
+    psql(to, furnishSuggestion(suggestion), { tester: names.tester });
 }
-const added = Math.max(0, wanted.photos.length - sent);
-if (added) console.log(`${added} photos from the test user wait for review: ${env.APP_URL}/admin/turforslag`);
+if (values.route) await sendPhotos({ from, to, origin: env.APP_URL, route: routeId(values.route), names });
+console.log(`the test user’s requests wait for the administrator: ${env.APP_URL}/admin/turforslag`);

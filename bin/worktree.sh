@@ -448,6 +448,7 @@ write_env() {
 	set_env "$new" MAIL_USERNAME turlink
 	set_env "$new" MAIL_PASSWORD turlink
 	set_env "$new" MAIL_ENCRYPTION none
+	set_env "$new" FRIEND_MAIL_DEMO true
 	set_env "$new" TILES_PATH "$main/storage/tiles"
 	mv "$new" "$dir/.env"
 	umask "$mask"
@@ -619,14 +620,15 @@ make_accounts() {
 	) || echo "note: the accounts in .env are not all on this site; the reason is above, and make site tries again"
 }
 
-# Something for the administrator to review, when the main checkout names a route for it. The photos are sent to the
-# running site as the test user.
+# Something for the administrator to answer, from the test user, when the main checkout has both: a friend request, the
+# route suggestion kept there, and photos on the route it names. No mail is sent for them.
 review_requests() {
-	local route
+	local route suggestion="$main/storage/app/review-suggestion.json"
+	[ -n "$(read_env TEST_USER_PASSWORD "$main/.env")" ] && [ -n "$(read_env TEST_ADMIN_PASSWORD "$main/.env")" ] || return 0
 	route="$(read_env TEST_REVIEW_ROUTE "$main/.env")"
-	[ -n "$route" ] || return 0
-	copy_from_main review-requests.mjs "$dir" "$route" ||
-		echo "note: the photos to review are not all there; the reason is above, and make site tries again"
+	[ -f "$suggestion" ] || suggestion=''
+	copy_from_main review-requests.mjs "$dir" ${route:+"--route=$route"} ${suggestion:+"--suggestion=$suggestion"} ||
+		echo "note: the test user's requests are not all there; the reason is above, and make site tries again"
 }
 
 # Only an explicit selection on this run can bring in local settings or data.

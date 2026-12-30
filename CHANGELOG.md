@@ -7,8 +7,8 @@ written as [Release notes](docs/changelog.md) says.
 
 - Set the advisory Codecov target for changed lines to 80 per cent. CI still requires 90 per cent each for Rust and web code.
 
-- Give a worktree's site photos to review, from the test user on the route in `TEST_REVIEW_ROUTE`
-  (`bin/review-requests.mjs`).
+- Give a worktree's site a friend request, a suggested route and photos to review, all from the test user and without
+  mail (`bin/review-requests.mjs`, `TEST_REVIEW_ROUTE`). Friend mail now reaches the local catcher from these sites too.
 - Make a test user and an administrator on every local site from `TEST_USER_…` and `TEST_ADMIN_…` in `.env`
   (`dev:accounts`). `make worktree`, `make site`, the Docker stack, `make deploy` of it and `make fresh` run it. It
   refuses anything but a local site with a local database, and leaves an account that is there alone.
