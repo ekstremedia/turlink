@@ -50,6 +50,21 @@ async function app(t, respond) {
     return `http://127.0.0.1:${server.address().port}`;
 }
 
+test('the server starts when the signup solver is not installed', () => {
+    // A checkout that has pulled, but not installed, must keep the tools that do not sign in.
+    const missing = `import { registerHooks } from 'node:module';
+        registerHooks({ resolve(name, context, next) {
+            if (name.startsWith('altcha')) throw new Error('altcha is not installed');
+            return next(name, context);
+        } });`;
+    const run = spawnSync(
+        process.execPath,
+        ['--import', `data:text/javascript,${encodeURIComponent(missing)}`, 'bin/agent/server.mjs'],
+        { encoding: 'utf8', input: '', timeout: 20_000 },
+    );
+    assert.equal(run.status, 0, run.stderr);
+});
+
 test('project tools discover synthetic fixtures and bounded translations without a running app', async (t) => {
     const { read, call, client, cwd } = await connect(t);
     const { tools } = await client.listTools();
