@@ -17,6 +17,8 @@ import { PANE_MS, reducedMotion } from '../motion';
 import { mapCredit } from '../routes/credit';
 import type { Box } from '../trips/geometry';
 import type { Course } from './course';
+import { together } from './together';
+export { together } from './together';
 import { AERIAL_DIM, DIM, FADE_MS } from './pointing';
 import { offStyle, routePaths, WIDE, type PathsView, type PathWords } from './route-paths';
 
@@ -62,8 +64,6 @@ interface Camera {
     pitch: number;
 }
 
-/** Dots nearer each other than this on the screen would lie on each other: they are one. */
-const SPOT_PX = 8;
 /** The most spots whose places are worked out in one task: in 3D each one's place asks the terrain for its height. */
 const SLICE = 500;
 /** No framing comes in closer than this: a short route keeps its surroundings. */
@@ -86,36 +86,6 @@ const REACH_PX = [8, 16];
 const OURS = { turlinkRoute: true };
 /** Ours too, and what a press asked for: the map looks somewhere new, which `live-map.ts` takes note of for the weather. */
 const LOOKS = { ...OURS, looks: true };
-
-/** Which spots are one: each joins a group whose first spot it stands within `within` px of. */
-export function together(spots: ReadonlyArray<{ id: string; x: number; y: number }>, within = SPOT_PX): string[][] {
-    interface Group {
-        x: number;
-        y: number;
-        ids: string[];
-    }
-    const groups: Group[] = [];
-    // By cell of the screen, so that a thousand spots are not each held against every group.
-    const cells = new Map<number, Group[]>();
-    const cell = (column: number, row: number) => column * 1e7 + row;
-    for (const { id, x, y } of spots) {
-        const [column, row] = [Math.floor(x / within), Math.floor(y / within)];
-        let near: Group | undefined;
-        for (let across = column - 1; across <= column + 1 && !near; across++)
-            for (let down = row - 1; down <= row + 1 && !near; down++)
-                near = cells.get(cell(across, down))?.find((group) => Math.hypot(group.x - x, group.y - y) < within);
-        if (near) {
-            near.ids.push(id);
-            continue;
-        }
-        const group = { x, y, ids: [id] };
-        groups.push(group);
-        const held = cells.get(cell(column, row));
-        if (held) held.push(group);
-        else cells.set(cell(column, row), [group]);
-    }
-    return groups.map((group) => group.ids);
-}
 
 /** Whether a spot, in px of a map so wide and high, is clear of the edges: nothing need move for it. */
 const inSight = (x: number, y: number, width: number, height: number) =>

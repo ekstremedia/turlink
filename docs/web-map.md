@@ -145,8 +145,15 @@ search, sort and independent page numbers for routes and edits, so Back restores
 ### Route photos
 
 `route-photos/PhotoButton.vue` opens the same gallery from the finder, followed route and editor. Only the
-signed-in person's own list enables edits, even when merged with a public gallery. **Show on map** puts a single
-dot on the map. Photo requests are separate from catalogue searches and are never made in the background.
+signed-in person's own list enables edits, even when merged with a public gallery. **Show on map** focuses on a
+single thumbnail. A selected public preview asks once for its published list, by route ID and revision. Search
+results, recorded positions and private albums are never part of this request. The preview keeps the markers
+while collapsed and drops them on deselection. A change in the gallery refreshes the markers.
+
+`route-photos/markers.ts` groups placed photos by screen distance, anchored to a photo on the line. The map
+loads only visible covers, at most four on narrow maps and seven on wider ones. A hover or tap expands a group
+into up to three thumbnails. Buttons and arrow keys move the window one picture at a time. The chosen photo
+opens first, followed by the rest of its group. Only the gallery loads full images.
 
 `prepare.ts` reads GPS and capture time locally. It accepts JPEG, PNG, WebP and, where the browser can decode
 them, HEIC and HEIF, up to 25 MiB and 64 megapixels. It sends an upright JPEG up to 2,048 pixels on its longer

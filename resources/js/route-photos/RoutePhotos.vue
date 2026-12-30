@@ -23,8 +23,18 @@ import {
 import { PhotoError, positioner, prepare, type PhotoPlace, type PhotoRoute } from './prepare';
 import '../../css/route-photos.css';
 
-const props = defineProps<{ target: PhotoTarget; route: PhotoRoute; title?: string; canLocate?: boolean }>();
-const emit = defineEmits<{ close: []; locate: [point: { lon: number; lat: number }] }>();
+const props = defineProps<{
+    target: PhotoTarget;
+    route: PhotoRoute;
+    title?: string;
+    canLocate?: boolean;
+    initialIds?: string[];
+}>();
+const emit = defineEmits<{
+    close: [];
+    changed: [];
+    locate: [point: { lon: number; lat: number; id: string; thumbnail: string }];
+}>();
 const base = useI18n();
 const words = shallowRef<I18n>();
 const t: I18n['t'] = (key, params) => (words.value ?? base).t(key, params);
@@ -40,15 +50,27 @@ const session = shallowRef<Account>();
 const isPublic = computed(() => props.target.kind === 'route');
 const mine = shallowRef<Photo[]>([]);
 const gallery = shallowRef<Photo[]>([]);
+const owned = computed(() => new Map(mine.value.map((photo) => [photo.id, photo])));
+// Keep the group that was pressed together even if the map regroups while the gallery is open.
+const initial = new Set(props.initialIds);
 const photos = computed(() => {
-    const owned = new Map(mine.value.map((photo) => [photo.id, photo]));
-    for (const item of gallery.value) if (!owned.has(item.id)) owned.set(item.id, item);
-    return [...owned.values()];
+    const remaining = new Map(owned.value);
+    for (const item of gallery.value) if (!remaining.has(item.id)) remaining.set(item.id, item);
+    const group: Photo[] = [];
+    for (const id of initial) {
+        const photo = remaining.get(id);
+        if (photo) {
+            group.push(photo);
+            remaining.delete(id);
+        }
+    }
+    return [...group, ...remaining.values()];
 });
+const activeId = ref<string>();
 // One-based, like the label and the button's place in the grid. Zero returns to the gallery.
-const selected = ref(0);
+const selected = computed(() => photos.value.findIndex((photo) => photo.id === activeId.value) + 1);
 const active = computed(() => photos.value[selected.value - 1]);
-const editable = computed(() => selected.value > 0 && selected.value <= mine.value.length);
+const editable = computed(() => !!active.value && owned.value.has(active.value.id));
 const mode = ref<'view' | 'edit' | 'delete'>('view');
 const pending = shallowRef<File[]>([]);
 const busy = ref(false);
@@ -121,6 +143,8 @@ async function start() {
     } finally {
         loading.value = false;
     }
+    const first = photos.value[0];
+    if (!unavailable.value && first && initial.has(first.id)) void select(first);
 }
 onMounted(() => {
     window.addEventListener('storage', checkSession);
@@ -158,7 +182,8 @@ function browse(event: KeyboardEvent) {
     if (!step) return;
     event.preventDefault();
     event.stopPropagation();
-    if (photos.value[selected.value - 1 + step]) void select(selected.value + step);
+    const next = photos.value[selected.value - 1 + step];
+    if (next) void select(next);
 }
 function reason(error: unknown) {
     if (error instanceof PhotoError) return t(`community.photos.${error.reason}`);
@@ -172,24 +197,23 @@ function reason(error: unknown) {
 }
 function src(photo: Photo, size: 'thumbnail' | 'image') {
     // Owners can still edit an older upload that is no longer on the published line.
-    const path = mine.value.includes(photo) ? '/account/route-photos' : '/api/routes/photos';
+    const path = owned.value.has(photo.id) ? '/account/route-photos' : '/api/routes/photos';
     return `${path}/${photo.id}/${size}`;
 }
 function label(number: number) {
     return t('community.photos.photo', { number, total: photos.value.length });
 }
-async function select(index: number) {
+async function select(photo?: Photo, before = selected.value) {
     if (body.value) body.value.scrollTop = 0;
-    const before = selected.value;
-    selected.value = index;
-    if (!index) {
+    activeId.value = photo?.id;
+    if (!photo) {
         const next = Math.min(before, photos.value.length);
         focus(next ? `.photo-grid button:nth-child(${next})` : '.photo-actions .primary');
-    } else if (!before || index === 1 || index === photos.value.length) focus('.photo-nav strong');
+    } else if (!before || selected.value === 1 || selected.value === photos.value.length) focus('.photo-nav strong');
     mode.value = 'view';
     problem.value = progress.value = '';
     failedImage.value = false;
-    if (index && !position.value && !locating.value) {
+    if (photo && !position.value && !locating.value) {
         locating.value = true;
         try {
             position.value = await positioner(props.route);
@@ -201,9 +225,10 @@ async function select(index: number) {
     }
 }
 function locate() {
-    if (!placed.value) return;
+    const photo = active.value;
+    if (!placed.value || !photo) return;
     const { lat, lon } = placed.value;
-    emit('locate', { lat, lon });
+    emit('locate', { lat, lon, id: photo.id, thumbnail: src(photo, 'thumbnail') });
     close();
 }
 function choose() {
@@ -228,6 +253,7 @@ async function upload() {
     pending.value = [];
     busy.value = true;
     let skipped = 0;
+    let added: Photo | undefined;
     // Decode one file at a time. Several full-resolution phone photos at once can exhaust browser memory.
     for (const [i, file] of files.entries()) {
         if (!account.current()) break;
@@ -238,6 +264,7 @@ async function upload() {
             const photo = await savePhoto(account, props.target, prepared, prepared.place, prepared.check);
             if (!account.current()) break;
             mine.value = [photo, ...mine.value];
+            added = photo;
         } catch (error) {
             skipped++;
             problem.value = reason(error);
@@ -250,7 +277,10 @@ async function upload() {
     }
     progress.value = skipped && files.length > 1 ? t('community.photos.skipped', { count: skipped }) : '';
     busy.value = false;
-    if (account.current() && !skipped && files.length === 1) await select(1);
+    if (added && account.current()) {
+        emit('changed');
+        if (files.length === 1) await select(added);
+    }
 }
 function edit() {
     draft.value = placed.value ?? position.value!.at(0);
@@ -270,15 +300,18 @@ async function apply() {
         if (mode.value === 'delete') {
             await deletePhoto(account, photo);
             if (!account.current()) return;
+            const before = selected.value;
             mine.value = mine.value.filter((row) => row.id !== photo.id);
             gallery.value = gallery.value.filter((row) => row.id !== photo.id);
-            await select(0);
+            emit('changed');
+            await select(undefined, before);
             progress.value = t('community.photos.deleted');
         } else if (mode.value === 'edit') {
             const updated = await savePhoto(account, props.target, photo, draft.value, position.value!.check);
             if (!account.current()) return;
             mine.value = mine.value.map((row) => (row.id === photo.id ? updated : row));
             mode.value = 'view';
+            emit('changed');
         }
     } catch (error) {
         problem.value = reason(error);
@@ -309,7 +342,7 @@ async function apply() {
                             type="button"
                             :aria-label="label(i + 1)"
                             :disabled="busy"
-                            @click="select(i + 1)"
+                            @click="select(photo)"
                         >
                             <img :src="src(photo, 'thumbnail')" :alt="label(i + 1)" loading="lazy" decoding="async" />
                         </button>
@@ -322,7 +355,7 @@ async function apply() {
                                 :disabled="selected === 1"
                                 :aria-label="t('community.photos.previous')"
                                 :title="t('community.photos.previous')"
-                                @click="select(selected - 1)"
+                                @click="select(photos[selected - 2])"
                             >
                                 <AppIcon name="chevron-right" class="photo-prev" />
                             </button>
@@ -333,7 +366,7 @@ async function apply() {
                                 :disabled="selected === photos.length"
                                 :aria-label="t('community.photos.next')"
                                 :title="t('community.photos.next')"
-                                @click="select(selected + 1)"
+                                @click="select(photos[selected])"
                             >
                                 <AppIcon name="chevron-right" />
                             </button>
@@ -450,7 +483,7 @@ async function apply() {
                     {{ t('community.photos.retry') }}
                 </button>
                 <template v-else-if="active && mode === 'view'">
-                    <button type="button" class="btn outline" @click="select(0)">
+                    <button type="button" class="btn outline" @click="select()">
                         {{ t('community.photos.gallery') }}
                     </button>
                     <template v-if="editable">

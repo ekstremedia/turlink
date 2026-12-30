@@ -1,10 +1,10 @@
 <script setup lang="ts">
-// Keep the gallery, camera tools and album requests off the map until someone opens Photos.
+// Only a selected public preview asks for its markers. The gallery and private photos wait for a press.
 import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import { useI18n } from '../i18n';
 import type { TripMap } from '../map/trip-map';
 import type { MapView } from '../map/view';
-import type { LatLon } from '../record/types';
+import type { PhotoPin } from './markers';
 import type { PhotoTarget } from './client';
 import type { PhotoRoute } from './prepare';
 
@@ -16,18 +16,24 @@ const props = defineProps<{
     editing?: boolean;
     editor?: TripMap | null;
     start?: boolean;
+    /** Permission to load public markers for the current map preview, including a collapsed one. */
+    preview?: () => Promise<boolean>;
 }>();
-const emit = defineEmits<{ save: [] }>();
-const { t } = useI18n();
+const emit = defineEmits<{ save: []; reveal: [] }>();
+const locale = useI18n();
+const { t } = locale;
 const busy = ref(false);
 const failed = ref(false);
 const Gallery = shallowRef<typeof import('./RoutePhotos.vue').default>();
 const route = shallowRef<PhotoRoute>();
 let turn = 0;
-let remove: (() => void) | undefined;
+const initialIds = shallowRef<string[]>();
+const focused = shallowRef<PhotoPin>();
+const pins = shallowRef<PhotoPin[]>([]);
+const refresh = ref(0);
 function reset() {
     turn++;
-    remove?.();
+    focused.value = undefined;
     route.value = undefined;
     failed.value = busy.value = false;
 }
@@ -38,7 +44,10 @@ watch(
         if (now[0] !== old[0] || now[1] !== old[1]) reset();
     },
 );
-async function open() {
+async function open(ids?: string[]) {
+    if (busy.value || route.value) return;
+    if (ids && props.preview) emit('reveal');
+    initialIds.value = ids;
     if (!props.target) return emit('save');
     reset();
     const mine = turn;
@@ -57,30 +66,50 @@ async function open() {
 onMounted(() => {
     if (props.start) void open();
 });
-function locate(point: LatLon) {
+function locate(point: PhotoPin) {
     props.editor?.focusPlace(point, new MouseEvent('click'));
     const camera = props.view?.camera();
     if (camera) props.view?.setCamera({ ...camera, lon: point.lon, lat: point.lat, zoom: Math.max(16, camera.zoom) });
-    const map = props.view?.live()?.map ?? props.editor?.viewer.getMap();
-    if (!map) return;
-    remove?.();
-    const dot = document.createElement('span');
-    dot.className = 'route-photo-pin';
-    dot.dataset.testid = 'route-photo-pin';
-    dot.ariaHidden = 'true';
-    map.getContainer().append(dot);
-    const move = () => {
-        const { x, y } = map.project([point.lon, point.lat]);
-        dot.style.transform = `translate(${x}px, ${y}px)`;
-    };
-    move();
-    map.on('move', move);
-    remove = () => {
-        dot.remove();
-        map.off('move', move);
-        remove = undefined;
-    };
+    focused.value = point;
 }
+
+// A map can arrive after its deep-linked preview. Never replay a late answer on another selection.
+watch(
+    [() => props.preview && props.target?.id, () => props.target?.revision, refresh],
+    async ([id], _, cleanup) => {
+        pins.value = [];
+        const target = props.target;
+        const may = props.preview;
+        if (!id || !may || !props.view || target?.kind !== 'route') return;
+        const request = new AbortController();
+        cleanup(() => request.abort());
+        try {
+            const { publicPhotos, publicPins } = await import('./markers');
+            if (!(await may()) || request.signal.aborted) return;
+            const photos = await publicPhotos(target, request.signal);
+            if (!request.signal.aborted && (await may()) && !request.signal.aborted) pins.value = publicPins(photos);
+        } catch {
+            // The line and its controls work offline. The gallery has its own error and retry.
+        }
+    },
+    { immediate: true },
+);
+
+watch(
+    [() => props.view?.live()?.map ?? props.editor?.viewer.getMap(), focused, pins],
+    async ([map, point, all], _, cleanup) => {
+        if (!map?.project || !map.getContainer || (!point && !all.length)) return;
+        let gone = false;
+        let remove: (() => void) | undefined;
+        cleanup(() => {
+            gone = true;
+            remove?.();
+        });
+        const layer = await import('./markers').catch(() => null);
+        if (!gone && layer) remove = layer.showPins(map, point ? [point] : all, !!point, locale, open);
+    },
+    { immediate: true },
+);
 </script>
 
 <template>
@@ -90,7 +119,7 @@ function locate(point: LatLon) {
         :disabled="busy"
         aria-haspopup="dialog"
         data-testid="open-route-photos"
-        @click="open"
+        @click="open()"
     >
         <svg
             width="19"
@@ -115,6 +144,8 @@ function locate(point: LatLon) {
         :target="target"
         :title="title"
         :can-locate="!!view || !!editor"
+        :initial-ids="initialIds"
+        @changed="refresh++"
         @locate="locate"
         @close="route = undefined"
     />
