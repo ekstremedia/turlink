@@ -86,11 +86,19 @@ The login page of these sites has a button that signs you in as the administrato
 `make accounts` lists the site's accounts, with the passwords in `.env` that still open them. It shows them in the
 terminal, so do not paste the output anywhere.
 
-With both accounts filled in, every worktree site also starts with something to answer, the same for everybody. The test
-user has sent the administrator a friend request, suggested a route, and added four photos to a route of the
-administrator's: two along it, and one each on a parking and a water marker. The route and the photos wait at
-`/admin/turforslag`. None of this sends mail when the site is set up. What you do with it afterwards does. The routes and
-photos are in `tests/fixtures/review-requests`, shared on purpose.
+With both accounts filled in, every worktree site also starts with something to try things on, the same for everybody:
+
+- **Walks.** The administrator and the test user have some each, all made from `gpx/Trollstien.gpx`.
+- **A friend.** A second test user, `vennvennesen`, is the administrator's friend and shares a walk with them. The
+  password is the test user's.
+- **Requests to answer.** The test user has sent the administrator a friend request, suggested a route, and added four
+  photos to a route of the administrator's: two along it, and one each on a parking and a water marker. The friend has
+  suggested a change to that route and reported a fallen tree on it. All but the friend request wait at
+  `/admin/turforslag`.
+
+None of this sends mail when the site is set up. What you do with it afterwards does. An account that has walks of its
+own gets none of these. The routes and photos are in `tests/fixtures/review-requests`, shared on purpose. To have it all
+back as it was, run [`make site-reset`](#a-site-for-a-worktree).
 
 ## Mail
 
@@ -206,15 +214,17 @@ Use `with=account` only on a trusted branch with a test account. The copy reads 
 a running worktree site to enable that shortcut there. Changed map options also restart the site. Omitting an
 option later leaves copied data and saved settings in place.
 
-Use `make site-status` to see what is running. The site reuses existing builds. After editing code, run the
-following commands in the worktree, skipping the build you do not need.
+Run these in the worktree while you work on it:
 
-```shell
-make site-stop
-npm run build                     # browser code, styles or the WebAssembly core
-cargo build --release --locked    # Rust, migrations, translations or styles embedded in the server
-make site
-```
+| Command | What it does |
+| --- | --- |
+| `make dev` | Starts the site, and Vite beside it until you press Ctrl-C. Changes in Vue, TypeScript and CSS show at once, without a build |
+| `make site` | Builds what changed, runs new migrations and restarts the site if it has to. Use it after a change in Rust or `lang/`, also while `make dev` runs in another terminal. When nothing changed it takes a few seconds |
+| `make site-reset` | Asks first, then empties this worktree's own database and fills it as on a new site. Settings and builds stay |
+| `make site-status` | Shows what is running |
+
+After a change in `crates/`, start `make dev` again. Once it has ended, the site shows the frontend that was built last,
+and `make site` builds it again.
 
 Each worktree site reserves two Redis databases, even while stopped. The default stack has room for seven
 such sites. When you are done, `make worktree-remove` asks before removing the directory and dropping the

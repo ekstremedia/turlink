@@ -1063,6 +1063,12 @@ fn a_bare_account_becomes_the_copy_and_a_used_one_stays() {
     );
     let number = "SELECT id FROM users WHERE username = 'stranger'";
     let bare = lab.sql("local", number);
+    // An example walk (bin/lib/example-walks.mjs) is not something the person made.
+    lab.sql(
+        "local",
+        "INSERT INTO trips (user_id, uuid, started_at, created_at, updated_at)
+         SELECT id, '00000000-0000-4000-8000-000000000001', now(), now(), now() FROM users WHERE username = 'stranger'",
+    );
 
     let run = lab.copy("stranger");
     assert!(run.ok && run.text.contains("copied the account"), "{}", run.text);

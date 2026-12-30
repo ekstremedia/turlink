@@ -132,7 +132,9 @@ ${buildSettings}
 while [ -f "${root}/npm.holds" ]; do sleep 0.1; done
 case "$1" in
 ci) mkdir -p node_modules && touch node_modules/.package-lock.json ;;
-run) mkdir -p public/build && touch public/build/manifest.json public/build/gpx-sw.js ;;
+run)
+    [ "$2" != dev:vite ] || exit 0
+    mkdir -p public/build && touch public/build/manifest.json public/build/gpx-sw.js ;;
 esac
 `,
         0o755,
@@ -147,7 +149,9 @@ if [ "$1" = clean ] && [ -f "${root}/clean.fails" ]; then
     exit 1
 fi
 [ "$1" = build ] || exit 0
-mkdir -p target/release && cp "${root}/application" target/release/turlink-web
+mkdir -p target/release
+# As Cargo: a binary that is right already is left alone.
+cmp -s "${root}/application" target/release/turlink-web || cp "${root}/application" target/release/turlink-web
 `,
         0o755,
     );

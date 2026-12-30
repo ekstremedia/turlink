@@ -7,8 +7,12 @@ written as [Release notes](docs/changelog.md) says.
 
 - Set the advisory Codecov target for changed lines to 80 per cent. CI still requires 90 per cent each for Rust and web code.
 
-- Give a worktree's site a friend request, a suggested route and photos to review, all from the test user and without
-  mail (`bin/review-requests.mjs`). Friend mail now reaches the local catcher from these sites too.
+- Add `make dev`, which runs a worktree's site with Vite beside it, so that Vue, TypeScript and CSS update without a
+  build, and `make site-reset`, which empties that site's own database and fills it again. `make site` now builds what
+  changed instead of keeping an old build.
+- Give a worktree's site walks for its accounts, a friend who shares one, and a friend request, a suggested route, a
+  suggested change, a report and photos to review, all without mail (`bin/example-data.mjs`). Friend mail now reaches the
+  local catcher from these sites too.
 - Make a test user and an administrator on every local site from `TEST_USER_…` and `TEST_ADMIN_…` in `.env`
   (`dev:accounts`). `make worktree`, `make site`, the Docker stack, `make deploy` of it and `make fresh` run it. It
   refuses anything but a local site with a local database, and leaves an account that is there alone.

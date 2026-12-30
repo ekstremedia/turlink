@@ -311,7 +311,7 @@ test('every command refuses the main checkout', async (t) => {
     await once(server, 'spawn');
     const before = running(main);
     assert.equal(before.server, server.pid);
-    for (const target of ['site', 'site-routes', 'site-stop', 'site-status', 'worktree-remove']) {
+    for (const target of ['site', 'site-reset', 'dev', 'site-routes', 'site-stop', 'site-status', 'worktree-remove']) {
         const run = make(main, target, { input: 'y\n' });
         assert.notEqual(run.status, 0, target);
         assert.match(run.stderr, /this is the main checkout/, target);
@@ -326,7 +326,16 @@ test('every command refuses a machine that runs TurLink natively', async (t) => 
     const before = running(directory);
     const log = read('psql.log');
     writeFileSync(join(root, 'native.conf'), `directory=${join(root, 'live')}\n`);
-    for (const target of ['worktree', 'site', 'site-routes', 'site-stop', 'site-status', 'worktree-remove']) {
+    for (const target of [
+        'worktree',
+        'site',
+        'site-reset',
+        'dev',
+        'site-routes',
+        'site-stop',
+        'site-status',
+        'worktree-remove',
+    ]) {
         const run = make(tool, target, { args: ['name=trial'], input: 'y\n' });
         assert.notEqual(run.status, 0, target);
         assert.match(run.stderr, /This host runs TurLink natively/, target);
@@ -343,7 +352,7 @@ test('a second run in a worktree is refused while the first works, and allowed o
     const first = start(tool, 'worktree', { args: ['name=trial'] });
     await until(() => read('npm.log').includes(' ci '));
     const refuses = () => {
-        for (const target of ['site', 'site-routes', 'site-stop', 'worktree-remove']) {
+        for (const target of ['site', 'site-reset', 'dev', 'site-routes', 'site-stop', 'worktree-remove']) {
             const run = make(tool, target, { args: ['name=trial'], input: 'y\n' });
             assert.notEqual(run.status, 0, target);
             assert.match(run.stderr, /another .* is working on .*turlink-web-trial; wait/, target);

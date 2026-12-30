@@ -4,6 +4,8 @@
 #
 #   worktree.sh create --name=N [--with=weather,routes]  branch feat/N from origin/main in ../<main checkout>-N, then `site`
 #   worktree.sh site [--name=N] [--with=weather,routes]  set up what is missing and start the site
+#   worktree.sh dev [--name=N]    `site`, then Vite's dev server in the foreground
+#   worktree.sh reset [--name=N]  ask, then empty that site's own database and fill it as a new one
 #   worktree.sh routes [--name=N] copy the marked routes of the main checkout's site to that worktree's
 #   worktree.sh stop [--name=N]   stop that worktree's processes
 #   worktree.sh status [--name=N] the address, database, processes and served map switches
@@ -536,13 +538,36 @@ build() {
 			# Each kind is named, so that no `omit`, exported or in an .npmrc, leaves one out.
 			npm ci --no-audit --no-fund --include=dev --include=optional --include=peer
 		fi
-		if [ ! -f public/build/manifest.json ] || [ ! -f public/build/gpx-sw.js ]; then
-			npm run build
-		fi
-		if [ ! -x target/release/turlink-web ]; then
-			cargo build --release --locked
-		fi
+		if frontend_changed; then npm run build; fi
+		# Cargo knows what changed, and says so in under a second when nothing did.
+		cargo build --release --locked
 	)
+}
+
+# Whether public/build is missing or older than what it is made of. While Vite's dev server runs, the site serves that
+# (`make dev`), and a build would be for nobody.
+frontend_changed() {
+	local built=public/build/manifest.json
+	[ -f "$built" ] && [ -f public/build/gpx-sw.js ] || return 0
+	! dev_server >/dev/null || return 1
+	local sources=(resources crates lang package-lock.json vite*.config.ts)
+	# Vite takes the WebAssembly core as it was built last, and everything else from its source.
+	[ "$command" != dev ] || sources=(crates)
+	[ -n "$(find "${sources[@]}" -path resources/wasm -prune -o -type f -newer "$built" -print 2>/dev/null |
+		head -n 1)" ]
+}
+
+# The address of this worktree's Vite, while it answers. A Vite that was killed can leave public/hot behind.
+dev_server() {
+	local address
+	address="$(cat "$dir/public/hot" 2>/dev/null)" && [[ "$address" =~ :([0-9]+)/?$ ]] && listening "${BASH_REMATCH[1]}" &&
+		echo "$address"
+}
+
+# A server that started before the last build still runs the old one.
+outdated() {
+	local started="$dir/target/site/login"
+	[ "$dir/target/release/turlink-web" -nt "$started" ] || [ "$dir/public/build/manifest.json" -nt "$started" ]
 }
 
 # `copy_from_main <script> [argument…]`: what the main checkout's site has, into this worktree's. The worktree's own
@@ -627,11 +652,11 @@ make_accounts() {
 	) || echo "note: the accounts in .env are not all on this site; the reason is above, and make site tries again"
 }
 
-# Something for the administrator to answer, from the test user, when both have an account. No mail is sent for it.
-review_requests() {
+# Walks, and something for the administrator to answer, when both people in .env have an account. No mail is sent.
+example_data() {
 	[ -n "$(read_env TEST_USER_PASSWORD "$main/.env")" ] && [ -n "$(read_env TEST_ADMIN_PASSWORD "$main/.env")" ] || return 0
-	own_script review-requests.mjs "$database" "$dir" ||
-		echo "note: the test user's requests are not all there; the reason is above, and make site tries again"
+	own_script example-data.mjs "$database" "$dir" ||
+		echo "note: the example walks and requests are not all there; the reason is above, and make site tries again"
 }
 
 # Only an explicit selection on this run can bring in local settings or data.
@@ -811,6 +836,43 @@ SQL
 	[ "$result" = ready ] || die "local admin unavailable: account conflict or ban"
 )
 
+# The site, and Vite in front of it until Ctrl-C: a change in Vue, TypeScript or CSS shows at once, without a build.
+# The site itself runs on afterwards, with the frontend that was built last.
+dev() {
+	local address
+	setup_site
+	if address="$(dev_server)"; then
+		echo "Vite is running for this site already: $address"
+		return
+	fi
+	echo "Vue, TypeScript and CSS now update by themselves. After a change in Rust: make site"
+	exec 8>&-
+	cd "$dir"
+	exec npm run dev:vite
+}
+
+# Back to how a new site starts: an empty database of its own, filled again. Nothing of another checkout is touched.
+reset_site() {
+	local answer photos="$dir/storage/app/private/route-photos"
+	[ -f "$dir/.env" ] || die "there is no site at $dir yet: make site"
+	require_services
+	held="$(claims "$dir")"
+	read_site
+	echo "This empties $database, the database of $dir: its accounts, walks, routes and everything you did there."
+	printf 'Start again from a new site? [y/N] '
+	read -r answer || answer=''
+	[[ "$answer" == y || "$answer" == yes ]] || die "nothing was changed"
+	lock_worktree
+	# Read again: another checkout may have taken the database while the question waited.
+	held="$(claims "$dir")"
+	read_site
+	stop_processes
+	drop_database "$database"
+	databases=''
+	[ -L "$dir/storage" ] || rm -rf "$photos"
+	setup_site
+}
+
 setup_site() {
 	# Git holds this lock while it checks a new worktree out: it is there while another run makes the worktree, and
 	# stays when that one is killed.
@@ -849,10 +911,12 @@ setup_site() {
 	# The login shortcut lives in the server process only. A running site must pick it up too: a copied account always,
 	# and otherwise the administrator, once.
 	server_login="${login_user:-$(read_env TEST_ADMIN_USERNAME "$dir/.env")}"
-	if [ -n "${login_user:-}" ] || { [ -n "$server_login" ] && [ ! -s "$dir/target/site/login" ]; }; then stop_processes; fi
+	if [ -n "${login_user:-}" ] || { [ -n "$server_login" ] && [ ! -s "$dir/target/site/login" ]; } || outdated; then
+		stop_processes
+	fi
 	start_site
 	verify_site
-	review_requests
+	example_data
 	[ -d "$(read_env TILES_PATH "$dir/.env")" ] || echo "note: no map tiles at TILES_PATH, so the map has no base map"
 	echo "site: http://localhost:$port  (database $database, $dir)"
 }
@@ -1054,8 +1118,8 @@ run() {
 		return
 	fi
 	case "$command" in
-	create | site | routes | stop | status | accounts | remove) ;;
-	*) die "usage: worktree.sh create|site|routes|stop|status|accounts|remove [--name=NAME] | hint" ;;
+	create | site | dev | reset | routes | stop | status | accounts | remove) ;;
+	*) die "usage: worktree.sh create|site|dev|reset|routes|stop|status|accounts|remove [--name=NAME] | hint" ;;
 	esac
 	# On a production machine the checkout's binary is the live one: nothing here may stop, build or remove it.
 	require_docker_host || exit 1
@@ -1065,7 +1129,7 @@ run() {
 		redis_port="$(stack_port REDIS_PORT "${TURLINK_REDIS_PORT:-}" 6390)"
 	fi
 	if [ -n "$features" ]; then check_options; fi
-	if [[ "$command" = create || "$command" = site ]]; then
+	if [[ "$command" = create || "$command" = site || "$command" = dev || "$command" = reset ]]; then
 		add_main_features
 		# Reads the user agent for what was added.
 		if [ -n "$features" ]; then check_options; fi
@@ -1078,6 +1142,8 @@ run() {
 	target
 	case "$command" in
 	site) setup_site ;;
+	dev) dev ;;
+	reset) reset_site ;;
 	routes) copy_routes ;;
 	stop)
 		lock_worktree

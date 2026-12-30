@@ -53,12 +53,14 @@ passkeys user_id
 $(copied_tables "$root/bin/sync-tables.txt")"
 
 # Whether the account in TO has no row in any of these, nor a trip that it deleted. A route that was put there
-# (bin/review-requests.mjs) and not sent in has no terms, and does not count.
+# (bin/example-data.mjs) and not sent in has no terms, and does not count. Nor do the example walks, by their made-up ids.
 is_empty() {
 	local table key query="SELECT true"
 	while read -r table key; do
 		[ "$table" != contributed_routes ] ||
 			table="contributed_routes r JOIN contributed_route_versions v ON v.route_id = r.id AND v.terms <> ''"
+		[ "$table" != trips ] ||
+			table="(SELECT * FROM trips WHERE uuid::text NOT LIKE '00000000-0000-4000-8000-%') trips"
 		case "$key" in user_id | owner_id) query="$query AND NOT EXISTS (SELECT FROM $table WHERE $key = u.id)" ;; esac
 	done <<<"$tables"$'\n'"deleted_trips user_id"
 	[ "$(on "$to" <<<"$query FROM users u WHERE username = :'account';")" = t ]

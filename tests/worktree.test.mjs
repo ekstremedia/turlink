@@ -1,6 +1,8 @@
 /** A site of its own for a worktree (`bin/worktree.sh`): in a scratch repository, with stubbed tools. */
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { once } from 'node:events';
+import { existsSync, readFileSync, realpathSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { join } from 'node:path';
 import test from 'node:test';
 import {
@@ -225,7 +227,7 @@ test('a site whose branch cannot make the accounts starts without them, and says
 // Run from a checkout whose script is older, a new site would quietly miss what its own branch copies.
 test('the test user’s requests are added to a running site when the main checkout has both accounts', async (t) => {
     const { root, main, git, ok, tool, read } = await scratch(t);
-    const script = join(main, 'bin/review-requests.mjs');
+    const script = join(main, 'bin/example-data.mjs');
     write(script, `#!/bin/sh\necho "review $*" >> "${root}/app.log"\n[ ! -f "${root}/review.fails" ]\n`, 0o755);
     git(main, 'add', 'bin');
     git(main, 'commit', '-q', '-m', 'Review requests');
@@ -241,7 +243,7 @@ test('the test user’s requests are added to a running site when the main check
 
     writeFileSync(join(root, 'review.fails'), '');
     const failed = ok(tool, 'site', { args: ['name=trial'] });
-    assert.match(failed.stdout, /note: the test user's requests are not all there/);
+    assert.match(failed.stdout, /note: the example walks and requests are not all there/);
 });
 
 test("a site is filled by its own branch's scripts, wherever make is run", async (t) => {
@@ -459,9 +461,81 @@ test('a second run changes nothing', async (t) => {
     assert.equal(readFileSync(join(directory, '.env'), 'utf8'), before.env);
     assert.equal(readFileSync(join(directory, '.env.testing'), 'utf8'), before.testing);
     assert.equal(read('npm.log'), before.npm);
-    assert.equal(read('cargo.log'), before.cargo);
+    assert.equal(read('cargo.log'), before.cargo.repeat(3), 'Cargo is asked each time what changed');
     assert.deepEqual(running(directory), before.processes);
     assert.equal(read('psql.log').match(/CREATE DATABASE/g).length, 2);
+});
+
+test('a site is built again when its code changed, and only the part that did', async (t) => {
+    const { root, ok, tool, read, site } = await scratch(t);
+    const directory = site('trial');
+    const again = () => ok(tool, 'site', { args: ['name=trial'] });
+    const builds = () => read('npm.log').match(/run build$/gm).length;
+    const first = running(directory);
+
+    // A file's time has whole seconds here.
+    const later = new Date(Date.now() + 5000);
+    const component = join(directory, 'resources/js/Changed.vue');
+    write(component, '<template />\n');
+    utimesSync(component, later, later);
+    writeFileSync(join(directory, 'public/hot'), 'http://localhost:1\n');
+    again();
+    assert.equal(builds(), 2, 'a dev server that is gone does not count');
+
+    const rust = running(directory);
+    writeFileSync(join(root, 'application'), `${application(root)}# changed\n`);
+    utimesSync(component, new Date(0), new Date(0));
+    again();
+    assert.equal(builds(), 2);
+    assert.notEqual(running(directory).server, rust.server, 'the server runs what was built');
+    assert.notEqual(rust.server, first.server);
+});
+
+test('make dev starts the site, and then the dev server unless one runs', async (t) => {
+    const { ok, tool, read, site } = await scratch(t);
+    const directory = site('trial');
+    const before = running(directory);
+    const component = join(directory, 'resources/js/Changed.vue');
+    write(component, '<template />\n');
+    utimesSync(component, new Date(Date.now() + 5000), new Date(Date.now() + 5000));
+    ok(tool, 'dev', { args: ['name=trial'] });
+    assert.equal(read('npm.log').match(/run build$/gm).length, 1, 'Vite needs no build');
+    assert.match(read('npm.log'), /^turlink-web-trial run dev:vite$/m);
+    assert.deepEqual(running(directory), before);
+
+    const vite = createServer().listen(0, '127.0.0.1');
+    await once(vite, 'listening');
+    t.after(() => vite.close());
+    const address = `http://localhost:${vite.address().port}`;
+    writeFileSync(join(directory, 'public/hot'), address);
+    assert.match(
+        ok(tool, 'dev', { args: ['name=trial'] }).stdout,
+        new RegExp(`running for this site already: ${address}`),
+    );
+    assert.equal(read('npm.log').match(/dev:vite/g).length, 1);
+});
+
+test('make site-reset empties the site’s own database after asking, and fills it again', async (t) => {
+    const { ok, make, tool, read, site } = await scratch(t);
+    const directory = site('trial');
+    const other = site('other');
+    const photo = join(directory, 'storage/app/private/route-photos/1/full.avif');
+    write(photo, 'made up');
+    const before = running(directory);
+    const neighbour = running(other);
+
+    assert.notEqual(make(tool, 'site-reset', { args: ['name=trial'], input: 'n\n' }).status, 0);
+    assert.deepEqual(running(directory), before);
+    assert.doesNotMatch(read('psql.log'), /DROP/);
+
+    const run = ok(tool, 'site-reset', { args: ['name=trial'], input: 'y\n' });
+    assert.match(run.stdout, /dropped database turlink_wtrial\ncreated database turlink_wtrial\n/);
+    assert.deepEqual(read('psql.log').match(/DROP DATABASE[^;]*?"[^"]+"/g), [
+        'DROP DATABASE IF EXISTS "turlink_wtrial"',
+    ]);
+    assert.notEqual(running(directory).server, before.server);
+    assert.deepEqual(running(other), neighbour);
+    assert.ok(!existsSync(photo));
 });
 
 test("the main checkout's compiled dependencies are cloned, and never its binary", async (t) => {

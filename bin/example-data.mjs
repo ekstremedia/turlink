@@ -1,31 +1,35 @@
 #!/usr/bin/env node
 /**
- * Gives a worktree's site something for the administrator to answer, all from the test user: a friend request, a
- * suggested route, and four photos on a published route, two along it and one on each of two markers. `make worktree`
- * and `make site` run it (bin/worktree.sh). The routes and the photos are in tests/fixtures/review-requests, so that
- * every developer gets the same.
+ * Gives a worktree's site something to try things on, the same for every developer. `make worktree`, `make site` and
+ * `make site-reset` run it (bin/worktree.sh).
  *
- *   review-requests.mjs DATABASE SITE
+ *   - Walks for the administrator, the test user and a second test user, `vennvennesen`, who is the administrator's
+ *     friend, has the test user's password and shares a walk with them (bin/lib/example-walks.mjs).
+ *   - A request of each kind for the administrator to answer: a friend request, a suggested route and four photos from
+ *     the test user, and a suggested change and a report from the second one.
+ *
+ *   example-data.mjs DATABASE SITE
  *
  * DATABASE is the site's own, written with libpq's variables (PGHOST, PGPASSWORD …). SITE is the worktree, running, with
- * TEST_USER_… and TEST_ADMIN_… in its .env.
+ * TEST_USER_… and TEST_ADMIN_… in its .env. The routes and photos are in tests/fixtures/review-requests.
  *
- * Nothing here sends mail: the rows are written without the app's notices, and the photos are sent with a token made
- * here, as signing in would warn the owner. What the administrator answers afterwards is mailed as usual. The markers
- * are written as an approved edit, because only a published marker can have a photo. What is there already stays.
+ * Nothing here sends mail: the rows are written without the app's notices, and the API is called with tokens made here,
+ * as signing in would warn the owner. What is answered afterwards is mailed as usual. The markers with photos are written
+ * as an approved edit, because only a published marker can have one. What is there already stays.
  */
 import { spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseEnv } from 'node:util';
+import { sendWalks } from './lib/example-walks.mjs';
 
 const alphabet = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
 const fixture = (name) => readFileSync(new URL(`../tests/fixtures/review-requests/${name}`, import.meta.url));
 const pictures = ['1.jpg', '2.jpg'];
 
 function fail(message) {
-    console.error(`review-requests: ${message}`);
+    console.error(`example-data: ${message}`);
     process.exit(1);
 }
 
@@ -123,51 +127,109 @@ SELECT t.id, a.id, now(), now() FROM users t CROSS JOIN users a
 ON CONFLICT DO NOTHING;
 COMMIT;`;
 
-const admit = `INSERT INTO api_tokens (user_id, token_hash, name, created_at, updated_at)
-SELECT id, :'hash', 'review-requests', now(), now() FROM users WHERE username = :'tester';`;
+/** The second test user, a friend of the administrator since a month ago. The social activity of it is old news. */
+const introduce = `
+BEGIN;
+SET LOCAL turlink.friend_mail = 'off';
+INSERT INTO users (name, username, email, email_verified_at, password, created_at, updated_at)
+SELECT 'Venn Vennesen', :'friend', 'venn@test.no', now(), password, now(), now() FROM users WHERE username = :'tester'
+ON CONFLICT DO NOTHING;
+INSERT INTO friendships (requester_id, addressee_id, state, accepted_at, created_at, updated_at)
+SELECT f.id, a.id, 'accepted', now() - interval '30 days', now() - interval '31 days', now() - interval '30 days'
+  FROM users f CROSS JOIN users a WHERE f.username = :'friend' AND a.username = :'admin'
+   AND NOT EXISTS (SELECT FROM blocks WHERE (blocker_id, blocked_id) IN ((f.id, a.id), (a.id, f.id)))
+ON CONFLICT DO NOTHING;
+COMMIT;`;
 
-async function ask(url, options) {
-    const response = await fetch(url, { ...options, signal: AbortSignal.timeout(60_000) });
-    if (!response.ok) fail(`the site answered ${response.status} to ${new URL(url).pathname}`);
-    return response.json();
+/** A change to the published route and a report about it, from the second test user, each unless there has been one. */
+const comment = `
+BEGIN;
+CREATE TEMP TABLE given ON COMMIT DROP AS
+SELECT v.*, (SELECT id FROM users WHERE username = :'friend') AS friend,
+       ST_LineInterpolatePoint(v.geom, 0.5) AS middle, ST_LineInterpolatePoint(v.geom, 0.7) AS further
+  FROM contributed_routes c JOIN contributed_route_versions v ON v.id = c.published_version
+ WHERE c.id = :'route'::uuid AND c.latest_version = c.published_version;
+INSERT INTO route_reports (id, owner_id, route_id, target, category, message, observed_on, lon, lat, locale)
+SELECT gen_random_uuid(), friend, route_id, 'community:' || id, 'obstruction',
+       'Et tre har falt over stien. Det går an å gå rundt på venstre side.', current_date - 1, ST_X(middle), ST_Y(middle), 'nb'
+  FROM given WHERE NOT EXISTS (SELECT FROM route_reports r WHERE r.route_id = given.route_id AND r.owner_id = friend);
+WITH edit AS (
+    INSERT INTO contributed_route_versions (route_id, revision, base_revision, submitted_by, snapshot, title, folded,
+               activity, geom, preview, follow_line, locale, terms)
+    SELECT route_id, revision + 1, revision, friend,
+           snapshot || jsonb_build_object('editor', :'friend', 'changes', 'La til en rasteplass med benk.',
+               'places', coalesce(snapshot->'places', '[]') || jsonb_build_object('kind', 'bench', 'name', 'Testbenk',
+                   'note', 'Fin plass for en pause.', 'lon', round(ST_X(further)::numeric, 6),
+                   'lat', round(ST_Y(further)::numeric, 6))),
+           title, folded, activity, geom, preview, follow_line, locale, ''
+      FROM given WHERE NOT EXISTS (
+          SELECT FROM contributed_route_versions v WHERE v.route_id = given.route_id AND v.submitted_by = friend)
+    RETURNING id, route_id
+)
+UPDATE contributed_routes c SET latest_version = edit.id, updated_at = now() FROM edit WHERE c.id = edit.route_id;
+COMMIT;`;
+
+const admit = `INSERT INTO api_tokens (user_id, token_hash, name, created_at, updated_at)
+SELECT id, :'hash', 'example-data', now(), now() FROM users WHERE username = :'username';`;
+
+/** Calls the site's API as each person, with tokens that live only as long as this script. */
+function visitor(to, origin, names) {
+    const tokens = Object.fromEntries(
+        Object.entries(names).map(([who, username]) => {
+            const token = `tl_${randomBytes(43).reduce((text, byte) => text + alphabet[byte % 62], '')}`;
+            const hash = createHash('sha256').update(token).digest('hex');
+            psql(to, admit, { hash, username });
+            process.on('exit', () => psql(to, `DELETE FROM api_tokens WHERE token_hash = :'hash';`, { hash }));
+            return [who, token];
+        }),
+    );
+    return async (who, method, path, body, accept = []) => {
+        const response = await fetch(`${origin}/api${path}`, {
+            method,
+            headers: {
+                accept: 'application/json',
+                'content-type': 'application/json',
+                authorization: `Bearer ${tokens[who]}`,
+            },
+            body: body && JSON.stringify(body),
+            signal: AbortSignal.timeout(60_000),
+        });
+        if (!response.ok && !accept.includes(response.status))
+            fail(`the site answered ${response.status} to ${method} ${path}`);
+        return { status: response.status, data: response.ok ? await response.json() : null };
+    };
 }
 
-/** The markers and the photos on the published route. The token lives only as long as this takes. */
-async function sendPhotos({ to, origin, names }) {
-    const row = fixture('route.json').toString();
-    const route = JSON.parse(row).id;
-    const wanted = JSON.parse(psql(to, furnish(row), { route, ...names }));
-
-    const token = `tl_${randomBytes(43).reduce((text, byte) => text + alphabet[byte % 62], '')}`;
-    const hash = createHash('sha256').update(token).digest('hex');
-    psql(to, admit, { hash, tester: names.tester });
-    process.on('exit', () => psql(to, `DELETE FROM api_tokens WHERE token_hash = :'hash';`, { hash }));
-    const headers = {
-        accept: 'application/json',
-        'content-type': 'application/json',
-        authorization: `Bearer ${token}`,
-    };
-
-    // In the order they are sent, also those that have been approved since.
-    const album = `${origin}/api/route-photos/for/route/${route}`;
-    const sent = (await ask(album, { headers })).photos.length;
+/** The markers and the photos on the published route, in the order they are sent, also those approved since. */
+async function sendPhotos(request, wanted, route) {
+    const album = `/route-photos/for/route/${route}`;
+    const sent = (await request('tester', 'GET', album)).data.photos.length;
     for (const [index, place] of wanted.photos.entries()) {
         if (index < sent) continue;
         const image = fixture(pictures[index % pictures.length]).toString('base64');
-        const body = JSON.stringify({ ...place, image, revision: wanted.revision, public: true });
-        await ask(album, { method: 'POST', headers, body });
+        await request('tester', 'POST', album, { ...place, image, revision: wanted.revision, public: true });
     }
 }
 
 const [to, site] = process.argv.slice(2);
-if (!site) fail('usage: review-requests.mjs DATABASE SITE');
+if (!site) fail('usage: example-data.mjs DATABASE SITE');
 // Never the main checkout's own database (bin/worktree.sh names the others).
 if (!/^turlink_w[a-z0-9_]+$/.test(to)) fail(`${to} is not the database of a worktree’s site`);
 const env = parseEnv(readFileSync(join(site, '.env'), 'utf8'));
 if (!/^http:\/\/localhost:\d+$/.test(env.APP_URL)) fail('that is not a local site');
-const names = { admin: env.TEST_ADMIN_USERNAME.toLowerCase(), tester: env.TEST_USER_USERNAME.toLowerCase() };
+const [admin, tester] = [env.TEST_ADMIN_USERNAME, env.TEST_USER_USERNAME].map((name) => name.toLowerCase());
+const names = { admin, tester, friend: 'vennvennesen' };
 
+psql(to, introduce, names);
 psql(to, befriend, names);
-psql(to, furnishSuggestion(fixture('suggestion.json')), { tester: names.tester });
-await sendPhotos({ to, origin: env.APP_URL, names });
-console.log(`the test user’s requests wait for the administrator: ${env.APP_URL}/admin/turforslag`);
+psql(to, furnishSuggestion(fixture('suggestion.json')), { tester });
+const published = fixture('route.json').toString();
+const route = JSON.parse(published).id;
+const wanted = JSON.parse(psql(to, furnish(published), { route, admin, tester }));
+
+const request = visitor(to, env.APP_URL, names);
+await sendPhotos(request, wanted, route);
+await sendWalks(request, names);
+// Last: a change that waits keeps the published version from being changed above.
+psql(to, comment, { route, friend: names.friend });
+console.log(`walks and requests from the test users are there: ${env.APP_URL}/admin/turforslag`);
