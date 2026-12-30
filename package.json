@@ -54,6 +54,7 @@
         "@modelcontextprotocol/sdk": "1.32.3",
         "@playwright/test": "^1.66.1",
         "@types/node": "^26.6.12",
+        "@vitest/coverage-v8": "5.1.2",
         "axe-core": "4.14.1",
         "concurrently": "^10.1.0",
         "fake-indexeddb": "^6.2.9",

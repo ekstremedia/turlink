@@ -264,9 +264,10 @@ html:has(.map-screen) {
     white-space: nowrap;
     container-type: inline-size;
 }
-/* Large letters grow as far as their button and no further: "Buscar rutas" is 6.2 times as wide as its type is high. */
+/* Large letters grow as far as their button and no further: "Create route" is 6.23 times as wide as its type is high, and wider
+   where each letter is set on a whole pixel, as on Linux. */
 .map-act > svg + span {
-    font-size: min(1em, 100cqi / 6.2);
+    font-size: min(1em, 100cqi / 6.5);
 }
 .map-act .map-badge {
     top: -1px;

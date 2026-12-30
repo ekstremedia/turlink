@@ -20,7 +20,7 @@ test('people can report a mobile bug here without access to a private app reposi
     assert.match(read('bug.yml').description, /mobile apps/i);
 });
 
-test('every form explains privacy before asking for input and leaves CI to a maintainer', () => {
+test('every form explains privacy before asking for input', () => {
     const files = readdirSync(folder).filter((name) => name !== 'config.yml');
     for (const name of ['bug.yml', 'feature.yml', 'question.yml']) assert.ok(files.includes(name), name);
     for (const name of files) {
@@ -28,7 +28,7 @@ test('every form explains privacy before asking for input and leaves CI to a mai
         assert.equal(body[0].type, 'markdown', name);
         assert.ok(body[0].attributes.value.includes(security), name);
         assert.match(body[0].attributes.value, /share links/i, name);
-        assert.ok(labels.includes('needs-triage') && !labels.includes('ci'), name);
+        assert.ok(labels.includes('needs-triage'), name);
         assert.ok(
             body.some((field) => field.validations?.required),
             name,

@@ -29,6 +29,7 @@ import {
     plot,
     pressRoute,
     stubImagery,
+    zoneMade,
 } from './support';
 
 test.setTimeout(120_000);
@@ -1314,12 +1315,7 @@ test.describe('the map screen: dialogs, placing a zone, notes and the Satellite 
             await expect(page.getByTestId('map-zone-placing')).toBeVisible();
             await judgeOpen(page, 'placing a zone', 'top', 'main');
             await page.getByTestId('map-zone-confirm').click();
-            // The settings come back with the zone in their list; Escape closes them. The list fills first, behind the closed
-            // dialog, so the dialog itself is what to wait for.
-            await expect(page.getByTestId('map-zones').locator('li')).toHaveCount(1);
-            await expect(page.getByTestId('map-settings')).toBeVisible();
-            await page.keyboard.press('Escape');
-            await expect(page.getByTestId('map-settings')).toBeHidden();
+            await zoneMade(page);
 
             // A walk with the network gone: the browser's note and the offline note are on the screen together.
             await page.getByTestId('map-record').click();

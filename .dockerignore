@@ -2,8 +2,6 @@ target
 node_modules
 public/build
 storage
-# Original camera files for local testing.
-images/gravdalsrunden
 .env
 .env.*
 !.env.example

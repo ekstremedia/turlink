@@ -122,7 +122,9 @@ describe('the map', () => {
         expect(release).toHaveBeenCalled();
         // Only the preview belongs on the map until Back.
         expect(fake.dots()).toEqual([]);
-        expect(server.asked.filter((asked) => asked.url.includes(uuid(3))).map(({ url }) => url)).toEqual([
+        // The photos come from a file of their own that may be loaded before or after this, and have their own tests.
+        const urls = server.asked.map(({ url }) => url).filter((url) => !url.includes('/photos?'));
+        expect(urls.filter((url) => url.includes(uuid(3)))).toEqual([
             `/api/routes/${uuid(3)}?revision=12&part=0`,
             `/api/routes/${uuid(3)}/line?revision=12`,
             `/api/routes/${uuid(3)}/reports?revision=12`,

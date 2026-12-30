@@ -290,7 +290,7 @@ async fn a_tool_page_sends_only_the_texts_it_shows(app: Application) {
         "nav.profile",
     ];
     assert!(
-        keys.iter().all(|key| ["common.", "gpx.", "units."]
+        keys.iter().all(|key| ["common.", "gpx.", "photos.", "units."]
             .iter()
             .any(|prefix| key.starts_with(prefix))
             || toolbar.contains(key)),

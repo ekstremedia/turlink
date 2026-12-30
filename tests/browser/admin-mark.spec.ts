@@ -699,7 +699,9 @@ test('walking Mark accepts friends and shares the whole walk with each open map 
                 .poll(() =>
                     page.locator('[data-map="host"]').evaluate((host) => {
                         const map = (host as any)[Symbol.for('turlink.live-map')].map;
+                        // The line is away while a new position waits to be confirmed.
                         return (
+                            !!map.getLayer('live-friend') &&
                             map.getPaintProperty('live-friend', 'line-opacity') === 1 &&
                             map.queryRenderedFeatures({ layers: ['live-friend'] }).length > 0
                         );
