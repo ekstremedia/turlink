@@ -52,6 +52,12 @@ query plans and timings. It needs [uv](https://docs.astral.sh/uv/) and reads the
 metadata, including IDs and account status. See `deployment/postgres/mcp-role.sql` for the exact grants. A new
 table must be granted there or named as kept out, or `cargo test --test mcp_role` fails.
 
+For [a second clone](getting-started.md#a-second-clone), replace `5440` in **both** commands below with its
+`DB_PORT`. Point the agent at the same port before starting it. For example, with port `15440`, set
+`TURLINK_MCP_DATABASE_URI=postgresql://turlink_mcp@127.0.0.1:15440/turlink` in the environment of Claude Code or
+Antigravity. For Codex, change `DATABASE_URI` locally in `.codex/config.toml`. Keep that edit out of Git.
+The default port may reach another checkout’s database.
+
 After migrations, make the role with a password of its own. The first command stores a 48-digit hexadecimal
 password in `~/.pgpass`. Skip it if you already made this entry. To refresh grants, repeat the second command.
 

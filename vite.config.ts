@@ -84,6 +84,21 @@ export default defineConfig({
                 return { define: { __MARK_TEXTS__: JSON.stringify(texts) } };
             },
         },
+        {
+            name: 'relative-manifest-paths',
+            apply: 'build',
+            // Vite uses an absolute source name for CSS imported with ?url. The manifest is public.
+            generateBundle: {
+                order: 'post',
+                handler(_, bundle) {
+                    const manifest = bundle['manifest.json'];
+                    if (manifest?.type !== 'asset') return;
+                    // Include the opening quote so a root like /app cannot match inside a relative name.
+                    const prefix = JSON.stringify(this.environment.config.root + '/').slice(0, -1);
+                    manifest.source = Buffer.from(manifest.source).toString().replaceAll(prefix, '"');
+                },
+            },
+        },
         laravel({
             input: 'resources/js/app.ts',
             refresh: ['resources/views/**'],

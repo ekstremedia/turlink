@@ -60,7 +60,7 @@ jobs:
               with:
                   components: rustfmt, clippy
 
-            # `--workspace` also covers crates/turlink-core, which the web application does not depend on.
+            # `--workspace` checks the web app, the shared core and its WebAssembly bridge.
             - name: Check formatting
               run: cargo fmt --all --check
 
@@ -70,6 +70,9 @@ jobs:
 
             - name: Lint
               run: cargo clippy --workspace --all-targets -- -D warnings
+
+            - name: Check Rust documentation and links
+              run: RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked
 
             # The version the Docker image has.
             - uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908 # v2

@@ -196,14 +196,14 @@ pub struct Position {
     /// or like one. 0 without a text.
     pub rank: i32,
     /// 0 a followable outing that starts inside, 1 another outing whose start is shown and inside, 2 the rest,
-    /// 3 a route that is one marked line or loop [too short to be a walk](SHORT_LINE_M).
+    /// 3 a marked line or loop shorter than 500 m excluding boat crossings.
     pub tier: i32,
     /// From the middle of the area to the start, for tiers 0 and 1, otherwise to the line.
     pub metres: i64,
     pub id: Uuid,
 }
 
-/// Why a result cannot be followed, or not as one line ([`Follow::Lines`]).
+/// Why a result cannot be followed at all or can only be followed as [separate lines](super::itinerary::Course::Lines).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NoFollow {
     /// A marked route with branches: there is no one way through it.
@@ -215,7 +215,7 @@ pub enum NoFollow {
     /// One marked line, over what may be sent to be followed ([`Ceilings::line_points`], [`Ceilings::line_bytes`]), or
     /// a part that branches of a route that is over it in all its lines.
     TooLong,
-    /// A marked route that a suspension closes some of ([`closed_in_part`]).
+    /// A [suspension](super::closing) closes at least part of the marked route.
     PartClosed,
     /// Under half a metre of marked line, which is told as none.
     TooShort,

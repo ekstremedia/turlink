@@ -1,7 +1,7 @@
 //! "Is it still you?", answered with the password before a passkey is added. A passkey is the other way
 //! (`passkey_confirmations`). Either one records a recent sign-in and nothing more: the door of `/admin` has its
-//! own (`handlers::admin::confirmations`), which this never opens. [`ConfirmPassword`] and [`verify_password`]
-//! are what the door and the app's `POST /api/passkeys/options` ask with too.
+//! own (`handlers::admin::confirmations`), which this never opens. The admin form also uses [`ConfirmPassword`].
+//! Both forms and the app's `POST /api/passkeys/options` share the same password check and limit on attempts.
 
 use std::fmt::Display;
 

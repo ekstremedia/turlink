@@ -16,7 +16,7 @@ import {
 
 type Reconcile = (fresh: Fresh) => Promise<void>;
 
-/** How often the map reads the counts of friend requests and shared trips where no socket hints at a new one. */
+/** How often to refresh visible lists and counts where the server has no socket. */
 const COUNTS_MS = 60_000;
 
 /** Private map refreshes never load a closed Friends panel or mark the finder seen. */
@@ -158,7 +158,7 @@ const HINT_MS = 250;
 
 /** What only some listeners need. */
 interface ListenOptions {
-    /** Standalone Friends and the open trip sheet need fresh lists when the server has no socket. */
+    /** Refresh the profile count, standalone Friends or the open trip share sheet without a socket. */
     pollLists?: boolean;
     /** Hears of the socket itself: it was lost, it joined the channel, a hint arrived, or the server has none. */
     signal?: (event: 'lost' | 'joined' | 'changed' | 'off') => void;

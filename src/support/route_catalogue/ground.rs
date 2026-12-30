@@ -198,7 +198,7 @@ pub struct Ground {
     pub gap_m: Option<f64>,
     /// The lines that are one of [`Kind::TwinLines`] beside an earlier one.
     pub later_twins: HashSet<usize>,
-    /// The lines whose ground there is also without them ([`left_out`]): the later twins and those that lie on others.
+    /// Lines that other lines cover completely, including the later of each pair of twins.
     pub left_out: HashSet<usize>,
     pub effort: Effort,
 }

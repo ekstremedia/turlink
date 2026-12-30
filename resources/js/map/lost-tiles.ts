@@ -48,11 +48,13 @@ const keyOf = (sourceId: string, at?: At) => (at ? `${sourceId}/${at.z}/${at.x}/
 
 /** Whether a source is one of ours to ask for again: an archive, the contours made of one, or the imagery. */
 function isFetched(source: Source | undefined): source is Fetched {
-    const { type, tiles, url } = (source ?? {}) as Partial<Fetched>;
+    // An image source such as the radar keeps Tile objects in `tiles`. Only tile sources keep addresses there.
+    if (!source || (source.type !== 'vector' && source.type !== 'raster-dem' && source.type !== 'raster')) return false;
+    const { type, tiles, url } = source as Fetched;
     const address = tiles?.[0] ?? url ?? '';
     return (
         address.startsWith('pmtiles:') ||
-        source?.id === CONTOUR_SOURCE ||
+        source.id === CONTOUR_SOURCE ||
         (type === 'raster' && address.startsWith('https:'))
     );
 }
@@ -141,14 +143,22 @@ export function watchLostTiles(map: MapLibreMap, options: Options): LostTiles {
     /** Asks for what is missing of one source, and says whether there were too many requests. */
     async function askFor(source: Fetched): Promise<boolean> {
         const parts = [...lost].filter(([, part]) => part.source === source);
+        // All of this source's tiles may have arrived while another source was being read.
+        const first = parts[0];
+        if (!first) return false;
         if (!may(source)) {
             for (const [key] of parts) drop(key);
             return false;
         }
         // The first alone: with no network, or a server that has enough to do, the others are not tried.
-        const answers = [await read(parts[0]![1])];
-        if (works(answers[0]!) && may(source))
-            answers.push(...(await Promise.all(parts.slice(1).map(([, part]) => read(part)))));
+        const status = await read(first[1]);
+        const answers = [status];
+        if (works(status) && may(source)) {
+            const rest = parts
+                .slice(1)
+                .map(([key, part]) => (lost.get(key) === part ? read(part) : Promise.resolve(0)));
+            answers.push(...(await Promise.all(rest)));
+        }
         if (!may(source)) return false;
 
         const here: typeof parts = [];

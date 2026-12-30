@@ -37,7 +37,9 @@ pub async fn store(
 
 /// Fields that belong to the original walk are not editable by a contributor.
 pub(super) struct Base {
+    /// The published revision the contributor started from.
     pub(super) revision: i64,
+    /// The published route, including the original walk’s details that the edit must preserve.
     pub(super) snapshot: Value,
 }
 

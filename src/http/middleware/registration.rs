@@ -22,8 +22,8 @@ struct SubmittedProof {
 
 /// Refuses to create an account while registration is closed: the site's form goes back to its page, which says
 /// so, and an app gets a `422` with the key. It runs before the form's rules, which look names and addresses
-/// up and would tell which of them have an account. Simulated Mark's own sign-up on a developer's site passes
-/// ([`sets_up_mark`]).
+/// up and would tell which of them have an account. A developer can still set up Mark, the simulated walker,
+/// on a local site while registration is closed.
 #[middleware]
 pub async fn while_registration_is_open(mut request: Request, next: Next) -> laravel::Result<Response> {
     if !features::can_register().await? {

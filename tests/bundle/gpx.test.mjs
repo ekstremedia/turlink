@@ -16,7 +16,7 @@
  */
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename, join, win32 } from 'node:path';
 import test from 'node:test';
 import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
 
@@ -131,6 +131,15 @@ function gpxFiles() {
 
 /** The JavaScript files of an entry the browser loads for it, as the manifest lists them. */
 const scriptsOf = (entry) => [entry.file, ...(entry.assets ?? [])].filter((name) => /\.m?js$/.test(name));
+
+test('the public manifest keeps build machine paths out of its keys and source names', () => {
+    for (const [key, entry] of Object.entries(manifest)) {
+        // win32.isAbsolute also recognises paths beginning with a slash.
+        for (const name of [key, entry.src, entry.file]) {
+            if (name) assert.ok(!win32.isAbsolute(name), 'expected project-relative names in the build manifest');
+        }
+    }
+});
 
 test('no MapLibre in anything the /gpx page loads up front', () => {
     for (const [role, file] of Object.entries(gpxFiles())) {

@@ -91,7 +91,7 @@ async function move(options, parent, interrupt, cutoff) {
         report(current);
         while (!interrupt.signal.aborted && current.status === 'walking') {
             try {
-                const delay = Math.max(0, Date.parse(current.nextDueAt) - Date.now());
+                const delay = driverPatience.untilStep(current.nextDueAt);
                 await wait(delay, undefined, { signal: interrupt.signal });
                 current = await driver.step('advance', interrupt.signal);
                 report(current);

@@ -1,5 +1,5 @@
 name: Bug report
-description: Report a problem with the website, API or more than one app
+description: Report a problem with the website, API or mobile apps
 labels: [bug, needs-triage]
 body:
     - type: markdown
@@ -25,7 +25,7 @@ body:
       id: where
       attributes:
           label: Where did this happen?
-          description: Name the page or API call and the app or browser version. For a local installation, include the commit if known.
+          description: Name the page, screen or API call and the app or browser version. For a local installation, include the commit if known.
           placeholder: Map, Firefox on Android
       validations:
           required: true

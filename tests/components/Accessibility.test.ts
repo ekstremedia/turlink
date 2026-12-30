@@ -33,6 +33,7 @@ import { mountVapor, nextTick } from './mount';
 // The map needs WebGL, which jsdom has not: the page gets a stand-in (the real one is checked in the browser).
 vi.mock('../../resources/js/map', () => ({
     startTripMap: () => ({
+        viewer: { getMap: () => null },
         destroy: () => {},
         setTrack: () => {},
         setSuggestions: () => {},
@@ -43,10 +44,15 @@ vi.mock('../../resources/js/map', () => ({
 
 const LANGUAGES = { nb, nn, en, es } as Record<string, Messages>;
 const wasm = readFileSync('resources/wasm/turlink_core.wasm');
-const languages = Object.keys(LANGUAGES).map((code) => ({ code, name: code, href: `/${code}/gpx` }));
+const languages = [
+    { code: 'nb', name: 'Norsk bokmål', href: '/gpx' },
+    { code: 'nn', name: 'Nynorsk', href: '/nn/gpx' },
+    { code: 'en', name: 'English', href: '/en/gpx' },
+    { code: 'es', name: 'Español', href: '/es/gpx' },
+];
 
 /** Everything that can take the focus or be pressed, as a screen reader would list it. */
-const OPERABLE = 'button, summary, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"]), [role="slider"]';
+const OPERABLE = 'button, a[href], summary, input, select, textarea, [tabindex]:not([tabindex="-1"]), [role="slider"]';
 
 /** The text of an element as a name is made of it: what is shown or hidden from the eye but not from a screen reader. */
 function textOf(element: Element): string {
@@ -86,7 +92,7 @@ function nameOf(element: Element): string {
         }
         return '';
     }
-    return ['button', 'summary', 'a'].includes(element.tagName.toLowerCase()) ? textOf(element) : '';
+    return ['button', 'a', 'summary'].includes(element.tagName.toLowerCase()) ? textOf(element) : '';
 }
 
 /** What this page says about one element, for a failure to be found: its tag and its data attributes. */
@@ -126,7 +132,7 @@ function nameProblems(host: HTMLElement): string[] {
     // (What is in a dialog that is not open is not in the page for a screen reader: the Help dialog's example button
     // has the row's words on purpose.)
     for (const element of operable.filter(
-        (item) => item.matches('button, a[href]') && !item.closest('dialog:not([open])'),
+        (item) => item.matches('button, a[href], summary') && !item.closest('dialog:not([open])'),
     )) {
         const key = `${element.tagName}:${nameOf(element)}`;
         const twin = seen.get(key);
@@ -180,7 +186,7 @@ const click = async (host: HTMLElement, selector: string) => {
 };
 
 describe('the page, in every language, with a trip open and every tool out', () => {
-    for (const locale of Object.keys(LANGUAGES)) {
+    for (const { code: locale, name } of languages) {
         it(`${locale}: names every control, hides every drawing and says what each region is`, async () => {
             const host = mountPage(locale);
             // Before anything is open: the drop zone, the example, the drawing, the language links.
@@ -226,12 +232,13 @@ describe('the page, in every language, with a trip open and every tool out', () 
             // Live regions are in the page from the start, so a screen reader reads what appears in them.
             expect(host.querySelectorAll('[role="status"]').length).toBeGreaterThanOrEqual(4);
             expect(host.querySelector('[role="alert"]')).not.toBeNull();
-            // The disclosure names the current language, and each link says its own language.
-            const menu = host.querySelector('header details.lang')!;
-            expect(nameOf(menu.querySelector('summary')!)).toBe(`${LANGUAGES[locale]!['common.language']}: ${locale}`);
-            expect([...menu.querySelectorAll('a')].map((link) => link.getAttribute('lang'))).toEqual(
-                Object.keys(LANGUAGES),
-            );
+            // The closed switcher names the current language. Its links each use their own language.
+            const menu = host.querySelector('.toolbar details.lang')!;
+            expect(nameOf(menu.querySelector('summary')!)).toBe(`${LANGUAGES[locale]!['common.language']}: ${name}`);
+            const links = [...menu.querySelectorAll('a')];
+            expect(links.map((link) => link.getAttribute('lang'))).toEqual(Object.keys(LANGUAGES));
+            expect(links.map(nameOf)).toEqual(languages.map((language) => language.name));
+            expect(links.filter((link) => link.getAttribute('aria-current') === 'page').map(nameOf)).toEqual([name]);
         });
     }
 

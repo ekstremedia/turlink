@@ -1657,9 +1657,11 @@ test('DEV replay uses only the selected cut while the viewer records and clears 
                 // A change of base layer keeps the style, so the pick and both strokes stay on in every frame, over the new base.
                 await painted.evaluate((it) => void it.sample());
                 await page.getByTestId('map-layer-satellite').click();
-                await expect.poll(() => liveLayers(page)).toEqual(expect.arrayContaining(['imagery', 'mark-recent']));
-                const order = await liveLayers(page);
-                expect(order.indexOf('mark-path')).toBeGreaterThan(order.indexOf('imagery'));
+                // Read the order from one loaded style. The next replay fix can start a source update between reads.
+                const strokes = ['imagery', 'mark-path', 'mark-recent'];
+                await expect
+                    .poll(async () => (await liveLayers(page)).filter((id) => strokes.includes(id)))
+                    .toEqual(strokes);
                 await expect(page.getByTestId('mark-pick')).toBeVisible();
                 const satellite = await painted.evaluate((it) => it.sample());
                 await page.getByTestId('map-layer-outdoor').click();

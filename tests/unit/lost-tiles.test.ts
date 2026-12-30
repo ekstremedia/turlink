@@ -281,6 +281,18 @@ describe('a tile that was lost', () => {
         expect(map.refreshTiles).toHaveBeenCalledTimes(1);
     });
 
+    it('leaves the radar image alone when it is redrawn or fails', async () => {
+        const { map, whole } = watched();
+        // MapLibre stores the image's loaded tiles by world wrap, with the first at key 0.
+        map.sources.set('radar', { id: 'radar', type: 'image', tiles: { 0: { tileID: { canonical: HELD } } } });
+        map.came('radar');
+        map.lose('radar');
+        expect(whole()).toBe(true);
+        await after(5_000);
+        expect(asked).not.toHaveBeenCalled();
+        expect(map.refreshTiles).not.toHaveBeenCalled();
+    });
+
     it('is left alone when it has left the view, or its layer the map', async () => {
         const { map, missing } = watched();
         map.lose('basemap');
@@ -289,6 +301,27 @@ describe('a tile that was lost', () => {
         map.sources.delete('terrain');
         await after(10 * 60_000);
         expect([asked.mock.calls, map.refreshTiles.mock.calls, missing.mock.calls]).toEqual([[], [], []]);
+    });
+
+    it('skips tiles that left or arrived while the first source was waiting, and continues with the next source', async () => {
+        const { map } = watched();
+        let answer!: (status: number) => void;
+        asked.mockImplementationOnce(() => new Promise<number>((done) => (answer = done)));
+        map.lose('basemap');
+        map.lose('basemap', NEXT);
+        map.lose('terrain');
+        map.lose(CONTOUR_SOURCE);
+        await after(5_000);
+        expect(asked).toHaveBeenCalledOnce();
+        map.left('basemap', NEXT);
+        map.came('terrain');
+        answer(200);
+        await after(0);
+        expect(map.refreshTiles.mock.calls).toEqual([
+            ['basemap', [HELD]],
+            [CONTOUR_SOURCE, [HELD]],
+        ]);
+        expect(asked).toHaveBeenCalledTimes(2);
     });
 
     it('waits until somebody looks at the page', async () => {

@@ -5,7 +5,7 @@
 //! A route of its own beside `GET weather`, because MET's copy is current for a few minutes, not half an hour.
 //! The cell, the switch, the refusals and the sharing are that route's (`super::weather`).
 //!
-//! **A place the radar does not see must never read as a dry one**: only [`Radar::Seen`] has steps.
+//! **A place the radar does not see must never read as dry.** Only a response with `radar` set to `ok` has `rates`.
 
 use laravel::http::Response;
 use laravel::prelude::*;

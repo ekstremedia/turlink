@@ -99,6 +99,8 @@ export function setupMap({
         wake: { acquire: async () => {}, release: () => {} },
         lock: { acquire: async () => true, release: () => {}, held: async () => false },
         now: () => now,
+        // Advancing the walk also advances the elapsed time used for upload retries.
+        steady: () => now - T0,
         uuid: () => `33333333-3333-4333-8333-${String(++uuids).padStart(12, '0')}`,
         random: () => 0.5,
         settings: { ...DEFAULT_SETTINGS, ...settings },

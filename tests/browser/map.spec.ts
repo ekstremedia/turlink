@@ -603,11 +603,15 @@ test.describe('the page can be scrolled past the map', () => {
     test('a turn of the wheel over the map scrolls the page; with Ctrl (⌘ on a Mac) it zooms the map', async ({
         page,
     }) => {
-        await page.setViewportSize({ width: 1000, height: 600 });
+        // Leave more than 50 px to scroll below the toolbar and the trip view’s 560 px minimum.
+        await page.setViewportSize({ width: 1000, height: 540 });
         await openPage(page);
         await openTrip(page, 'meridian-line');
         const where = await middleOfMap(page);
         const before = { zoom: await zoom(page), scrolled: await scrolled(page) };
+        expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeGreaterThan(
+            before.scrolled + 50,
+        );
         await page.mouse.move(where.x, where.y);
 
         await page.mouse.wheel(0, 200);

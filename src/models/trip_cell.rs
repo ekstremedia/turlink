@@ -156,7 +156,7 @@ pub struct Limits {
     /// of that many sizes coarser than the first, so that a coarse cell at the view's edge still holds every fine
     /// row it has.
     pub reach: u32,
-    /// How many cells one answer holds at most ([`MAX_CELLS`]).
+    /// Maximum number of cells per answer. Defaults to 20,000.
     pub max_cells: usize,
 }
 
@@ -174,7 +174,7 @@ impl Default for Limits {
 /// of the trips friends shared with them too, **cut as the shares say**.
 ///
 /// The cells are the contract's: `50 · 2^max(0, 13 - zoom)` metres, a count of **distinct trips**, and when the
-/// view holds more than [`MAX_CELLS`] the size doubles until they fit. The rows come from the coarsest stored level
+/// view exceeds [`Limits::max_cells`] the size doubles until they fit. The rows come from the coarsest stored level
 /// that is not coarser than the answer (`cells::level_for`), widened to the answer's cell boundaries so that a coarse
 /// cell counts every fine row it holds.
 ///

@@ -5,9 +5,21 @@ import { once } from 'node:events';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import test from 'node:test';
+import { driverPatience } from '../bin/agent/dev-friend.mjs';
 import { agentDockerEnvironment } from './browser/agent-workspace.ts';
 import { installNamedMarkTestRoute } from './browser/mark-fixture.ts';
 import { markStdio, markWithRoute, scenario, stopsCleanly, walkDriver } from './support/mark-scenario.mjs';
+
+test('an overdue driver leaves a waiting command time to take the state before the next step', () => {
+    const due = '2026-01-01T12:00:00Z';
+    const at = Date.parse(due);
+    const gap = driverPatience.untilStep(due, at + 5_000);
+    assert.ok(gap > driverPatience.statePoll, 'a command that just missed the lock must get another turn');
+    assert.equal(driverPatience.untilStep(due, at), gap);
+    assert.equal(driverPatience.untilStep(due, at - 1), gap);
+    assert.equal(driverPatience.untilStep(undefined, at), gap);
+    assert.equal(driverPatience.untilStep(due, at - 5_000), 5_000);
+});
 
 test('the driver outwaits another command that holds Mark’s state, and still pauses when stopped', async (t) => {
     const { path, saved, origin } = await markWithRoute(t);

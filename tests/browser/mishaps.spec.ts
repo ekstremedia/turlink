@@ -297,20 +297,28 @@ test.describe('with motion', () => {
 
 test('the administrators’ pages fit a small phone: the table, and both buttons of a dialog (L6, L16)', async ({
     page,
+    browser,
+    baseURL,
 }) => {
     needDatabase();
     test.skip(readMarker() === null, 'no throwaway database of the suite to grant an administrator in');
-    // The name of a row's checkbox holds the username: the longest there can be.
-    await register(page, t, { username: `w${Date.now().toString(36)}`.padEnd(24, 'w') });
-    await page.context().clearCookies();
+    // A late profile response can set the session cookie again after clearCookies. Keep the two accounts apart.
+    const walker = await browser.newPage({ baseURL });
+    const username = `w${Date.now().toString(36)}`.padEnd(24, 'w');
+    try {
+        await register(walker, t, { username });
+    } finally {
+        await walker.close();
+    }
     await administrator(page);
     for (const prefix of ['', '/nn', '/en', '/es'])
         for (const width of [320, 390]) {
             await page.setViewportSize({ width, height: 700 });
-            await page.goto(`${prefix}/admin/users`);
+            // Exercise the longest username even when another test has just added a newer account.
+            await page.goto(`${prefix}/admin/users?q=${username}`);
             const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
             expect(wide, `the table, ${prefix} ${width}`).toBeLessThanOrEqual(0);
-            await page.locator('tbody [data-select] input:not(:disabled)').first().check();
+            await page.getByRole('checkbox', { name: username }).check();
             await page.locator('.admin-selection .danger, .admin-selection [data-action="delete"]').first().click();
             const out = await dialog(page).evaluate((box) => {
                 const outer = box.getBoundingClientRect();

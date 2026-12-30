@@ -92,6 +92,10 @@ If you published SMTP on a different host port, change `MAIL_PORT` in the worktr
 <http://127.0.0.1:8025>. Keep both host ports on loopback. The inbox may contain password reset links.
 Run `docker stop turlink-mailpit` (use the name you chose) before `make down` to free the network and discard the test mail.
 
+The Compose setup above catches welcome and password reset emails. The friend mail demo is stricter.
+It only sends to a catcher at the default `host.docker.internal:1025` on a local Docker site. With
+`DOCKER_MAIL_HOST=mailpit`, the invitation preview returns `404` and friend requests send no email.
+
 ## The map
 
 The map files are over 5 GB and are not in Git. Without them you can record walks and open GPX files, but the lines lie
@@ -117,6 +121,7 @@ These use other people's services or data. Read the terms, set them in `.env` an
 | Rain radar | `RADAR_ENABLED=true`, and `YR_USER_AGENT` |
 | Danger warnings | `WARNINGS_ENABLED=true`, and the forecast for those from MET Norway |
 | Satellite pictures | `SATELLITE_ENABLED=true`, if you have the right to use them |
+| [Gravatar profile pictures](sources.md#gravatar) | `GRAVATAR_LOOKUPS=true`. Only the account owner can request an import, after verifying their email |
 | Trails | An import, see [the route catalogue](route-catalogue.md) |
 
 ## The fast edit loop
@@ -170,8 +175,20 @@ Use `with=account` only on a trusted branch with a test account. The copy reads 
 a running worktree site to enable that shortcut there. Changed map options also restart the site. Omitting an
 option later leaves copied data and saved settings in place.
 
-Use `make site-status` to see what is running and `make site-stop` to stop it. `make worktree-remove` asks before
-deleting the directory and its databases. The branch stays.
+Use `make site-status` to see what is running. The site reuses existing builds. After editing code, run the
+following commands in the worktree, skipping the build you do not need.
+
+```shell
+make site-stop
+npm run build                     # browser code, styles or the WebAssembly core
+cargo build --release --locked    # Rust, migrations, translations or styles embedded in the server
+make site
+```
+
+Each worktree site reserves two Redis databases, even while stopped. The default stack has room for seven
+such sites. When you are done, `make worktree-remove` asks before removing the directory and dropping the
+worktree’s PostgreSQL databases. It releases the Redis database numbers without clearing their contents.
+The Git branch stays.
 
 ## When something goes wrong
 

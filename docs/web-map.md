@@ -179,8 +179,9 @@ where every read is checked (`record/updates.ts`). A public site has no websocke
 asks by itself: for the friends every 10 seconds, counted from the last question, and for the counts of requests and
 shared trips once a minute. It asks for neither while the page is hidden or a walk is recorded.
 
-On the standalone Friends page and while the owner has the share sheet open on a trip, a `204` starts a list refresh
-once a minute. It uses the same account allowance and waits as a socket hint. Hidden tabs catch up on return.
+A `204` also starts a refresh once a minute on the profile, the standalone Friends page and a trip with the
+owner’s share sheet open. The profile only reads `/account/me` for the count. Each refresh uses the same account
+allowance and waits as a socket hint. Hidden tabs catch up on return.
 
 A read of the friends that gets no answer, or a `5xx`, is tried again after 1 and 2 seconds, and then at the ordinary
 pace. The friends stay on the map during those two tries, but never past the lease that came with the last good answer,
@@ -311,6 +312,8 @@ A button that goes when the map comes by itself hands on the focus it may have.
 
 ## Mistakes that are easy to make
 
+- Check the source type before reading `tiles[0]`. On a tile source this can be a URL template. On the radar’s
+  image source it can be a tile object. The radar handles its own image requests.
 - MapLibre puts `originalEvent` on the moves a person makes, and those end "follow my position". A move of the page's
   own that must end it, such as Fit, has to say so. One that looks somewhere passes `{ looks: true }`. A change of
   layout must not, or it asks for new weather.

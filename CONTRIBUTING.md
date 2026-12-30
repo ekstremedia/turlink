@@ -6,13 +6,13 @@ Thank you for wanting to help. This page says how to report something and how a 
 
 A GPS track shows where somebody lives and when they are away. Never put a real track, position, share link or
 screenshot of a real walk in an issue, a pull request or a test. Make one up. `tests/fixtures/gpx/` has made-up files to
-start from. The walks in `gpx/` are the one exception, shared on purpose as examples.
+start from. The existing examples in `gpx/` and `public/examples/` were shared on purpose.
 
 ## Reporting a bug or an idea
 
 Search [the issues](https://github.com/ekstremedia/turlink/issues) first, then
-[choose a form](https://github.com/ekstremedia/turlink/issues/new/choose). File a cross-platform issue here once.
-[Getting help](SUPPORT.md) links to the app trackers. English is best and Norwegian is fine.
+[choose a form](https://github.com/ekstremedia/turlink/issues/new/choose). File one issue here and name the
+platforms affected, including Android or iOS. English is best and Norwegian is fine.
 Report security and privacy problems in private as [SECURITY.md](SECURITY.md) explains.
 
 For a small first contribution, see the
@@ -63,7 +63,7 @@ Their labels inside the 3D map are in `resources/js/map/strings.ts`.
 | You change | Do this too |
 | --- | --- |
 | A table | Add a migration, never edit an old one. Say in `bin/sync-tables.txt` whether the table goes along when an account is copied to another machine, and in `deployment/postgres/mcp-role.sql` whether coding agents may read it. Tests fail until both are there |
-| An address under `/api` | Update [the API](docs/app-api.md). Apps that are already installed keep reading the old answer, so do not rename or remove a field |
+| An address under `/api` | Update [the API](docs/app-api.md) and check the [shared response fixtures](tests/fixtures/api/README.md). Installed apps still read the old fields, so keep their names and types |
 | What the map or the recorder does | Update [the map's rules](docs/map-screen.md), which the apps follow too |
 | Something people will notice | Write a short note for them. See [Release notes](docs/changelog.md) |
 | A map layer, data source, service, asset or dependency | Follow [Sources and licences](AGENTS.md#sources-and-licences) and regenerate [Behind TurLink](docs/sources.md) with `npm run sources` |

@@ -28,8 +28,8 @@ pub struct SharedItem {
     /// Only the browser receives a relative deadline, separately from the stable mobile payload.
     #[serde(skip)]
     pub expires_at: Option<Timestamp>,
-    /// The route for the web finder to draw small: at most [`DRAWING_POINTS`] vertices of the cut's line, one list for
-    /// each part, `(lon, lat)`. Empty, and left out, for the apps and for a cut with no line.
+    /// The web finder’s preview of the cut line, with up to 64 vertices in total. Each part is a list of
+    /// `(lon, lat)` pairs. Omitted for the apps and for a cut with no line.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub drawing: Drawing,
 }

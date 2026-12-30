@@ -310,9 +310,13 @@ fn the_steps_run_in_an_order_that_never_restarts_onto_a_half_deploy() {
     assert!(position("supervisorctl restart") < position("/up"));
 }
 
-/// Exercise the real production path without a terminal, privileges, a server or a network.
-/// Stand in for a slow compilation by waiting for a renewal during the build.
 fn production_deploy(scenario: &str) -> (Run, String) {
+    production_build("deploy", scenario)
+}
+
+/// Exercise the production Make targets without a terminal, privileges, a server or a network.
+/// Stand in for a slow compilation by waiting for a renewal during the full deploy.
+fn production_build(target: &str, scenario: &str) -> (Run, String) {
     let checkout = Checkout::with_env(PRODUCTION_ENV);
     checkout.supervise(&checkout.dir);
     checkout.install_wasm_target();
@@ -391,7 +395,7 @@ echo new >public/build/assets/core-new.js
     let path = format!("{}:{}/bin:/usr/bin:/bin", tools.display(), checkout.dir.display());
     let run = checkout.run_with(
         "make",
-        &["deploy", "PLAIN=1"],
+        &[target, "PLAIN=1"],
         &[
             ("HOME", checkout.dir.to_str().unwrap()),
             ("PATH", &path),
@@ -412,6 +416,48 @@ echo new >public/build/assets/core-new.js
         "{calls}"
     );
     (run, calls)
+}
+
+/// Rebuilding just the assets must also leave open pages working, even if Vite fails after emptying the folder.
+#[test]
+fn prod_assets_keeps_earlier_files_and_reports_build_failures() {
+    for scenario in ["success", "assets"] {
+        let (run, calls) = production_build("prod-assets", scenario);
+        assert!(
+            run.stdout.contains("TOOL npm run build"),
+            "{}{}",
+            run.stdout,
+            run.stderr
+        );
+        assert_eq!(run.ok, scenario == "success", "{}{}", run.stdout, run.stderr);
+        assert!(calls.is_empty(), "unexpected production steps: {calls}");
+    }
+}
+
+/// A failed backup must stop the build. A failed restore must fail the command even when the build succeeded.
+#[test]
+fn prod_assets_reports_both_retention_failures() {
+    let checkout = Checkout::with_env(PRODUCTION_ENV);
+    checkout.supervise(&checkout.dir);
+    for step in ["aside", "back"] {
+        write_stub(
+            &checkout.dir.join("bin"),
+            "keep-assets.sh",
+            &format!("#!/bin/sh\nif [ \"$1\" = {step} ]; then echo '{step} failed' >&2; exit 1; fi\n"),
+        );
+        let run = checkout.run("make", &["prod-assets"]);
+        assert!(
+            !run.ok && run.stderr.contains(&format!("{step} failed")),
+            "{}",
+            run.stderr
+        );
+        assert_eq!(
+            run.stdout.contains("TOOL npm run build"),
+            step == "back",
+            "{}",
+            run.stdout
+        );
+    }
 }
 
 #[test]
@@ -1169,6 +1215,7 @@ fn verify_runs_the_entire_suite_in_a_local_checkout() {
             "TOOL npm run test:guide",
             "TOOL cargo fmt --all --check",
             "TOOL cargo clippy --workspace --all-targets -- -D warnings",
+            "TOOL cargo doc --workspace --no-deps --locked",
             // bin/rust-tests.sh, where nextest is installed.
             "TOOL cargo nextest run --workspace",
             "TOOL cargo test --workspace --doc",

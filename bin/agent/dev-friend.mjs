@@ -86,7 +86,19 @@ function workingOrigin() {
  * once: it has nothing to pause. One that has taken its walk pauses it: `pause` after it is stopped, its requests,
  * its questions about who listens and its wait to pause are cut off, and it then pauses in the state alone, waiting `halt` for it.
  */
-export const driverPatience = { start: 60_000, step: 90_000, pause: 5_000, halt: 3_000 };
+export const driverPatience = {
+    start: 60_000,
+    step: 90_000,
+    pause: 5_000,
+    halt: 3_000,
+    statePoll: 100,
+    /** How long to wait before taking the state for the next fix. */
+    untilStep(nextDueAt, now = Date.now()) {
+        // A slow step can run past the next fix. Leave a waiting press a full poll and room to wake up.
+        const minimum = 2 * driverPatience.statePoll;
+        return Math.max(minimum, Date.parse(nextDueAt) - now || 0);
+    },
+};
 
 const lockBusy =
     'Mark’s state is locked. Retry when the other command finishes. If it was interrupted, verify that the lock’s PID has exited before removing .env.mark-state.lock.';
@@ -101,7 +113,7 @@ async function acquireStateLock({ timeout = 0, signal } = {}) {
             if (error.code !== 'EEXIST') throw error;
             const remaining = deadline - performance.now();
             if (remaining <= 0) throw new LocalSessionError(lockBusy);
-            await wait(Math.min(100, remaining), undefined, { signal });
+            await wait(Math.min(driverPatience.statePoll, remaining), undefined, { signal });
         }
     }
 }

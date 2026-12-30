@@ -157,7 +157,7 @@ help-maintainer:
 	@echo "                (after editing resources/views/ or .env; lang/*.json is compiled in: prod-rust)"
 	@echo "  prod-rust     Release build, migrate, restart, wait for /up"
 	@echo "                (after changing src/, lang/, migrations or Cargo.toml)"
-	@echo "  prod-assets   npm run build (after changing resources/js or resources/css)"
+	@echo "  prod-assets   Rebuild scripts and styles, keeping earlier files for a week"
 	@echo "  prod-migrate  Run pending migrations with the current binary"
 	@echo "  prod-status   The running processes (and uptime) and the /up health check"
 	@echo "  prod-logs     Follow the server and queue worker logs"
@@ -251,6 +251,7 @@ verify:
 	npm run test:guide
 	cargo fmt --all --check
 	cargo clippy --workspace --all-targets -- -D warnings
+	RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked
 	bin/rust-tests.sh
 	npm run build:wasm
 	npm run types:check
@@ -407,7 +408,8 @@ prod-rust: native-only
 	$(wait_for_up)
 
 prod-assets: native-only
-	npm run build
+	bash bin/keep-assets.sh aside
+	bash -eu -c 'trap "bash bin/keep-assets.sh back || exit 1" EXIT; npm run build'
 
 prod-migrate: native-only
 	$(BIN) migrate --force

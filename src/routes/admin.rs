@@ -1,9 +1,8 @@
 //! The administrators' area: `/admin`, and the same under `/nn`, `/en` and `/es`. It is part of the
 //! `web` group (`web::routes` calls [`routes`]): sessions, CSRF protection and Inertia.
 //!
-//! The guards are on the groups and never on a route, so a new module cannot forget them: add its routes
-//! to [`modules`]. `tests/admin.rs` walks every admin route as every kind of visitor, and fails when a
-//! route is missing from its table.
+//! Add new panel routes in `modules` so they inherit the group's guards. `tests/admin.rs` walks every admin
+//! route as every kind of visitor and fails when a route is missing from its table.
 
 use crate::config::tiles::Tiles;
 use laravel::config::Section;

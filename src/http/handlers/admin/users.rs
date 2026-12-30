@@ -3,9 +3,9 @@
 //! their name, username, email address, dates, status, counts and two settings: never a trip, a position, a
 //! share or a token.
 //!
-//! **What may be changed.** Never an administrator's account, one's own included ([`editable`]). Every change
-//! locks the account's row, checks that again under the lock, and writes its row of the log
-//! (`models::AdminAction`, field names only) in the same transaction.
+//! **What may be changed.** You cannot change any administrator's account here, including your own. Each change
+//! locks the account's row, checks that it may still be changed and logs only the field names in the same
+//! transaction (`models::AdminAction`).
 //!
 //! **Autosave.** An edit sends one field and the value it replaces (`was`). If the account holds neither the new
 //! value nor the old one, someone else changed it meanwhile: nothing is written and the answer is `409` with what

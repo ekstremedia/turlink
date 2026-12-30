@@ -1,8 +1,8 @@
 //! Stateless JSON API for the mobile apps, served under `/api` (`docs/app-api.md` is the contract).
 //!
 //! These routes run in the `api` middleware group: no session, no cookie, no CSRF token (the app is no
-//! browser, and a token in a header cannot be sent by another site's page). Logging in is open to guests
-//! and limited per address; everything else needs `Authorization: Bearer <token>` and is limited per account.
+//! browser, and a token in a header cannot be sent by another site's page). Public reads, shared links and
+//! sign-in have their own limits. The account group requires a bearer token and counts requests per account.
 
 use laravel::auth::Authenticate;
 use laravel::http::middleware::{CacheHeaders, LimitBody, LimitUploads, Throttle};
@@ -22,6 +22,7 @@ use crate::http::middleware::{
 };
 use crate::support::Locale;
 
+/// Register public endpoints and the authenticated account routes under `/api`.
 pub fn routes(route: &mut Router) {
     super::community_public::routes(route);
     route.get("/public-walk", live_walks::watch).middleware((

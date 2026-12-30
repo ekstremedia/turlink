@@ -231,10 +231,11 @@ Signed-in people can offer a route of their own when an administrator allows it 
 
 These routes never enter the national tiles, have their own credit, and are not hidden by `routes:close`.
 
-A report on a route is private until an administrator accepts it, and one about privacy is never made public. It is shown
-as long as the route goes where it did (`route_reports.line`): for a walker's route the line that was sent, for a
-reviewed outing its segments and how it ends, also where the source has drawn one of them anew, and for a marked route
-everything the source says of it.
+A report stays private until an administrator accepts it. Reports about privacy always stay private.
+An approved report stays with the line it describes (`route_reports.line`). For a walker’s route this is the
+submitted line. For a reviewed outing it is the chosen segments and how the outing ends, even if the source
+redraws a segment. For a marked route it is the set of segment lines. Changes to markings, surface or season
+keep the report visible. A reroute hides it.
 
 ## Finding routes
 
