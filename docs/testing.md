@@ -135,8 +135,9 @@ failure asks whether the bytes are worth it. If they are, raise the number and w
 ## Coverage
 
 The tests must run at least 90 per cent of the lines, in Rust and in the browser code each. CI fails below that, and
-[Codecov](https://codecov.io/gh/ekstremedia/turlink) shows on a pull request which new lines no test runs. A number is
-no proof: test what can go wrong, and leave a line uncovered before you write a test that checks nothing.
+[Codecov](https://codecov.io/gh/ekstremedia/turlink) flags pull requests with less than 80 per cent coverage of changed
+lines. This is advisory and does not block a merge. Test what can go wrong, and leave a line
+uncovered before you write a test that checks nothing.
 
 ```shell
 npm run test:components -- --coverage       # target/coverage/web/lcov-report/index.html

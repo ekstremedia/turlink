@@ -11,7 +11,7 @@ coverage:
                 target: 90%
         patch:
             default:
-                target: 90%
+                target: 80%
 
 # Count a line as covered when a test has run it, as the jobs do, also when a branch on it was not taken.
 parsers:

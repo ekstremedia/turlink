@@ -17,20 +17,31 @@ use crate::support::route_photo_storage::{self, Rendition};
 
 #[derive(db::FromRow, Serialize)]
 struct Photo {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    place_kind: Option<String>,
     id: Uuid,
     lon: Option<f64>,
     lat: Option<f64>,
     method: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    taken_at_ms: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    photographer: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    review: Option<String>,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Upload {
+    place_kind: Option<String>,
     image: String,
     revision: String,
     #[serde(default)]
     public: bool,
+    locale: Option<String>,
     gps: Option<Gps>,
+    taken_at_ms: Option<i64>,
     lon: Option<f64>,
     lat: Option<f64>,
     method: Option<String>,
@@ -82,10 +93,13 @@ pub async fn index(
 ) -> laravel::Result<Response> {
     let (id, owner) = (public_id(&id)?, user.id);
     authorize(&user, &kind, id, None).await?;
+    let username = &user.username;
     // A private draft can be published from a different device with different hidden zones.
     // Return its original GPS to its owner without loading or parsing any images.
     let photos = db::query!(
         "SELECT jsonb_build_object('id',id,'lon',lon,'lat',lat,'method',method)
+                || jsonb_strip_nulls(jsonb_build_object('place_kind',place_kind,'review',review,'taken_at_ms',taken_at_ms,'photographer',
+                    CASE WHEN photographer={username} THEN photographer END))
                 || CASE WHEN camera IS NULL THEN jsonb_build_object() ELSE jsonb_build_object('gps',camera) END
            FROM route_photos WHERE owner_id={owner} AND kind={kind} AND subject={id}
          ORDER BY created_at, id"
@@ -115,22 +129,47 @@ pub async fn store(
     let (id, owner) = (public_id(&id)?, user.id);
     let Upload {
         image,
+        place_kind,
         revision,
         public,
+        locale,
         gps,
+        taken_at_ms,
         lon,
         lat,
         method,
     } = body(&request)?;
     validate(lon, lat, method.as_deref())?;
+    let latest = laravel::now().timestamp().as_millisecond() + 86_400_000;
+    laravel::abort_if(
+        taken_at_ms.is_some_and(|ms| !(-5_364_662_400_000..=latest).contains(&ms)),
+        422,
+    )?;
+    let locale = locale
+        .as_deref()
+        .and_then(crate::support::Locale::from_code)
+        .unwrap_or(crate::support::Locale::Nb)
+        .code();
+    let photographer = public.then(|| user.username.clone());
     laravel::abort_if(public != (kind == "route") || revision.len() > 128, 422)?;
     let target = if public {
         laravel::abort_if(revision.is_empty(), 422)?;
-        Some(target(id, &revision).await?)
+        let current = target(id, &revision).await?;
+        laravel::abort_if(lon.is_none(), 422)?;
+        Some(current)
     } else {
         authorize(&user, &kind, id, Some(&revision)).await?;
         None
     };
+    if let Some(kind) = &place_kind {
+        laravel::abort_if(
+            target.as_deref() != Some("community")
+                || method.as_deref() != Some("manual")
+                || kind.is_empty()
+                || kind.len() > 64,
+            422,
+        )?;
+    }
     let camera = gps
         .as_ref()
         .filter(|_| !public)
@@ -150,8 +189,9 @@ pub async fn store(
         // version until the insert, so deleting it also deletes uploads made by other walkers.
         let edition = if target.as_deref() == Some("community") {
             let (current, near) = db::query!(
-                "SELECT r.id, {lon}::float8 IS NULL OR
-                    ST_DWithin(r.geom::geography,ST_SetSRID(ST_Point({lon},{lat}),4326)::geography,100)
+                "SELECT r.id,
+                    CASE WHEN {place_kind}::text IS NOT NULL THEN route_has_place(r.metadata,{place_kind},{lon},{lat})
+                    ELSE ST_DWithin(r.geom::geography,ST_SetSRID(ST_Point({lon},{lat}),4326)::geography,100) END
                  FROM contributed_routes c JOIN public_contributed_routes r ON r.id=c.published_version
                  WHERE c.id={id} FOR SHARE OF c"
             )
@@ -175,9 +215,9 @@ pub async fn store(
             laravel::validation::invalid!("photos" => "api.error.out_of_range");
         }
         let saved = db::query!(
-            "INSERT INTO route_photos(owner_id,kind,subject,target,edition,lon,lat,method,camera,file_id)
-             VALUES({owner},{kind},{id},{target},{edition},{lon},{lat},{method},{camera}::jsonb,{file})
-             RETURNING id,lon,lat,method"
+            "INSERT INTO route_photos(owner_id,kind,subject,target,edition,lon,lat,method,camera,file_id,taken_at_ms,photographer,review,review_locale,place_kind)
+             VALUES({owner},{kind},{id},{target},{edition},{lon},{lat},{method},{camera}::jsonb,{file},{taken_at_ms},{photographer},CASE WHEN {public} THEN 'pending' END,{locale},{place_kind})
+             RETURNING id,lon,lat,method,place_kind,taken_at_ms,review,photographer"
         )
         .select_one_as::<Photo>()
         .await?
@@ -199,12 +239,13 @@ pub(super) async fn submit(
 ) -> laravel::Result<()> {
     let ids = json!(selected);
     let copied = db::query!(
-        "INSERT INTO route_photos(owner_id,kind,subject,target,edition,source_photo,lon,lat,method,file_id,image,thumbnail)
-         SELECT f.owner_id,'route',{route},'community',{edition},f.id,f.lon,f.lat,f.method,f.file_id,f.image,f.thumbnail
+        "INSERT INTO route_photos(owner_id,kind,subject,target,edition,source_photo,lon,lat,method,file_id,image,thumbnail,taken_at_ms,photographer)
+         SELECT f.owner_id,'route',{route},'community',{edition},f.id,f.lon,f.lat,f.method,f.file_id,f.image,f.thumbnail,
+                f.taken_at_ms,v.metadata->>'author'
            FROM route_photos f JOIN contributed_route_versions v ON v.id={edition}
           WHERE f.owner_id={owner} AND f.kind={kind} AND f.subject={subject}
             AND f.id IN (SELECT value::uuid FROM jsonb_array_elements_text({ids}::jsonb))
-            AND (f.lon IS NULL OR ST_DWithin(v.geom::geography,ST_SetSRID(ST_Point(f.lon,f.lat),4326)::geography,2))
+            AND f.lon IS NOT NULL AND ST_DWithin(v.geom::geography,ST_SetSRID(ST_Point(f.lon,f.lat),4326)::geography,2)
             AND (SELECT count(*) FROM route_photos WHERE owner_id={owner}) + jsonb_array_length({ids}::jsonb) <= 1000
           FOR SHARE OF f
           RETURNING id"
@@ -224,11 +265,11 @@ pub async fn update(
     let (id, owner) = (trip_uuid(&id)?, user.id);
     let Pin { lon, lat, method } = body(&request)?;
     validate(lon, lat, method.as_deref())?;
-    if let Some(lon) = lon {
+    {
         let valid = db::query!(
-            "SELECT f.target IS DISTINCT FROM 'community' OR EXISTS (
+            "SELECT f.place_kind IS NULL AND CASE WHEN {lon}::float8 IS NULL THEN f.kind <> 'route' ELSE f.target IS DISTINCT FROM 'community' OR EXISTS (
                 SELECT 1 FROM public_contributed_routes r WHERE r.route_id=f.subject
-                  AND ST_DWithin(r.geom::geography,ST_SetSRID(ST_Point({lon},{lat}),4326)::geography,100))
+                  AND ST_DWithin(r.geom::geography,ST_SetSRID(ST_Point({lon},{lat}),4326)::geography,100)) END
              FROM route_photos f WHERE f.id={id} AND f.owner_id={owner}"
         )
         .scalar::<bool>()
@@ -238,7 +279,8 @@ pub async fn update(
     }
     let photo = db::query!(
         "UPDATE route_photos SET lon={lon},lat={lat},method={method},updated_at=now()
-         WHERE id={id} AND owner_id={owner} RETURNING id,lon,lat,method"
+         WHERE id={id} AND owner_id={owner} AND place_kind IS NULL RETURNING id,lon,lat,method,place_kind,taken_at_ms,review,
+           CASE WHEN photographer=(SELECT username FROM users WHERE id={owner}) THEN photographer END AS photographer"
     )
     .select_one_as::<Photo>()
     .await?
@@ -259,7 +301,7 @@ pub async fn destroy(
     Ok(no_content())
 }
 
-async fn picture(photo: Rendition, thumb: bool) -> laravel::Result<Response> {
+pub(crate) async fn picture(photo: Rendition, thumb: bool) -> laravel::Result<Response> {
     let (mime, bytes) = photo.read(thumb).await?;
     Ok(Response::new(bytes)
         .with_header("content-type", mime)
@@ -296,14 +338,17 @@ pub mod published {
         revision: Option<String>,
     }
 
-    /// Metadata first. No image or uploader identity travels with the list.
+    /// Metadata first. Credit only the account that still holds the published name.
     pub async fn index(Params(id): Params<String>, Query(query): Query<Preview>) -> laravel::Result<Response> {
         let id = public_id(&id)?;
         let revision = query.revision.filter(|v| !v.is_empty()).or_abort(422)?;
         let target = target(id, &revision).await?;
         let photos = db::query!(
-            "SELECT id,lon,lat,method FROM published_route_photos WHERE subject={id} AND target={target}
-             ORDER BY created_at DESC,id LIMIT 100"
+            "SELECT p.id,p.lon,p.lat,p.method,p.place_kind,p.taken_at_ms,NULL::text AS review,
+                    CASE WHEN p.photographer=u.username THEN p.photographer END AS photographer
+               FROM published_route_photos v JOIN route_photos p ON p.id=v.id
+               JOIN users u ON u.id=p.owner_id WHERE v.subject={id} AND v.target={target}
+             ORDER BY v.created_at DESC,v.id LIMIT 100"
         )
         .select_as::<Photo>()
         .await?;

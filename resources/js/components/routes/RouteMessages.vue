@@ -28,6 +28,7 @@ import SaidLine from '../ui/SaidLine.vue';
 const emit = defineEmits<{ place: [index: number] }>();
 const props = defineProps<{
     preview: PreviewAnswer;
+    highlight?: number;
     view: MapView;
     viewer?: number;
     may: () => Promise<boolean>;
@@ -112,6 +113,7 @@ watchEffect((cleanup) => {
             pin.value,
             picking.value ? undefined : (index) => emit('place', index),
             (kind) => t(`trip.story.${kind}`),
+            () => props.highlight,
         ),
     );
 });

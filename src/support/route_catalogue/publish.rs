@@ -119,6 +119,20 @@ struct ReviewJson {
     suspended: bool,
 }
 
+/// Only the readable publication id is needed to check many photo targets in one statement.
+pub(crate) async fn photo_publication() -> laravel::Result<Option<i64>> {
+    let head = db::query!(
+        "SELECT p.id,p.parser_version,p.derivation_version
+        FROM route_publication_pointer h JOIN route_publications p ON p.id=h.publication_id
+        WHERE h.source={SOURCE} AND p.kind<>'closed'"
+    )
+    .select_one_as::<(i64, i32, i32)>()
+    .await?;
+    Ok(head
+        .filter(|&(_, parser, derivation)| is_readable(parser, derivation))
+        .map(|(id, _, _)| id))
+}
+
 /// The active publication at a moment, in one statement, or `None` when visitors are shown nothing: nothing was ever
 /// published, the catalogue is closed, or this program does not read what made it.
 pub async fn active(moment: Timestamp) -> laravel::Result<Option<Publication>> {

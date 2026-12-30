@@ -107,6 +107,7 @@ printf '%s\\n' "$*" >> "${root}/psql.log"
 name=\${last#*'"'}
 name=\${name%'"'*}
 case "$last" in
+-) grep -q 'INSERT INTO users' && echo ready ;;
 'SELECT datname FROM pg_database') cat "${root}/databases" ;;
 'CREATE DATABASE '*) echo "$name" >> "${root}/databases" ;;
 'DROP DATABASE IF EXISTS '*)

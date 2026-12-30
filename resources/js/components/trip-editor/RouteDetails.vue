@@ -30,6 +30,10 @@ const album = computed(() => {
         : { kind: 'plan' as const, id: plan.id, revision: plan.revision };
 });
 function photoRoute() {
+    // Public photo edits take effect before the proposed line is reviewed.
+    const approved = account?.plan.value?.amendment;
+    if (approved)
+        return { lines: approved.route.segments.map((line) => line.map(([lon, lat]) => [lon, lat] as const)) };
     const { starts, pointCount, lon, lat, timeMs } = props.track;
     const lines = starts.map((start, i) => {
         const points: [number, number][] = [];

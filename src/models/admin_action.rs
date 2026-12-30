@@ -61,6 +61,8 @@ pub enum Action {
     ApproveRoute,
     RejectRoute,
     RemoveRoute,
+    ApprovePhoto,
+    RejectPhoto,
     ApproveReport,
     RejectReport,
     ResolveReport,
@@ -99,6 +101,8 @@ impl Action {
             Self::ApproveRoute => "approve_route",
             Self::RejectRoute => "reject_route",
             Self::RemoveRoute => "remove_route",
+            Self::ApprovePhoto => "approve_photo",
+            Self::RejectPhoto => "reject_photo",
             Self::ApproveReport => "approve_report",
             Self::RejectReport => "reject_report",
             Self::ResolveReport => "resolve_report",
@@ -116,6 +120,25 @@ impl AdminAction {
         fields: &[&'static str],
     ) -> laravel::Result<()> {
         Self::write(admin_id, action, user_id, fields).await?;
+        Ok(())
+    }
+
+    /// One log row per moderated photo, including repeated owners in the same decision.
+    pub(crate) async fn record_photos(
+        admin: u64,
+        action: Action,
+        owners: impl Iterator<Item = i64>,
+    ) -> laravel::Result<()> {
+        let users = serde_json::json!(owners.collect::<Vec<_>>());
+        let action = action.as_str();
+        let admin = admin as i64;
+        db::query!(
+            "INSERT INTO admin_actions(admin_id,action,user_id,fields,created_at)
+                    SELECT {admin},{action},value::bigint,'[]'::jsonb,now()
+                    FROM jsonb_array_elements_text({users}::jsonb)"
+        )
+        .statement()
+        .await?;
         Ok(())
     }
 

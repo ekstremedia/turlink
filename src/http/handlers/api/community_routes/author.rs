@@ -125,7 +125,14 @@ struct TableRow {
 
 /// Resolve a live byline and read a page and its totals from the same snapshot. Sorting never
 /// requires loading the drawings of the author's other routes.
-pub(crate) async fn overview(id: Uuid, q: &str, sort: &str, dir: &str, page: i64) -> laravel::Result<Overview> {
+pub(crate) async fn overview(
+    id: Uuid,
+    photo: Option<Uuid>,
+    q: &str,
+    sort: &str,
+    dir: &str,
+    page: i64,
+) -> laravel::Result<Overview> {
     let text = fold(q);
     let descending = dir != "asc";
     let offset = (page.max(1) - 1).saturating_mul(PAGE);
@@ -134,7 +141,12 @@ pub(crate) async fn overview(id: Uuid, q: &str, sort: &str, dir: &str, page: i64
         "WITH byline AS MATERIALIZED (
             SELECT source.owner_id, p.metadata->>'author' AS author, p.gravatar
               FROM contributed_routes source JOIN public_contributed_routes p ON p.id = source.published_version
-             WHERE source.id = {id} AND p.can_contact
+             WHERE source.id = {id} AND p.can_contact AND {photo}::uuid IS NULL
+            UNION ALL
+            SELECT f.owner_id, u.username, NULL::uuid
+              FROM published_route_photos v JOIN route_photos f ON f.id=v.id
+              JOIN users u ON u.id=f.owner_id AND u.username=f.photographer
+             WHERE v.id={photo} AND v.subject={id}
          ), visible AS MATERIALIZED (
             SELECT r.id, p.id AS version, p.folded, p.activity,
                    (p.metadata->>'distance_m')::float8 AS distance,
@@ -151,7 +163,7 @@ pub(crate) async fn overview(id: Uuid, q: &str, sort: &str, dir: &str, page: i64
               ) first
              WHERE p.can_contact AND r.owner_id = (SELECT owner_id FROM byline)
          ), stats AS (
-            SELECT count(*) AS total, sum(distance)::bigint AS distance_m, sum(ascent)::bigint AS ascent_m,
+            SELECT count(*) AS total, coalesce(sum(distance)::bigint,0) AS distance_m, sum(ascent)::bigint AS ascent_m,
                    count(*) FILTER (WHERE matches) AS matched
               FROM visible
          ), matches AS (

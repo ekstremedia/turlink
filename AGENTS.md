@@ -19,6 +19,9 @@ shows how the parts fit.
 
 ## The bar for every change
 
+- **Reusable components.** When screens share an interaction, reuse the existing component. Extract common behaviour
+  when a second use appears, and pass the differences through props, slots or events.
+
 - **Fast.** Choose the design that does the least work per request, and measure it.
 - **Clean.** Follow the framework and the files beside yours. Clear names, short functions, no abstraction before its
   second use.

@@ -9,6 +9,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import { useI18n } from '../../i18n';
 import { contributor, refusalOf } from '../../routes/contribute';
+import PhotoIcon from '../../route-photos/PhotoIcon.vue';
 import AppDialog from '../ui/AppDialog.vue';
 import AppIcon from '../ui/AppIcon.vue';
 import SaidLine from '../ui/SaidLine.vue';
@@ -25,7 +26,7 @@ const props = defineProps<{
     friend: string | null;
     may: () => Promise<boolean>;
 }>();
-const emit = defineEmits<{ close: []; report: []; friend: [username: string] }>();
+const emit = defineEmits<{ close: []; photos: []; report: []; friend: [username: string] }>();
 const i18n = useI18n();
 const { t, path } = i18n;
 
@@ -98,6 +99,15 @@ const amend = computed(
                 >
                     <AppIcon name="pencil" :size="19" />{{ t('routes.community.amend') }}
                 </a>
+                <button
+                    type="button"
+                    class="map-menu-row"
+                    data-testid="open-route-photos"
+                    aria-haspopup="dialog"
+                    @click="emit('photos')"
+                >
+                    <PhotoIcon />{{ t('photos.add') }}
+                </button>
                 <button
                     v-if="props.walk"
                     type="button"

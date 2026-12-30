@@ -137,6 +137,22 @@
 .route-place-pin .walker-pin {
     position: static;
 }
+.place-photos:empty {
+    display: none;
+}
+.place-photos {
+    display: grid;
+    min-width: 0;
+    gap: 12px;
+}
+.route-place-pin.highlighted {
+    z-index: 5;
+}
+.route-place-pin.highlighted .walker-pin {
+    scale: 1.4;
+    box-shadow: 0 0 0 6px #102c24aa;
+}
+.route-place-pin.highlighted .walker-pin,
 .route-place-pin:hover .walker-pin,
 .route-place-pin:focus-visible .walker-pin {
     outline: 3px solid var(--gold);

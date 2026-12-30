@@ -5,6 +5,8 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Set the advisory Codecov target for changed lines to 80 per cent. CI still requires 90 per cent each for Rust and web code.
+
 - Keep a public live link for 30 minutes when the phone that asked for it loses contact. Its page says when contact was
   lost and goes on by itself. Other links and friends still lose the walk within a minute (#41).
 - Give every page one Norwegian address, the same in all four languages, such as `/kart`, `/logg-inn` and
@@ -12,6 +14,54 @@ written as [Release notes](docs/changelog.md) says.
   `/rediger-kart`, and `/gpx` still serves it so that installed copies keep working. Form endpoints and the API did not
   move, except the POST of the locked `/tech-stack` page, now `/teknologi`. A test keeps the old addresses out of our
   own links.
+
+- Recheck catalogue photos and sender links against the active publication, keep pin corrections on the reviewed revision, and batch photo audit entries.
+
+- Keep photo decisions visible on phones and show the original marker when opening a photo from the route carousel.
+
+- Show the place icon beside the photo preview caption and link reviewers to the sender’s public page when available.
+
+- Let administrators approve pending route and marker photos from the full photo viewer on the map.
+
+- Keep marker photos attached to their place during review and after publication.
+
+- Align marker labels with photo thumbnails and route titles in the admin queue and show the place icon and name during review.
+
+- Put the photo upload notice beside the route preview, with the location label below the map.
+
+- Highlight places from the sidebar. Reuse the route carousel, viewer and moderation queue for place photos.
+
+- Pair each approved thumbnail with its own route drawing and distance from the start in the uploader’s email.
+
+- Add an administrator shortcut beside Friends on the map with a live pending review count.
+
+- Refresh open admin review queues across sessions after submissions, decisions and withdrawals.
+
+- Confirm photo approvals by email and open the admin account when a sender has no public profile.
+
+- Let reviewers correct a photo pin on approval. Require feedback on photo declines and email it privately per uploader and route.
+
+- Fix blank photo review maps, simplify thumbnail rows and link senders to their public contributor pages.
+
+- Show pending routes, reports and photos in one searchable, sortable admin table. Preview each photo on its route, publish selected photos and routes together, or decline selected photos.
+
+- Review direct photo uploads before publication and show pending images to their uploader. Start route amendments on Details with optional trimming.
+
+- List added places once in route update emails and highlight changes to places, public photos and the route line on the map.
+
+- Expand a photo’s route outline to place it by tapping the map or moving the slider. Toggle terrain and contours.
+
+- Allow a private per-clone admin fixture for loopback worktree sites.
+- Show published photo pins in Suggest changes. Photo edits use the approved route and take effect immediately.
+- Allow reviewed edits to public routes retained after account deletion.
+- Require a position for every published photo and keep the upload controls in one row.
+- Preview each photo with its route position and distance. Use the slider for missing or off-route positions. Show upload progress and bring new pins forward on the map.
+- Credit public photos to their uploader, show capture times and list recent photos on contributor pages.
+  Anonymous submissions keep their anonymity. Place the photo action above the copy action in the signed-in route menu.
+- Highlight carousel photos on the map and retain other photos after zooming to one. Retry failed thumbnails.
+- Replace the photo button on populated route previews with a swipeable thumbnail row. Show arrows only when needed.
+- Match the expanded route photo strip and its arrows to the active light or dark theme.
+
 - Open a pasted map link every time. A map that had just come to rest could write its own view over the link before it
   was read, and the link was lost.
 - Show the route a link opens when the first position comes before the route does. The map went to the position and

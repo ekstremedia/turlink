@@ -125,6 +125,41 @@ pub(crate) fn change_summary(text: &str) -> Cow<'_, str> {
     Cow::Owned(summary)
 }
 
+/// Resolve only the catalogue publication against which the photo was placed.
+pub(crate) async fn catalogue_photo_route(
+    subject: Uuid,
+    target: &str,
+) -> laravel::Result<super::route_catalogue::preview::Preview> {
+    use crate::support::route_catalogue::{preview, publish, selection};
+    laravel::abort_if(report_target(subject, "").await? != target, 404)?;
+    let route = publish::read(laravel::now().timestamp(), async |publication| {
+        let publication = publication.or_abort(404)?;
+        let selected = selection::find(&publication, subject).await?.or_abort(404)?;
+        preview::preview(&publication, subject, selected, None)
+            .await?
+            .or_abort(404)
+    })
+    .await?;
+
+    Ok(route)
+}
+
+/// The same distances along the segmented route for the review slider and confirmation email.
+pub(crate) fn photo_guide(lines: &[Vec<[f64; 2]>]) -> Option<turlink_core::guide::Guide> {
+    use turlink_core::follow::{Route, RoutePoint};
+    use turlink_core::guide::Guide;
+    let points: Vec<_> = lines
+        .iter()
+        .flat_map(|line| {
+            line.iter().enumerate().map(|(i, &[lon, lat])| RoutePoint {
+                lat,
+                lon,
+                new_segment: i == 0,
+            })
+        })
+        .collect();
+    Route::new(&points).map(Guide::new)
+}
 #[cfg(test)]
 mod tests {
     use super::*;

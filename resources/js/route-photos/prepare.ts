@@ -251,7 +251,7 @@ async function pixels(file: File) {
     }
 }
 
-/** Make an upright JPEG without the original metadata. Only verified camera GPS travels separately. */
+/** Make an upright JPEG without the original metadata. Send verified camera GPS and capture time separately. */
 export async function prepare(file: File, route: PhotoRoute) {
     if (file.size > 25 * 1024 * 1024) throw new PhotoError('size');
     if (!file.size || !['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'].includes(file.type))
@@ -259,12 +259,14 @@ export async function prepare(file: File, route: PhotoRoute) {
     try {
         const tags = await metadata(file);
         const gps = location(tags);
-        const source = gps ?? (await recorded(route, takenAt(tags)));
+        const taken = takenAt(tags);
+        const taken_at_ms = taken !== null && taken >= -5364662400000 && taken <= Date.now() + 86400000 ? taken : null;
+        const source = gps ?? (await recorded(route, taken_at_ms));
         const tools = await positioner(route, source);
         const spot = source && tools.nearest(source);
         const place: PhotoPlace | null = spot && { ...spot, method: gps ? 'gps' : 'time' };
         await tools.check(place);
-        return { ...tools, place, gps, blob: await pixels(file) };
+        return { ...tools, place, gps, taken_at_ms, blob: await pixels(file) };
     } catch (error) {
         throw error instanceof PhotoError ? error : new PhotoError('invalid');
     }

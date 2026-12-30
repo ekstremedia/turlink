@@ -524,3 +524,27 @@ test('make worktree makes nothing when every pair of Redis numbers is taken', as
     assert.equal(existsSync(join(root, 'turlink-web-trial')), false);
     assert.equal(git(main, 'branch', '--list', 'feat/trial'), '');
 });
+
+test('a private admin seed only reaches the matching loopback worktree database', async (t) => {
+    const { main, tool, site, make, read } = await scratch(t);
+    const seed = join(main, '.git/turlink-worktree-admin');
+    const email = 'walker@example.test';
+    write(seed, 'walker\t' + email + '\t$2y$12$' + 'x'.repeat(53) + '\n', 0o600);
+    const directory = site('local-admin');
+    assert.match(read('psql.log'), /-h 127\.0\.0\.1 .* -d turlink_wlocal_admin .* -f -/);
+    assert.doesNotMatch(read('psql.log'), /walker|\$2y/);
+    const env = join(directory, '.env');
+    const local = readFileSync(env, 'utf8');
+    for (const unsafe of [
+        local.replace('SERVER_HOST=127.0.0.1', 'SERVER_HOST=0.0.0.0'),
+        local.replace('http://localhost:', 'https://example.test:'),
+        local.replace('turlink_wlocal_admin', 'turlink_wother'),
+    ]) {
+        writeFileSync(env, unsafe);
+        const run = make(tool, 'site', { args: ['name=local-admin'] });
+        assert.notEqual(run.status, 0);
+        assert.match(run.stderr, /local admin/);
+        assert.ok(!run.all.includes(email));
+    }
+    assert.equal(read('psql.log').split(' -f -').length, 2);
+});

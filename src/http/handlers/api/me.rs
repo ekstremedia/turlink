@@ -19,6 +19,7 @@ pub async fn show(Authenticated(user): Authenticated<User>, request: Request) ->
     let mut body = account(&user, &badges);
     if web && user.is_admin {
         body["admin"] = json!(true);
+        body["badges"]["pending_reviews"] = json!(crate::http::handlers::admin::reviews::pending().await?);
     }
     let response = private_json(StatusCode::OK, body);
     Ok(match badges.shared_revision {

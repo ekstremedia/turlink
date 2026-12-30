@@ -1,6 +1,6 @@
 // The password, asked for again in the profile's dialog before a passkey is added (`confirmations::store`). A plain
 // request and no Inertia visit: the page stays as it is, and the new passkey follows on the same press.
-import { csrfToken } from './passkeys';
+import { csrfToken } from './csrf';
 
 /**
  * Sends the password. Answers `null` once the server has taken it, else the key of the text that says why not: one

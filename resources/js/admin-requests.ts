@@ -4,7 +4,7 @@
 // server. A new password must be in neither, and an autosave has nothing else to draw.
 import { router } from '@inertiajs/vue3';
 import { onScopeDispose, ref, shallowRef } from 'vue';
-import { csrfToken } from './account/passkeys';
+import { csrfToken } from './account/csrf';
 
 export interface Answer {
     /** The HTTP status; 0 when no answer came. */

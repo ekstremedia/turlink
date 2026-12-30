@@ -620,3 +620,31 @@ async fn live_suspension_then_finish_still_invalidates_only_the_previous_viewer(
     );
     Ok(())
 }
+
+/// Only public submissions wake the review queue. An uploader receives no reviewer hints.
+#[laravel::test(app = local)]
+async fn direct_photo_changes_wake_only_reviewers(app: Application) -> laravel::Result<()> {
+    let reviewer = support::accounts::administrator("reviewer").await?.id as i64;
+    let site = Site::on(&app, Mount::Account);
+    let owner = site.person("walker").await?.id();
+    let photo = db::query!(
+        "INSERT INTO route_photos(owner_id,kind,subject,target,image,thumbnail,review)
+        VALUES ({owner},'route',gen_random_uuid(),'route:fixture',''::bytea,''::bytea,'pending')
+        RETURNING id::text"
+    )
+    .scalar::<String>()
+    .await?
+    .unwrap();
+    db::query!("UPDATE route_photos SET review='accepted' WHERE id={photo}::uuid")
+        .statement()
+        .await?;
+    db::query!("DELETE FROM route_photos WHERE id={photo}::uuid")
+        .statement()
+        .await?;
+    let counts =
+        db::query!("SELECT count(*),count(*) FILTER(WHERE recipients=ARRAY[{reviewer}::bigint]) FROM update_outbox")
+            .select_one_as::<(i64, i64)>()
+            .await?;
+    assert_eq!(counts, Some((2, 2)));
+    Ok(())
+}

@@ -2,7 +2,6 @@
 
 use laravel::db;
 use laravel::prelude::*;
-use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use serde_json::{Value, json};
 
@@ -19,14 +18,13 @@ pub(crate) struct Edits {
 
 /// Anchor identity in a live byline. Require both the submitter and the public editor credit,
 /// so neither a rename nor reuse of a previous username can connect two different identities.
-pub(crate) async fn index(id: Uuid, page: i64) -> laravel::Result<Edits> {
+pub(crate) async fn index(owner: i64, username: &str, page: i64) -> laravel::Result<Edits> {
     let offset = (page.max(1) - 1).saturating_mul(PAGE);
     let take = PAGE;
     let rows = db::query!(
         "WITH author AS (
-            SELECT r.owner_id, byline.metadata->>'author' AS name
-              FROM contributed_routes r JOIN public_contributed_routes byline ON byline.id = r.published_version
-             WHERE r.id = {id} AND byline.can_contact
+            SELECT id AS owner_id, username AS name FROM users
+             WHERE id={owner} AND username={username} AND banned_at IS NULL
          ), visible AS MATERIALIZED (
             SELECT v.id, p.id AS current_version, coalesce(v.reviewed_at, v.updated_at) AS published_at
               FROM author JOIN contributed_route_versions v ON v.submitted_by = author.owner_id

@@ -556,7 +556,7 @@ describe('submitting a route for review', () => {
             method: null,
             gps: { lat: 60, lon: 10.015 },
         };
-        const end = { ...start, id: '00000000-0000-4000-8000-000000000004', lon: 10.02 };
+        const end = { ...start, id: '00000000-0000-4000-8000-000000000004', lon: 10.02, gps: unplaced.gps };
         api.mockResolvedValueOnce({ status: 200, body: { open: true, terms: 'v1', routes: [] } }).mockResolvedValueOnce(
             { status: 200, body: { photos: [start, unplaced, end] } },
         );
@@ -570,13 +570,12 @@ describe('submitting a route for review', () => {
         expect(api).toHaveBeenLastCalledWith('GET', `route-photos/for/plan/${project.id}`);
         const choices = () => [...host.querySelectorAll<HTMLInputElement>('.publication-photos input')];
         await click(by(host, 'publish-step-2'));
-        expect(choices().map((photo) => photo.checked)).toEqual([false, false, false]);
+        expect(choices().map((photo) => photo.checked)).toEqual([false, false]);
         await click(choices()[0]!);
-        await click(choices()[1]!);
         await click(by(host, 'publish-step-0'));
         await change(by(host, 'publish-start'), '1');
         await click(by(host, 'publish-step-2'));
-        expect(choices().map((photo) => photo.value)).toEqual([unplaced.id, end.id]);
+        expect(choices().map((photo) => photo.value)).toEqual([end.id]);
         expect(choices().every((photo) => !photo.checked)).toBe(true);
         await click(choices()[0]!);
         await click(by(host, 'publish-step-3'));
@@ -597,7 +596,7 @@ describe('submitting a route for review', () => {
         expect(api).toHaveBeenLastCalledWith(
             'POST',
             'contributed-routes',
-            expect.objectContaining({ photo_ids: [unplaced.id] }),
+            expect.objectContaining({ photo_ids: [end.id] }),
             expect.any(Function),
         );
         const [, , body, retry] = api.mock.lastCall!;
@@ -896,7 +895,8 @@ describe('proposing changes to a published route', () => {
         await click(boxes[1]!);
         await click(by(host, 'publish-step-3'));
         expect(summary()).toEqual(['• Ingen endringer.']);
-        await click(by(host, 'publish-step-0'));
+        await click(by(host, 'publish-step-1'));
+        await click(by(host, 'optional-trim'));
         await change(by(host, 'publish-start'), '1');
         await click(by(host, 'publish-step-1'));
         await change(by(host, 'submission-title'), 'Shorter route');
@@ -1076,9 +1076,11 @@ describe('proposing changes to a published route', () => {
                 onAmended: amended,
             });
             await vi.waitFor(() => expect(by(host, 'route-next')).toBeTruthy());
-            expect(by(host, 'publish-start').value).toBe('0');
-            expect(by(host, 'publish-end').value).toBe('2');
-            await click(by(host, 'route-next'));
+            expect(by(host, 'publish-start')).toBeNull();
+            expect(host.querySelector('.publish-steps li[aria-current="step"]')?.textContent).toContain(
+                nb['community.editor.details'],
+            );
+            expect(host.querySelectorAll('.publish-steps li')).toHaveLength(3);
             expect(by(host, 'amendment-changes').value).toBe('');
             expect(by(host, 'amendment-changes').required).toBe(false);
             expect(by(host, 'submission-date')).toBeNull();
@@ -1188,6 +1190,7 @@ describe('the submission inbox', () => {
             });
             await click(action(host, nb['community.editor.edit']));
             await vi.waitFor(() => expect(by(host, 'route-next')).toBeTruthy());
+            await click(by(host, 'optional-trim'));
             await change(by(host, 'publish-end'), '1');
             await click(by(host, 'route-next'));
             const day = dateFields.walked_on ?? dateFields.month ?? '';

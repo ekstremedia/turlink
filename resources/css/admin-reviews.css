@@ -125,6 +125,32 @@
 .review-open {
     text-align: left;
     max-width: 100%;
+    vertical-align: middle;
+    text-decoration: none;
+}
+.review-caption {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.review-caption > span {
+    text-decoration: underline;
+}
+.review-caption .review-marker {
+    color: var(--muted);
+    font-weight: 400;
+}
+.review-marker {
+    display: inline-flex;
+    align-items: center;
+    vertical-align: middle;
+    gap: 6px;
+}
+.review-marker svg {
+    flex: none;
 }
 .review-open + small {
     margin-left: 10px;
@@ -482,6 +508,19 @@ dialog.route-review {
 .review-actions {
     margin-top: 16px;
 }
+/* Keep both decisions within reach while the photo and its map scroll. */
+.admin-review:has(.review-photo-pair) {
+    scroll-padding-bottom: 88px;
+}
+.admin-review:has(.review-photo-pair) > .review-actions {
+    position: sticky;
+    z-index: 2;
+    bottom: -22px;
+    align-items: stretch;
+    margin: 4px -22px -22px;
+    padding: 12px 22px 22px;
+    background: var(--surface);
+}
 .review-actions[hidden] {
     display: none;
 }
@@ -562,6 +601,24 @@ dialog.route-review {
         gap: 8px;
     }
 }
+@media (max-width: 540px), (max-height: 480px) {
+    dialog.admin-review:has(.review-photo-pair) {
+        width: calc(100% - 12px);
+        max-width: none;
+        max-height: calc(100dvh - 12px);
+        padding: 12px;
+    }
+    .admin-review:has(.review-photo-pair) .modal-head {
+        top: -12px;
+        padding: 8px 8px 4px 12px;
+        margin: -12px -12px 4px;
+    }
+    .admin-review:has(.review-photo-pair) > .review-actions {
+        bottom: -12px;
+        margin: 0 -12px -12px;
+        padding: 12px;
+    }
+}
 @media (max-width: 540px) {
     dialog.route-review {
         width: calc(100% - 12px);
@@ -571,6 +628,10 @@ dialog.route-review {
     .route-review .modal-head {
         padding: 8px 8px 4px 12px;
         margin: -12px -12px 4px;
+    }
+    .admin-review:has(.review-photo-pair) > .review-actions .btn {
+        flex: 1 1 auto;
+        padding-inline: 8px;
     }
     .review-search select,
     .review-selection,
@@ -646,4 +707,33 @@ dialog.route-review {
 .review-move-end span svg {
     width: 19px;
     height: 19px;
+}
+
+.review-open img {
+    flex: none;
+    height: 52px;
+    display: inline-block;
+    vertical-align: middle;
+    margin-right: 10px;
+    border-radius: 8px;
+    object-fit: cover;
+}
+.review-photo {
+    width: 100%;
+    max-height: 60dvh;
+    object-fit: contain;
+    background: var(--raised);
+    border-radius: var(--radius);
+}
+.review-picks li {
+    display: flow-root;
+}
+.review-picks img {
+    float: left;
+    width: 76px;
+    height: 64px;
+    object-fit: contain;
+    margin-inline-end: 12px;
+    border-radius: 6px;
+    background: var(--raised);
 }

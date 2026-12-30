@@ -18,6 +18,7 @@ async fn only_selected_photos_on_the_submitted_line_become_public_after_approval
     let mut photos = Vec::new();
     for lon in [10.0, 10.0, 10.5] {
         let mut input = photos::upload("1");
+        input["taken_at_ms"] = json!(1_700_000_000_000_i64);
         input["gps"] = json!({"lat":60.0003,"lon":10.0001,"altitude":75.0});
         input["lat"] = json!(60.0);
         input["lon"] = json!(lon);
@@ -33,7 +34,13 @@ async fn only_selected_photos_on_the_submitted_line_become_public_after_approval
     draft["plan_id"] = json!(plan_id);
     draft["plan_revision"] = json!(1);
     let inbox = "/contributed-routes";
-    for invalid in [json!([plan_id]), json!([photos[0], photos[0]]), json!([photos[2]])] {
+    let unplaced = site.post(&owner, &album, photos::upload("1")).await.json();
+    for invalid in [
+        json!([unplaced["id"]]),
+        json!([plan_id]),
+        json!([photos[0], photos[0]]),
+        json!([photos[2]]),
+    ] {
         draft["photo_ids"] = invalid;
         site.post(&owner, inbox, draft.clone()).await.assert_status(422);
     }
@@ -80,7 +87,7 @@ async fn only_selected_photos_on_the_submitted_line_become_public_after_approval
     public.assert_ok();
     assert_eq!(
         public.json()["photos"],
-        json!([{"id":copy,"lon":10.0,"lat":60.0,"method":"manual"}])
+        json!([{"id":copy,"lon":10.0,"lat":60.0,"method":"manual","photographer":owner.username(),"taken_at_ms":1_700_000_000_000_i64}])
     );
     for size in ["image", "thumbnail"] {
         let response = app.get(format!("/api/routes/photos/{copy}/{size}")).await;

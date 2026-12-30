@@ -16,6 +16,7 @@
 // Where the site has the weather on and a reviewed outing begins in rain that soon gives way to a dry spell, one sentence over
 // the button says to wait (R46); it asks nothing itself.
 import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue';
+import PlacePhotos from '../../route-photos/PlacePhotos.vue';
 import PhotoButton from '../../route-photos/PhotoButton.vue';
 import { useI18n } from '../../i18n';
 import { PANE_MS, useLeaving } from '../../motion';
@@ -160,7 +161,7 @@ const suitable = computed(() => walk.value?.suitable.map((item) => t(`routes.com
 const places = computed(() =>
     (walk.value?.places ?? []).map(({ name, note, kind, lat, lon }) => {
         const known = placeKind(kind);
-        return { name: name?.trim() || t(`trip.story.${known}`), note, kind: known, lat, lon };
+        return { name: name?.trim() || t(`trip.story.${known}`), note, kind: known, place_kind: kind, lat, lon };
     }),
 );
 const isRoute = computed(() => full.value?.kind === 'route');
@@ -354,9 +355,12 @@ const warnedSaid = computed(() => {
 const acts = computed(() => !!(props.visible && props.may && state.preview && state.previewStatus === 'ready'));
 // Both the row and its marker refer to the same place on this version of the route.
 const authorOpen = ref(false);
+const hoveredPlace = ref<number>();
+const focusedPlace = ref<number>();
 const selectedPlace = ref<number | null>(null);
 const placeShown = computed(() => (selectedPlace.value === null ? undefined : places.value[selectedPlace.value]));
 watch([walk, acts], () => {
+    hoveredPlace.value = focusedPlace.value = undefined;
     selectedPlace.value = null;
     authorOpen.value = false;
 });
@@ -383,6 +387,12 @@ const more = computed(() =>
         : undefined,
 );
 watch(acts, (now) => now || (at.value = null));
+const photos = useTemplateRef<InstanceType<typeof PhotoButton>>('photos');
+async function addPhotos() {
+    at.value = null;
+    await nextTick();
+    if (props.viewer && state.allowed) photos.value?.open();
+}
 const messages = useTemplateRef<{ report: () => Promise<void> }>('messages');
 /** The menu gives the focus back to its button as it closes; the form takes it from there. */
 async function report() {
@@ -591,11 +601,13 @@ const note = computed(() => {
                 <strong>{{ t('routes.community.suitable') }}</strong> {{ suitable }}
             </p>
             <PhotoButton
+                ref="photos"
                 v-if="may && state.allowed && state.previewStatus === 'ready'"
                 :preview="may"
+                :admin="admin"
                 @reveal="emit('reveal')"
                 :key="state.preview.result.id"
-                :target="{ kind: 'route', id: state.preview.result.id, revision: state.preview.revision }"
+                :target="{ kind: 'route', id: state.preview.result.id, revision: state.preview.revision, places }"
                 :title="title"
                 :route="() => ({ lines: state.full ?? state.preview!.preview.lines })"
                 :view="view"
@@ -612,8 +624,17 @@ const note = computed(() => {
                 class="route-places"
                 :line="places.map(({ name }) => name).join(', ')"
                 testid="route-places"
+                @turned="hoveredPlace = focusedPlace = undefined"
             >
-                <div v-for="(place, index) in places" :key="index" class="walker-place">
+                <div
+                    v-for="(place, index) in places"
+                    :key="index"
+                    class="walker-place"
+                    @mouseenter="hoveredPlace = index"
+                    @mouseleave="hoveredPlace = undefined"
+                    @focusin="focusedPlace = index"
+                    @focusout="focusedPlace = undefined"
+                >
                     <button
                         type="button"
                         class="walker-place-open"
@@ -639,6 +660,7 @@ const note = computed(() => {
             <RouteMessages
                 v-if="acts && view && may"
                 ref="messages"
+                :highlight="hoveredPlace ?? focusedPlace"
                 :key="state.preview.result.id + '/' + state.preview.revision"
                 :zones-now="zonesNow"
                 :view="view"
@@ -691,7 +713,9 @@ const note = computed(() => {
             :place="placeShown"
             @close="selectedPlace = null"
             @zoom="locate(selectedPlace)"
-        />
+        >
+            <PlacePhotos v-if="placeShown && photos" :place="placeShown" :album="photos" :can-add="!!viewer" />
+        </RoutePlaceDialog>
         <RouteMore
             v-if="acts && state.preview && may"
             :id="state.preview.result.id"
@@ -704,6 +728,7 @@ const note = computed(() => {
             :friend="friend"
             :may="may"
             @close="at = null"
+            @photos="addPhotos"
             @report="report"
             @friend="befriend"
         />
