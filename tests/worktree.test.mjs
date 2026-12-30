@@ -81,7 +81,7 @@ test('make worktree makes the branch and the worktree from origin/main and start
     const started = read('app.log').trim().split('\n').sort();
     assert.deepEqual(
         started,
-        ['migrate', '', 'queue:work', 'queue:work', 'reverb:start']
+        ['migrate', 'dev:accounts', '', 'queue:work', 'queue:work', 'reverb:start']
             .map((command) => `${command}|${dbUrl('turlink_wgpx_preview')}|unset`)
             .sort(),
     );
@@ -135,10 +135,48 @@ test("a site gets the account of the main checkout's site, before it starts", as
     assert.match(steps[0], /^migrate\|/);
     // From `turlink` into the site's own database and never the tests', the password in the environment alone.
     assert.equal(steps[1], 'copy turlink turlink_wtrial walker|turlink:secret@127.0.0.1:5440|');
-    assert.equal(steps.length, 2 + roles.length);
+    // After the copy, which leaves an account that is there alone.
+    assert.match(steps[2], /^dev:accounts\|/);
+    assert.equal(steps.length, 3 + roles.length);
     assert.equal(read('login.log'), 'server|walker|unset\n', 'only the server gets the copied account');
     assert.doesNotMatch(setup.all, /walker/);
     assert.doesNotMatch(readFileSync(join(root, 'turlink-web-trial/.env'), 'utf8'), /^PROD_SYNC_USER=|walker/m);
+});
+
+test('every site gets the accounts of the main checkout’s .env, and a later run brings what changed', async (t) => {
+    const { main, ok, tool, read, site } = await scratch(t);
+    const env = join(main, '.env');
+    const before = readFileSync(env, 'utf8');
+    const directory = site('trial');
+    assert.equal(setting(directory, 'TEST_USER_PASSWORD'), '', 'the main checkout has none');
+    assert.equal(setting(directory, 'TEST_USER_USERNAME'), 'testtestesen');
+
+    const accounts = [
+        'TEST_USER_PASSWORD="made up & | \\\\ 1"',
+        'TEST_ADMIN_NAME="Åse Made Up"',
+        'TEST_ADMIN_USERNAME=walker',
+        'TEST_ADMIN_EMAIL=walker@example.com',
+        "TEST_ADMIN_PASSWORD='made up 2'",
+    ];
+    writeFileSync(env, `${before}${accounts.join('\n')}\n`);
+    const processes = running(directory);
+    const again = ok(tool, 'site', { args: ['name=trial'] });
+    const own = readFileSync(join(directory, '.env'), 'utf8').split('\n');
+    // As they are written there, so that the app reads the same value.
+    for (const line of accounts) assert.equal(own.filter((other) => other === line).length, 1, line);
+    assert.equal(setting(directory, 'TEST_USER_USERNAME'), 'testtestesen', 'what the main checkout lacks stays');
+    assert.equal(statSync(join(directory, '.env')).mode & 0o777, 0o600);
+    assert.equal(read('app.log').match(/^dev:accounts\|/gm).length, 2);
+    assert.deepEqual(running(directory), processes, 'the site runs on');
+    assert.doesNotMatch(again.all + read('psql.log') + read('env.log'), /made up|Made Up|walker/);
+});
+
+test('a site whose branch cannot make the accounts starts without them, and says so', async (t) => {
+    const { root, ok, tool, base } = await scratch(t);
+    writeFileSync(join(root, 'accounts.fails'), '');
+    const run = ok(tool, 'worktree', { args: ['name=older'] });
+    assert.match(run.stdout, /note: the accounts in \.env are not all on this site/);
+    assert.match(run.stdout, new RegExp(`site: http://localhost:${base} `));
 });
 
 // Run from a checkout whose script is older, a new site would quietly miss what its own branch copies.
@@ -218,7 +256,7 @@ test('one command prepares weather and local routes, checks the map and can be r
     assert.equal(readFileSync(source, 'utf8'), original);
     assert.equal(statSync(join(directory, '.env')).mode & 0o777, 0o600);
     assert.doesNotMatch(run.all, /test@example|ignored|YR_OTHER/);
-    assert.match(read('app.log'), /^migrate.*\nroutes turlink turlink_wtrial\|.*\nroutes:tiles\|/);
+    assert.match(read('app.log'), /^migrate.*\ndev:accounts.*\nroutes turlink turlink_wtrial\|.*\nroutes:tiles\|/);
     assert.match(read('curl.log'), new RegExp(`:${base}/kart\\n`));
     assert.deepEqual(
         read('curl.log')

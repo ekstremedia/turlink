@@ -71,6 +71,21 @@ your name, username and email. Changing your email requires your current passwor
 To become [an administrator](administration.md), run `make cmd c='admin:grant <username>'` with the username
 you chose and open `/en/admin`.
 
+### Accounts that are always there
+
+To skip all that on your own sites, fill in the `TEST_USER_…` and `TEST_ADMIN_…` lines of `.env`, four for each
+account. The first is an ordinary test user, the second an administrator. Leave a password empty to go without that
+account. Use passwords you have nowhere else.
+
+The accounts are made when the containers start, by `make deploy` and `make fresh`, and on every
+[worktree site](#a-site-for-a-worktree), which takes these lines from the main checkout's `.env`. For a site you run
+with Cargo, use `cargo run -- dev:accounts`. An account that is there already keeps its password. `dev:accounts` only
+works with a local `APP_ENV`, `APP_URL` and database, and never on the machine that runs the live site.
+
+To have something to review on every worktree site, add `TEST_REVIEW_ROUTE=` to the main checkout's `.env` with a link to
+a route that somebody has shared on the main site (`…/kart#…&r=…`). The new site gets a copy of that route, owned by the
+administrator. The test user has put a parking and a water marker on it, and four photos wait at `/admin/turforslag`.
+
 ## Mail
 
 The site can run without a mail catcher. To read test mail, first run `make up` as above. Set
@@ -168,7 +183,8 @@ same username and email keeps its password. Other collisions stop setup. Remove 
 seeding. Existing admins retain their role until you run `target/release/turlink-web admin:revoke USERNAME`
 in the relevant worktree.
 
-New sites start with no copied account or marked routes and with satellite imagery off. You can add options to
+New sites start with [the accounts in `.env`](#accounts-that-are-always-there), no copied account or marked routes, and
+satellite imagery off. You can add options to
 `make worktree` or use them later in the worktree, for example `make site with=weather,routes`.
 
 | Option | What it adds |
@@ -176,7 +192,7 @@ New sites start with no copied account or marked routes and with satellite image
 | `routes` | The main site's marked trails, about 500 MB. `make site-routes` also copies them. |
 | `weather`, `radar`, `warnings` | The selected services. Weather and radar use the main checkout's `YR_USER_AGENT`. Weather also needs `YR_ENABLED=true` there. |
 | `satellite` | The [satellite layer](map-tiles.md#the-satellite-layer), subject to its licence and each visitor's choice. |
-| `account` | The main site's local account named by `PROD_SYNC_USER` in the main checkout's `.env`, including its password hash, passkey records, map settings and finished trips. An existing copy is left alone. |
+| `account` | The main site's local account named by `PROD_SYNC_USER` in the main checkout's `.env`, including its password hash, passkey records, map settings and finished trips. An existing copy is left alone, but one that has nothing yet becomes the copy, password included. |
 
 Use `with=account` only on a trusted branch with a test account. The copy reads the local database.
 `PROD_SYNC_USER` also selects the Docker site's local login shortcut. A successful `make site with=account` restarts

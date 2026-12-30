@@ -87,7 +87,7 @@ help:
 	@echo "  test         Run the Rust tests in the app container"
 	@echo "  check        fmt, clippy, types and lint in the app container"
 	@echo "  migrate      Run database migrations"
-	@echo "  fresh        Drop all tables and migrate again"
+	@echo "  fresh        Drop all tables, migrate again and make the accounts in .env"
 	@echo ""
 	@echo "The map's files (docs/map-tiles.md):"
 	@echo "  tiles           Build the map tiles into TILES_PATH (default storage/tiles); needs Java 21+,"
@@ -386,6 +386,7 @@ migrate: docker-only
 
 fresh: docker-only
 	docker compose exec $(APP) $(BIN) migrate:fresh --force
+	docker compose exec $(APP) $(BIN) dev:accounts
 
 clean: docker-only
 	docker compose down -v

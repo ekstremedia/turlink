@@ -14,8 +14,9 @@
 # saved plans, favourites and suggested routes, and everyone's published routes.
 # Not copied: sign-ins, tokens, friends, shares, a trip that is still being recorded, and every other account.
 #
-# An account that is in TO already is left as it is, so that a second run never undoes what was tried there. FROM
-# is read in one read-only transaction, and TO gets everything or nothing. The output names neither the account
+# An account that is in TO already is left as it is, so that a second run never undoes what was tried there. Only one
+# that has nothing yet, as `dev:accounts` makes it, becomes the copy. FROM is read in one read-only transaction, and TO
+# gets everything or nothing. The output names neither the account
 # nor a walk, and nothing is written to a file.
 set -euo pipefail
 
@@ -42,9 +43,6 @@ has_account() {
 	[ "$(on "$1" <<<"SELECT count(*) FROM users WHERE username = :'account';")" = 1 ]
 }
 
-if has_account "$to"; then exit 0; fi
-has_account "$from" || fail "the main checkout's site has no account matching PROD_SYNC_USER"
-
 # --- What is copied ----------------------------------------------------------------------------------------
 
 # The account and its passkeys stay behind on production, and come along between two databases of one machine. Left out
@@ -53,6 +51,25 @@ has_account "$from" || fail "the main checkout's site has no account matching PR
 tables="users account
 passkeys user_id
 $(copied_tables "$root/bin/sync-tables.txt")"
+
+# Whether the account in TO has no row in any of these, nor a trip that it deleted. A route that was put there
+# (bin/review-requests.mjs) and not sent in has no terms, and does not count.
+is_empty() {
+	local table key query="SELECT true"
+	while read -r table key; do
+		[ "$table" != contributed_routes ] ||
+			table="contributed_routes r JOIN contributed_route_versions v ON v.route_id = r.id AND v.terms <> ''"
+		case "$key" in user_id | owner_id) query="$query AND NOT EXISTS (SELECT FROM $table WHERE $key = u.id)" ;; esac
+	done <<<"$tables"$'\n'"deleted_trips user_id"
+	[ "$(on "$to" <<<"$query FROM users u WHERE username = :'account';")" = t ]
+}
+
+if has_account "$to"; then
+	is_empty || exit 0
+	there=yes
+fi
+has_account "$from" || fail "the main checkout's site has no account matching PROD_SYNC_USER"
+
 left_out="users.id
 users.remember_token
 users.shared_seen_at
@@ -63,6 +80,11 @@ ours="$(account_columns "$tables" "$left_out" | on "$to")"
 theirs="$(account_columns "$tables" "$left_out" | on "$from")"
 plan="$(account_plan "$tables" "$ours" "$theirs")"
 profile="$(sed -n 's/^users account //p' <<<"$plan")"
+if [ -n "${there:-}" ]; then
+	put="UPDATE users SET ($profile) = (SELECT $profile FROM sync_users) WHERE username = :'account';"
+else
+	put="INSERT INTO users ($profile) SELECT $profile FROM sync_users;"
+fi
 
 # --- The copy ----------------------------------------------------------------------------------------------
 
@@ -72,7 +94,7 @@ profile="$(sed -n 's/^users account //p' <<<"$plan")"
 	printf '%s\n' '\set VERBOSITY sqlstate' 'BEGIN;' &&
 		awk '{ $2 = ""; print }' <<<"$plan" | account_staging &&
 		account_export "$plan" | on "$from" &&
-		printf '%s\n' '\set VERBOSITY terse' "INSERT INTO users ($profile) SELECT $profile FROM sync_users;" &&
+		printf '%s\n' '\set VERBOSITY terse' "$put" &&
 		cat "$root/bin/sql/account-apply.sql" &&
 		echo 'COMMIT;'
 } | on "$to" >/dev/null || fail "the account could not be copied, and nothing was written"
