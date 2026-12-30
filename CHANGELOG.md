@@ -7,7 +7,6 @@ written as [Release notes](docs/changelog.md) says.
 
 - Keep private paths out of debug assertions and sensitive values out of test failures. Generate credentials for
   account tests and check the WebAssembly answer buffers without dereferencing returned pointers.
-- Count the R2 endpoint once in the example settings and recognise the AWS session token read by Laravel.
 - Start test processes without a shell and check map addresses, GPX namespaces, inline scripts and theme selectors
   more precisely in the test suite.
 - Add photos from the editor, route preview and walk. The gallery places a selected picture by GPS, capture time
