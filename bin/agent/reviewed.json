@@ -1572,7 +1572,7 @@
         "docs/passkeys.md#A banned account": "f1641c211f79bda8a6bf338e"
     },
     "worktrees": {
-        "bin/worktree.sh": "b0c69d4e09a27be3fea53dac",
+        "bin/worktree.sh": "11b76bcda776690a6c98c551",
         "bin/worktree-admin.sh": "78d8bcab357c98fd0513b61b",
         "bin/review-requests.mjs": "27f79b060ef7ef7888b69305",
         "src/console/local_accounts.rs": "da1ff2b8b7c5e63408f8de48",
@@ -1585,7 +1585,7 @@
         "bin/lib/account-copy.sh": "3f0b7e67b1228838ae78ad5f",
         "bin/sync-tables.txt": "ab7b6898c76da9f401dba664",
         "docker/supervisor/supervisord.conf": "171899898320d1d194dc6e70",
-        "tests/worktree.test.mjs": "ec1a520fbf526dc99e350fc8",
+        "tests/worktree.test.mjs": "4c0fd26aaf790d17fc870c87",
         "tests/review_requests.test.mjs": "e18d71e66ff60f7e8cbc80b1",
         "tests/ci.test.mjs": "416fc682fcc6008043c3f0b3",
         "tests/worktree_refusals.test.mjs": "215b482884fa99c9e3412fc9",

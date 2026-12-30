@@ -127,7 +127,7 @@ test('the administrator in .env gets the login button, and a running site restar
     assert.deepEqual(running(directory), after);
 
     const made = read('app.log').match(/^dev:accounts\|/gm).length;
-    ok(tool, 'accounts', { args: ['name=trial'] });
+    assert.equal(ok(tool, 'accounts', { args: ['name=trial'] }).stderr, '');
     assert.equal(read('app.log').match(/^dev:accounts\|.*turlink_wtrial\|unset$/gm).length, made + 1);
 });
 

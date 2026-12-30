@@ -758,6 +758,7 @@ lock_of() {
 # For a person who wants to log in. It prints passwords, so nothing else here calls it.
 list_accounts() {
 	[ -f "$dir/.env" ] || die "there is no site at $dir yet: make site"
+	held="$(claims "$dir")"
 	read_site
 	(
 		cd "$dir" || exit
