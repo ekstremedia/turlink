@@ -34,7 +34,7 @@ services:
             APP_URL: 'http://localhost:${APP_PORT:-8140}'
             # The app checks the bridge peer for this loopback-only published port.
             DEV_LOGIN_DOCKER: 'true'
-            DEV_LOGIN_USER: '${PROD_SYNC_USER:-}'
+            DEV_LOGIN_USER: '${TEST_ADMIN_USERNAME:-${PROD_SYNC_USER:-}}'
             SERVER_HOST: 0.0.0.0
             SERVER_PORT: 8140
             DB_CONNECTION: postgres

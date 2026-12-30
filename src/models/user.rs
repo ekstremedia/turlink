@@ -84,8 +84,8 @@ pub struct User {
     pub map_avalanche: Option<bool>,
     pub map_flood: Option<bool>,
     pub map_landslide: Option<bool>,
-    /// Whether the account may enter `/admin`. Only `admin:grant` and `admin:revoke` change it: no form and
-    /// no API input names it.
+    /// Whether the account may enter `/admin`. Only `admin:grant` and `admin:revoke` change it, and on a developer's
+    /// own site `dev:accounts`: no form and no API input names it.
     #[default]
     #[serde(skip)]
     pub is_admin: bool,

@@ -142,6 +142,10 @@ export function commands(filter = '', markAvailable = false) {
                       site: 'can write .env and migrate. Only with=account copies your local account and trips. Options can add weather settings, Satellite or about 500 MB of local routes and restart that site',
                       'site-routes':
                           'copies the marked routes of the main checkout’s site into one worktree’s database, about 500 MB; only when the work needs them',
+                      accounts: 'shows the passwords of the local accounts in .env; for a person, not for an agent',
+                      dev: 'can write .env and migrate, then runs Vite in the foreground until it is stopped',
+                      'site-reset':
+                          'deletes data: empties one worktree’s own database, after asking, and fills it as a new site; only for a site you made or when the maintainer asks',
                       'site-stop': 'stops the processes of one worktree’s site',
                       'worktree-remove':
                           'deletes data: a worktree’s directory and databases, after asking; only for a worktree you made or when the maintainer asks',

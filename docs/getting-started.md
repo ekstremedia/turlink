@@ -71,6 +71,35 @@ your name, username and email. Changing your email requires your current passwor
 To become [an administrator](administration.md), run `make cmd c='admin:grant <username>'` with the username
 you chose and open `/en/admin`.
 
+### Accounts that are always there
+
+To skip all that on your own sites, fill in the `TEST_USER_…` and `TEST_ADMIN_…` lines of `.env`, four for each
+account. The first is an ordinary test user, the second an administrator. Leave a password empty to go without that
+account. Use passwords you have nowhere else.
+
+The accounts are made when the containers start, by `make deploy` and `make fresh`, and on every
+[worktree site](#a-site-for-a-worktree), which takes these lines from the main checkout's `.env`. For a site you run
+with Cargo, use `cargo run -- dev:accounts`. An account that is there already keeps its password. `dev:accounts` only
+works with a local `APP_ENV`, `APP_URL` and database, and never on the machine that runs the live site.
+
+The login page of these sites has a button that signs you in as the administrator, on your own machine only.
+`make accounts` lists the site's accounts, with the passwords in `.env` that still open them. It shows them in the
+terminal, so do not paste the output anywhere.
+
+With both accounts filled in, every worktree site also starts with something to try things on, the same for everybody:
+
+- **Walks.** The administrator and the test user have some each, all made from `gpx/Trollstien.gpx`.
+- **A friend.** A second test user, `vennvennesen`, is the administrator's friend and shares a walk with them. The
+  password is the test user's.
+- **Requests to answer.** The test user has sent the administrator a friend request, suggested a route, and added four
+  photos to a route of the administrator's: two along it, and one each on a parking and a water marker. The friend has
+  suggested a change to that route and reported a fallen tree on it. All but the friend request wait at
+  `/admin/turforslag`.
+
+None of this sends mail when the site is set up. What you do with it afterwards does. An account that has walks of its
+own gets none of these. The routes and photos are in `tests/fixtures/review-requests`, shared on purpose. To have it all
+back as it was, run [`make site-reset`](#a-site-for-a-worktree).
+
 ## Mail
 
 The site can run without a mail catcher. To read test mail, first run `make up` as above. Set
@@ -93,7 +122,8 @@ If you published SMTP on a different host port, change `MAIL_PORT` in the worktr
 Run `docker stop turlink-mailpit` (use the name you chose) before `make down` to free the network and discard the test mail.
 
 The Compose setup above catches welcome and password reset emails. The friend mail demo is stricter.
-It only sends to a catcher at the default `host.docker.internal:1025` on a local Docker site. With
+It only sends to a catcher at port 1025 on your own machine: `host.docker.internal` for the local Docker site and
+`127.0.0.1` for a worktree's, with `turlink` as username and password. Its recipients are made up. With
 `DOCKER_MAIL_HOST=mailpit`, the invitation preview returns `404` and friend requests send no email.
 
 ## The map
@@ -160,7 +190,7 @@ sibling directory with its own databases, port and `.env`. You need the local bu
 and Perl. By default the map reads the main checkout's `storage/tiles`. To use the small map instead, set
 `TILES_PATH=tests/fixtures/tiles` in the new `.env`, then run `make site-stop` and `make site` there.
 
-To opt into an admin on this clone's local sites, run `bin/worktree-admin.sh` once. It prompts for a username,
+To opt into an admin on this clone's local sites when `.env` has no `TEST_ADMIN_PASSWORD`, run `bin/worktree-admin.sh` once. It prompts for a username,
 email and local-only password and needs `htpasswd`. It keeps the username, email and bcrypt hash in a private
 `turlink-worktree-admin` file in Git's common directory. Only use trusted branches and keep the site off tunnels.
 `make worktree` and `make site` create the account on loopback after migrations. An existing admin with the
@@ -168,30 +198,33 @@ same username and email keeps its password. Other collisions stop setup. Remove 
 seeding. Existing admins retain their role until you run `target/release/turlink-web admin:revoke USERNAME`
 in the relevant worktree.
 
-New sites start with no copied account or marked routes and with satellite imagery off. You can add options to
+New sites start with [the accounts in `.env`](#accounts-that-are-always-there), no copied account or marked routes, and
+satellite imagery off. You can add options to
 `make worktree` or use them later in the worktree, for example `make site with=weather,routes`.
 
 | Option | What it adds |
 | --- | --- |
 | `routes` | The main site's marked trails, about 500 MB. `make site-routes` also copies them. |
-| `weather`, `radar`, `warnings` | The selected services. Weather and radar use the main checkout's `YR_USER_AGENT`. Weather also needs `YR_ENABLED=true` there. |
+| `weather`, `radar`, `warnings` | The selected services. Weather and radar come along by themselves when the main checkout's `.env` has them on. Weather and radar use the main checkout's `YR_USER_AGENT`. Weather also needs `YR_ENABLED=true` there. |
 | `satellite` | The [satellite layer](map-tiles.md#the-satellite-layer), subject to its licence and each visitor's choice. |
-| `account` | The main site's local account named by `PROD_SYNC_USER` in the main checkout's `.env`, including its password hash, passkey records, map settings and finished trips. An existing copy is left alone. |
+| `account` | The main site's local account named by `PROD_SYNC_USER` in the main checkout's `.env`, including its password hash, passkey records, map settings and finished trips. An existing copy is left alone, but one that has nothing yet becomes the copy, password included. |
 
 Use `with=account` only on a trusted branch with a test account. The copy reads the local database.
-`PROD_SYNC_USER` also selects the Docker site's local login shortcut. A successful `make site with=account` restarts
+`PROD_SYNC_USER` also selects the Docker site's local login shortcut when `.env` names no administrator. A successful `make site with=account` restarts
 a running worktree site to enable that shortcut there. Changed map options also restart the site. Omitting an
 option later leaves copied data and saved settings in place.
 
-Use `make site-status` to see what is running. The site reuses existing builds. After editing code, run the
-following commands in the worktree, skipping the build you do not need.
+Run these in the worktree while you work on it:
 
-```shell
-make site-stop
-npm run build                     # browser code, styles or the WebAssembly core
-cargo build --release --locked    # Rust, migrations, translations or styles embedded in the server
-make site
-```
+| Command | What it does |
+| --- | --- |
+| `make dev` | Starts the site, and Vite beside it until you press Ctrl-C. Changes in Vue, TypeScript and CSS show at once, without a build |
+| `make site` | Builds what changed, runs new migrations and restarts the site if it has to. Use it after a change in Rust or `lang/`, also while `make dev` runs in another terminal. When nothing changed it takes a few seconds |
+| `make site-reset` | Asks first, then empties this worktree's own database and fills it as on a new site. Settings and builds stay |
+| `make site-status` | Shows what is running |
+
+After a change in `crates/`, start `make dev` again. Once it has ended, the site shows the frontend that was built last,
+and `make site` builds it again.
 
 Each worktree site reserves two Redis databases, even while stopped. The default stack has room for seven
 such sites. When you are done, `make worktree-remove` asks before removing the directory and dropping the

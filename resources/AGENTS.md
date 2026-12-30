@@ -3,8 +3,9 @@
 For stylesheets, components and server-rendered views. The rules for every change are in [the main file](../AGENTS.md).
 [Design](../docs/design.md) says what a good screen is here. Read it first.
 
-After a change that can be seen, build and run `npx playwright test tests/browser/tidy.spec.ts`. The server-rendered
-pages have their styles and texts inside the program, so they need `cargo build --release --locked` too.
+While you work, `make dev` shows changes in Vue, TypeScript and CSS without a build. After a change that can be seen, stop
+it, build with `make site` and run `npx playwright test tests/browser/tidy.spec.ts`. The server-rendered pages have their
+styles and texts inside the program, so `make dev` does not update them. `make site` does.
 
 ## Styles
 

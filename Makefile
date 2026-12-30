@@ -34,7 +34,7 @@ define wait_for_up
 	echo "no 200 from http://127.0.0.1:$(SERVER_PORT)/up after 30s; see make prod-logs" >&2; exit 1
 endef
 
-.PHONY: help help-mark help-maintainer context worktree site site-routes site-stop site-status worktree-remove verify routes-check routes-sync routes-practice routes-status routes-find routes-publish routes-rollback routes-resume routes-close routes-reopen routes-suspend routes-lift routes-imports routes-follow mark mark-map mark-walk mark-status mark-route mark-repair mark-reset mark-reset-apply mark-request mark-accept mark-decline mark-cancel mark-remove mark-demo mark-share mark-withdraw mark-inbox mark-seen mark-block mark-unblock mark-invites tiles tiles-fixtures up down restart build rebuild logs status shell psql redis cmd test check migrate fresh ps clean deploy sync-prod \
+.PHONY: help help-mark help-maintainer context worktree site site-reset dev site-routes site-stop site-status accounts worktree-remove verify routes-check routes-sync routes-practice routes-status routes-find routes-publish routes-rollback routes-resume routes-close routes-reopen routes-suspend routes-lift routes-imports routes-follow mark mark-map mark-walk mark-status mark-route mark-repair mark-reset mark-reset-apply mark-request mark-accept mark-decline mark-cancel mark-remove mark-demo mark-share mark-withdraw mark-inbox mark-seen mark-block mark-unblock mark-invites tiles tiles-fixtures up down restart build rebuild logs status shell psql redis cmd test check migrate fresh ps clean deploy sync-prod \
 	prod-restart prod-rust prod-assets prod-migrate prod-status prod-logs docker-only native-only
 
 # The MCP server reads each command's description from the three lists (bin/agent/discovery.mjs).
@@ -52,10 +52,13 @@ help:
 	@echo "               Optional with=weather,routes (also warnings,radar,satellite,account)."
 	@echo "               Use with=account only in a trusted branch to copy your local account and trips"
 	@echo "               Changed settings or a successful account copy restart the site"
+	@echo "  dev          The site, and Vite beside it: Vue, TypeScript and CSS update without a build (or name=)"
+	@echo "  site-reset   Ask, then empty that worktree's database and fill it as a new site (or name=)"
 	@echo "  site-routes  Copy the marked routes of the main checkout's site to that worktree's (or name=);"
 	@echo "               a new site has none, and no search finds any"
 	@echo "  site-stop    Stop that worktree's site processes and no others (name= for another worktree)"
 	@echo "  site-status  Print the worktree's address, database, running processes and served map switches"
+	@echo "  accounts     List this site's local accounts, with the passwords in .env (name= for a worktree's)"
 	@echo "  worktree-remove  List, ask, then remove the worktree (or name=), its processes and its"
 	@echo "               turlink_w databases; the branch stays"
 	@echo "  verify       Run the full local suite with a test database, psql and pg_dump"
@@ -87,7 +90,7 @@ help:
 	@echo "  test         Run the Rust tests in the app container"
 	@echo "  check        fmt, clippy, types and lint in the app container"
 	@echo "  migrate      Run database migrations"
-	@echo "  fresh        Drop all tables and migrate again"
+	@echo "  fresh        Drop all tables, migrate again and make the accounts in .env"
 	@echo ""
 	@echo "The map's files (docs/map-tiles.md):"
 	@echo "  tiles           Build the map tiles into TILES_PATH (default storage/tiles); needs Java 21+,"
@@ -177,6 +180,12 @@ worktree:
 site:
 	@./bin/worktree.sh site $(call mark-option,name,name) $(call mark-option,with,with)
 
+dev:
+	@./bin/worktree.sh dev $(call mark-option,name,name)
+
+site-reset:
+	@./bin/worktree.sh reset $(call mark-option,name,name)
+
 site-routes:
 	@./bin/worktree.sh routes $(call mark-option,name,name)
 
@@ -185,6 +194,12 @@ site-stop:
 
 site-status:
 	@./bin/worktree.sh status $(call mark-option,name,name)
+
+# A worktree's site runs outside Docker. The main checkout's is the stack.
+accounts:
+	@if [ -d .git ] && [ -z '$(if $(name),yes)' ]; then \
+		bash -eu -c '. bin/lib/workspace.sh; require_docker_host' && docker compose exec $(APP) $(BIN) dev:accounts --list; \
+	else ./bin/worktree.sh accounts $(call mark-option,name,name); fi
 
 worktree-remove:
 	@./bin/worktree.sh remove $(call mark-option,name,name)
@@ -386,6 +401,7 @@ migrate: docker-only
 
 fresh: docker-only
 	docker compose exec $(APP) $(BIN) migrate:fresh --force
+	docker compose exec $(APP) $(BIN) dev:accounts
 
 clean: docker-only
 	docker compose down -v

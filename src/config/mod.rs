@@ -7,6 +7,7 @@ pub mod filesystems;
 pub mod friend_mail;
 pub mod gravatar;
 pub mod legal;
+pub mod local_accounts;
 pub mod mail;
 pub mod passkeys;
 pub mod radar;

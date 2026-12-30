@@ -1,5 +1,5 @@
-//! Who may use `/admin`. Only these two commands change it: the panel has no way to make an
-//! administrator, and administrators cannot be edited or removed there.
+//! Who may use `/admin`. Only these two commands change it (and `dev:accounts`, on a developer's own site): the
+//! panel has no way to make an administrator, and administrators cannot be edited or removed there.
 //!
 //! ```shell
 //! turlink-web admin:grant <username>
@@ -36,20 +36,34 @@ pub async fn revoke(
     set_admin(&username, false, console).await
 }
 
-/// Sets the flag, and on a revoke takes the door away from the account's passkeys, both or neither. Exit
-/// status 1 when no account has the username, and for a grant to a banned account: the panel changes no
-/// administrator, so nobody could lift that ban again. Setting what is already set is not an error.
+/// Makes the [`change`] and says what became of it. Exit status 1 when it was not made.
 async fn set_admin(username: &str, is_admin: bool, console: &mut Console) -> laravel::Result<u8> {
     // Usernames are stored lower-case.
     let username = username.to_lowercase();
-    let unknown = format!("No account has the username `{username}`.");
-    let Some(found) = User::query().filter(User::username.eq(&username)).first().await? else {
-        console.error(unknown);
 
-        return Ok(1);
+    match change(&username, is_admin).await? {
+        Change::Made => {
+            let now = if is_admin { "is" } else { "is not" };
+            console.success(format!("`{username}` {now} an administrator."));
+
+            return Ok(0);
+        }
+        Change::Banned => console.error(format!("`{username}` is banned. Unban the account first.")),
+        Change::NoAccount => console.error(format!("No account has the username `{username}`.")),
+    }
+
+    Ok(1)
+}
+
+/// Sets the flag, and on a revoke takes the door away from the account's passkeys, both or neither. Not for a grant to
+/// a banned account: the panel changes no administrator, so nobody could lift that ban again. Setting what is already
+/// set is not an error.
+pub(super) async fn change(username: &str, is_admin: bool) -> laravel::Result<Change> {
+    let Some(found) = User::query().filter(User::username.eq(username)).first().await? else {
+        return Ok(Change::NoAccount);
     };
 
-    let change = db::transaction(async |_| {
+    db::transaction(async |_| {
         // Read again with the row locked, the lock the panel's ban takes: a ban committed since the lookup is
         // seen here, and one that starts now waits and then finds an administrator.
         let locked = User::query()
@@ -73,24 +87,11 @@ async fn set_admin(username: &str, is_admin: bool, console: &mut Console) -> lar
         }
         laravel::Result::Ok(Change::Made)
     })
-    .await?;
-
-    match change {
-        Change::Made => {
-            let now = if is_admin { "is" } else { "is not" };
-            console.success(format!("`{username}` {now} an administrator."));
-
-            return Ok(0);
-        }
-        Change::Banned => console.error(format!("`{username}` is banned. Unban the account first.")),
-        Change::NoAccount => console.error(unknown),
-    }
-
-    Ok(1)
+    .await
 }
 
 /// What became of a grant or a revoke once the account's row was locked.
-enum Change {
+pub(super) enum Change {
     Made,
     Banned,
     NoAccount,
