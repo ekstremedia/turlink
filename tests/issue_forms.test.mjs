@@ -35,3 +35,12 @@ test('every form explains privacy before asking for input', () => {
         );
     }
 });
+
+test('bug reports and ideas must name the platforms they are about', () => {
+    for (const name of ['bug.yml', 'feature.yml']) {
+        const choice = read(name).body.find(({ type }) => type === 'dropdown');
+        assert.deepEqual(choice?.attributes.options, ['Website', 'API', 'Android', 'iPhone or iPad'], name);
+        assert.equal(choice.attributes.multiple, true, name);
+        assert.equal(choice.validations?.required, true, name);
+    }
+});
