@@ -20,6 +20,8 @@ body:
           label: Where you would use it
           multiple: true
           options: [Website, API, Android, iPhone or iPad]
+      validations:
+          required: true
     - type: textarea
       id: why
       attributes:

@@ -5,6 +5,7 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Ask in the bug and feature forms on GitHub whether it is about the website, the API, Android or iPhone and iPad.
 - Keep private paths out of debug assertions and sensitive values out of test failures. Generate credentials for
   account tests and check the WebAssembly answer buffers without dereferencing returned pointers.
 - Start test processes without a shell and check map addresses, GPX namespaces, inline scripts and theme selectors
