@@ -1579,7 +1579,7 @@
         "bin/lib/account-copy.sh": "3f0b7e67b1228838ae78ad5f",
         "bin/sync-tables.txt": "ab7b6898c76da9f401dba664",
         "docker/supervisor/supervisord.conf": "171899898320d1d194dc6e70",
-        "tests/worktree.test.mjs": "1f2fff132e40a3e3ab7fd63f",
+        "tests/worktree.test.mjs": "7a266d1d6d4b4f0eb9b2cb43",
         "tests/ci.test.mjs": "4dda1e2df230c6feff4db163",
         "tests/worktree_refusals.test.mjs": "215b482884fa99c9e3412fc9",
         "tests/worktree_remove.test.mjs": "4fa9bc924a8688e40df9ab45",

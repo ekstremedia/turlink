@@ -298,7 +298,7 @@ test('one command prepares weather and local routes, checks the map and can be r
 test('adding options to a running site changes only that site and preserves other settings', async (t) => {
     const { main, tool, ok, site, read } = await scratch(t);
     const source = join(main, '.env');
-    writeFileSync(source, readFileSync(source, 'utf8') + 'YR_ENABLED=true\nYR_USER_AGENT="Weather Demo"\n');
+    writeFileSync(source, readFileSync(source, 'utf8') + 'YR_USER_AGENT="Weather Demo"\n');
     const other = site('other');
     const neighbour = running(other);
     const directory = site('trial');
@@ -311,6 +311,7 @@ test('adding options to a running site changes only that site and preserves othe
     assert.equal(setting(directory, 'YR_USER_AGENT'), '"Weather Demo"');
     assert.equal(setting(directory, 'YR_ENABLED'), 'false');
     assert.notEqual(running(directory).server, initial.server);
+    writeFileSync(source, readFileSync(source, 'utf8') + 'YR_ENABLED=true\n');
     ok(tool, 'site', { args: ['name=trial', 'with=weather'] });
     assert.equal(setting(directory, 'YR_ENABLED'), 'true');
     assert.equal(setting(directory, 'APP_KEY'), key);
