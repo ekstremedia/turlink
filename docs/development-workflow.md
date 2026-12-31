@@ -84,6 +84,8 @@ in the PR what was reviewed. Fix material findings and recheck affected areas. A
   When the owner says that this PR may merge, bring it up to date, fix what fails and turn on auto-merge, so that
   GitHub merges once every required check has passed. Verify the merge commit. The word covers that PR as it was
   reviewed: turn auto-merge off and ask again before adding anything else. Never bypass protections. Report blockers
-  and any outstanding follow-ups. Merging does not authorize deployment.
+  and any outstanding follow-ups. Merging does not authorize deployment. The `auto-merge` label shows on
+  [the list](https://github.com/ekstremedia/turlink/pulls) which ones have it on. GitHub sets and removes it: do not add
+  it by hand, as it turns nothing on.
 - Close only resolved issues. Remove only your own clean, merged worktree and branch after checking for local
   edits. Leave other work, sites and databases alone.
