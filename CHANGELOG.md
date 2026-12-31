@@ -5,6 +5,9 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Open route reports in a dialog with an optional map pin, up to three photos and a choice of audience.
+  Keep private reports and their photos out of public reads. Send a receipt and let reviewers reply with every decision.
+
 - Draw the heatmap on the saved walks at every zoom. Press a line to open a walk or choose between overlapping walks.
   The new `lines=1` option on `trips/heat` keeps the cell response available for older apps (#48).
 

@@ -1,4 +1,4 @@
-// The current public route's markers. Only a published place opens details, never a report or an unsent pin.
+// The current public route's markers. Published places and observations open their own details.
 import { watch } from 'vue';
 import { canMove, depart } from '../motion';
 import { placeBadge, placeKind, type PlaceKind } from '../place-icons';
@@ -34,6 +34,7 @@ export function drawRoutePins(
     fallback: (kind: PlaceKind) => string,
     highlight?: () => number | undefined,
     stateOf?: (index: number) => PinState | undefined,
+    feedback?: { label: (report: RouteReport) => string; open: (report: RouteReport) => void },
 ) {
     const buttons: HTMLButtonElement[] = [];
     const pins: { at: Position; node: HTMLElement; radius: number }[] = [];
@@ -43,11 +44,11 @@ export function drawRoutePins(
     const host = map.getContainer();
     const tooltip = open && places.length ? placeTooltip(host, signal) : undefined;
 
-    function add(at: Position, kind: PlaceKind, index?: number) {
+    function add(at: Position, kind: PlaceKind, index?: number, report?: RouteReport) {
         const badge = placeBadge(kind)?.canvas;
         if (!badge) return;
         const put = (node: HTMLElement, radius: number) => {
-            const key = [kind, at.lat, at.lon].join();
+            const key = [kind, at.lat, at.lon, pins.length].join();
             node.dataset.pin = key;
             const old = before?.get(key);
             if (old) old.remove();
@@ -57,7 +58,7 @@ export function drawRoutePins(
         };
         badge.className = 'walker-pin';
         badge.setAttribute('aria-hidden', 'true');
-        if (!open || index === undefined) {
+        if (!open || index === undefined || (report && !feedback)) {
             put(badge, 15);
             return;
         }
@@ -66,18 +67,22 @@ export function drawRoutePins(
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'route-place-pin';
-        button.dataset.testid = 'route-place-pin';
+        button.dataset.testid = report ? 'route-report-marker' : 'route-place-pin';
         button.setAttribute('aria-haspopup', 'dialog');
-        const place = places[index]!;
-        const type = fallback(kind);
-        button.setAttribute('aria-label', place.name?.trim() || type);
-        tooltip?.bind(button, kind, type, place.note, () => map.project([at.lon, at.lat]));
+        if (report) button.setAttribute('aria-label', feedback!.label(report));
+        else {
+            const place = places[index]!;
+            const type = fallback(kind);
+            button.setAttribute('aria-label', place.name?.trim() || type);
+            tooltip?.bind(button, kind, type, place.note, () => map.project([at.lon, at.lat]));
+        }
         button.addEventListener(
             'click',
             (event) => {
                 event.stopPropagation();
                 tooltip?.hide();
-                open(index);
+                if (report) feedback!.open(report);
+                else open(index);
             },
             { signal },
         );
@@ -89,14 +94,17 @@ export function drawRoutePins(
             },
             { signal },
         );
-        buttons[index] = button;
+        if (!report) buttons[index] = button;
         button.append(badge);
         put(button, 22);
     }
 
     places.forEach((place, i) => add(place, placeKind(place.kind), i));
-    for (const { lat, lon, category } of reports)
-        if (lat !== null && lon !== null) add({ lat, lon }, category === 'danger' ? 'danger' : 'caution');
+    reports.forEach((report, index) => {
+        const { lat, lon, category } = report;
+        if (lat !== null && lon !== null)
+            add({ lat, lon }, category === 'danger' ? 'danger' : 'caution', index, report);
+    });
     if (draft) add(draft, 'other');
     if (!pins.length) return () => {};
 

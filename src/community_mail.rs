@@ -21,7 +21,7 @@ pub async fn submitted(version_id: i64) -> laravel::Result<()> {
     schedule(Some(version_id), None, "pending").await
 }
 
-/// Queue an alert for a new report. Its text and location never appear in the email.
+/// Queue a receipt and administrator alerts for a new report. Its text and location never appear in the email.
 pub async fn reported(id: Uuid) -> laravel::Result<()> {
     schedule(None, Some(id), "pending").await
 }
@@ -59,7 +59,10 @@ async fn enqueue(version: Option<i64>, report: Option<Uuid>, status: &'static st
              SELECT u.id, 'received' FROM contributed_routes r
                JOIN contributed_route_versions v ON v.id = r.latest_version
                JOIN users u ON u.id = CASE WHEN v.base_revision IS NULL THEN r.owner_id ELSE v.submitted_by END
-              WHERE v.id = {version} AND u.banned_at IS NULL"
+              WHERE v.id = {version} AND u.banned_at IS NULL
+             UNION ALL
+             SELECT u.id, 'received' FROM route_reports p JOIN users u ON u.id=p.owner_id
+              WHERE p.id={report}::uuid AND u.banned_at IS NULL"
         )
         .select_as::<(i64, String)>()
         .await?
@@ -345,6 +348,13 @@ impl Mailable for ReviewNotice {
                 body,
                 locale.t("mail.reviews.view_route"),
                 format!("{}?r={}", PublicPage::Map.path(), event.route_id),
+            )
+        } else if report && event.status == "pending" {
+            (
+                locale.t("mail.reviews.report_received"),
+                locale.t("mail.reviews.report_waiting"),
+                locale.t("mail.reviews.map"),
+                on_map(),
             )
         } else if event.status == "pending" {
             (

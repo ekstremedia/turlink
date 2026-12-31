@@ -414,14 +414,37 @@ test('inspect the map and notes, then approve the checked row from the list', as
         await expect(publicPlace.getByTestId('route-place-zoom')).toBeInViewport({ ratio: 1 });
         await reader.keyboard.press('Escape');
         await expect(publicPlace).toBeHidden();
-        await reader.getByTestId('route-more').click();
-        await reader.getByTestId('route-more-report').click();
+        await reader.getByTestId('route-report-open').click();
+        const report = reader.getByTestId('route-report-dialog');
+        await expect(report).toBeInViewport({ ratio: 1 });
+        expect(await report.boundingBox()).toMatchObject({ x: 0, y: 0, width: 390, height: 844 });
+        await expect(report.getByTestId('route-report-submit')).toBeInViewport({ ratio: 1 });
         await reader.getByTestId('route-report-category').selectOption('danger');
-        await reader.getByTestId('route-report-pin').click();
-        await reader.locator('canvas.maplibregl-canvas').click({ position: { x: 100, y: 120 } });
+        const reportMap = report.locator('canvas.maplibregl-canvas');
+        const audience = report.getByRole('group', { name: t('routes.community.audience') });
+        await expect(audience).toBeVisible();
+        const choices = (await audience.boundingBox())!;
+        await expect(reportMap).toBeVisible();
+        expect((await reportMap.boundingBox())!.y).toBeGreaterThan(choices.y + choices.height);
+        await reportMap.click({ position: { x: 100, y: 120 } });
+        await expect(report.locator('.photo-map-pin')).toBeVisible();
+        await reportMap.press('ArrowRight');
+        await reportMap.press('Enter');
         await expect(reader.getByRole('button', { name: t('routes.community.unpin') })).toBeVisible();
         const note = 'The footbridge is closed';
         await reader.getByTestId('route-report-message').fill(note);
+        await reader.keyboard.press('Escape');
+        await expect(report).toBeHidden();
+        await reader.getByTestId('route-more').click();
+        await reader.getByTestId('route-more-report').click();
+        await expect(reader.getByTestId('route-report-message')).toHaveValue(note);
+        await expect(report.locator('.photo-map-pin')).toBeVisible();
+        await reader.getByTestId('route-report-photos').setInputFiles({
+            name: 'synthetic.png',
+            mimeType: 'image/png',
+            buffer: await reportMap.screenshot(),
+        });
+        await expect(report.locator('.report-thumbs img')).toBeVisible();
         await reader.getByTestId('route-report-submit').click();
         await expect(reader.getByTestId('route-report-sent')).toBeVisible();
         await page.goto('/admin/turforslag');
@@ -430,6 +453,8 @@ test('inspect the map and notes, then approve the checked row from the list', as
         await expect(page.locator('tbody tr')).toHaveCount(1);
         await page.getByRole('button', { name: t('admin.reviews.category.danger'), exact: true }).click();
         await expect(dialog).toContainText(note);
+        await expect(dialog.locator('.report-photos img')).toBeVisible();
+        await dialog.locator('#report-reply').fill('Takk for meldingen');
         await expect(dialog.getByTestId('plan-preview')).toBeVisible();
         await expect(dialog.locator('.plan-place')).toHaveCount(1);
         await dialog.getByRole('button', { name: t('admin.reviews.approve') }).click();
@@ -438,6 +463,12 @@ test('inspect the map and notes, then approve the checked row from the list', as
         await reader.goto(address);
         await expect(preview).toContainText(note);
         await expect(reader.locator('.walker-pin')).toHaveCount(2);
+        await reader.getByTestId('route-report-marker').press('Enter');
+        const publishedReport = reader.locator('dialog.report-detail');
+        await expect(publishedReport).toContainText(note);
+        await publishedReport.locator('.report-photos button').click();
+        await expect(publishedReport.locator('.report-photos > img')).toBeVisible();
+        await reader.keyboard.press('Escape');
         await reader.getByTestId('route-more').click();
         await reader.getByTestId('route-copy').click();
         await expect(reader.getByTestId('add-place')).toBeVisible();

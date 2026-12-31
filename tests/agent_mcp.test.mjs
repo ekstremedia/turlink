@@ -1033,7 +1033,8 @@ test('check_plan handles staging, renames, new files and proposed changes while 
     assert.ok(role.areas.includes('tooling'));
     assert.ok(role.focused.includes('node --test tests/mcp_role.test.mjs'));
     const privacy = await proposed(['docs/privacy.md']);
-    assert.deepEqual(privacy.areas, ['accounts', 'trips', 'sharing', 'photos', 'pages', 'tooling']);
+    assert.deepEqual(privacy.areas, ['accounts', 'trips', 'sharing', 'catalogue', 'photos', 'pages', 'tooling']);
+    assert.ok(privacy.focused.includes('npm run test:components -- tests/components/ReportDialog.test.ts'));
     assert.deepEqual(privacy.rebuild, []);
     const photos = await proposed(['src/support/route_photo_image.rs']);
     assert.ok(photos.areas.includes('photos'));

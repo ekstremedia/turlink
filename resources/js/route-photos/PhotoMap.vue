@@ -10,7 +10,13 @@ import type { I18n } from '../i18n';
 import type { LatLon } from '../record/types';
 import type { PhotoRoute } from './prepare';
 
-const props = defineProps<{ review?: boolean; lines: PhotoRoute['lines']; point: LatLon | null; t: I18n['t'] }>();
+const props = defineProps<{
+    review?: boolean;
+    report?: string;
+    lines: PhotoRoute['lines'];
+    point: LatLon | null;
+    t: I18n['t'];
+}>();
 const emit = defineEmits<{ pick: [point: LatLon] }>();
 const host = useTemplateRef<HTMLElement>('host');
 const page = usePage();
@@ -28,6 +34,12 @@ const padding = { top: 66, right: 66, bottom: 42, left: 32 };
 function fit() {
     map?.fitBounds(bounds, { padding, maxZoom: 17, duration: 0 });
 }
+function centre() {
+    if (!map) return;
+    const { lng, lat } = map.getCenter();
+    emit('pick', { lon: lng, lat });
+}
+defineExpose({ centre });
 function position() {
     if (!map || !marker) return;
     if (!props.point) return void marker.remove();
@@ -101,7 +113,21 @@ onMounted(async () => {
         map.on('click', ({ lngLat }) => emit('pick', { lon: lngLat.lng, lat: lngLat.lat }));
         const element = document.createElement('div');
         element.className = 'photo-map-pin';
-        marker = new engine.Marker({ element });
+        marker = new engine.Marker({ element, draggable: !!props.report });
+        if (props.report) {
+            marker.on('dragend', () => {
+                const { lng, lat } = marker!.getLngLat();
+                emit('pick', { lon: lng, lat });
+            });
+            const canvas = map.getCanvas();
+            canvas.setAttribute('aria-label', props.report);
+            canvas.addEventListener('keydown', (event) => {
+                if (event.key === 'Enter') {
+                    event.preventDefault();
+                    centre();
+                }
+            });
+        }
         position();
         resize = new ResizeObserver(() => map?.resize());
         resize.observe(host.value);
@@ -120,10 +146,19 @@ onBeforeUnmount(() => {
 <template>
     <div class="photo-map">
         <p v-if="failed" role="alert">
-            {{ t(review ? 'admin.reviews.position_failed' : 'community.photos.map_failed') }}
+            {{
+                t(
+                    report
+                        ? 'routes.community.map_failed'
+                        : review
+                          ? 'admin.reviews.position_failed'
+                          : 'community.photos.map_failed',
+                )
+            }}
         </p>
         <template v-else>
             <div ref="host" class="photo-map-host"></div>
+            <span v-if="report" class="report-crosshair" aria-hidden="true"></span>
             <button type="button" class="btn photo-relief" :aria-pressed="relief" @click="relief = !relief">
                 <AppIcon name="layers" />{{ t('community.photos.relief') }}
             </button>

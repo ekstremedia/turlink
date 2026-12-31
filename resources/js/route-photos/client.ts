@@ -180,7 +180,7 @@ export class PhotoRequestError extends Error {
 }
 
 /** Encode only the processed JPEG, ready before the final hidden-zone check. */
-function encoded(blob: Blob): Promise<string> {
+export function encoded(blob: Blob): Promise<string> {
     return new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onerror = () => reject(reader.error);

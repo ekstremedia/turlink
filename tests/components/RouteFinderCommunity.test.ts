@@ -14,7 +14,7 @@ import {
     searches,
 } from './route-finder-support';
 import { previewAnswer } from '../../resources/js/routes/contract';
-import { easing, nextTick } from './mount';
+import { nextTick } from './mount';
 import { accountWith, setupMap } from './map-support';
 import { shareSheetSource } from '../../resources/js/components/map/share-sheet-source';
 import nb from '../../lang/nb.json';
@@ -377,7 +377,8 @@ describe('walker routes', () => {
         );
         await press(id(host, 'route-more-report'));
         await vi.waitFor(() => expect(id(host, 'route-report-message')).not.toBeNull());
-        expect(id(host, 'route-messages-toggle')!.getAttribute('aria-expanded')).toBe('true');
+        expect(id(host, 'route-messages-toggle')).toBeNull();
+        expect(id(host, 'route-report-dialog')!.hasAttribute('open')).toBe(true);
         expect(id(host, 'route-more-menu')!.closest('dialog')!.open).toBe(false);
         expect(document.activeElement).toBe(id(host, 'route-report-category'));
         const message = id(host, 'route-report-message') as HTMLTextAreaElement;
@@ -390,35 +391,55 @@ describe('walker routes', () => {
         post.mockResolvedValueOnce({ status: 201 });
         await press(id(host, 'route-report-submit'));
         await vi.waitFor(() => expect(text(host, 'route-report-sent')).toBe(nb['routes.community.sent']));
-        expect(post).toHaveBeenCalledWith('POST', 'route-reports', {
-            route_id: uuid(1),
-            revision: '93',
-            category: 'privacy',
-            message: 'Stein i stien',
-            observed_on: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
-            locale: 'nb',
-        });
+        expect(post).toHaveBeenCalledWith(
+            'POST',
+            'route-reports',
+            {
+                route_id: uuid(1),
+                revision: '93',
+                category: 'privacy',
+                audience: 'turlink',
+                photo_ids: [],
+                message: 'Stein i stien',
+                observed_on: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+                locale: 'nb',
+            },
+            expect.any(Function),
+        );
     });
 
-    it('lets the form of a report ease out before what takes its place comes, and has the focus there', async () => {
+    it('opens directly with walkers selected and keeps a private draft across a dismissal', async () => {
         const host = await open(true);
-        await press(id(host, 'route-more'));
-        await press(id(host, 'route-more-report'));
-        await vi.waitFor(() => expect(document.activeElement).toBe(id(host, 'route-report-category')));
-        const motion = easing();
-        try {
-            const form = id(host, 'route-report-message')!.closest('form')!;
-            await press(id(host, 'route-report-cancel'));
-            expect([form.isConnected, form.hasAttribute('inert')]).toEqual([true, true]);
-            expect(id(host, 'route-report-open')).toBeNull();
-            // The browser lets go of what is out of reach; jsdom does not.
-            (document.activeElement as HTMLElement).blur();
-            await motion.end();
-            expect(form.isConnected).toBe(false);
-            await vi.waitFor(() => expect(document.activeElement).toBe(id(host, 'route-report-open')));
-        } finally {
-            motion.stop();
-        }
+        await press(id(host, 'route-report-open'));
+        await vi.waitFor(() => expect(id(host, 'route-report-message')).not.toBeNull());
+        const dialog = id(host, 'route-report-dialog')!;
+        expect(dialog.querySelector<HTMLInputElement>('input:checked')?.value).toBe('walkers');
+        expect(dialog.textContent).toContain(nb['routes.community.emergency']);
+        dialog.querySelector<HTMLInputElement>('input[value="turlink"]')!.click();
+        const message = id(host, 'route-report-message') as HTMLTextAreaElement;
+        message.value = 'Stein i stien';
+        message.dispatchEvent(new Event('input', { bubbles: true }));
+        dialog.querySelector<HTMLButtonElement>('.modal-head button')!.click();
+        await vi.waitFor(() => expect(dialog.hasAttribute('open')).toBe(false));
+        expect(document.activeElement).toBe(id(host, 'route-report-open'));
+        await press(id(host, 'route-report-open'));
+        await vi.waitFor(() => expect(dialog.hasAttribute('open')).toBe(true));
+        expect((id(host, 'route-report-message') as HTMLTextAreaElement).value).toBe('Stein i stien');
+        expect(dialog.querySelector<HTMLInputElement>('input:checked')?.value).toBe('turlink');
+        post.mockResolvedValueOnce({ status: 201 });
+        await press(id(host, 'route-report-submit'));
+        await vi.waitFor(() =>
+            expect(post).toHaveBeenCalledWith(
+                'POST',
+                'route-reports',
+                expect.objectContaining({
+                    audience: 'turlink',
+                    category: 'info',
+                    message: 'Stein i stien',
+                }),
+                expect.any(Function),
+            ),
+        );
     });
 
     it('leaves Escape to the open menu, and the route stays', async () => {
@@ -456,26 +477,18 @@ describe('walker routes', () => {
         expect(went).not.toHaveBeenCalled();
     });
 
-    it('stops asking for a place on the map when its row is closed, and keeps what was written', async () => {
+    it('refuses too many photos before any upload and leaves the draft open', async () => {
         const host = await open(true);
-        await press(id(host, 'route-more'));
-        await press(id(host, 'route-more-report'));
-        await vi.waitFor(() => expect(id(host, 'route-report-message')).not.toBeNull());
-        const message = id(host, 'route-report-message') as HTMLTextAreaElement;
-        message.value = 'Stein i stien';
-        message.dispatchEvent(new Event('input', { bubbles: true }));
-        const asks = () => id(host, 'route-report-pin')!.getAttribute('aria-pressed');
-        await press(id(host, 'route-report-pin'));
-        expect(asks()).toBe('true');
-        await press(id(host, 'route-messages-toggle'));
-        await press(id(host, 'route-messages-toggle'));
-        expect([asks(), (id(host, 'route-report-message') as HTMLTextAreaElement).value]).toEqual([
-            'false',
-            'Stein i stien',
-        ]);
+        await press(id(host, 'route-report-open'));
+        await vi.waitFor(() => expect(id(host, 'route-report-photos')).not.toBeNull());
+        const picker = id(host, 'route-report-photos')!;
+        Object.defineProperty(picker, 'files', { value: Array(4).fill(new File([], 'synthetic.png')) });
+        picker.dispatchEvent(new Event('change'));
+        await vi.waitFor(() => expect(text(host, 'route-report-error')).toBe(nb['routes.community.photo_limit']));
+        expect(id(host, 'route-report-dialog')!.hasAttribute('open')).toBe(true);
     });
 
-    it('gives the focus to the button when the form is called off, and to the row when it is sent', async () => {
+    it('returns focus to the report button on cancellation and submission', async () => {
         const host = await open(true);
         const write = async () => {
             await press(id(host, 'route-more'));
@@ -496,7 +509,7 @@ describe('walker routes', () => {
         post.mockResolvedValueOnce({ status: 201 });
         await press(id(host, 'route-report-submit'));
         await vi.waitFor(() => expect(id(host, 'route-report-sent')).not.toBeNull());
-        await vi.waitFor(() => expect(document.activeElement).toBe(id(host, 'route-messages-toggle')));
+        await vi.waitFor(() => expect(document.activeElement).toBe(id(host, 'route-report-open')));
     });
 
     it('has a heading for each of its rows, so that one can go from one to the next', async () => {
@@ -633,10 +646,9 @@ describe('walker routes', () => {
 
     it('says that nobody has written, and asks whether one has seen something', async () => {
         const quiet = await open();
-        await vi.waitFor(() =>
-            expect(text(quiet, 'route-messages-toggle')).toContain(nb['routes.preview.no_messages']),
-        );
-        expect(text(quiet, 'route-messages-toggle')).toContain(nb['routes.preview.ask']);
+        await vi.waitFor(() => expect(text(quiet, 'route-messages')).toContain(nb['routes.preview.no_messages']));
+        expect(text(quiet, 'route-messages')).toContain(nb['routes.preview.ask']);
+        expect(id(quiet, 'route-messages-toggle')).toBeNull();
     });
 
     it('tells of a hazard first in the closed row, though something newer was written', async () => {
@@ -657,7 +669,7 @@ describe('walker routes', () => {
             url.includes('/reports?') ? new Response('', { status: 500 }) : answers(url, init),
         );
         const host = await open();
-        await vi.waitFor(() => expect(text(host, 'route-messages-toggle')).toContain(nb['routes.community.loadError']));
-        expect(text(host, 'route-messages-toggle')).not.toContain(nb['routes.preview.no_messages']);
+        await vi.waitFor(() => expect(text(host, 'route-messages')).toContain(nb['routes.community.loadError']));
+        expect(text(host, 'route-messages')).not.toContain(nb['routes.preview.no_messages']);
     });
 });

@@ -2,7 +2,7 @@
 use laravel::http::middleware::{CacheHeaders, Throttle};
 use laravel::prelude::*;
 
-use crate::http::handlers::api::{community_routes, contributed_routes, route_photos};
+use crate::http::handlers::api::{community_routes, contributed_routes, report_photos, route_photos};
 
 /// The public part of the API, read without an account or session.
 pub fn routes(route: &mut Router) {
@@ -12,6 +12,9 @@ pub fn routes(route: &mut Router) {
             CacheHeaders::new().private().no_store(),
         )
     };
+    route
+        .get("/routes/report-photos/{photo}/{size}", report_photos::show)
+        .middleware(photos());
     route
         .get("/routes/{id}/photos", route_photos::published::index)
         .middleware(photos());

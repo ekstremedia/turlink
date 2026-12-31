@@ -13,6 +13,14 @@ use super::route_plans::{body, lock, position, text};
 use crate::models::User;
 use crate::support::{community::report_target, route_catalogue::review::day};
 
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Audience {
+    #[default]
+    Walkers,
+    Turlink,
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Report {
@@ -24,6 +32,10 @@ struct Report {
     lon: Option<f64>,
     lat: Option<f64>,
     locale: String,
+    #[serde(default)]
+    audience: Audience,
+    #[serde(default)]
+    photo_ids: Vec<Uuid>,
 }
 
 /// Both sources accept a dated observation with a complete optional pin.
@@ -37,12 +49,18 @@ pub async fn store(Authenticated(user): Authenticated<User>, request: Request) -
         lon,
         lat,
         locale,
+        audience,
+        photo_ids,
     } = body(&request)?;
     let message = message.trim();
+    // Older clients omit the audience. Privacy complaints are restricted independently of this choice.
+    let private = matches!(audience, Audience::Turlink);
     if !matches!(
         category.as_str(),
         "info" | "obstruction" | "correction" | "danger" | "privacy"
     ) || !matches!(locale.as_str(), "nb" | "nn" | "en" | "es")
+        || photo_ids.len() > 3
+        || photo_ids.iter().enumerate().any(|(i, id)| photo_ids[..i].contains(id))
         || revision.is_empty()
         || revision.len() > 64
         || message.is_empty()
@@ -57,15 +75,19 @@ pub async fn store(Authenticated(user): Authenticated<User>, request: Request) -
     }
     let target = report_target(route_id, &revision).await?;
     let owner = user.id;
+    let photos = json!(photo_ids);
     db::transaction(async |_| {
         lock(&user).await?;
         // On a mountain it is the answer that gets lost, and the walker presses Send again. One that nobody has looked
         // at yet is the same report. The lock above makes the second request wait for the first.
         if let Some(id) = db::query!(
-            "SELECT id FROM route_reports
+            "SELECT id FROM route_reports r
               WHERE owner_id = {owner} AND route_id = {route_id} AND status = 'pending' AND target = {target}
                 AND category = {category} AND message = {message} AND observed_on = {observed_on}::date
-                AND lon IS NOT DISTINCT FROM {lon} AND lat IS NOT DISTINCT FROM {lat} LIMIT 1"
+                AND lon IS NOT DISTINCT FROM {lon} AND lat IS NOT DISTINCT FROM {lat}
+                AND private={private}
+                AND coalesce((SELECT jsonb_agg(file_id ORDER BY position) FROM route_report_photos
+                               WHERE report_id=r.id), '[]'::jsonb) = {photos}::jsonb LIMIT 1"
         )
         .scalar::<Uuid>()
         .await?
@@ -74,12 +96,30 @@ pub async fn store(Authenticated(user): Authenticated<User>, request: Request) -
         }
         let id = laravel::str::uuid();
         db::query!(
-            "INSERT INTO route_reports(id, owner_id, route_id, target, category, message, observed_on, lon, lat, locale)
+            "INSERT INTO route_reports(id, owner_id, route_id, target, category, message, observed_on, lon, lat, locale, private)
             VALUES({id}, {owner}, {route_id}, {target}, {category}, {message}, {observed_on}::date, {lon}, {lat},
-                   {locale})"
+                   {locale}, {private})"
         )
         .statement()
         .await?;
+        if !photo_ids.is_empty() {
+            // All reservations must still belong to this sender. A partial claim rolls back with the report.
+            let attached = db::query!(
+                "WITH selected AS (
+                    SELECT value::uuid AS file_id, ordinality AS position
+                      FROM jsonb_array_elements_text({photos}::jsonb) WITH ORDINALITY
+                 ), claimed AS (
+                    UPDATE route_photo_files f SET report_uploader=NULL, updated_at=now()
+                      FROM selected s WHERE f.id=s.file_id AND f.report_uploader={owner}
+                        AND f.links=0 AND f.created_at > now() - interval '1 hour'
+                    RETURNING f.id, s.position
+                 ), attached AS (
+                    INSERT INTO route_report_photos(report_id, file_id, position)
+                    SELECT {id}, id, position FROM claimed RETURNING file_id
+                 ) SELECT count(*) FROM attached"
+            ).scalar::<i64>().await?;
+            laravel::abort_if(attached != Some(photo_ids.len() as i64),422)?;
+        }
         crate::community_mail::reported(id).await?;
         Ok(private_json(StatusCode::CREATED, json!({"id":id})))
     })

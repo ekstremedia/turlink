@@ -1461,11 +1461,19 @@ async fn notifications_wait_for_commit_and_deliver_only_the_intended_content(app
     .await
     .assert_ok();
     let sent = mail.sent::<ReviewNotice>();
-    assert_eq!(sent.len(), 5);
+    assert_eq!(sent.len(), 6);
     assert!(sent[3].html().unwrap().contains("/admin/turforslag"));
     assert!(sent[4].has_to(owner.user.email.as_str()));
-    assert_eq!(sent[4].subject(), Locale::Nn.t("mail.reviews.report"));
-    leads_to_the_map(&sent[4], "/nn");
+    assert_eq!(sent[4].subject(), Locale::Nn.t("mail.reviews.report_received"));
+    assert!(
+        sent[4]
+            .text()
+            .unwrap()
+            .contains(Locale::Nn.t("mail.reviews.report_waiting"))
+    );
+    assert!(sent[5].has_to(owner.user.email.as_str()));
+    assert_eq!(sent[5].subject(), Locale::Nn.t("mail.reviews.report"));
+    leads_to_the_map(&sent[5], "/nn");
     for message in &sent[3..] {
         assert!(message.attachments().is_empty());
         for body in [message.html().unwrap(), message.text().unwrap()] {
@@ -1497,8 +1505,8 @@ async fn notifications_wait_for_commit_and_deliver_only_the_intended_content(app
         .await
         .assert_ok();
     let sent = mail.sent::<ReviewNotice>();
-    assert_eq!(sent.len(), 7);
-    assert!(sent[6].html().unwrap().contains(&format!("/en/kart?r={id}")));
+    assert_eq!(sent.len(), 9);
+    assert!(sent[8].html().unwrap().contains(&format!("/en/kart?r={id}")));
     Ok(())
 }
 
@@ -2245,6 +2253,163 @@ async fn obsolete_catalogue_photos_cannot_be_approved(app: Application) -> larav
         )
         .await
         .assert_status(409);
+    }
+    Ok(())
+}
+
+/// The audience, review and route are checked again for both sizes, even through saved addresses.
+#[laravel::test(app=mail_app)]
+async fn report_photos_belong_to_one_review_and_follow_its_visibility(app: Application) -> laravel::Result<()> {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    let mail = mail::fake();
+    let _disk = laravel::storage::fake("local")?;
+    let site = Site::on(&app, Mount::Account);
+    let owner = site.person("walker").await?;
+    let other = site.person("other").await?;
+    let session = door(&app, &administrator("reviewer").await?).await;
+    let (route, version) = submit(&site, &owner, "River").await?;
+    decide(&app, &session, &[version], "approve_selected").await.assert_ok();
+    let upload = "/route-reports/photos";
+    app.post(format!("/account{upload}"))
+        .json(json!({}))
+        .await
+        .assert_status(401);
+    site.post(&owner, upload, json!({"image":"bad"}))
+        .await
+        .assert_status(422);
+    let mut png = std::io::Cursor::new(Vec::new());
+    image::RgbImage::new(8, 8)
+        .write_to(&mut png, image::ImageFormat::Png)
+        .unwrap();
+    let image = STANDARD.encode(png.into_inner());
+    site.post(&owner, upload, json!({"image":image,"gps":{"lon":0,"lat":0}}))
+        .await
+        .assert_status(422);
+    let listing = format!("/api/routes/{route}/reports?revision={version}");
+    for (private, action) in [
+        (true, "resolve"),
+        (false, "reject"),
+        (false, "resolve"),
+        (false, "approve"),
+    ] {
+        let mut photos = Vec::new();
+        for _ in 0..if action == "approve" { 3 } else { 1 } {
+            let answer = site.post(&owner, upload, json!({"image":image})).await;
+            answer.assert_status(201);
+            photos.push(answer.json()["id"].as_str().unwrap().to_owned());
+        }
+        let photo = &photos[0];
+        let public = |size: &str| format!("/api/routes/report-photos/{photo}/{size}");
+        let review = |size: &str| format!("/admin/reviews/report-photos/{photo}/{size}");
+        app.get(review("image"))
+            .with_cookies_from(&session)
+            .await
+            .assert_status(404);
+        let mut report = json!({"route_id":route,"category":"info","revision":version.to_string(),
+            "message":"Synthetic report","observed_on":"2025-01-01","locale":"en",
+            "audience":if private {"turlink"} else {"walkers"}, "photo_ids":photos});
+        site.post(&other, "/route-reports", report.clone())
+            .await
+            .assert_status(422);
+        if private {
+            let mut bad = report.clone();
+            bad["photo_ids"] = json!([photo, photo, photo, photo]);
+            site.post(&owner, "/route-reports", bad.clone())
+                .await
+                .assert_status(422);
+            bad["photo_ids"] = json!([photo, photo]);
+            site.post(&owner, "/route-reports", bad).await.assert_status(422);
+            let mut invalid = report.clone();
+            invalid["audience"] = json!("unknown");
+            site.post(&owner, "/route-reports", invalid).await.assert_status(422);
+            db::query!("UPDATE route_photo_files SET created_at=now()-interval '2 hours' WHERE id={photo}::uuid")
+                .update()
+                .await?;
+            site.post(&owner, "/route-reports", report.clone())
+                .await
+                .assert_status(422);
+            db::query!("UPDATE route_photo_files SET created_at=now() WHERE id={photo}::uuid")
+                .update()
+                .await?;
+        }
+        let sent = site.post(&owner, "/route-reports", report.clone()).await;
+        sent.assert_status(201);
+        let id = sent.json()["id"].as_str().unwrap().to_owned();
+        site.post(&owner, "/route-reports", report.clone()).await.assert_ok();
+        report["message"] = json!("Reuse");
+        site.post(&owner, "/route-reports", report).await.assert_status(422);
+        let detail = post(&app, &session, "details", json!({"report":id})).await.json();
+        assert_eq!(detail["report"]["photo_ids"], json!(photos));
+        assert_eq!(detail["report"]["private"], private);
+        for size in ["image", "thumbnail"] {
+            app.get(public(size)).await.assert_status(404);
+            app.get(review(size)).with_cookies_from(&session).await.assert_ok();
+            site.get(&other, &format!("/route-photos/{photo}/{size}"))
+                .await
+                .assert_status(404);
+            app.get(format!("/api/routes/photos/{photo}/{size}"))
+                .await
+                .assert_status(404);
+        }
+        let choose = async |action: &str, reason: Option<&str>| {
+            post(
+                &app,
+                &session,
+                "reports",
+                json!({"id":id,"action":action,"reason":reason}),
+            )
+            .await
+        };
+        if private {
+            choose("approve", None).await.assert_status(422);
+        }
+        if action == "reject" {
+            choose(action, None).await.assert_status(422);
+        }
+        choose(action, Some("Synthetic answer")).await.assert_ok();
+        let sent = mail.sent::<ReviewNotice>();
+        let decision = sent.last().unwrap();
+        assert!(decision.has_to(owner.user.email.as_str()));
+        assert!(decision.text().unwrap().contains("Synthetic answer"));
+        let rows = app.get(&listing).await.json();
+        if action == "approve" {
+            assert_eq!(rows["reports"][0]["photo_ids"], json!(photos));
+            assert!(rows["reports"][0].get("owner").is_none());
+            for size in ["image", "thumbnail"] {
+                app.get(public(size)).await.assert_ok();
+            }
+            db::query!("UPDATE route_reports SET expires_on='2001-01-01' WHERE id={id}::uuid")
+                .update()
+                .await?;
+            app.get(public("image")).await.assert_status(404);
+            db::query!("UPDATE route_reports SET expires_on=NULL WHERE id={id}::uuid")
+                .update()
+                .await?;
+            let owner_id = owner.id() as i64;
+            db::query!("UPDATE users SET banned_at=now() WHERE id={owner_id}")
+                .update()
+                .await?;
+            app.get(public("thumbnail")).await.assert_status(404);
+            db::query!("UPDATE users SET banned_at=NULL WHERE id={owner_id}")
+                .update()
+                .await?;
+            app.get(public("image")).await.assert_ok();
+            choose("resolve", None).await.assert_ok();
+        } else {
+            assert_eq!(rows["reports"], json!([]));
+        }
+        for size in ["image", "thumbnail"] {
+            app.get(public(size)).await.assert_status(404);
+        }
+        db::query!("DELETE FROM route_reports WHERE id={id}::uuid")
+            .delete()
+            .await?;
+        assert_eq!(
+            db::query!("SELECT links=0 AND purge_at IS NOT NULL FROM route_photo_files WHERE id={photo}::uuid")
+                .scalar::<bool>()
+                .await?,
+            Some(true)
+        );
     }
     Ok(())
 }

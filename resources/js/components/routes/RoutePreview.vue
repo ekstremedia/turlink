@@ -56,6 +56,7 @@ import RouteFold from './RouteFold.vue';
 import RouteHead from './RouteHead.vue';
 import RouteHistory from './RouteHistory.vue';
 import AuthorRoutes from './AuthorRoutes.vue';
+import ReportButton from './ReportButton.vue';
 import RouteMessages from './RouteMessages.vue';
 import RouteMore from './RouteMore.vue';
 import RouteRow from './RouteRow.vue';
@@ -455,12 +456,12 @@ async function addPhotos() {
     await nextTick();
     if (props.viewer && state.allowed) photos.value?.open();
 }
-const messages = useTemplateRef<{ report: () => Promise<void> }>('messages');
-/** The menu gives the focus back to its button as it closes; the form takes it from there. */
+const reportButton = useTemplateRef<{ report: () => Promise<void> }>('reportButton');
+/** Let the menu give the focus back before opening the dialog. */
 async function report() {
     at.value = null;
     await nextTick();
-    await messages.value?.report();
+    await reportButton.value?.report();
 }
 function befriend(username: string) {
     at.value = null;
@@ -651,6 +652,15 @@ const note = computed(() => {
             </p>
             <p v-if="going" class="route-going" data-testid="route-preview-going">{{ going }}</p>
 
+            <ReportButton
+                v-if="acts && view && may"
+                ref="reportButton"
+                :key="state.preview.result.id + '/' + state.preview.revision + '/' + viewer"
+                :preview="state.preview"
+                :viewer="viewer"
+                :zones-now="zonesNow"
+                :may="may"
+            />
             <RouteProfile
                 v-if="walk?.profile && view && ready && state.preview.result.total_m"
                 :key="state.preview.result.id + '/' + state.preview.revision"
@@ -737,16 +747,13 @@ const note = computed(() => {
             </RouteFold>
             <RouteMessages
                 v-if="acts && view && may"
-                ref="messages"
                 :highlight="hoveredPlace ?? focusedPlace"
                 :places="spots"
                 :state-of="stateOf"
                 :key="state.preview.result.id + '/' + state.preview.revision"
-                :zones-now="zonesNow"
                 :view="view"
                 :preview="state.preview"
                 @place="selectedPlace = $event"
-                :viewer="viewer"
                 :may="may"
             />
             <RouteHistory

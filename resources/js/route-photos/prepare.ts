@@ -253,9 +253,7 @@ async function pixels(file: File) {
 
 /** Make an upright JPEG without the original metadata. Send verified camera GPS and capture time separately. */
 export async function prepare(file: File, route: PhotoRoute) {
-    if (file.size > 25 * 1024 * 1024) throw new PhotoError('size');
-    if (!file.size || !['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'].includes(file.type))
-        throw new PhotoError('invalid');
+    validate(file);
     try {
         const tags = await metadata(file);
         const gps = location(tags);
@@ -270,4 +268,17 @@ export async function prepare(file: File, route: PhotoRoute) {
     } catch (error) {
         throw error instanceof PhotoError ? error : new PhotoError('invalid');
     }
+}
+
+function validate(file: File) {
+    if (file.size > 25 * 1024 * 1024) throw new PhotoError('size');
+    if (!file.size || !['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'].includes(file.type))
+        throw new PhotoError('invalid');
+}
+
+/** Read the location only to refuse hidden shots. The JPEG is drawn from pixels alone. */
+export async function reportPhoto(file: File) {
+    validate(file);
+    const gps = location(await metadata(file));
+    return { gps, blob: await pixels(file) };
 }

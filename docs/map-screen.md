@@ -555,6 +555,10 @@ The details panel shows that route's places and reports on the map. Closing it h
 route line selected. Press the route name to reopen the details and bring back the pins. Going back to the
 list or clearing the selection restores the layers according to the person's current settings.
 
+**[web]** The report button opens a dialog, full screen on a phone. The pin and up to three pictures are optional.
+Closing and reopening the dialog keeps the draft on this preview. Reports meant only for TurLink stay private.
+Published messages appear in the details panel. A marker opens the message, date and photos if a place was given.
+
 **[web]** Guests can swipe through photos in a public route's details. Show arrows only when the row overflows.
 Hover or focus a thumbnail to enlarge it at its location on the map. Press to open it. Signed-in walkers
 can choose **Add photos** under **More**, even on an empty route. Preview each photo with a route outline, pin and distance.

@@ -32,6 +32,7 @@ pub mod radar_pictures;
 pub mod registration_challenges;
 pub mod registration_usernames;
 pub mod registrations;
+pub mod report_photos;
 mod route_answers;
 mod route_cursor;
 pub mod route_geometry;
