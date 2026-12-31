@@ -25,9 +25,12 @@
 //   * the toast for a saved walk.
 import { router } from '@inertiajs/vue3';
 import { computed, nextTick, onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch, type Component } from 'vue';
+import { accountGeneration } from '../../account';
 import { useI18n, type LanguageLink } from '../../i18n';
+import { viewReset } from '../../map/forget-view';
 import { createMapView, type MapCamera } from '../../map/view';
 import { encodeRouteId, readView, writeView, type MapViewLink } from '../../map/view-link';
+import { rememberView } from '../../map/view-memory';
 import { createViewWriter } from '../../map/view-writer';
 import { useLeaving } from '../../motion';
 import type { Controller } from '../../record/controller';
@@ -73,6 +76,8 @@ import ZonePlacing from './ZonePlacing.vue';
 
 const props = defineProps<{
     ctl: Controller;
+    /** A bare address may return to this tab's view after local walk recovery. */
+    returnView?: MapViewLink | null;
     languages: LanguageLink[];
     tilesUrl: string;
     storage: 'device' | 'memory';
@@ -129,7 +134,18 @@ const overlayOf = (link: MapViewLink) => ({
 // with no jump from the default start view. When the link selects a public route (`r=`) or opens the finder (`find`),
 // open the finder before the first render too so the map is laid out in the remaining terrain before its camera is set.
 let linkRouteSeq = 0;
+const writer = createViewWriter();
 const initialFragment = readView(location.hash);
+if (
+    props.returnView &&
+    !location.hash &&
+    !location.search &&
+    state.recorder.phase === 'idle' &&
+    !props.ctl.trips.state.follow
+) {
+    initialFragment.view = props.returnView;
+    writer.write(writeView(props.returnView));
+}
 // Publication mail has only an id. A shared camera, walk or finder link takes precedence.
 // Consume the query so reopening or sharing another view cannot resurrect the mailed route.
 const address = new URL(location.href);
@@ -157,7 +173,9 @@ if ((initialRoute || initialFragment.find) && state.recorder.phase === 'idle') {
     }
 }
 
-const writer = createViewWriter();
+let linkedView = initialFragment.view;
+let generation = accountGeneration();
+let reset = viewReset;
 /** Only a camera-less mail link needs a new view URL at startup. */
 let touched = !!ui.linkRoute?.frame;
 /** Non-zero while `onHashChange` applies a pasted link, so its synchronous camera/overlay updates do not overwrite it. */
@@ -188,16 +206,30 @@ const followedRoute = (): string | null => {
     return hash >= 0 ? id.slice(0, hash) : id;
 };
 
-/** Builds the `#...` fragment for the current camera, layers and selected route, or `null` before the map is up. */
-function currentViewHash(): string | null {
+/** The camera, visible layers and selected public route, or `null` before the map is up. */
+function currentView() {
     const camera = view.camera();
     if (!camera) return null;
-    return writeView({
+    return {
         ...camera,
         layer: shownLayer(),
         details: shownDetails(),
         route: selectedRoute(),
-    });
+    };
+}
+
+function currentViewHash(): string | null {
+    const current = currentView();
+    return current && writeView(current);
+}
+
+// Read the camera itself, even if the final move has not settled or its address is still queued.
+function saveView() {
+    if (leftPage || reset !== viewReset || generation !== accountGeneration()) return;
+    const { follow, review } = props.ctl.trips.state;
+    if (state.recorder.phase !== 'idle' || review || (follow && follow.source !== 'outing')) return;
+    const last = touched && !applyingHash ? currentView() : linkedView;
+    if (last) rememberView(last);
 }
 
 /**
@@ -234,6 +266,8 @@ function writeCurrentView() {
 
 function onMapInteract() {
     touched = true;
+    reset = viewReset;
+    generation = accountGeneration();
 }
 
 function onMapSettled() {
@@ -360,6 +394,7 @@ function sayRouteEnded() {
     if (!gone) ui.say(t('map.follow.ended'), undefined, { stays: true });
 }
 function pageLeft() {
+    saveView();
     leftPage = true;
 }
 function pageShown(event: PageTransitionEvent) {
@@ -792,6 +827,7 @@ let cancelHashApply: (() => void) | null = null;
 function onHashChange({ newURL }: HashChangeEvent) {
     const parsed = readView(newURL ? new URL(newURL).hash : location.hash);
     if (parsed.view) {
+        linkedView = parsed.view;
         cancelHashApply?.();
         writer.cancel();
         const mine = ++hashTurn;
@@ -875,6 +911,7 @@ onMounted(() => {
     root.value?.addEventListener('keydown', onFinderKey, true);
 });
 onBeforeUnmount(() => {
+    saveView();
     cancelHashApply?.();
     writer.dispose();
     window.removeEventListener('hashchange', onHashChange);

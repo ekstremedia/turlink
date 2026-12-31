@@ -5,6 +5,9 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Restore the last map view and selected public route when returning through a plain map link in the same tab.
+  Clear the view on sign-out or removal of device data (#72).
+
 - Run the full test suites once for what a pull request changes. A later update from `main` that leaves those changes as
   they were gets a short run. The label `full-ci` asks for everything, and `main` always gets it.
   A merge no longer stops the run on `main` of the one before it.

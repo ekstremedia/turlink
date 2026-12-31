@@ -22,6 +22,7 @@ import { trimSource } from '../../resources/js/components/map/trim-source';
 import { createTrimmer, openTrimmer } from '../../resources/js/record/trim';
 import { core } from '../unit/support';
 import '../../resources/js/map-icons';
+import { rememberedView } from '../../resources/js/map/view-memory';
 import en from '../../lang/en.json';
 import nb from '../../lang/nb.json';
 import { rememberAccount, rememberAccountId } from '../../resources/js/account';
@@ -173,6 +174,7 @@ const fetchTexts = shareSheetSource.texts;
 afterEach(() => void (shareSheetSource.texts = fetchTexts));
 
 beforeEach(() => {
+    sessionStorage.removeItem('turlink-map-view');
     localStorage.removeItem('turlink-esri-v1');
     // The page's texts already have the finder's: the tests are given every one.
     shareSheetSource.texts = async (url) => (url.endsWith('route-texts') ? {} : fetchTexts(url));
@@ -231,6 +233,7 @@ async function mountScreen(
         MapScreen,
         {
             ctl: harness.ctl,
+            returnView: rememberedView(location),
             languages: LANGUAGES,
             tilesUrl: '/tiles',
             satelliteEnabled,
@@ -2419,6 +2422,37 @@ describe('the toast', () => {
     });
 });
 
+describe('returning to the map', () => {
+    it('starts the next map on the view that was left, without a second camera move', async () => {
+        window.history.replaceState({}, '', '/kart#14.2/61.5/8.8/25/40&-huts');
+        await mountScreen();
+        unmountPages();
+        window.history.replaceState({}, '', '/en/kart');
+        await mountScreen();
+        expect(location.hash).toBe('#14.2/61.5/8.8/25/40&-huts');
+        expect(map.started.at(-1)).toMatchObject({
+            camera: { zoom: 14.2, lat: 61.5, lon: 8.8, bearing: 25, pitch: 40, mode: '3d' },
+            details: { huts: false },
+        });
+        expect(map.cameras).toEqual([]);
+    });
+
+    it('keeps an explicit view or finder ahead of the last view', async () => {
+        window.history.replaceState({}, '', '/kart#14/61.5/8.8&-huts');
+        await mountScreen();
+        window.dispatchEvent(new Event('pagehide'));
+        unmountPages();
+        window.history.replaceState({}, '', '/kart#find');
+        const screen = await mountScreen();
+        expect(id(screen.host, 'map-finder')).not.toBeNull();
+        expect(map.started.at(-1)).toMatchObject({ camera: undefined, details: { huts: true } });
+        unmountPages();
+        window.history.replaceState({}, '', '/kart#12/60/10');
+        await mountScreen();
+        expect(map.started.at(-1)).toMatchObject({ camera: { zoom: 12, lat: 60, lon: 10 } });
+    });
+});
+
 describe('a pasted link', () => {
     it('is read from the event, as the map may have written its own view over it meanwhile', async () => {
         window.history.replaceState({}, '', '/kart#14/61.5/8.8');
@@ -3500,6 +3534,20 @@ describe('the settings and the hidden zones', () => {
         expect(forgot).toHaveBeenCalledTimes(1);
         window.removeEventListener('turlink:forget-weather', forgot);
     });
+
+    it('does not put a view back when leaving after removing everything', async () => {
+        window.history.replaceState({}, '', '/kart#14/61.5/8.8&-huts');
+        await mountScreen();
+        unmountPages();
+        window.history.replaceState({}, '', '/kart');
+        const screen = await settingsScreen();
+        expect(location.hash).toBe('#14/61.5/8.8&-huts');
+        await press(id(screen.host, 'map-remove-all'));
+        await press(id(screen.host, 'map-remove-all-confirm'));
+        expect(sessionStorage.getItem('turlink-map-view')).toBeNull();
+        window.dispatchEvent(new Event('pagehide'));
+        expect(sessionStorage.getItem('turlink-map-view')).toBeNull();
+    });
 });
 
 describe('the texts', () => {
@@ -4076,6 +4124,13 @@ describe('following', () => {
         );
     const routeSays = (host: HTMLElement) => half(host, 'route').at(-1) ?? null;
 
+    it('leaves a private walk out of the tab’s saved view even after a pan', async () => {
+        await follow([{ endM: 480 }]);
+        map.started[0]!.onUserMove();
+        window.dispatchEvent(new Event('pagehide'));
+        expect(sessionStorage.getItem('turlink-map-view')).toBeNull();
+    });
+
     it('has the route and Record trip in the bar, in the place of the actions, and nothing of it on the map', async () => {
         const { host, fix } = await follow([{ endM: 480 }, { endM: 300, off: true, awayM: 1234 }]);
         expect(id(host, 'map-review')).toBeNull();
@@ -4650,6 +4705,9 @@ describe('following', () => {
             expect(screen.host.textContent).toContain('Rute fra Ola');
             // A reload must not start the route again: the code is taken out of the address, in place (no new history entry).
             expect(inertia.visits.map((visit) => visit.url)).toEqual(['/kart']);
+            map.started[0]!.onUserMove();
+            window.dispatchEvent(new Event('pagehide'));
+            expect(sessionStorage.getItem('turlink-map-view')).toBeNull();
         });
 
         it('says it could not follow a code that reads nothing, shows no bar, and still takes the code out of the address', async () => {
