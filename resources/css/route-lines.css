@@ -6,7 +6,8 @@
     position: absolute;
     /* Over the map alone: the tools with their sheet, the notes and the review's card lie over it. */
     z-index: 1;
-    bottom: calc(36px + var(--clear));
+    /* The credit button takes 44 px even where its words are a single line. */
+    bottom: calc(var(--inset) + 52px + var(--clear));
     right: var(--inset);
     left: var(--inset);
     width: fit-content;
@@ -23,4 +24,21 @@
     font-size: 0.875rem;
     font-weight: 700;
     line-height: 1.25;
+}
+
+/* Keep the tools' column free over a short phone sheet. */
+@container (max-width: 420px) and (max-height: 430px) {
+    .route-zoom {
+        right: calc(var(--inset) + var(--beside));
+        max-width: calc(100% - 2 * var(--inset) - var(--beside));
+        padding-inline: 10px;
+    }
+}
+
+/* On larger screens the forecast leaves a row at the top or space to its right (weather-box.css). */
+@media (min-width: 744px) {
+    .map-screen:has(.wx-panel:not([inert])) .route-zoom {
+        top: var(--inset);
+        bottom: auto;
+    }
 }

@@ -284,6 +284,7 @@ export function trackPointing(
                     hits.push({
                         id: walk.uuid,
                         walk: true,
+                        shared: walk.shared,
                         px,
                         lines: walk.lines,
                         startedAtMs: walk.startedAtMs,
@@ -310,12 +311,11 @@ export function trackPointing(
     function at(point: { x: number; y: number }, hits?: Set<string>): string | null {
         const trails = allowed ? heat?.() : null;
         if (trails?.lines.length) {
-            const hit = trackAt(trails.lines, trails.owners, point, (place) => map.project(place), {
+            return trackAt(trails.lines, trails.owners, point, (place) => map.project(place), {
                 near: near(point),
                 keep: under,
                 hits,
             });
-            if (hit) return hit;
         }
         const { lines, owners } = tracks();
         if (!lines.length) return null;

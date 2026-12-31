@@ -200,6 +200,9 @@ function full() {
             >
                 <AppIcon name="flame" /><span>{{ t('map.layers.heatmap') }}</span><i aria-hidden="true"></i>
             </button>
+            <div v-if="heatOn" class="heat-legend" data-testid="map-heat-legend">
+                <span>{{ t('map.layers.heat_one') }}</span><span>{{ t('map.layers.heat_many') }}</span>
+            </div>
             <button
                 v-if="signedIn"
                 type="button"

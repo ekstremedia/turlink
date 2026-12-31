@@ -777,7 +777,9 @@ test('the review’s menu on the map has "Share", which opens the sheet, and "Op
     await page.goto('/kart');
     await expect(page.getByTestId('map-record')).toBeVisible();
     await liveMapReady(page);
-    await page.getByTestId(`map-marker-${uuid}`).click();
+    await page.getByTestId('map-find').click();
+    await page.getByTestId('route-tab-mine').click();
+    await page.getByTestId(`map-trip-${uuid}`).click();
     await expect(page.getByTestId('map-review-title')).toHaveText('Fra kartet');
 
     // Neither before nor when the menu that holds "Share" opens has the page asked for the sheet's code or its texts.

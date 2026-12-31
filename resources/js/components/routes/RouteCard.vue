@@ -43,7 +43,7 @@ const strip = computed(() => {
 });
 const direction = computed(() => (result.value?.axis === 'ns' ? ['south', 'north'] : ['west', 'east']));
 function walkFacts(item: TrailHit) {
-    const facts = [t('routes.yours')];
+    const facts = [t(item.shared ? 'map.finder.shared' : 'routes.yours')];
     if (item.length_m != null) facts.push(distance(item.length_m));
     if (item.startedAtMs != null) facts.push(date(item.startedAtMs, { day: 'numeric', month: 'short' }));
     return facts;
@@ -123,8 +123,7 @@ watch(
     { immediate: true },
 );
 function returnToList(event: MouseEvent) {
-    if (event.detail)
-        keepSecondPressFrom(event, panel.value?.closest('.map-finder')?.querySelector('.map-finder-title') ?? null);
+    if (event.detail) keepSecondPressFrom(event, panel.value?.closest('.map-finder') ?? null);
     selection.returnToList(event.timeStamp);
 }
 function close(event: MouseEvent) {

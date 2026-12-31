@@ -5,6 +5,9 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Show walking routes as the map opens. Pick a trail to compare routes, walks and sections, see the elevation
+  profile and estimated time, or search Routes, Mine and Favourites. Rebuild route tiles after deploying (#89).
+
 - Give published community routes server-rendered pages, share pictures and a public directory. Require an
   email notice before listing existing publications (#74).
 

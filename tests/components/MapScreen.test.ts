@@ -1911,7 +1911,7 @@ describe('the credits (R42)', () => {
         expect(shown(host)).toEqual(['map-credits-button']);
         const button = id(host, 'map-credits-button')!;
         // The name says what it is and has what is written on it (WCAG 2.5.3).
-        expect(accessibleName(button)).toBe('Kildene til kartet: © OpenMapTiles © OpenStreetMap');
+        expect(accessibleName(button)).toBe('Kildene til kartet: © Kartverket © OpenMapTiles © OpenStreetMap');
         expect(host.querySelector('.map-credits-line')!.textContent).toContain('300 m');
 
         await press(button);
@@ -2621,7 +2621,7 @@ describe('the layers', () => {
             ),
         ]);
         expect(groups).toEqual([
-            ['Turer', { 'map-tracks': 'true', 'map-layer-heatmap': 'false' }],
+            ['Turer', { 'map-routes': 'true', 'map-tracks': 'true', 'map-layer-heatmap': 'false' }],
             [
                 'Kartdetaljer',
                 {
@@ -2637,6 +2637,7 @@ describe('the layers', () => {
             'map-layer-outdoor',
             'map-layer-satellite',
             'HR',
+            'map-routes',
             'map-tracks',
             'map-layer-heatmap',
             'map-layer-contours',
@@ -3843,7 +3844,7 @@ describe('the review', () => {
         const changes = new Set<() => void>();
         vi.stubGlobal('matchMedia', (query: string) => ({
             get matches() {
-                return phone && query === '(max-width: 743.98px)';
+                return phone && query.startsWith('(max-width: 743.98px)');
             },
             addEventListener: (_: string, change: () => void) => changes.add(change),
             removeEventListener: (_: string, change: () => void) => changes.delete(change),
@@ -4349,7 +4350,7 @@ describe('following', () => {
     describe('on a phone', () => {
         beforeEach(() => {
             vi.stubGlobal('matchMedia', (query: string) => ({
-                matches: query.includes('max-width: 743.98px'),
+                matches: query.startsWith('(max-width: 743.98px)'),
                 addEventListener: () => {},
                 removeEventListener: () => {},
             }));
@@ -4871,6 +4872,7 @@ describe('the heatmap', () => {
     it('pages a busy path locally and discards the chooser with a withdrawn layer', async () => {
         const harness = setupMap({ discovered: accountWith(0), settings: { heat: true, heatFriends: true } });
         const answer = heatAnswer(55, [[10.2, 60.1]]);
+        Object.assign(answer.trails[0]!.walks[1]!, { owner_name: 'Birch', owner_username: 'birch' });
         const heat = vi.spyOn(harness.api, 'heat').mockResolvedValue({ status: 200, body: answer });
         const { ctl, host } = await mountScreen(harness);
         started().onSettled(view);
@@ -4878,14 +4880,16 @@ describe('the heatmap', () => {
         await settle();
         started().onHeat(answer.trails[0]!.walks.map((walk) => walk.uuid));
         await settle();
-        expect(host.querySelectorAll('.heat-rows strong')).toHaveLength(50);
-        await press(id(host, 'heat-more'));
-        expect(host.querySelectorAll('.heat-rows strong')).toHaveLength(55);
+        await vi.waitFor(() => expect(host.querySelectorAll('[data-testid="route-pick"] strong')).toHaveLength(50));
+        expect(id(host, 'route-choice-walk-0')!.textContent).toContain(nb['routes.yours']);
+        expect(id(host, 'route-choice-walk-1')!.textContent).toContain(nb['map.finder.shared']);
+        await press(id(host, 'route-pick-more'));
+        expect(host.querySelectorAll('[data-testid="route-pick"] strong')).toHaveLength(55);
         expect(heat).toHaveBeenCalledTimes(1);
         ctl.setSetting('heat', false);
         await settle();
-        expect(host.querySelectorAll('.heat-rows strong')).toHaveLength(0);
-        expect(id(host, 'map-heat-walks')!.hasAttribute('open')).toBe(false);
+        expect(id(host, 'route-pick')).toBeNull();
+        expect(ctl.state.panel).toBe('none');
     });
 
     it('keeps the same heat and tracks through unrelated preferences and hidden-zone changes', async () => {
@@ -6274,6 +6278,8 @@ describe('pointing at a trip of one’s own', () => {
         await vi.waitFor(() => expect(map.owners.at(-1)).toContain('g1'));
         expect(map.started[0]!.trackWords('g1')).toEqual({
             name: 'Ny runde',
+            length_m: 1200,
+            startedAtMs: 1797501600000,
             detail: '17. des. 2026 · 1,2\u00a0km',
         });
         expect(map.started[0]!.trackWords('gone')).toBeNull();
@@ -6857,7 +6863,7 @@ describe('the weather', () => {
         let narrow = phone;
         vi.stubGlobal('matchMedia', (query: string) => ({
             get matches() {
-                return narrow && query === '(max-width: 743.98px)';
+                return narrow && query.startsWith('(max-width: 743.98px)');
             },
             addEventListener: (_: string, listener: () => void) => listeners.add(listener),
             removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),

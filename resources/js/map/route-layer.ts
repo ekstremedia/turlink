@@ -166,7 +166,7 @@ export function routeLayer(
     /** Where Back is taking the camera, while it is on its way. */
     let returning: Camera | null = null;
     let touched = false;
-    /** A move that is not ours has come since the layer was made, which is since the press that brought the finder. */
+    /** A move that is not ours has come since the press that brought the finder. */
     let strayed = false;
     /** `touched`, `unframed` and `strayed` as they stood before the last move, and whether a new size is being settled. */
     let was = [false, false, false] as [boolean, boolean, boolean];
@@ -826,6 +826,8 @@ export function routeLayer(
          * that does not hold: while the map moves, and tilted (3D), where a new size keeps no such thing.
          */
         coming(keep: { lat: number; lon: number } | null): Box | null {
+            // The layer was already there before the press, including for the first GPS fix.
+            strayed = false;
             const own = map.getContainer();
             const terrain = own.closest<HTMLElement>('.map-terrain');
             if (!terrain?.clientWidth || map.isMoving() || map.getPitch()) return null;

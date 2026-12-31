@@ -640,6 +640,48 @@ describe('what is drawn on the viewer’s map', () => {
         }
     });
 
+    it('distinguishes shared and personal walks on one heat trail without putting the sharer on the map', async () => {
+        const { live } = await start();
+        const answer = heatAnswer(2, [
+            [8.8, 61.5],
+            [8.801, 61.5],
+        ]);
+        Object.assign(answer.trails[0]!.walks[1]!, { owner_name: 'Birch', owner_username: 'birch' });
+        live.setHeatTrails(heatTrails(parseHeat(answer)!));
+        const hits = live.walksAt({ x: 0, y: 0 }, 9);
+        expect(hits.map((hit) => [hit.id, !!hit.shared])).toEqual([
+            ['walk-0', false],
+            ['walk-1', true],
+        ]);
+        expect(JSON.stringify(hits)).not.toMatch(/birch/i);
+        expect(world.map.getSource(HEAT_SOURCE).data.features[0].properties).toEqual({ n: 2 });
+    });
+
+    it('filters heat by the active Mine search, even for a walk sharing another walk’s line', async () => {
+        const { live } = await start();
+        const walks = heatTrails(
+            parseHeat(
+                heatAnswer(2, [
+                    [8.8, 61.5],
+                    [8.801, 61.5],
+                ]),
+            )!,
+        );
+        const hits = () => live.walksAt({ x: 0, y: 0 }, 9).map((hit) => hit.id);
+        live.setHeatTrails(walks);
+        live.matchTracks(['walk-1']);
+        expect(hits()).toEqual(['walk-1']);
+        live.setHeatTrails(walks);
+        expect(hits()).toEqual(['walk-1']);
+        live.matchTracks([]);
+        live.cutFades();
+        expect(hits()).toEqual([]);
+        expect(world.map.getSource(HEAT_SOURCE).data.features).toHaveLength(0);
+        live.matchTracks(undefined);
+        expect(hits()).toEqual(['walk-0', 'walk-1']);
+        expect(world.map.getSource(HEAT_SOURCE).data.features).toHaveLength(1);
+    });
+
     it('keeps one heat source below My tracks, refreshes it in place and cuts a fade on sign-out', async () => {
         const { live } = await start();
         const ids = layerIds();

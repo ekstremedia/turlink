@@ -97,6 +97,8 @@ export interface TripMarker {
 /** A finished trip's line on the map, from `GET trips/lines`. */
 export interface Ghost {
     uuid: string;
+    /** Only a friend's cut on the heatmap. No owner details are needed for the card. */
+    shared?: boolean;
     name: string | null;
     startedAtMs: number;
     distanceM: number | null;
@@ -174,6 +176,7 @@ export function parseHeat(body: unknown): HeatTrail[] | null {
                 return null;
             walks.push({
                 uuid: walk.uuid,
+                shared: typeof walk.owner_username === 'string' || typeof walk.owner_name === 'string',
                 name: typeof walk.name === 'string' ? walk.name : null,
                 startedAtMs: walk.started_at_ms,
                 distanceM: walk.distance_m,

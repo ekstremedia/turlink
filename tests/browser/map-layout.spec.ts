@@ -1,5 +1,5 @@
 // Where the parts of the map screen stand (docs/map-screen.md, "The layout"): one row of controls on one line in the navbar, the
-// bar under the map on a phone and in the navbar from 744 px, and nothing over anything else, from 320 to 1920 px and in every language.
+// bar under the map on a portrait phone and in the navbar on its side or from 744 px, and nothing over anything else.
 // The components' tests (MapScreen.test.ts) know what is there; only a browser knows where.
 import { expect, test, type Page } from '@playwright/test';
 import { nextFix, steadyGeolocation, walkingClock } from './geolocation';
@@ -21,6 +21,7 @@ const WIDTHS = [
     [360, 740],
     [390, 844],
     [430, 932],
+    [600, 360],
     [667, 375],
     [740, 360],
     [800, 360],
@@ -209,6 +210,9 @@ test('the controls of the navbar stand on one line, and the bar is one, under th
         const inBar = recording ? ['map-pause', 'map-finish'] : ['map-find', 'map-record', 'map-draw'];
         for (const [width, height] of [
             [390, 844],
+            [600, 360],
+            [667, 375],
+            [720, 400],
             [744, 1133],
             [820, 1180],
             [1440, 900],
@@ -216,7 +220,7 @@ test('the controls of the navbar stand on one line, and the bar is one, under th
             await page.setViewportSize({ width: width!, height: height! });
             await expect(page.locator('.map-bar')).toHaveCount(1);
             const where = `${width} px, ${recording ? 'recording' : 'idle'}`;
-            if (width! < 744) {
+            if (width! < 744 && height! > 510) {
                 expect(await line('map-locate', 'map-menu'), where).toEqual(['4 44']);
                 // Docked, edge to edge, with buttons of 48 px.
                 const bar = (await page.locator('.map-bar').boundingBox())!;
@@ -224,6 +228,13 @@ test('the controls of the navbar stand on one line, and the bar is one, under th
                 expect(await line(...inBar), where).toEqual([`${height! - 56} 48`]);
             } else {
                 expect(await line('map-locate', 'map-menu', ...inBar), where).toEqual(['6 44']);
+                if (!recording && width! < 744) {
+                    for (const id of ['map-find', 'map-draw']) {
+                        const action = page.getByTestId(id);
+                        await expect(action.locator('svg')).toBeVisible();
+                        await expect(action).toHaveAccessibleName(/\S/);
+                    }
+                }
             }
         }
     }
@@ -307,8 +318,8 @@ test('the layers panel has the tools’ upper edge, and both it and the menu are
                     ),
                 ),
             );
-        // My tracks and Heatmap, then Contour lines, Huts and Peaks.
-        expect(ends.map((group) => group.length)).toEqual([2, 3]);
+        // Public routes, My tracks and Heatmap, then Contour lines, Huts and Peaks.
+        expect(ends.map((group) => group.length)).toEqual([3, 3]);
         for (const group of ends) expect(new Set(group).size, `the switches end at ${group.join(', ')}`).toBe(1);
         await page.keyboard.press('Escape');
 

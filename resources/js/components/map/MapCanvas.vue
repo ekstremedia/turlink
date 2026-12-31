@@ -8,18 +8,7 @@
 // A failure to start the map (no WebGL, a chunk or a style that would not load) is a sentence in the host's place and nothing
 // else: the record button, the numbers and the finder still work without a picture. What was lost on the way is asked for again,
 // by itself (`map/retry.ts`) and with "Try again".
-import {
-    computed,
-    nextTick,
-    onBeforeUnmount,
-    onMounted,
-    ref,
-    shallowRef,
-    toRaw,
-    useTemplateRef,
-    watch,
-    type Component,
-} from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, toRaw, useTemplateRef, watch, type Component } from 'vue';
 import { localPreview } from '../../mark/access';
 import { icons } from '../../icons';
 import { useI18n, withMessages } from '../../i18n';
@@ -31,7 +20,7 @@ import { visibleLayer } from '../../record/satellite';
 import { listDistanceText } from '../../record/format';
 import type { Ghost } from '../../trips/api';
 import { ghostName } from '../../trips/finder-rows';
-import AppDialog from '../ui/AppDialog.vue';
+
 import { heatTrails } from '../../trips/heat-trails';
 import { pointAt } from '../../trips/play';
 import { metresApart } from '../../trips/drawn';
@@ -231,27 +220,16 @@ const heatWalks = computed(() => {
 function walkWords(walk: Ghost) {
     return {
         name: ghostName(walk, props.ctl.trips.state.listed, t),
+        shared: walk.shared,
         detail: walkDetail(walk),
         startedAtMs: walk.startedAtMs,
         length_m: walk.distanceM ?? undefined,
     };
 }
-// A busy path can have thousands of walks. Format only the visible page until someone asks for more.
-const choicePage = 50;
-const choiceLimit = ref(choicePage);
-const choices = shallowRef<Ghost[]>([]);
-function dismissHeat() {
-    if (!choices.value.length) return;
-    choices.value = [];
-    choiceLimit.value = choicePage;
-    live?.pointTrack(null);
-}
-function chooseHeat(uuid: string) {
-    dismissHeat();
-    void props.ctl.trips.openReview(uuid);
-}
-watch([heatShown, tracksPointable], dismissHeat);
-
+// If the optional route layer is still loading, heat presses use the same picker without a contact point.
+watch([heatShown, tracksPointable], () => {
+    if (selection.state.hits.some((item) => item.walk)) selection.close();
+});
 /** The trip whose cut the trimmer has drawn on the map. */
 function cutOnMap() {
     const review = props.ctl.trips.state.review;
@@ -339,6 +317,11 @@ async function load() {
             camera: pendingCamera ?? undefined,
             locale: i18n.locale,
             onUserMove: () => {
+                if (
+                    selection.state.step === 'list' &&
+                    matchMedia('(max-width:743.98px) and (min-height:511px),(max-width:599.98px)').matches
+                )
+                    selection.state.level = 'small';
                 moved();
                 props.ctl.releaseFollow();
             },
@@ -359,7 +342,14 @@ async function load() {
             },
             onMarker: (uuid) => void props.ctl.trips.openReview(uuid),
             onHeat: (ids) => {
-                if (tracksPointable()) choices.value = ids.map((id) => heatWalks.value.get(id)!);
+                if (!tracksPointable() || props.ctl.trips.state.follow) return;
+                const walks = ids.flatMap((id) => {
+                    const walk = heatWalks.value.get(id);
+                    return walk ? [{ ...walkWords(walk), walk: true as const, id }] : [];
+                });
+                if (!walks.length) return;
+                selection.pick(walks);
+                props.ctl.openPanel('finder');
             },
             onTrack: (uuid) => (props.view.pointed = uuid),
             // Only while the route's sheet asks for one: a goal is not chosen by a finger that moves the map.
@@ -581,34 +571,4 @@ watch(
             </button>
         </div>
     </div>
-    <AppDialog
-        :open="choices.length > 0"
-        :title="t('map.layers.heat_walks')"
-        class="heat-walks"
-        data-testid="map-heat-walks"
-        @close="dismissHeat"
-    >
-        <div class="heat-rows" @pointerleave="live?.pointTrack(null)" @focusout="live?.pointTrack(null)">
-            <button
-                v-for="walk in choices.slice(0, choiceLimit)"
-                :key="walk.uuid"
-                type="button"
-                :data-testid="`map-heat-walk-${walk.uuid}`"
-                @focus="live?.pointTrack(walk)"
-                @pointerenter="live?.pointTrack(walk)"
-                @click="chooseHeat(walk.uuid)"
-            >
-                <strong>{{ ghostName(walk, ctl.trips.state.listed, t) }}</strong>
-                <span>{{ walkDetail(walk) }}</span>
-            </button>
-            <button
-                v-if="choices.length > choiceLimit"
-                type="button"
-                data-testid="heat-more"
-                @click="choiceLimit += choicePage"
-            >
-                {{ t('nav.more') }}
-            </button>
-        </div>
-    </AppDialog>
 </template>

@@ -54,7 +54,7 @@ async function open(page: Page) {
     await seedTrip(page, east, 'Østrunden', routeFrom(EAST));
     await page.goto('/kart');
     await liveMapReady(page);
-    await expect(page.getByTestId(`map-marker-${west}`)).toBeAttached();
+    await expect(page.locator('.map-marker')).toHaveCount(0);
     await jumpTo(page, BETWEEN, 14);
     await expect
         .poll(async () => ((await sourceData(page, 'my-tracks'))?.geometry?.coordinates?.length ?? 0) as number)
@@ -86,19 +86,17 @@ test('a row brings its walk forward and the other steps back, with the pointer a
     await openOwn(page);
     await expect(row(page, west).locator('.map-trip-drawing path')).toHaveCount(1);
     await expect.poll(() => look(page)).toEqual(AT_REST);
-    const marker = (uuid: string) => page.getByTestId(`map-marker-${uuid}`).locator('.map-marker-mark');
     const camera = () => projectOnScreen(page, BETWEEN);
     const before = await camera();
 
     await row(page, west).hover();
     await expect.poll(() => look(page)).toEqual(inFront(WEST));
-    await expect(marker(east)).toHaveCSS('opacity', '0.5');
-    await expect(marker(west)).toHaveCSS('opacity', '1');
+    await expect(page.locator('.map-marker')).toHaveCount(0);
     await row(page, east).hover();
     await expect.poll(() => look(page)).toEqual(inFront(EAST));
     await page.getByTestId('map-finder-search').hover();
     await expect.poll(() => look(page)).toEqual(AT_REST);
-    await expect(marker(east)).toHaveCSS('opacity', '1');
+    await expect(page.locator('.map-marker')).toHaveCount(0);
     // The map did not move for it.
     expect(await camera()).toEqual(before);
 
@@ -178,18 +176,25 @@ test('a line and its footprints under the pointer come forward, name the walk an
     await expect(label(page)).toHaveCount(0);
     await expect(row(page, east)).not.toHaveClass(/trip-lifted/);
 
-    await page.getByTestId(`map-marker-${west}`).hover();
+    await pointAt(page, ON_WEST);
     await expect.poll(() => look(page)).toEqual(inFront(WEST));
     await expect(label(page).locator('strong')).toHaveText('Vestrunden');
     await expect(row(page, west)).toHaveClass(/trip-lifted/);
 
-    // With the finder closed, too; and a press on the line opens the review, with nothing left in front.
+    // The map alone opens a card first. The selected walk alone gets footprints.
     await pointAt(page, BETWEEN);
     await page.getByTestId('map-finder-close').click();
     await pointAt(page, ON_EAST);
     await expect(label(page).locator('strong')).toHaveText('Østrunden');
     await page.mouse.down();
     await page.mouse.up();
+    await expect(page.getByTestId('route-card')).toContainText('Østrunden');
+    const marker = page.getByTestId(`map-marker-${east}`);
+    await expect(marker).toBeVisible();
+    await expect(page.getByTestId(`map-marker-${west}`)).toHaveCount(0);
+    await marker.hover();
+    await expect(label(page)).toContainText('Østrunden');
+    await page.getByTestId('route-preview-title').click();
     await expect(page.getByTestId('map-review')).toBeVisible();
     await expect.poll(() => look(page)).toEqual(AT_REST);
     await expect(label(page)).toHaveCount(0);

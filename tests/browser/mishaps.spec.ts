@@ -10,7 +10,7 @@ import { administrator } from './administrator';
 import { databaseMissing, readMarker } from './database';
 import { steadyGeolocation } from './geolocation';
 import { halfway, release } from './motion-support';
-import { emptyCatalogue, fixture, liveMapReady, mapReady } from './support';
+import { emptyCatalogue, fixture, liveMapReady, mapReady, sourceData } from './support';
 import { START, routeFrom, seedTrip } from './trips-support';
 
 test.setTimeout(120_000);
@@ -76,7 +76,8 @@ test('My tracks are on the map also when it starts after the trips have been rea
     }).toPass({ timeout: 30_000 });
     await page.getByTestId('map-finish').click();
     await page.getByTestId('map-finish-save').click();
-    await expect(page.locator('.map-marker')).toHaveCount(1);
+    await expect.poll(async () => (await sourceData(page, 'my-tracks'))?.geometry?.coordinates?.length).toBe(1);
+    await expect(page.locator('.map-marker')).toHaveCount(0);
 
     await page.route('**/map/outdoor.json', async (route) => {
         await new Promise((done) => setTimeout(done, 2_000));
@@ -84,7 +85,8 @@ test('My tracks are on the map also when it starts after the trips have been rea
     });
     await page.reload();
     await liveMapReady(page);
-    await expect(page.locator('.map-marker')).toHaveCount(1);
+    await expect.poll(async () => (await sourceData(page, 'my-tracks'))?.geometry?.coordinates?.length).toBe(1);
+    await expect(page.locator('.map-marker')).toHaveCount(0);
 });
 
 for (const prefix of ['', '/es'])

@@ -21,6 +21,7 @@ const YIELD_PX = 0.5;
 export interface TrailHit {
     id: string;
     walk?: true;
+    shared?: boolean;
     name?: string;
     activity?: string;
     part?: number;
@@ -57,7 +58,6 @@ function off(px: number, py: number, a: { x: number; y: number }, b: { x: number
     return Math.hypot(a.x + along * dx - px, a.y + along * dy - py);
 }
 
-/** What `route-paths.ts` lends it. */
 /** The map's combined selection, also when the routes switch is off and a walk is pressed. */
 export interface TrailPicker {
     walksAt: (point: { x: number; y: number }, reach: number) => Hit[];
@@ -113,7 +113,7 @@ export function pathPointing(host: Host) {
     }
 
     /** The routes of the paths and dots near a place on the screen, the nearest first. */
-    function within({ x, y }: { x: number; y: number }, finger: boolean): Hit[] {
+    function within({ x, y }: { x: number; y: number }, finger: boolean, trail = false): Hit[] {
         const layers = host.layers();
         if (!layers.length) return [];
         const [reach, dotReach] = finger ? [TOUCH_REACH_PX, TOUCH_DOT_PX] : [REACH_PX, REACH_PX];
@@ -157,6 +157,8 @@ export function pathPointing(host: Host) {
                 if (px <= dotReach) for (const id of String(properties.ids).split(' ')) nearest(id, px);
                 continue;
             }
+            // MapLibre also indexes the features a zoom expression has drawn at zero opacity.
+            if (map.getZoom() < 10 && !properties.name && !properties.number) continue;
             const lines =
                 geometry.type === 'MultiLineString'
                     ? geometry.coordinates
@@ -174,7 +176,10 @@ export function pathPointing(host: Host) {
             }
             if (best > reach) continue;
             const id = String(properties.route);
-            for (const its of standsFor(id)) nearest(its, best, properties);
+            // Hover follows the rows. A tap on a tile opens that exact route and section even when
+            // an outing covering the same line happens to be in the current list.
+            if (trail) nearest(id, best, properties);
+            else for (const its of standsFor(id)) nearest(its, best, properties);
         }
         const rank = ({ id, px }: Hit) => px + (nameless.has(id) ? YIELD_PX : 0);
         return [...found.values()].sort((a, b) => rank(a) - rank(b));
@@ -248,7 +253,7 @@ export function pathPointing(host: Host) {
     function clicked(event: Pointed) {
         if (event.defaultPrevented || map.isMoving()) return;
         const finger = Date.now() - touched < 1000;
-        const found = marked() ? within(event.point, finger) : [];
+        const found = marked() ? within(event.point, finger, !!picker) : [];
         if (picker) found.push(...picker.walksAt(event.point, finger ? TOUCH_REACH_PX : REACH_PX));
         if (!found.length) return picker?.empty?.();
         const closest = found.reduce((distance, hit) => Math.min(distance, hit.px), Infinity);

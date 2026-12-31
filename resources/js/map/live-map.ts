@@ -354,6 +354,7 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
     let tracks: Array<Array<[number, number]>> = [];
     /** The trip of each line of `tracks`, for a press on a line. */
     let trackOwners: ReadonlyArray<string> = [];
+    let allHeat: HeatTrails | null = null;
     let heat: HeatTrails | null = null;
     let allTracks: Lines = [];
     let allOwners: ReadonlyArray<string> = [];
@@ -382,10 +383,14 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
         follow: colour('--follow'),
         heat: [
             colour('--heat-low'),
+            colour('--heat-two'),
+            colour('--heat-three'),
             colour('--heat-mid'),
+            colour('--heat-six'),
+            colour('--heat-eight'),
             colour('--heat-high'),
-            colour('--ring'),
             colour('--heat-edge'),
+            colour('--heat-veil'),
         ] as const,
     };
     let atMinZoom = false;
@@ -554,7 +559,7 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
         for (const [id, source] of Object.entries(style.sources)) if (!map.getSource(id)) map.addSource(id, source);
         const before = map.getLayer(PLACEHOLDER_LAYER) ? PLACEHOLDER_LAYER : undefined;
         // A style switch retains our overlays. Insert the new ground below them, and names above.
-        const ground = map.getLayer('heat-visits') ? 'heat-visits' : before;
+        const ground = map.getLayer('heat-veil') ? 'heat-veil' : before;
         for (const base of style.layers)
             if (!map.getLayer(base.id)) map.addLayer(base, base.type === 'symbol' ? before : ground);
         showDetails(map, style.layers, details);
@@ -603,6 +608,7 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
     /** Pointing at one of My tracks (`track-pointing.ts`): made once the map is there, and put on with each style. */
     let pointing: ReturnType<typeof trackPointing> | undefined;
     /** What else of ours comes and goes: made with the map, as `pointing` is. */
+    let quietHeat = false;
     let fades: Record<'heat' | 'review' | 'followed', ReturnType<typeof layerFade>> | undefined;
     /**
      * Puts a source of ours on the style, and says whether it is new and so lacks its layers. One that is there is given what it
@@ -623,7 +629,7 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
     function install() {
         if (gone) return;
         installBase();
-        // The heatmap lies under everything of ours (R30).
+        // Leave the names above every trail, and room for routes between the veil and the heat (R30).
         const names = map.getLayer('water-name') ? 'water-name' : undefined;
         if (added(HEAT_SOURCE, heatData())) for (const trail of heatLayers(paint.heat)) map.addLayer(trail, names);
         // My tracks lie under the walk's line (R41). MapLibre counts the dashes in line widths.
@@ -754,7 +760,7 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
             });
         }
         fades ??= {
-            heat: layerFade(map, HEAT_LAYERS, { full: heatStrength }),
+            heat: layerFade(map, HEAT_LAYERS, { full: (id) => heatStrength(id, quietHeat, layer === 'satellite') }),
             review: layerFade(map, [`${REVIEW_SOURCE}-casing`, REVIEW_SOURCE]),
             followed: layerFade(map, [`${FOLLOW_SOURCE}-casing`, FOLLOW_SOURCE, WALKED_SOURCE]),
         };
@@ -1097,6 +1103,7 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
         // What the other layer lacked is not missing any more.
         lostTiles.again();
         pointing!.restyled();
+        fades!.heat.dress();
     }
 
     function footprint() {
@@ -1124,6 +1131,36 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
             markers.set(uuid, { marker: footprints, element, key });
         }
         pointing!.redrawn();
+    }
+
+    /** Mine filters the same geometry for drawing and hit testing. The first matching walk may
+     * be different from the one that originally stood for a group of identical lines. */
+    function matchingHeat(): HeatTrails | null {
+        if (!allHeat || !matching) return allHeat;
+        const kept: HeatTrails = { features: [], lines: [], owners: [], groups: new Map() };
+        const owners = new Map<string, string>();
+        for (const [key, group] of allHeat.groups) {
+            const walks = group.filter((walk) => matching!.has(walk.uuid));
+            if (!walks.length) continue;
+            const first = walks[0]!.uuid;
+            owners.set(key, first);
+            kept.groups.set(first, walks);
+        }
+        for (const [i, key] of allHeat.owners.entries()) {
+            const first = owners.get(key);
+            if (!first) continue;
+            kept.features.push(allHeat.features[i]!);
+            kept.lines.push(allHeat.lines[i]!);
+            kept.owners.push(first);
+        }
+        return kept;
+    }
+
+    function showHeat() {
+        heat = matchingHeat();
+        if (selectedTrack) footprint();
+        else pointing!.redrawn();
+        fades!.heat.show(!!heat?.features.length, () => redraw(HEAT_SOURCE, heatData()));
     }
 
     /** Keep the filter independent of the data that arrives as the map moves. */
@@ -1230,12 +1267,17 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
             if (!ids && !matching) return;
             if (ids && matching?.size === ids.length && ids.every((id) => matching!.has(id))) return;
             matching = ids ? new Set(ids) : null;
+            if (allHeat) showHeat();
             showTracks();
         },
         selectTrack(uuid, quiet) {
             const previous = selectedTrack;
             selectedTrack = uuid;
             pointing!.select(uuid, quiet);
+            if (quietHeat !== quiet) {
+                quietHeat = quiet;
+                fades!.heat.dress();
+            }
             if (previous !== uuid) footprint();
         },
 
@@ -1337,12 +1379,8 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
         setCourse: (of, course) => courses[of].set(course),
 
         setHeatTrails(trails) {
-            heat = trails;
-            if (selectedTrack) footprint();
-            else pointing!.redrawn();
-            fades!.heat.show(!!trails?.features.length, () => {
-                redraw(HEAT_SOURCE, heatData());
-            });
+            allHeat = trails;
+            showHeat();
         },
 
         setZones(next) {

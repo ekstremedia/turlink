@@ -1,6 +1,7 @@
 // The marked routes as paths on the map (`map/route-paths.ts`, driven through `map/route-layer.ts` as the finder does): when they
 // are drawn and gone, what steps back and comes forward, what a press and a hover do, which routes still need a dot, and that
 // missing tiles leave the map as it was.
+import { validateStyleMin, type LayerSpecification, type SourceSpecification } from '@maplibre/maplibre-gl-style-spec';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { routeLayer, type Spot } from '../../resources/js/map/route-layer';
 import { pick } from '../../resources/js/map/path-pointing';
@@ -593,6 +594,16 @@ describe('a name search that finds many', () => {
         return { map, written };
     }
 
+    it('keeps every page of a name search independent of the previous batch of visible rows', async () => {
+        const map = setup();
+        await map.open(NAMED);
+        map.layer.paths({ ...NAMED, matches: MANY.slice(0, 50) });
+        map.layer.spots(hits(MANY.length));
+        map.layer.paths({ ...NAMED, matches: MANY });
+        map.fire('render');
+        expect(sifted(map)).toEqual({ activities: ['foot'], ids: MANY });
+    });
+
     it('shows them by the filter of their own lines, with no state written for any', async () => {
         const { map, written } = await found();
         // Once, for casing and line, however many there are.
@@ -980,6 +991,21 @@ describe('an answer that comes in pieces', () => {
 });
 
 describe('a press on the nearest trail', () => {
+    it('picks a marked section even when an outing in the list covers that trail', async () => {
+        const pick = vi.fn();
+        const map = setup({ pick });
+        await map.open();
+        map.layer.spots([spot('outing', 9.7, 200, { kind: 'outing', route: 'r', covers: true })]);
+        map.features.push({ ...path('r'), properties: { route: 'r', name: 'River', part: 2, position: 5 } });
+        map.hover(on());
+        expect(map.pointed.at(-1)).toEqual(['outing']);
+        map.fire('click', { ...on(), lngLat: { lng: 9.8, lat: 60 } });
+        expect(pick).toHaveBeenCalledWith(
+            [expect.objectContaining({ id: 'r', name: 'River', part: 2, position: 5 })],
+            [9.8, 60],
+        );
+    });
+
     it('keeps the nearest part of a route, the routes that share the trail and the walks over it', async () => {
         const pick = vi.fn();
         const empty = vi.fn();
@@ -1040,6 +1066,30 @@ describe('a press on the nearest trail', () => {
         map.layer.card(null);
         expect(map.sources.has('route-contact')).toBe(false);
         expect(map.front()).toEqual([]);
+    });
+
+    it('leaves a nameless path under zoom ten out of the pointer and press tests', async () => {
+        const map = setup();
+        await map.open();
+        map.features.push(path('link'), path('route', 8, 'Named'));
+        map.gesture({ zoom: 9.8 });
+        map.hover(on());
+        expect(map.front()).toEqual(['route']);
+        map.fire('click', on());
+        expect(map.pressed).toEqual([['route']]);
+        map.gesture({ zoom: 10 });
+        map.fire('click', on());
+        expect(map.pressed.at(-1)).toEqual(['link']);
+    });
+
+    it('does not read a long search filter back from the map after every frame', async () => {
+        const map = setup();
+        await map.open();
+        map.layer.paths({ ...VIEW, named: true, matches: Array.from({ length: 1000 }, (_, i) => String(i)) });
+        const read = vi.spyOn(map.map, 'getFilter');
+        map.fire('styledata');
+        map.fire('idle');
+        expect(read).not.toHaveBeenCalled();
     });
 
     it('filters the public paths even for a name which has no results, then restores them', async () => {
@@ -2614,6 +2664,79 @@ describe('approved walker paths', () => {
                 ],
             },
         });
+
+    it('uses valid map expressions for the overview, the lifted section and its press ring', async () => {
+        const map = setup();
+        document.body.append(map.container);
+        made.push(() => map.container.remove());
+        for (const token of ['--track', '--found-route', '--ring', '--waiting-route', '--waiting-ring'])
+            map.container.style.setProperty(token, '#123456');
+        await map.open();
+        map.layer.walkers([walk()]);
+        map.layer.paths({ ...VIEW, matches: ['a', 'walk'] });
+        map.layer.card({ id: 'a', part: 1 }, [10, 60]);
+        const layers = [...map.specs.entries()].flatMap(([id, spec]) => {
+            if (!id.startsWith('found-') && !id.startsWith('route-contact')) return [];
+            const layer = { ...spec };
+            delete layer.laid;
+            return [{ ...layer, paint: map.layers.get(id) }];
+        });
+        const points: SourceSpecification = { type: 'geojson', data: { type: 'FeatureCollection', features: [] } };
+        expect(
+            validateStyleMin({
+                version: 8,
+                sources: {
+                    'found-routes': { type: 'vector', tiles: ['https://example.invalid/{z}/{x}/{y}'] },
+                    'route-contact': points,
+                    'found-walkers': points,
+                },
+                layers: layers as LayerSpecification[],
+            }),
+        ).toEqual([]);
+    });
+
+    it('keeps routes clickable in grey beneath the heat and restores their usual style when the heat goes', async () => {
+        const map = setup();
+        document.body.append(map.container);
+        made.push(() => map.container.remove());
+        map.container.style.setProperty('--found-route', '#8a2f6b');
+        map.container.style.setProperty('--heat-route', '#4e6358');
+        await map.open();
+        map.layer.walkers([walk()]);
+        const main = map.layers.get('found-routes')!;
+        const width = main['line-width'];
+        map.layer.paths({ ...VIEW, heat: true });
+        expect(main['line-width']).not.toEqual(width);
+        expect(main['line-opacity']).toEqual([
+            'step',
+            ['zoom'],
+            ['case', expect.any(Array), 0.6, 0],
+            10,
+            ['case', expect.any(Array), 0.6, 0.4],
+        ]);
+        expect(main['line-color']).toBe('#4e6358');
+        expect(map.layers.get('found-walkers')!['line-color']).toBe('#4e6358');
+        map.features.push(path('route'));
+        map.fire('click', on());
+        expect(map.pressed).toEqual([['route']]);
+        map.layer.paths(VIEW);
+        expect(main['line-width']).toEqual(width);
+        expect(main['line-color']).toBe('#8a2f6b');
+    });
+
+    it('forgets a withdrawn overview even when a previous search still lists it', async () => {
+        const map = setup();
+        await map.open({ ...VIEW, named: true });
+        map.layer.spots([walk('1', 2)]);
+        map.layer.walkers([walk('1', 2)]);
+        expect(map.sources.has('found-walkers')).toBe(true);
+        expect(map.dotted()).toEqual(['walk']);
+        map.layer.walkers([]);
+        expect(map.sources.has('found-walkers')).toBe(false);
+        expect(map.dotted()).toEqual([]);
+        map.layer.spots([walk()]);
+        expect(map.sources.has('found-walkers')).toBe(false);
+    });
 
     it('credits only the dots that include a catalogue entry', async () => {
         const map = setup();

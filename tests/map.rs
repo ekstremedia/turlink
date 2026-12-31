@@ -135,7 +135,7 @@ async fn the_map_page_carries_only_its_own_texts_in_its_own_language(app: Applic
     let spanish = app.get("/es/kart").await.text();
 
     assert!(spanish.contains("Grabar ruta"), "the Spanish record button is missing");
-    assert!(spanish.contains("map.layers.heat_walks") && spanish.contains("nav.more"));
+    assert!(spanish.contains("map.layers.heat_many") && spanish.contains("nav.more"));
     for foreign in [
         "Ta opp tur",
         "Record a trip",

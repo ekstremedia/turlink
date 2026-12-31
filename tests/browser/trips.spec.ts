@@ -1,8 +1,8 @@
 // The account's trips on `/kart` in the BUILT app, in a real browser: trips that this browser
 // never recorded, put on the server the way the app does it, and what the map makes of them.
 //
-//   * ghosts: the account's other trips are drawn under the live line with a footprints marker at each start, named by the trip, and
-//     both go with the "My tracks" switch; pressing a marker opens the trip's review (the numbers, the line, the handle, play);
+//   * ghosts: the account's other trips are drawn under the live line. Only the selected walk shows its named footprints.
+//     Pressing the footprints or the card opens the review (the numbers, the line, the handle, play);
 //   * the finder: "Nearby" holds the trips within 10 km of the position, a search filters by name, and Enter opens the first row;
 //   * following: a route in its own colour, the distance left, a note when the walk strays and again when it is back, and one when
 //     it arrives (R27, the core's rules);
@@ -54,10 +54,17 @@ const lineCount = async (page: Page, source: string) => {
     return data?.geometry?.coordinates?.length ?? 0;
 };
 
-test('the account’s other trips are ghosts with named footprints, and both go with My tracks', async ({
-    page,
-    baseURL,
-}) => {
+/** Press the middle of a synthetic northbound walk. Its start is clear of the card. */
+async function selectWalk(page: Page) {
+    const middle = { lat: START.lat + 0.0045, lon: START.lon };
+    await jumpTo(page, middle, 14);
+    await expect.poll(() => lineCount(page, 'my-tracks')).toBeGreaterThan(0);
+    const at = await projectOnScreen(page, middle);
+    await page.mouse.click(at.x, at.y);
+    await expect(page.getByTestId('route-card')).toBeVisible();
+}
+
+test('My tracks draws the account’s walks with footprints only at a selected start', async ({ page, baseURL }) => {
     needDatabase();
     const problems = watchForProblems(page, baseURL!);
     await register(page, t);
@@ -66,25 +73,29 @@ test('the account’s other trips are ghosts with named footprints, and both go 
     await openMap(page);
 
     const marker = page.getByTestId(`map-marker-${uuid}`);
+    await expect(marker).toHaveCount(0);
+    await selectWalk(page);
     await expect(marker).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Gammel rundtur' })).toHaveCount(1);
+    await expect(marker).toHaveAccessibleName('Gammel rundtur');
     await expect.poll(() => lineCount(page, 'my-tracks')).toBeGreaterThan(0);
     // 44 px to press, with a mark of 33 px in it.
     const box = (await marker.boundingBox())!;
     expect([box.width, box.height]).toEqual([44, 44]);
     expect((await marker.locator('.map-marker-mark').boundingBox())!.width).toBe(33);
 
+    await page.keyboard.press('Escape');
+    await expect(marker).toHaveCount(0);
     await page.getByTestId('map-layers').click();
     await page.getByTestId('map-tracks').click();
     await expect(marker).toHaveCount(0);
     await expect.poll(() => lineCount(page, 'my-tracks')).toBe(0);
     await page.getByTestId('map-tracks').click();
-    await expect(marker).toBeVisible();
+    await expect(marker).toHaveCount(0);
     await expect.poll(() => lineCount(page, 'my-tracks')).toBeGreaterThan(0);
     expect(problems.filter((problem) => !/Failed to load resource/.test(problem))).toEqual([]);
 });
 
-test('a selected public route hides tracks, footprints and heat until Back without changing the switches', async ({
+test('a selected public route dims heat without clearing the walks or changing either switch', async ({
     page,
     context,
 }) => {
@@ -92,7 +103,7 @@ test('a selected public route hides tracks, footprints and heat until Back witho
     await register(page, t);
     await context.setGeolocation(HERE);
     await outings(page);
-    // Put the walk on the same stretch so framing the route alone cannot hide the footprints.
+    // Put the walk on the same stretch so framing the route alone cannot hide it.
     const id = randomUUID();
     const [lon, lat] = ROUND.line[0]!;
     await seedTrip(page, id, 'Skogsturen', routeFrom({ lat, lon }));
@@ -102,40 +113,39 @@ test('a selected public route hides tracks, footprints and heat until Back witho
     const heat = page.getByTestId('map-layer-heatmap');
     const marker = page.getByTestId(`map-marker-${id}`);
     const heatCount = async () => (await sourceData(page, 'heat-cells'))?.features?.length ?? 0;
-    const walksVisible = async () => {
-        await expect(marker).toBeVisible();
+    const walksLoaded = async () => {
+        await expect(marker).toHaveCount(0);
         await expect.poll(() => lineCount(page, 'my-tracks')).toBeGreaterThan(0);
         await expect.poll(heatCount).toBeGreaterThan(0);
     };
-    const routeAlone = async () => {
-        await expect.poll(() => sourceData(page, 'found-route')).not.toBeNull();
-        await expect(marker).toHaveCount(0);
-        await expect.poll(() => lineCount(page, 'my-tracks')).toBe(0);
-        await expect.poll(heatCount).toBe(0);
-    };
+    const heatStrength = () =>
+        page.getByTestId('map-canvas').evaluate((host) => {
+            const { map } = (host as any)[Symbol.for('turlink.live-map')];
+            return map.getPaintProperty('heat-cells', 'line-layer-opacity') as number;
+        });
     await layers.click();
     await heat.click();
     await layers.click();
-    await walksVisible();
+    await walksLoaded();
+    await expect.poll(heatStrength).toBe(1);
 
     await page.getByTestId('map-find').click();
     const row = page.getByTestId(`route-row-${outingId(ROUND.n)}`);
     await row.click();
     await expect(page.getByTestId('route-preview-title')).toHaveText(ROUND.name);
-    await routeAlone();
-
-    await page.getByTestId('map-finder-close').click();
-    const reopen = page.getByTestId('route-selected-open');
-    await expect(reopen).toBeVisible();
+    await expect.poll(() => sourceData(page, 'found-route')).not.toBeNull();
+    await walksLoaded();
+    await expect.poll(heatStrength).toBeGreaterThan(0);
+    await expect.poll(heatStrength).toBeLessThan(1);
     await layers.click();
     await expect(page.getByTestId('map-tracks')).toHaveAttribute('aria-checked', 'true');
     await expect(heat).toHaveAttribute('aria-checked', 'true');
     await page.keyboard.press('Escape');
-    await routeAlone();
-    await reopen.click();
-    await page.getByTestId('route-back').click();
+    await page.keyboard.press('Escape');
     await expect(row).toBeVisible();
-    await walksVisible();
+    await page.getByTestId('map-finder-close').click();
+    await walksLoaded();
+    await expect.poll(heatStrength).toBe(1);
 });
 
 test('pressing a marker opens the review: the numbers, the line on the map, a handle that moves the dot and play', async ({
@@ -147,6 +157,7 @@ test('pressing a marker opens the review: the numbers, the line on the map, a ha
     await seedTrip(page, uuid, 'Kveldstur', routeFrom(START));
     await openMap(page);
 
+    await selectWalk(page);
     await page.getByTestId(`map-marker-${uuid}`).click();
     await expect(page.getByTestId('map-review')).toBeVisible();
     await expect(page.getByTestId('map-review-title')).toHaveText('Kveldstur');
@@ -177,20 +188,17 @@ test('pressing a marker opens the review: the numbers, the line on the map, a ha
     await expect.poll(() => lineCount(page, 'review-line')).toBe(0);
 });
 
-test('pressing the ghost line itself opens the review, as the footprints do', async ({ page }) => {
+test('pressing the ghost line shows the card and its name opens the review', async ({ page }) => {
     needDatabase();
     await register(page, t);
     const uuid = randomUUID();
     const route = routeFrom(START);
     await seedTrip(page, uuid, 'Linjetur', route);
     await openMap(page);
+    await selectWalk(page);
     await expect(page.getByTestId(`map-marker-${uuid}`)).toBeVisible();
-    await expect.poll(() => lineCount(page, 'my-tracks')).toBeGreaterThan(0);
-
-    // The middle of the line, on the screen: a press there is on the line and on no marker.
-    const middle = route[Math.floor(route.length / 2)]!;
-    const at = await projectOnScreen(page, middle);
-    await page.mouse.click(at.x, at.y);
+    await expect(page.getByTestId('route-preview-title')).toHaveText('Linjetur');
+    await page.getByTestId('route-preview-title').click();
     await expect(page.getByTestId('map-review')).toBeVisible();
     await expect(page.getByTestId('map-review-title')).toHaveText('Linjetur');
 });
@@ -202,6 +210,7 @@ test('the trip’s menu renames and deletes it, and the delete is the account’
     await seedTrip(page, uuid, 'Før', routeFrom(START));
     await openMap(page);
 
+    await selectWalk(page);
     await page.getByTestId(`map-marker-${uuid}`).click();
     await page.getByTestId(`map-trip-menu-${uuid}`).click();
     // A trip this device never recorded downloads from the server.
@@ -291,6 +300,7 @@ test('the heatmap draws trails and single visits, and says so when a view is too
     await page.keyboard.press('Escape');
     const dot = await projectOnScreen(page, { ...START, lon: START.lon + 0.005 });
     await page.mouse.click(dot.x, dot.y);
+    await page.getByTestId('route-preview-title').click();
     await expect(page.getByTestId('map-review-title')).toHaveText('Alene');
     await page.getByTestId('map-review-close').click();
     await expect(page.getByTestId('map-review-title')).toBeHidden();
@@ -314,6 +324,41 @@ test('the heatmap draws trails and single visits, and says so when a view is too
     // Off: no more questions.
     await page.getByTestId('map-layer-heatmap').click();
     await expect(page.getByTestId('map-heat-note')).toHaveCount(0);
+});
+
+test('the heat card and the list distinguish a friend’s walk on the same trail from mine', async ({ page }) => {
+    needDatabase();
+    await register(page, t);
+    const mine = { uuid: randomUUID(), name: 'Gran', started_at_ms: 1_700_000_000_000, distance_m: 200 };
+    const shared = {
+        ...mine,
+        uuid: randomUUID(),
+        name: 'Bjørk',
+        distance_m: 100,
+        owner_name: 'Furu',
+        owner_username: 'furu',
+    };
+    const line = [START.lon - 0.003, START.lon + 0.003].map((lon) => [lon, START.lat]);
+    await page.route('**/account/trips/heat?**', (route) => {
+        const walks = route.request().url().includes('friends=1') ? [mine, shared] : [mine];
+        return route.fulfill({ json: { trails: [{ walks, parts: [{ n: walks.length, line }] }] } });
+    });
+    await openMap(page);
+    await jumpTo(page, START, 14);
+    await page.getByTestId('map-layers').click();
+    await page.getByTestId('map-layer-heatmap').click();
+    await page.getByTestId('map-heat-friends').click();
+    await page.keyboard.press('Escape');
+    await expect.poll(async () => (await sourceData(page, 'heat-cells'))?.features?.[0]?.properties.n).toBe(2);
+    const at = await projectOnScreen(page, { ...START, lon: START.lon + 0.001 });
+    await page.mouse.click(at.x, at.y);
+    const card = page.getByTestId('route-card');
+    await expect(card).toContainText(shared.name);
+    await expect(card).toContainText(t('map.finder.shared'));
+    await expect(card).not.toContainText(t('routes.yours'));
+    await page.getByTestId('route-pages').click();
+    await expect(page.getByTestId(`route-choice-${shared.uuid}`)).toContainText(t('map.finder.shared'));
+    await expect(page.getByTestId(`route-choice-${mine.uuid}`)).toContainText(t('routes.yours'));
 });
 
 test('heat includes old and new walks over a saved zone with My tracks off', async ({ page }) => {
@@ -401,18 +446,27 @@ for (const phone of [false, true]) {
                 await jumpTo(page, START, zoom);
                 expect(await strokes()).toEqual(initial);
             }
-            const choose = page.getByTestId('map-heat-walks');
-            const row = page.getByTestId(`map-heat-walk-${pine}`);
+            const choose = page.getByTestId('route-pick');
+            const card = page.getByTestId('route-card');
+            const name = page.getByTestId('route-preview-title');
+            const pages = page.getByTestId('route-pages');
+            const row = page.getByTestId(`route-choice-${pine}`);
             const shared = await projectOnScreen(page, place(0, -1));
             const press = ({ x, y }: { x: number; y: number }) =>
                 phone ? page.touchscreen.tap(x, y) : page.mouse.click(x, y);
             await press(shared);
+            await expect(card).toBeVisible();
+            await expect(pages).toContainText(/1.*2/);
+            await pages.click();
             await expect(choose).toBeVisible();
-            await expect(choose.getByRole('button')).toHaveCount(3);
+            await expect(choose.locator('[data-testid^="route-choice-"]')).toHaveCount(2);
             await expect(row).toContainText('Furustien');
             await expect(row).toContainText(/\d+ m|km/);
             await page.keyboard.press('Escape');
             await expect(choose).toBeHidden();
+            await expect(card).toBeVisible();
+            await page.keyboard.press('Escape');
+            await expect(card).toBeHidden();
             await layers.click();
             await page.getByTestId('map-tracks').click();
             await page.keyboard.press('Escape');
@@ -438,9 +492,11 @@ for (const phone of [false, true]) {
             // A second tap at the exact same pixel in quick succession is a double-tap zoom.
             // Use a different point farther along the same shared stretch.
             await press(await projectOnScreen(page, place(0, -2.2)));
+            await expect(card).toBeVisible();
+            await expect(name).toHaveText('Furustien');
+            await pages.focus();
+            await page.keyboard.press('Enter');
             await expect(choose).toBeVisible();
-            await page.keyboard.press('Tab');
-            await expect(row).toBeFocused();
             if (shots) await page.screenshot({ path: `${shots}/heat-${phone ? 'phone' : 'desktop'}-choice.png` });
             const highlighted = async () => {
                 for (const id of ['my-tracks-front-0', 'my-tracks-front-1']) {
@@ -450,21 +506,27 @@ for (const phone of [false, true]) {
                 return null;
             };
             await expect.poll(highlighted).toBe(pine);
-            const next = page.getByTestId(`map-heat-walk-${birch}`);
-            if (!phone) {
-                await next.hover();
-                await expect.poll(highlighted).toBe(birch);
-            }
+            const next = page.getByTestId(`route-choice-${birch}`);
+            await row.focus();
             await page.keyboard.press('Tab');
             await expect(next).toBeFocused();
-            await expect.poll(highlighted).toBe(birch);
             if (phone) await next.tap();
             else await page.keyboard.press('Enter');
+            await expect(name).toHaveText('Bjørkestien');
+            await expect.poll(highlighted).toBe(birch);
+            await page.getByTestId('route-previous').click();
+            await expect(name).toHaveText('Furustien');
+            await page.getByTestId('route-next').click();
+            await expect(name).toHaveText('Bjørkestien');
+            await name.click();
             await expect(page.getByTestId('map-review-title')).toHaveText('Bjørkestien');
             await page.getByTestId('map-review-close').click();
             await expect(page.getByTestId('map-review-title')).toBeHidden();
             await jumpTo(page, START, 14);
             await press(await projectOnScreen(page, place(3, 0.75)));
+            await expect(name).toHaveText('Furustien');
+            await expect(pages).toHaveCount(0);
+            await name.click();
             await expect(page.getByTestId('map-review-title')).toHaveText('Furustien');
             expect(foreign).toEqual([]);
         });

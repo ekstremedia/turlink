@@ -130,7 +130,7 @@ const AERIAL = [
 ];
 const NAMED = ['any', ['has', 'name'], ['has', 'number']];
 /** A zoom interpolation must be the outermost expression. Keep one layer for both kinds of path. */
-function strokesAt(aerial: boolean) {
+function strokesAt(aerial: boolean, heat = false) {
     const stops = aerial ? AERIAL : THIN;
     return stops.map((spec, edge) => {
         const [method, curve, input, ...pairs] = spec as unknown as number[];
@@ -140,13 +140,15 @@ function strokesAt(aerial: boolean) {
             const zoom = pairs[at]!;
             const width = pairs[at + 1]!;
             const plain = aerial ? width * 0.7 : edge === 0 ? 0 : (thin[zoom] ?? 0);
-            result.push(zoom, ['case', NAMED, width, plain]);
+            result.push(zoom, ['case', NAMED, heat ? width * 0.78 : width, plain]);
         }
         return result as unknown as number;
     });
 }
 const LAND = strokesAt(false);
 const PHOTO = strokesAt(true);
+const WARM_LAND = strokesAt(false, true);
+const WARM_PHOTO = strokesAt(true, true);
 /** `[radius, casing]` of a dot, 6 px across, and of one in front. */
 const DOT = [3, 1.5];
 const DOT_FRONT = [5.5, 2];
@@ -210,6 +212,7 @@ export function routePaths(
     },
 ) {
     let view: PathsView | null = null;
+    let filtered: PathsView | null = null;
     let gone = false;
     let spots = new Map<string, Spot>();
     /** Each route's outings in the list, which its path stands for: the list may not have the route itself. */
@@ -217,7 +220,7 @@ export function routePaths(
     let front: string[] = [];
     let section: number | undefined;
     let sectionId: string | undefined;
-    let overview: readonly Spot[] = [];
+    let overview: readonly Spot[] | undefined;
     let listed: readonly Spot[] = [];
     /** Each with the number its state goes by. */
     let dots: Array<Dot & { at: number }> = [];
@@ -267,6 +270,8 @@ export function routePaths(
     const heldDots = [new Set<number>(), new Set<number>()];
     /** Whether the lines have the widths of the photograph. */
     let aerial = false;
+    let heating = false;
+    const widthsNow = () => (view?.heat ? (aerial ? WARM_PHOTO : WARM_LAND) : aerial ? PHOTO : LAND);
     let going: ReturnType<typeof setTimeout> | undefined;
     let withheld = false;
     const protocol = routeProtocol(async () => {
@@ -342,18 +347,20 @@ export function routePaths(
         const high = map.project([east, north]);
         return Math.max(Math.abs(high.x - low.x), Math.abs(high.y - low.y)) < SMALL_PX;
     }
+    const activitiesFilter = () => ['in', ['get', 'activity'], ['literal', [...(view?.activities ?? [])]]];
     const chosenActivities = () => {
-        const activities = ['in', ['get', 'activity'], ['literal', [...(view?.activities ?? [])]]];
+        const activities = activitiesFilter();
         if (!view?.matches) return activities as unknown as boolean;
         const ids = withPaths(view.matches);
         return (ids.length
             ? ['all', activities, ['in', ['get', 'route'], ['literal', ids]]]
             : ['literal', false]) as unknown as boolean;
     };
-    /** Which paths the lines of this set of many show. */
+    /** This set holds its own complete batch of results. Applying the previous row filter to it
+     * would exclude the newest page, or blink out results as the map moves. */
     const namedFilter = (at: number) =>
         (sifted[at]!.length
-            ? ['all', chosenActivities(), ['match', ['get', 'route'], sifted[at]!, true, false]]
+            ? ['all', activitiesFilter(), ['match', ['get', 'route'], sifted[at]!, true, false]]
             : ['literal', false]) as unknown as boolean;
     function dotData() {
         const found = sifted.map((ids) => new Set(ids));
@@ -465,8 +472,8 @@ export function routePaths(
             say(source, at, held[at]!, ids);
             // All sections share a promoted route id. A separate state restricts the lifted section
             // without asking a worker to lay out any of the tiles again.
-            if (sectionId && section !== undefined && ids.has(sectionId))
-                map.setFeatureState({ ...source, id: sectionId }, { [`part${at}`]: section });
+            if (sectionId && ids.has(sectionId))
+                map.setFeatureState({ ...source, id: sectionId }, { [`part${at}`]: section ?? null });
         }
         if (walkers())
             say({ source: WALKERS }, at, heldWalkers[at]!, new Set(front.filter((id) => spots.get(id)?.walker)));
@@ -639,8 +646,15 @@ export function routePaths(
 
     /** Nameless paths get a lighter stroke. They have no edge on the outdoor map. */
     function strength() {
-        const plain = dim ? (0.78 * 0.3) / DIM : 0.78;
-        return ['step', ['zoom'], ['case', NAMED, 0.9, 0], 10, ['case', NAMED, 0.9, plain]] as unknown as number;
+        const named = view?.heat ? 0.6 : 0.9;
+        const plain = (view?.heat ? 0.4 : 0.78) * (dim ? 0.3 / DIM : 1);
+        return ['step', ['zoom'], ['case', NAMED, named, 0], 10, ['case', NAMED, named, plain]] as unknown as number;
+    }
+    function ink(walker: boolean, heat: boolean) {
+        if (heat) return color('--heat-route');
+        const usual = color('--found-route') || '#8a2f6b';
+        const waits = walker && color('--waiting-route');
+        return waits ? tinted(usual, waits) : usual;
     }
     function tone() {
         const value = strength();
@@ -648,11 +662,22 @@ export function routePaths(
             if (map.getLayer(id) && JSON.stringify(map.getPaintProperty(id, 'line-opacity')) !== JSON.stringify(value))
                 map.setPaintProperty(id, 'line-opacity', value);
     }
+    /** Different route sections in the same tile share the same feature state. */
+    function lineOpacity(set: string, at: number | undefined, walker: boolean) {
+        if (set === SOURCE) return walker ? (view?.heat ? 0.6 : 0.9) : strength();
+        if (at === undefined) return 1;
+        if (walker) return inFront(at, 1);
+        const part = ['feature-state', `part${at}`];
+        const here = ['any', ['==', part, null], ['==', ['get', 'part'], part]];
+        return inFront(at, ['case', here, 1, 0] as unknown as number);
+    }
     function addLines(set: string, [casing, line]: number[], value: number, at?: number, walker = false) {
         const name = walker ? walkerSet(set) : set;
-        for (const [layer, usual, waits, width] of [
-            [`${name}-casing`, color('--ring'), color('--waiting-ring'), casing!],
-            [name, color('--found-route') || '#8a2f6b', color('--waiting-route'), line!],
+        const edge = color('--ring') || '#fff';
+        const waits = walker && color('--waiting-ring');
+        for (const [layer, stroke, width] of [
+            [`${name}-casing`, waits ? tinted(edge, waits) : edge, casing!],
+            [name, ink(walker, set === SOURCE && !!view?.heat), line!],
         ] as const) {
             map.addLayer(
                 {
@@ -664,25 +689,8 @@ export function routePaths(
                     filter: NAMEDS.includes(set) ? namedFilter(NAMEDS.indexOf(set)) : chosenActivities(),
                     layout: { 'line-join': 'round', 'line-cap': 'round', visibility: visibility() },
                     paint: {
-                        ...(at === undefined
-                            ? set === SOURCE
-                                ? { 'line-opacity': walker ? 0.9 : strength() }
-                                : {}
-                            : {
-                                  'line-opacity': walker
-                                      ? inFront(at, 1)
-                                      : inFront(at, [
-                                            'case',
-                                            [
-                                                'any',
-                                                ['==', ['feature-state', `part${at}`], null],
-                                                ['==', ['get', 'part'], ['feature-state', `part${at}`]],
-                                            ],
-                                            1,
-                                            0,
-                                        ] as unknown as number),
-                              }),
-                        'line-color': walker && waits ? tinted(usual, waits) : usual || '#fff',
+                        'line-opacity': lineOpacity(set, at, walker),
+                        'line-color': stroke,
                         'line-width': width,
                         'line-layer-opacity': 0,
                         'line-layer-opacity-transition': { duration: duration() },
@@ -735,7 +743,9 @@ export function routePaths(
 
     /** Use the current public overview, and let the list add outings and the person's pending routes. */
     function index() {
-        spots = new Map([...listed, ...overview].map((spot) => [spot.id, spot]));
+        filtered = null;
+        const extra = overview ? listed.filter((s) => !s.walker || s.walker.waiting) : listed;
+        spots = new Map([...extra, ...(overview ?? [])].map((spot) => [spot.id, spot]));
         updateWalkers();
         outings = new Map();
         for (const { id, route } of listed) if (route) outings.set(route, [...(outings.get(route) ?? []), id]);
@@ -778,7 +788,7 @@ export function routePaths(
         }
         map.addSource(WALKERS, { type: 'geojson', promoteId: 'route', data });
         for (const set of heldWalkers) set.clear();
-        addLines(SOURCE, aerial ? PHOTO : LAND, others(dim), undefined, true);
+        addLines(SOURCE, widthsNow(), others(dim), undefined, true);
         for (const [at, set] of NAMEDS.entries()) addLines(set, WIDE, namedStands(at), undefined, true);
         for (const [at, set] of FRONTS.entries()) addLines(set, WIDE, standing(at), at, true);
         if (front.length) mark(turn);
@@ -795,10 +805,14 @@ export function routePaths(
     }
 
     function filterPaths() {
-        const filter = chosenActivities();
-        const said = JSON.stringify(filter);
-        for (const layer of [SOURCE, ...FRONTS].flatMap(strokes))
-            if (map.getLayer(layer) && JSON.stringify(map.getFilter(layer)) !== said) map.setFilter(layer, filter);
+        // styledata and idle arrive on every change of strength. A filter can hold thousands of rows.
+        if (filtered !== view) {
+            filtered = view;
+            const filter = chosenActivities();
+            const said = JSON.stringify(filter);
+            for (const layer of [SOURCE, ...FRONTS].flatMap(strokes))
+                if (map.getLayer(layer) && JSON.stringify(map.getFilter(layer)) !== said) map.setFilter(layer, filter);
+        }
         sieve();
     }
 
@@ -821,14 +835,20 @@ export function routePaths(
         }
         if (view && drawn()) current();
         if (view && (drawn() || walkers())) filterPaths();
-        if ((drawn() || walkers()) && aerial !== !!map.getLayer('imagery')) {
-            aerial = !aerial;
-            const [casing, line] = aerial ? PHOTO : LAND;
+        if ((drawn() || walkers()) && (aerial !== !!map.getLayer('imagery') || heating !== !!view?.heat)) {
+            aerial = !!map.getLayer('imagery');
+            heating = !!view?.heat;
+            const [casing, line] = widthsNow();
             for (const id of [SOURCE, WALKERS])
                 if (map.getLayer(id)) {
                     map.setPaintProperty(`${id}-casing`, 'line-width', casing);
                     map.setPaintProperty(id, 'line-width', line);
+                    map.setPaintProperty(id, 'line-color', ink(id === WALKERS, heating));
+                    if (id === WALKERS)
+                        for (const stroke of linesOf(id))
+                            map.setPaintProperty(stroke, 'line-opacity', heating ? 0.6 : 0.9);
                 }
+            tone();
         }
         arrange();
         // The map may have gone out or come in while there was no style.
@@ -880,7 +900,7 @@ export function routePaths(
             for (const set of held) set.clear();
             untold = true;
             aerial = false;
-            addLines(SOURCE, LAND, others(dim));
+            addLines(SOURCE, widthsNow(), others(dim));
             for (const [at, set] of NAMEDS.entries()) {
                 addLines(set, WIDE, namedStands(at));
                 sieved[at] = `${sifts[at]} ${view!.activities.join()}`;
@@ -912,7 +932,13 @@ export function routePaths(
 
     function offer() {
         const on =
-            !focused && linesHidden && !hushed && !!view && (rows.length > 0 || (catalogue() && !!about())) && !gone;
+            !focused &&
+            linesHidden &&
+            !hushed &&
+            !!view &&
+            !view.quiet &&
+            (rows.length > 0 || (catalogue() && !!about())) &&
+            !gone;
         // Put on the map when it is first wanted, which eases it in (`motion.css`); after that it stays, and `inert` takes it
         // out. In the terrain, where there is one: that has its new layout from the first frame, while the map's own element
         // reaches over the old room and the new until the panel has slid (`components/map/stage.ts`).
@@ -1102,13 +1128,8 @@ export function routePaths(
             if (ids.length && outdated) letGo();
             const all = withPaths(ids);
             if (all.join() !== front.join() || selected?.part !== section || selected?.id !== sectionId) {
-                const changedSection = sectionId;
                 section = selected?.part;
                 sectionId = selected?.id;
-                if (changedSection && drawn()) {
-                    const source = { source: SOURCE, sourceLayer: SOURCE_LAYER, id: changedSection };
-                    map.setFeatureState(source, { part0: null, part1: null });
-                }
                 front = all;
                 comeForward();
             }
@@ -1117,6 +1138,9 @@ export function routePaths(
         },
 
         hidden,
+
+        /** A withdrawn overview cannot keep a dot from an older search. */
+        contains: (id: string) => spots.has(id),
 
         /** No overview path can stand for the selected route here. */
         linesHidden: () => linesHidden,
