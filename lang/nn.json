@@ -1283,6 +1283,7 @@
     "changelog.note.map_reviews": "Administratorar kan opne vurderingskøen ved sida av Venner på kartet. Talet blir oppdatert automatisk. Du kan òg godkjenne bilete direkte på kartet.",
     "changelog.note.review_list": "Opne vurderingskøar blir oppdaterte automatisk. Du får e-post ved godkjenning eller avslag.",
     "changelog.note.source_code": "Du finn kjeldekoden på framsida og kan lese om korleis du kan bidra på «Om TurLink».",
+    "changelog.note.trip_map_controls": "Kartknappane på turar og i GPX-verktøyet står no midt på høgre side i éi kolonne når det er plass.",
     "changelog.note.admin_passkeys": "Administratorar kan no godkjenne ein passnøkkel dei alt har, utan å fjerne han først.",
     "changelog.note.drawing_places": "Stadene er no valde på førehand når du publiserer ei rute du har teikna.",
     "changelog.note.map_playback": "På nynorsk og spansk skil kartet no tydelegare mellom avspelingsfarten og farten på turen.",

@@ -5,6 +5,9 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Centre the map controls opposite the editing tools on GPX files and saved walks. Keep them in one column until
+  they need to wrap to clear the other controls (#71).
+
 - Show the account email for password managers at the admin confirmation and submit silently filled passwords.
   After confirming with the password, administrators can approve one existing passkey by using it (#76).
 

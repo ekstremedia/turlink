@@ -1283,6 +1283,7 @@
     "changelog.note.map_reviews": "Admins can open the review queue beside Friends on the map. The pending count updates automatically. Admins can also approve photos directly on the map.",
     "changelog.note.review_list": "Open review queues update automatically. You’ll receive an email when your submission is approved or declined.",
     "changelog.note.source_code": "You can find the source code on the homepage and learn how to contribute on the About page.",
+    "changelog.note.trip_map_controls": "On walks and in the GPX editor, the map controls now sit midway down the right side in one column when there’s room.",
     "changelog.note.admin_passkeys": "Administrators can now approve an existing passkey without removing it first.",
     "changelog.note.drawing_places": "When you publish a route you drew, its places are now preselected.",
     "changelog.note.map_playback": "In Nynorsk and Spanish, the map now makes it clearer which speed is for playback and which is for the walk.",

@@ -33,7 +33,7 @@
     /* The inspector can change height as a point gains controls. Anchor the drawing space to the viewport. */
     .work.editing.drawn:not(.map-only) {
         grid-template-areas: 'map' 'chart' 'info';
-        grid-template-rows: calc(max(278px, 40svh) + 174px - var(--profile-row, 174px)) var(
+        grid-template-rows: calc(max(var(--edit-map-min, 278px), 40svh) + 174px - var(--profile-row, 174px)) var(
                 --profile-row,
                 174px
             ) minmax(160px, 1fr);
