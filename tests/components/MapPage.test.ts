@@ -2,6 +2,7 @@
 // when it turns out afterwards that it cannot be read. The screen has its own tests (`MapScreen.test.ts`), and stands
 // in here.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
+import { router } from '@inertiajs/vue3';
 import { h, provide, reactive } from 'vue';
 import { createI18n, I18N_KEY } from '../../resources/js/i18n';
 import nb from '../../lang/nb.json';
@@ -63,6 +64,30 @@ beforeEach(() => {
 afterEach(unmountPages);
 
 describe('the map page', () => {
+    it('takes the slash that keeps Android in the browser out of the address, and nothing else', async () => {
+        const replace = vi.spyOn(router, 'replace').mockImplementation(() => {});
+        openSession.mockResolvedValue(session());
+        try {
+            window.history.replaceState({}, '', '/en/kart/?keep=yes#14/61.5/8.8');
+            open();
+            await settle();
+            expect(replace).toHaveBeenCalledExactlyOnceWith({
+                url: '/en/kart?keep=yes#14/61.5/8.8',
+                preserveScroll: true,
+                preserveState: true,
+            });
+            unmountPages();
+            replace.mockClear();
+            window.history.replaceState({}, '', '/en/kart#14/61.5/8.8');
+            open();
+            await settle();
+            expect(replace).not.toHaveBeenCalled();
+        } finally {
+            replace.mockRestore();
+            window.history.replaceState({}, '', '/');
+        }
+    });
+
     it('uses the new language for recording without replacing the map session', async () => {
         const page = reactive({ locale: 'nb' });
         openSession.mockResolvedValue(session());

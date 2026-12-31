@@ -5,11 +5,13 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
-- Document how to place markers and photos on a saved Android walk. Give the app and its tests shared names for the
-  type picker, photo map and map controls (#84).
+- Test the map's browser address and the “Open in the app” link without a browser, so coverage counts them (#75).
 
 - Mark an issue `in-progress` when somebody starts on it and `pr-ready` when its pull request is ready, so that two
   agents never work on the same one. The merge closes it.
+
+- Document how to place markers and photos on a saved Android walk. Give the app and its tests shared names for the
+  type picker, photo map and map controls (#84).
 
 - Keep Android visitors in the browser when they open the map from the website. The map menu offers an explicit
   “Open in the app” action. External links keep their usual addresses (#75).
