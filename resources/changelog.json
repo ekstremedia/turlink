@@ -1,5 +1,6 @@
 {
     "web": [
+        "changelog.note.map_playback",
         "changelog.note.mail_design",
         "changelog.note.report_dialog",
         "changelog.note.heat_walks",

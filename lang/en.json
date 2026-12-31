@@ -1283,6 +1283,7 @@
     "changelog.note.map_reviews": "Admins can open the review queue beside Friends on the map. The pending count updates automatically. Admins can also approve photos directly on the map.",
     "changelog.note.review_list": "Open review queues update automatically. You’ll receive an email when your submission is approved or declined.",
     "changelog.note.source_code": "You can find the source code on the homepage and learn how to contribute on the About page.",
+    "changelog.note.map_playback": "In Nynorsk and Spanish, the map now makes it clearer which speed is for playback and which is for the walk.",
     "changelog.note.mail_design": "TurLink emails are now easier to read on your phone.",
     "changelog.note.report_dialog": "When reporting a problem on a route, you can pin the spot, attach photos and choose who sees your report.",
     "changelog.note.heat_walks": "The heatmap follows your walks as you zoom, and you can tap a line to open a walk.",
