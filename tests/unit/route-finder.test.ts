@@ -8,6 +8,7 @@ import nb from '../../lang/nb.json';
 import nn from '../../lang/nn.json';
 import { createI18n } from '../../resources/js/i18n';
 import type { Box } from '../../resources/js/trips/geometry';
+import { walkingMinutes } from '../../resources/js/routes/describe';
 import { createRouteClient } from '../../resources/js/routes/client';
 import type { SearchResult } from '../../resources/js/routes/contract';
 import { watch } from 'vue';
@@ -2658,4 +2659,11 @@ describe('a card at a pressed point', () => {
         model.turnPage(uuid(1));
         expect(state.preview).toBeNull();
     });
+});
+
+it('combines distance and climb before rounding a walking estimate to ten minutes', () => {
+    expect(walkingMinutes(4000, 0)).toBe(60);
+    expect(walkingMinutes(7600, 260)).toBe(140);
+    expect(walkingMinutes(1000, 0)).toBe(20);
+    expect(walkingMinutes(20, 0)).toBe(10);
 });

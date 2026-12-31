@@ -60,6 +60,7 @@ defineExpose({ show: () => turn(true) });
                 <small v-if="props.line">{{ props.line }}</small>
             </div>
         </div>
+        <slot name="action" />
         <div v-if="!props.plain" :id="body" class="route-fold-body comes from-above" :inert="!open"><slot /></div>
     </section>
 </template>

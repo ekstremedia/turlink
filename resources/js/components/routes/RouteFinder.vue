@@ -31,7 +31,17 @@ import type { MapView } from '../../map/view';
 import { PANE_MS, reducedMotion, REST_MS, useLeaving } from '../../motion';
 import { hasLines, isFollowReason, type SearchResult, type Activity } from '../../routes/contract';
 import { creditOf, mapCredit } from '../../routes/credit';
-import { askedText, followFacts, pathTitle, rowOf, titleOf, wayOf, whyNot } from '../../routes/describe';
+import {
+    durationText,
+    walkingMinutes,
+    askedText,
+    followFacts,
+    pathTitle,
+    rowOf,
+    titleOf,
+    wayOf,
+    whyNot,
+} from '../../routes/describe';
 import { GUEST } from '../../record/types';
 import { openRouteClient } from '../../routes/discovery';
 import { favouritesOf, openers, type Trouble } from '../../routes/favourites';
@@ -146,6 +156,65 @@ openers.set(props.ctl, opener);
 onBeforeUnmount(() => openers.get(props.ctl) === opener && openers.delete(props.ctl));
 /** What is looked at: the route or outing that is chosen, or the part of it that is (`routes/parts.ts`). */
 const looked = computed(() => state.preview && lookedAt(state.preview, state.part));
+// The card and details use one sample, even after paging away and back. A replaced preview naturally
+// drops its sample. Branches, ferries and published walks with their own figures need no terrain reads.
+type Terrain = { heights: number[]; climb?: number };
+const samples = new WeakMap<object, Terrain>();
+const ground = shallowRef<Terrain>();
+const estimate = computed(() => {
+    const route = looked.value?.result;
+    const metres = route?.total_m ?? route?.length_m;
+    const climb = ground.value?.climb;
+    if (!metres || climb == null || route?.activity !== 'walking') return;
+    return durationText(walkingMinutes(metres, climb), number);
+});
+watch(
+    [looked, () => props.open, () => app.recorder.phase],
+    async ([preview, visible, phase], _, cleanup) => {
+        ground.value = undefined;
+        if (
+            !visible ||
+            phase !== 'idle' ||
+            !preview ||
+            preview.community ||
+            preview.waiting ||
+            preview.result.crossing ||
+            !['line', 'loop'].includes(preview.result.shape)
+        )
+            return;
+        const tile = props.view.live()?.fetchTerrain;
+        const lines = preview.preview.lines;
+        if (!tile || lines.length !== 1) return;
+        const cached = samples.get(lines);
+        if (cached) {
+            ground.value = cached;
+            return;
+        }
+        let stopped = false;
+        cleanup(() => {
+            stopped = true;
+        });
+        try {
+            const { terrainProfile } = await import('../../routes/follow-profile');
+            const heights = await terrainProfile(
+                lines,
+                preview.result.finish === 'return_same_way',
+                () => stopped,
+                tile,
+            );
+            if (stopped || heights.length < 2) return;
+            const { recordCore } = await import('../../record/core');
+            const core = await recordCore();
+            if (stopped) return;
+            const terrain = { heights, climb: core.ascent([heights]) ?? undefined };
+            samples.set(lines, terrain);
+            ground.value = terrain;
+        } catch {
+            // Missing terrain or a disabled WebAssembly runtime leaves the known length and actions available.
+        }
+    },
+    { immediate: true },
+);
 state.activities = routes.activities;
 let gone = false;
 let handledLinkSeq = 0;
@@ -1561,12 +1630,16 @@ onBeforeUnmount(() => heard?.removeEventListener('keydown', onKey));
                 :ctl="ctl"
                 :model="model"
                 :star="star"
+                :estimate="estimate"
                 @back="back"
                 @say="beside?.say($event)"
             >
                 <RoutePreview
                     v-if="opened && state.selected"
                     embedded
+                    :heights="ground?.heights"
+                    :climb="ground?.climb"
+                    :estimate="estimate"
                     :model="model"
                     :position="app.position"
                     :sentence="previewSentence"

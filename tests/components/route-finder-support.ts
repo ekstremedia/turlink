@@ -1,6 +1,7 @@
 // What the finder's test files share (`RouteFinder*.test.ts`): the live map and the route server stood in for, the routes they
 // answer, and the map screen opened with the finder on it. Import this first: its mocks must be there before the screen is.
 import { afterEach, beforeEach, expect, vi } from 'vite-plus/test';
+import nb from '../../lang/nb.json';
 import MapScreen from '../../resources/js/components/map/MapScreen.vue';
 import type { ScreenUi } from '../../resources/js/components/map/screen';
 import { routeFinderSource } from '../../resources/js/components/map/route-finder-source';
@@ -9,6 +10,7 @@ import { setupMap } from './map-support';
 import { mountPage, nextTick } from './mount';
 // Fetched when the finder opens. Loaded here first, so that no test waits for it to be compiled.
 import '../../resources/js/components/routes/RouteFinder.vue';
+import '../../resources/js/routes/on-map';
 import '../../resources/js/map-icons';
 // The weather's chip and panel, fetched when a site has the weather on: loaded here first, as the finder is.
 import '../../resources/js/components/map/WeatherChip.vue';
@@ -38,7 +40,14 @@ const map = vi.hoisted(() => ({
 }));
 vi.mock('../../resources/js/map/live', () => ({
     startLiveMap: vi.fn(async (options: (typeof map.started)[number]) => {
-        map.started.push(options);
+        map.started.push({
+            ...options,
+            onSettled(view) {
+                options.onSettled?.(view);
+                // The base map has finished its first frame. Only now may its public layers start.
+                (map.fake?.map as { fire?: (type: string) => void } | undefined)?.fire?.('idle');
+            },
+        });
         // Every call does nothing; it is not a thenable.
         return new Proxy(
             {},
@@ -141,8 +150,7 @@ beforeEach(() => {
     server.one = null;
     server.decision = 200;
     server.decided = [];
-    // The page's texts in a test have the finder's already.
-    shareSheetSource.texts = async () => ({});
+    shareSheetSource.texts = async (url) => (url.endsWith('/map/route-texts') ? nb : {});
     askedTexts.clear();
     vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
         server.asked.push({ url, body: init?.body ? JSON.parse(init.body as string) : undefined });
@@ -150,6 +158,7 @@ beforeEach(() => {
         // routes keep their dots.
         if (url === '/api/routes/map')
             return reply(server.tiles ? { tiles: `${url}/{z}/{x}/{y}`, minzoom: 5, maxzoom: 12 } : {});
+        if (url === '/api/routes/walkers') return reply({ routes: [] });
         // Walker reports run beside, and never consume an answer intended for, the public route requests.
         if (url.includes('/reports?')) return reply({ reports: server.reports });
         if (url === '/admin/reviews/routes' && init?.method === 'POST') {

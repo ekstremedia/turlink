@@ -132,6 +132,7 @@ watchEffect((cleanup) => {
         :line="line"
         testid="route-messages"
     >
+        <template #action><slot /></template>
         <small v-if="reports.length">{{ t('routes.community.note') }}</small>
         <div
             v-for="(report, index) in reports"

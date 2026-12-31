@@ -278,3 +278,19 @@ export function followFacts(
         ].filter(Boolean),
     };
 }
+
+/** Time for a walk at 4 km/h, adding ten minutes per 100 metres of ascent. Even a short walk takes time. */
+export function walkingMinutes(metres: number, climb: number): number {
+    return Math.max(10, Math.round(((metres * 60) / 4000 + climb / 10) / 10) * 10);
+}
+
+/** A duration in the reader's language, leaving out empty units. */
+export function durationText(minutes: number, number: I18n['number']): string {
+    const hours = Math.floor(minutes / 60);
+    return [
+        hours && number(hours, { style: 'unit', unit: 'hour' }),
+        minutes % 60 && number(minutes % 60, { style: 'unit', unit: 'minute' }),
+    ]
+        .filter(Boolean)
+        .join(' ');
+}

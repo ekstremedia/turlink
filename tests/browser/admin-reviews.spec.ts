@@ -435,8 +435,7 @@ test('inspect the map and notes, then approve the checked row from the list', as
         await reader.getByTestId('route-report-message').fill(note);
         await reader.keyboard.press('Escape');
         await expect(report).toBeHidden();
-        await reader.getByTestId('route-more').click();
-        await reader.getByTestId('route-more-report').click();
+        await reader.getByTestId('route-messages').getByTestId('route-report-open').click();
         await expect(reader.getByTestId('route-report-message')).toHaveValue(note);
         await expect(report.locator('.photo-map-pin')).toBeVisible();
         await reader.getByTestId('route-report-photos').setInputFiles({

@@ -518,6 +518,32 @@ describe('the camera', () => {
         fake.fire('moveend');
     };
 
+    it('refines a section fit with the full geometry unless the person has moved the map', () => {
+        const preview = [10, 60, 10.1, 60.1];
+        const detail = [10, 60, 10.4, 60.2];
+        for (const arrived of ['early', 'late', 'after pan']) {
+            const fake = setup();
+            fake.layer.choose('a', undefined, { frame: false });
+            fake.layer.draw(LONG);
+            const full = () => {
+                fake.layer.draw({ ...LONG, full: FULL });
+                fake.layer.parts([[LONG.lines[2]!], FULL], 1);
+            };
+            if (arrived === 'early') full();
+            fake.layer.fit(preview, 1);
+            if (arrived === 'after pan') fake.fire('movestart');
+            if (arrived !== 'early') full();
+            expect(fake.moves.map(({ to }) => to), arrived).toEqual(
+                arrived === 'early' ? [detail] : arrived === 'late' ? [preview, detail] : [preview],
+            );
+            // Pointing at another part never changes the frame.
+            const count = fake.moves.length;
+            fake.layer.parts([[LONG.lines[2]!], FULL], 0);
+            expect(fake.moves).toHaveLength(count);
+            fake.layer.dispose();
+        }
+    });
+
     it('frames the chosen part again when the display turns, without zooming out to the whole route', () => {
         const fake = setup();
         fake.layer.choose('a');

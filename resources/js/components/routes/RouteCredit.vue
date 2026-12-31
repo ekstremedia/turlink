@@ -7,7 +7,7 @@ import { computed } from 'vue';
 import { useI18n } from '../../i18n';
 import { catalogueDay, type Credit } from '../../routes/credit';
 
-const props = defineProps<{ credit: Credit; dated?: boolean; added?: string }>();
+const props = defineProps<{ credit: Credit; dated?: boolean; added?: string; road?: string }>();
 const { t, date } = useI18n();
 const added = computed(() => catalogueDay(props.added));
 // Both are calendar days. A traveller's time zone must not shift either date.
@@ -17,6 +17,10 @@ const format = (day: string) => date(day, { dateStyle: 'medium', timeZone: 'UTC'
 <template>
     <footer v-if="!credit.community" class="route-credit" data-testid="route-credit">
         <dl v-if="dated" class="route-dates">
+            <div v-if="road" data-testid="route-details-road">
+                <dt>{{ t('routes.details.road') }}</dt>
+                <dd>{{ road }}</dd>
+            </div>
             <div v-if="added" data-testid="route-details-added">
                 <dt>{{ t('routes.details.added') }}</dt>
                 <dd>{{ format(added) }}</dd>

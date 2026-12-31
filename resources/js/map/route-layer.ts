@@ -17,6 +17,7 @@ import { PANE_MS, reducedMotion, SCREEN_MS } from '../motion';
 import type { TrailHit, TrailPicker } from './path-pointing';
 import { routeContact } from './route-contact';
 import { placeOf } from './room';
+import { boundsOf } from '../routes/parts';
 export type { TrailHit } from './path-pointing';
 import { mapCredit } from '../routes/credit';
 import type { Box } from '../trips/geometry';
@@ -132,6 +133,7 @@ export function routeLayer(
     let ring: [number, number] | undefined;
     let view: PathsView | null = null;
     let framedBounds: Bounds | undefined;
+    let awaitingPart: number | null = null;
     let refitting: ReturnType<typeof setTimeout> | undefined;
     if (pick) live.pickTrails?.(true);
     let spots: ReadonlyArray<Spot> = [];
@@ -235,8 +237,8 @@ export function routeLayer(
             const box = placeOf(host);
             const pane = placeOf(panel);
             const below = panel.offsetWidth >= width - 24;
-            const beside = below ? 0 : Math.max(0, pane.right - box.left);
-            const covered = below ? Math.max(0, box.bottom - pane.top) : 0;
+            const beside = below ? 0 : Math.max(0, Math.min(width - 24, pane.right - box.left));
+            const covered = below ? Math.max(0, Math.min(height - 24, box.bottom - pane.top)) : 0;
             const weather = host.closest('.map-screen')?.querySelector<HTMLElement>('.map-weather:not([inert])');
             const top = weather?.offsetWidth && placeOf(weather).right > box.left + beside + 44 ? 70 : 26;
             const across = Math.min(1, Math.max(0, width - beside - 24) / 110);
@@ -253,6 +255,16 @@ export function routeLayer(
             top: room.top * down,
             bottom: room.bottom * down,
         };
+    }
+
+    // A simplified preview can leave out a bend, or even a whole branch of the selected section.
+    // Check its actual extent just once when both the fit and the detailed parts have arrived.
+    function actualBounds() {
+        if (!line?.full || awaitingPart === null) return;
+        const lines = pieces[awaitingPart];
+        if (!lines?.some((line) => line.length > 1)) return;
+        awaitingPart = null;
+        return boundsOf(lines);
     }
 
     function frame(bounds: Bounds) {
@@ -329,6 +341,7 @@ export function routeLayer(
     const lined = () => !!line && drawn.length > 0 && !paths.tiny(line.bounds);
     /** Whether a result is to have a dot as things stand; `own` is what `lined` says. */
     function wanted(id: string, own: boolean) {
+        if (!paths.contains(id)) return false;
         if (id === chosen && (paths.linesHidden() || line)) return !own;
         return paths.hidden() ? listed.includes(id) || lifted.includes(id) : paths.small(id);
     }
@@ -652,7 +665,11 @@ export function routeLayer(
             arrange();
         },
 
-        walkers: paths.walkers,
+        /** Refresh the short-lived shared routes without disturbing the list or the camera. */
+        walkers(next: readonly Spot[]) {
+            paths.walkers(next);
+            if (spots.some((s) => s.walker)) arrange();
+        },
 
         /** Turn a page or clear the card. Neither moves the camera. */
         card(hit: TrailHit | null, at?: [number, number]) {
@@ -704,7 +721,10 @@ export function routeLayer(
             // The outing in the place of its own path is the same press: a map that was moved since is left where it is.
             const framing = options?.frame === false ? false : path === undefined || path !== chosen || unframed;
             if (!id && path) listed = [path];
-            if (chosen !== id) framedBounds = undefined;
+            if (chosen !== id) {
+                framedBounds = undefined;
+                awaitingPart = null;
+            }
             chosen = id;
             its = path;
             unframed = false;
@@ -739,10 +759,15 @@ export function routeLayer(
             renderParts();
             render();
             show();
+            const actual = actualBounds();
+            if (actual && !touched && actual.some((value, at) => value !== framedBounds?.[at])) frame(actual);
         },
 
-        /** Shows these bounds whole, as a chosen one is: a part of the chosen route, or all of it again. */
-        fit: (bounds: Bounds) => frame(bounds),
+        /** Fit the selected section, independent of which section is under the pointer. */
+        fit(bounds: Bounds, selected: number | null = null) {
+            awaitingPart = selected;
+            frame(actualBounds() ?? bounds);
+        },
 
         /** The chosen one's preview, which frames a route that no list had the extent of; `null` takes it away. */
         draw(next: Chosen | null) {

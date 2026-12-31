@@ -1,6 +1,6 @@
 <script setup vapor lang="ts">
 // The same two rows stay above the detail view. The pager describes a spot, the strip a section of one trail.
-import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, useTemplateRef, watch } from 'vue';
 import type { Controller } from '../../record/controller';
 import { useI18n } from '../../i18n';
 import { listDistanceText } from '../../record/format';

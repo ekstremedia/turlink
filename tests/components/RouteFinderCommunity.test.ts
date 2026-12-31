@@ -137,7 +137,7 @@ describe('walker routes', () => {
         expect(text(stats, 'route-details-length')).toContain('640 m');
         expect(text(stats, 'route-details-ascent')).toContain('35 m');
         expect(text(stats, 'route-details-time')).toContain('1 t 5 min');
-        const order = ['title', 'author', 'details', 'description', 'places', 'messages'].map((what) =>
+        const order = ['title', 'author', 'details', 'messages', 'description', 'places'].map((what) =>
             id(host, what === 'title' ? 'route-preview-title' : `route-${what}`)!,
         );
         for (const [at, part] of order.slice(1).entries())
@@ -388,7 +388,11 @@ describe('walker routes', () => {
         expect(id(host, 'route-more-menu')!.querySelector('[role="alert"]')!.textContent).toBe(
             nb['routes.community.changed'],
         );
-        await press(id(host, 'route-more-report'));
+        expect(id(host, 'route-more-report')).toBeNull();
+        id(host, 'route-more-menu')!.closest('dialog')!.dispatchEvent(new MouseEvent('click'));
+        await nextTick();
+        const messages = id(host, 'route-messages')!;
+        await press(id(messages, 'route-report-open'));
         await vi.waitFor(() => expect(id(host, 'route-report-message')).not.toBeNull());
         expect(id(host, 'route-messages-toggle')).toBeNull();
         expect(id(host, 'route-report-dialog')!.hasAttribute('open')).toBe(true);
@@ -504,8 +508,7 @@ describe('walker routes', () => {
     it('returns focus to the report button on cancellation and submission', async () => {
         const host = await open(true);
         const write = async () => {
-            await press(id(host, 'route-more'));
-            await press(id(host, 'route-more-report'));
+            await press(id(host, 'route-report-open'));
             await vi.waitFor(() => expect(document.activeElement).toBe(id(host, 'route-report-category')));
         };
         await write();

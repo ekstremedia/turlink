@@ -16,7 +16,7 @@
     display: contents;
 }
 .route-panel {
-    --accent: #8a2f6b;
+    --part-ink: #8a2f6b;
     --rail: #83978c;
     container: card / inline-size;
     flex: auto;
@@ -28,7 +28,7 @@
     padding-bottom: var(--safe-bottom);
 }
 :root[data-theme='dark'] .route-panel {
-    --accent: #d98bbd;
+    --part-ink: #d98bbd;
     --rail: #708c80;
 }
 .route-cap,
@@ -101,7 +101,7 @@
 .route-pager,
 .route-return,
 .route-compass button {
-    color: var(--accent);
+    color: var(--part-ink);
     font-size: 0.875rem;
     font-weight: 700;
 }
@@ -130,7 +130,7 @@
 }
 .route-strip .current {
     height: 9px;
-    background: var(--accent);
+    background: var(--part-ink);
 }
 .route-panel[data-open='true'] .route-strip span {
     height: 8px;
