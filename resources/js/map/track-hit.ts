@@ -135,9 +135,21 @@ export function trackAt(
     owners: ReadonlyArray<string>,
     press: Point,
     project: (place: Place) => Point,
-    { near, keep, hits }: { near?: Near; keep?: string | null; hits?: Set<string> } = {},
+    {
+        near,
+        keep,
+        hits,
+        distances,
+        radius = TRACK_HIT_PX,
+    }: {
+        near?: Near;
+        keep?: string | null;
+        hits?: Set<string>;
+        distances?: Map<string, number>;
+        radius?: number;
+    } = {},
 ): string | null {
-    const reach = TRACK_HIT_PX * TRACK_HIT_PX;
+    const reach = radius * radius;
     let best: string | null = null;
     let nearest = Infinity;
     let kept = Infinity;
@@ -146,6 +158,8 @@ export function trackAt(
         if (owner === undefined) return;
         const squared = toLine(line, press, project, near);
         if (hits && squared <= reach) hits.add(owner);
+        if (distances && squared <= reach)
+            distances.set(owner, Math.min(distances.get(owner) ?? Infinity, Math.sqrt(squared)));
         if (owner === keep) kept = Math.min(kept, squared);
         if (squared <= nearest) {
             nearest = squared;

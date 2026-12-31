@@ -257,7 +257,10 @@ async fn the_route_views_texts_come_on_their_own_and_not_with_the_map_page(app: 
                     || key.starts_with("trip.story.")
                     || matches!(
                         key.as_str(),
-                        "community.photos.photo"
+                        "gpx.edit.route.previous"
+                            | "gpx.edit.route.next"
+                            | "walk.up"
+                            | "community.photos.photo"
                             | "community.photos.relief"
                             | "community.photos.zone"
                             | "community.photos.size"

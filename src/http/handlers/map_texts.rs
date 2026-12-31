@@ -30,6 +30,9 @@ pub fn share_sheet(locale: Locale) -> Texts {
 pub fn routes(locale: Locale) -> Texts {
     Json(locale.messages(&[
         "routes.",
+        "gpx.edit.route.previous",
+        "gpx.edit.route.next",
+        "walk.up",
         "catalogue.follow.",
         "trip.story.",
         "community.photos.photo",

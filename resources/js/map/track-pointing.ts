@@ -12,7 +12,8 @@
 import type { GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl';
 import type { HeatTrails } from '../trips/heat-trails';
 import { fadeMs, fadeTo, layerFade } from './layer-fade';
-import { AERIAL_DIM, DIM, LEAVE_MS, pointLabel } from './pointing';
+import { AERIAL_DIM, DIM, LEAVE_MS, pointLabel, WIDE } from './pointing';
+import type { Hit } from './path-pointing';
 import { boxAhead, TRACK_HIT_PX, trackAt, type Near } from './track-hit';
 
 type Line = Array<[number, number]>;
@@ -27,20 +28,14 @@ export interface PointedTrack {
 export interface TrackWords {
     name: string;
     detail: string;
+    startedAtMs?: number;
+    length_m?: number;
 }
 
 /** The layers of My tracks, casing first (`live-map.ts`). */
 const TRACKS = ['my-tracks-casing', 'my-tracks'];
 const FRONTS = ['my-tracks-front-0', 'my-tracks-front-1'];
 const layersOf = (front: string) => [`${front}-casing`, front, `${front}-visit`];
-/**
- * A track is 3.5 px on a casing of 6. In front each is as much wider as a marked route's is near the ground (`route-paths.ts`,
- * `WIDE`), and the stipple keeps its 7 px on and 7 off (a dash array counts in line widths).
- */
-const CASING_PX = 8.4;
-const LINE_PX = 5.1;
-const DASH = [7 / LINE_PX, 7 / LINE_PX];
-
 export function trackPointing(
     map: MapLibreMap,
     {
@@ -70,6 +65,8 @@ export function trackPointing(
     },
 ) {
     let row: PointedTrack | null = null;
+    let selected: string | undefined;
+    let quiet = false;
     /** The trip the pointer or the focus on the map is on, and whether it is on it this very moment. */
     let under: string | null = null;
     let over = false;
@@ -80,8 +77,8 @@ export function trackPointing(
     /** How strong My tracks stand: 1 while nothing is in front. */
     let level = 1;
     /** Whether My tracks are on the map at all, and what empties their source once they have faded out. */
-    // Keep the stipple and the separate footprints, but let the heat underneath show through.
-    const own = layerFade(map, TRACKS, { there: true, full: () => (heat?.()?.lines.length ? level * 0.22 : level) });
+    // Heat already shows these same walks. Only the one in front keeps its dashes.
+    const own = layerFade(map, TRACKS, { there: true, full: () => (heat?.()?.lines.length ? 0 : level) });
     let marked: HTMLElement | undefined;
     const emptying: Array<ReturnType<typeof setTimeout> | undefined> = [];
     /** Where the pointer is, in the window, and the footprints it is on. */
@@ -143,7 +140,8 @@ export function trackPointing(
     /** The lines of a trip: those on the map, else those of its row. */
     function linesOf(uuid: string): Line[] {
         const { lines, owners } = tracks();
-        const trail = heat?.()?.groups.get(uuid)?.[0];
+        const groups = heat?.()?.groups;
+        const trail = groups?.get(uuid)?.[0] ?? (groups && selected === uuid ? findWalk(uuid) : undefined);
         if (trail) return trail.lines;
         const own = lines.filter((_, i) => owners[i] === uuid);
         return own.length || row?.uuid !== uuid ? own : (row.lines ?? []);
@@ -151,7 +149,7 @@ export function trackPointing(
 
     /** Puts on the map what is pointed at. A trip with no line changes nothing, and the others do not step back for it. */
     function show() {
-        const uuid = row?.uuid ?? under;
+        const uuid = selected ?? row?.uuid ?? under;
         const lines = uuid ? linesOf(uuid) : [];
         const footprints = lines.length ? marker(uuid!) : undefined;
         if (footprints !== marked) {
@@ -159,7 +157,7 @@ export function trackPointing(
             marked = footprints;
         }
         marked?.classList.add('front');
-        stepBack(lines.length ? (aerial() ? AERIAL_DIM : DIM) : 1);
+        stepBack(quiet || selected ? 0.32 : lines.length ? (aerial() ? AERIAL_DIM : DIM) : 1);
         if (lines.length !== shown.length || lines.some((line, i) => line !== shown[i])) comeForward(lines);
     }
 
@@ -213,8 +211,8 @@ export function trackPointing(
                 map.getLayer(before) ? before : undefined,
             );
             for (const [layer, colour, width] of [
-                [`${front}-casing`, colours.casing, CASING_PX],
-                [front, colours.track, LINE_PX],
+                [`${front}-casing`, colours.casing, WIDE[0]],
+                [front, colours.track, WIDE[1]],
             ] as const) {
                 map.addLayer(
                     {
@@ -226,7 +224,7 @@ export function trackPointing(
                             'line-color': colour,
                             'line-width': width,
                             'line-layer-opacity': 0,
-                            ...(layer === front ? { 'line-dasharray': DASH } : {}),
+                            ...(layer === front ? { 'line-dasharray': [1.8, 1.5] } : {}),
                         },
                     },
                     map.getLayer(before) ? before : undefined,
@@ -240,9 +238,9 @@ export function trackPointing(
      * for the next. The reach is put on the ground from its corners on the screen: a tilted map shows much more of it in a
      * pixel far up than near the person, and more up and down than across.
      */
-    function near({ x, y }: { x: number; y: number }): Near {
+    function near({ x, y }: { x: number; y: number }, radius = TRACK_HIT_PX): Near {
         // A little more than the reach, for the ground between the corners.
-        const reach = TRACK_HIT_PX * 1.5;
+        const reach = radius * 1.5;
         const corner = (dx: number, dy: number) => map.unproject([x + dx * reach, y + dy * reach]);
         const corners = [corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)] as const;
         const lons = corners.map(({ lng }) => lng);
@@ -261,6 +259,51 @@ export function trackPointing(
             stepLon: step / across,
             stepLat: step,
         };
+    }
+
+    /** The shared heat geometry is indexed under its first walk. A later page can be any other one. */
+    function findWalk(uuid: string) {
+        for (const group of heat?.()?.groups.values() ?? []) {
+            const walk = group.find((item) => item.uuid === uuid);
+            if (walk) return walk;
+        }
+    }
+    /** Only the walks we drew, once per walk even where two parts meet. */
+    function walksAt(point: { x: number; y: number }, radius: number): Hit[] {
+        if (!allowed) return [];
+        const trails = heat?.();
+        const { lines, owners } = trails?.lines.length ? trails : tracks();
+        if (!lines.length) return [];
+        const distances = new Map<string, number>();
+        trackAt(lines, owners, point, (place) => map.project(place), { near: near(point, radius), distances, radius });
+        const hits: Hit[] = [];
+        for (const [owner, px] of distances) {
+            const group = trails?.groups.get(owner);
+            if (group) {
+                for (const walk of group)
+                    hits.push({
+                        id: walk.uuid,
+                        walk: true,
+                        px,
+                        lines: walk.lines,
+                        startedAtMs: walk.startedAtMs,
+                        length_m: walk.distanceM ?? undefined,
+                        name: words(walk.uuid)?.name ?? walk.name ?? undefined,
+                    });
+            } else {
+                const summary = words(owner);
+                hits.push({
+                    id: owner,
+                    walk: true,
+                    px,
+                    lines: linesOf(owner),
+                    name: summary?.name,
+                    startedAtMs: summary?.startedAtMs,
+                    length_m: summary?.length_m,
+                });
+            }
+        }
+        return hits;
     }
 
     /** The trip whose line is at a place of the map, the one in front kept while no other is clearly nearer. */
@@ -352,6 +395,17 @@ export function trackPointing(
             row = next;
             show();
         },
+
+        /** The walk on the card stays in front until its page turns or closes. */
+        select(uuid: string | undefined, dim: boolean) {
+            if (selected === uuid && quiet === dim) return;
+            selected = uuid;
+            quiet = dim;
+            release();
+            show();
+        },
+        walksAt,
+        linesOf,
 
         /** Whether the map may be pointed at: not while a walk is recorded, a review is open or a zone is placed. */
         allow(on: boolean) {

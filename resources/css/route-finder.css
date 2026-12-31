@@ -912,55 +912,6 @@ button.route-fold-row:hover .route-fold-words > span {
 }
 
 /*
- * "Zoom in to see the routes", where the map is too far out for the paths (`map/route-paths.ts`): a pill at the top of the
- * map, clear of the tools at the right. Centred by its margins, as `translate` is what eases it in and out (`motion.css`).
- */
-.route-zoom {
-    position: absolute;
-    /* Over the map alone: the tools with their sheet, the notes and the review's card lie over it. */
-    z-index: 1;
-    top: var(--inset);
-    right: calc(var(--inset) + 52px);
-    left: calc(var(--inset) + 52px);
-    width: fit-content;
-    min-height: 44px;
-    margin-inline: auto;
-    padding: 6px 16px;
-    border: 1px solid var(--line);
-    border-radius: 22px;
-    background: var(--surface);
-    color: var(--ink);
-    box-shadow: var(--lift);
-    /* A button takes no type from the page, and on a map with no terrain this one lies among MapLibre's. */
-    font-family: var(--font);
-    font-size: 0.875rem;
-    font-weight: 700;
-    line-height: 1.25;
-}
-/* The weather chip has the map's top left (R46): on a map too narrow for both in a row, the pill takes the one under it. */
-@container (max-width: 820px) {
-    .map-screen:has(> .map-weather:not([inert])) .route-zoom {
-        top: calc(var(--inset) + 52px);
-    }
-}
-/* A strip of map over the finder, with the scale at its lower left and the credits at its lower right: beside the scale. */
-@media (max-height: 510px) and (min-width: 640px) and (max-width: 743.98px) {
-    .route-zoom {
-        margin-left: 54px;
-    }
-}
-/* Narrower than that (a phone with its keyboard open) the three have no room in a row: the line is
-   away while the button is there. */
-@media (max-height: 510px) and (max-width: 639.98px) {
-    .map-screen:has(.route-zoom:not([inert])) .map-foot > .map-credits {
-        opacity: 0;
-    }
-    .map-screen:has(.route-zoom:not([inert])) .map-credits-button {
-        pointer-events: none;
-    }
-}
-
-/*
  * A favourite: the preview's star stands beside "More" and the ✕, and a row's small one stands close before its chevron,
  * which keeps its place under the ✕. Filled where it is one.
  */

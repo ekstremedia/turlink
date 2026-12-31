@@ -6,7 +6,7 @@ import { routeLayer, type Spot } from '../../resources/js/map/route-layer';
 import { pick } from '../../resources/js/map/path-pointing';
 import { farZoom, SMALL_PX } from '../../resources/js/map/route-paths';
 import { FADE_MS } from '../../resources/js/map/pointing';
-import { PANE_MS } from '../../resources/js/motion';
+import { PANE_MS, SCREEN_MS } from '../../resources/js/motion';
 import { DEADLINE_MS } from '../../resources/js/routes/client';
 import { mapCredit } from '../../resources/js/routes/credit';
 import { fakeMap } from './fake-map';
@@ -92,7 +92,7 @@ const OURS = [
     'found-front-1',
 ];
 
-function setup() {
+function setup(options: Partial<Parameters<typeof routeLayer>[1]> = {}) {
     const fake = fakeMap();
     const pressed: string[][] = [];
     const pointed: string[][] = [];
@@ -104,6 +104,7 @@ function setup() {
         words: WORDS,
         may: async () => gate.open,
         unfollow: () => released.push(fake.moves.length),
+        ...options,
     });
     made.push(() => layer.dispose());
     const opacity = (id: string) => fake.layers.get(id)?.['line-layer-opacity'];
@@ -440,19 +441,35 @@ describe('what is in front', () => {
         const map = setup();
         map.layer.spots([spot('tiny', 9.9, SMALL_PX - 1)]);
         await map.open();
-        const said = (at: number, value: number) => [
+        const said = (at: number, value: unknown) => [
             'case',
             ['boolean', ['feature-state', `front${at}`], false],
             value,
             0,
         ];
         for (const at of [0, 1]) {
-            expect(map.layers.get(`found-front-${at}`)!['line-opacity']).toEqual(said(at, 1));
-            expect(map.layers.get(`found-front-${at}-casing`)!['line-opacity']).toEqual(said(at, 1));
+            const selected = [
+                'case',
+                [
+                    'any',
+                    ['==', ['feature-state', `part${at}`], null],
+                    ['==', ['get', 'part'], ['feature-state', `part${at}`]],
+                ],
+                1,
+                0,
+            ];
+            expect(map.layers.get(`found-front-${at}`)!['line-opacity']).toEqual(said(at, selected));
+            expect(map.layers.get(`found-front-${at}-casing`)!['line-opacity']).toEqual(said(at, selected));
             expect(map.layers.get(`found-front-${at}-dot`)!['circle-radius']).toEqual(said(at, 5.5));
             expect(map.layers.get(`found-front-${at}-dot`)!['circle-stroke-width']).toEqual(said(at, 2));
         }
-        expect(map.layers.get('found-routes')!['line-opacity']).toBeUndefined();
+        expect(map.layers.get('found-routes')!['line-opacity']).toMatchObject([
+            'step',
+            ['zoom'],
+            ['case', expect.any(Array), 0.9, 0],
+            10,
+            ['case', expect.any(Array), 0.9, 0.78],
+        ]);
         expect(map.sources.get('found-routes')).toMatchObject({ promoteId: 'route' });
         // A dot's state goes by its number.
         expect((map.sources.get('found-dots') as unknown as { promoteId?: string }).promoteId).toBeUndefined();
@@ -962,11 +979,91 @@ describe('an answer that comes in pieces', () => {
     });
 });
 
-describe('a press on the paths', () => {
-    it('opens every route within reach, the nearest first, and keeps several in front until the list is back', async () => {
+describe('a press on the nearest trail', () => {
+    it('keeps the nearest part of a route, the routes that share the trail and the walks over it', async () => {
+        const pick = vi.fn();
+        const empty = vi.fn();
+        const map = setup({ pick, empty });
+        await map.open();
+        const marked = (down: number, part: number) => ({
+            ...path('b', down),
+            properties: {
+                route: 'b',
+                number: '12',
+                activity: 'walking',
+                part,
+                parts: 5,
+                position: part + 1,
+                length_m: 3456,
+                grade: 'easy',
+            },
+        });
+        map.features.push(path('other', 8), marked(5, 0), marked(2, 1), path('a', 3, 'Pine'));
+        const here = { ...on(), lngLat: { lng: 9.8, lat: 60 } };
+        Object.assign(map.live as object, { walksAt: () => [{ id: 'mine', walk: true, px: 1, name: 'Sunday' }] });
+        map.fire('click', here);
+        expect(pick).toHaveBeenCalledWith(
+            expect.arrayContaining([
+                expect.objectContaining({ id: 'mine', walk: true, name: 'Sunday' }),
+                expect.objectContaining({
+                    id: 'b',
+                    part: 1,
+                    parts: 5,
+                    position: 2,
+                    name: 'No. 12',
+                    length_m: 3456,
+                    grade: 'easy',
+                }),
+                expect.objectContaining({ id: 'a', name: 'Pine' }),
+            ]),
+            [9.8, 60],
+        );
+        expect(pick.mock.calls[0]![0]).toHaveLength(3);
+        expect(empty).not.toHaveBeenCalled();
+        Object.assign(map.live as object, { walksAt: () => [] });
+        map.features.length = 0;
+        map.fire('click', { ...here, defaultPrevented: true });
+        map.fire('click', here);
+        expect(empty).toHaveBeenCalledOnce();
+    });
+
+    it('selects one part on a card without moving and removes its ring when opened', async () => {
         const map = setup();
         await map.open();
-        map.features.push(path('far', 20), path('b', 6), path('a', 1));
+        map.layer.card({ id: 'hill', part: 1 }, [9.8, 60]);
+        expect(map.front()).toEqual(['hill']);
+        expect(map.states.get('found-routes')?.get('hill')).toMatchObject({ part1: 1 });
+        expect(map.moves).toHaveLength(0);
+        expect(map.sources.get('route-contact')?.data).toMatchObject({
+            features: [{ geometry: { coordinates: [9.8, 60] } }],
+        });
+        map.layer.card(null);
+        expect(map.sources.has('route-contact')).toBe(false);
+        expect(map.front()).toEqual([]);
+    });
+
+    it('filters the public paths even for a name which has no results, then restores them', async () => {
+        const map = setup();
+        await map.open();
+        const normal = map.map.getFilter('found-routes');
+        map.layer.paths({ ...VIEW, named: true, matches: [] });
+        expect(map.map.getFilter('found-routes')).toEqual(['literal', false]);
+        map.layer.paths({ ...VIEW, named: true, matches: ['a'] });
+        expect(map.map.getFilter('found-routes')).toEqual([
+            'all',
+            normal,
+            ['in', ['get', 'route'], ['literal', ['a']]],
+        ]);
+        map.layer.paths(VIEW);
+        expect(map.map.getFilter('found-routes')).toEqual(normal);
+    });
+});
+
+describe('a press on the paths', () => {
+    it('opens only routes sharing the nearest trail and keeps several in front until the list is back', async () => {
+        const map = setup();
+        await map.open();
+        map.features.push(path('far', 8), path('b', 3), path('a', 1));
         map.hover(on());
         map.fire('click', on());
         expect(map.pressed).toEqual([['a', 'b']]);
@@ -979,11 +1076,11 @@ describe('a press on the paths', () => {
         expect([map.front(), map.opacity('found-routes')]).toEqual([[], 1]);
     });
 
-    it('lists the paths without a name or a number after the routes, however much nearer they are', async () => {
+    it('keeps paths without a name or a number beside routes sharing the same trail', async () => {
         const map = setup();
         await map.open();
         const numbered = { ...path('numbered', 6), properties: { route: 'numbered', number: '7' } };
-        map.features.push(path('path', 1), numbered, path('named', 7, 'Stien'), path('other path', 5));
+        map.features.push(path('path', 1), numbered, path('named', 6, 'Stien'), path('other path', 5));
         map.hover(on(3));
         map.fire('click', on(3));
         expect(map.pressed).toEqual([['numbered', 'named', 'path', 'other path']]);
@@ -1320,13 +1417,13 @@ describe('dots', () => {
             const width = map.layers.get('found-routes-casing')!['line-width'] as number[];
             for (let at = 3; at < width.length; at += 2) if (width[at] === 10) return width[at + 1];
         };
-        expect(far()).toBe(0);
+        expect(far()).toEqual(['case', expect.any(Array), 0, 0]);
         map.map.addLayer({ id: 'imagery', paint: {} }, 'roads');
         map.fire('styledata');
-        expect(far()).toBe(2.9);
+        expect(far()).toEqual(['case', expect.any(Array), 2.9, 2.9 * 0.7]);
         map.map.removeLayer('imagery');
         map.fire('idle');
-        expect(far()).toBe(0);
+        expect(far()).toEqual(['case', expect.any(Array), 0, 0]);
     });
 
     it('step further back over the photograph, also when it comes while one is in front', async () => {
@@ -1395,7 +1492,7 @@ describe('the chosen one', () => {
     const own = (map: ReturnType<typeof setup>) =>
         (map.sources.get('found-route')?.data as { coordinates: unknown } | undefined)?.coordinates;
 
-    it('shows its preview alone until the full line arrives at the same width', async () => {
+    it('shows its preview over nearby paths until the full line arrives at the same width', async () => {
         const map = setup();
         await map.open();
         map.layer.spots([spot('a', 9.7)]);
@@ -1408,7 +1505,7 @@ describe('the chosen one', () => {
         map.layer.draw({ ...chosen, full });
         expect([own(map), map.front()]).toEqual([full, []]);
         expect(map.layers.get('found-route')!['line-width']).toEqual(widthOfFront(map));
-        expect(map.order.at(-1)).toBe('found-route');
+        expect(map.order.slice(-3)).toEqual(['found-route', 'route-contact', 'route-contact-dot']);
     });
 
     it('stays in front while another is pointed at before the preview arrives', async () => {
@@ -1692,7 +1789,7 @@ describe('a map too far out for the paths', () => {
         ],
         bounds: [9.8, 60, 10, 60.001],
     };
-    it('keeps the preview alone across the zoom boundary and waits for tiles when returning to the list', async () => {
+    it('keeps the preview across the zoom boundary and loads tiles without waiting for a list', async () => {
         const map = setup();
         map.layer.spots(SPOTS);
         await map.open();
@@ -1704,7 +1801,7 @@ describe('a map too far out for the paths', () => {
         const listening = map.listening();
         map.state.loading = true;
         map.gesture({ zoom: 14 });
-        expect([visibility(map), lines(map), map.line()]).toEqual([all('none'), OURS.map(() => 0), PREVIEW.lines]);
+        expect([visibility(map), lines(map), map.line()]).toEqual([all('visible'), OURS.map(() => 0), PREVIEW.lines]);
         map.layer.draw(null);
         map.layer.choose(null);
         map.fire('render');
@@ -2152,7 +2249,7 @@ describe('a map too far out for the paths', () => {
         expect(told).toEqual([true]);
         const move = map.moves.at(-1)!;
         expect(move.how).toBe('ease');
-        expect(move.options).toEqual({ zoom: farZoom(92, 60) + 0.01, duration: 600 });
+        expect(move.options).toEqual({ zoom: farZoom(92, 60) + 0.01, duration: SCREEN_MS });
         // Following the position is let go before the camera moves: its next fix would stop the move half way.
         expect(map.released).toEqual([map.moves.length - 1]);
         expect([map.camera.lng, map.camera.lat, map.opacity('found-routes')]).toEqual([10, 60, 1]);
@@ -2559,7 +2656,7 @@ describe('approved walker paths', () => {
         expect(map.sources.has('found-walkers')).toBe(false);
     });
 
-    it('suspends both overviews and their hit tests while a walker route is open, then restores the list', async () => {
+    it('keeps both overviews interactive while a walker route is open, then restores the list', async () => {
         const map = setup();
         await map.open();
         const selected = walk();
@@ -2576,17 +2673,19 @@ describe('approved walker paths', () => {
         expect(map.line()).toEqual(lines);
         expect(map.label()).toBeNull();
         expect(map.dotted()).toEqual([]);
-        expect(overview.map(map.opacity)).toEqual([0, 0]);
+        expect(overview.map(map.opacity)).toEqual([0.5, 0.5]);
 
-        // Even during the fade, a press over a path belongs to the map.
+        // Faded paths remain interactive while the preview is open.
         const queries = map.tests.length;
         map.fire('click', on());
         vi.advanceTimersByTime(FADE_MS);
-        expect(visible()).toEqual(['none', 'none']);
+        expect(visible()).toEqual(['visible', 'visible']);
         map.hover(on());
-        map.fire('click', on());
-        expect(map.tests).toHaveLength(queries);
-        expect(map.pressed).toEqual([]);
+        expect(map.tests.length).toBeGreaterThan(queries);
+        expect(map.pressed).toEqual([['other']]);
+        map.pressed.length = 0;
+        map.hover(NOWHERE);
+        vi.advanceTimersByTime(FADE_MS);
 
         map.layer.draw(null);
         map.layer.choose(null);

@@ -374,12 +374,21 @@ describe('a press that is something else’s', () => {
         world.map.emit('click', both);
         expect(both.preventDefault).toHaveBeenCalledOnce();
         expect(callbacks.onHeat).toHaveBeenCalledWith(['walk-0', 'walk-1']);
+        live.pickTrails(true);
+        world.map.emit('click', press(canvas));
+        expect(callbacks.onHeat).toHaveBeenCalledOnce();
+        expect(live.walksAt({ x: 0, y: 0 }, 9).map((one) => one.id)).toEqual(['walk-0', 'walk-1']);
+        live.pickTrails(false);
         expect(callbacks.onMarker).not.toHaveBeenCalled();
         live.setHeatTrails(heatTrails(parseHeat(heatAnswer(1, lines))!));
         world.map.emit('click', press(canvas));
         expect(callbacks.onMarker).toHaveBeenCalledWith('walk-0');
         callbacks.onMarker.mockClear();
         live.setHeatTrails(null);
+        live.matchTracks([]);
+        expect(live.walksAt({ x: 0, y: 0 }, 9)).toEqual([]);
+        live.matchTracks(['walk']);
+        expect(live.walksAt({ x: 0, y: 0 }, 9)).toMatchObject([{ id: 'walk', walk: true }]);
         const track = press(canvas);
         world.map.emit('click', track);
         expect([track.preventDefault.mock.calls.length, callbacks.onMarker.mock.calls]).toEqual([1, [['walk']]]);
@@ -635,6 +644,7 @@ describe('what is drawn on the viewer’s map', () => {
         const { live } = await start();
         const ids = layerIds();
         for (const id of HEAT_LAYERS) expect(ids.indexOf(id)).toBeLessThan(ids.indexOf('my-tracks-casing'));
+        expect(ids.indexOf('my-tracks-front-1')).toBeLessThan(ids.indexOf('water-name'));
         const source = world.map.getSource(HEAT_SOURCE);
         const visit = (n: number) => heatTrails(parseHeat(heatAnswer(n, [[8.8, 61.5]]))!);
         live.setHeatTrails(visit(1));
@@ -747,6 +757,8 @@ describe('what is drawn on the viewer’s map', () => {
             const lines = [[[10, 60], [10, 60.1]]] as Array<Array<[number, number]>>; // prettier-ignore
             live.setTracks(lines, ['w1']);
             live.setMarkers([{ uuid: 'w1', name: 'Tur', lon: 10, lat: 60 }]);
+            expect(world.standing.size).toBe(0);
+            live.selectTrack('w1', true);
             live.setReview(lines, [10, 60]);
             live.pointTrack({ uuid: 'w1', lines: null });
             const front = () =>
@@ -758,6 +770,7 @@ describe('what is drawn on the viewer’s map', () => {
             expect([world.standing.size, front().length]).toEqual([2, 1]);
 
             live.pointTrack(null);
+            live.selectTrack(undefined, false);
             live.setTracks([]);
             live.setMarkers([]);
             live.setReview(null, null);

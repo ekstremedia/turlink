@@ -1,5 +1,4 @@
-// What lies under the pointer or a finger among the marked routes' paths and dots (`route-paths.ts`, which draws them): every
-// route within reach, the nearest first, with a small label of the name and facts there. A press hands on all of those it hit.
+// The nearest trail at a press, including all walks and marked routes that share it. A pointer also brings up a label.
 import { shownName } from '../routes/describe';
 import { LEAVE_MS, pointLabel, SHARE_PX } from './pointing';
 import type { Spot } from './route-layer';
@@ -8,8 +7,8 @@ import type { PathWords } from './route-paths';
 type Map_ = Awaited<ReturnType<typeof import('./live').startLiveMap>>['map'];
 
 /** How near the pointer a path must be, in px; a finger is less exact than a mouse. */
-const REACH_PX = 8;
-const TOUCH_REACH_PX = 16;
+const REACH_PX = 9;
+const TOUCH_REACH_PX = 18;
 /** A dot is small, so a finger's reach for one is wider: a press 40 px across. */
 const TOUCH_DOT_PX = 20;
 /**
@@ -18,8 +17,26 @@ const TOUCH_DOT_PX = 20;
  */
 const YIELD_PX = 0.5;
 
-interface Hit {
+/** A page at a press. A private walk stays local, with its UUID and the line that is already on the map. */
+export interface TrailHit {
     id: string;
+    walk?: true;
+    name?: string;
+    activity?: string;
+    part?: number;
+    position?: number;
+    parts?: number;
+    length_m?: number;
+    grade?: string;
+    place?: string;
+    lines?: number[][][];
+    startedAtMs?: number;
+    community?: boolean;
+    waiting?: boolean;
+}
+
+/** The distance in pixels lets walks and paths share the same nearest-trail test. */
+export interface Hit extends TrailHit {
     px: number;
 }
 
@@ -41,6 +58,13 @@ function off(px: number, py: number, a: { x: number; y: number }, b: { x: number
 }
 
 /** What `route-paths.ts` lends it. */
+/** The map's combined selection, also when the routes switch is off and a walk is pressed. */
+export interface TrailPicker {
+    walksAt: (point: { x: number; y: number }, reach: number) => Hit[];
+    pick: (hits: TrailHit[], at: [number, number]) => void;
+    empty?: () => void;
+}
+
 interface Host {
     map: Map_;
     words: PathWords;
@@ -54,6 +78,7 @@ interface Host {
     layers: () => string[];
     /** A press on the paths: every route within reach, the nearest first. */
     press: (ids: string[]) => void;
+    picker?: TrailPicker;
     /** The routes under the pointer changed; none once it has left them. */
     near: (ids: string[]) => void;
     /** One of the person's own tracks is under the pointer: it has the pointer, as it has a press. */
@@ -61,11 +86,12 @@ interface Host {
 }
 
 export function pathPointing(host: Host) {
-    const { map, words, marked, press, near, taken } = host;
+    const { map, words, marked, press, near, taken, picker } = host;
 
     let under: string[] = [];
     /** What the tiles call each route that was under the pointer, for one that is in no list. */
-    let names = new Map<string, string>();
+    const names = new Map<string, string>();
+    let first: Hit | undefined;
     /** Those among them with neither a name nor a number: a press on several lists them after the routes. */
     const nameless = new Set<string>();
     let pointer: { x: number; y: number } | null = null;
@@ -81,7 +107,9 @@ export function pathPointing(host: Host) {
         const spot = id === undefined ? undefined : host.spots().get(id);
         const name = spot?.name ?? (id === undefined ? undefined : names.get(id));
         if (!pointer || !name) return label.hide();
-        label.show(under.length > 1 ? `${name} +${under.length - 1}` : name, spot?.facts ?? '', pointer);
+        const length = first?.id === id ? first?.length_m : undefined;
+        const facts = length && words.distance ? words.distance(length) : (spot?.facts ?? '');
+        label.show(under.length > 1 ? `${name} +${under.length - 1}` : name, facts, pointer);
     }
 
     /** The routes of the paths and dots near a place on the screen, the nearest first. */
@@ -89,13 +117,34 @@ export function pathPointing(host: Host) {
         const layers = host.layers();
         if (!layers.length) return [];
         const [reach, dotReach] = finger ? [TOUCH_REACH_PX, TOUCH_DOT_PX] : [REACH_PX, REACH_PX];
-        const found = new Map<string, number>();
+        const found = new Map<string, Hit>();
         const most = Math.max(reach, dotReach);
         const box: [[number, number], [number, number]] = [
             [x - most, y - most],
             [x + most, y + most],
         ];
-        const nearest = (id: string, px: number) => found.set(id, Math.min(px, found.get(id) ?? Infinity));
+        const nearest = (id: string, px: number, properties?: Record<string, unknown>) => {
+            // Several tile fragments, and sometimes two parts of the same route, can lie within reach.
+            if (px >= (found.get(id)?.px ?? Infinity)) return;
+            const spot = host.spots().get(id);
+            const hit: Hit = { id, px, name: spot?.name, length_m: spot?.length_m, grade: spot?.grade };
+            if (spot?.walker) {
+                hit.community = true;
+                hit.waiting = spot.walker.waiting;
+                hit.lines = [spot.walker.line];
+                hit.activity = spot.walker.activity;
+            }
+            if (properties && properties.route === id) {
+                const title = called(properties);
+                names.set(id, title);
+                hit.name ??= title;
+                for (const key of ['part', 'position', 'parts', 'length_m'] as const)
+                    if (typeof properties[key] === 'number') hit[key] = properties[key];
+                for (const key of ['activity', 'grade', 'place'] as const)
+                    if (typeof properties[key] === 'string') hit[key] = properties[key];
+            }
+            found.set(id, hit);
+        };
         /** A path is its route's and its outings', but its outing's alone where one that is all of it stands in its place. */
         const standsFor = (route: string) => {
             const its = host.outings().get(route) ?? [];
@@ -125,15 +174,14 @@ export function pathPointing(host: Host) {
             }
             if (best > reach) continue;
             const id = String(properties.route);
-            for (const its of standsFor(id)) nearest(its, best);
-            names.set(id, called(properties));
+            for (const its of standsFor(id)) nearest(its, best, properties);
         }
         const rank = ({ id, px }: Hit) => px + (nameless.has(id) ? YIELD_PX : 0);
-        return [...found].map(([id, px]) => ({ id, px })).sort((a, b) => rank(a) - rank(b));
+        return [...found.values()].sort((a, b) => rank(a) - rank(b));
     }
 
     /** What a path of a tile is called: its name, else its number, else what kind of path it is. */
-    function called({ route, name, number, activity, boat }: Record<string, unknown>): string {
+    function called({ route, name, number, activity, boat, place }: Record<string, unknown>): string {
         const id = String(route);
         // A later publication may have named what was a path.
         nameless.delete(id);
@@ -141,7 +189,7 @@ export function pathPointing(host: Host) {
         if (written) return written;
         if (typeof number === 'string') return words.numbered(number);
         nameless.add(id);
-        return words.path(boat ? 'boat' : String(activity));
+        return words.path(boat ? 'boat' : String(activity), typeof place === 'string' ? place : undefined);
     }
 
     function cursor(on: boolean) {
@@ -164,7 +212,9 @@ export function pathPointing(host: Host) {
         asked = 0;
         if (!pointer || !marked() || map.isMoving()) return;
         if (taken?.()) return release();
-        const next = pick(within(pointer, false), under);
+        const found = within(pointer, false);
+        const next = pick(found, under);
+        first = found.find(({ id }) => id === next[0]);
         if (!next.length) {
             if (under.length && leaving === undefined) leaving = setTimeout(release, LEAVE_MS);
             return;
@@ -178,7 +228,12 @@ export function pathPointing(host: Host) {
         if (other) near(next);
     }
 
-    type Pointed = { point: { x: number; y: number }; defaultPrevented?: boolean; preventDefault?: () => void };
+    type Pointed = {
+        point: { x: number; y: number };
+        lngLat?: { lng: number; lat: number };
+        defaultPrevented?: boolean;
+        preventDefault?: () => void;
+    };
     function moved(event: Pointed) {
         pointer = { x: event.point.x, y: event.point.y };
         asked ||= requestAnimationFrame(look);
@@ -191,13 +246,15 @@ export function pathPointing(host: Host) {
         touched = Date.now();
     }
     function clicked(event: Pointed) {
-        // One of the person's own tracks over a path takes the press.
-        if (!marked() || event.defaultPrevented) return;
-        // The nearest first, and the paths without a name or a number after the routes.
-        const ids = within(event.point, Date.now() - touched < 1000)
-            .map(({ id }) => id)
-            .sort((a, b) => Number(nameless.has(a)) - Number(nameless.has(b)));
-        if (!ids.length) return;
+        if (event.defaultPrevented || map.isMoving()) return;
+        const finger = Date.now() - touched < 1000;
+        const found = marked() ? within(event.point, finger) : [];
+        if (picker) found.push(...picker.walksAt(event.point, finger ? TOUCH_REACH_PX : REACH_PX));
+        if (!found.length) return picker?.empty?.();
+        const closest = found.reduce((distance, hit) => Math.min(distance, hit.px), Infinity);
+        const hits = found
+            .filter(({ px }) => px <= closest + SHARE_PX)
+            .sort((a, b) => Number(nameless.has(a.id)) - Number(nameless.has(b.id)));
         // All of those pressed come forward, so nothing is under the pointer until it moves again.
         cancelAnimationFrame(asked);
         asked = 0;
@@ -205,7 +262,9 @@ export function pathPointing(host: Host) {
         release();
         // Nothing drawn under the paths answers the same press (a warned area, `warnings-layer.ts`).
         event.preventDefault?.();
-        press(ids);
+        if (!picker) return press(hits.map(({ id }) => id));
+        const { lng, lat } = event.lngLat ?? map.unproject([event.point.x, event.point.y]);
+        picker.pick(hits, [lng, lat]);
     }
 
     map.on('mousemove', moved);

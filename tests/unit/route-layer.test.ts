@@ -198,7 +198,12 @@ describe('the line of the chosen one', () => {
         const fake = setup();
         fake.layer.choose('a');
         fake.layer.draw(LONG);
-        expect([...fake.layers.keys()]).toEqual(['found-route-casing', 'found-route']);
+        expect([...fake.layers.keys()]).toEqual([
+            'route-contact',
+            'route-contact-dot',
+            'found-route-casing',
+            'found-route',
+        ]);
         expect(fake.layers.get('found-route')!['line-opacity']).toBe(1);
         for (const zoom of [15, 13, 9, 13]) {
             fake.gesture({ zoom });
@@ -258,7 +263,12 @@ describe('the line of the chosen one', () => {
         fake.layers.clear();
         fake.ring();
         fake.fire('idle');
-        expect([...fake.layers.keys()]).toEqual(['found-route-casing', 'found-route']);
+        expect([...fake.layers.keys()]).toEqual([
+            'route-contact',
+            'route-contact-dot',
+            'found-route-casing',
+            'found-route',
+        ]);
         expect(fake.line()).toEqual(COARSE);
     });
 
@@ -507,6 +517,18 @@ describe('the camera', () => {
         fake.fire('movestart');
         fake.fire('moveend');
     };
+
+    it('frames the chosen part again when the display turns, without zooming out to the whole route', () => {
+        const fake = setup();
+        fake.layer.choose('a');
+        fake.layer.draw(LONG);
+        const part = [10, 60, 10.1, 60.1];
+        fake.layer.fit(part);
+        turned(fake);
+        vi.advanceTimersByTime(350);
+        expect(fake.moves.map(({ to }) => to)).toEqual([LONG.bounds, part, part]);
+        expect(fake.layer.restore()).toBe(true);
+    });
 
     it('returns the camera after the map got another size, which nobody moved', async () => {
         const fake = setup();

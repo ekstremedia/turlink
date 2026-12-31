@@ -1,5 +1,5 @@
 // The marked routes as paths on the live map (`docs/route-catalogue.md`, "Map tiles"): all of them, wherever the map
-// goes while the finder's public view is before the person, until it is too far out to read them, from vector tiles
+// goes, until it is too far out to read them, from vector tiles
 // drawn at the import, a small dot for a result that no path shows, and the few in front of the others drawn once more,
 // stronger. Which those are is `route-layer.ts`'s to say; this asks where the tiles are, draws paths and dots, and
 // answers what lies under the pointer, with a small label of its name and facts there. In the finder's lazy chunk, like
@@ -38,10 +38,11 @@
 //     on the clock of the other tiles (`retry.ts`), which waits a minute after a 429, and not while there are no paths, as on
 //     a walk. A 429 for the address is waited out once. Nothing is said.
 import type { GeoJSONSource, VectorTileSource } from 'maplibre-gl';
-import { reducedMotion } from '../motion';
+import { reducedMotion, SCREEN_MS } from '../motion';
 import { mapCredit } from '../routes/credit';
-import { pathPointing } from './path-pointing';
-import { AERIAL_DIM, DIM, FADE_MS } from './pointing';
+import { pathPointing, type TrailPicker } from './path-pointing';
+import { AERIAL_DIM, DIM, FADE_MS, WIDE } from './pointing';
+export { WIDE } from './pointing';
 import type { Spot } from './route-layer';
 import { routeProtocol } from './route-protocol';
 import { routeTiles } from './route-tiles';
@@ -53,6 +54,15 @@ type Map_ = Live['map'];
 export interface PathsView {
     activities: readonly string[];
     named: boolean;
+    /** Mine dims the public paths. Favourites brings just its own ids forward. */
+    quiet?: boolean;
+    favourites?: readonly string[];
+    /** A missing filter means all, an empty one means none. */
+    matches?: readonly string[];
+    own?: readonly string[];
+    heat?: boolean;
+    /** The public list is open. My tracks step back for its rows. */
+    listing?: boolean;
     source?: import('../routes/client').RouteSource;
 }
 
@@ -63,7 +73,8 @@ export interface PathWords {
     /** A route that has a number and no name. */
     numbered: (number: string) => string;
     /** A path with neither, by what one does on it. */
-    path: (activity: string) => string;
+    path: (activity: string, place?: string) => string;
+    distance?: (metres: number) => string;
     /** The button on a map too far out for the paths. */
     zoomIn: string;
 }
@@ -96,7 +107,7 @@ const FAR_M = 20_000;
 /** The Earth's radius as MapLibre measures the scale bar's distance. */
 const EARTH_M = 6_371_008.8;
 /** The camera's way in when the button is pressed. */
-const ZOOM_MS = 600;
+const ZOOM_MS = SCREEN_MS;
 /** The longest the lines' strength waits for their tiles; after that they are drawn as the tiles come. */
 const TILES_MS = 1500;
 /** A route under this many px on the screen is too small to see as a path: it has a dot besides. */
@@ -117,7 +128,25 @@ const AERIAL = [
     widths(7, 2, 9, 2.6, 10, 2.9, 11, 3, 13, 5, 16, 6.6),
     widths(7, 0.8, 9, 1.2, 10, 1.4, 11, 1.7, 13, 2.4, 16, 3.4),
 ];
-export const WIDE = [widths(7, 5, 10, 6, 13, 7.4, 16, 9), widths(7, 2.6, 10, 3.2, 13, 4, 16, 5)];
+const NAMED = ['any', ['has', 'name'], ['has', 'number']];
+/** A zoom interpolation must be the outermost expression. Keep one layer for both kinds of path. */
+function strokesAt(aerial: boolean) {
+    const stops = aerial ? AERIAL : THIN;
+    return stops.map((spec, edge) => {
+        const [method, curve, input, ...pairs] = spec as unknown as number[];
+        const result: unknown[] = [method, curve, input];
+        const thin: Record<number, number> = { 10: 0.6, 11: 1, 13: 1.6, 16: 2.4 };
+        for (let at = 0; at < pairs.length; at += 2) {
+            const zoom = pairs[at]!;
+            const width = pairs[at + 1]!;
+            const plain = aerial ? width * 0.7 : edge === 0 ? 0 : (thin[zoom] ?? 0);
+            result.push(zoom, ['case', NAMED, width, plain]);
+        }
+        return result as unknown as number;
+    });
+}
+const LAND = strokesAt(false);
+const PHOTO = strokesAt(true);
 /** `[radius, casing]` of a dot, 6 px across, and of one in front. */
 const DOT = [3, 1.5];
 const DOT_FRONT = [5.5, 2];
@@ -152,6 +181,7 @@ export function routePaths(
         words,
         press,
         near,
+        picker,
         changed,
         may,
         unfollow,
@@ -167,6 +197,7 @@ export function routePaths(
         press: (ids: string[]) => void;
         /** The routes under the pointer changed; none once it has left them. */
         near: (ids: string[]) => void;
+        picker?: TrailPicker;
         /**
          * The paths came or went, or went out of sight: which routes need a dot is another matter now. Without `dots` the map
          * is passing the zoom where they do, and they are gathered where it stops.
@@ -184,6 +215,10 @@ export function routePaths(
     /** Each route's outings in the list, which its path stands for: the list may not have the route itself. */
     let outings = new Map<string, string[]>();
     let front: string[] = [];
+    let section: number | undefined;
+    let sectionId: string | undefined;
+    let overview: readonly Spot[] = [];
+    let listed: readonly Spot[] = [];
     /** Each with the number its state goes by. */
     let dots: Array<Dot & { at: number }> = [];
     let dotted = '';
@@ -266,7 +301,7 @@ export function routePaths(
     const duration = () => (reducedMotion() ? 0 : FADE_MS);
     const drawn = () => !!map.getSource(SOURCE);
     const isFar = () => map.getZoom() <= farZoom(scaleWidth, map.getCenter().lat);
-    // A preview uses its own line. Suspend overview tiles just as at distant zooms, keeping the search intact.
+    // Only distance hides the paths. A selection leaves its neighbours available.
     let linesHidden = isFar();
     /** A preview hides the area's dots, as does a distant view with no name searched. */
     const hidden = () => focused || (linesHidden && !view?.named);
@@ -307,8 +342,14 @@ export function routePaths(
         const high = map.project([east, north]);
         return Math.max(Math.abs(high.x - low.x), Math.abs(high.y - low.y)) < SMALL_PX;
     }
-    const chosenActivities = () =>
-        ['in', ['get', 'activity'], ['literal', [...(view?.activities ?? [])]]] as unknown as boolean;
+    const chosenActivities = () => {
+        const activities = ['in', ['get', 'activity'], ['literal', [...(view?.activities ?? [])]]];
+        if (!view?.matches) return activities as unknown as boolean;
+        const ids = withPaths(view.matches);
+        return (ids.length
+            ? ['all', activities, ['in', ['get', 'route'], ['literal', ids]]]
+            : ['literal', false]) as unknown as boolean;
+    };
     /** Which paths the lines of this set of many show. */
     const namedFilter = (at: number) =>
         (sifted[at]!.length
@@ -337,6 +378,7 @@ export function routePaths(
 
     /** The layer ours go under: the first of the base map's names, else the end of the base map. */
     function anchor(): string | undefined {
+        if (map.getLayer('heat-visits')) return 'heat-visits';
         const order: string[] = map.getLayersOrder?.() ?? [];
         const end = order.indexOf(BASE_END);
         const base = order.slice(0, end < 0 ? order.length : end).filter((id) => !OURS.includes(id));
@@ -399,6 +441,7 @@ export function routePaths(
     /** All the paths and dots step back, or come back. */
     function stepBack(back: boolean) {
         opacity(SOURCE, others(back));
+        tone();
     }
     /** Tells the map what differs between what a set of a source showed and what it shows now. */
     function say<Id extends string | number>(
@@ -407,7 +450,8 @@ export function routePaths(
         was: Set<Id>,
         now: Set<Id>,
     ) {
-        for (const id of was) if (!now.has(id)) map.setFeatureState({ ...source, id }, { [`front${at}`]: false });
+        for (const id of was)
+            if (!now.has(id)) map.setFeatureState({ ...source, id }, { [`front${at}`]: false, [`part${at}`]: null });
         for (const id of now) if (!was.has(id)) map.setFeatureState({ ...source, id }, { [`front${at}`]: true });
         was.clear();
         for (const id of now) was.add(id);
@@ -416,7 +460,14 @@ export function routePaths(
     function mark(at: number) {
         untold = !map.getSource('position-ring');
         const ids = new Set(front);
-        if (drawn()) say({ source: SOURCE, sourceLayer: SOURCE_LAYER }, at, held[at]!, ids);
+        if (drawn()) {
+            const source = { source: SOURCE, sourceLayer: SOURCE_LAYER };
+            say(source, at, held[at]!, ids);
+            // All sections share a promoted route id. A separate state restricts the lifted section
+            // without asking a worker to lay out any of the tiles again.
+            if (sectionId && section !== undefined && ids.has(sectionId))
+                map.setFeatureState({ ...source, id: sectionId }, { [`part${at}`]: section });
+        }
         if (walkers())
             say({ source: WALKERS }, at, heldWalkers[at]!, new Set(front.filter((id) => spots.get(id)?.walker)));
         if (!map.getSource(DOTS)) return;
@@ -586,6 +637,17 @@ export function routePaths(
     const tinted = (usual: string, waits: string) =>
         ['case', ['==', ['get', 'waiting'], true], waits, usual] as unknown as string;
 
+    /** Nameless paths get a lighter stroke. They have no edge on the outdoor map. */
+    function strength() {
+        const plain = dim ? (0.78 * 0.3) / DIM : 0.78;
+        return ['step', ['zoom'], ['case', NAMED, 0.9, 0], 10, ['case', NAMED, 0.9, plain]] as unknown as number;
+    }
+    function tone() {
+        const value = strength();
+        for (const id of linesOf(SOURCE))
+            if (map.getLayer(id) && JSON.stringify(map.getPaintProperty(id, 'line-opacity')) !== JSON.stringify(value))
+                map.setPaintProperty(id, 'line-opacity', value);
+    }
     function addLines(set: string, [casing, line]: number[], value: number, at?: number, walker = false) {
         const name = walker ? walkerSet(set) : set;
         for (const [layer, usual, waits, width] of [
@@ -602,7 +664,24 @@ export function routePaths(
                     filter: NAMEDS.includes(set) ? namedFilter(NAMEDS.indexOf(set)) : chosenActivities(),
                     layout: { 'line-join': 'round', 'line-cap': 'round', visibility: visibility() },
                     paint: {
-                        ...(at === undefined ? {} : { 'line-opacity': inFront(at, 1) }),
+                        ...(at === undefined
+                            ? set === SOURCE
+                                ? { 'line-opacity': walker ? 0.9 : strength() }
+                                : {}
+                            : {
+                                  'line-opacity': walker
+                                      ? inFront(at, 1)
+                                      : inFront(at, [
+                                            'case',
+                                            [
+                                                'any',
+                                                ['==', ['feature-state', `part${at}`], null],
+                                                ['==', ['get', 'part'], ['feature-state', `part${at}`]],
+                                            ],
+                                            1,
+                                            0,
+                                        ] as unknown as number),
+                              }),
                         'line-color': walker && waits ? tinted(usual, waits) : usual || '#fff',
                         'line-width': width,
                         'line-layer-opacity': 0,
@@ -654,7 +733,14 @@ export function routePaths(
             for (const id of there) map.moveLayer(id, before);
     }
 
-    /** Keep the approved overviews ready for Back, even while the preview hides their layers. */
+    /** Use the current public overview, and let the list add outings and the person's pending routes. */
+    function index() {
+        spots = new Map([...listed, ...overview].map((spot) => [spot.id, spot]));
+        updateWalkers();
+        outings = new Map();
+        for (const { id, route } of listed) if (route) outings.set(route, [...(outings.get(route) ?? []), id]);
+    }
+    /** Draw the activities currently visible. */
     function updateWalkers() {
         rows =
             view && view.source !== 'catalogue'
@@ -692,7 +778,7 @@ export function routePaths(
         }
         map.addSource(WALKERS, { type: 'geojson', promoteId: 'route', data });
         for (const set of heldWalkers) set.clear();
-        addLines(SOURCE, aerial ? AERIAL : THIN, others(dim), undefined, true);
+        addLines(SOURCE, aerial ? PHOTO : LAND, others(dim), undefined, true);
         for (const [at, set] of NAMEDS.entries()) addLines(set, WIDE, namedStands(at), undefined, true);
         for (const [at, set] of FRONTS.entries()) addLines(set, WIDE, standing(at), at, true);
         if (front.length) mark(turn);
@@ -737,7 +823,7 @@ export function routePaths(
         if (view && (drawn() || walkers())) filterPaths();
         if ((drawn() || walkers()) && aerial !== !!map.getLayer('imagery')) {
             aerial = !aerial;
-            const [casing, line] = aerial ? AERIAL : THIN;
+            const [casing, line] = aerial ? PHOTO : LAND;
             for (const id of [SOURCE, WALKERS])
                 if (map.getLayer(id)) {
                     map.setPaintProperty(`${id}-casing`, 'line-width', casing);
@@ -794,7 +880,7 @@ export function routePaths(
             for (const set of held) set.clear();
             untold = true;
             aerial = false;
-            addLines(SOURCE, THIN, others(dim));
+            addLines(SOURCE, LAND, others(dim));
             for (const [at, set] of NAMEDS.entries()) {
                 addLines(set, WIDE, namedStands(at));
                 sieved[at] = `${sifts[at]} ${view!.activities.join()}`;
@@ -849,7 +935,7 @@ export function routePaths(
 
     /** Recheck the catalogue after a camera change or a switch between the list and the preview. */
     function syncVisibility() {
-        const next = focused || isFar();
+        const next = isFar();
         if (next === linesHidden) return;
         linesHidden = next;
         clearTimeout(fading);
@@ -884,16 +970,19 @@ export function routePaths(
 
     /** What of ours can be hit: nothing that is out of sight. */
     const hittable = () =>
-        [!linesHidden && holding === undefined && SOURCE, !linesHidden && WALKERS, !hidden() && dotOf(SOURCE)].filter(
-            (id): id is string => !!id && !!map.getLayer(id),
-        );
+        [
+            !!view && !linesHidden && holding === undefined && SOURCE,
+            !!view && !linesHidden && WALKERS,
+            !hidden() && dotOf(SOURCE),
+        ].filter((id): id is string => !!id && !!map.getLayer(id));
     // Before `syncVisibility` below: at the end of a move the map looks what is under the pointer first.
     const pointing = pathPointing({
         map,
         words,
         spots: () => spots,
         outings: () => outings,
-        marked: () => !focused && (drawn() || walkers() || !!map.getSource(DOTS)),
+        marked: () => drawn() || walkers() || !!map.getSource(DOTS),
+        picker,
         layers: hittable,
         press,
         near,
@@ -946,7 +1035,7 @@ export function routePaths(
             render();
         },
 
-        /** The preview draws its own route and markers. No background path may claim a press. */
+        /** The preview draws its own markers, with other paths still available behind it. */
         focus(on: boolean) {
             if (focused === on) return;
             focused = on;
@@ -956,14 +1045,20 @@ export function routePaths(
                 fading = undefined;
             }
             syncVisibility();
+            offer();
+            weigh();
         },
 
         /** The routes of the list: their names, facts and extents. */
         know(next: ReadonlyArray<Spot>) {
-            spots = new Map(next.map((spot) => [spot.id, spot]));
-            updateWalkers();
-            outings = new Map();
-            for (const { id, route } of next) if (route) outings.set(route, [...(outings.get(route) ?? []), id]);
+            listed = next;
+            index();
+        },
+
+        /** All approved walkers' routes have one short-lived answer, independent of the current search area. */
+        walkers(next: readonly Spot[]) {
+            overview = next;
+            index();
         },
 
         /**
@@ -997,7 +1092,7 @@ export function routePaths(
          * Brings `ids` in front, an outing that is all of its route with that route's path. The others are faded where there are
          * paths to fade, or where `quiet` asks for it whatever there is; says whether they are.
          */
-        front(ids: readonly string[], quiet: boolean): boolean {
+        front(ids: readonly string[], quiet: boolean, selected?: { id: string; part?: number }): boolean {
             const faded = quiet || (!!view && (drawn() || walkers()) && ids.length > 0);
             if (faded !== dim) {
                 dim = faded;
@@ -1006,7 +1101,14 @@ export function routePaths(
             // Once something else is in front of them, the routes of another name do not come back.
             if (ids.length && outdated) letGo();
             const all = withPaths(ids);
-            if (all.join() !== front.join()) {
+            if (all.join() !== front.join() || selected?.part !== section || selected?.id !== sectionId) {
+                const changedSection = sectionId;
+                section = selected?.part;
+                sectionId = selected?.id;
+                if (changedSection && drawn()) {
+                    const source = { source: SOURCE, sourceLayer: SOURCE_LAYER, id: changedSection };
+                    map.setFeatureState(source, { part0: null, part1: null });
+                }
                 front = all;
                 comeForward();
             }

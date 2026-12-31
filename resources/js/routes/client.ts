@@ -449,6 +449,7 @@ export function createRouteClient({
                 box,
                 text: asked.text,
                 activities: asked.activities,
+                paths: true,
                 source: asked.source,
                 limit: held ? rows.more : rows.first,
                 cursor: asked.cursor,

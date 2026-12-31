@@ -1,0 +1,26 @@
+/*
+ * "Zoom in to see the routes", where the map is too far out for the paths (`map/route-paths.ts`): a pill at the foot of the
+ * map, clear of the tools at the right. Centred by its margins, as `translate` is what eases it in and out (`motion.css`).
+ */
+.route-zoom {
+    position: absolute;
+    /* Over the map alone: the tools with their sheet, the notes and the review's card lie over it. */
+    z-index: 1;
+    bottom: calc(36px + var(--clear));
+    right: var(--inset);
+    left: var(--inset);
+    width: fit-content;
+    min-height: 44px;
+    margin-inline: auto;
+    padding: 6px 16px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: var(--lift);
+    /* A button takes no type from the page, and on a map with no terrain this one lies among MapLibre's. */
+    font-family: var(--font);
+    font-size: 0.875rem;
+    font-weight: 700;
+    line-height: 1.25;
+}

@@ -24,8 +24,10 @@ export interface Fact {
 export const shownName = (name: string): string => name.replace(/_+/g, ' ').trim();
 
 /** What a path with neither a name nor a number is called: by what one does on it. */
-export const pathTitle = (activity: string, { t, has }: I18n): string =>
-    t(has(`routes.path.${activity}`) ? `routes.path.${activity}` : 'routes.path.other');
+export const pathTitle = (activity: string, { t, has }: I18n, place?: string): string =>
+    place && has(`routes.path_near.${activity}`)
+        ? t(`routes.path_near.${activity}`, { place })
+        : t(has(`routes.path.${activity}`) ? `routes.path.${activity}` : 'routes.path.other');
 
 /** What a route with a number and no name is called. */
 export const numberTitle = (number: string, { t }: I18n): string => t('routes.name.numbered', { number });
@@ -51,7 +53,7 @@ export function titleOf(summary: Summary, i18n: I18n): string {
     const name = shownName(summary.name ?? '');
     if (summary.label === 'named' && name) return name;
     if (summary.label === 'numbered' && summary.number) return numberTitle(summary.number, i18n);
-    return pathTitle(summary.crossing === 'all' ? 'boat' : summary.activity, i18n);
+    return pathTitle(summary.crossing === 'all' ? 'boat' : summary.activity, i18n, summary.place);
 }
 
 /** A distance on the ground: whole tens of metres under a kilometre, else kilometres. */

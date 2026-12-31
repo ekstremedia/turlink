@@ -22,7 +22,7 @@ import {
 } from 'vue';
 import { localPreview } from '../../mark/access';
 import { icons } from '../../icons';
-import { useI18n } from '../../i18n';
+import { useI18n, withMessages } from '../../i18n';
 import type { LiveMap } from '../../map/live';
 import { createRetry, inTime } from '../../map/retry';
 import { resetMapView, type MapCamera, type MapView } from '../../map/view';
@@ -35,7 +35,8 @@ import AppDialog from '../ui/AppDialog.vue';
 import { heatTrails } from '../../trips/heat-trails';
 import { pointAt } from '../../trips/play';
 import { metresApart } from '../../trips/drawn';
-import { fetchRouteFinderAhead } from './route-finder-source';
+import { routeFinderSource } from './route-finder-source';
+import { routeSelection } from '../../routes/selection';
 
 const props = defineProps<{
     ctl: Controller;
@@ -64,6 +65,38 @@ let live: Awaited<ReturnType<typeof import('../../map/live').startLiveMap>> | nu
 let gone = false;
 
 const state = props.ctl.state;
+const selection = routeSelection(props.ctl);
+let removeRoutes: (() => void) | undefined;
+async function routes() {
+    try {
+        if (gone || !state.ready || state.recorder.phase !== 'idle' || props.ctl.trips.state.follow) return;
+        const [{ showRoutes }, texts] = await Promise.all([
+            import('../../routes/on-map'),
+            routeFinderSource.texts(i18n.path),
+        ]);
+        if (gone || !live || removeRoutes) return;
+        removeRoutes = showRoutes(
+            props.ctl,
+            props.view,
+            withMessages(i18n, () => texts),
+        );
+        selection.state.activity = texts['routes.activity.walking']!;
+    } catch {
+        // A missing optional chunk must not prevent recording. Retry on reconnect.
+    }
+}
+window.addEventListener('online', routes);
+let drawn = false;
+watch(
+    () => [state.ready, state.recorder.phase, props.ctl.trips.state.follow, i18n.locale] as const,
+    (now, before) => {
+        if (now[3] !== before[3]) {
+            removeRoutes?.();
+            removeRoutes = undefined;
+        }
+        if (drawn && !removeRoutes) void routes();
+    },
+);
 let pendingCamera: MapCamera | null = props.initialCamera ?? null;
 let cameraUpdatedWhileStarting = false;
 props.view.setCamera = (camera: MapCamera) => {
@@ -128,7 +161,7 @@ function shownZones() {
 }
 
 /** Keep the saved layer choices intact while a preview or recording has the map. */
-const canShowTracks = () => !props.previewing && state.recorder.phase === 'idle';
+const canShowTracks = () => state.recorder.phase === 'idle';
 const showsTracks = () => state.settings.tracks && canShowTracks();
 
 /**
@@ -173,7 +206,7 @@ function trackWords(uuid: string) {
     const trip =
         state.trips.find((one) => one.uuid === uuid) ?? props.ctl.trips.state.ghosts.find((one) => one.uuid === uuid);
     if (!name || !trip) return null;
-    return { name, detail: walkDetail(trip) };
+    return { name, detail: walkDetail(trip), startedAtMs: trip.startedAtMs, length_m: trip.distanceM ?? undefined };
 }
 function walkDetail(trip: Pick<Ghost, 'startedAtMs' | 'distanceM'>) {
     const date = i18n.date(trip.startedAtMs, { dateStyle: 'medium' });
@@ -187,7 +220,7 @@ const tracksPointable = () => canShowTracks() && props.ctl.trips.state.review ==
 /** A new answer replaces the drawing, hit test and list together. Never retain a revoked cut in the chooser. */
 const heatAnswer = computed(() => (state.settings.heat ? props.ctl.trips.state.heat.trails : null));
 const trails = computed(() => heatAnswer.value && heatTrails(heatAnswer.value));
-const heatShown = computed(() => (props.previewing ? null : trails.value));
+const heatShown = trails;
 const heatWalks = computed(() => {
     const walks = new Map<string, Ghost>();
     for (const group of heatShown.value?.groups.values() ?? []) {
@@ -196,7 +229,12 @@ const heatWalks = computed(() => {
     return walks;
 });
 function walkWords(walk: Ghost) {
-    return { name: ghostName(walk, props.ctl.trips.state.listed, t), detail: walkDetail(walk) };
+    return {
+        name: ghostName(walk, props.ctl.trips.state.listed, t),
+        detail: walkDetail(walk),
+        startedAtMs: walk.startedAtMs,
+        length_m: walk.distanceM ?? undefined,
+    };
 }
 // A busy path can have thousands of walks. Format only the visible page until someone asks for more.
 const choicePage = 50;
@@ -314,11 +352,6 @@ async function load() {
                 if (!gone) Object.assign(props.view, { credits, scale });
             },
             onSettled: ({ at, ...view }) => {
-                // The map has come to rest for the first time: the finder's code and texts are fetched when there is time
-                // (Safari cannot say when that is: next in line).
-                if (!props.view.box) {
-                    (window.requestIdleCallback ?? setTimeout)(() => fetchRouteFinderAhead(i18n.path));
-                }
                 props.view.at = at;
                 props.view.box = view;
                 props.ctl.trips.viewSettled(view);
@@ -377,6 +410,10 @@ async function load() {
             map.setCamera(pendingCamera);
         }
         showAll(map, startLayer);
+        map.map?.once?.('idle', () => {
+            drawn = true;
+            void routes();
+        });
         if (import.meta.env.MODE === 'mark-map' && localPreview(location.origin)) {
             void import('../../mark/mount')
                 .then(({ mount }) => {
@@ -394,6 +431,8 @@ async function load() {
     }
 }
 onBeforeUnmount(() => {
+    window.removeEventListener('online', routes);
+    removeRoutes?.();
     removeFriends?.();
     gone = true;
     retry.dispose();

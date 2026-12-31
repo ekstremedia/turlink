@@ -96,13 +96,30 @@ const notice = shape({
 export type Notice = Checked<typeof notice>;
 
 /** What is said of a route or an outing wherever it is shown. */
+/** The short public lines of currently published contributions. */
+export const walkerMap = shape({
+    routes: list(
+        shape({
+            id: publicId,
+            community_revision: text,
+            name: text,
+            activity,
+            grade: text,
+            total_m: count,
+            walker_path: list(point, 64, 2),
+        }),
+    ),
+});
+
 const summary = {
+    place: optional(text),
+    mapped_m: optional(count),
     community_revision: optional(text),
     kind: oneOf('route', 'outing'),
     id: text,
     route_id: optional(text),
     covers_route: optional(flag),
-    // `numbered` has no name and is called by `number`; `unnamed` has neither, and is a path on the map that no list holds.
+    // `numbered` has no name and is called by `number`; `unnamed` has neither, and is a path that can be listed by its nearest place.
     label: oneOf('named', 'numbered', 'unnamed'),
     name: optional(text),
     number: optional(text),
@@ -284,7 +301,7 @@ const previewShape = {
         ...summary,
         added_on: optional(text),
         segment_count: optional(count),
-        mapped_m: optional(count),
+        axis: optional(oneOf('ns', 'we')),
         road_m: optional(count),
         end: optional(point),
         start_evidence: optional(oneOf('visited', 'maintainer', 'authority')),
@@ -308,6 +325,7 @@ const previewShape = {
         list(
             shape({
                 section: count,
+                position: optional(count),
                 shape: oneOf('line', 'loop', 'network', 'unclear'),
                 length_m: number,
                 crossing: optional(oneOf('part', 'all')),

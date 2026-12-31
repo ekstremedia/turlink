@@ -273,6 +273,7 @@ describe('the first search', () => {
         expect(sent).toHaveLength(1);
         expect(sent[0]!.body).toEqual({
             box: [10.06, 60, 10.13, 60.02],
+            paths: true,
             activities: ['walking'],
             source: 'all',
             limit: 50,

@@ -171,6 +171,14 @@ export interface LiveMap {
     setTrackPointing(on: boolean): void;
     /** A trip of My tracks has the pointer this moment: what else lies there is not pointed at. */
     trackUnder(): boolean;
+    /** Hand presses on tracks to the route card, which can also show what lies beneath. */
+    pickTrails(on: boolean): void;
+    /** The walks under a single press, measured on this screen. */
+    walksAt: ReturnType<typeof trackPointing>['walksAt'];
+    /** Apply the Mine filter to the lines we have already read. */
+    matchTracks(ids: readonly string[] | undefined): void;
+    /** Give the walk on the card its footprint, and let other walks step back. */
+    selectTrack(uuid: string | undefined, quiet: boolean): void;
     zoomIn(): void;
     zoomOut(): void;
     /** Eases to this zoom round the same middle. */
@@ -256,8 +264,6 @@ const byZoom = (far: number, near: number) =>
     ['interpolate', ['linear'], ['zoom'], 9, far, 13, near] as unknown as number;
 const FOLLOW_WIDTH = byZoom(3.5, 10.5);
 const WALKED_SOURCE = 'follow-walked';
-/** At most this many footprints are drawn: they are elements of the page, and a map of hundreds of trips would not read. */
-const MARKERS_MAX = 100;
 const RING_SOURCE = 'position-ring';
 const ZONE_SOURCE = 'hidden-zones';
 /** How far beside the followed route a finger may land and still press it, in px. */
@@ -349,6 +355,11 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
     /** The trip of each line of `tracks`, for a press on a line. */
     let trackOwners: ReadonlyArray<string> = [];
     let heat: HeatTrails | null = null;
+    let allTracks: Lines = [];
+    let allOwners: ReadonlyArray<string> = [];
+    let matching: Set<string> | null = null;
+    let selectedTrack: string | undefined;
+    let picking = false;
     let reviewLine: Lines | null = null;
     let followRoute: Lines | null = null;
     let followWalked: Lines = [];
@@ -542,7 +553,10 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
         if (typeof style.sprite === 'string') map.setSprite(style.sprite);
         for (const [id, source] of Object.entries(style.sources)) if (!map.getSource(id)) map.addSource(id, source);
         const before = map.getLayer(PLACEHOLDER_LAYER) ? PLACEHOLDER_LAYER : undefined;
-        for (const base of style.layers) if (!map.getLayer(base.id)) map.addLayer(base, before);
+        // A style switch retains our overlays. Insert the new ground below them, and names above.
+        const ground = map.getLayer('heat-visits') ? 'heat-visits' : before;
+        for (const base of style.layers)
+            if (!map.getLayer(base.id)) map.addLayer(base, base.type === 'symbol' ? before : ground);
         showDetails(map, style.layers, details);
         // The placeholder asks for no tile, and kart3d does not show it again once hidden.
         if (before) map.setLayoutProperty(PLACEHOLDER_LAYER, 'visibility', 'none');
@@ -610,24 +624,30 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
         if (gone) return;
         installBase();
         // The heatmap lies under everything of ours (R30).
-        if (added(HEAT_SOURCE, heatData())) for (const trail of heatLayers(paint.heat)) map.addLayer(trail);
-        // My tracks lie under the walk's line (R41): stippled, 7 px on and 7 off at 3.5 px (a dash array counts in line widths),
-        // on a white casing, in both themes.
+        const names = map.getLayer('water-name') ? 'water-name' : undefined;
+        if (added(HEAT_SOURCE, heatData())) for (const trail of heatLayers(paint.heat)) map.addLayer(trail, names);
+        // My tracks lie under the walk's line (R41). MapLibre counts the dashes in line widths.
         if (added(TRACKS_SOURCE, linesData(tracks))) {
-            map.addLayer({
-                id: 'my-tracks-casing',
-                type: 'line',
-                source: TRACKS_SOURCE,
-                layout: { 'line-join': 'round', 'line-cap': 'round' },
-                paint: { 'line-color': paint.ring, 'line-width': 6, 'line-opacity': 0.82 },
-            });
-            map.addLayer({
-                id: 'my-tracks',
-                type: 'line',
-                source: TRACKS_SOURCE,
-                layout: { 'line-join': 'round', 'line-cap': 'round' },
-                paint: { 'line-color': paint.track, 'line-width': 3.5, 'line-opacity': 0.8, 'line-dasharray': [2, 2] },
-            });
+            map.addLayer(
+                {
+                    id: 'my-tracks-casing',
+                    type: 'line',
+                    source: TRACKS_SOURCE,
+                    layout: { 'line-join': 'round', 'line-cap': 'round' },
+                    paint: { 'line-color': paint.ring, 'line-width': 6, 'line-opacity': 0.82 },
+                },
+                names,
+            );
+            map.addLayer(
+                {
+                    id: 'my-tracks',
+                    type: 'line',
+                    source: TRACKS_SOURCE,
+                    layout: { 'line-join': 'round', 'line-cap': 'round' },
+                    paint: { 'line-color': paint.track, 'line-width': 3.5, 'line-dasharray': [2.6, 2.2] },
+                },
+                names,
+            );
         }
         // The trip that is pointed at is drawn once more, over the others and under the review.
         pointing ??= trackPointing(map, {
@@ -638,7 +658,7 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
             told: (uuid) => options.onTrack?.(uuid),
             aerial: () => layer === 'satellite',
             colours: { track: paint.track, casing: paint.ring },
-            before: `${REVIEW_SOURCE}-casing`,
+            before: names ?? `${REVIEW_SOURCE}-casing`,
         });
         pointing.install();
         // The trip in review: solid, 5 px, `--track` on a white casing of 8 px (R41). The route being followed is wide and in its
@@ -897,8 +917,8 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
     });
     map.once('load', settled);
 
-    // The footprints at each trip's start (R41): a button of the page on the map, so it takes the focus, has a name and is
-    // pressed like any other. Kept by `uuid`, so that a new list moves, adds and removes only what changed.
+    // One footprint at the selected walk's start. A trip may still be loading when the map starts.
+    let starts: readonly TripMarker[] = [];
     const markers = new Map<string, { marker: Marker; element: HTMLButtonElement; key: string }>();
     const markerElement = (trip: TripMarker) => {
         const element = document.createElement('button');
@@ -951,7 +971,7 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
     map.on('click', (event) => {
         const target = event.originalEvent?.target;
         if (target instanceof Element && target.closest('.map-marker')) return event.preventDefault();
-        if (event.defaultPrevented) return;
+        if (event.defaultPrevented || picking) return;
         // What is in front under a mouse is what a press there opens (`track-pointing.ts`); a finger has nothing in front.
         const hits = heat ? new Set<string>() : undefined;
         const owner = pointing!.at(event.point, hits);
@@ -1079,6 +1099,47 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
         pointing!.restyled();
     }
 
+    function footprint() {
+        const uuid = selectedTrack;
+        const at = uuid ? pointing!.linesOf(uuid)[0]?.[0] : undefined;
+        const name = uuid && at ? options.trackWords?.(uuid)?.name : undefined;
+        const start = uuid ? starts.find((trip) => trip.uuid === uuid) : undefined;
+        const selected = uuid && at && name ? { uuid, name, lon: at[0], lat: at[1] } : start;
+        const wanted = selected ? [selected] : [];
+        for (const [uuid, held] of markers) {
+            if (selected?.uuid !== uuid) {
+                void withdraw(held);
+                markers.delete(uuid);
+            }
+        }
+        for (const trip of wanted) {
+            const { uuid } = trip;
+            const key = `${trip.name}|${trip.lon}|${trip.lat}`;
+            const held = markers.get(uuid);
+            if (held && held.key === key) continue;
+            held?.marker.remove();
+            const element = markerElement(trip);
+            element.setAttribute('aria-label', trip.name);
+            const footprints = new Marker({ element }).setLngLat([trip.lon, trip.lat]).addTo(map);
+            markers.set(uuid, { marker: footprints, element, key });
+        }
+        pointing!.redrawn();
+    }
+
+    /** Keep the filter independent of the data that arrives as the map moves. */
+    function showTracks() {
+        if (matching) {
+            const kept = allTracks.flatMap((_, i) => (matching!.has(allOwners[i]!) ? [i] : []));
+            tracks = kept.map((i) => allTracks[i]!);
+            trackOwners = kept.map((i) => allOwners[i]!);
+        } else {
+            tracks = allTracks;
+            trackOwners = allOwners;
+        }
+        pointing!.present(tracks.length > 0, () => redraw(TRACKS_SOURCE, linesData(tracks)));
+        pointing!.redrawn();
+    }
+
     const handle: LiveMap = {
         scaleWidth: SCALE_WIDTH_PX,
         async setLayer(next) {
@@ -1153,17 +1214,30 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
         },
 
         setTracks(lines, owners = []) {
-            tracks = lines;
-            trackOwners = owners;
-            pointing!.present(lines.length > 0, () => {
-                redraw(TRACKS_SOURCE, linesData(tracks));
-            });
-            pointing!.redrawn();
+            allTracks = lines;
+            allOwners = owners;
+            showTracks();
         },
 
         pointTrack: (track) => pointing!.row(track),
         setTrackPointing: (on) => pointing!.allow(on),
         trackUnder: () => pointing!.over(),
+        pickTrails: (on) => {
+            picking = on;
+        },
+        walksAt: (point, reach) => pointing!.walksAt(point, reach),
+        matchTracks(ids) {
+            if (!ids && !matching) return;
+            if (ids && matching?.size === ids.length && ids.every((id) => matching!.has(id))) return;
+            matching = ids ? new Set(ids) : null;
+            showTracks();
+        },
+        selectTrack(uuid, quiet) {
+            const previous = selectedTrack;
+            selectedTrack = uuid;
+            pointing!.select(uuid, quiet);
+            if (previous !== uuid) footprint();
+        },
 
         zoomIn() {
             map.zoomIn({ duration: reduced() ? 0 : 300 }, looks);
@@ -1221,24 +1295,8 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
         },
 
         setMarkers(list) {
-            const wanted = new Map(list.slice(0, MARKERS_MAX).map((trip) => [trip.uuid, trip]));
-            for (const [uuid, held] of markers) {
-                if (!wanted.has(uuid)) {
-                    void withdraw(held);
-                    markers.delete(uuid);
-                }
-            }
-            for (const [uuid, trip] of wanted) {
-                const key = `${trip.name}|${trip.lon}|${trip.lat}`;
-                const held = markers.get(uuid);
-                if (held && held.key === key) continue;
-                held?.marker.remove();
-                const element = markerElement(trip);
-                element.setAttribute('aria-label', trip.name);
-                const footprints = new Marker({ element }).setLngLat([trip.lon, trip.lat]).addTo(map);
-                markers.set(uuid, { marker: footprints, element, key });
-            }
-            pointing!.redrawn();
+            starts = list;
+            footprint();
         },
 
         setReview(line, dot) {
@@ -1280,7 +1338,8 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
 
         setHeatTrails(trails) {
             heat = trails;
-            pointing!.redrawn();
+            if (selectedTrack) footprint();
+            else pointing!.redrawn();
             fades!.heat.show(!!trails?.features.length, () => {
                 redraw(HEAT_SOURCE, heatData());
             });

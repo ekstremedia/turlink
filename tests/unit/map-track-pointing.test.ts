@@ -1,7 +1,7 @@
 // Pointing at one of My tracks on the live map (`map/track-pointing.ts`), on the fake map: a row or the pointer brings one trip
 // forward, the others and their footprints step back, and at rest nothing of it is left. A degree is 1000 px (`fake-map.ts`).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
-import { AERIAL_DIM, DIM, FADE_MS, LEAVE_MS, pointLabel } from '../../resources/js/map/pointing';
+import { AERIAL_DIM, DIM, FADE_MS, LEAVE_MS, pointLabel, WIDE } from '../../resources/js/map/pointing';
 import { trackPointing } from '../../resources/js/map/track-pointing';
 import { fakeMap } from './fake-map';
 
@@ -131,6 +131,28 @@ describe('My tracks coming and going', () => {
     });
 });
 
+describe('the selected walk', () => {
+    it('keeps its line under a moving pointer and measures all walks under a press, once each', () => {
+        const { pointing, tracks, move, front, strength } = start();
+        tracks.lines.push(A, A);
+        tracks.owners.push('a', 'c');
+        pointing.select('b', true);
+        move(420, 300);
+        expect(front()).toEqual([B]);
+        expect(strength()).toEqual([0.32, 0.32]);
+        expect(pointing.walksAt({ x: 420, y: 310 }, 9)).toEqual([]);
+        expect(pointing.walksAt({ x: 420, y: 310 }, 18).map(({ id, px, name }) => [id, px, name])).toEqual([
+            ['a', 10, 'Tur a'],
+            ['c', 10, 'Tur c'],
+        ]);
+        pointing.allow(false);
+        expect(pointing.walksAt({ x: 420, y: 310 }, 18)).toEqual([]);
+        pointing.select(undefined, false);
+        expect(front()).toEqual([]);
+        expect(strength()).toEqual([1, 1]);
+    });
+});
+
 describe('the row of a trip', () => {
     it('brings its line forward and the other lines and footprints step back, with no data to the tracks’ own source', () => {
         const { fake, pointing, front, strength, markers } = start();
@@ -146,8 +168,8 @@ describe('the row of a trip', () => {
         // Stronger and wider than the track, over it and under the review, the stipple as long as a track's.
         const casing = fake.layers.get('my-tracks-front-1-casing')!;
         const line = fake.layers.get('my-tracks-front-1')!;
-        expect([casing['line-width'], line['line-width']]).toEqual([8.4, 5.1]);
-        expect((line['line-dasharray'] as number[]).map((part) => part * 5.1)).toEqual([7, 7]);
+        expect([casing['line-width'], line['line-width']]).toEqual(WIDE);
+        expect(line['line-dasharray']).toEqual([1.8, 1.5]);
         expect(fake.order.indexOf('my-tracks-front-1')).toBeLessThan(fake.order.indexOf('review-line-casing'));
         expect(line['line-layer-opacity-transition']).toEqual({ duration: FADE_MS, delay: 0 });
 
