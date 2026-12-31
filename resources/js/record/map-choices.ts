@@ -12,6 +12,7 @@ import { GUEST, type Owner, type Settings } from './types';
 /** The settings that are the panel's choices, and the account's key for each (`settings.map`). */
 const KEYS = {
     layer: 'layer',
+    routes: 'routes',
     tracks: 'tracks',
     heat: 'heat',
     heatFriends: 'heat_friends',

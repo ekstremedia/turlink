@@ -598,6 +598,10 @@ async fn a_walkers_route_in_the_shared_api_answers(app: Application) -> laravel:
     let site = Site::on(&app, Mount::Api);
     let author = site.person("author").await?;
     let (id, version) = approved(&site, &author).await?;
+    let map = app.get("/api/routes/walkers").await;
+    map.assert_ok().assert_header_missing("set-cookie");
+    assert_private(&map, "public walker paths");
+    let mut map = map.json();
     let search = app
         .post("/api/routes/search")
         .json(json!({"source":"all", "box":[9.95,59.95,10.05,60.05]}))
@@ -608,6 +612,10 @@ async fn a_walkers_route_in_the_shared_api_answers(app: Application) -> laravel:
     let mut search = search.json();
     let mut preview = preview.json();
     let example = json!("20000000-0000-4000-8000-000000000002");
+    assert_eq!(map["routes"][0]["id"], id);
+    assert_eq!(map["routes"][0]["community_revision"], version);
+    map["routes"][0]["id"] = example.clone();
+    map["routes"][0]["community_revision"] = json!("17");
     assert_eq!(preview["id"], id);
     assert_eq!(preview["revision"], version);
     preview["id"] = example.clone();
@@ -623,6 +631,7 @@ async fn a_walkers_route_in_the_shared_api_answers(app: Application) -> laravel:
         row["route_id"] = example.clone();
         row["community_revision"] = json!("17");
     }
+    support::answers::check("walker-map", map);
     support::answers::check("walker-search", search);
     support::answers::check("walker-preview", preview);
     Ok(())

@@ -5,9 +5,9 @@
 //! the publication's** ([`super::publish`]), and the caller asks for both and for this inside one [`publish::read`],
 //! so that a result is of one moment.
 //!
-//! **A path with neither a name nor a number of its maintainer's** (the label `unnamed`) is drawn on the map and is no
-//! result: not in a list, nor in its counts, whatever is searched. Neither is a **boat crossing**, a route that is on
-//! water from end to end on foot or on wheels. An outing over one is a result as any outing is.
+//! **A path with neither a name nor a number** comes last when requested, under its nearby place if there is one.
+//! Older clients leave those paths out. A **boat crossing** on foot or on wheels is never listed by itself.
+//! An outing over one is a result as any outing is.
 //!
 //! The search is one statement. It finds the parts of line that cross the area, takes each route and each outing
 //! once, at its part nearest the middle, counts and orders all of them and cuts the page. **A name is looked for in
@@ -155,6 +155,8 @@ pub struct Search {
     pub text: Option<String>,
     /// Any of these, each once. None of them finds nothing.
     pub activities: Vec<Activity>,
+    /// Include unnamed paths, and look for them by nearby place.
+    pub paths: bool,
 }
 
 /// What one search may look at. Over any of them it is refused.
@@ -196,9 +198,10 @@ pub struct Position {
     /// or like one. 0 without a text.
     pub rank: i32,
     /// 0 a followable outing that starts inside, 1 another outing whose start is shown and inside, 2 the rest,
-    /// 3 a marked line or loop shorter than 500 m excluding boat crossings.
+    /// 3 an unnamed path, or in the original search a marked line or loop shorter than 500 m excluding boat crossings.
     pub tier: i32,
-    /// From the middle of the area to the start, for tiers 0 and 1, otherwise to the line.
+    /// From the middle of the area to the start, for tiers 0 and 1, otherwise to the line. Unnamed paths use
+    /// the reverse length here so the longest ones come first.
     pub metres: i64,
     pub id: Uuid,
 }
@@ -262,6 +265,7 @@ pub(super) struct Marked<'a> {
 pub(super) struct LineFacts {
     pub line_points: Option<i64>,
     pub line_m: Option<f64>,
+    pub mapped_m: Option<f64>,
 }
 
 impl Follow {
@@ -374,6 +378,12 @@ pub struct Summary {
     pub label: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    /// A nearby place for a path with no name or number. The client supplies the localised wording.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub place: Option<String>,
+    /// Combined mapped length when there is no single way through, without gaps or boat crossings.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mapped_m: Option<i64>,
     /// The maintainer's number of a route that has no name, which it is then called by. A made-up number is never told.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub number: Option<String>,
@@ -644,6 +654,7 @@ async fn rows(
     } = search.area;
     let [centre_x, centre_y] = search.area.centre();
     let narrowing = search.area.narrowing();
+    let paths = search.paths;
     let has_text = search.text.is_some();
     let text = search.text.clone().unwrap_or_default();
     let (words, first) = looked_for(&text);
@@ -689,8 +700,12 @@ async fn rows(
          ),
          -- `first` spares all but a few names the rest. `OFFSET 0` keeps the rank from being worked out twice.
          named AS MATERIALIZED (
-             SELECT n.group_id, n.feature_ids, r.rank
-               FROM route_names n
+             SELECT n.group_id, n.segments, r.rank
+               FROM (SELECT group_id, folded, cardinality(feature_ids) AS segments FROM route_names
+                      WHERE generation_id = {generation}
+                     UNION ALL
+                     SELECT group_id, folded, feature_count FROM route_tile_labels
+                      WHERE {paths} AND generation_id = {generation} AND folded IS NOT NULL) n
               CROSS JOIN LATERAL (
                     SELECT CASE WHEN n.folded = {text}::text THEN 0
                                 WHEN starts_with(n.folded, {text}::text) THEN 1
@@ -703,7 +718,7 @@ async fn rows(
                                              OR word_similarity(w.word, n.folded) < w.at)) THEN 3
                            END AS rank
                     OFFSET 0) r
-              WHERE {has_text} AND n.generation_id = {generation} AND n.folded ~ {first}::text AND r.rank IS NOT NULL
+              WHERE {has_text} AND n.folded ~ {first}::text AND r.rank IS NOT NULL
          ),
          matched_routes AS MATERIALIZED (SELECT DISTINCT group_id FROM named),
          -- The segments of those routes, read by their keys before any line is: the whole catalogue is looked in for
@@ -731,7 +746,7 @@ async fn rows(
                                                 LIMIT {probe}) held)) AS by_name
                FROM (SELECT {is_within} AND (SELECT count(*) FROM matched_routes) + {reviewed} <= {candidates}
                             AND (SELECT count(*) FROM routed) <= {nationwide} AS everywhere) w
-              CROSS JOIN (SELECT coalesce(sum(cardinality(feature_ids)), 0) AS segments FROM named) n
+              CROSS JOIN (SELECT coalesce(sum(segments), 0) AS segments FROM named) n
          ),
          -- `LATERAL` and `OFFSET 0` look each one up by its key: the planner cannot tell how many names a text has,
          -- and hashed every part for one.
@@ -816,16 +831,23 @@ async fn rows(
                JOIN near h ON h.group_id = g.id
          ),
          candidates AS MATERIALIZED (
-             SELECT i.public_id AS id, NULL::bigint AS review, n.elsewhere, coalesce(b.rank, 0) AS rank,
-                    -- Only a line or a loop has a length: a network or sections stay where they are.
-                    CASE WHEN s.line_length_m - coalesce(s.crossing_m, 0) < {SHORT_LINE_M} THEN 3 ELSE 2 END AS tier,
-                    round(n.metres)::bigint AS metres, n.group_id, n.feature_id, n.part
+             SELECT i.public_id AS id, NULL::bigint AS review, n.elsewhere,
+                    CASE WHEN s.label = 'unnamed' THEN 3 ELSE coalesce(b.rank, 0) END AS rank,
+                    CASE WHEN s.label = 'unnamed' OR
+                              (NOT {paths} AND s.line_length_m - coalesce(s.crossing_m, 0) < {SHORT_LINE_M})
+                         THEN 3 ELSE 2 END AS tier,
+                    -- The cursor sorts ascending on a non-negative distance. For unnamed paths alone, put
+                    -- the longest first instead, using the mapped metres where the path has branches.
+                    CASE WHEN s.label = 'unnamed' THEN 9223372036854775807::bigint - coalesce(
+                         round(s.line_length_m - coalesce(s.crossing_m, 0))::bigint,
+                         (SELECT round((v.measurements ->> 'mapped_m')::float8)::bigint FROM route_previews v
+                           WHERE v.generation_id = s.generation_id AND v.group_id = s.group_id), 0)
+                         ELSE round(n.metres)::bigint END AS metres, n.group_id, n.feature_id, n.part
                FROM near n
                JOIN route_summaries s
                  ON s.generation_id = {generation} AND s.group_id = n.group_id
                 AND s.activity IN (SELECT jsonb_array_elements_text({activities}::jsonb))
-                -- A path without a name or a number is no row, and a boat crossing is no walk.
-                AND s.label <> 'unnamed' AND s.crossing IS DISTINCT FROM 'all'
+                AND ({paths} OR s.label <> 'unnamed') AND s.crossing IS DISTINCT FROM 'all'
                JOIN route_groups g ON g.generation_id = {generation} AND g.id = n.group_id
                JOIN route_identities i ON i.id = g.identity_id
                LEFT JOIN best b ON b.group_id = n.group_id
@@ -886,7 +908,7 @@ async fn rows(
                   WHERE s.shape NOT IN ('line', 'loop')
                     AND v.generation_id = {generation} AND v.group_id = p.group_id) AS line_facts,
                 -- An outing is called what its route is called.
-                called.label, called.name, called.number,
+                called.label, called.name, called.number, labels.place,
                 coalesce(s.activity, l.activity) AS activity,
                 to_jsonb(coalesce(s.special_types, c.special_types)) AS special_types,
                 coalesce(s.grade_state, c.grade_state) AS grade_state, coalesce(s.grade, c.grade) AS grade,
@@ -921,6 +943,7 @@ async fn rows(
                   WHERE q.generation_id = {generation} AND q.feature_id = p.feature_id AND q.part = p.part
                 ) m ON true
            LEFT JOIN route_summaries called ON called.generation_id = {generation} AND called.group_id = p.group_id
+           LEFT JOIN route_tile_labels labels ON labels.generation_id = {generation} AND labels.group_id = p.group_id
            LEFT JOIN route_summaries s
              ON p.review IS NULL AND s.generation_id = {generation} AND s.group_id = p.group_id
            LEFT JOIN route_traversals w

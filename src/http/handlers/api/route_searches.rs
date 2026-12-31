@@ -61,6 +61,7 @@ struct Fields {
     source: Option<String>,
     text: Option<Value>,
     activities: Option<Value>,
+    paths: Option<bool>,
     limit: Option<Value>,
     cursor: Option<Value>,
 }
@@ -227,7 +228,12 @@ fn asked(body: &[u8]) -> Result<Asked, InvalidInput> {
     match area {
         Some(area) if errors.is_empty() => Ok(Asked {
             source,
-            search: Search { area, text, activities },
+            search: Search {
+                area,
+                text,
+                activities,
+                paths: fields.paths.unwrap_or_default(),
+            },
             rows,
             cursor,
         }),

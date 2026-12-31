@@ -208,6 +208,8 @@ export interface Settings {
     /** Keep the screen on while recording (the wake lock). */
     screen: boolean;
     layer: 'outdoor' | 'satellite';
+    /** Public routes from the catalogue and walkers, separate from My tracks (R35). */
+    routes: boolean;
     heat: boolean;
     heatFriends: boolean;
     /** My tracks: the owner's trips of this device drawn on the map (R41). On by default. */
@@ -233,6 +235,7 @@ export const DEFAULT_SETTINGS: Settings = {
     interval: 5,
     screen: true,
     layer: 'outdoor',
+    routes: true,
     heat: false,
     heatFriends: false,
     tracks: true,

@@ -25,6 +25,36 @@ use crate::support::route_catalogue::{
     switches::{self, Switch},
 };
 
+/// The lines and card facts the map needs before a search, the same for everyone.
+/// Read the approved previews in one snapshot so a withdrawn version cannot linger in a tile or cache.
+pub async fn index() -> laravel::Result<Response> {
+    #[derive(FromRow, Serialize)]
+    struct Path {
+        id: Uuid,
+        community_revision: String,
+        name: String,
+        activity: String,
+        grade: String,
+        total_m: i64,
+        walker_path: DbJson<Vec<[f64; 2]>>,
+    }
+
+    #[derive(Serialize)]
+    struct Paths {
+        routes: Vec<Path>,
+    }
+
+    let routes = db::query!(
+        "SELECT route_id AS id, p.id::text AS community_revision, title AS name, activity,
+                metadata->>'grade' AS grade, round((metadata->>'distance_m')::numeric)::bigint AS total_m,
+                preview AS walker_path
+           FROM public_contributed_routes p ORDER BY p.id"
+    )
+    .select_as::<Path>()
+    .await?;
+    Ok(private_json(StatusCode::OK, Paths { routes }))
+}
+
 /// A report belongs to the version the walker saw.
 #[laravel::query]
 pub struct ReportsQuery {
@@ -89,6 +119,8 @@ impl Walk {
             covers_route: None,
             label: "named".to_owned(),
             name: Some(self.title.clone()),
+            place: None,
+            mapped_m: None,
             number: None,
             activity: self.activity.clone(),
             special_types: vec![],

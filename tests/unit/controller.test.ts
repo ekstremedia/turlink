@@ -5273,6 +5273,7 @@ describe('the choices of the layers panel (R25a)', () => {
         const presses = [
             ['layer', 'satellite', { layer: 'satellite' }],
             ['tracks', false, { tracks: false }],
+            ['routes', false, { routes: false }],
             ['heat', true, { heat: true }],
             ['heatFriends', true, { heat_friends: true }],
             ['contours', false, { contours: false }],
@@ -5301,8 +5302,15 @@ describe('the choices of the layers panel (R25a)', () => {
 
     it('come from the account to a new device, over its own, and are kept there', async () => {
         const it = setup({ discovered: OFFLINE, settings: { huts: false, heat: false } });
-        await it.ctl.accountFound(accountWith({ heat: true, layer: 'satellite', heat_friends: true }));
-        const expected = { heat: true, layer: 'satellite', heatFriends: true, huts: false, contours: true };
+        await it.ctl.accountFound(accountWith({ heat: true, layer: 'satellite', heat_friends: true, routes: false }));
+        const expected = {
+            heat: true,
+            layer: 'satellite',
+            heatFriends: true,
+            huts: false,
+            contours: true,
+            routes: false,
+        };
         expect(it.ctl.state.settings).toMatchObject(expected);
         expect(it.log.saved.at(-1)).toMatchObject(expected);
         // Reading is not choosing: the device's own `huts` is not sent.
