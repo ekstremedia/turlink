@@ -1937,6 +1937,8 @@ export const areas = {
             'tests/browser/accounts-support.ts',
             'tests/browser/owned.ts',
             'bin/rust-tests.sh',
+            'bin/agent/whole-suite.sh',
+            'bin/agent/focus.ts',
             '.config/nextest.toml',
             'tests/unit/support.ts',
             'tests/components/mount.ts',
@@ -1949,6 +1951,7 @@ export const areas = {
             'tests/support/rival.rs',
         ],
         tests: [
+            'tests/whole_suite.test.mjs',
             'tests/browser_support.test.mjs',
             'tests/fixtures.test.mjs',
             'tests/unit/api-answers.test.ts',

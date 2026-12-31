@@ -119,6 +119,10 @@ should sit and wait for the same tests on their own machine. [Testing](docs/test
 - **Leave to the pipeline:** everything else. Do not repeat a full suite after each step or before a push. Say in the pull
   request what you left to it. When it fails, run only the failing test locally.
 
+The commands that start a whole suite stop Claude Code, Codex and Antigravity, and say what to run instead. Do not look
+for a way around it, such as a plain `cargo test` without a name. Put `TURLINK_FULL_SUITE=1` before the command only when
+the person you work for has asked for the whole suite on this machine.
+
 ```shell
 cargo fmt --all && cargo clippy --workspace --all-targets -- -D warnings
 cargo test --test api_trips        # one file of Rust tests

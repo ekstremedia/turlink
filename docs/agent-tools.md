@@ -4,6 +4,16 @@ The repository has its own [MCP](https://modelcontextprotocol.io) server. It tel
 which tests a change needs, and how to sign a browser in to a local site. It also moves Mark, a simulated walker for
 testing friends and live positions. Everything runs on your machine and needs no key.
 
+## Whole test suites
+
+An agent that starts a whole suite makes a person wait for what the pipeline does anyway. `bin/agent/whole-suite.sh` stops
+`make verify`, `make test`, `npm test`, `bin/rust-tests.sh`, and a component or browser run that names no test. It knows an
+agent by the variable that its tool sets for the commands it runs: `CLAUDECODE`, `CODEX_THREAD_ID` or `ANTIGRAVITY_AGENT`.
+People and GitHub are never stopped, and `TURLINK_FULL_SUITE=1` lets an agent through when it was asked for everything.
+
+It cannot stop a plain `cargo test`, which reads nothing of ours before it starts. [The rules](../AGENTS.md#checks) cover
+that. To add another agent, put its variable in the script and in `tests/whole_suite.test.mjs`.
+
 ## TurLink MCP
 
 After `npm ci`, the server starts with:

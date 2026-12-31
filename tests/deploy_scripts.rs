@@ -59,8 +59,10 @@ impl Checkout {
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));
         fs::create_dir_all(dir.join("bin/lib")).unwrap();
+        fs::create_dir_all(dir.join("bin/agent")).unwrap();
         for script in [
             "Makefile",
+            "bin/agent/whole-suite.sh",
             "bin/build-tiles.sh",
             "bin/build-wasm.sh",
             "bin/deploy.sh",
