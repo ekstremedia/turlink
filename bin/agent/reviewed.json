@@ -1132,7 +1132,7 @@
         "resources/views/partials/languages.html": "9b69337b1ba5be84756f353b",
         "lang/nb.json": "165b32d0afb23c7e782d71d6",
         "tests/locales.rs": "97e3c71630cc257840e69ffb",
-        "tests/languages.rs": "faf1c84d7a896327074d6138",
+        "tests/languages.rs": "836739b1ec561dfe17ad768a",
         "tests/public_pages.rs": "53f8ffd0eb41f0adfad04266",
         "tests/i18n_keys.test.mjs": "c43fe5948d48a661710b8a0a",
         "tests/components/ReadingTools.test.ts": "29e996fe471f92b004ced1bf",

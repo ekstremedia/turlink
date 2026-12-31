@@ -267,6 +267,7 @@ async fn a_tool_page_sends_only_the_texts_it_shows(app: Application) {
         "trip.page.description",
         "trip.page.done",
         "trip.page.cancel",
+        "trip.page.draft_changed",
         "trip.page.failed_edit",
         "trip.page.add",
         "trip.page.more",
