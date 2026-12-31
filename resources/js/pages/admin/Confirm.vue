@@ -1,11 +1,10 @@
 <script setup lang="ts">
-// The door of `/admin`: the password, or a passkey of this account, before the panel opens. The confirmation is the
-// server's and holds for two hours on this device; a change sent after that is not made, and lands here with a notice.
+// Open the panel with a password or an approved passkey. Only a password can lead to the optional approval step.
 import '../../../css/admin.css';
-import { router, useForm, usePage } from '@inertiajs/vue3';
-import { computed, onMounted, ref } from 'vue';
+import { Link, router, useForm, usePage } from '@inertiajs/vue3';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
 import { errorText, focusFirstInvalid, type AuthProps } from '../../account';
-import { PasskeyError, loginWithPasskey, passkeysSupported } from '../../account/passkeys';
+import { PasskeyError, approveAdminPasskey, loginWithPasskey, passkeysSupported } from '../../account/passkeys';
 import AccountShell from '../../components/AccountShell.vue';
 import ForgotPasswordLink from '../../components/ForgotPasswordLink.vue';
 import TextField from '../../components/TextField.vue';
@@ -13,37 +12,51 @@ import AppIcon from '../../components/ui/AppIcon.vue';
 import SaidLine from '../../components/ui/SaidLine.vue';
 import { useI18n, type LanguageLink } from '../../i18n';
 
-/**
- * `passkeys`: whether the account has one that may open the door. `reenrol`: it has passkeys, but every one was added
- * without the door open, so none may. `canReset`: the site can send the link for a forgotten password.
- */
+/** The same account can have passkeys that already work here and others it can still approve. */
 const props = defineProps<
-    { languages: LanguageLink[]; passkeys: boolean; reenrol: boolean; canReset: boolean } & AuthProps
+    { languages: LanguageLink[]; passkeys: boolean; canApprove: boolean; canReset: boolean } & AuthProps
 >();
 
 const i18n = useI18n();
 const { t, path } = i18n;
 const page = usePage();
-const form = useForm({ password: '' });
+const form = useForm({ password: '', offer_passkey: false });
 
-// The server flashes the key of a text (`admin.confirm.again`) when it stopped a change.
 const notice = computed(() => {
     const key = page.flash?.notice;
     return typeof key === 'string' && i18n.has(key) ? t(key) : null;
 });
 
+// Both skipping and approving lead back to the page the server remembered.
+const destination = computed(() => {
+    const url = page.flash?.admin_continue;
+    return typeof url === 'string' ? url : null;
+});
 const supported = ref(false);
-onMounted(() => (supported.value = props.passkeys && passkeysSupported()));
+onMounted(() => (supported.value = passkeysSupported()));
 
+const approve = useTemplateRef<HTMLButtonElement>('approve');
+const offer = useTemplateRef<HTMLElement>('offer');
+const approved = ref(false);
 const passkeyError = ref<string | null>(null);
 const asking = ref(false);
+let controller: AbortController | undefined;
+onBeforeUnmount(() => controller?.abort());
 
 async function press() {
-    // The last message goes first, so that the same failure twice is announced twice.
+    if (asking.value || form.processing) return;
     passkeyError.value = null;
     asking.value = true;
+    controller = new AbortController();
     try {
-        router.visit(await loginWithPasskey(path, { at: '/admin/confirm/passkey' }));
+        if (destination.value) {
+            await approveAdminPasskey(path, controller.signal);
+            approved.value = true;
+            await nextTick();
+            offer.value?.querySelector('a')?.focus();
+        } else {
+            router.visit(await loginWithPasskey(path, { at: '/admin/confirm/passkey' }));
+        }
     } catch (error) {
         const reason = error instanceof PasskeyError ? error.reason : null;
         passkeyError.value =
@@ -57,8 +70,18 @@ async function press() {
     }
 }
 
-function submit() {
+function submit(event: SubmitEvent) {
+    if (asking.value || form.processing) return;
+    // A password manager may have filled the field without dispatching an input event.
+    form.password = new FormData(event.currentTarget as HTMLFormElement).get('password')?.toString() ?? '';
+    form.offer_passkey = supported.value && props.canApprove;
+    passkeyError.value = null;
     form.post(path('/admin/confirm'), {
+        onSuccess: async () => {
+            form.reset('password');
+            await nextTick();
+            approve.value?.focus();
+        },
         onError: () => {
             form.reset('password');
             void focusFirstInvalid();
@@ -69,10 +92,39 @@ function submit() {
 
 <template>
     <AccountShell :languages="languages">
-        <form class="admin-door" novalidate @submit.prevent="submit">
+        <section v-if="destination" ref="offer" class="admin-door">
+            <h1>{{ t('admin.confirm.offer') }}</h1>
+            <div role="status">
+                <p class="case-note">{{ approved ? t('admin.confirm.approved') : t('admin.confirm.choice') }}</p>
+            </div>
+            <button
+                v-if="!approved"
+                ref="approve"
+                type="button"
+                class="btn primary full"
+                :disabled="asking"
+                @click="press"
+            >
+                <AppIcon name="key-round" :size="18" />{{ t('admin.confirm.approve') }}
+            </button>
+            <SaidLine :text="passkeyError" class="field-error" role="alert" />
+            <Link :href="destination" class="btn full" :class="approved ? 'primary' : 'outline'" replace>
+                {{ approved ? t('admin.confirm.continue') : t('admin.confirm.skip') }}
+            </Link>
+        </section>
+        <form v-else class="admin-door" novalidate @submit.prevent="submit">
             <h1>{{ t('admin.confirm.title') }}</h1>
             <p class="case-note">{{ t('admin.confirm.intro') }}</p>
             <SaidLine :text="notice" class="field-error" role="alert" />
+            <TextField
+                :model-value="auth.user?.email"
+                name="email"
+                type="email"
+                :label="t('account.field.email')"
+                icon="mail"
+                autocomplete="username"
+                readonly
+            />
             <TextField
                 v-model="form.password"
                 name="password"
@@ -84,16 +136,16 @@ function submit() {
                 :error="errorText(i18n, form.errors.password)"
             />
             <ForgotPasswordLink v-if="canReset" />
-            <button type="submit" class="btn primary full" :disabled="form.processing">
+            <button type="submit" class="btn primary full" :disabled="form.processing || asking">
                 {{ t('admin.confirm.submit') }}
             </button>
-            <template v-if="supported">
-                <button type="button" class="btn outline full" :disabled="asking" @click="press">
+            <template v-if="supported && passkeys">
+                <button type="button" class="btn outline full" :disabled="asking || form.processing" @click="press">
                     <AppIcon name="key-round" :size="18" />{{ t('admin.confirm.passkey') }}
                 </button>
                 <SaidLine :text="passkeyError" class="field-error" role="alert" />
             </template>
-            <p v-if="reenrol" class="case-note">{{ t('admin.confirm.reenrol') }}</p>
+            <p v-if="supported && canApprove" class="case-note">{{ t('admin.confirm.hint') }}</p>
         </form>
     </AccountShell>
 </template>

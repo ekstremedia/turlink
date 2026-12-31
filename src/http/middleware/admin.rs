@@ -21,6 +21,7 @@ use crate::models::User;
 use crate::support::Locale;
 use crate::support::dev_site;
 use crate::support::locale::text_key;
+use crate::support::passkeys::Ceremony;
 
 /// How long a confirmation holds on a device, in seconds: two hours, however busy.
 pub const CONFIRMATION: i64 = 2 * 60 * 60;
@@ -35,11 +36,21 @@ const CONFIRMED: &str = "admin_confirmed";
 /// The session key of the page the door sends the administrator back to.
 const RETURN_TO: &str = "admin_return_to";
 
-/// Who confirmed and when.
+/// Only a password given at the door can authorise an existing passkey.
+#[derive(Serialize, Deserialize, PartialEq)]
+pub enum Proof {
+    /// The account's password was verified here.
+    Password,
+    /// An already approved passkey opened the door.
+    Passkey,
+}
+
+/// Who confirmed, when and how. Older sessions have no proof of a password.
 #[derive(Serialize, Deserialize)]
 struct Confirmation {
     user_id: u64,
     at: i64,
+    proof: Option<Proof>,
 }
 
 /// The guard of every admin route. A guest is sent to log in (a JSON client gets a `401`), and anyone
@@ -164,14 +175,17 @@ pub async fn developer_site_only(request: Request, next: Next) -> laravel::Resul
 /// Opens the door for `user_id`, after the password or a passkey was checked. The session gets a new id,
 /// as at a login, because it can do more from now on. That check is a recent sign-in too
 /// (`recent_sign_in`); the other way round it is not: no sign-in elsewhere opens the door.
-pub fn confirm(session: &Session, user_id: u64) -> laravel::Result<()> {
+pub fn confirm(session: &Session, user_id: u64, proof: Proof) -> laravel::Result<()> {
     session.regenerate()?;
+    // A pending approval belongs to the previous confirmation, even for the same account.
+    session.forget(Ceremony::AdminApproval.key());
     recent_sign_in::record(session, user_id);
     session.put(
         CONFIRMED,
         Confirmation {
             user_id,
             at: laravel::now().timestamp().as_second(),
+            proof: Some(proof),
         },
     );
 
@@ -191,7 +205,16 @@ pub fn return_to(session: &Session, locale: Locale) -> String {
 
 /// Whether this session holds a confirmation of `user_id` that has not run out.
 pub fn is_confirmed(session: &Session, user_id: u64) -> bool {
-    session.get::<Confirmation>(CONFIRMED).is_some_and(|confirmation| {
+    current(session, user_id).is_some()
+}
+
+/// Whether the current confirmation came from this administrator's password at the door.
+pub fn confirmed_by_password(session: &Session, user_id: u64) -> bool {
+    current(session, user_id).is_some_and(|confirmation| confirmation.proof == Some(Proof::Password))
+}
+
+fn current(session: &Session, user_id: u64) -> Option<Confirmation> {
+    session.get::<Confirmation>(CONFIRMED).filter(|confirmation| {
         confirmation.user_id == user_id && laravel::now().timestamp().as_second() - confirmation.at < CONFIRMATION
     })
 }
