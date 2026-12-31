@@ -101,9 +101,10 @@ photos. Reports need individual review. If any item has already been decided, th
 - A report that waits for a line the route no longer has cannot be published. The page says which version it is about. If
   it still applies, dismiss it and ask the sender to report it again.
 
-With a real mailer, the sender gets a receipt and a decision email. The report alert to administrators links
-to the queue and contains no message, location or photos. For a route it holds the title, a drawing of
-the line with blue pins for places and, to administrators, the sender's username.
+With a real mailer, administrators get an email about each submission. The sender gets a receipt and a decision email.
+Each administrator gets alerts in the language of their last website sign-in, with Bokmål as the default.
+The report alert to administrators links to the queue and contains no message, location or photos. For a route it holds
+the title, a drawing of the line with blue pins for places and, to administrators, the sender's username.
 When an edit is published, the editor and the original uploader each receive the editor's note and one comparison
 in their own language. Purple cameras on the drawing mark the public photo positions on the updated route.
 The drawing highlights changed features and fades the rest. Photo changes count from the previous approval.

@@ -1,12 +1,39 @@
 //! The emails the site sends to its accounts, each in the language of the page that asked for it. The views
 //! are `resources/views/mail/`; the framework renders the plain-text version from the same one.
 
-use laravel::mail::{Mailable, Message};
-use laravel::view::{data, view};
+use laravel::mail::{Attachment, Mailable, Message};
+use laravel::view::{ViewData, data, view};
 
 use crate::http::handlers::{friends, profile};
 use crate::support::Locale;
 use crate::support::public_pages::PublicPage;
+
+/// Publication is the end of the trail. All other notices show its start.
+pub(crate) enum Header {
+    /// The walker setting out.
+    Trailhead,
+    /// The walker on the peak.
+    Summit,
+}
+
+impl Header {
+    /// Embed the existing icon and just one illustration. Static bytes need no file access in a worker.
+    pub(crate) fn render(self, message: Message, template: &str, mut data: ViewData) -> Message {
+        let (name, scene): (_, &[u8]) = match self {
+            Self::Trailhead => ("trailhead.jpg", include_bytes!("../resources/mail/trailhead.jpg")),
+            Self::Summit => ("summit.jpg", include_bytes!("../resources/mail/summit.jpg")),
+        };
+        let icon = include_bytes!("../public/icons/gpx-192.png");
+        let header_id = laravel::str::uuid().to_string();
+        let icon_id = laravel::str::uuid().to_string();
+        data.insert("header", format!("cid:{header_id}"));
+        data.insert("icon", format!("cid:{icon_id}"));
+        message
+            .embed(header_id, Attachment::from_bytes(scene, name))
+            .embed(icon_id, Attachment::from_bytes(icon.as_slice(), "turlink-icon.png"))
+            .view(view(template, data))
+    }
+}
 
 /// The account event, without device details, addresses, authentication material or location.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -43,7 +70,8 @@ impl Mailable for SecurityMail {
             Change::PasswordReset => locale.t("mail.security.password_reset"),
             Change::EmailChanged => locale.t("mail.security.email_changed"),
         };
-        Ok(Message::new().subject(subject).view(view(
+        Ok(Header::Trailhead.render(
+            Message::new().subject(subject),
             "mail.security",
             data! {
                 lang => locale.code(),
@@ -54,7 +82,7 @@ impl Mailable for SecurityMail {
                 fallback => locale.t("mail.reset.fallback"),
                 url => format!("{}{}", laravel::config().app.url.trim_end_matches('/'), locale.path(profile::PATH)),
             },
-        )))
+        ))
     }
 }
 
@@ -76,8 +104,9 @@ impl Mailable for ResetPasswordMail {
         let subject = locale.t("mail.reset.subject");
         let body = locale.t("mail.reset.body").replace("{username}", &self.username);
 
-        Ok(Message::new().subject(subject).view(view(
-            "mail.reset-password",
+        Ok(Header::Trailhead.render(
+            Message::new().subject(subject),
+            "mail.security",
             data! {
                 lang => locale.code(),
                 title => subject,
@@ -87,7 +116,7 @@ impl Mailable for ResetPasswordMail {
                 fallback => locale.t("mail.reset.fallback"),
                 url => self.url,
             },
-        )))
+        ))
     }
 }
 
@@ -104,7 +133,8 @@ impl Mailable for VerifyEmail {
     fn build(&self) -> laravel::Result<Message> {
         let locale = self.locale;
         let subject = locale.t("mail.verify.subject");
-        Ok(Message::new().subject(subject).view(view(
+        Ok(Header::Trailhead.render(
+            Message::new().subject(subject),
             "mail.verify",
             data! {
                 lang => locale.code(),
@@ -116,7 +146,7 @@ impl Mailable for VerifyEmail {
                 url => format!("{}{}", laravel::config().app.url.trim_end_matches('/'), locale.path(profile::PATH)),
                 note => locale.t("mail.verify.note"),
             },
-        )))
+        ))
     }
 }
 
@@ -152,12 +182,13 @@ impl Mailable for AccountNotice {
             laravel::config().app.url.trim_end_matches('/'),
             locale.path(page)
         );
-        Ok(Message::new().subject(title).view(view(
+        Ok(Header::Trailhead.render(
+            Message::new().subject(title),
             "mail.base",
             data! {
                 lang => locale.code(), title, body, button, url,
                 fallback => locale.t("mail.reset.fallback"),
             },
-        )))
+        ))
     }
 }

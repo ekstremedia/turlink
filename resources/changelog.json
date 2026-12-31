@@ -1,5 +1,6 @@
 {
     "web": [
+        "changelog.note.mail_design",
         "changelog.note.report_dialog",
         "changelog.note.heat_walks",
         "changelog.note.walk_place_photos",

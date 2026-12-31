@@ -7,6 +7,9 @@ written as [Release notes](docs/changelog.md) says.
 
 - Round sharp bends and soften short zigzags on the heatmap without changing the saved walks or their heat counts (#48).
 
+- Give account and review emails a shared illustrated layout with an embedded header, a copyable code, labelled
+  route changes and a plain text alternative. Send alerts in the language each administrator last signed in with.
+
 - Open route reports in a dialog with an optional map pin, up to three photos and a choice of audience.
   Keep private reports and their photos out of public reads. Send a receipt and let reviewers reply with every decision.
 

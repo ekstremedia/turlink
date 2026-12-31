@@ -24,6 +24,7 @@ use laravel::{db, mail, queue};
 use review_mail::{draft, mail_app, submit};
 use serde_json::{Value, json};
 use support::accounts::{administrator, door, test_password};
+use support::mail_layout::pictures;
 use support::people::{Mount, Person, Site};
 
 async fn post(app: &Application, session: &TestResponse, route: &str, body: Value) -> TestResponse {
@@ -1411,7 +1412,7 @@ async fn notifications_wait_for_commit_and_deliver_only_the_intended_content(app
                 assert!(!body.contains(private));
             }
         }
-        let [image] = message.attachments() else {
+        let [image] = pictures(message, "trailhead.jpg") else {
             panic!("expected one inline route preview")
         };
         assert_eq!(image.mime_type(), "image/png");
@@ -1441,6 +1442,7 @@ async fn notifications_wait_for_commit_and_deliver_only_the_intended_content(app
         assert!(!html.contains("map?r="));
     };
     leads_to_the_map(&sent[2], "/es");
+    assert_eq!(pictures(&sent[2], "summit.jpg").len(), 1);
     assert!(!sent[2].html().unwrap().contains("<i>Synthetic</i>"));
     assert!(sent[2].text().is_some());
     let report = site
@@ -1475,7 +1477,7 @@ async fn notifications_wait_for_commit_and_deliver_only_the_intended_content(app
     assert_eq!(sent[5].subject(), Locale::Nn.t("mail.reviews.report"));
     leads_to_the_map(&sent[5], "/nn");
     for message in &sent[3..] {
-        assert!(message.attachments().is_empty());
+        assert!(pictures(message, "trailhead.jpg").is_empty());
         for body in [message.html().unwrap(), message.text().unwrap()] {
             assert!(!body.contains("Confidential details"));
             assert!(!body.contains("Synthetic"));
@@ -1700,7 +1702,7 @@ async fn a_route_edit_has_a_private_review_and_a_localized_diff_for_both_partici
         let notice = sent[before..].iter().find(|m| m.has_to(&person.user.email)).unwrap();
         assert_eq!(notice.subject(), locale.t("mail.reviews.edit_published"));
         assert!(!notice.html().unwrap().contains("<b>WC</b>"));
-        let bytes = notice.attachments()[0].bytes().await?;
+        let bytes = pictures(notice, "summit.jpg")[0].bytes().await?;
         let mut reader = png::Decoder::new(std::io::Cursor::new(bytes)).read_info().unwrap();
         let mut pixels = vec![0; reader.output_buffer_size().unwrap()];
         reader.next_frame(&mut pixels).unwrap();
@@ -1715,7 +1717,8 @@ async fn a_route_edit_has_a_private_review_and_a_localized_diff_for_both_partici
                 "Marked the facilities near the bridge",
                 "Bridge",
                 locale.t("trip.story.toilet"),
-                locale.t("mail.reviews.line_changed"),
+                locale.t("mail.reviews.changed"),
+                locale.t("community.editor.amend_line"),
                 &format!("@{}", editor.username()),
                 &format!("/kart?r={id}"),
             ] {
@@ -1914,7 +1917,7 @@ async fn direct_route_photos_wait_for_an_admin(app: Application) -> laravel::Res
             let html = sent[before].html().unwrap();
             assert!(html.contains("River") && html.contains("Bildebidrag godkjent") && html.contains(&route));
             assert!(!html.contains(&id));
-            assert_eq!(html.matches("src=\"cid:").count(), 2);
+            assert_eq!(pictures(&sent[before], "trailhead.jpg").len(), 2);
             for body in [html, sent[before].text().unwrap()] {
                 assert!(body.contains("100 m fra start"), "{body}");
             }
@@ -1931,7 +1934,7 @@ async fn direct_route_photos_wait_for_an_admin(app: Application) -> laravel::Res
             assert_eq!(sent.len(), before + 1);
             assert!(sent[before].has_to(owner.user.email.as_str()));
             let html = sent[before].html().unwrap();
-            assert!(!html.contains("cid:"));
+            assert!(pictures(&sent[before], "trailhead.jpg").is_empty());
             assert!(html.contains("Too blurry &lt;b&gt;here&lt;/b&gt;") && html.contains("River"));
             assert!(!html.contains(&id));
         }
@@ -2021,7 +2024,7 @@ async fn mixed_selection_is_atomic(app: Application) -> laravel::Result<()> {
     assert_eq!(sent.len(), before + 2);
     let approved = sent[before + 1].html().unwrap();
     assert!(approved.contains("Bildebidrag godkjent"));
-    assert_eq!(approved.matches("src=\"cid:").count(), 4);
+    assert_eq!(pictures(&sent[before + 1], "trailhead.jpg").len(), 4);
     assert!(approved.contains("Bilde 2 av 2"));
     send(&[other], &ids[4..], "approve_selected").await.assert_ok();
     app.get("/admin/turforslag")
@@ -2164,8 +2167,9 @@ async fn approval_cards_follow_the_route_and_strip_camera_metadata(app: Applicat
     );
     assert!(html.find(" m fra start").unwrap() < html.find("km fra start").unwrap());
     assert!(!message.text().unwrap().contains("cid:"));
-    assert_eq!(message.attachments().len(), 4);
-    for pair in message.attachments().as_chunks::<2>().0 {
+    let cards = pictures(message, "trailhead.jpg");
+    assert_eq!(cards.len(), 4);
+    for pair in cards.as_chunks::<2>().0 {
         assert_eq!(pair[0].mime_type(), "image/avif");
         assert_eq!(pair[1].mime_type(), "image/png");
         let bytes = pair[0].bytes().await?;
@@ -2253,6 +2257,41 @@ async fn obsolete_catalogue_photos_cannot_be_approved(app: Application) -> larav
         )
         .await
         .assert_status(409);
+    }
+    Ok(())
+}
+
+#[laravel::test(app=mail_app)]
+async fn route_and_report_alerts_use_each_reviewers_language(app: Application) -> laravel::Result<()> {
+    let mail = mail::fake();
+    let site = Site::on(&app, Mount::Account);
+    let owner = site.person("sender").await?;
+    let mut reviewers = Vec::new();
+    for locale in Locale::ALL {
+        let admin = administrator(&format!("reviewer_{}", locale.code())).await?;
+        let id = admin.id;
+        let code = locale.code();
+        db::query!("UPDATE users SET friend_mail_locale = {code} WHERE id = {id}")
+            .statement()
+            .await?;
+        reviewers.push((admin, locale));
+    }
+    let session = door(&app, &reviewers[0].0).await;
+    let (route, version) = submit(&site, &owner, "Example").await?;
+    decide(&app, &session, &[version], "approve_selected").await.assert_ok();
+    hazard(&site, &owner, &route, version, "Private report").await;
+    let sent = mail.sent::<ReviewNotice>();
+    for (admin, locale) in reviewers {
+        let alerts = sent.iter().filter(|m| m.has_to(&admin.email)).collect::<Vec<_>>();
+        assert_eq!(alerts.len(), 2);
+        assert!(alerts[0].subject().starts_with(locale.t("mail.reviews.route_alert")));
+        assert_eq!(alerts[1].subject(), locale.t("mail.reviews.alert"));
+        for alert in alerts {
+            for body in [alert.html().unwrap(), alert.text().unwrap()] {
+                assert!(body.contains(&locale.path("/admin/turforslag")));
+                assert!(!body.contains("Private report"));
+            }
+        }
     }
     Ok(())
 }

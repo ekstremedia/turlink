@@ -28,6 +28,24 @@ The same program also runs as the queue workers that send mail and tidy up.
 | `crates/` | `turlink-core`, the maths, and `turlink-wasm`, the same for the browser |
 | `lang/` | The texts, in four languages |
 
+## Email
+
+Account mail in `src/mail.rs` and review mail in `src/community_mail.rs` share
+[`mail.base`](../resources/views/mail/base.html). The views are ordinary HTML. Keep the layout in presentation
+tables and the essential styles inline so the card works when a client removes the stylesheet. Use the dark and
+narrow screen rules for adjustments. The heading, button, verification code and review decision are text.
+
+`Header::render` embeds the TurLink icon and one of the two [illustrations](../resources/mail) from
+[the mail designs](https://github.com/ekstremedia/turlink/issues/40). The walker reaches the summit for a published
+route or edit. Every image, including a route preview, uses a content ID in the message. Opening mail needs no
+request to TurLink. The framework renders the same view with `mail_text` set for the plain text part. Keep a single
+link there and leave out the images.
+
+Run `cargo test --test account_mail --test email_verification --test password_resets --test admin_reviews` with
+the [test database](testing.md#databases). Inspect synthetic messages from the fake mailer in light and dark mode,
+at phone and desktop widths, with pictures on and off, and as plain text. Check long names, a reset link and the
+editor's changes. Browser previews do not cover the changes that mail clients make to HTML.
+
 ## A page request
 
 The front page is a route in `src/routes/pages.rs`, where nothing has a session or a cookie.
