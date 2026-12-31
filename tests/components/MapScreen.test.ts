@@ -2437,6 +2437,19 @@ describe('returning to the map', () => {
         expect(map.cameras).toEqual([]);
     });
 
+    it('restores the link’s overrides but reads a manually changed switch from the latest settings', async () => {
+        window.history.replaceState({}, '', '/kart#12/60.2/10.3&-huts&-peaks');
+        const first = await mountScreen();
+        first.ctl.setSetting('peaks', true);
+        await settle();
+        unmountPages();
+        window.history.replaceState({}, '', '/kart');
+        const next = await mountScreen(setupMap({ settings: { peaks: false, huts: true } }));
+        expect(next.ctl.state.viewOverlay).not.toHaveProperty('peaks');
+        expect(next.ctl.state.viewOverlay.huts).toBe(false);
+        expect(location.hash).toBe('#12/60.2/10.3&-huts&-peaks');
+    });
+
     it('keeps an explicit view or finder ahead of the last view', async () => {
         window.history.replaceState({}, '', '/kart#14/61.5/8.8&-huts');
         await mountScreen();

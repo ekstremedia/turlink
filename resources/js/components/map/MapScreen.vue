@@ -30,7 +30,7 @@ import { useI18n, type LanguageLink } from '../../i18n';
 import { viewReset } from '../../map/forget-view';
 import { createMapView, type MapCamera } from '../../map/view';
 import { encodeRouteId, readView, writeView, type MapViewLink } from '../../map/view-link';
-import { rememberView } from '../../map/view-memory';
+import { overlayOf, rememberView, type RememberedView } from '../../map/view-memory';
 import { createViewWriter } from '../../map/view-writer';
 import { useLeaving } from '../../motion';
 import type { Controller } from '../../record/controller';
@@ -77,7 +77,7 @@ import ZonePlacing from './ZonePlacing.vue';
 const props = defineProps<{
     ctl: Controller;
     /** A bare address may return to this tab's view after local walk recovery. */
-    returnView?: MapViewLink | null;
+    returnView?: RememberedView | null;
     languages: LanguageLink[];
     tilesUrl: string;
     storage: 'device' | 'memory';
@@ -123,11 +123,13 @@ const cameraOf = (link: MapViewLink): MapCamera => ({
     pitch: link.pitch,
     mode: link.mode,
 });
-const overlayOf = (link: MapViewLink) => ({
-    layer: link.layer,
-    contours: link.details.contours,
-    huts: link.details.huts,
-    peaks: link.details.peaks,
+
+/** The layers on screen come from the link where it still applies, otherwise from the latest settings. */
+const shownLayer = () => visibleLayer(state);
+const shownDetails = () => ({
+    contours: state.viewOverlay.contours ?? state.settings.contours,
+    huts: state.viewOverlay.huts ?? state.settings.huts,
+    peaks: state.viewOverlay.peaks ?? state.settings.peaks,
 });
 
 // Read the initial fragment before `MapCanvas` mounts so the map starts on the link's camera, layer and details
@@ -136,15 +138,16 @@ const overlayOf = (link: MapViewLink) => ({
 let linkRouteSeq = 0;
 const writer = createViewWriter();
 const initialFragment = readView(location.hash);
-if (
-    props.returnView &&
-    !location.hash &&
-    !location.search &&
-    state.recorder.phase === 'idle' &&
-    !props.ctl.trips.state.follow
-) {
-    initialFragment.view = props.returnView;
-    writer.write(writeView(props.returnView));
+const restored =
+    !location.hash && !location.search && state.recorder.phase === 'idle' && !props.ctl.trips.state.follow
+        ? props.returnView
+        : null;
+if (restored) {
+    props.ctl.setViewOverlay(restored.overlay);
+    initialFragment.view = { ...restored.view, layer: shownLayer(), details: shownDetails() };
+    writer.write(writeView(initialFragment.view));
+} else if (initialFragment.view) {
+    props.ctl.setViewOverlay(overlayOf(initialFragment.view));
 }
 // Publication mail has only an id. A shared camera, walk or finder link takes precedence.
 // Consume the query so reopening or sharing another view cannot resurrect the mailed route.
@@ -164,7 +167,6 @@ if (requested.length) {
 }
 const initialRoute = initialFragment.view?.route ?? mailed;
 const initialCamera = initialFragment.view ? cameraOf(initialFragment.view) : null;
-if (initialFragment.view) props.ctl.setViewOverlay(overlayOf(initialFragment.view));
 if ((initialRoute || initialFragment.find) && state.recorder.phase === 'idle') {
     props.ctl.openPanel('finder');
     if (initialRoute) {
@@ -181,16 +183,6 @@ let touched = !!ui.linkRoute?.frame;
 /** Non-zero while `onHashChange` applies a pasted link, so its synchronous camera/overlay updates do not overwrite it. */
 let applyingHash = 0;
 
-/** Effective base layer on show: a view link's overlay over the saved setting. */
-const shownLayer = () => visibleLayer(state);
-
-/** Effective map details on show: a view link's overlay over the saved settings. */
-const shownDetails = () => ({
-    contours: state.viewOverlay.contours ?? state.settings.contours,
-    huts: state.viewOverlay.huts ?? state.settings.huts,
-    peaks: state.viewOverlay.peaks ?? state.settings.peaks,
-});
-
 /**
  * Selected public route or outing UUID for the view link (`r=`): the public preview on show, else the public outing
  * or route being followed. Private trips (`source === 'trip'`) and share links (`source === 'link'`) never enter.
@@ -206,9 +198,9 @@ const followedRoute = (): string | null => {
     return hash >= 0 ? id.slice(0, hash) : id;
 };
 
-/** The camera, visible layers and selected public route, or `null` before the map is up. */
+/** Use the link's camera if account settings arrive while the map is still starting. */
 function currentView() {
-    const camera = view.camera();
+    const camera = view.camera() ?? linkedView;
     if (!camera) return null;
     return {
         ...camera,
@@ -229,7 +221,7 @@ function saveView() {
     const { follow, review } = props.ctl.trips.state;
     if (state.recorder.phase !== 'idle' || review || (follow && follow.source !== 'outing')) return;
     const last = touched && !applyingHash ? currentView() : linkedView;
-    if (last) rememberView(last);
+    if (last) rememberView(last, state.viewOverlay);
 }
 
 /**
@@ -278,8 +270,8 @@ watch(
     () => [shownLayer(), shownDetails(), state.account] as const,
     ([layer, details, account], [prevLayer, prevDetails, prevAccount]) => {
         if (applyingHash > 0) return;
-        // Ignore account-discovery adoption (`choices.adopt`), which updates `state.account` and `state.settings` together.
-        if (account !== prevAccount) return;
+        // Account discovery can update a restored address, but must never give an untouched start view a hash.
+        if (account !== prevAccount && !restored) return;
         const changed =
             layer !== prevLayer ||
             details.contours !== prevDetails.contours ||

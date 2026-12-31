@@ -253,8 +253,9 @@ have. It reads only what is after the `#`. `tests/fixtures/map-links.json` holds
 - `#walk=<code>` starts to follow a shared trip and is then taken out of the address. `#find` opens the finder.
 
 When the map closes, `map/view-memory.ts` keeps the last view in this tab's `sessionStorage`. It uses the same
-camera, layer switches and public route as a view link. A quick departure reads the camera directly, even while
-an address update is waiting. An untouched start view and the first automatic position are never saved.
+camera, layer switches and public route as a view link. Only switches still controlled by a link override the
+latest device and account choices. A quick departure reads the camera directly, even while an address update
+is waiting. An untouched start view and the first automatic position are never saved.
 
 A bare `/kart` in any language checks for a recording on the device before using the saved view. A recording,
 a followed walk or an address with its own query or fragment takes precedence. The saved view goes through the

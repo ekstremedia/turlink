@@ -73,6 +73,7 @@ test('what one device chooses, the account’s next device shows', async ({ page
         await choose(other, 'peaks');
         await openPanel(page);
         await stands(page, { ...chosen, peaks: false });
+        await expect(page).toHaveURL(/&-peaks(?:&|$)/);
     } finally {
         await context.close();
     }
