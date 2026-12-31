@@ -1,6 +1,6 @@
 /** Check the contribution locally or against the current pull request on GitHub. No dependencies or credentials. */
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 const read = (path) => readFileSync(path, 'utf8');
@@ -97,7 +97,11 @@ function checkGitHub() {
     return errors;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// The contribution workflow uses the runner's Node. Older versions lack import.meta.main and resolve symlinks
+// in the module URL but leave them in argv, including macOS temporary directories.
+const isMain =
+    import.meta.main ?? (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href);
+if (isMain) {
     const [, , file, base = 'origin/main'] = process.argv;
     const errors = file === '--github' ? checkGitHub() : checkChange(read(file), git('merge-base', 'HEAD', base));
     for (const error of errors) console.error(error);
