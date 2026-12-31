@@ -7,6 +7,7 @@ written as [Release notes](docs/changelog.md) says.
 
 - Run the full test suites once for what a pull request changes. A later update from `main` that leaves those changes as
   they were gets a short run. The label `full-ci` asks for everything, and `main` always gets it.
+  The Docker image includes `jq` so the “All checks” test also runs locally.
 
 - Round sharp bends and soften short zigzags on the heatmap without changing the saved walks or their heat counts (#48).
 

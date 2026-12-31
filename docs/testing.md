@@ -54,6 +54,9 @@ npx playwright install --only-shell chromium    # once, unless CHROME names a he
 make verify
 ```
 
+The “All checks” test in `tests/ci.test.mjs` runs the workflow’s `jq` command. The app image includes `jq`.
+On the host, install it if it is missing (`brew install jq` on macOS).
+
 The full suite needs both `psql` and `pg_dump`. Use PostgreSQL 19 clients with the Docker stack. On macOS,
 `brew install libpq` supplies both. `make verify` checks the usual Homebrew locations after your PATH.
 For individual checks on a Mac, add the tools to the current shell with
