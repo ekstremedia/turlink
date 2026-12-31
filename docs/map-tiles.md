@@ -153,8 +153,9 @@ Check it with `curl -r 0-6 https://example.com/tiles/basemap-2026-12.pmtiles`, w
 1. Build with a new `--version`.
 2. Run `make tiles-fixtures`, set `TILES_VERSION` in `resources/map/style.mjs`, and run `npm run map`.
 3. Run `npm run fixtures:terrain` and `npm run fixtures`: the invented walk takes its heights from the test tiles.
-4. Replace the old version where tests name it, and update `NOTICE` if a source changed. Run `npm test` and
-   `cargo test --test tiles`.
+4. Replace the old version where tests name it, and update `NOTICE` if a source changed. Run
+   `node --test tests/tiles.test.mjs tests/addresses.test.mjs tests/fixtures.test.mjs tests/terrain_heights.test.mjs`
+   and `cargo test --test tiles`.
 5. Copy the two archives to the server, check them, then deploy the new style.
 6. Keep the old archives for some months. A page or an app reads the style once and holds on to it, so one that has stayed
    open goes on asking for the edition it began with, and gets an empty map without a word when the file is gone. Each

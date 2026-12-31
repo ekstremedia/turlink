@@ -15,6 +15,7 @@
         "share-image": "node bin/make-share-image.mjs",
         "build": "npm run build:wasm && vp build && npm run build:sources && npm run build:sw",
         "types:check": "vue-tsc --noEmit",
+        "pretest": "sh bin/agent/whole-suite.sh 'npm test'",
         "test": "node --test ${GITHUB_ACTIONS:+--test-concurrency=2} tests/*.test.mjs",
         "test:guide": "node bin/agent/check-guide.mjs",
         "mcp:review": "node bin/agent/check-guide.mjs --reviewed",

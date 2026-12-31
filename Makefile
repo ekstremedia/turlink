@@ -269,6 +269,7 @@ verify: export PATH := $(PATH)$(addprefix :,$(libpq_bin))
 # built app, so both builds come right before them (and never a stale server: the suite
 # starts its own from the binary built here).
 verify:
+	@bin/agent/whole-suite.sh 'make verify'
 	@bash -eu -c '. bin/lib/workspace.sh; require_development; require_test_databases'
 	npm run test:guide
 	cargo fmt --all --check
@@ -406,6 +407,7 @@ cmd: docker-only
 # create their own databases from DATABASE_URL. --no-fail-fast runs every
 # test file even when an earlier one fails.
 test: docker-only
+	@bin/agent/whole-suite.sh 'make test'
 	docker compose exec $(APP) bin/rust-tests.sh --no-fail-fast
 
 check: docker-only
