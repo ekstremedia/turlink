@@ -248,3 +248,8 @@ export async function loginWithPasskey(
 export async function confirmWithPasskey(path: Path, signal?: AbortSignal): Promise<void> {
     await signed(path, '/profile/confirm/passkey', { signal });
 }
+
+/** Prove possession of one existing passkey after entering the administrator password. */
+export async function approveAdminPasskey(path: Path, signal?: AbortSignal): Promise<void> {
+    await signed(path, '/admin/confirm/approve', { signal });
+}

@@ -13,13 +13,12 @@ use crate::support::Locale;
 /// The confirm page. Its forms post to `/admin/confirm` and under it (`routes::admin`).
 pub const PATH: &str = "/admin/bekreft";
 
-/// The confirm page in `locale`. It offers a passkey only to an account with one that may open the door
-/// (`passkeys`), and says why to one whose passkeys all may not (`reenrol`).
+/// An administrator can have both approved passkeys and others still to approve.
 pub async fn create(locale: Locale, Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
     super::title(locale, "admin.confirm.title");
     let own = Passkey::of(user.id).await?;
     let passkeys = own.iter().any(|passkey| passkey.opens_admin);
-    let reenrol = !passkeys && !own.is_empty();
+    let can_approve = own.iter().any(|passkey| !passkey.opens_admin);
 
     Ok(inertia::render(
         "admin/Confirm",
@@ -27,6 +26,7 @@ pub async fn create(locale: Locale, Authenticated(user): Authenticated<User>) ->
             // What the door and its frame show, and nothing of the panel behind it.
             messages => locale.messages(&[
                 "admin.confirm.",
+                "account.field.email",
                 "account.field.password",
                 "account.placeholder.password",
                 "account.password.",
@@ -39,7 +39,7 @@ pub async fn create(locale: Locale, Authenticated(user): Authenticated<User>) ->
             ]),
             languages => Locale::switcher(PATH),
             passkeys,
-            reenrol,
+            canApprove => can_approve,
             canReset => reset_by_email_offered(),
         },
     ))
@@ -56,7 +56,14 @@ pub async fn store(
     form: ValidRequest<ConfirmPassword>,
 ) -> laravel::Result<Redirect> {
     verify_password(&user, form.request().ip_network(), &form.password).await?;
-    admin::confirm(&session, user.id)?;
+    admin::confirm(&session, user.id, admin::Proof::Password)?;
 
-    Ok(Redirect::to(admin::return_to(&session, locale)))
+    let destination = admin::return_to(&session, locale);
+    if form.offer_passkey == Some(true) {
+        // An optional stop on the way. Only the session and a fresh assertion can approve anything.
+        inertia::flash("admin_continue", destination)?;
+        return Ok(Redirect::to(locale.path(PATH)));
+    }
+
+    Ok(Redirect::to(destination))
 }
