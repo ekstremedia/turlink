@@ -622,6 +622,10 @@ dialog:has(> .plan-desk .route-form) .modal-head h2 {
     .publish-steps li:not(:last-child)::after {
         margin-inline: 2px 6px;
     }
+    /* Give the current step room for its label before sharing the space between steps. */
+    .publish-steps li:not(:last-child) {
+        flex-basis: auto;
+    }
 }
 @media (max-width: 480px), (min-width: 771px) and (max-width: 910px) {
     .publish-classification {
