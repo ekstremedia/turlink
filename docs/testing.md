@@ -72,10 +72,10 @@ If its port is taken, choose another one with `TURLINK_TEST_PORT=18149 make veri
 | The trip API | `cargo test --test api_trips --test trips` |
 | A public page | `cargo test --test public_pages --test landing` |
 | Signup, username suggestions or the switch to login | `cargo test --test registration`, `npm run test:components -- tests/unit/registration.test.ts tests/components/Account.test.ts`, `account.spec.ts` |
-| A text | `cargo test --test locales`, `npm test` |
+| A text | `cargo test --test locales`, `node --test tests/i18n_keys.test.mjs` |
 | A table | `cargo test --test sync_tables --test mcp_role --test required_timestamps` |
-| Track maths | `cargo test -p turlink-core`, `npm test` |
-| The map screen or the recorder | `npm run test:components`, `record.spec.ts` |
+| Track maths | `cargo test -p turlink-core`, `node --test tests/core_vs_kart3d.test.mjs` |
+| The map screen or the recorder | `npm run test:components -- tests/components/MapScreen.test.ts tests/unit/recorder.test.ts`, `record.spec.ts` |
 | Layout | `tidy.spec.ts` and `accessibility.spec.ts` |
 
 To run the layout and motion checks in WebKit, install it alongside Chromium. The browser suite checks
@@ -114,6 +114,9 @@ Make up the tracks for a test (`npm run fixtures` writes ours). The only real wa
 `public/examples/` and `tests/fixtures/review-requests/`, shared on purpose. Forecasts, warnings, radar, imagery and mail are faked, and no test may ask the real service.
 
 ## Flaky or broken
+
+When retrying a browser test, name the spec even with `--last-failed`. Without a previous run Playwright ignores that
+flag. For a title alone, use `--project=app --grep 'title'` or `--no-deps --grep 'title'` to avoid running dependencies.
 
 Some browser tests measure time, and a busy machine fails them. When a spec fails, run it alone on a quiet machine. If
 it fails again, it is a failure. If it passes, say so in the pull request. CI gives a failed browser test one more try
