@@ -256,6 +256,38 @@ async fn heat_lines_keep_the_same_shape_and_counts_at_every_zoom(app: Applicatio
 }
 
 #[laravel::test]
+async fn a_close_bend_is_rounded_at_every_zoom_only_on_the_heatmap(app: Application) -> laravel::Result<()> {
+    for mount in MOUNTS {
+        let site = Site::on(&app, mount);
+        let mari = site.person("mari").await?;
+        let points = [(60., 10., false), (60., 10.001, false), (60.0005, 10.001, false)];
+        trip_through(&site, &mari, T0, &points).await;
+        let mut previous = None;
+        for zoom in [9, 14] {
+            let reply = site.get(&mari, &format!("/trips/heat?{NEAR}&z={zoom}&lines=1")).await;
+            reply.assert_ok();
+            let parts = reply.json()["trails"][0]["parts"].clone();
+            let line = parts[0]["line"].as_array().unwrap();
+            assert_eq!(parts[0]["n"], 1);
+            assert_eq!(line.first(), Some(&json!([10., 60.])));
+            assert_eq!(line.last(), Some(&json!([10.001, 60.0005])));
+            assert!(line.len() > 3 && !line.contains(&json!([10.001, 60.])));
+            if let Some(before) = previous {
+                assert_eq!(parts, before);
+            }
+            previous = Some(parts);
+        }
+        let tracks = site.get(&mari, &format!("/trips/lines?{NEAR}")).await;
+        tracks.assert_ok();
+        assert_eq!(
+            tracks.json()["features"][0]["geometry"]["coordinates"][0],
+            json!([[10., 60.], [10.001, 60.], [10.001, 60.0005]])
+        );
+    }
+    Ok(())
+}
+
+#[laravel::test]
 async fn heat_keeps_every_walk_on_a_popular_path_or_refuses_the_view(app: Application) -> laravel::Result<()> {
     for mount in MOUNTS {
         let site = Site::on(&app, mount);

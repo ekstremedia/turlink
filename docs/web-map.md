@@ -274,7 +274,8 @@ For the heatmap, `trips/model.ts` asks for `trips/heat?lines=1` after the view s
 paused. It sends a padded region on the same grid with or without hidden zones and lowers the request zoom to
 fit the region in 64 tiles. A covered view reuses the same answer for a minute at any zoom. The server draws
 from `trip_lines` and the permitted `trip_cuts`. Its fixed grid measures overlap only. The coordinates and
-colour of each stretch are independent of zoom.
+colour of each stretch are independent of zoom. The server softens bends after measuring overlap. It leaves
+the ends of each segment in place, including cuts. My tracks and the opened walk keep their own geometry.
 
 `trips/heat-trails.ts` keeps one drawing per distinct geometry. Only the lines, dots and counts reach MapLibre.
 `track-pointing.ts` uses the same local hit test as My tracks. On a line, the heatmap gets first choice,

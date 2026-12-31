@@ -1284,7 +1284,7 @@
     "changelog.note.review_list": "Opne vurderingskøar blir oppdaterte automatisk. Du får e-post ved godkjenning eller avslag.",
     "changelog.note.source_code": "Du finn kjeldekoden på framsida og kan lese om korleis du kan bidra på «Om TurLink».",
     "changelog.note.report_dialog": "Når du melder frå om ei rute, kan du merkje staden på kartet, leggje ved bilete og velje kven som får sjå meldinga.",
-    "changelog.note.heat_walks": "Varmekartet følgjer no turane dine når du zoomar, og du kan trykkje på ei linje for å opne ein tur.",
+    "changelog.note.heat_walks": "Varmekartet viser turane dine med mjukare svingar på alle zoomnivå, og du kan trykkje på ei linje for å opne ein tur.",
     "changelog.note.walk_place_photos": "Når du sender inn ei rute frå ein tur, kan du ta med bilete av stader ved sida av stien.",
     "changelog.note.in_review_map": "Ruter og stader du har sendt inn, blir viste i gult på kartet ditt til dei er vurderte.",
     "changelog.note.live_approvals": "Når eit bilete du har sendt inn blir godkjent, ser du det på kartet utan å laste sida på nytt.",
