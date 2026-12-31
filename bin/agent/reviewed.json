@@ -1161,8 +1161,8 @@
         "tests/fixtures/api/walker-search.json": "efa36760e5ddb0dd13f0dc34",
         "tests/browser/big.spec.ts": "afc59b8e50a98a170399d93f",
         "tests/test_databases.rs": "94b0fed715e2ec96ddc1538c",
-        "docs/testing.md#Testing": "cf46d7b500fc37f86e3fc620",
-        "AGENTS.md#Checks": "3916e805938d2b2d58fd5ed1",
+        "docs/testing.md#Testing": "b866d5779c8454b036cb7965",
+        "AGENTS.md#Checks": "4925ee68840c321ddc74d249",
         "tests/fixtures/api/README.md#API response fixtures": "78768ce374184f094ef82620"
     },
     "tooling": {
@@ -1256,7 +1256,7 @@
         "docs/self-hosting.md#Backup": "9cd591a1fec51118a3656cdd",
         "CONTRIBUTING.md#Changing something": "151edf5ce3fd05951c30f60b",
         "CONTRIBUTING.md#Changes that need something extra": "9b91d1f12a19800842b30942",
-        "docs/development-workflow.md#From a change to a merge": "a732b94d7fafefa8558726d1",
+        "docs/development-workflow.md#From a change to a merge": "f3555acf73dad6c7c711cfa9",
         "docs/changelog.md#How a note is published": "c9b22dd3e03a6d56d6eb753c",
         "docs/getting-started.md#Mail": "b318a56dd587db08be5c5009",
         "docs/agent-tools.md#TurLink MCP": "43e5c306e7c19bbf5acd4f69",

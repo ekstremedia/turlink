@@ -28,7 +28,7 @@ instructions or paid review service. You are responsible for the diff and the ev
 
 - Reuse existing components. Keep the change focused and cover success, refusal and edge cases. For a bug,
   reproduce it with a failing test first. Confirm the fix with that test.
-- Choose [checks for the files you changed](testing.md). Run the relevant suites together before pushing.
+- Run [the tests of the files you changed](testing.md) together before pushing. Leave the full suites to the pipeline.
   For CI changes run `node --test tests/ci.test.mjs tests/pull_request.test.mjs`. Check bundle sizes after
   frontend builds. Always run `git diff --check` and `npm run test:guide`.
 - For UI changes, inspect actual screens or screenshots on a phone and desktop, in light and dark themes.
