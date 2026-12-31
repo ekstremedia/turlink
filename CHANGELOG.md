@@ -5,6 +5,8 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Run the pull request checks through symbolic links too, including temporary directories on macOS.
+
 - Stop coding agents that start a whole test suite locally, including browser retries that can select every test.
   Keep Rust package checks and the WebKit layout check focused. People and CI can still run the full suites.
 
