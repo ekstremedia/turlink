@@ -5,8 +5,8 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
-- Stop coding agents that start a whole test suite on somebody's machine, and tell them what to run instead. The pipeline
-  runs the suites. People are not stopped (`bin/agent/whole-suite.sh`).
+- Stop coding agents that start a whole test suite locally, including browser retries that can select every test.
+  Keep Rust package checks and the WebKit layout check focused. People and CI can still run the full suites.
 - Show a new route that waits for a reviewer in the route finder, for the person who sent it and for administrators: gold
   on the map, first in the list and marked as in review. It opens like any other route, but cannot be followed or shared.
   An administrator can publish it from there, or open it in the review queue. Approved while it is open, it turns into the

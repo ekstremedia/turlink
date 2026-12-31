@@ -17,6 +17,7 @@ Run the tests you wrote and those of the files you changed, by name:
   npx playwright test tests/browser/big.spec.ts --project=big --no-deps    (speed.spec.ts likewise)
   npx playwright test --project=app --grep @slow-3d                        (after a change to the 3D map)
 
+Name a spec even with --last-failed. For a title alone, use --project=app --grep 'title' or --no-deps --grep 'title'.
 Leave the rest to the pipeline and say so in the pull request. Only when the person you work for has asked for the whole
 suite on this machine, put TURLINK_FULL_SUITE=1 before the command.
 EOF

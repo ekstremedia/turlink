@@ -41,6 +41,7 @@ test('a run is focused when it names files or tests, and not when that is all of
         ['tests/browser/record.spec.ts:12', '--reporter=line'],
         ['--project=app', '--grep', '@slow-3d'],
         ['-t', 'a zone'],
+        ['--testNamePattern=a zone'],
         ['--list'],
         ['tests/browser/big.spec.ts', '--project=big', '--no-deps'],
         files(MOST_FILES),
@@ -58,6 +59,34 @@ test('a run is focused when it names files or tests, and not when that is all of
         files(MOST_FILES + 1),
     ])
         assert.ok(!isFocused(args), args.join(' '));
+});
+
+test('a retry needs a selection even in a fresh checkout with no last-run file', () => {
+    assert.ok(!isFocused(['--last-failed']));
+    assert.ok(!isFocused(['--project=app', '--last-failed']));
+    assert.ok(!isFocused(['--last-failed', '--last-failed-file', 'previous.test.json']));
+    assert.ok(isFocused(['tests/browser/record.spec.ts', '--last-failed']));
+    assert.ok(isFocused(['--last-failed', '--list']));
+});
+
+test('a title can select a timing project and pull in the entire app', () => {
+    for (const project of [['--project', 'speed'], ['--project=big'], ['--project', 'app', 'speed'], []]) {
+        const args = [...project, '--grep', 'usable preview'];
+        assert.ok(!isFocused(args), args.join(' '));
+        assert.ok(isFocused([...args, '--no-deps']), args.join(' '));
+    }
+    assert.ok(isFocused(['--project', 'app', '-g', 'a walk']));
+    assert.ok(!isFocused(['--project=speed', '--grep=usable preview']));
+    assert.ok(!isFocused(['--grep', 'speed.spec.ts']));
+    assert.ok(isFocused(['--grep', '@slow-3d']));
+    assert.ok(isFocused(['--project=speed', '--no-deps']));
+});
+
+test('the WebKit check suggested by check_plan runs on its own', () => {
+    assert.ok(isFocused(['--project=webkit']));
+    assert.ok(isFocused(['--project', 'webkit']));
+    assert.ok(!isFocused(['--project=webkit', '--project=app']));
+    assert.ok(!isFocused(['--project', 'webkit', 'app']));
 });
 
 test('every command that starts a suite asks first', () => {

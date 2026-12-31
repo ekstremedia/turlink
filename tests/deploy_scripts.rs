@@ -1311,7 +1311,7 @@ fn verify_runs_the_entire_suite_in_a_local_checkout() {
 }
 
 /// `bin/rust-tests.sh` with a `cargo` that has nextest or not, and whose tests pass or fail.
-fn rust_tests(has_nextest: bool, status: i32, vars: &[(&str, &str)]) -> Run {
+fn rust_tests(has_nextest: bool, status: i32, args: &[&str], vars: &[(&str, &str)]) -> Run {
     use std::os::unix::fs::PermissionsExt;
     let checkout = Checkout::without_env();
     let tools = checkout.dir.join("tools");
@@ -1330,28 +1330,54 @@ case \"$*\" in *--doc) exit 0 ;; *) exit {status} ;; esac
 
     checkout.run_with(
         "bash",
-        &["bin/rust-tests.sh", "--no-fail-fast"],
+        &[&["bin/rust-tests.sh"][..], args].concat(),
         &[&[("PATH", path.as_str())], vars].concat(),
     )
 }
 
 #[test]
 fn the_rust_tests_run_with_nextest_and_without_it() {
+    let args = &["--no-fail-fast"];
     let with = "TOOL cargo nextest run --workspace --no-fail-fast (all)\nTOOL cargo test --workspace --doc (all)\n";
-    let run = rust_tests(true, 0, &[]);
+    let run = rust_tests(true, 0, args, &[]);
     assert!(run.ok, "{}", run.stderr);
     assert_eq!(run.stdout, with);
     // A failure is the answer, and the documentation's examples are tried all the same.
-    let run = rust_tests(true, 100, &[]);
+    let run = rust_tests(true, 100, args, &[]);
     assert!(!run.ok);
     assert_eq!(run.stdout, with);
-    let run = rust_tests(true, 0, &[("RUST_TEST_THREADS", "4")]);
+    let run = rust_tests(true, 0, args, &[("RUST_TEST_THREADS", "4")]);
     assert_eq!(run.stdout, with.replace("all", "4"));
 
-    let run = rust_tests(false, 0, &[]);
+    let run = rust_tests(false, 0, args, &[]);
     assert!(run.ok && run.stderr.contains("cargo install cargo-nextest --locked"));
     assert_eq!(run.stdout, "TOOL cargo test --workspace --no-fail-fast (all)\n");
-    assert!(!rust_tests(false, 101, &[]).ok);
+    assert!(!rust_tests(false, 101, args, &[]).ok);
+}
+
+#[test]
+fn focused_rust_tests_do_not_expand_to_other_packages_or_all_doctests() {
+    let agent = &[("CODEX_THREAD_ID", "test")];
+    for (nextest, runner) in [(true, "nextest run"), (false, "test")] {
+        for args in [
+            &["-p", "turlink-core"][..],
+            &["--package", "turlink-core"],
+            &["--package=turlink-core"],
+        ] {
+            let run = rust_tests(nextest, 0, args, agent);
+            assert!(run.ok, "{}", run.stderr);
+            assert_eq!(run.stdout, format!("TOOL cargo {runner} {} (all)\n", args.join(" ")));
+        }
+        let run = rust_tests(nextest, 0, &["--test", "api_trips"], agent);
+        assert!(run.ok, "{}", run.stderr);
+        assert_eq!(
+            run.stdout,
+            format!("TOOL cargo {runner} --workspace --test api_trips (all)\n")
+        );
+
+        let run = rust_tests(nextest, 0, &["-p", "turlink-core", "--workspace"], agent);
+        assert!(!run.ok && run.stderr.contains("Stopped:") && run.stdout.is_empty());
+    }
 }
 
 #[test]

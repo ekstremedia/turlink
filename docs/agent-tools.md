@@ -7,11 +7,15 @@ testing friends and live positions. Everything runs on your machine and needs no
 ## Whole test suites
 
 An agent that starts a whole suite makes a person wait for what the pipeline does anyway. `bin/agent/whole-suite.sh` stops
-`make verify`, `make test`, `npm test`, `bin/rust-tests.sh`, and a component or browser run that names no test. It knows an
-agent by the variable that its tool sets for the commands it runs: `CLAUDECODE`, `CODEX_THREAD_ID` or `ANTIGRAVITY_AGENT`.
+`make verify`, `make test`, `npm test` and unfiltered runs of `bin/rust-tests.sh`, component tests and browser tests.
+It knows an agent by the variable its tool sets for commands it runs (`CLAUDECODE`, `CODEX_THREAD_ID` or `ANTIGRAVITY_AGENT`).
 People and GitHub are never stopped, and `TURLINK_FULL_SUITE=1` lets an agent through when it was asked for everything.
 
-It cannot stop a plain `cargo test`, which reads nothing of ours before it starts. [The rules](../AGENTS.md#checks) cover
+Run the tests you wrote and the checks that cover the change. Use `check_plan` to find them. For browser tests,
+name the spec even with `--last-failed`, or [limit the project](testing.md#flaky-or-broken) when filtering by title.
+The WebKit layout check runs on its own. The `big` and `speed` projects need `--no-deps`.
+
+The script cannot stop a plain `cargo test`, which reads nothing of ours before it starts. [The rules](../AGENTS.md#checks) cover
 that. To add another agent, put its variable in the script and in `tests/whole_suite.test.mjs`.
 
 ## TurLink MCP

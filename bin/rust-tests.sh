@@ -5,11 +5,25 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-# A run that names a test program, a package, a filter or a test is no whole suite.
-case " $* " in
-    *' --test'[\ =]* | *' -p '* | *' --package'[\ =]* | *' -E '* | *' --filterset'[\ =]*) ;;
-    *) case "${1:--}" in -*) bin/agent/whole-suite.sh bin/rust-tests.sh ;; esac ;;
+# Both runners include every package if --workspace accompanies -p, in either order.
+scope=default
+focused=false
+case "${1:--}" in -*) ;; *) focused=true ;; esac
+for arg in "$@"; do
+    case "$arg" in
+        --) break ;;
+        --workspace|--all) scope=workspace ;;
+        -p*|--package|--package=*) [ "$scope" = workspace ] || scope=package ;;
+        --test|--test=*|-E*|--filterset|--filterset=*) focused=true ;;
+    esac
+done
+case "$scope" in
+    package) focused=true ;;
+    default) set -- --workspace "$@" ;;
 esac
+if ! "$focused"; then
+    bin/agent/whole-suite.sh bin/rust-tests.sh
+fi
 
 if cargo nextest --version >/dev/null 2>&1; then
     # nextest reads a variable of its own.
@@ -17,12 +31,14 @@ if cargo nextest --version >/dev/null 2>&1; then
         export NEXTEST_TEST_THREADS="${NEXTEST_TEST_THREADS:-$RUST_TEST_THREADS}"
     fi
     status=0
-    cargo nextest run --workspace "$@" || status=$?
-    # The examples in the documentation, which nextest leaves out. Also after a failure, so that one run tells all.
-    cargo test --workspace --doc || status=$?
+    cargo nextest run "$@" || status=$?
+    # Nextest leaves out doctests. Include them after a full run, even when a test failed.
+    if ! "$focused"; then
+        cargo test --workspace --doc || status=$?
+    fi
     exit "$status"
 else
     echo 'rust-tests: cargo-nextest is not installed, so the test programs run one after another.' >&2
     echo '            Several times as fast: cargo install cargo-nextest --locked' >&2
-    cargo test --workspace "$@"
+    cargo test "$@"
 fi
