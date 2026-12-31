@@ -24,6 +24,9 @@ pub struct ConfirmPassword {
         invalid = "account.error.password_long"
     )]
     pub(crate) password: Password,
+    /// The admin page can show the optional next step. This is a navigation hint only.
+    #[validate(invalid = "api.error.invalid")]
+    pub(crate) offer_passkey: Option<bool>,
 }
 
 /// Refuses unless `password` is `user`'s. A wrong one is counted where the login counts its own

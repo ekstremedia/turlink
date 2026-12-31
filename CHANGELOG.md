@@ -8,6 +8,9 @@ written as [Release notes](docs/changelog.md) says.
 - Restore the last map view and selected public route when returning through a plain map link in the same tab.
   Clear the view on sign-out or removal of device data (#72).
 
+- Show the account email for password managers at the admin confirmation and submit silently filled passwords.
+  After confirming with the password, administrators can approve one existing passkey by using it (#76).
+
 - Preselect up to 50 places so people publishing a route they drew do not accidentally leave its places out.
   Keep places from recordings and GPX files private until selected. Give the Sharing label room on narrow phones (#51).
 

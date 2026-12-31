@@ -522,7 +522,23 @@
     }
 }
 
-/* The door (`pages/admin/Confirm.vue`): the passkey button under the password's. */
+/* Long translations and larger text must fit the door even on a narrow screen. */
+.admin-door > .btn {
+    min-height: 50px;
+    padding-block: 8px;
+}
+.admin-door .btn {
+    white-space: normal;
+    text-align: center;
+    overflow-wrap: anywhere;
+}
+.admin-door input[readonly]:not(:focus) {
+    text-overflow: ellipsis;
+}
+.admin-door h1 {
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+}
 .admin-door > .outline {
     margin-top: 12px;
 }

@@ -1,7 +1,5 @@
-//! The door of `/admin` with a passkey: the two requests of a login's ceremony, answered by a person
-//! who is signed in already. The passkey must be that account's own and one that may open the door
-//! (`Passkey::opens_admin`). Both speak JSON, and every
-//! refusal is `account.error.passkey` on the field `credential`, as at the login.
+//! Separate challenges for opening the panel with an approved passkey and approving an existing
+//! one after a password check. Every refusal gives the same answer as a failed passkey login.
 
 use laravel::prelude::*;
 use laravel::validation::invalid;
@@ -14,28 +12,59 @@ use crate::models::User;
 use crate::support::Locale;
 use crate::support::passkeys::{self, Ceremony, Confirming};
 
+/// The route chooses which passkeys may answer and where their challenge is kept.
+#[derive(Clone, Copy)]
+pub enum Purpose {
+    /// Use a passkey that can already open the panel.
+    Open,
+    /// Approve the one passkey that answers, without extending the confirmation.
+    Approve,
+}
+
+impl Purpose {
+    fn ceremony(self) -> Ceremony {
+        match self {
+            Self::Open => Ceremony::Confirmation,
+            Self::Approve => Ceremony::AdminApproval,
+        }
+    }
+
+    // Check both requests. The password confirmation can expire while the device is asking.
+    fn check(self, session: &Session, user: &User) -> laravel::Result<Confirming> {
+        match self {
+            Self::Open => Ok(Confirming::AdminDoor),
+            Self::Approve if admin::confirmed_by_password(session, user.id) => Ok(Confirming::AdminApproval),
+            Self::Approve => invalid!(credential => "account.error.passkey"),
+        }
+    }
+}
+
 /// Starts a confirmation: the options for `navigator.credentials.get`, naming the passkeys that qualify.
 pub async fn options(
+    purpose: Purpose,
     session: Session,
     Authenticated(user): Authenticated<User>,
 ) -> laravel::Result<Json<serde_json::Value>> {
-    let Some((public_key, state)) = passkeys::start_confirmation(&user, Confirming::AdminDoor).await? else {
+    let confirming = purpose.check(&session, &user)?;
+    let Some((public_key, state)) = passkeys::start_confirmation(&user, confirming).await? else {
         invalid!(credential => "account.error.passkey");
     };
 
-    passkeys::begin(&session, Ceremony::Confirmation, state)?;
+    passkeys::begin(&session, purpose.ceremony(), state)?;
 
     Ok(Json(json!({ "publicKey": public_key })))
 }
 
-/// Checks the signed answer against the state `options` left, opens the door and says where to go.
+/// Spend this challenge even on refusal. Only opening the panel renews the session.
 pub async fn store(
+    purpose: Purpose,
     locale: Locale,
     session: Session,
     Authenticated(user): Authenticated<User>,
     request: Request,
 ) -> laravel::Result<Json<serde_json::Value>> {
-    let state = passkeys::finish::<PasskeyAuthentication>(&session, Ceremony::Confirmation);
+    let state = passkeys::finish::<PasskeyAuthentication>(&session, purpose.ceremony());
+    let confirming = purpose.check(&session, &user)?;
     let body = request
         .content()
         .and_then(|bytes| serde_json::from_slice::<Assertion>(bytes).ok());
@@ -43,13 +72,16 @@ pub async fn store(
     let (Some(state), Some(Assertion { credential })) = (state, body) else {
         invalid!(credential => "account.error.passkey");
     };
-    if passkeys::finish_confirmation(&user, Confirming::AdminDoor, &credential, state)
+    if passkeys::finish_confirmation(&user, confirming, &credential, state)
         .await?
         .is_none()
     {
         invalid!(credential => "account.error.passkey");
     }
-    admin::confirm(&session, user.id)?;
+    if matches!(purpose, Purpose::Approve) {
+        return Ok(Json(json!({})));
+    }
+    admin::confirm(&session, user.id, admin::Proof::Passkey)?;
 
     Ok(Json(json!({ "redirect": admin::return_to(&session, locale) })))
 }
