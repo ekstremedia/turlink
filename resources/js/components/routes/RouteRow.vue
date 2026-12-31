@@ -48,15 +48,14 @@ function focused({ target }: FocusEvent) {
             <span class="map-trip-text">
                 <strong>{{ row.title }}</strong>
                 <span
-                    v-if="row.source"
+                    v-if="row.source && (row.contributed || row.waiting)"
                     class="route-source"
                     :class="{ 'from-walkers': row.contributed, 'in-review': row.waiting }"
                     >{{ row.source }}</span
                 >
                 <RouteFacts :facts="row.facts" />
-                <span v-if="starred" class="sr-only">{{ starred }}</span>
+                <span v-if="starred" class="sr-only route-starred">{{ starred }}</span>
             </span>
-            <AppIcon v-if="starred" name="star" :size="16" class="route-starred" />
         </button>
     </li>
 </template>

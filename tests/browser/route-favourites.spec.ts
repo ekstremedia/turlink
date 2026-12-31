@@ -1,6 +1,6 @@
 // A favourite marked route in the BUILT app against its own server with a made-up publication
 // (`route-source.ts`), so that the search, the preview and the account's list are the real ones: the star saves, and it is
-// still there after a reload, for a guest (in the browser) and for an account (on the server). "Mine and shared" lists
+// still there after a reload, for a guest (in the browser) and for an account (on the server). Favourites lists
 // them, and a row opens its preview from there with no search, Follow and the way back. Signing in offers a guest's to the
 // account, and after a log out the browser shows only the guest's own.
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
@@ -10,12 +10,14 @@ import { axeViolations } from './accessibility';
 import { PASSWORD, register } from './accounts-support';
 import { BASE_URL, databaseMissing, psqlConnection, readMarker } from './database';
 import { nextFix, steadyGeolocation, walkingClock } from './geolocation';
+import { withoutForecast } from './outings-support';
 import { servedCatalogue, type Catalogue, type MadeRoute } from './route-source';
 import { jumpTo, liveLayers, mapCentre, pan, sourceData, watchForProblems } from './support';
 
 const HERE = { latitude: 61.6365, longitude: 8.3135, accuracy: 12 };
 test.use({ permissions: ['geolocation'], geolocation: HERE });
 test.beforeEach(({ context }) => steadyGeolocation(context));
+test.beforeEach(({ context }) => withoutForecast(context));
 // One server for the file, so the tests share a worker and run in turn.
 test.describe.configure({ mode: 'default' });
 
@@ -62,10 +64,16 @@ async function open(page: Page) {
 
 const star = (page: Page) => page.getByTestId('route-favourite');
 const row = (page: Page, name: string) => page.getByTestId('route-results').getByRole('button', { name });
-const rowStar = (page: Page, name: string) => row(page, name).locator('.route-starred');
-const back = (page: Page) => page.getByTestId('route-back');
+const rowStatus = (page: Page, name: string) => row(page, name).getByText(nb['routes.favourite.row']!, { exact: true });
+// Details share the screen with the list on wide desktops. Back is on the card where it replaces the list.
+async function back(page: Page, double = false) {
+    const { width, height } = page.viewportSize()!;
+    if (width >= 1112 && height >= 511) await page.keyboard.press('Escape');
+    else if (double) await page.getByTestId('route-back').dblclick();
+    else await page.getByTestId('route-back').click();
+}
 
-/** The star, "More" and the ✕ stand side by side, one size and at one height, 4 px from the head's corner, at every width. */
+/** The star and ✕ share the title row. More belongs beside Follow in the action row. */
 async function aligned(page: Page) {
     const was = page.viewportSize()!;
     for (const [width, height] of [
@@ -76,36 +84,37 @@ async function aligned(page: Page) {
         [was.width, was.height],
     ] as const) {
         await page.setViewportSize({ width, height });
-        const [starred, more, cross] = [
+        const header = page.getByTestId('route-open');
+        await expect(header).toBeVisible();
+        // Wait for the new media query to move the panel before measuring the four controls together.
+        await expect(page.getByTestId('map-finder')).toHaveClass(
+            width >= 1112 && height >= 511 ? /route-beside/ : /route-only/,
+        );
+        const [starred, cross, follow, more] = [
             (await star(page).boundingBox())!,
-            (await page.getByTestId('route-more').boundingBox())!,
-            (await page.getByTestId('map-finder-close').boundingBox())!,
+            (await header.getByTestId('map-finder-close').boundingBox())!,
+            (await header.getByTestId('route-follow').boundingBox())!,
+            (await header.getByTestId('route-more').boundingBox())!,
         ];
-        for (const one of [starred, more])
-            expect([one.width, one.height, one.y], `${width}`).toEqual([44, 44, cross.y]);
-        expect([more.x - starred.x, cross.x - more.x], `${width}`).toEqual([44, 44]);
-        const edge = await page.locator('.map-finder-title').evaluate((head) => {
-            const box = head.getBoundingClientRect();
-            return { right: box.right, top: box.top };
-        });
-        expect([edge.right - cross.x - cross.width, cross.y - edge.top].map(Math.round), `${width}`).toEqual([4, 4]);
+        expect([starred.width, starred.height, cross.width, cross.height], String(width)).toEqual([44, 44, 44, 44]);
+        expect([cross.x - starred.x, cross.y - starred.y], String(width)).toEqual([44, 0]);
+        expect([more.width, more.height], String(width)).toEqual([48, 48]);
+        expect(Math.abs(more.y + more.height / 2 - follow.y - follow.height / 2), String(width)).toBeLessThan(1);
+        expect(more.x - follow.x - follow.width, String(width)).toBeCloseTo(8, 0);
+        expect(cross.x + cross.width).toBeLessThanOrEqual(width);
     }
 }
 
-/** A row's small star stands close before the chevron, halfway down the row, and the chevron ends where it did. */
+/** Announcing a favourite leaves the route's drawing, name and row aligned with its neighbour. */
 async function inRow(page: Page, name: string) {
-    const [small, own, other] = [
-        (await rowStar(page, name).boundingBox())!,
-        (await row(page, name).boundingBox())!,
-        (await row(page, 'Testmoen øst').boundingBox())!,
-    ];
-    const chevron = await row(page, name).evaluate((button) => {
-        const style = getComputedStyle(button, '::after');
-        return { width: parseFloat(style.width), padding: parseFloat(getComputedStyle(button).paddingRight) };
-    });
-    expect(Math.round(own.x + own.width - chevron.padding - chevron.width - small.x - small.width)).toBe(8);
-    expect(Math.abs(small.y + small.height / 2 - (own.y + own.height / 2))).toBeLessThanOrEqual(1);
-    expect([own.x, own.width, own.height]).toEqual([other.x, other.width, other.height]);
+    const measures = async (name: string) =>
+        row(page, name).evaluate((button) => {
+            const row = button.getBoundingClientRect();
+            const drawing = button.querySelector('.route-drawing')!.getBoundingClientRect();
+            const title = button.querySelector('strong')!.getBoundingClientRect();
+            return [row.x, row.width, row.height, drawing.x, drawing.width, title.x];
+        });
+    expect(await measures(name)).toEqual(await measures('Testmoen øst'));
 }
 
 /** An account's press is over when the server has answered it: the star itself changes at once. */
@@ -117,7 +126,7 @@ async function pressAccountStar(page: Page) {
 
 async function savedAndKept(page: Page, press = () => star(page).click()) {
     await open(page);
-    await expect(rowStar(page, 'Furukollveten')).toHaveCount(0);
+    await expect(rowStatus(page, 'Furukollveten')).toHaveCount(0);
     await row(page, 'Furukollveten').click();
     await expect(star(page)).toHaveAttribute('aria-pressed', 'false');
     await expect(star(page)).toHaveAccessibleName(nb['routes.favourite.add']!);
@@ -131,8 +140,8 @@ async function savedAndKept(page: Page, press = () => star(page).click()) {
     }
 
     await open(page);
-    await expect(rowStar(page, 'Furukollveten')).toBeVisible();
-    await expect(rowStar(page, 'Testmoen øst')).toHaveCount(0);
+    await expect(rowStatus(page, 'Furukollveten')).toHaveClass(/sr-only/);
+    await expect(rowStatus(page, 'Testmoen øst')).toHaveCount(0);
     await expect(row(page, 'Furukollveten')).toHaveAccessibleName(new RegExp(nb['routes.favourite.row']!));
     await inRow(page, 'Furukollveten');
     for (const theme of ['dark', 'light']) {
@@ -149,8 +158,8 @@ async function removedForGood(page: Page, press = () => star(page).click()) {
     await open(page);
     await row(page, 'Furukollveten').click();
     await expect(star(page)).toHaveAttribute('aria-pressed', 'false');
-    await back(page).click();
-    await expect(rowStar(page, 'Furukollveten')).toHaveCount(0);
+    await back(page);
+    await expect(rowStatus(page, 'Furukollveten')).toHaveCount(0);
 }
 
 test('a guest’s favourite survives a reload, in the browser alone, on a phone', async ({ page }) => {
@@ -180,12 +189,11 @@ test('an account’s favourite survives a reload, on the server', async ({ page 
     expect(problems).toEqual([]);
 });
 
-// "Mine and shared".
+// Favourites.
 
 const group = (page: Page) => page.getByTestId('map-finder-favourites');
 const keptRow = (page: Page, name: string) => group(page).getByRole('button', { name: new RegExp(`^${name}`) });
-const field = (page: Page) => page.getByTestId('map-finder-search');
-const mineView = (page: Page) => page.getByTestId('map-finder-mine-view');
+const field = (page: Page) => page.getByTestId('route-favourite-search');
 const zoom = (page: Page) =>
     page.evaluate(() => {
         const host = document.querySelector('[data-map="host"]') as unknown as Record<symbol, any>;
@@ -211,11 +219,11 @@ async function camera(page: Page) {
 }
 
 /**
- * The finder shown again on "Mine and shared", with a new public view that has searched for nothing, and the map moved
+ * The finder shown again on Favourites, with a new public view that has searched for nothing, and the map moved
  * far from the routes. `asked` has what has been asked of the catalogue since.
  */
-async function reopenMine(page: Page) {
-    await page.getByTestId('route-tab-mine').click();
+async function reopenFavourites(page: Page) {
+    await page.getByTestId('route-tab-favourites').click();
     // Escape, as a press on ✕ this soon after a step back is taken for the second of a double press.
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('map-finder')).toHaveCount(0);
@@ -235,7 +243,7 @@ async function saveBoth(page: Page, press = () => star(page).click()) {
         await expect(star(page)).toHaveAttribute('aria-pressed', 'false');
         await press();
         await expect(star(page)).toHaveAttribute('aria-pressed', 'true');
-        await back(page).click();
+        await back(page);
     }
 }
 
@@ -243,13 +251,13 @@ for (const [screen, size] of [
     ['a phone', { width: 390, height: 844 }],
     ['a desktop', { width: 1280, height: 800 }],
 ] as const) {
-    test(`a favourite opens from "Mine and shared" with no search, and gives it back as it was, on ${screen}`, async ({
+    test(`a favourite opens from Favourites with no search, and gives it back as it was, on ${screen}`, async ({
         page,
     }) => {
         await page.setViewportSize(size);
         const problems = watched(page);
         await saveBoth(page);
-        const asked = await reopenMine(page);
+        const asked = await reopenFavourites(page);
         await expect(group(page).locator('li strong')).toHaveText(['Furukollveten', 'Testmoen øst']);
         await expect(page.getByTestId('route-favourites-guest')).toHaveText(nb['routes.favourite.guest']!);
         await expect(group(page).getByTestId('route-credit')).toContainText('Kartverket');
@@ -268,7 +276,8 @@ for (const [screen, size] of [
             else await opener.click();
             await expect(page.getByTestId('route-preview-title')).toHaveText('Furukollveten');
             await expect(page.getByTestId('route-preview-title')).toBeFocused();
-            await expect(mineView(page)).toBeHidden();
+            if (screen === 'a desktop') await expect(field(page)).toBeVisible();
+            else await expect(field(page)).toBeHidden();
             await expect(star(page)).toHaveAttribute('aria-pressed', 'true');
             await expect(page.getByTestId('route-follow')).toBeVisible();
             await expect(page.getByTestId('route-preview').getByTestId('route-credit')).toContainText('Kartverket');
@@ -284,11 +293,13 @@ for (const [screen, size] of [
                 expect(await axeViolations(page, '[data-testid="map-finder"]')).toEqual([]);
             }
 
-            if (out === 'Back') await back(page).dblclick();
-            else await page.keyboard.press('Escape');
+            if (out === 'Back') {
+                if (screen === 'a desktop') await page.goBack();
+                else await back(page, true);
+            } else await page.keyboard.press('Escape');
             await expect(page.getByTestId('route-preview')).toHaveCount(0);
-            await expect(mineView(page)).toBeVisible();
-            await expect(page.getByTestId('route-tab-mine')).toHaveAttribute('aria-selected', 'true');
+            await expect(field(page)).toBeVisible();
+            await expect(page.getByTestId('route-tab-favourites')).toHaveAttribute('aria-selected', 'true');
             await expect(field(page)).toHaveValue('furu');
             await expect(opener).toBeFocused();
             expect(await camera(page)).toEqual(away);
@@ -300,7 +311,7 @@ for (const [screen, size] of [
         await camera(page);
         await pan(page, 60, 0);
         const moved = await camera(page);
-        await back(page).click();
+        await back(page);
         expect(await camera(page)).toEqual(moved);
 
         // By their ids alone: no search, and nothing of the map's area.
@@ -350,10 +361,10 @@ test('a guest’s favourite that is gone is told so once it is pressed, and can 
     await plant(page);
     // Not a reload: the address may still name the route that was looked at last (`r=`), which would open it again.
     await open(page);
-    await reopenMine(page);
+    await reopenFavourites(page);
     await keptRow(page, 'Borteveien').click();
     await expect(page.getByTestId('route-preview-state')).toHaveText(nb['routes.state.not_found']!);
-    await back(page).click();
+    await back(page);
     await expect(keptRow(page, 'Borteveien')).toHaveCount(0);
     const lost = group(page).locator('.route-lost');
     await expect(lost).toContainText('Borteveien');
@@ -404,11 +415,12 @@ test('an account’s favourites are there in another browser, the gone one too',
     remove();
 
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    await withoutForecast(context);
     const other = await context.newPage();
     const problems = watched(other);
     await logIn(other, username);
     await open(other);
-    await other.getByTestId('route-tab-mine').click();
+    await other.getByTestId('route-tab-favourites').click();
     await expect(group(other).locator('li strong')).toHaveText(['Furukollveten', 'Testmoen øst', 'Borteveien']);
     await expect(group(other).locator('.route-lost')).toContainText(nb['routes.favourite.gone']!);
     await expect(other.getByTestId('route-favourites-guest')).toHaveCount(0);
@@ -472,10 +484,10 @@ async function logOut(page: Page) {
     await openMap(page);
 }
 
-/** "Mine and shared", as it is opened from the map. */
-async function mine(page: Page) {
+/** Favourites, as it is opened from the map. */
+async function showFavourites(page: Page) {
     await page.getByTestId('map-find').click();
-    await page.getByTestId('route-tab-mine').click();
+    await page.getByTestId('route-tab-favourites').click();
 }
 
 test('signing in offers a guest’s favourites to the account, and a log out shows only the guest’s', async ({
@@ -513,18 +525,18 @@ test('signing in offers a guest’s favourites to the account, and a log out sho
     expect(sent).toHaveLength(2);
     // The one the catalogue has nothing of stays with the guest, told so; the others have moved.
     await expect.poll(() => guestList(page)).toEqual(['Borteveien gone']);
-    await mine(page);
+    await showFavourites(page);
     await expect(group(page).locator('li strong')).toHaveText(['Furukollveten', 'Testmoen øst']);
     await expect(page.getByTestId('route-favourites-guest')).toHaveCount(0);
 
     await logOut(page);
-    await mine(page);
+    await showFavourites(page);
     await expect(group(page).locator('li strong')).toHaveText(['Borteveien']);
     await expect(page.getByTestId('route-favourites-guest')).toBeVisible();
 
     // A favourite saved as a guest after that is asked about, alone, and a no is not repeated.
     await open(page);
-    await expect(rowStar(page, 'Testmoen øst')).toHaveCount(0);
+    await expect(rowStatus(page, 'Testmoen øst')).toHaveCount(0);
     await row(page, 'Testmoen øst').click();
     await star(page).click();
     await expect(star(page)).toHaveAttribute('aria-pressed', 'true');
@@ -534,13 +546,13 @@ test('signing in offers a guest’s favourites to the account, and a log out sho
     await page.getByTestId('map-adopt-no').click();
     await noIsKept(page);
     await openMap(page);
-    await mine(page);
+    await showFavourites(page);
     await expect(group(page).locator('li strong')).toHaveText(['Furukollveten', 'Testmoen øst']);
     await expect(adopt(page)).toHaveCount(0);
-    await page.getByTestId('route-tab-mine').press('Escape');
+    await page.getByTestId('route-tab-favourites').press('Escape');
     await logOut(page);
     expect(await guestList(page)).toEqual(['Testmoen øst', 'Borteveien gone']);
-    await mine(page);
+    await showFavourites(page);
     await expect(group(page).locator('li strong')).toHaveText(['Testmoen øst', 'Borteveien']);
     expect(sent).toHaveLength(2);
     expect(problems).toEqual([]);
@@ -583,6 +595,6 @@ test('one question moves a guest’s trips and favourites together', async ({ pa
     await page.getByTestId('map-adopt-yes').click();
     expect((await uploaded).ok()).toBe(true);
     await expect.poll(() => guestList(page)).toEqual([]);
-    await mine(page);
+    await showFavourites(page);
     await expect(group(page).locator('li strong')).toHaveText(['Furukollveten']);
 });

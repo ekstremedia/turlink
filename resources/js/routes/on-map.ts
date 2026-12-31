@@ -58,6 +58,7 @@ export function showRoutes(ctl: Controller, view: MapView, words: I18n) {
                       ...s.filters,
                       heat: app.settings.heat && !!trips.heat.trails,
                       own: s.own,
+                      favourites: s.list && s.tab === 'favourites' ? s.favouriteIds : undefined,
                       listing: s.list,
                       quiet: s.list && s.tab === 'mine',
                   }

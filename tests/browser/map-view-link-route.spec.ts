@@ -14,10 +14,11 @@ import { readFileSync } from 'node:fs';
 import { encodeRouteId } from '../../resources/js/map/view-link';
 import { stopFollowing } from './follow-support';
 import { steadyGeolocation } from './geolocation';
-import { notice, outings, ROUND, uuid as outingUuid } from './outings-support';
+import { notice, outings, ROUND, uuid as outingUuid, withoutForecast } from './outings-support';
 import { liveMapReady, pan, stubImagery, watchForProblems } from './support';
 
 test.setTimeout(90_000);
+test.beforeEach(({ context }) => withoutForecast(context));
 
 const nb = JSON.parse(readFileSync('lang/nb.json', 'utf8')) as Record<string, string>;
 const HERE = { latitude: 61.6365, longitude: 8.3135, accuracy: 8 };
@@ -115,6 +116,7 @@ async function stubCatalogue(page: Page) {
     await page.route('**/api/routes/**', async (route: Route) => {
         const url = new URL(route.request().url());
         if (url.pathname === '/api/routes/map') return route.fulfill({ json: {} });
+        if (url.pathname === '/api/routes/walkers') return route.fulfill({ json: { routes: [] } });
         if (url.pathname.endsWith('/reports')) return route.fulfill({ json: { reports: [] } });
         if (url.pathname.endsWith('/photos')) return route.fulfill({ json: { photos: [] } });
         if (url.pathname === '/api/routes/search') {
@@ -201,7 +203,8 @@ for (const [label, viewport] of [
             await expect(page.getByTestId('map-finder')).toBeVisible();
             await expect(page.getByTestId('route-preview')).toBeVisible();
             await expect(page.getByTestId('route-preview-title')).toHaveText('Prøvestien langt borte');
-            await expect(page.getByTestId('route-chooser')).toHaveCount(0);
+            await expect(page.getByTestId('route-pick')).toHaveCount(0);
+            await expect(page.getByTestId('route-card')).toHaveCount(0);
             await expect(page.getByTestId('map-pair')).toHaveCount(0);
             expect(asked.previews).toEqual([ROUTE_A]);
 
@@ -216,12 +219,11 @@ for (const [label, viewport] of [
             expect(initial.dx).toBeLessThan(4);
             expect(initial.dy).toBeLessThan(4);
 
-            // Close preview (Back) -> wait for the area search list -> close finder -> paste a new link with `r=`.
-            await page.getByTestId('route-back').click();
+            // A link has no list behind it. Close it without sending a search area.
+            await page.getByTestId('map-finder-close').click();
             await expect(page.getByTestId('route-preview')).toHaveCount(0);
-            await expect(page.getByTestId(`route-row-${ROUTE_B}`)).toBeVisible();
-            await page.keyboard.press('Escape');
             await expect(page.getByTestId('map-finder')).toHaveCount(0);
+            expect(asked.searches).toBe(0);
 
             const PASTED_LAT = 61.72;
             const PASTED_LON = 8.45;
@@ -360,7 +362,7 @@ test('selecting a public route updates location.hash with r=, and closing the pr
     expect(afterCameraOnly).toMatch(/^#\d/);
     expect(afterCameraOnly).not.toContain('r=');
 
-    // Pasting a link with `r=` while on the "Mine and shared" tab switches to the public tab and previews the route.
+    // Pasting a link with `r=` while on Mine switches to the public tab and previews the route.
     await page.getByTestId('route-tab-mine').click();
     await expect(page.getByTestId('map-finder-mine-view')).toBeVisible();
     await page.evaluate((hash) => {
@@ -369,8 +371,8 @@ test('selecting a public route updates location.hash with r=, and closing the pr
     await expect(page.getByTestId('route-preview')).toBeVisible();
     await expect(page.getByTestId('route-preview-title')).toHaveText('Testløypa ved leiren');
 
-    // Closing the preview (Back) removes `r=` from `location.hash`.
-    await page.getByTestId('route-back').click();
+    // Closing the preview removes `r=` from `location.hash`.
+    await page.getByTestId('map-finder-close').click();
     await expect(page.getByTestId('route-preview')).toHaveCount(0);
     await expect.poll(() => page.evaluate(() => location.hash), { timeout: 10_000 }).not.toContain('r=');
 

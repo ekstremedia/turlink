@@ -826,64 +826,6 @@ button.route-fold-row:hover .route-fold-words > span {
     --waiting-ring: #102c24;
 }
 
-/* The name of the line left on the map. Keep the full name available on the button and in the preview. */
-.route-selected {
-    position: absolute;
-    grid-area: terrain-start / 1 / results-end / -1;
-    top: var(--inset);
-    left: calc(var(--inset) + var(--beside) + env(safe-area-inset-left, 0px));
-    z-index: 1;
-    display: flex;
-    align-items: center;
-    /* Draw the hairline inside both 44 px targets so the two controls have the same height. */
-    border: 0;
-    box-shadow:
-        var(--lift),
-        inset 0 0 0 1px var(--line);
-    max-width: min(
-        28rem,
-        calc(100% - 2 * var(--inset) - var(--beside) - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px))
-    );
-}
-/* Keep the temperature and warning sign beside the route on the smallest phones. */
-@media (max-width: 440px) {
-    .map-screen:has(.route-selected) .map-weather-next,
-    .map-screen:has(.route-selected) .map-weather:has(.map-weather-since) .map-weather-rain {
-        display: none;
-    }
-    .route-selected > button:first-child svg {
-        display: none;
-    }
-}
-@media (max-width: 360px) {
-    .map-screen:has(.route-selected) .map-weather-rain {
-        display: none;
-    }
-}
-.route-selected > button:first-child {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-width: 0;
-    min-height: 44px;
-    padding: 0 10px 0 12px;
-    font-weight: 700;
-    border-radius: inherit;
-}
-.route-selected svg {
-    flex: none;
-}
-.route-selected span {
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-}
-.route-selected .square {
-    flex: none;
-}
-.route-selected button:focus-visible {
-    outline-offset: -3px;
-}
 /* A preview's head is the way back with its word, and to the right three signs side by side; the
    name is in the panel under it. */
 .map-finder-title:has(.route-back) {
@@ -911,37 +853,19 @@ button.route-fold-row:hover .route-fold-words > span {
     text-overflow: ellipsis;
 }
 
-/*
- * A favourite: the preview's star stands beside "More" and the ✕, and a row's small one stands close before its chevron,
- * which keeps its place under the ✕. Filled where it is one.
- */
-.route-star[aria-pressed='true'] svg,
-.route-starred {
+/* A saved route has a filled star in the panel header and a spoken label in the list. */
+.route-star[aria-pressed='true'] svg {
     fill: currentColor;
 }
-.map-trip > .route-starred:last-child {
-    margin-right: -6px;
-}
-/* The two would else share the room left of them, and the star would stand in the middle of the row. */
-.route-public .map-trip:has(.route-starred)::after {
-    margin-left: 0;
-}
-
-/*
- * "Favoritter" in "Mine and shared": rows of the public list. One that the catalogue shows nothing of is no button; it has
- * the row's measures, and its own button to remove it stands where the others have their chevron. That view is kept, but
- * not seen, under a preview that was opened from it.
- */
 .map-finder-mine[hidden] {
     display: none;
 }
 .route-lost {
     display: flex;
     align-items: center;
-    gap: 14px;
-    /* The three text lines of a live favourite (21, 18 and 19 px), two gaps, badge padding and row padding. */
-    min-height: calc(3.625rem + 28px);
-    padding: 10px 0 10px 10px;
+    gap: 12px;
+    min-height: 62px;
+    padding: 8px 0 8px 10px;
 }
 .route-lost .map-trip-text {
     flex: 1;

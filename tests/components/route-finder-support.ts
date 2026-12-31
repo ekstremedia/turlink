@@ -293,7 +293,7 @@ export async function mountFinder({
     return { host, ...harness };
 }
 
-export const tab = (host: HTMLElement, which: 'public' | 'mine') => id(host, `route-tab-${which}`)!;
+export const tab = (host: HTMLElement, which: 'public' | 'mine' | 'favourites') => id(host, `route-tab-${which}`)!;
 /** The tabs as a screen reader is told them: each with whether it is chosen. */
 export const chosen = (host: HTMLElement) =>
     [...id(host, 'route-tabs')!.querySelectorAll('[role="tab"]')].map((one) => one.getAttribute('aria-selected'));

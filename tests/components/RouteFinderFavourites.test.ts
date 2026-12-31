@@ -1,4 +1,4 @@
-// The finder's favourite routes: the star of a route, and their list in "Mine and shared" (`route-finder-support.ts`).
+// The finder's favourite routes: the star of a route, and their list in their own tab (`route-finder-support.ts`).
 import {
     map,
     VIEW,
@@ -60,15 +60,15 @@ describe('the favourite star', () => {
     }
     const list = (...favourites: unknown[]): Reply => ({ status: 200, body: { favourites, notice } });
 
-    it('stands beside More and ✕ on a preview alone, and keeps a guest’s favourite in the browser', async () => {
+    it('stands beside ✕ on the panel, and keeps a guest’s favourite in the browser', async () => {
         const { host, ctl } = await mountFinder();
         document.body.append(host);
         expect(star(host)).toBeNull();
         await press(id(host, `route-row-${uuid(1)}`));
         await vi.waitFor(() => expect(star(host)).not.toBeNull());
         expect(told(host)).toEqual(off);
-        expect(star(host)!.nextElementSibling).toBe(id(host, 'route-more'));
-        expect(id(host, 'route-more')!.nextElementSibling).toBe(id(host, 'map-finder-close'));
+        expect(star(host)!.nextElementSibling).toBe(id(host, 'map-finder-close'));
+        expect(id(host, 'route-more')!.closest('.route-actions')).not.toBeNull();
 
         await press(star(host));
         expect(told(host)).toEqual(on);
@@ -156,7 +156,7 @@ describe('the favourite star', () => {
     });
 });
 
-describe('the favourites in "Mine and shared"', () => {
+describe('the favourites in their own tab', () => {
     /** A favourite as the list holds it; `n` is its route's number. */
     const kept = (n: number, more: object = {}) => ({
         id: uuid(n),
@@ -173,17 +173,17 @@ describe('the favourites in "Mine and shared"', () => {
     const previews = () =>
         server.asked.filter((asked) => /\/api\/routes\/[0-9a-f-]{36}$/.test(asked.url.split('?')[0]!));
     const type = async (host: HTMLElement, value: string) => {
-        const field = id(host, 'map-finder-search') as HTMLInputElement;
+        const field = id(host, 'route-favourite-search') as HTMLInputElement;
         field.value = value;
         field.dispatchEvent(new Event('input', { bubbles: true }));
         await settle();
     };
 
-    /** The finder, opened on "Mine and shared" as it was left, with no search of its own before it. */
+    /** The finder, opened on their own tab as it was left, with no search of its own before it. */
     async function mine(harness = setupMap(), weather = false) {
         const screen = await mountFinder({ harness, weather });
         document.body.append(screen.host);
-        await press(tab(screen.host, 'mine'));
+        await press(tab(screen.host, 'favourites'));
         await press(id(screen.host, 'map-finder-close'));
         await vi.waitFor(() => expect(id(screen.host, 'map-finder')).toBeNull());
         server.asked.length = 0;
@@ -191,7 +191,7 @@ describe('the favourites in "Mine and shared"', () => {
         await vi.waitFor(() => expect(id(screen.host, 'route-finder')).not.toBeNull());
         return screen;
     }
-    const seen = (host: HTMLElement) => id(host, 'map-finder-mine-view')!.hidden;
+    const seen = (host: HTMLElement) => id(host, 'route-favourites-view')!.hidden;
 
     it('are the first group, newest first, filtered by the field, with the guest’s line and whose data it is', async () => {
         keep(kept(2), kept(1, { result: summary(1, { name: 'Elvestien' }) }), gone(3));
@@ -204,15 +204,15 @@ describe('the favourites in "Mine and shared"', () => {
         expect(text(host, 'route-credit')).toContain('© Kartverket');
         expect(id(host, `route-lost-${uuid(3)}`)!.textContent).toContain(nb['routes.favourite.gone']);
         // A guest has no trip here, and the sentence that says so is not said over the favourites.
-        expect(id(host, 'map-finder-mine-view')!.textContent).not.toContain(nb['map.trips.empty']);
-        expect(id(host, 'map-finder-empty')).toBeNull();
+        expect(id(host, 'route-favourites-view')!.textContent).not.toContain(nb['map.trips.empty']);
+        expect(id(host, 'route-favourites-empty')).toBeNull();
 
         await type(host, 'elve');
         expect(keptRows(host)).toEqual(['Elvestien']);
-        expect(id(host, 'map-finder-empty')).toBeNull();
+        expect(id(host, 'route-favourites-empty')).toBeNull();
         await type(host, 'nothing of the kind');
         expect(id(host, 'map-finder-favourites')).toBeNull();
-        expect(text(host, 'map-finder-empty')).toBe(nb['map.finder.empty']);
+        expect(text(host, 'route-favourites-empty')).toBe(nb['map.finder.empty']);
         // Nothing was asked for any of it: no search, and a guest's list is the browser's own.
         expect(server.asked).toEqual([]);
     });
@@ -230,10 +230,10 @@ describe('the favourites in "Mine and shared"', () => {
             await vi.waitFor(() => expect(id(host, 'route-preview-reason')).not.toBeNull());
             expect(seen(host)).toBe(true);
             expect(id(host, 'route-finder')!.hidden).toBe(false);
-            expect(id(host, 'route-tabs')).toBeNull();
+            expect(id(host, 'route-tabs')!.closest<HTMLElement>('.map-finder-title')!.style.display).toBe('none');
             expect(text(host, 'route-preview-title')).toBe('Runde 1');
             // Back's word is where it goes: to this tab, and not to all routes.
-            expect(text(host, 'route-back')).toBe(nb['map.finder.tab_mine']);
+            expect(text(host, 'route-back')).toBe(nb['routes.favourite.heading']);
             expect(focused()).toBe('route-preview-title');
             expect(id(host, 'route-favourite')!.getAttribute('aria-pressed')).toBe('true');
             expect(text(host, 'map-credits-day')).toContain('15. des. 2026');
@@ -248,8 +248,8 @@ describe('the favourites in "Mine and shared"', () => {
             expect(id(host, 'route-preview')).toBeNull();
             expect(seen(host)).toBe(false);
             expect(id(host, 'route-finder')!.hidden).toBe(true);
-            expect(chosen(host)).toEqual(['false', 'true']);
-            expect((id(host, 'map-finder-search') as HTMLInputElement).value).toBe('runde');
+            expect(chosen(host)).toEqual(['false', 'false', 'true']);
+            expect((id(host, 'route-favourite-search') as HTMLInputElement).value).toBe('runde');
             expect(list.scrollTop).toBe(70);
             expect(focused()).toBe(`route-kept-${uuid(1)}`);
             expect(id(host, 'map-credits-day')).toBeNull();
@@ -300,7 +300,7 @@ describe('the favourites in "Mine and shared"', () => {
         const { host } = await mine();
         await vi.waitFor(() => expect(keptRows(host)).toHaveLength(2));
         await type(host, 'runde 1');
-        key(id(host, 'map-finder-search')!, 'Enter');
+        key(id(host, 'route-favourite-search')!, 'Enter');
         await vi.waitFor(() => expect(id(host, 'route-preview-reason')).not.toBeNull());
         expect(text(host, 'route-preview-title')).toBe('Runde 1');
     });
@@ -332,7 +332,7 @@ describe('the favourites in "Mine and shared"', () => {
         expect(stored()[0]).toMatchObject({ id: uuid(1), gone: true, name: 'Runde 1', result: { id: uuid(1) } });
         // Gone though its row is kept: nothing opens it, Enter neither.
         server.queue.push(reply(preview({ id: uuid(2), name: 'Runde 2' })));
-        key(id(host, 'map-finder-search')!, 'Enter');
+        key(id(host, 'route-favourite-search')!, 'Enter');
         await vi.waitFor(() => expect(previews().at(-1)!.url).toBe(`/api/routes/${uuid(2)}`));
         await settle();
         await later();
@@ -429,6 +429,8 @@ describe('the favourites in "Mine and shared"', () => {
                 storage: 'device',
             });
             document.body.append(host);
+            await settle();
+            map.started.at(-1)?.onSettled?.(VIEW);
             await settle();
             return { host, ...harness };
         }
@@ -547,13 +549,14 @@ describe('the favourites in "Mine and shared"', () => {
         document.body.append(host);
         await settle();
         await press(id(host, 'map-find'));
-        await press(tab(host, 'mine'));
         refusals.forEach((refuse) => refuse(new Error('gone')));
         await vi.waitFor(() => expect(id(host, 'map-finder-routes-retry')).not.toBeNull());
         expect(id(host, 'map-finder-favourites')).toBeNull();
 
         routeFinderSource.component = component;
         await press(id(host, 'map-finder-routes-retry'));
+        await vi.waitFor(() => expect(tab(host, 'favourites')).not.toBeNull());
+        await press(tab(host, 'favourites'));
         await vi.waitFor(() => expect(keptRows(host)).toEqual(['Runde 1']));
         expect(seen(host)).toBe(false);
         await press(id(host, `route-kept-${uuid(1)}`));
@@ -590,7 +593,7 @@ describe('the favourites in "Mine and shared"', () => {
         }
     });
 
-    /** A signed-in finder on "Mine and shared" whose account list cannot be read until `account.up` is set. */
+    /** A signed-in finder on their own tab whose account list cannot be read until `account.up` is set. */
     async function unreadList() {
         localStorage.setItem('turlink-account', '1');
         localStorage.setItem('turlink-account-id', '7');
@@ -670,7 +673,7 @@ describe('the favourites in "Mine and shared"', () => {
         const gate = vi.spyOn(harness.ctl, 'gateState').mockResolvedValue({ recording: true } as never);
         const { host } = await mountFinder({ harness, rows: false });
         document.body.append(host);
-        await press(tab(host, 'mine'));
+        await press(tab(host, 'favourites'));
         await settle();
         expect([calls, id(host, 'map-finder-favourites')]).toEqual([0, null]);
 
@@ -681,10 +684,10 @@ describe('the favourites in "Mine and shared"', () => {
         await vi.waitFor(() => expect(keptRows(host)).toEqual(['Runde 1']));
     });
 
-    it('are not drawn where there is none, and the view says what it said', async () => {
+    it('explain how to save the first favourite', async () => {
         const { host } = await mine();
         await settle();
         expect(id(host, 'map-finder-favourites')).toBeNull();
-        expect(id(host, 'map-finder-mine-view')!.textContent).toContain(nb['map.trips.empty']);
+        expect(text(host, 'route-favourites-empty')).toContain(nb['routes.favourite.empty']);
     });
 });

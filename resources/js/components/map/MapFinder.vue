@@ -4,7 +4,7 @@
 import { routeSelection } from '../../routes/selection';
 import { useFinderBack } from '../../routes/back';
 import { computed, toRef, nextTick, onBeforeUnmount, provide, ref, shallowRef, useTemplateRef, watch } from 'vue';
-import { useI18n } from '../../i18n';
+import { useI18n, withMessages } from '../../i18n';
 import type { MapView } from '../../map/view';
 import { REST_MS, useLeaving } from '../../motion';
 import type { Controller } from '../../record/controller';
@@ -100,10 +100,10 @@ const mounted = computed(() => !!shown.value);
 const returning = ref(false);
 
 const shared = computed(() => (state.account.kind === 'account' ? state.account.me.badges.shared_trips : 0));
-const TABS = ['public', 'mine'] as const;
+const TABS = ['public', 'mine', 'favourites'] as const;
 const tabs = useTemplateRef<HTMLElement>('tabs');
 /** The chosen view, as the tabs say it: a view that could not be brought gives way to the person's own. */
-const chosen = computed(() => (mine.value ? 'mine' : 'public'));
+const chosen = computed(() => (mine.value ? 'mine' : tab.value));
 /** Where the bar under the words stands. It is drawn once that is known, so that it does not slide in from nowhere. */
 const bar = shallowRef<{ x: number; y: number; width: number } | null>(null);
 function place() {
@@ -139,7 +139,12 @@ watch(
 /** The arrow keys, Home and End choose the other view and move the focus onto its tab. */
 function tabKey(event: KeyboardEvent) {
     const at = TABS.indexOf(chosen.value);
-    const to: Record<string, number> = { ArrowRight: 1 - at, ArrowLeft: 1 - at, Home: 0, End: 1 };
+    const to: Record<string, number> = {
+        ArrowRight: (at + 1) % TABS.length,
+        ArrowLeft: (at + TABS.length - 1) % TABS.length,
+        Home: 0,
+        End: TABS.length - 1,
+    };
     const next = to[event.key];
     if (next === undefined) return;
     event.preventDefault();
@@ -158,6 +163,10 @@ watch(
 );
 /** When Back last took a step, on the events' own clock. */
 let stepped = -Infinity;
+watch(
+    () => routes.returnedAt,
+    (at) => (stepped = at),
+);
 // What is opened from the list since has a ✕ of its own, and a press on it is another one.
 watch(head, (now, before) => now && !before && (stepped = -Infinity));
 /** The second press of one does nothing at all: nor does it take the focus from where the first one left it. */
@@ -183,7 +192,9 @@ function cross(event: MouseEvent) {
     props.ctl.openPanel('none');
 }
 /** The person's own view is before them: only then are its lists asked for, and what was shared marked seen. */
-const openMine = computed(() => open.value && listShown.value && mine.value);
+const openMine = computed(
+    () => open.value && listShown.value && mine.value && routes.level !== 'small' && tab.value === 'mine',
+);
 const guest = computed(() => state.account.kind === 'guest' || state.account.kind === 'deleted');
 const query = ref('');
 const search = useTemplateRef<HTMLInputElement>('search');
@@ -267,15 +278,60 @@ const NONE: PanelFavourites = { total: 0, shown: 0 };
 const kept = shallowRef(NONE);
 /** The favourites' group, while the route views it came with are there. */
 const favourites = shallowRef<FavouritesGroup | null>(null);
+const favQuery = ref('');
+const words = withMessages(i18n, () => favourites.value?.texts ?? {});
+const phone = useMedia('(max-width:743.98px) and (min-height:511px),(max-width:599.98px)');
+const small = computed(() => phone.value && routes.step === 'list' && routes.level === 'small');
+const summary = computed(() => {
+    if (!favourites.value) return t('nav.find');
+    if (tab.value === 'mine') return t('map.finder.tab_mine');
+    if (tab.value === 'favourites') return words.t('routes.favourite.heading');
+    const count = routes.count;
+    return [words.t(count === 1 ? 'routes.count_one' : 'routes.count', { count: number(count) }), routes.activity]
+        .filter(Boolean)
+        .join(' · ');
+});
+watch([groups, query, () => routes.list, tab], () => {
+    routes.own =
+        routes.list && tab.value === 'mine' && query.value.trim()
+            ? [...groups.value.nearby, ...groups.value.mine].map((row) => row.uuid)
+            : undefined;
+});
+watch(tab, () => {
+    if (routes.step !== 'list' && routes.list) selection.find();
+});
+const level = () => (routes.level === 'full' ? 'half' : 'full');
+let drag: number | undefined;
+let moved = false;
+function gripDown(event: PointerEvent) {
+    if (!event.isPrimary || event.button !== 0) return;
+    drag = event.clientY;
+    moved = false;
+    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+}
+function gripUp(event: PointerEvent) {
+    if (drag === undefined) return;
+    const delta = event.clientY - drag;
+    drag = undefined;
+    if (Math.abs(delta) < 24) return;
+    moved = true;
+    routes.level =
+        delta > 0 ? (routes.level === 'full' ? 'half' : 'small') : routes.level === 'small' ? 'half' : 'full';
+}
+function resize(event: MouseEvent) {
+    if (!moved || !event.detail) routes.level = small.value ? 'half' : level();
+    moved = false;
+}
+function grow(event: FocusEvent) {
+    if (phone.value && (event.target as HTMLElement)?.matches('input[type=search]')) routes.level = 'full';
+}
 function brought(group: FavouritesGroup | null) {
     favourites.value = group;
     // What a group that has gone told is not counted, nor opened by Enter.
     if (!group) kept.value = NONE;
 }
-const shownCount = computed(
-    () => groups.value.nearby.length + groups.value.mine.length + groups.value.shared.length + kept.value.shown,
-);
-const total = computed(() => groups.value.total + kept.value.total);
+const shownCount = computed(() => groups.value.nearby.length + groups.value.mine.length + groups.value.shared.length);
+const total = computed(() => groups.value.total);
 /** "No routes nearby yet" is said when there is a position to be near, and no search is hiding the rows that are. */
 const noneNearby = computed(
     () =>
@@ -332,7 +388,6 @@ function openTrip(uuid: string) {
 }
 /** Enter in the field opens the first row (R39). */
 function openFirst() {
-    if (kept.value.openFirst) return kept.value.openFirst();
     const first = [...groups.value.nearby, ...groups.value.mine, ...groups.value.shared].find((row) => row.openable);
     if (first) openTrip(first.uuid);
 }
@@ -361,7 +416,7 @@ watch(() => state.account.owner, letGo);
 watch(mounted, (now) => {
     // Closed: the next opening starts with an empty search and asks for the public view anew.
     if (!now) {
-        query.value = '';
+        query.value = favQuery.value = '';
         failed.value = false;
         returning.value = false;
         props.ui.linkRoute = null;
@@ -388,9 +443,44 @@ watch(
         :data-step="routes.step"
         :inert="!open"
         data-testid="map-finder"
+        @focusin="grow"
+        :data-small="small || undefined"
         :aria-label="t('nav.find')"
     >
-        <div v-show="listShown" class="map-finder-title">
+        <div v-if="small" class="route-summary">
+            <button
+                type="button"
+                data-testid="route-handle"
+                class="route-small"
+                @pointerdown="gripDown"
+                @pointerup="gripUp"
+                @click="resize"
+            >
+                {{ summary }}
+            </button>
+            <button
+                type="button"
+                class="square"
+                data-testid="map-finder-close"
+                :aria-label="t('nav.close')"
+                @click="cross"
+            >
+                <AppIcon name="x" :size="22" />
+            </button>
+        </div>
+        <button
+            v-if="listShown && phone && !small && favourites"
+            type="button"
+            class="route-grip"
+            data-testid="route-handle"
+            :aria-expanded="routes.level === 'full'"
+            :aria-label="words.t('routes.panel_size')"
+            @pointerdown="gripDown"
+            @pointerup="gripUp"
+            @pointercancel="drag = undefined"
+            @click="resize"
+        ></button>
+        <div v-show="listShown && !small" class="map-finder-title">
             <button
                 v-if="head && preview"
                 type="button"
@@ -446,6 +536,19 @@ watch(
                             <span class="sr-only">, {{ waitingText(i18n, shared) }}</span>
                         </template>
                     </button>
+                    <button
+                        v-if="favourites"
+                        id="map-finder-tab-favourites"
+                        type="button"
+                        role="tab"
+                        aria-controls="map-finder-view"
+                        :aria-selected="chosen === 'favourites'"
+                        :tabindex="chosen === 'favourites' ? 0 : -1"
+                        data-testid="route-tab-favourites"
+                        @click="tab = 'favourites'"
+                    >
+                        {{ words.t('routes.favourite.heading') }}
+                    </button>
                     <span
                         v-if="bar"
                         class="map-finder-bar"
@@ -484,7 +587,11 @@ watch(
                 type="button"
                 class="square"
                 :data-testid="
-                    head && !preview ? head.back : routes.step === 'list' ? 'map-finder-close' : 'route-list-close'
+                    head && !preview
+                        ? head.back
+                        : routes.step === 'list' && !small
+                          ? 'map-finder-close'
+                          : 'route-list-close'
                 "
                 :aria-label="head && !preview ? head.label : t('nav.close')"
                 :title="head && !preview ? head.label : undefined"
@@ -497,6 +604,7 @@ watch(
 
         <!-- What the tabs choose between. A route or a choice of routes stands here without them. -->
         <div
+            v-show="!small"
             id="map-finder-view"
             class="map-finder-view"
             :role="head || failed ? undefined : 'tabpanel'"
@@ -513,18 +621,52 @@ watch(
                 @preview="(id) => (ui.previewRoute = id)"
             />
 
+            <div
+                v-if="favourites && chosen === 'favourites'"
+                :hidden="!listShown"
+                class="map-finder-mine comes"
+                data-testid="route-favourites-view"
+            >
+                <div class="map-finder-top">
+                    <label class="control map-finder-field map-finder-find">
+                        <AppIcon name="search" :size="19" />
+                        <span class="sr-only">{{ words.t('routes.favourite.search') }}</span>
+                        <input
+                            type="search"
+                            v-model="favQuery"
+                            data-testid="route-favourite-search"
+                            :placeholder="words.t('routes.favourite.search')"
+                            autocomplete="off"
+                            spellcheck="false"
+                            @keydown.enter="kept.openFirst?.()"
+                        />
+                    </label>
+                </div>
+                <div class="map-finder-scroll">
+                    <FavouritesHost
+                        v-if="favourites"
+                        :group="favourites"
+                        :ctl="ctl"
+                        :ui="ui"
+                        :query="favQuery"
+                        @told="(told: PanelFavourites) => (kept = told)"
+                    />
+                </div>
+            </div>
             <div v-if="mine" class="map-finder-mine comes" :hidden="!listShown" data-testid="map-finder-mine-view">
                 <div class="map-finder-top">
                     <div class="control map-finder-field">
                         <label class="map-finder-find">
                             <AppIcon name="search" :size="19" />
-                            <span class="sr-only">{{ t('map.finder.search') }}</span>
+                            <span class="sr-only">{{
+                                favourites ? words.t('routes.mine.search') : t('map.finder.search')
+                            }}</span>
                             <input
                                 ref="search"
                                 v-model="query"
                                 type="search"
                                 data-testid="map-finder-search"
-                                :placeholder="t('map.finder.search')"
+                                :placeholder="favourites ? words.t('routes.mine.search') : t('map.finder.search')"
                                 autocomplete="off"
                                 class="keeper-ignore"
                                 data-1p-ignore="true"
@@ -543,14 +685,6 @@ watch(
                         <a class="btn primary" :href="path('/logg-inn')">{{ t('map.trips.signin') }}</a>
                     </div>
 
-                    <FavouritesHost
-                        v-if="favourites"
-                        :group="favourites"
-                        :ctl="ctl"
-                        :ui="ui"
-                        :query="query"
-                        @told="(told: PanelFavourites) => (kept = told)"
-                    />
                     <div v-if="missing" data-testid="map-finder-unread">
                         <p class="map-empty" role="status">
                             {{ unread ? t('map.finder.unread') : t('map.finder.shared_unread') }}

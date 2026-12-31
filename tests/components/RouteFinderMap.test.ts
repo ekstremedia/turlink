@@ -1,5 +1,5 @@
-// The finder and the map behind it: what is drawn and lit, the address that opens the finder, and the panel's one head
-// (`route-finder-support.ts`).
+// The live route layer, the list and the steps from a press on a line to the card and its details.
+// `route-finder-support.ts` supplies the server and the map screen.
 import {
     map,
     VIEW,
@@ -28,7 +28,7 @@ import MapScreen from '../../resources/js/components/map/MapScreen.vue';
 import nb from '../../lang/nb.json';
 import { fakeMap } from '../unit/fake-map';
 import { setupMap } from './map-support';
-import { mountPage } from './mount';
+import { mountPage, unmountPages } from './mount';
 
 describe('an address that opens the finder before the device is read', () => {
     it('asks once the device is read, not before', async () => {
@@ -110,87 +110,130 @@ describe('the map', () => {
     }
     const title = (host: HTMLElement) => text(host, 'route-preview-title');
 
-    it('has a dot for each spot, and a press on one opens its preview with the line, the whole route framed', async () => {
-        const harness = setupMap();
-        const release = vi.spyOn(harness.ctl, 'releaseFollow');
-        const { host, fake, pressDot } = await drawn({ harness });
+    async function escape() {
+        key(document.body, 'Escape');
+        await settle();
+    }
 
+    it('shows the card without moving, then frames the whole route and reads reports only on opening', async () => {
+        const { host, fake, pressDot } = await drawn();
+        server.queue.push(reply(preview({ id: uuid(3), name: 'Runde 3' })));
         await pressDot([3]);
-        await vi.waitFor(() => expect(fake.line()).toBeDefined());
+        await vi.waitFor(() => expect(title(host)).toBe('Runde 3'));
+        expect(id(host, 'route-card')).not.toBeNull();
+        expect(id(host, 'route-preview')).toBeNull();
+        expect(focused()).toBe('route-preview-title');
+        expect(fake.moves).toEqual([]);
+        const reads = () =>
+            server.asked.map(({ url }) => url).filter((url) => url.includes(uuid(3)) && !url.includes('/photos?'));
+        await vi.waitFor(() =>
+            expect(reads()).toEqual([`/api/routes/${uuid(3)}`, `/api/routes/${uuid(3)}/line?revision=12`]),
+        );
 
-        expect(title(host)).toBe('Runde 3');
-        expect(release).toHaveBeenCalled();
-        // Only the preview belongs on the map until Back.
+        await press(id(host, 'route-preview-title'));
+        await vi.waitFor(() => expect(fake.line()).toBeDefined());
+        expect(id(host, 'route-open')).not.toBeNull();
         expect(fake.dots()).toEqual([]);
-        // The photos come from a file of their own that may be loaded before or after this, and have their own tests.
-        const urls = server.asked.map(({ url }) => url).filter((url) => !url.includes('/photos?'));
-        expect(urls.filter((url) => url.includes(uuid(3)))).toEqual([
-            `/api/routes/${uuid(3)}?revision=12&part=0`,
-            `/api/routes/${uuid(3)}/line?revision=12`,
-            `/api/routes/${uuid(3)}/reports?revision=12`,
-        ]);
-        // The row's bounds, at once, and whole.
+        expect(reads().at(-1)).toBe(`/api/routes/${uuid(3)}/reports?revision=12`);
         expect(fake.moves.map((move) => [move.how, move.to])).toEqual([['fit', [10.06, 60, 10.12, 60.02]]]);
 
-        await press(id(host, 'route-back'));
+        await escape();
         expect(fake.moves.at(-1)!.how).toBe('ease');
         expect(fake.camera.zoom).toBe(14);
+        expect(id(host, 'route-card')).not.toBeNull();
+        await escape();
         await vi.waitFor(() => expect(fake.line()).toBeUndefined());
         expect(fake.dots()).toHaveLength(2);
         expect(searches()).toHaveLength(1);
     });
 
-    it('opens a path pressed on the map that is not in the list, and has the paths only while the list is', async () => {
-        const harness = setupMap();
+    const at: [number, number] = [10.3, 60.01];
+    const path = (n: number) => ({
+        properties: { route: uuid(n), name: 'Gamle_stien_' + n, activity: 'walking', length_m: n * 1000 },
+        geometry: { type: 'LineString', coordinates: [at, [10.31, 60.011]] },
+    });
+
+    it('waits for the base map, then opens a path from the map without asking for a list', async () => {
         const fake = fakeMap();
-        const path = {
-            properties: { route: uuid(9), name: 'Gamle_stien' },
-            geometry: {
-                type: 'LineString',
-                coordinates: [
-                    [10.3, 60.01],
-                    [10.31, 60.011],
-                ],
-            },
-        };
-        Object.assign(fake.map, { queryRenderedFeatures: () => [path], setFilter: () => {} });
         map.fake = fake.live;
         server.tiles = true;
-        const { host } = await mountFinder({ harness });
+        const { ctl } = setupMap();
+        await ctl.init();
+        const host = mountPage(MapScreen, { ctl, languages: [], tilesUrl: '/tiles', storage: 'device' });
         document.body.append(host);
+        await vi.waitFor(() => expect(map.started).toHaveLength(1));
+        await settle();
+        const layerReads = () =>
+            server.asked.filter(({ url }) => ['/api/routes/map', '/api/routes/walkers'].includes(url));
+        expect(layerReads()).toEqual([]);
+        map.started[0]!.onSettled!(VIEW);
         await vi.waitFor(() => expect(fake.map.getSource('found-routes')).toBeDefined());
+        await vi.waitFor(() =>
+            expect(
+                layerReads()
+                    .map(({ url }) => url)
+                    .sort(),
+            ).toEqual(['/api/routes/map', '/api/routes/walkers']),
+        );
+        expect(id(host, 'map-finder')).toBeNull();
+        fake.features.push(path(1));
+        const point = fake.map.project(at);
+        fake.fire('click', { point });
+        await vi.waitFor(() => expect(id(host, 'route-card')).not.toBeNull());
+        expect(fake.moves).toEqual([]);
+        await press(id(host, 'route-preview-title'));
+        await vi.waitFor(() => expect(id(host, 'route-preview-reason')).not.toBeNull());
+        expect(id(host, 'route-back')).toBeNull();
+        await press(id(host, 'map-finder-close'));
+        await vi.waitFor(() => expect(id(host, 'map-finder')).toBeNull());
+        expect(fake.map.getSource('found-routes')).toBeDefined();
+        expect(searches()).toEqual([]);
+    });
 
+    /** A press in the map beside a list containing other routes or outings on the same path. */
+    async function paths(routes: number[], rows: unknown[] = [row(1)]) {
+        const fake = fakeMap();
+        map.fake = fake.live;
+        server.tiles = true;
+        server.queue.push(reply(page(rows)));
+        const screen = await mountFinder();
+        document.body.append(screen.host);
+        await vi.waitFor(() => expect(fake.map.getSource('found-routes')).toBeDefined());
+        fake.features.push(...routes.map(path));
+        const point = fake.map.project(at);
+        const click = async () => {
+            fake.fire('click', { point });
+            await settle();
+        };
+        const hover = () => fake.fire('mousemove', { point });
+        const lit = () => {
+            const at = [0, 1].find((set) => fake.layers.get(`found-front-${set}`)?.['line-layer-opacity'] === 1);
+            const states = at === undefined ? [] : [...(fake.states.get('found-routes') ?? [])];
+            return states.flatMap(([route, state]) => (state[`front${at}`] ? [route] : []));
+        };
+        return { ...screen, fake, click, hover, lit };
+    }
+
+    it('names an unlisted path at once, then shows its preview even when the fine line fails', async () => {
+        const { host, fake, click, ctl } = await paths([9]);
         let answer!: (response: Response) => void;
         server.queue.push(new Promise<Response>((resolve) => (answer = resolve)));
-        fake.fire('click', { point: fake.map.project([10.3, 60.01]) });
-        await settle();
-
-        // Under the map's name until the preview's own answer is there.
-        expect(title(host)).toBe('Gamle stien');
+        await click();
+        expect(title(host)).toBe('Gamle stien 9');
         expect(server.asked.at(-1)!.url).toBe(`/api/routes/${uuid(9)}`);
         server.queue.push('offline');
         answer(reply(preview({ id: uuid(9), name: 'Gamle stien nord' })));
         await vi.waitFor(() => expect(title(host)).toBe('Gamle stien nord'));
+        expect(fake.moves).toEqual([]);
+        await click();
         expect(id(host, 'route-preview')!.textContent).toContain('640');
         expect(id(host, 'route-preview')!.querySelector('[data-testid="route-credit"]')).not.toBeNull();
-
-        await press(id(host, 'route-back'));
-        harness.ctl.state.recorder.phase = 'recording';
+        expect(server.asked.filter(({ url }) => url === `/api/routes/${uuid(9)}`)).toHaveLength(1);
+        ctl.state.recorder.phase = 'recording';
         await vi.waitFor(() => expect(fake.map.getSource('found-routes')).toBeUndefined(), { timeout: 2000 });
     });
 
     describe('a path of a route that has outings', () => {
-        /** The path of route `n`, near the middle of the map. */
-        const way = (n: number) => ({
-            properties: { route: uuid(n), name: 'Gamle_stien' },
-            geometry: {
-                type: 'LineString',
-                coordinates: [
-                    [10.3, 60.01],
-                    [10.31, 60.011],
-                ],
-            },
-        });
         const outing = (n: number, route: number, more: object = {}) => ({
             kind: 'outing',
             id: uuid(n),
@@ -200,265 +243,181 @@ describe('the map', () => {
             total_m: 4200,
             ...more,
         });
-        async function drawn(route: number, rows: unknown[]) {
-            const fake = fakeMap();
-            Object.assign(fake.map, { queryRenderedFeatures: () => [way(route)] });
-            map.fake = fake.live;
-            server.tiles = true;
-            server.queue.push(reply(page(rows)));
-            const { host } = await mountFinder({ harness: setupMap() });
-            document.body.append(host);
-            await vi.waitFor(() => expect(fake.map.getSource('found-routes')).toBeDefined());
-            const point = fake.map.project([10.3, 60.01]);
-            /** What the set in front shows, of the two that take turns. */
-            const lit = () => {
-                const at = [0, 1].find((set) => fake.layers.get(`found-front-${set}`)?.['line-layer-opacity'] === 1);
-                const states = at === undefined ? [] : [...(fake.states.get('found-routes') ?? [])];
-                return states.flatMap(([route, state]) => (state[`front${at}`] ? [route] : []));
-            };
-            return {
-                host,
-                fake,
-                click: () => fake.fire('click', { point }),
-                hover: () => fake.fire('mousemove', { point }),
-                lit,
-            };
-        }
 
-        it('is the outing’s row: a press opens it, the pointer lifts it, and the row lights the path', async () => {
-            const { host, fake, click, hover, lit } = await drawn(101, [row(1, outing(1, 101)), row(2)]);
+        it('lifts the outing and the path together, but opens exactly what was pressed', async () => {
+            const one = outing(1, 101);
+            const { host, fake, click, hover, lit } = await paths([101], [row(1, one), row(2)]);
             const its = () => id(host, `route-row-${uuid(1)}`)!;
             hover();
             await vi.waitFor(() => expect(its().classList.contains('trip-lifted')).toBe(true));
             expect(id(host, `route-row-${uuid(2)}`)!.classList.contains('trip-lifted')).toBe(false);
-            click();
-            await settle();
-            expect(server.asked.at(-1)!.url).toContain(`/api/routes/${uuid(1)}`);
-            expect(server.asked.some(({ url }) => url.includes(uuid(101)))).toBe(false);
-            await press(id(host, 'route-back'));
-            fake.fire('render');
+            fake.fire('mouseout');
             await vi.waitFor(() => expect(lit()).toEqual([]));
             its().dispatchEvent(new Event('pointerenter'));
             await vi.waitFor(() => expect(lit()).toEqual([uuid(1), uuid(101)]));
-        });
-
-        it('leads to the outing also where neither is in the list, and to a choice where there are several', async () => {
-            const { host, fake, click, lit } = await drawn(109, [row(1)]);
-            const told = (n: number, more: object = {}) => {
-                const { id: of, covers_route, finish, total_m } = outing(n, 109, more) as Record<string, unknown>;
-                return { id: of, covers_route, finish, total_m };
-            };
-            server.queue.push(
-                reply(preview({ id: uuid(109), outings: [told(5)] })),
-                reply(preview({ ...outing(5, 109), name: 'Runden' })),
-            );
-            click();
+            its().dispatchEvent(new Event('pointerleave'));
+            server.queue.push(reply(preview({ id: uuid(101), name: 'Hele stien' })));
+            await click();
+            await vi.waitFor(() => expect(title(host)).toBe('Hele stien'));
+            expect(server.asked.some(({ url }) => url.includes(uuid(1)))).toBe(false);
+            await escape();
+            server.queue.push(reply(preview({ ...one, name: 'Runden' })));
+            await press(its());
             await vi.waitFor(() => expect(title(host)).toBe('Runden'));
-            expect(id(host, 'route-chooser')).toBeNull();
-            expect(document.activeElement).toBe(id(host, 'route-preview-title'));
-            await press(id(host, 'route-back'));
-            fake.fire('render');
-
-            server.queue.push(
-                reply(preview({ id: uuid(109), outings: [told(5), told(6, { finish: 'one_way', total_m: 2100 })] })),
-            );
-            click();
-            await vi.waitFor(() => expect(id(host, 'route-chooser')).not.toBeNull());
-            const rows = [...host.querySelectorAll('[data-testid^="route-choice-"]')];
-            expect(rows.map((one) => one.textContent!.replace(/\s+/g, ' ').trim())).toEqual([
-                expect.stringMatching(/^Gamle stien ?4,2 km.*Rundtur$/),
-                expect.stringMatching(/^Gamle stien ?2,1 km.*Én vei$/),
-            ]);
-            await vi.waitFor(() => expect(document.activeElement).toBe(id(host, 'route-chooser-title')));
-            // The path that was pressed is what is chosen about, before anything is pointed at.
-            await vi.waitFor(() => expect(lit()).toEqual([uuid(109)]));
-            rows[1]!.dispatchEvent(new Event('pointerenter'));
-            await vi.waitFor(() => expect(lit()).toEqual([uuid(109)]));
+            expect(id(host, 'route-open')).not.toBeNull();
         });
 
-        // As a path without a name or a number is: its outing is in the list, and it never is.
-        it('is offered beside an outing of a part of it in the list, and opens itself where it is chosen', async () => {
+        it.each([1, 2])(
+            'keeps the pressed path when its answer mentions %i covering outings outside the list',
+            async (count) => {
+                const { host, click } = await paths([109]);
+                const outings = [5, 6]
+                    .slice(0, count)
+                    .map((n) => ({ id: uuid(n), covers_route: true, finish: 'loop', total_m: 4200 }));
+                server.queue.push(reply(preview({ id: uuid(109), name: 'På stien', outings })));
+                await click();
+                await vi.waitFor(() => expect(title(host)).toBe('På stien'));
+                expect(id(host, 'route-pages')).toBeNull();
+                expect(focused()).toBe('route-preview-title');
+                await press(id(host, 'route-preview-title'));
+                expect(id(host, 'route-preview-reason')).not.toBeNull();
+                expect(server.asked.some(({ url }) => outings.some(({ id }) => url.includes(id)))).toBe(false);
+            },
+        );
+
+        it('keeps an outing of only part of the path separate from that path', async () => {
             const part = outing(1, 109, { covers_route: false });
-            const { host, click, lit } = await drawn(109, [row(1, part)]);
-            click();
-            await vi.waitFor(() => expect(id(host, 'route-chooser')).not.toBeNull());
-            expect(text(host, 'route-chooser-title')).toBe(nb['routes.here'].replace('{count}', '2'));
-            const its = id(host, `route-choice-${uuid(109)}`)!;
-            its.dispatchEvent(new Event('pointerenter'));
-            await vi.waitFor(() => expect(lit()).toEqual([uuid(109)]));
-            const { id: of, covers_route, finish, total_m } = part as Record<string, unknown>;
-            server.queue.push(reply(preview({ id: uuid(109), outings: [{ id: of, covers_route, finish, total_m }] })));
-            await press(its);
-            await vi.waitFor(() => expect(id(host, 'route-preview-title')).not.toBeNull());
-            expect(id(host, 'route-chooser')).toBeNull();
+            const { host, click } = await paths([109], [row(1, part)]);
+            await click();
+            expect(id(host, 'route-pages')).toBeNull();
             expect(server.asked.some(({ url }) => url.includes(`/api/routes/${uuid(109)}`))).toBe(true);
-        });
-
-        it('restores the highlighted path in the chooser after previewing part of it', async () => {
-            const { host, fake, click, lit } = await drawn(109, [row(1)]);
-            const { id: of, covers_route, finish, total_m } = outing(5, 109, { covers_route: false });
-            const outings = [{ id: of, covers_route, finish, total_m }];
-            server.queue.push(reply(preview({ id: uuid(109), outings })));
-            click();
-            await vi.waitFor(() => expect(id(host, 'route-chooser')).not.toBeNull());
-            await vi.waitFor(() => expect(lit()).toEqual([uuid(109)]));
-            // The outing has no path of its own to light.
-            const its = id(host, `route-choice-${uuid(5)}`)!;
-            its.dispatchEvent(new Event('pointerenter'));
-            await new Promise((resolve) => setTimeout(resolve, 120));
-            expect(lit()).toEqual([uuid(109)]);
-            server.queue.push(reply(preview({ ...outing(5, 109, { covers_route: false }), name: 'Delen' })));
-            await press(its);
-            await vi.waitFor(() => expect(title(host)).toBe('Delen'));
-            expect(lit()).toEqual([]);
-            await press(id(host, 'route-back'));
-            fake.fire('render');
-            await vi.waitFor(() => expect(id(host, 'route-chooser')).not.toBeNull());
-            await vi.waitFor(() => expect(lit()).toEqual([uuid(109)]));
+            await escape();
+            expect(id(host, `route-row-${uuid(1)}`)).not.toBeNull();
         });
     });
 
-    it('keeps the preview and credit across closing and opening, and drops both when a walk starts', async () => {
-        const harness = setupMap();
-        await harness.store.putMeta('zone-offered', 'upload');
-        const { host, fake, pressDot } = await drawn({ harness });
-        await pressDot([3]);
+    it('clears the selection on close, makes no list search when panning, and hides paths on recording', async () => {
+        const { host, fake, click, store } = await paths([3]);
+        await store.putMeta('zone-offered', 'upload');
+        await click();
+        await press(id(host, 'route-preview-title'));
         await vi.waitFor(() => expect(fake.line()).toBeDefined());
-        const line = fake.line();
         const count = searches().length;
         await press(id(host, 'map-finder-close'));
-        expect(text(host, 'route-selected-open')).toBe('Runde 3');
-        expect(text(host, 'map-credits-day')).toBe('Turrutebasen, 15. des. 2026');
+        expect(id(host, 'route-selected-open')).toBeNull();
         await moveMap();
         await rested();
-        expect(fake.line()).toEqual(line);
+        expect(fake.line()).toBeUndefined();
         expect(searches()).toHaveLength(count);
+        expect(fake.map.getSource('found-routes')).toBeDefined();
         await press(id(host, 'map-find'));
-        expect(focused()).toBe('route-preview-title');
+        expect(id(host, 'route-search')).not.toBeNull();
+        expect(id(host, 'route-open')).toBeNull();
         await press(id(host, 'map-finder-close'));
-        expect(id(host, 'route-selected-open')).not.toBeNull();
         await press(id(host, 'map-record'));
         await vi.waitFor(() => expect(id(host, 'map-pause')).not.toBeNull());
-        await vi.waitFor(() => expect(id(host, 'route-selected-open')).toBeNull());
+        await vi.waitFor(() => expect(fake.map.getSource('found-routes')).toBeUndefined(), { timeout: 2000 });
         expect(id(host, 'map-credits-day')).toBeNull();
-        expect(fake.line()).toBeUndefined();
     });
 
-    it('takes the paths off on the own view and once closed', async () => {
-        const fake = fakeMap();
-        map.fake = fake.live;
-        server.tiles = true;
-        const { host } = await mountFinder({ harness: setupMap() });
-        document.body.append(host);
-        const paths = () => !!fake.map.getSource('found-routes');
-        await vi.waitFor(() => expect(paths()).toBe(true));
-
+    it('keeps the same path source under Mine and after closing the list, until routes are switched off', async () => {
+        const { host, fake, ctl } = await paths([3]);
+        const pathsSource = () => fake.map.getSource('found-routes');
+        const source = pathsSource();
         await press(tab(host, 'mine'));
-        await vi.waitFor(() => expect(paths()).toBe(false), { timeout: 2000 });
+        expect(pathsSource()).toBe(source);
         await press(tab(host, 'public'));
-        await vi.waitFor(() => expect(paths()).toBe(true));
-
+        expect(pathsSource()).toBe(source);
         await press(id(host, 'map-finder-close'));
-        await vi.waitFor(() => expect(paths()).toBe(false), { timeout: 2000 });
+        expect(pathsSource()).toBe(source);
+        ctl.state.settings.routes = false;
+        await vi.waitFor(() => expect(pathsSource()).toBeUndefined(), { timeout: 2000 });
     });
 
-    it('lists the results of one spot to choose by name, and Back goes a step at a time', async () => {
-        const { host, fake, pressDot } = await drawn();
+    it('wraps through overlapping lines without moving, fetching each line just once', async () => {
+        const { host, fake, click } = await paths([9, 4]);
+        server.queue.push(reply(preview({ id: uuid(4), name: 'Kort' })));
+        await click();
+        expect(text(host, 'route-pages')).toBe('1 av 2 her');
+        await vi.waitFor(() => expect(title(host)).toBe('Kort'));
+        server.queue.push(reply(preview({ id: uuid(9), name: 'Lang' })));
+        await press(id(host, 'route-previous'));
+        await vi.waitFor(() => expect(title(host)).toBe('Lang'));
+        expect(text(host, 'route-pages')).toBe('2 av 2 her');
+        await press(id(host, 'route-next'));
+        expect(title(host)).toBe('Kort');
+        expect(server.asked.filter(({ url }) => url.includes('/line?'))).toHaveLength(2);
+        expect(fake.moves).toEqual([]);
+        expect(searches()).toHaveLength(1);
+    });
 
+    it('lets the counter show all the names and Escape take one step back to the same card', async () => {
+        const { host, pressDot } = await drawn();
         await pressDot([1, 2]);
-
-        expect(text(host, 'route-chooser-title')).toBe('2 på samme sted');
-        expect(focused()).toBe('route-chooser-title');
-        expect(id(host, 'route-search')!.closest('[hidden]')).not.toBeNull();
-        expect(id(host, 'route-tabs')).toBeNull();
-        expect(id(host, 'route-chooser')!.querySelector('[data-testid="route-credit"]')).not.toBeNull();
-
-        await press(id(host, `route-choice-${uuid(2)}`));
-        await vi.waitFor(() => expect(id(host, 'route-preview-reason')).not.toBeNull());
-        expect(id(host, 'route-chooser')).toBeNull();
-        await press(id(host, 'route-back'));
-        await vi.waitFor(() => expect(focused()).toBe(`route-choice-${uuid(2)}`));
-
-        key(id(host, 'route-chooser-title')!, 'Escape');
-        await vi.waitFor(() => expect(focused()).toBe(`route-row-${uuid(1)}`));
-        expect(id(host, 'route-chooser')).toBeNull();
-        expect(fake.camera.zoom).toBe(14);
+        await press(id(host, 'route-next'));
+        await press(id(host, 'route-pages'));
+        expect(id(host, 'route-pick')!.querySelector('h2')!.textContent).toBe('2 på samme sted');
+        const selected = `route-choice-${uuid(2)}`;
+        expect(id(host, selected)!.classList).toContain('trip-lifted');
+        expect(focused()).toBe(selected);
+        await escape();
+        expect(text(host, 'route-pages')).toBe('2 av 2 her');
+        await press(id(host, 'route-pages'));
+        await press(id(host, `route-choice-${uuid(1)}`));
+        expect(text(host, 'route-pages')).toBe('1 av 2 her');
+        expect(focused()).toBe('route-preview-title');
+        await escape();
+        expect(id(host, 'route-card')).toBeNull();
         expect(id(host, 'map-finder')).not.toBeNull();
     });
 
-    it('has one head for the chooser and what is opened from it, and Back takes one step at a time', async () => {
-        const { host, pressDot } = await drawn();
-        await pressDot([1, 2]);
-        const heads = () => [...host.querySelectorAll('.map-finder h2')].map((head) => head.textContent!.trim());
-        const panel = id(host, 'map-finder')!;
-        const cross = panel.querySelector<HTMLElement>('.map-finder-title button')!;
-        expect(heads()).toEqual(['2 på samme sted']);
-        expect(cross.dataset.testid).toBe('route-chooser-back');
-
-        await press(id(host, `route-choice-${uuid(2)}`));
-        await vi.waitFor(() => expect(focused()).toBe('route-preview-title'));
-        // The same ✕ now closes the panel. The arrow returns to the chooser.
-        expect(heads()).toEqual(['Runde 2']);
-        expect(id(host, 'map-finder-close')).toBe(cross);
-
-        // A double press takes one step: its second press is the ✕ of what has just come under it.
-        await press(id(host, 'route-back'));
-        cross.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }));
-        await settle();
-        expect(id(host, 'route-chooser')).not.toBeNull();
-        await vi.waitFor(() => expect(focused()).toBe(`route-choice-${uuid(2)}`));
-
-        await later();
-        await press(cross);
-        await vi.waitFor(() => expect(focused()).toBe(`route-row-${uuid(1)}`));
-        expect(heads()).toEqual([nb['nav.find']]);
-        expect(cross.dataset.testid).toBe('map-finder-close');
-    });
-
-    it('ignores a stale hit on a hidden cluster and restores it with the camera on Back', async () => {
-        const { host, fake, pressDot, dot } = await drawn();
-        const hit = dot([1, 2]);
-        const cluster = fake.features[0]!;
-        await pressDot([3]);
-        await vi.waitFor(() => expect(fake.line()).toBeDefined());
-
-        fake.features.splice(0, Infinity, cluster);
-        fake.fire('click', hit);
-        await settle();
-        expect(title(host)).toBe('Runde 3');
-        expect(id(host, 'route-chooser')).toBeNull();
-        await press(id(host, 'route-back'));
-        await vi.waitFor(() => expect(fake.dots()).toHaveLength(2));
-        await pressDot([1, 2]);
-        await press(id(host, 'route-chooser-back'));
-
+    it('goes straight to a short list above five hits, ordered by length, with no framing until opening', async () => {
+        const { host, click, fake } = await paths([9, 4, 7, 3, 5, 8]);
+        await click();
+        expect(id(host, 'route-pick')!.querySelector('h2')!.textContent).toBe('6 på samme sted');
+        const items = [...host.querySelectorAll('[data-testid^="route-choice-"]')];
+        expect(items.map((item) => item.getAttribute('data-testid'))).toEqual(
+            [3, 4, 5, 7, 8, 9].map((n) => 'route-choice-' + uuid(n)),
+        );
+        expect(items[0]!.textContent).toContain('Gamle stien 3');
+        await press(items[3]);
+        expect(text(host, 'route-pages')).toBe('4 av 6 her');
+        expect(fake.moves).toEqual([]);
+        await press(id(host, 'route-preview-title'));
+        await vi.waitFor(() => expect(fake.moves[0]?.how).toBe('fit'));
+        expect(text(host, 'route-pages')).toBe('4 av 6 her');
+        await escape();
+        expect(id(host, 'route-card')).not.toBeNull();
+        await escape();
         expect(fake.camera.zoom).toBe(14);
     });
 
-    it('asks after Back for what the person moved during a preview', async () => {
+    it('asks after returning to the list for what the person moved while inspecting a route', async () => {
         const { host, fake, pressDot } = await drawn();
         await pressDot([3]);
+        await press(id(host, 'route-preview-title'));
         await vi.waitFor(() => expect(fake.line()).toBeDefined());
         fake.gesture({ zoom: 10 });
         await moveMap({ ...VIEW, west: 10.3, east: 10.37 });
         await rested();
         expect(searches()).toHaveLength(1);
-
-        await press(id(host, 'route-back'));
-
+        await escape();
         expect(fake.camera.zoom).toBe(10);
+        await escape();
         await asked(2);
         expect(searches()[1]!.body!.box).toEqual([10.3, 60, 10.37, 60.02]);
     });
 
-    it('says one route in the singular where the other of a spot is gone', async () => {
+    it('can still page past a route which has disappeared', async () => {
         const { host, pressDot } = await drawn();
         await pressDot([1, 2]);
         server.queue.push(reply({}, 404));
-        await press(id(host, `route-choice-${uuid(2)}`));
+        await press(id(host, 'route-next'));
+        await press(id(host, 'route-preview-title'));
         await vi.waitFor(() => expect(text(host, 'route-preview-state')).toBe(nb['routes.state.not_found']));
-        await press(id(host, 'route-back'));
-        expect(text(host, 'route-chooser-title')).toBe(nb['routes.here_one']);
+        await press(id(host, 'route-previous'));
+        await vi.waitFor(() => expect(id(host, 'route-preview-reason')).not.toBeNull());
+        expect(title(host)).toBe('Runde 1');
     });
 
     it('asks about the map’s paths again when a new search is sent', async () => {
@@ -511,7 +470,7 @@ describe('the map', () => {
         ]);
     });
 
-    it('has the dots only while the public view is shown, and nothing once the finder is closed', async () => {
+    it('drops list dots on leaving the public view and stops listening only when the map goes', async () => {
         const { host, fake } = await drawn();
 
         await press(tab(host, 'mine'));
@@ -522,6 +481,8 @@ describe('the map', () => {
         await press(id(host, 'map-finder-close'));
         await vi.waitFor(() => expect(id(host, 'map-finder')).toBeNull(), { timeout: 2000 });
         await vi.waitFor(() => expect(fake.sources.has('found-dots')).toBe(false));
+        expect(fake.listening()).toBeGreaterThan(0);
+        unmountPages();
         expect(fake.listening()).toBe(0);
     });
 
@@ -536,30 +497,33 @@ describe('the map', () => {
     });
 });
 
-describe('the panel’s one head', () => {
+describe('the list and card headings', () => {
     const heads = (host: HTMLElement) => [...host.querySelectorAll('.map-finder h2')];
     const titles = (host: HTMLElement) => heads(host).map((head) => head.textContent!.trim());
 
-    it('lets Back return to the list separately from closing the preview', async () => {
+    it('returns to the list via its count, independently of Close', async () => {
         const { host, ctl } = await mountFinder();
         document.body.append(host);
         expect(titles(host)).toEqual([nb['nav.find']]);
         const cross = id(host, 'map-finder-close')!;
         expect([cross.getAttribute('aria-label'), cross.getAttribute('title')]).toEqual([nb['nav.close'], null]);
 
+        server.queue.push(reply(preview({ id: uuid(2), name: 'Runde 2' })));
         await press(id(host, `route-row-${uuid(2)}`));
-        expect(titles(host)).toEqual(['Runde 2']);
-        expect(heads(host)[0]!.getAttribute('data-testid')).toBe('route-preview-title');
+        expect(text(host, 'route-preview-title')).toBe('Runde 2');
+        expect(id(host, 'route-tabs')!.closest<HTMLElement>('.map-finder-title')!.style.display).toBe('none');
         expect(focused()).toBe('route-preview-title');
-        expect(id(host, 'map-finder-close')).toBe(cross);
+        const close = id(host, 'map-finder-close')!;
+        expect(close.closest('.route-panel')).toBe(id(host, 'route-open'));
+        expect(close.getAttribute('aria-label')).toBe(nb['nav.close']);
         const back = id(host, 'route-back')!;
-        // Its word is its name, and where it goes is told on top of that.
-        expect([back.getAttribute('aria-label'), back.getAttribute('title'), back.textContent!.trim()]).toEqual([
-            null,
-            nb['routes.back'],
-            nb['routes.community.all'],
-        ]);
-        expect(id(host, 'route-preview')!.querySelector('button.square')).toBeNull();
+        expect(back.textContent!.trim()).toBe('2 ruter');
+        // The preview owns its More menu. Close and the star live in the shared card head.
+        expect(
+            [...id(host, 'route-preview')!.querySelectorAll('button.square')].map((one) =>
+                one.getAttribute('data-testid'),
+            ),
+        ).toEqual(['route-more']);
 
         back.focus();
         await press(back);
@@ -585,7 +549,7 @@ describe('the panel’s one head', () => {
         await tap();
         await tap();
         expect([ctl.state.panel, id(host, 'route-preview')]).toEqual(['finder', null]);
-        // What is opened since has a ✕ of its own, which answers at once.
+        // A different route has its own Back action, which answers at once.
         await press(id(host, `route-row-${uuid(2)}`));
         await tap();
         expect([ctl.state.panel, id(host, 'route-preview')]).toEqual(['finder', null]);
@@ -626,7 +590,7 @@ describe('the panel’s one head', () => {
         await click(3);
         expect([ctl.state.panel, id(host, 'route-preview')]).toEqual(['finder', null]);
 
-        for (const on of [() => heads(host)[0]!, () => cross]) {
+        for (const on of [() => id(host, 'route-preview-title')!, () => id(host, 'map-finder-close')!]) {
             await press(id(host, `route-row-${uuid(1)}`));
             key(on(), 'Escape');
             await settle();
@@ -634,15 +598,15 @@ describe('the panel’s one head', () => {
         }
     });
 
-    it('says a long name whole, over lines of its own', async () => {
+    it('keeps the entire long name in the card title', async () => {
         const name = 'Den lange stien rundt hele Nordmarka og tilbake igjen langs vannet';
-        server.queue.push(reply(page([row(1, { name })])));
+        server.queue.push(reply(page([row(1, { name })])), reply(preview({ name })));
         const { host } = await mountFinder();
         await press(id(host, `route-row-${uuid(1)}`));
-        expect(titles(host)).toEqual([name]);
+        expect(text(host, 'route-preview-title')).toBe(name);
     });
 
-    it('has the day of the data in the map’s credits while something of the catalogue is drawn', async () => {
+    it('shows the catalogue date while its list dots are drawn on a site without route tiles', async () => {
         const fake = fakeMap();
         map.fake = fake.live;
         const { host } = await mountFinder();
@@ -656,12 +620,17 @@ describe('the panel’s one head', () => {
         expect(day()).toBeUndefined();
     });
 
-    it('closes with a second press on Find routes, which is told as open while it is', async () => {
+    it('returns to the list with a second press on Find routes, which is told as open while it is', async () => {
         const { host, ctl } = await mountFinder();
         const find = id(host, 'map-find')!;
         expect(find.getAttribute('aria-expanded')).toBe('true');
+        await press(id(host, `route-row-${uuid(1)}`));
+        expect(id(host, 'route-open')).not.toBeNull();
         await later();
         await press(find);
+        expect([ctl.state.panel, find.getAttribute('aria-expanded')]).toEqual(['finder', 'true']);
+        expect(id(host, 'route-open')).toBeNull();
+        await press(id(host, 'map-finder-close'));
         expect([ctl.state.panel, find.getAttribute('aria-expanded')]).toEqual(['none', 'false']);
     });
 
@@ -682,7 +651,7 @@ describe('the panel’s one head', () => {
         await later();
         await click(1);
         await click(2);
-        expect(harness.ctl.state.panel).toBe('none');
+        expect(harness.ctl.state.panel).toBe('finder');
     });
 
     it('opens again at once with Find routes after it was closed by something else', async () => {

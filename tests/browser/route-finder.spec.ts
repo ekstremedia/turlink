@@ -8,7 +8,7 @@ import { axeViolations } from './accessibility';
 import { register } from './accounts-support';
 import { databaseMissing } from './database';
 import { steadyGeolocation } from './geolocation';
-import { notice, uuid } from './outings-support';
+import { notice, uuid, withoutForecast } from './outings-support';
 import {
     jumpTo,
     liveMapReady,
@@ -17,12 +17,14 @@ import {
     sourceData,
     restoreLiveMap,
     stubImagery,
+    touchDrag,
     watchForProblems,
 } from './support';
 import { weather } from './weather-support';
 
 const HERE = { latitude: 61.6365, longitude: 8.3135, accuracy: 12 };
 test.use({ permissions: ['geolocation'], geolocation: HERE });
+test.beforeEach(({ context }) => withoutForecast(context));
 test.beforeEach(({ context }) => steadyGeolocation(context));
 
 const nb = JSON.parse(readFileSync('lang/nb.json', 'utf8')) as Record<string, string>;
@@ -127,7 +129,8 @@ const previewOf = (route: Made) => {
 };
 
 interface Asked {
-    searches: Array<{ box: number[]; text?: string; activities?: string[] }>;
+    searches: Array<{ box: number[]; text?: string; activities?: string[]; paths?: boolean }>;
+    overview: string[];
     previews: string[];
     /** The ids whose whole line was asked for. */
     lines: string[];
@@ -141,6 +144,7 @@ async function catalogue(page: Page): Promise<Asked> {
     const held = new Map<string, Promise<void>>();
     const asked: Asked = {
         searches: [],
+        overview: [],
         previews: [],
         lines: [],
         queue: [],
@@ -152,6 +156,10 @@ async function catalogue(page: Page): Promise<Asked> {
     };
     await page.route('**/api/routes/**', async (route: Route) => {
         const url = new URL(route.request().url());
+        if (url.pathname === '/api/routes/walkers' || url.pathname === '/api/routes/map') {
+            asked.overview.push(url.pathname + url.search);
+            return route.fulfill({ json: url.pathname.endsWith('/walkers') ? { routes: [] } : {} });
+        }
         if (url.pathname.endsWith('/reports')) return route.fulfill({ json: { reports: [] } });
         if (url.pathname.endsWith('/photos')) return route.fulfill({ json: { photos: [] } });
         if (url.pathname === '/api/routes/search') {
@@ -164,8 +172,6 @@ async function catalogue(page: Page): Promise<Asked> {
                 ? route.fulfill({ status: next.status, json: { message: next.message } })
                 : route.fulfill({ json: next });
         }
-        // No paths are published here: every result is a dot on the map.
-        if (url.pathname === '/api/routes/map') return route.fulfill({ json: {} });
         const whole = url.pathname.endsWith('/line');
         const id = url.pathname.split('/').at(whole ? -2 : -1)!;
         const made =
@@ -220,6 +226,15 @@ const dotAt = (page: Page, ...ns: number[]) =>
         },
         idsOf(...ns),
     );
+/** Changing from a sheet to a card grows the canvas. The ground under the press must stay in the same place. */
+const ground = (page: Page, place: readonly [number, number]) =>
+    page.evaluate((place) => {
+        const host = document.querySelector('[data-map="host"]') as unknown as Record<symbol, any>;
+        const map = host[Symbol.for('turlink.live-map')].map;
+        const { x, y } = map.project(place);
+        const box = map.getCanvas().getBoundingClientRect();
+        return [Math.round(x + box.x), Math.round(y + box.y), map.getZoom(), map.getPitch(), map.getBearing()];
+    }, place);
 /** A press beside the middle of a dot, within reach of it. */
 async function pressDot(page: Page, ...ns: number[]) {
     // After Back the source has the dots before MapLibre draws them and accepts a press.
@@ -239,6 +254,13 @@ async function pressDot(page: Page, ...ns: number[]) {
 }
 const title = (page: Page) => page.getByTestId('route-preview-title');
 
+/** A wide list remains visible next to details. The compact view has a Back button. */
+async function backToList(page: Page) {
+    const { width, height } = page.viewportSize()!;
+    if (width >= 1112 && height >= 511) await page.keyboard.press('Escape');
+    else await page.getByTestId('route-back').click();
+}
+
 /** The finder open from the address, with its list and the map's marks. */
 async function open(page: Page) {
     await page.goto('/kart#find');
@@ -250,26 +272,17 @@ async function open(page: Page) {
 const box = async (page: Page, selector: string) => (await page.locator(selector).boundingBox())!;
 const HEAD = '[data-testid="map-finder"] .map-finder-title';
 const FIELD = '[data-testid="route-public"] .map-finder-field';
-const LINE = '[data-testid="route-line"]';
-/** The list scrolls under the head, the field and the line, which stay. */
+/** The list scrolls under the tabs and the field, which stay. */
 const list = (page: Page) => page.locator('[data-testid="route-public"] .route-list .map-finder-scroll');
 
-/**
- * The head, the field, the line under it and the list stand one under the other at their measures, and nothing in the field
- * or in the line is cut.
- */
+/** The tabs, field and rows stack without a separate line of text for the result count. */
 async function stacked(page: Page) {
-    const [head, field, line, rows] = [
-        await box(page, HEAD),
-        await box(page, FIELD),
-        await box(page, LINE),
-        (await list(page).boundingBox())!,
-    ];
-    expect([Math.round(head.height), Math.round(field.height), Math.round(line.height)]).toEqual([53, 46, 46]);
+    const [head, field, rows] = [await box(page, HEAD), await box(page, FIELD), (await list(page).boundingBox())!];
+    expect([Math.round(head.height), Math.round(field.height)]).toEqual([53, 46]);
     expect(Math.round(field.y - head.y - head.height)).toBe(12);
-    expect(Math.round(line.y - field.y - field.height)).toBe(0);
-    expect(Math.round(rows.y - line.y - line.height)).toBe(0);
-    expect((await box(page, `${LINE} .route-said`)).x).toBe(field.x);
+    expect(Math.round(rows.y - field.y - field.height)).toBe(0);
+    await expect(page.getByTestId('route-line')).toHaveClass(/sr-only/);
+    await expect(page.getByTestId('route-tabs').getByRole('tab')).toHaveCount(3);
     const activities = (await page.getByTestId('route-activities').boundingBox())!;
     // The field's two parts reach its own edges: the button its right one, inside the border.
     expect(Math.abs(activities.x + activities.width + 1 - (field.x + field.width))).toBeLessThan(0.5);
@@ -283,7 +296,9 @@ async function stacked(page: Page) {
     const first = page.locator('[data-testid^="route-row-"]').first();
     const [row, drawing] = [(await first.boundingBox())!, (await first.locator('.route-drawing').boundingBox())!];
     expect([drawing.x - field.x, field.x - row.x, row.x + row.width - field.x - field.width]).toEqual([0, 10, 10]);
-    // ✕ has 4 px above it, under it (over the head's line) and beside it (`polish.spec.ts` has the panel's edge).
+    expect([drawing.width, drawing.height]).toEqual([44, 44]);
+    expect(row.height).toBeGreaterThanOrEqual(62);
+    // ✕ keeps 4 px above, below and beside it inside the tab row.
     const cross = await box(page, `${HEAD} .square`);
     expect([cross.y - head.y, head.y + head.height - 1 - cross.y - cross.height]).toEqual([4, 4]);
     expect(head.x + head.width - cross.x - cross.width).toBe(4);
@@ -400,8 +415,8 @@ test.describe('a guest who has not said where they are', () => {
                 width < 744 ? canvas.y + canvas.height <= panel.y + 1 : canvas.x >= panel.x + panel.width - 1,
                 'the panel lies over the map',
             ).toBe(true);
-            // A column of its own from a tablet on: narrower on the tablet than on a desktop.
-            expect(panel.width).toBe(width < 744 ? width : width < 920 ? 344 : 392);
+            // A column of its own from a tablet on.
+            expect(panel.width).toBe(width < 744 ? width : 392);
         });
     }
 });
@@ -581,12 +596,14 @@ for (const [kind, width, height] of [
         await liveMapReady(page);
         await expect(page.getByTestId('map-position')).toBeVisible();
 
-        // With the clock stopped no wait for the panel can end: what is asked is asked at the press, the paths too.
+        // Both sources are already on the map. Neither asks for the person's area.
+        await expect.poll(() => asked.overview.toSorted()).toEqual(['/api/routes/map', '/api/routes/walkers']);
+        expect(asked.searches).toEqual([]);
+        // With the clock stopped no wait for the panel can end. Only the search waits for the press.
         await page.clock.pauseAt(Date.now() + 60_000);
-        const paths = page.waitForRequest('**/api/routes/map');
         await page.getByTestId('map-find').click();
         await expect.poll(() => asked.searches.length).toBe(1);
-        await paths;
+        expect(asked.searches[0]!.paths).toBe(true);
         await page.clock.resume();
 
         await expect(rowOf(page, 1)).toBeVisible();
@@ -624,7 +641,7 @@ for (const [kind, width, height] of [
             await rowOf(page, n).click();
             await expect(title(page)).toHaveText(`Prøverute ${n}`);
             await meanwhile();
-            await page.getByTestId('route-back').click();
+            await backToList(page);
             await expect(rowOf(page, n)).toBeFocused();
             await expect.poll(async () => Math.abs((await stands(n)) - before), `row ${n}`).toBeLessThan(1);
             await page.mouse.move(0, 0);
@@ -682,17 +699,17 @@ test('keeps the count in its place in the narrow column while more is coming', a
     await page.setViewportSize({ width: 820, height: 1180 });
     await page.goto('/kart#find');
     await expect(page.getByTestId('route-coming')).toHaveClass(/route-now/);
-    const [count, line] = [page.getByTestId('route-area'), page.getByTestId('route-line')];
-    const coming = (await count.boundingBox())!;
+    const field = page.getByTestId('route-search');
+    const placeholder = nb['routes.search_count']!.replace('{count}', '130');
+    await expect(field).toHaveAttribute('placeholder', placeholder);
+    const coming = await field.boundingBox();
+    const below = await list(page).boundingBox();
     arrive(part(151, 230, 130));
     await expect(page.getByTestId('route-coming')).not.toHaveClass(/route-now/);
-    const done = (await count.boundingBox())!;
-    expect((await line.boundingBox())!.height).toBe(46);
-    // One line, in the middle of the 46 px: what is not said takes no line of its own. The heading's box is that line's; the
-    // letters' own box in it is a part of a pixel off, by the typeface's measures.
-    const heading = (await page.locator('#route-heading').boundingBox())!;
-    expect([heading.height, heading.y - (await line.boundingBox())!.y]).toEqual([18, 14]);
-    expect(coming.x).toBe(done.x);
+    await expect(field).toHaveAttribute('placeholder', placeholder);
+    await expect(page.getByTestId('route-area')).toHaveText(counted(130));
+    expect(await field.boundingBox()).toEqual(coming);
+    expect(await list(page).boundingBox()).toEqual(below);
 });
 
 for (const [why, refusal, said, button] of [
@@ -760,7 +777,7 @@ for (const lang of ['nb', 'nn', 'en', 'es'] as const) {
             await page.waitForTimeout(1200);
             asked.queue.push({ status: 503 });
             await jumpTo(page, { lat: 61.7, lon: 8.45 }, 12);
-            await expect(page.getByTestId('route-line-state')).toHaveText(texts['routes.state.unavailable']!);
+            await expect(page.getByTestId('route-line-state')).toHaveText(texts['routes.list_failed']!);
             for (const testid of ['route-retry', 'route-line-state'])
                 expect(
                     await page.getByTestId(testid).evaluate((part) => part.scrollWidth - part.clientWidth),
@@ -784,9 +801,10 @@ for (const [kind, width, height] of [
         await expect(rowOf(page, 1)).toBeVisible();
         await page.addStyleTag({ content: 'html { font-size: 200% }' });
         const over = (locator: Locator) => locator.evaluate((element) => element.scrollWidth - element.clientWidth);
-        await expect.poll(() => over(page.getByTestId('route-line'))).toBe(0);
+        await expect.poll(() => over(page.getByTestId('route-tabs'))).toBe(0);
         await expect.poll(() => over(page.getByTestId('map-finder'))).toBe(0);
-        expect(await over(page.getByTestId('route-area'))).toBe(0);
+        expect(await over(page.getByTestId('route-activities'))).toBe(0);
+        expect(await over(page.locator(FIELD))).toBe(0);
         // The lines of a text that breaks keep apart: a line height grows with the letters.
         await expect.poll(() => crowded(page)).toEqual([]);
         await rowOf(page, 1).click();
@@ -851,6 +869,7 @@ test('ends the rows and the credit where the field ends, beside a scrollbar that
         geolocation: HERE,
     });
     await steadyGeolocation(context);
+    await withoutForecast(context);
     const page = await context.newPage();
     await page.addInitScript(() =>
         document.addEventListener('DOMContentLoaded', () => {
@@ -877,12 +896,12 @@ test('ends the rows and the credit where the field ends, beside a scrollbar that
     await browser.close();
 });
 
-// Beside the map from 744 px, and under it on a smaller phone on its side.
+// Beside the map in both landscape sizes.
 for (const [width, height] of [
     [844, 390],
     [667, 375],
 ] as const) {
-    test(`has the heading and a row in sight on a phone on its side of ${width}x${height}, and Enter puts its keyboard away`, async ({
+    test(`has the count and a row in sight on a phone on its side of ${width}x${height}, and Enter puts its keyboard away`, async ({
         page,
     }) => {
         await catalogue(page);
@@ -896,7 +915,11 @@ for (const [width, height] of [
             ];
             return box.y >= panel.y && box.y + box.height <= panel.y + panel.height;
         };
-        await expect.poll(() => inSight(page.getByTestId('route-area'))).toBe(true);
+        await expect(page.getByTestId('route-search')).toHaveAttribute(
+            'placeholder',
+            nb['routes.search_count']!.replace('{count}', '4'),
+        );
+        await expect.poll(() => inSight(page.getByTestId('route-search'))).toBe(true);
         await expect.poll(() => inSight(rowOf(page, 1))).toBe(true);
 
         await page.setViewportSize({ width: 390, height: 844 });
@@ -990,22 +1013,27 @@ for (const [kind, width, height] of [
         await expect(rowOf(page, 1)).toBeVisible();
         await list(page).evaluate((element) => (element.scrollTop = 4000));
         const line = page.getByTestId('route-line');
-        const tall = (await line.boundingBox())!;
         const under = (await list(page).boundingBox())!;
         asked.queue.push({ status: 503 });
         await jumpTo(page, { lat: 61.7, lon: 8.45 }, 12);
 
         const said = page.getByTestId('route-line-state');
-        await expect(said).toHaveText(nb['routes.state.unavailable']!);
+        await expect(said).toHaveText(nb['routes.list_failed']!);
         await expect(said).toBeInViewport();
         await expect(page.getByTestId('route-area')).toBeHidden();
         const again = page.getByTestId('route-retry');
         await expect(again).toBeInViewport();
-        // Its touch area is 44 px, the button on it 34 px, and its edge is the field's; nothing under it moves.
+        // The 44px target sits on the field's edge. The new message takes exactly its row from the list.
         const [stands, field] = [(await again.boundingBox())!, await box(page, FIELD)];
         expect(stands.height).toBe(44);
         expect(Math.abs(stands.x + stands.width - 5 - (field.x + field.width))).toBeLessThan(0.5);
-        expect([await line.boundingBox(), await list(page).boundingBox()]).toEqual([tall, under]);
+        const shown = (await line.boundingBox())!;
+        expect([shown.y, shown.height]).toEqual([under.y, 46]);
+        expect(await list(page).boundingBox()).toEqual({
+            ...under,
+            y: under.y + shown.height,
+            height: under.height - shown.height,
+        });
         expect(await axeViolations(page, '[data-testid="map-finder"]')).toEqual([]);
 
         asked.queue.push(part(201, 260, 60));
@@ -1047,11 +1075,10 @@ test('keeps the panel open through a double click on Find routes', async ({ page
     await expect(page.getByTestId('map-finder')).toBeVisible();
 });
 
-// Far out, where no path is drawn: the pill stands in the middle of the map's top, but over a finder that takes the lower
-// part of a low window, where it keeps to the right of the credits.
-for (const [width, height, beside] of [
-    [844, 390, true],
-    [667, 375, false],
+// With the list in a landscape column the pill sits above the credits, clear of the controls.
+for (const [width, height] of [
+    [844, 390],
+    [667, 375],
 ] as const) {
     test(`keeps the pill "Zoom in to see the routes" in its place at ${width}x${height}`, async ({ page }) => {
         await catalogue(page);
@@ -1069,17 +1096,12 @@ for (const [width, height, beside] of [
         const [map, at] = [await box(page, '.map-canvas'), (await pill.boundingBox())!];
         expect(at.x).toBeGreaterThanOrEqual(map.x);
         expect(at.x + at.width).toBeLessThanOrEqual(map.x + map.width);
-        const middle = at.x + at.width / 2 - (map.x + map.width / 2);
-        if (beside) expect(Math.abs(middle)).toBeLessThan(1.5);
-        else {
-            // Between the scale and the credits.
-            const [scale, credits] = [
-                await box(page, '.map-scale > *'),
-                await box(page, '[data-testid="map-credits-button"]'),
-            ];
-            expect(at.x).toBeGreaterThanOrEqual(scale.x + scale.width);
-            expect(at.x + at.width).toBeLessThanOrEqual(credits.x);
-        }
+        const scale = await box(page, '.map-scale > *');
+        const credits = await box(page, '[data-testid="map-credits-button"]');
+        expect(at.y + at.height).toBeLessThanOrEqual(Math.min(credits.y, scale.y));
+        expect(at.y).toBeGreaterThanOrEqual(map.y);
+        const locate = await box(page, '[data-testid="map-layers"]');
+        expect(at.x + at.width).toBeLessThanOrEqual(locate.x);
     });
 }
 
@@ -1105,7 +1127,7 @@ test('finds a name anywhere: those in the area first, then the others with how f
     await expect.poll(() => asked.searches.at(-1)!.activities!.length).toBe(8);
 });
 
-test('a camera-only link clears even a collapsed preview that is still loading', async ({ page }) => {
+test('a camera-only link after closing a loading preview cannot restore that selection', async ({ page }) => {
     const asked = await catalogue(page);
     await open(page);
     const release = asked.hold(uuid(3));
@@ -1113,11 +1135,11 @@ test('a camera-only link clears even a collapsed preview that is still loading',
     await expect.poll(() => asked.previews).toEqual([uuid(3)]);
     await page.getByTestId('map-finder-close').click();
     await expect(page.getByTestId('map-finder')).toBeHidden();
-    await expect(page.getByTestId('route-selected-open')).toBeVisible();
+    await expect(title(page)).toBeHidden();
     await page.evaluate(() => {
         location.hash = '#12.8/61.68/8.38';
     });
-    await expect(page.getByTestId('route-selected-open')).toBeHidden();
+    await expect(page.getByTestId('route-card')).toBeHidden();
     release();
     await page.waitForTimeout(500);
     expect(await lineSource(page)).toBe(false);
@@ -1130,7 +1152,7 @@ test('asks for one preview for a press, and a late one never takes the place of 
     const release = asked.hold(uuid(1));
 
     await rowOf(page, 1).click();
-    await page.getByTestId('route-back').click();
+    await backToList(page);
     await rowOf(page, 3).click();
     await expect(page.getByTestId('route-preview-reason')).toBeVisible();
     await expect.poll(() => pieces(page)).toEqual(lineAt(ROUTES[2].marker));
@@ -1171,7 +1193,7 @@ for (const [kind, width, height] of [
         // From this far out its own line tells which it is: once that is drawn the route has no dot.
         await expect.poll(async () => (await dots(page)).filter((ids) => ids.includes(uuid(4)))).toEqual([]);
 
-        await page.getByTestId('route-back').click();
+        await backToList(page);
         await expect(rowOf(page, 4)).toBeFocused();
         await expect.poll(() => camera(page)).toEqual(before);
         expect(await list(page).evaluate((rows) => rows.scrollTop)).toBe(scroll);
@@ -1215,6 +1237,7 @@ test('has the whole of a chosen long route on the map at every zoom and after a 
 });
 
 test('takes one step with Back in a route, also for a double click', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
     await catalogue(page);
     await open(page);
     await rowOf(page, 3).click();
@@ -1232,26 +1255,21 @@ test('takes one step with Back in a route, also for a double click', async ({ pa
     await expect(page.getByTestId('map-finder')).toHaveCount(0);
 });
 
-test('takes one step for Escape after a press on plain text or on the map, where the focus leaves the panel', async ({
-    page,
-}) => {
+test('Escape returns to the list and an empty map press releases the selection', async ({ page }) => {
     await catalogue(page);
     await open(page);
-    const presses = [
-        () => page.getByTestId('route-preview-reason').click(),
-        // Open ground, up and to the right of the panel.
-        () => page.mouse.click(1100, 180),
-    ];
-    for (const elsewhere of presses) {
-        await rowOf(page, 3).click();
-        await expect(page.getByTestId('route-preview-reason')).toBeVisible();
-        await elsewhere();
-        await page.keyboard.press('Escape');
-        await expect(page.getByTestId('route-preview')).toHaveCount(0);
-        await expect(rowOf(page, 3)).toBeVisible();
-    }
+    await rowOf(page, 3).click();
+    await page.getByTestId('route-preview-reason').click();
     await page.keyboard.press('Escape');
+    await expect(page.getByTestId('route-preview')).toHaveCount(0);
+    await expect(rowOf(page, 3)).toBeVisible();
+    await rowOf(page, 3).click();
+    await expect(page.getByTestId('route-preview-reason')).toBeVisible();
+    await page.mouse.click(1100, 180);
+    await expect(title(page)).toBeHidden();
     await expect(page.getByTestId('map-finder')).toHaveCount(0);
+    await expect.poll(() => lineSource(page)).toBe(false);
+    await expect.poll(() => new URL(page.url()).hash).not.toContain('r=');
 });
 
 for (const [width, height] of [
@@ -1286,7 +1304,7 @@ test('leaves the map where the person put it after the framing, and asks about i
     expect(asked.searches).toHaveLength(1);
     const put = await camera(page);
 
-    await page.getByTestId('route-back').click();
+    await backToList(page);
 
     await expect.poll(() => asked.searches.length).toBe(2);
     expect(await camera(page)).toEqual(put);
@@ -1296,54 +1314,46 @@ for (const [kind, width, height] of [
     ['a desktop', 1280, 800],
     ['a phone', 390, 844],
 ] as const) {
-    test(`keeps ✕ at one pixel in every view, and says a long name whole, on ${kind}`, async ({ page }) => {
+    test(`keeps the list header still and the card's full name clear of its controls on ${kind}`, async ({ page }) => {
         const long = 'Den lange eksempelveien rundt hele prøvevannet og tilbake igjen';
         const asked = await catalogue(page);
+        const longRoute = { ...ROUTES[2], name: long } as unknown as Made;
         asked.queue.push({
             ...page1(),
-            results: ROUTES.map((made) => row(made.n === 3 ? ({ ...made, name: long } as unknown as Made) : made)),
+            results: ROUTES.map((made) => row(made.n === 3 ? longRoute : made)),
         });
+        await page.route(`**/api/routes/${uuid(3)}?*`, (route) => route.fulfill({ json: previewOf(longRoute) }));
         await page.setViewportSize({ width, height });
         await open(page);
-        // Measured from the panel's own top: on a phone the panel is as high as it is in every view.
-        const cross = async () => {
-            const [panel, at] = [
-                await box(page, '[data-testid="map-finder"]'),
-                await box(page, `${HEAD} > button:last-child`),
-            ];
-            return [at.x, at.y - panel.y, at.width, at.height];
-        };
-        const stood = await cross();
-        const { height: high } = await box(page, HEAD);
+        const cross = page.getByTestId('map-finder-close');
+        const stood = await cross.boundingBox();
         await page.getByTestId('route-tab-mine').click();
         await expect(page.getByTestId('map-finder-mine-view')).toBeVisible();
-        expect(await cross()).toEqual(stood);
+        expect(await cross.boundingBox()).toEqual(stood);
         await page.getByTestId('route-tab-public').click();
-
         await rowOf(page, 3).click();
         await expect(title(page)).toBeFocused();
-        expect(await cross()).toEqual(stood);
-        // The whole name, over as many lines as it needs, as the first thing under a head that is as high as before.
+        await expect(title(page)).toHaveText(long);
         const said = await title(page).evaluate((heading: HTMLElement) => ({
-            text: heading.textContent!.trim(),
             lines: Math.round(heading.clientHeight / parseFloat(getComputedStyle(heading).lineHeight)),
             over: heading.scrollWidth - heading.clientWidth,
         }));
-        expect([said.text, said.over]).toEqual([long, 0]);
+        expect(said.over).toBe(0);
         expect(said.lines).toBeGreaterThan(1);
-        const [head, name, facts] = [
-            await box(page, HEAD),
-            (await title(page).boundingBox())!,
-            await box(page, '.route-preview-facts'),
-        ];
-        expect(head.height).toBe(high);
-        expect(name.y).toBeGreaterThanOrEqual(head.y + head.height);
-        expect(facts.y).toBeGreaterThanOrEqual(name.y + name.height);
-        await page.getByTestId('route-back').click();
-
+        const name = (await title(page).boundingBox())!;
+        const details = await box(page, '.route-cap-details');
+        const close = (await cross.boundingBox())!;
+        expect([close.width, close.height]).toEqual([44, 44]);
+        expect(name.x + name.width).toBeLessThanOrEqual(close.x);
+        expect(details.y).toBeGreaterThanOrEqual(name.y + name.height);
+        await backToList(page);
+        await expect(rowOf(page, 3)).toBeFocused();
+        expect(await cross.boundingBox()).toEqual(stood);
         await pressDot(page, 1, 2);
-        await expect(page.getByTestId('route-chooser-title')).toBeFocused();
-        expect(await cross()).toEqual(stood);
+        await expect(page.getByTestId('route-card')).toBeVisible();
+        await page.getByTestId('route-pages').click();
+        await expect(page.getByTestId('route-pick')).toBeVisible();
+        await expect(cross).toBeInViewport({ ratio: 1 });
     });
 }
 
@@ -1360,10 +1370,13 @@ test('closes the activities with a press on the list behind them, and opens noth
     await expect(activities).toBeFocused();
     await expect(rowOf(page, 1)).toBeVisible();
     expect(asked.previews).toEqual([]);
-    // A second press on Find routes closes the panel, and it says so while it is open.
+    // Find routes always brings up the list. The close button dismisses it.
     const find = page.getByTestId('map-find');
     await expect(find).toHaveAttribute('aria-expanded', 'true');
     await find.click();
+    await expect(rowOf(page, 1)).toBeVisible();
+    await expect(find).toHaveAttribute('aria-expanded', 'true');
+    await page.getByTestId('map-finder-close').click();
     await expect(page.getByTestId('map-finder')).toHaveCount(0);
     await expect(find).toHaveAttribute('aria-expanded', 'false');
 });
@@ -1411,16 +1424,72 @@ test('lists what stands on one spot to choose among, and makes the dot of the ro
     const field = (n: number) => rowOf(page, n).evaluate((row) => getComputedStyle(row).backgroundColor);
     await expect.poll(async () => (await field(4)) !== (await field(3))).toBe(true);
 
+    const before = await camera(page);
     await pressDot(page, 1, 2);
-    await expect(page.getByTestId('route-chooser-title')).toHaveText('2 på samme sted');
-    await page.getByTestId(`route-choice-${uuid(2)}`).click();
+    const card = page.getByTestId('route-card');
+    const counter = page.getByTestId('route-pages');
+    await expect(card).toBeVisible();
+    await expect(counter).toHaveText('1 av 2 her');
+    await expect(title(page)).toHaveText('Prøvestien');
+    const star = card.getByTestId('route-favourite');
+    await expect(star).toHaveAttribute('aria-pressed', 'false');
+    await star.click();
+    await expect(star).toHaveAttribute('aria-pressed', 'true');
+    await page.getByTestId('route-previous').click();
+    await expect(counter).toHaveText('2 av 2 her');
     await expect(title(page)).toHaveText('Testløypa');
-    await page.getByTestId('route-back').click();
-    await expect(page.getByTestId(`route-choice-${uuid(2)}`)).toBeFocused();
-    // ✕ takes a press this soon after its step for a part of the one before it.
-    await page.waitForTimeout(450);
-    await page.getByTestId('route-chooser-back').click();
+    await expect(star).toHaveAttribute('aria-pressed', 'false');
+    await page.getByTestId('route-next').click();
+    await expect(counter).toHaveText('1 av 2 her');
+    await expect(star).toHaveAttribute('aria-pressed', 'true');
+    expect(await camera(page)).toEqual(before);
+    await counter.click();
+    const picker = page.getByTestId('route-pick');
+    await expect(picker.getByRole('heading')).toHaveText('2 på samme sted');
+    await expect(picker.getByTestId(`route-choice-${uuid(1)}`)).toBeFocused();
+    await picker.getByTestId(`route-choice-${uuid(2)}`).click();
+    await expect(card).toBeVisible();
+    await expect(title(page)).toHaveText('Testløypa');
+    await title(page).click();
+    await expect(page.getByTestId('route-preview')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(card).toBeVisible();
+    await expect(counter).toHaveText('2 av 2 her');
+    await expect.poll(() => camera(page)).toEqual(before);
+    await page.keyboard.press('Escape');
+    await expect(card).toHaveCount(0);
     await expect(rowOf(page, 1)).toBeVisible();
+});
+
+test.describe('a busy spot on a phone', () => {
+    test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+
+    test('six routes start in the picker and a swipe changes just the card', async ({ page }) => {
+        const asked = await catalogue(page);
+        const made = manyOf(101, 106).map((item) => ({ ...item, marker: ROUTES[0].marker }) as Made);
+        asked.queue.push({ ...page1(made), total: made.length });
+        await page.goto('/kart#find');
+        await expect(rowOf(page, 101)).toBeVisible();
+        const before = await ground(page, ROUTES[0].marker);
+        await pressDot(page, ...made.map((item) => item.n));
+        const picker = page.getByTestId('route-pick');
+        await expect(picker.getByRole('listitem')).toHaveCount(6);
+        await expect(picker.getByRole('heading')).toHaveText('6 på samme sted');
+        await picker.getByTestId(`route-choice-${uuid(102)}`).tap();
+        await expect(title(page)).toHaveText('Prøverute 102');
+        await expect(page.getByTestId('route-pages')).toHaveText('2 av 6 her');
+        const at = (await title(page).boundingBox())!;
+        await touchDrag(page, { x: at.x + at.width - 10, y: at.y + at.height / 2 }, { x: -90 });
+        await expect(title(page)).toHaveText('Prøverute 103');
+        await expect(page.getByTestId('route-pages')).toHaveText('3 av 6 her');
+        await expect(page.getByTestId('route-preview')).toHaveCount(0);
+        expect(await ground(page, ROUTES[0].marker)).toEqual(before);
+        expect(asked.searches).toHaveLength(1);
+        await page.getByTestId('route-pages').tap();
+        await expect(picker.getByTestId(`route-choice-${uuid(103)}`)).toHaveClass(/trip-lifted/);
+        await page.keyboard.press('Escape');
+        await expect(title(page)).toHaveText('Prøverute 103');
+    });
 });
 
 test.describe('without permission and without a position', () => {
@@ -1535,10 +1604,7 @@ test('a pan during a wider search leaves the next empty view alone', async ({ pa
 });
 
 for (const width of [320, 1280]) {
-    test(`a network has its own measurements and shares a row with weather at ${width}px`, async ({
-        page,
-        baseURL,
-    }) => {
+    test(`a network has its own measurements and leaves the weather clear at ${width}px`, async ({ page, baseURL }) => {
         await page.setViewportSize({ width, height: width === 320 ? 568 : 800 });
         await weather(page, baseURL!, { stale: width === 320 });
         await catalogue(page);
@@ -1569,32 +1635,26 @@ for (const width of [320, 1280]) {
         await expect(page.getByTestId('route-preview-title')).toHaveText(name);
         const preview = page.getByTestId('route-preview');
         expect(await preview.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-        const values = page.getByTestId('route-details').locator('dd');
-        await expect(values).toHaveCount(3);
-        const tops = await values.evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().top));
-        expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(1);
+        await expect(page.getByTestId('route-details').locator('dd')).toHaveCount(1);
+        await expect(page.getByTestId('route-details-road')).toContainText('830 m');
+        await expect(page.getByTestId('route-details-segments')).toHaveCount(0);
+        await expect(page.getByTestId('route-details-source')).toContainText('Kartverket');
+        const weatherButton = page.getByTestId('map-weather');
+        await expect(weatherButton).toBeVisible();
+        const chip = (await weatherButton.boundingBox())!;
+        const details = (await page.getByTestId('route-open').boundingBox())!;
+        expect(details.y).toBeGreaterThanOrEqual(chip.y + chip.height);
         if (process.env.TURLINK_SHOTS)
             await page.screenshot({ path: `${process.env.TURLINK_SHOTS}/network-${width}.png` });
         await page.getByTestId('map-finder-close').click();
         await expect(page.getByTestId('map-finder')).toBeHidden();
-        const open = page.getByTestId('route-selected-open');
-        await expect(open).toHaveAccessibleName(name);
-        const weatherButton = page.getByTestId('map-weather');
         await expect(weatherButton).toBeVisible();
-        const chip = (await weatherButton.boundingBox())!;
-        await expect.poll(async () => Math.round((await open.boundingBox())!.x - chip.x - chip.width)).toBe(8);
-        await expect.poll(async () => Math.round((await open.boundingBox())!.y - chip.y)).toBe(0);
-        const clipped = await open.locator('span').evaluate((label) => label.scrollWidth > label.clientWidth);
-        expect(clipped).toBe(width === 320);
-        await expect(page.getByTestId('route-selected-clear')).toBeInViewport({ ratio: 1 });
-        if (process.env.TURLINK_SHOTS) await page.screenshot({ path: `${process.env.TURLINK_SHOTS}/row-${width}.png` });
-        await open.click();
-        await expect(page.getByTestId('route-details-segments')).toContainText('17');
+        await expect.poll(() => lineSource(page)).toBe(false);
     });
 }
 
 for (const from of ['list', 'map'] as const) {
-    test(`closing details keeps the route chosen from the ${from} until explicitly cleared`, async ({
+    test(`a route chosen from the ${from} remains visible through a pan and is released on close`, async ({
         page,
         baseURL,
     }) => {
@@ -1605,48 +1665,38 @@ for (const from of ['list', 'map'] as const) {
         const asked = await catalogue(page);
         await open(page);
         if (from === 'list') await rowOf(page, 3).click();
-        else await pressDot(page, 3);
+        else {
+            const before = await ground(page, ROUTES[2].marker);
+            await pressDot(page, 3);
+            const card = page.getByTestId('route-card');
+            await expect(card).toBeVisible();
+            await expect(title(page)).toHaveText(ROUTES[2].name);
+            await expect(page.getByTestId('route-preview')).toHaveCount(0);
+            await expect.poll(() => ground(page, ROUTES[2].marker)).toEqual(before);
+            expect(await axeViolations(page, '[data-testid="route-card"]')).toEqual([]);
+            await title(page).click();
+        }
         await expect.poll(() => pieces(page)).toEqual(lineAt(ROUTES[2].marker));
         const close = page.getByTestId('map-finder-close');
-        const name = page.getByTestId('route-selected-open');
-        const clear = page.getByTestId('route-selected-clear');
-        await page.waitForFunction(() => {
-            const host = document.querySelector('[data-map="host"]') as unknown as Record<symbol, any>;
-            return !host[Symbol.for('turlink.live-map')].map.isMoving();
-        });
+        await expect(close).toHaveAccessibleName(nb['nav.close']!);
+        await expect(close).toBeInViewport({ ratio: 1 });
+        await expect(page).toHaveURL(new RegExp('r=' + encodeRouteId(uuid(3))));
+        await pan(page, 40, 0);
+        await expect(title(page)).toHaveText(ROUTES[2].name);
+        await expect(page.getByTestId('route-preview')).toBeVisible();
+        expect(await pieces(page)).toEqual(lineAt(ROUTES[2].marker));
         const framed = await camera(page);
-        await close.click();
-        await expect(page.getByTestId('map-finder')).toBeHidden();
-        await expect(name).toHaveText(ROUTES[2].name);
-        await expect(clear).toHaveAccessibleName(nb['routes.selection.clear']!);
-        if (from === 'map') {
-            const forecast = page.getByTestId('map-weather');
-            await expect(forecast).toBeVisible();
-            const chip = (await forecast.boundingBox())!;
-            await expect.poll(async () => Math.round((await name.boundingBox())!.x - chip.x - chip.width)).toBe(8);
-            await expect.poll(async () => (await name.boundingBox())!.y).toBe(chip.y);
-            expect((await clear.boundingBox())!.height).toBe(44);
-            await expect(clear).toBeInViewport({ ratio: 1 });
-        }
-        expect(await axeViolations(page, '.route-selected')).toEqual([]);
-        if (process.env.TURLINK_SHOTS)
-            await page.screenshot({ path: `${process.env.TURLINK_SHOTS}/selected-${from}.png` });
         await page.getByTestId('map-layers').click();
-        await expect(name).toBeHidden();
         await page.keyboard.press('Escape');
-        await expect(name).toBeVisible();
+        await expect(title(page)).toBeVisible();
         expect(await pieces(page)).toEqual(lineAt(ROUTES[2].marker));
         expect(await camera(page)).toEqual(framed);
         await expect.poll(() => dots(page)).toEqual([]);
-        await expect(page).toHaveURL(new RegExp('r=' + encodeRouteId(uuid(3))));
-        await name.click();
-        await expect(title(page)).toBeFocused();
-        await expect(title(page)).toHaveText(ROUTES[2].name);
-        await expect(name).toBeHidden();
+        if (process.env.TURLINK_SHOTS)
+            await page.screenshot({ path: `${process.env.TURLINK_SHOTS}/selected-${from}.png` });
         await close.click();
         await expect(page.getByTestId('map-finder')).toBeHidden();
-        await clear.click();
-        await expect(name).toBeHidden();
+        await expect(title(page)).toBeHidden();
         await expect.poll(() => lineSource(page)).toBe(false);
         await expect.poll(() => new URL(page.url()).hash).toMatch(VIEW_ALONE);
         expect(asked.previews).toEqual([uuid(3)]);
@@ -1704,24 +1754,26 @@ for (const theme of ['dark', 'light'] as const) {
         await expect(title(page)).toBeFocused();
         await expect(page.getByTestId('route-preview-reason')).toBeVisible();
         expect(await axeViolations(page, '[data-testid="map-finder"]')).toEqual([]);
-        // The head is before the title: from it back through ✕, "More" and the star to Back, and the same way again.
-        const head = ['map-finder-close', 'route-more', 'route-favourite', 'route-back'];
-        for (const button of head) {
-            await page.keyboard.press('Shift+Tab');
+        // Keyboard users can reach the favourite and close buttons directly from the heading.
+        for (const button of ['route-favourite', 'map-finder-close']) {
+            await page.keyboard.press('Tab');
             await expect(page.getByTestId(button)).toBeFocused();
         }
-        for (const button of head.slice(0, -1).reverse()) {
-            await page.keyboard.press('Tab');
+        for (const button of ['route-favourite', 'route-preview-title']) {
+            await page.keyboard.press('Shift+Tab');
             await expect(page.getByTestId(button)).toBeFocused();
         }
         await page.keyboard.press('Escape');
         await expect(rowOf(page, 3)).toBeFocused();
-
         await pressDot(page, 1, 2);
-        await expect(page.getByTestId('route-chooser-title')).toBeFocused();
+        await expect(title(page)).toBeFocused();
+        await page.getByTestId('route-pages').press('Enter');
+        await expect(page.getByTestId(`route-choice-${uuid(1)}`)).toBeFocused();
         expect(await axeViolations(page, '[data-testid="map-finder"]')).toEqual([]);
-        // Nothing moves when one changes view.
         await page.keyboard.press('Escape');
+        await expect(page.getByTestId('route-card')).toBeVisible();
+        await page.keyboard.press('Escape');
+        // Nothing moves when one changes view.
         const where = async (view: string) => [
             await page.getByTestId('route-tabs').boundingBox(),
             await page.getByTestId('map-finder-close').boundingBox(),
@@ -1772,8 +1824,8 @@ test('takes its marks with it when the panel closes and when a walk starts', asy
     await open(page);
     await rowOf(page, 3).click();
     await expect.poll(() => lineSource(page)).toBe(true);
-    // One ✕ goes back from the route, the next closes the panel.
-    await page.getByTestId('route-back').click();
+    // Back gives the list back, then ✕ closes the panel.
+    await backToList(page);
     await page.waitForTimeout(450);
     await page.getByTestId('map-finder-close').click();
     await expect.poll(() => dots(page)).toEqual([]);
@@ -1789,31 +1841,33 @@ test('takes its marks with it when the panel closes and when a walk starts', asy
     expect(asked.searches).toHaveLength(2);
 });
 
-test('holds up through the browser’s Back and Forward, which bring the chosen route back from the address', async ({
-    page,
-    baseURL,
-}) => {
+test('browser Back steps over the preview and list before leaving the map', async ({ page, baseURL }) => {
     const asked = await catalogue(page);
     await page.goto('/');
     await open(page);
     await rowOf(page, 3).click();
     await expect(page.getByTestId('route-preview-reason')).toBeVisible();
-    // The view and the chosen public route, by its short code and not its id.
     const code = encodeRouteId(uuid(3))!;
-    await expect.poll(() => new URL(page.url()).hash).toMatch(new RegExp(`^#[\\d.]+/[\\d.]+/[\\d.]+&r=${code}$`));
+    await expect.poll(() => new URL(page.url()).hash).toContain(`&r=${code}`);
     const chosen = page.url();
-
+    await page.goBack();
+    await expect(page.getByTestId('route-preview')).toHaveCount(0);
+    await expect(rowOf(page, 3)).toBeVisible();
+    await expect.poll(() => new URL(page.url()).hash).not.toContain('r=');
+    await page.goBack();
+    await expect(page.getByTestId('map-finder')).toHaveCount(0);
     await page.goBack();
     await expect(page).toHaveURL(`${baseURL}/`);
     await page.goForward();
-
+    await liveMapReady(page);
+    await expect(page.getByTestId('route-preview')).toHaveCount(0);
+    // The copied address still opens the exact chosen route, without starting an area search.
+    const count = asked.searches.length;
+    await page.goto(chosen);
     await expect(page.getByTestId('route-preview-reason')).toBeVisible();
-    await expect(title(page)).toBeVisible();
-    expect(page.url()).toBe(chosen);
-    // The route is opened on its own: the list behind it is not searched for again. A search waits for the map to stand
-    // still, so one that should not come would come after the preview.
+    await expect(title(page)).toHaveText(ROUTES[2].name);
     await page.waitForTimeout(1500);
-    expect(asked.searches).toHaveLength(1);
+    expect(asked.searches).toHaveLength(count);
 });
 
 test('asks nothing of the person’s own or of what is shared while the public view is shown', async ({ page }) => {
@@ -1832,7 +1886,7 @@ test('asks nothing of the person’s own or of what is shared while the public v
     await expect(rowOf(page, 1)).toBeVisible();
     await rowOf(page, 3).click();
     await expect(title(page)).toBeVisible();
-    await page.getByTestId('route-back').click();
+    await backToList(page);
     expect(ofShared()).toEqual([]);
 
     await page.getByTestId('route-tab-mine').click();
@@ -1841,12 +1895,14 @@ test('asks nothing of the person’s own or of what is shared while the public v
 
 /** Ten parts beside each other within the first route's extent, each a short line from south to north. */
 const PART_LON = (n: number) => ROUTES[0].marker[0] - 0.0018 + n * 0.0004;
-const inParts = () => {
+const inParts = (ordered: boolean) => {
     const lat = ROUTES[0].marker[1];
+    // Reverse the source order west to east. The strip uses position, a line request still uses section.
+    const column = (n: number) => (ordered ? 9 - n : n);
     const lines = (n: number) => [
         [
-            [PART_LON(n), lat - 0.0008],
-            [PART_LON(n), lat + 0.0008],
+            [PART_LON(column(n)), lat - 0.0008],
+            [PART_LON(column(n)), lat + 0.0008],
         ],
     ];
     const made = previewOf(ROUTES[0]);
@@ -1856,6 +1912,7 @@ const inParts = () => {
         result: {
             ...told,
             shape: 'sections',
+            ...(ordered ? { axis: 'we' } : {}),
             sections: 10,
             length_m: 1780,
             follow_reason: 'catalogue.follow.sections',
@@ -1863,6 +1920,7 @@ const inParts = () => {
         preview: { lines: Array.from({ length: 10 }, (_, n) => lines(n)[0]!), partial: false },
         sections: Array.from({ length: 10 }, (_, n) => ({
             section: n,
+            ...(ordered ? { position: column(n) + 1 } : {}),
             shape: 'line',
             length_m: 178,
             follow: true,
@@ -1900,7 +1958,8 @@ for (const [name, viewport] of [
     test(`chooses a part of a route in parts on the list and on the map, in ${name}`, async ({ page }) => {
         await page.setViewportSize(viewport);
         await catalogue(page);
-        const made = inParts();
+        const ordered = name === 'a wide window';
+        const made = inParts(ordered);
         await page.route(`**/api/routes/${uuid(1)}?*`, (route) => route.fulfill({ json: made }));
         // The whole line comes part by part.
         const lines = made.preview.lines;
@@ -1924,15 +1983,99 @@ for (const [name, viewport] of [
         expect(await axeViolations(page, '[data-testid="map-finder"]')).toEqual([]);
 
         // The map's own hit test finds the line, which has no width to be seen of it.
-        const { x, y } = await partAt(page, 3);
+        const column = ordered ? 6 : 3;
+        const { x, y } = await partAt(page, column);
         await page.mouse.click(x, y);
-        await expect(page.getByTestId('route-preview')).toContainText('Del 4 av 10');
+        const strip = page.getByTestId('route-part-strip');
+        const whole = page.getByTestId('route-whole');
+        if (ordered) {
+            await expect(page.getByTestId('route-open')).toContainText('Del 7');
+            await expect(strip.locator('span')).toHaveCount(10);
+            await expect(strip.locator('span').nth(column)).toHaveClass(/current/);
+            await expect(strip.locator('.current')).toHaveCSS('height', '16px');
+            await expect(strip.locator('span').first()).toHaveCSS('height', '8px');
+            await expect(page.locator('.route-compass span')).toHaveText(['Vest', 'Øst']);
+        } else {
+            await expect(page.getByTestId('route-open')).toContainText('Del 4 av 10');
+            await expect(strip).toHaveCount(0);
+        }
+        await expect(whole).toBeVisible();
         await expect(page.getByTestId('route-follow')).toBeVisible();
-        await partAt(page, 3);
+        await partAt(page, column);
         expect(await cut()).toEqual([0]);
 
-        await page.keyboard.press('Escape');
+        if (ordered) await whole.click();
+        else await page.keyboard.press('Escape');
         await expect(parts).toHaveCount(8);
         await expect(finder).toBeVisible();
     });
 }
+
+test('the phone list opens halfway, search fills it and a map drag leaves just the count and activity', async ({
+    page,
+}) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const asked = await catalogue(page);
+    let release!: (value: object) => void;
+    asked.queue.push(new Promise<object>((resolve) => (release = resolve)));
+    await page.goto('/kart#find');
+    const finder = page.getByTestId('map-finder');
+    const height = async () => Math.round((await finder.boundingBox())!.height);
+    const skeleton = page.getByTestId('route-loading');
+    await expect(skeleton).toBeVisible();
+    expect(await height()).toBe(400);
+    const above = (await skeleton.boundingBox())!.y;
+    release(page1());
+    await expect(rowOf(page, 1)).toBeVisible();
+    await expect(skeleton).toHaveCount(0);
+    expect((await rowOf(page, 1).boundingBox())!.y).toBe(above);
+    const handle = page.getByTestId('route-handle');
+    await page.getByTestId('route-search').click();
+    await expect(handle).toHaveAttribute('aria-expanded', 'true');
+    expect(await height()).toBe(844 - 52 - 8);
+    await handle.click();
+    await expect.poll(height).toBe(400);
+    await pan(page, 90);
+    await expect(handle).toHaveText('4 ruter · Gåtur');
+    expect(await height()).toBe(48);
+    await expect(rowOf(page, 1)).toBeHidden();
+    await handle.click();
+    await expect.poll(height).toBe(400);
+    await expect(rowOf(page, 1)).toBeVisible();
+    await rowOf(page, 1).click();
+    const open = page.getByTestId('route-open');
+    await expect(open).toBeVisible();
+    await expect(open.getByTestId('route-back')).toHaveText('4 ruter');
+    await open.getByTestId('route-handle').click();
+    await expect.poll(height).toBe(844 - 52 - 8);
+    await page.keyboard.press('Escape');
+    await expect.poll(height).toBe(400);
+    await expect(open).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(rowOf(page, 1)).toBeFocused();
+});
+
+test('the three tabs work from the keyboard and keep Mine and Favourites searches separate', async ({ page }) => {
+    const asked = await catalogue(page);
+    await open(page);
+    const tabs = page.getByTestId('route-tabs').getByRole('tab');
+    await expect(tabs).toHaveText(['Turruter', 'Mine', 'Favoritter']);
+    await tabs.first().press('End');
+    await expect(tabs.last()).toBeFocused();
+    await expect(tabs.last()).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('route-favourites-empty')).toHaveText(nb['routes.favourite.empty']!);
+    const favourites = page.getByTestId('route-favourite-search');
+    await favourites.fill('Dalen');
+    await tabs.last().press('ArrowLeft');
+    await expect(tabs.nth(1)).toBeFocused();
+    const mine = page.getByTestId('map-finder-search');
+    await expect(mine).toHaveValue('');
+    await mine.fill('Fjellet');
+    await tabs.nth(1).press('ArrowRight');
+    await expect(favourites).toHaveValue('Dalen');
+    expect(asked.searches).toHaveLength(1);
+    await tabs.last().press('ArrowRight');
+    await expect(tabs.first()).toBeFocused();
+    await expect(page.getByTestId('route-search')).toHaveValue('');
+    await expect(rowOf(page, 1)).toBeVisible();
+});

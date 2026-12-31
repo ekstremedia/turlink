@@ -8,6 +8,7 @@ export function useFinderBack(open: () => boolean, step: () => void) {
     let armed = false;
     let closing = false;
     let url = '';
+    let returningTo = '';
     function arm() {
         if (armed || closing || !open()) return;
         try {
@@ -19,19 +20,25 @@ export function useFinderBack(open: () => boolean, step: () => void) {
     }
     function popped(event: PopStateEvent) {
         if (!armed || event.state === null) return;
+        returningTo = location.href;
         armed = false;
         event.stopImmediatePropagation();
         if (!closing && open()) step();
         else if (closing && url) history.replaceState(history.state, '', url);
         closing = false;
         // The previous hash belongs to the map before the panel opened. A pop is not a pasted link.
-        window.addEventListener('hashchange', ignore, { once: true, capture: true });
-        setTimeout(() => window.removeEventListener('hashchange', ignore, true), 0);
+        const previous = returningTo;
+        setTimeout(() => {
+            if (returningTo === previous) returningTo = '';
+        }, 1000);
         arm();
     }
     function ignore(event: HashChangeEvent) {
+        if (!returningTo || event.newURL !== returningTo) return;
+        returningTo = '';
         event.stopImmediatePropagation();
     }
+    pageBack.hash = ignore;
     pageBack.consume = popped;
     watch(
         open,
@@ -46,6 +53,7 @@ export function useFinderBack(open: () => boolean, step: () => void) {
         { immediate: true },
     );
     onBeforeUnmount(() => {
+        if (pageBack.hash === ignore) delete pageBack.hash;
         if (pageBack.consume === popped) delete pageBack.consume;
     });
 }

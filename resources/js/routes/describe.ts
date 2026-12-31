@@ -116,10 +116,7 @@ export function factsOf(result: Summary, position: Place | null, i18n: I18n, sho
         else if (result.finish) facts.push({ text: t(`routes.finish.${result.finish}`) });
     }
     if ('awayM' in result && result.awayM !== undefined) {
-        // What tells five of one name apart. One number only: the start's distance beside it would read as a second answer.
-        // From 10 km in whole kilometres, as a tenth of one says nothing that far off.
-        const metres = result.awayM < 10_000 ? result.awayM : Math.round(result.awayM / 1000) * 1000;
-        facts.push({ text: t('routes.away', { distance: away(metres, number) }) });
+        facts.push(distanceAway(result.awayM, i18n));
     } else if (result.start && position) {
         const distance = away(metresBetween(position, { lon: result.start[0], lat: result.start[1] }), number);
         // A marked route can be begun anywhere: its `start` is the place of it nearest the person.
@@ -210,8 +207,29 @@ export function pictureOf(drawing: number[][] | undefined): string {
     return long < 60 ? '' : pathOf(drawing);
 }
 
+// From 10 km use whole kilometres. A tenth of one says little that far off.
+function distanceAway(metres: number, { t, number }: I18n): Fact {
+    const rounded = metres < 10_000 ? metres : Math.round(metres / 1000) * 1000;
+    return { text: t('routes.away', { distance: away(rounded, number) }) };
+}
+
+/** The short line under a drawing. A sum of separate sections is a mapped length, not one continuous walk. */
+export function listFacts(result: Summary, i18n: I18n): Fact[] {
+    if (result.crossing === 'all') return [{ text: i18n.t('routes.path.boat') }];
+    const metres = result.total_m ?? result.length_m ?? result.mapped_m;
+    const facts: Fact[] = [];
+    if (metres)
+        facts.push({ text: lengthText(metres, result.mapped_m === metres ? undefined : result.crossing_m, i18n) });
+    if (result.sections > 1 && result.label !== 'unnamed')
+        facts.push({ text: i18n.t('routes.parts.count', { count: i18n.number(result.sections) }) });
+    if ('awayM' in result && result.awayM !== undefined) facts.push(distanceAway(result.awayM, i18n));
+    const grade = gradeOf(result, i18n);
+    if (grade) facts.push(grade);
+    return facts;
+}
+
 /** A result as a row of the list and of the chooser draws it. */
-export function rowOf(result: Row, position: Place | null, i18n: I18n) {
+export function rowOf(result: Row, _position: Place | null, i18n: I18n) {
     return {
         id: result.id,
         title: titleOf(result, i18n),
@@ -222,7 +240,7 @@ export function rowOf(result: Row, position: Place | null, i18n: I18n) {
               ? i18n.t('routes.community.walkers')
               : i18n.t('routes.community.catalogue'),
         contributed: !!result.community_revision,
-        facts: factsOf(result, position, i18n),
+        facts: listFacts(result, i18n),
         path: pictureOf(result.drawing),
     };
 }

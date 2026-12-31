@@ -17,6 +17,7 @@ export function createSelection() {
         list: false,
         level: 'half' as Level,
         full: false,
+        returnedAt: -Infinity,
         tab: 'public' as RouteTab,
         hits: [] as TrailHit[],
         index: 0,
@@ -29,6 +30,7 @@ export function createSelection() {
         part: null as number | null,
         onPart: null as ((part: number) => void) | null,
         filters: null as import('../map/route-paths').PathsView | null,
+        favouriteIds: [] as string[],
         own: undefined as string[] | undefined,
     });
     let fromCard = false;
@@ -39,7 +41,7 @@ export function createSelection() {
     function current() {
         return state.hits[state.index];
     }
-    function pick(hits: TrailHit[], at: [number, number]) {
+    function pick(hits: TrailHit[], at?: [number, number]) {
         if (!hits.length) return;
         const hit = current();
         if (state.step === 'card' && hit && hits.some((other) => other.id === hit.id && other.part === hit.part)) {
@@ -75,6 +77,10 @@ export function createSelection() {
         find() {
             clear('list');
             state.level = 'half';
+        },
+        returnToList(at: number) {
+            state.returnedAt = at;
+            clear('list');
         },
         open() {
             state.step = 'open';

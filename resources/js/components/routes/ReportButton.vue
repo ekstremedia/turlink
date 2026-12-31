@@ -57,7 +57,7 @@ async function closeReport(submitted: boolean) {
         class="route-report"
         :href="path('/logg-inn')"
         data-testid="route-report-signin"
-        :aria-label="t('routes.community.signin')"
+        :aria-label="t('routes.community.button') + ' · ' + t('routes.community.signin')"
     >
         {{ t('routes.community.button') }}
     </a>

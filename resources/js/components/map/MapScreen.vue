@@ -569,7 +569,7 @@ useStage(
         called.value,
         docked.value && half.value,
     ],
-    () => !!ui.previewRoute || !!selectedFriend() || half.value === 'details',
+    () => routes.step === 'open' || !!ui.previewRoute || !!selectedFriend() || half.value === 'details',
 );
 // The one opened last stays. At once (`sync`), so that the screen changes its layout once.
 watch(

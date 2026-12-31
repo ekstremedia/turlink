@@ -647,13 +647,22 @@ const count = computed(() => state.results?.length ?? 0);
 /**
  * A block's height before it has been drawn, after which the screen remembers the true one. By the row's measures (`map.css`):
  * the lines of its name (21 px, about 29 characters each on a phone) and of its facts (19 px, about 38),
- * the 20 px source badge, two 3 px gaps and 10 px over and under.
+ * the gap and padding, and a source badge only for walkers and pending reviews.
  */
 function high({ results }: Block): number {
     return results.reduce((sum, result) => {
         const { title, facts } = listed(result);
         const facing = facts.map(({ text }) => text).join(' · ').length > 38 ? 38 : 19;
-        return sum + Math.max(86, 46 + 21 * Math.ceil(title.length / 29) + facing);
+        return (
+            sum +
+            Math.max(
+                62,
+                19 +
+                    (result.waiting || result.community_revision ? 23 : 0) +
+                    21 * Math.min(2, Math.ceil(title.length / 29)) +
+                    facing,
+            )
+        );
     }, 0);
 }
 // A route that is not in the list has no more than what the map called it, until its preview.
@@ -873,7 +882,7 @@ watchEffect(() => {
 watch(
     [opened, looked, () => routes.layer],
     ([open, preview, layer]) => {
-        if (open && preview && hit.value) layer?.fit(preview.result.bounds, state.part);
+        if (open && preview && (hit.value || props.linkRoute?.frame)) layer?.fit(preview.result.bounds, state.part);
     },
     { flush: 'post' },
 );
@@ -916,6 +925,8 @@ const sentence = computed<string>((last) => {
     const status = state.status;
     if (status === 'idle' || status === 'loading') return t('routes.state.searching');
     if (status === 'waiting') return props.view.failed ? t('routes.state.no_map') : t('routes.state.waiting');
+    if (app.settings.routes && routes.layer && ['no_network', 'unavailable', 'bad_answer'].includes(status))
+        return t('routes.list_failed');
     if (status !== 'ready') return problem(status);
     // Of the search that was answered, not of what is being typed: `inArea` is told where the whole catalogue was looked in.
     if (!count.value) {
@@ -1276,6 +1287,17 @@ function scrolling() {
     const box = list.value;
     if (state.rest === 'coming' && box && box.scrollTop + 2 * box.clientHeight >= box.scrollHeight) model.more();
 }
+// Capture before the parent switches the panel layout. Once hidden even a scrolled list measures zero.
+watch(
+    at,
+    (now, before) => {
+        if (!now || before) return;
+        scrolled = [list.value?.scrollTop ?? 0, panel()?.scrollTop ?? 0];
+        const selected = now === 'choices' ? state.choices?.[0]?.id : now;
+        stood = offset(`route-row-${selected}`);
+    },
+    { flush: 'sync' },
+);
 // Before the screen draws the change: the scroll is still the list's. `nextTick` then comes after the drawing.
 watch(at, async (now, before) => {
     routes.layer?.hush(!!now);
@@ -1285,10 +1307,6 @@ watch(at, async (now, before) => {
     if (!now) routes.layer?.forget();
     if (now === 'choices') firstChoice = state.choices![0]!.id;
     if (now) filtering.value = false;
-    if (now && !before) {
-        scrolled = [list.value?.scrollTop ?? 0, panel()?.scrollTop ?? 0];
-        stood = offset(`route-row-${now === 'choices' ? firstChoice : now}`);
-    }
     // The head, with its ✕, is the panel's and not this view's.
     const inside = panel()?.contains(document.activeElement) || document.activeElement === document.body;
     await nextTick();
@@ -1306,7 +1324,7 @@ watch(at, async (now, before) => {
     else {
         const left = `route-row-${before === 'choices' ? firstChoice : before}`;
         if (inside) (inRoot(left) ?? filter.value)?.focus(still);
-        await restand(left);
+        if (!around?.classList.contains('route-beside')) await restand(left);
     }
 });
 
@@ -1344,7 +1362,16 @@ onBeforeUnmount(() => heard?.removeEventListener('keydown', onKey));
                                     data-testid="route-search"
                                     :value="state.text"
                                     :maxlength="TEXT_MAX"
-                                    :placeholder="t('routes.search')"
+                                    :placeholder="
+                                        routes.count
+                                            ? t(
+                                                  routes.count === 1
+                                                      ? 'routes.search_count_one'
+                                                      : 'routes.search_count',
+                                                  { count: number(routes.count) },
+                                              )
+                                            : t('routes.search')
+                                    "
                                     autocomplete="off"
                                     class="keeper-ignore"
                                     data-1p-ignore="true"
@@ -1432,7 +1459,10 @@ onBeforeUnmount(() => heard?.removeEventListener('keydown', onKey));
                 <div
                     ref="line"
                     class="route-line"
-                    :class="{ 'route-free': !offered }"
+                    :class="{
+                        'route-free': !offered,
+                        'sr-only': (!offered && told.words === 'count') || (!count && state.status === 'loading'),
+                    }"
                     tabindex="-1"
                     data-testid="route-line"
                 >
@@ -1494,6 +1524,14 @@ onBeforeUnmount(() => heard?.removeEventListener('keydown', onKey));
                     @pointerdown="pressOn"
                     @touchstart.passive="pressOn"
                 >
+                    <div
+                        v-if="!count && state.status === 'loading'"
+                        class="route-skeleton"
+                        data-testid="route-loading"
+                        aria-hidden="true"
+                    >
+                        <div v-for="n in 5" :key="n"></div>
+                    </div>
                     <button
                         v-if="under"
                         ref="belowButton"

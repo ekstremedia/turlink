@@ -93,7 +93,7 @@ async function open(account: boolean | 'admin' = false, details: object = {}) {
     );
     const { host } = await mountFinder({ harness });
     const names = [...host.querySelectorAll('.route-rows .route-source')].map((badge) => badge.textContent);
-    expect(names).toEqual([nb['routes.community.walkers'], nb['routes.community.catalogue']]);
+    expect(names).toEqual([nb['routes.community.walkers']]);
     server.queue.push(reply({ ...route, community: { ...route.community, ...details } }));
     await press(id(host, 'route-row-' + uuid(1)));
     await vi.waitFor(() => expect(host.querySelector('.walker-details')).not.toBeNull());
@@ -114,11 +114,18 @@ describe('walker routes', () => {
         expect(id(await open(), 'route-page')).toBeNull();
     });
 
-    it('reserves the source badge in each short row before a result block is drawn', async () => {
+    it('reserves room for a source badge only on the walker’s short row before drawing the block', async () => {
+        server.queue.push(reply(page([row(1), row(2, { community_revision: '93' })])));
         const { host } = await mountFinder();
-        const block = host.querySelector<HTMLElement>('.route-block')!;
-        expect(block.querySelectorAll('.route-source')).toHaveLength(2);
-        expect(block.style.getPropertyValue('--high')).toBe('172px');
+        expect(host.querySelectorAll('.route-source')).toHaveLength(1);
+        expect(id(host, 'route-row-' + uuid(1))!.querySelector('.route-source')).toBeNull();
+        expect(id(host, 'route-row-' + uuid(2))!.querySelector('.route-source')?.textContent).toBe(
+            nb['routes.community.walkers'],
+        );
+        const blockHeights = [...host.querySelectorAll<HTMLElement>('.route-block')].map((block) =>
+            block.style.getPropertyValue('--high'),
+        );
+        expect(blockHeights).toEqual(['82px', '62px']);
     });
 
     it('credits the walker and dates the walk just below the title, before the figures and description', async () => {

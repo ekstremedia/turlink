@@ -533,9 +533,10 @@ describe('the camera', () => {
             fake.layer.fit(preview, 1);
             if (arrived === 'after pan') fake.fire('movestart');
             if (arrived !== 'early') full();
-            expect(fake.moves.map(({ to }) => to), arrived).toEqual(
-                arrived === 'early' ? [detail] : arrived === 'late' ? [preview, detail] : [preview],
-            );
+            expect(
+                fake.moves.map(({ to }) => to),
+                arrived,
+            ).toEqual(arrived === 'early' ? [detail] : arrived === 'late' ? [preview, detail] : [preview]);
             // Pointing at another part never changes the frame.
             const count = fake.moves.length;
             fake.layer.parts([[LONG.lines[2]!], FULL], 0);
@@ -705,6 +706,15 @@ describe('the camera', () => {
         fake.layer.centre({ lat: 60.2, lon: 10.2 });
         fake.layer.draw(LONG);
         expect(fake.moves.at(-1)!.how).toBe('fit');
+    });
+
+    it('counts moves since the finder opened, even on a map that already moved to the first position', () => {
+        const fake = setup();
+        const away = { lat: 59.6, lon: 10.1 };
+        fake.gesture({ center: [10.02, 60] });
+        fake.layer.coming(away);
+        fake.layer.centre(away);
+        expect(fake.moves.map((move) => move.how)).toEqual(['jump']);
     });
 
     it('leaves a place out of sight where the person has moved the map since, also once that move has ended', async () => {

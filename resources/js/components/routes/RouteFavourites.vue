@@ -1,20 +1,21 @@
 <script setup vapor lang="ts">
-// "Favoritter", the first group of "Mine and shared": the favourite marked routes, newest first, as rows of the
+// The Favourites tab lists saved routes, newest first, as rows of the
 // public list, filtered by that view's search field. In the route finder's chunk: brought with its views by
 // `map/RouteHost.vue`, and drawn by `map/FavouritesHost.vue`.
 // A press shows the route's preview over that view (`RouteFinder.vue`, through `openers`), and Back gives the view as it
 // was left, with the focus on the row. A favourite that the catalogue shows nothing of keeps its name and can only be
 // removed. Under the rows, for a guest, where they are kept, and whose data they are.
-import { computed, inject, nextTick, useTemplateRef, watch, watchEffect } from 'vue';
+import { computed, nextTick, useTemplateRef, watch, watchEffect } from 'vue';
 import { useI18n } from '../../i18n';
 import { useLeavingRows } from '../../motion-places';
 import type { Controller } from '../../record/controller';
 import { matchesSearch } from '../../record/format';
 import type { Favourite } from '../../routes/contract';
 import { creditOf } from '../../routes/credit';
-import { factsOf, numberTitle, pathTitle, pictureOf, shownName, titleOf } from '../../routes/describe';
+import { listFacts, numberTitle, pathTitle, pictureOf, shownName, titleOf } from '../../routes/describe';
 import { favouritesOf, openers } from '../../routes/favourites';
-import { PANEL_HEAD, type PanelFavourites } from '../map/panel-head';
+import { routeSelection } from '../../routes/selection';
+import { type PanelFavourites } from '../map/panel-head';
 import type { ScreenUi } from '../map/screen';
 import AppIcon from '../ui/AppIcon.vue';
 import SaidLine from '../ui/SaidLine.vue';
@@ -27,8 +28,6 @@ const i18n = useI18n();
 const { t } = i18n;
 const app = props.ctl.state;
 const favourites = favouritesOf(props.ctl);
-/** Where the person was when the view was shown: how far a start is, as a row of the list says it. */
-const from = app.position;
 
 function rowOf({ id, gone, result, name, number, walker, saved_at }: Favourite) {
     if (walker && !gone)
@@ -41,7 +40,7 @@ function rowOf({ id, gone, result, name, number, walker, saved_at }: Favourite) 
         };
     // A guest's gone one keeps its row, to be asked about again: `gone` is what says that nothing opens it.
     if (result && !gone) {
-        const facts = factsOf(result, from, i18n);
+        const facts = listFacts(result, i18n);
         return {
             id,
             opens: result.id,
@@ -89,9 +88,9 @@ function open(row: Row) {
 }
 // The preview stands while the panel has its head: without it, the view is as it was left, with the focus on the row, or
 // where the person removed it there on the chosen tab, which brings no keyboard up.
-const head = inject(PANEL_HEAD)!;
+const routes = routeSelection(props.ctl).state;
 watch(
-    () => !!head.value,
+    () => routes.step !== 'list',
     async (standing) => {
         if (standing || !left) return;
         const { id, top } = left;
@@ -119,6 +118,7 @@ async function remove({ id }: Row) {
 }
 
 watchEffect(() => {
+    routes.favouriteIds = rows.value.flatMap(({ row }) => (row.opens ? [row.opens, row.id] : []));
     const first = rows.value.find(({ row }) => row.opens)?.row;
     emit('told', { total: all.value.length, shown: rows.value.length, openFirst: first && (() => open(first)) });
 });
@@ -126,8 +126,16 @@ watchEffect(() => {
 
 <template>
     <div ref="root">
+        <p
+            v-if="!rows.length && !unread && favourites.list()"
+            class="map-empty"
+            role="status"
+            data-testid="route-favourites-empty"
+        >
+            {{ all.length ? t('map.finder.empty') : t('routes.favourite.empty') }}
+        </p>
         <div v-if="rows.length || unread" class="map-finder-group route-favourites" data-testid="map-finder-favourites">
-            <h3 id="route-favourites">{{ t('routes.favourite.heading') }}</h3>
+            <h3 id="route-favourites" class="sr-only">{{ t('routes.favourite.heading') }}</h3>
             <SaidLine
                 :text="unread && t('routes.favourite.unread')"
                 class="route-state"

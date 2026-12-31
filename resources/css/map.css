@@ -2558,7 +2558,7 @@ dialog.pane::backdrop {
     .map-screen.no-bar:not(.finding, .immersive) .map-terrain {
         grid-row-end: bar-end;
     }
-    .map-screen[data-walk='idle']:not(.paired) .map-finder {
+    .map-screen[data-walk='idle']:not(.paired) .map-finder:not([data-step]) {
         grid-row-end: bar-end;
     }
     .map-screen[data-walk='idle']:not(.paired) .map-finder-scroll {
@@ -2671,8 +2671,8 @@ dialog.pane::backdrop {
     }
 }
 
-/* From 744 px (an iPad mini on its end) the bar stands in the navbar, and its parts have the navbar's box (`.ctl`). */
-@media (min-width: 744px) {
+/* On a tablet or a phone on its side the actions share the header. */
+@media (min-width: 744px), (min-width: 600px) and (max-height: 510px) {
     .map-screen {
         --nav: 56px;
         /* Keep the bar centred until it would meet My position. Reserve Friends' space while the account loads. */
@@ -3275,43 +3275,103 @@ dialog:has(> .map-friends-panel)::backdrop {
     }
 }
 
-/* A walk under the pointer must stay visible alongside the choice, also on a narrow screen. */
-dialog.heat-walks {
-    width: min(340px, 100% - 24px);
-    max-width: none;
-    margin: auto var(--inset) var(--inset) auto;
-    max-height: min(48dvh, 480px);
-    padding-bottom: 12px;
-}
-dialog.heat-walks::backdrop {
-    background: transparent;
-    backdrop-filter: none;
-}
-.heat-rows button {
-    display: grid;
-    width: 100%;
-    gap: 2px;
-    min-height: 48px;
-    padding: 8px;
-    text-align: left;
-    border-radius: var(--radius);
-}
-.heat-rows strong {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-.heat-rows span {
-    color: var(--muted);
-    font-size: 0.875rem;
-    font-variant-numeric: tabular-nums;
-}
-.heat-rows button:is(:hover, :focus-visible) {
-    background: var(--selected);
-}
-@media (width < 744px) {
-    dialog.heat-walks {
-        margin-inline: auto;
-        margin-bottom: calc(var(--inset) + var(--safe-bottom));
+/* The first search uses the visible map, before the card and its stylesheet have loaded. */
+@media (max-width: 743.98px) and (min-height: 511px), (max-width: 599.98px) {
+    .map-screen[data-routes]:is([data-routes='open'], [data-routes='list']) .map-finder {
+        height: min(400px, 55dvh);
     }
+    .map-screen[data-routes][data-height='full'] .map-finder {
+        height: calc(100dvh - var(--nav) - var(--safe-top) - 8px);
+    }
+    .map-screen[data-routes] .map-finder:not([data-small]) {
+        grid-row-end: bar-end;
+    }
+    .map-screen:is([data-routes='card'], [data-routes='pick']) .map-foot {
+        bottom: calc(var(--card-height, 98px) + 20px);
+    }
+}
+@media (min-width: 744px) and (min-height: 511px) {
+    .map-screen[data-routes] {
+        grid-template-columns: 392px minmax(0, 1fr);
+    }
+}
+
+/* A low landscape phone leaves the height of the map to the trail. */
+@media (min-width: 600px) and (max-height: 510px) {
+    .map-screen {
+        grid-template-columns: 320px minmax(0, 1fr);
+    }
+    .map-screen .map-finder[data-step] {
+        height: auto;
+        grid-row-end: terrain-end;
+    }
+}
+@media (min-width: 600px) and (max-width: 743.98px) and (max-height: 510px) {
+    .map-screen,
+    .map-screen.paired {
+        --nav-end: 266px;
+        --bar-width: min(358px, 100% - var(--nav-end) - 64px);
+    }
+    .map-screen:has(.moderator) {
+        --nav-end: 296px;
+    }
+    .map-header .brand {
+        min-width: 44px;
+        font-size: 0;
+        gap: 0;
+    }
+    .map-here {
+        width: 62px;
+        flex-direction: column;
+        gap: 0;
+        font-size: 12px;
+    }
+    .moderator .map-here {
+        width: 44px;
+    }
+    .moderator .map-here span {
+        display: none;
+    }
+    .map-act {
+        width: min(70px, (100% - 136px) / 2);
+    }
+    .map-act svg {
+        display: block;
+    }
+    .map-act > svg + span {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+    .map-pair:has(> .map-record:not([inert])) {
+        grid-template-columns: minmax(0, 1fr) 132px;
+    }
+}
+
+.heat-legend {
+    margin: 2px 12px 8px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    justify-content: space-between;
+    color: var(--muted);
+    font-size: 0.8125rem;
+}
+.heat-legend::before {
+    content: '';
+    flex-basis: 100%;
+    height: 8px;
+    border-radius: 4px;
+    background: linear-gradient(
+        to right,
+        var(--heat-low),
+        var(--heat-two),
+        var(--heat-three),
+        var(--heat-mid),
+        var(--heat-six),
+        var(--heat-eight),
+        var(--heat-high)
+    );
 }

@@ -1,6 +1,6 @@
 <script setup vapor lang="ts">
 // The same two rows stay above the detail view. The pager describes a spot, the strip a section of one trail.
-import { computed, nextTick, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
 import type { Controller } from '../../record/controller';
 import { useI18n } from '../../i18n';
 import { listDistanceText } from '../../record/format';
@@ -9,6 +9,7 @@ import { pathTitle, pictureOf, titleOf } from '../../routes/describe';
 import { isListed, type RouteFinderModel } from '../../routes/finder';
 import { drawingOf } from '../../routes/parts';
 import { routeSelection } from '../../routes/selection';
+import { keepFromMap, keepSecondPressFrom } from '../map/double-press';
 import type { PanelStar } from '../map/panel-head';
 import RouteRow from './RouteRow.vue';
 import AppIcon from '../ui/AppIcon.vue';
@@ -73,10 +74,16 @@ const facts = computed(() => {
     }
     return words;
 });
+// Heat trails may contain thousands of walks. Format their names, dates and drawings one page at a time.
+const limit = ref(50);
+watch(
+    () => s.hits,
+    () => (limit.value = 50),
+);
 const choices = computed(() =>
     !picking.value
         ? []
-        : s.hits.map((item) => ({
+        : s.hits.slice(0, Math.max(limit.value, s.index + 1)).map((item) => ({
               id: item.id,
               title: nameOf(item),
               facts: (item.walk ? walkFacts(item) : item.length_m != null ? [distance(item.length_m)] : []).map(
@@ -110,11 +117,20 @@ watch(
     async ([step], before) => {
         await nextTick();
         if (panel.value) panel.value.scrollTop = 0;
-        if (step === 'pick') panel.value?.querySelector<HTMLElement>('.trip-lifted, .map-trip')?.focus();
+        if (step === 'pick') panel.value?.querySelector<HTMLElement>('.trip-lifted')?.focus();
         else if (step === 'open' || before?.[0] !== step) heading.value?.focus({ preventScroll: true });
     },
     { immediate: true },
 );
+function returnToList(event: MouseEvent) {
+    if (event.detail)
+        keepSecondPressFrom(event, panel.value?.closest('.map-finder')?.querySelector('.map-finder-title') ?? null);
+    selection.returnToList(event.timeStamp);
+}
+function close(event: MouseEvent) {
+    keepFromMap(event);
+    selection.close();
+}
 function open() {
     if (opened.value || picking.value) return;
     if (hit.value?.walk) void props.ctl.trips.openReview(hit.value.id);
@@ -167,7 +183,7 @@ function press(e: MouseEvent) {
                 class="square"
                 data-testid="map-finder-close"
                 :aria-label="t('nav.close')"
-                @click="selection.close()"
+                @click="close"
             >
                 <AppIcon name="x" :size="22" />
             </button>
@@ -181,6 +197,16 @@ function press(e: MouseEvent) {
                 :lifted="s.index === index"
                 @press="selection.page(index)"
             />
+            <li v-if="choices.length < s.hits.length">
+                <button
+                    type="button"
+                    class="route-action"
+                    data-testid="route-pick-more"
+                    @click="limit = Math.max(limit, s.index + 1) + 50"
+                >
+                    {{ t('nav.more') }}
+                </button>
+            </li>
         </ul>
         <div
             v-else
@@ -204,18 +230,28 @@ function press(e: MouseEvent) {
                 type="button"
                 class="route-return"
                 data-testid="route-back"
-                @click="emit('back')"
+                @click="returnToList"
             >
                 <AppIcon name="chevron-right" :size="18" />{{
                     s.tab === 'public'
                         ? t(s.count === 1 ? 'routes.count_one' : 'routes.count', { count: number(s.count) })
-                        : t('routes.back')
+                        : s.tab === 'favourites'
+                          ? t('routes.favourite.heading')
+                          : t('map.finder.tab_mine')
                 }}
             </button>
             <div class="route-cap-row">
-                <button ref="heading" type="button" class="route-name" data-testid="route-preview-title" @click="open">
-                    {{ title }}
-                </button>
+                <h2 class="route-card-heading">
+                    <button
+                        ref="heading"
+                        type="button"
+                        class="route-name"
+                        data-testid="route-preview-title"
+                        @click="open"
+                    >
+                        {{ title }}
+                    </button>
+                </h2>
                 <button
                     v-if="props.star"
                     type="button"
@@ -233,7 +269,7 @@ function press(e: MouseEvent) {
                     class="square"
                     data-testid="map-finder-close"
                     :aria-label="t('nav.close')"
-                    @click="selection.close()"
+                    @click="close"
                 >
                     <AppIcon name="x" :size="22" />
                 </button>

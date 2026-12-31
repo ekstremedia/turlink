@@ -88,17 +88,17 @@ describe('before the press', () => {
         expect(texts).toHaveBeenCalledTimes(2);
     });
 
-    it('fetches the finder once the map has come to rest, and when the button is pointed at or focused', async () => {
+    it('keeps the list lazy until the button is pointed at or focused', async () => {
         const { asked, idle, sign } = await screen();
         expect(asked).not.toHaveBeenCalled();
         map.started[0]!.onSettled!(VIEW);
-        expect([idle.mock.calls.length, asked.mock.calls.length]).toEqual([1, 1]);
+        expect([idle.mock.calls.length, asked.mock.calls.length]).toEqual([0, 0]);
         map.started[0]!.onSettled!({ ...VIEW, west: 10.2, east: 10.27 });
-        expect(idle).toHaveBeenCalledTimes(1);
+        expect(idle).not.toHaveBeenCalled();
         // A finger's pointer is over the button as it touches it.
         sign('pointerover');
         sign('focusin');
-        expect(asked).toHaveBeenCalledTimes(3);
+        expect(asked).toHaveBeenCalledTimes(2);
         // Nothing is asked of the server but code.
         expect(server.asked.filter((request) => request.url.includes('/routes'))).toEqual([]);
     });
@@ -123,12 +123,12 @@ describe('before the press', () => {
     });
 });
 
-describe('the two views', () => {
+describe('the three views', () => {
     it('open on the public one, and ask for and mark seen what is shared only when the second is shown', async () => {
         const harness = setupMap({ discovered: accountWith(4) });
         const shared = vi.spyOn(harness.api, 'sharedTrips');
         const screen = await mountFinder({ harness });
-        expect(chosen(screen.host)).toEqual(['true', 'false']);
+        expect(chosen(screen.host)).toEqual(['true', 'false', 'false']);
         expect(id(screen.host, 'map-finder-search')).toBeNull();
         expect(shared).not.toHaveBeenCalled();
         // The same count as on the bar's button.
@@ -155,7 +155,7 @@ describe('the two views', () => {
         await press(tab(screen.host, 'mine'));
         await press(id(screen.host, 'map-finder-close'));
         await press(id(screen.host, 'map-find'));
-        expect(chosen(screen.host)).toEqual(['false', 'true']);
+        expect(chosen(screen.host)).toEqual(['false', 'true', 'false']);
         await press(tab(screen.host, 'public'));
         await vi.waitFor(() => expect(text(screen.host, 'route-activities')).toContain('2 valgt'));
     });
@@ -175,18 +175,20 @@ describe('the two views', () => {
             panel.getAttribute('role'),
             panel.getAttribute('aria-labelledby'),
             focused(),
-            ['public', 'mine'].map((which) => tab(screen.host, which as 'mine').tabIndex).join(),
+            ['public', 'mine', 'favourites'].map((which) => tab(screen.host, which as 'mine').tabIndex).join(),
         ];
-        for (const which of ['public', 'mine'] as const)
+        for (const which of ['public', 'mine', 'favourites'] as const)
             expect(tab(screen.host, which).getAttribute('aria-controls')).toBe(panel.id);
 
         tab(screen.host, 'public').focus();
         for (const [name, at] of [
             ['ArrowRight', 'mine'],
+            ['ArrowRight', 'favourites'],
             ['ArrowRight', 'public'],
+            ['ArrowLeft', 'favourites'],
             ['ArrowLeft', 'mine'],
             ['Home', 'public'],
-            ['End', 'mine'],
+            ['End', 'favourites'],
         ] as const) {
             key(document.activeElement!, name);
             await settle();
@@ -194,7 +196,7 @@ describe('the two views', () => {
                 'tabpanel',
                 `map-finder-tab-${at}`,
                 `route-tab-${at}`,
-                at === 'public' ? '0,-1' : '-1,0',
+                at === 'public' ? '0,-1,-1' : at === 'mine' ? '-1,0,-1' : '-1,-1,0',
             ]);
         }
     });
@@ -278,7 +280,7 @@ describe('the two views', () => {
         const host = mountPage(MapScreen, { ctl: harness.ctl, languages: [], tilesUrl: '/tiles', storage: 'device' });
         await settle();
         await press(id(host, 'map-find'));
-        await vi.waitFor(() => expect(shared).toHaveBeenCalledTimes(1));
+        await vi.waitFor(() => expect(id(host, 'map-finder-routes-retry')).not.toBeNull());
         await press(id(host, 'map-finder-close'));
         await vi.waitFor(() => expect(id(host, 'map-finder')).toBeNull(), { timeout: 2000 });
 
@@ -286,7 +288,7 @@ describe('the two views', () => {
         await press(id(host, 'map-find'));
 
         expect(id(host, 'map-finder-search')).toBeNull();
-        expect(shared).toHaveBeenCalledTimes(1);
+        expect(shared).not.toHaveBeenCalled();
     });
 });
 
@@ -312,9 +314,9 @@ describe('the list', () => {
         expect(first!.querySelector('strong')!.textContent).toBe('<img src=x>');
         expect(first!.querySelector('img')).toBeNull();
         expect(first!.querySelector('svg path')!.getAttribute('d')).toBe('M0 0L240 240');
-        expect(first!.textContent!.replace(/\s+/g, ' ')).toContain('Gåtur · Lett · 640 m');
+        expect(first!.textContent!.replace(/\s+/g, ' ')).toContain('640 m · Lett');
         expect(second!.querySelector('strong')!.textContent).toBe('Rute 12a');
-        expect(second!.textContent!.replace(/\s+/g, ' ')).toContain('Gåtur · Krevende på det vanskeligste · Nettverk');
+        expect(second!.textContent!.replace(/\s+/g, ' ')).toContain('Krevende på det vanskeligste');
 
         expect(text(screen.host, 'route-area')).toBe('2 ruter i dette området');
         expect(text(screen.host, 'route-state')).toBe('2 ruter i dette området');
@@ -528,7 +530,7 @@ describe('what a route is called', () => {
         expect(text(screen.host, 'route-preview-title')).toBe('Løype uten navn');
         expect(id(screen.host, 'route-preview-about')).toBeNull();
         // Nor in the line of facts, which says it of a named route.
-        const facts = screen.host.querySelector('.route-preview-facts')!.textContent!;
+        const facts = screen.host.querySelector('.route-quick')!.textContent!;
         expect(facts).toContain(nb['routes.activity.skiing']);
         expect(facts).not.toContain(nb['routes.shape.sections']);
     });

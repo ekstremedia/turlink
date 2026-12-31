@@ -10,7 +10,7 @@ import { register } from './accounts-support';
 import { databaseMissing, psqlConnection, readMarker } from './database';
 import { openFinder, openHalf } from './follow-support';
 import { steadyGeolocation } from './geolocation';
-import { HERE, outings, ROUND, uuid } from './outings-support';
+import { HERE, outings, ROUND, uuid, withoutForecast } from './outings-support';
 import { liveMapReady, openPage, showEditing } from './support';
 
 const labels: Record<string, string> = JSON.parse(readFileSync('lang/nb.json', 'utf8'));
@@ -47,6 +47,7 @@ test.use({ permissions: ['geolocation'], geolocation: HERE, reducedMotion: 'redu
 test.beforeEach(async ({ page, context }) => {
     test.skip(!!databaseMissing(), 'Needs the private browser database.');
     test.setTimeout(90_000);
+    await withoutForecast(context);
     await steadyGeolocation(context);
     await register(page, t);
 });
@@ -148,6 +149,7 @@ test('save from the editor, match by GPS and time and preview the published phot
         db.remove();
     }
     const guest = await browser.newPage({ baseURL });
+    await withoutForecast(guest.context());
     try {
         await guest.goto('/kart?r=' + id);
         await liveMapReady(guest);
@@ -212,7 +214,7 @@ test('save from the editor, match by GPS and time and preview the published phot
         await guest.keyboard.press('Escape');
         await expect(publicGallery).toBeHidden();
         await expect(marker).toBeVisible();
-        await guest.getByTestId('route-back').click();
+        await guest.getByTestId('map-finder-close').click();
         await expect(guest.getByTestId('route-preview')).toHaveCount(0);
         await expect(marker).toHaveCount(0);
 

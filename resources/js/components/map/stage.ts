@@ -53,7 +53,7 @@ export function useStage(
     onScopeDispose(() => clearTimeout(later));
 
     /** Draws the map in `room`, which may reach outside the terrain it stands in; it was seen in `was`. */
-    function place(map: HTMLElement, terrain: Room, was: Room, room: Room) {
+    function place(map: HTMLElement, terrain: Room, was: Room, room: Room, kept: boolean) {
         const insets = [
             room.top - terrain.top,
             terrain.right - room.right,
@@ -62,7 +62,8 @@ export function useStage(
         ];
         map.style.inset = insets.some((inset) => inset !== 0) ? insets.map((inset) => `${inset}px`).join(' ') : '';
         if (same(was, room)) return;
-        if (keepCentre()) return view.resize([0, 0]);
+        // Back has already restored the previous camera by the time the list gets its room.
+        if (kept || keepCentre()) return view.resize([0, 0]);
         view.resize([
             (room.left + room.right - was.left - was.right) / 2,
             (room.top + room.bottom - was.top - was.bottom) / 2,
@@ -70,7 +71,8 @@ export function useStage(
     }
 
     // Called before the page is drawn anew, while everything still stands where it was.
-    watch([full, () => layout().join()] as const, async ([fullNow], [fullBefore]) => {
+    watch([full, () => layout().join(), keepCentre] as const, async ([fullNow, next], [fullBefore, last, kept]) => {
+        if (fullNow === fullBefore && next === last) return;
         const screen = root.value;
         const terrain = screen?.querySelector('.map-terrain');
         const map = screen?.querySelector<HTMLElement>('.map-canvas');
@@ -86,10 +88,10 @@ export function useStage(
         if (mine !== turn) return;
         const now = roomOf(terrain);
         const meanwhile = reducedMotion() || !('animate' in map) ? now : both(was, now);
-        place(map, now, was, meanwhile);
+        place(map, now, was, meanwhile, kept);
         if (same(meanwhile, now)) return void (view.staging = false);
         later = setTimeout(() => {
-            place(map, roomOf(terrain), roomOf(map), roomOf(terrain));
+            place(map, roomOf(terrain), roomOf(map), roomOf(terrain), kept);
             view.staging = false;
         }, ms);
     });

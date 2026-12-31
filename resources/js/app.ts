@@ -13,6 +13,7 @@ const pages = import.meta.glob<{ default: DefineComponent }>(['./pages/**/*.vue'
 
 // Register before the router, which would otherwise remount the map on a panel's Back step.
 window.addEventListener('popstate', (event) => pageBack.consume?.(event));
+window.addEventListener('hashchange', (event) => pageBack.hash?.(event));
 void createInertiaApp({
     async resolve(name) {
         const found = name.startsWith('admin/') ? (await import('./admin-pages')).pages : pages;

@@ -19,6 +19,7 @@ import {
     uuid,
     type Asked,
     type Made,
+    withoutForecast,
     type Place,
 } from './outings-support';
 import { jumpTo, liveMapReady, mapCentre, pan, sourceData, stubImagery, watchForProblems } from './support';
@@ -26,6 +27,7 @@ import { jumpTo, liveMapReady, mapCentre, pan, sourceData, stubImagery, watchFor
 const nb = JSON.parse(readFileSync('lang/nb.json', 'utf8')) as Record<string, string>;
 
 test.use({ permissions: ['geolocation'], geolocation: HERE, reducedMotion: 'reduce' });
+test.beforeEach(({ context }) => withoutForecast(context));
 test.beforeEach(({ context }) => steadyGeolocation(context));
 
 const row = (page: Page, made: Made) => page.getByTestId(`route-row-${uuid(made.n)}`);
@@ -189,10 +191,12 @@ for (const [kind, width, height] of [
             await expect.poll(() => says(page)).toBe(nb['map.follow.on_route']);
             await expect.poll(() => arrows(page)).toEqual([]);
 
+            expect(asked.all.slice(before)).toEqual([]);
             await stopFollowing(page);
             await expect.poll(async () => (await mapHas(page)).followed).toBe(false);
             expect((await sourceData(page, 'follow-route'))!.geometry!.coordinates).toEqual([]);
-            expect(asked.all.slice(before)).toEqual([]);
+            // The always-on layer returns only after Stop. It does not need the walk's location or a list search.
+            await expect.poll(() => asked.all.slice(before).sort()).toEqual(['/api/routes/map', '/api/routes/walkers']);
             expect(problems).toEqual([]);
         });
     });
@@ -404,30 +408,34 @@ test.describe('what is not followed', () => {
         await open(page);
     });
 
-    test('of two pressed fast the last is followed, and Back calls one off', async ({ page }) => {
+    test('of two pressed fast the last is followed, and Escape cancels the next request', async ({ page }) => {
         const release = asked.hold();
         await look(page, BACK);
         await button(page).click();
         await expect(button(page)).toHaveText(nb['routes.follow.loading']!);
-        await page.getByTestId('route-back').click();
+        await page.keyboard.press('Escape');
         await look(page, ROUND);
         await button(page).click();
         release();
         await expect(bar(page)).toContainText(ROUND.name);
         await expect.poll(() => course(page)).toEqual([nb['routes.mark.start_end']]);
 
+        await page.getByTestId('map-menu').click();
+        await expect(page.getByTestId('map-menu-dialog')).toBeVisible();
+        await expect(page.getByTestId('map-find')).toHaveCount(0);
+        await page.keyboard.press('Escape');
+        await stopFollowing(page);
         await openFinder(page);
         const again = asked.hold();
         await look(page, BACK);
         await button(page).click();
         await expect.poll(() => asked.lines.length).toBe(3);
-        await page.getByTestId('route-back').click();
+        await page.keyboard.press('Escape');
         again();
         await expect(row(page, BACK)).toBeFocused();
-        // ✕ takes a press this soon after its step for a part of the one before it.
-        await page.waitForTimeout(450);
+        // Closing the list after Escape must not bring the cancelled follow back.
         await page.getByTestId('map-finder-close').click();
-        await expect(bar(page)).toContainText(ROUND.name);
+        await expect(bar(page)).toHaveCount(0);
     });
 
     test('another publication is shown first and takes another press', async ({ page }) => {
@@ -436,7 +444,7 @@ test.describe('what is not followed', () => {
         asked.tell(ROUND, { grade: 'demanding' });
         await button(page).click();
         await expect(page.getByTestId('route-follow-state')).toHaveText(nb['routes.follow.updated']!);
-        await expect(page.getByTestId('route-preview')).toContainText('Krevende');
+        await expect(page.getByTestId('route-open')).toContainText('Krevende');
         await expect(bar(page)).toHaveCount(0);
         await button(page).click();
         await expect(bar(page)).toContainText(ROUND.name);
@@ -444,28 +452,25 @@ test.describe('what is not followed', () => {
         expect(asked.previews).toHaveLength(2);
     });
 
-    test('a line that cannot be followed, or is stopped before the press, leaves the one that is followed', async ({
+    test('a temporary refusal can be retried, a suspended route cannot, and another can still be followed', async ({
         page,
         context,
     }) => {
-        await follow(page, ROUND);
-        await expect.poll(() => says(page)).toBe(nb['map.follow.on_route']);
-        await openFinder(page);
         await look(page, BACK);
         asked.refusals.push({ status: 503 });
         await button(page).click();
         const state = page.getByTestId('route-follow-state');
-        await expect(state).toHaveText(`${nb['routes.state.unavailable']} Du følger fortsatt «${ROUND.name}».`);
+        await expect(state).toHaveText(nb['routes.state.unavailable']!);
 
         asked.refusals.push({ status: 409, message: 'catalogue.follow.suspended' });
         await button(page).click();
         await expect(state).toContainText(nb['catalogue.follow.suspended']!);
         await expect(button(page)).toHaveCount(0);
-        expect(await course(page)).toEqual([nb['routes.mark.start_end']]);
-        // The one that is followed still is, with its numbers. One ✕ goes back from the route, the next closes the panel.
-        await page.getByTestId('route-back').click();
-        await page.waitForTimeout(450);
-        await page.getByTestId('map-finder-close').click();
+        await expect(bar(page)).toHaveCount(0);
+        await page.keyboard.press('Escape');
+        await follow(page, ROUND);
+        await expect.poll(() => says(page)).toBe(nb['map.follow.on_route']);
+        await expect.poll(() => course(page)).toEqual([nb['routes.mark.start_end']]);
         await stand(page, context, from(-200, 200));
         await expect.poll(() => says(page)).toBe('200 m til ruten');
     });
@@ -549,10 +554,7 @@ test('one that is stopped while the graphics context is away is not on the map w
     await expect(credits(page)).not.toContainText('Turrutebasen');
 });
 
-test('a route’s path on the map leads to its outing, which is lit with it, in the list or not', async ({
-    page,
-    baseURL,
-}) => {
+test('a pressed path opens that exact route, even when a reviewed outing covers it', async ({ page, baseURL }) => {
     const problems = watchForProblems(page, baseURL!);
     const asked = await outings(page);
     // The round trip has its row; the way out and back is on the map alone.
@@ -571,20 +573,31 @@ test('a route’s path on the map leads to its outing, which is lit with it, in 
     await expect.poll(() => lit(page)).toEqual([uuid(ROUND.n + 100)]);
 
     await page.mouse.click(of.x, of.y);
+    await expect(page.getByTestId('route-card')).toBeVisible();
     await expect(page.getByTestId('route-preview-title')).toHaveText(ROUND.name);
-    await expect(button(page)).toBeVisible();
-    expect(asked.previews).toEqual([uuid(ROUND.n)]);
-    await page.getByTestId('route-back').click();
+    await page.getByTestId('route-preview-title').click();
+    await expect(page.getByTestId('route-preview-reason')).toHaveText(nb['catalogue.follow.too_long']!);
+    await expect(button(page)).toHaveCount(0);
+    expect(asked.previews).toEqual([uuid(ROUND.n + 100)]);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('route-card')).toBeVisible();
+    await page.keyboard.press('Escape');
     await expect(row(page, ROUND)).toBeVisible();
 
     const there = await onPath(page, BACK);
     expect(Math.hypot(there.x - other.x, there.y - other.y)).toBeLessThan(2);
     await page.mouse.click(there.x, there.y);
+    await expect(page.getByTestId('route-card')).toBeVisible();
     await expect(page.getByTestId('route-preview-title')).toHaveText(BACK.name);
-    await expect(button(page)).toBeVisible();
-    expect(asked.previews).toEqual([uuid(ROUND.n), uuid(BACK.n + 100), uuid(BACK.n)]);
-    await button(page).click();
-    await expect(bar(page)).toContainText(BACK.name);
+    await page.getByTestId('route-preview-title').click();
+    await expect(page.getByTestId('route-preview-reason')).toHaveText(nb['catalogue.follow.too_long']!);
+    await expect(button(page)).toHaveCount(0);
+    expect(asked.previews).toEqual([uuid(ROUND.n + 100), uuid(BACK.n + 100)]);
+    // The list still opens the reviewed outing as its own choice.
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await follow(page, ROUND);
+    expect(asked.previews.at(-1)).toBe(uuid(ROUND.n));
     expect(problems).toEqual([]);
 });
 
@@ -680,10 +693,9 @@ for (const [kind, width, height] of [
         context.on('request', (request) =>
             sent.push(`${request.url()} ${request.method()} ${request.postData() ?? ''}`),
         );
-        await page.goto('/kart#find');
+        await page.goto('/kart');
         await liveMapReady(page);
-        // The device has been asked where it is before the route is opened, as after a press on the location button.
-        await page.getByTestId('map-finder-close').click();
+        // Ask where the person is before opening the list.
         await page.getByTestId('map-locate').click();
         await page.getByTestId('map-find').click();
         await look(page, MARKED);
@@ -703,8 +715,12 @@ for (const [kind, width, height] of [
 
         // Its two ends are the source's, wherever the person stands, and nothing says which way it is walked.
         const both = [mark('routes.mark.start', MARKED.line[0]!), mark('routes.mark.end', MARKED.line.at(-1)!)];
-        await expect.poll(() => marked(page, 'chosen')).toEqual(both);
-        expect(await arrows(page, 'chosen')).toEqual([]);
+        await expect
+            .poll(async () =>
+                (await sourceData(page, 'route-contact'))?.features?.map((point) => point.geometry.coordinates),
+            )
+            .toEqual(both.map(({ at }) => at));
+        expect(await marked(page, 'chosen')).toBeNull();
         await button(page).click();
         await expect(bar(page)).toContainText(MARKED.name);
         await expect.poll(() => marked(page, 'follow')).toEqual(both);
@@ -918,9 +934,10 @@ test('a marked loop is joined anywhere, and its goal is its start, one way round
     await outings(page, [RING]);
     await open(page, RING);
     await look(page, RING);
-    await expect.poll(() => marked(page, 'chosen')).toEqual([mark('routes.mark.start_end', RING.line[0]!)]);
+    await expect.poll(() => marked(page, 'chosen')).toBeNull();
     await button(page).click();
     await expect(bar(page)).toContainText(RING.name);
+    await expect.poll(() => marked(page, 'follow')).toEqual([mark('routes.mark.start_end', RING.line[0]!)]);
     await openHalf(page, 'route');
     // On the last side, 300 m before the start one way and all the rest the other.
     await expect.poll(async () => (await toEnd(page)) > 250 && (await toEnd(page)) < 350).toBe(true);
