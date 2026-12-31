@@ -40,6 +40,27 @@ robot has to be let in to read its `noindex`.
 
 There are no analytics, no scripts from another host, and no dates in the sitemap, since we have no true ones.
 
+## Published routes
+
+About links to the directory at `/ruter`. It links to 40 routes at a time, including short ones.
+The next page uses the last route code as its cursor. Only the directory's first page is in the sitemap.
+
+A route lives at `/ruter/<name>-<code>`. Only the 22-character map code finds it. An old spelling redirects with
+`301` after the server has checked that the route is public. The heading keeps the submitted name. The title adds
+the activity and a nearby place and can be longer than a search result. The area comes from the basemap near the
+public start or a named stop on the route. If neither is available, leave the area out. The description includes
+the distance, known climb and an excerpt of the submitted text.
+
+All four languages show the same submitted text. The approved version's submission language is the best available
+indication of its language. Only that address is canonical and enters the sitemap. A description needs 100 characters
+apart from whitespace, roughly a couple of sentences, before the route can be indexed. Shorter ones answer
+`noindex`. The server writes the route, photos, profile, `TouristTrip` and `BreadcrumbList` into the HTML.
+The share image uses the approved outline and public pins.
+
+The fixed part of the sitemap stays in memory. Browsers and proxies can store the XML, directory, route and image,
+but must revalidate their ETags with each use. The SQL view checks publication, bans and the
+[notice to earlier uploaders](route-catalogue.md#opening-route-pages) before even a conditional request can succeed.
+
 ## A shared link
 
 `public_pages::preview` writes the tags that X, Facebook, LinkedIn, Slack and iMessage read. The card has the page's own

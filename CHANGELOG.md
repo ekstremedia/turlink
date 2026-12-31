@@ -5,6 +5,9 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Give published community routes server-rendered pages, share pictures and a public directory. Require an
+  email notice before listing existing publications (#74).
+
 - Keep Android visitors in the browser when they open the map from the website. The map menu offers an explicit
   “Open in the app” action. External links keep their usual addresses (#75).
 

@@ -1,5 +1,6 @@
 {
     "web": [
+        "changelog.note.route_pages",
         "changelog.note.map_browser",
         "changelog.note.map_return",
         "changelog.note.trip_map_controls",

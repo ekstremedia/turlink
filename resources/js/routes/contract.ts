@@ -194,6 +194,7 @@ const profile: Check<ProfileSample[]> = (value): value is ProfileSample[] =>
     samples(value) && value.every(([at], i) => !i || at > value[i - 1]![0]);
 
 const community = shape({
+    page: optional((value): value is string => text(value) && /^\/ruter\/[a-z0-9%-]+-[A-Za-z0-9]{22}$/i.test(value)),
     profile: optional(profile),
     can_contact: optional(flag),
     gravatar: optional(publicId),

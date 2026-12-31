@@ -24,6 +24,8 @@ pub enum PublicPage {
     Front,
     /// The map and the recorder.
     Map,
+    /// Routes published by walkers.
+    Routes,
     /// The GPX tool.
     Gpx,
     /// The common questions and their answers.
@@ -39,10 +41,14 @@ pub enum PublicPage {
 }
 
 impl PublicPage {
+    /// A dynamic page has one canonical language. Only the published rows with enough text enter the sitemap.
+    pub const ROUTE: &str = "/ruter/{slug}";
+
     /// Every public page, in the order the sitemap has them.
-    pub const ALL: [PublicPage; 8] = [
+    pub const ALL: [PublicPage; 9] = [
         Self::Front,
         Self::Map,
+        Self::Routes,
         Self::Gpx,
         Self::About,
         Self::Sources,
@@ -56,6 +62,7 @@ impl PublicPage {
         match self {
             PublicPage::Front => "/",
             PublicPage::Map => "/kart",
+            PublicPage::Routes => "/ruter",
             PublicPage::Gpx => "/rediger-kart",
             PublicPage::About => "/om",
             PublicPage::Sources => "/kilder",
@@ -70,6 +77,7 @@ impl PublicPage {
         match self {
             PublicPage::Front => locale.t("meta.landing.title"),
             PublicPage::Map => locale.t("meta.map.title"),
+            PublicPage::Routes => locale.t("meta.routes.title"),
             PublicPage::Gpx => locale.t("meta.gpx.title"),
             PublicPage::About => locale.t("meta.about.title"),
             PublicPage::Sources => locale.t("meta.sources.title"),
@@ -84,6 +92,7 @@ impl PublicPage {
         match self {
             PublicPage::Front => locale.t("meta.landing.description"),
             PublicPage::Map => locale.t("meta.map.description"),
+            PublicPage::Routes => locale.t("meta.routes.description"),
             PublicPage::Gpx => locale.t("meta.gpx.description"),
             PublicPage::About => locale.t("meta.about.description"),
             PublicPage::Sources => locale.t("meta.sources.description"),
@@ -119,8 +128,13 @@ pub fn preview(head: Head, locale: Locale) -> Head {
 
 /// Live maps have their own image-only URL. No viewing credential belongs in social metadata.
 pub(crate) fn picture(head: Head, locale: Locale, image: &str, alt: &str) -> Head {
+    sized_picture(head, locale, image, alt, 1200, 630)
+}
+
+/// Use the actual dimensions of each illustration in the share card.
+pub(crate) fn sized_picture(head: Head, locale: Locale, image: &str, alt: &str, width: u32, height: u32) -> Head {
     head.og_type(OgType::Website)
         .og_site_name("TurLink")
         .og_locale(locale.og_locale())
-        .og_image(OgImage::new(format!("{SITE_URL}{image}")).size(1200, 630).alt(alt))
+        .og_image(OgImage::new(format!("{SITE_URL}{image}")).size(width, height).alt(alt))
 }

@@ -4,12 +4,15 @@
 use std::fmt::Write;
 use std::sync::LazyLock;
 
+use laravel::db;
 use laravel::http::Response;
+use laravel::str::Uuid;
 
+use super::route_pages;
 use crate::support::Locale;
 use crate::support::public_pages::PublicPage;
 
-/// Every public page in every language, each with its address in the others, as `Locale::head` also says it. No `lastmod`: a date
+/// Each fixed address in every language, each with its address in the others, as `Locale::head` also says it. No `lastmod`: a date
 /// that is not true teaches a search engine to ignore it. An address of ours has nothing to escape in XML.
 static SITEMAP: LazyLock<String> = LazyLock::new(|| {
     let mut xml = String::from(concat!(
@@ -35,7 +38,6 @@ static SITEMAP: LazyLock<String> = LazyLock::new(|| {
             let _ = writeln!(xml, "<url><loc>{}</loc>{alternates}</url>", locale.url(page.path()));
         }
     }
-    xml.push_str("</urlset>\n");
     xml
 });
 
@@ -59,8 +61,19 @@ static LLMS: LazyLock<String> = LazyLock::new(|| {
 });
 
 /// `/sitemap.xml`.
-pub async fn show() -> Response {
-    Response::new(SITEMAP.as_str()).with_header("content-type", "application/xml; charset=utf-8")
+pub async fn show() -> laravel::Result<Response> {
+    // Cache the fixed section. Revalidate the dynamic part against the live view even for a conditional GET.
+    let routes = db::query!("SELECT route_id, title, locale FROM public_route_pages WHERE indexable ORDER BY route_id")
+        .select_as::<(Uuid, String, String)>()
+        .await?;
+    let mut xml = SITEMAP.clone();
+    for (id, title, language) in routes {
+        let locale = Locale::from_code(&language).unwrap_or(Locale::Nb);
+        let address = locale.url(&route_pages::path(id, &title));
+        let _ = writeln!(xml, "<url><loc>{address}</loc></url>");
+    }
+    xml.push_str("</urlset>\n");
+    Ok(Response::new(xml).with_header("content-type", "application/xml; charset=utf-8"))
 }
 
 /// `/llms.txt`.

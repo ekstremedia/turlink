@@ -1115,6 +1115,9 @@ They are rows with `community_revision`, in a search with `source` `walkers` or 
 open one, and say that a walker made it. They come first and are not in the map tiles, so draw a row's `walker_path`.
 `walker_elsewhere: true` is a match outside the box. The preview adds `community`: the description, places, months, who
 it suits, author, licence, revision number, editor and what was changed. There a key can be `null`.
+The preview's optional `community.page` is the same-site reading path `/ruter/<name>-<code>`. Add the current
+language prefix as for other website links. Omit the action when the field is absent, including during the notice
+to existing uploaders. Older clients can ignore the field.
 A walker's route names itself in `route_id`, and its preview says `covers_route: true`. A row does not, because the map
 tiles have no path of it.
 

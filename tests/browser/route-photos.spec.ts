@@ -160,6 +160,18 @@ test('save from the editor, match by GPS and time and preview the published phot
         await expect(publicGallery).toBeHidden();
         const path = new URL((await thumbnail.getAttribute('src'))!, guest.url()).pathname;
         expect(path).toMatch(/^\/api\/routes\/photos\/[a-f0-9-]+\/thumbnail$/);
+        // A guest can follow the map panel's link and see exactly the approved selection without scripts.
+        const reading = await browser.newPage({ baseURL, javaScriptEnabled: false });
+        try {
+            const link = guest.getByTestId('route-page');
+            await expect(link).toHaveAttribute('href', /^\/ruter\/[^/]+-[a-zA-Z0-9]{22}$/);
+            await reading.goto((await link.getAttribute('href'))!);
+            await expect(reading.locator('.route-gallery img')).toHaveAttribute('src', path);
+            await expect(reading.locator('.route-reading .primary')).toHaveAttribute('href', '/kart/?r=' + id);
+            await expect(reading.locator('.route-outline')).toHaveJSProperty('naturalWidth', 1008);
+        } finally {
+            await reading.close();
+        }
         await marker.click();
         const full = publicGallery.locator('.photo-large');
         await expect(full).toBeVisible();

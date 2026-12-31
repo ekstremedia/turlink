@@ -12,7 +12,7 @@ The accounts, walks and coordinates are made up. No share code or token is store
 | [register-terms.json](register-terms.json) | `POST /api/auth/register` | 422 | Published terms require acceptance. The error belongs to `terms_version`. |
 | [upload-conflict.json](upload-conflict.json) | `POST /api/trips/{uuid}/points` | 409 | A late batch gets the reason, the next sequence number and the current upload epoch. |
 | [walker-search.json](walker-search.json) | `POST /api/routes/search` | 200 | A walker's route has its own `community_revision` and `walker_path`. |
-| [walker-preview.json](walker-preview.json) | `GET /api/routes/{id}?revision=17` | 200 | The result covers the whole route, with the same ID and revision as in the search. |
+| [walker-preview.json](walker-preview.json) | `GET /api/routes/{id}?revision=17` | 200 | The result covers the whole route, with the same ID and revision as in the search, and links to its reading page. |
 
 The Rust tests check the status and compare the whole parsed JSON body, including which fields are absent.
 The sharing test sets the application clock. It replaces the trip UUID after checking it in both responses.

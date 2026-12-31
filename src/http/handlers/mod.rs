@@ -25,6 +25,7 @@ pub mod password_resets;
 pub mod profile;
 pub mod registrations;
 pub mod route_author;
+pub mod route_pages;
 pub mod sessions;
 pub mod shared_page;
 pub mod sign_ins;

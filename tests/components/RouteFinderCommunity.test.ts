@@ -101,6 +101,19 @@ async function open(account: boolean | 'admin' = false, details: object = {}) {
 }
 
 describe('walker routes', () => {
+    it('links only to a published route page on this site', async () => {
+        const page = '/ruter/syntetisk-tur-0000000000000000000001';
+        const host = await open(false, { page });
+        expect(id(host, 'route-page')?.getAttribute('href')).toBe(page);
+        for (const unsafe of ['https://example.test', '//example.test', '/ruter/../konto']) {
+            expect(previewAnswer({ ...route, community: { ...route.community, page: unsafe } })).toBe(false);
+        }
+    });
+
+    it('keeps the preview usable when the uploader still needs a notice', async () => {
+        expect(id(await open(), 'route-page')).toBeNull();
+    });
+
     it('reserves the source badge in each short row before a result block is drawn', async () => {
         const { host } = await mountFinder();
         const block = host.querySelector<HTMLElement>('.route-block')!;

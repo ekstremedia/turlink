@@ -66,6 +66,15 @@ pub static SOURCES_CSS: LazyLock<String> = LazyLock::new(|| {
     )
 });
 
+/// The public route directory and individual routes use the same reading controls as About.
+pub static ROUTES_CSS: LazyLock<String> = LazyLock::new(|| {
+    format!(
+        "{}{}",
+        ABOUT_CSS.as_str(),
+        compact(include_str!("../../resources/css/route-pages.css"))
+    )
+});
+
 /// The release list adds its rules only on the history page.
 pub static CHANGELOG_CSS: LazyLock<String> = LazyLock::new(|| {
     format!(

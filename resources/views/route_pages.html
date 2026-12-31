@@ -1,0 +1,68 @@
+{# Read a publication, or reach one from the directory, without loading the map application. #}
+{% extends "about" %}
+
+{% block reading %}
+    {% if page.routes is defined %}
+        <h1>{{ t["route_page.heading"] }}</h1>
+        <p>{{ t["route_page.intro"] }}</p>
+        <ul class="route-directory">
+            {% for route in page.routes %}
+            <li><a href="{{ route.href }}"><strong>{{ route.title }}</strong>
+                <span>{{ route.activity }} · {{ route.distance }}</span>{{ icon("chevron-right") }}</a></li>
+            {% else %}
+            <li>{{ t["route_page.empty"] }}</li>
+            {% endfor %}
+        </ul>
+        {% if page.next %}<a class="onward" href="{{ page.next }}">{{ t["route_page.next"] }}</a>{% endif %}
+    {% else %}
+        <a class="onward" href="{{ directory }}">{{ t["route_page.heading"] }}</a>
+        <article class="route-reading">
+            <h1 lang="{{ page.lang }}">{{ page.title }}</h1>
+            <p>{{ page.kind }} · {{ page.grade }}</p>
+            <dl>
+                <div><dt>{{ t["routes.details.length"] }}</dt><dd>{{ page.length }}</dd></div>
+                {% if page.climb %}<div><dt>{{ t["routes.community.ascent"] }}</dt><dd>{{ page.climb }}</dd></div>{% endif %}
+                {% if page.duration %}<div><dt>{{ t["routes.community.time"] }}</dt><dd>{{ page.duration }}</dd></div>{% endif %}
+            </dl>
+            <a class="btn primary" href="{{ page.map }}">{{ icon("map-pinned") }}{{ t["route_page.open"] }}</a>
+            {% if page.description %}<p class="route-text" lang="{{ page.lang }}">{{ page.description }}</p>{% endif %}
+            <img class="route-outline" src="{{ page.image }}" width="1008" height="400" alt="{{ t['route_page.map'] }}">
+            {% if page.profile %}
+                <figure>
+                    <figcaption>{{ t["gpx.graph.elevation.heading"] }} · {{ page.profile.low }} – {{ page.profile.high }}</figcaption>
+                    <svg viewBox="0 0 600 130" width="600" height="130" aria-hidden="true">
+                        <polygon points="0,130 {{ page.profile.points }} 600,130" fill="var(--selected)"/>
+                        <polyline points="{{ page.profile.points }}" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linejoin="round"/>
+                    </svg>
+                </figure>
+            {% endif %}
+            {% if page.places %}
+                <h2>{{ t["route_page.places"] }}</h2>
+                <ul class="route-stops">
+                    {% for place in page.places %}
+                    <li>
+                        <strong>{{ t["trip.story." ~ place.kind] }}</strong>{% if place.name %} · <span lang="{{ page.lang }}">{{ place.name }}</span>{% endif %}
+                        {% if place.note %}<p lang="{{ page.lang }}">{{ place.note }}</p>{% endif %}
+                    </li>
+                    {% endfor %}
+                </ul>
+            {% endif %}
+            {% if page.photos %}
+                <h2>{{ t["route_page.photos"] }}</h2>
+                <div class="route-gallery">
+                    {% for photo in page.photos %}
+                    <a href="/api/routes/photos/{{ photo }}/image"><img loading="lazy" width="240" height="180"
+                        src="/api/routes/photos/{{ photo }}/thumbnail" alt="{{ t['route_page.photo'] }} {{ loop.index }}"></a>
+                    {% endfor %}
+                </div>
+            {% endif %}
+            <footer>
+                {{ page.author or t["routes.community.anonymous"] }} · <a class="onward" href="{{ page.terms }}" rel="license noreferrer">{{ page.licence }}</a>
+                {% for source in page.sources %}
+                <p>{{ source.title }}{% if source.author %} · {{ source.author }}{% endif %} ·
+                    <a class="onward" href="{{ source.terms }}" rel="license noreferrer">{{ source.licence }}</a></p>
+                {% endfor %}
+            </footer>
+        </article>
+    {% endif %}
+{% endblock %}

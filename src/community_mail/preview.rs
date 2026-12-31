@@ -1,10 +1,12 @@
-//! Small self-contained route illustrations for mail. Only the simplified line and marker positions enter here.
+//! Small self-contained route illustrations for mail and public pages. Only the simplified line and marker positions enter here.
 //! No map request or public URL is needed to view a pending route.
 
 use serde::Deserialize;
 
-const WIDTH: usize = 1008;
-const HEIGHT: usize = 400;
+/// Width of the full route illustration, in pixels.
+pub(crate) const WIDTH: usize = 1008;
+/// Height shared by the route illustration and the inset.
+pub(crate) const HEIGHT: usize = 400;
 const PADDING: f64 = 46.0;
 type Point = (f64, f64);
 
@@ -139,7 +141,7 @@ fn marker(pixels: &mut [u8], (x, y): Point, photo: bool, highlighted: bool) {
 
 /// Locations from the version shown in this message and its currently public gallery.
 #[derive(Deserialize)]
-pub(super) struct Preview {
+pub(crate) struct Preview {
     line: Vec<Point>,
     // Longitude, latitude and whether the feature changed in this revision.
     places: Vec<(f64, f64, bool)>,
@@ -148,7 +150,7 @@ pub(super) struct Preview {
 
 impl Preview {
     /// Encode at twice the display resolution with no source text or location metadata.
-    pub(super) fn render(mut self, highlight_line: bool) -> laravel::Result<Vec<u8>> {
+    pub(crate) fn render(mut self, highlight_line: bool) -> laravel::Result<Vec<u8>> {
         let length = self.line.len();
         let markers = self.places.iter().chain(&self.photos);
         self.line.extend(markers.clone().map(|&(x, y, _)| (x, y)));
