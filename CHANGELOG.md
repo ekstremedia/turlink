@@ -5,6 +5,8 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Test the map's browser address and the “Open in the app” link without a browser, so coverage counts them (#75).
+
 - Mark an issue `in-progress` when somebody starts on it and `pr-ready` when its pull request is ready, so that two
   agents never work on the same one. The merge closes it.
 
