@@ -685,37 +685,41 @@ export function createTrips(deps: TripsDeps): Trips {
               : null;
         // The account went while the trip was on its way: it is not the new account's, and is not kept.
         if (!current()) return null;
-        if (!trip && (permissions.has(uuid) || listedRights.has(uuid))) {
-            // A denied or unusable detail takes the last verified geometry out of Follow too.
-            forgetPreview(uuid);
-            clearFriendHeat();
+        if (!trip) {
+            // A heat press can be the first look at a friend's walk, before the finder knows its grant.
+            const shared = permissions.has(uuid) || listedRights.has(uuid);
+            if (shared) forgetPreview(uuid);
+            if (
+                shared ||
+                (coveredHeat?.friends &&
+                    state.heat.trails?.some((trail) => trail.walks.some((walk) => walk.uuid === uuid)))
+            )
+                clearFriendHeat();
             return null;
         }
-        if (trip) {
-            if (trip.authorization) {
-                // A temporary wider grant can come and go between two identical group lists.
-                if (checked !== listedRights && listedRights.get(uuid) !== trip.authorization.grant) return null;
-                // A replacement detail can arrive before the hint. Never relabel an older live Follow route. Read for a review
-                // the route just ends; read for a press on Follow, the new one takes its place and there is nothing to say.
-                if (followingFriend === uuid && permissions.get(uuid) !== trip.authorization.grant) {
-                    if (opening) takeAway();
-                    else release();
-                }
-                permissions.set(uuid, trip.authorization.grant);
-                // It was read before the last hint, and is something to take away now if nobody confirms it.
-                if (hinted !== sharedVersion && sharedDeadline && !sharedDeadline.shown)
-                    startSharedDeadline(sharedDeadline.current);
-                confirmDeadline(uuid, observedDeadline, trip.authorization.until);
-                if (!current()) return null;
+        if (trip.authorization) {
+            // A temporary wider grant can come and go between two identical group lists.
+            if (checked !== listedRights && listedRights.get(uuid) !== trip.authorization.grant) return null;
+            // A replacement detail can arrive before the hint. Never relabel an older live Follow route. Read for a review
+            // the route just ends; read for a press on Follow, the new one takes its place and there is nothing to say.
+            if (followingFriend === uuid && permissions.get(uuid) !== trip.authorization.grant) {
+                if (opening) takeAway();
+                else release();
             }
-            // The last few only: a trip is a few hundred kilobytes of points at most.
-            if (loaded.size >= 3) {
-                const old = loaded.keys().next().value!;
-                loaded.delete(old);
-                if (old !== followingFriend && old !== state.review?.uuid) permissions.delete(old);
-            }
-            loaded.set(uuid, trip);
+            permissions.set(uuid, trip.authorization.grant);
+            // It was read before the last hint, and is something to take away now if nobody confirms it.
+            if (hinted !== sharedVersion && sharedDeadline && !sharedDeadline.shown)
+                startSharedDeadline(sharedDeadline.current);
+            confirmDeadline(uuid, observedDeadline, trip.authorization.until);
+            if (!current()) return null;
         }
+        // The last few only: a trip is a few hundred kilobytes of points at most.
+        if (loaded.size >= 3) {
+            const old = loaded.keys().next().value!;
+            loaded.delete(old);
+            if (old !== followingFriend && old !== state.review?.uuid) permissions.delete(old);
+        }
+        loaded.set(uuid, trip);
         return trip;
     }
 

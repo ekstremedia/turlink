@@ -504,6 +504,39 @@ describe('the heat after a walk or a delete has reached the server', () => {
         expect(it.calls.heat).toHaveLength(1);
     });
 
+    it('clears a withdrawn walk opened from heat before the finder has listed it', async () => {
+        const answer = heatAnswer(1, [
+            [10, 60],
+            [10.01, 60],
+        ]);
+        Object.assign(answer.trails[0]!.walks[0]!, { owner_name: 'Birch', owner_username: 'birch' });
+        const it = await settled({
+            settings: { ...DEFAULT_SETTINGS, heat: true, heatFriends: true },
+            heat: { status: 200, body: answer },
+            trip: { status: 404 },
+        });
+        expect(it.trips.state.heat.trails).toHaveLength(1);
+        await it.trips.openReview('walk-0');
+        expect(it.calls.sharedList).toBe(0);
+        expect(it.calls.trip).toEqual(['walk-0']);
+        expect(it.trips.state.heat.trails).toBeNull();
+    });
+
+    it('opens a single visit from the server without inventing a line', async () => {
+        const it = await settled({
+            heat: { status: 200, body: heatAnswer(1, [[10, 60]]) },
+            trip: {
+                status: 200,
+                body: {
+                    trip: { uuid: 'walk-0', access: 'owner', name: 'Pine', started_at_ms: T0, ended_at_ms: T0 + 1000 },
+                    track: { lon: [10], lat: [60], starts: [0] },
+                },
+            },
+        });
+        await it.trips.openReview('walk-0');
+        expect(it.trips.state.review).toMatchObject({ status: 'ready', trip: { name: 'Pine', segments: [] } });
+    });
+
     it('restores heat on a stationary map after a friend recheck during a walk', async () => {
         const it = await settled({ settings: { ...DEFAULT_SETTINGS, heat: true, heatFriends: true } });
         it.set.walking = true;

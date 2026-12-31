@@ -287,6 +287,16 @@ test('the heatmap draws trails and single visits, and says so when a view is too
         )
         .toBe(true);
 
+    // An isolated visit opens the stored walk too, even though the review has no line to draw.
+    await page.keyboard.press('Escape');
+    const dot = await projectOnScreen(page, { ...START, lon: START.lon + 0.005 });
+    await page.mouse.click(dot.x, dot.y);
+    await expect(page.getByTestId('map-review-title')).toHaveText('Alene');
+    await page.getByTestId('map-review-close').click();
+    await expect(page.getByTestId('map-review-title')).toBeHidden();
+    await jumpTo(page, START, 13);
+    await page.getByTestId('map-layers').click();
+
     const asked = page.waitForRequest(
         (request) => /\/account\/trips\/heat\?/.test(request.url()) && request.url().includes('friends=1'),
     );
