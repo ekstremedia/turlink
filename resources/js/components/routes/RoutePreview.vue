@@ -673,6 +673,14 @@ const note = computed(() => {
             <p v-if="walk?.description" class="route-words-of" data-testid="route-description">
                 {{ walk.description }}
             </p>
+            <a
+                v-if="walk?.page && !state.preview.waiting"
+                class="route-page-link"
+                data-testid="route-page"
+                :href="i18n.path(walk.page)"
+            >
+                <AppIcon name="route" :size="18" />{{ t('routes.preview.page') }}
+            </a>
             <p v-if="start" class="route-more-of" data-testid="route-preview-start">{{ start }}</p>
             <p v-if="walk?.access" class="route-more-of">
                 <strong>{{ t('routes.community.access') }}</strong> {{ walk.access }}

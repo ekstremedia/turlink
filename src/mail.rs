@@ -35,6 +35,33 @@ impl Header {
     }
 }
 
+/// A private explanation for earlier uploaders, with no route names, places or account identifiers.
+#[derive(Clone)]
+pub struct RouteSearchNotice {
+    /// The recipient's language, falling back to that of the submission.
+    pub locale: Locale,
+}
+
+impl Mailable for RouteSearchNotice {
+    fn build(&self) -> laravel::Result<Message> {
+        let locale = self.locale;
+        let subject = locale.t("mail.routes.subject");
+        Ok(Header::Trailhead.render(
+            Message::new().subject(subject),
+            "mail.security",
+            data! {
+                lang => locale.code(),
+                title => subject,
+                body => locale.t("mail.routes.body"),
+                note => locale.t("mail.routes.withdraw"),
+                button => locale.t("community.editor.submissions"),
+                fallback => locale.t("mail.reset.fallback"),
+                url => format!("{}{}#submissions", laravel::config().app.url.trim_end_matches('/'), locale.path(PublicPage::Gpx.path())),
+            },
+        ))
+    }
+}
+
 /// The account event, without device details, addresses, authentication material or location.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Change {

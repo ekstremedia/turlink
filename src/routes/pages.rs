@@ -19,8 +19,8 @@ use crate::config::tiles::Tiles;
 use crate::config::warnings::Warnings;
 use crate::http::handlers::map_texts::Texts;
 use crate::http::handlers::{
-    about, changelog, examples, gpx, gravatars, landing, legal, map, map_texts, shared_page, sitemap, sources,
-    tech_stack, tiles, updates, well_known, worker,
+    about, changelog, examples, gpx, gravatars, landing, legal, map, map_texts, route_pages, shared_page, sitemap,
+    sources, tech_stack, tiles, updates, well_known, worker,
 };
 use crate::http::middleware::{HandleInertiaRequests, MemoryThrottle, keep_private, keep_tiles};
 use crate::support::Locale;
@@ -43,7 +43,23 @@ pub fn routes(route: &mut Router, tech_stack_enabled: bool) {
     route
         .get("/w/{preview}/map.png", shared_page::picture)
         .middleware((keep_private, Throttle::per_minute(60).bucket("live-picture")));
+    route.get("/ruter/{code}/kart.png", route_pages::picture).middleware((
+        CacheHeaders::new().public().no_cache().etag(),
+        Throttle::per_minute(60).bucket("route-picture"),
+    ));
     for locale in Locale::ALL {
+        // Even a cached copy must pass the current publication and ban checks.
+        route
+            .get(&locale.path(PublicPage::Routes.path()), async move |query| {
+                route_pages::index(locale, query).await
+            })
+            .middleware(CacheHeaders::new().public().no_cache().etag());
+        route
+            .get(&locale.path(PublicPage::ROUTE), async move |params| {
+                route_pages::show(locale, params).await
+            })
+            .middleware(CacheHeaders::new().public().no_cache().etag());
+
         // The landing page. Five minutes in the browser keeps repeat visits free; the
         // ETag turns a revalidation into an empty 304.
         route
@@ -231,10 +247,10 @@ pub fn routes(route: &mut Router, tech_stack_enabled: bool) {
         }
     }
 
-    // What tells search engines and AI assistants which pages there are (`docs/seo.md`). An hour, as below.
+    // Only the sitemap includes individual routes, so recheck it on every visit.
     route
         .get("/sitemap.xml", sitemap::show)
-        .middleware(CacheHeaders::new().public().max_age(1.hour()).etag());
+        .middleware(CacheHeaders::new().public().no_cache().etag());
     route
         .get("/llms.txt", sitemap::llms)
         .middleware(CacheHeaders::new().public().max_age(1.hour()).etag());

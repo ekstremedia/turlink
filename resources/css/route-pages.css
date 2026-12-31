@@ -1,0 +1,103 @@
+/* The route directory and the script-free reading view share the headings and header of About. */
+.route-reading,
+.route-directory {
+    width: 100%;
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+}
+.route-directory,
+.route-stops {
+    list-style: none;
+    margin-top: 24px;
+    padding: 0;
+}
+.route-directory li,
+.route-stops li,
+.route-reading footer {
+    border-top: 1px solid var(--line);
+}
+.route-directory a {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 4px 16px;
+    padding: 16px 0;
+}
+.route-directory strong,
+.route-directory svg {
+    color: var(--accent);
+}
+.route-directory a:hover strong {
+    text-decoration: underline;
+}
+.route-directory svg {
+    grid-column: 2;
+    grid-row: 1 / 3;
+}
+.route-reading h1 {
+    margin-top: 12px;
+}
+.route-reading dl {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px 32px;
+    margin: 24px 0;
+}
+.route-reading dt,
+.route-directory span,
+.route-reading footer {
+    color: var(--muted);
+}
+.route-reading dd {
+    margin: 4px 0 0;
+    font-weight: 700;
+    font-size: 1.25rem;
+}
+.route-reading .btn {
+    min-height: 48px;
+    max-width: 100%;
+    white-space: normal;
+    text-align: center;
+}
+.route-reading .route-text,
+.route-stops p {
+    white-space: pre-line;
+}
+.route-reading .route-text,
+.route-reading figure,
+.route-outline,
+.route-gallery,
+.route-reading footer {
+    margin: 24px 0 0;
+}
+.route-outline,
+.route-reading figure svg {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+.route-outline,
+.route-gallery img {
+    border-radius: var(--radius);
+}
+.route-reading figure svg {
+    border-bottom: 1px solid var(--line);
+}
+.route-stops li {
+    padding: 16px 0;
+}
+.route-gallery {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+    gap: 12px;
+}
+.route-gallery img {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 4 / 3;
+    object-fit: cover;
+}
+.route-reading footer {
+    padding-top: 12px;
+}

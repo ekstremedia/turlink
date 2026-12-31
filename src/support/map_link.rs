@@ -39,7 +39,7 @@ pub fn to_route(id: Uuid, [west, south, east, north]: [f64; 4]) -> String {
 }
 
 /// A route's id with fewer characters.
-fn code(id: Uuid) -> String {
+pub fn code(id: Uuid) -> String {
     let mut rest = id.as_u128();
     let mut digits = [DIGITS[0]; LENGTH];
     for digit in digits.iter_mut().rev() {
@@ -50,12 +50,25 @@ fn code(id: Uuid) -> String {
     digits.map(char::from).iter().collect()
 }
 
+/// Decode the same fixed-width route code as the map. Reject out-of-range numbers instead of wrapping.
+pub fn route_id(code: &str) -> Option<Uuid> {
+    if code.len() != LENGTH {
+        return None;
+    }
+    code.bytes()
+        .try_fold(0u128, |value, byte| {
+            let digit = DIGITS.iter().position(|candidate| *candidate == byte)?;
+            value.checked_mul(62)?.checked_add(digit as u128)
+        })
+        .map(Uuid::from_u128)
+}
+
 #[cfg(test)]
 mod tests {
     use laravel::str::Uuid;
     use serde::Deserialize;
 
-    use super::{code, to_route};
+    use super::{code, route_id, to_route};
 
     #[derive(Deserialize)]
     struct Example {
@@ -83,6 +96,17 @@ mod tests {
 
     #[test]
     fn every_id_has_a_code_of_the_same_length() {
+        for id in [Uuid::nil(), Uuid::max(), Uuid::from_u128(99887766)] {
+            assert_eq!(route_id(&code(id)), Some(id));
+        }
+        for invalid in [
+            "",
+            "000000000000000000000",
+            "000000000000000000000!",
+            "7n42DGM5Tflk9n8mt7Fhc8",
+        ] {
+            assert!(route_id(invalid).is_none());
+        }
         assert_eq!(code(Uuid::nil()), "0000000000000000000000");
         assert_eq!(code(Uuid::max()), "7n42DGM5Tflk9n8mt7Fhc7");
     }

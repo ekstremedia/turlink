@@ -18,7 +18,7 @@ pub fn show(locale: Locale) -> View {
         "about",
         data! {
             locale => locale.code(),
-            t => locale.messages(&["about.", "landing.cta", "nav.", "common."]),
+            t => locale.messages(&["about.", "route_page.heading", "landing.cta", "nav.", "common."]),
             languages => Locale::switcher(PublicPage::About.path()),
             css => ABOUT_CSS.as_str(),
             contours => CONTOUR_HEART,
@@ -26,6 +26,7 @@ pub fn show(locale: Locale) -> View {
             home_href => locale.path("/"),
             repository_href => REPOSITORY_URL,
             map_href => locale.path(crate::support::map_link::BROWSER_MAP),
+            routes_href => locale.path(PublicPage::Routes.path()),
             sources_href => locale.path(PublicPage::Sources.path()) + "#turrutebasen",
             gpx_href => locale.path(PublicPage::Gpx.path()),
             login_href => locale.path(sessions::PATH),

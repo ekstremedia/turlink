@@ -29,11 +29,7 @@ impl<'a> Notice<'a> {
     pub fn community(author: Option<&'a str>, licence: Option<&str>) -> Self {
         Self {
             attribution: author.unwrap_or("TurLink"),
-            licence_url: match licence {
-                Some("CC0") => "https://creativecommons.org/publicdomain/zero/1.0/",
-                Some("CC-BY-4.0") => "https://creativecommons.org/licenses/by/4.0/",
-                _ => "",
-            },
+            licence_url: crate::support::community::licence_url(licence),
             source_url: "",
             source_updated: None,
         }

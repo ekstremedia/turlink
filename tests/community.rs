@@ -3,6 +3,8 @@
 mod author_edits;
 #[path = "community/author_friend.rs"]
 mod author_friend;
+#[path = "community/pages.rs"]
+mod pages;
 #[path = "community/photo_submission.rs"]
 mod photo_submission;
 #[path = "community/photos.rs"]
@@ -610,6 +612,9 @@ async fn a_walkers_route_in_the_shared_api_answers(app: Application) -> laravel:
     assert_eq!(preview["revision"], version);
     preview["id"] = example.clone();
     preview["revision"] = json!("17");
+    let code = |id: &str| app::support::map_link::code(laravel::str::Uuid::parse_str(id).unwrap());
+    assert_eq!(preview["community"]["page"], format!("/ruter/granlia-{}", code(&id)));
+    preview["community"]["page"] = json!(format!("/ruter/granlia-{}", code(example.as_str().unwrap())));
     for row in [&mut search["results"][0], &mut preview["result"]] {
         assert_eq!(row["id"], id);
         assert_eq!(row["route_id"], id);
@@ -1600,12 +1605,19 @@ async fn copies_lose_the_author_when_an_account_is_erased(app: Application) -> l
         app.get(&public).await.json()["community"]["credit"]["author"],
         author.username()
     );
+    let page = app.get(&public).await.json()["community"]["page"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let byline = author.username().to_owned();
+    app.get(&page).await.assert_ok().assert_see_html(&byline);
     let edit = format!("{submission_path}/edit");
     assert_eq!(
         site.get(&user, &edit).await.json()["route"]["credit"]["author"],
         author.username()
     );
     author.user.erase().await?;
+    app.get(&page).await.assert_ok().assert_dont_see_html(&byline);
     let edit_credit = site.get(&user, &edit).await.json()["route"]["credit"].clone();
     assert_eq!(edit_credit["id"], id);
     assert!(edit_credit["author"].is_null());

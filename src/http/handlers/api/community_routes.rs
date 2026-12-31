@@ -187,8 +187,8 @@ pub(super) enum Read {
     Follow(Option<u64>),
 }
 
-// At most 9,999 public points. No preview needs the original recording or the full submission.
-type FollowLine = DbJson<Vec<(f64, f64, Option<f64>)>>;
+/// At most 9,999 public points, shared by the map and the server-rendered elevation profile.
+pub(crate) type FollowLine = DbJson<Vec<(f64, f64, Option<f64>)>>;
 
 /// A walk with heights has its profile among its details.
 fn height_profile(details: &mut Value, line: &[(f64, f64, Option<f64>)], walk: &Walk) {
@@ -214,7 +214,7 @@ pub(super) async fn read(id: &str, revision: Option<&str>, read: Read) -> larave
     let off = switches::off(Switch::Follow).await?.is_some();
     let mut body = json!({"id":id, "revision":current});
     let preview = matches!(read, Read::Preview);
-    let (DbJson(mut details), can_contact, gravatar, heights) = db::query!(
+    let (DbJson(mut details), can_contact, gravatar, heights, has_page) = db::query!(
         "SELECT jsonb_build_object('author', metadata->'author', 'licence', metadata->'licence',
             'description', metadata->'description', 'places', metadata->'places', 'duration_s', metadata->'duration_s',
             'ascent_m', metadata->'ascent_m', 'month', metadata->'month', 'walked_on', metadata->'walked_on',
@@ -223,10 +223,11 @@ pub(super) async fn read(id: &str, revision: Option<&str>, read: Read) -> larave
                            WHERE v.id = {version} AND e.banned_at IS NOT NULL) THEN metadata->'editor' END,
             'suitable', metadata->'suitable', 'access', metadata->'access', 'changes', metadata->'changes',
             'credit', route_credit(metadata->'credit', true)), can_contact, CASE WHEN {preview} THEN gravatar END,
-            CASE WHEN {preview} AND metadata->>'ascent_m' IS NOT NULL THEN follow_line END
-           FROM public_contributed_routes WHERE id = {version}"
+            CASE WHEN {preview} AND metadata->>'ascent_m' IS NOT NULL THEN follow_line END,
+            {preview} AND EXISTS (SELECT 1 FROM contributed_routes r WHERE r.id=p.route_id AND NOT r.awaiting_search_notice)
+           FROM public_contributed_routes p WHERE id = {version}"
     )
-    .select_one_as::<(DbJson<Value>, bool, Option<Uuid>, Option<FollowLine>)>()
+    .select_one_as::<(DbJson<Value>, bool, Option<Uuid>, Option<FollowLine>, bool)>()
     .await?
     .or_abort(404)?;
     body["notice"] = json!(super::route_answers::Notice::community(
@@ -236,6 +237,9 @@ pub(super) async fn read(id: &str, revision: Option<&str>, read: Read) -> larave
     match read {
         Read::Preview => {
             present_changes(&mut details);
+            if has_page {
+                details["page"] = json!(super::super::route_pages::path(walk.route_id, &walk.title));
+            }
             if let Some(DbJson(line)) = heights {
                 height_profile(&mut details, &line, &walk);
             }

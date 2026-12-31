@@ -3,7 +3,7 @@
 
 mod changes;
 mod photos;
-mod preview;
+pub(crate) mod preview;
 
 use laravel::db::{self, Json};
 use laravel::mail::{self, Address, Attachment, Mailable, Message};

@@ -5,6 +5,9 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Give published community routes server-rendered pages, share pictures and a public directory. Require an
+  email notice before listing existing publications (#74).
+
 - Describe hiking in Norway and editing GPX files in all four languages. Link the map, editor and FAQ from the
   server HTML and in-app help, and identify the site, organization and web app with JSON-LD (#73).
 

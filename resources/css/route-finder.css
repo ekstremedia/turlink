@@ -490,6 +490,16 @@
 .route-more-of strong {
     color: var(--ink);
 }
+.route-page-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    color: var(--accent);
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+}
 .route-words-of {
     font-size: 0.96875rem;
     line-height: 1.4375rem;

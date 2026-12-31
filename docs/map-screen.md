@@ -610,6 +610,10 @@ description. Press the picture or current username to see up to four of that wal
 even as a guest. Each row shows a small drawing and its publication date, newest first. Selecting a row opens
 that route on the same map. Anonymous bylines and former usernames have no button.
 
+**[web]** When the public preview supplies `community.page`, show **Read the route page** (`route-page`) below
+the description. The link opens the [reading page](seo.md#published-routes) in the visitor’s language.
+Leave it out for pending submissions and when the field is absent.
+
 **[web]** **See all** opens a page with a searchable, sortable route table, totals for the public routes and a
 separate list of publicly credited edits, newest first. A signed-in visitor can send a friend request there
 when the author accepts requests and the two have no existing friendship or request.

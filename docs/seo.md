@@ -51,6 +51,7 @@ might ask in each language. Check them against Search Console as more searches c
 | --- | --- | --- | --- | --- |
 | `/` | gratis turkart, turapp for å dele turer | turkart for Noreg, turar i nærleiken | free hiking map of Norway, share a hike | mapa de senderismo de Noruega, compartir rutas |
 | `/kart` | turkart på nett, merkede stier i Norge | merkte stiar, ta opp tur med GPS | Norway hiking map, find marked trails | rutas señalizadas, grabar una ruta con GPS |
+| `/ruter` | turforslag fra turgåere | turforslag frå turgåarar | hikes suggested by walkers | rutas propuestas por senderistas |
 | `/rediger-kart` | åpne og redigere GPX-filer | opne GPX-fil, teikne ei rute | edit a GPX track, draw a route on a map | editar un archivo GPX, trazar una ruta |
 | `/om` | hvordan åpner jeg en GPX-fil? | kven kan sjå turane mine? | do I need an account to record a walk? | ¿cómo abro un archivo GPX? |
 | `/kilder` | hvor kommer kartet fra? | kvar kjem turrutene frå? | Norway trail data sources | fuentes del mapa de senderismo |
@@ -58,12 +59,12 @@ might ask in each language. Check them against Search Console as more searches c
 | `/personvern` | deling av posisjon | kven ser kvar eg er? | location privacy | privacidad de la ubicación |
 | `/vilkar` | bruksvilkår | vilkår for bruk | terms of service | condiciones de uso |
 
-The sitemap has eight pages in four languages. Neither a location after `#` nor a selection such as `?r=…` belongs
+The sitemap has nine fixed pages in four languages, and one address for each
+[published route](#published-routes) with enough text. Neither a location after `#` nor a selection such as `?r=…` belongs
 in a sitemap address or an alternate. For links within the site use `BROWSER_MAP` (`/kart/`) so Android stays in
 the browser. Its canonical address is `/kart` in the same language.
 
-[Individual route pages](https://github.com/ekstremedia/turlink/issues/74) are separate work. Only approved,
-published suggestions qualify. Use the real route name and area, as in “tur til …”, “tur i …”, “hike to …” or
+Only approved, published suggestions get a [route page](#published-routes). Use the real route name and area, as in “tur til …”, “tur i …”, “hike to …” or
 “ruta a …”. Leave Kartverket trails on the map. Keep shared walks, profiles and author pages out of search.
 
 ## Structured data
@@ -77,6 +78,27 @@ Check the public URLs with the [Schema.org validator](https://validator.schema.o
 [Rich Results Test](https://search.google.com/test/rich-results) after deployment. The latter checks supported
 Google features. Use Schema.org for the site name. The editor has no published reviews or ratings, so do not
 expect a [software app rich result](https://developers.google.com/search/docs/appearance/structured-data/software-app).
+
+## Published routes
+
+About links to the directory at `/ruter`. It links to 40 routes at a time, including short ones.
+The next page uses the last route code as its cursor. Only the directory's first page is in the sitemap.
+
+A route lives at `/ruter/<name>-<code>`. Only the 22-character map code finds it. An old spelling redirects with
+`301` after the server has checked that the route is public. The heading keeps the submitted name. The title adds
+the activity and a nearby place and can be longer than a search result. The area comes from the basemap near the
+public start or a named stop on the route. If neither is available, leave the area out. The description includes
+the distance, known climb and an excerpt of the submitted text.
+
+All four languages show the same submitted text. The approved version's submission language is the best available
+indication of its language. Only that address is canonical and enters the sitemap. A description needs 100 characters
+apart from whitespace, roughly a couple of sentences, before the route can be indexed. Shorter ones answer
+`noindex`. The server writes the route, photos, profile, `TouristTrip` and `BreadcrumbList` into the HTML.
+The share image uses the approved outline and public pins.
+
+The fixed part of the sitemap stays in memory. Browsers and proxies can store the XML, directory, route and image,
+but must revalidate their ETags with each use. The SQL view checks publication, bans and the
+[notice to earlier uploaders](route-catalogue.md#opening-route-pages) before even a conditional request can succeed.
 
 ## A shared link
 

@@ -23,7 +23,7 @@ use support::people::{Mount, Site};
 
 /// Every address a GET answers that is not a public page, and why it is not in the sitemap. An address that ends in `/` covers
 /// all under it. A page here that anyone can open must answer `noindex`, or be of no use to somebody who searches.
-const NOT_LISTED: [(&str, &str); 55] = [
+const NOT_LISTED: [(&str, &str); 56] = [
     ("/{fallback}", "the 404 of every address there is not"),
     ("/_workflow/", "the framework's own"),
     ("/api/", "the apps' JSON"),
@@ -49,6 +49,7 @@ const NOT_LISTED: [(&str, &str); 55] = [
     ),
     ("/gpx.webmanifest", "for a browser that installs the tool"),
     ("/gpx-sw.js", "the tool's service worker"),
+    ("/ruter/{code}/kart.png", "image of the currently published route"),
     ("/sitemap.xml", "the list itself"),
     ("/llms.txt", "the list itself"),
     ("/up", "the health check"),
@@ -157,7 +158,8 @@ fn every_page_is_public_or_says_why_not(app: Application) {
         let page = if page.is_empty() { "/" } else { page };
         let covers = |address: &str| page == address || (address.ends_with('/') && page.starts_with(address));
 
-        if !PublicPage::ALL.iter().any(|public| public.path() == page)
+        if page != PublicPage::ROUTE
+            && !PublicPage::ALL.iter().any(|public| public.path() == page)
             && !NOT_LISTED.iter().any(|(address, _)| covers(address))
             && !SIGNED_IN.iter().any(|address| covers(address))
         {
@@ -595,6 +597,7 @@ async fn every_public_page_can_be_read_without_scripts(app: Application) {
             PublicPage::Changelog => ["changelog.heading", "changelog.intro"],
             PublicPage::Sources => ["sources.heading", "sources.intro"],
             PublicPage::About => ["about.heading", "about.intro"],
+            PublicPage::Routes => ["route_page.heading", "route_page.intro"],
             PublicPage::Privacy => ["legal.privacy.heading", "legal.privacy.intro"],
             PublicPage::Terms => ["legal.terms.heading", "legal.terms.intro"],
         };
@@ -1078,10 +1081,17 @@ async fn llms_txt_says_what_each_page_is_for_in_every_language(app: Application)
 }
 
 #[laravel::test]
-async fn the_lists_for_robots_are_kept_an_hour_and_then_asked_about(app: Application) {
+async fn only_the_static_robot_list_can_wait_an_hour_before_revalidation(app: Application) {
     for address in ["/sitemap.xml", "/llms.txt"] {
         let first = app.get(address).await;
-        first.assert_header("cache-control", "public, max-age=3600");
+        first.assert_header(
+            "cache-control",
+            if address == "/sitemap.xml" {
+                "public, no-cache"
+            } else {
+                "public, max-age=3600"
+            },
+        );
         let etag = first.header("etag").expect("an ETag");
 
         let again = app.get(address).header("if-none-match", etag).await;

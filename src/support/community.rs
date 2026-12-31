@@ -11,6 +11,15 @@ use super::route_catalogue::{
     selection::{self, Selected},
 };
 
+/// The terms of a contributed route, on the map and on its reading page.
+pub fn licence_url(licence: Option<&str>) -> &'static str {
+    match licence {
+        Some("CC0") => "https://creativecommons.org/publicdomain/zero/1.0/",
+        Some("CC-BY-4.0") => "https://creativecommons.org/licenses/by/4.0/",
+        _ => "",
+    }
+}
+
 /// The version of the path visible now. An empty revision asks for the current target when reviewing a report. The next
 /// version is another target, also where it goes the same way: `reported_line` in the database says which ground one is.
 pub async fn report_target(id: Uuid, revision: &str) -> laravel::Result<String> {

@@ -225,7 +225,8 @@ Signed-in people can offer a route of their own when an administrator allows it 
   ask whether the editor walked the route. Approval keeps the route link and original author. The history lists the
   editor, date and summary for each approved change.
 - **Save a copy and edit** starts an independent plan with credit to the original. Publishing that plan creates
-  a separate route.
+  a separate route. Its reading page credits the original work and licence. The credit loses the author’s name
+  when their account is erased or banned.
 - The owner can withdraw it, which hides it at once, or erase it. When an account is deleted, approved routes stay
   without the author's name, unless the person asks for them to go. Routes of a banned account are never shown.
 
@@ -236,6 +237,30 @@ An approved report stays with the line it describes (`route_reports.line`). For 
 submitted line. For a reviewed outing it is the chosen segments and how the outing ends, even if the source
 redraws a segment. For a marked route it is the set of segment lines. Changes to markings, surface or season
 keep the report visible. A reroute hides it.
+
+### Opening route pages
+
+The map panel links to the [route page](seo.md#published-routes) when the preview supplies `community.page`.
+It opens the same publication on the map through `/kart/?r=<id>`. Existing map links, including the ones in mail
+and exported files, still work. A public preview has no direct GPX download. A signed-in person can still save
+a credited copy in the editor and export it there. A private recording and its GPX permissions stay separate.
+
+The migration holds back existing publications with an uploader. After the migration, with delivery mail configured
+and authorization to email the uploaders, run the following command on the site.
+
+```shell
+turlink-web routes:notify-search
+```
+
+It sends one message per current uploader, including those with anonymous bylines. It links to My submissions and
+explains withdrawal. Only a successful send to the current address releases the earlier routes for that account.
+A log or demo mailer cannot release them. Rerun after a mail failure, a change of email during the send or the
+return of a previously hidden publication. A crash between send and save can repeat a message. No notification
+is possible for a route already retained without an account. New submissions explain search before confirmation.
+
+`public_route_pages` builds on `public_contributed_routes`. The directory, sitemap, page and share picture read this
+view. There are no pages for the national catalogue. The first approved version of a new submission can appear
+immediately. Later proposals leave the published page unchanged until approved.
 
 ## Finding routes
 

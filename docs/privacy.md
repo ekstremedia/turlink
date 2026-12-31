@@ -26,6 +26,13 @@ same name. Only those publications count towards the route total, distance and k
 the owner and current username for each route. Anonymous routes, former usernames and private walks stay out.
 Reusing a username never transfers another person's publications or edits.
 
+Each published route can have a page that search engines can find. The submission form explains this.
+[Earlier uploaders receive an email](route-catalogue.md#opening-route-pages) before their pages become available.
+The page includes the route's public description, places, photos, distance, climb and optional duration. It gives
+no recording times, private trip link or identity for an anonymous byline. The share picture shows the public
+route outline and pins. Withdrawal, removal or a ban stops new page and image reads and removes the route from
+the directory and sitemap. Search engines and sharing services may keep copies of a page or share card afterwards.
+
 A new route that waits for a reviewer is shown on the map and in the route finder of the person who sent it and of
 administrators. The page reads it from the account and sends no view for it. No public answer has it.
 
