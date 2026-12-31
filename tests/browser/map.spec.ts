@@ -20,6 +20,7 @@ import {
     plot,
     readout,
     readSegments,
+    showEditing,
     totals,
     touchDrag,
     watchForProblems,
@@ -724,6 +725,11 @@ test.describe('the notes on the map', () => {
             await expectNotesClear(page, 'outside Norway and offline');
             await page.locator('[data-edit="toggle"]').click();
             await expectNotesClear(page, 'editing outside Norway, offline');
+            if (width < 400) {
+                await page.locator('[data-edit="more"]').click();
+                await expect(page.locator('.point-dock')).not.toHaveAttribute('inert');
+                await expectNotesClear(page, 'both toolbars open, outside Norway and offline');
+            }
             await context.setOffline(false);
 
             // A trip the fixtures have terrain for, so that 3D can be had.
@@ -863,6 +869,59 @@ test.describe('outside Norway', () => {
     });
 });
 
+test('the map controls stay in one centred column opposite the editing tools', async ({ page }) => {
+    // About 575 px of map. Both kart3d and the GPX layer picker used to split the column here.
+    await page.setViewportSize({ width: 1280, height: 880 });
+    await openPage(page);
+    await openTrip(page, 'loop');
+    await expect(page.getByTestId('gpx-layers')).toBeVisible();
+    const rail = page.locator('.kart3d-rail');
+    const overview = (await rail.boundingBox())!;
+    expect(overview.width).toBe(56);
+
+    await showEditing(page);
+    const tools = page.locator('.point-dock');
+    await expect(tools).toBeVisible();
+    await expect(tools).not.toHaveAttribute('inert');
+    const left = (await tools.boundingBox())!;
+    const right = (await rail.boundingBox())!;
+    const map = (await page.locator('[data-map="host"]').boundingBox())!;
+    expect(right).toEqual(overview);
+    expect(right.width).toBe(left.width);
+    expect(map.x + map.width - right.x - right.width).toBeCloseTo(left.x - map.x);
+    expect(right.y + right.height / 2).toBeCloseTo(left.y + left.height / 2);
+    expect(Math.abs(right.y + right.height / 2 - map.y - map.height / 2)).toBeLessThanOrEqual(10);
+    for (const property of ['background-color', 'border', 'border-radius', 'box-shadow', 'padding']) {
+        await expect(rail).toHaveCSS(
+            property,
+            await tools.evaluate((el, key) => getComputedStyle(el).getPropertyValue(key), property),
+        );
+    }
+});
+
+test('both sets of tools clear the drawing dock and the full credits as a desktop map narrows', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await openPage(page);
+    await openTrip(page, 'loop');
+    await showEditing(page);
+    await expect(page.locator('.point-dock')).toBeVisible();
+    for (const [width, height] of [
+        [1024, 600],
+        [740, 360],
+        [360, 640],
+        [320, 568],
+    ] as const) {
+        await page.setViewportSize({ width, height });
+        const left = (await page.locator('.point-dock').boundingBox())!;
+        const right = (await page.locator('.kart3d-rail').boundingBox())!;
+        const dock = (await page.locator('.drawing-dock').boundingBox())!;
+        const credits = (await page.locator('.kart3d-credits').boundingBox())!;
+        expect(left.x + left.width).toBeLessThanOrEqual(right.x);
+        expect(Math.max(left.y + left.height, right.y + right.height)).toBeLessThanOrEqual(dock.y);
+        expect(dock.y + dock.height).toBeLessThanOrEqual(credits.y);
+    }
+});
+
 test.describe('"Show my position"', () => {
     const button = (page: Page) => page.getByRole('button', { name: 'Vis posisjonen min' });
     const zoom = (page: Page) => inViewer(page, (v) => v.getMap().getZoom()) as Promise<number>;
@@ -912,9 +971,10 @@ test.describe('"Show my position"', () => {
                     .filter((part) => part.checkVisibility())
                     .map((part) => ({ name: part.className, box: part.getBoundingClientRect() }));
                 return parts.flatMap(({ name, box }, i) => [
-                    ...(box.top < map.top || box.bottom > map.bottom || box.right > map.right
+                    ...(box.top < map.top || box.bottom > map.bottom || box.left < map.left || box.right > map.right
                         ? [`${name} is outside`]
                         : []),
+                    ...(box.width < 44 || box.height < 44 ? [`${name} is too small`] : []),
                     ...parts
                         .slice(i + 1)
                         .filter(

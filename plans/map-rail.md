@@ -1,19 +1,16 @@
 # Match the map controls to the editing tools
 
-[Issue #71](https://github.com/ekstremedia/turlink/issues/71) · 2026-12-31 · feat/map-rail · base 54b4bf6 · not started
+[Issue #71](https://github.com/ekstremedia/turlink/issues/71) · 2026-12-31 · feat/map-rail · initial base 54b4bf6 · implemented
 
-On GPX and saved trip maps, keep one centred column on the right whenever the buttons fit.
-At present kart3d wraps its top row at fixed heights and `gpx-satellite.css` adds another
-breakpoint. Neither accounts for hidden zoom buttons or the extra imagery credit.
+The GPX editor and saved trips share the same map controls. The right bar used to split at a fixed
+height even when one column fitted. The browser test measured 100 px across on a 575 px high map.
 
-1. Reproduce the split in `tests/browser/map.spec.ts`. Compare the bar before and after switching
-   to Edit, including its width, centre, inset and 44 px targets.
-2. Use the same surface and usable height as the point tools in `edit-dock.css` and
-   `trip-map.css`. Try CSS Grid with the visible controls first so a resize or an extra button
-   needs no script. Check short maps against playback, credits and drawing tools.
-3. Fit the layers panel and imagery notice inside the map in `gpx-satellite.css`. Check keyboard
-   use, notes and the optional credit. Leave other kart3d panels, the live map and native apps alone.
+1. Both sides now use the same surface, insets and vertical centre. The right bar fills 44 px rows
+   with the visible buttons, so touch, satellite credits and camera reset can change the count.
+2. Short maps leave space for playback, drawing tools and credits. The layer picker opens from the
+   first button and stays inside the map. Narrow phones also need room for notes with both bars open.
+3. Browser tests compare the two bars and cover resizing, the layer picker, touch and map messages.
+   The change stays in TurLink's trip map styles, with no new kart3d release or native app work.
 
-Inspect both themes on desktop, a short laptop and a touch phone, including full screen.
-Run the focused browser, translation, bundle and static checks. Only the maintainer needs to
-judge the final appearance on physical devices.
+Check both themes on desktop, a short laptop and an emulated touch phone, including full screen.
+Physical phones remain useful for checking safe areas and the browser's own controls.

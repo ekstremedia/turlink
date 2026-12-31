@@ -11,6 +11,12 @@ async function openLayers(page: Page) {
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
     const menu = page.getByTestId('gpx-layers-menu');
+    const bounds = (await page.locator('[data-map="host"]').boundingBox())!;
+    const panel = (await menu.boundingBox())!;
+    expect(panel.x).toBeGreaterThanOrEqual(bounds.x);
+    expect(panel.y).toBeGreaterThanOrEqual(bounds.y);
+    expect(panel.x + panel.width).toBeLessThanOrEqual(bounds.x + bounds.width);
+    expect(panel.y + panel.height).toBeLessThanOrEqual(bounds.y + bounds.height);
     await expect(menu.getByTestId('map-satellite-notice')).toContainText('Esri');
     await expect(menu.getByRole('link')).toHaveAttribute('href', /\/personvern#satellite$/);
     for (const id of ['gpx-outdoor', 'gpx-satellite']) {
@@ -154,12 +160,24 @@ test.describe('satellite on a phone', () => {
         const { imagery, foreign } = await stubImagery(page, baseURL!, false);
         await openPage(page);
         await openTrip(page, 'loop');
+        const rail = page.locator('.kart3d-rail');
+        await expect(page.getByTestId('gpx-layers')).toBeVisible();
+        await expect(rail.locator('.kart3d-zoom')).toHaveCount(2);
+        await expect(rail.locator('.kart3d-zoom:visible')).toHaveCount(0);
+        await expect(rail).toHaveCSS('width', '56px');
         await showEditing(page);
         await choose(page, 'satellite');
         await expectLayer(page, true);
         await expect.poll(() => imagery.length).toBeGreaterThan(0);
         await page.getByTestId('gpx-satellite-ok').click();
+        const bar = (await rail.boundingBox())!;
+        const drawing = (await page.locator('.drawing-dock').boundingBox())!;
+        expect(bar.y + bar.height).toBeLessThanOrEqual(drawing.y);
+        await page.locator('[data-edit="more"]').click();
         await page.getByTestId('gpx-satellite-credit').click();
+        const notice = (await page.locator('.gpx-imagery').boundingBox())!;
+        const tools = (await page.locator('.point-dock').boundingBox())!;
+        expect(notice.y + notice.height).toBeLessThanOrEqual(tools.y);
         await page.getByTestId('gpx-satellite-ok').click();
         await page.getByTestId('add-place').click();
         await expect(page.getByTestId('kind-parking')).toBeVisible();

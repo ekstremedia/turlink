@@ -5,6 +5,9 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Centre the map controls opposite the editing tools on GPX files and saved walks. Keep them in one column until
+  they need to wrap to clear the other controls (#71).
+
 - Run the full test suites once for what a pull request changes. A later update from `main` that leaves those changes as
   they were gets a short run. The label `full-ci` asks for everything, and `main` always gets it.
   A merge no longer stops the run on `main` of the one before it.
