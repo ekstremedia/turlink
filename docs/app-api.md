@@ -485,7 +485,7 @@ in it.
 | Route | |
 | --- | --- |
 | `GET trips/lines?bbox=&friends=&limit=` | Lines of finished trips |
-| `GET trips/heat?bbox=&z=&friends=` | The heatmap |
+| `GET trips/heat?bbox=&z=&friends=&lines=` | The heatmap |
 | `GET trips/shared?limit=&cursor=` | Trips friends have shared |
 | `POST trips/shared/seen` | Sets the badge to zero |
 
@@ -499,6 +499,21 @@ The answer is a GeoJSON `FeatureCollection` of simplified lines, newest first: 1
 friends' trips as they are shared, with `owner_name` and `owner_username`.
 
 ### The heatmap
+
+Ask with `lines=1` for the walks. Round the request to the region in R30, even without hidden zones.
+The same 64-tile validation applies. Lower `z` to fit the region. It has no effect on the geometry or colour.
+The private response has `server_time` and `trails`. Each trail groups identical geometry once.
+
+- `walks` is a nonempty list of the trips following this geometry, newest first. Each has `uuid`, optional
+  `name`, `started_at_ms` and `distance_m`. With `friends=1`, a shared walk has `owner_name` and
+  `owner_username`. Its line, distance and time all come from the cut.
+- `parts` is a nonempty list of `{ "n": 2, "line": [[10.0, 60.0], [10.01, 60.01]] }`.
+  Draw each part separately. A single pair is a dot. Never link parts. `n` counts distinct walks up to 12
+  on the same stretch, measured in fixed 20 m squares of the map plane. Squares never determine the path.
+- The server refuses an incomplete picture with `422 api.error.out_of_range` on `bbox` above 10,000 walks
+  or 3 million line samples. A smaller region can be requested. Do all hit testing locally.
+
+Without `lines` or with `lines=0`, the older apps receive cells as before.
 
 `{ "cell_m": 50, "cells": { "lon": […], "lat": […], "n": […] } }`: three lists of equal length, with the middle of each
 square and the number of trips that pass through it. `z` is the map's zoom, 0 to 22. The squares are 50 m of the map's

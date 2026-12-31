@@ -6,6 +6,7 @@ The accounts, walks and coordinates are made up. No share code or token is store
 
 | File | Request | Status | What to check |
 | --- | --- | --- | --- |
+| [heat-lines.json](heat-lines.json) | `GET /api/trips/heat?lines=1&bbox=…&z=12` | 200 | Two walks share a curved trail with a gap. Both walks and both parts survive at each zoom. |
 | [shared-list-empty.json](shared-list-empty.json) | `GET /api/trips/shared` | 200 | A new trip stays in the list even when the hidden ends leave no visible start, end or bounds. |
 | [shared-link-empty.json](shared-link-empty.json) | `GET /api/shared/{code}` | 200 | The same trip opens by link with no points and no GPX download. |
 | [register-terms.json](register-terms.json) | `POST /api/auth/register` | 422 | Published terms require acceptance. The error belongs to `terms_version`. |
@@ -24,7 +25,8 @@ From the website checkout, use the [local test setup](../../../docs/testing.md) 
 The default Rust run reads the checked-in files and fails on any difference.
 
 ```sh
-cargo test --test api_trips --test sharing --test community --test registration -- \
+cargo test --test api_trips --test sharing --test community --test registration --test old_trips -- \
+    heat_lines_keep_the_same_shape_and_counts_at_every_zoom \
     a_fenced_checkpoint_rejects_late_batches \
     a_trip_too_short_to_show_anything_after_the_cut_answers_an_empty_track \
     a_walkers_route_in_the_shared_api_answers \
@@ -32,7 +34,7 @@ cargo test --test api_trips --test sharing --test community --test registration 
 npm run test:components -- tests/unit/api-answers.test.ts tests/components/Account.test.ts --maxWorkers=1
 ```
 
-The website checks the shared list and link readers, the route search and preview readers and the upload test
+The website checks the heatmap, the shared list and link readers, the route search and preview readers and the upload test
 server. The registration form takes the first message for each field, as Inertia does. The apps can read the
 same files from a local checkout of the website. If an app keeps copies, compare them with these files in its
 local checks and fail on a missing or changed file.

@@ -202,6 +202,60 @@ async fn a_break_is_a_line_of_its_own_and_the_limit_cuts_the_oldest(app: Applica
 }
 
 #[laravel::test]
+async fn heat_lines_keep_the_same_shape_and_counts_at_every_zoom(app: Application) -> laravel::Result<()> {
+    let now: laravel::time::Timestamp = "2026-12-29T12:00:00Z".parse().unwrap();
+    app.travel_to(now.in_tz("UTC").unwrap());
+    for mount in MOUNTS {
+        let site = Site::on(&app, mount);
+        let mari = site.person("mari").await?;
+        let points = [
+            (60.0, 10.0, false),
+            (60.001, 10.003, false),
+            (60.0, 10.005, false),
+            (60.01, 10.0, true),
+            (60.011, 10.001, false),
+        ];
+        let first = trip_through(&site, &mari, T0, &points).await;
+        let second = trip_through(&site, &mari, T0 + 86400000, &points).await;
+        running_trip_through(&site, &mari, T0, &points).await;
+        for (uuid, name) in [(&first, "Birch"), (&second, "Pine")] {
+            site.patch(&mari, &format!("/trips/{uuid}"), json!({"name": name}))
+                .await
+                .assert_ok();
+        }
+        let mut previous = None;
+        for zoom in [9, 10, 11, 12, 13, 14] {
+            let reply = site.get(&mari, &format!("/trips/heat?{NEAR}&z={zoom}&lines=1")).await;
+            reply.assert_ok();
+            assert_private(&reply, "heat lines");
+            let trails = reply.json()["trails"].clone();
+            assert_eq!(trails[0]["walks"][0]["uuid"], second);
+            assert_eq!(trails[0]["walks"][1]["uuid"], first);
+            assert_eq!(
+                trails[0]["parts"],
+                json!([
+                    {"n": 2, "line": [[10.0,60.0],[10.003,60.001],[10.005,60.0]]},
+                    {"n": 2, "line": [[10.0,60.01],[10.001,60.011]]}
+                ])
+            );
+            if let Some(before) = previous {
+                assert_eq!(trails, before);
+            } else {
+                let mut body = reply.json();
+                body["trails"][0]["walks"][0]["uuid"] = json!("10000000-0000-4000-8000-000000000002");
+                body["trails"][0]["walks"][1]["uuid"] = json!("10000000-0000-4000-8000-000000000001");
+                support::answers::check("heat-lines", body);
+            }
+            previous = Some(trails);
+        }
+        site.get(&mari, &format!("/trips/heat?{NEAR}&z=12&lines=bad"))
+            .await
+            .assert_status(422);
+    }
+    Ok(())
+}
+
+#[laravel::test]
 async fn a_view_that_is_wrong_is_refused_with_a_key(app: Application) -> laravel::Result<()> {
     for mount in MOUNTS {
         let site = Site::on(&app, mount);

@@ -13,10 +13,13 @@
 //! `trip_cuts` rows of exactly those trips, by the key index or the GiST index of the lines, whichever the planner
 //! finds smaller; the box on the cut's row is checked before the line is read, and then `ST_Intersects` tests it.
 
+use std::collections::HashMap;
+
 use laravel::db::{self, FromRow};
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
+use turlink_core::heat::{Part, colour_walks};
 
 use crate::models::trip_cut;
 
@@ -35,8 +38,6 @@ pub struct Feature {
     kind: &'static str,
     properties: Properties,
     geometry: Geometry,
-    #[serde(skip)]
-    order: (i64, String),
 }
 
 /// What a style or a tap on a line needs. **Everything is a flat string or number, and in `properties`**: MapLibre
@@ -85,23 +86,85 @@ struct FriendRow {
     owner_username: String,
 }
 
-fn geometry(text: &str) -> laravel::Result<Geometry> {
-    Ok(serde_json::from_str(text).expect("PostGIS writes GeoJSON"))
-}
-
 /// The lines inside `bbox` (`[west, south, east, north]`) that `viewer` may see: their own finished trips and, with
 /// `friends`, the cut lines of the trips friends shared with them. At most `limit`, newest first.
 pub async fn ghost_lines(viewer: u64, bbox: [f64; 4], friends: bool, limit: usize) -> laravel::Result<GhostLines> {
+    let mut rows = map_lines(viewer, bbox, friends, limit, false).await?;
+    let truncated = rows.len() > limit;
+    rows.truncate(limit);
+    let features = rows
+        .into_iter()
+        .map(|(properties, geometry)| Feature {
+            kind: "Feature",
+            properties,
+            geometry: serde_json::from_str(&geometry).expect("PostGIS writes GeoJSON"),
+        })
+        .collect();
+    Ok(GhostLines { features, truncated })
+}
+
+/// One geometry, drawn once even when many walks used exactly the same line.
+#[derive(Serialize)]
+pub struct Trail {
+    walks: Vec<Properties>,
+    parts: Vec<Part>,
+}
+
+/// All walks in the region or a refusal to draw an incomplete picture. Parse repeated geometry
+/// once, off the request thread. A walk consisting of just one fix still gets its own dot.
+pub async fn heat_trails(viewer: u64, bbox: [f64; 4], friends: bool) -> laravel::Result<Option<Vec<Trail>>> {
+    const LIMIT: usize = 10_000;
+    let rows = map_lines(viewer, bbox, friends, LIMIT, true).await?;
+    if rows.len() > LIMIT {
+        return Ok(None);
+    }
+    Ok(laravel::task::spawn_blocking(move || {
+        let mut groups = HashMap::new();
+        let mut walks = Vec::<Vec<Properties>>::new();
+        let mut lines = Vec::new();
+        for (properties, text) in rows {
+            let index = *groups.entry(text).or_insert_with_key(|geometry| {
+                let shape: Geometry = serde_json::from_str(geometry).expect("PostGIS writes GeoJSON");
+                lines.push((0, shape.coordinates));
+                walks.push(Vec::new());
+                walks.len() - 1
+            });
+            lines[index].0 += 1;
+            walks[index].push(properties);
+        }
+        let coloured = colour_walks(&lines)?;
+        Some(
+            walks
+                .into_iter()
+                .zip(coloured)
+                .map(|(walks, parts)| Trail { walks, parts })
+                .collect(),
+        )
+    })
+    .await?)
+}
+
+/// Both layers use precisely the same reader and cut keys. Only the heatmap includes
+/// one-fix visits, whose visible bounds identify that one point unambiguously.
+async fn map_lines(
+    viewer: u64,
+    bbox: [f64; 4],
+    friends: bool,
+    limit: usize,
+    visits: bool,
+) -> laravel::Result<Vec<(Properties, String)>> {
     let [west, south, east, north] = bbox;
     let ask = i64::try_from(limit + 1).expect("a small limit");
 
     let own = db::query!(
-        "SELECT t.uuid, t.name, t.started_at, t.distance_m, ST_AsGeoJSON(l.line, 5) AS geometry
+        "SELECT t.uuid, t.name, t.started_at, t.distance_m, COALESCE(ST_AsGeoJSON(l.line, 5),
+                 json_build_object('type','MultiLineString','coordinates',json_build_array(json_build_array(json_build_array(t.west,t.south))))::text) AS geometry
            FROM trips t
-           JOIN trip_lines l ON l.trip_id = t.id
+           LEFT JOIN trip_lines l ON l.trip_id = t.id
           WHERE t.user_id = {viewer} AND t.ended_at IS NOT NULL
             AND t.west <= {east} AND t.east >= {west} AND t.south <= {north} AND t.north >= {south}
-            AND ST_Intersects(l.line, ST_MakeEnvelope({west}, {south}, {east}, {north}, 4326))
+            AND (ST_Intersects(l.line, ST_MakeEnvelope({west}, {south}, {east}, {north}, 4326))
+                 OR ({visits} AND t.point_count = 1))
           ORDER BY t.started_at DESC, t.uuid DESC
           LIMIT {ask}"
     )
@@ -110,10 +173,8 @@ pub async fn ghost_lines(viewer: u64, bbox: [f64; 4], friends: bool, limit: usiz
     let mut features = Vec::with_capacity(own.len());
     for row in own {
         let started_at_ms = row.started_at.as_millisecond();
-        features.push(Feature {
-            kind: "Feature",
-            order: (started_at_ms, row.uuid.to_string()),
-            properties: Properties {
+        features.push((
+            Properties {
                 uuid: row.uuid.to_string(),
                 name: row.name,
                 started_at_ms,
@@ -121,8 +182,8 @@ pub async fn ghost_lines(viewer: u64, bbox: [f64; 4], friends: bool, limit: usiz
                 owner_name: None,
                 owner_username: None,
             },
-            geometry: geometry(&row.geometry)?,
-        });
+            row.geometry,
+        ));
     }
 
     if friends {
@@ -132,15 +193,16 @@ pub async fn ghost_lines(viewer: u64, bbox: [f64; 4], friends: bool, limit: usiz
             let (keys, trips) = trip_cut::key_texts(&keys);
             db::query!(
                 "SELECT t.uuid, t.name, c.started_at_ms, (c.totals ->> 'distance_m')::float8 AS distance_m,
-                        ST_AsGeoJSON(c.line, 5) AS geometry, u.name AS owner_name, u.username AS owner_username
+                        COALESCE(ST_AsGeoJSON(c.line, 5),
+                            json_build_object('type','MultiLineString','coordinates',json_build_array(json_build_array(json_build_array(c.west,c.south))))::text) AS geometry, u.name AS owner_name, u.username AS owner_username
                    FROM trip_cuts c
                    JOIN trips t ON t.id = c.trip_id
                    JOIN users u ON u.id = t.user_id
                   WHERE c.trip_id = ANY (string_to_array({trips}, ',')::bigint[])
                     AND c.trip_id * 65536 + c.hide_ends_m = ANY (string_to_array({keys}, ',')::bigint[])
-                    AND c.line IS NOT NULL
                     AND c.west <= {east} AND c.east >= {west} AND c.south <= {north} AND c.north >= {south}
-                    AND ST_Intersects(c.line, ST_MakeEnvelope({west}, {south}, {east}, {north}, 4326))
+                    AND (ST_Intersects(c.line, ST_MakeEnvelope({west}, {south}, {east}, {north}, 4326))
+                         OR ({visits} AND (c.totals ->> 'point_count')::int = 1))
                   ORDER BY c.started_at_ms DESC, t.uuid DESC
                   LIMIT {ask}"
             )
@@ -149,10 +211,8 @@ pub async fn ghost_lines(viewer: u64, bbox: [f64; 4], friends: bool, limit: usiz
         })
         .await?;
         for row in theirs {
-            features.push(Feature {
-                kind: "Feature",
-                order: (row.started_at_ms, row.uuid.to_string()),
-                properties: Properties {
+            features.push((
+                Properties {
                     uuid: row.uuid.to_string(),
                     name: row.name,
                     started_at_ms: row.started_at_ms,
@@ -160,14 +220,11 @@ pub async fn ghost_lines(viewer: u64, bbox: [f64; 4], friends: bool, limit: usiz
                     owner_name: Some(row.owner_name),
                     owner_username: Some(row.owner_username),
                 },
-                geometry: geometry(&row.geometry)?,
-            });
+                row.geometry,
+            ));
         }
     }
 
-    features.sort_by(|a, b| b.order.cmp(&a.order));
-    let truncated = features.len() > limit;
-    features.truncate(limit);
-
-    Ok(GhostLines { features, truncated })
+    features.sort_by(|(a, _), (b, _)| (b.started_at_ms, &b.uuid).cmp(&(a.started_at_ms, &a.uuid)));
+    Ok(features)
 }

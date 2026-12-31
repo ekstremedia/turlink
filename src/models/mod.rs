@@ -49,7 +49,7 @@ pub use trip_cell::{Heat, Limits, heat, heat_within};
 pub use trip_correction::Correction;
 pub(crate) use trip_cut::follow_shares;
 pub use trip_cut::{Cut, Owner, SharedSummary, leaves_nothing, refresh as refresh_cuts};
-pub use trip_line::{GhostLines, ghost_lines};
+pub use trip_line::{GhostLines, Trail, ghost_lines, heat_trails};
 pub use trip_place::TripPlace;
 pub use trip_point::{StoredFix, TrackRow, TripPoint};
 pub(crate) use trip_share::DirectGrant;

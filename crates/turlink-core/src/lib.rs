@@ -98,6 +98,7 @@ pub mod follow;
 mod geo;
 mod gpx;
 pub mod guide;
+pub mod heat;
 pub mod heights;
 pub mod hours;
 mod memo;
