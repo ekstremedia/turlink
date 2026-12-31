@@ -245,12 +245,22 @@ app opens the addresses that its own version names, so it must accept `/kart` an
 have. It reads only what is after the `#`. `tests/fixtures/map-links.json` holds the format to the server's links.
 
 - What a link leaves out has a fixed meaning, whatever the settings of the person who opens it.
-- The layers in a link apply to that visit and are not saved.
+- The layers in a link apply to the view and do not change the person's saved settings.
 - Unknown words are ignored, so an older client can open a newer link.
 - `r=` names a public route. A private trip is never written to the address.
 - `/kart?r=<id>`, without a place, opens a route on the website and shows all of it. Older emails and exported GPX files
   have `/map?r=<id>`, which redirects there with the query kept, so it must go on working.
 - `#walk=<code>` starts to follow a shared trip and is then taken out of the address. `#find` opens the finder.
+
+When the map closes, `map/view-memory.ts` keeps the last view in this tab's `sessionStorage`. It uses the same
+camera, layer switches and public route as a view link. Only switches still controlled by a link override the
+latest device and account choices. A quick departure reads the camera directly, even while an address update
+is waiting. An untouched start view and the first automatic position are never saved.
+
+A bare `/kart` in any language checks for a recording on the device before using the saved view. A recording,
+a followed walk or an address with its own query or fragment takes precedence. The saved view goes through the
+same startup path as a link, so the map opens at that place and the first position leaves it there. Sign-out and
+**Remove everything from this device** clear the view. Without working storage the usual start view applies.
 
 `map/view-writer.ts` writes at most every 400 ms, and passes on `history.state`, where Inertia keeps its page. To remove
 a word for good, use Inertia's `router.replace`. After a bare `replaceState`, Inertia puts the old address back.

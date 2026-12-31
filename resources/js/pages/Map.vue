@@ -20,6 +20,7 @@ import ShareHost from '../components/map/ShareHost.vue';
 import { useI18n, type LanguageLink } from '../i18n';
 import '../map-icons';
 import { accountGeneration } from '../account';
+import { rememberedView } from '../map/view-memory';
 import { loadUpdates } from '../record/update-retry';
 import { openSession, type Session } from '../record/session';
 
@@ -35,12 +36,15 @@ defineProps<{
 const page = useI18n();
 const { path, t } = page;
 const session = shallowRef<Session | null>(null);
+// Only a return to a saved view waits for local walk recovery. Never wait for the account request.
+const openedAs = accountGeneration();
+const returnView = rememberedView(location);
 /** Opening the session failed for a reason the page cannot mend: it says so, in place of a screen that cannot work. */
 const failed = ref(false);
 let gone = false;
 
 // A suspended document can miss both storage events of a same-owner sign-out and sign-in.
-const generation = ref(accountGeneration());
+const generation = ref(openedAs);
 const checkGeneration = () => (generation.value = accountGeneration());
 watch([() => session.value?.controller.state.account, generation], ([account], _, cleanup) => {
     if (account?.kind !== 'account') return;
@@ -120,8 +124,9 @@ onBeforeUnmount(() => {
 
 <template>
     <MapScreen
-        v-if="session && !failed"
+        v-if="session && !failed && (!returnView || session.controller.state.ready)"
         :ctl="session.controller"
+        :return-view="generation === openedAs ? returnView : null"
         :languages="languages"
         :tiles-url="tilesUrl"
         :storage="session.storage"

@@ -253,6 +253,25 @@ for (const [label, viewport] of [
     });
 }
 
+test('a bare link restores the public preview and its camera, but a mailed route takes precedence', async ({
+    page,
+}) => {
+    await stubCatalogue(page);
+    const link = `/kart#13/61.6365/8.3135&-huts&r=${CODE_A}`;
+    await page.goto(link);
+    await expect(page.getByTestId('route-preview-title')).toHaveText('Prøvestien langt borte');
+    await page.getByTestId('map-home').click();
+    await page.locator('a[href="/kart"]').click();
+    await liveMapReady(page);
+    await expect(page).toHaveURL(link);
+    await expect(page.getByTestId('route-preview-title')).toHaveText('Prøvestien langt borte');
+    const camera = await readCameraAndTerrain(page, 61.6365, 8.3135);
+    expect(camera.dx).toBeLessThan(4);
+    expect(camera.dy).toBeLessThan(4);
+    await page.goto(`/kart?r=${ROUTE_B}`);
+    await expect(page.getByTestId('route-preview-title')).toHaveText('Testløypa ved leiren');
+});
+
 test('a pasted link opens even when the map writes its own view over it at that moment', async ({ page, baseURL }) => {
     await stubImagery(page, baseURL!);
     await stubCatalogue(page);

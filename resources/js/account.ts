@@ -1,6 +1,7 @@
 // What the pages of an account share: the device's "someone is signed in" hint, and the words of
 // a server error. No page of the account is built without both.
 import { nextTick, ref } from 'vue';
+import { forgetMapView } from './map/forget-view';
 import { expiredKey as previewExpiredKey } from './mark/access';
 import type { I18n } from './i18n';
 
@@ -78,6 +79,7 @@ export const expiredKey = import.meta.env.MODE === 'mark-map' ? previewExpiredKe
  * document's for as long as it stays open.
  */
 export function rememberAccount(signedIn: boolean, reason?: 'expired') {
+    if (!signedIn && hasAccountHint()) forgetMapView();
     try {
         // A delayed deletion can cross only a plain refusal of the same session. Repeated
         // guest reads leave the proof intact, while an explicit logout or login retires it.

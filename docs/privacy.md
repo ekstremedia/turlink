@@ -14,6 +14,12 @@ Without an account, a walk stays in the browser, which keeps the last three. A s
 (the default), after it, or never. With after or never, they can still let one walk upload, to share it live. An opened
 GPX file stays in the browser, unless the person saves it to the account or suggests it as a route.
 
+The last map view can reveal where someone lives. When you leave the map, the browser tab keeps the view, its
+layers and any selected public route in `sessionStorage`. It keeps no private trip or share code. The saved fragment
+stays in the browser. Opening the map again makes the usual requests for the area on screen (see
+[What leaves the device](#what-leaves-the-device)). Signing out, choosing **Remove everything from this device**
+or closing the tab clears the remembered view. This does not erase addresses in the browser's history.
+
 A public route credits the original uploader by default. They can clear the username checkbox before submitting it.
 Anyone, including a guest, can open a current byline to see that uploader's public routes credited to the
 same name. Only those publications count towards the route total, distance and known climb. The server checks
