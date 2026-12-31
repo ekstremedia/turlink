@@ -113,8 +113,9 @@ should sit and wait for the same tests on their own machine. [Testing](docs/test
 
 - **Run locally:** the tests you wrote, the test files that cover the files you changed, and the static checks.
 - **Also locally, when you change what they cover:** the tests the pipeline skips or loosens because it has no graphics
-  card. For the 3D map that is `--grep @slow-3d`, and for the speed of the map or of very large tracks `speed.spec.ts` and
-  `big.spec.ts`.
+  card. For the 3D map: `npx playwright test --project=app --grep @slow-3d`. For the speed of the map or of very large
+  tracks: `npx playwright test tests/browser/big.spec.ts --project=big --no-deps`, and `speed` likewise. Without `--no-deps`
+  the whole browser suite runs first.
 - **Leave to the pipeline:** everything else. Do not repeat a full suite after each step or before a push. Say in the pull
   request what you left to it. When it fails, run only the failing test locally.
 

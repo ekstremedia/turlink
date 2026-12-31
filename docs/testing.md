@@ -122,7 +122,13 @@ machine does before it fails one: its runners draw the maps without a graphics c
 
 CI skips the five heaviest 3D tests, tagged `@slow-3d`, which failed there on time alone. `make verify` runs them. After a
 change to the 3D map, run them yourself: `npm run test:browser -- --project=app --grep @slow-3d`. After one that can
-slow down the map or the editing of very large tracks, run `speed.spec.ts` or `big.spec.ts` too: CI has looser limits for some of it.
+slow down the map or the editing of very large tracks, run one of these too. CI has looser limits for some of it, and
+without `--no-deps` the whole browser suite runs first.
+
+```shell
+npx playwright test tests/browser/big.spec.ts --project=big --no-deps
+npx playwright test tests/browser/speed.spec.ts --project=speed --no-deps
+```
 
 `TURLINK_BUDGET=report` prints the timings in `speed.spec.ts` and still checks the usual limit.
 `TURLINK_BUDGET=strict` checks the tighter [performance budget](performance.md).

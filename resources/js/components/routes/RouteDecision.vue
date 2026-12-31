@@ -32,7 +32,8 @@ async function approve() {
             action: 'approve_selected',
         });
         if (gone) return;
-        if (status !== 200) problem.value = t(status === 409 ? 'routes.review.stale' : 'routes.review.failed');
+        if (status === 409) problem.value = t('routes.review.stale');
+        else if (status !== 200) problem.value = t('routes.review.failed');
         if (status === 200 || status === 409) await props.decided(status === 409);
     } catch {
         problem.value = t('routes.review.failed');
