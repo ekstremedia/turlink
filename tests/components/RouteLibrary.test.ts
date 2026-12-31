@@ -548,6 +548,79 @@ describe('submitting a route for review', () => {
         expect(send).not.toHaveBeenCalled();
     });
 
+    it('only offers a marker photo with its selected place, even off the line, and forgets it on deselection', async () => {
+        const place = {
+            uuid: 'private-key',
+            name: 'Spring',
+            note: null,
+            lat: 60.003,
+            lon: 10.01,
+            kind: 'water',
+            only_for_me: false,
+            edge_m: 500,
+            along_m: 550,
+        };
+        const source = fromWalk(
+            {
+                name: 'Stream',
+                pointCount: 3,
+                gpx: false,
+                places: [place],
+                track: {
+                    count: 3,
+                    lon: [10, 10.01, 10.02],
+                    lat: [60, 60, 60],
+                    ele: [1, 2, 3],
+                    t: [10, 20, 30],
+                    starts: [],
+                },
+            },
+            'walk',
+            'revision',
+            0,
+        );
+        const photo = {
+            id: 'spring',
+            place_id: place.uuid,
+            place_kind: place.kind,
+            method: 'manual',
+            lon: place.lon,
+            lat: place.lat,
+        };
+        const send = vi.fn();
+        const host = mountPage(Submission, {
+            source,
+            core: engine,
+            tilesUrl: '/tiles',
+            busy: false,
+            terms: 'v1',
+            onSubmit: send,
+            photos: [
+                photo,
+                { ...photo, id: 'other', lat: 60, place_id: 'private' },
+                { ...photo, id: 'stale', lat: 60 },
+            ],
+        });
+        await click(by(host, 'publish-step-2'));
+        const placeBox = host.querySelector<HTMLInputElement>('.plan-places input')!;
+        const photos = () => [...host.querySelectorAll<HTMLInputElement>('.publication-photos input')];
+        expect(photos()).toHaveLength(0);
+        await click(placeBox);
+        expect(photos().map((p) => p.value)).toEqual([photo.id]);
+        await click(photos()[0]!);
+        await click(placeBox);
+        expect(photos()).toHaveLength(0);
+        await click(placeBox);
+        expect(photos()[0]!.checked).toBe(false);
+        await click(photos()[0]!);
+        await click(by(host, 'publish-step-3'));
+        await click(by(host, 'route-walked'));
+        await click(by(host, 'route-accepted'));
+        await click(by(host, 'route-next'));
+        expect(send.mock.calls[0]![1].photo_ids).toEqual([photo.id]);
+        expect(JSON.stringify(send.mock.calls[0])).not.toContain(place.uuid);
+    });
+
     it('publishes only chosen photos on the submitted section and rechecks camera GPS before resending', async () => {
         const start = { id: '00000000-0000-4000-8000-000000000002', lat: 60, lon: 10, method: 'manual' };
         const unplaced = {

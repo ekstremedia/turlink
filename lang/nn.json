@@ -1283,6 +1283,7 @@
     "changelog.note.map_reviews": "Administratorar kan opne vurderingskøen ved sida av Venner på kartet. Talet blir oppdatert automatisk. Du kan òg godkjenne bilete direkte på kartet.",
     "changelog.note.review_list": "Opne vurderingskøar blir oppdaterte automatisk. Du får e-post ved godkjenning eller avslag.",
     "changelog.note.source_code": "Du finn kjeldekoden på framsida og kan lese om korleis du kan bidra på «Om TurLink».",
+    "changelog.note.walk_place_photos": "Når du sender inn ei rute frå ein tur, kan du ta med bilete av stader ved sida av stien.",
     "changelog.note.in_review_map": "Ruter og stader du har sendt inn, blir viste i gult på kartet ditt til dei er vurderte.",
     "changelog.note.live_approvals": "Når eit bilete du har sendt inn blir godkjent, ser du det på kartet utan å laste sida på nytt.",
     "changelog.note.photo_pins": "Når du vurderer eit bilete, beheld du plasseringa du har valt sjølv om du trykkjer utanfor ruta.",

@@ -43,6 +43,11 @@ only see it once approved. A reviewer can correct the map pin when approving a p
 unchanged. Declined photos stay in the uploader’s own gallery until deleted. The site stores the reason with
 the photo and emails it privately to the uploader. The message includes a route link and no photo attachment.
 
+A photo attached to a place on a finished walk follows that place privately. Removing the place unpins the
+photo. Submitting the photo requires selecting its place too, with the same visibility and hidden-end checks
+as for the place itself. A public copy contains the place kind and location, never the private marker ID.
+Later edits to the private marker leave the submitted copy unchanged.
+
 **Both the photo and its thumbnail keep the camera's GPS coordinates and altitude when available.** Anyone who
 can see either size can read them, even if the uploader moves or removes the pin. The web uploader keeps the
 original file and unrelated metadata on the device. It sends the camera capture time when available.
