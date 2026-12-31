@@ -2,7 +2,7 @@
 mod support;
 
 use app::account_mail::SendAccountNotice;
-use app::mail::AccountNotice;
+use app::mail::{AccountNotice, Change, SecurityMail, VerifyEmail};
 use app::models::Friendship;
 use app::support::Locale;
 use laravel::testing::prelude::*;
@@ -47,6 +47,7 @@ async fn public_sign_up_welcomes_the_new_walker_once_in_their_language(app: Appl
         let sent = mail.sent::<AccountNotice>();
         assert_eq!(sent.len(), index + 1);
         let welcome = sent.last().unwrap();
+        assert!(support::mail_layout::pictures(welcome, "trailhead.jpg").is_empty());
         assert!(welcome.has_to(address.as_str()));
         assert_eq!(welcome.subject(), locale.t("mail.welcome.subject"));
         let link = format!("{SITE}{}", locale.path("/kart"));
@@ -79,6 +80,7 @@ async fn only_a_new_pending_request_mails_the_addressee_on_either_mount(app: App
         let sent = mail.sent::<AccountNotice>();
         assert_eq!(sent.len(), index + 1);
         let notice = sent.last().unwrap();
+        assert!(support::mail_layout::pictures(notice, "trailhead.jpg").is_empty());
         assert!(notice.has_to(walker.user.email.as_str()));
         assert_eq!(notice.subject(), Locale::Es.t("mail.request.subject"));
         for part in [notice.html().unwrap(), notice.text().unwrap()] {
@@ -202,5 +204,45 @@ async fn the_log_mailer_queues_no_personal_mail(app: Application) -> laravel::Re
         .await
         .assert_status(201);
     queue.assert_not_pushed::<SendAccountNotice>();
+    Ok(())
+}
+
+#[laravel::test(app=mail_app)]
+async fn codes_and_security_notices_work_without_pictures_in_every_language(_app: Application) -> laravel::Result<()> {
+    let mail = mail::fake();
+    for locale in Locale::ALL {
+        let code = "W81m0aIZ";
+        mail::to("walker@example.test")
+            .queue(VerifyEmail {
+                locale,
+                code: code.into(),
+            })
+            .await?;
+        let messages = mail.queued::<VerifyEmail>();
+        let message = messages.last().unwrap();
+        assert!(support::mail_layout::pictures(message, "trailhead.jpg").is_empty());
+        for body in [message.html().unwrap(), message.text().unwrap()] {
+            assert_eq!(body.matches(code).count(), 1);
+            assert!(body.contains(locale.t("mail.verify.note")));
+        }
+        for (change, key) in [
+            (Change::SignIn, "mail.security.sign_in"),
+            (Change::PasskeyAdded, "mail.security.passkey_added"),
+            (Change::PasswordChanged, "mail.security.password_changed"),
+            (Change::PasswordReset, "mail.security.password_reset"),
+            (Change::EmailChanged, "mail.security.email_changed"),
+        ] {
+            mail::to("walker@example.test")
+                .queue(SecurityMail { locale, change })
+                .await?;
+            let messages = mail.queued::<SecurityMail>();
+            let message = messages.last().unwrap();
+            assert!(support::mail_layout::pictures(message, "trailhead.jpg").is_empty());
+            for body in [message.html().unwrap(), message.text().unwrap()] {
+                assert!(body.contains(locale.t(key)));
+                assert!(body.contains(locale.t("mail.security.note")));
+            }
+        }
+    }
     Ok(())
 }

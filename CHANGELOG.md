@@ -5,6 +5,9 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Give account and review emails a shared illustrated layout with an embedded header, a copyable code, labelled
+  route changes and a plain text alternative. Send alerts in the language each administrator last signed in with.
+
 - Run the pull request checks through symbolic links too, including temporary directories on macOS.
 
 - Stop coding agents that start a whole test suite locally, including browser retries that can select every test.

@@ -6,13 +6,13 @@ mod photos;
 mod preview;
 
 use laravel::db::{self, Json};
-use laravel::mail::{self, Attachment, Mailable, Message};
+use laravel::mail::{self, Address, Attachment, Mailable, Message};
 use laravel::queue::{Queueable, job};
 use laravel::str::Uuid;
-use laravel::view::{data, view};
+use laravel::view::data;
 
 use crate::http::handlers::admin::reviews;
-use crate::models::User;
+use crate::mail::Header;
 use crate::support::public_pages::PublicPage;
 use crate::support::{Locale, community, map_link};
 
@@ -230,11 +230,21 @@ impl SendReviewNotice {
         let Some(mut event) = event else {
             return Ok(());
         };
-        let Some(user) = User::find(self.recipient as u64).await? else {
+        if expected != event.status {
+            return Ok(());
+        }
+        // Read the recipient’s language with the delivery check so alerts need no extra query.
+        let Some((email, name, language)) = db::query!(
+            "SELECT email, name, friend_mail_locale FROM users
+              WHERE id = {recipient} AND banned_at IS NULL AND (NOT {alert} OR is_admin)"
+        )
+        .select_one_as::<(String, String, Option<String>)>()
+        .await?
+        else {
             return Ok(());
         };
-        if user.is_banned() || expected != event.status || (alert && !user.is_admin) {
-            return Ok(());
+        if alert {
+            event.locale = language.unwrap_or_default();
         }
         let cards = if expected == "photo_approved" {
             let cards = photos::cards(&mut event, recipient, self.photos.as_deref().unwrap_or_default()).await?;
@@ -262,7 +272,7 @@ impl SendReviewNotice {
         } else {
             None
         };
-        mail::to(&user)
+        mail::to(Address::new(email).with_name(name))
             .send(ReviewNotice {
                 event,
                 alert,
@@ -287,11 +297,7 @@ pub struct ReviewNotice {
 impl Mailable for ReviewNotice {
     fn build(&self) -> laravel::Result<Message> {
         let event = &self.event;
-        let locale = if self.alert {
-            Locale::Nb
-        } else {
-            Locale::from_code(&event.locale).unwrap_or(Locale::Nb)
-        };
+        let locale = Locale::from_code(&event.locale).unwrap_or(Locale::Nb);
         let report = event.title.is_none();
         let on_map = || match self.bounds {
             Some(bounds) => map_link::to_route(event.route_id, bounds),
@@ -427,7 +433,13 @@ impl Mailable for ReviewNotice {
             cards.push(serde_json::json!({"image":format!("cid:{id}"),"map":map,"label":label,"location":location}));
         }
         let changes = event.changes.as_ref().map(|Json(revision)| revision.summary(locale));
-        Ok(message.view(view(
+        let header = if !report && event.status == "accepted" {
+            Header::Summit
+        } else {
+            Header::Trailhead
+        };
+        Ok(header.render(
+            message,
             "mail.route-review",
             data! {
                 lang => locale.code(), title, body, button, url,
@@ -444,7 +456,7 @@ impl Mailable for ReviewNotice {
                 reason => if self.alert { None } else { event.reason.as_deref() },
                 fallback => locale.t("mail.reset.fallback"),
             },
-        )))
+        ))
     }
 }
 
