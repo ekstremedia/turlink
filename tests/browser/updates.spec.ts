@@ -530,10 +530,11 @@ test('a new route in review is on the map of its sender and of an administrator,
             '/admin/turforslag?route=' + route,
         );
         // The link leads straight to the route in the queue, with nothing more to press.
-        const queue = await admin.page.context().newPage();
-        await queue.goto('/admin/turforslag?route=' + route);
+        const again = await browser.newContext({ storageState: await admin.page.context().storageState() });
+        const queue = await again.newPage();
+        await queue.goto(new URL('/admin/turforslag?route=' + route, admin.page.url()).href);
         await expect(queue.getByRole('dialog')).toContainText('Synthetic ridge');
-        await queue.close();
+        await again.close();
         await admin.page.getByTestId('route-approve').click();
         await expect(admin.page.getByTestId('route-follow')).toBeVisible();
         await expect.poll(turned).toContain('route-suggested approved');
