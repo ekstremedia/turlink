@@ -343,6 +343,53 @@ describe('submitting a route for review', () => {
         expect(fields).not.toHaveProperty('startedAtMs');
     });
 
+    async function shareDrawing(places: RouteData['places']) {
+        const send = vi.fn();
+        const host = mountPage(Submission, {
+            source: { route: { ...route, source: 'drawing', places } },
+            core: engine,
+            tilesUrl: '/tiles',
+            busy: false,
+            terms: 'v1',
+            onSubmit: send,
+        });
+        await click(by(host, 'publish-step-2'));
+        async function submit() {
+            await click(by(host, 'route-next'));
+            await click(by(host, 'route-walked'));
+            await click(by(host, 'route-accepted'));
+            await click(by(host, 'route-next'));
+            return send.mock.calls[0]![0].places;
+        }
+        return { host, submit };
+    }
+
+    it('selects places on a new drawing and keeps an unchecked place out when revisiting Sharing', async () => {
+        const places = [bench, { ...bench, name: 'Lookout' }, { ...bench, name: 'Camp' }];
+        const { host, submit } = await shareDrawing(places);
+        const pins = () => [...host.querySelectorAll<HTMLInputElement>('.plan-places input')];
+        expect(host.textContent).toContain(nb['community.editor.places_note']);
+        expect(host.textContent).not.toContain(nb['community.editor.places_omitted']);
+        expect(pins().map((pin) => pin.checked)).toEqual([true, true, true]);
+        await click(pins()[1]!);
+        await click(by(host, 'publish-step-1'));
+        await click(by(host, 'route-next'));
+        expect(pins().map((pin) => pin.checked)).toEqual([true, false, true]);
+        expect(await submit()).toEqual([places[0], places[2]]);
+    });
+
+    it('explains the limit and selects the first fifty publishable places on a drawing', async () => {
+        const stops = Array.from({ length: 51 }, (_, i) => ({ ...bench, name: 'Stop ' + i, note: '' }));
+        const { host, submit } = await shareDrawing([cairn, ...stops]);
+        const first = host.querySelector<HTMLInputElement>('.plan-places input')!;
+        expect(first.disabled).toBe(true);
+        expect(first.checked).toBe(false);
+        expect(first.closest('label')!.textContent).toContain(nb['community.editor.long_place']);
+        expect(host.textContent).toContain(nb['community.editor.places_note']);
+        expect(host.textContent).toContain(nb['community.editor.places_omitted']);
+        expect(await submit()).toEqual(stops.slice(0, 50));
+    });
+
     it('starts with no GPX notes and limits explicit selections to fifty across pages', async () => {
         const places = Array.from({ length: 51 }, (_, i) => ({
             kind: 'parking',
@@ -363,6 +410,7 @@ describe('submitting a route for review', () => {
         await click(by(host, 'route-next'));
         await click(by(host, 'route-next'));
         const pin = () => host.querySelector<HTMLInputElement>('.plan-places input')!;
+        expect(host.textContent).not.toContain(nb['community.editor.places_omitted']);
         expect(pin().checked).toBe(false);
         await click(pin());
         await click(pin());
