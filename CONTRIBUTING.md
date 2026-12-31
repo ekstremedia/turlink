@@ -33,10 +33,11 @@ and merge. The same checks apply to every contributor and coding agent. No perso
 5. Run the checks that cover the change. [Testing](docs/testing.md) says which.
 6. Open the pull request, and say what you ran, what you did not run, and what you looked at yourself.
 
-The checks start by themselves, and a new push stops those of the one before it. For your first pull request a
-maintainer starts them. Every pull request needs passing “All checks” and “Contribution” checks, a current branch
-and resolved conversations. The repository owner approves every pull request but their own. TurLink has one maintainer
-so far, so nobody else can approve those.
+The checks start by themselves, and a new push stops those of the one before it. An update from `main` alone gets
+[a short run](docs/testing.md#the-full-run-and-the-short-run). For your first pull request a maintainer starts them.
+Every pull request needs passing “All checks” and “Contribution” checks, a current branch and resolved conversations. The
+repository owner approves every pull request but their own. TurLink has one maintainer so far, so nobody else can
+approve those.
 
 ### Reviewing a pull request
 
