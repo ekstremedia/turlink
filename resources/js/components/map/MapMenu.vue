@@ -174,5 +174,5 @@ async function logout() {
             </div>
         </nav>
     </AppDialog>
-    <AboutDialog :open="ui.aboutOpen" @close="ui.aboutOpen = false" />
+    <AboutDialog :example="t('nav.example')" :open="ui.aboutOpen" @close="ui.aboutOpen = false" />
 </template>

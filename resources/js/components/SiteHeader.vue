@@ -67,5 +67,5 @@ function showAbout() {
         </nav>
     </AppDialog>
 
-    <AboutDialog :open="aboutOpen" @close="aboutOpen = false" />
+    <AboutDialog :example="t('nav.example')" :open="aboutOpen" @close="aboutOpen = false" />
 </template>

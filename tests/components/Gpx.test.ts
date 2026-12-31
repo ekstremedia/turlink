@@ -211,6 +211,8 @@ describe('the page', () => {
         host.querySelector<HTMLButtonElement>('[data-tool="help"]')!.click();
         await nextTick();
         const dialog = host.querySelector('dialog')!;
+        expect(dialog.querySelector('a[href="/en/kart/"]')?.textContent).toContain(en['gpx.open.map']);
+        expect(dialog.querySelector('a[href="/en/om"]')?.textContent).toContain(en['nav.about_questions']);
         for (const [page, address] of [
             ['privacy', 'personvern'],
             ['terms', 'vilkar'],

@@ -14,8 +14,8 @@ const LANDING: [(&str, &str, &str); 4] = [
 ];
 
 const GPX: [(&str, &str, &str); 4] = [
-    ("/rediger-kart", "nb", "Åpne og rett GPX-filer på kartet"),
-    ("/nn/rediger-kart", "nn", "Opne og rett GPX-filer på kartet"),
+    ("/rediger-kart", "nb", "Åpne og rediger GPX-filer på kartet"),
+    ("/nn/rediger-kart", "nn", "Opne og rediger GPX-filer på kartet"),
     ("/en/rediger-kart", "en", "Open and edit GPX files on a map"),
     ("/es/rediger-kart", "es", "Abre y edita archivos GPX en un mapa"),
 ];
@@ -285,6 +285,7 @@ async fn a_tool_page_sends_only_the_texts_it_shows(app: Application) {
         "nav.about_terms",
         "nav.about_privacy",
         "nav.about_intro",
+        "nav.about_questions",
         "nav.about_tool.title",
         "nav.about_tool.text",
         "nav.close",

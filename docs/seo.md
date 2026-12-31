@@ -24,21 +24,59 @@ The tests fail on a page in neither list.
 
 | What | Rule | Why |
 | --- | --- | --- |
-| Title | What you can do there, in the words people search with. 20 to 65 characters, counting the " · TurLink" that the framework adds | A search result cuts a longer one |
-| Description | One or two true sentences, 50 to 160 characters | It is shown under the title |
+| Title | What you can do there, in the words people search with. 20 to 65 characters, counting the " · TurLink" that the framework adds | Keep the main point in view on a small screen |
+| Description | One or two true sentences, 50 to 160 characters | A search engine may use it for the snippet |
 | Both | Different on every page of a language | Two alike look like the same page |
 | Words | One `<h1>`, and what the page is for, can be read without scripts | Most AI crawlers run none |
 | The same for all | A robot gets the words a person gets | Search engines punish anything else |
 | Languages | One address for each, and each names the others (`Locale::head`) | Otherwise the wrong one is shown |
 | An answer | The question is a heading, and the first sentence under it answers | Easy to quote |
 
-A Vue page has no words until its script has run. `/rediger-kart` therefore sends its first ones (`opening` in
-`resources/views/app.html`), and `/kart`, which is all map, says what it is in a `<noscript>`.
+The editor sends its opening panel in HTML. Both tools include the same directions in `resources/views/app.html`
+for a visitor without scripts and in `AboutDialog.vue` for a visitor who opens Help or About. Keep the links to the
+other tool and the questions page usable both ways. Check the HTML and the rendered page, since
+[Google also reads the page after JavaScript runs](https://developers.google.com/search/docs/crawling-indexing/javascript/javascript-seo-basics).
 
 Robots are welcome, the AI ones too. Do not add a `Disallow` to `public/robots.txt` for a page that must not be found: a
 robot has to be let in to read its `noindex`.
 
 There are no analytics, no scripts from another host, and no dates in the sitemap, since we have no true ones.
+
+## Which page answers a search?
+
+Introduce TurLink as a hiking map of Norway. Give each page a job of its own. These are examples of how people
+might ask in each language. Check them against Search Console as more searches come in.
+
+| Page | Bokmål | Nynorsk | English | Español |
+| --- | --- | --- | --- | --- |
+| `/` | gratis turkart, turapp for å dele turer | turkart for Noreg, turar i nærleiken | free hiking map of Norway, share a hike | mapa de senderismo de Noruega, compartir rutas |
+| `/kart` | turkart på nett, merkede stier i Norge | merkte stiar, ta opp tur med GPS | Norway hiking map, find marked trails | rutas señalizadas, grabar una ruta con GPS |
+| `/rediger-kart` | åpne og redigere GPX-filer | opne GPX-fil, teikne ei rute | edit a GPX track, draw a route on a map | editar un archivo GPX, trazar una ruta |
+| `/om` | hvordan åpner jeg en GPX-fil? | kven kan sjå turane mine? | do I need an account to record a walk? | ¿cómo abro un archivo GPX? |
+| `/kilder` | hvor kommer kartet fra? | kvar kjem turrutene frå? | Norway trail data sources | fuentes del mapa de senderismo |
+| `/oppdateringer` | nytt i TurLink | nytt i turkartet | TurLink updates | novedades de TurLink |
+| `/personvern` | deling av posisjon | kven ser kvar eg er? | location privacy | privacidad de la ubicación |
+| `/vilkar` | bruksvilkår | vilkår for bruk | terms of service | condiciones de uso |
+
+The sitemap has eight pages in four languages. Neither a location after `#` nor a selection such as `?r=…` belongs
+in a sitemap address or an alternate. For links within the site use `BROWSER_MAP` (`/kart/`) so Android stays in
+the browser. Its canonical address is `/kart` in the same language.
+
+[Individual route pages](https://github.com/ekstremedia/turlink/issues/74) are separate work. Only approved,
+published suggestions qualify. Use the real route name and area, as in “tur til …”, “tur i …”, “hike to …” or
+“ruta a …”. Leave Kartverket trails on the map. Keep shared walks, profiles and author pages out of search.
+
+## Structured data
+
+The home pages identify one [WebSite](https://developers.google.com/search/docs/appearance/site-names) at
+`https://turlink.no/` and use the same [Organization](https://developers.google.com/search/docs/appearance/structured-data/organization)
+and logo as About. The editor's `WebApplication` has the name from its install manifest, the visible introduction,
+the page language and its canonical address. Only describe what a visitor can verify. The JSON-LD loads no code.
+
+Check the public URLs with the [Schema.org validator](https://validator.schema.org/) and
+[Rich Results Test](https://search.google.com/test/rich-results) after deployment. The latter checks supported
+Google features. Use Schema.org for the site name. The editor has no published reviews or ratings, so do not
+expect a [software app rich result](https://developers.google.com/search/docs/appearance/structured-data/software-app).
 
 ## A shared link
 
@@ -73,6 +111,19 @@ canonical address is the new one. A copy of the tool installed from `/gpx` keeps
 redirect out of it in a browser sheet, perhaps without the projects saved in the app. An ordinary tab changes its
 address bar itself. Only `/rediger-kart` is in the sitemap.
 
-## After a deploy that adds or renames a page
+## Checking a release in Search Console
 
-In Google Search Console, inspect the new address and request indexing, and send in the sitemap again.
+1. In **Sitemaps**, check that `https://turlink.no/sitemap.xml` was submitted, read successfully and lists the
+   expected number of URLs. Submit it if missing. A successful read alone says nothing about indexing.
+2. [Inspect](https://support.google.com/webmasters/answer/9012289) the home page, `/kart`, `/en/kart` and
+   `/rediger-kart`. Compare the declared canonical with Google's choice in the indexed result. Use **Test live URL**
+   and **View tested page** to check the rendered heading, help, links and screenshot. Request indexing for changed
+   canonical pages once they work.
+3. Under **Pages**, open each exclusion reason to see examples. Check that old addresses redirect to the right
+   language and the destination is indexable. For duplicates, compare both URLs before changing redirects.
+4. In **Search results**, compare queries, pages, countries and devices over equal periods. Include the old paths
+   when comparing across a move. Use the chart for site totals, since [pages are counted separately](https://support.google.com/webmasters/answer/7576553).
+5. Read **Core Web Vitals** separately for mobile and desktop. Until there are enough visits, use
+   [local measurements](performance.md#how-to-measure). Label simulated interactions separately from field INP.
+
+Keep raw exports out of the repository. Record dates and aggregate results only, with no private URLs or account details.

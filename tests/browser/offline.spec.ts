@@ -745,10 +745,22 @@ test('the landing page is not under the worker: no script file, no control, the 
         const seen = await page.evaluate(async () => ({
             controlled: navigator.serviceWorker.controller !== null,
             registration: (await navigator.serviceWorker.getRegistration())?.scope ?? null,
-            scripts: [...document.scripts].map((script) => script.outerHTML),
+            scripts: [...document.scripts]
+                .filter((script) => script.type !== 'application/ld+json')
+                .map((script) => script.outerHTML),
+            schemas: [...document.scripts]
+                .filter((script) => script.type === 'application/ld+json')
+                .map((script) => String(JSON.parse(script.text)['@type']))
+                .sort(),
             scriptFiles: document.querySelectorAll('script[src]').length,
         }));
-        expect(seen, path).toEqual({ controlled: false, registration: null, scripts, scriptFiles: 0 });
+        expect(seen, path).toEqual({
+            controlled: false,
+            registration: null,
+            scripts,
+            schemas: ['Organization', 'WebSite'],
+            scriptFiles: 0,
+        });
     }
 
     // And no copy of it was made. (Offline, the browser's own HTTP cache would still show a landing page it had seen

@@ -2,27 +2,17 @@
 //! engine or an assistant that looks for something to quote (`docs/seo.md`).
 
 use laravel::head;
-use laravel::head::schema::Organization;
 use laravel::prelude::*;
 use laravel::view::View;
 
 use crate::http::handlers::{profile, sessions};
 use crate::support::Locale;
 use crate::support::design::{ABOUT_CSS, CONTOUR_HEART, ICONS};
-use crate::support::locale::SITE_URL;
 use crate::support::public_pages::{PublicPage, REPOSITORY_URL};
 
-/// Shows the page in `locale`: a plain view like the front page. It is the one page that says who stands behind the site in a way
-/// a search engine can read (`Organization`), because the front page has no room for another script.
+/// Shows the questions and answers in `locale` as a plain view like the front page.
 pub fn show(locale: Locale) -> View {
-    head::merge(
-        PublicPage::About.head(locale).schema(
-            Organization::new()
-                .name("TurLink")
-                .url(SITE_URL)
-                .logo(format!("{SITE_URL}/icons/gpx-512.png")),
-        ),
-    );
+    head::merge(PublicPage::About.head(locale));
 
     view(
         "about",

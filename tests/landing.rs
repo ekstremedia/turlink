@@ -8,10 +8,13 @@ use laravel::testing::prelude::*;
 /// The landing page's four addresses: Bokmål, Nynorsk, English, Spanish.
 const ADDRESSES: [&str; 4] = ["/", "/nn", "/en", "/es"];
 
-/// The theme, changing words and language switcher scripts as delivered to the browser.
+/// Only the theme, changing words and language switcher execute. The two JSON-LD blocks are data.
 fn inline_scripts(html: &str) -> Vec<&str> {
+    let data = r#" type="application/ld+json">"#;
+    assert_eq!(html.matches(&format!("<script{data}")).count(), 2);
     html.split("<script")
         .skip(1)
+        .filter(|rest| !rest.starts_with(data))
         .map(|rest| rest.split("</script>").next().unwrap_or_default())
         .collect()
 }
@@ -32,7 +35,7 @@ async fn the_landing_page_says_what_turlink_is_and_leads_to_the_tool(app: Applic
         .assert_ok()
         .assert_view_is("landing")
         .assert_see("TurLink")
-        .assert_see("Ta opp turen, del den med venner og finn nye ruter.")
+        .assert_see("Finn turer i nærheten på turkartet. Ta opp og del turen.")
         .assert_see_html(r#"<html lang="nb" data-theme="dark">"#);
 }
 
@@ -55,10 +58,15 @@ async fn the_landing_page_leaves_the_ridge_clear_in_every_language(app: Applicat
 #[laravel::test]
 async fn the_heading_opens_with_its_first_word_over_the_one_that_stands_still(app: Application) {
     for (address, heading, first, still) in [
-        ("/", "Finn, gå og del turer på kartet", "God", "tur."),
-        ("/nn", "Finn, gå og del turar på kartet", "God", "tur."),
-        ("/en", "Find, take and share walks on the map", "Enjoy your", "walk."),
-        ("/es", "Busca, haz y comparte rutas en el mapa", "Buena", "ruta."),
+        ("/", "Turkart for Norge – finn og del turer", "God", "tur."),
+        ("/nn", "Turkart for Noreg – finn og del turar", "God", "tur."),
+        (
+            "/en",
+            "Hiking map of Norway – find and share hikes",
+            "Enjoy your",
+            "walk.",
+        ),
+        ("/es", "Mapa de senderismo de Noruega", "Buena", "ruta."),
     ] {
         let response = app.get(address).await;
         response
@@ -307,8 +315,10 @@ async fn the_landing_page_has_nothing_from_other_hosts(app: Application) {
         let footer = html.split_once("<footer").unwrap().1.split_once("</footer>").unwrap().0;
         assert!(footer.contains(repository), "{address}: missing repository link");
 
-        // Exempt just this anchor, so an external script, image or preload still fails the check.
-        let html = html.replacen(repository, "", 1);
+        // Neither the footer link nor the two JSON-LD contexts load a resource.
+        let html = html
+            .replacen(repository, "", 1)
+            .replacen(r#""@context":"https://schema.org""#, "", 2);
         for (index, _) in html.match_indices("http") {
             let rest = &html[index..];
             assert!(
@@ -345,7 +355,8 @@ async fn a_browser_with_the_current_page_gets_an_empty_304(app: Application) {
 /// stylesheet. The rest is the head, the texts, the icons and three small scripts.
 /// To measure again, read the failure message of this test after lowering a limit.
 /// The footer’s GitHub link includes its drawing, translated name and tooltip to avoid another request.
-const LANDING_MEASURED: [(&str, usize); 4] = [("/", 29_727), ("/nn", 29_755), ("/en", 29_957), ("/es", 29_806)];
+/// The hiking map introduction and the WebSite and Organization records in the head add 253–315 bytes.
+const LANDING_MEASURED: [(&str, usize); 4] = [("/", 30_016), ("/nn", 30_070), ("/en", 30_237), ("/es", 30_059)];
 
 #[laravel::test]
 async fn the_page_stays_small_in_every_language(app: Application) {

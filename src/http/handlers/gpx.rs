@@ -2,6 +2,7 @@
 
 use laravel::config::Section;
 use laravel::head;
+use laravel::head::schema::Thing;
 use laravel::http::{Json, Response};
 use laravel::inertia::{self, Page, props};
 use serde_json::json;
@@ -27,6 +28,13 @@ pub fn show(locale: Locale, tiles: Section<Tiles>) -> Page {
     head::merge(
         PublicPage::Gpx
             .head(locale)
+            .schema(
+                Thing::new("WebApplication")
+                    .set("name", app_name(locale))
+                    .set("url", locale.url(PublicPage::Gpx.path()))
+                    .set("inLanguage", locale.code())
+                    .set("description", locale.t("gpx.intro")),
+            )
             // What makes the tool installable: its manifest (one per language, below) and the icon an iPhone puts on
             // the home screen. Only this page has them; the landing page's head is untouched. No `theme_color`: the
             // document already has one that follows the theme, and a second would be the one a browser ignores.
@@ -112,11 +120,18 @@ pub fn show(locale: Locale, tiles: Section<Tiles>) -> Page {
             "heading": locale.t("gpx.open.heading"),
             "intro": locale.t("gpx.intro"),
             "privacy": locale.t("gpx.open.privacy"),
+            "map_href": locale.path(crate::support::map_link::BROWSER_MAP),
+            "about_href": locale.path(PublicPage::About.path()),
         }),
     )
     // What a browser without WebAssembly or module scripts is told instead of an empty page (`resources/views/app.html`).
     // A `meta.` text, so the document carries it once: the browser code never asks for it.
     .with_view_data("unsupported", locale.t("meta.gpx.unsupported"))
+}
+
+/// Search engines and the browser installing the app get the same localised name.
+fn app_name(locale: Locale) -> String {
+    format!("TurLink {}", locale.t("gpx.title"))
 }
 
 /// The web app manifest of the tool in `locale`: what a browser needs to install `/rediger-kart` (or
@@ -132,7 +147,7 @@ pub fn manifest(locale: Locale) -> Response {
     let start = locale.path(PublicPage::Gpx.path());
     let manifest = json!({
         "id": locale.path(FIRST_PATH),
-        "name": format!("TurLink {}", locale.t("gpx.title")),
+        "name": app_name(locale),
         "short_name": "TurLink GPX",
         "description": locale.t("meta.gpx.description"),
         "lang": locale.code(),

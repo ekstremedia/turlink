@@ -5,6 +5,9 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Describe hiking in Norway and editing GPX files in all four languages. Link the map, editor and FAQ from the
+  server HTML and in-app help, and identify the site, organization and web app with JSON-LD (#73).
+
 - Keep Android visitors in the browser when they open the map from the website. The map menu offers an explicit
   “Open in the app” action. External links keep their usual addresses (#75).
 
