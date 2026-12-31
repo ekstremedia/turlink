@@ -7,8 +7,9 @@
 // the accepted ones of the friends page.
 //
 // The requests go through the site's session (`/account/...`, `record/api.ts`); a test hands in fakes. The sheet loads when it is
-// opened and forgets everything once it has closed, so a reopened sheet never shows what an earlier one held.
+// opened. Only unsent choices survive closing. Addresses, links and eligible friends are read afresh.
 import { computed, nextTick, ref, shallowRef, useTemplateRef, watch, onBeforeUnmount } from 'vue';
+import { useDialogDraft } from '../dialog-draft';
 import { useI18n } from '../i18n';
 import { useLeaving } from '../motion';
 import { useLeavingRows } from '../motion-places';
@@ -39,7 +40,8 @@ const props = defineProps<{
 const emit = defineEmits<{ close: []; improve: []; preview: [metres: number, gpx: boolean] }>();
 
 const { t, number, date, path } = useI18n();
-const shares = createShares({ api: props.api ?? createAccountApi(), uuid: props.uuid });
+let walk = props.uuid;
+const shares = createShares({ api: props.api ?? createAccountApi(), uuid: walk });
 const { state } = shares;
 
 // The link's form. It starts from the account's settings once they are read, and keeps what the
@@ -98,7 +100,10 @@ onBeforeUnmount(() => window.removeEventListener('turlink:shares', reconcile));
 watch(
     () => state.candidates,
     (rows) => {
-        picked.value = picked.value.filter((id) => rows?.some((row) => row.id === id));
+        // An unavailable picker cannot be used. Revalidate the choices when its next read succeeds.
+        if (!rows) return;
+        if (!rows.length) who.value = 'chosen';
+        picked.value = picked.value.filter((id) => rows.some((row) => row.id === id));
     },
 );
 watch(
@@ -122,8 +127,71 @@ watch(
     },
 );
 
+// Keep only choices and the grant fingerprints against which they were made, never the server rows.
+interface Choices {
+    touched: typeof touched;
+    hide: number;
+    expiry: string;
+    gpx: boolean;
+    friendsHide: number;
+    friendsGpx: boolean;
+    picked: number[];
+    who: 'chosen' | 'every';
+    grants: string;
+    edit?: { id: string; wasHide: number; wasGpx: boolean; hide: number; gpx: boolean };
+}
+const choices = useDialogDraft<Choices>(() => {
+    forget();
+    if (props.open) emit('close');
+});
+function remember() {
+    const row = state.friends.find((friend) => friend.id === editing.value);
+    choices.keep(walk, {
+        touched,
+        hide: hideEndsM.value,
+        expiry: expiry.value,
+        gpx: gpx.value,
+        friendsHide: friendsHide.value,
+        friendsGpx: friendsGpx.value,
+        picked: picked.value,
+        who: who.value,
+        grants: observedGrants(state.friends, who.value, picked.value),
+        edit: row && { id: row.id, wasHide: row.hideEndsM, wasGpx: row.gpx, hide: editHide.value, gpx: editGpx.value },
+    });
+}
+// An uncertain write reloads the lists, which can itself fail. Capture the observed grants before they go.
+watch(
+    () => state.status,
+    (status, was) => {
+        if (was === 'ready' && status !== 'idle') remember();
+    },
+    { flush: 'sync' },
+);
+function restore() {
+    const saved = choices.take(walk);
+    if (!saved) return;
+    touched = saved.touched;
+    hideEndsM.value = saved.hide;
+    gpx.value = saved.gpx;
+    expiry.value = saved.expiry;
+    friendsHide.value = saved.friendsHide;
+    friendsGpx.value = saved.friendsGpx;
+    const candidates = state.candidates;
+    if (candidates?.length !== 0 && saved.grants === observedGrants(state.friends, saved.who, saved.picked)) {
+        who.value = saved.who;
+        picked.value = candidates ? saved.picked.filter((id) => candidates.some((row) => row.id === id)) : saved.picked;
+    }
+    const edit = saved.edit;
+    const row = state.friends.find((friend) => friend.id === edit?.id);
+    if (edit && row && row.hideEndsM === edit.wasHide && row.gpx === edit.wasGpx) {
+        editing.value = row.id;
+        editHide.value = edit.hide;
+        editGpx.value = edit.gpx;
+    }
+}
 function forget() {
-    shares.reset();
+    walk = props.uuid;
+    shares.reset(walk);
     touched = {};
     made.value = null;
     who.value = 'chosen';
@@ -134,18 +202,23 @@ function forget() {
  * Closed, the sheet keeps what it shows, out of reach, until the dialog has faded: emptied at once it would collapse in sight.
  */
 const { shown } = useLeaving(() => props.open, useTemplateRef<HTMLElement>('sheet'));
-watch(shown, (still) => !still && forget());
+function putAway() {
+    if (state.status === 'ready') remember();
+    forget();
+}
+watch(shown, (still) => !still && putAway());
 watch(
-    () => props.open,
-    (open) => {
+    [() => props.open, () => props.uuid],
+    ([open]) => {
         if (!open) return;
-        forget();
+        putAway();
         void shares.load();
     },
     { immediate: true },
 );
 watch([() => state.status, () => state.defaults], ([status, defaults]) => {
     if (status !== 'ready') return;
+    restore();
     if (!touched.hide) hideEndsM.value = defaults.hideEndsM;
     if (!touched.friendsHide) friendsHide.value = defaults.hideEndsM;
     if (!touched.gpx) gpx.value = defaults.gpx;
@@ -192,8 +265,15 @@ function onSubmit(event: Event) {
 
 async function make() {
     forFriends.value = false;
-    const link = await shares.make({ hideEndsM: hideEndsM.value, gpx: gpx.value, days: days.value });
-    if (link) made.value = link;
+    const form = { hideEndsM: hideEndsM.value, gpx: gpx.value, days: days.value };
+    const link = await shares.make(form);
+    if (link) {
+        made.value = link;
+        // The controls remain editable while the request is in flight.
+        if (hideEndsM.value === form.hideEndsM) touched.hide = false;
+        if (gpx.value === form.gpx) touched.gpx = false;
+        if (days.value === form.days) touched.expiry = false;
+    }
     await focusAfter(() => byTestId('share-make'));
 }
 
@@ -226,7 +306,9 @@ async function withdraw(link: Share) {
 // --- Friends ------------------------------------------------------------------------------------------------------------------
 
 /** Whether the form can be sent: every friend needs no choice, chosen friends need at least one. */
-const mayShare = computed(() => !state.working && (who.value === 'every' || picked.value.length > 0));
+const mayShare = computed(
+    () => !!state.candidates?.length && !state.working && (who.value === 'every' || picked.value.length > 0),
+);
 
 function pick(id: number, on: boolean) {
     picked.value = on ? [...picked.value.filter((one) => one !== id), id] : picked.value.filter((one) => one !== id);
@@ -240,13 +322,21 @@ function onFriendsSubmit(event: Event) {
 async function shareWithFriends() {
     if (!mayShare.value) return;
     forFriends.value = true;
-    const done = await shares.makeForFriends({
+    const form = {
         who: who.value,
         friends: picked.value,
         hideEndsM: friendsHide.value,
         gpx: friendsGpx.value,
-    });
-    if (done) picked.value = [];
+    };
+    const done = await shares.makeForFriends(form);
+    if (done) {
+        if (picked.value === form.friends && who.value === form.who) {
+            picked.value = [];
+            who.value = 'chosen';
+        }
+        if (friendsHide.value === form.hideEndsM) touched.friendsHide = false;
+        if (friendsGpx.value === form.gpx) touched.friendsGpx = false;
+    }
     // The button was disabled while the request was out, and a disabled button cannot keep the focus (the browser puts it on the
     // page behind the dialog). A share that was made leaves nothing to press again (the choice is cleared), so the focus goes to
     // the heading of the friends' part, where the new row and the notice are read; a refusal leaves the button, which is enabled
@@ -352,7 +442,7 @@ const friendName = (share: Share) =>
 </script>
 
 <template>
-    <AppDialog :open="open && !suspended" :title="t('share.sheet.title')" @close="emit('close')">
+    <AppDialog :open="open && !suspended" :title="t('share.sheet.title')" @close="!state.working && emit('close')">
         <AppToast class="dialog-toasts" :messages="toasts.messages" />
         <div ref="sheet" class="share-sheet" :class="{ waiting: state.status === 'loading' }" data-testid="share-sheet">
             <slot v-if="review" name="summary" />

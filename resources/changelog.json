@@ -1,5 +1,6 @@
 {
     "web": [
+        "changelog.note.dialog_drafts",
         "changelog.note.route_pages",
         "changelog.note.gpx_help",
         "changelog.note.map_browser",

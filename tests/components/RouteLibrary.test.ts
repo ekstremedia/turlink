@@ -1,6 +1,6 @@
 // The library is opened on intent. Synthetic owner data never goes to an actual account.
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
-import { h, nextTick, ref, type Component } from 'vue';
+import { h, nextTick, ref, shallowRef, type Component } from 'vue';
 import nb from '../../lang/nb.json';
 import { createRecordCore } from '../../resources/js/record/core';
 import type { RouteApi } from '../../resources/js/record/api';
@@ -9,6 +9,7 @@ import Submission from '../../resources/js/route-library/Submission.vue';
 import RouteLibrary from '../../resources/js/route-library/RouteLibrary.vue';
 import { core, trackFromGpx, trackOf } from '../unit/support';
 import { easing, mountPage } from './mount';
+import { dismissDialog } from './dialog';
 
 const api = vi.hoisted(() => vi.fn<RouteApi['routes']>());
 const current = vi.hoisted(() => vi.fn(() => true));
@@ -83,6 +84,7 @@ beforeEach(() => {
     };
     HTMLDialogElement.prototype.close = function () {
         this.removeAttribute('open');
+        this.dispatchEvent(new Event('close'));
     };
 });
 
@@ -831,6 +833,153 @@ describe('submitting a route for review', () => {
         await click(by(host, 'route-next'));
         await vi.waitFor(() => expect(host.querySelector('[role=alert]')).toBeTruthy());
         expect(host.querySelector('[role=alert]')!.textContent!.trim()).toBe(nb[`community.editor.${advice}`]);
+    });
+
+    /** Model the page's lazy library, which stays mounted between requests. */
+    function dialogs(props: Record<string, unknown> = {}) {
+        const request = ref<string>();
+        const host = mountPage({
+            setup: () => () =>
+                h(RouteLibrary as Component, {
+                    ...props,
+                    request: request.value,
+                    tilesUrl: '/tiles',
+                    onClose: () => (request.value = undefined),
+                }),
+        });
+        const close = async (way: 'close' | 'escape' | 'backdrop' = 'close') => {
+            dismissDialog(host.querySelector('dialog[open]')!, way);
+            await nextTick();
+        };
+        return { host, request, close };
+    }
+
+    it('keeps renames separate from other plans, copies and newer saved names', async () => {
+        const { host, request, close } = dialogs();
+        const forest = { title: 'Forest', id: 'a', revision: 1, distance_m: 1000, updated_at: '2026-01-01' };
+        const choose = async (id: string, action: string, first = forest) => {
+            const plans = [first, { ...forest, title: 'Coast', id: 'b' }];
+            api.mockResolvedValueOnce({ status: 200, body: { plans } });
+            request.value = 'library';
+            await vi.waitFor(() => expect(host.querySelectorAll('article')).toHaveLength(2));
+            const row = host.querySelector(`article[aria-label="${id}"]`)!;
+            await click([...row.querySelectorAll('button')].find((button) => button.textContent?.trim() === action)!);
+            return host.querySelector<HTMLInputElement>('.route-fields input')!;
+        };
+        const rename = nb['community.editor.rename'];
+        await change(await choose('Forest', rename), 'Forest draft');
+        await close();
+        expect((await choose('Coast', rename)).value).toBe('Coast');
+        await close();
+        expect((await choose('Forest', nb['community.editor.duplicate'])).value).not.toBe('Forest draft');
+        await close();
+        expect((await choose('Forest', rename)).value).toBe('Forest draft');
+        await close();
+        const changed = { ...forest, title: 'New', revision: 2 };
+        expect((await choose('New', rename, changed)).value).toBe('Forest draft');
+        expect(host.textContent).toContain(nb['trip.page.draft_changed']);
+        await close();
+        expect((await choose('New', rename, changed)).value).toBe('Forest draft');
+        expect(host.textContent).toContain(nb['trip.page.draft_changed']);
+        await close();
+        expect((await choose('New', nb['community.editor.duplicate'], changed)).value).toContain('New');
+        expect(host.textContent).not.toContain(nb['trip.page.draft_changed']);
+    });
+
+    it('retains a rejected title only for this command and clears it once the plan is saved', async () => {
+        const { host, request, close } = dialogs({ viewer: await viewer() });
+        const open = async (action: string) => {
+            request.value = action;
+            await vi.waitFor(() => expect(by(host, 'plan-title')).toBeTruthy());
+            return by(host, 'plan-title');
+        };
+        await change(await open('save-as'), '  Draft title  ');
+        api.mockResolvedValueOnce({ status: 0 });
+        await click(by(host, 'save-plan'));
+        await vi.waitFor(() => expect(host.textContent).toContain(nb['community.editor.failed']));
+        await close('close');
+        expect((await open('copy')).value).not.toContain('Draft');
+        await close('escape');
+        expect((await open('save-as')).value).toBe('  Draft title  ');
+        api.mockResolvedValueOnce({ status: 200, body: { ...project } });
+        await click(by(host, 'save-plan'));
+        await vi.waitFor(() => expect(host.textContent).toContain(nb['community.editor.saved_note']));
+        await close('backdrop');
+        expect((await open('save-as')).value).toBe('Coast');
+    });
+
+    it('restores a rejected submission with its cut, steps and choices until it is accepted', async () => {
+        const { host, request, close } = dialogs({ viewer: await viewer() });
+        const open = async () => {
+            api.mockResolvedValueOnce({ status: 200, body: { open: true, terms: 'v1', routes: [] } });
+            request.value = 'submit';
+            await vi.waitFor(() => expect(by(host, 'route-next')).toBeTruthy());
+        };
+        await open();
+        await change(by(host, 'publish-start'), '1');
+        await click(by(host, 'publish-step-1'));
+        await change(by(host, 'submission-description'), 'my notes');
+        await click(by(host, 'publish-step-2'));
+        await click(by(host, 'route-author'));
+        await click(by(host, 'publish-step-3'));
+        await click(by(host, 'route-walked'));
+        await click(by(host, 'route-accepted'));
+        api.mockResolvedValueOnce({ status: 0 });
+        await click(by(host, 'route-next'));
+        await vi.waitFor(() => expect(host.textContent).toContain(nb['community.editor.failed']));
+        const rejected = api.mock.lastCall;
+        await close('escape');
+        await open();
+        expect(host.textContent).toContain('my notes');
+        expect(by(host, 'route-accepted').checked).toBe(true);
+        api.mockResolvedValueOnce({ status: 200, body: { id: 'accepted' } });
+        await click(by(host, 'route-next'));
+        await vi.waitFor(() => expect(host.textContent).toContain(nb['community.editor.sent_note']));
+        expect(api.mock.lastCall).toEqual(rejected);
+        await close('close');
+        await open();
+        expect(by(host, 'publish-start').value).toBe('0');
+        await click(by(host, 'publish-step-1'));
+        expect(by(host, 'submission-description').value).toBe('');
+    });
+
+    it('rechecks terms and the album, and never puts an old cut on an edited line', async () => {
+        const state = shallowRef({ ...(await viewer()).state.value, file: 1 });
+        const { host, request, close } = dialogs({ viewer: { state }, plan: project });
+        const photo = { id: '00000000-0000-4000-8000-000000000010', lat: 60, lon: 10.02, method: 'manual' };
+        const open = async (terms: string, photos: (typeof photo)[]) => {
+            api.mockResolvedValueOnce({ status: 200, body: { open: true, terms, routes: [] } }).mockResolvedValueOnce({
+                status: 200,
+                body: { photos },
+            });
+            request.value = 'submit';
+            await vi.waitFor(() => expect(by(host, 'route-next')).toBeTruthy());
+        };
+        await open('v1', [photo]);
+        await change(by(host, 'publish-start'), '1');
+        await click(by(host, 'publish-step-1'));
+        await change(by(host, 'submission-description'), 'Private draft');
+        await click(by(host, 'publish-step-2'));
+        await click(host.querySelector<HTMLInputElement>('.publication-photos input')!);
+        await click(by(host, 'publish-step-3'));
+        await click(by(host, 'route-walked'));
+        await click(by(host, 'route-accepted'));
+        await close('backdrop');
+        await open('v2', [photo]);
+        expect(by(host, 'route-accepted').checked).toBe(false);
+        expect(host.textContent).toContain(nb['community.photos.confirm_note']);
+        await click(by(host, 'route-accepted'));
+        await close('backdrop');
+        await open('v2', []);
+        expect(by(host, 'route-accepted').checked).toBe(false);
+        expect(host.textContent).not.toContain(nb['community.photos.confirm_note']);
+        await close('backdrop');
+        state.value = { ...state.value, track: { ...state.value.track, title: 'After editing' } };
+        await open('v2', []);
+        expect(by(host, 'publish-start').value).toBe('0');
+        await click(by(host, 'publish-step-1'));
+        expect(by(host, 'submission-title').value).toBe('After editing');
+        expect(by(host, 'submission-description').value).toBe('Private draft');
     });
 
     it('keeps what it shows while its dialog fades, and is empty the next time it opens', async () => {

@@ -9,6 +9,7 @@ import { errorText, focusFirstInvalid } from '../../account';
 import type { Account, AccountAction } from '../../admin';
 import { adminRequest } from '../../admin-requests';
 import { useI18n } from '../../i18n';
+import { useDialogDraft } from '../../dialog-draft';
 import { useLeaving } from '../../motion';
 import TextField from '../TextField.vue';
 import AppDialog from '../ui/AppDialog.vue';
@@ -42,17 +43,35 @@ const ban = useForm({ note: '' });
 const noteId = useId();
 const noteErrorId = `${noteId}-error`;
 const deletion = useForm({ username: '' });
+let signIn = 0;
+const notes = useDialogDraft<string>(() => {
+    signIn++;
+    if (waiting.value === 'password') waiting.value = null;
+    close();
+    shownPassword.value = null;
+    ban.note = deletion.username = '';
+});
+
+function dismissBan() {
+    if (account.value) notes.keep(String(account.value.id), ban.note);
+    close();
+}
+function discardBan() {
+    if (account.value) notes.clear(String(account.value.id));
+    close();
+}
 
 function run(action: AccountAction, on: Account) {
     if (waiting.value) return;
     account.value = on;
     if (action === 'sign-out') return send(action, '/sessions');
     if (action === 'unban') return send(action, '/ban');
-    password.value = null;
+    // A quick reopening must not show the password that is still fading away.
+    password.value = shownPassword.value = null;
     failed.value = null;
-    ban.reset();
+    ban.note = action === 'ban' ? (notes.get(String(on.id)) ?? '') : '';
     ban.clearErrors();
-    deletion.reset();
+    deletion.username = '';
     deletion.clearErrors();
     asking.value = action;
 }
@@ -65,9 +84,11 @@ function send(action: AccountAction, what: string) {
 
 async function replacePassword() {
     if (waiting.value) return;
+    const mine = signIn;
     waiting.value = 'password';
     failed.value = null;
     const { status, data } = await adminRequest('POST', `${url.value}/password`);
+    if (mine !== signIn) return;
     waiting.value = null;
     // Open again if it was closed while the request was out: the old password may be gone, and this is where the
     // new one is shown.
@@ -92,7 +113,7 @@ function visit(action: AccountAction) {
     waiting.value = action;
     return {
         preserveScroll: (next: { component: string }) => next.component === here,
-        onSuccess: close,
+        onSuccess: action === 'ban' ? discardBan : close,
         onError: focusFirstInvalid,
         onFinish: () => (waiting.value = null),
     };
@@ -126,7 +147,7 @@ defineExpose({ run, waiting });
             </template>
         </AppDialog>
 
-        <AppDialog :open="asking === 'ban'" :title="t('admin.user.ban')" @close="close">
+        <AppDialog :open="asking === 'ban'" :title="t('admin.user.ban')" @close="dismissBan">
             <form novalidate @submit.prevent="banAccount">
                 <p class="admin-whom">@{{ account.username }}</p>
                 <p class="case-note">{{ t('admin.user.ban_text') }}</p>
@@ -150,7 +171,7 @@ defineExpose({ run, waiting });
                     </span>
                 </div>
                 <div class="row confirm">
-                    <button type="button" class="btn outline" @click="close">{{ t('admin.user.cancel') }}</button>
+                    <button type="button" class="btn outline" @click="discardBan">{{ t('admin.user.cancel') }}</button>
                     <button type="submit" class="btn danger" :disabled="ban.processing">
                         {{ t('admin.user.ban') }}
                     </button>

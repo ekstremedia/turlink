@@ -107,6 +107,8 @@ function useForm<T extends Data>(initial: T) {
                     },
                     accept() {
                         options.onSuccess?.();
+                        // Inertia uses the successful form values as the defaults for the next reset.
+                        for (const name of Object.keys(fields)) (fields as Data)[name] = (form as Data)[name];
                         done();
                     },
                     networkError() {

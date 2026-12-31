@@ -1,6 +1,7 @@
 // Component tests for the design system's small parts: the icon, the brand link, the theme switch,
 // the notice and the dialog. What the theme switch DOES is the document's inline script, not the
 // component's, and is tested in a real browser (tests/browser/theme.spec.ts).
+import { backdrop } from './dialog';
 import { h, reactive, ref } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import AppDialog from '../../resources/js/components/ui/AppDialog.vue';
@@ -164,6 +165,48 @@ describe('AppDialog', () => {
         expect(dialog.open).toBe(true);
     });
 
+    function borderedDialog() {
+        stubDialog();
+        const onClose = vi.fn();
+        const dialog = mountVapor(AppDialog, { open: true, title: 'Meny', onClose }).querySelector('dialog')!;
+        vi.spyOn(dialog, 'getBoundingClientRect').mockReturnValue(new DOMRect(20, 20, 200, 100));
+        return { dialog, onClose };
+    }
+
+    it('keeps the dialog open when a text selection ends on the backdrop', () => {
+        const { dialog, onClose } = borderedDialog();
+        const field = dialog.appendChild(document.createElement('input'));
+        field.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: 65, clientY: 55 }));
+        for (const type of ['pointerup', 'click'])
+            dialog.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: 10, clientY: 55 }));
+        expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it('counts the padded edge as inside, on either end of a press', () => {
+        const { dialog, onClose } = borderedDialog();
+        backdrop(dialog, 25);
+        dialog.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: 5, clientY: 50 }));
+        dialog.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, clientX: 215, clientY: 50 }));
+        dialog.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 215, clientY: 50 }));
+        expect(onClose).not.toHaveBeenCalled();
+        backdrop(dialog, 5);
+        backdrop(dialog, 5, 2);
+        expect(onClose).toHaveBeenCalledOnce();
+    });
+
+    it('requires a matching release outside, and forgets a cancelled press', () => {
+        const { dialog, onClose } = borderedDialog();
+        const pointer = (type: string, x = 5) =>
+            dialog.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: x, clientY: 50 }));
+        pointer('pointerdown');
+        pointer('pointerup', 60);
+        pointer('click');
+        pointer('pointerdown');
+        pointer('pointercancel');
+        pointer('click');
+        expect(onClose).not.toHaveBeenCalled();
+    });
+
     it('reports the close button, Escape and a click outside, and leaves closing to its parent', async () => {
         stubDialog();
         const onClose = vi.fn();
@@ -179,8 +222,8 @@ describe('AppDialog', () => {
         dialog.close();
         expect(onClose).toHaveBeenCalledTimes(2);
 
-        // A click on the element itself is on the backdrop; one inside the content is not.
-        dialog.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        await nextTick();
+        backdrop(dialog);
         expect(onClose).toHaveBeenCalledTimes(3);
         dialog.querySelector('h2')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
         expect(onClose).toHaveBeenCalledTimes(3);

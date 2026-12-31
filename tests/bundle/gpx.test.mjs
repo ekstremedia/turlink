@@ -43,11 +43,7 @@ const STATS_PAGE = 'resources/js/pages/account/Stats.vue';
 /** The finder's route views, with the route client and their stylesheet: no part of `/kart`'s start, fetched once it
  * rests. */
 const ROUTES = 'resources/js/components/routes/RouteFinder.vue';
-/**
- * The share sheet: the trip page's dialog, and the one `/kart` fetches on demand when the review's "Share" is pressed.
- * A chunk two pages reach in different ways (one imports it, one asks for it) is a shared chunk, whose manifest key is its
- * file's name with an underscore (`_ShareSheet-<hash>.js`), so it is found by what it is called.
- */
+/** The share sheet is fetched on demand on the map and on the owner's trip page. */
 const sheetKey = () => {
     const keys = Object.keys(manifest).filter((key) => manifest[key].name === 'ShareSheet');
     assert.equal(keys.length, 1, `the manifest names ${keys.length} chunks ShareSheet`);
@@ -371,10 +367,10 @@ test('trip view and editor load independently and readers skip the entire editin
     for (const [entry, raw, gzip] of [
         // The file's inspector and its toolbar: 19,995 / 6,246.
         [panel, 20_096, 6_278],
-        // The inspector can open photos on saved walks and timed files. Measured 22,926 / 8,678 with Node 22, as CI has.
-        [shared, 23_041, 8_721],
-        // The place form keeps the draft open for another edit after viewing its location: 11,955 / 4,395.
-        [manifest[shared].imports.find((key) => manifest[key].name === 'PlaceEditor'), 12_015, 4_417],
+        // The inspector reconciles dismissed edits with saved fields and warns about conflicts. Node 22: 23,297 / 8,806.
+        [shared, 23_414, 8_851],
+        // Identify GPX places after reordering and only restore sharing consent at the original position: 12,573 / 4,638.
+        [manifest[shared].imports.find((key) => manifest[key].name === 'PlaceEditor'), 12_636, 4_662],
         // The saved walk editor keeps language and theme available during corrections. Measured 21,452 / 8,034.
         [walk, 21_560, 8_075],
         // Drawing, selecting and moving on the map: 33,894 / 11,800.
@@ -980,29 +976,34 @@ test('the JavaScript of the friends page stays at what it was measured at, with 
     assert.ok(brotli < room(121_177), `the friends page's JavaScript is ${brotli} bytes with Brotli`);
 });
 
-test('the share sheet is a chunk of its own that /map asks for when "Share" is pressed: nothing /map loads up front imports it', () => {
+test('pages without draft forms do not load dialog drafts with AppDialog', () => {
+    const drafts = Object.values(manifest).find((entry) => entry.name === 'dialog-draft');
+    assert.ok(drafts, 'the draft helper should stay separate from shared controls');
+    for (const entry of [
+        'resources/js/app.ts',
+        'resources/js/pages/Gpx.vue',
+        'resources/js/pages/SharedTrip.vue',
+        'resources/js/pages/Trip.vue',
+    ]) {
+        assert.ok(!withImports(entry).has(drafts.file), entry + ' loads dialog drafts up front');
+    }
+});
+
+test('only the map and the owner can load the share sheet, both on demand', () => {
     const key = sheetKey();
     const sheet = manifest[key];
+    const loadedBy = Object.entries(manifest)
+        .filter(([, entry]) => entry.dynamicImports?.includes(key))
+        .map(([name]) => name);
+    assert.deepEqual(loadedBy.sort(alphabetical), [MAP_PAGE, 'resources/js/pages/Trip.vue']);
     assert.ok(
-        MAP_PAGE in manifest && manifest[MAP_PAGE].dynamicImports.includes(key),
-        '/map does not ask for the sheet on demand',
+        !Object.values(manifest).some((entry) => entry.imports?.includes(key)),
+        'a file imports the sheet up front',
     );
-    // /kart names it only as something to fetch on demand (its host's `import()`), and neither the entry nor the page
-    // nor any file they import, however far down, contains it: a guest, and anyone who never shares, never downloads
-    // it.
-    for (const entry of ['resources/js/app.ts', MAP_PAGE]) {
-        assert.ok(!withImports(entry).has(sheet.file), `${entry} loads the share sheet up front`);
-    }
-    // The one file that loads it up front is the owner's trip page, which has the sheet as its own dialog.
-    const loadedWith = Object.entries(manifest).filter(([, entry]) => entry.imports?.includes(key));
-    assert.deepEqual(
-        loadedWith.map(([key]) => key),
-        ['resources/js/pages/Trip.vue'],
-        'a file other than the trip page loads the share sheet up front',
-    );
-    // What is in the sheet is not in the files /kart loads: its form's testid is a sentinel of the sheet's own code.
-    for (const file of withImports(MAP_PAGE)) {
-        assert.ok(!text(file).includes('share-make'), `${file} (loaded with /map) holds the share sheet's form`);
+    for (const entry of ['resources/js/app.ts', MAP_PAGE, 'resources/js/pages/Trip.vue']) {
+        for (const file of withImports(entry)) {
+            assert.ok(!text(file).includes('share-make'), file + ' holds the share form');
+        }
     }
     assert.ok(text(sheet.file).includes('share-make'), 'the sheet chunk lacks its form');
 });

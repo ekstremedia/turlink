@@ -1,6 +1,7 @@
 // The map and camera points are device-only until the sender presses Send and the final zone check passes.
+import { dismissDialog } from './dialog';
 import { beforeEach, afterEach, expect, it, vi } from 'vite-plus/test';
-import { h } from 'vue';
+import { h, ref, type Component } from 'vue';
 import ReportDialog from '../../resources/js/components/routes/ReportDialog.vue';
 import { mountPage, nextTick } from './mount';
 import nb from '../../lang/nb.json';
@@ -25,23 +26,34 @@ vi.mock('../../resources/js/route-photos/prepare', async (original) => ({
     reportPhoto: async () => ({ gps: point, blob: new Blob(['pixels']) }),
 }));
 
+const revoke = vi.fn();
 beforeEach(() => {
+    revoke.mockClear();
     routes.mockReset();
     HTMLDialogElement.prototype.showModal = function () {
         this.setAttribute('open', '');
     };
+    HTMLDialogElement.prototype.close = function () {
+        this.removeAttribute('open');
+        this.dispatchEvent(new Event('close'));
+    };
     URL.createObjectURL = () => 'blob:synthetic';
-    URL.revokeObjectURL = vi.fn();
+    URL.revokeObjectURL = revoke;
 });
 afterEach(() => vi.restoreAllMocks());
 
 async function open(zonesNow: () => Promise<unknown>) {
-    const host = mountPage(ReportDialog, {
-        open: true,
-        viewer: 7,
-        may: async () => true,
-        zonesNow,
-        preview: { result: { id: 'synthetic' }, revision: '1', preview: { lines: [] } },
+    const shown = ref(true);
+    const host = mountPage({
+        render: () =>
+            h(ReportDialog as Component, {
+                open: shown.value,
+                onClose: () => (shown.value = false),
+                viewer: 7,
+                may: async () => true,
+                zonesNow,
+                preview: { result: { id: 'synthetic' }, revision: '1', preview: { lines: [] } },
+            }),
     });
     const message = host.querySelector('textarea')!;
     message.value = 'Crossing closed';
@@ -49,6 +61,11 @@ async function open(zonesNow: () => Promise<unknown>) {
     await nextTick();
     return {
         host,
+        reopen: async () => {
+            await vi.waitFor(() => expect(host.querySelector('dialog[open]')).toBeNull());
+            shown.value = true;
+            await nextTick();
+        },
         send: () => host.querySelector<HTMLButtonElement>('[type=submit]')!.click(),
         attach: () => {
             const input = host.querySelector<HTMLInputElement>('input[type=file]')!;
@@ -112,4 +129,58 @@ it('stops a retry if the camera position became hidden after dispatch', async ()
     await vi.waitFor(() => expect(host.textContent).toContain(nb['community.photos.zone']));
     expect(routes).toHaveBeenCalledTimes(1);
     expect(zones).toHaveBeenCalledTimes(3);
+});
+
+it.each(['close', 'escape', 'backdrop'] as const)(
+    'resumes text, pin and photo after %s, frees them on Cancel and after a successful retry',
+    async (way) => {
+        const { host, attach, send, reopen } = await open(async () => []);
+        const pin = () => host.querySelector<HTMLButtonElement>('.pin-test')!.click();
+        const image = () => host.querySelector('.report-thumbs img');
+        pin();
+        attach();
+        await vi.waitFor(() => expect(image()).toBeTruthy());
+        dismissDialog(host.querySelector('dialog')!, way);
+        await reopen();
+        expect(host.querySelector('textarea')!.value).toBe('Crossing closed');
+        expect(image()).toBeTruthy();
+        expect(host.querySelectorAll('.report-pin-actions button')).toHaveLength(2);
+        expect(revoke).not.toHaveBeenCalled();
+        host.querySelector<HTMLButtonElement>('[data-testid=route-report-cancel]')!.click();
+        await reopen();
+        expect(host.querySelector('textarea')!.value).toBe('');
+        expect(image()).toBeNull();
+        expect(host.querySelectorAll('.report-pin-actions button')).toHaveLength(1);
+        expect(revoke).toHaveBeenCalledOnce();
+        const message = host.querySelector('textarea')!;
+        message.value = 'Second crossing';
+        message.dispatchEvent(new Event('input'));
+        attach();
+        await vi.waitFor(() => expect(image()).toBeTruthy());
+        routes
+            .mockResolvedValueOnce({ status: 503 })
+            .mockResolvedValueOnce({ status: 201, body: { id: photo } })
+            .mockResolvedValueOnce({ status: 201 });
+        send();
+        await vi.waitFor(() => expect(host.textContent).toContain(nb['routes.community.failed']));
+        expect(image()).toBeTruthy();
+        send();
+        await reopen();
+        expect(host.querySelector('textarea')!.value).toBe('');
+        expect(image()).toBeNull();
+        expect(revoke).toHaveBeenCalledTimes(2);
+    },
+);
+
+it('releases a dismissed attachment and clears text as soon as the account changes', async () => {
+    const { host, attach, reopen } = await open(async () => []);
+    attach();
+    await vi.waitFor(() => expect(host.querySelector('.report-thumbs img')).toBeTruthy());
+    dismissDialog(host.querySelector('dialog')!, 'escape');
+    await nextTick();
+    window.dispatchEvent(new StorageEvent('storage', { key: 'turlink-account-id' }));
+    expect(revoke).toHaveBeenCalledOnce();
+    await reopen();
+    expect(host.querySelector('textarea')!.value).toBe('');
+    expect(host.querySelector('.report-thumbs img')).toBeNull();
 });

@@ -5,6 +5,9 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Keep unfinished dialog entries in memory for each item until submission or Cancel. Require a press and release
+  on the backdrop to dismiss a dialog from outside (#91).
+
 - Give published community routes server-rendered pages, share pictures and a public directory. Require an
   email notice before listing existing publications (#74).
 

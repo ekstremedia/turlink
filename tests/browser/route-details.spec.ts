@@ -62,6 +62,33 @@ async function exportedGpx(page: Page) {
     return readFileSync((await download.path())!, 'utf8');
 }
 
+test('selecting text across the dialog edge keeps it open and a backdrop click preserves the draft', async ({
+    page,
+}) => {
+    await openPage(page);
+    await openTrip(page, 'loop');
+    await showEditing(page);
+    const write = page.getByTestId('write-walk');
+    const name = page.getByTestId('walk-name');
+    await write.click();
+    await name.fill('Follow the path to the lake');
+    const field = (await name.boundingBox())!;
+    const dialog = page.locator('dialog[open]');
+    const box = (await dialog.boundingBox())!;
+    const y = field.y + field.height / 2;
+    await page.mouse.move(field.x + 20, y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width + 10, y, { steps: 10 });
+    await page.mouse.up();
+    await expect(name).toBeVisible();
+    await page.mouse.click(box.x + 5, y);
+    await expect(name).toBeVisible();
+    await page.mouse.click(box.x - 20, y);
+    await expect(name).toBeHidden();
+    await write.click();
+    await expect(name).toHaveValue('Follow the path to the lake');
+});
+
 for (const width of [1280, 390, 320]) {
     test.describe('route details at ' + width, () => {
         test.use({ viewport: { width, height: 820 }, hasTouch: width !== 1280 });
@@ -379,7 +406,7 @@ for (const width of [1280, 390]) {
             expect(await markers(page)).toBe(2);
         });
 
-        test('changing a place icon keeps the imported waypoint and can be cancelled or undone', async ({ page }) => {
+        test('a draft icon survives Escape without changing the imported waypoint until saved', async ({ page }) => {
             const stop =
                 '<wpt lat="61.05" lon="8.8"><ele>175</ele><name>North</name><desc>Gate</desc><sym>Parking Area</sym></wpt>';
             const file = readFileSync(fixture('meridian-line'), 'utf8').replace('<trk>', stop + '<trk>');
@@ -393,21 +420,21 @@ for (const width of [1280, 390]) {
             await showEditing(page);
             const original = page.getByTestId('manage-Parking Area');
             const form = page.getByTestId('place-form');
-            const change = async () => {
-                await original.click();
-                await expect(form.getByTestId('edit-place-icon')).toBeVisible();
-                await form.getByTestId('edit-place-icon').click();
-                await expect(form.getByTestId('kind-parking')).toHaveAttribute('aria-pressed', 'true');
-                await form.getByTestId('kind-toilet').click();
-                await expect(form.locator('input')).toHaveValue('North');
-                await expect(form.locator('textarea')).toHaveValue('Gate');
-                await expect(page.getByTestId('placing-place')).toHaveCount(0);
-            };
-            await change();
+            await original.click();
+            await expect(form.getByTestId('edit-place-icon')).toBeVisible();
+            await form.getByTestId('edit-place-icon').click();
+            await expect(form.getByTestId('kind-parking')).toHaveAttribute('aria-pressed', 'true');
+            await form.getByTestId('kind-toilet').click();
+            await expect(form.locator('input')).toHaveValue('North');
+            await expect(form.locator('textarea')).toHaveValue('Gate');
+            await expect(page.getByTestId('placing-place')).toHaveCount(0);
             await page.keyboard.press('Escape');
             await expect(form).toBeHidden();
             await expectBadge(page, 'parking');
-            await change();
+            await original.click();
+            await form.getByTestId('edit-place-icon').click();
+            await expect(form.getByTestId('kind-toilet')).toHaveAttribute('aria-pressed', 'true');
+            await page.keyboard.press('Escape');
             await page.getByTestId('update-place').click();
             await expectBadge(page, 'toilet');
             await page.locator('[data-edit="undo"]').click();

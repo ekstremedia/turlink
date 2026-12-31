@@ -501,3 +501,31 @@ for (const theme of ['dark', 'light']) {
         }
     });
 }
+
+test('a dialog with fields keeps a draft or has a reason to start fresh', () => {
+    // The test sees controls in the template and the shared field components, including forms in a slot.
+    const exceptions = new Map([
+        ['components/ConfirmSignIn.vue', 'Password or passkey confirmation'],
+        ['components/EditDock.vue', 'Command search'],
+        ['components/WalkImport.vue', 'Walk search'],
+        ['components/map/MapDialogs.vue', 'Starting a recording must never restore dismissed consent to upload live'],
+        ['components/map/SettingsPanel.vue', 'Saves settings immediately'],
+        ['pages/account/Profile.vue', 'Password and confirmation of account deletion'],
+        ['pages/admin/Users.vue', 'Count confirming account deletion'],
+        [
+            'route-library/WalkDate.vue',
+            'Month and year navigate the calendar. Choosing a date updates its parent immediately',
+        ],
+    ]);
+    for (const file of readdirSync(join(root, 'resources/js'), { recursive: true })) {
+        if (!file.endsWith('.vue')) continue;
+        const source = read('resources/js/' + file);
+        const dialogs = source.match(/<AppDialog\b[\s\S]*?<\/AppDialog>/g) ?? [];
+        if (!dialogs.some((dialog) => /<(?:form|input|textarea|select|TextField|TripTextFields)\b/.test(dialog)))
+            continue;
+        if (exceptions.delete(file)) continue;
+        assert.match(source, /\buse(?:Dialog|Editor)Draft\b/, file + ' needs useDialogDraft or a documented exception');
+    }
+    assert.deepEqual([...exceptions.keys()], [], 'remove unused exceptions');
+    assert.doesNotMatch(read('resources/js/components/ui/AppDialog.vue'), /dialog-draft/);
+});

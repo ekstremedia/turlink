@@ -69,6 +69,9 @@ export function hasAccountHint(): boolean {
     }
 }
 
+/** Account changes in this tab, where the browser does not deliver a storage event. */
+export const ACCOUNT_CHANGED = 'turlink-account-changed';
+
 /** The generation retired by a plain 401, so a concurrent deletion can still be handled once. */
 export const expiredKey = import.meta.env.MODE === 'mark-map' ? previewExpiredKey : 'turlink-expired-generation';
 
@@ -79,7 +82,8 @@ export const expiredKey = import.meta.env.MODE === 'mark-map' ? previewExpiredKe
  * document's for as long as it stays open.
  */
 export function rememberAccount(signedIn: boolean, reason?: 'expired') {
-    if (!signedIn && hasAccountHint()) forgetMapView();
+    const changed = signedIn !== hasAccountHint();
+    if (changed && !signedIn) forgetMapView();
     try {
         // A delayed deletion can cross only a plain refusal of the same session. Repeated
         // guest reads leave the proof intact, while an explicit logout or login retires it.
@@ -103,10 +107,11 @@ export function rememberAccount(signedIn: boolean, reason?: 'expired') {
     }
     if (signedIn) document.documentElement.dataset.account = '';
     else delete document.documentElement.dataset.account;
+    if (changed) window.dispatchEvent(new Event(ACCOUNT_CHANGED));
 }
 
 /** The `localStorage` key of the account the map page last saw signed in under the hint (`record/account.ts`). */
-const REMEMBERED = 'turlink-account-id';
+export const REMEMBERED = 'turlink-account-id';
 
 /** The `localStorage` key of the counter that every login and logout makes bigger (`accountGeneration`). */
 const GENERATION = 'turlink-account-generation';
@@ -149,6 +154,7 @@ export function rememberedAccountId(): number | null {
  * Writes down which account the hint stands for (`id`), or forgets it (`null`). Only the map page, once `/account/me` answered.
  */
 export function rememberAccountId(id: number | null) {
+    const before = rememberedAccountId();
     try {
         if (id !== null || localStorage.getItem(REMEMBERED) !== null) localStorage.removeItem(expiredKey);
         if (id === null) {
@@ -159,6 +165,7 @@ export function rememberAccountId(id: number | null) {
     } catch {
         // No storage: an offline visit is a guest's, which is the safe side.
     }
+    if (before !== null && before !== id) window.dispatchEvent(new Event(ACCOUNT_CHANGED));
 }
 
 /**

@@ -151,7 +151,7 @@ onBeforeUnmount(() => {
          stands after the `v-else` pair above: between the two it would take the `v-else` for its own `v-if`. -->
     <ShareHost
         v-if="session && !failed && shared"
-        :key="shared"
+        :key="session.controller.state.account?.owner"
         :uuid="shared"
         :open="session.controller.state.sharing.uuid === shared"
         :api="session.controller.shares"

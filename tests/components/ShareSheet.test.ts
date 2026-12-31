@@ -1,8 +1,10 @@
 // The share sheet (`components/ShareSheet.vue`) in jsdom, over fake requests: it loads when it is opened, makes a link with what the
 // form says (the account's settings are the form's start), shows the address and copies it, lists the links and withdraws one, shows
-// the friends' shares read-only with the note, says what each refusal comes to, and forgets everything when it is closed. The
+// the friends' shares read-only with the note, says what each refusal comes to, and discards old links on close. The
 // requests' own shape is `tests/unit/shares.test.ts` and `account-api.test.ts`; the real server's is `tests/sharing.rs`.
+import { dismissDialog } from './dialog';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
+import { h, ref, type Component } from 'vue';
 import { expectNoAutofill } from './autofill';
 import ShareSheet from '../../resources/js/components/ShareSheet.vue';
 import type { Reply } from '../../resources/js/record/sync';
@@ -11,7 +13,7 @@ import en from '../../lang/en.json';
 import es from '../../lang/es.json';
 import nb from '../../lang/nb.json';
 import nn from '../../lang/nn.json';
-import { easing, mountVapor, nextTick } from './mount';
+import { easing, mountPage, mountVapor, nextTick } from './mount';
 
 const link = (id: string, extra: Record<string, unknown> = {}) => ({
     id,
@@ -767,7 +769,160 @@ describe('sharing with friends', () => {
 });
 
 describe('closing', () => {
-    it('forgets the form and the address, and asks again when it is opened again', async () => {
+    async function sheet(api: ShareApi) {
+        const shown = ref(true);
+        const host = mountPage({
+            render: () =>
+                h(ShareSheet as Component, {
+                    uuid: 'u1',
+                    api,
+                    open: shown.value,
+                    onClose: () => (shown.value = false),
+                }),
+        });
+        await settle();
+        async function reopen(way: 'close' | 'escape' | 'backdrop' = 'close') {
+            dismissDialog(host.querySelector('dialog')!, way);
+            await settle();
+            expect(host.querySelector('dialog[open]')).toBeNull();
+            shown.value = true;
+            await settle();
+        }
+        return { host, reopen };
+    }
+    it.each(['close', 'escape', 'backdrop'] as const)(
+        'keeps refused and unsent settings after %s but drops old links and departed friends',
+        async (way) => {
+            const api = fakeApi([link('old')], {}, [friendship(12, 'Ola'), friendship(15, 'Kari')]);
+            api.makeShare.mockResolvedValueOnce({ status: 403 });
+            const { host, reopen } = await sheet(api);
+            await choose(field(host, 'share-hide'), '500');
+            await choose(field(host, 'share-expiry'), 'never');
+            field(host, 'share-gpx').click();
+            field(host, 'share-friend-12').click();
+            field(host, 'share-friend-15').click();
+            await choose(field(host, 'share-friends-hide'), '1000');
+            field(host, 'share-make').click();
+            await settle();
+            api.shares.mockResolvedValue({ status: 200, body: { shares: [] } });
+            api.friends.mockResolvedValue({ status: 200, body: { friendships: [friendship(12, 'Ola')] } });
+            await reopen(way);
+            expect(q(host, 'share-withdraw-old')).toBeNull();
+            expect(field<HTMLSelectElement>(host, 'share-hide').value).toBe('500');
+            expect(field<HTMLSelectElement>(host, 'share-expiry').value).toBe('never');
+            expect(field<HTMLInputElement>(host, 'share-gpx').checked).toBe(true);
+            expect(field<HTMLInputElement>(host, 'share-friend-12').checked).toBe(true);
+            field(host, 'share-make').click();
+            await settle();
+            expect(q(host, 'share-url')).not.toBeNull();
+            await reopen();
+            expect(q(host, 'share-url')).toBeNull();
+            expect(field<HTMLSelectElement>(host, 'share-hide').value).toBe('200');
+            expect(field<HTMLSelectElement>(host, 'share-expiry').value).toBe('30');
+            expect(field<HTMLInputElement>(host, 'share-gpx').checked).toBe(false);
+            expect(field<HTMLSelectElement>(host, 'share-friends-hide').value).toBe('1000');
+            api.makeShare.mockResolvedValueOnce({ status: 201, body: { shares: [friend('new')] } });
+            field(host, 'share-friends-make').click();
+            await settle();
+            expect(api.makeShare).toHaveBeenLastCalledWith('u1', expect.objectContaining({ friends: [12] }));
+            await reopen();
+            expect(field<HTMLInputElement>(host, 'share-friend-12').checked).toBe(false);
+            expect(field<HTMLSelectElement>(host, 'share-friends-hide').value).toBe('200');
+        },
+    );
+
+    it('resumes an edit only for the same grant and clears it on explicit cancellation', async () => {
+        const api = fakeApi([friend('f1')], {}, [friendship(12, 'Ola')]);
+        const { host, reopen } = await sheet(api);
+        field(host, 'share-friend-12').click();
+        field(host, 'share-change-f1').click();
+        await settle();
+        await choose(field(host, 'share-edit-hide-f1'), '1000');
+        await reopen();
+        expect(field<HTMLSelectElement>(host, 'share-edit-hide-f1').value).toBe('1000');
+        expect(field<HTMLInputElement>(host, 'share-friend-12').checked).toBe(true);
+        field(host, 'share-edit-cancel-f1').click();
+        await reopen();
+        expect(q(host, 'share-edit-f1')).toBeNull();
+        field(host, 'share-change-f1').click();
+        await settle();
+        expect(field<HTMLSelectElement>(host, 'share-edit-hide-f1').value).toBe('0');
+        await choose(field(host, 'share-edit-hide-f1'), '1000');
+        api.shares.mockResolvedValue({ status: 200, body: { shares: [friend('f1', { hide_ends_m: 500 })] } });
+        await reopen();
+        expect(q(host, 'share-edit-f1')).toBeNull();
+        expect(field<HTMLInputElement>(host, 'share-friend-12').checked).toBe(false);
+    });
+
+    it('keeps deliberate choices after an uncertain write and failed reread without showing stale recipients', async () => {
+        const api = fakeApi([friend('f1')], {}, [friendship(12, 'Ola')]);
+        const { host, reopen } = await sheet(api);
+        field(host, 'share-friend-12').click();
+        await choose(field(host, 'share-friends-hide'), '500');
+        api.makeShare.mockResolvedValueOnce({ status: 0 });
+        api.shares.mockResolvedValueOnce({ status: 503 });
+        field(host, 'share-friends-make').click();
+        await settle();
+        expect(q(host, 'share-load-failed')).toBeTruthy();
+        expect(q(host, 'share-friend-12')).toBeNull();
+        await reopen();
+        expect(field<HTMLInputElement>(host, 'share-friend-12').checked).toBe(true);
+        expect(field<HTMLSelectElement>(host, 'share-friends-hide').value).toBe('500');
+    });
+    it.each(['reopen', 'refresh'])(
+        'waits for a successful friends read after a failed %s before reusing recipients',
+        async (how) => {
+            const api = fakeApi([], {}, [friendship(12, 'Ola'), friendship(15, 'Kari')]);
+            const { host, reopen } = await sheet(api);
+            field(host, 'share-friend-12').click();
+            field(host, 'share-friend-15').click();
+            const form = field(host, 'share-friends-form');
+            api.friends.mockResolvedValueOnce({ status: 503 });
+            if (how === 'reopen') await reopen();
+            else window.dispatchEvent(new Event('turlink:shares'));
+            await settle();
+            expect(q(host, 'share-friends-failed')).toBeTruthy();
+            expect(q(host, 'share-friends-form')).toBeNull();
+            form.dispatchEvent(new Event('submit'));
+            await settle();
+            expect(api.makeShare).not.toHaveBeenCalled();
+            api.friends.mockResolvedValueOnce({ status: 200, body: { friendships: [friendship(12, 'Ola')] } });
+            await reopen();
+            expect(field<HTMLInputElement>(host, 'share-friend-12').checked).toBe(true);
+            field(host, 'share-friends-make').click();
+            await settle();
+            expect(api.makeShare).toHaveBeenCalledWith('u1', expect.objectContaining({ friends: [12] }));
+        },
+    );
+    it('waits for an outstanding write before dismissing so an accepted link starts fresh', async () => {
+        const api = fakeApi();
+        const { host, reopen } = await sheet(api);
+        const reply = Promise.withResolvers<Reply>();
+        api.makeShare.mockReturnValueOnce(reply.promise);
+        await choose(field(host, 'share-hide'), '500');
+        field(host, 'share-make').click();
+        dismissDialog(host.querySelector('dialog')!, 'escape');
+        await settle();
+        expect(host.querySelector('dialog[open]')).toBeTruthy();
+        reply.resolve({ status: 201, body: { shares: [link('new')] } });
+        await settle();
+        await reopen();
+        expect(field<HTMLSelectElement>(host, 'share-hide').value).toBe('200');
+        expect(q(host, 'share-url')).toBeNull();
+    });
+    it('does not discard a later unsent choice when the previous link is accepted', async () => {
+        const api = fakeApi();
+        const { host, reopen } = await sheet(api);
+        const reply = Promise.withResolvers<Reply>();
+        api.makeShare.mockReturnValueOnce(reply.promise);
+        field(host, 'share-make').click();
+        await choose(field(host, 'share-hide'), '1000');
+        reply.resolve({ status: 201, body: { shares: [link('new')] } });
+        await settle();
+        await reopen();
+        expect(field<HTMLSelectElement>(host, 'share-hide').value).toBe('1000');
+    });
+    it('lets the parent decide when to close', async () => {
         const api = fakeApi();
         const host = mountVapor(ShareSheet, { uuid: 'u1', open: true, api }, { messages: nb });
         await settle();
