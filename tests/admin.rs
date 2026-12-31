@@ -62,6 +62,7 @@ const ROUTES: &[(&str, &str, Needs)] = &[
     ("GET", "/reviews/routes", Needs::Confirmation),
     ("GET", "/reviews/routes/{route}", Needs::Confirmation),
     ("POST", "/reviews/reports", Needs::Confirmation),
+    ("GET", "/reviews/report-photos/{photo}/{size}", Needs::Confirmation),
     ("GET", "/reviews/photos/{photo}", Needs::Confirmation),
     ("GET", "/reviews/routes/{route}/photos", Needs::Confirmation),
     ("POST", "/reviews/photos", Needs::Confirmation),
@@ -168,6 +169,7 @@ fn address(locale: Locale, path: &str, user: u64) -> String {
         .replace("{user}", &user.to_string())
         // Mark's routes are not there in the test application, whatever the number.
         .replace("{friendship}", "1")
+        .replace("{size}", "thumbnail")
         .replace("{photo}", "00000000-0000-0000-0000-000000000001")
         .replace("{route}", "00000000-0000-0000-0000-000000000001")
 }
@@ -396,7 +398,13 @@ async fn a_confirmed_administrator_reaches_every_admin_route(app: Application) -
                     .assert_ok()
                     .assert_header("cache-control", "private, no-store")
                     .assert_see(r#""photos":[]"#);
-            } else if ["/reviews/photos/{photo}", "/reviews/routes/{route}"].contains(path) {
+            } else if [
+                "/reviews/report-photos/{photo}/{size}",
+                "/reviews/photos/{photo}",
+                "/reviews/routes/{route}",
+            ]
+            .contains(path)
+            {
                 // Passing the door cannot make a nonexistent contribution visible.
                 response.assert_status(404);
             } else if *method != "GET" {

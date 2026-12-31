@@ -1,8 +1,9 @@
 // Synthetic devices, photos and routes. Exercise both public visitors and a signed-in gallery with real request handling.
-import { h, ref, type Component } from 'vue';
+import { defineComponent, h, ref, type Component, type Ref } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import nb from '../../lang/nb.json';
 import { createAccountApi } from '../../resources/js/record/api';
+import type { Photo, PhotoMarker } from '../../resources/js/route-photos/client';
 import RoutePhotos from '../../resources/js/route-photos/RoutePhotos.vue';
 import { PhotoError } from '../../resources/js/route-photos/prepare';
 import { mountPage, nextTick } from './mount';
@@ -12,12 +13,25 @@ const check = vi.hoisted(() => vi.fn());
 const prepare = vi.hoisted(() => vi.fn());
 vi.mock('../../resources/js/community', () => ({ loadCommunityTexts: async (i: unknown) => i }));
 vi.mock('../../resources/js/route-library/account', () => ({ libraryAccount: account }));
+vi.mock('../../resources/js/route-photos/PhotoMap.vue', () => ({
+    default: defineComponent({
+        emits: ['pick'],
+        setup(_, { emit }) {
+            const pick = (lon: number) => emit('pick', { lon, lat: 60.0001 });
+            return () => [
+                h('button', { class: 'hit', onClick: () => pick(10.002) }),
+                h('button', { class: 'miss', onClick: () => pick(11) }),
+            ];
+        },
+    }),
+}));
 vi.mock('../../resources/js/route-photos/prepare', async (original) => ({
     ...(await original<typeof import('../../resources/js/route-photos/prepare')>()),
     prepare,
     positioner: async () => ({
         lengthM: 500,
-        nearest: ({ lon, lat }: { lon: number; lat: number }) => ({ lon, lat, alongM: 250, method: 'gps' }),
+        nearest: ({ lon }: { lon: number }) =>
+            lon > 10.01 ? null : { lon, lat: 60, alongM: Math.round((lon - 10) * 50_000), method: 'gps' },
         at: (alongM: number) => ({ lat: 60, lon: 10 + alongM / 50_000, alongM, method: 'manual' }),
         check,
     }),
@@ -26,6 +40,8 @@ vi.mock('../../resources/js/route-photos/prepare', async (original) => ({
 const id = 'b08b2282-f4a7-456f-93fb-ae60e15922bc';
 const photo = { id: '11223344-1234-5678-9012-123456789abc', method: 'gps', lon: 10.005, lat: 60 };
 const other = { id: 'fabc8888-5000-1111-bbbb-000000000000', method: null, lon: null, lat: null };
+const spring = { place_kind: 'water', lon: 10.004, lat: 60.002, name: 'Testkilden' };
+const fixed = { ...photo, method: 'manual', lon: spring.lon, lat: spring.lat, place_kind: spring.place_kind };
 const publicList = `/api/routes/${id}/photos?revision=3`;
 const privateList = `/account/route-photos/for/plan/${id}`;
 const answer = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
@@ -65,12 +81,17 @@ beforeEach(() => {
         blob: new Blob(['upright pixels'], { type: 'image/jpeg' }),
         gps: { lat: 60.0001, lon: 10.005, altitude: 33 },
         place: { ...photo, alongM: 250 },
+        nearest: () => null,
         check,
     });
 });
 afterEach(() => vi.unstubAllGlobals());
 
-async function mount(kind: 'route' | 'plan' | 'trip' = 'route', initialIds?: string[], decided = ref(0)) {
+async function mount(
+    kind: 'route' | 'plan' | 'trip' = 'route',
+    initialIds?: string[],
+    { place, reviews, decided = ref(0) }: { place?: PhotoMarker; reviews?: Photo[]; decided?: Ref<number> } = {},
+) {
     const props = {
         route: {
             lines: [
@@ -80,12 +101,13 @@ async function mount(kind: 'route' | 'plan' | 'trip' = 'route', initialIds?: str
                 ],
             ],
         },
-        target: { id, kind, revision: 3 },
+        target: { id, kind, revision: 3, place },
         initialIds,
+        reviews,
         onClose: close,
         onLocate: locate,
         onChanged: changed,
-        canLocate: true,
+        canLocate: !place,
     };
     const panel = mountPage({ render: () => h(RoutePhotos as Component, { ...props, decided: decided.value }) });
     await vi.waitFor(() => expect(panel.querySelector('[aria-busy="false"]')).toBeTruthy());
@@ -227,6 +249,116 @@ describe('route photo gallery', () => {
         expect(check).toHaveBeenCalledOnce();
     });
 
+    it('shows only photos at the same place and keeps its pin fixed even for the owner', async () => {
+        send.mockResolvedValueOnce(
+            answer({ photos: [{ ...fixed, id: other.id, place_kind: 'view' }, { ...fixed, id, lon: 10.006 }, fixed] }),
+        ).mockResolvedValueOnce(answer({ photos: [fixed] }));
+        const panel = await mount('route', [fixed.id], { place: spring });
+        expect(panel.querySelectorAll('.photo-grid button')).toHaveLength(1);
+        expect(panel.querySelector('.photo-place-name')?.textContent).toContain(spring.name);
+        expect(panel.querySelector('.photo-large')?.getAttribute('src')).toBe(
+            `/account/route-photos/${fixed.id}/image`,
+        );
+        expect(panel.querySelector('.photo-actions .square')).toBeTruthy();
+        expect(panel.querySelectorAll('.photo-actions .outline')).toHaveLength(1);
+        expect(panel.querySelector('.photo-spot button')).toBeNull();
+    });
+
+    it('checks and publishes the exact place even when it is off the line and the camera suggests another pin', async () => {
+        send.mockResolvedValueOnce(answer({ photos: [] }))
+            .mockResolvedValueOnce(answer({ photos: [] }))
+            .mockResolvedValueOnce(answer(fixed, 201));
+        const panel = await mount('route', [], { place: spring });
+        await pick(panel);
+        await vi.waitFor(() => expect(panel.querySelector('.photo-place-name')?.textContent).toContain(spring.name));
+        const pin = { lon: spring.lon, lat: spring.lat, method: 'manual' };
+        expect(check).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(pin));
+        expect(panel.querySelector('.photo-spot p')?.textContent).toBe('');
+        expect(panel.querySelector('input[type=range], .photo-expand, .photo-clear')).toBeNull();
+        await click(panel, '.photo-actions .primary');
+        await vi.waitFor(() => expect(changed).toHaveBeenCalledExactlyOnceWith([fixed]));
+        expect(check).toHaveBeenCalledTimes(2);
+        expect(check).toHaveBeenLastCalledWith(expect.objectContaining(pin));
+        expect(JSON.parse(send.mock.calls[2]![1]!.body as string)).toMatchObject({
+            ...pin,
+            place_kind: spring.place_kind,
+            gps: { lat: 60.0001, lon: 10.005 },
+        });
+    });
+
+    it('discards the preview if the fixed place is in a hidden zone', async () => {
+        send.mockResolvedValueOnce(answer({ photos: [] })).mockResolvedValueOnce(answer({ photos: [] }));
+        check.mockRejectedValueOnce(new PhotoError('zone'));
+        const panel = await mount('route', [], { place: spring });
+        await pick(panel);
+        await vi.waitFor(() =>
+            expect(panel.querySelector('[role=alert]')?.textContent).toBe(nb['community.photos.zone']),
+        );
+        expect(panel.querySelector('.photo-large')).toBeNull();
+        expect(send).toHaveBeenCalledTimes(2);
+        expect(changed).not.toHaveBeenCalled();
+    });
+
+    it('keeps a snapped pin on a miss, restores the original on Escape and saves only a confirmed move', async () => {
+        send.mockResolvedValueOnce(answer({ photos: [] }))
+            .mockResolvedValueOnce(answer({ photos: [] }))
+            .mockResolvedValueOnce(answer({ ...photo, lon: 10.002, method: 'manual' }, 201));
+        const panel = await mount();
+        await pick(panel);
+        await vi.waitFor(() => expect(panel.querySelector('.photo-expand')).toBeTruthy());
+        const slider = () => panel.querySelector<HTMLInputElement>('input[type=range]')!;
+        await click(panel, '.photo-expand');
+        expect(slider().value).toBe('250');
+        await click(panel, '.hit');
+        expect(slider().value).toBe('100');
+        slider().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        await nextTick();
+        expect(document.activeElement).toBe(panel.querySelector('.photo-expand'));
+        expect(close).not.toHaveBeenCalled();
+        await click(panel, '.photo-expand');
+        expect(slider().value).toBe('250');
+        await click(panel, '.hit');
+        await click(panel, '.miss');
+        expect(slider().value).toBe('100');
+        await click(panel, '.photo-actions .primary');
+        expect(send).toHaveBeenCalledTimes(2);
+        await click(panel, '.photo-actions .primary');
+        await vi.waitFor(() => expect(close).toHaveBeenCalledOnce());
+        expect(JSON.parse(send.mock.calls[2]![1]!.body as string)).toMatchObject({
+            lon: 10.002,
+            lat: 60,
+            method: 'manual',
+        });
+    });
+
+    it('requires the full review image and refreshes a stale decision without reporting an approval', async () => {
+        const pending: Photo = { ...photo, method: 'manual', review: 'pending', forReview: true };
+        send.mockResolvedValueOnce(answer({ photos: [] }))
+            .mockResolvedValueOnce(answer({ photos: [] }))
+            .mockResolvedValueOnce(answer({}, 409));
+        const panel = await mount('route', [pending.id], { reviews: [pending] });
+        const approve = panel.querySelector<HTMLButtonElement>('.photo-approval .primary')!;
+        const image = () => panel.querySelector<HTMLImageElement>('.photo-large')!;
+        expect(image().getAttribute('src')).toBe(`/admin/reviews/photos/${pending.id}`);
+        expect(approve.disabled).toBe(true);
+        image().dispatchEvent(new Event('error'));
+        await nextTick();
+        expect(approve.disabled).toBe(true);
+        await click(panel, '.photo-error button');
+        image().dispatchEvent(new Event('load'));
+        await nextTick();
+        expect(approve.disabled).toBe(false);
+        approve.click();
+        await vi.dynamicImportSettled();
+        await vi.waitFor(() =>
+            expect(panel.querySelector('[role=alert]')?.textContent).toBe(nb['community.photos.stale']),
+        );
+        expect(send.mock.calls[2]![0]).toBe('/admin/reviews/photos');
+        expect(JSON.parse(send.mock.calls[2]![1]!.body as string)).toEqual({ id: pending.id, action: 'approve' });
+        expect(changed).toHaveBeenCalledExactlyOnceWith();
+        expect(close).not.toHaveBeenCalled();
+    });
+
     it('lets only the uploader reposition a photo and delete it once, without duplicating the public copy', async () => {
         send.mockResolvedValueOnce(answer({ photos: [other, photo] }))
             .mockResolvedValueOnce(answer({ photos: [photo] }))
@@ -312,7 +444,7 @@ it('shows a decision in an open gallery, on the photo that is looked at', async 
     let rows: object[] = [{ ...photo, review: 'pending' }];
     send.mockImplementation(async (url) => answer({ photos: url === publicList ? [] : rows }));
     const decided = ref(0);
-    const panel = await mount('route', [photo.id], decided);
+    const panel = await mount('route', [photo.id], { decided });
     const status = () => panel.querySelector('strong.photo-status')?.textContent?.trim();
     await vi.waitFor(() => expect(status()).toBe(nb['photos.pending']));
     rows = [{ ...photo, review: 'rejected' }];

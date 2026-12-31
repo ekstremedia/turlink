@@ -263,6 +263,7 @@ export const reportAnswer = shape({
             category: oneOf('info', 'danger', 'obstruction', 'correction'),
             message: text,
             observed_on: text,
+            photo_ids: optional(list(publicId, 3)),
             expires_on: nullable(text),
             lon: nullable(number),
             lat: nullable(number),

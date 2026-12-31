@@ -485,7 +485,7 @@ in it.
 | Route | |
 | --- | --- |
 | `GET trips/lines?bbox=&friends=&limit=` | Lines of finished trips |
-| `GET trips/heat?bbox=&z=&friends=` | The heatmap |
+| `GET trips/heat?bbox=&z=&friends=&lines=` | The heatmap |
 | `GET trips/shared?limit=&cursor=` | Trips friends have shared |
 | `POST trips/shared/seen` | Sets the badge to zero |
 
@@ -499,6 +499,22 @@ The answer is a GeoJSON `FeatureCollection` of simplified lines, newest first: 1
 friends' trips as they are shared, with `owner_name` and `owner_username`.
 
 ### The heatmap
+
+Ask with `lines=1` for the walks. Round the request to the region in R30, even without hidden zones.
+The same 64-tile validation applies. Lower `z` to fit the region. It has no effect on the geometry or colour.
+The private response has `server_time` and `trails`. Each trail groups identical geometry once.
+
+- `walks` is a nonempty list of the trips following this geometry, newest first. Each has `uuid`, optional
+  `name`, `started_at_ms` and `distance_m`. With `friends=1`, a shared walk has `owner_name` and
+  `owner_username`. Its line, distance and time all come from the cut.
+- `parts` is a nonempty list of `{ "n": 2, "line": [[10.0, 60.0], [10.01, 60.01]] }`.
+  Draw each part separately. A single pair is a dot. Never link parts. In fixed 20 m squares of the map
+  plane, each walk counts once, up to 12. `n` is that count averaged and rounded along a short stretch
+  (up to 100 m of the plane between vertices). Squares never determine the path.
+- The server refuses an incomplete picture with `422 api.error.out_of_range` on `bbox` above 10,000 walks
+  or 3 million line samples. A smaller region can be requested. Do all hit testing locally.
+
+Without `lines` or with `lines=0`, the older apps receive cells as before.
 
 `{ "cell_m": 50, "cells": { "lon": […], "lat": […], "n": […] } }`: three lists of equal length, with the middle of each
 square and the number of trips that pass through it. `z` is the map's zoom, 0 to 22. The squares are 50 m of the map's
@@ -889,6 +905,8 @@ Yes uploads each with the ordinary routes: `PUT`, batches, `PATCH`.
 | `GET contributed-routes/{id}/edit` | | Read the published version to edit |
 | `POST contributed-routes/{id}/revisions` | Shares the 20 submissions an hour above | Suggest changes to an existing public route |
 | `GET /api/routes/{id}/history?before=` | 120 a minute | Approved versions, newest first |
+| `POST route-reports/photos` | 60 an hour with route photos | Reserve one private attachment |
+| `GET /api/routes/report-photos/{id}/{size}` | 240 a minute with route photos | A currently published report photo |
 | `POST route-reports` | 20 an hour | Something is wrong with a route |
 | `GET /api/routes/{id}/reports?revision=` | 120 a minute | Approved observations |
 
@@ -915,6 +933,18 @@ the open work as another plan, also when the plan it came from has been deleted 
 because only its plan knew whom to credit.
 
 ### Route photos
+
+For a saved walk, `GET trips/{uuid}/corrections?editor=1` returns the current `trip`, full `track`, `revision`
+and `undo`, plus `description` and `places` when present. This view omits the spike list and sequence numbers.
+Use it for placing photos and choosing the section to submit. A place's `along_m` follows the recorded metres,
+excluding gaps. Keep places outside the section, private places and places hidden by the owner's end setting
+out of the submission. The `show_near_ends` exception applies only to the end setting.
+
+To attach a photo to a place on your own finished trip, send `place_id` (the place UUID), the current nonempty
+trip `revision`, `method: "manual"` and the place's exact `lon` and `lat`. A stale revision returns `412`. A
+missing or mismatched place returns `422`. The receipt and private album include `place_id` and `place_kind`.
+The pin follows the place. Removing the place leaves the private photo unplaced. While attached, a direct pin
+edit returns `422`. Plans and public uploads never accept `place_id`.
 
 A public community route photo upload may include `place_kind` with `method=manual` and the exact
 published place coordinates. The server checks the route revision and place. The gallery returns
@@ -989,9 +1019,11 @@ A suggestion is a copy. The trip or plan it was made from stays private, and a p
 - For a finished recording, add `trip_id`, `trip_revision`, `from_index` and `to_index`. Count from zero and
   include both endpoints. If the selection crosses a gap, show the straight line that will join it in the public
   copy and ask first. Without `join_gaps: true`, a selection that crosses a gap returns `422`.
-- To include photos, send `photo_ids` with up to 30 chosen UUIDs from that plan or trip. Each pin must be within
-  2 m of the submitted section. Unplaced photos cannot be submitted. Approval makes the independent copies public,
-  including any camera GPS in both sizes.
+- To include photos, send `photo_ids` with up to 30 chosen UUIDs from that plan or trip. An ordinary pin must
+  be within 2 m of the submitted section. A photo attached to a trip place requires that exact eligible place
+  in `route.places`, even if the pin is on the line. The place may lie off the line. Keep the place UUID private.
+  Unplaced photos cannot be submitted. Approval makes the independent copies public, including any camera GPS
+  in both sizes. A public copy stays at the submitted place when the private place changes.
 - `PUT` sends a new version with `revision`, `from_index` and `to_index`. It can shorten the line and not extend it, so
   that an end that was left out never shows. The approved version stays public until the new one is approved.
 - Each account can submit ten versions in 24 hours, including proposed edits to other people's routes.
@@ -1030,11 +1062,24 @@ and pending versions, old geometry and private review details. Withdrawn routes 
 
 ### Report a route and read observations
 
-`POST route-reports` takes `{ route_id, revision, category, message, observed_on, lon, lat, locale }`, with `category`
-one of `info`, `obstruction`, `correction`, `danger` and `privacy`, and at most 2,000 characters of `message`. It is
-`201`, or `200` for a repeat. Approved observations are public as long as the route has the line they were made for,
-danger first. Changes to a title, marking, surface or season leave observations on the same line. A reroute hides
-them. Read them with the `revision` you show. Reports about privacy are never public.
+Signed-in clients send `POST route-reports` with `route_id`, `revision`, `category`, `message`, `observed_on`
+and `locale`. Send both `lon` and `lat` or neither. The date is an ISO calendar day from 1900 through today in Norway.
+Use `info`, `obstruction`, `correction`, `danger` or `privacy` and up to 2,000 characters of text.
+
+- Optional `audience` is `walkers` by default or `turlink` for the review team alone. A `privacy` report is always private.
+- Optional `photo_ids` is an ordered list of up to three distinct UUIDs. For each photo send
+  `POST route-reports/photos` with only `{ image }`, base64 pixels under the [route photo limits](#route-photos).
+  Strip metadata locally. Check the original camera location and report pin against hidden zones before sending,
+  including on retries. Never send GPS metadata or the capture time. The server also re-encodes without metadata.
+- Each upload returns `201` with `{ id }`. It has no readable address until submitted. The uploader alone may attach
+  it within one hour. All attachments and the report are saved together. Invalid, expired, reused or foreign IDs give
+  `422`. A report returns `201` with `{ id }`, or `200` for the same pending report including audience and photo IDs.
+
+Read `GET /api/routes/{id}/reports?revision=…` for the preview on screen. The existing anonymous rows in `reports`
+include `photo_ids` only when there are photos. Fetch each from `/api/routes/report-photos/{id}/{size}` with
+`thumbnail` or `image`. Both return AVIF with `private, no-store`. The gallery endpoints never serve report photos.
+Only published reports on the current line appear, danger first. Text edits preserve them. A changed line, expiry,
+resolution or ban also makes saved image addresses return `404`. A report without a place belongs in the panel alone.
 
 ## The route catalogue
 

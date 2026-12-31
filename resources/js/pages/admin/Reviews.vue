@@ -28,6 +28,7 @@ import { useLeaving } from '../../motion';
 
 import PlaceIcon from '../../components/PlaceIcon.vue';
 import { placeKind } from '../../place-icons';
+import ReportPhotos from '../../components/routes/ReportPhotos.vue';
 import ReviewPhoto from '../../components/admin/ReviewPhoto.vue';
 
 interface Row {
@@ -61,6 +62,8 @@ interface Detail {
     terms: string;
     agreed: string;
     report?: {
+        private: boolean;
+        photo_ids: string[];
         message: string;
         observed_on: string;
         lon: number | null;
@@ -272,7 +275,9 @@ function otherLine({ seen, shown, gone }: NonNullable<Detail['line']>, row: Row)
         ? t('admin.reviews.line_versions', { seen: number(seen), shown: number(shown) })
         : t('admin.reviews.line_changed');
     if (row.status === 'accepted') return `${what} ${t('admin.reviews.line_hidden')}`;
-    return row.title === 'privacy' ? what : `${what} ${t('admin.reviews.line_waiting')}`;
+    return row.title === 'privacy' || detail.value?.report?.private
+        ? what
+        : `${what} ${t('admin.reviews.line_waiting')}`;
 }
 async function inspect(row: Row) {
     clearTimeout(timer);
@@ -339,7 +344,7 @@ function explain(action: 'reject' | 'remove', event: MouseEvent) {
 
 function cancelReason() {
     explaining.value = null;
-    reason.value = '';
+    if (!current.value?.report) reason.value = '';
     error.value = '';
     void nextTick(() => reasonButton?.focus());
 }
@@ -350,7 +355,7 @@ async function decide(action: 'approve' | 'reject' | 'remove' | 'resolve') {
     if (!item && !bulk.value) return;
     busy.value = true;
     error.value = '';
-    const reasonText = action === 'reject' || action === 'remove' ? reason.value.trim() : null;
+    const reasonText = item?.report || action === 'reject' || action === 'remove' ? reason.value.trim() || null : null;
     const endpoint = item?.photo ? 'photos' : item?.report ? 'reports' : 'routes';
     const payload = item?.photo
         ? { id: item.photo, action, reason: reasonText, ...(action === 'approve' ? correction.value : null) }
@@ -635,6 +640,16 @@ async function decide(action: 'approve' | 'reject' | 'remove' | 'resolve') {
                 <template v-if="detail.report">
                     <p>{{ t('admin.reviews.observed') }} · {{ detail.report.observed_on }}</p>
                     <p class="review-prose">{{ detail.report.message }}</p>
+                    <p class="review-checks">
+                        {{
+                            t(
+                                detail.report.private || seen.title === 'privacy'
+                                    ? 'admin.reviews.private'
+                                    : 'admin.reviews.walkers',
+                            )
+                        }}
+                    </p>
+                    <ReportPhotos v-if="detail.report.photo_ids?.length" review :ids="detail.report.photo_ids" />
                     <template v-if="detail.report.lon !== null && detail.report.lat !== null">
                         <PreviewMap
                             :points="[]"
@@ -665,11 +680,16 @@ async function decide(action: 'approve' | 'reject' | 'remove' | 'resolve') {
                         >{{ t('admin.reviews.open_map') }}</a
                     >
                     <p v-if="detail.line" class="review-warning">{{ otherLine(detail.line, seen) }}</p>
-                    <p v-if="seen.title === 'privacy'" class="review-checks">{{ t('admin.reviews.private') }}</p>
                     <p v-if="detail.report.expires_on">
                         {{ t('admin.reviews.expires') }} · {{ detail.report.expires_on }}
                     </p>
-                    <label v-if="seen.status === 'pending' && seen.title !== 'privacy' && !detail.line"
+                    <label
+                        v-if="
+                            seen.status === 'pending' &&
+                            seen.title !== 'privacy' &&
+                            !detail.report?.private &&
+                            !detail.line
+                        "
                         >{{ t('admin.reviews.expires')
                         }}<input
                             type="date"
@@ -692,6 +712,12 @@ async function decide(action: 'approve' | 'reject' | 'remove' | 'resolve') {
                         (seen.report && seen.status === 'accepted')
                     "
                 >
+                    <div v-if="seen.report && !explaining" class="field review-reason">
+                        <label for="report-reply">{{ t('admin.reviews.reply') }}</label>
+                        <div class="control">
+                            <textarea id="report-reply" v-model="reason" :disabled="busy" maxlength="1000" rows="3" />
+                        </div>
+                    </div>
                     <template v-if="explaining">
                         <div class="field review-reason comes">
                             <div class="review-label">
@@ -739,7 +765,10 @@ async function decide(action: 'approve' | 'reject' | 'remove' | 'resolve') {
                     <div :hidden="!!explaining" class="review-actions">
                         <template v-if="seen.status === 'pending'">
                             <button
-                                v-if="!seen.report || (seen.title !== 'privacy' && !detail.line)"
+                                v-if="
+                                    !seen.report ||
+                                    (seen.title !== 'privacy' && !detail.report?.private && !detail.line)
+                                "
                                 type="button"
                                 class="btn primary"
                                 :disabled="busy"
@@ -763,7 +792,7 @@ async function decide(action: 'approve' | 'reject' | 'remove' | 'resolve') {
                             :disabled="busy"
                             @click="decide('resolve')"
                         >
-                            {{ t('admin.reviews.resolve') }}
+                            {{ t(seen.status === 'accepted' ? 'admin.reviews.close_report' : 'admin.reviews.resolve') }}
                         </button>
                         <button
                             v-if="detail.published && seen.status !== 'removed'"

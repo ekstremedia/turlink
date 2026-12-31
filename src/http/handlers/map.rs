@@ -43,7 +43,7 @@ pub fn show(
             // is the same for everyone.
             messages => locale.messages(&[
                 "map.", "common.", "photos.", "trip.name.","nav.about", "nav.close", "nav.example", "nav.find", "nav.gpx", "nav.home",
-                "nav.login", "nav.map", "nav.menu", "nav.open_menu", "nav.profile", "nav.stats", "nav.theme_",
+                "nav.login", "nav.map", "nav.menu", "nav.more", "nav.open_menu", "nav.profile", "nav.stats", "nav.theme_",
                 "stats.walked", "stats.time", "stats.steps", "stats.climb", "stats.calories", "stats.kcal", "stats.unknown",
                 "units.metres", "units.kilometres", "units.duration_",
             ]),

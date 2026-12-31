@@ -1,60 +1,76 @@
-{#- Shared by account and route mail. Mail clients can strip stylesheets and block external images,
-    so the layout, type and colours work inline and the wordmark is text. -#}
+{#- Layout and colours work inline. The stylesheet only adapts the card to a narrow screen or a dark inbox. -#}
 <!DOCTYPE html>
-<html lang="{{ lang }}">
+<html lang="{{ lang }}" xmlns:o="urn:schemas-microsoft-com:office:office">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="color-scheme" content="light">
-    <meta name="supported-color-schemes" content="light">
+    <meta name="color-scheme" content="light dark">
+    <meta name="supported-color-schemes" content="light dark">
     <title>{{ title }}</title>
+    <!--[if mso]>
+    <noscript><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml></noscript>
+    <![endif]-->
     <style>
-        @media only screen and (max-width: 580px) {
+        table, td { mso-table-lspace: 0; mso-table-rspace: 0; }
+        @media only screen and (max-width: 540px) {
             .shell { padding: 12px 8px !important; }
-            .inset { padding: 22px 18px !important; }
-            .headline { font-size: 24px !important; line-height: 30px !important; }
+            .inset { padding-left: 18px !important; padding-right: 18px !important; }
+        }
+        @media (prefers-color-scheme: dark) {
+            .ground { background-color: #0b201a !important; }
+            .card { background-color: #142f26 !important; }
+            .ink { color: #f5f8f2 !important; }
+            .muted { color: #bed2c6 !important; }
+            .accent { color: #96e3bf !important; }
+            .band { background-color: #244739 !important; }
+            .action { background-color: #197050 !important; }
+            .divider { border-color: #3a594d !important; }
         }
     </style>
 </head>
-<body style="margin: 0; padding: 0; background-color: #e9f0e8;">
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" bgcolor="#e9f0e8" style="width: 100%; table-layout: fixed;">
-<tr><td align="center" class="shell" style="padding: 32px 12px;">
-    <table role="presentation" width="560" cellspacing="0" cellpadding="0" border="0"
-           style="width: 100%; max-width: 560px; table-layout: fixed; font-family: -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; text-align: left;">
-        <tr>
-            <td bgcolor="#102c24" class="inset" style="padding: 24px 28px 26px; border-radius: 18px 18px 0 0;">
-                <p style="margin: 0 0 14px; color: #ffbf5c; font-size: 21px; font-weight: 700; line-height: 26px; letter-spacing: -0.6px;">{{ app_name }}</p>
-                <h1 class="headline" style="margin: 0; color: #f5f8f2; font-size: 28px; line-height: 34px; letter-spacing: -0.7px;">{{ title }}</h1>
-            </td>
-        </tr>
-        <tr>
-            <td bgcolor="#ffffff" class="inset" style="padding: 26px 28px 28px; border-radius: 0 0 18px 18px; color: #102f26; font-size: 16px; line-height: 25px; overflow-wrap: anywhere; word-wrap: break-word;">
-                {% block details %}{% endblock %}
-                <p style="margin: 0 0 22px;">{{ body }}</p>
-                {% block reason %}{% endblock %}
-                {% if mail_text %}
-                    <p><a href="{{ url }}">{{ button }}</a></p>
-                {% else %}
-                    <table role="presentation" cellspacing="0" cellpadding="0" border="0">
-                        <tr>
-                            <td align="center" bgcolor="#ffbf5c" style="border-radius: 10px; mso-padding-alt: 13px 22px;">
-                                <a href="{{ url }}" style="display: inline-block; padding: 13px 22px; color: #102319; font-family: -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; font-size: 16px; font-weight: 700; line-height: 22px; text-decoration: none;">{{ button }}</a>
-                            </td>
-                        </tr>
-                    </table>
-                {% endif %}
-                {% block note %}{% endblock %}
-            </td>
-        </tr>
+<body class="ground" style="margin: 0; padding: 0; background-color: #d0dbce;">
+<table role="presentation" class="ground" width="100%" cellspacing="0" cellpadding="0" border="0" bgcolor="#d0dbce" style="width: 100%; table-layout: fixed;">
+<tr><td align="center" class="shell" style="padding: 28px 12px;">
+    <!--[if mso]><table role="presentation" width="504" cellspacing="0" cellpadding="0" border="0"><tr><td><![endif]-->
+    <table role="presentation" class="card ink" width="100%" cellspacing="0" cellpadding="0" border="0" bgcolor="#fbfdf8"
+           style="width: 100%; max-width: 504px; table-layout: fixed; font-family: -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; text-align: left; color: #102f26; font-size: 16px; line-height: 25px; overflow-wrap: anywhere; word-wrap: break-word;">
         {% if not mail_text %}
-            <tr>
-                <td style="padding: 18px 14px 0; color: #425f53; font-size: 13px; line-height: 20px;">
-                    {{ fallback }}<br>
-                    <a href="{{ url }}" style="color: #12553f; text-decoration: underline; word-break: break-all; overflow-wrap: anywhere;">{{ url }}</a>
-                </td>
-            </tr>
+            <tr><td style="font-size: 0; line-height: 0;">
+                <img src="{{ header }}" alt="" width="504" style="display: block; width: 100%; height: auto; border: 0;">
+            </td></tr>
+        {% endif %}
+        <tr><td class="inset" style="padding: 18px 24px 0;">
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="table-layout: fixed;">
+                <tr>
+                    {% if not mail_text %}
+                        <td width="48" valign="top"><img src="{{ icon }}" width="34" height="34" alt="" style="display: block; border: 0;"></td>
+                    {% endif %}
+                    <td valign="middle"><h1 class="ink" style="margin: 0; font-size: 20px; line-height: 26px; letter-spacing: -0.4px; color: #102f26;">{{ title }}</h1></td>
+                </tr>
+            </table>
+            <p style="margin: 16px 0 0;">{{ body }}</p>
+        </td></tr>
+        {% block details %}{% endblock %}
+        <tr><td class="inset" style="padding: 26px 24px 30px;">
+            {% if mail_text %}
+                <p><a href="{{ url }}">{{ button }}</a></p>
+            {% else %}
+                <table role="presentation" cellspacing="0" cellpadding="0" border="0">
+                    <tr><td class="action" align="center" bgcolor="#12553f" style="border-radius: 6px; mso-padding-alt: 13px 24px;">
+                        <a href="{{ url }}" style="display: inline-block; padding: 13px 24px; color: #ffffff; font-size: 16px; font-weight: 700; line-height: 22px; text-decoration: none; mso-padding-alt: 0;">{{ button }}</a>
+                    </td></tr>
+                </table>
+            {% endif %}
+            {% block note %}{% endblock %}
+        </td></tr>
+        {% if not mail_text %}
+            <tr><td class="inset muted divider" style="padding: 16px 24px 22px; border-top: 1px solid #d3ded2; color: #425f53; font-size: 13px; line-height: 20px;">
+                {{ fallback }}<br>
+                <a href="{{ url }}" class="accent" style="color: #12553f; text-decoration: underline; word-break: break-all; overflow-wrap: anywhere;">{{ url }}</a>
+            </td></tr>
         {% endif %}
     </table>
+    <!--[if mso]></td></tr></table><![endif]-->
 </td></tr>
 </table>
 </body>

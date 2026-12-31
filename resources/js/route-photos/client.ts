@@ -45,6 +45,8 @@ export type Photo = {
     forReview?: boolean;
     /** Published work that opens the sender’s public page for a reviewer. */
     profile?: string;
+    /** The private marker UUID on an owned walk. Never send it in a route suggestion. */
+    place_id?: string;
     place_kind?: string;
     review?: 'pending' | 'accepted' | 'rejected';
     id: string;
@@ -80,7 +82,8 @@ function isPhoto(value: unknown): value is Photo {
         return false;
     if (taken_at_ms !== undefined && (!Number.isSafeInteger(taken_at_ms) || Math.abs(taken_at_ms) > 8640000000000000))
         return false;
-    const { review, place_kind } = value as Partial<Photo>;
+    const { review, place_id, place_kind } = value as Partial<Photo>;
+    if (place_id !== undefined && (!publicId(place_id) || !place_kind)) return false;
     if (place_kind !== undefined && (typeof place_kind !== 'string' || !place_kind || method !== 'manual'))
         return false;
     if (review !== undefined && !['accepted', 'pending', 'rejected'].includes(review)) return false;
@@ -177,7 +180,7 @@ export class PhotoRequestError extends Error {
 }
 
 /** Encode only the processed JPEG, ready before the final hidden-zone check. */
-function encoded(blob: Blob): Promise<string> {
+export function encoded(blob: Blob): Promise<string> {
     return new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onerror = () => reject(reader.error);

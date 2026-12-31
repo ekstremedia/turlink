@@ -28,7 +28,18 @@ pub fn share_sheet(locale: Locale) -> Texts {
 /// code, most often before the finder is first opened (`resources/js/components/map/route-finder-source.ts`).
 /// `catalogue.follow.` are the reasons a route cannot be followed, which the catalogue answers as text keys.
 pub fn routes(locale: Locale) -> Texts {
-    Json(locale.messages(&["routes.", "catalogue.follow.", "trip.story."]))
+    Json(locale.messages(&[
+        "routes.",
+        "catalogue.follow.",
+        "trip.story.",
+        "community.photos.photo",
+        "community.photos.relief",
+        "community.photos.zone",
+        "community.photos.size",
+        "community.photos.invalid",
+        "community.editor.preview_zoom_",
+        "community.editor.preview_fit",
+    ]))
 }
 
 /// `/map/trim-texts` (and the three prefixed addresses): the trimmer's texts in `locale`, fetched with its code when a

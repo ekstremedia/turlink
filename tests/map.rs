@@ -135,6 +135,7 @@ async fn the_map_page_carries_only_its_own_texts_in_its_own_language(app: Applic
     let spanish = app.get("/es/kart").await.text();
 
     assert!(spanish.contains("Grabar ruta"), "the Spanish record button is missing");
+    assert!(spanish.contains("map.layers.heat_walks") && spanish.contains("nav.more"));
     for foreign in [
         "Ta opp tur",
         "Record a trip",
@@ -251,7 +252,20 @@ async fn the_route_views_texts_come_on_their_own_and_not_with_the_map_page(app: 
             .expect("an object")
             .keys()
             .filter(|key| {
-                key.starts_with("routes.") || key.starts_with("catalogue.follow.") || key.starts_with("trip.story.")
+                key.starts_with("routes.")
+                    || key.starts_with("catalogue.follow.")
+                    || key.starts_with("trip.story.")
+                    || matches!(
+                        key.as_str(),
+                        "community.photos.photo"
+                            | "community.photos.relief"
+                            | "community.photos.zone"
+                            | "community.photos.size"
+                            | "community.photos.invalid"
+                            | "community.editor.preview_zoom_in"
+                            | "community.editor.preview_zoom_out"
+                            | "community.editor.preview_fit"
+                    )
             })
             .collect();
         assert!(wanted.len() > 60, "{code}: the views have about eighty texts");
@@ -534,11 +548,15 @@ async fn the_map_page_stays_small_in_every_language(app: Application) {
     // The Norwegian addresses add 16 bytes: `/kart` is one byte longer than `/map` in each of 19 places, `/om` three
     // shorter than `/about`. Before them the document had already grown to 26,920 / 27,026 / 27,262 / 28,530, one byte
     // over the Bokmål and Nynorsk pins. With them: 26,936 / 27,042 / 27,278 / 28,546.
+    //
+    // The chooser opens from a cached heatmap, including offline. Its title and More button add 53 / 54 / 55 / 60
+    // bytes to this build. Measured with both texts and the current preload links after `npm run build`:
+    // 27,169 / 27,276 / 27,487 / 28,784 bytes. Keep the same 0.5% margin.
     const PINS: [(&str, usize); 4] = [
-        ("/kart", 27_071),
-        ("/nn/kart", 27_177),
-        ("/en/kart", 27_414),
-        ("/es/kart", 28_689),
+        ("/kart", 27_305),
+        ("/nn/kart", 27_413),
+        ("/en/kart", 27_625),
+        ("/es/kart", 28_928),
     ];
     let mut sizes = Vec::new();
     for (path, pin) in PINS {

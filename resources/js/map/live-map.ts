@@ -121,6 +121,8 @@ export interface LiveMapOptions {
     onSettled?(view: Box & { zoom: number; at: { lat: number; lon: number; zoom: number } }): void;
     /** A footprints marker was pressed: the review of that trip opens. */
     onMarker?(uuid: string): void;
+    /** A press hit several walks on the heatmap. The chooser uses only their local summaries. */
+    onHeat?(uuids: string[]): void;
     /** Whether a press on the route that is followed is for the page just now (`onFollowed`); else it is the map's own. */
     followedPressable?(): boolean;
     /** The followed route was pressed, here on it. `again`: where its goal is already. */
@@ -367,7 +369,13 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
         start: colour('--start'),
         track: colour('--track'),
         follow: colour('--follow'),
-        heat: [colour('--heat-low'), colour('--heat-mid'), colour('--heat-high')] as const,
+        heat: [
+            colour('--heat-low'),
+            colour('--heat-mid'),
+            colour('--heat-high'),
+            colour('--ring'),
+            colour('--heat-edge'),
+        ] as const,
     };
     let atMinZoom = false;
     let atMaxZoom = false;
@@ -484,7 +492,7 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
     });
     /** The walk's line. A segment of one point has no length to draw. */
     const lineData = () => linesData(line.filter((segment) => segment.length > 1));
-    const heatData = () => heat ?? { type: 'FeatureCollection' as const, features: [] };
+    const heatData = () => ({ type: 'FeatureCollection' as const, features: heat?.features ?? [] });
     /** The dot where the walk began: the first point of its first segment, none before there is one. */
     const startData = () => ({
         type: 'Feature' as const,
@@ -624,6 +632,7 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
         // The trip that is pointed at is drawn once more, over the others and under the review.
         pointing ??= trackPointing(map, {
             tracks: () => ({ lines: tracks, owners: trackOwners }),
+            heat: () => heat,
             marker: (uuid) => markers.get(uuid)?.element,
             words: (uuid) => options.trackWords?.(uuid) ?? null,
             told: (uuid) => options.onTrack?.(uuid),
@@ -944,10 +953,19 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
         if (target instanceof Element && target.closest('.map-marker')) return event.preventDefault();
         if (event.defaultPrevented) return;
         // What is in front under a mouse is what a press there opens (`track-pointing.ts`); a finger has nothing in front.
-        const owner = pointing!.at(event.point);
+        const hits = heat ? new Set<string>() : undefined;
+        const owner = pointing!.at(event.point, hits);
         if (!owner) return;
         // Nothing drawn under the track answers the same press (the route finder's paths).
         event.preventDefault();
+        if (hits?.size) {
+            const walks = [...hits].flatMap((id) => heat!.groups.get(id)!);
+            if (walks.length > 1) {
+                walks.sort((a, b) => b.startedAtMs - a.startedAtMs);
+                options.onHeat?.(walks.map((walk) => walk.uuid));
+                return;
+            }
+        }
         options.onMarker?.(owner);
     });
     /** The dot the review's handle moves along its line: 8 px in `--here` with a 3 px white ring (R41). */
@@ -1262,6 +1280,7 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
 
         setHeatTrails(trails) {
             heat = trails;
+            pointing!.redrawn();
             fades!.heat.show(!!trails?.features.length, () => {
                 redraw(HEAT_SOURCE, heatData());
             });

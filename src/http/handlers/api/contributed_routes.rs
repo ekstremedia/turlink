@@ -266,11 +266,11 @@ impl Submission {
         user: &User,
         mut snapshot: Value,
         base: Option<&revisions::Base>,
-    ) -> laravel::Result<Prepared> {
-        let fixes = if let Some(trip) = self.trip_id {
+    ) -> laravel::Result<(Prepared, Vec<Uuid>)> {
+        let (fixes, places) = if let Some(trip) = self.trip_id {
             self.recording(user, trip).await?
         } else {
-            self.route.fixes()
+            (self.route.fixes(), vec![])
         };
         // A copy keeps the source and the credit of its parent, whatever the request called it.
         snapshot["source"] = json!(self.route.source);
@@ -281,9 +281,10 @@ impl Submission {
             base.apply(&mut snapshot, &user.username, self.walked)?;
         }
         let returning = self.finish == "return_same_way";
-        laravel::task::spawn_blocking(move || prepare(fixes, snapshot, returning))
+        let prepared = laravel::task::spawn_blocking(move || prepare(fixes, snapshot, returning))
             .await?
-            .or_abort(422)
+            .or_abort(422)?;
+        Ok((prepared, places))
     }
 
     fn cut(&self) -> laravel::Result<std::ops::RangeInclusive<usize>> {
@@ -293,7 +294,7 @@ impl Submission {
     }
 
     /// Use the current recording, with the same boundaries, heights and selected public places as the preview.
-    async fn recording(&self, user: &User, id: Uuid) -> laravel::Result<Vec<Fix>> {
+    async fn recording(&self, user: &User, id: Uuid) -> laravel::Result<(Vec<Fix>, Vec<Uuid>)> {
         let trip = Trip::lock(id).await?.or_abort(404)?;
         user.authorize(TripPolicy::update, &trip).await?;
         laravel::abort_if(trip.ended_at.is_none() || self.route.source != "walk", 422)?;
@@ -312,18 +313,27 @@ impl Submission {
         {
             invalid!("recording" => "api.error.invalid");
         }
+        // Match the private id as well as the submitted fields. Adjacent markers can share a position
+        // and a kind but have different visibility, names or notes. The ids never enter the snapshot.
+        let mut selected = Vec::new();
         if !self.route.places.is_empty() {
             let in_cut = place_filter(&stored, *cut.start(), *cut.end());
             let allowed: Vec<_> = TripPlace::of(&trip)
                 .await?
                 .into_iter()
                 .filter(|p| p.visible_at(user.share_hide_ends_m) && in_cut(p.along_m))
-                .map(|p| Place {
-                    kind: p.kind,
-                    name: p.name,
-                    note: p.note,
-                    lat: p.lat,
-                    lon: p.lon,
+                .map(|p| {
+                    let place = Place {
+                        kind: p.kind,
+                        name: p.name,
+                        note: p.note,
+                        lat: p.lat,
+                        lon: p.lon,
+                    };
+                    if self.route.places.contains(&place) {
+                        selected.push(p.uuid);
+                    }
+                    place
                 })
                 .collect();
             if self.route.places.iter().any(|p| !allowed.contains(p)) {
@@ -335,7 +345,7 @@ impl Submission {
                 fix.new_segment = false;
             }
         }
-        Ok(fixes)
+        Ok((fixes, selected))
     }
 }
 
@@ -466,12 +476,12 @@ async fn submit(user: User, target: Target, mut input: Submission) -> laravel::R
         if let Some(seconds) = wait {
             return Err(laravel::abort(429).with_header("retry-after", seconds.to_string()));
         }
-        let Prepared {
+        let (Prepared {
             snapshot,
             geom,
             preview,
             follow,
-        } = input.prepare_snapshot(&user, content, base.as_ref()).await?;
+        }, places) = input.prepare_snapshot(&user, content, base.as_ref()).await?;
         let id = existing.unwrap_or_else(laravel::str::uuid);
         let title = &input.route.title;
         let folded = fold(title);
@@ -503,7 +513,7 @@ async fn submit(user: User, target: Target, mut input: Submission) -> laravel::R
                 (None, Some(trip)) => ("trip", trip),
                 _ => laravel::abort!(422),
             };
-            super::route_photos::submit(owner, kind, subject, id, version, &input.photo_ids).await?;
+            super::route_photos::submit(owner, kind, subject, id, version, &input.photo_ids, &places).await?;
         }
         crate::community_mail::submitted(version).await?;
         Ok(private_json(StatusCode::OK, json!({"id":id,"revision":revision})))

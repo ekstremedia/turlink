@@ -28,8 +28,7 @@
     padding: 4px 8px 8px;
     border-bottom: 1px solid var(--line);
 }
-.route-source-filter select,
-.walker-details :is(input, textarea, select) {
+.route-source-filter select {
     min-height: 44px;
     min-width: 0;
     max-width: 100%;
@@ -40,13 +39,6 @@
     padding: 8px;
     font: inherit;
 }
-.walker-details form,
-.walker-details label {
-    display: grid;
-    gap: 10px;
-    min-width: 0;
-    overflow-wrap: anywhere;
-}
 .walker-details strong {
     color: var(--ink);
     font-weight: 700;
@@ -54,17 +46,14 @@
 .walker-details p {
     white-space: pre-line;
 }
-.walker-details .route-action {
-    min-height: 44px;
-    width: 100%;
+/* Large letters or a long language take a second line instead of being cut. */
+.btn.route-report {
+    padding-block: 8px;
     white-space: normal;
+}
+.report-detail .walker-note {
     overflow-wrap: anywhere;
-}
-.walker-details label {
-    gap: 4px;
-}
-.walker-details textarea {
-    resize: vertical;
+    white-space: pre-line;
 }
 .walker-note {
     border-inline-start: 3px solid var(--line);

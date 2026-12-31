@@ -6,6 +6,8 @@
 mod accounts;
 #[path = "support/later_read.rs"]
 mod later_read;
+#[path = "support/mail_layout.rs"]
+mod mail_layout;
 
 use accounts::{account, other_password, test_password};
 use app::mail::{Change, ResetPasswordMail, SecurityMail};
@@ -211,7 +213,7 @@ async fn the_whole_way_in_every_language(app: Application) -> laravel::Result<()
         let html = email.html().expect("an HTML body");
         assert!(html.contains(&format!(r#"<html lang="{}""#, locale.code())), "{html}");
         assert!(html.contains(locale.t("mail.reset.fallback")));
-        assert!(!html.contains("<img"), "a private link needs no remote assets");
+        assert!(mail_layout::pictures(email, "trailhead.jpg").is_empty());
         assert!(html.contains("TurLink"), "{html}");
         assert!(!html.contains("All rights reserved"), "{html}");
         let text = email.text().expect("a plain-text body");

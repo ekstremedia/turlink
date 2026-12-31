@@ -1,6 +1,7 @@
 // The trips of the map page (`trips/model.ts`): the ghosts and the footprints, the heatmap and the view it may ask for, the finder's
 // groups, the review and its play, following, and the trip's menu. Every request, the device's store and the position are fakes;
 // the core is the real WebAssembly one where distances matter (Nearby, Follow), a stand-in where they do not. Synthetic places only.
+import { heatAnswer } from './browse-fakes';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { createRecordCore, type RecordCore } from '../../resources/js/record/core';
 import {
@@ -92,7 +93,7 @@ async function setup(real = false): Promise<Setup> {
         fixes: {},
         tracks: {},
         lines: collection(),
-        heat: { status: 200, body: { cell_m: 50, cells: { lon: [], lat: [], n: [] } } },
+        heat: { status: 200, body: { trails: [] } },
         trip: { status: 404 },
         shared: { status: 404 },
         list: { status: 200, body: { trips: [], full: true, server_time: 'T' } },
@@ -342,17 +343,17 @@ describe('a view that would tell the server where a hidden zone is (R19)', () =>
     it('still has its heat, asked as the region it lies in: the very same question with a zone and without', async () => {
         const [near, far] = [await withZone(), await setup()];
         for (const it of [near, far]) it.set.settings = { ...it.set.settings, heat: true };
-        near.set.heat = { status: 200, body: { cell_m: 50, cells: { lon: [10.0613], lat: [60.0371], n: [2] } } };
+        near.set.heat = { status: 200, body: heatAnswer(2, [[10.0613, 60.0371]]) };
 
         await askedHeat(near, AT_HOME);
         await askedHeat(far, AT_HOME);
 
         expect(near.calls.heat).toEqual([{ bbox: '9.87500,59.87500,10.37500,60.37500', z: 13, friends: false }]);
         expect(far.calls.heat).toEqual(near.calls.heat);
-        expect(near.trips.state.heat).toMatchObject({ status: 'ready', cells: { n: [2] } });
+        expect(near.trips.state.heat).toMatchObject({ status: 'ready', trails: [{ parts: [{ n: 2 }] }] });
     });
 
-    it('asks no heat again while the view stays in the region, at any zoom that has the finest cells', async () => {
+    it('asks no heat again while the view stays in the region, at any zoom', async () => {
         const it = await setup();
         it.set.settings = { ...it.set.settings, heat: true };
         await askedHeat(it, AT_HOME);
@@ -360,10 +361,10 @@ describe('a view that would tell the server where a hidden zone is (R19)', () =>
         await askedHeat(it, { west: 10.2, south: 60.2, east: 10.22, north: 60.21, zoom: 13.2 });
         expect(it.calls.heat).toHaveLength(1);
 
-        // Out of it, or so far out that the cells are larger: a new question.
+        // Only leaving the covered region calls for another read.
         await askedHeat(it, { west: 10.4, south: 60.2, east: 10.42, north: 60.21, zoom: 14 });
         await askedHeat(it, { west: 10.3, south: 60.1, east: 10.5, north: 60.2, zoom: 12.5 });
-        expect(it.calls.heat.map(({ z }) => z)).toEqual([13, 13, 12]);
+        expect(it.calls.heat.map(({ z }) => z)).toEqual([13, 13]);
     });
 
     it('reuses one request across 100 settled pans and zooms, then checks again after a minute', async () => {
@@ -399,13 +400,13 @@ describe('a view that would tell the server where a hidden zone is (R19)', () =>
         for (const value of [west, south, east, north]) expect(value % 0.125).toBeCloseTo(0, 6);
     });
 
-    it('asks again for fine cells when a wide tilted view becomes small at the same zoom', async () => {
+    it('reuses the same walk geometry when zooming in on a wide tilted view', async () => {
         const it = await setup();
         it.set.settings = { ...it.set.settings, heat: true };
         await askedHeat(it, { west: 6, south: 57, east: 14, north: 63, zoom: 15 });
         await askedHeat(it, AT_HOME);
         expect(it.calls.heat[0]!.z).toBeLessThan(13);
-        expect(it.calls.heat[1]?.z).toBe(13);
+        expect(it.calls.heat).toHaveLength(1);
     });
 });
 
@@ -503,6 +504,39 @@ describe('the heat after a walk or a delete has reached the server', () => {
         expect(it.calls.heat).toHaveLength(1);
     });
 
+    it('clears a withdrawn walk opened from heat before the finder has listed it', async () => {
+        const answer = heatAnswer(1, [
+            [10, 60],
+            [10.01, 60],
+        ]);
+        Object.assign(answer.trails[0]!.walks[0]!, { owner_name: 'Birch', owner_username: 'birch' });
+        const it = await settled({
+            settings: { ...DEFAULT_SETTINGS, heat: true, heatFriends: true },
+            heat: { status: 200, body: answer },
+            trip: { status: 404 },
+        });
+        expect(it.trips.state.heat.trails).toHaveLength(1);
+        await it.trips.openReview('walk-0');
+        expect(it.calls.sharedList).toBe(0);
+        expect(it.calls.trip).toEqual(['walk-0']);
+        expect(it.trips.state.heat.trails).toBeNull();
+    });
+
+    it('opens a single visit from the server without inventing a line', async () => {
+        const it = await settled({
+            heat: { status: 200, body: heatAnswer(1, [[10, 60]]) },
+            trip: {
+                status: 200,
+                body: {
+                    trip: { uuid: 'walk-0', access: 'owner', name: 'Pine', started_at_ms: T0, ended_at_ms: T0 + 1000 },
+                    track: { lon: [10], lat: [60], starts: [0] },
+                },
+            },
+        });
+        await it.trips.openReview('walk-0');
+        expect(it.trips.state.review).toMatchObject({ status: 'ready', trip: { name: 'Pine', segments: [] } });
+    });
+
     it('restores heat on a stationary map after a friend recheck during a walk', async () => {
         const it = await settled({ settings: { ...DEFAULT_SETTINGS, heat: true, heatFriends: true } });
         it.set.walking = true;
@@ -521,13 +555,13 @@ describe('the heat after a walk or a delete has reached the server', () => {
     it('drops friends immediately when switched off during a walk and asks for only mine afterwards', async () => {
         const it = await settled({
             settings: { ...DEFAULT_SETTINGS, heat: true, heatFriends: true },
-            heat: { status: 200, body: { cell_m: 50, cells: { lon: [10], lat: [60], n: [2] } } },
+            heat: { status: 200, body: heatAnswer(2, [[10, 60]]) },
         });
-        expect(it.trips.state.heat.cells?.n).toEqual([2]);
+        expect(it.trips.state.heat.trails?.map((trail) => trail.parts[0]!.n)).toEqual([2]);
         it.set.walking = true;
         it.set.settings = { ...it.set.settings, heatFriends: false };
         await it.trips.refresh();
-        expect(it.trips.state.heat.cells).toBeNull();
+        expect(it.trips.state.heat.trails).toBeNull();
         expect(it.calls.heat).toHaveLength(1);
         it.set.walking = false;
         await it.trips.uploaded([]);
@@ -817,7 +851,7 @@ describe('leaving the page', () => {
 });
 
 describe('the heatmap', () => {
-    it('is not asked for while it is off, and then holds the cells the server gave', async () => {
+    it('is not asked for while it is off, and then holds the trails the server gave', async () => {
         const it = await setup();
         it.trips.viewSettled(view());
         await vi.advanceTimersByTimeAsync(SETTLE_MS);
@@ -825,10 +859,13 @@ describe('the heatmap', () => {
         expect(it.trips.state.heat.status).toBe('off');
 
         it.set.settings = { ...it.set.settings, heat: true, heatFriends: true };
-        it.set.heat = { status: 200, body: { cell_m: 50, cells: { lon: [10], lat: [60], n: [2] } } };
+        it.set.heat = { status: 200, body: heatAnswer(2, [[10, 60]]) };
         await it.trips.refresh();
         expect(it.calls.heat).toEqual([{ bbox: expect.any(String), z: 12, friends: true }]);
-        expect(it.trips.state.heat).toEqual({ status: 'ready', cells: { cellM: 50, lon: [10], lat: [60], n: [2] } });
+        expect(it.trips.state.heat).toMatchObject({
+            status: 'ready',
+            trails: [{ parts: [{ n: 2, line: [[10, 60]] }] }],
+        });
     });
 
     it('asks for the entire view at the finest zoom that fits its region in 64 tiles (R30)', async () => {
@@ -851,39 +888,39 @@ describe('the heatmap', () => {
         it.set.heat = { status: 422, body: { errors: { bbox: ['api.error.out_of_range'] } } };
         it.trips.viewSettled(view());
         await vi.advanceTimersByTimeAsync(SETTLE_MS);
-        expect(it.trips.state.heat).toEqual({ status: 'too-wide', cells: null });
+        expect(it.trips.state.heat).toEqual({ status: 'too-wide', trails: null });
 
         it.set.heat = { status: 500 };
         await it.trips.refresh();
-        expect(it.trips.state.heat).toEqual({ status: 'failed', cells: null });
+        expect(it.trips.state.heat).toEqual({ status: 'failed', trails: null });
 
         it.set.heat = { status: 200, body: { nonsense: true } };
         await it.trips.refresh();
         expect(it.trips.state.heat.status).toBe('failed');
 
-        it.set.heat = { status: 200, body: { cell_m: 50, cells: { lon: [], lat: [], n: [] } } };
+        it.set.heat = { status: 200, body: { trails: [] } };
         it.trips.viewSettled(view());
         await vi.advanceTimersByTimeAsync(SETTLE_MS);
         expect(it.trips.state.heat.status).toBe('ready');
     });
 
-    it('keeps the drawn cells while the next view is on its way, and drops them when the switch goes off', async () => {
+    it('keeps the drawn trails while the next view is on its way, and drops them when the switch goes off', async () => {
         const it = await setup();
         it.set.settings = { ...it.set.settings, heat: true };
-        it.set.heat = { status: 200, body: { cell_m: 50, cells: { lon: [10], lat: [60], n: [1] } } };
+        it.set.heat = { status: 200, body: heatAnswer(1, [[10, 60]]) };
         it.trips.viewSettled(view());
         await vi.advanceTimersByTimeAsync(SETTLE_MS);
         let release: (reply: Reply) => void = () => {};
         it.deps.api.heat = () => new Promise<Reply>((resolve) => (release = resolve));
         const asking = it.trips.refresh();
         expect(it.trips.state.heat.status).toBe('loading');
-        expect(it.trips.state.heat.cells).not.toBeNull();
-        release({ status: 200, body: { cell_m: 50, cells: { lon: [], lat: [], n: [] } } });
+        expect(it.trips.state.heat.trails).not.toBeNull();
+        release({ status: 200, body: { trails: [] } });
         await asking;
 
         it.set.settings = { ...it.set.settings, heat: false };
         await it.trips.refresh();
-        expect(it.trips.state.heat).toEqual({ status: 'off', cells: null });
+        expect(it.trips.state.heat).toEqual({ status: 'off', trails: null });
     });
 
     it('lets an answer that is overtaken go', async () => {
@@ -894,11 +931,11 @@ describe('the heatmap', () => {
         it.trips.viewSettled(view());
         await vi.advanceTimersByTimeAsync(SETTLE_MS);
         const second = it.trips.refresh();
-        waiting[1]!({ status: 200, body: { cell_m: 50, cells: { lon: [1], lat: [2], n: [3] } } });
+        waiting[1]!({ status: 200, body: heatAnswer(3, [[1, 2]]) });
         await second;
-        waiting[0]!({ status: 200, body: { cell_m: 50, cells: { lon: [9], lat: [9], n: [9] } } });
+        waiting[0]!({ status: 200, body: heatAnswer(9, [[9, 9]]) });
         await vi.advanceTimersByTimeAsync(0);
-        expect(it.trips.state.heat.cells?.lon).toEqual([1]);
+        expect(it.trips.state.heat.trails?.map((trail) => trail.parts[0]!.line[0]![0])).toEqual([1]);
     });
 });
 
@@ -1090,18 +1127,18 @@ describe('Shared with me', () => {
         async (held) => {
             const h = await setup();
             h.set.settings = { ...h.set.settings, heat: true, heatFriends: true };
-            const old = { status: 200, body: { cell_m: 50, cells: { lon: [10], lat: [60], n: [1] } } };
+            const old = { status: 200, body: heatAnswer(1, [[10, 60]]) };
             let finish!: (reply: Reply) => void;
             if (held) h.deps.api.heat = () => new Promise((resolve) => (finish = resolve));
             else h.set.heat = old;
             h.trips.viewSettled(view());
             await vi.advanceTimersByTimeAsync(SETTLE_MS);
-            if (!held) expect(h.trips.state.heat.cells?.lon).toEqual([10]);
-            h.deps.api.heat = async () => ({ status: 200, body: { cell_m: 50, cells: { lon: [], lat: [], n: [] } } });
+            if (!held) expect(h.trips.state.heat.trails?.map((trail) => trail.parts[0]!.line[0]![0])).toEqual([10]);
+            h.deps.api.heat = async () => ({ status: 200, body: { trails: [] } });
             await h.trips.loadFinder();
             if (held) finish(old);
             await vi.advanceTimersByTimeAsync(0);
-            expect(h.trips.state.heat.cells?.lon ?? []).toEqual([]);
+            expect(h.trips.state.heat.trails ?? []).toEqual([]);
         },
     );
 
@@ -3293,15 +3330,15 @@ describe('current rights to a friend’s finished walk', () => {
         async (mode) => {
             const h = await ready();
             h.set.settings = { ...h.set.settings, heat: true, heatFriends: true };
-            h.set.heat = { status: 200, body: { cell_m: 50, cells: { lon: [10], lat: [60], n: [1] } } };
+            h.set.heat = { status: 200, body: heatAnswer(1, [[10, 60]]) };
             h.trips.viewSettled(view());
             await vi.advanceTimersByTimeAsync(SETTLE_MS);
-            expect(h.trips.state.heat.cells).not.toBeNull();
+            expect(h.trips.state.heat.trails).not.toBeNull();
             let release!: (reply: Reply) => void;
             h.deps.api.heat = () => new Promise((resolve) => (release = resolve));
             const pending = h.trips.refresh();
             await vi.advanceTimersByTimeAsync(0);
-            h.deps.api.heat = async () => ({ status: 200, body: { cell_m: 50, cells: { lon: [], lat: [], n: [] } } });
+            h.deps.api.heat = async () => ({ status: 200, body: { trails: [] } });
             h.set.sharedList =
                 mode === 'revoked'
                     ? list()
@@ -3309,10 +3346,10 @@ describe('current rights to a friend’s finished walk', () => {
                       ? list({ ...trip, cut: { start_m: 500, end_m: 500, empty: false } })
                       : list(trip);
             await h.trips.loadFinder();
-            expect(h.trips.state.heat.cells?.lon ?? []).toEqual([]);
+            expect(h.trips.state.heat.trails ?? []).toEqual([]);
             release(h.set.heat);
             await pending;
-            expect(h.trips.state.heat.cells?.lon ?? []).toEqual([]);
+            expect(h.trips.state.heat.trails ?? []).toEqual([]);
         },
     );
     it('rechecks once for group fallback after the direct cut expires during a passive read', async () => {
@@ -3349,6 +3386,6 @@ describe('current rights to a friend’s finished walk', () => {
         await vi.advanceTimersByTimeAsync(0);
         expect(h.trips.state.review).toBeNull();
         expect(h.trips.state.shared).toEqual([]);
-        expect(h.trips.state.heat).toEqual({ status: 'off', cells: null });
+        expect(h.trips.state.heat).toEqual({ status: 'off', trails: null });
     });
 });

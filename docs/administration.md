@@ -90,15 +90,21 @@ photos. Reports need individual review. If any item has already been decided, th
 - Each moved place shows the distance in metres. Choose **Show move on map** to see **Before** and **After**
   together, joined by a dashed line. If moving one place is the only change, the map opens on it automatically.
 - Declining a proposal sends the reason to the editor. Taking a route down sends the reason to its owner.
-- A report can be published, resolved, or dismissed with a reason. A report about privacy can never be published.
+- Open a report to see the observation date, message, audience, optional pin and up to three photos. Press a
+  thumbnail to inspect the full image. Check the pictures for personal details before approving.
+- **Approve and publish** shows the message and its photos anonymously. A pin opens the dated report on the map.
+  **Only TurLink** and privacy reports cannot be published. **Accept without publishing** closes any pending
+  report privately. **Decline** requires a reason. The reply goes only to the sender with every decision.
+  Mark a published report as resolved to remove it and revoke its photo addresses.
 - A report belongs to the line it was made for. It stays when the author only corrects the text. Before you approve a
   version with another line, the page says how many published reports leave the route.
 - A report that waits for a line the route no longer has cannot be published. The page says which version it is about. If
   it still applies, dismiss it and ask the sender to report it again.
 
-With a real mailer, administrators get an email about each submission, and the sender one about the decision. For a
-report it holds neither its text nor its place, only a link to the route. For a route it holds the title, a drawing of
-the line with blue pins for places and, to administrators, the sender's username.
+With a real mailer, administrators get an email about each submission. The sender gets a receipt and a decision email.
+Each administrator gets alerts in the language of their last website sign-in, with Bokmål as the default.
+The report alert to administrators links to the queue and contains no message, location or photos. For a route it holds
+the title, a drawing of the line with blue pins for places and, to administrators, the sender's username.
 When an edit is published, the editor and the original uploader each receive the editor's note and one comparison
 in their own language. Purple cameras on the drawing mark the public photo positions on the updated route.
 The drawing highlights changed features and fades the rest. Photo changes count from the previous approval.

@@ -137,6 +137,10 @@ fn modules(route: &mut Router, locale: Locale) {
     route.get("/reviews/routes", reviews::routes);
     route.get("/reviews/routes/{route}", reviews::route);
     route.get("/reviews/routes/{route}/photos", reviews::route_photos);
+    route.get(
+        "/reviews/report-photos/{photo}/{size}",
+        crate::http::handlers::api::report_photos::review,
+    );
     route.get("/reviews/photos/{photo}", reviews::photo);
     route.post("/reviews/photos", reviews::moderate_photo);
 }

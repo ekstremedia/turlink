@@ -1,5 +1,6 @@
 <script lang="ts">
 // Keep the map and placement calculator in the same lazy gallery entry for the admin preview.
+export { default as ReportDialog } from '../components/routes/ReportDialog.vue';
 export { default as PlacementMap } from './PhotoMap.vue';
 export { positioner as measurePlacement } from './prepare';
 </script>

@@ -1,6 +1,10 @@
 {
     "web": [
         "changelog.note.map_playback",
+        "changelog.note.mail_design",
+        "changelog.note.report_dialog",
+        "changelog.note.heat_walks",
+        "changelog.note.walk_place_photos",
         "changelog.note.in_review_map",
         "changelog.note.live_approvals",
         "changelog.note.source_code",
