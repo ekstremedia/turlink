@@ -1433,7 +1433,7 @@
         "tests/support/trails.rs": "8644e59ac5a0f1b18eb26971",
         "tests/route_check.test.mjs": "72be00ccd687e7d1a0baf0a9",
         "tests/route_daily_check.test.mjs": "0ed7af5e25502400d59f2b26",
-        "tests/route_catalogue_logs.rs": "bd157530ae22cb2d33625a2c",
+        "tests/route_catalogue_logs.rs": "5dc005b8abf627c9795754b3",
         "tests/unit/favourites.test.ts": "7bf5491ce5c414219a9ef8bd",
         "tests/browser/route-favourites.spec.ts": "ad895228f389fcb075e41884",
         "tests/unit/route-gate.test.ts": "ace925517a9a15d41a3004df",

@@ -68,6 +68,22 @@ fn entries(log: &str) -> Vec<String> {
     entries
 }
 
+/// Whether an entry says this, apart from its moment: ten seconds past a minute, 10.6921 is a time and not a longitude.
+fn says(entries: &[String], text: &str) -> bool {
+    entries
+        .iter()
+        .filter_map(|entry| entry.split_once(' '))
+        .any(|(_moment, said)| said.contains(text))
+}
+
+#[test]
+fn a_moment_is_not_taken_for_a_coordinate() {
+    let log = |said: &str| entries(&format!("2026-12-31T10:27:10.692134Z DEBUG {said}"));
+    assert!(!says(&log("a search"), "10.6921"));
+    assert!(says(&log("a search from 10.692134"), "10.6921"));
+    assert!(says(&log("a statement\nWHERE x > 10.692134"), "10.6921"));
+}
+
 /// Stages, derives and publishes one trail under [`NAME`].
 async fn published() {
     let path = directory().join("trails.zip");
@@ -296,7 +312,7 @@ async fn neither_the_text_nor_the_area_is_logged_and_an_id_only_where_a_request_
     for corner in area {
         let written = format!("{corner}");
         assert!(
-            !log.contains(&written[..written.len().min(7)]),
+            !says(&said, &written[..written.len().min(7)]),
             "search coordinates appeared in the log"
         );
     }
