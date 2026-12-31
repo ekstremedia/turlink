@@ -10,6 +10,7 @@ import type { Row } from './finder';
 export function routesInReview({ shares, state }: Pick<Controller, 'shares' | 'state'>, may: () => Promise<boolean>) {
     const rows = shallowRef<Row[]>([]);
     let turn = 0;
+    let unread = false;
     /** Who may see them now: `null` for a guest, whose device asks for none. */
     const who = () => {
         const { account } = state;
@@ -40,15 +41,20 @@ export function routesInReview({ shares, state }: Pick<Controller, 'shares' | 's
         async load(before?: (gone: Row[]) => Promise<unknown>) {
             const mine = ++turn;
             const outcome = await read('', waitingList);
-            if (mine !== turn || !outcome.ok) return;
+            if (mine !== turn) return;
+            unread = !outcome.ok;
+            if (!outcome.ok) return;
             const now = outcome.value.routes.map((row) => ({ ...row, waiting: true as const }));
             const gone = rows.value.filter((old) => !now.some(({ id }) => id === old.id));
             if (gone.length) await before?.(gone);
             if (mine === turn) rows.value = now;
         },
+        /** The last read of the list failed, as without a network. */
+        unread: () => unread,
         /** Another account, or none. */
         forget() {
             turn++;
+            unread = false;
             rows.value = [];
         },
         open: (id: string): Promise<Outcome<WaitingAnswer>> =>
