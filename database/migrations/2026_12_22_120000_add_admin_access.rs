@@ -5,9 +5,8 @@
 //! ban (`User::ban`). `admin_actions` has no foreign keys on purpose: a row must outlive both the account it
 //! is about (that is what a delete leaves behind) and the administrator who made it. It holds no value a person typed, only ids, a word and field names (`models::AdminAction`).
 //!
-//! `passkeys.opens_admin` marks the passkeys that may open the panel's door: only one added on the site
-//! while the door was open. Any signed-in device can add a passkey without the password, so every other
-//! one, the existing rows included, logs in and no more.
+//! `passkeys.opens_admin` starts false for every existing row. A passkey can gain it at web registration
+//! while the panel is confirmed or by answering a separate challenge after the administrator password check.
 
 use laravel::db::Transaction;
 

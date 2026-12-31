@@ -5,6 +5,9 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Show the account email for password managers at the admin confirmation and submit silently filled passwords.
+  After confirming with the password, administrators can approve one existing passkey by using it (#76).
+
 - Run the full test suites once for what a pull request changes. A later update from `main` that leaves those changes as
   they were gets a short run. The label `full-ci` asks for everything, and `main` always gets it.
   A merge no longer stops the run on `main` of the one before it.

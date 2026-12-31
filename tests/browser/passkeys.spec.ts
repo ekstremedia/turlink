@@ -11,7 +11,8 @@ import { isIP } from 'node:net';
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
 import { axeViolations, faults, lowContrast, nameOf, tabThrough } from './accessibility';
 import { PASSWORD, register as registerAccount } from './accounts-support';
-import { databaseMissing } from './database';
+import { grant } from './administrator';
+import { databaseMissing, readMarker } from './database';
 import { watchForProblems } from './support';
 
 let clients = 0;
@@ -97,6 +98,54 @@ function expectNoProblems(problems: string[], baseURL: string, refusals = 0) {
         problems.filter((problem) => !logouts.includes(problem) && !refused.includes(problem) && !left.test(problem)),
     ).toEqual([]);
 }
+
+test('an administrator can approve an existing passkey after a silent password fill and use it next time', async ({
+    page,
+}) => {
+    test.skip(!readMarker(), 'needs the throwaway database for admin:grant');
+    await withoutAutofill(page);
+    await device(page);
+    const who = someone();
+    await register(page, who);
+    await section(page)
+        .getByRole('button', { name: t('nb', 'account.passkey.add') })
+        .click();
+    await expect(rows(page)).toHaveCount(1);
+    grant(who.username);
+
+    const target = '/admin/brukere?page=2';
+    await page.goto(target);
+    await expect(page).toHaveURL('/admin/bekreft');
+    const email = field(page, 'account.field.email');
+    await expect(email).toHaveValue(who.email);
+    await expect(email).toHaveAttribute('autocomplete', 'username');
+    await expect(email).not.toBeEditable();
+    const open = page.getByRole('button', { name: t('nb', 'admin.confirm.passkey') });
+    await expect(open).toHaveCount(0);
+    const password = field(page, 'account.field.password');
+    await expect(password).toHaveAttribute('autocomplete', 'current-password');
+    // Some managers set the DOM value without an input event.
+    await password.evaluate((input: HTMLInputElement, value) => (input.value = value), PASSWORD);
+    await page.getByRole('button', { name: t('nb', 'admin.confirm.submit'), exact: true }).click();
+    const approve = page.getByRole('button', { name: t('nb', 'admin.confirm.approve'), exact: true });
+    await expect(approve).toBeFocused();
+    await expect(page.getByRole('link', { name: t('nb', 'admin.confirm.skip') })).toHaveAttribute('href', target);
+    await approve.click();
+    await expect(page.getByRole('status')).toContainText(t('nb', 'admin.confirm.approved'));
+    await page.getByRole('link', { name: t('nb', 'admin.confirm.continue') }).click();
+    await expect(page).toHaveURL(target);
+
+    await page.goto('/profil');
+    await page.getByRole('button', { name: t('nb', 'account.profile.logout') }).click();
+    await expect(page).toHaveURL('/');
+    await page.goto('/logg-inn');
+    await page.getByRole('button', { name: t('nb', 'account.login.passkey') }).click();
+    await expect(page).toHaveURL('/profil');
+    await page.goto('/admin');
+    await expect(page).toHaveURL('/admin/bekreft');
+    await open.click();
+    await expect(page).toHaveURL('/admin');
+});
 
 test('register, add a passkey from the offer, rename it, log in with the button and remove it', async ({
     page,

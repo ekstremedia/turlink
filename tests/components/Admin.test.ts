@@ -12,11 +12,12 @@ import { mountPage, nextTick } from './mount';
 
 vi.mock('@inertiajs/vue3', async () => (await import('./inertia-stub')).inertiaModule);
 
-const passkeyApi = vi.hoisted(() => ({ supported: vi.fn(() => true), login: vi.fn() }));
+const passkeyApi = vi.hoisted(() => ({ supported: vi.fn(() => true), login: vi.fn(), approve: vi.fn() }));
 vi.mock('../../resources/js/account/passkeys', async (importOriginal) => ({
     ...(await importOriginal<typeof import('../../resources/js/account/passkeys')>()),
     passkeysSupported: passkeyApi.supported,
     loginWithPasskey: passkeyApi.login,
+    approveAdminPasskey: passkeyApi.approve,
 }));
 
 const LANGUAGES = [{ code: 'nb', name: 'Norsk bokmål', href: '/admin' }];
@@ -28,6 +29,7 @@ beforeEach(() => {
     localStorage.clear();
     passkeyApi.supported.mockReset().mockReturnValue(true);
     passkeyApi.login.mockReset();
+    passkeyApi.approve.mockReset();
     // jsdom has the dialog element but not its modal behaviour.
     HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
         this.setAttribute('open', '');
@@ -39,8 +41,8 @@ beforeEach(() => {
 
 const passkeyButton = (host: HTMLElement) =>
     [...host.querySelectorAll('button')].find((button) => button.textContent!.includes(nb['admin.confirm.passkey']));
-const confirmPage = async (passkeys: boolean, reenrol = false, canReset = true) => {
-    const host = mountPage(Confirm, { ...AUTH, passkeys, reenrol, canReset });
+const confirmPage = async (passkeys: boolean, canApprove = false, canReset = true) => {
+    const host = mountPage(Confirm, { ...AUTH, passkeys, canApprove, canReset });
     await nextTick();
     return host;
 };
@@ -68,6 +70,26 @@ describe('the door', () => {
         expect(inertia.visits[0]).toMatchObject({ method: 'post', url: '/profile/password-link' });
     });
 
+    it('identifies the signed-in account to password managers and submits a silent fill', async () => {
+        const host = await confirmPage(false);
+        const email = host.querySelector<HTMLInputElement>('input[autocomplete="username"]');
+        expect(email?.readOnly).toBe(true);
+        expect(email?.value).toBe(MARI.email);
+        expect(
+            host.querySelector('input:is(.keeper-ignore, [data-1p-ignore], [data-bwignore], [data-lpignore])'),
+        ).toBeNull();
+        const password = host.querySelector<HTMLInputElement>('input[autocomplete="current-password"]')!;
+        password.value = 'silently filled';
+        host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+        await nextTick();
+        expect(inertia.visits[0]!.data.password).toBe('silently filled');
+        expect(inertia.visits[0]!.data).not.toHaveProperty('email');
+        inertia.visits[0]!.refuse({ password: 'account.error.password_wrong' });
+        await nextTick();
+        expect(password.value).toBe('');
+        expect(document.activeElement).toBe(password);
+    });
+
     it('sends the password, and empties the field when it is refused', async () => {
         const host = await confirmPage(false);
 
@@ -88,7 +110,11 @@ describe('the door', () => {
     });
 
     it('stays in the language of its address', async () => {
-        const host = mountPage(Confirm, { ...AUTH, passkeys: false, reenrol: false }, { locale: 'en', messages: en });
+        const host = mountPage(
+            Confirm,
+            { ...AUTH, passkeys: false, canApprove: false },
+            { locale: 'en', messages: en },
+        );
 
         await submit(host, 'correct-horse');
 
@@ -115,8 +141,41 @@ describe('the door', () => {
         const host = await confirmPage(false, true);
 
         expect(passkeyButton(host)).toBeUndefined();
-        expect(host.textContent).toContain(nb['admin.confirm.reenrol']);
-        expect((await confirmPage(false)).textContent).not.toContain(nb['admin.confirm.reenrol']);
+        expect(host.textContent).toContain(nb['admin.confirm.hint']);
+        expect((await confirmPage(false)).textContent).not.toContain(nb['admin.confirm.hint']);
+    });
+
+    it('offers approval only when there is a passkey to approve and a browser that can use it', async () => {
+        await submit(await confirmPage(true, true), 'password');
+        expect(inertia.visits[0]!.data.offer_passkey).toBe(true);
+        passkeyApi.supported.mockReturnValue(false);
+        const host = await confirmPage(false, true);
+        expect(host.textContent).not.toContain(nb['admin.confirm.hint']);
+        await submit(host, 'password');
+        expect(inertia.visits[1]!.data.offer_passkey).toBe(false);
+    });
+
+    it('lets the administrator skip, retry a cancelled approval or continue after success', async () => {
+        inertia.page.flash = { admin_continue: '/admin/brukere?page=2' };
+        passkeyApi.approve.mockRejectedValueOnce(new PasskeyError('cancelled')).mockResolvedValueOnce(undefined);
+        const host = await confirmPage(false, true);
+        const link = () => host.querySelector('.admin-door a')!;
+        const button = host.querySelector<HTMLButtonElement>('.admin-door button')!;
+        expect(host.querySelector('input')).toBeNull();
+        expect(link().getAttribute('href')).toBe('/admin/brukere?page=2');
+        expect(link().textContent).toContain(nb['admin.confirm.skip']);
+        button.click();
+        await vi.waitFor(() =>
+            expect(host.querySelector('[role="alert"]')?.textContent).toBe(nb['account.error.passkey']),
+        );
+        button.click();
+        await vi.waitFor(() =>
+            expect(host.querySelector('[role="status"]')?.textContent).toContain(nb['admin.confirm.approved']),
+        );
+        expect(passkeyApi.approve).toHaveBeenCalledTimes(2);
+        expect(passkeyApi.login).not.toHaveBeenCalled();
+        expect(link().textContent).toContain(nb['admin.confirm.continue']);
+        expect(document.activeElement).toBe(link());
     });
 
     it("runs the passkey ceremony at the door's address and goes where the server says", async () => {

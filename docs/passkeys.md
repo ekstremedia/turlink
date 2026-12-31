@@ -55,6 +55,22 @@ An account can remove its last passkey, since the password still works. Removing
 signs out other devices but keeps the passkeys. Signing in and adding a passkey send a mail to a verified address. The
 [administration panel](administration.md#opening-the-panel) has a rule of its own.
 
+## Approve an existing passkey for administration
+
+At [the admin confirmation](administration.md#opening-the-panel) the email is read-only and identifies the account
+to password managers. The server checks the signed-in account's password. The profile's separate reminder still
+asks password managers to leave it alone because submitting it immediately starts adding a new credential.
+
+Only a password checked at the admin prompt in this session permits approval. Both requests must fall within the
+same two-hour confirmation. A login, a profile check, an approved passkey opening the panel and the local
+development shortcut give no such permission. The optional offer can be skipped.
+
+Approval has its own single-use, five-minute challenge. It lists only this account's unapproved passkeys. The
+server verifies the signed answer, checks the administrator role under the account lock, then checks ownership,
+eligibility and the counter under the credential lock. Only the answering row gains `opens_admin`. This does
+not extend the confirmation. A passkey added on the website during an open confirmation still gets the flag
+at registration. Revoking the role clears every flag in the same lock order.
+
 ## The site's own routes
 
 They also exist under `/nn`, `/en` and `/es`, and kept their addresses when the profile page moved to `/profil`. Like
@@ -68,6 +84,8 @@ an empty `204` from `/profile/confirm`. The others go back to the profile.
 | `PUT` and `DELETE /profile/passkeys/{id}` | Rename, remove |
 | `POST /profile/confirm` | Confirm with the password |
 | `POST /profile/confirm/passkey/options`, `POST /profile/confirm/passkey` | Confirm with a passkey |
+| `POST /admin/confirm/passkey/options`, `POST /admin/confirm/passkey` | Open the panel with an approved passkey |
+| `POST /admin/confirm/approve/options`, `POST /admin/confirm/approve` | Approve the existing passkey used for this challenge |
 
 The login page offers passkeys in the email field and with a button.
 
@@ -137,7 +155,7 @@ colons between, as in the setting.
 
 `tests/passkeys.rs` and `tests/api_passkeys.rs` run whole ceremonies against the app with a software authenticator that
 signs with real keys: expired and reused challenges, a wrong origin, counters, two sign-ins at once, limits and the
-association files. `tests/bans.rs` covers banned accounts.
+association files. `tests/bans.rs` covers banned accounts. `tests/admin.rs` checks approval and revocation.
 
 `tests/unit/passkeys.test.ts` tests the browser module, and `tests/browser/passkeys.spec.ts` the built app with Chrome's
 virtual authenticator. Try real phones and password managers by hand.
