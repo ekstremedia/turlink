@@ -5,6 +5,9 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Test fixed photo locations, missed map clicks and keyboard navigation in photo groups. Check that failed moderation
+  keeps the reviewer's reason and a refreshed queue keeps the decision attached to the right photo.
+
 - Stop coding agents that start a whole test suite locally, including browser retries that can select every test.
   Keep Rust package checks and the WebKit layout check focused. People and CI can still run the full suites.
 
