@@ -531,7 +531,10 @@ test('review local pictures, move a missing pin and return to the refreshed map 
     await expect(gallery).toBeHidden();
     expect(photos.map((photo) => photo.method)).toEqual(['manual', 'manual']);
     await expect(page.getByTestId('photo-carousel').locator('img')).toHaveCount(2);
-    await expect(page.locator('.photo-arrival img').first()).toBeVisible();
+    await expect(page.locator('.photo-anchor.arrives img').first()).toBeVisible();
     await expect(page.getByTestId('photo-carousel').locator('.photo-status')).toHaveCount(2);
-    await expect(page.locator('.photo-arrival img').first()).toHaveAttribute('src', /^\/account\/route-photos\//);
+    await expect(page.locator('.photo-anchor.arrives img').first()).toHaveAttribute(
+        'src',
+        /^\/account\/route-photos\//,
+    );
 });

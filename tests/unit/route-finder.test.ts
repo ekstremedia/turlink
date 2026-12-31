@@ -1576,6 +1576,21 @@ describe('a preview', () => {
         expect([state.preview, state.previewStatus]).toEqual([null, 'not_found']);
     });
 
+    it('is read for each decision, also while an answer from before it is on its way', async () => {
+        const finder = await opened();
+        finder.model.select(uuid(1));
+        await settle();
+        const give = finder.hold();
+        const early = finder.model.refresh();
+        await settle();
+        finder.queue.push({ body: previewOf(1, '13') }, { body: wholeOf(1, '13') });
+        await finder.model.refresh();
+        expect(finder.state.preview?.revision).toBe('13');
+        give({ body: previewOf(1) });
+        await early;
+        expect(finder.state.preview?.revision).toBe('13');
+    });
+
     it('that is left while it is read again stays left', async () => {
         const finder = await opened();
         finder.model.select(uuid(1));

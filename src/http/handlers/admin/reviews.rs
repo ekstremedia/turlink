@@ -689,7 +689,7 @@ pub async fn moderate(
     Ok(Json(json!({ "status": status })))
 }
 
-/// Pending map thumbnails for one public route, behind the same guards as individual reviews.
+/// Pending map thumbnails and suggested places for one public route, behind the same guards as individual reviews.
 pub async fn route_photos(Params(route): Params<String>) -> laravel::Result<Json<Value>> {
     let route = parse_id(&route)?;
     let publication = publish::photo_publication().await?;
@@ -703,7 +703,8 @@ pub async fn route_photos(Params(route): Params<String>) -> laravel::Result<Json
     )
     .select_as::<Value>()
     .await?;
-    Ok(Json(json!({"photos":photos})))
+    let places = community::suggested_places(route, None).await?;
+    Ok(Json(json!({"photos":photos, "places":places})))
 }
 
 /// Request a small rendition for a queue row and the full image for inspection.

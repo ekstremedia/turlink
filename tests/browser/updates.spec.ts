@@ -1,4 +1,5 @@
 // Real private subscriptions. Only the isolated fixture can stop processes or edit database sessions.
+import nb from '../../lang/nb.json' with { type: 'json' };
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
@@ -386,6 +387,23 @@ test('admin reviews follow submissions and decisions in another tab over the pri
     });
 });
 
+/** What was green in the page since now. It lasts a moment, which a look now and then can miss. */
+async function approvals(page: Page) {
+    await page.evaluate(() => {
+        const green = ((window as unknown as { green: string[] }).green = []) as string[];
+        const look = () => {
+            for (const part of document.querySelectorAll('.just-approved, .route-suggested.approved'))
+                green.push(part.className.replace(' arrives', ''));
+        };
+        new MutationObserver(look).observe(document.body, {
+            subtree: true,
+            childList: true,
+            attributeFilter: ['class'],
+        });
+    });
+    return () => page.evaluate(() => (window as unknown as { green: string[] }).green);
+}
+
 test('an approved photo turns green on every open map of its route, and an approved name takes the old one’s place', async ({
     browser,
 }) => {
@@ -421,15 +439,11 @@ test('an approved photo turns green on every open map of its route, and an appro
         const waiting = own.locator('.route-photo-marker.awaiting-review');
         await expect(waiting).toBeVisible({ timeout: 15_000 });
         await expect(other.locator('.route-photo-marker')).toHaveCount(0);
-        await waiting.evaluate((marker) => {
-            const seen = ((window as unknown as { looks: string[] }).looks = []) as string[];
-            new MutationObserver(() => seen.push(marker.className)).observe(marker, { attributeFilter: ['class'] });
-        });
+        const seen = await approvals(own);
         await decide('photos', { id: photo, action: 'approve' });
-        await expect(own.locator('.route-photo-marker.just-approved')).toBeVisible();
         await expect(other.locator('.route-photo-marker')).toBeVisible();
-        const looks = () => own.evaluate(() => (window as unknown as { looks: string[] }).looks.at(-1));
-        await expect.poll(looks).toBe('route-photo-marker');
+        await expect.poll(seen).toContain('route-photo-marker just-approved');
+        await expect(own.locator('.route-photo-marker')).toHaveClass('route-photo-marker');
         await expect(own.getByTestId('photo-carousel').locator('.photo-status')).toHaveCount(0);
 
         // A new version, sent in by somebody else, is shown without a press.
@@ -438,17 +452,46 @@ test('an approved photo turns green on every open map of its route, and an appro
             `WITH next AS (
                 INSERT INTO contributed_route_versions(route_id,revision,snapshot,title,folded,activity,geom,preview,
                     follow_line,locale,terms,submitted_by,base_revision)
-                SELECT route_id,revision+1,jsonb_set(snapshot,'{title}','"Synthetic summit"'),'Synthetic summit',
+                SELECT route_id,revision+1,snapshot || jsonb_build_object('title','Synthetic summit','places',
+                        snapshot->'places' || '[{"kind":"bench","name":"Test bench","note":"A view","lat":60.003,"lon":10.004}]'::jsonb),
+                    'Synthetic summit',
                     'synthetic summit',activity,geom,preview,follow_line,locale,terms,${walker.id},revision
                   FROM contributed_route_versions WHERE id=${edit.version_id} RETURNING id)
              UPDATE contributed_routes SET latest_version=(SELECT id FROM next) WHERE id='${route}'`,
         );
         const next = await stack.sql(`SELECT latest_version FROM contributed_routes WHERE id='${route}'`);
+        // Its place waits on the map of the one who sent it and of an administrator, and opens like any other.
+        const bench = (page: Page) =>
+            page.getByRole('button', { name: 'Test bench', exact: true }).and(page.getByTestId('route-place-pin'));
+        for (const { sockets } of events) expect(sockets).toHaveLength(1);
+        const [mine, reviewer] = [other, admin.page];
+        for (const page of [mine, reviewer]) {
+            await page.goto('/kart?r=' + route);
+            await expect(bench(page)).toHaveClass(/awaiting-review/, { timeout: 15_000 });
+        }
+        await expect(own.getByTestId('route-place-pin').first()).toBeVisible();
+        await expect(bench(own)).toHaveCount(0);
+        await bench(mine).hover();
+        // Over the weather and all else that stands on the map.
+        expect(await mine.getByTestId('route-place-tooltip').evaluate((tip) => tip.matches(':popover-open'))).toBe(
+            true,
+        );
+        await bench(mine).click();
+        const dialog = mine.getByTestId('route-place-dialog');
+        await expect(dialog.getByRole('status')).toHaveText(nb['photos.pending']);
+        await expect.poll(events[1]!.joined, JOINING).toBe(4);
+        const turned = await approvals(mine);
         await decide('routes', { ids: [Number(next)], action: 'approve_selected' });
+        await expect
+            .poll(turned)
+            .toEqual(expect.arrayContaining(['route-suggested approved', 'route-place-pin just-approved']));
+        await expect(dialog.getByRole('status')).toHaveCount(0);
+        await expect(dialog).toBeVisible();
+        await expect(bench(mine)).not.toHaveClass(/approv/);
+        for (const page of [own, other]) await expect(bench(page)).toBeVisible();
         for (const page of [own, other]) {
             await expect(page.locator('h2[data-testid="route-preview-title"]')).toHaveText('Synthetic summit');
         }
-        for (const { sockets } of events) expect(sockets).toHaveLength(1);
     });
 });
 

@@ -29,7 +29,7 @@ import {
     type Photo,
     type PhotoTarget,
 } from './client';
-import type { Mark } from './markers';
+import type { Mark } from './marks';
 import { PhotoError, positioner, prepare, type PhotoPlace, type PhotoRoute } from './prepare';
 import '../../css/route-photos.css';
 

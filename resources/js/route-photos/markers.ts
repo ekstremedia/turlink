@@ -1,46 +1,55 @@
 // A route's placed photos only. The gallery and EXIF reader stay out of the map layer.
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import { together } from '../map/together';
+import { lift } from '../map/top-layer';
 import type { LatLon } from '../record/types';
-import { thumbnail, ownPhotos, reviewPhotos, type Photo, type PhotoTarget } from './client';
+import { thumbnail, ownAlbum, reviewAlbum, type Album, type Photo, type PhotoTarget } from './client';
+import type { Mark } from './marks';
 import type { I18n } from '../i18n';
 import { loadCommunityTexts } from '../community';
-import { canMove, settled } from '../motion';
+import { canMove, depart, settled } from '../motion';
 import '../../css/route-photo-markers.css';
 
 export { default as PhotoCarousel } from './PhotoCarousel.vue';
 export { publicPhotos } from './client';
 
 /** Keep the account client out of guest previews and the offline editor. */
-export async function pendingPhotos(
+export async function pendingAlbum(
     target: PhotoTarget,
     signal: AbortSignal,
     retire: () => void,
     admin = false,
-): Promise<Photo[]> {
+): Promise<{ photos: Photo[]; places?: Album['places'] }> {
+    const nothing = { photos: [] };
     try {
         const { libraryAccount } = await import('../route-library/account');
-        if (signal.aborted) return [];
+        if (signal.aborted) return nothing;
         const account = await libraryAccount(signal, retire);
-        if (!account?.current()) return [];
-        const [own, queue] = await Promise.all([ownPhotos(account, target), admin ? reviewPhotos(target, signal) : []]);
-        if (!account.current()) return [];
-        const ids = new Set(queue.map((photo) => photo.id));
+        if (!account?.current()) return nothing;
+        const [own, queue] = await Promise.all([
+            ownAlbum(account, target),
+            admin ? reviewAlbum(target, signal) : undefined,
+        ]);
+        if (!account.current()) return nothing;
+        const queued = queue?.photos ?? [];
+        // An admin gets everybody's, their own among them.
+        const places = queue?.places ?? own.places;
+        const ids = new Set(queued.map((photo) => photo.id));
         const pending = [
-            ...queue,
-            ...own.filter((photo) => photo.review === 'pending' && !ids.has(photo.id)).reverse(),
+            ...queued,
+            ...own.photos.filter((photo) => photo.review === 'pending' && !ids.has(photo.id)).reverse(),
         ];
-        if (pending.length) {
+        if (pending.length || places.length) {
             const check = () => {
                 if (!account.current()) retire();
             };
             window.addEventListener('storage', check, { signal });
             window.addEventListener('pageshow', check, { signal });
         }
-        return pending;
+        return { photos: pending, places };
     } catch {
         // A private request must not prevent the public markers from loading.
-        return [];
+        return nothing;
     }
 }
 
@@ -52,8 +61,6 @@ export interface PhotoPin extends LatLon {
     /** It was approved a moment ago, while it was on show. */
     mark?: Mark;
 }
-/** What an approval does to a photo on show: green for a moment, and then the ordinary white. */
-export type Mark = 'approved' | 'fading';
 
 /** Only visible, placed pins can appear automatically on a selected route. */
 export function publicPins(photos: Photo[], marks?: ReadonlyMap<string, Mark>): PhotoPin[] {
@@ -206,7 +213,12 @@ function expand(
             labels();
         })
         .catch(() => {});
+    const middle = anchor.getBoundingClientRect();
     anchor.append(strip);
+    if (lift(strip)) {
+        strip.style.left = middle.left + middle.width / 2 + 'px';
+        strip.style.top = middle.top + middle.height / 2 + 'px';
+    }
     // The surface can be shifted away from a screen edge without moving the point on the route.
     const rect = strip.getBoundingClientRect();
     const frame = anchor.parentElement!.getBoundingClientRect();
@@ -263,7 +275,7 @@ export function showPins(
     function marker(ids: string[]) {
         const anchor = document.createElement('div');
         anchor.className = 'photo-anchor';
-        if (arrivals.delete(ids[0]!)) anchor.classList.add('comes', 'from-below', 'photo-arrival');
+        if (arrivals.delete(ids[0]!)) anchor.classList.add('arrives');
         const chosen = selected && ids[0] === photos[0]?.id;
         anchor.dataset.testid = chosen ? 'route-photo-pin' : 'route-photo-marker';
         const button = document.createElement('button');
@@ -319,7 +331,7 @@ export function showPins(
         for (const [id, { anchor }] of visible) {
             const point = pins.get(id)!;
             const { x, y } = map.project([point.lon, point.lat]);
-            anchor.style.transform = `translate(${x}px,${y}px)`;
+            anchor.style.translate = `${x}px ${y}px`;
         }
     }
     function draw() {
@@ -338,7 +350,8 @@ export function showPins(
         const keep = new Set(groups.map((group) => group[0]!));
         for (const [id, { anchor }] of visible) {
             if (keep.has(id)) continue;
-            anchor.remove();
+            if (pins.has(id)) anchor.remove();
+            else depart(anchor);
             visible.delete(id);
         }
         for (const ids of groups) {
@@ -356,7 +369,7 @@ export function showPins(
     function update(next: PhotoPin[], added = new Set<string>()) {
         const before = placed();
         photos = next;
-        arrivals = added;
+        arrivals = new Set([...added, ...next.flatMap(({ id }) => (pins.has(id) ? [] : [id]))]);
         pins.clear();
         for (const pin of next) {
             pins.set(pin.id, pin);
@@ -379,7 +392,7 @@ export function showPins(
         map.off('move', move);
         map.off('moveend', draw);
         map.off('resize', draw);
-        for (const { anchor } of visible.values()) anchor.remove();
+        for (const { anchor } of visible.values()) depart(anchor);
         visible.clear();
     }
     return Object.assign(remove, { update });

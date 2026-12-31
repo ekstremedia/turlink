@@ -5,7 +5,7 @@ import AppIcon from '../components/ui/AppIcon.vue';
 import { loadCommunityTexts } from '../community';
 import { useI18n, type I18n } from '../i18n';
 import { thumbnail, type Photo } from './client';
-import type { Mark } from './markers';
+import type { Mark } from './marks';
 
 defineProps<{ photos: Photo[]; busy: boolean; marks?: ReadonlyMap<string, Mark> }>();
 const emit = defineEmits<{ open: [id: string]; highlight: [id?: string] }>();

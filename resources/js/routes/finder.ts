@@ -997,6 +997,27 @@ export function createRouteFinder({
         state.late = state.followed = state.elsewhere = state.middle = state.waiting = state.allowed = false;
     }
 
+    /**
+     * The route on show, read again. A new version takes its place where the person is, without a word of loading; the map
+     * stays as it is. Nothing that was started is called off for less. A read under way may have begun before the decision, so
+     * each one is its own.
+     */
+    async function refresh() {
+        const row = state.selected;
+        const shown = state.preview;
+        if (!row || !shown || state.previewStatus !== 'ready' || state.following === 'loading') return;
+        const mine = previewTurn;
+        const outcome = await client.preview(row.id, isListed(row) ? { latest: true } : { alone: true });
+        if (mine !== previewTurn || state.preview !== shown) return;
+        if (!outcome.ok) return void (outcome.why === 'not_found' && gone(row.id));
+        if (outcome.value.revision === shown.revision) return;
+        dropWhole();
+        callOff();
+        state.part = null;
+        state.preview = outcome.value;
+        void fetchWhole(row, outcome.value.revision, mine);
+    }
+
     return {
         state,
         /**
@@ -1067,25 +1088,7 @@ export function createRouteFinder({
             // Of what the map shows, where that is another area by now, and after a list that ended.
             else if (asked) again(state.status === 'ended' || state.elsewhere ? null : asked);
         },
-        /**
-         * A reviewer decided something about the route on show. A new version takes its place where the person is, without a
-         * word of loading; the map stays as it is. Nothing that was started is called off for less.
-         */
-        async refresh() {
-            const row = state.selected;
-            const shown = state.preview;
-            if (!row || !shown || state.previewStatus !== 'ready' || state.following === 'loading') return;
-            const mine = previewTurn;
-            const outcome = await client.preview(row.id, isListed(row) ? { latest: true } : { alone: true });
-            if (mine !== previewTurn || state.preview !== shown) return;
-            if (!outcome.ok) return void (outcome.why === 'not_found' && gone(row.id));
-            if (outcome.value.revision === shown.revision) return;
-            dropWhole();
-            callOff();
-            state.part = null;
-            state.preview = outcome.value;
-            void fetchWhole(row, outcome.value.revision, mine);
-        },
+        refresh,
         /** The one button of a list that did not all come: the rest from where it stopped. */
         fetchRest() {
             if (state.status !== 'ready' || state.rest === null || state.rest === 'coming') return;

@@ -81,6 +81,27 @@ fn require_revision(asked: &str, current: i64) -> laravel::Result<()> {
     Ok(())
 }
 
+/// The places a version in review adds to a public route, or puts somewhere new. With an account, only what that person sent
+/// in: nobody but the sender and an administrator may know of them.
+pub(crate) async fn suggested_places(route: Uuid, sender: Option<i64>) -> laravel::Result<Vec<Value>> {
+    db::query!(
+        "SELECT jsonb_build_object('kind', s.place->'kind', 'name', s.place->'name', 'note', s.place->'note',
+                                   'lon', s.place->'lon', 'lat', s.place->'lat')
+           FROM contributed_routes r JOIN contributed_route_versions v ON v.id = r.latest_version
+           JOIN public_contributed_routes p ON p.route_id = r.id
+           LEFT JOIN users e ON e.id = v.submitted_by
+          CROSS JOIN LATERAL jsonb_array_elements(v.metadata->'places') WITH ORDINALITY s(place, position)
+          WHERE r.id = {route} AND v.status = 'pending' AND e.banned_at IS NULL
+            AND (v.base_revision IS NULL OR v.submitted_by IS NOT NULL)
+            AND ({sender}::bigint IS NULL OR coalesce(v.submitted_by, r.owner_id) = {sender})
+            AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(p.metadata->'places') o(place)
+                             WHERE o.place->'lon' = s.place->'lon' AND o.place->'lat' = s.place->'lat')
+          ORDER BY s.position"
+    )
+    .select_as::<Value>()
+    .await
+}
+
 /// Remove missing labels in a response copy only, keeping the submitted snapshot intact.
 pub(crate) fn present_changes(route: &mut Value) {
     if let Some(Value::String(text)) = route.get_mut("changes")

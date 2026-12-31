@@ -42,6 +42,25 @@
         opacity: 0;
     }
 }
+/* What turns up while the page is open, such as a pin on the map: it grows softly into its place, and shrinks as it goes
+   (`depart`). Its place is its own `translate`, which moves with the map and never eases. */
+.arrives,
+.departs {
+    transition:
+        scale var(--t-screen) var(--ease),
+        opacity var(--t-screen) var(--ease);
+}
+.departs {
+    scale: 0.6;
+    opacity: 0;
+    pointer-events: none;
+}
+@starting-style {
+    .arrives {
+        scale: 0.6;
+        opacity: 0;
+    }
+}
 /* A closed dialog where the browser has no `overlay`: `AppDialog` shows it once more, as an inert popover. It starts from where
    the open one stood, and goes (base.css). */
 @starting-style {

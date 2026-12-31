@@ -1,6 +1,7 @@
 // The approved places of one synthetic route share the map with reports and the draft report pin.
 import { expect, it, vi } from 'vite-plus/test';
-import { drawRoutePins } from '../../resources/js/map/route-pins';
+import { nextTick, shallowRef } from 'vue';
+import { drawRoutePins, type PinState } from '../../resources/js/map/route-pins';
 import { fakeMap } from './fake-map';
 
 vi.mock('../../resources/js/place-icons', async (original) => ({
@@ -198,10 +199,10 @@ it('preserves pan and touch gestures, and follows the camera only until the prev
         button.dispatchEvent(new Event(event, { bubbles: true }));
     expect(gestures).toHaveBeenCalledTimes(6);
     expect(open).not.toHaveBeenCalled();
-    expect(button.style.transform).toBe('translate(378px, 278px)');
+    expect(button.style.translate).toBe('378px 278px');
     camera.lng = 11;
     fire('move');
-    expect(button.style.transform).toBe('translate(-622px, 278px)');
+    expect(button.style.translate).toBe('-622px 278px');
     expect(button.inert).toBe(true);
     camera.lng = 10;
     fire('move');
@@ -209,7 +210,7 @@ it('preserves pan and touch gestures, and follows the camera only until the prev
     remove();
     camera.lng = 12;
     fire('move');
-    expect(button.style.transform).toBe('translate(378px, 278px)');
+    expect(button.style.translate).toBe('378px 278px');
 });
 
 it('leaves public places visible but lets the report picker take the next map click', () => {
@@ -222,4 +223,40 @@ it('leaves public places visible but lets the report picker take the next map cl
     const none = drawRoutePins(map, [], [], null, vi.fn(), fallback);
     expect(canvas.childElementCount).toBe(0);
     none();
+});
+
+it('changes the colour of a pin in place, and lets only what is new arrive', async () => {
+    const { map, canvas } = setup();
+    const states = shallowRef<(PinState | undefined)[]>([undefined, 'pending']);
+    const draw = (some = places) =>
+        drawRoutePins(map, some, [], null, vi.fn(), fallback, undefined, (index) => states.value[index]);
+    const looks = () =>
+        [...canvas.querySelectorAll('button')].map((pin) => pin.className.replace('route-place-pin', '').trim());
+    Object.assign(HTMLElement.prototype, { getAnimations: () => [] });
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    try {
+        const first = draw(places.slice(0, 1));
+        expect(looks()).toEqual(['arrives']);
+        // The next version is drawn in the same turn. The place it has too was never away.
+        first();
+        const second = draw();
+        expect(looks()).toEqual(['', 'arrives awaiting-review']);
+        const pin = canvas.querySelectorAll('button')[1];
+        states.value = [undefined, 'approved'];
+        await nextTick();
+        expect(looks()).toEqual(['', 'arrives just-approved']);
+        states.value = [undefined, 'fading'];
+        await nextTick();
+        states.value = [];
+        await nextTick();
+        expect(looks()).toEqual(['', 'arrives']);
+        expect(canvas.querySelectorAll('button')[1]).toBe(pin);
+        second();
+        await Promise.resolve();
+        expect(pin!.classList.contains('departs')).toBe(true);
+        await vi.waitFor(() => expect(canvas.childElementCount).toBe(0));
+    } finally {
+        delete (HTMLElement.prototype as Partial<HTMLElement>).getAnimations;
+        vi.unstubAllGlobals();
+    }
 });

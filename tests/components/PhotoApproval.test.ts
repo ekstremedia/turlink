@@ -11,7 +11,14 @@ import { mountPage, unmountPages } from './mount';
 
 const id = '00000000-0000-4000-8000-000000000001';
 const place = (n: number) => ({ method: 'manual', lon: 10 + n, lat: 60 });
-const world = vi.hoisted(() => ({ open: [] as object[], waiting: [] as object[], lost: false, reads: 0 }));
+const world = vi.hoisted(() => ({
+    open: [] as object[],
+    waiting: [] as object[],
+    places: [] as object[],
+    lost: false,
+    known: true,
+    reads: 0,
+}));
 vi.mock('../../resources/js/community', () => ({ loadCommunityTexts: async (i: unknown) => i }));
 vi.mock('../../resources/js/account', async (original) => ({
     ...(await original<object>()),
@@ -24,9 +31,11 @@ vi.mock('../../resources/js/route-photos/client', async (original) => ({
         if (world.lost) throw new Error('offline');
         return world.open;
     },
-    ownPhotos: async () => world.waiting,
+    ownAlbum: async () => ({ photos: world.waiting, places: world.places }),
 }));
-vi.mock('../../resources/js/route-library/account', () => ({ libraryAccount: async () => ({ current: () => true }) }));
+vi.mock('../../resources/js/route-library/account', () => ({
+    libraryAccount: async () => ({ current: () => world.known }),
+}));
 
 const a = { id: 'a', ...place(0) };
 const b = { id: 'b', ...place(0.2) };
@@ -41,7 +50,7 @@ beforeEach(() => {
             disconnect() {}
         },
     );
-    Object.assign(world, { open: [b], waiting: [{ ...a, review }], lost: false, reads: 0 });
+    Object.assign(world, { open: [b], waiting: [{ ...a, review }], places: [], lost: false, known: true, reads: 0 });
 });
 afterEach(() => {
     unmountPages();
@@ -109,9 +118,23 @@ it('reads for its own route, and without a socket only while something is in rev
     expect(world.reads).toBe(3);
 });
 
-it('keeps the public photos and no private one when the reading fails', async () => {
+it('keeps what waits while the public list of the old version is refused, and turns it green with the new', async () => {
     const { markers, statuses } = await opened();
-    world.lost = true;
+    // The approval of a new version makes the old one's list a 409, before the page has the new version.
+    Object.assign(world, { open: [b, a], waiting: [], lost: true });
+    routeDecided({ id });
+    await vi.waitFor(() => expect(world.reads).toBe(2));
+    await new Promise((done) => setTimeout(done, 20));
+    expect(markers()).toHaveLength(2);
+    expect(statuses()).toEqual([nb['photos.pending']]);
+    world.lost = false;
+    routeDecided({ id });
+    await vi.waitFor(() => expect(statuses()).toEqual([nb['photos.approved']]));
+});
+
+it('keeps the public photos and no private one when nothing can be read and the account is not known', async () => {
+    const { markers, statuses } = await opened();
+    Object.assign(world, { lost: true, known: false });
     routeDecided({ id });
     await vi.waitFor(() => expect(markers()).toHaveLength(1));
     expect(statuses()).toEqual([]);

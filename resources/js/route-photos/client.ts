@@ -14,6 +14,21 @@ export interface PhotoMarker {
     name: string;
 }
 
+/** A place that a version in review adds to the route, or puts somewhere new. */
+export interface Suggested {
+    kind: string;
+    name: string | null;
+    note: string | null;
+    lon: number;
+    lat: number;
+}
+
+/** What waits for a reviewer on one route, as far as this person may see it. */
+export interface Album {
+    photos: Photo[];
+    places: Suggested[];
+}
+
 /** Uploads belong to a saved plan, the selected catalogue route, or an owned walk. */
 export interface PhotoTarget {
     /** Available captions for photos opened from the whole route, without filtering that album. */
@@ -87,9 +102,34 @@ function photos({ status, body }: Reply, max: number): Photo[] {
     return list;
 }
 
+const isText = (value: unknown) => value === null || typeof value === 'string';
+/** They come along with the photos. A list that is not understood is left out, and the photos stay. */
+function suggestions(body: Reply['body']): Suggested[] {
+    const list: unknown = body?.places;
+    if (!Array.isArray(list) || list.length > 50) return [];
+    return list.every(
+        (place: Partial<Suggested> | null) =>
+            !!place &&
+            typeof place.kind === 'string' &&
+            isText(place.name) &&
+            isText(place.note) &&
+            typeof place.lon === 'number' &&
+            Math.abs(place.lon) <= 180 &&
+            typeof place.lat === 'number' &&
+            Math.abs(place.lat) <= 90,
+    )
+        ? list
+        : [];
+}
+
 /** Only the private response decides which rows can be edited, including older uploads outside the public list. */
 export async function ownPhotos(account: Account, target: PhotoTarget): Promise<Photo[]> {
-    return photos(await account.api.routes('GET', collection(target)), MAX_PHOTOS);
+    return (await ownAlbum(account, target)).photos;
+}
+/** The same answer, with the places the person has suggested on a public route. */
+export async function ownAlbum(account: Account, target: PhotoTarget): Promise<Album> {
+    const reply = await account.api.routes('GET', collection(target));
+    return { photos: photos(reply, MAX_PHOTOS), places: suggestions(reply.body) };
 }
 
 /** Check the camera GPS even if the pin moved, or the device gained a hidden zone after upload. */
@@ -202,8 +242,8 @@ export async function deletePhoto(account: Account, photo: Photo) {
 }
 
 /** A locked panel must never redirect a walker away from a route during a background read. */
-export async function reviewPhotos(target: PhotoTarget, signal: AbortSignal): Promise<Photo[]> {
-    if (target.kind !== 'route' || !publicId(target.id)) return [];
+export async function reviewAlbum(target: PhotoTarget, signal: AbortSignal): Promise<Album | undefined> {
+    if (target.kind !== 'route' || !publicId(target.id)) return;
     try {
         const response = await fetch(`/admin/reviews/routes/${target.id}/photos`, {
             signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
@@ -211,12 +251,16 @@ export async function reviewPhotos(target: PhotoTarget, signal: AbortSignal): Pr
             cache: 'no-store',
             redirect: 'error',
         });
-        if (!response.ok) return [];
-        return photos({ status: response.status, body: await response.json() }, 100)
-            .filter((photo) => photo.review === 'pending')
-            .map((photo) => ({ ...photo, forReview: true }));
+        if (!response.ok) return;
+        const reply = { status: response.status, body: await response.json() };
+        return {
+            photos: photos(reply, 100)
+                .filter((photo) => photo.review === 'pending')
+                .map((photo) => ({ ...photo, forReview: true })),
+            places: suggestions(reply.body),
+        };
     } catch {
-        return [];
+        // The map does without.
     }
 }
 

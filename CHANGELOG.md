@@ -5,6 +5,12 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Show a suggested place on the map of its route, for the person who sent it and for administrators, with a gold ring and
+  a clock until it is reviewed. It opens like any other place. Approved, it turns green and then looks like the rest.
+  Pins and photos that arrive while a map is open now ease in, and `docs/design.md` says so for the whole site.
+
+- Lay the tooltip of a place and the strip of photos over the weather and everything else that stands on the map.
+
 - Let the size tests of the built scripts and styles fail at 10 % above the measured size, not at 0.5 %. A few bytes from
   the names of the built files could fail a change that did not touch the page.
 

@@ -112,6 +112,20 @@
 .route-place-kind strong {
     display: block;
 }
+/* It waits for a reviewer, and was approved a moment ago. */
+.route-suggested {
+    color: var(--accent);
+    font-weight: 600;
+    transition:
+        color var(--t-screen) var(--ease),
+        opacity var(--t-screen) var(--ease);
+}
+.route-suggested:is(.approved, .fading) {
+    color: var(--positive);
+}
+.route-suggested.fading {
+    opacity: 0;
+}
 .walker-place .square {
     color: var(--accent);
 }
@@ -176,6 +190,16 @@
     color: var(--ink);
     font: 0.875rem/1.35 var(--font);
     overflow-wrap: anywhere;
+}
+/* Over all that stands on the map, placed in the window (`map/top-layer.ts`). */
+.route-place-tooltip[popover] {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    overflow: visible;
+}
+.route-place-tooltip::backdrop {
+    display: none;
 }
 .route-place-tooltip::after {
     content: '';

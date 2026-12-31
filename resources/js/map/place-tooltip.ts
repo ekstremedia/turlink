@@ -1,5 +1,7 @@
-// A single HTML tooltip for a set of place markers. The visible map is its clipping boundary.
+// A single HTML tooltip for a set of place markers. It stays within the visible map, over all that stands on it.
+import { settled } from '../motion';
 import { placeBadge, type PlaceKind } from '../place-icons';
+import { lift } from './top-layer';
 
 let serial = 0;
 
@@ -7,6 +9,7 @@ let serial = 0;
 export function placeTooltip(host: HTMLElement, signal: AbortSignal) {
     let owner: HTMLButtonElement | undefined;
     let hovering = false;
+    let lifted = false;
     const tip = document.createElement('div');
     tip.id = 'route-place-tooltip-' + ++serial;
     tip.className = 'route-place-tooltip';
@@ -18,7 +21,11 @@ export function placeTooltip(host: HTMLElement, signal: AbortSignal) {
         owner.removeAttribute('aria-describedby');
         owner = undefined;
         hovering = false;
-        tip.remove();
+        // It keeps what it says until it is gone, unless another place has taken it meanwhile.
+        if (lifted) {
+            tip.hidePopover();
+            void settled(tip).then(() => owner || tip.remove());
+        } else tip.remove();
         document.removeEventListener('keydown', escape, true);
     }
     function leave() {
@@ -43,8 +50,9 @@ export function placeTooltip(host: HTMLElement, signal: AbortSignal) {
         const left = Math.max(8, Math.min(x - width / 2, host.clientWidth - width - 8));
         const above = y >= height + 30 || y > host.clientHeight / 2;
         const top = above ? y - 21 - height : y + 21;
-        tip.style.left = Math.round(left) + 'px';
-        tip.style.top = Math.round(Math.max(8, Math.min(top, host.clientHeight - height - 8))) + 'px';
+        const from = lifted ? host.getBoundingClientRect() : { left: 0, top: 0 };
+        tip.style.left = Math.round(from.left + left) + 'px';
+        tip.style.top = Math.round(from.top + Math.max(8, Math.min(top, host.clientHeight - height - 8))) + 'px';
         tip.style.setProperty('--pin-x', Math.round(x - left) + 'px');
         tip.classList.toggle('below', !above);
     }
@@ -81,7 +89,8 @@ export function placeTooltip(host: HTMLElement, signal: AbortSignal) {
                 description.textContent = note.trim();
                 tip.append(description);
             }
-            host.append(tip);
+            if (tip.parentNode !== host) host.append(tip);
+            lifted = lift(tip);
             position(at());
             button.setAttribute('aria-describedby', tip.id);
             document.addEventListener('keydown', escape, true);

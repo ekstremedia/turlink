@@ -43,6 +43,7 @@ async fn a_public_edit_preserves_owner_approval_history_and_privacy(app: Applica
     let site = Site::on(&app, Mount::Account);
     let owner = site.person("walker").await?;
     let editor = site.person("editor").await?;
+    let editor_id = editor.id() as i64;
     let session = door(&app, &administrator("reviewer").await?).await;
     let mut first = draft("Park");
     first["show_author"] = json!(true);
@@ -116,6 +117,22 @@ async fn a_public_edit_preserves_owner_approval_history_and_privacy(app: Applica
     let public = app.get(&history).await.json();
     assert_eq!(public["revisions"].as_array().unwrap().len(), 1);
     assert!(!public.to_string().contains("Facilities"));
+    // The suggested place is on the map of its sender and of an administrator, and on nobody else's.
+    let album = format!("/route-photos/for/route/{id}");
+    let queue = format!("/admin/reviews/routes/{id}/photos");
+    let suggested = json!([{"kind":"toilet", "lat":60.002, "lon":10.003, "name":"Facilities", "note":"Open daily"}]);
+    assert_eq!(site.get(&editor, &album).await.json()["places"], suggested);
+    assert_eq!(site.get(&owner, &album).await.json(), json!({"photos":[]}));
+    let waiting = app.get(&queue).with_cookies_from(&session).await.json();
+    assert_eq!(waiting["places"], suggested);
+    db::query!("UPDATE users SET banned_at=now() WHERE id={editor_id}")
+        .statement()
+        .await?;
+    let waiting = app.get(&queue).with_cookies_from(&session).await.json();
+    assert_eq!(waiting["places"], json!([]));
+    db::query!("UPDATE users SET banned_at=NULL WHERE id={editor_id}")
+        .statement()
+        .await?;
     decide(&app, &session, &[next], "approve").await.assert_status(409);
     let details = post(&app, &session, "details", json!({"version":next})).await.json();
     assert_eq!(details["submitter"], editor.id());
@@ -135,6 +152,7 @@ async fn a_public_edit_preserves_owner_approval_history_and_privacy(app: Applica
     assert_eq!(community["author"], owner.username());
     assert_eq!(community["editor"], editor.username());
     assert_eq!(community["revision"], 2);
+    assert_eq!(site.get(&editor, &album).await.json(), json!({"photos":[]}));
     let log = app.get(&history).await.json();
     assert_eq!(log["revisions"][0]["editor"], editor.username());
     assert_eq!(log["revisions"][1]["editor"], owner.username());

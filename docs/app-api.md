@@ -940,6 +940,9 @@ photo UUIDs. Anonymous submissions and older uncredited photos have no byline. T
 on plans and trips when known. Check it and the pin against [hidden zones](privacy.md#route-photos) before
 submitting selected photos, including on retries.
 
+On a public route your own list also has `places` while a change you sent in is in review: what it adds, or puts
+somewhere new, each with `{ kind, name, note, lon, lat }`. It is left out when there is none, and nobody else gets it.
+
 Upload one photo per `POST`. If the reply is lost, check the list before sending again. A second upload makes
 another copy. Along with the pin fields, send these values.
 

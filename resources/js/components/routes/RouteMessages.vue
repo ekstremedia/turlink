@@ -15,7 +15,7 @@ import {
 } from 'vue';
 import { useI18n } from '../../i18n';
 import type { MapView } from '../../map/view';
-import { drawRoutePins } from '../../map/route-pins';
+import { drawRoutePins, type PinState } from '../../map/route-pins';
 import type { Zone } from '../../record/types';
 import { zonesReach } from '../../record/zones';
 import { readJson, DEADLINE_MS } from '../../routes/client';
@@ -29,6 +29,9 @@ import SaidLine from '../ui/SaidLine.vue';
 const emit = defineEmits<{ place: [index: number] }>();
 const props = defineProps<{
     preview: PreviewAnswer;
+    /** The places with a pin: the route's own, and then any that wait for a reviewer. */
+    places: readonly { kind: string; name: string | null; note: string | null; lon: number; lat: number }[];
+    stateOf?: (index: number) => PinState | undefined;
     highlight?: number;
     view: MapView;
     viewer?: number;
@@ -113,12 +116,13 @@ watchEffect((cleanup) => {
     cleanup(
         drawRoutePins(
             map,
-            walk?.places ?? [],
+            props.places,
             reports.value,
             pin.value,
             picking.value ? undefined : (index) => emit('place', index),
             (kind) => t(`trip.story.${kind}`),
             () => props.highlight,
+            props.stateOf,
         ),
     );
 });
