@@ -538,8 +538,9 @@ async fn galleries_use_indexed_metadata_only_and_respect_album_and_account_limit
     .await?;
     db::query!("ANALYZE route_photos").statement().await?;
     let private = db::query!(
-        "EXPLAIN (ANALYZE, BUFFERS, COSTS OFF) SELECT id,lon,lat,method FROM route_photos
-         WHERE owner_id={user} AND kind='plan' AND subject={plan}::uuid ORDER BY created_at,id"
+        "EXPLAIN (ANALYZE, BUFFERS, COSTS OFF) SELECT f.id,coalesce(p.lon,f.lon),coalesce(p.lat,f.lat),p.kind
+           FROM route_photos f LEFT JOIN trip_places p ON (p.trip_id,p.uuid)=(f.place_trip_id,f.place_id)
+          WHERE f.owner_id={user} AND f.kind='plan' AND f.subject={plan}::uuid ORDER BY f.created_at,f.id"
     )
     .select_as::<String>()
     .await?

@@ -166,10 +166,32 @@ const selectedPhotos = ref<string[]>([]);
 watch([first, last, segment], () => {
     selectedPhotos.value = [];
 });
-const availablePhotos = computed(() => {
-    if (!props.photos?.length || page.value !== 2) return [];
+// Checking a place must not measure an entire track again.
+const linePhotos = computed(() => {
+    const photos = props.photos?.filter((photo) => !photo.place_id);
+    if (!photos?.length) return [];
     const lines = [cut.value.map(([x, y]): [number, number] => [x, y])];
-    return props.photos.filter((photo) => photo.method && (props.core.distanceToLine(lines, photo) ?? Infinity) <= 1);
+    return photos.filter((photo) => photo.method && (props.core.distanceToLine(lines, photo) ?? Infinity) <= 1);
+});
+const availablePhotos = computed(() => {
+    if (page.value !== 2) return [];
+    if (!recording) return linePhotos.value;
+    // A marker can be off the line. The album and the walk are separate reads, so check the pin too.
+    const attached = props.photos?.filter((photo) =>
+        selected.value.some((i) => {
+            const place = route.places[i]!;
+            return (
+                recording.placeIds[i] === photo.place_id &&
+                place.kind === photo.place_kind &&
+                place.lon === photo.lon &&
+                place.lat === photo.lat
+            );
+        }),
+    );
+    return [...linePhotos.value, ...(attached ?? [])];
+});
+watch(availablePhotos, (photos) => {
+    if (page.value === 2) selectedPhotos.value = selectedPhotos.value.filter((id) => photos.some((p) => p.id === id));
 });
 const lineChanged = computed(() => !!amendment && !!changedLine(amendment.route.segments[0]!, cut.value));
 const submission = computed<RouteData>(() => ({
@@ -644,20 +666,6 @@ function submit() {
                             {{ licence === 'CC0' ? t('community.editor.cc0') : t('community.editor.by') }}
                         </p>
                     </div>
-                    <fieldset v-if="availablePhotos.length" class="publication-photos">
-                        <legend>{{ t('community.photos.include') }}</legend>
-                        <p>{{ t('community.photos.confirm_note') }}</p>
-                        <div>
-                            <label v-for="(photo, i) in availablePhotos" :key="photo.id">
-                                <input type="checkbox" v-model="selectedPhotos" :value="photo.id" />
-                                <img
-                                    :src="'/account/route-photos/' + photo.id + '/thumbnail'"
-                                    loading="lazy"
-                                    :alt="t('community.photos.photo', { number: i + 1, total: availablePhotos.length })"
-                                />
-                            </label>
-                        </div>
-                    </fieldset>
                     <template v-if="amendment ? choices.length : route.places.length">
                         <div class="publish-places-head">
                             <h4>{{ t(amendment ? 'community.editor.amend_places' : 'community.editor.places') }}</h4>
@@ -714,6 +722,20 @@ function submit() {
                             </label>
                         </div>
                     </template>
+                    <fieldset v-if="availablePhotos.length" class="publication-photos">
+                        <legend>{{ t('community.photos.include') }}</legend>
+                        <p>{{ t('community.photos.confirm_note') }}</p>
+                        <div>
+                            <label v-for="(photo, i) in availablePhotos" :key="photo.id">
+                                <input type="checkbox" v-model="selectedPhotos" :value="photo.id" />
+                                <img
+                                    :src="'/account/route-photos/' + photo.id + '/thumbnail'"
+                                    loading="lazy"
+                                    :alt="t('community.photos.photo', { number: i + 1, total: availablePhotos.length })"
+                                />
+                            </label>
+                        </div>
+                    </fieldset>
                 </template>
                 <div v-else-if="zoneWarning" class="publish-zone comes" role="alert">
                     <h3 ref="warning" tabindex="-1">

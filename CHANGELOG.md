@@ -5,6 +5,9 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- #59 · Allow an app to attach private photos to places on a finished walk. To include one in a route for review,
+  choose both the photo and its place. This also works for places off the path, such as a nearby shelter.
+
 - Run the pull request checks through symbolic links too, including temporary directories on macOS.
 
 - Stop coding agents that start a whole test suite locally, including browser retries that can select every test.
