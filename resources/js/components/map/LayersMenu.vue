@@ -61,7 +61,7 @@ const shownDetails = computed(() => ({
 }));
 const signedIn = computed(() => props.ctl.state.account.kind === 'account');
 const heatOn = computed(() => signedIn.value && settings.value.heat);
-/** Why nothing is drawn, while the heatmap is on: the view is too wide for it, or the server could not give the cells. */
+/** Why nothing is drawn, while the heatmap is on: the view is too wide for it, or the server could not give the walks. */
 const heatNote = computed(() => {
     if (!heatOn.value) return null;
     const status = props.ctl.trips.state.heat.status;

@@ -5,7 +5,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { register } from './accounts-support';
 import { databaseMissing } from './database';
 import { mapReady, openPage, placementTarget } from './support';
-import { hideStart, routeFrom, seedTrip, START } from './trips-support';
+import { hideStart, routeFrom, seedTrip, START, xsrf } from './trips-support';
 
 const labels: Record<string, string> = JSON.parse(readFileSync('lang/nb.json', 'utf8'));
 const t = (key: string) => labels[key]!;
@@ -350,6 +350,66 @@ test('a timed file suggests the day in Norway and the calendar can be dismissed 
     await page.getByTestId('submission-date-clear').click();
     await expect(date).toHaveAttribute('value', '');
     await fits(page);
+});
+
+test('include an off-path marker photo saved by the app only after selecting that place', async ({ page }) => {
+    const trip = randomUUID();
+    const place = randomUUID();
+    await seedTrip(page, trip, 'Forest trail', points);
+    const headers = { 'X-XSRF-TOKEN': await xsrf(page), Accept: 'application/json' };
+    const spot = { lat: points[7]!.lat, lon: START.lon + 0.003 };
+    const path = '/account/trips/' + trip;
+    const saved = await page.request.put(path + '/places/' + place, {
+        headers,
+        data: { ...spot, kind: 'water', name: 'Spring' },
+    });
+    expect(saved.ok()).toBe(true);
+    const { revision } = await (await page.request.get(path + '/corrections')).json();
+    const result = await page.request.post('/account/route-photos/for/trip/' + trip, {
+        headers,
+        data: {
+            ...spot,
+            revision,
+            place_id: place,
+            method: 'manual',
+            image: readFileSync('public/icons/gpx-192.png', 'base64'),
+        },
+    });
+    expect(result.status()).toBe(201);
+    await page.goto('/turer/' + trip + '#suggest');
+    const panel = page.getByTestId('submit-route');
+    await panel.getByTestId('publish-step-2').click();
+    const photo = panel.locator('.publication-photos input');
+    await expect(photo).toHaveCount(0);
+    await panel.locator('.plan-places input').check();
+    await expect(photo).not.toBeChecked();
+    await photo.check();
+    const thumbnail = panel.locator('.publication-photos img');
+    await expect(thumbnail).not.toHaveJSProperty('naturalWidth', 0);
+    if (process.env.TURLINK_SHOTS) {
+        for (const [width, height] of [
+            [1280, 800],
+            [360, 740],
+        ] as const) {
+            await page.setViewportSize({ width, height });
+            for (const colorScheme of ['light', 'dark'] as const) {
+                await page.emulateMedia({ colorScheme });
+                await thumbnail.scrollIntoViewIfNeeded();
+                await expect(thumbnail).toBeInViewport({ ratio: 1 });
+                await page.screenshot({ path: `${process.env.TURLINK_SHOTS}/walk-photo-${width}-${colorScheme}.png` });
+            }
+        }
+    }
+    await panel.getByTestId('route-next').click();
+    await panel.getByTestId('route-walked').check();
+    await panel.getByTestId('route-accepted').check();
+    const [sent] = await Promise.all([
+        page.waitForResponse((r) => r.url().endsWith('/account/contributed-routes') && r.request().method() === 'POST'),
+        panel.getByTestId('route-next').click(),
+    ]);
+    expect(sent.status()).toBe(200);
+    expect(sent.request().postDataJSON().photo_ids).toEqual([(await result.json()).id]);
+    expect(sent.request().postData()).not.toContain(place);
 });
 
 test('suggest a trimmed continuous part of an owner walk without editing its recorded points', async ({ page }) => {

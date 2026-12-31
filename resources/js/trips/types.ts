@@ -5,7 +5,7 @@ import type { FollowStatus, GoalChoice, RecordCore, ToGoal } from '../record/cor
 import type { Reply } from '../record/sync';
 import type { Fix, GeoFix, Settings, TripRecord } from '../record/types';
 import type { ProfileSample } from '../routes/contract';
-import type { BrowseApi, Ghost, HeatCells, Lines, ListedTrip, SharedApi, SharedListed, TripMarker } from './api';
+import type { BrowseApi, Ghost, HeatTrail, Lines, ListedTrip, SharedApi, SharedListed, TripMarker } from './api';
 import type { Box } from './geometry';
 import type { watchShare } from './share-watch';
 
@@ -260,7 +260,7 @@ export interface TripsState {
      * Back to nothing when the session ends or the account changes: what had not been said yet is then not said.
      */
     followHidden: number;
-    heat: { status: HeatStatus; cells: HeatCells | null };
+    heat: { status: HeatStatus; trails: HeatTrail[] | null };
 }
 
 /** One row of the finder (R39). */
@@ -307,7 +307,7 @@ export interface Trips {
     /** The map has settled on a view: asks the server for its ghosts and its heat, once the view has stood still. */
     viewSettled(view: SettledView): void;
     /** The switches changed (My tracks, the heatmap, the friends): asks again at once for the last view. */
-    refresh(): Promise<void>;
+    refresh(layer?: 'all' | 'tracks' | 'heat'): Promise<void>;
     /** Remember a queued or confirmed delete so this sync can refresh the heat once for all of them. */
     trackDelete(uuid: string): void;
     /** After an upload, refresh the heat if a walk was sent or one of the queued deletes was acknowledged. */

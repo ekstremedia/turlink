@@ -1,7 +1,7 @@
 // Synthetic EXIF packets through the real reader and positions through the compiled WebAssembly core.
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
-import { positioner, prepare, type PhotoRoute } from '../../resources/js/route-photos/prepare';
+import { positioner, prepare, reportPhoto, type PhotoRoute } from '../../resources/js/route-photos/prepare';
 import { metadata } from '../photo-metadata';
 import { trackOf } from './support';
 
@@ -49,6 +49,14 @@ afterEach(() => {
 });
 
 describe('a photo and its spot on a route', () => {
+    it('keeps the camera position local and encodes fresh pixels for a report', async () => {
+        const photo = await reportPhoto(camera());
+        expect(photo.gps).toMatchObject({ lat: 60.0005, lon: 10.005 });
+        expect(photo.blob.size).toBe(10);
+        expect(photo.blob.type).toBe('image/jpeg');
+        expect(photo).not.toHaveProperty('taken_at_ms');
+        await expect(reportPhoto(new File([], 'empty.jpg'))).rejects.toMatchObject({ reason: 'invalid' });
+    });
     it('prefers original GPS to a conflicting camera time and keeps the measured altitude and unsnapped GPS apart', async () => {
         const file = camera();
         const photo = await prepare(file, route);

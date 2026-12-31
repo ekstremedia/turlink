@@ -449,6 +449,36 @@ async fn read_lines(site: &Site<'_>, reader: &Person, world: &World, who: Who) {
     let with_friends = site.get(reader, &format!("/trips/lines?{VIEW}&friends=1")).await;
     with_friends.assert_ok();
     let json = with_friends.json();
+    // Heat exposes the exact same summaries and cut geometry, even when several trips share the drawing.
+    let response = site
+        .get(reader, &format!("/trips/heat?{VIEW}&z=12&friends=1&lines=1"))
+        .await;
+    response.assert_ok();
+    assert_private(&response, "heat lines");
+    let mut heat = BTreeMap::new();
+    for trail in response.json()["trails"].as_array().unwrap() {
+        for walk in trail["walks"].as_array().unwrap() {
+            heat.insert(
+                walk["uuid"].as_str().unwrap().to_owned(),
+                (walk.clone(), trail["parts"].clone()),
+            );
+        }
+    }
+    assert_eq!(heat.len(), json["features"].as_array().unwrap().len(), "{what}");
+    for feature in json["features"].as_array().unwrap() {
+        let (walk, parts) = &heat[feature["properties"]["uuid"].as_str().unwrap()];
+        assert_eq!(walk, &feature["properties"], "{what}");
+        let line = &feature["geometry"]["coordinates"][0];
+        assert_eq!(parts[0]["line"][0], line[0], "{what}");
+        assert_eq!(
+            parts.as_array().unwrap().last().unwrap()["line"]
+                .as_array()
+                .unwrap()
+                .last(),
+            line.as_array().unwrap().last(),
+            "{what}"
+        );
+    }
     let mut got: BTreeMap<String, Value> = BTreeMap::new();
     for feature in json["features"].as_array().expect("features") {
         got.insert(

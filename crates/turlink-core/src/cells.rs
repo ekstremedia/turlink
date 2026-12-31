@@ -178,7 +178,7 @@ pub fn span(bbox: [f64; 4], exponent: u32) -> (Cell, Cell) {
 }
 
 /// `(lat, lon)` on the plane, in metres from the grid's origin.
-fn plane(lat: f64, lon: f64) -> (f64, f64) {
+pub(crate) fn plane(lat: f64, lon: f64) -> (f64, f64) {
     let lat = lat.clamp(-MAX_LAT, MAX_LAT);
     let x = RADIUS_M * lon.to_radians() + ORIGIN_M;
     let y = RADIUS_M * (std::f64::consts::FRAC_PI_4 + lat.to_radians() / 2.0).tan().ln() + ORIGIN_M;

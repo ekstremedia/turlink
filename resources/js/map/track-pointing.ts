@@ -10,6 +10,7 @@
 //   * A trip that is not on the map (the switch off, not among the newest) is drawn from the line its row has.
 //   * The pointer is looked up once a frame at most, never while the map moves, and never for a finger.
 import type { GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl';
+import type { HeatTrails } from '../trips/heat-trails';
 import { fadeMs, fadeTo, layerFade } from './layer-fade';
 import { AERIAL_DIM, DIM, LEAVE_MS, pointLabel } from './pointing';
 import { boxAhead, TRACK_HIT_PX, trackAt, type Near } from './track-hit';
@@ -31,7 +32,7 @@ export interface TrackWords {
 /** The layers of My tracks, casing first (`live-map.ts`). */
 const TRACKS = ['my-tracks-casing', 'my-tracks'];
 const FRONTS = ['my-tracks-front-0', 'my-tracks-front-1'];
-const layersOf = (front: string) => [`${front}-casing`, front];
+const layersOf = (front: string) => [`${front}-casing`, front, `${front}-visit`];
 /**
  * A track is 3.5 px on a casing of 6. In front each is as much wider as a marked route's is near the ground (`route-paths.ts`,
  * `WIDE`), and the stipple keeps its 7 px on and 7 off (a dash array counts in line widths).
@@ -44,6 +45,7 @@ export function trackPointing(
     map: MapLibreMap,
     {
         tracks,
+        heat,
         marker,
         words,
         told,
@@ -53,6 +55,8 @@ export function trackPointing(
     }: {
         /** The lines My tracks draws now, and the trip of each. */
         tracks: () => { lines: Line[]; owners: ReadonlyArray<string> };
+        /** The heatmap has first choice of overlapping lines. */
+        heat?: () => HeatTrails | null;
         /** The footprints button of a trip, if one is on the map. */
         marker: (uuid: string) => HTMLElement | undefined;
         words: (uuid: string) => TrackWords | null;
@@ -76,7 +80,8 @@ export function trackPointing(
     /** How strong My tracks stand: 1 while nothing is in front. */
     let level = 1;
     /** Whether My tracks are on the map at all, and what empties their source once they have faded out. */
-    const own = layerFade(map, TRACKS, { there: true, full: () => level });
+    // Keep the stipple and the separate footprints, but let the heat underneath show through.
+    const own = layerFade(map, TRACKS, { there: true, full: () => (heat?.()?.lines.length ? level * 0.22 : level) });
     let marked: HTMLElement | undefined;
     const emptying: Array<ReturnType<typeof setTimeout> | undefined> = [];
     /** Where the pointer is, in the window, and the footprints it is on. */
@@ -87,16 +92,21 @@ export function trackPointing(
     let boxing: ReturnType<typeof setTimeout> | undefined;
 
     /** The hit test's boxes of what was drawn, a slice at a time between the browser's own turns. */
-    function box(from: number) {
-        const { lines } = tracks();
+    function box(from: number, heating = false) {
+        const lines = heating ? (heat?.()?.lines ?? []) : tracks().lines;
         const next = boxAhead(lines, from);
-        boxing = next < lines.length ? setTimeout(box, 0, next) : undefined;
+        if (next < lines.length) boxing = setTimeout(box, 0, next, heating);
+        else if (!heating && heat?.()) boxing = setTimeout(box, 0, 0, true);
+        else boxing = undefined;
     }
 
     const data = (lines: Line[]) => ({
         type: 'Feature' as const,
         properties: {},
-        geometry: { type: 'MultiLineString' as const, coordinates: lines },
+        geometry:
+            lines.length === 1 && lines[0]!.length === 1
+                ? { type: 'Point' as const, coordinates: lines[0]![0]! }
+                : { type: 'MultiLineString' as const, coordinates: lines },
     });
 
     function give(set: number, lines: Line[]) {
@@ -133,6 +143,8 @@ export function trackPointing(
     /** The lines of a trip: those on the map, else those of its row. */
     function linesOf(uuid: string): Line[] {
         const { lines, owners } = tracks();
+        const trail = heat?.()?.groups.get(uuid)?.[0];
+        if (trail) return trail.lines;
         const own = lines.filter((_, i) => owners[i] === uuid);
         return own.length || row?.uuid !== uuid ? own : (row.lines ?? []);
     }
@@ -191,6 +203,15 @@ export function trackPointing(
     function addFronts() {
         for (const front of FRONTS) {
             map.addSource(front, { type: 'geojson', data: data([]) });
+            map.addLayer(
+                {
+                    id: `${front}-visit`,
+                    type: 'circle',
+                    source: front,
+                    paint: { 'circle-color': colours.track, 'circle-radius': 6, 'circle-opacity': 0 },
+                },
+                map.getLayer(before) ? before : undefined,
+            );
             for (const [layer, colour, width] of [
                 [`${front}-casing`, colours.casing, CASING_PX],
                 [front, colours.track, LINE_PX],
@@ -243,7 +264,16 @@ export function trackPointing(
     }
 
     /** The trip whose line is at a place of the map, the one in front kept while no other is clearly nearer. */
-    function at(point: { x: number; y: number }): string | null {
+    function at(point: { x: number; y: number }, hits?: Set<string>): string | null {
+        const trails = allowed ? heat?.() : null;
+        if (trails?.lines.length) {
+            const hit = trackAt(trails.lines, trails.owners, point, (place) => map.project(place), {
+                near: near(point),
+                keep: under,
+                hits,
+            });
+            if (hit) return hit;
+        }
         const { lines, owners } = tracks();
         if (!lines.length) return null;
         return trackAt(lines, owners, point, (place) => map.project(place), { near: near(point), keep: under });
@@ -331,9 +361,10 @@ export function trackPointing(
 
         /** The tracks or their footprints were drawn anew. */
         redrawn() {
+            own.dress();
             clearTimeout(boxing);
             boxing = setTimeout(box, 0, 0);
-            if (under !== null && !tracks().owners.includes(under)) release();
+            if (under !== null && !tracks().owners.includes(under) && !heat?.()?.groups.has(under)) release();
             else show();
         },
 

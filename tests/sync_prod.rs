@@ -1208,7 +1208,7 @@ INSERT INTO route_review_actions (action_id, version_id) SELECT logged.id, recei
 ";
 
 /// What stays behind: an operator's history, and what belongs to an account.
-const LEFT_BEHIND: [&str; 14] = [
+const LEFT_BEHIND: [&str; 15] = [
     "route_changes",
     "route_favourites",
     "route_generation_questions",
@@ -1219,6 +1219,7 @@ const LEFT_BEHIND: [&str; 14] = [
     "route_photo_files",
     "route_photos",
     "route_plans",
+    "route_report_photos",
     "route_reports",
     "route_review_actions",
     "route_review_receipts",

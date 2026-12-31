@@ -142,6 +142,13 @@ asks for the latest four publications. A selection opens that exact route even i
 older result. **See all** opens `RouteAuthor.vue` through the selected route's UUID. The URL keeps the title
 search, sort and independent page numbers for routes and edits, so Back restores both lists.
 
+### Route reports
+
+The panel button and menu open one draft in `ReportDialog.vue`, loaded with the photo tools. The placement map
+uses the preview line. Press, drag, or pan with the keyboard and press Enter to mark its centre. The optional
+pin and camera locations are checked at dispatch. Only the pin is sent. `RouteMessages.vue` lists published
+observations and opens the same photos from a dated map button. See [the API](app-api.md#report-a-route-and-read-observations).
+
 ### Route photos
 
 `route-photos/PhotoButton.vue` opens the same gallery from the finder, followed route and editor. Only the
@@ -177,6 +184,10 @@ fix. A saved plan or public route has no point times of its own.
 For either source, a separate instance of the WebAssembly core finds the nearest point on the route without
 disturbing guidance. Beyond 100 m leave the photo unplaced. The uploader can choose a distance along the route
 instead. Moving the pin leaves the camera GPS unchanged.
+
+A photo attached to a saved walk's marker in the app can be selected on the sharing step after its
+place is selected. Check the private marker ID, kind and position, including for a place off the line.
+Deselecting the place clears its photo choices. Keep private marker IDs out of the submitted route.
 
 ## Friends on the map
 
@@ -258,6 +269,18 @@ From the bottom up:
 
 Marked routes lie over the roads and under the names. The position, the footprints and the friends are HTML markers
 above it all.
+
+For the heatmap, `trips/model.ts` asks for `trips/heat?lines=1` after the view settles, never while recording or
+paused. It sends a padded region on the same grid with or without hidden zones and lowers the request zoom to
+fit the region in 64 tiles. A covered view reuses the same answer for a minute at any zoom. The server draws
+from `trip_lines` and the permitted `trip_cuts`. Its fixed grid measures overlap only. The coordinates and
+colour of each stretch are independent of zoom.
+
+`trips/heat-trails.ts` keeps one drawing per distinct geometry. Only the lines, dots and counts reach MapLibre.
+`track-pointing.ts` uses the same local hit test as My tracks. On a line, the heatmap gets first choice,
+after an explicit goal or footprints press. One walk opens its review. Several open a chooser with names,
+dates and distances. Hover and keyboard focus use the existing highlight sources. The chooser closes when
+the answer changes, the layer goes away or the map stops accepting presses.
 
 In a public route preview, `MapCanvas` hides saved tracks, footprints and heat trails without changing the layer
 settings. The finder draws just the preview line until its full geometry arrives. `route-paths.ts` suspends the

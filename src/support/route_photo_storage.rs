@@ -47,6 +47,15 @@ pub(crate) struct Rendition {
 }
 
 impl Rendition {
+    /// A report attachment always has both sizes on the same private disk.
+    pub(crate) fn stored(id: Uuid, disk: String) -> Self {
+        Self {
+            file_id: Some(id),
+            disk: Some(disk),
+            inline_bytes: None,
+        }
+    }
+
     /// A thumbnail selected through the published gallery for its uploader.
     pub(crate) fn thumbnail(file_id: Option<Uuid>, disk: Option<String>, inline_bytes: Option<Vec<u8>>) -> Self {
         Self {

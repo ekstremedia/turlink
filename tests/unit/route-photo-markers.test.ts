@@ -162,18 +162,75 @@ describe('a selected route’s photo markers', () => {
         }
     });
 
-    it('supports keyboard browsing and dismissal without closing the underlying route', () => {
+    it('adds the first photo directly and removes the open group when the album empties', () => {
+        const { scene, open, remove, markers } = mapPins([]);
+        expect(markers()).toHaveLength(0);
+        const a = localPin('a', 0);
+        remove.update([a]);
+        const single = markers()[0]!;
+        expect(single.getAttribute('aria-haspopup')).toBe('dialog');
+        single.click();
+        expect(open).toHaveBeenCalledExactlyOnceWith(['a']);
+        remove.update([a, localPin('b', 0)]);
+        markers()[0]!.click();
+        expect(scene.container.querySelectorAll('.photo-choice')).toHaveLength(2);
+        remove.update([]);
+        expect(scene.container.querySelector('.route-photo-strip, .photo-anchor')).toBeNull();
+        expect(open).toHaveBeenCalledOnce();
+        remove();
+    });
+
+    it('opens a group on mouse hover without stealing focus or interrupting a drag', () => {
+        const { remove, markers } = mapPins([localPin('a', 0), localPin('b', 0)]);
+        const cover = markers()[0]!;
+        const pointer = (type: string, pointerType: string, buttons = 0) =>
+            cover.parentElement!.dispatchEvent(new PointerEvent(type, { pointerType, buttons }));
+        pointer('pointerenter', 'touch');
+        pointer('pointerenter', 'mouse', 1);
+        expect(cover.ariaExpanded).toBe('false');
+        const before = document.activeElement;
+        pointer('pointerenter', 'mouse');
+        expect(cover.ariaExpanded).toBe('true');
+        expect(document.activeElement).toBe(before);
+        pointer('pointerleave', 'mouse');
+        expect(cover.ariaExpanded).toBe('false');
+        remove();
+    });
+
+    const press = (key: string) =>
+        document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key, cancelable: true }));
+
+    it('pages both ways by keyboard and opens the focused photo first without passing keys to the map', async () => {
+        const { scene, open, remove, markers } = mapPins(['a', 'b', 'c', 'd'].map((id) => localPin(id, 0)));
+        const cover = markers()[0]!;
+        const pan = vi.fn();
+        scene.container.addEventListener('keydown', pan);
+        cover.click();
+        await vi.waitFor(() =>
+            expect(document.activeElement?.ariaLabel).toBe(words.t('community.photos.photo', { number: 1, total: 4 })),
+        );
+        const focused = () => document.activeElement?.querySelector('img')?.getAttribute('src');
+        for (let i = 0; i < 4; i++) press('ArrowRight');
+        expect(focused()).toBe('/thumbnail/d');
+        expect(document.activeElement?.ariaLabel).toBe(words.t('community.photos.photo', { number: 4, total: 4 }));
+        for (let i = 0; i < 4; i++) press('ArrowLeft');
+        expect(focused()).toBe('/thumbnail/a');
+        press('ArrowRight');
+        expect(pan).not.toHaveBeenCalled();
+        expect(open).not.toHaveBeenCalled();
+        (document.activeElement as HTMLButtonElement).click();
+        expect(open).toHaveBeenCalledExactlyOnceWith(['b', 'a', 'c', 'd']);
+        expect(document.activeElement).toBe(cover);
+        expect(cover.ariaExpanded).toBe('false');
+        remove();
+    });
+
+    it('dismisses the strip without closing the underlying route', () => {
         const { scene, remove, markers } = mapPins(['a', 'b', 'c', 'd'].map((id) => localPin(id, 0)));
         const cover = markers()[0]!;
         cover.click();
-        const key = (key: string) =>
-            document.activeElement!.dispatchEvent(
-                new KeyboardEvent('keydown', { bubbles: true, key, cancelable: true }),
-            );
         expect(document.activeElement).toBe(scene.container.querySelector('.photo-choice'));
-        for (let i = 0; i < 3; i++) key('ArrowRight');
-        expect(document.activeElement?.querySelector('img')?.getAttribute('src')).toBe('/thumbnail/d');
-        key('Escape');
+        press('Escape');
         expect(document.activeElement).toBe(cover);
         expect(cover.ariaExpanded).toBe('false');
         cover.click();

@@ -33,6 +33,19 @@ people's routes and cancels pending edits.
 Only a signed-in visitor sees their own friendship or request status on this page. A friend request from the
 page checks the public byline again before sending, so it cannot go to a new holder of the username.
 
+## Route reports
+
+Only the review team can read a new report and its photos. The default choice allows publication after review,
+without the sender's name. Choosing **Only TurLink** or reporting a privacy problem rules out publication.
+The sender receives a receipt and the decision, including the reviewer's reply. Administrator alerts contain
+only a link to the queue. The report text, place and photos stay out of email.
+
+Closing the dialog keeps its draft in memory for the current route preview. The browser checks the optional pin
+and known camera positions against hidden zones before sending. It sends only re-encoded pixels and the explicitly
+chosen pin. Neither saved image size retains camera metadata. Avoid identifying details in the text and pictures.
+Unattached files expire after an hour. Attached files follow the report, including when the account is deleted.
+Saved public image addresses stop working when the report is no longer public.
+
 ## Route photos
 
 Only the uploader sees photos on a saved plan or trip, even when the walk is shared live or by link. When suggesting
@@ -42,6 +55,11 @@ the gallery. Administrators can inspect the submitted image in the review queue.
 only see it once approved. A reviewer can correct the map pin when approving a photo. This leaves the camera GPS
 unchanged. Declined photos stay in the uploader’s own gallery until deleted. The site stores the reason with
 the photo and emails it privately to the uploader. The message includes a route link and no photo attachment.
+
+A photo attached to a place on a finished walk follows that place privately. Removing the place unpins the
+photo. Submitting the photo requires selecting its place too, with the same visibility and hidden-end checks
+as for the place itself. A public copy contains the place kind and location, never the private marker ID.
+Later edits to the private marker leave the submitted copy unchanged.
 
 **Both the photo and its thumbnail keep the camera's GPS coordinates and altitude when available.** Anyone who
 can see either size can read them, even if the uploader moves or removes the pin. The web uploader keeps the

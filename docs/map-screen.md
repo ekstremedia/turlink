@@ -412,9 +412,18 @@ nobody can find out whether a name exists, has blocked them or takes no requests
 
 ### R30. The heatmap
 
-It shows where the person's own trips go, with friends' shared trips as a choice. The server counts the trips in each
-cell and takes at most 64 tiles a side. **[web]** The area asked for is always rounded to a grid of 0.25 degrees, the
-same with a hidden zone and without. Nothing is asked while a walk is recorded or paused.
+The heatmap shows finished walks, optionally including the visible parts of walks shared by friends.
+Ask for `trips/heat?lines=1` in a region rounded out on a 0.25-degree grid, the same with and without a hidden
+zone. Lower the request zoom until the entire region fits 64 tiles a side. No requests while recording or paused.
+Reuse the same lines across zoom levels. Draw each part separately with rounded ends, thin purple for one walk
+(#7139ac), orange at four (#f76720), yellow at twelve (#ffdf31), with a narrow contrasting edge.
+
+Pointing highlights a walk and shows its name, date and distance. A tap or click opens its usual review.
+When several walks meet, show a list (`map-heat-walks`) with those details for each walk
+(`map-heat-walk-{uuid}`). Pointing at or focusing a row highlights just that walk. Support keyboard selection
+and dismissal. Heat wins a press on overlapping lines when My tracks is also on. A footprints button still
+opens its own walk. No pointer location leaves the device. Remove the list and highlights with the layer or
+when access ends.
 
 ### R31. A saved trip
 
@@ -545,6 +554,10 @@ the public catalogue while a walk is recorded or paused.
 The details panel shows that route's places and reports on the map. Closing it hides those pins but keeps the
 route line selected. Press the route name to reopen the details and bring back the pins. Going back to the
 list or clearing the selection restores the layers according to the person's current settings.
+
+**[web]** The report button opens a dialog, full screen on a phone. The pin and up to three pictures are optional.
+Closing and reopening the dialog keeps the draft on this preview. Reports meant only for TurLink stay private.
+Published messages appear in the details panel. A marker opens the message, date and photos if a place was given.
 
 **[web]** Guests can swipe through photos in a public route's details. Show arrows only when the row overflows.
 Hover or focus a thumbnail to enlarge it at its location on the map. Press to open it. Signed-in walkers
@@ -773,3 +786,30 @@ The link to Yr's map follows R46: coordinates only where no hidden zone touches 
 
 Many tests name the rule they hold, so searching for `R20` finds its code and its tests. No test asks MET, NVE or Esri:
 they are answered from stubs. [web-map.md](web-map.md#tests) says where to look.
+
+### Android contributions from finished walks
+
+After saving or in an owned review, open `walk-suggest` or `walk-edit`. The pencil opens the same editor.
+Only the account's complete saved version can be submitted. Offer to sync that walk separately when needed.
+Use `walk-publication`, `walk-cut-start`, `walk-cut-end`, `walk-join`, `walk-title`, `walk-description`, `walk-access`, `walk-suitable-{kind}`, `walk-author`, `walk-submitted`,
+`walk-include-place-{id}`, `walk-include-photo-{id}`, `walk-walked`, `walk-accepted`, `walk-next`, `walk-submit`.
+Start with private ends, no places or photos selected and no consent. Preview the public copy, including straight
+joins. Recheck hidden zones and camera positions before sending. Leave the recording alone. From the map menu,
+`my-contributions` lists decisions and reasons. Confirm `walk-withdraw-{id}` before withdrawing a suggestion.
+
+The saved walk editor uses `walk-editor`, `walk-places`, `walk-place-add`, `walk-place-{id}`, `walk-place-kind-{kind}`,
+`walk-place-name`, `walk-place-note`, `walk-place-private`, `walk-place-ends`, `walk-place-map`, `walk-place-save`,
+`walk-place-delete`, `walk-place-photos-{id}`, `walk-place-photo-{id}`, `walk-photo-skip`, `walk-photos`, `walk-photo-add`, `walk-photo-{id}`, `walk-photo-delete`,
+`walk-photo-slider`, `walk-photo-place`, `walk-photo-unpin`, `walk-photo-upload`, `walk-editor-back`,
+`walk-editor-confirm`, `walk-editor-cancel` and `walk-editor-error`. Only selected photos of included places may
+accompany those places into review.
+
+Public previews use `route-place-close`, `route-places-toggle`, `route-profile`, `route-profile-readout`, `route-profile-handle`, `route-places`, `route-place-open`,
+`route-place-locate`, `route-place-dialog`, `route-place-zoom`, `open-route-photos`, `route-photo-gallery`, `photo-carousel`,
+`route-photo-open-{id}`, `route-photo-locate`, `route-photo-close`, `route-photo-retry`, `route-photo-previous`,
+`route-photo-next`, `route-details-ascent`, `route-details-time`, `route-season` and `route-suitable`.
+
+
+Android keeps the public details and the chosen revision alongside a followed route. The route sheet opens them with
+`map-follow-details-toggle` under `map-follow-details`. The title, description, places and profile require no request.
+`open-route-photos` asks for public pictures only on a press here, also while recording or paused.

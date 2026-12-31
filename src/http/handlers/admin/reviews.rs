@@ -210,7 +210,7 @@ pub async fn index(
                CASE WHEN i.status = 'accepted' THEN i.reviewed_at END AS approved_at,
                CASE WHEN i.status = 'pending' AND i.id IS NOT NULL THEN (
                    SELECT nullif(count(*), 0) FROM route_reports p JOIN users u ON u.id = p.owner_id
-                    WHERE p.route_id = i.route_id AND p.status = 'accepted' AND p.category <> 'privacy'
+                    WHERE p.route_id = i.route_id AND p.status = 'accepted' AND NOT p.private AND p.category <> 'privacy'
                       AND u.banned_at IS NULL AND (p.expires_on IS NULL OR p.expires_on >= {today}::date)
                       AND p.line = (SELECT reported_line('community:' || r.published_version)
                                       FROM contributed_routes r WHERE r.id = i.route_id)
@@ -232,6 +232,7 @@ pub async fn index(
         "admin.table.",
         "nav.",
         "common.",
+        "community.photos.photo",
         "community.photos.relief",
         "community.photos.distance",
         "community.photos.place_map",
@@ -409,6 +410,9 @@ pub async fn details(
 async fn report(id: Uuid) -> laravel::Result<Value> {
     let (mut body, line, route_id, reported, open) = db::query!(
         "SELECT jsonb_build_object('report', jsonb_build_object('message', p.message,
+                  'private', p.private OR p.category='privacy',
+                  'photo_ids', coalesce((SELECT jsonb_agg(file_id ORDER BY position) FROM route_report_photos
+                                          WHERE report_id=p.id), '[]'::jsonb),
                   'observed_on', p.observed_on, 'lon', p.lon, 'lat', p.lat, 'expires_on', p.expires_on),
                   'owner', p.owner_id, 'reason', p.reason, 'reviewed_at', p.reviewed_at AT TIME ZONE 'UTC'),
                 jsonb_build_object(
@@ -661,12 +665,12 @@ pub async fn moderate(
             }
             expires = Some(value);
         }
-        let (route_id, line, category) =
-            db::query!("SELECT route_id, line, category FROM route_reports WHERE id = {id} AND status = 'pending'")
-                .select_one_as::<(Uuid, String, String)>()
+        let (route_id, line, private) =
+            db::query!("SELECT route_id, line, private OR category='privacy' FROM route_reports WHERE id = {id} AND status = 'pending'")
+                .select_one_as::<(Uuid, String, bool)>()
                 .await?
                 .or_abort(409)?;
-        if category == "privacy" {
+        if private {
             laravel::abort!(422);
         }
         if !community::has_line(route_id, &line).await? {
@@ -679,7 +683,7 @@ pub async fn moderate(
                     reviewed_by = {admin}, reviewed_at = now(), updated_at = now()
               FROM users u WHERE p.id = {id} AND u.id = p.owner_id AND u.banned_at IS NULL
                 AND (p.status = 'pending' OR (p.status = 'accepted' AND {status} = 'resolved'))
-                AND NOT (p.category = 'privacy' AND {status} = 'accepted')
+                AND NOT ((p.private OR p.category = 'privacy') AND {status} = 'accepted')
               RETURNING p.owner_id, p.route_id"
         )
         .select_one_as::<(i64, Uuid)>()

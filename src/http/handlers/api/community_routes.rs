@@ -33,6 +33,8 @@ pub struct ReportsQuery {
 
 #[derive(FromRow, Serialize)]
 struct Report {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    photo_ids: Option<laravel::db::Json<Vec<Uuid>>>,
     category: String,
     message: String,
     observed_on: String,
@@ -49,10 +51,12 @@ pub async fn reports(Params(id): Params<String>, Query(query): Query<ReportsQuer
     let target = report_target(id, &revision).await?;
     let today = day(laravel::now().timestamp()).to_string();
     let rows = db::query!(
-        "SELECT r.category, r.message, r.observed_on::text, r.expires_on::text, r.lon, r.lat
+        "SELECT r.category, r.message, r.observed_on::text, r.expires_on::text, r.lon, r.lat,
+                  (SELECT jsonb_agg(file_id ORDER BY position) FROM route_report_photos
+                    WHERE report_id=r.id) AS photo_ids
            FROM route_reports r JOIN users u ON u.id = r.owner_id AND u.banned_at IS NULL
           WHERE r.route_id = {id}::uuid AND r.status = 'accepted' AND r.line = (SELECT reported_line({target}))
-            AND r.category <> 'privacy' AND (r.expires_on IS NULL OR r.expires_on >= {today}::date)
+            AND NOT r.private AND r.category <> 'privacy' AND (r.expires_on IS NULL OR r.expires_on >= {today}::date)
           ORDER BY (r.category = 'danger') DESC, r.observed_on DESC, r.id LIMIT 50"
     )
     .select_as::<Report>()

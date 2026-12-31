@@ -119,6 +119,28 @@ When a pin fails:
 - **Keep heavy counting off a request's thread** with `task::spawn_blocking`. The cells of a heatmap take up to 28 ms,
   in which that thread answers nobody else.
 
+### Heatmap with 2,500 walks
+
+We compared the cell and line responses of `GET trips/heat` at zoom 13 in a half-degree box. For each
+shape the table gives the median of seven alternating local HTTP reads through the end of the body, with
+a release server, a synthetic account and a busy development machine. The sizes use gzip on the JSON.
+These are comparisons on one host. They exclude map drawing and mobile network time.
+
+| 2,500 walks, 81 points each | Cells | Lines | Cells, gzip | Lines, gzip |
+| --- | ---: | ---: | ---: | ---: |
+| Different winding paths | 774 ms | 623 ms | 7 KB | 1,110 KB |
+| 100 paths, 25 walks on each | 638 ms | 227 ms | 2 KB | 139 KB |
+
+Each path runs 0.036 degrees east with a sinusoidal bend, the next starting 0.00008 degrees farther
+north. We filled all five cell levels from the paths. With the whole account in view, PostgreSQL chose a
+hash join and read all 2,500 lines in 29 ms including the sort and GeoJSON conversion (`EXPLAIN ANALYZE`).
+Grouping repeated geometry keeps all the walk summaries at the cost of one drawing per path. On the
+distinct paths, averaging density over short stretches reduced 305,404 coloured parts to 80,233.
+
+The lines carry much more data than the old counts. On a slow connection the first download can take
+longer. Reuse the same response when zooming within the saved region and when toggling My tracks.
+Pointing, choosing and paging through the list need no further heat requests.
+
 ## Tried and dropped
 
 Neither of these gained more than the spread of the measurements: a preload of `/map/outdoor.json`, and Vue without the
