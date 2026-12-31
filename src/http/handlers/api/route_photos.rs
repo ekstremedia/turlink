@@ -128,6 +128,18 @@ async fn target(id: Uuid, revision: &str) -> laravel::Result<String> {
     })
 }
 
+/// Decode, limit and re-encode both photo sizes before reserving them on private storage.
+pub(super) async fn store_pair(image: String, gps: Option<Gps>) -> laravel::Result<Uuid> {
+    let data = STANDARD.decode(image).ok().or_abort(422)?;
+    let photo = route_photo_image::process(data, gps).await.map_err(|error| {
+        laravel::abort(match error {
+            Failure::Invalid => 422,
+            Failure::Busy => 503,
+        })
+    })?;
+    route_photo_storage::store(photo).await
+}
+
 /// Publish a photo row only once both private AVIF objects have been stored.
 pub async fn store(
     Authenticated(user): Authenticated<User>,
@@ -182,14 +194,7 @@ pub async fn store(
         .as_ref()
         .filter(|_| !public)
         .map(|g| json!({"lat":g.lat, "lon":g.lon}));
-    let data = STANDARD.decode(image).ok().or_abort(422)?;
-    let photo = route_photo_image::process(data, gps).await.map_err(|error| {
-        laravel::abort(match error {
-            Failure::Invalid => 422,
-            Failure::Busy => 503,
-        })
-    })?;
-    let file = route_photo_storage::store(photo).await?;
+    let file = store_pair(image, gps).await?;
     db::transaction(async |_| {
         lock(&user).await?;
         authorize(&user, &kind, id, Some(&revision)).await?;

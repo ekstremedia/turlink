@@ -5,6 +5,9 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Open route reports in a dialog with an optional map pin, up to three photos and a choice of audience.
+  Keep private reports and their photos out of public reads. Send a receipt and let reviewers reply with every decision.
+
 - Run the pull request checks through symbolic links too, including temporary directories on macOS.
 
 - Stop coding agents that start a whole test suite locally, including browser retries that can select every test.

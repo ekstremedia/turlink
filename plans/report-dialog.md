@@ -1,20 +1,19 @@
 # Report a route
 
-[Issue #43](https://github.com/ekstremedia/turlink/issues/43) · 2026-12-31 · feat/report-dialog · base d50cfa3 · initial status not started
+[Issue #43](https://github.com/ekstremedia/turlink/issues/43) · 2026-12-31 · feat/report-dialog · initial base d50cfa3 · implemented
 
 Walkers can report a problem in a dialog and choose who may see it. Public messages stay anonymous.
 Native app screens and the separate mail redesign in #40 are outside this change.
 
-1. Extend route_reports::store and reviews::moderate. Today only privacy complaints stay private.
-   Attach up to three private files to a report in one transaction. Reuse the route photo limits and
-   expiry worker. Check ownership, duplicate submissions, stale lines and both image sizes over HTTP.
-   Send a receipt through community_mail and verify all decisions and alerts with captured mail.
-2. Move the inline RouteMessages form into AppDialog. Reuse PhotoMap and strip all camera metadata.
-   Check hidden zones again before sending. Keep a closed draft in memory for this preview.
-   Make report pins keyboard buttons and show attachments and audience in Reviews. Exercise the
-   sender and reviewer flows with synthetic data, including narrow screens and both themes.
-3. Update all four languages, release notes, API, privacy and administration guides. Check the
-   affected tests, query plans, bundle sizes and static checks. Review the diff and follow PR checks.
+1. The report handler attaches up to three private files in one transaction. The files use the route
+   photo limits and cleanup worker. Moderation and every public image read check the audience. The sender
+   receives a receipt and the reviewer's decision.
+2. The route panel and menu open the same draft. The browser checks the camera position and the optional
+   pin against hidden zones and sends only fresh pixels and the pin. Closing the dialog keeps the draft
+   in memory for the current preview. Published pins open the observation and photos by mouse or keyboard.
+3. The API, privacy and administration guides describe the new choices. The interface and release notes
+   cover Bokmål, Nynorsk, English and Spanish.
 
-The main risk is a saved photo address outliving permission to read the report. Test that first.
+The main risk is a saved photo address outliving permission to read the report. The integration test
+in `tests/admin_reviews.rs` checks both image sizes after a decision, expiry, a ban and removal.
 A maintainer can review the translations and real-device experience before release.

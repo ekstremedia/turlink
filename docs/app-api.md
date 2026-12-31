@@ -889,6 +889,8 @@ Yes uploads each with the ordinary routes: `PUT`, batches, `PATCH`.
 | `GET contributed-routes/{id}/edit` | | Read the published version to edit |
 | `POST contributed-routes/{id}/revisions` | Shares the 20 submissions an hour above | Suggest changes to an existing public route |
 | `GET /api/routes/{id}/history?before=` | 120 a minute | Approved versions, newest first |
+| `POST route-reports/photos` | 60 an hour with route photos | Reserve one private attachment |
+| `GET /api/routes/report-photos/{id}/{size}` | 240 a minute with route photos | A currently published report photo |
 | `POST route-reports` | 20 an hour | Something is wrong with a route |
 | `GET /api/routes/{id}/reports?revision=` | 120 a minute | Approved observations |
 
@@ -1030,11 +1032,24 @@ and pending versions, old geometry and private review details. Withdrawn routes 
 
 ### Report a route and read observations
 
-`POST route-reports` takes `{ route_id, revision, category, message, observed_on, lon, lat, locale }`, with `category`
-one of `info`, `obstruction`, `correction`, `danger` and `privacy`, and at most 2,000 characters of `message`. It is
-`201`, or `200` for a repeat. Approved observations are public as long as the route has the line they were made for,
-danger first. Changes to a title, marking, surface or season leave observations on the same line. A reroute hides
-them. Read them with the `revision` you show. Reports about privacy are never public.
+Signed-in clients send `POST route-reports` with `route_id`, `revision`, `category`, `message`, `observed_on`
+and `locale`. Send both `lon` and `lat` or neither. The date is an ISO calendar day from 1900 through today in Norway.
+Use `info`, `obstruction`, `correction`, `danger` or `privacy` and up to 2,000 characters of text.
+
+- Optional `audience` is `walkers` by default or `turlink` for the review team alone. A `privacy` report is always private.
+- Optional `photo_ids` is an ordered list of up to three distinct UUIDs. For each photo send
+  `POST route-reports/photos` with only `{ image }`, base64 pixels under the [route photo limits](#route-photos).
+  Strip metadata locally. Check the original camera location and report pin against hidden zones before sending,
+  including on retries. Never send GPS metadata or the capture time. The server also re-encodes without metadata.
+- Each upload returns `201` with `{ id }`. It has no readable address until submitted. The uploader alone may attach
+  it within one hour. All attachments and the report are saved together. Invalid, expired, reused or foreign IDs give
+  `422`. A report returns `201` with `{ id }`, or `200` for the same pending report including audience and photo IDs.
+
+Read `GET /api/routes/{id}/reports?revision=…` for the preview on screen. The existing anonymous rows in `reports`
+include `photo_ids` only when there are photos. Fetch each from `/api/routes/report-photos/{id}/{size}` with
+`thumbnail` or `image`. Both return AVIF with `private, no-store`. The gallery endpoints never serve report photos.
+Only published reports on the current line appear, danger first. Text edits preserve them. A changed line, expiry,
+resolution or ban also makes saved image addresses return `404`. A report without a place belongs in the panel alone.
 
 ## The route catalogue
 

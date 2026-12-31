@@ -294,7 +294,27 @@ describe('a report on a line that the route no longer has', () => {
         expect(words(dialog)).toContain(versions);
         expect(words(dialog)).toContain(nb['admin.reviews.line_hidden']);
         expect(words(dialog)).not.toContain(nb['admin.reviews.line_waiting']);
-        expect(actions(dialog)).toEqual([nb['admin.reviews.resolve']]);
+        expect(actions(dialog)).toEqual([nb['admin.reviews.close_report']]);
+    });
+
+    it('shows a private attachment only behind the review guard and replies without publishing', async () => {
+        const dialog = await opened(REPORT, {
+            ...REPORTED,
+            report: { ...REPORTED.report, private: true, photo_ids: [REPORT.report] },
+        });
+        expect(actions(dialog)).toEqual(pending);
+        expect(dialog.textContent).toContain(nb['admin.reviews.private']);
+        const thumb = dialog.querySelector<HTMLImageElement>('.report-photos img')!;
+        expect(thumb.getAttribute('src')).toBe('/admin/reviews/report-photos/' + REPORT.report + '/thumbnail');
+        thumb.click();
+        await pass();
+        expect(dialog.querySelector('.report-photos > img')?.getAttribute('src')).toContain('/image');
+        const reply = dialog.querySelector<HTMLTextAreaElement>('#report-reply')!;
+        reply.value = 'Treet er fjernet';
+        reply.dispatchEvent(new Event('input'));
+        button(dialog, 'admin.reviews.resolve').click();
+        await pass();
+        expect(requests[1]!.body).toMatchObject({ action: 'resolve', reason: 'Treet er fjernet' });
     });
 
     it('says nothing of a report on the line that is shown, and publishes it', async () => {

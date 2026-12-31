@@ -251,7 +251,20 @@ async fn the_route_views_texts_come_on_their_own_and_not_with_the_map_page(app: 
             .expect("an object")
             .keys()
             .filter(|key| {
-                key.starts_with("routes.") || key.starts_with("catalogue.follow.") || key.starts_with("trip.story.")
+                key.starts_with("routes.")
+                    || key.starts_with("catalogue.follow.")
+                    || key.starts_with("trip.story.")
+                    || matches!(
+                        key.as_str(),
+                        "community.photos.photo"
+                            | "community.photos.relief"
+                            | "community.photos.zone"
+                            | "community.photos.size"
+                            | "community.photos.invalid"
+                            | "community.editor.preview_zoom_in"
+                            | "community.editor.preview_zoom_out"
+                            | "community.editor.preview_fit"
+                    )
             })
             .collect();
         assert!(wanted.len() > 60, "{code}: the views have about eighty texts");

@@ -142,6 +142,13 @@ asks for the latest four publications. A selection opens that exact route even i
 older result. **See all** opens `RouteAuthor.vue` through the selected route's UUID. The URL keeps the title
 search, sort and independent page numbers for routes and edits, so Back restores both lists.
 
+### Route reports
+
+The panel button and menu open one draft in `ReportDialog.vue`, loaded with the photo tools. The placement map
+uses the preview line. Press, drag, or pan with the keyboard and press Enter to mark its centre. The optional
+pin and camera locations are checked at dispatch. Only the pin is sent. `RouteMessages.vue` lists published
+observations and opens the same photos from a dated map button. See [the API](app-api.md#report-a-route-and-read-observations).
+
 ### Route photos
 
 `route-photos/PhotoButton.vue` opens the same gallery from the finder, followed route and editor. Only the

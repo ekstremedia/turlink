@@ -260,3 +260,28 @@ it('changes the colour of a pin in place, and lets only what is new arrive', asy
         vi.unstubAllGlobals();
     }
 });
+
+it('opens the dated observation from its button and skips observations without a place', () => {
+    const { map, canvas } = setup();
+    const open = vi.fn();
+    const remove = drawRoutePins(
+        map,
+        [],
+        [report, { ...report, lat: null, lon: null }],
+        null,
+        vi.fn(),
+        fallback,
+        undefined,
+        undefined,
+        {
+            label: (row) => row.observed_on,
+            open,
+        },
+    );
+    const pins = canvas.querySelectorAll('button');
+    expect(pins).toHaveLength(1);
+    expect(pins[0]!.getAttribute('aria-label')).toBe(report.observed_on);
+    pins[0]!.click();
+    expect(open).toHaveBeenCalledWith(report);
+    remove();
+});

@@ -62,6 +62,7 @@ kept       live_chunks             the same
 kept       live_request_receipts   the same
 kept       route_photo_files       disk references and pending deletions belong to this site
 kept       route_photos            private pictures stay on the site they were uploaded to
+kept       route_report_photos     attachments belong to this site and its private reports
 kept       route_reports           names a version by its number in one database, and waits for that site's administrators
 kept       route_review_receipts   an administrator's work with other people's routes
 kept       route_review_actions    the same

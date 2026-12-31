@@ -106,6 +106,7 @@ export interface RouteApi {
             | 'contributed-routes?for_submission=1'
             | `contributed-routes/${string}`
             | `route-photos/${string}`
+            | 'route-reports/photos'
             | 'route-reports',
         body?: unknown,
         retry?: () => Promise<boolean>,
