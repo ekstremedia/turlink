@@ -9,16 +9,32 @@ cd "$(dirname "$0")/.."
 scope=default
 focused=false
 website=false
-case "${1:--}" in -*) ;; *) focused=true ;; esac
+next=argument
 for arg in "$@"; do
-    case "$arg" in
-        --) break ;;
-        --workspace|--all) scope=workspace ;;
-        -p*|--package|--package=*) [ "$scope" = workspace ] || scope=package ;;
-        --test|--test=*|-E*|--filterset|--filterset=*) focused=true ;;
-    esac
-    # This package holds every test of tests/, so naming it alone is no selection.
-    case "$arg" in turlink-web|-pturlink-web|--package=turlink-web) website=true ;; esac
+    value_for="$next"
+    next=argument
+    if [ "$value_for" = package ]; then
+        package="$arg"
+    else
+        case "$arg" in
+            --) break ;;
+            --workspace|--all) scope=workspace; continue ;;
+            -p|--package) next=package; continue ;;
+            -p=*|--package=*) package="${arg#*=}" ;;
+            -p?*) package="${arg#-p}" ;;
+            --test|--test=*|-E*|--filterset|--filterset=*) focused=true; continue ;;
+            --lib|--release|--locked|--no-fail-fast|--*=*) continue ;;
+            # An option value such as the 4 in --jobs 4 is not a test name.
+            -*) next=option; continue ;;
+            *)
+                if [ "$value_for" = argument ] && [ -n "$arg" ]; then focused=true; fi
+                continue
+                ;;
+        esac
+    fi
+    [ "$scope" = workspace ] || scope=package
+    # The web package holds all of tests/. Match Cargo's package glob without a version suffix.
+    if [[ turlink-web == ${package%%[@:]*} ]]; then website=true; fi
 done
 case "$scope" in
     package) "$website" || focused=true ;;

@@ -1363,6 +1363,8 @@ fn focused_rust_tests_do_not_expand_to_other_packages_or_all_doctests() {
             &["-p", "turlink-core"][..],
             &["--package", "turlink-core"],
             &["--package=turlink-core"],
+            &["-p=turlink-core"],
+            &["-p", "turlink-c*"],
         ] {
             let run = rust_tests(nextest, 0, args, agent);
             assert!(run.ok, "{}", run.stderr);
@@ -1386,6 +1388,12 @@ fn focused_rust_tests_do_not_expand_to_other_packages_or_all_doctests() {
         for args in [
             &["-p", "turlink-core", "--workspace"][..],
             &["-p", "turlink-web"],
+            &["-p=turlink-web"],
+            &["-pturlink-web"],
+            &["-p", "turlink-*"],
+            &["--package=turlink-web@0.1.0"],
+            &["--package", "turlink-web", "--lib"],
+            &["-p", "turlink-web", "--jobs", "4"],
             &["--package=turlink-web", "--no-fail-fast"],
             &["-p", "turlink-core", "--package", "turlink-web"],
         ] {
@@ -1399,6 +1407,23 @@ fn focused_rust_tests_do_not_expand_to_other_packages_or_all_doctests() {
         let run = rust_tests(nextest, 0, &["-p", "turlink-web"], &[]);
         assert!(run.ok, "{}", run.stderr);
         assert_eq!(run.stdout, format!("TOOL cargo {runner} -p turlink-web (all)\n"));
+    }
+}
+
+#[test]
+fn agents_can_select_a_test_in_the_website_library() {
+    for (nextest, runner) in [(true, "nextest run"), (false, "test")] {
+        for args in [
+            &["-p", "turlink-web", "--lib", "route_photo_image"][..],
+            &["-p=turlink-web", "--lib", "route_photo_image"],
+            &["--lib", "-p", "turlink-web", "route_photo_image"],
+            &["--package=turlink-web", "route_photo_image"],
+            &["--package", "turlink-web", "--jobs", "4", "--lib", "route_photo_image"],
+        ] {
+            let run = rust_tests(nextest, 0, args, &[("CODEX_THREAD_ID", "test")]);
+            assert!(run.ok, "{}", run.stderr);
+            assert_eq!(run.stdout, format!("TOOL cargo {runner} {} (all)\n", args.join(" ")));
+        }
     }
 }
 
