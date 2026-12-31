@@ -4,7 +4,7 @@
 
 # The Playwright version the lockfile pins, as a file. @playwright/test is the direct dependency
 # and is always at the top level of node_modules, unlike its nested playwright-core.
-FROM node:22-trixie-slim AS playwright-version
+FROM node:26-trixie-slim AS playwright-version
 COPY package-lock.json /package-lock.json
 RUN node -e "const p = require('/package-lock.json').packages['node_modules/@playwright/test']; \
 	if (!p?.version) { console.error('Dockerfile: no @playwright/test version in package-lock.json'); process.exit(1); } \
