@@ -1,6 +1,6 @@
 /** Check the pipeline and its settings locally, before a push starts them on GitHub. */
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { Evaluator, Lexer, Parser, data } from '@actions/expressions';
@@ -78,16 +78,44 @@ test('the weather client points at the exact Git revision that Cargo locks', () 
     assert.ok(lock.includes(`source = "git+${pin[1]}?rev=${pin[2]}#${pin[2]}"`));
 });
 
-test('every pull request, also from a fork, and every push to main runs all the jobs', () => {
+// What a short run leaves out: docs/testing.md names the same suites.
+const fullOnly = "needs.plan.outputs.full == 'true'";
+const suites = ['rust-tests', 'browser-build', 'browser'];
+
+test('every pull request, also from a fork, and every push to main starts the jobs, and only the plan leaves suites out', () => {
     // `pull_request_target` would give a fork's code the rights of this repository.
     assert.deepEqual(workflow.on, { pull_request: null, push: { branches: ['main'] }, workflow_dispatch: null });
     for (const [name, job] of Object.entries(workflow.jobs)) {
-        assert.equal(job.if, name === 'all-checks' ? 'always()' : undefined, name);
+        // The browser jobs and the coverage are skipped with the job they need.
+        const condition = { 'all-checks': 'always()', 'rust-tests': fullOnly, 'browser-build': fullOnly }[name];
+        assert.equal(job.if, condition, name);
         assert.ok(job['timeout-minutes'] <= 60, `${name} needs a time limit`);
         // A failure must fail the job, or “All checks” is green on a broken change.
         for (const part of [job, ...job.steps]) assert.equal(part['continue-on-error'], undefined, name);
         for (const run of workflowCommands(job)) assert.doesNotMatch(run, /\|\| *(true|:)|set \+/, name);
     }
+});
+
+test('the short run keeps the static checks and leaves out only the test suites and the build', () => {
+    const { plan, frontend } = workflow.jobs;
+    assert.deepEqual(plan.outputs, { full: '${{ steps.plan.outputs.full }}' });
+    assert.equal(plan.steps.find(({ id }) => id === 'plan').run, 'node bin/ci-plan.mjs');
+    assert.equal(plan.steps.find(({ uses }) => uses?.startsWith('actions/checkout@')).with['fetch-depth'], 0);
+    for (const name of ['rust-tests', 'frontend', 'browser-build']) assert.equal(workflow.jobs[name].needs, 'plan');
+    for (const name of ['rust', 'dependencies']) assert.equal(workflow.jobs[name].needs, undefined, name);
+
+    const commands = (condition) => workflowCommands({ steps: frontend.steps.filter((step) => step.if === condition) });
+    assert.deepEqual(commands(fullOnly), ['npm test', componentTests, 'npm run build', 'npm run test:bundle']);
+    assert.deepEqual(commands("needs.plan.outputs.full != 'true'"), [
+        'node --test tests/i18n_keys.test.mjs tests/changelog.test.mjs',
+    ]);
+    assert.deepEqual(commands(undefined), [
+        'npm ci',
+        'npm run test:guide',
+        'npm run build:wasm',
+        'npm run types:check',
+        'npm run check',
+    ]);
 });
 
 // Read the actual expression, so that a change to the cancellation rule is visible.
@@ -117,20 +145,46 @@ test('only the job that sends the coverage gets an identity token, and it runs n
                 assert.equal(run, undefined);
                 assert.match(uses, /^(actions\/(checkout|download-artifact)|codecov\/codecov-action)@/);
             }
+        } else if (name === 'plan') {
+            assert.deepEqual(permissions, { contents: 'read', actions: 'read', 'pull-requests': 'read' });
         } else {
             assert.equal(permissions, undefined, name);
         }
     }
 });
 
-test('“All checks” waits for every job that can fail a change, and passes only when all of them did', () => {
+test('“All checks” waits for every job that can fail a change, and passes only when all the planned ones did', () => {
     const { 'all-checks': all, coverage, ...jobs } = workflow.jobs;
     assert.deepEqual(all.needs.toSorted(), Object.keys(jobs).toSorted());
     assert.deepEqual(coverage.needs.toSorted(), ['frontend', 'rust-tests']);
-    // GitHub counts a skipped job as passed, and a cancelled one says nothing about the change.
     const [{ run, env }] = all.steps;
     assert.equal(env.NEEDS, '${{ toJSON(needs) }}');
-    assert.equal(run, `jq -e 'all(.[]; .result == "success")' <<<"$NEEDS"`);
+
+    // GitHub counts a skipped job as passed, and a cancelled one says nothing about the change. Try the command itself.
+    const passes = (full, results = {}) => {
+        const needs = Object.fromEntries(all.needs.map((name) => [name, { result: 'success', outputs: {} }]));
+        needs.plan.outputs = full === undefined ? {} : { full };
+        for (const [name, result] of Object.entries(results)) needs[name].result = result;
+        const { status, stderr } = spawnSync('bash', ['-e', '-c', run], {
+            encoding: 'utf8',
+            env: { ...process.env, NEEDS: JSON.stringify(needs) },
+        });
+        assert.equal(stderr, '');
+        return status === 0;
+    };
+    const left = Object.fromEntries(suites.map((name) => [name, 'skipped']));
+    assert.ok(passes('true'));
+    assert.ok(passes('false', left));
+    assert.ok(!passes('true', left));
+    assert.ok(!passes(undefined, left));
+    assert.ok(!passes(undefined, { ...left, plan: 'failure', frontend: 'skipped' }));
+    for (const name of all.needs) {
+        for (const result of ['failure', 'cancelled', 'skipped']) {
+            assert.ok(!passes('true', { [name]: result }), `${name} ${result} in a full run`);
+            const expected = suites.includes(name) && result === 'skipped';
+            assert.equal(passes('false', { ...left, [name]: result }), expected, `${name} ${result} in a short run`);
+        }
+    }
 });
 
 test('Codecov waits for both reports and targets 90 per cent overall and 80 per cent on changed lines', () => {

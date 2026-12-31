@@ -5,6 +5,9 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Run the full test suites once for what a pull request changes. A later update from `main` that leaves those changes as
+  they were gets a short run. The label `full-ci` asks for everything, and `main` always gets it.
+
 - Distinguish playback speed from walking speed and shorten the zoom reset label on the map in Nynorsk and Spanish.
   Use the verb “Pausar” for the Spanish pause button.
 

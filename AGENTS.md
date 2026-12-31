@@ -108,8 +108,9 @@ Read [Performance](docs/performance.md) before you add a page, a widget, a query
 
 ## Checks
 
-**The pipeline runs the full suites, not you.** Every pull request runs them, and nothing merges until they pass. Nobody
-should sit and wait for the same tests on their own machine. [Testing](docs/testing.md) says what each check needs.
+**The pipeline runs the full suites, not you.** They run once for what a pull request changes, and nothing merges until
+they pass. Nobody should sit and wait for the same tests on their own machine. [Testing](docs/testing.md) says what each
+check needs.
 
 - **Run locally:** the tests you wrote, the test files that cover your changes, and the relevant static checks. Start
   with `check_plan` from [the project tools](docs/agent-tools.md) when available, or use [Testing](docs/testing.md#which-to-run).

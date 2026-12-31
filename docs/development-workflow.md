@@ -29,8 +29,8 @@ instructions or paid review service. You are responsible for the diff and the ev
 - Reuse existing components. Keep the change focused and cover success, refusal and edge cases. For a bug,
   reproduce it with a failing test first. Confirm the fix with that test.
 - Run [the tests of the files you changed](testing.md) together before pushing. Leave the full suites to the pipeline.
-  For CI changes run `node --test tests/ci.test.mjs tests/pull_request.test.mjs`. Check bundle sizes after
-  frontend builds. Always run `git diff --check` and `npm run test:guide`.
+  For CI changes run `node --test tests/ci.test.mjs tests/ci_plan.test.mjs tests/pull_request.test.mjs`. Check bundle
+  sizes after frontend builds. Always run `git diff --check` and `npm run test:guide`.
 - For UI changes, inspect actual screens or screenshots on a phone and desktop, in light and dark themes.
   Check alignment, clipping, keyboard focus, long translations and the applicable empty, loading and error
   states. Try relevant roles, including signed-out visitors and administrators. Use synthetic data.
@@ -64,8 +64,9 @@ in the PR what was reviewed. Fix material findings and recheck affected areas. A
 
 ## Review and merge
 
-- **All checks** covers builds, tests, lint, dependency checks and the required 90% line coverage for Rust and
-  web code separately. Codecov's 80% target for changed lines is advisory.
+- **All checks** covers builds, tests, lint, dependency checks and the required 90% line coverage for Rust and web code
+  separately. Codecov's 80% target for changed lines is advisory. The suites run once for what a PR changes. An update
+  from `main` that leaves those changes as they were gets [a short run](testing.md#the-full-run-and-the-short-run).
 - **Contribution** checks the description, confirmations and developer changelog. For any PR other than one
   opened by the repository owner from a branch here, it also waits for the owner's GitHub approval of the latest
   commit. This includes bot PRs. Editing the description or submitting a review reruns this small job separately.
@@ -78,13 +79,14 @@ in the PR what was reviewed. Fix material findings and recheck affected areas. A
   and template on `main`. A PR can still propose edits to the workflow that calls the checker, so verify the approval
   and the final diff on GitHub before merging. The check cannot verify the truth of the answers.
   Allowing a CI run is separate from approving a change. Never give a fork secrets or run its code with write access.
-- Keep the branch current with `main`, resolve conversations and investigate failed jobs. Reproduce failures and
-  fix the cause. Retry a transient failure only with a reason. Keep related corrections in one push.
-- **Auto-merge waits for the owner's word.** Never turn it on when a PR is opened or because its checks are green.
-  When the owner says that this PR may merge, bring it up to date, fix what fails and turn on auto-merge, so that
-  GitHub merges once every required check has passed. Verify the merge commit. The word covers that PR as it was
-  reviewed: turn auto-merge off and ask again before adding anything else. Never bypass protections. Report blockers
-  and any outstanding follow-ups. Merging does not authorize deployment. The `auto-merge` label shows on
+- Keep the branch current by merging `main` rather than rebasing, resolve conversations and investigate failed jobs.
+  Reproduce failures and fix the cause. Retry a transient failure only with a reason. Keep related corrections in one
+  push.
+- **Auto-merge waits for the owner's word.** Never turn it on when a PR is opened or because its checks are green. When
+  the owner says that this PR may merge, bring it up to date, fix what fails and turn on auto-merge, so that GitHub
+  merges once every required check has passed. Verify the merge commit and the full run on `main`. The word covers that
+  PR as it was reviewed: turn auto-merge off and ask again before adding anything else. Never bypass protections. Report
+  blockers and any outstanding follow-ups. Merging does not authorize deployment. The `auto-merge` label shows on
   [the list](https://github.com/ekstremedia/turlink/pulls) which ones have it on. GitHub sets and removes it: do not add
   it by hand, as it turns nothing on.
 - Close only resolved issues. Remove only your own clean, merged worktree and branch after checking for local
