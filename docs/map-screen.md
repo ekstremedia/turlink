@@ -412,9 +412,18 @@ nobody can find out whether a name exists, has blocked them or takes no requests
 
 ### R30. The heatmap
 
-It shows where the person's own trips go, with friends' shared trips as a choice. The server counts the trips in each
-cell and takes at most 64 tiles a side. **[web]** The area asked for is always rounded to a grid of 0.25 degrees, the
-same with a hidden zone and without. Nothing is asked while a walk is recorded or paused.
+The heatmap shows finished walks, optionally including the visible parts of walks shared by friends.
+Ask for `trips/heat?lines=1` in a region rounded out on a 0.25-degree grid, the same with and without a hidden
+zone. Lower the request zoom until the entire region fits 64 tiles a side. No requests while recording or paused.
+Reuse the same lines across zoom levels. Draw each part separately with rounded ends, thin purple for one walk
+(#7139ac), orange at four (#f76720), yellow at twelve (#ffdf31), with a narrow contrasting edge.
+
+Pointing highlights a walk and shows its name, date and distance. A tap or click opens its usual review.
+When several walks meet, show a list (`map-heat-walks`) with those details for each walk
+(`map-heat-walk-{uuid}`). Pointing at or focusing a row highlights just that walk. Support keyboard selection
+and dismissal. Heat wins a press on overlapping lines when My tracks is also on. A footprints button still
+opens its own walk. No pointer location leaves the device. Remove the list and highlights with the layer or
+when access ends.
 
 ### R31. A saved trip
 

@@ -5,6 +5,9 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Draw the heatmap on the saved walks at every zoom. Press a line to open a walk or choose between overlapping walks.
+  The new `lines=1` option on `trips/heat` keeps the cell response available for older apps (#48).
+
 - Run the pull request checks through symbolic links too, including temporary directories on macOS.
 
 - Stop coding agents that start a whole test suite locally, including browser retries that can select every test.

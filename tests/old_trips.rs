@@ -256,6 +256,42 @@ async fn heat_lines_keep_the_same_shape_and_counts_at_every_zoom(app: Applicatio
 }
 
 #[laravel::test]
+async fn heat_keeps_every_walk_on_a_popular_path_or_refuses_the_view(app: Application) -> laravel::Result<()> {
+    for mount in MOUNTS {
+        let site = Site::on(&app, mount);
+        let mari = site.person("mari").await?;
+        let id = mari.id();
+        for count in [2500, 7501] {
+            db::query!(
+                "WITH walks AS (
+                    INSERT INTO trips (uuid,user_id,started_at,ended_at,point_count,west,south,east,north,created_at,updated_at)
+                    SELECT gen_random_uuid(),{id},now(),now(),2,10,60,10.01,60.01,now(),now()
+                    FROM generate_series(1,{count}) RETURNING id
+                 ) INSERT INTO trip_lines (trip_id,line)
+                    SELECT id,ST_GeomFromText('MULTILINESTRING((10 60,10.01 60.01))',4326) FROM walks"
+            )
+            .insert()
+            .await?;
+            let reply = site.get(&mari, &format!("/trips/heat?{NEAR}&z=12&lines=1")).await;
+            if count == 2500 {
+                reply.assert_ok();
+                let body = reply.json();
+                assert_eq!(body["trails"].as_array().unwrap().len(), 1);
+                assert_eq!(body["trails"][0]["walks"].as_array().unwrap().len(), 2500);
+                assert_eq!(
+                    body["trails"][0]["parts"],
+                    json!([{"n":12,"line":[[10.,60.],[10.01,60.01]]}])
+                );
+            } else {
+                reply.assert_status(422);
+                assert_eq!(reply.json()["errors"]["bbox"], json!(["api.error.out_of_range"]));
+            }
+        }
+    }
+    Ok(())
+}
+
+#[laravel::test]
 async fn a_view_that_is_wrong_is_refused_with_a_key(app: Application) -> laravel::Result<()> {
     for mount in MOUNTS {
         let site = Site::on(&app, mount);
@@ -945,6 +981,10 @@ async fn a_trip_with_one_point_or_a_deleted_track_has_a_cell_or_none_and_no_line
         let mari = site.person("mari").await?;
         let single = trip_through(&site, &mari, T0, &[(60.0, 10.0, false)]).await;
         assert_eq!(finest_cells(&single).await, 1);
+        let heat = format!("/trips/heat?{NEAR}&z=12&lines=1");
+        let dot = site.get(&mari, &heat).await.json();
+        assert_eq!(dot["trails"][0]["walks"][0]["uuid"], single);
+        assert_eq!(dot["trails"][0]["parts"], json!([{"n":1,"line":[[10.,60.]]}]));
         assert_eq!(
             site.get(&mari, &format!("/trips/lines?{VIEW}")).await.json()["features"],
             json!([]),
@@ -954,6 +994,7 @@ async fn a_trip_with_one_point_or_a_deleted_track_has_a_cell_or_none_and_no_line
             .await
             .assert_ok();
         assert_eq!(cell_rows(&single).await, 0, "every point deleted, every cell too");
+        assert_eq!(site.get(&mari, &heat).await.json()["trails"], json!([]));
     }
 
     Ok(())

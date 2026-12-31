@@ -2,6 +2,7 @@
 // recording, what the first sign-in asks, what logging out does with a walk in progress, and how the screen learns of what
 // the upload found out. Everything the browser gives (the position, the store, the network, downloads, the page's own
 // navigation) is handed in, so each case is a few lines.
+import { heatAnswer } from './browse-fakes';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import { createController, type ControllerDeps } from '../../resources/js/record/controller';
 import type { Discovered } from '../../resources/js/record/account';
@@ -4180,11 +4181,11 @@ describe('a saved trip’s menu (R31)', () => {
         expect(heat).toHaveBeenCalledTimes(1);
         await it.ctl.syncNow();
         expect(it.server.kinds()).toEqual(['remove']);
-        release({ status: 200, body: { cell_m: 50, cells: { lon: [10], lat: [60], n: [1] } } });
+        release({ status: 200, body: heatAnswer(1, [[10, 60]]) });
         await earlier;
         await it.ctl.syncNow();
         expect(heat).toHaveBeenCalledTimes(2);
-        expect(it.ctl.trips.state.heat.cells?.n).toEqual([]);
+        expect(it.ctl.trips.state.heat.trails?.map((trail) => trail.parts[0]!.n)).toEqual([]);
     });
 
     it('refreshes the heat of a stationary map once when the upload of a saved walk finishes', async () => {

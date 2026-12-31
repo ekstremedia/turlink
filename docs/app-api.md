@@ -508,8 +508,9 @@ The private response has `server_time` and `trails`. Each trail groups identical
   `name`, `started_at_ms` and `distance_m`. With `friends=1`, a shared walk has `owner_name` and
   `owner_username`. Its line, distance and time all come from the cut.
 - `parts` is a nonempty list of `{ "n": 2, "line": [[10.0, 60.0], [10.01, 60.01]] }`.
-  Draw each part separately. A single pair is a dot. Never link parts. `n` counts distinct walks up to 12
-  on the same stretch, measured in fixed 20 m squares of the map plane. Squares never determine the path.
+  Draw each part separately. A single pair is a dot. Never link parts. In fixed 20 m squares of the map
+  plane, each walk counts once, up to 12. `n` is that count averaged and rounded along a short stretch
+  (up to 100 m of the plane between vertices). Squares never determine the path.
 - The server refuses an incomplete picture with `422 api.error.out_of_range` on `bbox` above 10,000 walks
   or 3 million line samples. A smaller region can be requested. Do all hit testing locally.
 
