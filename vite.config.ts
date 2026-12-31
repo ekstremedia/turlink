@@ -7,6 +7,10 @@ import tailwindcss from '@tailwindcss/vite';
 import vue from '@vitejs/plugin-vue';
 import laravel from 'laravel-vite-plugin';
 import { defineConfig, lazyPlugins } from 'vite-plus';
+import { stopWholeSuite } from './bin/agent/focus';
+
+// Only as the tests start: a build, the dev server and the checks read this file too.
+if (process.env.VITEST && !process.env.VITEST_POOL_ID) stopWholeSuite('npm run test:components', process.argv.slice(2));
 
 /**
  * The script MapLibre's workers load for contours, as the module `maplibre-contour-worker`. The package's
