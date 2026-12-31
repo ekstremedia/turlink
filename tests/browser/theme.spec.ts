@@ -86,7 +86,7 @@ test('the landing page works with scripts switched off: dark, and the languages 
     await page.goto('/en');
 
     expect(await page.locator('html').getAttribute('data-theme')).toBe('dark');
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Find, take and share walks on the map');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Hiking map of Norway – find and share hikes');
     // What is seen stands still on its first word: the words change by script (front-page.spec.ts).
     await expect(page.locator('.say [data-words] > :first-child')).toHaveText('Enjoy your');
     await expect(page.locator('.say > :last-child')).toHaveText('walk.');
@@ -108,7 +108,7 @@ test('the landing page works with scripts switched off: dark, and the languages 
     for (const [path, heading] of [
         ['/en/om', 'What is TurLink?'],
         ['/en/rediger-kart', 'Open a GPX file'],
-        ['/en/kart', 'Map and recording'],
+        ['/en/kart', 'Find hiking trails in Norway and record your walk'],
     ] as const) {
         await page.goto(path);
         await expect(page.getByRole('heading', { level: 1 }), path).toHaveText(heading);

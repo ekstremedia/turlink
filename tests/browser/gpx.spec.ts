@@ -26,7 +26,7 @@ const languages = [
         lang: 'nb',
         heading: 'Åpne en GPX-fil',
         tool: 'GPX-verktøy',
-        title: 'Åpne og rett GPX-filer på kartet',
+        title: 'Åpne og rediger GPX-filer på kartet',
         example: 'Prøv eksempelturen',
         zone: ZONE,
         draw: 'Lag en ny rute',
@@ -36,7 +36,7 @@ const languages = [
         lang: 'nn',
         heading: 'Opne ei GPX-fil',
         tool: 'GPX-verktøy',
-        title: 'Opne og rett GPX-filer på kartet',
+        title: 'Opne og rediger GPX-filer på kartet',
         example: 'Prøv eksempelturen',
         zone: 'Vel GPX-fil eller slepp fila her',
         draw: 'Lag ei ny rute',
@@ -175,6 +175,31 @@ test('"Help" opens what the site says about itself, with a way into the example 
 
     await expect(help).toBeHidden();
     await expect(page.locator('[data-viewer="status"]')).toContainText('Åpnet Eksempelturen');
+});
+
+test('Help keeps the example and navigation visible on a landscape phone', async ({ page }) => {
+    await page.setViewportSize({ width: 740, height: 360 });
+    await openPage(page, '/es/rediger-kart');
+    await page.locator('[data-tool="help"]').click();
+    const help = page.getByRole('dialog');
+    await page.evaluate(() => document.fonts.ready);
+    await expect(help.locator('[data-tool="help-example"]')).toBeInViewport({ ratio: 1 });
+    await expect(help.getByRole('link', { name: 'Buscar rutas en el mapa' })).toBeInViewport({ ratio: 1 });
+    await expect(help.getByRole('link', { name: 'Preguntas frecuentes' })).toBeInViewport({ ratio: 1 });
+});
+
+test('Help keeps the map and FAQ links readable at twice the text size', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openPage(page, '/es/rediger-kart');
+    await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+    await page.locator('[data-tool="help"]').click();
+    const help = page.getByRole('dialog');
+    await expect(help.getByRole('link', { name: 'Buscar rutas en el mapa' })).toHaveAttribute('href', '/es/kart/');
+    await expect(help.getByRole('link', { name: 'Preguntas frecuentes' })).toHaveAttribute('href', '/es/om');
+    await page.evaluate(() => document.fonts.ready);
+    for (const item of [help, ...(await help.locator('.btn').all())]) {
+        expect(await item.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    }
 });
 
 test('the toolbar links to the profile only on a device that has logged in (the same hint as the landing page)', async ({
@@ -325,7 +350,7 @@ for (const [width, height] of [
             expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(height);
             const found = [];
             for (const words of ['Åpne en GPX-fil', 'Utforsk sporet', 'Filen åpnes lokalt']) {
-                const box = await page.locator('#app').getByText(words).boundingBox();
+                const box = await page.locator('.open-panel').getByText(words).boundingBox();
                 found.push([words, Math.round(box!.x), Math.round(box!.y)]);
             }
             const flag = (await page.locator('.toolbar .lang summary').boundingBox())!;
@@ -365,9 +390,13 @@ test('without scripts the tool says first that it needs them, and the map says w
     await page.locator('.toolbar .lang > summary').click();
     await page.getByRole('link', { name: 'English' }).click();
     await expect(page).toHaveURL('/en/rediger-kart');
+    await page.getByRole('link', { name: 'Find trails on the map' }).click();
+    await expect(page).toHaveURL('/en/kart/');
+    await page.getByRole('link', { name: 'Try the GPX tool' }).click();
+    await expect(page).toHaveURL('/en/rediger-kart');
 
     await page.goto('/kart');
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Kart og opptak');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Finn turruter i Norge og ta opp turen din');
     await page.getByRole('link', { name: 'Om TurLink' }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Hva er TurLink?');
     await context.close();

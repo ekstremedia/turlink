@@ -5,6 +5,9 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Describe hiking in Norway and editing GPX files in all four languages. Link the map, editor and FAQ from the
+  server HTML and in-app help, and identify the site, organization and web app with JSON-LD (#73).
+
 - Test the map's browser address and the “Open in the app” link without a browser, so coverage counts them (#75).
 
 - Mark an issue `in-progress` when somebody starts on it and `pr-ready` when its pull request is ready, so that two

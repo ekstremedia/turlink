@@ -693,11 +693,12 @@ async fn the_log_lists_the_newest_first_and_names_a_deleted_account_by_its_numbe
 ///
 /// The users table holds the texts of its dialogs too, because it asks for nothing when one opens. The dashboard has the
 /// switches for registration and submissions, and why registration stays closed. Measured with both review queues empty.
+/// The header's About dialog explains how to find a route and edit a GPX file, and links to the questions: 64 to 104 bytes.
 const MEASURED: [(Locale, usize, usize); 4] = [
-    (Locale::Nb, 3_619, 10_738),
-    (Locale::Nn, 3_629, 10_773),
-    (Locale::En, 3_661, 10_875),
-    (Locale::Es, 3_842, 11_377),
+    (Locale::Nb, 3_715, 10_842),
+    (Locale::Nn, 3_713, 10_865),
+    (Locale::En, 3_725, 10_947),
+    (Locale::Es, 3_908, 11_451),
 ];
 
 #[laravel::test]

@@ -19,23 +19,30 @@
         {%- if "og:image" in inertia_head %}
         <meta name="twitter:card" content="summary_large_image">
         {%- endif -%}
-        {% if unsupported %}<noscript><style>body{display:flex;flex-direction:column}#tl-unsupported{display:block!important;order:-1}</style></noscript>{% endif %}
+        {% if unsupported %}<noscript><style>.drop-zone{display:none}body{display:flex;flex-direction:column}#tl-unsupported{display:block!important;order:-1}</style></noscript>{% endif %}
     </head>
     <body class="antialiased">
+        {#- When scripts are off the Help dialog cannot open. Its words and links still work here. -#}
+        {%- macro help(other_href, label, about_href) -%}
+        {%- set t = page.props.messages -%}
+        <div class="prose"><p>{{ t["nav.about_intro"] }}</p><p>{{ t["nav.about_tool.text"] }}</p></div>
+        <a class="btn plain" href="{{ other_href }}">{{ t[label] }}</a>
+        <a class="btn plain" href="{{ about_href }}">{{ t["nav.about"] }}</a>
+        {%- endmacro -%}
         {%- if opening %}
         {#- What the page says before its script has come, for the person who waits and for a robot that runs none (docs/seo.md): the
             heading and the words Vue draws in the same place, in the same classes, and the languages. They stand inside the app's own
             element, which Vue empties when it mounts. The page's data before it has every `<` escaped, so there is one such element to
             find. The empty drop zone and list use the same responsive layout as the controls that replace them
             (studio.css and tests/browser/gpx.spec.ts). #}
-        {%- set words %}<div id="app"><div class="studio"><header class="toolbar"><div class="bar-end" style="margin-inline:auto 44px"><div class="reading-tools"><details class="lang"><summary class="square"><span class="sr-only">{{ page.props.messages["common.language"] }}</span></summary><ul>{% for language in page.props.languages %}<li><a href="{{ language.href }}" hreflang="{{ language.code }}" lang="{{ language.code }}"{% if language.code == lang %} aria-current="page"{% endif %}>{{ language.name }}</a></li>{% endfor %}</ul></details></div></div></header><main class="stage"><div class="open-work"><div class="open-panel"><h1>{{ opening.heading }}</h1><p class="case-note">{{ opening.intro }}</p><div class="drop-zone" style="visibility:hidden"></div><div class="open-list"></div><p class="muted-line"><svg width="16" height="16" aria-hidden="true"></svg>{{ opening.privacy }}</p></div></div></main></div></div>{% endset %}
+        {%- set words %}<div id="app"><div class="studio"><header class="toolbar"><div class="bar-end" style="margin-inline:auto 44px"><div class="reading-tools"><details class="lang"><summary class="square"><span class="sr-only">{{ page.props.messages["common.language"] }}</span></summary><ul>{% for language in page.props.languages %}<li><a href="{{ language.href }}" hreflang="{{ language.code }}" lang="{{ language.code }}"{% if language.code == lang %} aria-current="page"{% endif %}>{{ language.name }}</a></li>{% endfor %}</ul></details></div></div></header><main class="stage"><div class="open-work"><div class="open-panel"><h1>{{ opening.heading }}</h1><p class="case-note">{{ opening.intro }}</p><div class="drop-zone" style="visibility:hidden"></div><div class="open-list"><noscript>{{ help(opening.map_href, "gpx.open.map", opening.about_href) }}</noscript></div><p class="muted-line"><svg width="16" height="16" aria-hidden="true"></svg>{{ opening.privacy }}</p></div></div></main></div></div>{% endset %}
         {{ inertia | replace('<div id="app"></div>', words) }}
         {%- else -%}
         {{ inertia }}
         {%- endif %}
         {#- A page that is all map has no words to open with: without scripts it says what it is and what it needs. #}
         {%- if without_scripts -%}
-        <noscript><main style="display:grid;gap:1rem;margin:2rem auto;max-width:40rem;padding:0 1rem"><h1 style="font-size:2rem">{{ without_scripts.heading }}</h1><p>{{ without_scripts.about }}</p><p>{{ without_scripts.needs }}</p><p><a href="{{ without_scripts.more_href }}" style="text-decoration:underline">{{ without_scripts.more }}</a></p></main></noscript>
+        <noscript><main style="display:grid;gap:1rem;margin:2rem auto;max-width:40rem;padding:0 1rem"><h1 style="font-size:2rem">{{ without_scripts.heading }}</h1><p>{{ without_scripts.about }}</p><p>{{ without_scripts.needs }}</p>{{ help(without_scripts.gpx_href, "nav.about_tool.title", without_scripts.about_href) }}</main></noscript>
         {%- endif %}
         {#- The GPX tool needs WebAssembly and module scripts. A browser without them, or with scripts off, gets this sentence in
             the page's language instead of an empty page. The check is this inline script (old browsers skip the module scripts

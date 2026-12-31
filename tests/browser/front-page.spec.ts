@@ -240,7 +240,7 @@ test('without scripts it says "God tur." and stands still', async ({ browser, ba
     const page = await context.newPage();
     await page.goto('/');
 
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Finn, gå og del turer på kartet');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Turkart for Norge – finn og del turer');
     await expect(turns(page)).toHaveText(['God', 'God']);
     await expect(turns(page).first()).toHaveCSS('opacity', '1');
     await expect(turns(page).last()).toHaveCSS('opacity', '0.001');

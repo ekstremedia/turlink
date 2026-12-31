@@ -814,6 +814,8 @@ test('the JavaScript /gpx loads before a file is opened stays at what it was mea
     assert.deepEqual(
         named.sort((a, b) => a.localeCompare(b)),
         [
+            // The editor now shares the whole Help dialog with the map, including its two legal links.
+            'AboutDialog',
             'account-plan',
             'app',
             'AppDialog',
@@ -821,8 +823,6 @@ test('the JavaScript /gpx loads before a file is opened stays at what it was mea
             'BrandMark',
             'Gpx',
             'KeepConfirm',
-            // Two local links in Help, shared with the map and the account pages.
-            'LegalLinks',
             'offline-client',
             // The shared viewer, parser and loader still travel as a single script.
             'parser',
@@ -835,15 +835,18 @@ test('the JavaScript /gpx loads before a file is opened stays at what it was mea
         ],
         `expected the entry, the page, the chunks it shares with the account pages and with /map, and the registration code, got ${[...files].join(', ')}`,
     );
-    // The notices load only when followed. With their Norwegian addresses (/personvern, /vilkar): 548 bytes, and 351 to
-    // 352 gzipped, depending on the build's hashes.
-    const links = Object.values(manifest).find((entry) => entry.name === 'LegalLinks');
+    // AboutDialog includes LegalLinks. Only the existing dialog and icon code are imported. The linked pages
+    // still load only when followed. Measured with landscape Help and the FAQ link at 1,571 bytes, 814 gzipped.
+    const links = Object.values(manifest).find((entry) => entry.name === 'AboutDialog');
     assert.ok(links && files.has(links.file));
-    assert.deepEqual(links.imports, ['resources/js/app.ts']);
+    assert.deepEqual(
+        links.imports.map((key) => manifest[key].name),
+        ['app', 'AppDialog', 'BrandMark'],
+    );
     assert.deepEqual([...(links.assets ?? []), ...(links.css ?? []), ...(links.dynamicImports ?? [])], []);
     assert.doesNotMatch(text(links.file), /\/\//);
     assert.ok(
-        sizes(links.file).raw < room(548) && sizes(links.file).gzip < room(352),
+        sizes(links.file).raw < room(1_571) && sizes(links.file).gzip < room(814),
         JSON.stringify(sizes(links.file)),
     );
     assert.ok(raw < room(362_554), `the JavaScript before a file is opened is ${raw} bytes`);

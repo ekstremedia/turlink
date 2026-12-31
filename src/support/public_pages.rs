@@ -5,6 +5,7 @@
 //! page the application has and fails on one that is neither here nor named there as not for search engines, so a new
 //! page is a decision.
 
+use laravel::head::schema::{Organization, WebSite};
 use laravel::head::{Head, OgImage, OgType};
 
 use crate::support::Locale;
@@ -12,6 +13,9 @@ use crate::support::locale::SITE_URL;
 
 /// TurLink’s repository, shared by the homepage, About page and sources guide.
 pub const REPOSITORY_URL: &str = "https://github.com/ekstremedia/turlink";
+
+/// The same name in search results and link previews, in every language.
+const SITE_NAME: &str = "TurLink";
 
 /// The picture beside a shared link, drawn by `npm run share-image`. The services keep it for as long as they like: a
 /// changed picture needs a new name.
@@ -100,11 +104,23 @@ impl PublicPage {
             preview(locale.head(self.path(), self.description(locale)), locale).meta("og:url", locale.url(self.path()));
 
         match self {
-            // It names the site itself; every other title has the name put after it by the framework.
-            PublicPage::Front => head.exact_title(self.title(locale)),
+            // All four home pages name one site at the domain root and already include its name in the title.
+            Self::Front => head
+                .exact_title(self.title(locale))
+                .schema(WebSite::new().name(SITE_NAME).url(Locale::Nb.url("/")))
+                .schema(organization()),
+            Self::About => head.title(self.title(locale)).schema(organization()),
             _ => head.title(self.title(locale)),
         }
     }
+}
+
+/// The name and logo shared by the front page and About.
+fn organization() -> Organization {
+    Organization::new()
+        .name(SITE_NAME)
+        .url(Locale::Nb.url("/"))
+        .logo(format!("{SITE_URL}/icons/gpx-512.png"))
 }
 
 /// `head` with what X, Facebook, LinkedIn, Slack and the rest need to show a link as a card with a picture. The card's title and
@@ -120,7 +136,7 @@ pub fn preview(head: Head, locale: Locale) -> Head {
 /// Live maps have their own image-only URL. No viewing credential belongs in social metadata.
 pub(crate) fn picture(head: Head, locale: Locale, image: &str, alt: &str) -> Head {
     head.og_type(OgType::Website)
-        .og_site_name("TurLink")
+        .og_site_name(SITE_NAME)
         .og_locale(locale.og_locale())
         .og_image(OgImage::new(format!("{SITE_URL}{image}")).size(1200, 630).alt(alt))
 }

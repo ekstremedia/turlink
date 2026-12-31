@@ -68,7 +68,7 @@ async fn the_gpx_page_names_itself_in_the_server_html(app: Application) {
     app.get("/rediger-kart")
         .await
         .assert_ok()
-        .assert_see_html("<title data-inertia=\"title\">Åpne og rett GPX-filer på kartet ·");
+        .assert_see_html("<title data-inertia=\"title\">Åpne og rediger GPX-filer på kartet ·");
 }
 
 #[laravel::test]
@@ -127,11 +127,13 @@ async fn the_gpx_page_stays_small(app: Application) {
     // remaining texts wait for a press. Measured after the build at 32,920 / 32,943 / 32,583 / 34,864 bytes.
     // The tool's address became /rediger-kart, which the head (canonical, the other languages, the preview, as tags and
     // as data) and the language links write out: measured at 33,127 / 33,150 / 32,790 / 35,071 bytes.
+    // The head identifies the WebApplication. The opening includes help and links to the map and FAQ without scripts.
+    // Measured at 34,672 / 34,696 / 34,363 / 36,743 bytes after the build.
     const PINS: [(&str, usize); 4] = [
-        ("/rediger-kart", 33_293),
-        ("/nn/rediger-kart", 33_316),
-        ("/en/rediger-kart", 32_954),
-        ("/es/rediger-kart", 35_246),
+        ("/rediger-kart", 34_846),
+        ("/nn/rediger-kart", 34_870),
+        ("/en/rediger-kart", 34_535),
+        ("/es/rediger-kart", 36_927),
     ];
     let mut sizes = Vec::new();
     for (path, pin) in PINS {
@@ -175,7 +177,7 @@ async fn the_gpx_page_carries_a_message_for_a_browser_that_cannot_run_it(app: Ap
             "{path}"
         );
         assert!(
-            html.contains("<noscript><style>body{display:flex;flex-direction:column}#tl-unsupported{display:block!important;order:-1}"),
+            html.contains("<noscript><style>.drop-zone{display:none}body{display:flex;flex-direction:column}#tl-unsupported{display:block!important;order:-1}"),
             "{path}"
         );
     }

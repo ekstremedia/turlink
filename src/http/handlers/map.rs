@@ -67,8 +67,8 @@ pub fn show(
             "heading": locale.t("map.title"),
             "about": locale.t("meta.map.description"),
             "needs": locale.t("meta.map.noscript"),
-            "more": locale.t("nav.about"),
-            "more_href": locale.path(PublicPage::About.path()),
+            "gpx_href": locale.path(PublicPage::Gpx.path()),
+            "about_href": locale.path(PublicPage::About.path()),
         }),
     )
 }

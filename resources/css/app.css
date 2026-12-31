@@ -24,6 +24,31 @@
 @import './account.css' layer(components);
 @import './studio.css' layer(components);
 
+/* Help links and the example action have room for two lines when the reader enlarges the text. */
+@layer components {
+    .tool-help .btn,
+    noscript .btn {
+        white-space: normal;
+        text-wrap: balance;
+        text-align: center;
+    }
+
+    /* On a phone held sideways, keep the example and links beside the instructions. */
+    @media (min-width: 568px) and (max-height: 540px) {
+        dialog:has(> .tool-help) {
+            width: 780px;
+        }
+        .tool-help {
+            display: grid;
+            grid-template-columns: minmax(0, 4fr) minmax(0, 3fr);
+            gap: 20px;
+        }
+        .tool-help .primary {
+            margin-top: 0;
+        }
+    }
+}
+
 /* A hint that is longer than its field says so with dots. */
 @layer base {
     :placeholder-shown {
