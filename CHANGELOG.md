@@ -5,6 +5,8 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Test the map's browser address and the “Open in the app” link without a browser, so coverage counts them (#75).
+
 - Keep Android visitors in the browser when they open the map from the website. The map menu offers an explicit
   “Open in the app” action. External links keep their usual addresses (#75).
 

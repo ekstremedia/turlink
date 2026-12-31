@@ -766,6 +766,7 @@ export const areas = {
             'tests/unit/view-link.test.ts',
             'tests/fixtures/map-links.json',
             'tests/unit/view-writer.test.ts',
+            'tests/unit/map-address.test.ts',
             'tests/unit/view-memory.test.ts',
             'tests/browser/map-view-link.spec.ts',
             'tests/browser/map-view-link-route.spec.ts',
