@@ -5,6 +5,9 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Document how to place markers and photos on a saved Android walk. Give the app and its tests shared names for the
+  type picker, photo map and map controls (#84).
+
 - Restore the last map view and selected public route when returning through a plain map link in the same tab.
   Clear the view on sign-out or removal of device data (#72).
 
