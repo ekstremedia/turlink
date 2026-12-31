@@ -4,6 +4,7 @@ import { computed, ref, shallowRef, watch } from 'vue';
 import { closeWhenLeft } from '../components/map/dismiss';
 import AppIcon from '../components/ui/AppIcon.vue';
 import { useI18n } from '../i18n';
+import { BROWSER_MAP } from '../map-address';
 import { useLeaving } from '../motion';
 import { distanceKmText } from '../record/format';
 import { routePath } from '../trips/geometry';
@@ -158,7 +159,7 @@ function escape(event: KeyboardEvent) {
                 <a
                     v-if="p.published"
                     class="btn primary"
-                    :href="path('/kart') + '?r=' + encodeURIComponent(p.id)"
+                    :href="path(BROWSER_MAP) + '?r=' + encodeURIComponent(p.id)"
                     :title="t('community.editor.map')"
                     :aria-label="t('community.editor.map')"
                 >

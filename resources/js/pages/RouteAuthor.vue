@@ -8,6 +8,7 @@ import AuthorPager from '../components/routes/AuthorPager.vue';
 import UserAvatar from '../components/UserAvatar.vue';
 import AppIcon from '../components/ui/AppIcon.vue';
 import { useI18n, type LanguageLink } from '../i18n';
+import { BROWSER_MAP } from '../map-address';
 import { listDistanceText, metresText } from '../record/format';
 import type { AuthorRoute } from '../routes/contract';
 import { pathOf } from '../routes/drawing';
@@ -35,7 +36,7 @@ const props = defineProps<{
     perPage: number;
 }>();
 const { path, t, date, number } = useI18n();
-const routeUrl = (id: string) => path('/kart?r=' + id);
+const routeUrl = (id: string) => path(BROWSER_MAP) + '?r=' + id;
 const metrics = computed(
     () =>
         [

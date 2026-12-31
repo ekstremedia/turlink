@@ -10,6 +10,7 @@
 import { ref } from 'vue';
 import { useAccountHint } from '../account/hint';
 import { useI18n, type LanguageLink } from '../i18n';
+import { BROWSER_MAP } from '../map-address';
 import ReadingTools from './ReadingTools.vue';
 import AboutDialog from './ui/AboutDialog.vue';
 import AppDialog from './ui/AppDialog.vue';
@@ -36,7 +37,7 @@ function showAbout() {
         <BrandMark :href="path('/')" :label="t('nav.home_label')" />
         <nav class="wide-nav" :aria-label="t('nav.main')">
             <a :href="path('/')">{{ t('nav.home') }}</a>
-            <a :href="path('/kart')">{{ t('nav.map') }}</a>
+            <a :href="path(BROWSER_MAP)">{{ t('nav.map') }}</a>
             <a :href="path('/rediger-kart')">{{ t('nav.gpx') }}</a>
             <button type="button" @click="aboutOpen = true">{{ t('nav.about') }}</button>
         </nav>
@@ -57,7 +58,7 @@ function showAbout() {
     <AppDialog :open="menuOpen" :title="t('nav.menu')" @close="menuOpen = false">
         <nav class="stack" :aria-label="t('nav.menu')">
             <a :href="path('/')"><AppIcon name="house" />{{ t('nav.home') }}</a>
-            <a :href="path('/kart')"><AppIcon name="map-pin" />{{ t('nav.map') }}</a>
+            <a :href="path(BROWSER_MAP)"><AppIcon name="map-pin" />{{ t('nav.map') }}</a>
             <a :href="path('/rediger-kart')"><AppIcon name="route" />{{ t('nav.gpx') }}</a>
             <button type="button" @click="showAbout"><AppIcon name="info" />{{ t('nav.about') }}</button>
             <a class="when-guest" :href="path('/logg-inn')"><AppIcon name="log-in" />{{ t('nav.login') }}</a>

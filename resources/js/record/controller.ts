@@ -27,6 +27,7 @@
 // `hidden-zones.ts`, `finishing.ts` (the Finish dialog), `numbers.ts` (the walk's numbers), `device-tracks.ts` (My tracks),
 // `saved-trips.ts` (a trip's menu) and `adoption.ts` (a sign-in's question). What stays is the walk's start, whose the
 // page is, and what the page asks when.
+import { BROWSER_MAP } from '../map-address';
 import { reactive } from 'vue';
 import { forgetMapView } from '../map/forget-view';
 import { invalidateReplay } from '../mark/access';
@@ -416,7 +417,7 @@ export function createController(deps: ControllerDeps): Controller {
         // The same document gets no storage event and navigation itself can stall.
         concealPrivateMap(controller);
         deps.clearHint();
-        deps.navigate('/kart');
+        deps.navigate(BROWSER_MAP);
         return true;
     }
 

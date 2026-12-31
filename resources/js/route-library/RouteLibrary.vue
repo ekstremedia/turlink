@@ -3,6 +3,7 @@
 import { creditLine } from './credit';
 import { computed, inject, nextTick, onBeforeUnmount, provide, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import { I18N_KEY, useI18n, type I18n } from '../i18n';
+import { BROWSER_MAP } from '../map-address';
 import { loadCommunityTexts } from '../community';
 import type { Viewer } from '../gpx/viewer';
 import { useLeaving } from '../motion';
@@ -812,7 +813,7 @@ async function saveBeforeLeaving() {
                         <a
                             v-if="mode === 'sent' && source?.amendment"
                             class="btn outline"
-                            :href="path('/kart') + '?r=' + source.amendment.id"
+                            :href="path(BROWSER_MAP) + '?r=' + source.amendment.id"
                         >
                             {{ t('community.editor.map') }}
                         </a>

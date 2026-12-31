@@ -267,7 +267,7 @@ test.describe('the landing page without JavaScript', () => {
 
         await expect(page).toHaveURL('/nn');
         await expect(page.locator('html')).toHaveAttribute('lang', 'nn');
-        await expect(page.getByRole('link', { name: 'Opne kartet' })).toHaveAttribute('href', '/nn/kart');
+        await expect(page.getByRole('link', { name: 'Opne kartet' })).toHaveAttribute('href', '/nn/kart/');
     });
 });
 
@@ -297,7 +297,7 @@ test('an unknown address offers Home and Map together on a phone in every langua
         const start = main.getByRole('link', { name: home, exact: true });
         const open = main.getByRole('link', { name: map, exact: true });
         await expect(start).toHaveAttribute('href', prefix || '/');
-        await expect(open).toHaveAttribute('href', prefix + '/kart');
+        await expect(open).toHaveAttribute('href', prefix + '/kart/');
         await page.evaluate(() => document.fonts.ready);
         await expect(open).toBeInViewport({ ratio: 1 });
         expect((await open.boundingBox())!.y).toBe((await start.boundingBox())!.y);

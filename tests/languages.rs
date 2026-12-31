@@ -114,7 +114,8 @@ async fn every_page_names_itself_and_all_its_translations(app: Application) {
 async fn the_landing_page_links_to_the_map_and_the_tool_in_the_same_language(app: Application) {
     for (landing, _, _) in LANDING {
         let locale = Locale::ALL.iter().find(|locale| locale.path("/") == landing).unwrap();
-        let map = locale.path("/kart");
+        // Kept in the browser: an installed Android app takes `/kart` alone (`support/map_link.rs`).
+        let map = locale.path("/kart/");
         let expected = locale.path("/rediger-kart");
 
         app.get(landing)

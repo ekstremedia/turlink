@@ -89,7 +89,7 @@ test('signed-in entry points lead to the empty calendar and a way back to the ma
     await page.getByTestId('map-menu').click();
     await page.getByTestId('map-menu-stats').click();
     await expect(page.getByText(t('stats.none'))).toBeVisible();
-    await expect(page.locator('main a[href="/kart"]')).toBeVisible();
+    await expect(page.locator('main a[href="/kart/"]')).toBeVisible();
     await expect(page.getByTestId('stats-ridge')).toHaveCount(0);
 });
 

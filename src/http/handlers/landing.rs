@@ -45,7 +45,7 @@ pub fn show(locale: Locale) -> View {
             // Every address the page links to, in its own language.
             home_href => locale.path("/"),
             repository_href => REPOSITORY_URL,
-            map_href => locale.path(PublicPage::Map.path()),
+            map_href => locale.path(crate::support::map_link::BROWSER_MAP),
             gpx_href => locale.path(PublicPage::Gpx.path()),
             changelog_href => locale.path(PublicPage::Changelog.path()),
             t_changelog => locale.t("changelog.heading"),

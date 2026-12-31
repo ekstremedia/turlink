@@ -24,6 +24,7 @@ import AppIcon from '../../components/ui/AppIcon.vue';
 import AppDialog from '../../components/ui/AppDialog.vue';
 import SaidLine from '../../components/ui/SaidLine.vue';
 import { useI18n, type LanguageLink } from '../../i18n';
+import { BROWSER_MAP } from '../../map-address';
 import { useLeaving } from '../../motion';
 
 import PlaceIcon from '../../components/PlaceIcon.vue';
@@ -442,7 +443,7 @@ async function decide(action: 'approve' | 'reject' | 'remove' | 'resolve') {
                     v-for="row in published"
                     :key="row.route_id"
                     class="admin-link"
-                    :href="path('/kart') + '?r=' + row.route_id"
+                    :href="path(BROWSER_MAP) + '?r=' + row.route_id"
                     target="_blank"
                     rel="noopener"
                 >
@@ -599,7 +600,7 @@ async function decide(action: 'approve' | 'reject' | 'remove' | 'resolve') {
                     <a
                         v-if="detail.route && detail.published === seen.id"
                         class="admin-link"
-                        :href="path('/kart') + '?r=' + seen.route_id"
+                        :href="path(BROWSER_MAP) + '?r=' + seen.route_id"
                         target="_blank"
                         rel="noopener"
                         >{{ t('admin.reviews.open_map') }}</a
@@ -674,7 +675,7 @@ async function decide(action: 'approve' | 'reject' | 'remove' | 'resolve') {
                     </template>
                     <a
                         class="admin-link"
-                        :href="path('/kart') + '?r=' + seen.route_id"
+                        :href="path(BROWSER_MAP) + '?r=' + seen.route_id"
                         target="_blank"
                         rel="noopener"
                         >{{ t('admin.reviews.open_map') }}</a

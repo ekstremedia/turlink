@@ -10,6 +10,7 @@ import { adminRequest } from '../../admin-requests';
 import AdminShell from '../../components/admin/AdminShell.vue';
 import MarkFriends from '../../components/admin/MarkFriends.vue';
 import { useI18n, type LanguageLink } from '../../i18n';
+import { BROWSER_MAP } from '../../map-address';
 import SaidLine from '../../components/ui/SaidLine.vue';
 
 /** Why one of Mark's tools did nothing. `detail` and `next` are its own English sentences. */
@@ -294,7 +295,7 @@ function startWalk() {
             >
                 {{ t('admin.mark.sign_out') }}
             </button>
-            <a class="admin-link" :href="path('/kart')">{{ t('admin.mark.open_map') }}</a>
+            <a class="admin-link" :href="path(BROWSER_MAP)">{{ t('admin.mark.open_map') }}</a>
         </div>
 
         <template v-if="movable && mark.setup && !unfinished && state !== 'conflict' && mark.routes.length">
