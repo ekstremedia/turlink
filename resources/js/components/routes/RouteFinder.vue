@@ -29,19 +29,20 @@ import { useI18n } from '../../i18n';
 import type { Spot } from '../../map/route-layer';
 import type { MapView } from '../../map/view';
 import { PANE_MS, reducedMotion, REST_MS, useLeaving } from '../../motion';
-import { hasLines, isFollowReason, type SearchResult } from '../../routes/contract';
+import { hasLines, isFollowReason, type SearchResult, type Activity } from '../../routes/contract';
 import { creditOf, mapCredit } from '../../routes/credit';
 import { askedText, followFacts, pathTitle, rowOf, titleOf, wayOf, whyNot } from '../../routes/describe';
 import { GUEST } from '../../record/types';
 import { openRouteClient } from '../../routes/discovery';
 import { favouritesOf, openers, type Trouble } from '../../routes/favourites';
-import { linesOf, marksOf, outingOf, routeCourse, routeOf } from '../../routes/follow';
+import { linesOf, marksOf, outingOf, routeOf } from '../../routes/follow';
 import { ACTIVITIES, createRouteFinder, isListed, TEXT_MAX, type Block, type Problem } from '../../routes/finder';
 import { lineOf, type Line } from '../../routes/line';
 import { closeWhenLeft } from '../map/dismiss';
 import { PANEL_SHEET, type PanelStar } from '../map/panel-head';
 import { ROUTE_PREVIEW, type LinkedRoute } from '../map/screen';
 import AppIcon from '../ui/AppIcon.vue';
+import RouteCard from './RouteCard.vue';
 import RouteCredit from './RouteCredit.vue';
 import RouteHead from './RouteHead.vue';
 import RoutePreview from './RoutePreview.vue';
@@ -697,10 +698,6 @@ watchEffect(() => {
 });
 /** The review may have lapsed since the preview was fetched: a press was told so. */
 const followable = computed(() => !!looked.value?.result.follow && !isFollowReason(state.following));
-/** The ends of a marked route that is looked at; none while it is the one that is followed, whose ends the map already has. */
-const routeWay = computed(() =>
-    looked.value && followable.value && !isFollowed.value ? routeCourse(looked.value, t) : undefined,
-);
 const chosenLine = computed(() => {
     const preview = state.preview;
     if (!preview) return null;
@@ -712,7 +709,7 @@ const chosenLine = computed(() => {
         ? undefined
         : outing
           ? { way: lines, marks: marksOf(preview.result, t) }
-          : routeWay.value;
+          : undefined;
     return {
         lines,
         bounds: preview.result.bounds,
@@ -755,6 +752,34 @@ watch(
         if (app.recorder.phase === 'idle') props.ctl.releaseFollow();
     },
 );
+// Moving between pages never searches the surrounding area. Only the detail step may move the camera.
+watch(
+    () => routes.hits,
+    () => model.clearPages(),
+);
+watch(
+    hit,
+    (item) => {
+        if (!item) return;
+        if (item.waiting) model.select(item.id);
+        else model.turnPage(item.walk ? undefined : item.id, item.name);
+    },
+    { immediate: true },
+);
+watch(
+    () => state.preview,
+    (preview) => {
+        if (preview && hit.value?.part !== undefined && hit.value.id === preview.result.id)
+            model.choosePart(hit.value.part);
+    },
+    { flush: 'sync' },
+);
+watchEffect(() => {
+    const item = hit.value;
+    if (!item || opened.value) return routes.layer?.card(null);
+    const lines = looked.value?.preview.lines;
+    routes.layer?.card(lines ? { ...item, lines } : item, routes.at);
+});
 watch(
     [() => routes.layer, opened, () => state.selected],
     ([layer, open, selected]) => {
@@ -777,11 +802,25 @@ watchEffect(() => {
     routes.layer?.parts(partLines.value, frontPart.value);
 });
 watch(
+    [opened, looked, () => routes.layer],
+    ([open, preview, layer]) => {
+        if (open && preview && hit.value) layer?.fit(preview.result.bounds, state.part);
+    },
+    { flush: 'post' },
+);
+watch(
+    [() => routes.full, () => props.view.staging],
+    () => {
+        if (opened.value && !props.view.staging) routes.layer?.reframe();
+    },
+    { flush: 'post' },
+);
+watch(
     () => state.part,
     () => {
         clearTimeout(restingPart);
         rowPart.value = routes.part = null;
-        if (opened.value && looked.value) routes.layer?.fit(looked.value.result.bounds);
+        if (!hit.value && opened.value && looked.value) routes.layer?.fit(looked.value.result.bounds, state.part);
     },
 );
 function back() {
@@ -1223,7 +1262,7 @@ onBeforeUnmount(() => heard?.removeEventListener('keydown', onKey));
 <template>
     <div ref="root" class="route-root" :hidden="!inView" data-testid="route-finder">
         <div class="route-public comes" :hidden="!inView" data-testid="route-public">
-            <div class="route-list comes from-left" :hidden="!!at">
+            <div class="route-list comes from-left" :hidden="!routes.list || props.tab !== 'public' || !!state.choices">
                 <div class="map-finder-top">
                     <div ref="picker" @focusout="focusOut">
                         <div class="control map-finder-field">
@@ -1517,32 +1556,42 @@ onBeforeUnmount(() => heard?.removeEventListener('keydown', onKey));
                 <RouteCredit v-if="state.credit" :credit="state.credit" />
             </section>
 
-            <RoutePreview
-                v-if="state.selected"
+            <RouteCard
+                v-if="opened || hit"
+                :ctl="ctl"
                 :model="model"
-                :position="app.position"
-                :sentence="previewSentence"
-                :view="props.view"
-                :zones-now="props.ctl.zonesNow"
-                :visible="props.open && inView && state.allowed && app.recorder.phase === 'idle'"
-                :viewer="app.account.kind === 'account' ? app.account.me.user.id : undefined"
-                :viewer-name="app.account.kind === 'account' ? app.account.me.user.username : undefined"
-                :admin="app.account.kind === 'account' && app.account.me.admin === true"
-                :may="client.may"
-                :followable="followable"
-                :followed="isFollowed"
-                :said="pressed"
-                :mine="props.tab === 'mine'"
-                :pointed="pointedPart"
                 :star="star"
-                :warned="beside?.warnedAlong"
-                :wait="beside?.startWait"
-                :decided="decidedHere"
-                @reveal="!props.open && ctl.openPanel('finder')"
-                @friend="addAuthor"
-                @point="pointPart"
                 @back="back"
-            />
+                @say="beside?.say($event)"
+            >
+                <RoutePreview
+                    v-if="opened && state.selected"
+                    embedded
+                    :model="model"
+                    :position="app.position"
+                    :sentence="previewSentence"
+                    :view="props.view"
+                    :zones-now="props.ctl.zonesNow"
+                    :visible="props.open && inView && state.allowed && app.recorder.phase === 'idle'"
+                    :viewer="app.account.kind === 'account' ? app.account.me.user.id : undefined"
+                    :viewer-name="app.account.kind === 'account' ? app.account.me.user.username : undefined"
+                    :admin="app.account.kind === 'account' && app.account.me.admin === true"
+                    :may="client.may"
+                    :followable="followable"
+                    :followed="isFollowed"
+                    :said="pressed"
+                    :mine="props.tab === 'mine'"
+                    :pointed="pointedPart"
+                    :star="star"
+                    :warned="beside?.warnedAlong"
+                    :wait="beside?.startWait"
+                    :decided="decidedHere"
+                    @reveal="!props.open && ctl.openPanel('finder')"
+                    @friend="addAuthor"
+                    @point="pointPart"
+                    @back="back"
+                />
+            </RouteCard>
         </div>
     </div>
 </template>

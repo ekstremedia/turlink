@@ -1,0 +1,262 @@
+/* One header for a pressed trail and its details. Keep the map under the compact card at its original size. */
+.route-only .route-list {
+    display: none;
+}
+.map-screen[data-routes] .map-finder.route-only:is([data-step='card'], [data-step='pick']) {
+    position: fixed;
+    grid-area: auto;
+    inset: auto 12px calc(var(--dock) + var(--safe-bottom) + 12px);
+    height: auto;
+    max-height: calc(100dvh - var(--nav) - var(--dock) - var(--safe-top) - var(--safe-bottom) - 52px);
+    border: 0;
+    border-radius: var(--radius);
+    box-shadow: var(--lift);
+}
+.route-only :is(.map-finder-view, .route-root, .route-public) {
+    display: contents;
+}
+.route-panel {
+    --accent: #8a2f6b;
+    --rail: #83978c;
+    container: card / inline-size;
+    flex: auto;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    overflow-wrap: anywhere;
+    background: var(--surface);
+    padding-bottom: var(--safe-bottom);
+}
+:root[data-theme='dark'] .route-panel {
+    --accent: #d98bbd;
+    --rail: #708c80;
+}
+.route-cap,
+.route-pick-title {
+    padding: 5px 6px 5px 16px;
+}
+.route-cap {
+    position: relative;
+    touch-action: none;
+}
+.route-panel[data-open='false'] .route-cap {
+    cursor: pointer;
+}
+.route-cap-row,
+.route-pager,
+.route-pick-title,
+.route-compass,
+.route-return {
+    display: flex;
+    align-items: center;
+}
+.route-cap-row {
+    min-height: 40px;
+}
+.route-cap-row button,
+.route-pick-title button,
+.route-compass button,
+.route-return {
+    min-height: 44px;
+}
+.route-cap-row .square,
+.route-pick-title .square {
+    width: 44px;
+    height: 44px;
+    flex: none;
+}
+.route-cap-row button:focus-visible,
+.route-compass button:focus-visible {
+    outline-offset: -3px;
+}
+.route-panel .route-name,
+.route-pick-title h2 {
+    justify-content: flex-start;
+    flex: 1;
+    min-width: 0;
+    text-align: left;
+    font: 700 1.125rem/1.28 var(--display);
+    letter-spacing: -0.022em;
+    overflow-wrap: anywhere;
+}
+.route-quick {
+    display: flex;
+    flex-wrap: wrap;
+    flex: 1;
+    align-content: flex-start;
+    color: var(--muted);
+    font-size: 0.90625rem;
+    line-height: 1.312;
+    height: 1lh;
+    overflow: clip;
+    min-width: 0;
+}
+.route-quick span {
+    white-space: nowrap;
+}
+.route-quick span + span::before {
+    content: '·';
+    padding-inline: 0.34em;
+}
+.route-pager,
+.route-return,
+.route-compass button {
+    color: var(--accent);
+    font-size: 0.875rem;
+    font-weight: 700;
+}
+.route-pages {
+    padding: 0 6px;
+}
+.route-pager [data-testid='route-previous'] svg,
+.route-return svg {
+    rotate: 180deg;
+}
+.route-return {
+    gap: 4px;
+}
+.route-strip {
+    display: flex;
+    gap: 3px;
+    align-items: center;
+    margin: 2px 10px 5px 0;
+}
+.route-strip span {
+    height: 5px;
+    background: var(--rail);
+    min-width: 5px;
+    flex-basis: 0;
+    border-radius: 4px;
+}
+.route-strip .current {
+    height: 9px;
+    background: var(--accent);
+}
+.route-panel[data-open='true'] .route-strip span {
+    height: 8px;
+}
+.route-panel[data-open='true'] .route-strip .current {
+    height: 16px;
+}
+.route-strip.continuous {
+    gap: 0;
+}
+.route-strip.continuous span:not(.current) {
+    min-width: 0;
+    border-radius: 0;
+    height: 3px;
+}
+.route-compass {
+    justify-content: space-between;
+    color: var(--muted);
+    font-size: 0.8125rem;
+    margin-right: 10px;
+    gap: 4px;
+}
+.route-grip {
+    display: block;
+    height: 44px;
+    width: 70px;
+    margin: -5px auto -20px;
+    position: relative;
+    z-index: 1;
+    touch-action: none;
+}
+.route-grip::after {
+    display: block;
+    content: '';
+    width: 34px;
+    height: 4px;
+    background: var(--edge);
+    border-radius: 2px;
+    margin: -18px auto 0;
+}
+.route-panel .map-trip-list {
+    padding: 0 16px 12px;
+}
+.route-panel .trip-lifted {
+    background: var(--wash);
+}
+@container card (width < 18em) {
+    .route-cap-details {
+        flex-direction: column;
+        align-items: stretch;
+    }
+    .route-pager {
+        align-self: flex-end;
+    }
+    .route-quick {
+        flex: auto;
+        height: auto;
+        gap: 4px;
+        overflow: visible;
+    }
+    .route-quick span {
+        white-space: normal;
+    }
+    .route-pages {
+        min-width: 0;
+    }
+}
+@media (max-width: 743.98px) and (min-height: 511px), (max-width: 599.98px) {
+    .map-screen[data-routes]:is([data-routes='open'], [data-routes='list']) .map-finder {
+        height: min(400px, 55dvh);
+    }
+    .map-screen[data-routes][data-height='full'] .map-finder {
+        height: calc(100dvh - var(--nav) - var(--safe-top) - 8px);
+    }
+    .map-screen:is([data-routes='card'], [data-routes='pick']) .map-foot {
+        bottom: calc(var(--card-height, 98px) + 20px);
+    }
+}
+@media (min-width: 744px) and (min-height: 511px) {
+    .map-screen[data-routes] .map-finder.route-only:is([data-step='card'], [data-step='open'], [data-step='pick']),
+    .route-beside .route-panel {
+        position: fixed;
+        grid-area: auto;
+        inset: calc(var(--safe-top) + var(--nav) + 12px + var(--under-weather, 0px)) auto auto 12px;
+        height: auto;
+        width: 368px;
+        max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - var(--nav) - 84px - var(--under-weather, 0px));
+        border: 0;
+        border-radius: var(--radius);
+        box-shadow: var(--lift);
+    }
+    .map-screen:has(> .map-weather:not([inert])) {
+        --under-weather: 56px;
+    }
+    .route-beside .route-panel {
+        left: 404px;
+    }
+    .route-beside,
+    .route-beside .route-public {
+        transform: none;
+        translate: none;
+        scale: none;
+        overflow: visible;
+    }
+    .route-beside .route-return {
+        display: none;
+    }
+    .map-screen[data-routes] {
+        grid-template-columns: 392px minmax(0, 1fr);
+    }
+}
+@media (min-width: 600px) and (max-height: 510px) {
+    .map-screen[data-routes] .map-finder.route-only:is([data-step='card'], [data-step='pick']) {
+        width: 320px;
+        inset: auto auto calc(12px + var(--safe-bottom)) 12px;
+        max-height: calc(100dvh - var(--nav) - var(--safe-top) - 24px);
+    }
+    .map-screen:is([data-routes='card'], [data-routes='pick']) .map-foot {
+        left: 344px;
+    }
+    .map-screen[data-routes] {
+        grid-template-columns: 320px minmax(0, 1fr);
+    }
+}
+@media (min-width: 744px), (min-width: 600px) and (max-height: 510px) {
+    .route-grip {
+        display: none;
+    }
+}

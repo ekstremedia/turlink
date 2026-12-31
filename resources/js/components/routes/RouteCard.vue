@@ -1,0 +1,294 @@
+<script setup vapor lang="ts">
+// The same two rows stay above the detail view. The pager describes a spot, the strip a section of one trail.
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
+import type { Controller } from '../../record/controller';
+import { useI18n } from '../../i18n';
+import { listDistanceText } from '../../record/format';
+import type { TrailHit } from '../../map/route-layer';
+import { pathTitle, pictureOf, titleOf } from '../../routes/describe';
+import { isListed, type RouteFinderModel } from '../../routes/finder';
+import { drawingOf } from '../../routes/parts';
+import { routeSelection } from '../../routes/selection';
+import type { PanelStar } from '../map/panel-head';
+import RouteRow from './RouteRow.vue';
+import AppIcon from '../ui/AppIcon.vue';
+import '../../../css/route-card.css';
+
+const props = defineProps<{ ctl: Controller; model: RouteFinderModel; star?: PanelStar; estimate?: string }>();
+const emit = defineEmits<{ back: []; say: [message: string] }>();
+const i18n = useI18n();
+const { t, number, date } = i18n;
+const selection = routeSelection(props.ctl);
+const s = selection.state;
+const state = props.model.state;
+const hit = computed(selection.current);
+const opened = computed(() => s.step === 'open');
+const picking = computed(() => s.step === 'pick');
+const distance = (metres: number) => listDistanceText(metres, number);
+const nameOf = (item: TrailHit) => item.name || pathTitle(item.activity ?? 'walking', i18n, item.place);
+const result = computed(() => state.preview?.result);
+const total = computed(() => result.value?.length_m ?? result.value?.mapped_m);
+const title = computed(() => {
+    const row = state.selected;
+    if (result.value) return titleOf(result.value, i18n);
+    if (row && isListed(row)) return titleOf(row, i18n);
+    return row?.name || (hit.value ? nameOf(hit.value) : t('routes.state.searching'));
+});
+const part = computed(() => (state.part === null ? undefined : state.preview?.sections?.[state.part]));
+const strip = computed(() => {
+    const sections = state.preview?.sections;
+    if (!part.value?.position || !result.value?.axis || !sections?.every((p) => p.position)) return [];
+    return [...sections].sort((a, b) => a.position! - b.position!);
+});
+const direction = computed(() => (result.value?.axis === 'ns' ? ['south', 'north'] : ['west', 'east']));
+function walkFacts(item: TrailHit) {
+    const facts = [t('routes.yours')];
+    if (item.length_m != null) facts.push(distance(item.length_m));
+    if (item.startedAtMs != null) facts.push(date(item.startedAtMs, { day: 'numeric', month: 'short' }));
+    return facts;
+}
+const facts = computed(() => {
+    const item = hit.value;
+    if (item?.walk) return walkFacts(item);
+    const r = result.value;
+    const current = part.value;
+    const position = current?.position ?? (current ? current.section + 1 : !r ? item?.position : undefined);
+    const length = current?.length_m ?? total.value ?? item?.length_m;
+    const activity = r?.activity ?? item?.activity;
+    const grade = r?.grade ?? item?.grade;
+    const words: string[] = [];
+    if (position)
+        words.push(
+            t(!strip.value.length && current ? 'routes.parts.of' : 'routes.parts.one', {
+                number: number(position),
+                count: number(r?.sections ?? item?.parts ?? 1),
+            }),
+        );
+    if (!opened.value && length != null) words.push(distance(length));
+    if (state.preview?.community || item?.community) words.push(t('routes.community.walkers'));
+    else if (!position || opened.value) {
+        if (opened.value && activity) words.push(t('routes.activity.' + activity));
+        if (!opened.value && props.estimate) words.push(t('routes.time.about', { time: props.estimate }));
+        if (!position && grade && i18n.has('routes.grade.' + grade)) words.push(t('routes.grade.' + grade));
+    }
+    return words;
+});
+const choices = computed(() =>
+    !picking.value
+        ? []
+        : s.hits.map((item) => ({
+              id: item.id,
+              title: nameOf(item),
+              facts: (item.walk ? walkFacts(item) : item.length_m != null ? [distance(item.length_m)] : []).map(
+                  (text) => ({ text }),
+              ),
+              path: item.lines?.length ? pictureOf(drawingOf(item.lines as Parameters<typeof drawingOf>[0])) : '',
+              contributed: item.community,
+              source: item.community ? t('routes.community.walkers') : undefined,
+          })),
+);
+const counter = computed(() => t('routes.page', { number: number(s.index + 1), count: number(s.hits.length) }));
+const panel = useTemplateRef<HTMLElement>('panel');
+// Keep the attribution and scale above the card, also with larger fonts and a part strip.
+watch(
+    () => panel.value,
+    (element, _, cleanup) => {
+        const root = element?.closest<HTMLElement>('.map-screen');
+        if (!element || !root || typeof ResizeObserver === 'undefined') return;
+        const size = new ResizeObserver(() => root.style.setProperty('--card-height', element.offsetHeight + 'px'));
+        size.observe(element);
+        cleanup(() => {
+            size.disconnect();
+            root.style.removeProperty('--card-height');
+        });
+    },
+    { flush: 'post' },
+);
+const heading = useTemplateRef<HTMLElement>('heading');
+watch(
+    [() => s.step, () => s.index, () => state.selected?.id],
+    async ([step], before) => {
+        await nextTick();
+        if (panel.value) panel.value.scrollTop = 0;
+        if (step === 'pick') panel.value?.querySelector<HTMLElement>('.trip-lifted, .map-trip')?.focus();
+        else if (step === 'open' || before?.[0] !== step) heading.value?.focus({ preventScroll: true });
+    },
+    { immediate: true },
+);
+function open() {
+    if (opened.value || picking.value) return;
+    if (hit.value?.walk) void props.ctl.trips.openReview(hit.value.id);
+    else selection.open();
+}
+async function star() {
+    const said = await props.star?.press();
+    if (said) emit('say', said);
+}
+let start: PointerEvent | null = null;
+let swiped = false;
+function down(e: PointerEvent) {
+    if (!e.isPrimary || e.button !== 0) return;
+    start = e;
+    swiped = false;
+}
+function up(e: PointerEvent) {
+    if (!start || start.pointerId !== e.pointerId) return;
+    const x = e.clientX - start.clientX,
+        y = e.clientY - start.clientY;
+    start = null;
+    if (Math.max(Math.abs(x), Math.abs(y)) < 32) return;
+    swiped = true;
+    if (Math.abs(x) > Math.abs(y)) {
+        if (s.hits.length > 1) selection.page(s.index + (x > 0 ? -1 : 1));
+    } else if (y > 0) emit('back');
+    else if (opened.value) s.full = true;
+    else open();
+}
+function press(e: MouseEvent) {
+    if (swiped && e.detail) {
+        e.preventDefault();
+        e.stopPropagation();
+    } else if (!(e.target as Element).closest('button')) open();
+    swiped = false;
+}
+</script>
+
+<template>
+    <section
+        ref="panel"
+        class="route-panel"
+        :data-open="opened"
+        :data-testid="picking ? 'route-pick' : opened ? 'route-open' : 'route-card'"
+    >
+        <header v-if="picking" class="route-pick-title">
+            <h2>{{ t('routes.here', { count: number(s.hits.length) }) }}</h2>
+            <button
+                type="button"
+                class="square"
+                data-testid="map-finder-close"
+                :aria-label="t('nav.close')"
+                @click="selection.close()"
+            >
+                <AppIcon name="x" :size="22" />
+            </button>
+        </header>
+        <ul v-if="picking" class="map-trip-list">
+            <RouteRow
+                v-for="(item, index) in choices"
+                :key="item.id"
+                :row="item"
+                :testid="'route-choice-' + item.id"
+                :lifted="s.index === index"
+                @press="selection.page(index)"
+            />
+        </ul>
+        <div
+            v-else
+            class="route-cap"
+            @pointerdown="down"
+            @pointerup="up"
+            @pointercancel="start = null"
+            @click.capture="press"
+        >
+            <button
+                v-if="opened"
+                class="route-grip"
+                type="button"
+                :aria-label="t('routes.panel_size')"
+                :aria-expanded="s.full"
+                data-testid="route-handle"
+                @click="s.full = !s.full"
+            ></button>
+            <button
+                v-if="s.list && opened"
+                type="button"
+                class="route-return"
+                data-testid="route-back"
+                @click="emit('back')"
+            >
+                <AppIcon name="chevron-right" :size="18" />{{
+                    s.tab === 'public'
+                        ? t(s.count === 1 ? 'routes.count_one' : 'routes.count', { count: number(s.count) })
+                        : t('routes.back')
+                }}
+            </button>
+            <div class="route-cap-row">
+                <button ref="heading" type="button" class="route-name" data-testid="route-preview-title" @click="open">
+                    {{ title }}
+                </button>
+                <button
+                    v-if="props.star"
+                    type="button"
+                    class="square route-star"
+                    data-testid="route-favourite"
+                    :aria-pressed="props.star.on"
+                    :aria-label="props.star.label"
+                    :title="props.star.label"
+                    @click="star"
+                >
+                    <AppIcon name="star" :size="22" />
+                </button>
+                <button
+                    type="button"
+                    class="square"
+                    data-testid="map-finder-close"
+                    :aria-label="t('nav.close')"
+                    @click="selection.close()"
+                >
+                    <AppIcon name="x" :size="22" />
+                </button>
+            </div>
+            <div class="route-cap-row route-cap-details">
+                <span class="route-quick"><span v-for="fact in facts" :key="fact">{{ fact }}</span></span>
+                <div v-if="s.hits.length > 1" class="route-pager">
+                    <button class="route-pages" type="button" data-testid="route-pages" @click="selection.choose()">
+                        {{ counter }}
+                    </button>
+                    <button
+                        class="square"
+                        type="button"
+                        data-testid="route-previous"
+                        :aria-label="t('gpx.edit.route.previous')"
+                        @click="selection.page(s.index - 1)"
+                    >
+                        <AppIcon name="chevron-right" :size="20" />
+                    </button>
+                    <button
+                        class="square"
+                        type="button"
+                        data-testid="route-next"
+                        :aria-label="t('gpx.edit.route.next')"
+                        @click="selection.page(s.index + 1)"
+                    >
+                        <AppIcon name="chevron-right" :size="20" />
+                    </button>
+                </div>
+            </div>
+            <div class="sr-only" aria-live="polite" aria-atomic="true">
+                {{ s.hits.length > 1 ? counter : '' }} {{ title }}
+            </div>
+            <div
+                v-if="strip.length"
+                class="route-strip"
+                :class="{ continuous: strip.length > 24 }"
+                data-testid="route-part-strip"
+                aria-hidden="true"
+            >
+                <span
+                    v-for="section in strip"
+                    :key="section.section"
+                    :class="{ current: section.section === state.part }"
+                    :style="{ flexGrow: Math.pow(section.length_m, 0.7) }"
+                ></span>
+            </div>
+            <div v-if="opened && part && result" class="route-compass">
+                <span>{{ strip.length ? t('routes.parts.' + direction[0]) : '' }}</span>
+                <button type="button" data-testid="route-whole" @click="model.choosePart(null)">
+                    {{ t('routes.parts.whole') }}<template v-if="total != null">, {{ distance(total) }}</template>
+                </button>
+                <span>{{ strip.length ? t('routes.parts.' + direction[1]) : '' }}</span>
+            </div>
+        </div>
+        <slot />
+    </section>
+</template>

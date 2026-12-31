@@ -987,6 +987,7 @@ export function createRouteFinder({
     }
 
     const stopListening = client.onCleared(() => {
+        pages.clear();
         // With a search or its rest on the way, the answer says the rest.
         const coming = state.status === 'loading' || state.rest === 'coming';
         clearList();
@@ -1047,8 +1048,24 @@ export function createRouteFinder({
         void fetchWhole(row, outcome.value.revision, mine);
     }
 
+    // Only retain completed public reads for the current group of overlapping lines.
+    const pages = new Map<string, Pick<typeof state, 'preview' | 'full' | 'fullCounts'>>();
     return {
         state,
+        clearPages: () => pages.clear(),
+        turnPage(id?: string, name?: string) {
+            if (state.preview && !state.preview.waiting && state.full) {
+                const { preview, full, fullCounts } = state;
+                pages.set(preview.result.id, { preview, full, fullCounts });
+            }
+            closePreview();
+            if (!id) return;
+            const row = { id, name, itself: true };
+            state.selected = row;
+            const kept = pages.get(id);
+            if (kept) Object.assign(state, kept, { previewStatus: 'ready', allowed: true });
+            else void fetchPreview(row, false);
+        },
         /**
          * The press that brings the view, before the panel takes its room from the map: the map keeps its ground while it
          * is made smaller, so a position in the middle of it then is not in the middle afterwards.

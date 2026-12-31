@@ -18,7 +18,7 @@ const props = defineProps<{
     ctl: Controller;
     view: MapView;
     open: boolean;
-    tab: 'public' | 'mine';
+    tab: import('../../routes/selection').RouteTab;
     linkRoute?: LinkedRoute | null;
 }>();
 const emit = defineEmits<{

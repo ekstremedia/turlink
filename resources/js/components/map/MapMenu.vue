@@ -5,9 +5,8 @@
 // asks the leave question before it ends it). For a guest: Log in, GPX tool, Settings and About. Under a rule are the four
 // languages (`map-language-{code}`; the language is the address, so they are links and nothing is stored) and the theme. What is
 // one press away already has no row: the brand is Home, the bar has Find routes and the navbar Friends; and a guest registers
-// through Log in, which knows whether that is open. While a route is followed its bar has the place of Find routes, and on a
-// phone the navbar is away with Friends: each is a row then. A link that leaves the page is asked about first while a walk is
-// kept: that is the screen's one handler (`MapScreen.vue`).
+// through Log in, which knows whether that is open. A phone without its navbar has Friends here. During a walk or while
+// following, discovery is unavailable. A link that leaves the page is asked about first while a walk is kept.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { androidMapIntent } from '../../map-intent';
 import { changeLanguage } from '../../language';
@@ -18,7 +17,6 @@ import AppDialog from '../ui/AppDialog.vue';
 import AppIcon from '../ui/AppIcon.vue';
 import ThemeSwitch from '../ui/ThemeSwitch.vue';
 import RequestBadge from './RequestBadge.vue';
-import { fetchRouteFinderAhead } from './route-finder-source';
 import { waitingText, type ScreenUi } from './screen';
 
 const props = defineProps<{
@@ -27,8 +25,6 @@ const props = defineProps<{
     languages: LanguageLink[];
     /** The navbar is away (R27): Friends is a row here. */
     friends: boolean;
-    /** The route that is followed has the place of the actions: Find routes is a row here. */
-    find: boolean;
 }>();
 const i18n = useI18n();
 const { t, path } = i18n;
@@ -62,10 +58,6 @@ function close() {
 function openSettings() {
     close();
     props.ctl.openPanel('settings');
-}
-function openFinder() {
-    close();
-    props.ctl.openPanel('finder');
 }
 function openFriends() {
     close();
@@ -103,17 +95,6 @@ async function logout() {
             <a v-else class="map-menu-row" :href="path('/logg-inn')" data-testid="map-menu-login"
                 ><AppIcon name="log-in" />{{ t('nav.login') }}</a
             >
-            <button
-                v-if="find"
-                type="button"
-                class="map-menu-row"
-                data-testid="map-find"
-                @pointerover="fetchRouteFinderAhead(path)"
-                @focusin="fetchRouteFinderAhead(path)"
-                @click="openFinder"
-            >
-                <AppIcon name="search" />{{ t('nav.find') }}
-            </button>
             <button
                 v-if="friends && state.account.kind === 'account'"
                 type="button"

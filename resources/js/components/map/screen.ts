@@ -133,6 +133,7 @@ export interface ScreenUi {
 export const ROUTE_PREVIEW = Symbol() as InjectionKey<
     Pick<
         ScreenUi,
+        | 'say'
         | 'warnings'
         | 'routeLine'
         | 'warnedAlong'

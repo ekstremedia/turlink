@@ -35,6 +35,11 @@ export function showRoutes(ctl: Controller, view: MapView, words: I18n) {
         pressPart: (part) => s.onPart?.(part),
         pick(hits, at) {
             if (!active() || (app.panel !== 'none' && app.panel !== 'finder')) return;
+            const current = selection.current();
+            if (s.step === 'card' && current?.walk && hits.some((entry) => entry.id === current.id)) {
+                void ctl.trips.openReview(current.id);
+                return;
+            }
             selection.pick(hits, at);
             ctl.openPanel('finder');
         },
@@ -59,6 +64,22 @@ export function showRoutes(ctl: Controller, view: MapView, words: I18n) {
                 : null,
         (value) => layer.paths(value),
         { immediate: true, flush: 'sync' },
+    );
+    // A change of account, a revoked cut or a layer being hidden invalidates any private pages at this spot.
+    const privatePages = watch(
+        [
+            () => app.account.owner,
+            () => app.settings.tracks,
+            () => app.settings.heat,
+            () => app.settings.heatFriends,
+            () => trips.heat.trails,
+            () => trips.ghosts,
+            active,
+        ],
+        () => {
+            if (s.hits.some((item) => item.walk)) selection.close();
+        },
+        { flush: 'sync' },
     );
     let request: AbortController | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -89,6 +110,7 @@ export function showRoutes(ctl: Controller, view: MapView, words: I18n) {
         window.removeEventListener('online', update);
         clearTimeout(timer);
         request?.abort();
+        privatePages();
         walkers();
         paths();
         layer.dispose();

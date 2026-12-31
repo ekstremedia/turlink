@@ -47,6 +47,7 @@ import MapController from './MapController.vue';
 import MapCredits from './MapCredits.vue';
 import MapDialogs from './MapDialogs.vue';
 import MapDock from './MapDock.vue';
+import { routeSelection } from '../../routes/selection';
 import MapFinder from './MapFinder.vue';
 import MapHeader from './MapHeader.vue';
 import MapMenu from './MapMenu.vue';
@@ -441,7 +442,17 @@ const finding = computed(() => state.panel === 'finder' && !ui.fullscreen);
 /** A trip is open in the review (R41), in place of the bar. */
 const reviewing = computed(() => props.ctl.trips.state.review !== null);
 /** Under 744 px the bar is docked under the map, where the finder needs its room; above it is in the navbar (`map.css`). */
-const docked = useMedia('(max-width: 743.98px)');
+const docked = useMedia('(max-width: 743.98px) and (min-height: 511px), (max-width: 599.98px)');
+const routes = routeSelection(props.ctl).state;
+const beside = useMedia('(min-width: 1112px) and (min-height: 511px)');
+const lowColumn = useMedia('(min-width: 600px) and (max-height: 510px)');
+const hasList = computed(() => routes.list && (routes.step === 'list' || beside.value));
+const divided = computed(
+    () =>
+        finding.value &&
+        ((hasList.value && (!docked.value || routes.level !== 'small')) ||
+            (routes.step === 'open' && (docked.value || lowColumn.value))),
+);
 const following = computed(() => props.ctl.trips.state.follow !== null);
 /** The bar is the route and the walk (R27). Not in the review, nor while a zone is placed. */
 const paired = computed(() => following.value && !reviewing.value && !placing.value);
@@ -540,14 +551,17 @@ watch(
 );
 /** On a phone the finder and the forecast take the actions' place. A walk and a followed route keep theirs, under them. */
 const hasBar = computed(
-    () => walking.value || paired.value || (acting.value && !(docked.value && finding.value) && !sheet.value),
+    () => walking.value || paired.value || (acting.value && !(docked.value && divided.value) && !sheet.value),
 );
 useStage(
     root,
     view,
     () => ui.fullscreen,
     () => [
-        finding.value || half.value === 'details',
+        divided.value || half.value === 'details',
+        routes.level,
+        routes.full,
+        routes.step,
         sheet.value,
         hasPane.value,
         hasBar.value,
@@ -924,7 +938,7 @@ onBeforeUnmount(() => {
         class="map-screen"
         :class="{
             immersive: ui.fullscreen,
-            finding: finding || half === 'details',
+            finding: divided || half === 'details',
             forecasting: sheet,
             'has-pane': hasPane,
             'no-bar': !hasBar,
@@ -933,6 +947,8 @@ onBeforeUnmount(() => {
             called,
             sheeted: half !== null,
         }"
+        :data-routes="finding ? routes.step : undefined"
+        :data-height="routes.step === 'open' ? (routes.full ? 'full' : 'half') : routes.level"
         data-testid="map-screen"
         :data-walk="state.recorder.phase"
     >
@@ -1054,7 +1070,7 @@ onBeforeUnmount(() => {
             @retry-live="openLive"
             @close="closeFriends"
         />
-        <MapMenu :ctl="ctl" :ui="ui" :languages="languages" :friends="bare" :find="following && !walking" />
+        <MapMenu :ctl="ctl" :ui="ui" :languages="languages" :friends="bare" />
         <SettingsPanel :ctl="ctl" :languages="languages" />
         <MapDialogs :ctl="ctl" />
         <FinishDialog :ctl="ctl" :now="now" />

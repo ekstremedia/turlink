@@ -2637,3 +2637,25 @@ describe('opening an exact id from a view link (selectExact)', () => {
         expect(sent.some((req) => req.url.includes('/search'))).toBe(true);
     });
 });
+
+describe('a card at a pressed point', () => {
+    it('turns a page and comes back without a search or another read of a completed line', async () => {
+        const { model, state, queue, sent } = setup();
+        queue.push({ body: previewOf(1) }, { body: wholeOf(1) }, { body: previewOf(2) }, { body: wholeOf(2) });
+        model.turnPage(uuid(1));
+        await settle();
+        expect(state.full).toEqual(wholeOf(1).lines);
+        model.turnPage(uuid(2));
+        await settle();
+        expect(state.preview?.result.id).toBe(uuid(2));
+        model.turnPage(uuid(1));
+        expect(state.preview?.result.id).toBe(uuid(1));
+        expect(state.full).toEqual(wholeOf(1).lines);
+        expect(sent).toHaveLength(4);
+        model.turnPage();
+        expect(state.selected).toBeNull();
+        model.clearPages();
+        model.turnPage(uuid(1));
+        expect(state.preview).toBeNull();
+    });
+});

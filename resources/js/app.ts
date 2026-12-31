@@ -5,11 +5,14 @@ import { resolveServerHead } from '@inertiajs/core';
 import { createInertiaApp, router, usePage } from '@inertiajs/vue3';
 import { vaporInteropPlugin, watch, type DefineComponent } from 'vue';
 import { createI18n, I18N_KEY, type I18nProps } from './i18n';
+import { pageBack } from './history';
 import { reducedMotion } from './motion';
 
 // Every page is a chunk of its own, loaded when it is first shown. The panel's are found through `admin-pages.ts`.
 const pages = import.meta.glob<{ default: DefineComponent }>(['./pages/**/*.vue', '!./pages/admin/**']);
 
+// Register before the router, which would otherwise remount the map on a panel's Back step.
+window.addEventListener('popstate', (event) => pageBack.consume?.(event));
 void createInertiaApp({
     async resolve(name) {
         const found = name.startsWith('admin/') ? (await import('./admin-pages')).pages : pages;
