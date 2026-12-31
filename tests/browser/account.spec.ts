@@ -577,7 +577,7 @@ test('the phone profile keeps theme and language in the header and changes langu
     await header.locator('.lang > summary').click();
     await header.locator('.lang a[hreflang="es"]').click();
     await expect(page).toHaveURL('/es/profil');
-    await expect(header.getByRole('link', { name: t('es', 'nav.to_map') })).toHaveAttribute('href', '/es/kart');
+    await expect(header.getByRole('link', { name: t('es', 'nav.to_map') })).toHaveAttribute('href', '/es/kart/');
     await expect(page.getByRole('button', { name: t('es', 'account.sign_ins.title') })).toHaveAttribute(
         'aria-expanded',
         'true',

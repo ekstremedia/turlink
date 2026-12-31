@@ -333,7 +333,7 @@ test('inspect the map and notes, then approve the checked row from the list', as
         await expect(page.getByText(t('admin.reviews.done.approve'), { exact: true })).toBeVisible();
         await expect(page.getByRole('link', { name: t('admin.reviews.open_map') })).toHaveAttribute(
             'href',
-            '/kart?r=' + id,
+            '/kart/?r=' + id,
         );
         const saved = await sender.request.get(`/account/contributed-routes/${id}`);
         expect((await saved.json()).status).toBe('accepted');
@@ -782,7 +782,7 @@ test('a byline previews four routes, then opens the searchable collection, publi
         await expect(reader.getByTestId('author-stats').locator('dd').first()).toHaveText('5');
         await expect(reader.getByTestId('author-page')).not.toContainText('Uncredited trail');
         await expect(reader.getByTestId('author-edit')).toContainText('Updated the description of the bridge.');
-        await expect(reader.getByTestId('author-edit').locator('a')).toHaveAttribute('href', '/kart?r=' + anchor);
+        await expect(reader.getByTestId('author-edit').locator('a')).toHaveAttribute('href', '/kart/?r=' + anchor);
         expect(await axeViolations(reader, 'main')).toEqual([]);
         await reader.getByTestId('sort-title').click();
         await expect(rows.first()).toContainText('Alder grove');

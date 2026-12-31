@@ -501,7 +501,7 @@ test('the front page leaves the ridge clear of contour lines', async ({ page }) 
     await page.goto('/');
     await expect(page.locator('.ridge.sunset')).toBeVisible();
     await expect(page.locator('.page-contours, #heart')).toHaveCount(0);
-    await expect(page.locator('.btn.big')).toHaveAttribute('href', '/kart');
+    await expect(page.locator('.btn.big')).toHaveAttribute('href', '/kart/');
 });
 
 for (const width of [390, 1440]) {

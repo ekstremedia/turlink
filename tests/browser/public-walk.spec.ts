@@ -486,7 +486,7 @@ test('invalid links stay local and statistics-only walks never load the map', as
         await expect(page.locator('.walk-contours')).toHaveCSS('mask-image', /linear-gradient/);
         const map = page.getByRole('link', { name: 'Open the map' });
         await expect(map).toBeInViewport({ ratio: 1 });
-        await expect(map).toHaveAttribute('href', '/en/kart');
+        await expect(map).toHaveAttribute('href', '/en/kart/');
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     }
     expect(reads).toBe(0);

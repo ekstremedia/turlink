@@ -54,6 +54,11 @@ texts.
 
 ### R3. The address
 
+**[web]** Navigate to the map using `/kart/` with the current language prefix. This includes route and shared
+walk links within the site. On entry replace the current history entry with `/kart`, keeping the language, query
+and fragment. Shared links, canonical tags, mail and GPX use `/kart` directly. Android matches that exact path.
+On Android browsers, **Open in the app** (`map-menu-open-app`) opens the current view in TurLink when idle.
+
 `/kart`, `/nn/kart`, `/en/kart` and `/es/kart` are one public page that is the same for everyone: cacheable, with no session
 and no cookie. Who is looking is found afterwards with `GET /account/me`, and only where the browser remembers a sign-in
 (`turlink-account`). A guest's visit makes no `/account` request.
@@ -551,14 +556,32 @@ a hint that it may have changed, unless the server has confirmed it. A list with
 What is near is asked for with a box on a grid of 0.05 degrees, never with the person's own place. Nothing is asked of
 the public catalogue while a walk is recorded or paused.
 
-**[web]** Selecting a route hides the other routes, the person's saved tracks and start markers, and the heatmap.
+**[web, Android]** Selecting a route hides the other routes, the person's saved tracks and start markers, and the heatmap.
 The details panel shows that route's places and reports on the map. Closing it hides those pins but keeps the
 route line selected. Press the route name to reopen the details and bring back the pins. Going back to the
 list or clearing the selection restores the layers according to the person's current settings.
 
-**[web]** The report button opens a dialog, full screen on a phone. The pin and up to three pictures are optional.
+**[web, Android]** The report button opens a dialog, full screen on a phone. The pin and up to three pictures are optional.
 Closing and reopening the dialog keeps the draft on this preview. Reports meant only for TurLink stay private.
 Published messages appear in the details panel. A marker opens the message, date and photos if a place was given.
+
+**[Android]** Place the selected name (`route-selected-open`) 8 dp below the weather, aligned on the left.
+Use its place when the chip is absent. Keep the forecast at normal width and hide the badge while the forecast is
+open. Ellipsize the name on one line and keep a 48 dp clear button (`route-selected-clear`) beside it.
+
+**[Android]** Request the public gallery when the route is selected, even before its photo row scrolls into view.
+Keep placed photos visible while the details are closed. A thumbnail opens its picture. Group nearby pictures
+behind a thumbnail with a count. Open the group to browse the strip, then a picture to swipe through the gallery.
+Show on map singles out the chosen picture. A place pin opens that place and its attached pictures.
+Match attachments by published place kind and exact coordinates. A regular picture at the same point stays separate.
+Following an offline route still waits for a request to see photos.
+
+Use `route-photo-marker`, `route-photo-pin` (selected), `route-photo-strip` and `route-photo-open-{id}`.
+A report pin opens `route-report-detail`. Its close button is `route-report-detail-close`.
+The report form uses `route-report-dialog`, `route-report-audience-walkers`, `route-report-audience-turlink`,
+`route-report-photos` and `route-report-remove-{index}` (zero based). For a published report use
+`route-report-photo-{id}` to toggle the full image. To mark a spot, temporarily return to the map.
+A tap places the pin and returns to the draft. Back returns without placing a pin.
 
 **[web]** Guests can swipe through photos in a public route's details. Show arrows only when the row overflows.
 Hover or focus a thumbnail to enlarge it at its location on the map. Press to open it. Signed-in walkers

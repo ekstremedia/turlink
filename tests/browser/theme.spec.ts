@@ -137,7 +137,7 @@ test('"About TurLink" is a page of its own, one press from the front page and wi
     await page.getByRole('link', { name: 'Om TurLink' }).click();
     await page.waitForURL('**/om');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Hva er TurLink?');
-    await expect(page.getByRole('link', { name: 'Åpne kartet' })).toHaveAttribute('href', '/kart');
+    await expect(page.getByRole('link', { name: 'Åpne kartet' })).toHaveAttribute('href', '/kart/');
     await expect(page.getByRole('link', { name: 'Åpne GPX-verktøyet' })).toHaveAttribute('href', '/rediger-kart');
 });
 

@@ -261,7 +261,7 @@ test('a bare link restores the public preview and its camera, but a mailed route
     await page.goto(link);
     await expect(page.getByTestId('route-preview-title')).toHaveText('Prøvestien langt borte');
     await page.getByTestId('map-home').click();
-    await page.locator('a[href="/kart"]').click();
+    await page.locator('a[href="/kart/"]').click();
     await liveMapReady(page);
     await expect(page).toHaveURL(link);
     await expect(page.getByTestId('route-preview-title')).toHaveText('Prøvestien langt borte');

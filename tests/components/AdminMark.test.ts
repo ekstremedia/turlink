@@ -61,7 +61,7 @@ describe('Mark’s page', () => {
         expect(detail(host, 'distance')).toEqual(['1,2 km']);
         // Ola's offer may still wait, or his access may have lapsed: the line is true of both.
         expect(detail(host, 'sharing')).toEqual(['@kari kan se turen', '@ola kan ikke se turen nå']);
-        expect(host.querySelector('a[href="/kart"]')).not.toBeNull();
+        expect(host.querySelector('a[href="/kart/"]')).not.toBeNull();
     });
 
     it('asks for itself again while the tab is shown and nothing is being sent', () => {

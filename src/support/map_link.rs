@@ -1,4 +1,4 @@
-//! Addresses of a public route on the map, for what is read outside the site. An installed app takes over every link to
+//! Addresses of a public route on the map, for the browser and for sharing. An installed app takes over external links to
 //! the map and reads only what is after the `#`, so the route is named there (`docs/web-map.md`, "Addresses").
 //! `resources/js/map/view-link.ts` reads and writes the same on the website.
 
@@ -7,6 +7,9 @@ use std::f64::consts::TAU;
 use laravel::str::Uuid;
 
 use crate::support::public_pages::PublicPage;
+
+/// Internal navigation bypasses Android's exact app-link paths. Shares, email and SEO use `PublicPage::Map`.
+pub const BROWSER_MAP: &str = "/kart/";
 
 /// The digits of a route's code, `0` first.
 const DIGITS: &[u8; 62] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";

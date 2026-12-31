@@ -245,7 +245,7 @@ test('save from the editor, match by GPS and time and preview the published phot
         await expect(card.locator('.review-meta strong')).toContainText(
             t('community.photos.distance').replace('{distance}', '').trim(),
         );
-        await expect(card.locator('.review-meta a').first()).toHaveAttribute('href', '/kart?r=' + id);
+        await expect(card.locator('.review-meta a').first()).toHaveAttribute('href', '/kart/?r=' + id);
         const slider = card.getByRole('slider');
         const original = await slider.inputValue();
         await slider.press(Number(original) > 0 ? 'Home' : 'End');

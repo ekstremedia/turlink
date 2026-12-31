@@ -5,6 +5,12 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Keep Android visitors in the browser when they open the map from the website. The map menu offers an explicit
+  “Open in the app” action. External links keep their usual addresses (#75).
+
+- Document the Android route preview, gallery and report controls so the apps can share the same map behaviour
+  and test identifiers (#77).
+
 - Restore the last map view and selected public route when returning through a plain map link in the same tab.
   Clear the view on sign-out or removal of device data (#72).
 

@@ -47,7 +47,7 @@ pub fn show(
                 "stats.walked", "stats.time", "stats.steps", "stats.climb", "stats.calories", "stats.kcal", "stats.unknown",
                 "units.metres", "units.kilometres", "units.duration_",
             ]),
-            languages => Locale::switcher(PublicPage::Map.path()),
+            languages => Locale::switcher(crate::support::map_link::BROWSER_MAP),
             // Read by the lazily loaded map (resources/js/map/live-map.ts).
             tilesUrl => tiles.url.as_str(),
             satelliteEnabled => tiles.satellite_enabled,

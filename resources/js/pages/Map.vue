@@ -12,6 +12,7 @@
 // or downloaded, a hidden zone that is saved, the finder's distances), and ahead of the press once the finder has a trip to open.
 // The screen is up as soon as the store is open and does not wait for the server (`/account/me` has a few seconds, then the page
 // records locally and asks again: `record/account.ts`).
+import { router } from '@inertiajs/vue3';
 import WalkContours from '../components/WalkContours.vue';
 import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import '../../css/map.css';
@@ -22,6 +23,7 @@ import '../map-icons';
 import { accountGeneration } from '../account';
 import { rememberedView } from '../map/view-memory';
 import { loadUpdates } from '../record/update-retry';
+import { canonicalMapPath } from '../map-address';
 import { openSession, type Session } from '../record/session';
 
 defineProps<{
@@ -93,6 +95,11 @@ const concealShared = (event: Event) => {
     ctl?.trips?.concealShared();
 };
 onMounted(async () => {
+    // Before the view writer starts, make the address shareable without navigating again or losing Inertia state.
+    const canonical = canonicalMapPath(location.pathname);
+    if (canonical !== location.pathname) {
+        router.replace({ url: canonical + location.search + location.hash, preserveScroll: true, preserveState: true });
+    }
     window.addEventListener('pagehide', concealShared);
     window.addEventListener('offline', concealShared);
     window.addEventListener('storage', checkGeneration);

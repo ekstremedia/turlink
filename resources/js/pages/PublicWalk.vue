@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, watch, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
 import { useI18n, type LanguageLink } from '../i18n';
+import { BROWSER_MAP } from '../map-address';
 import { useLeaving } from '../motion';
 import { showPosition } from '../map/directions';
 import AppDialog from '../components/ui/AppDialog.vue';
@@ -355,7 +356,7 @@ const profiles = computed(() =>
                 <WalkContours v-if="gone">
                     <h1>{{ t('share.page.unavailable_title') }}</h1>
                     <p>{{ t('share.page.unavailable') }}</p>
-                    <a class="btn primary" :href="path('/kart')">
+                    <a class="btn primary" :href="path(BROWSER_MAP)">
                         <AppIcon name="map-pinned" :size="19" />{{ t('landing.cta') }}
                     </a>
                 </WalkContours>

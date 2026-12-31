@@ -35,7 +35,7 @@ pub fn show(locale: Locale) -> View {
             icons => &*ICONS,
             home_href => locale.path("/"),
             repository_href => REPOSITORY_URL,
-            map_href => locale.path(PublicPage::Map.path()),
+            map_href => locale.path(crate::support::map_link::BROWSER_MAP),
             sources_href => locale.path(PublicPage::Sources.path()) + "#turrutebasen",
             gpx_href => locale.path(PublicPage::Gpx.path()),
             login_href => locale.path(sessions::PATH),

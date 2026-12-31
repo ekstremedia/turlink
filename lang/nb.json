@@ -1283,6 +1283,7 @@
     "changelog.note.map_reviews": "Administratorer kan åpne vurderingskøen ved siden av Venner på kartet. Antallet oppdateres automatisk. Du kan også godkjenne bilder direkte på kartet.",
     "changelog.note.review_list": "Åpne vurderingskøer oppdateres automatisk. Du får e-post ved godkjenning eller avslag.",
     "changelog.note.source_code": "Du finner kildekoden på forsiden og kan lese om hvordan du kan bidra på «Om TurLink».",
+    "changelog.note.map_browser": "På Android blir du i nettleseren når du åpner kartet fra nettstedet. Du kan åpne appen fra kartmenyen.",
     "changelog.note.map_return": "Når du går tilbake til kartet i samme fane, ser du stedet du så på sist.",
     "changelog.note.trip_map_controls": "Kartknappene på turer og i GPX-verktøyet står nå midt på høyre side i én kolonne når det er plass.",
     "changelog.note.admin_passkeys": "Administratorer kan nå godkjenne en passnøkkel de allerede har, uten å fjerne den først.",
@@ -1633,6 +1634,7 @@
 
     "map.title": "Kart og opptak",
     "map.menu.settings": "Innstillinger",
+    "map.menu.open_app": "Åpne i appen",
     "map.menu.logout": "Logg ut",
     "map.menu.badge_one": "{count} venter",
     "map.menu.badge": "{count} venter",

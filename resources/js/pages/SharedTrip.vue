@@ -21,6 +21,7 @@ import ServerTripStage from '../components/ServerTripStage.vue';
 import TripPageBar from '../components/TripPageBar.vue';
 import AppIcon from '../components/ui/AppIcon.vue';
 import { useI18n, type LanguageLink } from '../i18n';
+import { BROWSER_MAP } from '../map-address';
 import type { ServerPageState } from '../trips/server-page';
 import { watchShare } from '../trips/share-watch';
 
@@ -66,7 +67,7 @@ const walkable = computed(() => !props.trip.too_short && stage.value !== 'gone' 
             <a
                 v-if="walkable"
                 class="btn primary"
-                :href="`${path('/kart')}#walk=${code}`"
+                :href="`${path(BROWSER_MAP)}#walk=${code}`"
                 data-testid="shared-walk-same"
                 id="shared-walk-same"
             >

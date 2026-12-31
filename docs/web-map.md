@@ -230,6 +230,12 @@ as Share or Finish, takes precedence after a request. A running walk's turn send
 
 ## Addresses
 
+Use `BROWSER_MAP` in `map-address.ts` and `support/map_link.rs` for links on the site, including routes
+and “Walk the same trip”. The final slash avoids Android’s exact app-link match (#75). Inertia replaces the
+entry before the map writes views. Language changes in place already stay in the document. Only Android’s
+**Open in the app** menu action targets the installed package directly. It falls back to the same browser view.
+Keep the canonical path for emails, exports, the sitemap, links for sharing and existing app filters.
+
 The flag in the navbar changes language in place, keeping the map's current view and any recording. The theme
 switch is beside it. During route following on a phone the navbar is hidden, so the menu also offers both controls.
 

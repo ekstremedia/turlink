@@ -1,4 +1,5 @@
 // A language is another address of this page. Keep the component, the map and any unfinished work.
+import { canonicalMapPath } from './map-address';
 import { router } from '@inertiajs/vue3';
 
 let pending: VoidFunction | undefined;
@@ -17,6 +18,8 @@ export function changeLanguage(event: MouseEvent, close?: () => void) {
         return;
     }
     // Map controls write the camera to the address without a hashchange. Read it at the press.
+    // Inertia keeps the map mounted. This visit never leaves the document.
+    url.pathname = canonicalMapPath(url.pathname);
     url.hash = location.hash;
     let cancel: VoidFunction;
     router.visit(url, {
