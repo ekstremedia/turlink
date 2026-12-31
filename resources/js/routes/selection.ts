@@ -1,0 +1,99 @@
+// The finder's visible steps (R39). A card exists only while its trail is selected. The list can stay
+// mounted behind it, retaining its search, scroll and height until the person comes back.
+import { shallowReactive } from 'vue';
+import type { Controller } from '../record/controller';
+import type { Activity } from './contract';
+import type { TrailHit, RouteLayer } from '../map/route-layer';
+
+/** The three lists available from Find routes. */
+export type RouteTab = 'public' | 'mine' | 'favourites';
+type Level = 'small' | 'half' | 'full';
+type Step = 'map' | 'list' | 'pick' | 'card' | 'open';
+
+/** State shared by the map, the dock and the lazily loaded finder of one screen. */
+export function createSelection() {
+    const state = shallowReactive({
+        step: 'map' as Step,
+        list: false,
+        level: 'half' as Level,
+        full: false,
+        tab: 'public' as RouteTab,
+        hits: [] as TrailHit[],
+        index: 0,
+        at: undefined as [number, number] | undefined,
+        activities: ['walking'] as Activity[],
+        activity: '',
+        count: 0,
+        layer: null as RouteLayer | null,
+        pointed: [] as string[],
+        part: null as number | null,
+        onPart: null as ((part: number) => void) | null,
+        filters: null as import('../map/route-paths').PathsView | null,
+        own: undefined as string[] | undefined,
+    });
+    let fromCard = false;
+    function clear(step: 'map' | 'list') {
+        Object.assign(state, { step, list: step === 'list', hits: [], at: undefined, index: 0, full: false });
+        fromCard = false;
+    }
+    function current() {
+        return state.hits[state.index];
+    }
+    function pick(hits: TrailHit[], at: [number, number]) {
+        if (!hits.length) return;
+        const hit = current();
+        if (state.step === 'card' && hit && hits.some((other) => other.id === hit.id && other.part === hit.part)) {
+            state.step = 'open';
+            return;
+        }
+        const pages = [...hits].sort(
+            (a, b) => Number(!!b.walk) - Number(!!a.walk) || (a.length_m ?? Infinity) - (b.length_m ?? Infinity),
+        );
+        fromCard = false;
+        Object.assign(state, { step: pages.length > 5 ? 'pick' : 'card', hits: pages, index: 0, at, full: false });
+    }
+    function page(index: number) {
+        const n = state.hits.length;
+        if (!n) return;
+        state.index = ((index % n) + n) % n;
+        if (state.step === 'pick' || current()?.walk) state.step = 'card';
+        state.full = false;
+    }
+    function back() {
+        if (state.step === 'open' && state.full) state.full = false;
+        else if (state.step === 'open' && state.hits.length) state.step = 'card';
+        else if (state.step === 'pick' && fromCard) state.step = 'card';
+        else if (state.step !== 'list' && state.list) clear('list');
+        else clear('map');
+    }
+    return {
+        state,
+        current,
+        pick,
+        page,
+        back,
+        find() {
+            clear('list');
+            state.level = 'half';
+        },
+        open() {
+            state.step = 'open';
+        },
+        choose() {
+            fromCard = true;
+            state.step = 'pick';
+        },
+        close() {
+            clear('map');
+        },
+    };
+}
+
+const selections = new WeakMap<Controller, ReturnType<typeof createSelection>>();
+
+/** One selection per mounted map, independent of the lifetime of any list or preview. */
+export function routeSelection(controller: Controller) {
+    let selection = selections.get(controller);
+    if (!selection) selections.set(controller, (selection = createSelection()));
+    return selection;
+}
