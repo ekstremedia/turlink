@@ -1283,6 +1283,7 @@
     "changelog.note.map_reviews": "Los administradores pueden abrir la cola de revisión junto a Amigos en el mapa. El contador se actualiza automáticamente. También pueden aprobar fotos directamente en el mapa.",
     "changelog.note.review_list": "Las colas abiertas se actualizan automáticamente. Recibirás un correo cuando se apruebe o rechace tu envío.",
     "changelog.note.source_code": "Ya puedes consultar el código fuente en la página de inicio y ver cómo contribuir en «Sobre TurLink».",
+    "changelog.note.map_playback": "En español y en noruego nynorsk, el mapa distingue mejor entre la velocidad de reproducción y la de la caminata.",
     "changelog.note.mail_design": "Ahora es más fácil leer los correos de TurLink en el móvil.",
     "changelog.note.report_dialog": "Al informar de un problema en una ruta, puedes marcar el lugar, adjuntar fotos y elegir quién ve el aviso.",
     "changelog.note.heat_walks": "El mapa de calor muestra tus rutas con curvas más suaves en cada nivel de zoom y puedes tocar una línea para abrir una ruta.",

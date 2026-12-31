@@ -1283,6 +1283,7 @@
     "changelog.note.map_reviews": "Administratorer kan åpne vurderingskøen ved siden av Venner på kartet. Antallet oppdateres automatisk. Du kan også godkjenne bilder direkte på kartet.",
     "changelog.note.review_list": "Åpne vurderingskøer oppdateres automatisk. Du får e-post ved godkjenning eller avslag.",
     "changelog.note.source_code": "Du finner kildekoden på forsiden og kan lese om hvordan du kan bidra på «Om TurLink».",
+    "changelog.note.map_playback": "På nynorsk og spansk skiller kartet nå tydeligere mellom avspillingsfarten og farten på turen.",
     "changelog.note.mail_design": "E-postene fra TurLink har fått et nytt utseende som gjør det lettere å lese dem på mobilen.",
     "changelog.note.report_dialog": "Når du melder fra om en rute, kan du merke stedet på kartet, legge ved bilder og velge hvem som får se meldingen.",
     "changelog.note.heat_walks": "Varmekartet viser turene dine med mykere svinger på alle zoomnivåer, og du kan trykke på en linje for å åpne en tur.",
