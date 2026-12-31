@@ -1286,7 +1286,7 @@
     "changelog.note.map_playback": "En español y en noruego nynorsk, el mapa distingue mejor entre la velocidad de reproducción y la de la caminata.",
     "changelog.note.mail_design": "Ahora es más fácil leer los correos de TurLink en el móvil.",
     "changelog.note.report_dialog": "Al informar de un problema en una ruta, puedes marcar el lugar, adjuntar fotos y elegir quién ve el aviso.",
-    "changelog.note.heat_walks": "El mapa de calor sigue tus rutas al cambiar el zoom y puedes tocar una línea para abrir una ruta.",
+    "changelog.note.heat_walks": "El mapa de calor muestra tus rutas con curvas más suaves en cada nivel de zoom y puedes tocar una línea para abrir una ruta.",
     "changelog.note.walk_place_photos": "Al proponer una ruta a partir de una caminata, puedes incluir fotos de lugares fuera del sendero.",
     "changelog.note.in_review_map": "Las rutas y los lugares que has enviado se muestran en amarillo en tu mapa hasta que se revisan.",
     "changelog.note.live_approvals": "Cuando se aprueba una foto que has enviado, lo ves en el mapa sin volver a cargar la página.",

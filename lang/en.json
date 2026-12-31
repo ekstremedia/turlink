@@ -1286,7 +1286,7 @@
     "changelog.note.map_playback": "In Nynorsk and Spanish, the map now makes it clearer which speed is for playback and which is for the walk.",
     "changelog.note.mail_design": "TurLink emails are now easier to read on your phone.",
     "changelog.note.report_dialog": "When reporting a problem on a route, you can pin the spot, attach photos and choose who sees your report.",
-    "changelog.note.heat_walks": "The heatmap follows your walks as you zoom, and you can tap a line to open a walk.",
+    "changelog.note.heat_walks": "The heatmap follows your walks with smoother bends at every zoom, and you can tap a line to open a walk.",
     "changelog.note.walk_place_photos": "When you suggest a route from a walk, you can include photos of places off the path.",
     "changelog.note.in_review_map": "Routes and places you have sent in are shown in yellow on your map until they are reviewed.",
     "changelog.note.live_approvals": "When a photo you sent in is approved, you see it on the map without reloading the page.",

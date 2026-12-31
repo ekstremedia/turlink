@@ -5,6 +5,8 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Round sharp bends and soften short zigzags on the heatmap without changing the saved walks or their heat counts (#48).
+
 - Distinguish playback speed from walking speed and shorten the zoom reset label on the map in Nynorsk and Spanish.
   Use the verb “Pausar” for the Spanish pause button.
 

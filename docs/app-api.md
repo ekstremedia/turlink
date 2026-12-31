@@ -511,6 +511,9 @@ The private response has `server_time` and `trails`. Each trail groups identical
   Draw each part separately. A single pair is a dot. Never link parts. In fixed 20 m squares of the map
   plane, each walk counts once, up to 12. `n` is that count averaged and rounded along a short stretch
   (up to 100 m of the plane between vertices). Squares never determine the path.
+  After counting, the server rounds local bends for display, keeping within 10 m of each corner. Segment
+  ends, including cuts, stay fixed. A colour change on a curve shares one point between the two parts.
+  Use these display lines for hit testing. Read the walk itself for its recorded positions.
 - The server refuses an incomplete picture with `422 api.error.out_of_range` on `bbox` above 10,000 walks
   or 3 million line samples. A smaller region can be requested. Do all hit testing locally.
 
