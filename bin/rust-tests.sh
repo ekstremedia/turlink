@@ -8,6 +8,7 @@ cd "$(dirname "$0")/.."
 # Both runners include every package if --workspace accompanies -p, in either order.
 scope=default
 focused=false
+website=false
 case "${1:--}" in -*) ;; *) focused=true ;; esac
 for arg in "$@"; do
     case "$arg" in
@@ -16,9 +17,11 @@ for arg in "$@"; do
         -p*|--package|--package=*) [ "$scope" = workspace ] || scope=package ;;
         --test|--test=*|-E*|--filterset|--filterset=*) focused=true ;;
     esac
+    # This package holds every test of tests/, so naming it alone is no selection.
+    case "$arg" in turlink-web|-pturlink-web|--package=turlink-web) website=true ;; esac
 done
 case "$scope" in
-    package) focused=true ;;
+    package) "$website" || focused=true ;;
     default) set -- --workspace "$@" ;;
 esac
 if ! "$focused"; then
@@ -33,7 +36,7 @@ if cargo nextest --version >/dev/null 2>&1; then
     status=0
     cargo nextest run "$@" || status=$?
     # Nextest leaves out doctests. Include them after a full run, even when a test failed.
-    if ! "$focused"; then
+    if ! "$focused" && [ "$scope" != package ]; then
         cargo test --workspace --doc || status=$?
     fi
     exit "$status"

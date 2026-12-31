@@ -1375,8 +1375,30 @@ fn focused_rust_tests_do_not_expand_to_other_packages_or_all_doctests() {
             format!("TOOL cargo {runner} --workspace --test api_trips (all)\n")
         );
 
-        let run = rust_tests(nextest, 0, &["-p", "turlink-core", "--workspace"], agent);
-        assert!(!run.ok && run.stderr.contains("Stopped:") && run.stdout.is_empty());
+        let run = rust_tests(nextest, 0, &["-p", "turlink-web", "--test", "api_trips"], agent);
+        assert!(run.ok, "{}", run.stderr);
+        assert_eq!(
+            run.stdout,
+            format!("TOOL cargo {runner} -p turlink-web --test api_trips (all)\n")
+        );
+
+        // The website's own package holds every test of `tests/`.
+        for args in [
+            &["-p", "turlink-core", "--workspace"][..],
+            &["-p", "turlink-web"],
+            &["--package=turlink-web", "--no-fail-fast"],
+            &["-p", "turlink-core", "--package", "turlink-web"],
+        ] {
+            let run = rust_tests(nextest, 0, args, agent);
+            assert!(
+                !run.ok && run.stderr.contains("Stopped:") && run.stdout.is_empty(),
+                "{args:?}"
+            );
+        }
+        // A person may run it, and gets that package alone.
+        let run = rust_tests(nextest, 0, &["-p", "turlink-web"], &[]);
+        assert!(run.ok, "{}", run.stderr);
+        assert_eq!(run.stdout, format!("TOOL cargo {runner} -p turlink-web (all)\n"));
     }
 }
 

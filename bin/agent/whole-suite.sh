@@ -12,6 +12,7 @@ Stopped: $1 would run a whole test suite. The pipeline does that for every pull 
 
 Run the tests you wrote and those of the files you changed, by name:
   cargo test --test api_trips
+  node --test tests/i18n_keys.test.mjs
   npx vp test run tests/unit/zones.test.ts
   npx playwright test tests/browser/record.spec.ts
   npx playwright test tests/browser/big.spec.ts --project=big --no-deps    (speed.spec.ts likewise)

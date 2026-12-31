@@ -752,7 +752,7 @@
         "docs/map-tiles.md#What is in the style": "87ee602a5453b8541d2ba2b9",
         "docs/map-tiles.md#The satellite layer": "f94de4102b8cb39d79beb4cd",
         "docs/map-tiles.md#How the app serves": "d101e513b3b7b6aed3369176",
-        "docs/map-tiles.md#Publish a new edition": "21bfa2d347e8e1c85c89a499"
+        "docs/map-tiles.md#Publish a new edition": "ccf1ec55a78cd596c3456152"
     },
     "offline": {
         "bin/sw-plan.ts": "15ae788c4e1e7119297f8247",
@@ -1134,8 +1134,8 @@
         "tests/browser/administrator.ts": "cc54821826ea92934c144091",
         "tests/browser/accounts-support.ts": "1bbb2dfa8b6beddb856e8854",
         "tests/browser/owned.ts": "51f96ce0a9dd93c0898eabd4",
-        "bin/rust-tests.sh": "6305dc45012b7ab8225303be",
-        "bin/agent/whole-suite.sh": "5c8fe2db4a3420b71469c92f",
+        "bin/rust-tests.sh": "3c5dc44be8ecbfca408ef7b3",
+        "bin/agent/whole-suite.sh": "387a5f2d5abaa528e35a58cf",
         "bin/agent/focus.ts": "58aa0cba4cee541eb8278f24",
         ".config/nextest.toml": "02d64419cb46d64b2c52cb87",
         "tests/unit/support.ts": "8f6753e7dc30ca5432438fc6",
@@ -1147,7 +1147,7 @@
         "tests/support/outside.rs": "de7a311f3d745934f7b68c2a",
         "tests/support/world.rs": "fccc5578682ba2a5996304a2",
         "tests/support/rival.rs": "74568519aefdabb33de05a8f",
-        "tests/whole_suite.test.mjs": "9f6473522288ca10bf4938d7",
+        "tests/whole_suite.test.mjs": "ef9bc1b882fdd85e9bf31b11",
         "tests/browser_support.test.mjs": "cf9891af5651fb94d05e3607",
         "tests/fixtures.test.mjs": "85b08bf7c1d3558297fb2456",
         "tests/unit/api-answers.test.ts": "330091f8e7112a998d21c222",
@@ -1242,7 +1242,7 @@
         "tests/mark_panel.test.mjs": "a624f5a247bceb9952181679",
         "tests/bundle/mark.test.mjs": "5d7617df49965fbefa0a63fd",
         "tests/browser/agent-mcp.spec.ts": "880b581ef6264d0b7387a7c0",
-        "tests/deploy_scripts.rs": "9bfa8973dbce66dd9ca42636",
+        "tests/deploy_scripts.rs": "6b96787ca108236d4a8c94cd",
         "tests/browser/rebuilding.spec.ts": "39259e8f4e084ba1b4e959be",
         "tests/changelog.test.mjs": "8b9fbaf60e9e1509c3b214c3",
         "tests/pull_request.test.mjs": "261e284ebfa12aef0ebc744b",

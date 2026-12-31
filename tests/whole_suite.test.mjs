@@ -20,6 +20,14 @@ test('Claude Code, Codex and Antigravity are stopped, and told what to run', () 
         const { status, stderr } = asks({ [agent]: '1' });
         assert.equal(status, 1, agent);
         assert.match(stderr, /Stopped: npm test .*\n[^]*cargo test --test[^]*TURLINK_FULL_SUITE=1/);
+        // Each kind of test has its example, or the agent that was stopped has nothing to run instead.
+        for (const example of [
+            'cargo test --test ',
+            'node --test tests/',
+            'npx vp test run tests/',
+            'npx playwright test tests/',
+        ])
+            assert.ok(stderr.includes(`\n  ${example}`), example);
     }
 });
 
@@ -108,6 +116,18 @@ test('every command that starts a suite asks first', () => {
             makefile,
             new RegExp(`^${target}:[^\\n]*\\n\\t@bin/agent/whole-suite\\.sh 'make ${target}'\\n`, 'm'),
         );
+});
+
+test('no guide tells an agent to run what is stopped', () => {
+    const guides = run('git', ['ls-files', '*.md', ':!CHANGELOG.md']).stdout.trim().split('\n');
+    const command = /(?:npm run test:(?:components|browser) --|npx vp test|npx playwright test) ([^`#\n]+)/g;
+    const found = guides.flatMap((guide) =>
+        [...readFileSync(`${cwd}/${guide}`, 'utf8').matchAll(command)].map(([, args]) => [guide, args.trim()]),
+    );
+    assert.ok(found.length > 10, 'the commands of the guides are found');
+    for (const [guide, args] of found)
+        // The coverage of everything is for a person who asks for it.
+        assert.ok(args === '--coverage' || isFocused(args.split(/\s+/)), `${guide}: ${args}`);
 });
 
 test('a focused run goes through', () => {
