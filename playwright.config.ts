@@ -5,7 +5,11 @@
 // configured in `vite.config.ts`.
 import { availableParallelism } from 'node:os';
 import { defineConfig } from '@playwright/test';
+import { stopWholeSuite } from './bin/agent/focus';
 import { BASE_URL as baseURL } from './tests/browser/database';
+
+// Its workers read this file as well, without the command.
+if (process.argv[2] === 'test') stopWholeSuite('npm run test:browser', process.argv.slice(3));
 
 // Playwright takes a worker for every second CPU: six in a Docker VM with 12 CPUs, which may have only 8 GB, shared
 // with the stack. Chromium with WebGL in software crashes ("Target crashed") when that many run at once, so the

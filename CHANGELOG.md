@@ -8,6 +8,9 @@ written as [Release notes](docs/changelog.md) says.
 - #59 · Allow an app to attach private photos to places on a finished walk. To include one in a route for review,
   choose both the photo and its place. This also works for places off the path, such as a nearby shelter.
 
+- Stop coding agents that start a whole test suite locally, including browser retries that can select every test.
+  Keep Rust package checks and the WebKit layout check focused. People and CI can still run the full suites.
+
 - Show a new route that waits for a reviewer in the route finder, for the person who sent it and for administrators: gold
   on the map, first in the list and marked as in review. It opens like any other route, but cannot be followed or shared.
   An administrator can publish it from there, or open it in the review queue. Approved while it is open, it turns into the

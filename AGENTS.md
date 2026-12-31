@@ -111,7 +111,8 @@ Read [Performance](docs/performance.md) before you add a page, a widget, a query
 **The pipeline runs the full suites, not you.** Every pull request runs them, and nothing merges until they pass. Nobody
 should sit and wait for the same tests on their own machine. [Testing](docs/testing.md) says what each check needs.
 
-- **Run locally:** the tests you wrote, the test files that cover the files you changed, and the static checks.
+- **Run locally:** the tests you wrote, the test files that cover your changes, and the relevant static checks. Start
+  with `check_plan` from [the project tools](docs/agent-tools.md) when available, or use [Testing](docs/testing.md#which-to-run).
 - **Also locally, when you change what they cover:** the tests the pipeline skips or loosens because it has no graphics
   card. For the 3D map: `npx playwright test --project=app --grep @slow-3d`. For the speed of the map or of very large
   tracks: `npx playwright test tests/browser/big.spec.ts --project=big --no-deps`, and `speed` likewise. Without `--no-deps`
@@ -119,12 +120,15 @@ should sit and wait for the same tests on their own machine. [Testing](docs/test
 - **Leave to the pipeline:** everything else. Do not repeat a full suite after each step or before a push. Say in the pull
   request what you left to it. When it fails, run only the failing test locally.
 
+The commands that start a whole suite stop Claude Code, Codex and Antigravity, and say what to run instead. Do not look
+for a way around it, such as a plain `cargo test` without a name. Use `TURLINK_FULL_SUITE=1 make verify` only when the
+person you work for explicitly asks for the full suite on this machine. A CI outage does not change that.
+
 ```shell
 cargo fmt --all && cargo clippy --workspace --all-targets -- -D warnings
 cargo test --test api_trips        # one file of Rust tests
 npx vp test run tests/unit/zones.test.ts    # one file of component or unit tests
 npm run types:check && npm run check
-make verify                        # everything: only when asked, or when the pipeline cannot run
 ```
 
 Before pushing, review the whole diff. Never weaken a check to make it pass.

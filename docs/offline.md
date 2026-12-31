@@ -103,9 +103,12 @@ not give them a longer life, or people stay on an old version. It must also answ
 ## Test it
 
 ```shell
-npm run test:components -- sw- offline     # the worker's rules, with a fake cache and network
-npm run build && npm run test:bundle       # what the built worker keeps
-npm run test:browser -- offline            # the built app in a real browser
+# the worker's rules, with a fake cache and network
+npm run test:components -- tests/unit/sw-*.test.ts tests/unit/offline.test.ts
+# what the built worker keeps
+npm run build && npm run test:bundle
+# the built app in a real browser
+npm run test:browser -- tests/browser/offline.spec.ts
 ```
 
 [Testing](testing.md) says what the browser tests need. By hand, use a built app on `localhost`. Open `/rediger-kart`, wait a few
