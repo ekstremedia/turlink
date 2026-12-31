@@ -20,6 +20,7 @@ import es from '../../lang/es.json';
 import nb from '../../lang/nb.json';
 import nn from '../../lang/nn.json';
 import { mountPage, nextTick, unmountPages } from './mount';
+import { dismissDialog } from './dialog';
 
 const map = vi.hoisted(() => ({ started: [] as Array<{ editing?: unknown; suggestions?: unknown[] }>, destroyed: 0 }));
 vi.mock('../../resources/js/map', () => ({
@@ -284,13 +285,62 @@ describe("the owner's page of a trip, /trips/{uuid}", () => {
             '/account/me': () => Response.json({ settings: {} }),
         });
         const host = mountPage(Trip, ownerProps());
-        expect(byId(host, 'share-sheet')!.closest('dialog')!.hasAttribute('open')).toBe(false);
-
+        expect(byId(host, 'share-sheet')).toBeNull();
+        byId(host, 'trip-share')!.focus();
+        await settled(() => expect(byId(host, 'share-sheet')?.closest('dialog')?.open).toBe(false));
+        expect(asked.map(([url]) => url)).not.toContain(`/account/trips/${UUID}/shares`);
         byId(host, 'trip-share')!.click();
         await nextTick();
-
-        expect(byId(host, 'share-sheet')!.closest('dialog')!.hasAttribute('open')).toBe(true);
+        expect(byId(host, 'share-sheet')!.closest('dialog')!.open).toBe(true);
         await settled(() => expect(asked.map(([url]) => url)).toContain(`/account/trips/${UUID}/shares`));
+    });
+
+    it('opens #share on arrival and reuses its draft immediately after dismissal', async () => {
+        const original = location.href;
+        try {
+            history.replaceState(null, '', '#share');
+            serve({
+                [`/account/trips/${UUID}`]: () => Response.json(answer()),
+                [`/account/trips/${UUID}/shares`]: () => Response.json({ shares: [] }),
+                '/account/me': () => Response.json({ settings: {} }),
+            });
+            const host = mountPage(Trip, ownerProps());
+            await settled(() => expect(byId(host, 'share-gpx')).not.toBeNull());
+            byId(host, 'share-gpx')!.click();
+            const dialog = byId(host, 'share-sheet')!.closest('dialog')!;
+            dismissDialog(dialog, 'escape');
+            await nextTick();
+            expect(location.hash).toBe('');
+            byId(host, 'trip-share')!.click();
+            await settled(() => expect((byId(host, 'share-gpx') as HTMLInputElement)?.checked).toBe(true));
+            expect(byId(host, 'share-sheet')!.closest('dialog')).toBe(dialog);
+        } finally {
+            history.replaceState(null, '', original);
+        }
+    });
+
+    it('offers another attempt if the sheet could not be loaded', async () => {
+        const requested = vi.fn(() => {
+            throw new Error('offline');
+        });
+        vi.doMock('../../resources/js/components/ShareSheet.vue', requested);
+        const asked = serve({
+            [`/account/trips/${UUID}`]: () => Response.json(answer()),
+            [`/account/trips/${UUID}/shares`]: () => Response.json({ shares: [] }),
+            '/account/me': () => Response.json({ settings: {} }),
+        });
+        const host = mountPage(Trip, ownerProps());
+        try {
+            byId(host, 'trip-share')!.click();
+            await settled(() => expect(host.textContent).toContain(nb['share.sheet.load_failed_all']));
+            expect(byId(host, 'trip-share')!.textContent).toBe(nb['share.sheet.retry']);
+            expect(asked.map(([url]) => url)).not.toContain(`/account/trips/${UUID}/shares`);
+        } finally {
+            vi.doUnmock('../../resources/js/components/ShareSheet.vue');
+        }
+        byId(host, 'trip-share')!.click();
+        await settled(() => expect(byId(host, 'share-make')).not.toBeNull());
+        expect(host.textContent).not.toContain(nb['share.sheet.load_failed_all']);
     });
 
     it('does not offer the sheet for a trip still being recorded, and says why', async () => {
@@ -839,7 +889,7 @@ describe('the texts the server sends each trip page', () => {
             const host = mountPage(Trip, ownerProps(), { locale: language, messages: proxy });
             await settled(() => expect(q(host, '#gpx-trip-title')).not.toBeNull());
             byId(host, 'trip-share')!.click();
-            await nextTick();
+            await settled(() => expect(byId(host, 'share-make')).not.toBeNull());
 
             expect(unsent(asked, prefixes)).toEqual([]);
             // The editor's and the export's texts are not on the page, and nothing is shown as a key.

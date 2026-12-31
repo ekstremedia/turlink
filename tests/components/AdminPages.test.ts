@@ -364,6 +364,23 @@ describe('selecting accounts in the users table', () => {
         expect(host.querySelector('dialog[open]')).toBeNull();
     });
 
+    it('requires a new confirmation when the next selection has the same count as a successful deletion', async () => {
+        const host = await three();
+        await press(boxes(host)[0]!);
+        await press(remove(host)!);
+        const count = () => host.querySelector<HTMLInputElement>('dialog[open] input[name="count"]')!;
+        count().value = '1';
+        count().dispatchEvent(new Event('input', { bubbles: true }));
+        count().form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+        expect(inertia.visits[0]!.data).toEqual({ ids: [7], count: '1' });
+        inertia.visits[0]!.accept();
+        await nextTick();
+        await press(boxes(host)[0]!);
+        await press(boxes(host)[2]!);
+        await press(remove(host)!);
+        expect(count().value).toBe('');
+    });
+
     it('forgets an account that leaves the list, and keeps one that only moves', async () => {
         const shown = reactive({
             ...AUTH,
@@ -444,6 +461,25 @@ describe('the menu of a row in the users table', () => {
         } finally {
             stop();
         }
+    });
+
+    it('keeps separate ban notes for each account even when the table shares one dialog', async () => {
+        const host = await usersPage({}, { rows: [{ ...OLA, status: 'open' }, KARI] });
+        const ban = async (row: number) => {
+            await open(host, row);
+            host.querySelector<HTMLElement>('.admin-menu [data-action="ban"]')!.click();
+            await nextTick();
+            return host.querySelector<HTMLTextAreaElement>('dialog[open] textarea')!;
+        };
+        for (const row of [0, 1]) {
+            const note = await ban(row);
+            expect(note.value).toBe('');
+            note.value = 'Note ' + row;
+            note.dispatchEvent(new Event('input'));
+            note.closest('dialog')!.close();
+            await nextTick();
+        }
+        expect((await ban(0)).value).toBe('Note 0');
     });
 
     it('starts the action on its own row and gives the focus back to the cog', async () => {

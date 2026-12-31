@@ -10,6 +10,7 @@
 // works. A typed name is the person's: the server never replaces it (R16).
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
 import { useI18n } from '../../i18n';
+import { useDialogDraft } from '../../dialog-draft';
 import { useLeaving } from '../../motion';
 import type { Controller } from '../../record/controller';
 import { TRIP_NAME_MAX, numbersText } from '../../record/format';
@@ -45,10 +46,18 @@ const { shown: dialog } = useLeaving(
 const confirming = computed(() => dialog.value?.step === 'discard');
 const title = computed(() => (confirming.value ? t('map.finish.discard_title') : t('map.finish.title')));
 
-/** What the person typed. Empty to begin with, and again once the dialog is gone. */
+// Keep the current recording's name through Back, Escape and the discard question.
 const typed = ref('');
-watch(dialog, (open, was) => {
-    if (!open && was) typed.value = '';
+const names = useDialogDraft<string>(() => (typed.value = ''));
+const recording = computed(() => state.recorder.trip?.uuid);
+watch(asked, (open, was) => {
+    const uuid = recording.value;
+    if (open && !was) typed.value = (uuid && names.get(uuid)) ?? '';
+    if (!open && was && uuid) names.keep(uuid, typed.value);
+});
+watch(recording, () => names.reset());
+watch(dialog, (open) => {
+    if (!open) typed.value = '';
 });
 // The confirmation replaces the form under the focus: put it on the safe answer, so a keyboard or a screen reader lands there.
 watch(confirming, (now) => {

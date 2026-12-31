@@ -9,6 +9,7 @@
 // turen" turns the controller at the foot into the trimmer (`TrimHost.vue`), and the card then leaves its numbers to it.
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';
 import { useI18n } from '../../i18n';
+import { useDialogDraft } from '../../dialog-draft';
 import { useLeaving } from '../../motion';
 import { editOffer } from './review-actions';
 import type { Controller } from '../../record/controller';
@@ -124,17 +125,44 @@ function askTrim() {
 
 const renaming = ref(false);
 const typed = ref('');
-const nameOk = computed(() => tidyName(typed.value) !== '');
+const original = ref('');
+const saving = ref(false);
+const names = useDialogDraft<{ name: string; original: string }>(() => {
+    renaming.value = false;
+    typed.value = original.value = '';
+});
+const nameOk = computed(() => !saving.value && tidyName(typed.value) !== '');
 function askRename() {
+    if (!trip.value) return;
     menuOpen.value = false;
-    typed.value = trip.value?.name ?? '';
+    const draft = names.get(trip.value.uuid);
+    original.value = draft?.original ?? trip.value.name;
+    typed.value = draft?.name ?? trip.value.name;
     renaming.value = true;
 }
+function dismissRename() {
+    if (!trip.value || saving.value) return;
+    if (typed.value === original.value) names.clear(trip.value.uuid);
+    else names.keep(trip.value.uuid, { name: typed.value, original: original.value });
+    renaming.value = false;
+}
+watch(
+    () => review.value?.uuid,
+    () => {
+        renaming.value = false;
+        deleting.value = false;
+    },
+);
 async function saveRename() {
     const uuid = trip.value?.uuid;
     if (!uuid || !nameOk.value) return;
+    saving.value = true;
     const result = await props.ctl.trips.rename(uuid, typed.value);
-    if (result === 'ok' || result === 'gone') renaming.value = false;
+    saving.value = false;
+    if (result === 'ok' || result === 'gone') {
+        names.clear(uuid);
+        if (trip.value?.uuid === uuid) renaming.value = false;
+    }
     if (result === 'failed' || result === 'gone') props.ui.say(t('map.error.server'));
 }
 
@@ -317,7 +345,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
             </a>
         </section>
 
-        <AppDialog :open="renaming" :title="t('map.trips.rename')" @close="renaming = false">
+        <AppDialog :open="renaming" :title="t('map.trips.rename')" @close="dismissRename">
             <form class="map-dialog" @submit.prevent="saveRename">
                 <label class="map-field">
                     <span>{{ t('map.trips.rename_label') }}</span>
@@ -326,6 +354,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
                         class="control keeper-ignore"
                         type="text"
                         maxlength="120"
+                        :disabled="saving"
                         data-testid="map-trip-rename-field"
                         autocomplete="off"
                         data-1p-ignore="true"
@@ -333,6 +362,13 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
                         data-lpignore="true"
                     />
                 </label>
+                <p
+                    v-if="original !== card.trip.name && tidyName(typed) !== card.trip.name"
+                    class="map-small"
+                    role="alert"
+                >
+                    {{ t('trip.page.draft_changed') }}
+                </p>
                 <button type="submit" class="btn primary" data-testid="map-trip-rename-save" :disabled="!nameOk">
                     {{ t('map.trips.rename_save') }}
                 </button>

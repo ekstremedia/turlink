@@ -164,7 +164,7 @@ describe('the map page', () => {
         expect(opened.dispose).toHaveBeenCalledOnce();
     });
 
-    it('keeps the share sheet, closed, so that its dialog can ease out, and has another for another trip', async () => {
+    it('keeps the same share host for the fade and the drafts of other trips', async () => {
         const opened = session();
         openSession.mockResolvedValue(opened);
         const host = open();
@@ -183,8 +183,8 @@ describe('the map page', () => {
         expect(first.dataset.of).toBe('a closed');
         sharing.uuid = 'b';
         await settle();
-        expect(sheet()).not.toBe(first);
-        expect(sheet()!.dataset.of).toBe('b open');
+        expect(sheet()).toBe(first);
+        expect(first.dataset.of).toBe('b open');
     });
 
     it('takes the sheet away at once when it cannot be fetched, and when the page is put away', async () => {
@@ -221,7 +221,14 @@ describe('the map page', () => {
         state.sharing.uuid = 'a';
         await settle();
         const sheet = () => host.querySelector('[data-testid="the-sheet"]');
-        expect(sheet()).not.toBeNull();
+        const first = sheet();
+        expect(first).not.toBeNull();
+        // Both changes can arrive before the next paint, without a render of a signed-out map.
+        state.account = { owner: 8 };
+        state.sharing.uuid = 'b';
+        await settle();
+        expect(sheet()).not.toBe(first);
+        expect(sheet()?.getAttribute('data-of')).toBe('b open');
         state.sharing.uuid = null;
         state.account = { owner: 0 };
         await settle();

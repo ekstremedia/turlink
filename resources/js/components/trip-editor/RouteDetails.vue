@@ -10,6 +10,7 @@ import { placeKind } from '../../place-icons';
 import type { WalkPlace } from '../../trips/story';
 import type { createWalkDraft } from './walk-draft';
 import { walkOwner } from './owner';
+import { useEditorDraft } from './editor-draft';
 import { kinds, waypoint } from './place-changes';
 import AppDialog from '../ui/AppDialog.vue';
 import AppIcon from '../ui/AppIcon.vue';
@@ -48,6 +49,11 @@ const picker = ref<InstanceType<typeof PlaceEditor>>();
 const writing = ref(false);
 const name = ref('');
 const description = ref('');
+// The inspector is mounted for a single open file or walk revision.
+const details = useEditorDraft<{ name: string; description: string }>(() => {
+    writing.value = false;
+    name.value = description.value = '';
+});
 const error = ref('');
 const checking = ref(false);
 const pending = computed(() => !!busy.value || checking.value || !!props.walk?.stale.value);
@@ -85,10 +91,19 @@ function editMarker(index: number) {
 }
 const label = (p: WalkPlace) => p.name || (kinds.includes(p.kind) ? t(`trip.story.${p.kind}`) : p.kind);
 function write() {
-    name.value = props.track.title ?? '';
-    description.value = props.track.description ?? '';
+    const { fields } = details.edit('details', {
+        name: props.track.title ?? '',
+        description: props.track.description ?? '',
+    });
+    name.value = fields.name;
+    description.value = fields.description;
     error.value = '';
     writing.value = true;
+}
+function dismiss() {
+    if (pending.value) return;
+    details.dismiss({ name: name.value, description: description.value });
+    writing.value = false;
 }
 async function apply() {
     if (disabled.value) return;
@@ -193,7 +208,7 @@ function putFile(p: WalkPlace, deleting: boolean) {
             </button>
         </details>
     </div>
-    <AppDialog :open="writing" :title="t('trip.page.write')" @close="!pending && (writing = false)">
+    <AppDialog :open="writing" :title="t('trip.page.write')" @close="dismiss">
         <form class="walk-form" data-testid="walk-text" @submit.prevent="apply">
             <TripTextFields
                 v-model:name="name"
@@ -201,6 +216,7 @@ function putFile(p: WalkPlace, deleting: boolean) {
                 :required="!!walk"
                 :disabled="pending"
             />
+            <SaidLine :text="details.conflict.value && t('trip.page.draft_changed')" role="alert" />
             <SaidLine :text="error" role="alert" />
             <div class="walk-buttons">
                 <button type="button" class="btn outline" :disabled="pending" @click="writing = false">

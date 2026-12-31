@@ -437,8 +437,11 @@ test('publication requires confirmation in both the finder and the followed rout
             await openHalf(page, 'route');
             await page.getByTestId('map-follow-name').click();
         }
-        if (!follow) await page.getByTestId('route-more').click();
-        await page.getByTestId('open-route-photos').click();
+        async function openGallery() {
+            if (!follow) await page.getByTestId('route-more').click();
+            await page.getByTestId('open-route-photos').click();
+        }
+        await openGallery();
         const gallery = page.getByTestId('route-photo-gallery');
         await expect(gallery).toContainText(t('community.photos.public'));
         await gallery.locator('input[type=file]').setInputFiles([await jpeg(page, true, true), await jpeg(page, true)]);
@@ -452,6 +455,15 @@ test('publication requires confirmation in both the finder and the followed rout
         await expect(gallery.locator('.photo-spot circle')).toBeVisible();
         await expect(gallery.getByRole('slider')).toBeVisible();
         await expect(gallery.locator('.photo-actions .primary')).toHaveText(t('community.photos.publish'));
+        const position = await gallery.getByRole('slider').inputValue();
+        await page.keyboard.press('Escape');
+        await expect(gallery).toBeHidden();
+        await openGallery();
+        await expect(gallery.getByRole('slider')).toHaveValue(position);
+        await expect(gallery.locator('.photo-large')).toHaveJSProperty('naturalWidth', 480);
+        await expect(gallery.locator('.photo-spot circle')).toBeVisible();
+        await gallery.getByRole('button', { name: t('community.photos.previous') }).click();
+        await expect(gallery.locator('.photo-spot')).toContainText(t('community.photos.gps'));
         await page.keyboard.press('Escape');
         await expect(gallery).toBeHidden();
         expect(posts).toBe(0);

@@ -517,7 +517,8 @@ down in its box and the lowest 83 %.
 ### R37. The finish dialog
 
 It shows the profile, the time, distance, ascent and height, a name field, and the choices Save trip, Download GPX,
-Discard and Back. The name field is empty, and its hint says what the trip will be called. The GPX is the whole
+Discard and Back. The name field starts empty. Its hint says what the trip will be called. On the web, closing and
+reopening the dialog keeps the name for this recording. The GPX is the whole
 recording, hidden stretches too. If saving fails, the dialog stays and the download still works. After a save the map
 frames the new trip.
 

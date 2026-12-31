@@ -25,6 +25,7 @@ import AppDialog from '../../components/ui/AppDialog.vue';
 import SaidLine from '../../components/ui/SaidLine.vue';
 import { useI18n, type LanguageLink } from '../../i18n';
 import { BROWSER_MAP } from '../../map-address';
+import { useDialogDraft } from '../../dialog-draft';
 import { useLeaving } from '../../motion';
 
 import PlaceIcon from '../../components/PlaceIcon.vue';
@@ -133,7 +134,11 @@ const { shown: counted, leaving: unpicked } = useLeaving(
     useTemplateRef<HTMLElement>('selection'),
     () => field.value,
 );
+// A restored pin stays pending until the placement tool checks the current route revision.
 const correction = ref<{ along_m: number; revision: string } | null>(null);
+const pendingPin = ref<typeof correction.value>(null);
+// Even reversing a fade is a new inspection of the public line.
+const inspection = ref(0);
 const reason = ref('');
 const explaining = ref<'reject' | 'remove' | null>(null);
 const message = ref<HTMLTextAreaElement>();
@@ -143,6 +148,58 @@ const busy = ref(false);
 const error = ref('');
 const result = ref('');
 const published = shallowRef<Row[]>([]);
+
+interface DecisionDraft {
+    reason: string;
+    expires: string;
+    explaining: 'reject' | 'remove' | null;
+    correction: typeof correction.value;
+}
+const drafts = useDialogDraft<DecisionDraft>(retireDrafts);
+let draftKey = '';
+// A photo's row number changes when the queue is sorted. Only its UUID follows it.
+function decisionKey(row: Row) {
+    return row.photo ? 'photo:' + row.photo : row.report ? 'report:' + row.report : 'version:' + row.id;
+}
+function restore(key: string) {
+    draftKey = key;
+    const draft = drafts.get(key);
+    correction.value = null;
+    pendingPin.value = draft?.correction ?? null;
+    reason.value = draft?.reason ?? '';
+    expires.value = draft?.expires ?? '';
+    explaining.value = draft?.explaining ?? null;
+}
+function movePin(pin: typeof correction.value) {
+    pendingPin.value = null;
+    correction.value = pin;
+}
+function retireDrafts() {
+    bulk.value = false;
+    current.value = null;
+    drafts.reset();
+    restore('');
+}
+watch(() => props.reviewViewer, retireDrafts);
+
+function dismiss() {
+    if (busy.value) return;
+    const pin = correction.value ?? pendingPin.value;
+    if (draftKey && (reason.value || expires.value || pin))
+        drafts.keep(draftKey, {
+            reason: reason.value,
+            expires: expires.value,
+            explaining: explaining.value,
+            correction: pin,
+        });
+    else drafts.clear(draftKey);
+    close();
+}
+function discard() {
+    if (busy.value) return;
+    drafts.clear(draftKey);
+    close();
+}
 
 const search = ref(props.filters.q);
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -256,7 +313,7 @@ function close() {
 }
 /** What went wrong stays in the dialog while it goes, and the next one that opens begins without it. */
 function openBulk(decline = false) {
-    reason.value = '';
+    restore(decline ? 'decline:' + picked.value.map(decisionKey).sort().join(',') : '');
     declining.value = decline;
     error.value = '';
     bulk.value = true;
@@ -286,12 +343,12 @@ async function inspect(row: Row) {
     result.value = '';
     current.value = row;
     detail.value = null;
-    reason.value = '';
-    explaining.value = null;
+    restore(decisionKey(row) + ':' + row.status);
     reasonButton = null;
-    expires.value = '';
-    correction.value = null;
-    if (row.photo) return;
+    if (row.photo) {
+        inspection.value++;
+        return;
+    }
     const answer = await adminRequest(
         'POST',
         path('/admin/reviews/details'),
@@ -345,7 +402,8 @@ function explain(action: 'reject' | 'remove', event: MouseEvent) {
 
 function cancelReason() {
     explaining.value = null;
-    if (!current.value?.report) reason.value = '';
+    drafts.clear(draftKey);
+    reason.value = expires.value = '';
     error.value = '';
     void nextTick(() => reasonButton?.focus());
 }
@@ -375,7 +433,7 @@ async function decide(action: 'approve' | 'reject' | 'remove' | 'resolve') {
         error.value = failed(answer.status);
         return;
     }
-    close();
+    discard();
     published.value =
         action === 'approve' && !item?.report && !item?.photo
             ? item
@@ -528,14 +586,15 @@ async function decide(action: 'approve' | 'reject' | 'remove' | 'resolve') {
             :title="seen?.place_kind ? t('admin.reviews.marker_photo') : seen ? title(seen) : ''"
             class="admin-review"
             :class="{ 'route-review': seen && detail?.route }"
-            @close="close"
+            @close="dismiss"
         >
             <!-- Always there, so that the way out can be told also while the row is being fetched, or could not be. -->
             <span ref="meta" hidden></span>
             <template v-if="seen?.photo">
                 <ReviewPhoto
-                    @move="correction = $event"
-                    :key="seen.photo"
+                    :saved="pendingPin"
+                    @move="movePin"
+                    :key="inspection"
                     :photo="seen.photo"
                     :place-kind="seen.place_kind"
                     :route="seen.route_id"
@@ -585,7 +644,12 @@ async function decide(action: 'approve' | 'reject' | 'remove' | 'resolve') {
                     <button type="button" class="btn outline" :disabled="busy" @click="explain('reject', $event)">
                         {{ t('admin.reviews.reject') }}
                     </button>
-                    <button type="button" class="btn primary" :disabled="busy" @click="decide('approve')">
+                    <button
+                        type="button"
+                        class="btn primary"
+                        :disabled="busy || !!pendingPin"
+                        @click="decide('approve')"
+                    >
                         {{ t(correction === null ? 'admin.reviews.approve' : 'admin.reviews.save_pin') }}
                     </button>
                 </div>
@@ -817,7 +881,7 @@ async function decide(action: 'approve' | 'reject' | 'remove' | 'resolve') {
                     count: number(approving?.length ?? 0),
                 })
             "
-            @close="close"
+            @close="dismiss"
         >
             <p v-if="!declining && approving?.some((row) => !row.reviewed)" class="review-warning">
                 {{ t('admin.reviews.direct') }}
@@ -850,7 +914,7 @@ async function decide(action: 'approve' | 'reject' | 'remove' | 'resolve') {
             </div>
             <SaidLine :text="error" role="alert" />
             <div class="review-actions">
-                <button type="button" class="btn outline" :disabled="busy" @click="close">
+                <button type="button" class="btn outline" :disabled="busy" @click="discard">
                     {{ t('admin.reviews.cancel') }}
                 </button>
                 <button

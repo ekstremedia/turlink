@@ -116,6 +116,37 @@ describe('the share sheet on demand', () => {
         await settled(() => expect(listShares).toHaveBeenCalledWith('trip-7'));
     });
 
+    it('keeps unsent choices per walk and sends only to the walk on display', async () => {
+        shareSheetSource.texts = async () => sheetTexts(nb);
+        const api = fakeApi();
+        const make = vi.spyOn(api, 'makeShare');
+        const read = vi.spyOn(api, 'shares');
+        const uuid = ref('a');
+        const open = ref(true);
+        const host = mountPage({ render: () => h(ShareHost as never, { uuid: uuid.value, open: open.value, api }) });
+        const hide = () => q(host, 'share-hide') as HTMLSelectElement;
+        async function editAndSwitch(value: string, next: string) {
+            hide().value = value;
+            hide().dispatchEvent(new Event('change'));
+            open.value = false;
+            await nextTick();
+            uuid.value = next;
+            open.value = true;
+            await nextTick();
+            await settled(() => expect(hide()).toBeTruthy());
+        }
+        await settled(() => expect(hide()).toBeTruthy());
+        await editAndSwitch('500', 'b');
+        expect(hide().value).toBe('200');
+        q(host, 'share-make')!.click();
+        await settled(() => expect(make).toHaveBeenCalledWith('b', expect.objectContaining({ hide_ends_m: 200 })));
+        await editAndSwitch('1000', 'a');
+        expect(hide().value).toBe('500');
+        await editAndSwitch('0', 'b');
+        expect(hide().value).toBe('1000');
+        expect(read.mock.calls.map(([id]) => id)).toEqual(['a', 'b', 'a', 'b']);
+    });
+
     it('asks for the texts once, however often the sheet is opened', async () => {
         const texts = (shareSheetSource.texts = vi.fn(async () => sheetTexts(nb)));
 

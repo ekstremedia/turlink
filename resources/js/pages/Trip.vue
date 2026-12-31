@@ -5,7 +5,7 @@
 // never cached: `private, no-store`.
 //
 // The page is the virtual-DOM component Inertia needs; the trip view is a chunk of its own, loaded on demand (`ServerTripStage`),
-// like /rediger-kart's: what this page carries up front is the bar, the stage's small model and the share sheet. The
+// like /rediger-kart's: what this page carries up front is the bar and the stage's small model. The
 // server sends the trip's uuid, name and whether it is finished, **never a point**: the browser reads the track itself,
 // so a trip's page is as light as the page of a trip that does not exist, and a long trip is thinned by the server's
 // own cap on points, not here.
@@ -24,7 +24,7 @@ import { loadUpdates } from '../record/update-retry';
 import type { ServerPageState } from '../trips/server-page';
 import PublishRoute from '../components/PublishRoute.vue';
 import ServerTripStage from '../components/ServerTripStage.vue';
-import ShareSheet from '../components/ShareSheet.vue';
+import { mayFetchAhead } from '../record/ahead';
 import TripPageBar from '../components/TripPageBar.vue';
 import AppIcon from '../components/ui/AppIcon.vue';
 import SaidLine from '../components/ui/SaidLine.vue';
@@ -41,6 +41,21 @@ const props = defineProps<{
 
 const { t, number, path } = useI18n();
 const sharing = ref(props.trip.ended && window.location.hash === '#share');
+// Keep the sheet mounted after the first visit so an ordinary dismissal retains the owner's choices.
+const ShareSheet = shallowRef<typeof import('../components/ShareSheet.vue').default>();
+const shareFailed = ref(false);
+async function prepareShare(ahead = false) {
+    if (ShareSheet.value || (ahead && !mayFetchAhead())) return;
+    try {
+        const sheet = await import('../components/ShareSheet.vue');
+        if (sameViewer()) ShareSheet.value = sheet.default;
+    } catch {
+        if (!ahead && current()) {
+            shareFailed.value = true;
+            close();
+        }
+    }
+}
 const improving = ref(false);
 const contributing = ref(false);
 const Library = shallowRef<typeof import('../route-library/RouteLibrary.vue').default>();
@@ -181,6 +196,7 @@ function loadActions() {
         .catch(() => {});
 }
 function share() {
+    shareFailed.value = false;
     improving.value = false;
     sharing.value = true;
 }
@@ -205,10 +221,13 @@ const readOwner = api
 watch(
     sharing,
     (open, _, cleanup) => {
-        if (!open || !api) return;
+        if (!open) return;
         if (!current()) return retire();
+        void prepareShare();
         // A frozen document can miss account changes. Reopening requires a verified picker read.
         window.addEventListener('pagehide', close);
+        cleanup(() => window.removeEventListener('pagehide', close));
+        if (!api) return;
         const stop = loadUpdates(
             current,
             () => import('../record/updates'),
@@ -222,10 +241,7 @@ watch(
                     { pollLists: true, viewer: props.viewerId ?? undefined },
                 ),
         );
-        cleanup(() => {
-            window.removeEventListener('pagehide', close);
-            stop();
-        });
+        cleanup(stop);
     },
     { immediate: true },
 );
@@ -314,9 +330,12 @@ const words = computed(() => ({
                     type="button"
                     class="btn primary"
                     data-testid="trip-share"
+                    :aria-busy="sharing && !ShareSheet"
+                    @pointerenter="prepareShare(true)"
+                    @focus="prepareShare(true)"
                     @click="share"
                 >
-                    {{ t('trip.page.share') }}
+                    {{ shareFailed ? t('share.sheet.retry') : t('trip.page.share') }}
                 </button>
             </TripPageBar>
 
@@ -346,6 +365,7 @@ const words = computed(() => ({
                 <SaidLine :text="statsError && t('trip.page.stats_failed')" role="alert" />
             </section>
             <SaidLine :text="editorFailed && words.failed" role="alert" />
+            <SaidLine :text="shareFailed && t('share.sheet.load_failed_all')" role="alert" />
             <div v-if="preview" class="walk-preview comes from-above" data-testid="reader-preview">
                 <strong>{{ t('trip.page.preview') }}</strong>
                 <span>{{ preview.gpx ? t('trip.page.included') : t('trip.page.excluded') }}</span>
@@ -372,8 +392,10 @@ const words = computed(() => ({
                 />
             </main>
         </template>
-        <ShareSheet
-            v-if="trip.ended && !retired"
+        <component
+            v-if="ShareSheet && trip.ended && !retired"
+            :is="ShareSheet"
+            :key="trip.uuid"
             :api="api"
             :uuid="trip.uuid"
             :open="sharing"
@@ -398,7 +420,7 @@ const words = computed(() => ({
                     }}</a>
                 </div>
             </template>
-        </ShareSheet>
+        </component>
 
         <component
             v-if="Library && !retired"

@@ -20,6 +20,8 @@ const dialog = useTemplateRef<HTMLDialogElement>('dialog');
 const fadesByItself = () => globalThis.CSS?.supports?.('overlay', 'auto') ?? true;
 /** Counts the turns, so that a way out that was interrupted does not end a later one. */
 let turn = 0;
+let pressedOutside: number | null = null;
+let releasedOutside = false;
 
 /**
  * The way out where the browser takes a closed dialog away at once: it is closed all the same, so the page behind it answers and
@@ -38,6 +40,8 @@ function sync() {
     const element = dialog.value;
     if (!element) return;
     turn++;
+    pressedOutside = null;
+    releasedOutside = false;
     // Wanted again while it fades: a popover cannot be made modal.
     if (element.popover) element.popover = null;
     // Closed, it is drawn until it has faded (base.css): out of reach from the first frame. Before `showModal`, which looks for
@@ -83,12 +87,27 @@ function onKeydown() {
     dialog.value?.removeAttribute('data-pressed');
 }
 
-/**
- * A click that lands on the dialog element itself is on the backdrop: the content fills the rest. The second press of a double
- * one on the button that opened the dialog lands there too, and is no wish to close it.
- */
+/** The browser targets the dialog for its padding, its backdrop and a selection that ends outside. */
+function outside(event: MouseEvent) {
+    const element = dialog.value;
+    if (!element || event.target !== element) return false;
+    const { left, right, top, bottom } = element.getBoundingClientRect();
+    return event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom;
+}
+
+function press(event: PointerEvent) {
+    releasedOutside = false;
+    pressedOutside = outside(event) ? event.pointerId : null;
+}
+function release(event: PointerEvent) {
+    releasedOutside = pressedOutside === event.pointerId && outside(event);
+    pressedOutside = null;
+}
 function onClick(event: MouseEvent) {
-    if (event.target === dialog.value && event.detail < 2) emit('close');
+    const dismiss = releasedOutside && event.detail < 2 && outside(event);
+    pressedOutside = null;
+    releasedOutside = false;
+    if (dismiss) emit('close');
 }
 </script>
 
@@ -100,6 +119,9 @@ function onClick(event: MouseEvent) {
         :aria-labelledby="pane ? undefined : titleId"
         @cancel="onCancel"
         @close="onClose"
+        @pointerdown="press"
+        @pointerup="release"
+        @pointercancel="pressedOutside = null"
         @click="onClick"
         @keydown="onKeydown"
     >

@@ -2,6 +2,8 @@
 // Public previews and amendment editors load markers. The uploader’s pending pins use account-bound reads.
 import type { PhotoMarker } from './client';
 import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
+import { useDialogDraft } from '../dialog-draft';
+import type { PhotoDraft } from './RoutePhotos.vue';
 import { hasAccountHint } from '../account';
 import { useI18n } from '../i18n';
 import { onRouteDecided } from '../routes/decided';
@@ -32,6 +34,8 @@ const locale = useI18n();
 const { t } = locale;
 const busy = ref(false);
 const failed = ref(false);
+// The gallery unmounts between visits. Keep the local selection with the button on this route.
+const drafts = useDialogDraft<PhotoDraft>(reset);
 const Gallery = shallowRef<typeof import('./RoutePhotos.vue').default>();
 const route = shallowRef<PhotoRoute>();
 let turn = 0;
@@ -96,6 +100,7 @@ watch(
     (now, old) => {
         if (now[0] !== old[0] || now[1] !== old[1]) {
             reset();
+            drafts.reset();
             refresh.value = 0;
             arrivals.clear();
         }
@@ -284,6 +289,7 @@ watch([highlighted, () => props.view?.live()?.map, route], async ([id, map, gall
     <component
         v-if="Gallery && route && target"
         :is="Gallery"
+        :drafts="drafts"
         :route="route"
         :target="marker ? { ...target, place: marker } : target"
         :title="marker?.name ?? title"

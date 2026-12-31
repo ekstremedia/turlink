@@ -15,6 +15,7 @@ import AppIcon from '../ui/AppIcon.vue';
 import SaidLine from '../ui/SaidLine.vue';
 import PlacePicker from './PlacePicker.vue';
 import { useMapPopover } from './map-popover';
+import { useEditorDraft } from './editor-draft';
 import { edgeDistance, kinds } from './place-changes';
 import '../../../css/walk-editor.css';
 
@@ -41,7 +42,12 @@ const near = ref(false);
 const bar = useTemplateRef<HTMLElement>('bar');
 const preview = useTemplateRef<HTMLElement>('preview');
 const showPreview = useMapPopover(() => mode.value === 'preview');
-let changed = false;
+const places = useEditorDraft<WalkPlace>(() => {
+    release();
+    mode.value = 'closed';
+    draft.value = undefined;
+    iconAnchor.value = null;
+});
 /** The form stays, with what it shows, until its dialog has eased out. */
 const { shown: formShown } = useLeaving(() => mode.value === 'edit', useTemplateRef<HTMLElement>('form'));
 /** The bar stays, with the place it was about, until it has eased out. */
@@ -91,13 +97,41 @@ function pick(event: MouseEvent) {
     anchor.value = event.currentTarget as HTMLElement;
     mode.value = 'pick';
 }
+// A GPX point has no stable id. Its index may change after deleting an earlier point.
+// If identical points are added or removed, never guess which one owned a draft.
+function placeKey(p: WalkPlace) {
+    if (props.hideEnds !== undefined) return p.uuid;
+    const points = props.track.waypoints;
+    const index = Number(p.uuid);
+    const point = points[index];
+    if (!point) return p.uuid;
+    let copies = 0;
+    let ordinal = 0;
+    for (let i = 0; i < points.length; i++) {
+        const item = points[i]!;
+        if (
+            item.lat !== point.lat ||
+            item.lon !== point.lon ||
+            item.ele !== point.ele ||
+            item.name !== point.name ||
+            item.sym !== point.sym ||
+            item.desc !== point.desc
+        )
+            continue;
+        if (i < index) ordinal++;
+        copies++;
+    }
+    return JSON.stringify([point, copies, ordinal]);
+}
 function edit(p: WalkPlace) {
     if (locked.value || mode.value === 'preview') return;
     // The walk page keeps its list accessible while a new marker is being placed.
     release();
     iconAnchor.value = null;
-    changed = false;
-    draft.value = { ...p };
+    const { fields, previous } = places.edit(placeKey(p), p);
+    // A sharing exception was given for the old position only.
+    if (previous && (previous.lat !== p.lat || previous.lon !== p.lon)) fields.show_near_ends = p.show_near_ends;
+    draft.value = fields;
     near.value = (p.edge_m ?? Infinity) < (props.hideEnds ?? 0);
     error.value = '';
     emit('reset');
@@ -105,7 +139,6 @@ function edit(p: WalkPlace) {
 }
 function changeIcon(kind: string) {
     if (!draft.value) return;
-    changed = true;
     draft.value.kind = kind;
     iconAnchor.value?.focus({ preventScroll: true });
     iconAnchor.value = null;
@@ -113,7 +146,7 @@ function changeIcon(kind: string) {
 /** Looking at a stop must never apply a draft or arm the map to move the marker. */
 async function show(event: MouseEvent) {
     if (locked.value || !draft.value || !props.map?.focusPlace(draft.value, event)) return;
-    if (!changed) return cancel();
+    if (!places.changed(draft.value)) return cancel();
     mode.value = 'preview';
     if (props.editing) props.editing.placing.value = true;
     await nextTick();
@@ -128,6 +161,11 @@ function resume() {
     mode.value = 'edit';
 }
 defineExpose({ pick, edit, mode });
+function dismiss() {
+    if (locked.value || !draft.value) return;
+    if (places.changed(draft.value)) places.dismiss(draft.value);
+    cancel();
+}
 function cancel() {
     if (locked.value) return;
     release();
@@ -249,13 +287,12 @@ onBeforeUnmount(() => {
             <AppIcon name="pencil" :size="17" />{{ t('gpx.places.resume') }}
         </button>
     </div>
-    <AppDialog :open="mode === 'edit'" :title="t('trip.page.place')" @close="cancel">
+    <AppDialog :open="mode === 'edit'" :title="t('trip.page.place')" @close="dismiss">
         <form
             v-if="draft && formShown"
             ref="form"
             class="walk-form"
             data-testid="place-form"
-            @input="changed = true"
             @submit.prevent="save(draft)"
         >
             <div class="walk-place-tools">
@@ -318,6 +355,7 @@ onBeforeUnmount(() => {
                     @change="draft.show_near_ends = ($event.target as HTMLInputElement).checked"
                 />{{ t('trip.page.exception') }}</label
             >
+            <SaidLine :text="places.conflict.value && t('trip.page.draft_changed')" role="alert" />
             <SaidLine :text="problem" role="alert" />
             <div class="walk-buttons">
                 <button

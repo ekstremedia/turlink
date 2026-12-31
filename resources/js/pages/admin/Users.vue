@@ -143,7 +143,8 @@ const deleting = ref(false);
 const deletion = useForm({ ids: [] as number[], count: '' });
 
 function askToDelete() {
-    deletion.reset();
+    // After a successful visit Inertia's reset would restore the last count.
+    deletion.count = '';
     deletion.clearErrors();
     deletion.ids = [...selected.value];
     names.value = props.rows.filter((row) => selected.value.includes(row.id)).map((row) => row.username);

@@ -56,6 +56,12 @@ A review names the rule by its number.
     there, such as the weather, the radar and the map's buttons. It goes in the browser's top layer, because no `z-index`
     inside the map reaches over them.
 
+## Dialogs
+
+A dialog with fields keeps what was entered when it closes, and empties once it has been sent. Cancel clears it. Passwords and confirmations of a deletion always start empty.
+
+Use `useDialogDraft` in the form or its parent. Keep a separate draft for each item, in memory only.
+
 ## Login and signup
 
 Put the link to the other form directly below the heading. Keep the language when switching forms. Hide the

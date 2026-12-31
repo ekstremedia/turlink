@@ -14,7 +14,7 @@ import { usePanelTexts } from './panel-texts';
 import type { ShareApi } from '../../trips/shares';
 import { shareSheetSource, textsOnce, twice } from './share-sheet-source';
 
-/** `open` is false while the sheet eases out: whoever draws this keeps it until another trip is asked for. */
+/** The same sheet keeps drafts by walk while the map stays open on this account. */
 const props = withDefaults(defineProps<{ uuid: string; api: ShareApi; open?: boolean }>(), { open: true });
 const emit = defineEmits<{ close: []; failed: [] }>();
 

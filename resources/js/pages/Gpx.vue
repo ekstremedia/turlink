@@ -480,6 +480,7 @@ const opened = computed(() => {
         <component
             :is="ProjectMenu"
             v-if="ProjectMenu && !locked"
+            :key="ready?.file"
             :action="projectAction"
             :keep="keep"
             :name="ready?.track.title || ready?.name || ''"
