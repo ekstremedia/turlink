@@ -1,7 +1,4 @@
 /* The same two base maps as the live map. Keep the choices at the top even on a short editor map. */
-.map-host .kart3d-rail:has(.gpx-layer-tools) {
-    position: relative;
-}
 .gpx-layer-tools {
     display: flex;
 }
@@ -10,8 +7,9 @@
     color: var(--accent);
 }
 .gpx-layers-menu {
-    --insets: calc(18px + env(safe-area-inset-left) + env(safe-area-inset-right));
-    --room: calc(100cqh - 18px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    --insets: calc(20px + env(safe-area-inset-left) + env(safe-area-inset-right));
+    /* From the top of the centred rail to the bottom of the usable map. */
+    --room: calc((var(--tools-height) + 100%) / 2);
     position: absolute;
     z-index: 1;
     top: -1px;
@@ -122,14 +120,5 @@
         left: 12px;
         margin-left: auto;
         max-width: 21rem;
-    }
-}
-@media (pointer: fine), (hover: hover) {
-    @container kart3d (min-height: 384px) and (max-height: 684px) {
-        .map-host .kart3d-rail:has(.gpx-layer-tools) {
-            display: grid;
-            grid-auto-flow: column;
-            grid-template-rows: repeat(5, 44px);
-        }
     }
 }

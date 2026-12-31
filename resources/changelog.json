@@ -1,6 +1,8 @@
 {
     "web": [
         "changelog.note.map_browser",
+        "changelog.note.map_return",
+        "changelog.note.trip_map_controls",
         "changelog.note.admin_passkeys",
         "changelog.note.drawing_places",
         "changelog.note.map_playback",

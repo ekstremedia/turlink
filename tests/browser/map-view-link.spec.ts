@@ -14,6 +14,8 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { axeViolations, TARGET } from './accessibility';
+import { register } from './accounts-support';
+import { databaseMissing } from './database';
 import { steadyGeolocation } from './geolocation';
 import { liveMapReady, pan, stubImagery, watchForProblems } from './support';
 
@@ -47,6 +49,28 @@ test('a link from before the map moved opens it with the query and the fragment'
     await liveMapReady(page);
     await expect(page).toHaveURL('/en/kart?from=old#13.5/61.6365/8.3135/25');
     expect(problems).toEqual([]);
+});
+
+test('returns from the profile and forgets the view on sign-out', async ({ page }) => {
+    const missing = databaseMissing();
+    test.skip(missing !== null, missing ?? '');
+    await register(page, (key) => nb[key]!);
+    const link = '/kart#13/61.6/8.4&-huts';
+    await page.goto(link);
+    await liveMapReady(page);
+    await page.getByTestId('map-menu').click();
+    await page.getByTestId('map-menu-profile').click();
+    await expect(page).toHaveURL('/profil');
+    await page.locator('a[href="/kart/"]').click();
+    await liveMapReady(page);
+    await expect(page).toHaveURL(link);
+
+    await page.getByTestId('map-menu').click();
+    await page.getByTestId('map-menu-logout').click();
+    await expect(page).toHaveURL('/kart');
+    await liveMapReady(page);
+    await expect(page).toHaveURL('/kart');
+    expect(await page.evaluate(() => sessionStorage.getItem('turlink-map-view'))).toBeNull();
 });
 
 test.describe('with location allowed', () => {
@@ -166,6 +190,68 @@ test.describe('with location allowed', () => {
 
         expect(foreign).toEqual([]);
         expect(problems).toEqual([]);
+    });
+
+    test('returns through the front page in the same tab and language chosen there, even after a quick layer change', async ({
+        page,
+        context,
+        baseURL,
+    }) => {
+        const problems = watchForProblems(page, baseURL!);
+        const hash = '#14.2/61.5/8.8/25';
+        await page.goto('/kart' + hash);
+        await liveMapReady(page);
+        await page.getByTestId('map-layers').click();
+        // Both changes and the departure fit inside one 400 ms address write interval.
+        await page.evaluate(async () => {
+            for (const id of ['map-layer-peaks', 'map-layer-huts', 'map-home']) {
+                document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!.click();
+                await Promise.resolve();
+            }
+        });
+        await expect(page).toHaveURL('/');
+        await page.locator('.lang summary').click();
+        await page.locator('.lang [hreflang="en"]').click();
+        await page.locator('a[href="/en/kart/"]').click();
+        await liveMapReady(page);
+        await expect(page).toHaveURL('/en/kart' + hash + '&-huts&-peaks');
+        await expect(page.getByTestId('map-position')).toBeVisible();
+        const restored = await readMap(page);
+        expect(restored.lat).toBeCloseTo(61.5, 3);
+        expect(restored.lon).toBeCloseTo(8.8, 3);
+        expect(restored.zoom).toBeCloseTo(14.2, 1);
+        expect(restored.bearing).toBeCloseTo(25, 1);
+        expect(restored.peakVisible).toBe(false);
+        await page.getByTestId('map-layers').click();
+        await expect(page.getByTestId('map-layer-huts')).toHaveAttribute('data-state', 'off');
+
+        const fresh = await context.newPage();
+        await fresh.goto('/en/kart');
+        await liveMapReady(fresh);
+        await expect(fresh.getByTestId('map-position')).toBeVisible();
+        await expect(fresh).toHaveURL('/en/kart');
+        await expect.poll(async () => (await readMap(fresh)).lat).toBeCloseTo(HERE.latitude, 2);
+        await fresh.close();
+        expect(problems).toEqual([]);
+    });
+
+    test('recovers a recording before considering a remembered view', async ({ page }) => {
+        await page.goto('/kart#14/61.5/8.8&-huts');
+        await liveMapReady(page);
+        await page.getByTestId('map-home').click();
+        await page.locator('a[href="/kart/"]').click();
+        await liveMapReady(page);
+        await expect(page).toHaveURL('/kart#14/61.5/8.8&-huts');
+        await page.getByTestId('map-record').click();
+        await page.getByTestId('map-zone-offer-skip').click();
+        await expect(page.getByTestId('map-screen')).toHaveAttribute('data-walk', 'recording');
+        await page.getByTestId('map-home').click();
+        await page.getByTestId('map-leave-go').click();
+        await page.locator('a[href="/kart/"]').click();
+        await liveMapReady(page);
+        await expect(page.getByTestId('map-screen')).toHaveAttribute('data-walk', 'recording');
+        await expect(page).toHaveURL('/kart');
+        await expect.poll(async () => (await readMap(page)).lat).toBeCloseTo(HERE.latitude, 2);
     });
 
     test('keeps an untouched /kart plain across startup and the first automatic GPS fix', async ({ page, baseURL }) => {

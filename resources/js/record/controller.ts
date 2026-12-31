@@ -29,6 +29,7 @@
 // page is, and what the page asks when.
 import { BROWSER_MAP } from '../map-address';
 import { reactive } from 'vue';
+import { forgetMapView } from '../map/forget-view';
 import { invalidateReplay } from '../mark/access';
 import { createTrips } from '../trips/model';
 import { forgetWarnings } from '../warnings/forget';
@@ -1115,6 +1116,7 @@ export function createController(deps: ControllerDeps): Controller {
             if (concealed() || ending()) return;
             if (recorder.state.phase !== 'idle') await recorder.stop();
             await deps.store.removeAll();
+            forgetMapView();
             forgetGuestFavourites();
             // Before the zones are read again below, which makes the weather look again.
             forgetWeather();

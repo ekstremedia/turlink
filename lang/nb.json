@@ -1284,6 +1284,8 @@
     "changelog.note.review_list": "Åpne vurderingskøer oppdateres automatisk. Du får e-post ved godkjenning eller avslag.",
     "changelog.note.source_code": "Du finner kildekoden på forsiden og kan lese om hvordan du kan bidra på «Om TurLink».",
     "changelog.note.map_browser": "På Android blir du i nettleseren når du åpner kartet fra nettstedet. Du kan åpne appen fra kartmenyen.",
+    "changelog.note.map_return": "Når du går tilbake til kartet i samme fane, ser du stedet du så på sist.",
+    "changelog.note.trip_map_controls": "Kartknappene på turer og i GPX-verktøyet står nå midt på høyre side i én kolonne når det er plass.",
     "changelog.note.admin_passkeys": "Administratorer kan nå godkjenne en passnøkkel de allerede har, uten å fjerne den først.",
     "changelog.note.drawing_places": "Stedene er nå valgt på forhånd når du publiserer en rute du har tegnet.",
     "changelog.note.map_playback": "På nynorsk og spansk skiller kartet nå tydeligere mellom avspillingsfarten og farten på turen.",
