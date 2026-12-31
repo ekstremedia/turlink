@@ -97,6 +97,8 @@
 .route-photo-strip[popover] {
     position: fixed;
     inset: auto;
+    width: max-content;
+    max-width: none;
     margin: 0;
     overflow: visible;
 }
@@ -224,13 +226,7 @@
     line-height: 1.2;
     overflow-wrap: anywhere;
 }
-/* An approval seen as it happens: gold turns green for a moment, and then there is only the white ring. */
-.photo-anchor,
-.route-place-pin,
-.photo-row,
-.photo-grid {
-    --approved: #43c083;
-}
+/* An approval seen as it happens: gold turns `--approved` for a moment, and then there is only the white ring. */
 :is(.photo-row, .photo-grid) .photo-status {
     transition:
         background-color var(--t-screen) var(--ease),

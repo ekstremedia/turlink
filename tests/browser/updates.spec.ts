@@ -495,6 +495,56 @@ test('an approved photo turns green on every open map of its route, and an appro
     });
 });
 
+test('a new route in review is on the map of its sender and of an administrator, and turns public where it is open', async ({
+    browser,
+}) => {
+    await isolated(browser, async (stack, group) => {
+        stack.worker();
+        const [admin, sender, walker] = [await group.person(), await group.person(), await group.person()];
+        stack.grantAdmin(admin.username);
+        const route = await submit(sender.page, 'Synthetic ridge');
+        const events = observe(sender.page);
+        for (const { page } of [admin, sender, walker]) {
+            await page.goto('/kart#14/60.001/10.001');
+            await liveMapReady(page);
+            await openFinder(page);
+        }
+        const row = (page: Page) => page.getByTestId('route-row-' + route);
+        for (const { page } of [admin, sender]) {
+            await expect(row(page).locator('.route-source')).toHaveText(nb['photos.pending']);
+        }
+        await expect(walker.page.getByTestId('route-line')).not.toHaveText('');
+        await expect(row(walker.page)).toHaveCount(0);
+        await row(sender.page).click();
+        const review = sender.page.getByTestId('route-preview-review');
+        await expect(review).toHaveText(nb['photos.pending']);
+        await expect(sender.page.getByTestId('route-place-pin')).toHaveCount(1);
+        await expect(sender.page.getByTestId('route-follow')).toHaveCount(0);
+        // The account's own channel, and the route's.
+        await expect.poll(events.joined, JOINING).toBe(2);
+        const turned = await approvals(sender.page);
+        await expect(sender.page.getByTestId('route-decision')).toHaveCount(0);
+        await row(admin.page).click();
+        await expect(admin.page.getByTestId('route-in-queue')).toHaveAttribute(
+            'href',
+            '/admin/turforslag?route=' + route,
+        );
+        // The link leads straight to the route in the queue, with nothing more to press.
+        const queue = await admin.page.context().newPage();
+        await queue.goto('/admin/turforslag?route=' + route);
+        await expect(queue.getByRole('dialog')).toContainText('Synthetic ridge');
+        await queue.close();
+        await admin.page.getByTestId('route-approve').click();
+        await expect(admin.page.getByTestId('route-follow')).toBeVisible();
+        await expect.poll(turned).toContain('route-suggested approved');
+        await expect(sender.page.getByTestId('route-follow')).toBeVisible();
+        await expect(review).toHaveCount(0);
+        // Back in the list it is one of the public ones, once.
+        await sender.page.getByTestId('route-back').click();
+        await expect(row(sender.page).locator('.route-source')).toHaveText(nb['routes.community.walkers']);
+    });
+});
+
 test('Profile and Friends update an incoming request in two open tabs without a refresh', async ({ browser }) => {
     await isolated(browser, async (stack, group) => {
         stack.worker();

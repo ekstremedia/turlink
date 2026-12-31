@@ -273,7 +273,9 @@ export const reportAnswer = shape({
 export type RouteReport = Checked<typeof reportAnswer>['reports'][number];
 
 /** `GET routes/{id}`. */
-export const previewAnswer = shape({
+const previewShape = {
+    // A walker's new route that no reviewer has approved. No public answer says it (`in-review.ts`).
+    waiting: optional(flag),
     community: optional(community),
     revision: text,
     result: shape({
@@ -317,8 +319,15 @@ export const previewAnswer = shape({
         ),
     ),
     notice,
-});
+};
+export const previewAnswer = shape(previewShape);
 export type PreviewAnswer = Checked<typeof previewAnswer>;
+
+/** `GET routes-in-review`: rows like those of a search. */
+export const waitingList = shape({ routes: list(result, 100) });
+/** `GET routes-in-review/{id}`: a preview with its whole line. */
+export const waitingAnswer = shape({ ...previewShape, lines: list(list(point)) });
+export type WaitingAnswer = Checked<typeof waitingAnswer>;
 
 /** `GET routes/{id}/line`: the whole route for the map, every point where `exact`. */
 export const wholeAnswer = shape({

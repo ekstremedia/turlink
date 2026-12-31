@@ -6,7 +6,15 @@ import AppIcon from '../ui/AppIcon.vue';
 import RouteFacts from './RouteFacts.vue';
 
 defineProps<{
-    row: { id: string; title: string; facts: Fact[]; path: string; source?: string; contributed?: boolean };
+    row: {
+        id: string;
+        title: string;
+        facts: Fact[];
+        path: string;
+        source?: string;
+        contributed?: boolean;
+        waiting?: boolean;
+    };
     testid: string;
     lifted: boolean;
     /** What the small star of a favourite is read out as; a row of another has no star. */
@@ -25,7 +33,7 @@ function focused({ target }: FocusEvent) {
         <button
             type="button"
             class="map-trip"
-            :class="{ 'trip-lifted': lifted }"
+            :class="{ 'trip-lifted': lifted, arrives: row.waiting }"
             :data-testid="testid"
             @click="emit('press')"
             @pointerenter="emit('point', true)"
@@ -39,9 +47,12 @@ function focused({ target }: FocusEvent) {
             <span v-else class="map-trip-drawing route-symbol"><AppIcon name="route" :size="24" /></span>
             <span class="map-trip-text">
                 <strong>{{ row.title }}</strong>
-                <span v-if="row.source" class="route-source" :class="{ 'from-walkers': row.contributed }">{{
-                    row.source
-                }}</span>
+                <span
+                    v-if="row.source"
+                    class="route-source"
+                    :class="{ 'from-walkers': row.contributed, 'in-review': row.waiting }"
+                    >{{ row.source }}</span
+                >
                 <RouteFacts :facts="row.facts" />
                 <span v-if="starred" class="sr-only">{{ starred }}</span>
             </span>

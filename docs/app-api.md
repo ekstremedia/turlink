@@ -885,6 +885,7 @@ Yes uploads each with the ordinary routes: `PUT`, batches, `PATCH`.
 | --- | --- | --- |
 | `GET`, `POST route-plans`, `GET`, `PUT`, `DELETE route-plans/{id}` | 30 `POST` and `PUT` a minute | A private library of routes |
 | `GET`, `POST contributed-routes`, `GET`, `PUT`, `DELETE contributed-routes/{id}`, `POST contributed-routes/{id}/withdraw` | 20 `POST` and `PUT` an hour | Routes suggested for everybody |
+| `GET routes-in-review`, `GET routes-in-review/{id}` | | Your own new routes that wait for a reviewer |
 | `GET contributed-routes/{id}/edit` | | Read the published version to edit |
 | `POST contributed-routes/{id}/revisions` | Shares the 20 submissions an hour above | Suggest changes to an existing public route |
 | `GET /api/routes/{id}/history?before=` | 120 a minute | Approved versions, newest first |
@@ -996,6 +997,10 @@ A suggestion is a copy. The trip or plan it was made from stays private, and a p
 - Each account can submit ten versions in 24 hours, including proposed edits to other people's routes.
   Repeating a new submission or an owner update after a lost reply does not count again.
   A `429` gives the wait in seconds in `Retry-After`.
+- `GET routes-in-review` has the new ones that wait for a reviewer, newest first and at most 100, as `routes`: rows like
+  those of a [search](#search), with `follow` false. `GET routes-in-review/{id}` answers like the preview of a public
+  route, with `waiting: true` and the whole line in `lines`. Once decided on, or withdrawn, a route is in neither and the
+  second is `404`. A change to a public route is not a new one.
 - `withdraw` takes the route off the map. `DELETE` erases it.
 
 ### Suggest changes to a published route

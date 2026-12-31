@@ -2,7 +2,9 @@
 use laravel::http::middleware::{LimitBody, Throttle};
 use laravel::prelude::*;
 
-use crate::http::handlers::api::{contributed_routes, route_photos, route_plans, route_reports};
+use crate::http::handlers::api::{
+    community_routes::in_review, contributed_routes, route_photos, route_plans, route_reports,
+};
 
 /// An account's two clients share the limits on submissions and notifications.
 pub fn routes(route: &mut Router, mount: &str) {
@@ -34,6 +36,8 @@ pub fn routes(route: &mut Router, mount: &str) {
     route.post("/route-plans", route_plans::store).middleware(edit());
     route.put("/route-plans/{id}", route_plans::update).middleware(edit());
     route.delete("/route-plans/{id}", route_plans::destroy);
+    route.get("/routes-in-review", in_review::index);
+    route.get("/routes-in-review/{id}", in_review::show);
     route.get("/contributed-routes", contributed_routes::index);
     route.get("/contributed-routes/{id}", contributed_routes::show);
     route

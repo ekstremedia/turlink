@@ -5,6 +5,12 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Show a new route that waits for a reviewer in the route finder, for the person who sent it and for administrators: gold
+  on the map, first in the list and marked as in review. It opens like any other route, but cannot be followed or shared.
+  An administrator can publish it from there, or open it in the review queue. Approved while it is open, it turns into the
+  public one. The public search, map tiles and previews know nothing of it
+  (`routes-in-review` and `/admin/reviews/routes`).
+
 - Show a suggested place on the map of its route, for the person who sent it and for administrators, with a gold ring and
   a clock until it is reviewed. It opens like any other place. Approved, it turns green and then looks like the rest.
   Pins and photos that arrive while a map is open now ease in, and `docs/design.md` says so for the whole site.

@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 
 use crate::community_mail;
 use crate::config::tiles::Tiles;
+use crate::http::handlers::api::community_routes::in_review;
 use crate::models::{Action, AdminAction, User};
 use crate::support::{
     Locale, community,
@@ -139,6 +140,7 @@ pub async fn index(
         Some("removed") => "removed",
         _ => "pending",
     };
+    // A link opens what is published of its route or, for a new one, what was sent in, whatever became of it.
     // A published version stays public during review of a newer draft, even if that draft is rejected.
     let published = status == "accepted";
     let sort = listing
@@ -162,14 +164,16 @@ pub async fn index(
                    CASE WHEN r.removed THEN 'removed' ELSE v.status END AS status, v.revision, v.created_at,
                    v.reviewed_by, v.reviewed_at, u.id AS sender_id
               FROM contributed_routes r JOIN contributed_route_versions v
-                ON v.id = CASE WHEN {published} THEN r.published_version ELSE r.latest_version END
+                ON v.id = CASE WHEN {linked} THEN coalesce(r.published_version, r.latest_version)
+                               WHEN {published} THEN r.published_version ELSE r.latest_version END
               LEFT JOIN users uploader ON uploader.id = r.owner_id
               LEFT JOIN users u ON u.id = CASE WHEN v.base_revision IS NULL THEN r.owner_id ELSE v.submitted_by END
              WHERE NOT r.withdrawn AND r.deleted_at IS NULL AND uploader.banned_at IS NULL
                AND (v.status = 'accepted' OR (u.banned_at IS NULL AND (v.base_revision IS NULL OR u.id IS NOT NULL)))
                AND (NOT {linked} OR r.id = {route})
                AND (r.owner_id IS NOT NULL OR r.published_version IS NOT NULL)
-               AND ({status} = 'all' OR ({status} = 'removed' AND r.removed) OR (NOT r.removed AND v.status = {status}))
+               AND ({status} = 'all' OR ({status} = 'removed' AND r.removed)
+                    OR (NOT r.removed AND ({linked} OR v.status = {status})))
                AND ({q} = '' OR v.title ILIKE {pattern} ESCAPE '!' OR u.username ILIKE {pattern} ESCAPE '!'
                     OR r.id::text = {q})
             UNION ALL
@@ -687,6 +691,16 @@ pub async fn moderate(
     })
     .await?;
     Ok(Json(json!({ "status": status })))
+}
+
+/// Everybody's new routes in review, for the map and the route finder.
+pub async fn routes() -> laravel::Result<Json<Value>> {
+    Ok(Json(in_review::list(None).await?))
+}
+
+/// One of them, opened on the map. It is no reading of the submission: only the review dialog leaves a receipt.
+pub async fn route(Params(route): Params<String>) -> laravel::Result<Json<Value>> {
+    Ok(Json(in_review::one(parse_id(&route)?, None).await?))
 }
 
 /// Pending map thumbnails and suggested places for one public route, behind the same guards as individual reviews.

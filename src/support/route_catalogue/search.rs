@@ -225,6 +225,8 @@ pub enum NoFollow {
     Suspended,
     /// The operator has switched off new starts of Follow.
     Off,
+    /// A walker's route that no reviewer has approved yet.
+    InReview,
 }
 
 /// How a result can be followed now.
@@ -347,6 +349,7 @@ impl NoFollow {
             Self::Expired => text_key("catalogue.follow.expired"),
             Self::Suspended => text_key("catalogue.follow.suspended"),
             Self::Off => text_key("catalogue.follow.off"),
+            Self::InReview => text_key("catalogue.follow.in_review"),
         }
     }
 }

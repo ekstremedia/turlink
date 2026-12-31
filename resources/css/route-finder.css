@@ -811,6 +811,9 @@ button.route-fold-row:hover .route-fold-words > span {
  */
 :root {
     --found-route: #8a2f6b;
+    /* A route that waits for a reviewer: gold, with a dark edge, as the clock on its photos and places. */
+    --waiting-route: var(--gold);
+    --waiting-ring: #102c24;
 }
 
 /* The name of the line left on the map. Keep the full name available on the button and in the preview. */

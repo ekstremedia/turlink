@@ -213,7 +213,12 @@ export function rowOf(result: Row, position: Place | null, i18n: I18n) {
     return {
         id: result.id,
         title: titleOf(result, i18n),
-        source: result.community_revision ? i18n.t('routes.community.walkers') : i18n.t('routes.community.catalogue'),
+        waiting: result.waiting,
+        source: result.waiting
+            ? i18n.t('photos.pending')
+            : result.community_revision
+              ? i18n.t('routes.community.walkers')
+              : i18n.t('routes.community.catalogue'),
         contributed: !!result.community_revision,
         facts: factsOf(result, position, i18n),
         path: pictureOf(result.drawing),

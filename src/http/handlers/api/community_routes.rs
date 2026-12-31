@@ -2,6 +2,7 @@
 //! Keep this projection separate from a private walk, a pending edit and the replaceable national catalogue.
 
 pub mod author;
+pub mod in_review;
 
 use std::collections::HashMap;
 
@@ -185,6 +186,14 @@ pub(super) enum Read {
 // At most 9,999 public points. No preview needs the original recording or the full submission.
 type FollowLine = DbJson<Vec<(f64, f64, Option<f64>)>>;
 
+/// A walk with heights has its profile among its details.
+fn height_profile(details: &mut Value, line: &[(f64, f64, Option<f64>)], walk: &Walk) {
+    let profile = route_profile(line, walk.distance.round(), walk.finish == "return_same_way");
+    if !profile.is_empty() {
+        details["profile"] = json!(profile);
+    }
+}
+
 /// A contributed id works even before an import. The live view must match on both reads in case of withdrawal.
 pub(super) async fn read(id: &str, revision: Option<&str>, read: Read) -> laravel::Result<Option<Response>> {
     let Ok(id) = Uuid::parse_str(id) else {
@@ -224,10 +233,7 @@ pub(super) async fn read(id: &str, revision: Option<&str>, read: Read) -> larave
         Read::Preview => {
             present_changes(&mut details);
             if let Some(DbJson(line)) = heights {
-                let profile = route_profile(&line, walk.distance.round(), walk.finish == "return_same_way");
-                if !profile.is_empty() {
-                    details["profile"] = json!(profile);
-                }
+                height_profile(&mut details, &line, &walk);
             }
             if can_contact {
                 details["can_contact"] = json!(true);

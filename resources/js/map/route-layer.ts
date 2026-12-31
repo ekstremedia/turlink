@@ -33,7 +33,7 @@ export interface Spot {
     lon: number;
     lat: number;
     /** A walker’s approved search overview stays out of the long-lived national tiles. */
-    walker?: { revision: string; line: [number, number][]; activity: string };
+    walker?: { revision: string; line: [number, number][]; activity: string; waiting?: boolean };
     kind?: 'route' | 'outing';
     /** An outing's route, whose path leads to it, and whether it is all of that route: the path is then its own too. */
     route?: string;
@@ -53,6 +53,8 @@ export interface Chosen {
     bounds: Bounds;
     /** A walk credited to its contributor in the preview. */
     community?: boolean;
+    /** It waits for a reviewer, and has the colour of that. */
+    waiting?: boolean;
     /** Which way it is walked, of an outing that may be followed: the map's own arrows and names (`course.ts`). */
     course?: Course;
 }
@@ -355,6 +357,12 @@ export function routeLayer(
         paint([CASING, SOURCE], stood === null ? value : value * (map.getLayer('imagery') ? AERIAL_DIM : DIM));
 
     const colored = (name: string) => getComputedStyle(map.getContainer()).getPropertyValue(name).trim();
+    /** Of the chosen one's edge and line. A route that is approved while it is on show eases from the one to the other. */
+    const tints = () =>
+        [
+            [CASING, colored(line?.waiting ? '--waiting-ring' : '--ring')],
+            [SOURCE, colored(line?.waiting ? '--waiting-route' : '--found-route')],
+        ] as const;
     const setOf = (at: number) => [`${FRONT_PARTS[at]}-casing`, FRONT_PARTS[at]!];
     const partData = () => ({
         type: 'FeatureCollection' as const,
@@ -460,6 +468,8 @@ export function routeLayer(
             clearTimeout(going);
             going = undefined;
             opacity(1);
+            for (const [id, tint] of tints())
+                if (map.getPaintProperty(id, 'line-color') !== tint) map.setPaintProperty(id, 'line-color', tint);
             if (fresh) void source.setData(data());
             return;
         }
@@ -469,18 +479,16 @@ export function routeLayer(
             ...(catalogue ? { attribution: mapCredit(words.processed) } : {}),
         });
         const above = [REACH, COURSE].find((id) => map.getLayer(id));
-        for (const [id, color, width] of [
-            [CASING, '--ring', WIDE[0]!],
-            [SOURCE, '--found-route', WIDE[1]!],
-        ] as const) {
+        for (const [at, [id, tint]] of tints().entries()) {
             const layer = {
                 id,
                 type: 'line' as const,
                 source: SOURCE,
                 layout: { 'line-join': 'round' as const, 'line-cap': 'round' as const },
                 paint: {
-                    'line-color': colored(color),
-                    'line-width': width,
+                    'line-color': tint,
+                    'line-color-transition': { duration: duration(PANE_MS) },
+                    'line-width': WIDE[at]!,
                     'line-opacity': 0,
                     'line-opacity-transition': { duration: duration(PANE_MS) },
                 },

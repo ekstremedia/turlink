@@ -20,6 +20,8 @@ const props = defineProps<{
     title?: string;
     editing?: boolean;
     admin?: boolean;
+    /** The route itself waits for a reviewer, and has no public photos. */
+    waiting?: boolean;
     editor?: TripMap | null;
     start?: boolean;
     /** Permission to load public markers for the current map preview, including a collapsed one. */
@@ -133,7 +135,7 @@ function locate(point: PhotoPin & Pick<Photo, 'place_kind'>) {
 
 // A map can arrive after its deep-linked preview. Never replay a late answer on another selection.
 watch(
-    [() => props.target?.id, () => props.target?.revision, refresh, () => props.admin],
+    [() => props.target?.id, () => props.target?.revision, refresh, () => props.admin, () => props.waiting],
     async ([id, , , admin], [before, , , wasAdmin], cleanup) => {
         // Read again, the photos stay where they are until the answer is here.
         const quiet = !!(published.value.length || suggested.value?.length) && id === before && admin === wasAdmin;
@@ -153,9 +155,11 @@ watch(
             if ((may && !(await may())) || request.signal.aborted) return;
             // The approval of a new version refuses the old one's list before the page has the new version. That says nothing
             // of the account: what it may see is still asked for, and the public photos stay until they are read again.
-            const open = await publicPhotos(target, request.signal).catch((error) => {
-                if (!quiet) throw error;
-            });
+            const open = await (props.waiting ? Promise.resolve([]) : publicPhotos(target, request.signal)).catch(
+                (error) => {
+                    if (!quiet) throw error;
+                },
+            );
             if (request.signal.aborted) return;
             let photos = open ?? published.value.filter((photo) => photo.review !== 'pending');
             if (props.admin || hasAccountHint() || arrivals.size) {

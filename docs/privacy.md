@@ -20,6 +20,9 @@ same name. Only those publications count towards the route total, distance and k
 the owner and current username for each route. Anonymous routes, former usernames and private walks stay out.
 Reusing a username never transfers another person's publications or edits.
 
+A new route that waits for a reviewer is shown on the map and in the route finder of the person who sent it and of
+administrators. The page reads it from the account and sends no view for it. No public answer has it.
+
 Anyone signed in can propose changes to an approved route using only its public line and places. Until approval the
 proposal is for the editor and reviewers. Approval adds the editor's username and explanation to the public history,
 even if the original route has an anonymous byline. Previous lines and moderation reasons stay out of public history.

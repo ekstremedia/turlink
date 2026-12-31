@@ -15,6 +15,11 @@
     background: color-mix(in srgb, var(--accent) 13%, transparent);
     color: var(--accent);
 }
+/* The clock's own colours, as on the map. */
+.route-source.in-review {
+    background: var(--gold);
+    color: #102c24;
+}
 .route-source-filter {
     display: flex;
     align-items: center;
@@ -113,15 +118,26 @@
     display: block;
 }
 /* It waits for a reviewer, and was approved a moment ago. */
+.route-decision {
+    display: grid;
+    gap: 8px;
+}
 .route-suggested {
-    color: var(--accent);
+    display: block;
+    width: fit-content;
+    border-radius: 6px;
+    padding: 1px 6px;
+    background: var(--gold);
+    color: #102c24;
+    font-size: 0.75rem;
+    line-height: 1.125rem;
     font-weight: 600;
     transition:
-        color var(--t-screen) var(--ease),
+        background-color var(--t-screen) var(--ease),
         opacity var(--t-screen) var(--ease);
 }
 .route-suggested:is(.approved, .fading) {
-    color: var(--positive);
+    background: var(--approved);
 }
 .route-suggested.fading {
     opacity: 0;
