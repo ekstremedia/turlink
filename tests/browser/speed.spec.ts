@@ -17,8 +17,9 @@
 //     is doing other work moves a number of 50 ms by more than a tenth, so this is for a quiet machine, as the pin was
 //     measured on, and is run by hand before a release.
 //
-// To measure again: `TURLINK_BUDGET=report npx playwright test tests/browser/speed.spec.ts --project=speed` prints the
-// five numbers and the median of the run; change PIN_MS and the comment under it if the median moved for a reason.
+// To measure again: `TURLINK_BUDGET=report npx playwright test tests/browser/speed.spec.ts --project=speed --no-deps`
+// prints the five numbers and the median of the run; change PIN_MS and the comment under it if the median moved for a
+// reason.
 import { expect, test } from '@playwright/test';
 import { openPage } from './support';
 
