@@ -916,6 +916,18 @@ because only its plan knew whom to credit.
 
 ### Route photos
 
+For a saved walk, `GET trips/{uuid}/corrections?editor=1` returns the current `trip`, full `track`, `revision`
+and `undo`, plus `description` and `places` when present. This view omits the spike list and sequence numbers.
+Use it for placing photos and choosing the section to submit. A place's `along_m` follows the recorded metres,
+excluding gaps. Keep places outside the section, private places and places hidden by the owner's end setting
+out of the submission. The `show_near_ends` exception applies only to the end setting.
+
+To attach a photo to a place on your own finished trip, send `place_id` (the place UUID), the current nonempty
+trip `revision`, `method: "manual"` and the place's exact `lon` and `lat`. A stale revision returns `412`. A
+missing or mismatched place returns `422`. The receipt and private album include `place_id` and `place_kind`.
+The pin follows the place. Removing the place leaves the private photo unplaced. While attached, a direct pin
+edit returns `422`. Plans and public uploads never accept `place_id`.
+
 A public community route photo upload may include `place_kind` with `method=manual` and the exact
 published place coordinates. The server checks the route revision and place. The gallery returns
 `place_kind` for these photos. Renaming a place preserves its photos. Removing or relocating it hides
@@ -989,9 +1001,11 @@ A suggestion is a copy. The trip or plan it was made from stays private, and a p
 - For a finished recording, add `trip_id`, `trip_revision`, `from_index` and `to_index`. Count from zero and
   include both endpoints. If the selection crosses a gap, show the straight line that will join it in the public
   copy and ask first. Without `join_gaps: true`, a selection that crosses a gap returns `422`.
-- To include photos, send `photo_ids` with up to 30 chosen UUIDs from that plan or trip. Each pin must be within
-  2 m of the submitted section. Unplaced photos cannot be submitted. Approval makes the independent copies public,
-  including any camera GPS in both sizes.
+- To include photos, send `photo_ids` with up to 30 chosen UUIDs from that plan or trip. An ordinary pin must
+  be within 2 m of the submitted section. A photo attached to a trip place requires that exact eligible place
+  in `route.places`, even if the pin is on the line. The place may lie off the line. Keep the place UUID private.
+  Unplaced photos cannot be submitted. Approval makes the independent copies public, including any camera GPS
+  in both sizes. A public copy stays at the submitted place when the private place changes.
 - `PUT` sends a new version with `revision`, `from_index` and `to_index`. It can shorten the line and not extend it, so
   that an end that was left out never shows. The approved version stays public until the new one is approved.
 - Each account can submit ten versions in 24 hours, including proposed edits to other people's routes.

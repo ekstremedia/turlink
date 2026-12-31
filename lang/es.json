@@ -1283,6 +1283,7 @@
     "changelog.note.map_reviews": "Los administradores pueden abrir la cola de revisión junto a Amigos en el mapa. El contador se actualiza automáticamente. También pueden aprobar fotos directamente en el mapa.",
     "changelog.note.review_list": "Las colas abiertas se actualizan automáticamente. Recibirás un correo cuando se apruebe o rechace tu envío.",
     "changelog.note.source_code": "Ya puedes consultar el código fuente en la página de inicio y ver cómo contribuir en «Sobre TurLink».",
+    "changelog.note.walk_place_photos": "Al proponer una ruta a partir de una caminata, puedes incluir fotos de lugares fuera del sendero.",
     "changelog.note.in_review_map": "Las rutas y los lugares que has enviado se muestran en amarillo en tu mapa hasta que se revisan.",
     "changelog.note.live_approvals": "Cuando se aprueba una foto que has enviado, lo ves en el mapa sin volver a cargar la página.",
     "changelog.note.photo_pins": "Al revisar una foto, si pulsas fuera de la ruta se conserva la ubicación que elegiste.",
