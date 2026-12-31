@@ -8,6 +8,9 @@ written as [Release notes](docs/changelog.md) says.
 - Restore the last map view and selected public route when returning through a plain map link in the same tab.
   Clear the view on sign-out or removal of device data (#72).
 
+- Centre the map controls opposite the editing tools on GPX files and saved walks. Keep them in one column until
+  they need to wrap to clear the other controls (#71).
+
 - Show the account email for password managers at the admin confirmation and submit silently filled passwords.
   After confirming with the password, administrators can approve one existing passkey by using it (#76).
 

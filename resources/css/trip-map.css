@@ -4,10 +4,10 @@
  *
  * On a phone's map the credits are MapLibre's compact control (`map/trip-map.ts`). Its button is a target of 44 px like every
  * other (the library draws it at 24 px), of which only a disc of 28 px is drawn: the route is fitted up to the map's corner, and
- * a disc of the whole target hid an end of it. Open, the text stops short of kart3d's controls at the top right.
+ * a disc of the whole target hid an end of it. Open, the text stops short of kart3d's controls on the right.
  *
  * The page's notes (`TripMap.vue`) sit just above kart3d's play controls, and above «Følg» while it shows, and end short of
- * its buttons at the right, which are two or three columns wide as the map's height has it. They are anchored to both,
+ * its buttons at the right, however many columns they need. They are anchored to both,
  * because their places move with the credits line, the phone's safe area and those columns. A map with neither keeps the notes
  * at the foot. A browser without CSS anchors drops what names one and takes the first `bottom`, which clears the dock with or
  * without the credits line.
@@ -29,6 +29,8 @@
     --kart3d-font: var(--font);
     --kart3d-radius: 9px;
     --kart3d-shadow: var(--shadow);
+    --tools-top: 8px;
+    --tools-bottom: 26px;
 }
 .map-host .kart3d-alert {
     background: var(--surface);
@@ -54,8 +56,130 @@
 .map-host .kart3d-follow {
     anchor-name: --trip-follow;
 }
+/* The 640px playback dock needs 72px on each side for one column, 118px for two.
+   Where it reaches the tools, keep the same clearance in Edit. Allow two lines of credits
+   below playback and move both columns back towards the centre as the map grows. */
+@media (width >= 920px) {
+    @container kart3d (width < 784px) or ((width < 876px) and (height < 442px)) {
+        .map-host :is(.kart3d-top, .tool-edge) {
+            --tools-bottom: 154px;
+            --tools-top: clamp(8px, 100cqh - var(--tools-bottom) - 426px, 136px);
+        }
+        .map-host:not(:has(.kart3d-credits)) :is(.kart3d-top, .tool-edge) {
+            --tools-top: 58px;
+            --tools-bottom: 114px;
+        }
+    }
+    /* On a map just wide enough for a single column, an extra credit or camera reset can force a second. */
+    @container kart3d (784px <= width < 876px) and (442px <= height < 530px) {
+        .map-host:has(:is(.gpx-credit, .kart3d-zoom-reset):not([hidden])) :is(.kart3d-top, .tool-edge) {
+            --tools-bottom: 154px;
+        }
+    }
+}
+/* On phones playback is below the map. Only the drawing tools and the pin need space on it. */
+@media (width < 920px) {
+    .map-host:has(.drawing-dock) {
+        --tools-bottom: calc(76px + var(--notes-room, 0px));
+    }
+    .map-host:has(.drawing-dock):has(.kart3d-credits) {
+        --tools-bottom: calc(112px + var(--notes-room, 0px));
+    }
+}
+@media (width < 480px) {
+    .map-host:has(.drawing-dock):has(.kart3d-credits) {
+        --tools-bottom: calc(134px + var(--notes-room, 0px));
+    }
+}
+@media (width < 680px) {
+    .map-host:has(.drawing-dock) {
+        --tools-top: calc(58px + var(--imagery-room, 0px));
+    }
+}
+:is(.map-only, .map-host:fullscreen, .kart3d-fullscreen-fallback):has(.drawing-dock) :is(.tool-edge, .kart3d-top) {
+    --tools-top: calc(72px + var(--imagery-room, 0px));
+}
+/* Keep kart3d's top zone and Follow above playback. Only its grid track extends beside the dock. */
+.map-host .kart3d-top {
+    --tools-height: calc(
+        100cqh - var(--tools-top) - var(--tools-bottom) - env(safe-area-inset-top) - env(safe-area-inset-bottom)
+    );
+    grid-template-rows: var(--tools-height);
+    padding: var(--tools-top) 10px 0;
+}
+.map-host .kart3d-rail,
+.point-dock,
+.dock-surface {
+    background: var(--base);
+    border: 1px solid var(--edge);
+    box-shadow:
+        0 5px 18px #061b1740,
+        0 1px 4px #061b1733;
+}
+.map-host .kart3d-rail,
+.point-dock {
+    font-family: var(--font);
+    width: fit-content;
+    padding: 5px;
+    border-radius: 18px;
+    color: var(--ink);
+}
+/* Only visible buttons fill rows. Touch, satellite credits and camera reset all change the count. */
 .map-host .kart3d-rail {
     anchor-name: --trip-rail;
+    position: relative;
+    align-self: center;
+    max-height: var(--tools-height);
+    display: grid;
+    grid-auto-flow: column;
+    grid-template-rows: repeat(auto-fit, 44px);
+    gap: 0;
+    backdrop-filter: none;
+}
+/* A mouse gives the viewer at least eight buttons. Avoid an almost empty second column
+   when one more row would have fit all of them. */
+@media (pointer: fine), (hover: hover) {
+    @container kart3d (height < 398px) {
+        .map-host .kart3d-rail {
+            max-height: min(232px, var(--tools-height));
+        }
+    }
+    @container kart3d (height < 442px) {
+        .map-host .kart3d-rail:has(.gpx-layer-tools) {
+            max-height: min(232px, var(--tools-height));
+        }
+    }
+    /* Balance nine controls in two or three columns above a wide playback dock. */
+    @media (width >= 920px) {
+        @container kart3d (width < 784px) and (height < 570px) {
+            .map-host .kart3d-rail:has(.gpx-layer-tools) {
+                max-height: min(232px, var(--tools-height));
+            }
+        }
+        @container kart3d (width < 876px) and (height < 394px) {
+            .map-host .kart3d-rail:has(.gpx-layer-tools) {
+                max-height: min(144px, var(--tools-height));
+            }
+        }
+    }
+}
+.kart3d-rail .kart3d-button {
+    border-radius: 10px;
+    transition: revert-layer;
+}
+.kart3d-rail .kart3d-button > svg {
+    width: 19px;
+    height: 19px;
+    stroke-width: 1.8;
+}
+.kart3d-rail .kart3d-button:focus-visible {
+    outline: revert-layer;
+    outline-offset: revert-layer;
+}
+@media (prefers-reduced-motion: no-preference) {
+    .kart3d-rail .kart3d-button:active:not(:disabled) {
+        scale: 0.97;
+    }
 }
 .map-host .kart3d-credits {
     anchor-name: --trip-credits;
