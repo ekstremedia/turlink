@@ -1,14 +1,21 @@
 // Read the same response bodies that the HTTP tests in tests/fixtures/api/README.md check against the server.
 import { expect, it } from 'vite-plus/test';
 import { previewAnswer, searchAnswer } from '../../resources/js/routes/contract';
-import { parseSharedListed } from '../../resources/js/trips/api';
+import { parseHeat, parseSharedListed } from '../../resources/js/trips/api';
 import { parseServerTrip } from '../../resources/js/trips/server-trip';
+import heat from '../fixtures/api/heat-lines.json';
 import sharedLink from '../fixtures/api/shared-link-empty.json';
 import sharedList from '../fixtures/api/shared-list-empty.json';
 import uploadConflict from '../fixtures/api/upload-conflict.json';
 import preview from '../fixtures/api/walker-preview.json';
 import search from '../fixtures/api/walker-search.json';
 import { T0, fakeServer, fixAt } from './record-support';
+
+it('offers both walks on either side of a heatmap gap', () => {
+    const [trail] = parseHeat(heat)!;
+    expect(trail!.walks.map((walk) => walk.name)).toEqual(['Pine', 'Birch']);
+    for (const walk of trail!.walks) expect(walk.lines).toEqual(heat.trails[0]!.parts.map((part) => part.line));
+});
 
 it('keeps a new share in the finder when the hidden ends leave no visible start or line', () => {
     expect(parseSharedListed(sharedList)).toEqual([

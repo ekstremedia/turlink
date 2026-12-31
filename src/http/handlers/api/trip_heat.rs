@@ -1,4 +1,4 @@
-//! `GET trips/heat`: the heat cells of the old trips inside the map's view (`docs/app-api.md`, "The heatmap").
+//! `GET trips/heat`: the cells or coloured lines of the old trips inside the map's view (`docs/app-api.md`, "The heatmap").
 //! The view is `bbox=west,south,east,north` as for `trip_lines`, with the map's zoom `z`, and `friends=1` adds
 //! what friends shared, cut as their shares say.
 //!
@@ -14,7 +14,7 @@ use turlink_core::cells::{MAX_VIEW_TILES, view_tiles};
 
 use super::trip_lines::{bbox, friends};
 use crate::http::handlers::api::{private_json, server_time};
-use crate::models::{User, heat};
+use crate::models::{Trail, User, heat, heat_trails};
 
 /// The query of `GET trips/heat`.
 #[laravel::query]
@@ -22,6 +22,13 @@ pub struct HeatQuery {
     bbox: Option<String>,
     friends: Option<String>,
     z: Option<String>,
+    lines: Option<String>,
+}
+
+#[derive(serde::Serialize)]
+struct Lines {
+    trails: Vec<Trail>,
+    server_time: String,
 }
 
 /// `GET trips/heat`.
@@ -32,6 +39,14 @@ pub async fn index(
     let mut errors = InvalidInput::new();
     let bbox = bbox(query.bbox.as_deref(), &mut errors);
     let friends = friends(query.friends.as_deref(), &mut errors);
+    let lines = match query.lines.as_deref() {
+        None | Some("0") => false,
+        Some("1") => true,
+        Some(_) => {
+            errors.add("lines", "api.error.invalid");
+            false
+        }
+    };
     let zoom = match query.z.as_deref().map(str::parse::<i64>) {
         None => {
             errors.add("z", "api.error.required");
@@ -57,6 +72,20 @@ pub async fn index(
     let Some(bbox) = bbox.filter(|_| errors.is_empty()) else {
         return Err(errors.into());
     };
+
+    if lines {
+        let Some(trails) = heat_trails(user.id, bbox, friends).await? else {
+            errors.add("bbox", "api.error.out_of_range");
+            return Err(errors.into());
+        };
+        return Ok(private_json(
+            StatusCode::OK,
+            Lines {
+                trails,
+                server_time: server_time(),
+            },
+        ));
+    }
 
     let found = heat(user.id, bbox, zoom, friends).await?;
 

@@ -57,16 +57,26 @@ describe('the answers of the server', () => {
         expect(parseGhosts(null)).toEqual([]);
     });
 
-    it('reads heat cells only when the three arrays are numbers of one length', () => {
-        expect(parseHeat({ cell_m: 50, cells: { lon: [1], lat: [2], n: [3] } })).toEqual({
-            cellM: 50,
-            lon: [1],
-            lat: [2],
-            n: [3],
-        });
-        expect(parseHeat({ cell_m: 50, cells: { lon: [1], lat: [], n: [3] } })).toBeNull();
-        expect(parseHeat({ cell_m: 50, cells: { lon: ['x'], lat: [2], n: [3] } })).toBeNull();
-        expect(parseHeat({ cells: { lon: [], lat: [], n: [] } })).toBeNull();
+    it('refuses malformed heat without joining the points either side of a gap', () => {
+        const walk = { uuid: 'a', started_at_ms: 1, distance_m: 32 };
+        const good = {
+            n: 1,
+            line: [
+                [10, 60],
+                [11, 60],
+            ],
+        };
+        expect(parseHeat({ trails: [] })).toEqual([]);
+        for (const bad of [
+            null,
+            {},
+            { walks: [], parts: [good] },
+            { walks: [walk], parts: [] },
+            { walks: [{}], parts: [good] },
+            { walks: [walk], parts: [{ n: 1, line: [[10, 60], null, [11, 60]] }] },
+            { walks: [walk], parts: [{ ...good, n: 0 }] },
+        ])
+            expect(parseHeat({ trails: [bad] })).toBeNull();
         expect(parseHeat(undefined)).toBeNull();
     });
 

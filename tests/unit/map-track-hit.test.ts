@@ -25,6 +25,12 @@ describe('the line a press lands on', () => {
         expect(trackAt(lines, owners, { x: 100, y: 90 }, project)).toBe('b');
     });
 
+    it('collects each walk just once, even on a colour boundary and beside a visit', () => {
+        const hits = new Set<string>();
+        trackAt([...lines, lines[0]!, [[5, 0]]], ['a', 'b', 'a', 'dot'], { x: 50, y: 0 }, project, { hits });
+        expect([...hits]).toEqual(['a', 'dot']);
+    });
+
     it('is the nearest of two lines that are both within reach', () => {
         const near: Array<Array<[number, number]>> = [
             [

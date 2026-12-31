@@ -263,6 +263,18 @@ From the bottom up:
 Marked routes lie over the roads and under the names. The position, the footprints and the friends are HTML markers
 above it all.
 
+For the heatmap, `trips/model.ts` asks for `trips/heat?lines=1` after the view settles, never while recording or
+paused. It sends a padded region on the same grid with or without hidden zones and lowers the request zoom to
+fit the region in 64 tiles. A covered view reuses the same answer for a minute at any zoom. The server draws
+from `trip_lines` and the permitted `trip_cuts`. Its fixed grid measures overlap only. The coordinates and
+colour of each stretch are independent of zoom.
+
+`trips/heat-trails.ts` keeps one drawing per distinct geometry. Only the lines, dots and counts reach MapLibre.
+`track-pointing.ts` uses the same local hit test as My tracks. On a line, the heatmap gets first choice,
+after an explicit goal or footprints press. One walk opens its review. Several open a chooser with names,
+dates and distances. Hover and keyboard focus use the existing highlight sources. The chooser closes when
+the answer changes, the layer goes away or the map stops accepting presses.
+
 In a public route preview, `MapCanvas` hides saved tracks, footprints and heat trails without changing the layer
 settings. The finder draws just the preview line until its full geometry arrives. `route-paths.ts` suspends the
 other paths and their pointer handling, keeping the results available for Back.

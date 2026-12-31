@@ -4,6 +4,7 @@
 // controller decides reaches the map. The controller is the real one over an in-memory store; the map itself (WebGL) is a spy.
 // Real browser, real IndexedDB, real geolocation: `tests/browser/record.spec.ts`. The panes' layout at a size is CSS and is
 // looked at in a browser (`tests/browser/map.spec.ts`), not here.
+import { heatAnswer } from '../unit/browse-fakes';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { expectNoAutofill } from './autofill';
 import MapScreen from '../../resources/js/components/map/MapScreen.vue';
@@ -3565,6 +3566,7 @@ const view = { west: 10, south: 60, east: 10.4, north: 60.2, zoom: 12 };
 type Started = {
     onSettled: (view: { west: number; south: number; east: number; north: number; zoom: number }) => void;
     onMarker: (uuid: string) => void;
+    onHeat: (ids: string[]) => void;
 };
 const started = () => map.started[0] as unknown as Started;
 const serverGhost = (uuid: string, name: string | null = 'Fra serveren') => ({
@@ -4769,7 +4771,27 @@ describe('following', () => {
 });
 
 describe('the heatmap', () => {
-    const cells = { status: 200, body: { cell_m: 50, cells: { lon: [10.2], lat: [60.1], n: [2] } } };
+    const cells = { status: 200, body: heatAnswer(2, [[10.2, 60.1]]) };
+
+    it('pages a busy path locally and discards the chooser with a withdrawn layer', async () => {
+        const harness = setupMap({ discovered: accountWith(0), settings: { heat: true, heatFriends: true } });
+        const answer = heatAnswer(55, [[10.2, 60.1]]);
+        const heat = vi.spyOn(harness.api, 'heat').mockResolvedValue({ status: 200, body: answer });
+        const { ctl, host } = await mountScreen(harness);
+        started().onSettled(view);
+        await ctl.trips.refresh();
+        await settle();
+        started().onHeat(answer.trails[0]!.walks.map((walk) => walk.uuid));
+        await settle();
+        expect(host.querySelectorAll('.heat-rows strong')).toHaveLength(50);
+        await press(id(host, 'heat-more'));
+        expect(host.querySelectorAll('.heat-rows strong')).toHaveLength(55);
+        expect(heat).toHaveBeenCalledTimes(1);
+        ctl.setSetting('heat', false);
+        await settle();
+        expect(host.querySelectorAll('.heat-rows strong')).toHaveLength(0);
+        expect(id(host, 'map-heat-walks')!.hasAttribute('open')).toBe(false);
+    });
 
     it('keeps the same heat and tracks through unrelated preferences and hidden-zone changes', async () => {
         const harness = setupMap({ discovered: accountWith(0), settings: { heat: true, tracks: true } });
@@ -4796,6 +4818,8 @@ describe('the heatmap', () => {
         ctl.setSetting('tracks', true);
         await settle();
         expect(lines).toHaveBeenCalledTimes(2);
+        expect(heat).toHaveBeenCalledTimes(1);
+        expect(map.heat).toHaveLength(draws);
     });
 
     it('asks for the still view on account confirmation and a new owner with identical preferences', async () => {
@@ -4833,7 +4857,7 @@ describe('the heatmap', () => {
             asked.push({ z, friends });
             return friends
                 ? new Promise<Reply>((resolve) => (answer = resolve))
-                : { status: 200, body: { cell_m: 50, cells: { lon: [10.2], lat: [60.1], n: [1] } } };
+                : { status: 200, body: heatAnswer(1, [[10.2, 60.1]]) };
         };
         const screen = await mountScreen(harness);
         started().onSettled(view);
@@ -4847,7 +4871,13 @@ describe('the heatmap', () => {
         await press(id(screen.host, 'map-heat-friends'));
         expect(asked.at(-1)).toEqual({ z: 12, friends: true });
         expect(map.heat).toHaveLength(draws);
-        answer({ status: 200, body: { cell_m: 50, cells: { lon: [10.2, 10.20045], lat: [60.1, 60.1], n: [4, 4] } } });
+        answer({
+            status: 200,
+            body: heatAnswer(4, [
+                [10.2, 60.1],
+                [10.20045, 60.1],
+            ]),
+        });
         await settle();
         expect(map.heat).toHaveLength(draws + 1);
         expect(map.heat.at(-1)?.features).toMatchObject([{ properties: { n: 4 }, geometry: { type: 'LineString' } }]);

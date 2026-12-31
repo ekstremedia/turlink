@@ -1,79 +1,42 @@
-// How the heatmap looks (R30): glowing trails, made of three bands inside each other, warmer the more trips went there. A band is
-// flat and has its strength as a whole (`line-layer-opacity`), so that trails that meet or cross are never darker for it.
-//
-// From afar the trails have a width of their own, to be seen in a whole country. From about zoom 15 they grow with the ground:
-// they are made of cells of 50 m of the plane (25 m in Norway), and a thin line close in would say more than is known.
+// Thin lines over both paper and imagery (R30). A fine contrasting edge keeps purple visible on dark
+// ground and yellow on light ground. Colour depends only on the number of walks, never on the camera.
 import type { CircleLayerSpecification, ExpressionSpecification, LineLayerSpecification } from 'maplibre-gl';
 
-/** One source holds both trails and isolated visits. */
+/** The existing source id is shared with the map's layer and restoration checks. */
 export const HEAT_SOURCE = 'heat-cells';
 const VISITS = 'heat-visits';
+const EDGE = 'heat-edge';
 
-/** By the zoom, through these stops: a zoom, a value, a zoom, a value. */
-const linear = (...stops: number[]) => ['interpolate', ['linear'], ['zoom'], ...stops] as ExpressionSpecification;
-/** The same on the curve of the ground itself, which is twice as wide on the screen at each zoom. */
-const doubling = (...stops: number[]) =>
-    ['interpolate', ['exponential', 2], ['zoom'], ...stops] as ExpressionSpecification;
-/** The middle of a trail and a single visit fade at the same rate as the map zooms in. */
-const CORE_STRENGTH = linear(13, 0.95, 15.5, 0.9, 17, 0.4);
+/** The layers from bottom to top. */
+export const HEAT_LAYERS = [VISITS, EDGE, HEAT_SOURCE];
 
-const BANDS: Record<
-    string,
-    { width: ExpressionSpecification; blur: ExpressionSpecification; strength: ExpressionSpecification }
-> = {
-    'heat-glow': {
-        width: doubling(5, 14, 13, 15, 15, 22, 18, 150, 22, 2400),
-        blur: linear(13, 8, 15, 10, 18, 40),
-        strength: linear(13, 0.38, 17, 0.34),
-    },
-    'heat-halo': {
-        width: doubling(5, 8, 13, 9, 15, 13, 18, 92, 22, 1470),
-        blur: linear(13, 4, 15, 5, 18, 24),
-        strength: linear(13, 0.4, 17, 0.34),
-    },
-    'heat-cells': {
-        width: doubling(5, 3.6, 13, 4.6, 15, 6.5, 18, 46, 22, 736),
-        blur: linear(13, 0.8, 15, 1.2, 18, 16),
-        strength: CORE_STRENGTH,
-    },
-};
+/** The contrasting edge is quieter than the line. */
+export const heatStrength = (layer: string) => (layer === EDGE ? 0.62 : 0.94);
 
-/** The layers' ids, from the bottom up. */
-export const HEAT_LAYERS = [VISITS, ...Object.keys(BANDS)];
-
-/** How strong a layer of the heat is while it is there, for its fade. */
-export const heatStrength = (layer: string) => (layer === VISITS ? CORE_STRENGTH : BANDS[layer]!.strength);
-
-/** The layers, in the colours of one trip, of four and of twelve or more. */
-export function heatLayers([low, mid, high]: readonly [string, string, string]): Array<
+/** One walk, four walks and twelve or more. */
+export function heatLayers([low, mid, high, light, dark]: readonly [string, string, string, string, string]): Array<
     CircleLayerSpecification | LineLayerSpecification
 > {
     const colour: ExpressionSpecification = ['interpolate', ['linear'], ['get', 'n'], 1, low, 4, mid, 12, high];
-    // MapLibre simplifies a very short line away when zoomed out. A visit on its own stays a soft dot.
+    const edge: ExpressionSpecification = ['case', ['<', ['get', 'n'], 3], light, dark];
     const visits: CircleLayerSpecification = {
         id: VISITS,
         type: 'circle',
         source: HEAT_SOURCE,
         filter: ['==', ['geometry-type'], 'Point'],
-        paint: {
-            'circle-color': colour,
-            'circle-radius': doubling(5, 6, 13, 7, 15, 10, 18, 65, 22, 1040),
-            'circle-blur': 0.85,
-            'circle-pitch-alignment': 'map',
-        },
+        paint: { 'circle-color': colour, 'circle-radius': 3, 'circle-stroke-width': 1, 'circle-stroke-color': edge },
     };
-    const trails = Object.entries(BANDS).map(([id, { width, blur }]): LineLayerSpecification => ({
+    const tracks = [EDGE, HEAT_SOURCE].map((id): LineLayerSpecification => ({
         id,
         type: 'line',
         source: HEAT_SOURCE,
         filter: ['==', ['geometry-type'], 'LineString'],
-        // Where a busy trail meets a quiet one, the busy one lies on top.
         layout: { 'line-join': 'round', 'line-cap': 'round', 'line-sort-key': ['get', 'n'] },
         paint: {
-            'line-color': colour,
-            'line-width': width,
-            'line-blur': blur,
+            'line-color': id === EDGE ? edge : colour,
+            'line-width': ['interpolate', ['linear'], ['zoom'], 6, id === EDGE ? 2.2 : 1.1, 16, id === EDGE ? 4 : 2.4],
+            'line-opacity': ['interpolate', ['linear'], ['get', 'n'], 1, 0.72, 4, 1],
         },
     }));
-    return [visits, ...trails];
+    return [visits, ...tracks];
 }

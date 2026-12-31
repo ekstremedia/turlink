@@ -5,6 +5,9 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Draw the heatmap on the saved walks at every zoom. Press a line to open a walk or choose between overlapping walks.
+  The new `lines=1` option on `trips/heat` keeps the cell response available for older apps (#48).
+
 - Test fixed photo locations, missed map clicks and keyboard navigation in photo groups. Check that failed moderation
   keeps the reviewer's reason and a refreshed queue keeps the decision attached to the right photo.
 

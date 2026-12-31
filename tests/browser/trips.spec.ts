@@ -17,7 +17,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { register } from './accounts-support';
 import { databaseMissing } from './database';
 import { HERE, outings, ROUND, uuid as outingId } from './outings-support';
-import { jumpTo, liveMapReady, sourceData, watchForProblems } from './support';
+import { jumpTo, liveMapReady, sourceData, stubImagery, watchForProblems } from './support';
 import { START, hideStart, projectOnScreen, routeFrom, seedTrip } from './trips-support';
 
 test.setTimeout(120_000);
@@ -280,12 +280,22 @@ test('the heatmap draws trails and single visits, and says so when a view is too
         .poll(() =>
             page.getByTestId('map-canvas').evaluate((host) => {
                 const { map } = (host as any)[Symbol.for('turlink.live-map')];
-                return ['heat-glow', 'heat-halo', 'heat-cells', 'heat-visits'].every(
+                return ['heat-edge', 'heat-cells', 'heat-visits'].every(
                     (id) => map.queryRenderedFeatures({ layers: [id] }).length > 0,
                 );
             }),
         )
         .toBe(true);
+
+    // An isolated visit opens the stored walk too, even though the review has no line to draw.
+    await page.keyboard.press('Escape');
+    const dot = await projectOnScreen(page, { ...START, lon: START.lon + 0.005 });
+    await page.mouse.click(dot.x, dot.y);
+    await expect(page.getByTestId('map-review-title')).toHaveText('Alene');
+    await page.getByTestId('map-review-close').click();
+    await expect(page.getByTestId('map-review-title')).toBeHidden();
+    await jumpTo(page, START, 13);
+    await page.getByTestId('map-layers').click();
 
     const asked = page.waitForRequest(
         (request) => /\/account\/trips\/heat\?/.test(request.url()) && request.url().includes('friends=1'),
@@ -362,6 +372,104 @@ test('heat includes old and new walks over a saved zone with My tracks off', asy
         }
     }
 });
+
+for (const phone of [false, true]) {
+    test.describe(phone ? 'Heat on a phone' : 'Heat on a computer', () => {
+        test.use({ hasTouch: phone, viewport: phone ? { width: 390, height: 844 } : { width: 1280, height: 800 } });
+        test('a line opens one walk or offers a keyboard-accessible choice', async ({ page, baseURL }) => {
+            needDatabase();
+            const { foreign, imagery } = await stubImagery(page, baseURL!);
+            await register(page, t);
+            const pine = randomUUID();
+            const birch = randomUUID();
+            const place = (x: number, y: number) => ({ lon: START.lon + x * 0.001, lat: START.lat + y * 0.001 });
+            const fork = (side: number) => [place(0, -3), place(0, 0), place(4 * side, 1), place(5 * side, 3)];
+            await seedTrip(page, pine, 'Furustien', fork(1));
+            await seedTrip(page, birch, 'Bjørkestien', fork(-1), Date.now() - 2 * 86_400_000);
+            await openMap(page);
+            await jumpTo(page, START, 14);
+            const layers = page.getByTestId('map-layers');
+            await layers.click();
+            await page.getByTestId('map-layer-heatmap').click();
+            await page.keyboard.press('Escape');
+            const strokes = async () => (await sourceData(page, 'heat-cells'))?.features ?? [];
+            await expect
+                .poll(async () => (await strokes()).map((f) => f.properties.n))
+                .toEqual(expect.arrayContaining([1, 2]));
+            const initial = await strokes();
+            for (const zoom of [9, 11, 13, 14]) {
+                await jumpTo(page, START, zoom);
+                expect(await strokes()).toEqual(initial);
+            }
+            const choose = page.getByTestId('map-heat-walks');
+            const row = page.getByTestId(`map-heat-walk-${pine}`);
+            const shared = await projectOnScreen(page, place(0, -1));
+            const press = ({ x, y }: { x: number; y: number }) =>
+                phone ? page.touchscreen.tap(x, y) : page.mouse.click(x, y);
+            await press(shared);
+            await expect(choose).toBeVisible();
+            await expect(choose.getByRole('button')).toHaveCount(3);
+            await expect(row).toContainText('Furustien');
+            await expect(row).toContainText(/\d+ m|km/);
+            await page.keyboard.press('Escape');
+            await expect(choose).toBeHidden();
+            await layers.click();
+            await page.getByTestId('map-tracks').click();
+            await page.keyboard.press('Escape');
+            const single = await projectOnScreen(page, place(3, 0.75));
+            if (!phone) {
+                await page.mouse.move(single.x, single.y);
+                await expect(page.locator('.route-label.shown')).toContainText('Furustien');
+                await page.mouse.move(5, 5);
+            }
+            const shots = process.env.TURLINK_SHOTS;
+            if (shots) {
+                for (const theme of ['light', 'dark'] as const) {
+                    await page.emulateMedia({ colorScheme: theme });
+                    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+                    await page.screenshot({ path: `${shots}/heat-${phone ? 'phone' : 'desktop'}-${theme}.png` });
+                }
+                await layers.click();
+                await page.getByTestId('map-layer-satellite').click();
+                await page.keyboard.press('Escape');
+                await expect.poll(() => imagery.length).toBeGreaterThan(0);
+                await page.screenshot({ path: `${shots}/heat-${phone ? 'phone' : 'desktop'}-satellite.png` });
+            }
+            // A second tap at the exact same pixel in quick succession is a double-tap zoom.
+            // Use a different point farther along the same shared stretch.
+            await press(await projectOnScreen(page, place(0, -2.2)));
+            await expect(choose).toBeVisible();
+            await page.keyboard.press('Tab');
+            await expect(row).toBeFocused();
+            if (shots) await page.screenshot({ path: `${shots}/heat-${phone ? 'phone' : 'desktop'}-choice.png` });
+            const highlighted = async () => {
+                for (const id of ['my-tracks-front-0', 'my-tracks-front-1']) {
+                    const lines = (await sourceData(page, id))?.geometry?.coordinates ?? [];
+                    if (lines.length) return lines.at(-1).at(-1)[0] > START.lon ? pine : birch;
+                }
+                return null;
+            };
+            await expect.poll(highlighted).toBe(pine);
+            const next = page.getByTestId(`map-heat-walk-${birch}`);
+            if (!phone) {
+                await next.hover();
+                await expect.poll(highlighted).toBe(birch);
+            }
+            await page.keyboard.press('Tab');
+            await expect(next).toBeFocused();
+            await expect.poll(highlighted).toBe(birch);
+            if (phone) await next.tap();
+            else await page.keyboard.press('Enter');
+            await expect(page.getByTestId('map-review-title')).toHaveText('Bjørkestien');
+            await page.getByTestId('map-review-close').click();
+            await expect(page.getByTestId('map-review-title')).toBeHidden();
+            await jumpTo(page, START, 14);
+            await press(await projectOnScreen(page, place(3, 0.75)));
+            await expect(page.getByTestId('map-review-title')).toHaveText('Furustien');
+            expect(foreign).toEqual([]);
+        });
+    });
+}
 
 // What turning the heatmap on brings (the friends' switch, "zoom in", the guest's prompt) must not take the place under
 // the pointer: the second press of somebody who changed their mind would hit that instead. The panel hangs from the

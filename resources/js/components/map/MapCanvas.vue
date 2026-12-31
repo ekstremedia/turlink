@@ -8,7 +8,18 @@
 // A failure to start the map (no WebGL, a chunk or a style that would not load) is a sentence in the host's place and nothing
 // else: the record button, the numbers and the finder still work without a picture. What was lost on the way is asked for again,
 // by itself (`map/retry.ts`) and with "Try again".
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, toRaw, useTemplateRef, watch, type Component } from 'vue';
+import {
+    computed,
+    nextTick,
+    onBeforeUnmount,
+    onMounted,
+    ref,
+    shallowRef,
+    toRaw,
+    useTemplateRef,
+    watch,
+    type Component,
+} from 'vue';
 import { localPreview } from '../../mark/access';
 import { icons } from '../../icons';
 import { useI18n } from '../../i18n';
@@ -18,6 +29,9 @@ import { resetMapView, type MapCamera, type MapView } from '../../map/view';
 import type { Controller } from '../../record/controller';
 import { visibleLayer } from '../../record/satellite';
 import { listDistanceText } from '../../record/format';
+import type { Ghost } from '../../trips/api';
+import { ghostName } from '../../trips/finder-rows';
+import AppDialog from '../ui/AppDialog.vue';
 import { heatTrails } from '../../trips/heat-trails';
 import { pointAt } from '../../trips/play';
 import { metresApart } from '../../trips/drawn';
@@ -153,22 +167,52 @@ async function drawTracks() {
 
 /** The label of a trip pointed at on the map: its name, and its date and length as its row in the finder says them. */
 function trackWords(uuid: string) {
+    const walk = heatWalks.value.get(uuid);
+    if (walk) return walkWords(walk);
     const name = trackNames.get(uuid);
     const trip =
         state.trips.find((one) => one.uuid === uuid) ?? props.ctl.trips.state.ghosts.find((one) => one.uuid === uuid);
     if (!name || !trip) return null;
+    return { name, detail: walkDetail(trip) };
+}
+function walkDetail(trip: Pick<Ghost, 'startedAtMs' | 'distanceM'>) {
     const date = i18n.date(trip.startedAtMs, { dateStyle: 'medium' });
     const length = trip.distanceM === null ? '' : listDistanceText(trip.distanceM, i18n.number);
-    return { name, detail: length ? `${date} · ${length}` : date };
+    return length ? `${date} · ${length}` : date;
 }
 
 /** The map's tracks are pointed at only when nothing else is being done on the map. */
 const tracksPointable = () => canShowTracks() && props.ctl.trips.state.review === null && state.placing === null;
 
-/** The heat the map shows: the cells that were answered last, as trails, while the heatmap is on. Made once for each answer. */
-const heatCells = computed(() => (state.settings.heat ? props.ctl.trips.state.heat.cells : null));
-const trails = computed(() => heatCells.value && heatTrails(heatCells.value));
+/** A new answer replaces the drawing, hit test and list together. Never retain a revoked cut in the chooser. */
+const heatAnswer = computed(() => (state.settings.heat ? props.ctl.trips.state.heat.trails : null));
+const trails = computed(() => heatAnswer.value && heatTrails(heatAnswer.value));
 const heatShown = computed(() => (props.previewing ? null : trails.value));
+const heatWalks = computed(() => {
+    const walks = new Map<string, Ghost>();
+    for (const group of heatShown.value?.groups.values() ?? []) {
+        for (const walk of group) walks.set(walk.uuid, walk);
+    }
+    return walks;
+});
+function walkWords(walk: Ghost) {
+    return { name: ghostName(walk, props.ctl.trips.state.listed, t), detail: walkDetail(walk) };
+}
+// A busy path can have thousands of walks. Format only the visible page until someone asks for more.
+const choicePage = 50;
+const choiceLimit = ref(choicePage);
+const choices = shallowRef<Ghost[]>([]);
+function dismissHeat() {
+    if (!choices.value.length) return;
+    choices.value = [];
+    choiceLimit.value = choicePage;
+    live?.pointTrack(null);
+}
+function chooseHeat(uuid: string) {
+    dismissHeat();
+    void props.ctl.trips.openReview(uuid);
+}
+watch([heatShown, tracksPointable], dismissHeat);
 
 /** The trip whose cut the trimmer has drawn on the map. */
 function cutOnMap() {
@@ -281,6 +325,9 @@ async function load() {
                 emit('settled');
             },
             onMarker: (uuid) => void props.ctl.trips.openReview(uuid),
+            onHeat: (ids) => {
+                if (tracksPointable()) choices.value = ids.map((id) => heatWalks.value.get(id)!);
+            },
             onTrack: (uuid) => (props.view.pointed = uuid),
             // Only while the route's sheet asks for one: a goal is not chosen by a finger that moves the map.
             followedPressable: () => !!props.aiming,
@@ -442,7 +489,11 @@ watch(
         () => state.settings.tracks,
         () => (state.account.kind === 'account' ? state.account.owner : null),
     ],
-    () => void props.ctl.trips.refresh(),
+    ([heat, friends, tracks, owner], [wasHeat, wasFriends, wasTracks, wasOwner]) => {
+        const heatChanged = heat !== wasHeat || friends !== wasFriends;
+        const both = owner !== wasOwner || (heatChanged && tracks !== wasTracks);
+        void props.ctl.trips.refresh(both ? 'all' : heatChanged ? 'heat' : 'tracks');
+    },
 );
 watch(heatShown, (trails) => live?.setHeatTrails(trails));
 /** Frames these lines once the panes over the map stand where they are to be: the fit measures them (`map/room.ts`). */
@@ -491,4 +542,34 @@ watch(
             </button>
         </div>
     </div>
+    <AppDialog
+        :open="choices.length > 0"
+        :title="t('map.layers.heat_walks')"
+        class="heat-walks"
+        data-testid="map-heat-walks"
+        @close="dismissHeat"
+    >
+        <div class="heat-rows" @pointerleave="live?.pointTrack(null)" @focusout="live?.pointTrack(null)">
+            <button
+                v-for="walk in choices.slice(0, choiceLimit)"
+                :key="walk.uuid"
+                type="button"
+                :data-testid="`map-heat-walk-${walk.uuid}`"
+                @focus="live?.pointTrack(walk)"
+                @pointerenter="live?.pointTrack(walk)"
+                @click="chooseHeat(walk.uuid)"
+            >
+                <strong>{{ ghostName(walk, ctl.trips.state.listed, t) }}</strong>
+                <span>{{ walkDetail(walk) }}</span>
+            </button>
+            <button
+                v-if="choices.length > choiceLimit"
+                type="button"
+                data-testid="heat-more"
+                @click="choiceLimit += choicePage"
+            >
+                {{ t('nav.more') }}
+            </button>
+        </div>
+    </AppDialog>
 </template>
