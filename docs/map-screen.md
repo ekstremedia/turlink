@@ -821,12 +821,32 @@ Start with private ends, no places or photos selected and no consent. Preview th
 joins. Recheck hidden zones and camera positions before sending. Leave the recording alone. From the map menu,
 `my-contributions` lists decisions and reasons. Confirm `walk-withdraw-{id}` before withdrawing a suggestion.
 
-The saved walk editor uses `walk-editor`, `walk-places`, `walk-place-add`, `walk-place-{id}`, `walk-place-kind-{kind}`,
-`walk-place-name`, `walk-place-note`, `walk-place-private`, `walk-place-ends`, `walk-place-map`, `walk-place-save`,
-`walk-place-delete`, `walk-place-photos-{id}`, `walk-place-photo-{id}`, `walk-photo-skip`, `walk-photos`, `walk-photo-add`, `walk-photo-{id}`, `walk-photo-delete`,
-`walk-photo-slider`, `walk-photo-place`, `walk-photo-unpin`, `walk-photo-upload`, `walk-editor-back`,
-`walk-editor-confirm`, `walk-editor-cancel` and `walk-editor-error`. Only selected photos of included places may
-accompany those places into review.
+The editor, suggestion steps, submissions and their dialogs follow the app's System, Light or Dark setting.
+In `walk-editor`, list `walk-places` as rows with the type icon, name and photos. Open `walk-place-{id}` or
+`walk-place-add`. Keep `walk-place-map` and `walk-place-save` in view as the form scrolls. Until a marker is
+placed, show how to place it and leave Save disabled. The `walk-place-kind` row opens a sheet of all 15 types.
+Choosing `walk-place-kind-{kind}` closes it. Use the website's coloured icons for the row, sheet and marker.
+
+Tap `walk-place-map` to place or move a marker. When the walk has a measurable line, tap `walk-photo-map`
+to snap an independent photo to the nearest point on that line. With TalkBack, use `walk-map-center`
+to place the marker or snap the photo at the centre of the map.
+Dragging, pinching and double tapping move or zoom only the map. Keep the view when placing or moving a marker
+or changing its type. Use `walk-map-fit` to show the whole walk again.
+
+Edit `walk-place-name` and `walk-place-note`. Show the `walk-place-ends` switch only for a marker near a hidden
+end when `walk-place-private` is off. Moving the marker or making the place private clears the exception.
+Recheck hidden zones before saving. Use `walk-place-delete` to remove the place.
+
+In `walk-photos`, use `walk-photo-add` or open `walk-photo-{id}`. Show the photo above the map. Keep the placement
+method and distance together below the map or beside it in landscape. When the walk has a measurable line,
+use `walk-photo-slider` to adjust the pin. Clear it with `walk-photo-unpin`.
+Photos added with `walk-place-photos-{id}` follow the place. Open `walk-place-photo-{id}` without pin controls.
+Keep the camera position and time notice visible before upload, with `walk-photo-upload` fixed at the bottom.
+For several photos show the current number and total and offer `walk-photo-skip`. On a saved photo use
+`walk-photo-place` to save pin changes or `walk-photo-delete` to remove the photo. Only selected photos of
+included places may accompany those places into review.
+
+Use `walk-editor-back`, `walk-editor-confirm`, `walk-editor-cancel` and `walk-editor-error` throughout the editor.
 
 Public previews use `route-place-close`, `route-places-toggle`, `route-profile`, `route-profile-readout`, `route-profile-handle`, `route-places`, `route-place-open`,
 `route-place-locate`, `route-place-dialog`, `route-place-zoom`, `open-route-photos`, `route-photo-gallery`, `photo-carousel`,
