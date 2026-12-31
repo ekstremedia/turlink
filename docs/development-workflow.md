@@ -24,6 +24,34 @@ instructions or paid review service. You are responsible for the diff and the ev
    With a direct clone, [make worktree](getting-started.md#a-site-for-a-worktree) also sets up a site.
    Keep secrets and real walks out of the workspace used for untrusted code.
 
+## Show who has an issue
+
+The labels on an issue tell everybody, people and agents, whether it is free. They apply to the apps' work on the
+issues here too.
+
+| When | On the issue |
+| --- | --- |
+| You start, before any code | Add `in-progress`, remove `needs-triage` and comment with the branch name |
+| The pull request is ready for review | Replace `in-progress` with `pr-ready` and comment with the link |
+| The pull request is merged | GitHub closes the issue as completed, through `Closes #123` in the description |
+| You stop before it is done | Remove the label and comment with what is done and what is left |
+
+```sh
+gh issue edit 123 -R ekstremedia/turlink --add-label in-progress --remove-label needs-triage
+gh issue comment 123 -R ekstremedia/turlink --body "Started on this in the branch fix/missing-pin."
+
+gh issue edit 123 -R ekstremedia/turlink --add-label pr-ready --remove-label in-progress
+```
+
+- Read the labels first. An issue with `in-progress` or `pr-ready` is taken: ask before you start on it too.
+- A draft is still `in-progress`. So is a pull request that goes back to more than small corrections.
+- Never close an issue because its pull request is ready. Until the merge, the work is not in `main`.
+- **Several platforms.** The `needs:` labels say which platforms remain. While another one does, write `Part of #123`
+  instead of `Closes`. After the merge, remove your platform's `needs:` label and `pr-ready`, so that the rest is free
+  to take. The pull request for the last platform closes the issue.
+- **From an app's repository,** use the full name: `Closes ekstremedia/turlink#123`.
+- Without permission to set labels, comment that you have started. A maintainer sets them.
+
 ## Before you push
 
 - Reuse existing components. Keep the change focused and cover success, refusal and edge cases. For a bug,

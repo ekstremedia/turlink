@@ -40,9 +40,14 @@ test.beforeAll(async () => {
 test.beforeEach(() => catalogue?.restart());
 test.afterAll(() => catalogue?.stop());
 
+/** What a closed preview calls off: its route's requests, and the read of the account that comes before its photos. */
 const watched = (page: Page) =>
-    watchForProblems(page, catalogue.url, (request) =>
-        /\/api\/routes\/(search|[0-9a-f-]+\/(?:line|reports|photos)\?revision=\d+)$/.test(request.url()),
+    watchForProblems(
+        page,
+        catalogue.url,
+        (request) =>
+            /\/api\/routes\/(search|[0-9a-f-]+\/(?:line|reports|photos)\?revision=\d+)$/.test(request.url()) ||
+            (request.method() === 'GET' && request.url() === `${catalogue.url}/account/me`),
     );
 
 /** The finder, searched of what the map shows round the made-up routes. */
