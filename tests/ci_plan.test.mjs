@@ -24,8 +24,9 @@ function repository(t) {
         'commit.gpgsign=false',
         'core.autocrlf=false',
     ];
+    const configured = settings.flatMap((setting) => ['-c', setting]);
     const git = (...args) =>
-        execFileSync('git', [...settings.flatMap((setting) => ['-c', setting]), ...args], {
+        execFileSync('git', [...configured, ...args], {
             cwd,
             encoding: 'utf8',
             stdio: ['ignore', 'pipe', 'ignore'],
@@ -47,8 +48,11 @@ function repository(t) {
 
     /** Bring in main, with these files as the resolution. */
     const update = (files = {}, branch = 'main') => {
-        spawnSync('git', ['merge', '--no-commit', '--no-ff', branch], { cwd, stdio: 'ignore' });
-        return commit({ 'CHANGELOG.md': '## Unreleased\n- Main\n- Feature\n', ...files }, 'Merge');
+        // It stops on the changelog's conflict, so its exit code says nothing.
+        spawnSync('git', [...configured, 'merge', '--no-commit', '--no-ff', branch], { cwd, stdio: 'ignore' });
+        const merge = commit({ 'CHANGELOG.md': '## Unreleased\n- Main\n- Feature\n', ...files }, 'Merge');
+        assert.equal(git('rev-parse', 'HEAD^2'), git('rev-parse', branch), 'the test needs a real merge');
+        return merge;
     };
 
     /** Run the plan as GitHub does, on its test merge, with `gh` answering from a file. */

@@ -1232,7 +1232,7 @@
         "tests/browser/served-build.ts": "d246d88634f7f4bc1954d9f2",
         "tests/agent_mcp.test.mjs": "94a063e2ffd0dd953b2b4eb8",
         "tests/ci.test.mjs": "e92ea9154a78ab12be318cd5",
-        "tests/ci_plan.test.mjs": "7c80c8b2a28fc22f9ba4b4c3",
+        "tests/ci_plan.test.mjs": "e42b03a13b7e7ab6cb8063f5",
         "tests/issue_forms.test.mjs": "94525e6ef05e2c1fa1ef8822",
         "tests/dev_friend.test.mjs": "bc4c71ad7ed09f6a924993ca",
         "tests/mark_listener.test.mjs": "cea79f64c99f01d2e8849df3",
