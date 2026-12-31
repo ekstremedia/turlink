@@ -415,7 +415,8 @@ nobody can find out whether a name exists, has blocked them or takes no requests
 The heatmap shows finished walks, optionally including the visible parts of walks shared by friends.
 Ask for `trips/heat?lines=1` in a region rounded out on a 0.25-degree grid, the same with and without a hidden
 zone. Lower the request zoom until the entire region fits 64 tiles a side. No requests while recording or paused.
-Reuse the same lines across zoom levels. Draw each part separately with rounded ends, thin purple for one walk
+Reuse the same lines across zoom levels. The server rounds local bends for the heatmap. Use those same curves
+for drawing, highlighting and hit testing. Draw each part separately with rounded ends, thin purple for one walk
 (#7139ac), orange at four (#f76720), yellow at twelve (#ffdf31), with a narrow contrasting edge.
 
 Pointing highlights a walk and shows its name, date and distance. A tap or click opens its usual review.

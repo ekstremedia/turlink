@@ -137,6 +137,17 @@ hash join and read all 2,500 lines in 29 ms including the sort and GeoJSON conve
 Grouping repeated geometry keeps all the walk summaries at the cost of one drawing per path. On the
 distinct paths, averaging density over short stretches reduced 305,404 coloured parts to 80,233.
 
+We repeated the same seven-read comparison on a quieter machine when rounding corners. The server
+counts on the original geometry, then adds two points in place of a shallow bend or five for a sharp one.
+It keeps straight stretches, small deviations and isolated vertices unchanged. A colour change can add a
+shared midpoint. The number of coloured parts stayed at 80,233 for the different paths.
+
+| 2,500 walks | Straight segments | Rounded bends | Before, gzip | After, gzip |
+| --- | ---: | ---: | ---: | ---: |
+| Different winding paths | 159 ms | 175 ms | 1,110 KB | 1,396 KB |
+| 100 paths, 25 walks on each | 41 ms | 42 ms | 139 KB | 146 KB |
+
+The corresponding cell reads took 239 ms and 229 ms in the run with rounded bends.
 The lines carry much more data than the old counts. On a slow connection the first download can take
 longer. Reuse the same response when zooming within the saved region and when toggling My tracks.
 Pointing, choosing and paging through the list need no further heat requests.
