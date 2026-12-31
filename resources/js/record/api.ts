@@ -100,6 +100,8 @@ export interface RouteApi {
         path:
             | 'route-plans'
             | `route-plans/${string}`
+            | 'routes-in-review'
+            | `routes-in-review/${string}`
             | 'contributed-routes'
             | 'contributed-routes?for_submission=1'
             | `contributed-routes/${string}`

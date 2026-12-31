@@ -1,5 +1,7 @@
 // Private Pusher protocol subset. The only application message is a hint to re-read authorized HTTP state.
+import { watch } from 'vue';
 import { accountGeneration, rememberedAccountId } from '../account';
+import type { RouteHint } from '../routes/decided';
 import { createAccountApi, type UpdatesApi } from './api';
 import type { Controller } from './controller';
 import { displayRefused, observeSession } from './observer';
@@ -13,6 +15,9 @@ import {
     retryUpdate,
     type Fresh,
 } from './update-retry';
+
+/** Tell the parts of the page that show this route (`onRouteDecided`). */
+const routeDecided = (detail: RouteHint) => window.dispatchEvent(new CustomEvent('turlink:route', { detail }));
 
 type Reconcile = (fresh: Fresh) => Promise<void>;
 
@@ -74,6 +79,7 @@ export function watchMap(
             reserve: reserveReads,
             remaining: () => accountDeadline(id) - Date.now(),
         });
+        if (ctl.state.openRoute) routeDecided({ id: ctl.state.openRoute, polled: true });
         try {
             if (await admit(fresh)) await readBadges(account.me, () => api.me(), fresh).counts;
         } finally {
@@ -140,6 +146,7 @@ export function watchMap(
                 (ctl.state.settings?.heat && ctl.state.settings.heatFriends ? 1 : 0),
             viewer: id,
             reserveReads,
+            route: () => ctl.state.openRoute,
         },
     );
     return () => {
@@ -170,6 +177,8 @@ interface ListenOptions {
     viewer?: number;
     /** The allowance to take from, when the caller already has the account's. */
     reserveReads?: ReturnType<typeof accountBudget>;
+    /** The public route that is open, whose decisions are heard on a channel of its own. */
+    route?: () => string | undefined;
 }
 
 /** One document, one confirmed account generation. Reconcile after subscribing to cover the handshake race. */
@@ -177,7 +186,15 @@ export function listen(
     api: UpdatesApi,
     current: () => boolean,
     reconcile: Reconcile,
-    { signal, throttle, pollLists, cost = () => 3, viewer, reserveReads = accountBudget(viewer) }: ListenOptions = {},
+    {
+        signal,
+        throttle,
+        pollLists,
+        cost = () => 3,
+        viewer,
+        reserveReads = accountBudget(viewer),
+        route,
+    }: ListenOptions = {},
 ) {
     let disposed = false;
     let suspended = false;
@@ -200,6 +217,10 @@ export function listen(
     let reading: number | undefined;
     let booked = 0;
     let admittedAt = 0;
+    let socketId = '';
+    /** The route whose channel this socket has asked for. A refusal leaves it here, so that it is not asked for again. */
+    let followed: string | undefined;
+    let decided: string | undefined;
     function reserve() {
         const count = cost() - booked;
         if (count <= 0) return;
@@ -268,7 +289,38 @@ export function listen(
         }
     }
 
+    /** Join the open route's channel and leave the one before it. The account's own channel never waits for it. */
+    async function followRoute() {
+        const wanted = route?.();
+        const stream = socket;
+        if (!joined || !stream || document.hidden || followed === wanted) return;
+        if (followed) {
+            stream.send(
+                JSON.stringify({ event: 'pusher:unsubscribe', data: { channel: 'private-routes.' + followed } }),
+            );
+        }
+        followed = wanted;
+        if (!wanted) return;
+        const version = attempt;
+        const owns = () => version === attempt && active() && followed === wanted;
+        const channel = 'private-routes.' + wanted;
+        const eligible = Object.assign(() => owns() && !document.hidden, { spare });
+        const grant = (await admission(owns)) ? await api.authorize(channel, socketId, eligible) : undefined;
+        if (!owns()) return;
+        const auth = grant?.body?.auth;
+        // The next hint, route or look at the page tries again.
+        if (grant?.status !== 200 || typeof auth !== 'string') return void (followed = undefined);
+        stream.send(JSON.stringify({ event: 'pusher:subscribe', data: { channel, auth } }));
+    }
+
+    /** One that comes while nobody looks is told when somebody does. */
+    function tellRoute(id = decided) {
+        decided = document.hidden ? id : undefined;
+        if (id && !document.hidden && id === route?.()) routeDecided({ id });
+    }
+
     function reset() {
+        followed = undefined;
         if (joined) {
             revision++;
             signal?.('lost');
@@ -355,6 +407,7 @@ export function listen(
                 const frame = JSON.parse(data);
                 if (frame.event === 'pusher:connection_established') {
                     const { socket_id } = JSON.parse(frame.data);
+                    socketId = socket_id;
                     if (!(await admission(owns))) return;
                     const eligible = Object.assign(() => owns() && !document.hidden, { spare });
                     const grant = await api.authorize(channel, socket_id, eligible);
@@ -370,9 +423,16 @@ export function listen(
                     signal?.('joined');
                     retry = 0;
                     void changed();
+                    void followRoute();
+                } else if (followed && frame.channel === 'private-routes.' + followed) {
+                    // Joining tells too: something may have been decided since the route was opened. A refusal, as on a
+                    // site that allows one channel only, costs nothing but these hints.
+                    if (frame.event === 'changed' || frame.event === 'pusher_internal:subscription_succeeded')
+                        tellRoute(followed);
                 } else if (joined && frame.channel === channel && frame.event === 'changed') {
                     signal?.('changed');
                     void changed();
+                    void followRoute();
                 } else if (frame.event === 'pusher:error' || frame.event === 'pusher:subscription_error') {
                     return reconnect();
                 }
@@ -392,6 +452,10 @@ export function listen(
                 reset();
             }
             return;
+        }
+        if (event.type === 'visibilitychange') {
+            tellRoute();
+            void followRoute();
         }
         if (parked && !document.hidden) {
             parked = false;
@@ -454,9 +518,11 @@ export function listen(
     window.addEventListener('turlink:check-updates', recover);
     window.addEventListener('pagehide', hide);
     window.addEventListener('pageshow', show);
+    const unfollow = route && watch(route, () => void followRoute());
     void connect();
     return () => {
         disposed = true;
+        unfollow?.();
         clearInterval(polling);
         reset();
         document.removeEventListener('visibilitychange', recover);

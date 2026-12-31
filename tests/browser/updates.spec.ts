@@ -1,4 +1,5 @@
 // Real private subscriptions. Only the isolated fixture can stop processes or edit database sessions.
+import nb from '../../lang/nb.json' with { type: 'json' };
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
@@ -383,6 +384,165 @@ test('admin reviews follow submissions and decisions in another tab over the pri
         await map.close();
         expect(events.changes().length).toBeGreaterThanOrEqual(2);
         await second.close();
+    });
+});
+
+/** What was green in the page since now. It lasts a moment, which a look now and then can miss. */
+async function approvals(page: Page) {
+    await page.evaluate(() => {
+        const green = ((window as unknown as { green: string[] }).green = []) as string[];
+        const look = () => {
+            for (const part of document.querySelectorAll('.just-approved, .route-suggested.approved'))
+                green.push(part.className.replace(' arrives', ''));
+        };
+        new MutationObserver(look).observe(document.body, {
+            subtree: true,
+            childList: true,
+            attributeFilter: ['class'],
+        });
+    });
+    return () => page.evaluate(() => (window as unknown as { green: string[] }).green);
+}
+
+test('an approved photo turns green on every open map of its route, and an approved name takes the old one’s place', async ({
+    browser,
+}) => {
+    await isolated(browser, async (stack, group) => {
+        stack.worker();
+        const [admin, sender, walker] = [await group.person(), await group.person(), await group.person()];
+        stack.grantAdmin(admin.username);
+        const route = await submit(sender.page, 'Synthetic ridge');
+        const version = await stack.sql(`SELECT latest_version FROM contributed_routes WHERE id='${route}'`);
+        await admin.page.goto('/admin/turforslag');
+        const decide = async (path: string, data: object) => {
+            const answer = await admin.page.request.post('/admin/reviews/' + path, {
+                headers: { 'X-XSRF-TOKEN': await xsrf(admin.page) },
+                data,
+            });
+            expect(answer.status()).toBe(200);
+        };
+        await decide('routes', { ids: [Number(version)], action: 'approve_selected' });
+        const photo = await stack.sql(
+            `INSERT INTO route_photos(owner_id,kind,target,subject,edition,image,thumbnail,lon,lat,method,review)
+             VALUES (${sender.id},'route','community','${route}',${version},'a','b',10.001,60.002,'manual','pending')
+             RETURNING id`,
+        );
+        // One who has nothing to do with the photo sees it come. The sender's is there, in review.
+        const [own, other] = [sender.page, walker.page];
+        const events = [observe(own), observe(other)];
+        for (const [i, page] of [own, other].entries()) {
+            await page.goto('/kart?r=' + route);
+            await expect(page.getByTestId('route-preview')).toBeVisible();
+            // The account's own channel, and the route's.
+            await expect.poll(events[i]!.joined, JOINING).toBe(2);
+        }
+        const waiting = own.locator('.route-photo-marker.awaiting-review');
+        await expect(waiting).toBeVisible({ timeout: 15_000 });
+        await expect(other.locator('.route-photo-marker')).toHaveCount(0);
+        const seen = await approvals(own);
+        await decide('photos', { id: photo, action: 'approve' });
+        await expect(other.locator('.route-photo-marker')).toBeVisible();
+        await expect.poll(seen).toContain('route-photo-marker just-approved');
+        await expect(own.locator('.route-photo-marker')).toHaveClass('route-photo-marker');
+        await expect(own.getByTestId('photo-carousel').locator('.photo-status')).toHaveCount(0);
+
+        // A new version, sent in by somebody else, is shown without a press.
+        const edit = await (await other.request.get(`/account/contributed-routes/${route}/edit`)).json();
+        await stack.sql(
+            `WITH next AS (
+                INSERT INTO contributed_route_versions(route_id,revision,snapshot,title,folded,activity,geom,preview,
+                    follow_line,locale,terms,submitted_by,base_revision)
+                SELECT route_id,revision+1,snapshot || jsonb_build_object('title','Synthetic summit','places',
+                        snapshot->'places' || '[{"kind":"bench","name":"Test bench","note":"A view","lat":60.003,"lon":10.004}]'::jsonb),
+                    'Synthetic summit',
+                    'synthetic summit',activity,geom,preview,follow_line,locale,terms,${walker.id},revision
+                  FROM contributed_route_versions WHERE id=${edit.version_id} RETURNING id)
+             UPDATE contributed_routes SET latest_version=(SELECT id FROM next) WHERE id='${route}'`,
+        );
+        const next = await stack.sql(`SELECT latest_version FROM contributed_routes WHERE id='${route}'`);
+        // Its place waits on the map of the one who sent it and of an administrator, and opens like any other.
+        const bench = (page: Page) =>
+            page.getByRole('button', { name: 'Test bench', exact: true }).and(page.getByTestId('route-place-pin'));
+        for (const { sockets } of events) expect(sockets).toHaveLength(1);
+        const [mine, reviewer] = [other, admin.page];
+        for (const page of [mine, reviewer]) {
+            await page.goto('/kart?r=' + route);
+            await expect(bench(page)).toHaveClass(/awaiting-review/, { timeout: 15_000 });
+        }
+        await expect(own.getByTestId('route-place-pin').first()).toBeVisible();
+        await expect(bench(own)).toHaveCount(0);
+        await bench(mine).hover();
+        // Over the weather and all else that stands on the map.
+        expect(await mine.getByTestId('route-place-tooltip').evaluate((tip) => tip.matches(':popover-open'))).toBe(
+            true,
+        );
+        await bench(mine).click();
+        const dialog = mine.getByTestId('route-place-dialog');
+        await expect(dialog.getByRole('status')).toHaveText(nb['photos.pending']);
+        await expect.poll(events[1]!.joined, JOINING).toBe(4);
+        const turned = await approvals(mine);
+        await decide('routes', { ids: [Number(next)], action: 'approve_selected' });
+        await expect
+            .poll(turned)
+            .toEqual(expect.arrayContaining(['route-suggested approved', 'route-place-pin just-approved']));
+        await expect(dialog.getByRole('status')).toHaveCount(0);
+        await expect(dialog).toBeVisible();
+        await expect(bench(mine)).not.toHaveClass(/approv/);
+        for (const page of [own, other]) await expect(bench(page)).toBeVisible();
+        for (const page of [own, other]) {
+            await expect(page.locator('h2[data-testid="route-preview-title"]')).toHaveText('Synthetic summit');
+        }
+    });
+});
+
+test('a new route in review is on the map of its sender and of an administrator, and turns public where it is open', async ({
+    browser,
+}) => {
+    await isolated(browser, async (stack, group) => {
+        stack.worker();
+        const [admin, sender, walker] = [await group.person(), await group.person(), await group.person()];
+        stack.grantAdmin(admin.username);
+        const route = await submit(sender.page, 'Synthetic ridge');
+        const events = observe(sender.page);
+        for (const { page } of [admin, sender, walker]) {
+            await page.goto('/kart#14/60.001/10.001');
+            await liveMapReady(page);
+            await openFinder(page);
+        }
+        const row = (page: Page) => page.getByTestId('route-row-' + route);
+        for (const { page } of [admin, sender]) {
+            await expect(row(page).locator('.route-source')).toHaveText(nb['photos.pending']);
+        }
+        await expect(walker.page.getByTestId('route-line')).not.toHaveText('');
+        await expect(row(walker.page)).toHaveCount(0);
+        await row(sender.page).click();
+        const review = sender.page.getByTestId('route-preview-review');
+        await expect(review).toHaveText(nb['photos.pending']);
+        await expect(sender.page.getByTestId('route-place-pin')).toHaveCount(1);
+        await expect(sender.page.getByTestId('route-follow')).toHaveCount(0);
+        // The account's own channel, and the route's.
+        await expect.poll(events.joined, JOINING).toBe(2);
+        const turned = await approvals(sender.page);
+        await expect(sender.page.getByTestId('route-decision')).toHaveCount(0);
+        await row(admin.page).click();
+        await expect(admin.page.getByTestId('route-in-queue')).toHaveAttribute(
+            'href',
+            '/admin/turforslag?route=' + route,
+        );
+        // The link leads straight to the route in the queue, with nothing more to press.
+        const again = await browser.newContext({ storageState: await admin.page.context().storageState() });
+        const queue = await again.newPage();
+        await queue.goto(new URL('/admin/turforslag?route=' + route, admin.page.url()).href);
+        await expect(queue.getByRole('dialog')).toContainText('Synthetic ridge');
+        await again.close();
+        await admin.page.getByTestId('route-approve').click();
+        await expect(admin.page.getByTestId('route-follow')).toBeVisible();
+        await expect.poll(turned).toContain('route-suggested approved');
+        await expect(sender.page.getByTestId('route-follow')).toBeVisible();
+        await expect(review).toHaveCount(0);
+        // Back in the list it is one of the public ones, once.
+        await sender.page.getByTestId('route-back').click();
+        await expect(row(sender.page).locator('.route-source')).toHaveText(nb['routes.community.walkers']);
     });
 });
 

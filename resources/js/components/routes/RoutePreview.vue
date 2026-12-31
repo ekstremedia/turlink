@@ -15,7 +15,7 @@
 // Where the site has the danger warnings on, it says what the line runs into and what cannot be told (`RouteWarnings.vue`, R52).
 // Where the site has the weather on and a reviewed outing begins in rain that soon gives way to a dry spell, one sentence over
 // the button says to wait (R46); it asks nothing itself.
-import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, ref, shallowRef, useTemplateRef, watch, watchEffect } from 'vue';
 import PlacePhotos from '../../route-photos/PlacePhotos.vue';
 import PhotoButton from '../../route-photos/PhotoButton.vue';
 import { useI18n } from '../../i18n';
@@ -50,6 +50,7 @@ import { drawingOf, lookedAt } from '../../routes/parts';
 import type { Along } from '../../warnings/applies';
 import type { PanelStar } from '../map/panel-head';
 import RouteCredit from './RouteCredit.vue';
+import RouteDecision from './RouteDecision.vue';
 import RouteFacts from './RouteFacts.vue';
 import RouteFold from './RouteFold.vue';
 import RouteHead from './RouteHead.vue';
@@ -59,7 +60,10 @@ import RouteMessages from './RouteMessages.vue';
 import RouteMore from './RouteMore.vue';
 import RouteRow from './RouteRow.vue';
 import RouteWarnings from './RouteWarnings.vue';
+import { drawRoutePins, type PinState } from '../../map/route-pins';
+import { useMarks } from '../../route-photos/marks';
 import type { MapView } from '../../map/view';
+import { samePlace, useSuggestedPlaces } from '../../routes/suggested';
 
 const props = defineProps<{
     view?: MapView;
@@ -86,6 +90,8 @@ const props = defineProps<{
     star?: PanelStar;
     /** The danger warnings along the line, where the site has them on. */
     warned?: Along | null;
+    /** An administrator decided on the route in review, or it was not the one that waits any more (`stale`). */
+    decided?: (stale: boolean) => Promise<unknown>;
     /** How long to wait for dry weather at the start of a reviewed outing; `minutes` is `null` under five. */
     wait?: { minutes: number | null } | null;
 }>();
@@ -95,6 +101,7 @@ const { t, number, date, has, path } = i18n;
 const state = props.model.state;
 
 const root = useTemplateRef<HTMLElement>('root');
+const photos = useTemplateRef<InstanceType<typeof PhotoButton>>('photos');
 const heading = useTemplateRef<HTMLElement>('heading');
 const toTitle = () => heading.value?.focus({ preventScroll: true });
 /** The button goes while the answer is awaited: the focus goes to the title first, which stays. */
@@ -124,7 +131,9 @@ const part = computed(() => (state.part === null ? undefined : state.preview?.se
 const result = computed(() => full.value ?? row.value);
 /** The head says what the row said, whatever order the preview tells the names in. */
 const title = computed(() => {
-    const summary = row.value ?? full.value;
+    // A version that was published while the route is open can have another name than the row that was pressed.
+    const renewed = row.value?.community_revision && row.value.community_revision !== state.preview?.revision;
+    const summary = (renewed && full.value) || (row.value ?? full.value);
     if (summary) return titleOf(summary, i18n);
     const { selected } = state;
     return (selected && !isListed(selected) && selected.name) || pathTitle('other', i18n);
@@ -158,12 +167,22 @@ const season = computed(() =>
     walk.value?.months.map((month) => date(new Date(2000, month - 1, 15), { month: 'short' })).join(' · '),
 );
 const suitable = computed(() => walk.value?.suitable.map((item) => t(`routes.community.${item}`)).join(' · '));
+/** The route's places, and after them those that wait for a reviewer, for their sender and for an admin. */
+const { places: spots, stateOf } = useSuggestedPlaces(
+    () => state.preview?.result.id,
+    () => walk.value?.places ?? [],
+    () => photos.value?.suggested,
+    () => props.model.refresh(),
+);
 const places = computed(() =>
-    (walk.value?.places ?? []).map(({ name, note, kind, lat, lon }) => {
+    spots.value.map(({ name, note, kind, lat, lon }, index) => {
         const known = placeKind(kind);
-        return { name: name?.trim() || t(`trip.story.${known}`), note, kind: known, place_kind: kind, lat, lon };
+        const state = stateOf(index);
+        return { name: name?.trim() || t(`trip.story.${known}`), note, kind: known, place_kind: kind, lat, lon, state };
     }),
 );
+/** Nothing is said of a place that is public, but for the moment after its approval. */
+const placeState = (state?: PinState) => state && t(state === 'pending' ? 'photos.pending' : 'photos.approved');
 const isRoute = computed(() => full.value?.kind === 'route');
 /**
  * What the shape means, where one length cannot say it; not where the reason it cannot be followed says the same. A path
@@ -352,7 +371,45 @@ const warnedSaid = computed(() => {
 });
 
 /** "More" is there with what it acts on: the version on show, before the person. */
-const acts = computed(() => !!(props.visible && props.may && state.preview && state.previewStatus === 'ready'));
+const ready = computed(() => !!(props.visible && props.may && state.preview && state.previewStatus === 'ready'));
+/** In review it is looked at alone: there is nothing public to share, report or change. */
+const acts = computed(() => ready.value && !state.preview?.waiting);
+/** It waits for a reviewer, or was approved a moment ago. */
+const { marks: approvals, celebrate, forget } = useMarks();
+const review = computed<PinState | undefined>(() => {
+    const id = state.preview?.result.id;
+    if (!id) return row.value?.waiting && state.previewStatus === 'loading' ? 'pending' : undefined;
+    return state.preview!.waiting ? 'pending' : approvals.value.get(id);
+});
+watch(
+    () => state.preview,
+    (now, before) => {
+        if (before?.waiting && now && !now.waiting && now.result.id === before.result.id) celebrate([now.result.id]);
+        else if (now?.result.id !== before?.result.id) forget();
+    },
+    { flush: 'sync' },
+);
+/** The buttons go with the decision: the focus goes to the title first, which stays. */
+function settle(stale: boolean) {
+    if (!stale && root.value?.querySelector('.route-decision')?.contains(document.activeElement)) toTitle();
+    return props.decided!(stale);
+}
+// Its places are on the map too. Once it is public the messages draw them.
+watchEffect((cleanup) => {
+    const map = ready.value && state.preview?.waiting ? props.view?.live()?.map : undefined;
+    if (!map?.project || !map.getContainer) return;
+    cleanup(
+        drawRoutePins(
+            map,
+            spots.value,
+            [],
+            null,
+            (index) => (selectedPlace.value = index),
+            (kind) => t(`trip.story.${kind}`),
+            () => hoveredPlace.value ?? focusedPlace.value,
+        ),
+    );
+});
 // Both the row and its marker refer to the same place on this version of the route.
 const authorOpen = ref(false);
 const hoveredPlace = ref<number>();
@@ -361,8 +418,14 @@ const selectedPlace = ref<number | null>(null);
 const placeShown = computed(() => (selectedPlace.value === null ? undefined : places.value[selectedPlace.value]));
 watch([walk, acts], () => {
     hoveredPlace.value = focusedPlace.value = undefined;
-    selectedPlace.value = null;
     authorOpen.value = false;
+});
+watch(ready, () => (selectedPlace.value = null));
+// A place that is looked at stays open as it is approved, with another number in the new version.
+watch(spots, (now, before) => {
+    const open = selectedPlace.value === null ? undefined : before[selectedPlace.value];
+    const index = open ? now.findIndex((place) => samePlace(place, open)) : -1;
+    selectedPlace.value = index < 0 ? null : index;
 });
 function visitRoute(id: string, title: string) {
     authorOpen.value = false;
@@ -387,7 +450,6 @@ const more = computed(() =>
         : undefined,
 );
 watch(acts, (now) => now || (at.value = null));
-const photos = useTemplateRef<InstanceType<typeof PhotoButton>>('photos');
 async function addPhotos() {
     at.value = null;
     await nextTick();
@@ -486,6 +548,9 @@ const note = computed(() => {
             </div>
         </div>
         <p v-if="result" class="route-preview-facts"><RouteFacts :facts="facts" /></p>
+        <p v-if="review" class="route-suggested" :class="review" role="status" data-testid="route-preview-review">
+            {{ placeState(review) }}
+        </p>
 
         <!-- One place says how the fetch goes, always there so that a change of it is read out. -->
         <p class="route-state" role="status" data-testid="route-preview-state">{{ sentence }}</p>
@@ -568,6 +633,12 @@ const note = computed(() => {
                 </template>
                 <template v-else>{{ isRoute ? t('routes.follow.start_route') : t('routes.follow.start') }}</template>
             </button>
+            <RouteDecision
+                v-if="admin && decided && state.preview.waiting"
+                :id="state.preview.result.id"
+                :version="state.preview.revision"
+                :decided="settle"
+            />
             <p v-if="reason" data-testid="route-preview-reason">{{ reason }}</p>
             <!-- That it is on its way the button shows, and this tells. -->
             <p
@@ -581,7 +652,7 @@ const note = computed(() => {
             <p v-if="going" class="route-going" data-testid="route-preview-going">{{ going }}</p>
 
             <RouteProfile
-                v-if="walk?.profile && view && acts && state.preview.result.total_m"
+                v-if="walk?.profile && view && ready && state.preview.result.total_m"
                 :key="state.preview.result.id + '/' + state.preview.revision"
                 :samples="walk.profile"
                 :line="state.full?.[0] ?? state.preview.preview.lines[0] ?? []"
@@ -605,6 +676,7 @@ const note = computed(() => {
                 v-if="may && state.allowed && state.previewStatus === 'ready'"
                 :preview="may"
                 :admin="admin"
+                :waiting="state.preview.waiting"
                 @reveal="emit('reveal')"
                 :key="state.preview.result.id"
                 :target="{ kind: 'route', id: state.preview.result.id, revision: state.preview.revision, places }"
@@ -628,8 +700,9 @@ const note = computed(() => {
             >
                 <div
                     v-for="(place, index) in places"
-                    :key="index"
+                    :key="place.lat + ',' + place.lon + ',' + place.kind"
                     class="walker-place"
+                    :class="{ arrives: place.state }"
                     @mouseenter="hoveredPlace = index"
                     @mouseleave="hoveredPlace = undefined"
                     @focusin="focusedPlace = index"
@@ -643,7 +716,12 @@ const note = computed(() => {
                         @click="selectedPlace = index"
                     >
                         <PlaceIcon :kind="place.kind" badge />
-                        <span><strong>{{ place.name }}</strong><small v-if="place.note">{{ place.note }}</small></span>
+                        <span
+                            ><strong>{{ place.name }}</strong
+                            ><small v-if="place.state" class="route-suggested" :class="place.state">{{
+                                placeState(place.state)
+                            }}</small><small v-if="place.note">{{ place.note }}</small></span
+                        >
                     </button>
                     <button
                         type="button"
@@ -661,6 +739,8 @@ const note = computed(() => {
                 v-if="acts && view && may"
                 ref="messages"
                 :highlight="hoveredPlace ?? focusedPlace"
+                :places="spots"
+                :state-of="stateOf"
                 :key="state.preview.result.id + '/' + state.preview.revision"
                 :zones-now="zonesNow"
                 :view="view"
@@ -714,7 +794,16 @@ const note = computed(() => {
             @close="selectedPlace = null"
             @zoom="locate(selectedPlace)"
         >
-            <PlacePhotos v-if="placeShown && photos" :place="placeShown" :album="photos" :can-add="!!viewer" />
+            <p v-if="placeShown?.state" class="route-suggested" :class="placeShown.state" role="status">
+                {{ placeState(placeShown.state) }}
+            </p>
+            <!-- Nobody can add a photo to a place that is not public yet. -->
+            <PlacePhotos
+                v-if="placeShown && placeShown.state !== 'pending' && !state.preview?.waiting && photos"
+                :place="placeShown"
+                :album="photos"
+                :can-add="!!viewer"
+            />
         </RoutePlaceDialog>
         <RouteMore
             v-if="acts && state.preview && may"

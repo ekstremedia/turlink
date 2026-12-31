@@ -4,7 +4,7 @@
  * `make site-reset` run it (bin/worktree.sh).
  *
  *   - Walks for the administrator, the test user and a second test user, `vennvennesen`, who is the administrator's
- *     friend, has the test user's password and shares a walk with them (bin/lib/example-walks.mjs).
+ *     friend and shares a walk with them (bin/lib/example-walks.mjs). `dev:accounts` has made all three.
  *   - A request of each kind for the administrator to answer: a friend request, a suggested route and four photos from
  *     the test user, and a suggested change and a report from the second one.
  *
@@ -127,13 +127,10 @@ SELECT t.id, a.id, now(), now() FROM users t CROSS JOIN users a
 ON CONFLICT DO NOTHING;
 COMMIT;`;
 
-/** The second test user, a friend of the administrator since a month ago. The social activity of it is old news. */
+/** Makes the second test user a friend of the administrator since a month ago. The social activity of it is old news. */
 const introduce = `
 BEGIN;
 SET LOCAL turlink.friend_mail = 'off';
-INSERT INTO users (name, username, email, email_verified_at, password, created_at, updated_at)
-SELECT 'Venn Vennesen', :'friend', 'venn@test.no', now(), password, now(), now() FROM users WHERE username = :'tester'
-ON CONFLICT DO NOTHING;
 INSERT INTO friendships (requester_id, addressee_id, state, accepted_at, created_at, updated_at)
 SELECT f.id, a.id, 'accepted', now() - interval '30 days', now() - interval '31 days', now() - interval '30 days'
   FROM users f CROSS JOIN users a WHERE f.username = :'friend' AND a.username = :'admin'

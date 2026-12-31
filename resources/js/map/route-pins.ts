@@ -1,7 +1,9 @@
 // The current public route's markers. Only a published place opens details, never a report or an unsent pin.
 import { watch } from 'vue';
+import { canMove, depart } from '../motion';
 import { placeBadge, placeKind, type PlaceKind } from '../place-icons';
 import type { PreviewAnswer, RouteReport } from '../routes/contract';
+import type { Mark } from '../route-photos/marks';
 import { placeTooltip } from './place-tooltip';
 
 type Place = NonNullable<PreviewAnswer['community']>['places'][number];
@@ -15,6 +17,13 @@ interface PinMap {
     off(event: 'move', draw: () => void): unknown;
 }
 
+/** What a reviewer has yet to decide about a place, or decided a moment ago. */
+export type PinState = 'pending' | Mark;
+const STATES = { pending: 'awaiting-review', approved: 'just-approved', fading: 'approval-fades' };
+
+/** The pins that were taken away in this very turn, by map: drawn again at once, they were never away. */
+const taken = new WeakMap<object, Map<string, HTMLElement>>();
+
 /** The preview owns the pins for exactly one version. Omit open while choosing a report's location. */
 export function drawRoutePins(
     map: PinMap,
@@ -24,9 +33,11 @@ export function drawRoutePins(
     open: ((index: number) => void) | undefined,
     fallback: (kind: PlaceKind) => string,
     highlight?: () => number | undefined,
+    stateOf?: (index: number) => PinState | undefined,
 ) {
     const buttons: HTMLButtonElement[] = [];
     const pins: { at: Position; node: HTMLElement; radius: number }[] = [];
+    const before = taken.get(map);
     const life = new AbortController();
     const { signal } = life;
     const host = map.getContainer();
@@ -35,10 +46,19 @@ export function drawRoutePins(
     function add(at: Position, kind: PlaceKind, index?: number) {
         const badge = placeBadge(kind)?.canvas;
         if (!badge) return;
+        const put = (node: HTMLElement, radius: number) => {
+            const key = [kind, at.lat, at.lon].join();
+            node.dataset.pin = key;
+            const old = before?.get(key);
+            if (old) old.remove();
+            else node.classList.add('arrives');
+            before?.delete(key);
+            pins.push({ at, node, radius });
+        };
         badge.className = 'walker-pin';
         badge.setAttribute('aria-hidden', 'true');
         if (!open || index === undefined) {
-            pins.push({ at, node: badge, radius: 15 });
+            put(badge, 15);
             return;
         }
         // As with the footprints, leaving the press and drag to MapLibre lets a pan start on the badge.
@@ -71,7 +91,7 @@ export function drawRoutePins(
         );
         buttons[index] = button;
         button.append(badge);
-        pins.push({ at, node: button, radius: 22 });
+        put(button, 22);
     }
 
     places.forEach((place, i) => add(place, placeKind(place.kind), i));
@@ -90,6 +110,18 @@ export function drawRoutePins(
             },
             { immediate: true },
         );
+    // The colour changes on the same pin, so that it eases into the next.
+    const settle =
+        stateOf &&
+        watch(
+            () => places.map((_, index) => stateOf(index)),
+            (now) =>
+                now.forEach((state, index) => {
+                    for (const [name, style] of Object.entries(STATES))
+                        buttons[index]?.classList.toggle(style, name === state);
+                }),
+            { immediate: true },
+        );
     const canvas = map.getCanvasContainer();
     function draw() {
         tooltip?.hide();
@@ -99,7 +131,7 @@ export function drawRoutePins(
             // Offscreen controls must not pull the map's clipped container sideways on Tab.
             const outside = x < 0 || y < 0 || x > width || y > height;
             if (node.inert !== outside) node.inert = outside;
-            node.style.transform = 'translate(' + Math.round(x - radius) + 'px,' + Math.round(y - radius) + 'px)';
+            node.style.translate = Math.round(x - radius) + 'px ' + Math.round(y - radius) + 'px';
         }
     }
     draw();
@@ -107,8 +139,15 @@ export function drawRoutePins(
     map.on('move', draw);
     return () => {
         stop?.();
+        settle?.();
         life.abort();
         map.off('move', draw);
-        for (const pin of pins) pin.node.remove();
+        if (!pins.some(({ node }) => canMove(node))) return pins.forEach(({ node }) => node.remove());
+        const now = new Map(pins.map(({ node }) => [node.dataset.pin!, node]));
+        taken.set(map, now);
+        queueMicrotask(() => {
+            if (taken.get(map) === now) taken.delete(map);
+            for (const node of now.values()) depart(node);
+        });
     };
 }

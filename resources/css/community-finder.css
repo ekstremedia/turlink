@@ -15,6 +15,11 @@
     background: color-mix(in srgb, var(--accent) 13%, transparent);
     color: var(--accent);
 }
+/* The clock's own colours, as on the map. */
+.route-source.in-review {
+    background: var(--gold);
+    color: #102c24;
+}
 .route-source-filter {
     display: flex;
     align-items: center;
@@ -112,6 +117,31 @@
 .route-place-kind strong {
     display: block;
 }
+/* It waits for a reviewer, and was approved a moment ago. */
+.route-decision {
+    display: grid;
+    gap: 8px;
+}
+.route-suggested {
+    display: block;
+    width: fit-content;
+    border-radius: 6px;
+    padding: 1px 6px;
+    background: var(--gold);
+    color: #102c24;
+    font-size: 0.75rem;
+    line-height: 1.125rem;
+    font-weight: 600;
+    transition:
+        background-color var(--t-screen) var(--ease),
+        opacity var(--t-screen) var(--ease);
+}
+.route-suggested:is(.approved, .fading) {
+    background: var(--approved);
+}
+.route-suggested.fading {
+    opacity: 0;
+}
 .walker-place .square {
     color: var(--accent);
 }
@@ -176,6 +206,16 @@
     color: var(--ink);
     font: 0.875rem/1.35 var(--font);
     overflow-wrap: anywhere;
+}
+/* Over all that stands on the map, placed in the window (`map/top-layer.ts`). */
+.route-place-tooltip[popover] {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    overflow: visible;
+}
+.route-place-tooltip::backdrop {
+    display: none;
 }
 .route-place-tooltip::after {
     content: '';

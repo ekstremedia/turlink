@@ -169,7 +169,7 @@ test('every site gets the accounts of the main checkout’s .env, and a later ru
     const env = join(main, '.env');
     const before = readFileSync(env, 'utf8');
     const directory = site('trial');
-    assert.equal(setting(directory, 'TEST_USER_PASSWORD'), '', 'the main checkout has none');
+    assert.equal(setting(directory, 'TEST_USER_PASSWORD'), undefined, 'the main checkout has none');
     assert.equal(setting(directory, 'TEST_USER_USERNAME'), 'testtestesen');
 
     const accounts = [
@@ -178,6 +178,7 @@ test('every site gets the accounts of the main checkout’s .env, and a later ru
         'TEST_ADMIN_USERNAME=walker',
         'TEST_ADMIN_EMAIL=walker@example.com',
         "TEST_ADMIN_PASSWORD='made up 2'",
+        'TEST_FRIEND_PASSWORD="made up 3"',
     ];
     writeFileSync(env, `${before}${accounts.join('\n')}\n`);
     const processes = running(directory);
@@ -225,7 +226,7 @@ test('a site whose branch cannot make the accounts starts without them, and says
 });
 
 // Run from a checkout whose script is older, a new site would quietly miss what its own branch copies.
-test('the test user’s requests are added to a running site when the main checkout has both accounts', async (t) => {
+test('the test user’s requests are added to a running site when the main checkout has an administrator', async (t) => {
     const { root, main, git, ok, tool, read } = await scratch(t);
     const script = join(main, 'bin/example-data.mjs');
     write(script, `#!/bin/sh\necho "review $*" >> "${root}/app.log"\n[ ! -f "${root}/review.fails" ]\n`, 0o755);
@@ -236,8 +237,15 @@ test('the test user’s requests are added to a running site when the main check
     assert.doesNotMatch(read('app.log'), /^review/m);
 
     const env = join(main, '.env');
-    writeFileSync(env, `${readFileSync(env, 'utf8')}TEST_USER_PASSWORD=a\nTEST_ADMIN_PASSWORD=b\n`);
+    writeFileSync(env, `${readFileSync(env, 'utf8')}TEST_ADMIN_NAME=Boss\nTEST_ADMIN_USERNAME=boss\n`);
     ok(tool, 'site', { args: ['name=trial'] });
+    assert.doesNotMatch(read('app.log'), /^review/m, 'the administrator is not filled in');
+    writeFileSync(env, `${readFileSync(env, 'utf8')}TEST_ADMIN_EMAIL=boss@example.com\n`);
+    // Nobody has a password in .env: the app makes them.
+    assert.match(
+        ok(tool, 'site', { args: ['name=trial'] }).stdout,
+        /^passwords: make accounts name=trial, every address: make info name=trial$/m,
+    );
     const directory = realpathSync(join(root, 'turlink-web-trial'));
     assert.ok(read('app.log').includes(`review turlink_wtrial ${directory}\n`));
 

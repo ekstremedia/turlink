@@ -81,9 +81,12 @@ you chose and open `/en/admin`.
 
 ### Accounts that are always there
 
-To skip all that on your own sites, fill in the `TEST_USER_…` and `TEST_ADMIN_…` lines of `.env`, four for each
-account. The first is an ordinary test user, the second an administrator. Leave a password empty to go without that
-account. Use passwords you have nowhere else.
+To skip all that, use the accounts your own sites start with. `testtestesen` is an ordinary test user and
+`vennvennesen` a second one. For an administrator, fill in the name, username and email of `TEST_ADMIN_…` in `.env`.
+
+Each site makes up a password for each account and keeps it in `.env.accounts`, which Git ignores. To have the same
+password on every site, set `TEST_USER_PASSWORD`, `TEST_FRIEND_PASSWORD` or `TEST_ADMIN_PASSWORD` in `.env` before the
+account is made. Use passwords you have nowhere else.
 
 The accounts are made when the containers start, by `make deploy` and `make fresh`, and on every
 [worktree site](#a-site-for-a-worktree), which takes these lines from the main checkout's `.env`. For a site you run
@@ -91,14 +94,14 @@ with Cargo, use `cargo run -- dev:accounts`. An account that is there already ke
 works with a local `APP_ENV`, `APP_URL` and database, and never on the machine that runs the live site.
 
 The login page of these sites has a button that signs you in as the administrator, on your own machine only.
-`make accounts` lists the site's accounts, with the passwords in `.env` that still open them. It shows them in the
-terminal, so do not paste the output anywhere.
+`make accounts` lists the site's accounts and their passwords. One that was changed on the site, or that belongs to an
+account you made yourself, is `unknown`. Do not paste the list anywhere.
 
-With both accounts filled in, every worktree site also starts with something to try things on, the same for everybody:
+With an administrator filled in too, every worktree site also starts with something to try things on, the same for
+everybody:
 
 - **Walks.** The administrator and the test user have some each, all made from `gpx/Trollstien.gpx`.
-- **A friend.** A second test user, `vennvennesen`, is the administrator's friend and shares a walk with them. The
-  password is the test user's.
+- **A friend.** The second test user, `vennvennesen`, is the administrator's friend and shares a walk with them.
 - **Requests to answer.** The test user has sent the administrator a friend request, suggested a route, and added four
   photos to a route of the administrator's: two along it, and one each on a parking and a water marker. The friend has
   suggested a change to that route and reported a fallen tree on it. All but the friend request wait at
@@ -229,6 +232,7 @@ Run these in the worktree while you work on it:
 | `make dev` | Starts the site, and Vite beside it until you press Ctrl-C. Changes in Vue, TypeScript and CSS show at once, without a build |
 | `make site` | Builds what changed, runs new migrations and restarts the site if it has to. Use it after a change in Rust or `lang/`, also while `make dev` runs in another terminal. When nothing changed it takes a few seconds |
 | `make site-reset` | Asks first, then empties this worktree's own database and fills it as on a new site. Settings and builds stay |
+| `make info` | Shows the site’s addresses, mail, database and logs, and the other sites. Works in the main checkout too |
 | `make site-status` | Shows what is running |
 
 After a change in `crates/`, start `make dev` again. Once it has ended, the site shows the frontend that was built last,

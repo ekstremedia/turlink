@@ -89,6 +89,21 @@ describe('comparing two approved or proposed lines', () => {
         expect(unchanged.textContent).toContain(nb['admin.reviews.identical']);
     });
 
+    it('shows a version copied from the public routes, which comes without the private checks', () => {
+        const { checks: _, ...copied } = base;
+        const proposed = { ...copied, places: [parking, toilet] };
+        const host = mountPage(ReviewSnapshot, { previous: copied, proposed, tilesUrl: '/tiles' });
+        expect(host.querySelector('[data-testid="review-new-place"]')).toBeTruthy();
+        expect(host.querySelector('.review-totals')).toBeTruthy();
+        expect(host.querySelector('.review-checks')).toBeNull();
+        const checked = mountPage(ReviewSnapshot, {
+            previous: null,
+            proposed: { ...base, checks: ['no_height'] },
+            tilesUrl: '/tiles',
+        });
+        expect(checked.querySelector('.review-checks')?.textContent).toContain(nb['admin.reviews.check.no_height']);
+    });
+
     it('links each addition in the summary, keeps the note and groups the unchanged pin separately', () => {
         const shelter: Place = { ...toilet, kind: 'shelter', name: 'Gapahuk', note: 'River view' };
         const cabin: Place = { ...toilet, lon: 10.003, kind: 'hut', name: null };

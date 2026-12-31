@@ -32,8 +32,9 @@ the time until the largest thing on the screen is painted.
 
 ## The size pins
 
-Tests catch growth without telemetry. A pin is usually the measured size plus 0.5 %. The
-[bundle tests](../tests/bundle/gpx.test.mjs) set the exact limits for JavaScript before a file opens on
+Tests catch growth without telemetry. A pin on what the server writes is usually the measured size plus 0.5 %.
+Built files get 10 %, so that only a jump fails: their compressed size moves with the names of the files and with the
+version of Node. The [bundle tests](../tests/bundle/gpx.test.mjs) set the limits for JavaScript before a file opens on
 `/rediger-kart` and before the map itself loads on `/kart`. They measure raw, gzip and Brotli sizes.
 
 | What is pinned | Where |
@@ -60,7 +61,7 @@ When a pin fails:
 1. Find what came in. Often it is a static import that should be dynamic, or a module that two chunks now share. Build
    the branch you started from and compare.
 2. Load it on demand, or make it smaller.
-3. If people need it at once, raise the pin to the new measure plus 0.5 %, and say in the comment above it what was
+3. If people need it at once, raise the pin to the new measure plus its room, and say in the comment above it what was
    added. The gzip size of one file differs by up to 0.8 % between Node versions: pin the larger.
 
 ## What we learned

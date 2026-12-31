@@ -732,6 +732,10 @@ A page on a developer's site can be told when to read again. `GET /account/updat
 on the WebSocket `/updates`, or `204` where this is off, as it always is in production. `POST /account/updates/auth`
 signs in to it. The only message is `changed`, and the page then reads again. Apps ask instead.
 
+A page that shows a public route also joins `private-routes.{uuid}`, which any account may. It says `changed` when a
+reviewer has decided something about the route, never what or by whom. Without the socket, somebody with a photo in
+review on the open route asks once a minute.
+
 On `/account`, `GET trips/shared` also gives `seen_through`. Sent as `X-Seen-Through` with `POST trips/shared/seen`, it
 marks only what the person has seen. It is valid for ten minutes.
 
@@ -881,6 +885,7 @@ Yes uploads each with the ordinary routes: `PUT`, batches, `PATCH`.
 | --- | --- | --- |
 | `GET`, `POST route-plans`, `GET`, `PUT`, `DELETE route-plans/{id}` | 30 `POST` and `PUT` a minute | A private library of routes |
 | `GET`, `POST contributed-routes`, `GET`, `PUT`, `DELETE contributed-routes/{id}`, `POST contributed-routes/{id}/withdraw` | 20 `POST` and `PUT` an hour | Routes suggested for everybody |
+| `GET routes-in-review`, `GET routes-in-review/{id}` | | Your own new routes that wait for a reviewer |
 | `GET contributed-routes/{id}/edit` | | Read the published version to edit |
 | `POST contributed-routes/{id}/revisions` | Shares the 20 submissions an hour above | Suggest changes to an existing public route |
 | `GET /api/routes/{id}/history?before=` | 120 a minute | Approved versions, newest first |
@@ -936,6 +941,9 @@ photo UUIDs. Anonymous submissions and older uncredited photos have no byline. T
 on plans and trips when known. Check it and the pin against [hidden zones](privacy.md#route-photos) before
 submitting selected photos, including on retries.
 
+On a public route your own list also has `places` while a change you sent in is in review: what it adds, or puts
+somewhere new, each with `{ kind, name, note, lon, lat }`. It is left out when there is none, and nobody else gets it.
+
 Upload one photo per `POST`. If the reply is lost, check the list before sending again. A second upload makes
 another copy. Along with the pin fields, send these values.
 
@@ -989,6 +997,10 @@ A suggestion is a copy. The trip or plan it was made from stays private, and a p
 - Each account can submit ten versions in 24 hours, including proposed edits to other people's routes.
   Repeating a new submission or an owner update after a lost reply does not count again.
   A `429` gives the wait in seconds in `Retry-After`.
+- `GET routes-in-review` has the new ones that wait for a reviewer, newest first and at most 100, as `routes`: rows like
+  those of a [search](#search), with `follow` false. `GET routes-in-review/{id}` answers like the preview of a public
+  route, with `waiting: true` and the whole line in `lines`. Once decided on, or withdrawn, a route is in neither and the
+  second is `404`. A change to a public route is not a new one.
 - `withdraw` takes the route off the map. `DELETE` erases it.
 
 ### Suggest changes to a published route

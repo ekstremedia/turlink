@@ -60,7 +60,10 @@ import RouteCredit from './RouteCredit.vue';
 import RouteHead from './RouteHead.vue';
 import RoutePreview from './RoutePreview.vue';
 import { cut, followedId, lookedAt } from '../../routes/parts';
+import { onRouteDecided } from '../../routes/decided';
 import RouteRow from './RouteRow.vue';
+import { matchesSearch } from '../../record/format';
+import { routesInReview } from '../../routes/in-review';
 import '../../../css/community-finder.css';
 import type { RouteSource } from '../../routes/client';
 
@@ -102,8 +105,10 @@ function before() {
     const south = view.south - (view.north - view.south) * under;
     return { ...view, west, south };
 }
+const reviews = routesInReview(props.ctl, client.may);
 const model = createRouteFinder({
     client,
+    review: reviews.open,
     map: {
         view: () => props.view.box,
         before,
@@ -170,6 +175,7 @@ watch(
     },
     { immediate: true },
 );
+const waitingRow = () => !!state.selected && isListed(state.selected) && !!state.selected.waiting;
 const shownPreviewId = computed(() => {
     if (!inView.value) return null;
     if (state.preview) return state.preview.result.id;
@@ -177,7 +183,81 @@ const shownPreviewId = computed(() => {
     if (state.selected && !state.framePreview && state.previewStatus === 'loading') return state.selected.id;
     return null;
 });
-watch(shownPreviewId, (id) => emit('preview', id), { immediate: true });
+watch(
+    shownPreviewId,
+    (id) => {
+        app.openRoute = id ?? undefined;
+        // The address of one in review would open nothing for anybody else.
+        emit('preview', state.preview?.waiting || waitingRow() ? null : id);
+    },
+    { immediate: true },
+);
+onBeforeUnmount(
+    onRouteDecided(({ id, polled }) => {
+        if (reviews.rows.value.some((one) => one.id === id)) void readReviews();
+        else if (!polled && id === shownPreviewId.value) void model.refresh();
+    }),
+);
+/**
+ * What waits for a reviewer is read as the public view comes before the person, and again when an admin's count of it changes.
+ * What was approved meanwhile is found among the public ones before it goes from here.
+ */
+const readReviews = () =>
+    reviews.load(async (decided) => {
+        const { selected, preview } = state;
+        if (preview?.waiting && decided.some(({ id }) => id === selected?.id)) await model.refresh();
+        await model.renew();
+    });
+watch(reviews.rows, (rows) => (state.inReview = rows));
+/** An admin decided on the one on show. Where the sender has sent another version since, that is what is to be read. */
+async function decidedHere(stale: boolean) {
+    await readReviews();
+    if (stale && state.preview?.waiting && reviews.rows.value.some(({ id }) => id === state.selected?.id))
+        model.retry();
+}
+watch(
+    () => {
+        const { account } = app;
+        if (!app.ready || account.kind !== 'account') return null;
+        const asks = props.open && props.tab === 'public' && app.recorder.phase === 'idle';
+        return [account.owner, asks, account.me.admin === true && account.me.badges?.pending_reviews] as const;
+    },
+    (now, before) => {
+        if (now?.[0] !== before?.[0]) reviews.forget();
+        if (now?.[1] && now.join() !== before?.join()) void readReviews();
+    },
+    { immediate: true },
+);
+/** The account was told of something, which for a sender can be a decision. */
+const hinted = () => reviews.rows.value.length && onShow() && void readReviews();
+window.addEventListener('turlink:shares', hinted);
+const online = () => reviews.unread() && onShow() && void readReviews();
+window.addEventListener('online', online);
+onBeforeUnmount(() => {
+    window.removeEventListener('online', online);
+    window.removeEventListener('turlink:shares', hinted);
+    reviews.forget();
+});
+/** Those that match what is asked for, less any that the public list has by now. */
+const inReview = computed(() => {
+    if (state.source === 'catalogue') return [];
+    const found = new Set(state.results?.map(({ id }) => id));
+    return state.inReview.filter(
+        (one) =>
+            !found.has(one.id) &&
+            state.activities.includes(one.activity) &&
+            matchesSearch(state.text, titleOf(one, i18n)),
+    );
+});
+/** The list has those that the map shows, or with a name typed all of them. */
+const listedReviews = computed(() => {
+    const box = props.view.box;
+    if (state.text.trim() || !box) return inReview.value;
+    return inReview.value.filter(
+        ({ bounds: [west, south, east, north] }) =>
+            west <= box.east && east >= box.west && south <= box.north && north >= box.south,
+    );
+});
 const beside = inject(ROUTE_PREVIEW, null);
 /** Leave the preview in place behind the normal Friends dialog. Only the form's submit sends a request. */
 function addAuthor(username: string) {
@@ -206,6 +286,7 @@ const routeLine = computed(() => {
 watch(routeLine, (line) => beside && (beside.routeLine = line), { immediate: true });
 onBeforeUnmount(() => {
     gone = true;
+    app.openRoute = undefined;
     emit('preview', null);
     if (beside) beside.routeLine = beside.startAt = null;
     chosen.set(props.ctl, [...state.activities]);
@@ -260,7 +341,7 @@ watch(
     () => state.preview,
     (preview) => {
         if (!preview) return;
-        favourites.renew(preview);
+        if (!preview.waiting) favourites.renew(preview);
         // Only where the favourite was pressed: an outing chosen in a list or named by a link is meant itself.
         const { selected } = state;
         if (!selected || !('itself' in selected) || !selected.itself || linked()) return;
@@ -280,7 +361,7 @@ const unsaved = (why: Trouble) => (why === 'full' ? t('routes.favourite.full') :
 /** The star beside the ✕: of the whole of what is previewed, once it is known whether that is a favourite. */
 const star = computed<PanelStar | undefined>(() => {
     const preview = state.preview;
-    if (!preview || !favourites.list()) return;
+    if (!preview || preview.waiting || !favourites.list()) return;
     const on = favourites.has(preview.result);
     return {
         on,
@@ -557,7 +638,7 @@ watch(marker, (now) => {
 const lifted = computed(() => (row.value ? [row.value] : marker.value));
 // What the map is given, while the public view is before the person: each route of the list, and which paths to draw.
 const onShow = () => props.open && props.tab === 'public';
-const spots = computed(() => (onShow() ? (state.results ?? []).map(spot) : []));
+const spots = computed(() => (onShow() ? [...inReview.value, ...(state.results ?? [])].map(spot) : []));
 /** No more rows are coming for what is on show: until then, what a name has found only grows on the map. */
 const whole = computed(() => state.status !== 'loading' && state.rest !== 'coming');
 // Made once too: the list of them is handed over again with every piece that is added.
@@ -580,6 +661,7 @@ function spot(result: SearchResult): Spot {
                           revision: result.community_revision,
                           line: result.walker_path,
                           activity: result.activity,
+                          waiting: 'waiting' in result,
                       },
                   }
                 : { route: result.route_id, covers: result.covers_route };
@@ -615,6 +697,7 @@ const chosenLine = computed(() => {
         bounds: preview.result.bounds,
         full: state.full ?? undefined,
         ...(preview.community ? { community: true } : {}),
+        ...(preview.waiting ? { waiting: true } : {}),
         course,
     };
 });
@@ -1322,6 +1405,25 @@ onBeforeUnmount(() => heard?.removeEventListener('keydown', onKey));
                         {{ under.label }}
                     </button>
 
+                    <!-- What waits for a reviewer comes first, for the one who sent it and for an admin. -->
+                    <div
+                        v-if="listedReviews.length"
+                        class="route-rows"
+                        role="list"
+                        :aria-label="t('photos.pending')"
+                        data-testid="route-in-review"
+                    >
+                        <RouteRow
+                            v-for="result in listedReviews"
+                            :key="result.id"
+                            role="listitem"
+                            :row="listed(result)"
+                            :testid="`route-row-${result.id}`"
+                            :lifted="pointed.has(result.id)"
+                            @press="model.select(result.id)"
+                            @point="(on: boolean) => point(on ? result.id : null)"
+                        />
+                    </div>
                     <div
                         v-if="count"
                         class="route-results comes"
@@ -1442,6 +1544,7 @@ onBeforeUnmount(() => heard?.removeEventListener('keydown', onKey));
                 :star="star"
                 :warned="beside?.warnedAlong"
                 :wait="beside?.startWait"
+                :decided="decidedHere"
                 @reveal="!props.open && ctl.openPanel('finder')"
                 @friend="addAuthor"
                 @point="pointPart"

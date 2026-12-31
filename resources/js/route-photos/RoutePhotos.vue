@@ -29,6 +29,7 @@ import {
     type Photo,
     type PhotoTarget,
 } from './client';
+import type { Mark } from './marks';
 import { PhotoError, positioner, prepare, type PhotoPlace, type PhotoRoute } from './prepare';
 import '../../css/route-photos.css';
 
@@ -41,6 +42,11 @@ const props = defineProps<{
     initialIds?: string[];
     selectedId?: string;
     reviews?: Photo[];
+    /** What the route shows, and which of it was approved a moment ago. */
+    album?: Photo[];
+    marks?: ReadonlyMap<string, Mark>;
+    /** Counts the decisions of reviewers about this route while it is open. */
+    decided?: number;
 }>();
 const emit = defineEmits<{
     close: [];
@@ -70,6 +76,10 @@ const photos = computed(() => {
     for (const item of gallery.value) if (!remaining.has(item.id)) remaining.set(item.id, item);
     for (const item of props.reviews ?? []) {
         if (!remaining.has(item.id)) remaining.set(item.id, item);
+    }
+    // One that was just approved has left the queue, and may not be in the public list that was read before.
+    for (const item of props.album ?? []) {
+        if (props.marks?.has(item.id) && !remaining.has(item.id)) remaining.set(item.id, item);
     }
     const group: Photo[] = [];
     for (const id of initial) {
@@ -210,6 +220,28 @@ async function start() {
     const first = props.selectedId ? photos.value.find((item) => item.id === props.selectedId) : photos.value[0];
     if (!unavailable.value && first && initial.has(first.id)) void select(first);
 }
+/** A reviewer decided something while the gallery is open. Nothing that is being edited or sent is disturbed. */
+async function reread() {
+    const account = session.value;
+    const still = () => open.value && !busy.value && !loading.value && mode.value === 'view' && !pending.value.length;
+    if (!still()) return;
+    try {
+        const [shared, rows] = await Promise.all([
+            publicPhotos(props.target, life.signal),
+            account ? ownPhotos(account, props.target) : [],
+        ]);
+        checkSession();
+        if (!still() || session.value !== account) return;
+        mine.value = rows;
+        gallery.value = shared;
+    } catch {
+        // What is shown was right a moment ago, and an action on it is checked by the server.
+    }
+}
+watch(
+    () => props.decided,
+    () => isPublic.value && void reread(),
+);
 onMounted(() => {
     window.addEventListener('storage', checkSession);
     window.addEventListener('pageshow', checkSession);
@@ -275,7 +307,10 @@ function src(photo: Photo, size: 'thumbnail' | 'image') {
     const path = owned.value.has(photo.id) ? '/account/route-photos' : '/api/routes/photos';
     return `${path}/${photo.id}/${size}`;
 }
+/** Nothing is said of a photo that is public, but for the moment after its approval. */
 function reviewLabel(photo: Photo) {
+    if (props.marks?.has(photo.id)) return base.t('photos.approved');
+    if (!photo.review || photo.review === 'accepted') return '';
     return photo.review === 'pending' ? base.t('photos.pending') : base.t('photos.rejected');
 }
 function label(number: number) {
@@ -531,13 +566,13 @@ async function apply() {
                                     loading="lazy"
                                     decoding="async"
                                 />
-                                <span v-if="photo.review && photo.review !== 'accepted'" class="photo-status">{{
+                                <span v-if="reviewLabel(photo)" class="photo-status" :class="marks?.get(photo.id)">{{
                                     reviewLabel(photo)
                                 }}</span>
                             </button>
                         </div>
                         <template v-if="active">
-                            <strong v-if="active.review && active.review !== 'accepted'" class="photo-status">{{
+                            <strong v-if="reviewLabel(active)" class="photo-status" :class="marks?.get(active.id)">{{
                                 reviewLabel(active)
                             }}</strong>
                             <div v-if="mode === 'view'" class="photo-nav">

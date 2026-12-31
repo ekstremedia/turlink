@@ -1552,6 +1552,57 @@ describe('a preview', () => {
         expect([finder.sent.length, finder.state.previewStatus]).toEqual([6, 'stale']);
     });
 
+    it('is read again without a word of loading, and changes only for a new version', async () => {
+        const finder = await opened();
+        finder.model.select(uuid(1));
+        await settle();
+        const { state } = finder;
+        const [shown, sent] = [state.preview, finder.sent.length];
+        void finder.model.refresh();
+        expect(state.previewStatus).toBe('ready');
+        await settle();
+        expect(state.preview).toBe(shown);
+        expect(finder.sent.length).toBe(sent + 1);
+        finder.queue.push('offline');
+        await finder.model.refresh();
+        expect([state.preview, state.previewStatus]).toEqual([shown, 'ready']);
+        finder.queue.push({ body: previewOf(1, '13') }, { body: wholeOf(1, '13') });
+        await finder.model.refresh();
+        await settle();
+        expect([state.preview?.revision, state.previewStatus, !!state.full]).toEqual(['13', 'ready', true]);
+        // Taken down.
+        finder.queue.push({ status: 404, body: { message: 'api.error.not_found' } });
+        await finder.model.refresh();
+        expect([state.preview, state.previewStatus]).toEqual([null, 'not_found']);
+    });
+
+    it('is read for each decision, also while an answer from before it is on its way', async () => {
+        const finder = await opened();
+        finder.model.select(uuid(1));
+        await settle();
+        const give = finder.hold();
+        const early = finder.model.refresh();
+        await settle();
+        finder.queue.push({ body: previewOf(1, '13') }, { body: wholeOf(1, '13') });
+        await finder.model.refresh();
+        expect(finder.state.preview?.revision).toBe('13');
+        give({ body: previewOf(1) });
+        await early;
+        expect(finder.state.preview?.revision).toBe('13');
+    });
+
+    it('that is left while it is read again stays left', async () => {
+        const finder = await opened();
+        finder.model.select(uuid(1));
+        await settle();
+        const give = finder.hold();
+        const reading = finder.model.refresh();
+        finder.model.back();
+        give({ body: previewOf(1, '13') });
+        await reading;
+        expect([finder.state.selected, finder.state.preview]).toEqual([null, null]);
+    });
+
     it('says when the whole line is not to be had, and not once it is asked for again', async () => {
         const finder = await opened();
         finder.queue.push({ body: previewOf(1) }, 'offline');

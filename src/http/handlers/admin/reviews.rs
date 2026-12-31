@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 
 use crate::community_mail;
 use crate::config::tiles::Tiles;
+use crate::http::handlers::api::community_routes::in_review;
 use crate::models::{Action, AdminAction, User};
 use crate::support::{
     Locale, community,
@@ -139,6 +140,7 @@ pub async fn index(
         Some("removed") => "removed",
         _ => "pending",
     };
+    // A link opens what is published of its route or, for a new one, what was sent in, whatever became of it.
     // A published version stays public during review of a newer draft, even if that draft is rejected.
     let published = status == "accepted";
     let sort = listing
@@ -162,14 +164,16 @@ pub async fn index(
                    CASE WHEN r.removed THEN 'removed' ELSE v.status END AS status, v.revision, v.created_at,
                    v.reviewed_by, v.reviewed_at, u.id AS sender_id
               FROM contributed_routes r JOIN contributed_route_versions v
-                ON v.id = CASE WHEN {published} THEN r.published_version ELSE r.latest_version END
+                ON v.id = CASE WHEN {linked} THEN coalesce(r.published_version, r.latest_version)
+                               WHEN {published} THEN r.published_version ELSE r.latest_version END
               LEFT JOIN users uploader ON uploader.id = r.owner_id
               LEFT JOIN users u ON u.id = CASE WHEN v.base_revision IS NULL THEN r.owner_id ELSE v.submitted_by END
              WHERE NOT r.withdrawn AND r.deleted_at IS NULL AND uploader.banned_at IS NULL
                AND (v.status = 'accepted' OR (u.banned_at IS NULL AND (v.base_revision IS NULL OR u.id IS NOT NULL)))
                AND (NOT {linked} OR r.id = {route})
                AND (r.owner_id IS NOT NULL OR r.published_version IS NOT NULL)
-               AND ({status} = 'all' OR ({status} = 'removed' AND r.removed) OR (NOT r.removed AND v.status = {status}))
+               AND ({status} = 'all' OR ({status} = 'removed' AND r.removed)
+                    OR (NOT r.removed AND ({linked} OR v.status = {status})))
                AND ({q} = '' OR v.title ILIKE {pattern} ESCAPE '!' OR u.username ILIKE {pattern} ESCAPE '!'
                     OR r.id::text = {q})
             UNION ALL
@@ -455,6 +459,7 @@ pub struct Decision {
 
 #[derive(db::FromRow)]
 struct Locked {
+    route: Uuid,
     owner_id: Option<i64>,
     submitter: Option<i64>,
     current_base: bool,
@@ -516,7 +521,7 @@ async fn decide_one(
     // submission, including its latest draft, and the owner's notification belongs to that draft.
     let from_publication = action == Action::RemoveRoute && published == Some(version);
     let row = db::query!(
-        "SELECT r.owner_id, v.status, r.published_version, v.id AS latest_version, v.submitted_by AS submitter,
+        "SELECT r.id AS route, r.owner_id, v.status, r.published_version, v.id AS latest_version, v.submitted_by AS submitter,
                 (v.base_revision IS NULL AND r.owner_id IS NOT NULL) OR (e.id IS NOT NULL AND e.banned_at IS NULL AND EXISTS(
                    SELECT 1 FROM contributed_route_versions p WHERE p.id = r.published_version
                       AND p.revision = v.base_revision AND p.status = 'accepted')) AS current_base
@@ -596,7 +601,13 @@ async fn decide_one(
         .await?;
     }
     AdminAction::record_route(admin as u64, action, subject, version).await?;
-    if subject.is_some() {
+    crate::jobs::route_decided([row.route]).await?;
+    if let Some(sender) = subject {
+        // An open list of the sender's own suggestions shows the decision too.
+        let sender = sender as i64;
+        db::query!("SELECT wake_accounts(ARRAY[{sender}::bigint])")
+            .statement()
+            .await?;
         let status = match action {
             Action::ApproveRoute => "accepted",
             Action::RejectRoute => "rejected",
@@ -663,17 +674,18 @@ pub async fn moderate(
         }
     }
     db::transaction(async |_| {
-        let owner = db::query!(
+        let (owner, route) = db::query!(
             "UPDATE route_reports p SET status = {status}, reason = {reason}, expires_on = {expires}::date,
                     reviewed_by = {admin}, reviewed_at = now(), updated_at = now()
               FROM users u WHERE p.id = {id} AND u.id = p.owner_id AND u.banned_at IS NULL
                 AND (p.status = 'pending' OR (p.status = 'accepted' AND {status} = 'resolved'))
                 AND NOT (p.category = 'privacy' AND {status} = 'accepted')
-              RETURNING p.owner_id"
+              RETURNING p.owner_id, p.route_id"
         )
-        .scalar::<i64>()
+        .select_one_as::<(i64, Uuid)>()
         .await?
         .or_abort(409)?;
+        crate::jobs::route_decided([route]).await?;
         AdminAction::record(admin as u64, action, Some(owner as u64), &[]).await?;
         community_mail::moderated(id, status).await
     })
@@ -681,7 +693,17 @@ pub async fn moderate(
     Ok(Json(json!({ "status": status })))
 }
 
-/// Pending map thumbnails for one public route, behind the same guards as individual reviews.
+/// Everybody's new routes in review, for the map and the route finder.
+pub async fn routes() -> laravel::Result<Json<Value>> {
+    Ok(Json(in_review::list(None).await?))
+}
+
+/// One of them, opened on the map. It is no reading of the submission: only the review dialog leaves a receipt.
+pub async fn route(Params(route): Params<String>) -> laravel::Result<Json<Value>> {
+    Ok(Json(in_review::one(parse_id(&route)?, None).await?))
+}
+
+/// Pending map thumbnails and suggested places for one public route, behind the same guards as individual reviews.
 pub async fn route_photos(Params(route): Params<String>) -> laravel::Result<Json<Value>> {
     let route = parse_id(&route)?;
     let publication = publish::photo_publication().await?;
@@ -695,7 +717,8 @@ pub async fn route_photos(Params(route): Params<String>) -> laravel::Result<Json
     )
     .select_as::<Value>()
     .await?;
-    Ok(Json(json!({"photos":photos})))
+    let places = community::suggested_places(route, None).await?;
+    Ok(Json(json!({"photos":photos, "places":places})))
 }
 
 /// Request a small rendition for a queue row and the full image for inspection.
@@ -795,6 +818,7 @@ async fn decide_photos(
         Action::RejectPhoto
     };
     AdminAction::record_photos(admin, action, owners.iter().map(|row| row.0)).await?;
+    crate::jobs::route_decided(owners.iter().map(|row| row.1)).await?;
     let mut feedback = BTreeMap::new();
     for (owner, route, id) in owners {
         feedback.entry((owner, route)).or_insert_with(Vec::new).push(id);

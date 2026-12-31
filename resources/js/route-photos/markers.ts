@@ -1,46 +1,55 @@
 // A route's placed photos only. The gallery and EXIF reader stay out of the map layer.
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import { together } from '../map/together';
+import { lift } from '../map/top-layer';
 import type { LatLon } from '../record/types';
-import { thumbnail, ownPhotos, reviewPhotos, type Photo, type PhotoTarget } from './client';
+import { thumbnail, ownAlbum, reviewAlbum, type Album, type Photo, type PhotoTarget } from './client';
+import type { Mark } from './marks';
 import type { I18n } from '../i18n';
 import { loadCommunityTexts } from '../community';
-import { canMove, settled } from '../motion';
+import { canMove, depart, settled } from '../motion';
 import '../../css/route-photo-markers.css';
 
 export { default as PhotoCarousel } from './PhotoCarousel.vue';
 export { publicPhotos } from './client';
 
 /** Keep the account client out of guest previews and the offline editor. */
-export async function pendingPhotos(
+export async function pendingAlbum(
     target: PhotoTarget,
     signal: AbortSignal,
     retire: () => void,
     admin = false,
-): Promise<Photo[]> {
+): Promise<{ photos: Photo[]; places?: Album['places'] }> {
+    const nothing = { photos: [] };
     try {
         const { libraryAccount } = await import('../route-library/account');
-        if (signal.aborted) return [];
+        if (signal.aborted) return nothing;
         const account = await libraryAccount(signal, retire);
-        if (!account?.current()) return [];
-        const [own, queue] = await Promise.all([ownPhotos(account, target), admin ? reviewPhotos(target, signal) : []]);
-        if (!account.current()) return [];
-        const ids = new Set(queue.map((photo) => photo.id));
+        if (!account?.current()) return nothing;
+        const [own, queue] = await Promise.all([
+            ownAlbum(account, target),
+            admin ? reviewAlbum(target, signal) : undefined,
+        ]);
+        if (!account.current()) return nothing;
+        const queued = queue?.photos ?? [];
+        // An admin gets everybody's, their own among them.
+        const places = queue?.places ?? own.places;
+        const ids = new Set(queued.map((photo) => photo.id));
         const pending = [
-            ...queue,
-            ...own.filter((photo) => photo.review === 'pending' && !ids.has(photo.id)).reverse(),
+            ...queued,
+            ...own.photos.filter((photo) => photo.review === 'pending' && !ids.has(photo.id)).reverse(),
         ];
-        if (pending.length) {
+        if (pending.length || places.length) {
             const check = () => {
                 if (!account.current()) retire();
             };
             window.addEventListener('storage', check, { signal });
             window.addEventListener('pageshow', check, { signal });
         }
-        return pending;
+        return { photos: pending, places };
     } catch {
         // A private request must not prevent the public markers from loading.
-        return [];
+        return nothing;
     }
 }
 
@@ -49,15 +58,18 @@ export interface PhotoPin extends LatLon {
     id: string;
     thumbnail: string;
     pending?: boolean;
+    /** It was approved a moment ago, while it was on show. */
+    mark?: Mark;
 }
 
 /** Only visible, placed pins can appear automatically on a selected route. */
-export function publicPins(photos: Photo[]): PhotoPin[] {
+export function publicPins(photos: Photo[], marks?: ReadonlyMap<string, Mark>): PhotoPin[] {
     return photos.flatMap((photo) => {
         const { id, method, lat, lon } = photo;
-        return method && !photo.place_kind
-            ? [{ id, lat, lon, thumbnail: thumbnail(photo), ...(photo.review === 'pending' ? { pending: true } : {}) }]
-            : [];
+        if (!method || photo.place_kind) return [];
+        const mark = marks?.get(id);
+        const state = photo.review === 'pending' ? { pending: true } : mark && { mark };
+        return [{ id, lat, lon, thumbnail: thumbnail(photo), ...state }];
     });
 }
 
@@ -87,12 +99,24 @@ function image(point: PhotoPin) {
         }
         retried = true;
         setTimeout(() => {
-            if (img.isConnected) img.src = point.thumbnail;
+            // The address changes when the photo is approved.
+            if (img.isConnected) img.src = img.getAttribute('src')!;
         }, 300);
     };
     img.onload = () => img.classList.remove('missing');
     img.src = point.thumbnail;
     return img;
+}
+
+/** An approval shows on a group too, also when others in it still wait. */
+function dress(button: HTMLButtonElement, ids: string[], pins: Map<string, PhotoPin>, i18n: I18n) {
+    const marked = (mark: Mark) => ids.some((id) => pins.get(id)?.mark === mark);
+    const approved = marked('approved');
+    const waiting = !approved && ids.some((id) => pins.get(id)?.pending);
+    button.classList.toggle('just-approved', approved);
+    button.classList.toggle('awaiting-review', waiting);
+    button.classList.toggle('approval-fades', !approved && !waiting && marked('fading'));
+    button.title = approved ? i18n.t('photos.approved') : waiting ? i18n.t('photos.pending') : '';
 }
 
 function control(name: string, label: string) {
@@ -149,9 +173,8 @@ function expand(
             const id = ids[start + i]!;
             const thumb = seen.get(id) ?? image(pins.get(id)!);
             seen.set(id, thumb);
-            button.classList.toggle('awaiting-review', !!pins.get(id)?.pending);
-            button.title = pins.get(id)?.pending ? i18n.t('photos.pending') : '';
-            button.replaceChildren(thumb);
+            dress(button, [id], pins, i18n);
+            if (button.firstChild !== thumb) button.replaceChildren(thumb);
             button.onclick = () => {
                 dismiss();
                 open([id, ...ids.filter((other) => other !== id)]);
@@ -190,17 +213,25 @@ function expand(
             labels();
         })
         .catch(() => {});
+    const middle = anchor.getBoundingClientRect();
     anchor.append(strip);
+    if (lift(strip)) {
+        strip.style.left = middle.left + middle.width / 2 + 'px';
+        strip.style.top = middle.top + middle.height / 2 + 'px';
+    }
     // The surface can be shifted away from a screen edge without moving the point on the route.
     const rect = strip.getBoundingClientRect();
     const frame = anchor.parentElement!.getBoundingClientRect();
     const x = Math.max(0, frame.left + 6 - rect.left) - Math.max(0, rect.right - frame.right + 6);
     const y = Math.max(0, frame.top + 6 - rect.top);
     strip.style.translate = `calc(-50% + ${x}px) calc(-50% + ${y}px)`;
-    return strip;
+    return { strip, draw };
 }
 
-/** Keep the thumbnail attached to the line during motion. Regroup only when the map settles. */
+/**
+ * Keep the thumbnail attached to the line during motion. Regroup only when the map settles. Answers how to take them away,
+ * and with `update` how to change what they show without drawing them anew.
+ */
 export function showPins(
     map: MapLibreMap,
     photos: PhotoPin[],
@@ -215,6 +246,7 @@ export function showPins(
     const label = i18n.t('photos.button');
     let expanded: HTMLElement | undefined;
     let tray: HTMLElement | undefined;
+    let redrawTray: (() => void) | undefined;
     function outside(event: Event) {
         if (!expanded?.contains(event.target as Node)) close();
     }
@@ -222,7 +254,7 @@ export function showPins(
         if (!expanded || !tray) return;
         const button = expanded.querySelector('button')!;
         const leaving = tray;
-        tray = undefined;
+        tray = redrawTray = undefined;
         if (canMove(leaving)) {
             leaving.inert = true;
             void settled(leaving).then(() => leaving.remove());
@@ -234,24 +266,25 @@ export function showPins(
     }
     // Reuse already decoded covers when groups split and rejoin.
     const covers = new Map<string, HTMLImageElement>();
+    function clothe(button: HTMLButtonElement, ids: string[]) {
+        dress(button, ids, pins, i18n);
+        button.ariaLabel = [ids.length > 1 ? `${label} (${ids.length})` : label, button.title]
+            .filter(Boolean)
+            .join(' · ');
+    }
     function marker(ids: string[]) {
         const anchor = document.createElement('div');
         anchor.className = 'photo-anchor';
-        if (arrivals.delete(ids[0]!)) anchor.classList.add('comes', 'from-below', 'photo-arrival');
+        if (arrivals.delete(ids[0]!)) anchor.classList.add('arrives');
         const chosen = selected && ids[0] === photos[0]?.id;
         anchor.dataset.testid = chosen ? 'route-photo-pin' : 'route-photo-marker';
         const button = document.createElement('button');
         button.type = 'button';
-        button.ariaLabel = ids.length > 1 ? `${label} (${ids.length})` : label;
         button.className = chosen ? 'route-photo-marker is-selected' : 'route-photo-marker';
         const id = ids[0]!;
         const cover = covers.get(id) ?? image(pins.get(id)!);
         covers.set(id, cover);
-        if (ids.some((key) => pins.get(key)?.pending)) {
-            button.classList.add('awaiting-review');
-            button.title = i18n.t('photos.pending');
-            button.ariaLabel += ' · ' + button.title;
-        }
+        clothe(button, ids);
         button.append(cover);
         anchor.append(button);
         if (ids.length === 1) {
@@ -270,11 +303,12 @@ export function showPins(
             expanded = anchor;
             button.ariaExpanded = 'true';
             anchor.classList.add('expanded');
-            const strip = expand(anchor, ids, pins, i18n, open, () => {
+            const { strip, draw } = expand(anchor, ids, pins, i18n, open, () => {
                 close();
                 button.focus({ preventScroll: true });
             });
             tray = strip;
+            redrawTray = draw;
             if (focus) strip.querySelector<HTMLButtonElement>('.photo-choice')?.focus({ preventScroll: true });
             document.addEventListener('pointerdown', outside, true);
         }
@@ -297,7 +331,7 @@ export function showPins(
         for (const [id, { anchor }] of visible) {
             const point = pins.get(id)!;
             const { x, y } = map.project([point.lon, point.lat]);
-            anchor.style.transform = `translate(${x}px,${y}px)`;
+            anchor.style.translate = `${x}px ${y}px`;
         }
     }
     function draw() {
@@ -316,7 +350,8 @@ export function showPins(
         const keep = new Set(groups.map((group) => group[0]!));
         for (const [id, { anchor }] of visible) {
             if (keep.has(id)) continue;
-            anchor.remove();
+            if (pins.has(id)) anchor.remove();
+            else depart(anchor);
             visible.delete(id);
         }
         for (const ids of groups) {
@@ -330,20 +365,37 @@ export function showPins(
         }
         move();
     }
+    const placed = () => photos.map(({ id, lat, lon }) => [id, lat, lon].join()).join(';');
+    function update(next: PhotoPin[], added = new Set<string>()) {
+        const before = placed();
+        photos = next;
+        arrivals = new Set([...added, ...next.flatMap(({ id }) => (pins.has(id) ? [] : [id]))]);
+        pins.clear();
+        for (const pin of next) {
+            pins.set(pin.id, pin);
+            // The picture stays until the one at the new address is here.
+            const cover = covers.get(pin.id);
+            if (cover && cover.getAttribute('src') !== pin.thumbnail) cover.src = pin.thumbnail;
+        }
+        if (placed() !== before) draw();
+        for (const { anchor, ids } of visible.values()) clothe(anchor.querySelector('button')!, ids);
+        redrawTray?.();
+    }
     draw();
     map.on('movestart', close);
     map.on('move', move);
     map.on('moveend', draw);
     map.on('resize', draw);
-    return () => {
+    function remove() {
         close();
         map.off('movestart', close);
         map.off('move', move);
         map.off('moveend', draw);
         map.off('resize', draw);
-        for (const { anchor } of visible.values()) anchor.remove();
+        for (const { anchor } of visible.values()) depart(anchor);
         visible.clear();
-    };
+    }
+    return Object.assign(remove, { update });
 }
 
 /** Show the exact point, even when a different photo covers the group. Leave the map camera alone. */

@@ -134,6 +134,8 @@ fn modules(route: &mut Router, locale: Locale) {
     route.post("/reviews/details", reviews::details);
     route.post("/reviews/routes", reviews::decide);
     route.post("/reviews/reports", reviews::moderate);
+    route.get("/reviews/routes", reviews::routes);
+    route.get("/reviews/routes/{route}", reviews::route);
     route.get("/reviews/routes/{route}/photos", reviews::route_photos);
     route.get("/reviews/photos/{photo}", reviews::photo);
     route.post("/reviews/photos", reviews::moderate_photo);

@@ -65,6 +65,7 @@ export function setupMap({
         trim: async (): Promise<Reply> => ({ status: 404 }),
         saveMapChoices: (choices: Record<string, unknown>) => chosen.save(choices),
         logout: async (): Promise<Reply> => (log.logouts++, { status: 204 }),
+        routes: async (): Promise<Reply> => ({ status: 200, body: { routes: [] } }),
         ...browseNothing,
         ...sharesNothing,
         ...friendsNothing,

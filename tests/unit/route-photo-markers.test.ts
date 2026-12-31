@@ -90,6 +90,57 @@ describe('a selected route’s photo markers', () => {
         remove();
     });
 
+    it('turns an approved photo green and then white on the same marker, also in a group and on a new zoom', () => {
+        const waiting = { ...localPin('a', 0), thumbnail: '/private/a', pending: true };
+        const { scene, remove, markers } = mapPins([waiting, localPin('b', 5)]);
+        const [marker] = markers();
+        const cover = marker!.querySelector('img')!;
+        const looks = () =>
+            ['awaiting-review', 'just-approved', 'approval-fades'].filter((name) =>
+                markers()[0]!.classList.contains(name),
+            );
+        expect([looks(), marker!.title]).toEqual([['awaiting-review'], nb['photos.pending']]);
+        const show = (mark?: 'approved' | 'fading') =>
+            remove.update([{ ...localPin('a', 0), ...(mark && { mark }) }, localPin('b', 5)]);
+        show('approved');
+        expect(markers()[0]).toBe(marker);
+        expect(marker!.querySelector('img')).toBe(cover);
+        expect(cover.getAttribute('src')).toBe('/thumbnail/a');
+        expect([looks(), marker!.title]).toEqual([['just-approved'], nb['photos.approved']]);
+        expect(marker!.ariaLabel).toBe(`${nb['photos.button']} · ${nb['photos.approved']}`);
+        scene.fire('moveend');
+        expect(looks()).toEqual(['just-approved']);
+        show('fading');
+        expect([looks(), marker!.title]).toEqual([['approval-fades'], '']);
+        show();
+        expect([looks(), marker!.ariaLabel]).toEqual([[], nb['photos.button']]);
+
+        // One that is approved in a group shows, and the group then waits for the other.
+        remove.update([
+            { ...localPin('a', 0), mark: 'approved' },
+            { ...localPin('c', 0.05), pending: true },
+        ]);
+        expect([markers().length, looks()]).toEqual([1, ['just-approved']]);
+        remove.update([localPin('a', 0), { ...localPin('c', 0.05), pending: true }]);
+        expect(looks()).toEqual(['awaiting-review']);
+        remove();
+        expect(scene.listening()).toBe(0);
+    });
+
+    it('changes the photos of an open group without closing it', () => {
+        const waiting = (id: string) => ({ ...localPin(id, 0), pending: true });
+        const { scene, remove, markers } = mapPins([waiting('a'), waiting('b')]);
+        markers()[0]!.click();
+        const choices = [...scene.container.querySelectorAll('.photo-choice')];
+        remove.update([{ ...localPin('a', 0), mark: 'approved' }, waiting('b')]);
+        expect([...scene.container.querySelectorAll('.photo-choice')]).toEqual(choices);
+        expect(choices.map((choice) => choice.className)).toEqual([
+            'photo-choice just-approved',
+            'photo-choice awaiting-review',
+        ]);
+        remove();
+    });
+
     it('retries a failed cover once and clears the placeholder on load', () => {
         vi.useFakeTimers();
         const { markers, remove } = mapPins([localPin('a', 0)]);

@@ -43,6 +43,7 @@ async fn a_public_edit_preserves_owner_approval_history_and_privacy(app: Applica
     let site = Site::on(&app, Mount::Account);
     let owner = site.person("walker").await?;
     let editor = site.person("editor").await?;
+    let editor_id = editor.id() as i64;
     let session = door(&app, &administrator("reviewer").await?).await;
     let mut first = draft("Park");
     first["show_author"] = json!(true);
@@ -116,6 +117,22 @@ async fn a_public_edit_preserves_owner_approval_history_and_privacy(app: Applica
     let public = app.get(&history).await.json();
     assert_eq!(public["revisions"].as_array().unwrap().len(), 1);
     assert!(!public.to_string().contains("Facilities"));
+    // The suggested place is on the map of its sender and of an administrator, and on nobody else's.
+    let album = format!("/route-photos/for/route/{id}");
+    let queue = format!("/admin/reviews/routes/{id}/photos");
+    let suggested = json!([{"kind":"toilet", "lat":60.002, "lon":10.003, "name":"Facilities", "note":"Open daily"}]);
+    assert_eq!(site.get(&editor, &album).await.json()["places"], suggested);
+    assert_eq!(site.get(&owner, &album).await.json(), json!({"photos":[]}));
+    let waiting = app.get(&queue).with_cookies_from(&session).await.json();
+    assert_eq!(waiting["places"], suggested);
+    db::query!("UPDATE users SET banned_at=now() WHERE id={editor_id}")
+        .statement()
+        .await?;
+    let waiting = app.get(&queue).with_cookies_from(&session).await.json();
+    assert_eq!(waiting["places"], json!([]));
+    db::query!("UPDATE users SET banned_at=NULL WHERE id={editor_id}")
+        .statement()
+        .await?;
     decide(&app, &session, &[next], "approve").await.assert_status(409);
     let details = post(&app, &session, "details", json!({"version":next})).await.json();
     assert_eq!(details["submitter"], editor.id());
@@ -135,6 +152,7 @@ async fn a_public_edit_preserves_owner_approval_history_and_privacy(app: Applica
     assert_eq!(community["author"], owner.username());
     assert_eq!(community["editor"], editor.username());
     assert_eq!(community["revision"], 2);
+    assert_eq!(site.get(&editor, &album).await.json(), json!({"photos":[]}));
     let log = app.get(&history).await.json();
     assert_eq!(log["revisions"][0]["editor"], editor.username());
     assert_eq!(log["revisions"][1]["editor"], owner.username());
@@ -152,6 +170,99 @@ async fn a_public_edit_preserves_owner_approval_history_and_privacy(app: Applica
         .assert_ok();
     app.get(&history).await.assert_status(404);
     site.get(&owner, &open).await.assert_status(404);
+    Ok(())
+}
+
+/// A new route can be found on the map by its sender and an administrator while it waits, and by nobody else.
+#[laravel::test]
+async fn a_new_route_in_review_is_shown_to_its_sender_and_administrators(app: Application) -> laravel::Result<()> {
+    let site = Site::on(&app, Mount::Account);
+    let owner = site.person("walker").await?;
+    let owner_id = owner.id() as i64;
+    let other = site.person("other").await?;
+    let session = door(&app, &administrator("reviewer").await?).await;
+    let sent = site.post(&owner, "/contributed-routes", draft("Park")).await.json();
+    let id = sent["id"].as_str().unwrap();
+    let version = db::query!("SELECT latest_version FROM contributed_routes WHERE id={id}::uuid")
+        .scalar::<i64>()
+        .await?
+        .unwrap();
+    let one = format!("/routes-in-review/{id}");
+    let queue = "/admin/reviews/routes";
+    let ids = |body: Value| -> Vec<Value> {
+        let rows = body["routes"].as_array().unwrap();
+        rows.iter().map(|row| row["id"].clone()).collect()
+    };
+    let queued = async || app.get(queue).with_cookies_from(&session).await;
+
+    let own = site.get(&owner, "/routes-in-review").await;
+    own.assert_header("cache-control", "private, no-store");
+    let row = own.json()["routes"][0].clone();
+    assert_eq!(row["name"], "Park");
+    assert_eq!(row["community_revision"], version.to_string());
+    assert_eq!(row["follow"], false);
+    assert_eq!(row["follow_reason"], "catalogue.follow.in_review");
+    assert_eq!(row["marker"], row["walker_path"][0]);
+    assert_eq!(queued().await.json()["routes"][0], row);
+    let preview = site.get(&owner, &one).await.json();
+    assert_eq!(preview["waiting"], true);
+    assert_eq!(preview["result"]["follow"], false);
+    assert_eq!(preview["community"]["places"][0]["name"], "North");
+    assert_eq!(preview["lines"][0][0], row["marker"]);
+    assert!(preview["community"].get("can_contact").is_none());
+    let opened = app.get(format!("{queue}/{id}")).with_cookies_from(&session).await;
+    assert_eq!(opened.json(), preview);
+    // The apps have the same reads.
+    let api = Site::on(&app, Mount::Api);
+    assert_eq!(ids(api.get(&owner, "/routes-in-review").await.json()), [json!(id)]);
+
+    // Nobody else, neither here, behind the review door nor in what is public.
+    assert_eq!(site.get(&other, "/routes-in-review").await.json(), json!({"routes":[]}));
+    site.get(&other, &one).await.assert_status(404);
+    app.get(format!("/account{one}")).await.assert_status(401);
+    let ordinary = app
+        .post("/login")
+        .form([("email", other.user.email.as_str()), ("password", test_password())])
+        .await;
+    for path in [queue.to_owned(), format!("{queue}/{id}")] {
+        app.get(&path).with_cookies_from(&ordinary).await.assert_status(404);
+    }
+    app.get(format!("/api/routes/{id}")).await.assert_status(404);
+
+    // A banned person's is out of the queue, and so is one that was withdrawn.
+    for (banned, listed) in [(true, 0), (false, 1)] {
+        db::query!("UPDATE users SET banned_at=CASE WHEN {banned} THEN now() END WHERE id={owner_id}")
+            .statement()
+            .await?;
+        assert_eq!(ids(queued().await.json()).len(), listed);
+    }
+
+    // Approved, it is public and waits no more. A change to it is no new route.
+    decide(&app, &session, &[version], "approve_selected").await.assert_ok();
+    assert_eq!(queued().await.json(), json!({"routes":[]}));
+    site.get(&owner, &one).await.assert_status(404);
+    assert!(
+        app.get(format!("/api/routes/{id}"))
+            .await
+            .json()
+            .get("waiting")
+            .is_none()
+    );
+    db::query!("UPDATE contributed_route_versions SET status='pending' WHERE id={version}")
+        .statement()
+        .await?;
+    assert_eq!(site.get(&owner, "/routes-in-review").await.json(), json!({"routes":[]}));
+
+    let second = site.post(&owner, "/contributed-routes", draft("Ridge")).await.json();
+    let path = format!("/contributed-routes/{}", second["id"].as_str().unwrap());
+    assert_eq!(
+        ids(site.get(&owner, "/routes-in-review").await.json()),
+        [second["id"].clone()]
+    );
+    site.post(&owner, &format!("{path}/withdraw"), json!({"revision":1}))
+        .await
+        .assert_ok();
+    assert_eq!(queued().await.json(), json!({"routes":[]}));
     Ok(())
 }
 
@@ -736,7 +847,7 @@ async fn only_approved_routes_show_the_deciding_admin_and_keep_the_date_after_ac
 }
 
 #[laravel::test]
-async fn a_link_from_the_public_map_opens_only_the_published_version_even_with_a_newer_draft(
+async fn a_link_from_the_map_opens_a_new_route_in_review_and_then_only_the_published_version(
     app: Application,
 ) -> laravel::Result<()> {
     let site = Site::on(&app, Mount::Account);
@@ -752,11 +863,14 @@ async fn a_link_from_the_public_map_opens_only_the_published_version_even_with_a
     let link = format!("/admin/turforslag?route={id}");
     let open = async || app.get(&link).with_cookies_from(&a).await;
     let inspect = async || post(&app, &a, "details", json!({"published":version})).await;
+    // With nothing published, it is the one that waits.
     open()
         .await
         .assert_inertia()
         .equals("linkedRoute", true)
-        .equals("total", 0);
+        .equals("rows.0.id", version)
+        .equals("rows.0.status", "pending")
+        .equals("total", 1);
     inspect().await.assert_status(409);
     decide(&app, &a, &[version], "approve_selected").await.assert_ok();
     let detail = inspect().await.json();

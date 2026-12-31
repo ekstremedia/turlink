@@ -325,6 +325,7 @@ export function routePaths(
                 // Whether each set of many has it, also one that is fading out.
                 properties: {
                     ids: ids.join(' '),
+                    ...(ids.every((id) => spots.get(id)?.walker?.waiting) ? { waiting: true } : {}),
                     many0: ids.some((id) => found[0]!.has(id)),
                     many1: ids.some((id) => found[1]!.has(id)),
                 },
@@ -581,11 +582,15 @@ export function routePaths(
         map.removeSource(DOTS);
     }
 
+    /** One that waits for a reviewer has a colour of its own. The national tiles have none. */
+    const tinted = (usual: string, waits: string) =>
+        ['case', ['==', ['get', 'waiting'], true], waits, usual] as unknown as string;
+
     function addLines(set: string, [casing, line]: number[], value: number, at?: number, walker = false) {
         const name = walker ? walkerSet(set) : set;
-        for (const [layer, tint, width] of [
-            [`${name}-casing`, '--ring', casing!],
-            [name, '--found-route', line!],
+        for (const [layer, usual, waits, width] of [
+            [`${name}-casing`, color('--ring'), color('--waiting-ring'), casing!],
+            [name, color('--found-route') || '#8a2f6b', color('--waiting-route'), line!],
         ] as const) {
             map.addLayer(
                 {
@@ -598,7 +603,7 @@ export function routePaths(
                     layout: { 'line-join': 'round', 'line-cap': 'round', visibility: visibility() },
                     paint: {
                         ...(at === undefined ? {} : { 'line-opacity': inFront(at, 1) }),
-                        'line-color': color(tint) || '#8a2f6b',
+                        'line-color': walker && waits ? tinted(usual, waits) : usual || '#fff',
                         'line-width': width,
                         'line-layer-opacity': 0,
                         'line-layer-opacity-transition': { duration: duration() },
@@ -621,9 +626,9 @@ export function routePaths(
                     ? { filter: ['==', ['get', `many${NAMEDS.indexOf(set)}`], true] as unknown as boolean }
                     : {}),
                 paint: {
-                    'circle-color': color('--found-route') || '#8a2f6b',
+                    'circle-color': tinted(color('--found-route') || '#8a2f6b', color('--waiting-route') || '#ffbf5c'),
                     'circle-radius': at === undefined ? radius! : inFront(at, radius!),
-                    'circle-stroke-color': color('--ring') || '#fff',
+                    'circle-stroke-color': tinted(color('--ring') || '#fff', color('--waiting-ring') || '#102c24'),
                     'circle-stroke-width': at === undefined ? casing! : inFront(at, casing!),
                     'circle-opacity': 0,
                     'circle-stroke-opacity': 0,
@@ -655,7 +660,7 @@ export function routePaths(
             view && view.source !== 'catalogue'
                 ? [...spots.values()].filter((s) => s.walker && view!.activities.includes(s.walker.activity))
                 : [];
-        walkerStamp = rows.map((s) => s.id + '/' + s.walker!.revision).join();
+        walkerStamp = rows.map((s) => s.id + '/' + s.walker!.revision + (s.walker!.waiting ? '*' : '')).join();
         if (map.getSource('position-ring')) drawWalkers();
         offer();
     }
@@ -677,7 +682,7 @@ export function routePaths(
             type: 'FeatureCollection' as const,
             features: rows.map(({ id, name, walker }) => ({
                 type: 'Feature' as const,
-                properties: { route: id, name, activity: walker!.activity },
+                properties: { route: id, name, activity: walker!.activity, ...(walker!.waiting && { waiting: true }) },
                 geometry: { type: 'LineString' as const, coordinates: walker!.line },
             })),
         };

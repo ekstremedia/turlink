@@ -7,6 +7,13 @@ import RouteLibrary from '../../resources/js/route-library/RouteLibrary.vue';
 import { mountPage } from './mount';
 
 const api = vi.hoisted(() => vi.fn<RouteApi['routes']>());
+const socket = vi.hoisted(() => ({ hint: undefined as undefined | (() => Promise<void>), stop: vi.fn() }));
+vi.mock('../../resources/js/record/updates', () => ({
+    listen: (_api: unknown, _current: unknown, reconcile: (fresh: () => boolean) => Promise<void>) => {
+        socket.hint = () => reconcile(() => true);
+        return socket.stop;
+    },
+}));
 vi.mock('../../resources/js/community', () => ({ loadCommunityTexts: async (i: unknown) => i }));
 vi.mock('../../resources/js/route-library/account', () => ({
     libraryAccount: async () => ({ id: 4, api: { routes: api }, current: () => true }),
@@ -144,4 +151,26 @@ it('counts the live edition and the latest decision, and filters and pages witho
     await nextTick();
     expect(titles()).toEqual([pending.title, 'River']);
     expect(api).toHaveBeenCalledOnce();
+});
+
+it('shows a decision in the open list, and leaves a filter that has nothing more', async () => {
+    const inbox = (routes: object[]) => ({ status: 200, body: { open: true, terms: 'v1', routes } });
+    api.mockResolvedValueOnce(inbox([pending, lake]));
+    const host = mountPage(RouteLibrary, { request: 'submissions', tilesUrl: '/tiles' });
+    await vi.waitFor(() => expect(host.querySelectorAll('article')).toHaveLength(2));
+    await vi.waitFor(() => expect(socket.hint).toBeDefined());
+    button(host, 'suggestion-filter-pending').click();
+    await nextTick();
+    expect(host.querySelectorAll('article')).toHaveLength(1);
+    api.mockResolvedValueOnce(inbox([{ ...pending, status: 'accepted', published: true }, lake]));
+    await socket.hint!();
+    await nextTick();
+    const [first] = host.querySelectorAll('article');
+    expect(host.querySelectorAll('article')).toHaveLength(2);
+    expect(first!.querySelector('.plan-status')?.textContent?.trim()).toBe(nb['community.editor.status.accepted']);
+    // An answer that failed leaves the list alone.
+    api.mockResolvedValueOnce({ status: 500 });
+    await socket.hint!();
+    await nextTick();
+    expect(host.querySelectorAll('article')).toHaveLength(2);
 });

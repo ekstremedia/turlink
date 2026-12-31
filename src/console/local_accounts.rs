@@ -1,19 +1,21 @@
-//! The accounts every developer's own site has: a test user, and the developer as an administrator.
+//! The accounts every developer's own site has: a test user, a friend for it, and the developer as an administrator.
 //!
 //! ```shell
 //! turlink-web dev:accounts          # make them
-//! turlink-web dev:accounts --list   # show every account of this site, with the passwords that .env knows
+//! turlink-web dev:accounts --list   # show every account of this site, with the passwords it knows
 //! ```
 //!
 //! `make worktree`, `make site`, the Docker stack's start, `make deploy` of that stack and `make fresh` run it. The
-//! accounts are in `.env` (`config::local_accounts`), and one that is not filled in is not made. **Never on
-//! production:** see [`refusal`].
+//! accounts are in `.env` (`config::local_accounts`), and one that is not filled in is not made. One without a password
+//! there gets a random one, kept in [`SAVED`] for the list. **Never on production:** see [`refusal`].
 
-use std::path::Path;
+use std::collections::BTreeMap;
+use std::io::{ErrorKind, Write as _};
+use std::path::{Path, PathBuf};
 
 use laravel::config::Section;
 use laravel::config::database::{ConnectionConfig, Source};
-use laravel::console::{Console, command};
+use laravel::console::{Console, command, escape_markup};
 use laravel::hash;
 use laravel::model::create;
 
@@ -27,13 +29,17 @@ use crate::support::dev_site;
 /// Only the machine that runs the live site has this file (`native_config` in `bin/lib/workspace.sh`).
 const LIVE_SITE: &str = "/etc/supervisor/conf.d/turlink-web.conf";
 
-/// Make the test user and the administrator of .env, on a developer's own machine only.
+/// The passwords made here, by username, in the checkout. Git ignores it, and only its owner can read it. Not in `.env`,
+/// which a worktree's site copies its accounts from: every site has passwords of its own.
+const SAVED: &str = ".env.accounts";
+
+/// Make the test users and the administrator of .env, on a developer's own machine only.
 ///
-/// An account that is there already keeps its password and all it has. The output names neither of them, unless a
-/// person asks for the list.
+/// An account that is there already keeps its password and all it has. The output names none of them, unless a person
+/// asks for the list.
 #[command("dev:accounts")]
 pub async fn create_accounts(
-    /// Show the accounts of this site and the passwords in .env, and make none.
+    /// Show the accounts of this site and the passwords this site knows, and make none.
     #[arg(long)]
     list: bool,
     accounts: Section<LocalAccounts>,
@@ -57,37 +63,180 @@ pub async fn create_accounts(
         return show(&accounts, console).await;
     }
 
-    let tester = ensure("The test user", "TEST_USER_", accounts.tester.as_ref(), false, console).await?;
-    let administrator = ensure(
-        "The administrator",
-        "TEST_ADMIN_",
-        accounts.administrator.as_ref(),
-        true,
-        console,
-    )
-    .await?;
-
-    Ok(u8::from(!(tester && administrator)))
-}
-
-/// Every account, oldest first. The database has only hashes, so a password is shown when the one in `.env` opens it.
-async fn show(accounts: &LocalAccounts, console: &mut Console) -> laravel::Result<u8> {
-    let configured = [&accounts.tester, &accounts.administrator];
-    for user in User::query().order_by(User::id.asc()).get().await? {
-        let ours = configured
-            .iter()
-            .filter_map(|account| account.as_ref())
-            .find(|account| account.username == user.username);
-        let password = match ours {
-            Some(account) if hash::check(&account.password, &user.password).await => account.password.as_str(),
-            Some(_) => "(not the one in .env)",
-            None => "(not in .env)",
-        };
-        let role = if user.is_admin { "admin" } else { "user" };
-        console.line(format!("{role:<6} {:<24} {:<32} {password}", user.username, user.email));
+    let mut passwords = Passwords::read(config.app.base_path.join(SAVED))?;
+    let mut all_there = true;
+    for (who, account, is_admin) in [
+        ("The test user", &accounts.tester, false),
+        ("The second test user", &accounts.friend, false),
+        ("The administrator", &accounts.administrator, true),
+    ] {
+        if let Some(account) = account {
+            all_there &= ensure(who, account, is_admin, &mut passwords, console).await?;
+        }
+    }
+    for (who, settings, account) in [
+        ("The test user", "TEST_USER_", &accounts.tester),
+        ("The administrator", "TEST_ADMIN_", &accounts.administrator),
+    ] {
+        if account.is_none() {
+            console.info(format!(
+                "{who} is not made: fill in {settings}NAME, {settings}USERNAME and {settings}EMAIL in .env."
+            ));
+        }
     }
 
+    Ok(u8::from(!all_there))
+}
+
+/// The passwords of [`SAVED`].
+struct Passwords {
+    path: PathBuf,
+    saved: BTreeMap<String, String>,
+}
+
+impl Passwords {
+    fn read(path: PathBuf) -> laravel::Result<Self> {
+        let saved = match std::fs::read(&path) {
+            Ok(bytes) => serde_json::from_slice(&bytes)?,
+            Err(error) if error.kind() == ErrorKind::NotFound => BTreeMap::new(),
+            Err(error) => return Err(error.into()),
+        };
+
+        Ok(Self { path, saved })
+    }
+
+    /// What `.env` says, or else what was made for the account here.
+    fn of<'a>(&'a self, account: &'a LocalAccount) -> Option<&'a str> {
+        let saved = || self.saved.get(&account.username).map(String::as_str);
+        account.password.as_deref().or_else(saved)
+    }
+
+    /// As [`Self::of`], with a new one when there is none. It is saved before anybody has it, so that an account can
+    /// never have a password that was lost.
+    fn for_new(&mut self, account: &LocalAccount) -> laravel::Result<String> {
+        if let Some(password) = self.of(account) {
+            return Ok(password.to_owned());
+        }
+        let password = User::new_password();
+        self.saved.insert(account.username.clone(), password.clone());
+        // Moved into place whole. A temporary file is its owner's alone, and Git ignores this name too.
+        let directory = self.path.parent().unwrap_or(Path::new("."));
+        let mut file = tempfile::Builder::new()
+            .prefix(".env.accounts.")
+            .tempfile_in(directory)?;
+        file.write_all(&serde_json::to_vec_pretty(&self.saved)?)?;
+        file.persist(&self.path).map_err(|error| error.error)?;
+
+        Ok(password)
+    }
+}
+
+/// Every account, oldest first. The database has only hashes, so a password is shown when one that the site knows opens
+/// the account.
+async fn show(accounts: &LocalAccounts, console: &mut Console) -> laravel::Result<u8> {
+    let config = laravel::config();
+    let passwords = Passwords::read(config.app.base_path.join(SAVED))?;
+    let ours: Vec<&LocalAccount> = [&accounts.tester, &accounts.friend, &accounts.administrator]
+        .into_iter()
+        .flatten()
+        .collect();
+    let mut rows = Vec::new();
+    for user in User::query().order_by(User::id.asc()).get().await? {
+        let mut password = None;
+        if let Some(own) = ours.iter().find(|account| account.username == user.username) {
+            // Its own first. The second test user had the first one's password until each got its own.
+            let others = ours.iter().filter(|account| account.username != user.username);
+            for candidate in std::iter::once(own)
+                .chain(others)
+                .filter_map(|account| passwords.of(account))
+            {
+                if hash::check(candidate, &user.password).await {
+                    password = Some(candidate);
+                    break;
+                }
+            }
+        }
+        rows.push(Row {
+            is_admin: user.is_admin,
+            cells: [
+                if user.is_admin { "admin" } else { "user" }.into(),
+                user.username.to_string(),
+                user.email.to_string(),
+                password.unwrap_or("unknown").into(),
+            ],
+            known: password.is_some(),
+        });
+    }
+
+    console.markup(format!(
+        "\n  <options=bold>Accounts</> <fg=zinc-500>on</> <fg=sky-400>{}</>\n",
+        escape_markup(&config.app.url)
+    ));
+    for line in table(&rows) {
+        console.markup(line);
+    }
+    if rows.iter().any(|row| !row.known) {
+        console.markup(
+            "\n  <fg=zinc-500>The site does not know an unknown password. `turlink-web account:password` with the \
+             username makes a new one.</>",
+        );
+    }
+    console.new_line();
+
     Ok(0)
+}
+
+/// One account in the list: its role, username, address and password.
+struct Row {
+    is_admin: bool,
+    cells: [String; 4],
+    known: bool,
+}
+
+/// The lines of the list, as markup. A password has spaces around it, so that a double-click selects it alone.
+fn table(rows: &[Row]) -> Vec<String> {
+    const HEADERS: [&str; 4] = ["ROLE", "USERNAME", "EMAIL", "PASSWORD"];
+    let widths: [usize; 4] = std::array::from_fn(|column| {
+        let cells = rows.iter().map(|row| row.cells[column].chars().count());
+        cells.chain([HEADERS[column].len()]).max().unwrap_or_default()
+    });
+    let rule = |left: &str, middle: &str, right: &str| {
+        let bars = widths.map(|width| "─".repeat(width + 2)).join(middle);
+        format!("  <fg=zinc-600>{left}{bars}{right}</>")
+    };
+    let line = |cells: [&str; 4], styles: [&str; 4]| {
+        let bar = "<fg=zinc-600>│</>";
+        let cells: [String; 4] = std::array::from_fn(|column| {
+            // Padded outside the markup, which has no width on the screen.
+            let padding = " ".repeat(widths[column] - cells[column].chars().count());
+            format!(" <{}>{}</>{padding} ", styles[column], escape_markup(cells[column]))
+        });
+        format!("  {bar}{}{bar}", cells.join(bar))
+    };
+
+    let mut lines = vec![
+        rule("╭", "┬", "╮"),
+        line(HEADERS, ["fg=zinc-400;options=bold"; 4]),
+        rule("├", "┼", "┤"),
+    ];
+    lines.extend(rows.iter().map(|row| {
+        let role = if row.is_admin {
+            "fg=amber-400;options=bold"
+        } else {
+            "fg=sky-400"
+        };
+        let password = if row.known {
+            "fg=emerald-400;options=bold"
+        } else {
+            "fg=zinc-500"
+        };
+        line(
+            row.cells.each_ref().map(String::as_str),
+            [role, "options=bold", "fg=zinc-400", password],
+        )
+    }));
+    lines.push(rule("╰", "┴", "╯"));
+    lines
 }
 
 /// Why this is not a developer's own site, or `None` when it is. Each reason alone is enough, so that one setting
@@ -131,24 +280,17 @@ fn is_local(connection: &ConnectionConfig) -> bool {
         && matches!(name, "localhost" | "127.0.0.1" | "[::1]" | "postgres")
 }
 
-/// Makes the account unless it is there, and says what became of it. `false` when it is asked for and could not be had.
+/// Makes the account unless it is there, and says what became of it. `false` when it could not be had.
 async fn ensure(
     who: &str,
-    settings: &str,
-    account: Option<&LocalAccount>,
+    account: &LocalAccount,
     is_admin: bool,
+    passwords: &mut Passwords,
     console: &mut Console,
 ) -> laravel::Result<bool> {
-    let Some(account) = account else {
-        console.info(format!(
-            "{who} is not made: fill in the four {settings}… lines of .env."
-        ));
-
-        return Ok(true);
-    };
     if !is_username(&account.username) {
         console.error(format!(
-            "{who} is not made: {settings}USERNAME takes 3 to 24 of a-z, 0-9 and _."
+            "{who} is not made: a username takes 3 to 24 of a-z, 0-9 and _."
         ));
 
         return Ok(false);
@@ -169,19 +311,18 @@ async fn ensure(
         return Ok(true);
     }
     if User::query().filter(User::email.eq(&account.email)).exists().await? {
-        console.error(format!(
-            "{who} is not made: another account has the address in {settings}EMAIL."
-        ));
+        console.error(format!("{who} is not made: another account has its address."));
 
         return Ok(false);
     }
 
+    let password = passwords.for_new(account)?;
     create!(User {
         name: &account.name,
         username: &account.username,
         email: &account.email,
         email_verified_at: laravel::now(),
-        password: &account.password,
+        password: &password,
         is_admin,
     })
     .await?;

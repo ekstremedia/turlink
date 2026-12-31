@@ -40,7 +40,8 @@ A review names the rule by its number.
 8. **Numbers stand still.** Digits have one width, and there is room for the longest value from the start.
 9. **Everything eases.** What comes and goes does it both ways, as R43 says, which also names what must switch at once.
    It keeps its content until it is gone, a list closes up after the row that left, and what makes room glides. What a
-   page opens with is there in its first picture, and nothing moves while it loads.
+   page opens with is there in its first picture, and nothing moves while it loads. What arrives later, such as a pin,
+   a photo or a row that a reviewer just approved, eases in where it belongs, and never pops up.
 10. **Lines grow with the map.** A route is thin from afar and wide where a person walks, so that the map under it can
     be read at every zoom.
 11. **Fast.** A press is answered on the screen within 100 ms, also when the answer has to be fetched
@@ -51,6 +52,9 @@ A review names the rule by its number.
     reverses from where they are. If the cards reach the credits, the whole column scrolls as one, and its cut edge
     fades while more remains. On a phone they open over the full width, and the controls that give them room fade out
     and come back.
+13. **What a person opens is on top.** A tooltip or popup of something on the map lies over everything that always stands
+    there, such as the weather, the radar and the map's buttons. It goes in the browser's top layer, because no `z-index`
+    inside the map reaches over them.
 
 ## Login and signup
 

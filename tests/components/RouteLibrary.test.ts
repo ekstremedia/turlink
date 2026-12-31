@@ -27,6 +27,7 @@ vi.mock('../../resources/js/community', () => ({ loadCommunityTexts: async (i: u
 vi.mock('../../resources/js/route-library/account', () => ({
     libraryAccount: async () => ({ id: 4, api: { routes: api }, current }),
 }));
+vi.mock('../../resources/js/record/updates', () => ({ listen: () => () => {} }));
 vi.mock('../../resources/js/record/store', () => ({ idbStore: () => ({ zones }) }));
 vi.mock('../../resources/js/record/core', async (importOriginal) => {
     const original = await importOriginal<typeof import('../../resources/js/record/core')>();

@@ -36,6 +36,7 @@ import type {
     LinesAnswer,
     PreviewAnswer,
     SearchResult,
+    WaitingAnswer,
     WholeAnswer,
 } from './contract';
 import { creditOf, type Credit } from './credit';
@@ -111,12 +112,18 @@ export interface Unlisted {
 }
 
 /** A route of the list. One elsewhere than the area asked about also says how many metres from its middle it is. */
-export type Row = SearchResult & { awayM?: number };
+export type Row = SearchResult & {
+    awayM?: number;
+    /** It waits for a reviewer, and is in no public answer (`in-review.ts`). */
+    waiting?: true;
+};
 
 /** What can be looked at or chosen among. */
 export type Selected = Row | Unlisted;
 
 export const isListed = (selected: Selected): selected is Row => 'marker' in selected;
+/** No search has it: it is asked for by its id alone. */
+const isAlone = (selected: Selected) => !isListed(selected) || !!selected.waiting;
 
 /** The most rows of one block: what the screen draws, or skips while it is out of sight, as one. */
 const BLOCK_ROWS = 50;
@@ -144,6 +151,8 @@ export interface FinderState {
     /** The name as typed. */
     text: string;
     status: Status;
+    /** New routes that wait for a reviewer, for their sender and for an admin. No search answers them. */
+    inReview: readonly Row[];
     /** The routes of the search that have come; `null` before an answer and after what was found was dropped. */
     results: Row[] | null;
     /** The same routes as the list is drawn. */
@@ -227,6 +236,8 @@ export interface FinderDeps {
     following?: () => boolean;
     /** What is typed, as the server is asked it (`askedText`); the field keeps what was typed. */
     asked?: (text: string) => string;
+    /** Reads one of `inReview`. */
+    review?: (id: string) => Promise<Outcome<WaitingAnswer>>;
 }
 
 /** How far of a view it takes for another area: of its width and height for the middle, and of its width for the scale. */
@@ -296,12 +307,14 @@ export function createRouteFinder({
     released,
     following: walked,
     asked: wording,
+    review,
 }: FinderDeps) {
     const state = shallowReactive<FinderState>({
         activities: ['walking'],
         source: 'all',
         text: '',
         status: 'idle',
+        inReview: [],
         results: null,
         blocks: [],
         of: '',
@@ -347,6 +360,11 @@ export function createRouteFinder({
     /** What a search of the map would have asked about when an area was last chosen: what the map is compared with. */
     let baseline: Box | null = null;
     /** A newer search or preview makes the older one's answer nobody's. */
+    /** The rows on show: those of the search, and before them those that wait and are not in it. */
+    const known = (): Row[] => {
+        const found = state.results ?? [];
+        return [...state.inReview.filter(({ id }) => !found.some((row) => row.id === id)), ...found];
+    };
     let turn = 0;
     let previewTurn = 0;
     /** The request for the whole line that still counts. */
@@ -830,15 +848,25 @@ export function createRouteFinder({
         // A part's number holds only within its publication.
         state.part = null;
         state.previewStatus = 'loading';
+        const waiting = isListed(row) && row.waiting && (await review?.(row.id));
+        if (mine !== previewTurn) return;
+        if (waiting && waiting.ok) {
+            state.preview = waiting.value;
+            state.previewStatus = 'ready';
+            state.full = waiting.value.lines;
+            return;
+        }
+        // One that waits no more may be public by now.
+        if (waiting && waiting.why !== 'not_found') return void (state.previewStatus = waiting.why as Problem);
         const outcome: Outcome<PreviewAnswer> = await client.preview(
             row.id,
-            !isListed(row)
+            isAlone(row)
                 ? { alone: true }
                 : latest
                   ? { latest }
-                  : row.community_revision
-                    ? { revision: row.community_revision }
-                    : { part: row.part },
+                  : (row as Row).community_revision
+                    ? { revision: (row as Row).community_revision! }
+                    : { part: (row as Row).part },
         );
         if (mine !== previewTurn) return;
         if (outcome.ok) {
@@ -909,7 +937,7 @@ export function createRouteFinder({
         const mine = ++followTurn;
         state.following = 'loading';
         const line = client.line(selected.id, preview.revision, {
-            alone: !isListed(selected),
+            alone: isAlone(selected),
             section: part ?? undefined,
         });
         const outcome = await following.start(
@@ -946,7 +974,7 @@ export function createRouteFinder({
     async function fetchWhole(row: Selected, revision: string, mine: number) {
         const asking = ++wholeTurn;
         state.fullLost = false;
-        const outcome = await client.whole(row.id, revision, { alone: !isListed(row) });
+        const outcome = await client.whole(row.id, revision, { alone: isAlone(row) });
         if (mine !== previewTurn || asking !== wholeTurn) return;
         if (outcome.ok) {
             state.fullCounts = outcome.value.section_lines ?? null;
@@ -995,6 +1023,28 @@ export function createRouteFinder({
         state.text = '';
         state.status = 'idle';
         state.late = state.followed = state.elsewhere = state.middle = state.waiting = state.allowed = false;
+    }
+
+    /**
+     * The route on show, read again. A new version takes its place where the person is, without a word of loading; the map
+     * stays as it is. Nothing that was started is called off for less. A read under way may have begun before the decision, so
+     * each one is its own.
+     */
+    async function refresh() {
+        const row = state.selected;
+        const shown = state.preview;
+        if (!row || !shown || state.previewStatus !== 'ready' || state.following === 'loading') return;
+        const mine = previewTurn;
+        const outcome = await client.preview(row.id, isAlone(row) ? { alone: true } : { latest: true });
+        if (mine !== previewTurn || state.preview !== shown) return;
+        if (!outcome.ok) return void (outcome.why === 'not_found' && gone(row.id));
+        // An approved route keeps the version that waited.
+        if (outcome.value.revision === shown.revision && !shown.waiting) return;
+        dropWhole();
+        callOff();
+        state.part = null;
+        state.preview = outcome.value;
+        void fetchWhole(row, outcome.value.revision, mine);
     }
 
     return {
@@ -1067,6 +1117,13 @@ export function createRouteFinder({
             // Of what the map shows, where that is another area by now, and after a list that ended.
             else if (asked) again(state.status === 'ended' || state.elsewhere ? null : asked);
         },
+        refresh,
+        /** The list is asked for again as it is: a route that waited may be among the public ones. */
+        async renew() {
+            // Under a preview the list is not on show, and is asked for when it is.
+            if (state.selected) anew = true;
+            else if (asked && state.status === 'ready') await run(asked, true);
+        },
         /** The one button of a list that did not all come: the rest from where it stopped. */
         fetchRest() {
             if (state.status !== 'ready' || state.rest === null || state.rest === 'coming') return;
@@ -1081,7 +1138,7 @@ export function createRouteFinder({
         choose(ids: readonly string[], nameOf: (id: string) => string | undefined = () => undefined) {
             if (!ids.length) return;
             const wanted = new Set(ids);
-            const listed = state.results?.filter((result) => wanted.has(result.id)) ?? [];
+            const listed = known().filter((result) => wanted.has(result.id));
             for (const { id } of listed) wanted.delete(id);
             closePreview();
             state.choices = [...listed, ...[...wanted].map((id) => ({ id, name: nameOf(id) }))];
@@ -1098,7 +1155,7 @@ export function createRouteFinder({
         select(id: string, name?: string, itself?: boolean) {
             // One pressed in the chooser that is in no list keeps the name the chooser has.
             const found = () =>
-                state.results?.find((result) => result.id === id) ?? state.choices?.find((choice) => choice.id === id);
+                known().find((result) => result.id === id) ?? state.choices?.find((choice) => choice.id === id);
             const row: Selected = (!itself && found()) || { id, name, itself };
             stopTyping();
             state.framePreview = true;

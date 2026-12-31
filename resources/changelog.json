@@ -1,5 +1,7 @@
 {
     "web": [
+        "changelog.note.in_review_map",
+        "changelog.note.live_approvals",
         "changelog.note.source_code",
         "changelog.note.photo_pins",
         "changelog.note.place_photos",

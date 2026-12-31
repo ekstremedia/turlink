@@ -108,22 +108,32 @@ Read [Performance](docs/performance.md) before you add a page, a widget, a query
 
 ## Checks
 
-Run the checks that cover your change. [Testing](docs/testing.md) says which, and what each needs.
+**The pipeline runs the full suites, not you.** Every pull request runs them, and nothing merges until they pass. Nobody
+should sit and wait for the same tests on their own machine. [Testing](docs/testing.md) says what each check needs.
+
+- **Run locally:** the tests you wrote, the test files that cover the files you changed, and the static checks.
+- **Also locally, when you change what they cover:** the tests the pipeline skips or loosens because it has no graphics
+  card. For the 3D map: `npx playwright test --project=app --grep @slow-3d`. For the speed of the map or of very large
+  tracks: `npx playwright test tests/browser/big.spec.ts --project=big --no-deps`, and `speed` likewise. Without `--no-deps`
+  the whole browser suite runs first.
+- **Leave to the pipeline:** everything else. Do not repeat a full suite after each step or before a push. Say in the pull
+  request what you left to it. When it fails, run only the failing test locally.
 
 ```shell
 cargo fmt --all && cargo clippy --workspace --all-targets -- -D warnings
 cargo test --test api_trips        # one file of Rust tests
-npm run types:check && npm run check && npm test
-make verify                        # everything, which takes a while
+npx vp test run tests/unit/zones.test.ts    # one file of component or unit tests
+npm run types:check && npm run check
+make verify                        # everything: only when asked, or when the pipeline cannot run
 ```
 
-Before pushing, review the whole diff and run the checks for all affected areas. Never weaken a check to make it pass.
+Before pushing, review the whole diff. Never weaken a check to make it pass.
 For visible changes, inspect the actual desktop and phone layouts in both themes. Record results, skipped checks and
 risks in the [pull request template](.github/pull_request_template.md). The owner approves every pull request but
 their own.
 
-Never turn on auto-merge when you open a pull request. Only when the owner says that this one may merge, finish the
-checks, turn it on and confirm the merge. Keep deployment separate.
+Never turn on auto-merge when you open a pull request. Only when the owner says that this one may merge, turn it
+on, let the pipeline finish the checks and confirm the merge. Keep deployment separate.
 
 ## Release notes
 

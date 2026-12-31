@@ -42,6 +42,8 @@
     /* The border of a form field, which is all that shows where it is: 3:1 on every background (--edge is not). */
     --field-edge: #ffffff60;
     --gold: #ffbf5c;
+    /* What a reviewer approved a moment ago, over a map and as a badge. The dark of the badges reads on it. */
+    --approved: #43c083;
     --accent: #ffc162;
     --focus: #ffda8d;
     --selected: #ffbf5c1c;

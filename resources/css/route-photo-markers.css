@@ -6,9 +6,6 @@
     top: -49px;
     width: 44px;
     height: 44px;
-}
-.photo-anchor.photo-arrival {
-    --small: 0.6;
     transform-origin: bottom center;
 }
 .route-photo-marker {
@@ -95,6 +92,18 @@
     transition:
         scale var(--t-small) var(--ease),
         opacity var(--t-small) var(--ease);
+}
+/* In the top layer it is placed in the window, over the weather and all else that stands on the map (`map/top-layer.ts`). */
+.route-photo-strip[popover] {
+    position: fixed;
+    inset: auto;
+    width: max-content;
+    max-width: none;
+    margin: 0;
+    overflow: visible;
+}
+.route-photo-strip::backdrop {
+    display: none;
 }
 .route-photo-strip[inert] {
     opacity: 0;
@@ -217,14 +226,48 @@
     line-height: 1.2;
     overflow-wrap: anywhere;
 }
-.photo-anchor .awaiting-review {
-    outline: 3px solid var(--gold);
+/* An approval seen as it happens: gold turns `--approved` for a moment, and then there is only the white ring. */
+:is(.photo-row, .photo-grid) .photo-status {
+    transition:
+        background-color var(--t-screen) var(--ease),
+        opacity var(--t-screen) var(--ease);
 }
-.photo-anchor .awaiting-review::before {
+:is(.photo-row, .photo-grid) .photo-status:is(.approved, .fading) {
+    background: var(--approved);
+}
+:is(.photo-row, .photo-grid) .photo-status.fading {
+    opacity: 0;
+}
+/* The ring stands round a photo's marker, and round the badge inside a place's pin. */
+.photo-anchor :is(.awaiting-review, .just-approved, .approval-fades),
+.route-place-pin:is(.awaiting-review, .just-approved, .approval-fades) .walker-pin {
+    outline: 3px solid var(--gold);
+    transition: outline-color var(--t-screen) var(--ease);
+}
+.route-place-pin:is(.awaiting-review, .just-approved, .approval-fades) .walker-pin {
+    border-radius: 50%;
+}
+.photo-anchor .just-approved,
+.route-place-pin.just-approved .walker-pin {
+    outline-color: var(--approved);
+}
+/* A place is drawn anew with the version that has it, and starts from the gold it had. */
+@starting-style {
+    .route-place-pin.just-approved .walker-pin {
+        outline-color: var(--gold);
+    }
+}
+.photo-anchor .approval-fades,
+.route-place-pin.approval-fades .walker-pin {
+    outline-color: transparent;
+}
+.photo-anchor :is(.awaiting-review, .just-approved, .approval-fades)::before,
+.route-place-pin:is(.awaiting-review, .just-approved, .approval-fades)::before {
     content: '';
     position: absolute;
     top: -4px;
     left: -4px;
+    z-index: 1;
     width: 16px;
     height: 16px;
     background:
@@ -233,4 +276,24 @@
         var(--gold);
     border: 1px solid #102c24;
     border-radius: 50%;
+    transition:
+        background-color var(--t-screen) var(--ease),
+        opacity var(--t-screen) var(--ease);
+}
+.route-place-pin:is(.awaiting-review, .just-approved, .approval-fades)::before {
+    top: 0;
+    left: 0;
+}
+/* A tick in place of the clock's hands. */
+.photo-anchor :is(.just-approved, .approval-fades)::before,
+.route-place-pin:is(.just-approved, .approval-fades)::before {
+    background: var(--approved);
+    content: '✓';
+    color: #102c24;
+    font: 700 11px/14px var(--font);
+    text-align: center;
+}
+.photo-anchor .approval-fades::before,
+.route-place-pin.approval-fades::before {
+    opacity: 0;
 }

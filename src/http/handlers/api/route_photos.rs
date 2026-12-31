@@ -11,7 +11,7 @@ use super::route_answers::public_id;
 use super::route_plans::{body, lock, position};
 use super::{no_content, private_json, trips::trip_uuid};
 use crate::models::{Trip, TripPolicy, User};
-use crate::support::community::report_target;
+use crate::support::community::{report_target, suggested_places};
 use crate::support::route_photo_image::{self, Failure, Gps};
 use crate::support::route_photo_storage::{self, Rendition};
 
@@ -106,7 +106,15 @@ pub async fn index(
     )
     .select_as::<serde_json::Value>()
     .await?;
-    Ok(private_json(StatusCode::OK, json!({"photos":photos})))
+    let mut answer = json!({"photos":photos});
+    // The map asks for this list as it opens a route. What the person has suggested there comes along, without a request more.
+    if kind == "route" {
+        let places = suggested_places(id, Some(owner as i64)).await?;
+        if !places.is_empty() {
+            answer["places"] = json!(places);
+        }
+    }
+    Ok(private_json(StatusCode::OK, answer))
 }
 
 /// Check the version of the route the uploader saw. An outing can change when the catalogue is replaced.

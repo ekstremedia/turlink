@@ -1,6 +1,9 @@
 # Testing
 
-Run the checks that cover your change and name them in the pull request. To run the full local suite, follow the
+Run the tests of what you changed and name them in the pull request. The pipeline runs the full suites, so you need not
+wait for them on your own machine. What it cannot run well is under [Flaky or broken](#flaky-or-broken).
+
+To run the full local suite all the same, follow the
 [Docker setup](getting-started.md#start-with-docker), wait until the app is healthy and run this command.
 
 ```shell
@@ -118,7 +121,14 @@ by itself, and keeps the traces of what failed for a week with the run, under Ar
 machine does before it fails one: its runners draw the maps without a graphics card (`playwright.config.ts`).
 
 CI skips the five heaviest 3D tests, tagged `@slow-3d`, which failed there on time alone. `make verify` runs them. After a
-change to the 3D map, run them yourself: `npm run test:browser -- --project=app --grep @slow-3d`.
+change to the 3D map, run them yourself: `npm run test:browser -- --project=app --grep @slow-3d`. After one that can
+slow down the map or the editing of very large tracks, run one of these too. CI has looser limits for some of it, and
+without `--no-deps` the whole browser suite runs first.
+
+```shell
+npx playwright test tests/browser/big.spec.ts --project=big --no-deps
+npx playwright test tests/browser/speed.spec.ts --project=speed --no-deps
+```
 
 `TURLINK_BUDGET=report` prints the timings in `speed.spec.ts` and still checks the usual limit.
 `TURLINK_BUDGET=strict` checks the tighter [performance budget](performance.md).
@@ -128,8 +138,9 @@ If PostgreSQL reports "out of shared memory", try fewer tests at once with `RUST
 
 ## Budgets
 
-The size of the main pages, scripts and styles is pinned in tests, at what was measured plus about half a per cent. A
-failure asks whether the bytes are worth it. If they are, raise the number and write the reason in the comment above it.
+The size of the main pages, scripts and styles is pinned in tests: a document at what was measured plus about half a per
+cent, a script or stylesheet plus ten. A failure asks whether the bytes are worth it. If they are, raise the number and
+write the reason in the comment above it.
 [Performance](performance.md#the-size-pins) says where each pin is.
 
 ## Coverage

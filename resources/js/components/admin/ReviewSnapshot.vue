@@ -168,7 +168,7 @@ function switchVersion(previous: boolean, index: number | null = null) {
                     {{ metresText(route.ascent_m, number) }}
                 </span>
             </div>
-            <ul v-if="proposed.checks.length" class="review-checks">
+            <ul v-if="proposed.checks?.length" class="review-checks">
                 <li v-for="code in proposed.checks" :key="code">{{ t(`admin.reviews.check.${code}`) }}</li>
             </ul>
             <div>

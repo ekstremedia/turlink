@@ -7,6 +7,7 @@ import type { Controller } from '../../resources/js/record/controller';
 import type { Reply } from '../../resources/js/record/sync';
 import { createAccountApi } from '../../resources/js/record/api';
 import { listen, watchMap } from '../../resources/js/record/updates';
+import { onRouteDecided } from '../../resources/js/routes/decided';
 import { createTrips } from '../../resources/js/trips/model';
 import type { TripsDeps } from '../../resources/js/trips/types';
 import { createLiveFriends } from '../../resources/js/trips/live-friends';
@@ -128,6 +129,86 @@ it('backs off on disconnect, keeps only one current subscriber and stops during 
     window.dispatchEvent(new Event('pageshow'));
     await vi.advanceTimersByTimeAsync(0);
     expect(streams).toHaveLength(3);
+});
+
+describe('the open route', () => {
+    const own = 'private-routes.';
+    const sent = (socket: Stream) => socket.send.mock.calls.map(([frame]) => JSON.parse(frame));
+    async function joined(open: { route?: string }, reconcile = vi.fn(async () => {})) {
+        const client = api();
+        stop = listen(client, () => true, reconcile, { route: () => open.route });
+        await vi.advanceTimersByTimeAsync(0);
+        const socket = streams[0]!;
+        await socket.emit(connected);
+        await socket.emit(subscribed);
+        await vi.advanceTimersByTimeAsync(0);
+        return { client, socket, reconcile };
+    }
+    const heard = vi.fn();
+    let quiet: () => void;
+    beforeEach(() => {
+        heard.mockReset();
+        quiet = onRouteDecided(heard);
+    });
+    afterEach(() => quiet());
+
+    it('has a channel of its own on the same socket, which follows the route on show and reads nothing else', async () => {
+        const open = reactive<{ route?: string }>({ route: 'one' });
+        const { client, socket, reconcile } = await joined(open);
+        expect(client.authorize).toHaveBeenLastCalledWith(own + 'one', '1.2', expect.any(Function));
+        expect(sent(socket).at(-1)).toEqual({
+            event: 'pusher:subscribe',
+            data: { channel: own + 'one', auth: 'synthetic' },
+        });
+        const reads = reconcile.mock.calls.length;
+        // What was decided while it joined is not lost.
+        await socket.emit(subscribed, own + 'one');
+        await socket.emit('changed', own + 'one');
+        expect(heard.mock.calls).toEqual([[{ id: 'one' }], [{ id: 'one' }]]);
+        expect(reconcile).toHaveBeenCalledTimes(reads);
+
+        open.route = 'two';
+        await vi.advanceTimersByTimeAsync(0);
+        expect(
+            sent(socket)
+                .slice(-2)
+                .map(({ event, data }) => [event, data.channel]),
+        ).toEqual([
+            ['pusher:unsubscribe', own + 'one'],
+            ['pusher:subscribe', own + 'two'],
+        ]);
+        await socket.emit('changed', own + 'one');
+        expect(heard).toHaveBeenCalledTimes(2);
+        open.route = undefined;
+        await vi.advanceTimersByTimeAsync(0);
+        expect(sent(socket).at(-1)).toEqual({ event: 'pusher:unsubscribe', data: { channel: own + 'two' } });
+        expect(streams).toHaveLength(1);
+    });
+
+    it('costs nothing but its own hints where the site allows one channel only', async () => {
+        const { client, socket, reconcile } = await joined({ route: 'one' });
+        await socket.emit('pusher:subscription_error', own + 'one');
+        await socket.emit('changed');
+        await vi.advanceTimersByTimeAsync(0);
+        expect(socket.close).not.toHaveBeenCalled();
+        expect(reconcile).toHaveBeenCalledTimes(2);
+        // The account's own channel and the refused one: it is not asked for at every hint.
+        expect(client.authorize).toHaveBeenCalledTimes(2);
+    });
+
+    it('is told of a decision that came in the background once somebody looks', async () => {
+        const { socket } = await joined({ route: 'one' });
+        const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+        try {
+            await socket.emit('changed', own + 'one');
+            await socket.emit('changed', own + 'one');
+            expect(heard).not.toHaveBeenCalled();
+        } finally {
+            hidden.mockRestore();
+        }
+        document.dispatchEvent(new Event('visibilitychange'));
+        expect(heard).toHaveBeenCalledExactlyOnceWith({ id: 'one' });
+    });
 });
 
 it('a disabled server gets one discovery and no socket, list polling or visibility reads', async () => {

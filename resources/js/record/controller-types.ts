@@ -6,7 +6,7 @@ import type { watchShare } from '../trips/share-watch';
 import type { ShareApi } from '../trips/shares';
 import type { Trips } from '../trips/types';
 import type { Discovered } from './account';
-import type { AccountClient, FavouriteApi } from './api';
+import type { AccountClient, FavouriteApi, RouteApi } from './api';
 import type { RecordCore } from './core';
 import type { ProfileState } from './format';
 import type { AskedFavourites, Cleaned } from './library';
@@ -28,7 +28,7 @@ export interface SharedGeo extends Geo {
 /** Everything the controller needs from the page. */
 export interface ControllerDeps {
     store: Store;
-    api: AccountClient;
+    api: AccountClient & RouteApi;
     discovered: Discovered;
     /**
      * Asks `/account/me` again (the page's `createDiscovery().discover`); only used while the account is `offline`. Without it
@@ -166,6 +166,8 @@ export interface ControllerState {
     live?: import('../trips/live-friends').LiveFriends;
     /** The signed-in model or its bootstrap exhausted the lazy import attempts. */
     liveUnavailable?: boolean;
+    /** The public route on show in the finder, whose decisions the page listens for (`record/updates.ts`). */
+    openRoute?: string;
     ready: boolean;
     account: Discovered;
     recorder: RecorderState;
@@ -213,7 +215,7 @@ export interface Controller {
      * What the share sheet of the review asks of the account (the same client the rest of the screen uses, so that a
      * test's fake is the sheet's too).
      */
-    readonly shares: ShareApi & FavouriteApi;
+    readonly shares: ShareApi & FavouriteApi & RouteApi;
     /** What the route catalogue's gate reads, as it is now (`routes/discovery.ts`). */
     gateState(): Promise<GateState>;
     /**

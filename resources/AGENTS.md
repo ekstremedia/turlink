@@ -31,6 +31,8 @@ styles and texts inside the program, so `make dev` does not update them. `make s
   | --- | --- |
   | A dialog or popover | `AppDialog`, `base.css` |
   | A part that comes and goes | the class `comes` and a direction (`motion.css`), with `inert` as the way out |
+  | Something that arrives on a page that is open, such as a pin | the class `arrives` (`motion.css`), and `depart` as the way out |
+  | A tooltip or popup of something on the map | `lift` (`map/top-layer.ts`), over the weather and all else |
   | A part drawn with `v-if` | `useLeaving` |
   | Rows that make room for each other | `useLeavingRows` |
   | A part that ends up in another place | `glide` |

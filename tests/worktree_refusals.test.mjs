@@ -54,6 +54,56 @@ test("stop ends one worktree's processes and leaves another's alone; status says
     assert.equal(Object.keys(running(first)).length, 4);
 });
 
+test('info says where a site and its mail are, and which other sites run', async (t) => {
+    const { root, main, tool, site, ok, base } = await scratch(t);
+    const directory = site('trial');
+    site('other');
+    ok(tool, 'site-stop', { args: ['name=other'] });
+    const info = (cwd, args = []) => ok(cwd, 'info', { args }).stdout;
+    // The stand-in for the binary opens no port.
+    const server = await listen(base);
+    t.after(() => server.close());
+    writeFileSync(join(root, 'mail.on'), '');
+
+    const shown = info(tool, ['name=trial']);
+    assert.ok(shown.includes(`feat/trial\n  ${directory}\n`));
+    assert.match(shown, new RegExp(`Site +● http://localhost:${base}\n`));
+    assert.match(shown, new RegExp(`Reviews +http://localhost:${base}/admin/turforslag\n`));
+    assert.match(shown, /Passwords +make accounts name=trial\n/);
+    assert.match(shown, /Mail +● http:\/\/localhost:8025\/mailpit\/search\?q=tag%3Aturlink\n/);
+    assert.match(shown, /Database +turlink_wtrial on 127\.0\.0\.1:5440/);
+    assert.match(shown, /Map +weather on, radar on, warnings on, satellite on\n/);
+    assert.match(shown.split('Other sites\n')[1], new RegExp(`  ○ http://localhost:${base + 1} +feat/other\n`));
+    assert.doesNotMatch(shown, /base64|MAIN-CHECKOUT/);
+    assert.ok(!shown.includes('\u001b'), 'colours are for a terminal');
+
+    // From the main checkout about its own, the Docker stack, and in a worktree that has none.
+    install(root, main);
+    rmSync(join(root, 'mail.on'));
+    const stack = info(main);
+    assert.match(stack, /Site +[●○] http:\/\/localhost:8140/);
+    assert.match(stack, /Mail +○ no mail catcher/);
+    assert.match(stack, new RegExp(`  ● http://localhost:${base} +feat/trial\n`));
+    assert.match(info(tool), /Site +none yet: make site\n/);
+});
+
+test('a worktree starts no Docker stack of its own', async (t) => {
+    const { root, tool, make, main } = await scratch(t);
+    const log = join(root, 'docker.log');
+    write(join(root, 'stubs/docker'), `#!/bin/sh\necho "$*" >> "${log}"\n`, 0o755);
+    install(root, main);
+    write(join(main, 'bin/lib/services-banner.sh'), 'services_banner() { :; }\n');
+    for (const target of ['up', 'rebuild']) {
+        const run = make(tool, target);
+        assert.notEqual(run.status, 0, target);
+        assert.match(run.stderr, /make site[^]*make info/, target);
+        assert.ok(!existsSync(log), target);
+    }
+    const started = make(main, 'up');
+    assert.equal(started.status, 0, started.all);
+    assert.equal(readFileSync(log, 'utf8'), 'compose up -d\n');
+});
+
 test('status shows only served map switches and only asks this running server on localhost', async (t) => {
     const { root, tool, site, ok, read, base } = await scratch(t);
     const directory = site('trial');
@@ -334,6 +384,7 @@ test('every command refuses a machine that runs TurLink natively', async (t) => 
         'site-routes',
         'site-stop',
         'site-status',
+        'info',
         'worktree-remove',
     ]) {
         const run = make(tool, target, { args: ['name=trial'], input: 'y\n' });

@@ -5,6 +5,37 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Show a new route that waits for a reviewer in the route finder, for the person who sent it and for administrators: gold
+  on the map, first in the list and marked as in review. It opens like any other route, but cannot be followed or shared.
+  An administrator can publish it from there, or open it in the review queue. Approved while it is open, it turns into the
+  public one. The public search, map tiles and previews know nothing of it
+  (`routes-in-review` and `/admin/reviews/routes`).
+
+- Show a suggested place on the map of its route, for the person who sent it and for administrators, with a gold ring and
+  a clock until it is reviewed. It opens like any other place. Approved, it turns green and then looks like the rest.
+  Pins and photos that arrive while a map is open now ease in, and `docs/design.md` says so for the whole site.
+
+- Lay the tooltip of a place and the strip of photos over the weather and everything else that stands on the map.
+
+- Let the size tests of the built scripts and styles fail at 10 % above the measured size, not at 0.5 %. A few bytes from
+  the names of the built files could fail a change that did not touch the page.
+
+- Show a reviewer's decision at once to everybody signed in who has the route open: photos, messages, a new version or a
+  removal, and the sender's list of suggestions. An approved photo's marker turns from gold to green and then white,
+  without a flicker. Each open route has a channel that says only `changed`. A site without the socket, as in
+  production, asks once a minute while a photo in review is on show.
+
+- Show a suggested change to a route that was copied from the public ones. Such a copy has no automatic checks, and the
+  review dialog was blank on a local site, with only the buttons left.
+
+- Give the second test user, `vennvennesen`, a password of its own, and make up a password on each local site for every
+  account that has none in `.env` (`.env.accounts`, which Git ignores). The password lines are gone from `.env.example`.
+  `make accounts` lists the accounts in a table with colours.
+
+- Add `make info`, which shows where a local site is, its login, admin and mail pages, database and logs, and the other
+  sites on the machine. `make up` and `make rebuild` now stop in a worktree, where they started a second Docker stack on
+  the same ports, and point to `make site`.
+
 - Show a waiting page during local Docker builds and return to the requested address after restart. Keep the GitHub
   notices compatible with the previous server while a deploy updates templates.
 

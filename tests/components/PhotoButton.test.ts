@@ -7,7 +7,7 @@ const showPins = vi.hoisted(() => vi.fn());
 vi.mock('../../resources/js/route-photos/markers', () => ({
     PhotoCarousel: {},
     publicPhotos: async () => [{ id: 'first' }],
-    pendingPhotos: async () => [],
+    pendingAlbum: async () => ({ photos: [] }),
     publicPins: () => [{ id: 'first', lon: 1, lat: 2 }],
     showPins,
 }));

@@ -916,10 +916,10 @@ test.describe('signed in', () => {
         const problems = watchForProblems(page, baseURL!);
         await register(page, t);
         await openMap(page);
-        const favourites: string[] = [];
+        const lists: string[] = [];
         page.on(
             'request',
-            (request) => request.url().includes('/account/favourites') && favourites.push(request.url()),
+            (request) => /\/account\/(favourites|routes-in-review)/.test(request.url()) && lists.push(request.url()),
         );
         await startRecording(page);
         await walk(page, 0, 2);
@@ -929,8 +929,8 @@ test.describe('signed in', () => {
         await context.setOffline(true);
         await walk(page, 3, 6);
         await expect(page.getByRole('status').getByText(t('map.note.offline'))).toBeVisible();
-        // While the walk is recorded nothing is asked: the list allowed to fail below is asked for only once it is over.
-        expect(favourites).toEqual([]);
+        // While the walk is recorded nothing is asked: the lists allowed to fail below are asked for only once it is over.
+        expect(lists).toEqual([]);
         await finishWalk(page);
         const uuid = (await rows(page))[0]!.uuid;
         await closeFinder(page);
@@ -948,11 +948,12 @@ test.describe('signed in', () => {
         const track = await serverTrack(page, uuid);
         expect(track.count).toBe(7);
         await expect(page.getByRole('status').getByText(t('map.note.offline'))).toHaveCount(0);
-        // The only failures are the uploads the offline stretch could not make, the finder's list of trips, favourites and its
-        // public view's code and texts, since it opens while the network is away, and the map's tiles around the saved trip,
-        // which it is framed in (R37) at a zoom not seen before (and the console's line about each of them).
+        // The only failures are the uploads the offline stretch could not make, the finder's list of trips, favourites,
+        // routes in review and its public view's code and texts, since it opens while the network is away, and the map's
+        // tiles around the saved trip, which it is framed in (R37) at a zoom not seen before (and the console's line about
+        // each of them).
         const expected =
-            /^request failed: \S+\/(?:account\/trips[/?]|account\/favourites |tiles\/basemap-[\d-]+\.pmtiles(?:\?lane=\d+)? |build\/assets\/RouteFinder-[\w-]+\.(?:js|css) |map\/route-texts )|^console: Failed to load resource: net::ERR_INTERNET/;
+            /^request failed: \S+\/(?:account\/trips[/?]|account\/(?:favourites|routes-in-review) |tiles\/basemap-[\d-]+\.pmtiles(?:\?lane=\d+)? |build\/assets\/RouteFinder-[\w-]+\.(?:js|css) |map\/route-texts )|^console: Failed to load resource: net::ERR_INTERNET/;
         expect(problems.filter((problem) => !expected.test(problem))).toEqual([]);
     });
 

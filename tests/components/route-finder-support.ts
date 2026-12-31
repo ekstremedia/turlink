@@ -115,6 +115,12 @@ export const server = {
     /** Whether the map's paths are published. */
     tiles: false,
     reports: [] as unknown[],
+    /** The new routes in review, as an admin gets them. */
+    waiting: [] as unknown[],
+    /** The one that is opened, what an approval answers, and what was approved. */
+    one: null as unknown,
+    decision: 200,
+    decided: [] as unknown[],
 };
 export const reply = (body: unknown, status = 200, headers?: Record<string, string>) =>
     new Response(JSON.stringify(body), { status, headers });
@@ -131,6 +137,10 @@ beforeEach(() => {
     server.queue.length = 0;
     server.tiles = false;
     server.reports = [];
+    server.waiting = [];
+    server.one = null;
+    server.decision = 200;
+    server.decided = [];
     // The page's texts in a test have the finder's already.
     shareSheetSource.texts = async () => ({});
     askedTexts.clear();
@@ -142,6 +152,13 @@ beforeEach(() => {
             return reply(server.tiles ? { tiles: `${url}/{z}/{x}/{y}`, minzoom: 5, maxzoom: 12 } : {});
         // Walker reports run beside, and never consume an answer intended for, the public route requests.
         if (url.includes('/reports?')) return reply({ reports: server.reports });
+        if (url === '/admin/reviews/routes' && init?.method === 'POST') {
+            server.decided.push(JSON.parse(init.body as string));
+            if (server.decision === 200) server.waiting = [];
+            return reply({ count: 1 }, server.decision);
+        }
+        if (url === '/admin/reviews/routes') return reply({ routes: server.waiting });
+        if (url.startsWith('/admin/reviews/routes/')) return reply(server.one ?? {}, server.one ? 200 : 404);
         const next = server.queue.shift();
         if (next === 'offline') throw new TypeError('offline');
         if (next) return next;

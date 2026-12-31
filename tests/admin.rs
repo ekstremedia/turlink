@@ -59,6 +59,8 @@ const ROUTES: &[(&str, &str, Needs)] = &[
     ("GET", "/turforslag", Needs::Confirmation),
     ("POST", "/reviews/details", Needs::Confirmation),
     ("POST", "/reviews/routes", Needs::Confirmation),
+    ("GET", "/reviews/routes", Needs::Confirmation),
+    ("GET", "/reviews/routes/{route}", Needs::Confirmation),
     ("POST", "/reviews/reports", Needs::Confirmation),
     ("GET", "/reviews/photos/{photo}", Needs::Confirmation),
     ("GET", "/reviews/routes/{route}/photos", Needs::Confirmation),
@@ -384,12 +386,17 @@ async fn a_confirmed_administrator_reaches_every_admin_route(app: Application) -
                 assert_door(&response, method, path, &address);
             } else if *needs == Needs::DevSite {
                 response.assert_status(404);
+            } else if *path == "/reviews/routes" && *method == "GET" {
+                response
+                    .assert_ok()
+                    .assert_header("cache-control", "private, no-store")
+                    .assert_see(r#""routes":[]"#);
             } else if *path == "/reviews/routes/{route}/photos" {
                 response
                     .assert_ok()
                     .assert_header("cache-control", "private, no-store")
                     .assert_see(r#""photos":[]"#);
-            } else if *path == "/reviews/photos/{photo}" {
+            } else if ["/reviews/photos/{photo}", "/reviews/routes/{route}"].contains(path) {
                 // Passing the door cannot make a nonexistent contribution visible.
                 response.assert_status(404);
             } else if *method != "GET" {

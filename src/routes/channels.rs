@@ -1,7 +1,9 @@
-//! The session chooses the private scope. Reverb signs only that scope and the supplied socket ID.
+//! The session chooses the private scope. Reverb signs only that scope and the supplied socket ID. A page can also listen
+//! to the public route it shows.
 
 use laravel::broadcast::Channels;
 use laravel::prelude::*;
+use laravel::str::Uuid;
 use serde_json::json;
 
 use crate::config::updates::broker;
@@ -14,6 +16,7 @@ use crate::support::updates::scope;
 pub fn routes(route: &mut Router) {
     let mut channels = Channels::default();
     channels.private("updates.{scope}", authorize);
+    channels.private("routes.{route}", authorize_route);
     route.get("/updates", show);
     route.post("/updates/auth", channels).middleware(keep_private);
 }
@@ -28,4 +31,10 @@ async fn show(user: Authenticated<User>, session: Session) -> Response {
 
 async fn authorize(Params(requested): Params<String>, user: Authenticated<User>, session: Session) -> bool {
     broker().is_some() && requested == scope(user.id as i64, &session.id())
+}
+
+/// Open to every account: the channel only says that something about the route was decided (`jobs::RouteDecided`), and
+/// what a page then reads is checked as always.
+async fn authorize_route(Params(route): Params<String>, _user: Authenticated<User>) -> bool {
+    broker().is_some() && route.parse::<Uuid>().is_ok_and(|id| id.to_string() == route)
 }

@@ -28,6 +28,14 @@ export const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)'
 /** Whether `element` can ease out at all: a browser without animations, or a person who wants none, gets the switch. */
 export const canMove = (element: Element | null) => element !== null && 'getAnimations' in element && !reducedMotion();
 
+/** Something that came with the class `arrives` (`motion.css`) goes as it came, and is taken out of the page after that. */
+export function depart(element: HTMLElement) {
+    if (!canMove(element)) return element.remove();
+    element.inert = true;
+    element.classList.add('departs');
+    void settled(element).then(() => element.remove());
+}
+
 /** When the animations of `element`, and of the dialog it is the content of, are over. */
 export async function settled(element: HTMLElement | null) {
     const moving = [element, element?.closest('dialog')].flatMap((part) => part?.getAnimations() ?? []);
