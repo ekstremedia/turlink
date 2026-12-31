@@ -9,7 +9,7 @@
 // phone the navbar is away with Friends: each is a row then. A link that leaves the page is asked about first while a walk is
 // kept: that is the screen's one handler (`MapScreen.vue`).
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { androidMapIntent } from '../../map-address';
+import { androidMapIntent } from '../../map-intent';
 import { changeLanguage } from '../../language';
 import { useI18n, type LanguageLink } from '../../i18n';
 import type { Controller } from '../../record/controller';

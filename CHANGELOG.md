@@ -11,6 +11,9 @@ written as [Release notes](docs/changelog.md) says.
 - Document the Android route preview, gallery and report controls so the apps can share the same map behaviour
   and test identifiers (#77).
 
+- Preselect up to 50 places so people publishing a route they drew do not accidentally leave its places out.
+  Keep places from recordings and GPX files private until selected. Give the Sharing label room on narrow phones (#51).
+
 - Run the full test suites once for what a pull request changes. A later update from `main` that leaves those changes as
   they were gets a short run. The label `full-ci` asks for everything, and `main` always gets it.
   A merge no longer stops the run on `main` of the one before it.

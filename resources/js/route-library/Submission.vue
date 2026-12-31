@@ -127,12 +127,12 @@ const choices = computed(() => {
             );
         });
 });
-// Reserve the published places first, even when an addition precedes them in the file.
 watch(segment, resetTrim, { immediate: true });
 function initialSelection() {
-    if (!previous) return [];
+    if (!previous && route.source !== 'drawing') return [];
     const valid = choices.value.filter(({ place }) => !tooLong(place));
     if (!amendment) return valid.slice(0, maxPlaces).map(({ i }) => i);
+    // Reserve the published places first, even when an addition precedes them in the file.
     const added = choices.value.filter(({ i }) => !edits.get(i));
     const room = maxPlaces - (route.places.length - added.length);
     return [...valid.filter(({ i }) => edits.get(i)), ...valid.filter(({ i }) => !edits.get(i)).slice(0, room)].map(
@@ -699,6 +699,9 @@ function submit() {
                         </p>
                         <p v-else class="muted-line">
                             {{ t(recording ? 'community.editor.walk_places' : 'community.editor.places_note') }}
+                            <template v-if="!previous && route.source === 'drawing' && choices.length > maxPlaces">{{
+                                t('community.editor.places_omitted')
+                            }}</template>
                         </p>
                         <p v-if="!choices.length">{{ t('community.editor.no_places') }}</p>
                         <div class="plan-places" v-if="choices.length">
