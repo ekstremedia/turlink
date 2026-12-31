@@ -195,6 +195,35 @@ test('suggest a new marker on an existing route without creating a private copy'
     expect((await (await page.request.get('/account/route-plans')).json()).plans).toHaveLength(0);
 });
 
+test('a drawing opens with its places checked and the full Sharing label on a narrow phone', async ({ page }) => {
+    const route = {
+        title: 'Park',
+        source: 'drawing',
+        segments: [points.map(({ lon, lat }, i) => [lon, lat, i])],
+        places: ['campfire', 'hut', 'parking'].map((kind, i) => ({ ...points[2 + 4 * i]!, kind })),
+    };
+    const saved = await page.request.post('/account/route-plans', {
+        headers: { 'X-XSRF-TOKEN': await xsrf(page) },
+        data: { route },
+    });
+    expect(saved.ok()).toBe(true);
+    await page.setViewportSize({ width: 360, height: 740 });
+    await openPage(page, '/es/rediger-kart');
+    await page.locator('[data-open="library"]').click();
+    await page.getByTestId('open-plan').click();
+    await page.locator('[data-tool=submit]:visible').click();
+    const sharing = page.getByTestId('publish-step-2');
+    await sharing.click();
+    await expect(page.locator('.plan-places input:checked')).toHaveCount(3);
+    const label = sharing.locator('b');
+    await expect(label).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const lines = await label.evaluate((el) =>
+        Math.round(el.clientHeight / parseFloat(getComputedStyle(el).lineHeight)),
+    );
+    expect(lines).toBe(1);
+});
+
 test('reopen a private plan on a phone, keep the default byline and opt in to the note', async ({ page }) => {
     await openPage(page);
     await page.locator('#gpx-file').setInputFiles(file);
