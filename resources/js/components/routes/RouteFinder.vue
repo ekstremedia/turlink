@@ -231,7 +231,10 @@ watch(
 /** The account was told of something, which for a sender can be a decision. */
 const hinted = () => reviews.rows.value.length && onShow() && void readReviews();
 window.addEventListener('turlink:shares', hinted);
+const online = () => reviews.unread() && onShow() && void readReviews();
+window.addEventListener('online', online);
 onBeforeUnmount(() => {
+    window.removeEventListener('online', online);
     window.removeEventListener('turlink:shares', hinted);
     reviews.forget();
 });

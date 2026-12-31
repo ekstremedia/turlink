@@ -56,17 +56,18 @@ const published = { ...preview({ ...more, follow: true, follow_reason: undefined
 const [testid, KEY] = ['route-row-' + uuid(9), 'route-preview-review'];
 
 /** The finder of somebody signed in, and what their account answers. */
-async function finder(rows: object[], admin = false) {
+async function finder(rows: object[], admin = false, offline = false) {
     const discovered = accountWith(0);
     if (admin && discovered.kind === 'account') discovered.me.admin = true;
     const harness = setupMap({ discovered });
     localStorage.setItem('turlink-account', '1');
     localStorage.setItem('turlink-account-id', '7');
     harness.api.favourites = async () => ({ status: 200, body: { favourites: [] } });
-    const world = { rows, one: { status: 200, body: opened } as Reply, asked: [] as string[] };
+    const world = { rows, offline, one: { status: 200, body: opened } as Reply, asked: [] as string[] };
     Object.assign(harness.api, {
         routes: async (_: string, path: string) => {
             world.asked.push(path);
+            if (world.offline) throw new TypeError('offline');
             return path === 'routes-in-review' ? { status: 200, body: { routes: world.rows } } : world.one;
         },
     });
@@ -163,6 +164,17 @@ describe('a new route in review', () => {
         await press(id(host, testid));
         await vi.waitFor(() => expect(text(host, KEY)).toBe(nb['photos.pending']));
         expect(id(host, 'route-decision')).toBeNull();
+    });
+
+    it('is asked for again when the network is back', async () => {
+        const { host, world } = await finder([waiting], false, true);
+        expect(id(host, testid)).toBeNull();
+        world.offline = false;
+        window.dispatchEvent(new Event('online'));
+        await vi.waitFor(() => expect(id(host, testid)).not.toBeNull());
+        window.dispatchEvent(new Event('online'));
+        await settle();
+        expect(world.asked).toEqual(['routes-in-review', 'routes-in-review']);
     });
 
     it('is there until the public list has it', async () => {
