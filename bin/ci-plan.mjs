@@ -27,7 +27,8 @@ const isAncestor = (commit, head) =>
  */
 function ownLines(head, base) {
     const options = ['-U0', '--binary', '--no-renames', '--no-color', '--no-ext-diff', '--no-textconv'];
-    return git('diff', ...options, git('merge-base', head, base), head, ...TESTED)
+    // Not through `git`, which would take a change of blanks off the last line.
+    return run('git', ['diff', ...options, git('merge-base', head, base), head, ...TESTED])
         .split('\n')
         .filter((line) => !/^(?:@@|index) /.test(line))
         .join('\n');
@@ -61,8 +62,11 @@ function plan({ GITHUB_EVENT_NAME: event, GITHUB_REPOSITORY: repository, NUMBER:
     );
     // GitHub's test merge has the base as its first parent and the submitted commit as its second.
     const [base, head] = [git('rev-parse', 'HEAD^1'), git('rev-parse', 'HEAD^2')];
+    // A branch can have had another pull request. GitHub’s own list on a run is no help: it changes as they close and
+    // open. So the workflow starts the name of a run with the number.
+    const own = runs.filter((run) => run.display_title?.startsWith(`#${number} `));
     const tested = testedCommit(
-        runs.map((run) => run.head_sha),
+        own.map((run) => run.head_sha),
         head,
         base,
     );

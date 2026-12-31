@@ -118,17 +118,28 @@ test('the short run keeps the static checks and leaves out only the test suites 
     ]);
 });
 
-// Read the actual expression, so that a change to the cancellation rule is visible.
-function group(github) {
+// Read the actual expressions, so that a change to the cancellation rule or the run's name is visible.
+function evaluate(text, github) {
     const context = JSON.parse(JSON.stringify({ github: { workflow: 'CI', ...github } }), data.reviver);
-    return workflow.concurrency.group.replace(/\$\{\{(.*?)\}\}/g, (_, source) => {
+    return text.replace(/\$\{\{(.*?)\}\}/g, (_, source) => {
         const expression = new Parser(new Lexer(source).lex().tokens, ['github'], []).parse();
         return new Evaluator(expression, context).evaluate().coerceString();
     });
 }
+const group = (github) => evaluate(workflow.concurrency.group, github);
+
+test('the name of a run says which pull request it was for, and stays GitHub’s own on main', () => {
+    const event = { number: 42, pull_request: { title: 'Change' } };
+    // bin/ci-plan.mjs looks for this start.
+    assert.equal(evaluate(workflow['run-name'], { event_name: 'pull_request', event }), '#42 Change');
+    assert.equal(evaluate(workflow['run-name'], { event_name: 'push', event: {} }), '');
+});
 
 test('a new push stops the tests of the one before it, and nobody else’s', () => {
-    assert.equal(workflow.concurrency['cancel-in-progress'], true);
+    const stops = (event_name) => evaluate(workflow.concurrency['cancel-in-progress'], { event_name });
+    assert.equal(stops('pull_request'), 'true');
+    // On main a run may be the first to test two pull requests together.
+    assert.equal(stops('push'), 'false');
     // Two forks can give their branches the same name.
     const first = { ref: 'refs/pull/42/merge', head_ref: 'fix', run_id: 1, sha: 'a' };
     assert.equal(group(first), group({ ...first, run_id: 2, sha: 'b' }));

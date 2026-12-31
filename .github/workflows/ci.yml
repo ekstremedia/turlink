@@ -1,5 +1,8 @@
 name: CI
 
+# The number tells bin/ci-plan.mjs which pull request a run was for. Without one the name is blank, and GitHub gives its own.
+run-name: ${{ github.event_name == 'pull_request' && format('#{0} {1}', github.event.number, github.event.pull_request.title) || '' }}
+
 on:
     pull_request:
     push:
@@ -9,10 +12,11 @@ on:
 permissions:
     contents: read
 
-# A new push stops the run of the one before it, on the same pull request or on main.
+# A new push stops the run of the one before it on the same pull request. On main a run finishes, since it may be the
+# first to test two pull requests together. Of those that wait there, GitHub keeps the newest.
 concurrency:
     group: ${{ github.workflow }}-${{ github.ref }}
-    cancel-in-progress: true
+    cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
     # The full suites run once for what a pull request changes, and always on main. An update from main that leaves

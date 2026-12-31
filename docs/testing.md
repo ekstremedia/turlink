@@ -177,11 +177,12 @@ For Rust, install the tools once with `rustup component add llvm-tools-preview` 
 The separate [Contribution check](development-workflow.md#review-and-merge) runs on pull requests and reviews.
 Run `node --test tests/ci.test.mjs tests/ci_plan.test.mjs tests/pull_request.test.mjs` when changing either workflow.
 
-Every pull request and every push to `main` starts the pipeline (`.github/workflows/ci.yml`). A new push stops the run of
-the one before it. “All checks” passes when every job that the run planned has, except the upload to Codecov. The
-dependency job checks advisories, licences, duplicates and sources in `Cargo.lock`.
-To run it locally, install `cargo-deny` once with `cargo install --locked cargo-deny@0.22.2` and run
-`cargo deny check`. This command fetches the advisory database.
+Every pull request and every push to `main` starts the pipeline (`.github/workflows/ci.yml`). A new push to a pull
+request stops the run of the one before it. On `main` a run finishes, and the newest commit waits for it. It covers any
+merges in between. “All checks” passes when every job that the run planned has, except the upload to Codecov. The
+dependency job checks advisories, licences, duplicates and sources in `Cargo.lock`. To run it locally, install
+`cargo-deny` once with `cargo install --locked cargo-deny@0.22.2` and run `cargo deny check`. This command fetches the
+advisory database.
 
 ### The full run and the short run
 
@@ -191,7 +192,7 @@ of the run.
 
 | The push | Run |
 | --- | --- |
-| The first one, and any before a run has passed | Full |
+| The first one of a pull request, and any before a run of it has passed | Full |
 | Merges `main` without a conflict | Short |
 | Merges `main` and keeps the lines of both sides, in any file | Short |
 | Changes only `CHANGELOG.md` or `bin/agent/reviewed.json` | Short |
@@ -199,15 +200,17 @@ of the run.
 | A rebase or another force push that removes the commit that passed | Full |
 | Any push to `main` | Full |
 
-**Plan** compares the lines that the branch adds and removes with those of its earlier commits that passed. Any difference,
-any new commit with an edit and any error gives the full run. So update a branch by merging `main`, not by rebasing it.
+**Plan** compares the lines that the branch adds and removes with those of its earlier commits that passed in the same
+pull request. Any difference, any new commit with an edit and any error gives the full run. So update a branch by
+merging `main`, not by rebasing it.
 
 The short run checks formatting, lint, Rust documentation, dependencies, types, the guide, the four languages and the
 release notes, on the branch merged with `main`. It skips the Rust, Node, component, bundle and browser tests. CodeQL is
 separate and always scans.
 
-To run everything all the same, add the label `full-ci` and push, or choose **Re-run all jobs** on the last run. Do that
-when a resolved conflict changed the order of code, which **Plan** cannot see.
+To run everything all the same, first add the label `full-ci`. It starts nothing by itself: then push, or choose
+**Re-run all jobs** on the last run. Without the label a rerun of a short run is short again. Use the label when a
+resolved conflict changed the order of code, which **Plan** cannot see.
 
 Two pull requests can pass one by one and still fail together. The short run finds that when a type or the build of the
 Rust code breaks. When only a test does, the full run on `main` finds it after the merge. So look at `main` after merging.

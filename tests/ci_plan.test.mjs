@@ -56,7 +56,13 @@ function repository(t) {
     };
 
     /** Run the plan as GitHub does, on its test merge, with `gh` answering from a file. */
-    const plan = ({ event = 'pull_request', labels = [], runs = [passed], gh = 'cat "$answer"' } = {}) => {
+    const plan = ({
+        event = 'pull_request',
+        labels = [],
+        runs = [passed],
+        title = '#42 Change',
+        gh = 'cat "$answer"',
+    } = {}) => {
         const head = git('rev-parse', 'feature');
         const base = git('rev-parse', 'main');
         const merge = git('commit-tree', `${head}^{tree}`, '-p', base, '-p', head, '-m', 'Test merge');
@@ -65,7 +71,10 @@ function repository(t) {
         t.after(() => rmSync(outside, { recursive: true, force: true }));
         const file = (name) => join(outside, name);
         writeFileSync(file('pull.json'), JSON.stringify({ labels, head: { ref: 'feature' } }));
-        writeFileSync(file('runs.json'), JSON.stringify({ workflow_runs: runs.map((head_sha) => ({ head_sha })) }));
+        writeFileSync(
+            file('runs.json'),
+            JSON.stringify({ workflow_runs: runs.map((head_sha) => ({ head_sha, display_title: title })) }),
+        );
         const answer = 'case "$*" in *workflows/ci.yml/runs*) answer=runs.json;; *) answer=pull.json;; esac';
         writeFileSync(
             file('gh'),
@@ -121,6 +130,8 @@ test('a conflict in code that keeps both sides gets the short run, and any other
         [both.replace('feature\n', ''), FULL],
         [both.replace('main\n', ''), FULL],
         [both.replace('feature', '  feature'), FULL],
+        [both.replace('feature', 'feature  '), FULL],
+        [both.replace('feature\n', 'feature'), FULL],
     ]) {
         const { plan, update } = repository(t);
         update({ 'app.ts': resolution });
@@ -175,6 +186,16 @@ test('without an earlier green run of this branch’s own history, everything ru
     assert.equal(plan({ runs: [] }).run, FULL);
     assert.equal(plan({ runs: ['0'.repeat(40)] }).run, FULL, 'a commit that a force push removed');
     assert.equal(plan({ runs: [git('rev-parse', 'main')] }).run, FULL);
+});
+
+test('a green run of another pull request on the same branch does not count', (t) => {
+    const { plan, update } = repository(t);
+    update();
+    for (const title of ['#41 Change', '#4 Change', '#420 Change', 'Change', 'After #42 Change', undefined]) {
+        // An undefined option would take the default, and JSON leaves out a title that is not there.
+        assert.equal(plan({ title: title ?? null }).run, FULL, String(title));
+    }
+    assert.equal(plan({ title: '#42 A title from before it was edited' }).run, SHORT);
 });
 
 test('main, the label and an unreachable GitHub get the full run', (t) => {
