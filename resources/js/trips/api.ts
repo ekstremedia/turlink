@@ -1,7 +1,7 @@
 // What the map page asks the server about trips it did not record on this device, and how it reads the answers
 // (`docs/app-api.md`, "Old trips on the map" and "One trip and its track"). The requests are made by `record/api.ts` over
 // `/account` (the very handlers of `/api` behind the site's session); this file is the shapes: the ghost lines of a view, the
-// heat cells of a view, one trip's summary and track. Each parser takes what a refusing or older server might send and answers
+// heat trails of a view, one trip's summary and track. Each parser takes what a refusing or older server might send and answers
 // only what it is sure of, so a strange body is "nothing" and never a throw in the middle of a redraw.
 import { selection, type Selection } from '../mark/replay';
 import type { Reply } from '../record/sync';
@@ -13,7 +13,7 @@ export type Lines = Array<Array<[number, number]>>;
 export interface BrowseApi {
     /** `GET trips/lines?bbox=`: the ghost lines of the account's own finished trips that cross the box, newest first. */
     lines(query: { bbox: string; limit?: number }): Promise<Reply>;
-    /** `GET trips/heat?bbox=&z=&friends=`: the heat cells of a view. `422 bbox` for a view of more than 64 tiles a side. */
+    /** `GET trips/heat?lines=1&bbox=&z=&friends=`: the heat trails of a view. `422 bbox` for a view of more than 64 tiles a side. */
     heat(query: { bbox: string; z: number; friends: boolean }): Promise<Reply>;
     /** `GET trips/{uuid}?max_points=`: the summary and the thinned track of one trip. */
     trip(uuid: string, maxPoints?: number, stale?: AbortSignal): Promise<Reply>;
@@ -142,23 +142,47 @@ export function parseGhosts(body: unknown): Ghost[] {
     return ghosts;
 }
 
-/** The heat cells of a view: three arrays as long as one another, the cells' centres and how many trips went through each. */
-export interface HeatCells {
-    /** The cell's edge in metres of the Web Mercator plane. */
-    cellM: number;
-    lon: number[];
-    lat: number[];
-    n: number[];
+/** A geometry shared by one or more walks, separated wherever the colour changes or a segment ends. */
+export interface HeatTrail {
+    walks: Ghost[];
+    parts: Array<{ n: number; line: Lines[number] }>;
 }
 
-/** The cells of a `heat` answer, or `null` when it is not one. */
-export function parseHeat(body: unknown): HeatCells | null {
-    const { cell_m: cellM, cells } = (body ?? {}) as { cell_m?: unknown; cells?: Record<string, unknown> };
-    const [lon, lat, n] = [cells?.lon, cells?.lat, cells?.n];
-    if (!isNumber(cellM) || !Array.isArray(lon) || !Array.isArray(lat) || !Array.isArray(n)) return null;
-    if (lon.length !== lat.length || lon.length !== n.length) return null;
-    if (![...lon, ...lat, ...n].every(isNumber)) return null;
-    return { cellM, lon: lon as number[], lat: lat as number[], n: n as number[] };
+/** Reject an incomplete answer as a whole. Dropping a bad point could draw a link across a gap. */
+export function parseHeat(body: unknown): HeatTrail[] | null {
+    const trails = (body as { trails?: unknown } | null)?.trails;
+    if (!Array.isArray(trails)) return null;
+    const found: HeatTrail[] = [];
+    for (const trail of trails) {
+        if (!Array.isArray(trail?.walks) || !trail.walks.length || !Array.isArray(trail.parts) || !trail.parts.length)
+            return null;
+        const lines: Lines = [];
+        for (const part of trail.parts) {
+            if (
+                !Number.isInteger(part?.n) ||
+                part.n < 1 ||
+                !Array.isArray(part.line) ||
+                !part.line.length ||
+                !part.line.every(isPlace)
+            )
+                return null;
+            lines.push(part.line);
+        }
+        const walks: Ghost[] = [];
+        for (const walk of trail.walks) {
+            if (typeof walk?.uuid !== 'string' || !isNumber(walk.started_at_ms) || !isNumber(walk.distance_m))
+                return null;
+            walks.push({
+                uuid: walk.uuid,
+                name: typeof walk.name === 'string' ? walk.name : null,
+                startedAtMs: walk.started_at_ms,
+                distanceM: walk.distance_m,
+                lines,
+            });
+        }
+        found.push({ walks, parts: trail.parts });
+    }
+    return found;
 }
 
 /** Whether a `422` of the heat says the box was too wide (`api.error.out_of_range` on `bbox`). */

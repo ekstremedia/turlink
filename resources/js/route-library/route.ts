@@ -69,7 +69,7 @@ export interface Source {
     route: RouteData;
     trip?: { trip_id: string; trip_revision: string };
     /** Recording-only inputs to the preview. Never serialize these with the suggestion. */
-    recording?: { along: number[]; times: number[]; hide: number };
+    recording?: { along: number[]; placeIds: string[]; times: number[]; hide: number };
     plan?: { plan_id: string; plan_revision: number };
     version?: { id: string; revision: number; route: Snapshot };
     amendment?: Publication;
@@ -132,7 +132,7 @@ export function fromWalk(walk: TripAnswer, uuid: string, revision: string, hide:
     return {
         startedAtMs: walk.startedAtMs ?? track.t[0],
         trip: { trip_id: uuid, trip_revision: revision },
-        recording: { along: visible.map((p) => p.along_m), times: track.t, hide },
+        recording: { along: visible.map((p) => p.along_m), placeIds: visible.map((p) => p.uuid), times: track.t, hide },
         route: {
             title: walk.name ?? '',
             description: walk.description ?? '',

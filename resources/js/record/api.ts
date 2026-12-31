@@ -417,7 +417,9 @@ export function createAccountApi({
             return track(`/account/trips/lines?${query}`);
         },
         heat: ({ bbox, z, friends }) =>
-            track(`/account/trips/heat?${new URLSearchParams({ bbox, z: String(z), friends: friends ? '1' : '0' })}`),
+            track(
+                `/account/trips/heat?${new URLSearchParams({ bbox, z: String(z), lines: '1', friends: friends ? '1' : '0' })}`,
+            ),
         review: (method, uuid, part, data) => request(method, trip(uuid) + part, data),
         trip: (uuid, maxPoints) =>
             track(maxPoints === undefined ? trip(uuid) : `${trip(uuid)}?max_points=${maxPoints}`),

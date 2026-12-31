@@ -1,14 +1,18 @@
-// The queue of submitted routes and reports in `/admin/turforslag`, in jsdom: what a decision sends and what the dialog does with each
+// The queue of submitted routes, photos and reports in `/admin/turforslag`, in jsdom: what a decision sends and what the dialog does with each
 // answer, or with none. The log of `/admin/logg` reads the same submissions. The server is a stubbed `fetch`; its own side is `tests/admin_reviews.rs`, and the whole walk in a real
 // browser `tests/browser/admin-reviews.spec.ts`.
+import { h, shallowRef, type Component } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import Actions from '../../resources/js/pages/admin/Actions.vue';
 import Reviews from '../../resources/js/pages/admin/Reviews.vue';
 import nb from '../../lang/nb.json';
 import { inertia } from './inertia-stub';
-import { mountPage } from './mount';
+import { mountPage, unmountPages } from './mount';
 
 vi.mock('@inertiajs/vue3', async () => (await import('./inertia-stub')).inertiaModule);
+
+const listen = vi.hoisted(() => vi.fn<typeof import('../../resources/js/record/updates').listen>());
+vi.mock('../../resources/js/record/updates', () => ({ listen }));
 
 const REPORT = {
     id: 3,
@@ -28,6 +32,18 @@ const REPORTED = {
     report: { message: 'Et tre ligger over stien', observed_on: '2026-10-25', lon: null, lat: null, expires_on: null },
 };
 const ROUTE = { ...REPORT, id: 11, report: null, revision: 1, title: 'Eksempelrunden', reviewed: true };
+const PHOTO = { ...ROUTE, id: -1, photo: '00000000-0000-4000-8000-000000000001', revision: null, reviewed: false };
+const PLACEMENT = {
+    lines: [
+        [
+            [10, 60],
+            [10.01, 60],
+        ],
+    ],
+    lon: 10,
+    lat: 60,
+    revision: '31',
+};
 const SUBMITTED = {
     owner: 7,
     reason: null,
@@ -58,6 +74,7 @@ let requests: Array<{ url: string; body: any; signal?: AbortSignal | null; answe
 beforeEach(() => {
     vi.useFakeTimers();
     inertia.reset();
+    listen.mockReset();
     requests = [];
     HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
         this.setAttribute('open', '');
@@ -85,10 +102,14 @@ afterEach(() => {
 const pass = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
 
 function queue(row: Record<string, unknown>) {
-    return mountPage(Reviews, {
+    return mountPage(Reviews, queueProps([row]));
+}
+
+function queueProps(rows: Record<string, unknown>[]) {
+    return {
         languages: [{ code: 'nb', name: 'Norsk bokmål', href: '/admin/turforslag' }],
-        rows: [row],
-        total: 1,
+        rows,
+        total: rows.length,
         page: 1,
         pages: 1,
         filters: {
@@ -98,11 +119,11 @@ function queue(row: Record<string, unknown>) {
             dir: 'asc',
         },
         tilesUrl: '/tiles',
-    });
+    };
 }
 
-const button = (dialog: HTMLElement, key: keyof typeof nb) =>
-    [...dialog.querySelectorAll('button')].find((one) => one.textContent!.trim() === nb[key])!;
+const button = (dialog: HTMLElement, key: keyof typeof nb, values?: Record<string, string | number>) =>
+    [...dialog.querySelectorAll('button')].find((one) => one.textContent!.trim() === text(key, values))!;
 const said = (dialog: HTMLElement) => dialog.querySelector('[role="alert"]')?.textContent?.trim() ?? '';
 const cross = (dialog: HTMLElement) => dialog.querySelector<HTMLButtonElement>('.modal-head button')!;
 
@@ -353,9 +374,7 @@ describe('a new version that takes published reports off its route', () => {
 
 it('identifies the upload with a thumbnail and links the sender to their own public byline', async () => {
     const host = queue({
-        ...ROUTE,
-        photo: REPORT.report,
-        revision: null,
+        ...PHOTO,
         profile: '/ruter/' + REPORT.route_id + '/forfatter',
     });
     await pass();
@@ -382,20 +401,7 @@ vi.mock('../../resources/js/route-photos/RoutePhotos.vue', async () => {
 });
 
 it('keeps the corrected pin on a missed click and sends the inspected revision', async () => {
-    const dialog = await opened(
-        { ...ROUTE, photo: REPORT.report, revision: null },
-        {
-            lines: [
-                [
-                    [10, 60],
-                    [10.01, 60],
-                ],
-            ],
-            lon: 10,
-            lat: 60,
-            revision: '31',
-        },
-    );
+    const dialog = await opened(PHOTO, PLACEMENT);
     await vi.dynamicImportSettled();
     await pass();
     const slider = dialog.querySelector<HTMLInputElement>('input[type=range]')!;
@@ -408,4 +414,153 @@ it('keeps the corrected pin on a missed click and sends the inspected revision',
     button(dialog, 'admin.reviews.save_pin').click();
     await pass();
     expect(requests.at(-1)?.body).toMatchObject({ action: 'approve', along_m: 120, revision: '31' });
+});
+
+describe('moderating a pending photo', () => {
+    it.each([
+        [404, 'admin.reviews.stale'],
+        [409, 'admin.reviews.stale'],
+        [422, 'admin.reviews.invalid'],
+        [500, 'admin.reviews.failed'],
+    ] as const)('keeps the reason and the same photo after a %i refusal', async (status, message) => {
+        const dialog = await opened(PHOTO, {});
+        expect(dialog.querySelector('.review-photo-pair [role=status]')?.textContent).toBe(
+            nb['admin.reviews.position_failed'],
+        );
+        const reject = button(dialog, 'admin.reviews.reject');
+        reject.click();
+        await pass();
+        const reason = dialog.querySelector<HTMLTextAreaElement>('#photo-reason')!;
+        const submit = dialog.querySelector<HTMLButtonElement>('.review-decision .danger')!;
+        expect(document.activeElement).toBe(reason);
+        expect(submit.disabled).toBe(true);
+        reason.value = '  Velg et klarere bilde.  ';
+        reason.dispatchEvent(new Event('input'));
+        await pass();
+        submit.click();
+        await pass();
+        expect(requests[1]).toMatchObject({
+            url: '/admin/reviews/photos',
+            body: { id: PHOTO.photo, action: 'reject', reason: reason.value.trim() },
+        });
+        expect(submit.disabled).toBe(true);
+        requests[1]!.answer(Response.json({}, { status }));
+        await pass();
+        expect(said(dialog)).toBe(nb[message]);
+        expect(dialog.open).toBe(true);
+        expect(dialog.querySelector<HTMLTextAreaElement>('#photo-reason')!.value).toBe('  Velg et klarere bilde.  ');
+        expect(submit.disabled).toBe(false);
+        expect(inertia.visits).toHaveLength(0);
+        button(dialog, 'admin.reviews.cancel').click();
+        await pass();
+        expect(said(dialog)).toBe('');
+        expect(document.activeElement).toBe(reject);
+    });
+
+    it('keeps a place fixed and refreshes the queue and pending count only after approval succeeds', async () => {
+        const dialog = await opened({ ...PHOTO, place_kind: 'water' }, { ...PLACEMENT, place: 'Testkilden' });
+        await vi.dynamicImportSettled();
+        await pass();
+        expect(dialog.querySelector('.review-marker')?.textContent).toContain('Testkilden');
+        expect(dialog.querySelector('input[type=range]')).toBeNull();
+        button(dialog, 'admin.reviews.approve').click();
+        await pass();
+        expect(requests[1]!.body).toEqual({ id: PHOTO.photo, action: 'approve', reason: null });
+        expect(inertia.visits).toHaveLength(0);
+        requests[1]!.answer(Response.json({ status: 'accepted' }));
+        await pass();
+        expect(dialog.open).toBe(false);
+        expect(inertia.visits).toMatchObject([
+            { method: 'reload', data: { only: expect.arrayContaining(['rows', 'pending_reviews']) } },
+        ]);
+    });
+});
+
+describe('refreshing the pending photo queue', () => {
+    const incoming = { ...PHOTO, photo: '00000000-0000-4000-8000-000000000002' };
+    const moved = { ...PHOTO, id: -2 };
+
+    async function pending() {
+        const rows = shallowRef([PHOTO]);
+        const stop = vi.fn();
+        listen.mockReturnValue(stop);
+        const host = mountPage({
+            render: () => h(Reviews as Component, { ...queueProps(rows.value), reviewViewer: 7 }),
+        });
+        await vi.dynamicImportSettled();
+        const refresh = listen.mock.calls[0]![2];
+        return { host, rows, refresh, stop };
+    }
+
+    it('follows the selected UUID to its new row and sends only that photo for rejection', async () => {
+        const { host, rows, refresh, stop } = await pending();
+        const boxes = () => [...host.querySelectorAll<HTMLInputElement>('tbody input[type=checkbox]')];
+        boxes()[0]!.click();
+        await pass();
+        const reading = refresh(() => true);
+        expect(inertia.visits).toMatchObject([
+            {
+                method: 'reload',
+                options: {
+                    showProgress: false,
+                    only: expect.arrayContaining(['rows', 'pending_reviews']),
+                },
+            },
+        ]);
+        rows.value = [incoming, moved];
+        inertia.visits[0]!.accept();
+        await reading;
+        await pass();
+        expect(boxes().map((box) => box.checked)).toEqual([false, true]);
+        button(host, 'admin.reviews.decline_selected', { count: 1 }).click();
+        await pass();
+        const dialog = host.querySelector('.review-picks')!.closest('dialog')!;
+        const reason = dialog.querySelector<HTMLTextAreaElement>('#photo-reason')!;
+        reason.value = 'Uskarpt bilde';
+        reason.dispatchEvent(new Event('input'));
+        await pass();
+        button(dialog, 'admin.reviews.reject').click();
+        await pass();
+        expect(requests[0]).toMatchObject({
+            url: '/admin/reviews/routes',
+            body: { action: 'reject_selected', ids: [], photos: [PHOTO.photo], reason: reason.value },
+        });
+        const duringDecision = refresh(() => true);
+        expect(inertia.visits).toHaveLength(1);
+        await duringDecision;
+        requests[0]!.answer(Response.json({ done: 1 }));
+        await pass();
+        expect(boxes().map((box) => box.checked)).toEqual([false, false]);
+        expect(document.activeElement).toBe(host.querySelector('select'));
+        unmountPages();
+        expect(stop).toHaveBeenCalledOnce();
+    });
+
+    it.each(['single', 'bulk'])(
+        'closes a stale %s decision when a different photo takes the same row',
+        async (mode) => {
+            const { host, rows } = await pending();
+            if (mode === 'single') {
+                host.querySelector<HTMLButtonElement>('.review-open')!.click();
+                await pass();
+                requests[0]!.answer(Response.json({}));
+            } else {
+                host.querySelector<HTMLInputElement>('tbody input[type=checkbox]')!.click();
+                await pass();
+                host.querySelector<HTMLButtonElement>('.review-selection .primary')!.click();
+            }
+            await pass();
+            const dialog = host.querySelector<HTMLDialogElement>('dialog[open]')!;
+            rows.value = [incoming, moved];
+            await pass();
+            expect(dialog.open).toBe(true);
+            expect(dialog.querySelector('img')?.getAttribute('src')).toContain(PHOTO.photo);
+            rows.value = [incoming];
+            await pass();
+            expect(dialog.open).toBe(false);
+            expect(host.querySelector('.review-result')?.textContent?.trim()).toBe(nb['admin.reviews.stale']);
+            expect(host.querySelector('.review-selection')).toBeNull();
+            expect(requests.map(({ url }) => url)).toEqual(mode === 'single' ? ['/admin/reviews/details'] : []);
+        },
+    );
 });

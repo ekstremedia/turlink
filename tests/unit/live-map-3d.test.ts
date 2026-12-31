@@ -9,6 +9,8 @@ import { webcrypto } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { terrainOf } from '../../resources/js/map/live-style';
 import { HEAT_LAYERS, HEAT_SOURCE } from '../../resources/js/map/heat-layers';
+import { heatAnswer } from './browse-fakes';
+import { parseHeat } from '../../resources/js/trips/api';
 import { heatTrails } from '../../resources/js/trips/heat-trails';
 import { EASE, PANE_MS, SCREEN_MS, SMALL_MS } from '../../resources/js/motion';
 import { PLACEHOLDER_ID, PLACEHOLDER_LAYER, TERRAIN_MAXZOOM, type StyleJson } from '../../resources/js/map/style';
@@ -281,6 +283,7 @@ async function start(
         onCredits: vi.fn(),
         onSettled: vi.fn(),
         onMarker: vi.fn(),
+        onHeat: vi.fn(),
         followedPressable: vi.fn(() => false),
         onFollowed: vi.fn(),
     };
@@ -342,8 +345,7 @@ describe('a press that is something else’s', () => {
         const inside = button.appendChild(document.createElement('span'));
         const canvas = document.createElement('canvas');
 
-        // Away from every track, even on heat, the press is the map's.
-        live.setHeatTrails(heatTrails({ cellM: 50, lon: [8.8, 8.80045], lat: [61.5, 61.5], n: [1, 1] }));
+        // Away from every track, the press is the map's.
         const open = press(canvas);
         world.map.emit('click', open);
         expect(open.preventDefault).not.toHaveBeenCalled();
@@ -362,6 +364,22 @@ describe('a press that is something else’s', () => {
             ],
             ['walk'],
         );
+        // Heat wins where both layers are on. It asks once, irrespective of how many walks share a line.
+        const lines = [
+            [8.8, 61.5],
+            [8.80045, 61.5],
+        ];
+        live.setHeatTrails(heatTrails(parseHeat(heatAnswer(2, lines))!));
+        const both = press(canvas);
+        world.map.emit('click', both);
+        expect(both.preventDefault).toHaveBeenCalledOnce();
+        expect(callbacks.onHeat).toHaveBeenCalledWith(['walk-0', 'walk-1']);
+        expect(callbacks.onMarker).not.toHaveBeenCalled();
+        live.setHeatTrails(heatTrails(parseHeat(heatAnswer(1, lines))!));
+        world.map.emit('click', press(canvas));
+        expect(callbacks.onMarker).toHaveBeenCalledWith('walk-0');
+        callbacks.onMarker.mockClear();
+        live.setHeatTrails(null);
         const track = press(canvas);
         world.map.emit('click', track);
         expect([track.preventDefault.mock.calls.length, callbacks.onMarker.mock.calls]).toEqual([1, [['walk']]]);
@@ -618,7 +636,7 @@ describe('what is drawn on the viewer’s map', () => {
         const ids = layerIds();
         for (const id of HEAT_LAYERS) expect(ids.indexOf(id)).toBeLessThan(ids.indexOf('my-tracks-casing'));
         const source = world.map.getSource(HEAT_SOURCE);
-        const visit = (n: number) => heatTrails({ cellM: 50, lon: [8.8], lat: [61.5], n: [n] });
+        const visit = (n: number) => heatTrails(parseHeat(heatAnswer(n, [[8.8, 61.5]]))!);
         live.setHeatTrails(visit(1));
         expect(source.data.features[0].properties.n).toBe(1);
         live.setHeatTrails(visit(4));

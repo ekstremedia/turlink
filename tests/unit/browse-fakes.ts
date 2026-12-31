@@ -9,7 +9,7 @@ import type { RecordCore } from '../../resources/js/record/core';
 /** `lines`, `heat`, `trip` and `rename` answering "nothing there". */
 export const browseNothing: BrowseApi = {
     lines: async () => ({ status: 200, body: { type: 'FeatureCollection', features: [] } }),
-    heat: async () => ({ status: 200, body: { cell_m: 50, cells: { lon: [], lat: [], n: [] } } }),
+    heat: async () => ({ status: 200, body: { trails: [] } }),
     trip: async () => ({ status: 404 }),
     shared: async () => ({ status: 404 }),
     rename: async () => ({ status: 404 }),
@@ -45,3 +45,14 @@ export const followsNothing: Pick<RecordCore, 'follow' | 'followLines' | 'distan
     followLines: () => null,
     distanceToLine: () => null,
 };
+
+/** A group of identical synthetic walks and the line they share. */
+export function heatAnswer(n: number, line: number[][]) {
+    const walks = Array.from({ length: n }, (_, i) => ({
+        uuid: 'walk-' + i,
+        name: 'Walk ' + i,
+        started_at_ms: 1000 - i,
+        distance_m: 1100,
+    }));
+    return { trails: [{ walks, parts: [{ n, line }] }] };
+}

@@ -128,15 +128,16 @@ function toLine(
  * The owner (`owners[i]` for `lines[i]`) of the line nearest to `press` within [`TRACK_HIT_PX`], or `null` for none. `project`
  * turns a `[lon, lat]` into the pixels of the same screen as `press`. A line with no owner (the lists differ in length) is not
  * hit. `keep` is the trip that is in front: it stays until another is clearly nearer, so that two walks along one path do not
- * take turns under a still hand.
+ * take turns under a still hand. On a press, `hits` collects every distinct walk within reach.
  */
 export function trackAt(
     lines: ReadonlyArray<ReadonlyArray<Place>>,
     owners: ReadonlyArray<string>,
     press: Point,
     project: (place: Place) => Point,
-    { near, keep }: { near?: Near; keep?: string | null } = {},
+    { near, keep, hits }: { near?: Near; keep?: string | null; hits?: Set<string> } = {},
 ): string | null {
+    const reach = TRACK_HIT_PX * TRACK_HIT_PX;
     let best: string | null = null;
     let nearest = Infinity;
     let kept = Infinity;
@@ -144,13 +145,13 @@ export function trackAt(
         const owner = owners[i];
         if (owner === undefined) return;
         const squared = toLine(line, press, project, near);
+        if (hits && squared <= reach) hits.add(owner);
         if (owner === keep) kept = Math.min(kept, squared);
         if (squared <= nearest) {
             nearest = squared;
             best = owner;
         }
     });
-    const reach = TRACK_HIT_PX * TRACK_HIT_PX;
     if (keep && kept <= reach && Math.sqrt(kept) - Math.sqrt(nearest) < SHARE_PX) return keep;
     return nearest <= reach ? best : null;
 }

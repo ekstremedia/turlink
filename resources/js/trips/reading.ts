@@ -163,7 +163,9 @@ export function createReader(
                 return null;
             }
         }
-        if (!trip || trip.track.lon.length < 2) return null;
+        // A one-fix visit has a heatmap dot and the same review as a one-fix walk on this device.
+        // An empty cut still has nothing to open.
+        if (!trip || !trip.track.lon.length) return null;
         const review = build(
             {
                 uuid,

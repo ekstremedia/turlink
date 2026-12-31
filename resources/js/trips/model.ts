@@ -51,7 +51,7 @@ const VIEW_MARGIN = 0.5;
 /** The same for the heat of a view, whose region is wider still (`regionForServer`). */
 const HEAT_MARGIN = 0.25;
 /**
- * The integer zoom from which the server has no smaller cells (`docs/app-api.md`, "The heatmap"): closer views share one answer.
+ * The zoom only checks the size of the request. All zooms share the same geometry.
  */
 const HEAT_FINEST_ZOOM = 13;
 /** An answer is kept for a view this long (a trip made on another device in the meantime shows after it). */
@@ -88,7 +88,7 @@ export function createTrips(deps: TripsDeps): Trips {
         followLost: 0,
         dropped: 0,
         followHidden: 0,
-        heat: { status: 'off', cells: null },
+        heat: { status: 'off', trails: null },
     });
 
     let lastView: SettledView | null = null;
@@ -107,7 +107,7 @@ export function createTrips(deps: TripsDeps): Trips {
     /** Counts the stored lines replaced in place (`reread`), which the names in `tracksKey` do not tell. */
     let linesReplaced = 0;
     /** The last request and the walks already uploaded when it began. Its identity guards against stale replies. */
-    let coveredHeat: { box: Box; z: number; friends: boolean; at: number; sent: Set<string> } | null = null;
+    let coveredHeat: { box: Box; friends: boolean; at: number; sent: Set<string> } | null = null;
     /** A walk held the question back. The map may no longer be moving when it ends. */
     let heatDue = false;
     /** A pan can replace the region while deletions are still queued. Remember them across requests. */
@@ -259,13 +259,13 @@ export function createTrips(deps: TripsDeps): Trips {
     function clearHeat() {
         coveredHeat = null;
         heatDue = false;
-        if (state.heat.status !== 'off') state.heat = { status: 'off', cells: null };
+        if (state.heat.status !== 'off') state.heat = { status: 'off', trails: null };
     }
 
     async function refreshHeat(view: SettledView, fresh: boolean) {
         const { heat, heatFriends: friends } = deps.settings();
         if (!heat || !deps.signedIn()) return clearHeat();
-        // A friend's cells must disappear even if a walk prevents us from fetching our own for now.
+        // A friend's trails must disappear even if a walk prevents us from fetching our own for now.
         if (!friends && coveredHeat?.friends) clearHeat();
         // A walk is private: no view is told to the server while one is recorded or paused.
         if (deps.walking()) {
@@ -281,7 +281,6 @@ export function createTrips(deps: TripsDeps): Trips {
             !fresh &&
             held &&
             (state.heat.status === 'loading' || state.heat.status === 'ready') &&
-            held.z === z &&
             held.friends === friends &&
             Date.now() - held.at < COVER_TTL_MS &&
             (within(view, held.box) || within(box, held.box))
@@ -289,19 +288,19 @@ export function createTrips(deps: TripsDeps): Trips {
             return;
         const sent = new Set<string>();
         for (const trip of deps.device.trips()) if (trip.created && trip.endSent) sent.add(trip.uuid);
-        const request = { box, z, friends, at: Date.now(), sent };
+        const request = { box, friends, at: Date.now(), sent };
         coveredHeat = request;
         heatDue = false;
-        // The cells that are drawn stay while the next are on the way: no flicker between two views.
-        state.heat = { status: 'loading', cells: state.heat.cells };
+        // The trails that are drawn stay while the next are on the way: no flicker between two views.
+        state.heat = { status: 'loading', trails: state.heat.trails };
         const reply = await deps.api.heat({ bbox: bboxText(box), z, friends });
         if (coveredHeat !== request) return;
-        const cells = reply.status === 200 && parseHeat(reply.body);
-        if (cells) {
+        const trails = reply.status === 200 && parseHeat(reply.body);
+        if (trails) {
             request.at = Date.now();
-            state.heat = { status: 'ready', cells };
+            state.heat = { status: 'ready', trails };
         } else {
-            state.heat = { status: isTooWide(reply) ? 'too-wide' : 'failed', cells: null };
+            state.heat = { status: isTooWide(reply) ? 'too-wide' : 'failed', trails: null };
         }
     }
 
@@ -332,12 +331,16 @@ export function createTrips(deps: TripsDeps): Trips {
             await refreshHeat(lastView, true);
     }
 
-    /** Asks for the last view; `fresh` (a switch changed) ignores what was asked before. */
-    async function ask(fresh: boolean) {
+    /** Refresh a changed layer immediately. Reuse the other answer even if a move is still settling. */
+    async function ask(fresh: 'all' | 'tracks' | 'heat' | 'none') {
         clearTimeout(settle);
-        if (lastView) await Promise.all([refreshGhosts(lastView, fresh), refreshHeat(lastView, fresh)]);
+        if (lastView)
+            await Promise.all([
+                refreshGhosts(lastView, fresh === 'all' || fresh === 'tracks'),
+                refreshHeat(lastView, fresh === 'all' || fresh === 'heat'),
+            ]);
     }
-    const refresh = () => ask(true);
+    const refresh = (layer: 'all' | 'tracks' | 'heat' = 'all') => ask(layer);
 
     // --- The finder ---------------------------------------------------------------------------------------------------------
 
@@ -466,7 +469,7 @@ export function createTrips(deps: TripsDeps): Trips {
         const { heat, heatFriends } = deps.settings();
         if (!heatFriends && !coveredHeat?.friends) return;
         clearHeat();
-        // A recheck during a walk drops the old cells but cannot ask for replacements until recording ends.
+        // A recheck during a walk drops the old trails but cannot ask for replacements until recording ends.
         if (heat && deps.walking()) heatDue = true;
     }
 
@@ -682,37 +685,41 @@ export function createTrips(deps: TripsDeps): Trips {
               : null;
         // The account went while the trip was on its way: it is not the new account's, and is not kept.
         if (!current()) return null;
-        if (!trip && (permissions.has(uuid) || listedRights.has(uuid))) {
-            // A denied or unusable detail takes the last verified geometry out of Follow too.
-            forgetPreview(uuid);
-            clearFriendHeat();
+        if (!trip) {
+            // A heat press can be the first look at a friend's walk, before the finder knows its grant.
+            const shared = permissions.has(uuid) || listedRights.has(uuid);
+            if (shared) forgetPreview(uuid);
+            if (
+                shared ||
+                (coveredHeat?.friends &&
+                    state.heat.trails?.some((trail) => trail.walks.some((walk) => walk.uuid === uuid)))
+            )
+                clearFriendHeat();
             return null;
         }
-        if (trip) {
-            if (trip.authorization) {
-                // A temporary wider grant can come and go between two identical group lists.
-                if (checked !== listedRights && listedRights.get(uuid) !== trip.authorization.grant) return null;
-                // A replacement detail can arrive before the hint. Never relabel an older live Follow route. Read for a review
-                // the route just ends; read for a press on Follow, the new one takes its place and there is nothing to say.
-                if (followingFriend === uuid && permissions.get(uuid) !== trip.authorization.grant) {
-                    if (opening) takeAway();
-                    else release();
-                }
-                permissions.set(uuid, trip.authorization.grant);
-                // It was read before the last hint, and is something to take away now if nobody confirms it.
-                if (hinted !== sharedVersion && sharedDeadline && !sharedDeadline.shown)
-                    startSharedDeadline(sharedDeadline.current);
-                confirmDeadline(uuid, observedDeadline, trip.authorization.until);
-                if (!current()) return null;
+        if (trip.authorization) {
+            // A temporary wider grant can come and go between two identical group lists.
+            if (checked !== listedRights && listedRights.get(uuid) !== trip.authorization.grant) return null;
+            // A replacement detail can arrive before the hint. Never relabel an older live Follow route. Read for a review
+            // the route just ends; read for a press on Follow, the new one takes its place and there is nothing to say.
+            if (followingFriend === uuid && permissions.get(uuid) !== trip.authorization.grant) {
+                if (opening) takeAway();
+                else release();
             }
-            // The last few only: a trip is a few hundred kilobytes of points at most.
-            if (loaded.size >= 3) {
-                const old = loaded.keys().next().value!;
-                loaded.delete(old);
-                if (old !== followingFriend && old !== state.review?.uuid) permissions.delete(old);
-            }
-            loaded.set(uuid, trip);
+            permissions.set(uuid, trip.authorization.grant);
+            // It was read before the last hint, and is something to take away now if nobody confirms it.
+            if (hinted !== sharedVersion && sharedDeadline && !sharedDeadline.shown)
+                startSharedDeadline(sharedDeadline.current);
+            confirmDeadline(uuid, observedDeadline, trip.authorization.until);
+            if (!current()) return null;
         }
+        // The last few only: a trip is a few hundred kilobytes of points at most.
+        if (loaded.size >= 3) {
+            const old = loaded.keys().next().value!;
+            loaded.delete(old);
+            if (old !== followingFriend && old !== state.review?.uuid) permissions.delete(old);
+        }
+        loaded.set(uuid, trip);
         return trip;
     }
 
@@ -750,7 +757,7 @@ export function createTrips(deps: TripsDeps): Trips {
     async function reread(uuid: string) {
         const mine = epoch;
         loaded.delete(uuid);
-        // The server's line and cells of the trip are asked for again.
+        // The server's line and trails of the trip are asked for again.
         coveredLines = [];
         coveredHeat = null;
         void refresh();
@@ -955,7 +962,7 @@ export function createTrips(deps: TripsDeps): Trips {
         viewSettled(view) {
             lastView = view;
             clearTimeout(settle);
-            settle = setTimeout(() => void ask(false), SETTLE_MS);
+            settle = setTimeout(() => void ask('none'), SETTLE_MS);
         },
         refresh,
         trackDelete,

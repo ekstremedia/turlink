@@ -8,6 +8,15 @@ written as [Release notes](docs/changelog.md) says.
 - Open route reports in a dialog with an optional map pin, up to three photos and a choice of audience.
   Keep private reports and their photos out of public reads. Send a receipt and let reviewers reply with every decision.
 
+- Draw the heatmap on the saved walks at every zoom. Press a line to open a walk or choose between overlapping walks.
+  The new `lines=1` option on `trips/heat` keeps the cell response available for older apps (#48).
+
+- Test fixed photo locations, missed map clicks and keyboard navigation in photo groups. Check that failed moderation
+  keeps the reviewer's reason and a refreshed queue keeps the decision attached to the right photo.
+
+- #59 · Allow an app to attach private photos to places on a finished walk. To include one in a route for review,
+  choose both the photo and its place. This also works for places off the path, such as a nearby shelter.
+
 - Run the pull request checks through symbolic links too, including temporary directories on macOS.
 
 - Stop coding agents that start a whole test suite locally, including browser retries that can select every test.
