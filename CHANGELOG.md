@@ -5,6 +5,9 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Distinguish playback speed from walking speed and shorten the zoom reset label on the map in Nynorsk and Spanish.
+  Use the verb “Pausar” for the Spanish pause button.
+
 - Run the pull request checks through symbolic links too, including temporary directories on macOS.
 
 - Stop coding agents that start a whole test suite locally, including browser retries that can select every test.

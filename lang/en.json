@@ -1283,6 +1283,7 @@
     "changelog.note.map_reviews": "Admins can open the review queue beside Friends on the map. The pending count updates automatically. Admins can also approve photos directly on the map.",
     "changelog.note.review_list": "Open review queues update automatically. You’ll receive an email when your submission is approved or declined.",
     "changelog.note.source_code": "You can find the source code on the homepage and learn how to contribute on the About page.",
+    "changelog.note.map_playback": "In Nynorsk and Spanish, the map now makes it clearer which speed is for playback and which is for the walk.",
     "changelog.note.in_review_map": "Routes and places you have sent in are shown in yellow on your map until they are reviewed.",
     "changelog.note.live_approvals": "When a photo you sent in is approved, you see it on the map without reloading the page.",
     "changelog.note.photo_pins": "When reviewing a photo, clicking away from the route keeps your corrected pin in place.",
