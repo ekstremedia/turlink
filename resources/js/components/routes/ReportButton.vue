@@ -46,7 +46,7 @@ defineExpose({ report });
         v-if="viewer"
         ref="reportButton"
         type="button"
-        class="btn outline full"
+        class="btn outline full route-report"
         data-testid="route-report-open"
         aria-haspopup="dialog"
         @pointerenter="prepareReport"
@@ -55,7 +55,7 @@ defineExpose({ report });
     >
         <AppIcon name="message-square" :size="19" />{{ t('routes.community.button') }}
     </button>
-    <a v-else class="btn outline full" :href="path('/logg-inn')" data-testid="route-report-signin">
+    <a v-else class="btn outline full route-report" :href="path('/logg-inn')" data-testid="route-report-signin">
         <AppIcon name="message-square" :size="19" />{{ t('routes.community.signin') }}
     </a>
     <p v-if="sent" role="status" data-testid="route-report-sent">{{ t('routes.community.sent') }}</p>

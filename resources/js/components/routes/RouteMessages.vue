@@ -32,6 +32,12 @@ const answered = shallowRef<RouteReport[] | null>(null);
 const reports = computed(() => answered.value ?? []);
 const failed = ref(false);
 const selected = shallowRef<RouteReport>();
+/** The dialog's title is a heading, so it comes with the first report opened. Then it stays, to close as every dialog does. */
+const opened = ref(false);
+function open(report: RouteReport) {
+    opened.value = true;
+    selected.value = report;
+}
 const { shown } = useLeaving(() => selected.value, useTemplateRef<HTMLElement>('detail'));
 const lifetime = new AbortController();
 const { signal } = lifetime;
@@ -110,7 +116,7 @@ watchEffect((cleanup) => {
                     t(`routes.community.${report.category}`) +
                     ' · ' +
                     day(report),
-                open: (report) => (selected.value = report),
+                open,
             },
         ),
     );
@@ -141,6 +147,7 @@ watchEffect((cleanup) => {
         </div>
     </RouteFold>
     <AppDialog
+        v-if="opened"
         class="report-detail"
         :open="!!selected"
         :title="t('routes.community.updates')"

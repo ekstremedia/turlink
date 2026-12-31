@@ -46,6 +46,11 @@
 .walker-details p {
     white-space: pre-line;
 }
+/* Large letters or a long language take a second line instead of being cut. */
+.btn.route-report {
+    padding-block: 8px;
+    white-space: normal;
+}
 .report-detail .walker-note {
     overflow-wrap: anywhere;
     white-space: pre-line;
