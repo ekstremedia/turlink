@@ -71,7 +71,7 @@ it('keeps the library heading while switching collections and labels each route 
     expect(first?.querySelector('[data-testid="suggestion-trace"] path')?.getAttribute('d')).toMatch(/^M.+L.+L/);
     expect(first?.textContent).toContain('3,50\u00a0km');
     expect(second?.querySelector('.plan-status')?.textContent?.trim()).toBe(nb['community.editor.status.accepted']);
-    expect(second?.querySelector('a')?.getAttribute('href')).toBe('/kart?r=lake');
+    expect(second?.querySelector('a')?.getAttribute('href')).toBe('/kart/?r=lake');
     expect(api).toHaveBeenCalledTimes(2);
 });
 

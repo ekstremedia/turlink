@@ -1323,7 +1323,7 @@ describe('leaving the map while a walk is kept (R34)', () => {
             await press(id(screen.host, 'map-leave-go'));
             await settle();
             expect(screen.log.logouts).toBe(1);
-            expect(screen.log.navigated).toEqual(['/kart']);
+            expect(screen.log.navigated).toEqual(['/kart/']);
         }
     });
 
@@ -1336,7 +1336,7 @@ describe('leaving the map while a walk is kept (R34)', () => {
         expect(id(h.host, 'map-note-logout-failed')?.textContent).toContain('logge ut');
         await press(id(h.host, 'map-menu'));
         await press(id(h.host, 'map-menu-logout'));
-        expect(h.log.navigated).toEqual(['/kart']);
+        expect(h.log.navigated).toEqual(['/kart/']);
         expect(id(h.host, 'map-note-logout-failed')).toBeNull();
     });
 
@@ -1867,7 +1867,7 @@ describe('the menu', () => {
         await press(id(screen.host, 'map-menu-logout'));
         await settle();
         expect(screen.log.logouts).toBe(1);
-        expect(screen.log.navigated).toEqual(['/kart']);
+        expect(screen.log.navigated).toEqual(['/kart/']);
     });
 });
 

@@ -39,6 +39,7 @@ import AppIcon from '../../components/ui/AppIcon.vue';
 import AppNotice from '../../components/ui/AppNotice.vue';
 import SaidLine from '../../components/ui/SaidLine.vue';
 import { useI18n, type LanguageLink } from '../../i18n';
+import { BROWSER_MAP } from '../../map-address';
 import RequestBadge from '../../components/map/RequestBadge.vue';
 import { useLeaving } from '../../motion';
 import { loadUpdates } from '../../record/load-updates';
@@ -408,7 +409,7 @@ function destroy() {
 <template>
     <QuietShell summit class="profile me" :languages="languages">
         <template #link>
-            <a class="quiet-link" :href="path('/kart')">{{ t('nav.to_map') }}</a>
+            <a class="quiet-link" :href="path(BROWSER_MAP)">{{ t('nav.to_map') }}</a>
         </template>
 
         <div class="me-who">

@@ -870,7 +870,7 @@ async fn the_questions_are_answered_in_every_language(app: Application) {
             locale.t("about.contribute_q"),
             locale.t("about.contribute_a").replace("{project}", &project),
         ));
-        for address in ["/", "/kart", "/rediger-kart", "/logg-inn"] {
+        for address in ["/", "/kart/", "/rediger-kart", "/logg-inn"] {
             response.assert_see_html(&format!(r#"href="{}""#, locale.path(address)));
         }
         // The front page is where people and robots come from.

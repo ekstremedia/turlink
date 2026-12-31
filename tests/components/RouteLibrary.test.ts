@@ -1207,7 +1207,7 @@ describe('proposing changes to a published route', () => {
             );
             for (const key of ['plan_id', 'trip_id', 'from_index', 'to_index', 'walked_on', 'duration_s', 'month'])
                 expect(data).not.toHaveProperty(key);
-            expect(host.querySelector('a')?.getAttribute('href')).toBe('/kart?r=park');
+            expect(host.querySelector('a')?.getAttribute('href')).toBe('/kart/?r=park');
         },
     );
     it.each([
@@ -1244,7 +1244,7 @@ describe('the submission inbox', () => {
             const host = mountPage(RouteLibrary, { request: 'submissions', tilesUrl: '/tiles' });
             await vi.waitFor(() => expect(host.textContent).toContain(entry.reason));
             expect(host.textContent).toContain(nb['community.editor.live']);
-            expect(host.querySelector('a')?.getAttribute('href')).toBe('/kart?r=park');
+            expect(host.querySelector('a')?.getAttribute('href')).toBe('/kart/?r=park');
             api.mockResolvedValueOnce({
                 status: 200,
                 body: {

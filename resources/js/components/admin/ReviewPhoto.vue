@@ -5,6 +5,7 @@ import PlaceIcon from '../PlaceIcon.vue';
 import { placeKind as symbol } from '../../place-icons';
 import { adminRequest, LINE_TIMEOUT_MS } from '../../admin-requests';
 import { useI18n } from '../../i18n';
+import { BROWSER_MAP } from '../../map-address';
 import { distanceKmText, metresText } from '../../record/format';
 import type PhotoMap from '../../route-photos/PhotoMap.vue';
 import type { PhotoRoute, PhotoPlace, positioner } from '../../route-photos/prepare';
@@ -81,7 +82,7 @@ onMounted(async () => {
         <p v-else role="status">{{ t(failed ? 'admin.reviews.position_failed' : 'admin.reviews.loading') }}</p>
     </div>
     <div class="review-meta">
-        <a class="admin-link" :href="path('/kart') + '?r=' + route" target="_blank" rel="noopener noreferrer">{{
+        <a class="admin-link" :href="path(BROWSER_MAP) + '?r=' + route" target="_blank" rel="noopener noreferrer">{{
             location?.title || title
         }}</a>
         <strong v-if="placeKind" class="review-marker">

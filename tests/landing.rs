@@ -142,7 +142,7 @@ async fn the_page_has_one_main_button_and_it_opens_the_map_in_every_language(app
 
         assert!(
             page.contains(&format!(
-                r#"<a class="btn primary big" href="{prefix}/kart">{words}</a>"#
+                r#"<a class="btn primary big" href="{prefix}/kart/">{words}</a>"#
             )),
             "{address}: the button that opens the map is missing"
         );
@@ -156,7 +156,7 @@ async fn the_page_leads_to_the_tool_and_the_account_in_its_own_language(app: App
         let response = app.get(address).await;
 
         for page in [
-            "/kart",
+            "/kart/",
             "/rediger-kart",
             "/om",
             "/personvern",

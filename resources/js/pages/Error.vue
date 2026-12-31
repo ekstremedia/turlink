@@ -7,6 +7,7 @@ import WalkContours from '../components/WalkContours.vue';
 import AppIcon from '../components/ui/AppIcon.vue';
 import SiteHeader from '../components/SiteHeader.vue';
 import { useI18n, type LanguageLink } from '../i18n';
+import { BROWSER_MAP } from '../map-address';
 
 const props = defineProps<{
     languages?: LanguageLink[];
@@ -36,7 +37,7 @@ const text = computed(() => {
                     <a :href="path('/')" class="btn primary">
                         <AppIcon name="house" :size="19" />{{ t('nav.home') }}
                     </a>
-                    <a v-if="error.status === 404 && has('nav.map')" :href="path('/kart')" class="btn outline">
+                    <a v-if="error.status === 404 && has('nav.map')" :href="path(BROWSER_MAP)" class="btn outline">
                         <AppIcon name="map-pinned" :size="19" />{{ t('nav.map') }}
                     </a>
                 </div>

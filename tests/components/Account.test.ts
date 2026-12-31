@@ -200,7 +200,7 @@ describe('SiteHeader', () => {
         expect(header.querySelector('.brand')?.getAttribute('href')).toBe('/es');
         expect(header.querySelector('nav a[href="/es/rediger-kart"]')).not.toBeNull();
         // The map is one of the site's main places, in the header on every page that has one.
-        expect(header.querySelector('nav a[href="/es/kart"]')?.textContent).toBe('Mapa');
+        expect(header.querySelector('nav a[href="/es/kart/"]')?.textContent).toBe('Mapa');
         expect(header.querySelector('a.when-guest[href="/es/logg-inn"]')).not.toBeNull();
         expect(header.querySelector('a.when-account[href="/es/profil"]')).not.toBeNull();
     });
@@ -1106,7 +1106,7 @@ describe('Profile', () => {
         expect(edit.getAttribute('href')).toBe('/profil/rediger');
         expect(edit.getAttribute('aria-label')).toBe('Rediger profil');
         expect(detail(host, 'email').closest('a')!.getAttribute('href')).toBe('/profil/rediger');
-        expect(host.querySelector('.quiet-link')!.getAttribute('href')).toBe('/kart');
+        expect(host.querySelector('.quiet-link')!.getAttribute('href')).toBe('/kart/');
         expect(host.querySelector('.quiet-link')!.textContent).toBe('Til kartet');
         expect(host.querySelector('[data-testid="profile-admin"]')).toBeNull();
         expect(button(host, 'Logg ut')).toBeDefined();

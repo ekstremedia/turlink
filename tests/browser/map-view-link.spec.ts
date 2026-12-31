@@ -422,7 +422,7 @@ test('writes the address on interaction without growing history, preserves Inert
     const canvas = await page.locator('.maplibregl-canvas').first().elementHandle();
     const enLink = page.getByTestId('map-language-en');
     await expect(enLink).toBeVisible();
-    expect(await enLink.getAttribute('href')).toBe(`/en/kart${writtenHash}`);
+    expect(await enLink.getAttribute('href')).toBe(`/en/kart/${writtenHash}`);
     await enLink.click();
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
     expect(await canvas!.evaluate((node) => node.isConnected)).toBe(true);
@@ -583,4 +583,35 @@ test.describe('share view button on touch', () => {
         expect(foreign).toEqual([]);
         expect(problems).toEqual([]);
     });
+});
+
+test('an Android visitor can stay in the browser or explicitly open the same view in the app', async ({
+    browser,
+    baseURL,
+}) => {
+    const page = await browser.newPage({
+        baseURL,
+        userAgent: 'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36',
+    });
+    try {
+        await page.goto('/en');
+        const open = page.getByRole('link', { name: 'Open the map' });
+        await expect(open).toHaveAttribute('href', '/en/kart/');
+        await open.click();
+        await expect(page.getByTestId('map-menu')).toBeVisible();
+        await expect(page).toHaveURL('/en/kart');
+        await page.goBack();
+        await expect(page).toHaveURL('/en');
+        await page.goto('/nn/kart/?keep=yes#13.5/61.6365/8.3135/25');
+        await page.getByTestId('map-menu').click();
+        await expect(page).toHaveURL('/nn/kart?keep=yes#13.5/61.6365/8.3135/25');
+        await expect(page.getByTestId('map-menu-open-app')).toHaveAttribute(
+            'href',
+            /^intent:\/\/turlink\.no\/nn\/kart\?keep=yes#13\.5\/61\.6365\/8\.3135\/25#Intent;scheme=https;package=no\.turlink\.app;/,
+        );
+        await page.getByTestId('map-language-es').click();
+        await expect(page).toHaveURL('/es/kart#13.5/61.6365/8.3135/25');
+    } finally {
+        await page.close();
+    }
 });

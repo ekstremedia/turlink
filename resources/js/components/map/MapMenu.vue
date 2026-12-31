@@ -9,6 +9,7 @@
 // phone the navbar is away with Friends: each is a row then. A link that leaves the page is asked about first while a walk is
 // kept: that is the screen's one handler (`MapScreen.vue`).
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { androidMapIntent } from '../../map-address';
 import { changeLanguage } from '../../language';
 import { useI18n, type LanguageLink } from '../../i18n';
 import type { Controller } from '../../record/controller';
@@ -33,6 +34,8 @@ const i18n = useI18n();
 const { t, path } = i18n;
 
 const state = props.ctl.state;
+const android = /\bAndroid\b/i.test(navigator.userAgent);
+const appLink = ref('');
 const signedIn = computed(() => state.account.kind === 'account' || state.account.kind === 'offline');
 const walking = computed(() => state.recorder.phase !== 'idle');
 
@@ -40,6 +43,7 @@ const walking = computed(() => state.recorder.phase !== 'idle');
 const fragment = ref(location.hash);
 const syncFragment = () => {
     fragment.value = location.hash;
+    if (android) appLink.value = androidMapIntent(location);
 };
 watch(
     () => props.ui.menuOpen,
@@ -85,6 +89,14 @@ async function logout() {
 <template>
     <AppDialog :open="ui.menuOpen" :title="t('nav.menu')" pane @close="close">
         <nav data-testid="map-menu-dialog" :aria-label="t('nav.menu')">
+            <a
+                v-if="android && !walking && appLink"
+                class="map-menu-row"
+                :href="appLink"
+                data-testid="map-menu-open-app"
+                @click="close"
+                ><AppIcon name="map-pin" />{{ t('map.menu.open_app') }}</a
+            >
             <a v-if="signedIn" class="map-menu-row" :href="path('/profil')" data-testid="map-menu-profile"
                 ><AppIcon name="user-round" />{{ t('nav.profile') }}</a
             >

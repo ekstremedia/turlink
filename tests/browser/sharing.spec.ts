@@ -154,7 +154,7 @@ test('the owner’s page shows the trip from the server, read-only, and a guest 
     }
     await expect(page.locator('[data-graph-id]').first()).toBeVisible();
     await expect(page.getByTestId('trip-gpx')).toHaveAttribute('href', `/account/trips/${uuid}/gpx`);
-    await expect(page.getByTestId('trip-map')).toHaveAttribute('href', '/kart');
+    await expect(page.getByTestId('trip-map')).toHaveAttribute('href', '/kart/');
     expect(problems.filter((problem) => !/Failed to load resource/.test(problem))).toEqual([]);
 
     // Someone with no session is sent to the login page, and learns nothing of the trip.
@@ -305,7 +305,7 @@ test('a link is made in the sheet, copied, opens in a clean browser with the end
         await expect(there.locator(absent), absent).toHaveCount(0);
     }
     await expect(there.locator('#shared-gpx')).toHaveAttribute('href', `/api/shared/${code}/gpx`);
-    await expect(there.locator('#shared-walk-same')).toHaveAttribute('href', `/kart#walk=${code}`);
+    await expect(there.locator('#shared-walk-same')).toHaveAttribute('href', `/kart/#walk=${code}`);
     expect(await friend.cookies()).toEqual([]);
     expect(problems.filter((problem) => !/Failed to load resource/.test(problem))).toEqual([]);
 

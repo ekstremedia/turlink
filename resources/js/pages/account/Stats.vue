@@ -5,6 +5,7 @@ import { router } from '@inertiajs/vue3';
 import { computed, ref, shallowRef, onMounted, onBeforeUnmount, watch } from 'vue';
 import { accountGeneration, rememberedAccountId } from '../../account';
 import { useI18n, type LanguageLink } from '../../i18n';
+import { BROWSER_MAP } from '../../map-address';
 import { useLeaving } from '../../motion';
 import { formattersFor } from '../../units';
 import QuietShell from '../../components/QuietShell.vue';
@@ -239,7 +240,7 @@ onBeforeUnmount(() => {
 </script>
 <template>
     <QuietShell class="statistics" :languages="languages">
-        <template #link><a class="quiet-link" :href="path('/kart')">{{ t('nav.to_map') }}</a></template>
+        <template #link><a class="quiet-link" :href="path(BROWSER_MAP)">{{ t('nav.to_map') }}</a></template>
         <div data-testid="stats-page" class="stats-body">
             <h1>{{ t('nav.stats') }}</h1>
             <a v-if="retired" class="quiet-link" :href="path('/logg-inn')">{{ t('nav.login') }}</a>
@@ -255,7 +256,7 @@ onBeforeUnmount(() => {
                 </a>
                 <div v-if="!days.length" class="stats-empty">
                     <p>{{ t('stats.none') }}</p>
-                    <a class="btn primary" :href="path('/kart')">{{ t('nav.to_map') }}</a>
+                    <a class="btn primary" :href="path(BROWSER_MAP)">{{ t('nav.to_map') }}</a>
                 </div>
                 <template v-else>
                     <div class="stats-tabs">

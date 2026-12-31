@@ -5,6 +5,12 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Keep Android visitors in the browser when they open the map from the website. The map menu offers an explicit
+  “Open in the app” action. External links keep their usual addresses (#75).
+
+- Document the Android route preview, gallery and report controls so the apps can share the same map behaviour
+  and test identifiers (#77).
+
 - Run the full test suites once for what a pull request changes. A later update from `main` that leaves those changes as
   they were gets a short run. The label `full-ci` asks for everything, and `main` always gets it.
   A merge no longer stops the run on `main` of the one before it.

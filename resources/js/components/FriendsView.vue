@@ -125,6 +125,7 @@ import AppToast from './ui/AppToast.vue';
 import SaidLine from './ui/SaidLine.vue';
 import { useToasts } from './ui/toast';
 import { useI18n } from '../i18n';
+import { BROWSER_MAP } from '../map-address';
 import { useLeaving } from '../motion';
 import { foldSection, glide, useLeavingRows } from '../motion-places';
 import { accountBudget, accountDeadline, admit, loadUpdates, retryUpdate, type Fresh } from '../record/update-retry';
@@ -1110,7 +1111,7 @@ function visitMap() {
     )
         return;
     const cancel = openFriend(id, friendship);
-    router.visit(path('/kart'), {
+    router.visit(path(BROWSER_MAP), {
         onCancel: cancel,
         onError: cancel,
         onSuccess: (page) => {

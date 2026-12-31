@@ -29,6 +29,7 @@ import TripPageBar from '../components/TripPageBar.vue';
 import AppIcon from '../components/ui/AppIcon.vue';
 import SaidLine from '../components/ui/SaidLine.vue';
 import { useI18n, type LanguageLink } from '../i18n';
+import { BROWSER_MAP } from '../map-address';
 
 const props = defineProps<{
     viewerId?: number;
@@ -287,7 +288,7 @@ const words = computed(() => ({
             <TripPageBar :languages="languages" :title="t('trip.page.title')">
                 <a
                     class="btn outline export"
-                    :href="path('/kart')"
+                    :href="path(BROWSER_MAP)"
                     :aria-label="t('trip.page.map')"
                     :title="t('trip.page.map')"
                     data-testid="trip-map"

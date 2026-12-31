@@ -180,3 +180,14 @@ test('an old address is found however it is written, and an endpoint is not take
         assert.equal(kept.match(old), null, kept);
     }
 });
+
+test('Vue links into the map use the browser address, including route and shared walk links', () => {
+    const pages = files('resources/js').filter((file) => file.endsWith('.vue'));
+    const direct = pages.filter((file) =>
+        /['"\x60](?:\/(?:nn|en|es))?\/kart(?:[?#'"\x60]|\/['"\x60])/.test(code(file)),
+    );
+    assert.deepEqual(direct, []);
+    for (const page of ['components/SiteHeader', 'pages/SharedTrip', 'pages/RouteAuthor', 'pages/account/Profile']) {
+        assert.match(code('resources/js/' + page + '.vue'), /path\(BROWSER_MAP\)/);
+    }
+});
