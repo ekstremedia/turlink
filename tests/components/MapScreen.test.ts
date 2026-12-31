@@ -1330,6 +1330,30 @@ describe('leaving the map while a walk is kept (R34)', () => {
         }
     });
 
+    it('offers the app in the menu on Android alone, for the view on show, and never during a walk', async () => {
+        const opened = async (screen: { host: HTMLElement }) => {
+            await press(id(screen.host, 'map-menu'));
+            return id(screen.host, 'map-menu-open-app');
+        };
+        expect(await opened(await mountScreen(setupMap()))).toBeNull();
+
+        const agent = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Linux; Android 16)');
+        try {
+            window.history.replaceState({}, '', '/kart#14/61.5/8.8');
+            const screen = await mountScreen(setupMap());
+            const link = (await opened(screen))!;
+            expect(link.textContent).toContain('Åpne i appen');
+            expect(link.getAttribute('href')).toMatch(/^intent:\/\/turlink\.no\/kart#14\/61\.5\/8\.8/);
+            clickLink(link);
+            await settle();
+            expect(id(screen.host, 'map-menu-dialog')?.closest('dialog')?.hasAttribute('open')).toBeFalsy();
+
+            expect(await opened(await signedInWalking())).toBeNull();
+        } finally {
+            agent.mockRestore();
+        }
+    });
+
     it('explains a failed logout and leaves the current account ready to retry', async () => {
         const h = await mountScreen(setupMap({ discovered: accountWith(0) }));
         vi.spyOn(h.api, 'logout').mockResolvedValueOnce({ status: 503 });

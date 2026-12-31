@@ -266,6 +266,23 @@ fn the_table_of_moved_addresses_has_every_old_address_and_leads_to_pages(app: Ap
     }
 }
 
+/// A route selection, a tracking query or the browser-only slash must not become a new search result.
+#[laravel::test]
+async fn map_views_and_installed_tool_addresses_keep_their_public_canonical(app: Application) {
+    for locale in Locale::ALL {
+        for (path, page) in [
+            ("/kart?r=example", PublicPage::Map),
+            ("/kart/?source=example", PublicPage::Map),
+            (FIRST_TOOL_ADDRESS, PublicPage::Gpx),
+        ] {
+            let canonical = locale.url(page.path());
+            let response = app.get(locale.path(path)).await;
+            response.assert_ok().assert_head().link("canonical", &canonical);
+            assert_eq!(meta(&response.text(), "og:url"), canonical);
+        }
+    }
+}
+
 /// The tool's first address, which serves the page instead of redirecting and is not for our own links either.
 const FIRST_TOOL_ADDRESS: &str = "/gpx";
 
@@ -513,6 +530,48 @@ async fn no_two_public_pages_of_a_language_say_the_same(app: Application) {
     }
 }
 
+/// Only the JSON-LD in the document's head counts, even when Inertia also carries the tags as page data.
+fn structured_data(html: &str) -> Vec<serde_json::Value> {
+    let head = html.split_once("</head>").unwrap().0;
+    head.split(r#"type="application/ld+json">"#)
+        .skip(1)
+        .map(|script| serde_json::from_str(script.split_once("</script>").unwrap().0).expect("valid JSON-LD"))
+        .collect()
+}
+
+/// One site for all four languages. The tool describes the app a visitor can install, even at its first address.
+#[laravel::test]
+async fn structured_data_matches_the_site_and_the_localised_tool(app: Application) {
+    let site = json!({
+        "@context": "https://schema.org", "@type": "WebSite",
+        "name": "TurLink", "url": "https://turlink.no/",
+    });
+    let organisation = json!({
+        "@context": "https://schema.org", "@type": "Organization",
+        "name": "TurLink", "url": "https://turlink.no/", "logo": "https://turlink.no/icons/gpx-512.png",
+    });
+    for locale in Locale::ALL {
+        let home = structured_data(&app.get(locale.path("/")).await.text());
+        assert_eq!(home.len(), 2);
+        assert!(home.contains(&site) && home.contains(&organisation), "{home:?}");
+        let about = structured_data(&app.get(locale.path("/om")).await.text());
+        assert_eq!(about.as_slice(), std::slice::from_ref(&organisation));
+
+        let manifest = app.get(locale.path("/gpx.webmanifest")).await.json();
+        for path in [PublicPage::Gpx.path(), FIRST_TOOL_ADDRESS] {
+            let html = app.get(format!("{}?example=1", locale.path(path))).await.text();
+            assert_eq!(
+                structured_data(&html),
+                [json!({
+                    "@context": "https://schema.org", "@type": "WebApplication",
+                    "name": manifest["name"], "url": locale.url(PublicPage::Gpx.path()),
+                    "inLanguage": locale.code(), "description": locale.t("gpx.intro"),
+                })],
+            );
+        }
+    }
+}
+
 /// The document without its scripts: what a robot that runs none of them reads.
 fn without_scripts(html: &str) -> String {
     let mut parts = html.split("<script");
@@ -544,6 +603,28 @@ async fn every_public_page_can_be_read_without_scripts(app: Application) {
         };
         for key in words {
             assert!(body.contains(&format!(">{}</", locale.t(key))), "{address}: {key}");
+        }
+    }
+}
+
+/// The interactive tools explain how to get started and lead to each other even before a script runs.
+#[laravel::test]
+async fn the_tools_share_their_help_and_link_to_one_another_in_each_language(app: Application) {
+    for locale in Locale::ALL {
+        for (page, other, label) in [
+            (PublicPage::Map, PublicPage::Gpx.path(), "nav.about_tool.title"),
+            (PublicPage::Gpx, app::support::map_link::BROWSER_MAP, "gpx.open.map"),
+        ] {
+            let address = locale.path(page.path());
+            let html = without_scripts(&app.get(&address).await.text());
+            let body = html.split_once("<body").unwrap().1;
+            for key in ["nav.about_intro", "nav.about_tool.text"] {
+                assert!(body.contains(&format!("<p>{}</p>", locale.t(key))), "{address}: {key}");
+            }
+            for (target, text) in [(other, label), (PublicPage::About.path(), "nav.about")] {
+                let link = format!(r#"href="{}">{}</a>"#, locale.path(target), locale.t(text));
+                assert!(body.contains(&link), "{address}: {link}");
+            }
         }
     }
 }
@@ -970,6 +1051,8 @@ async fn the_sitemap_has_every_public_page_in_every_language_and_nothing_else(ap
 
     // Each entry names itself, the other three languages and the default.
     for entry in xml.split("<url>").skip(1) {
+        // Includes both <loc> and every hreflang link. Map views and selected routes are not pages.
+        assert!(!entry.contains(['?', '#']), "query or fragment in {entry}");
         assert_eq!(entry.matches(r#"<xhtml:link rel="alternate" hreflang=""#).count(), 5);
         assert_eq!(entry.matches(r#"hreflang="x-default""#).count(), 1);
         let own = entry.split("<loc>").nth(1).and_then(|rest| rest.split("</loc>").next());

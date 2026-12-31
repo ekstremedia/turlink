@@ -54,10 +54,10 @@ async fn the_map_page_names_itself_in_the_server_html(app: Application) {
     }
     app.get("/kart")
         .await
-        .assert_see("Turkart: finn turer og ta opp din egen");
+        .assert_see("Turkart på nett – merkede stier og turruter i Norge");
     app.get("/en/kart")
         .await
-        .assert_see("Norway hiking map: find trails and record walks");
+        .assert_see("Norway hiking map – find marked trails and routes");
 }
 
 #[laravel::test]
@@ -552,11 +552,13 @@ async fn the_map_page_stays_small_in_every_language(app: Application) {
     // The chooser opens from a cached heatmap, including offline. Its title and More button add 53 / 54 / 55 / 60
     // bytes to this build. Measured with both texts and the current preload links after `npm run build`:
     // 27,169 / 27,276 / 27,487 / 28,784 bytes. Keep the same 0.5% margin.
+    // The hiking map heading, help and links to the GPX tool and FAQ are also available without scripts.
+    // Measured at 27,647 / 27,744 / 27,953 / 29,168 bytes after the build.
     const PINS: [(&str, usize); 4] = [
-        ("/kart", 27_305),
-        ("/nn/kart", 27_413),
-        ("/en/kart", 27_625),
-        ("/es/kart", 28_928),
+        ("/kart", 27_786),
+        ("/nn/kart", 27_883),
+        ("/en/kart", 28_093),
+        ("/es/kart", 29_314),
     ];
     let mut sizes = Vec::new();
     for (path, pin) in PINS {

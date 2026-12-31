@@ -23,7 +23,7 @@ test('the same front page keeps its photo, theme and word changes through langua
     expect(requests).toEqual([]);
     await expect(page).toHaveURL('/en');
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-    await expect(page.locator('main h1')).toHaveText('Find, take and share walks on the map');
+    await expect(page.locator('main h1')).toHaveText('Hiking map of Norway – find and share hikes');
     await expect(page.getByRole('link', { name: 'Open the map' })).toHaveAttribute('href', '/en/kart/');
     await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href', 'https://turlink.no/en');
     await expect(page.locator('meta[property="og:locale"]')).toHaveAttribute('content', /^en_/);

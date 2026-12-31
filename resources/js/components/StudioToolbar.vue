@@ -25,7 +25,8 @@ import AppDialog from './ui/AppDialog.vue';
 import AppIcon from './ui/AppIcon.vue';
 import ReadingTools from './ReadingTools.vue';
 import BrandMark from './ui/BrandMark.vue';
-import LegalLinks from './ui/LegalLinks.vue';
+import AboutDialog from './ui/AboutDialog.vue';
+import { BROWSER_MAP } from '../map-address';
 
 // `trip`: a trip is open (or loading over one), so the toolbar has the file menu and the export. `exportable`: there is one
 // to export. `editable`: it can be edited (a file of waypoints alone cannot), so the Overview/Edit switch is there.
@@ -225,15 +226,12 @@ function tryExample() {
         </div>
     </AppDialog>
 
-    <AppDialog :open="helpOpen" :title="t('nav.about')" @close="helpOpen = false">
-        <div class="prose">
-            <p>{{ t('nav.about_intro') }}</p>
-            <h3>{{ t('nav.about_tool.title') }}</h3>
-            <p>{{ t('nav.about_tool.text') }}</p>
-            <button type="button" class="btn primary full" data-tool="help-example" @click="tryExample">
-                <AppIcon name="circle-play" />{{ t('gpx.open.example') }}
-            </button>
-            <LegalLinks />
-        </div>
-    </AppDialog>
+    <AboutDialog :open="helpOpen" @close="helpOpen = false">
+        <button type="button" class="btn primary full" data-tool="help-example" @click="tryExample">
+            <AppIcon name="circle-play" />{{ t('gpx.open.example') }}
+        </button>
+        <a class="btn plain" :href="path(BROWSER_MAP)" target="_blank" rel="noopener noreferrer">
+            {{ t('gpx.open.map') }}
+        </a>
+    </AboutDialog>
 </template>

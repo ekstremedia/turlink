@@ -8,6 +8,14 @@ written as [Release notes](docs/changelog.md) says.
 - Give published community routes server-rendered pages, share pictures and a public directory. Require an
   email notice before listing existing publications (#74).
 
+- Describe hiking in Norway and editing GPX files in all four languages. Link the map, editor and FAQ from the
+  server HTML and in-app help, and identify the site, organization and web app with JSON-LD (#73).
+
+- Test the map's browser address and the “Open in the app” link without a browser, so coverage counts them (#75).
+
+- Mark an issue `in-progress` when somebody starts on it and `pr-ready` when its pull request is ready, so that two
+  agents never work on the same one. The merge closes it.
+
 - Keep Android visitors in the browser when they open the map from the website. The map menu offers an explicit
   “Open in the app” action. External links keep their usual addresses (#75).
 
