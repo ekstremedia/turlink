@@ -1,7 +1,7 @@
 /** The contributor check must work on forks, without any secrets or a write token. */
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
@@ -167,6 +167,17 @@ test('the rules on main judge a pull request that loosens them, also when the ow
     assert.match(refused.stderr, /Add a bullet/);
     submit(filled + '\nNo changelog: only the rules change.');
     assert.equal(check().status, 0);
+});
+
+test('the checker still rejects an empty description through a symlinked directory', (t) => {
+    const { cwd, git, node, write } = repository(t);
+    git('add', '.');
+    git('commit', '-qm', 'Base');
+    symlinkSync(resolve('bin'), join(cwd, 'linked-bin'), 'dir');
+    write('pr.md', '');
+    const result = node([join(cwd, 'linked-bin', 'check-pr.mjs'), 'pr.md', 'main']);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /Fill in “What and why”/);
 });
 
 test('the CLI checks the working tree locally and both parents of the test merge on Actions', (t) => {
