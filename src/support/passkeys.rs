@@ -55,6 +55,8 @@ pub enum Ceremony {
     Login,
     /// A signed-in administrator confirms who they are at the door of `/admin`.
     Confirmation,
+    /// After the admin password check, one existing passkey proves it can be approved.
+    AdminApproval,
     /// A signed-in person confirms who they are before adding a passkey.
     RecentSignIn,
 }
@@ -66,20 +68,28 @@ pub enum Confirming {
     RecentSignIn,
     /// The door of `/admin`: only a passkey that may open it ([`Passkey::opens_admin`]).
     AdminDoor,
+    /// Approve an existing passkey after confirming with the password at the door.
+    AdminApproval,
 }
 
 impl Confirming {
     fn accepts(self, passkey: &Passkey) -> bool {
-        self == Self::RecentSignIn || passkey.opens_admin
+        match self {
+            Self::RecentSignIn => true,
+            Self::AdminDoor => passkey.opens_admin,
+            Self::AdminApproval => !passkey.opens_admin,
+        }
     }
 }
 
 impl Ceremony {
-    fn key(self) -> &'static str {
+    /// Session key, also used to cancel an approval when a new confirmation replaces it.
+    pub(crate) fn key(self) -> &'static str {
         match self {
             Self::Registration => "passkey_ceremony.registration",
             Self::Login => "passkey_ceremony.login",
             Self::Confirmation => "passkey_ceremony.confirmation",
+            Self::AdminApproval => "passkey_ceremony.admin_approval",
             Self::RecentSignIn => "passkey_ceremony.recent_sign_in",
         }
     }
@@ -334,11 +344,22 @@ pub fn given_name(name: Option<&str>) -> Result<Option<String>, NameTooLong> {
     Ok(Some(name))
 }
 
+/// Lock the account before its passkeys, in the same order as `admin:revoke`. Either we see that
+/// the role has gone, or a later revoke waits for this transaction and clears the new approval.
+async fn still_admin(id: u64) -> laravel::Result<bool> {
+    Ok(
+        db::query!("SELECT is_admin FROM users WHERE id = {id} FOR NO KEY UPDATE")
+            .scalar::<bool>()
+            .await?
+            .unwrap_or(false),
+    )
+}
+
 /// Keeps a credential the server accepted as one of `user`'s passkeys, under `name` or, when the person gave
-/// none, "Passkey 3" in `locale`. `opens_admin` is whether it may later open the door of `/admin`: true
-/// only for one added on the site while that door was open, by an account that is still an administrator
-/// when the row is written. A credential id another request kept since [`finish_registration`] found it free is
-/// refused as `account.error.passkey`.
+/// none, "Passkey 3" in `locale`. At registration only a web passkey added while the panel is open
+/// can open it later. An existing passkey can qualify through [`Confirming::AdminApproval`].
+/// A credential id another request kept since [`finish_registration`] found it free is refused as
+/// `account.error.passkey`.
 pub async fn keep(
     user: &User,
     new: NewCredential,
@@ -352,15 +373,7 @@ pub async fn keep(
     };
 
     let stored = refuse_clash(async move || {
-        // `user` was read when the request came in, and `admin:revoke` may have run since. The revoke locks the
-        // account's row before it clears the flags, so under the same lock one of the two sees the other: either
-        // this reads an account that is no administrator, or the revoke finds this passkey and clears it.
-        let id = user.id;
-        let opens_admin = opens_admin
-            && db::query!("SELECT is_admin FROM users WHERE id = {id} FOR NO KEY UPDATE")
-                .scalar::<bool>()
-                .await?
-                .unwrap_or(false);
+        let opens_admin = opens_admin && still_admin(user.id).await?;
 
         create!(Passkey {
             user: user,
@@ -476,6 +489,9 @@ pub async fn finish_confirmation(
     };
     // Locked as a login locks it, so that neither writes the counter it read before the other's.
     db::transaction(async |_| {
+        if confirming == Confirming::AdminApproval && !still_admin(user.id).await? {
+            return Ok(None);
+        }
         // Removed since the ceremony started, another account's, or not one for this: no confirmation.
         let Some(passkey) = Passkey::lock_with_credential_id(result.cred_id())
             .await?
@@ -490,7 +506,11 @@ pub async fn finish_confirmation(
             return Ok(None);
         }
 
-        Ok(Some(record_use(passkey, &result).await?))
+        let mut used = record_use(passkey, &result).await?;
+        if confirming == Confirming::AdminApproval {
+            update!(used { opens_admin: true }).await?;
+        }
+        Ok(Some(used))
     })
     .await
 }

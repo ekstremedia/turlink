@@ -30,7 +30,7 @@ const ORIGIN: &str = "https://turlink.no";
 /// What a route asks of an administrator beyond being one.
 #[derive(Clone, Copy, PartialEq)]
 enum Needs {
-    /// Nothing: it is a part of the door.
+    /// The door handles its own challenges and refusals, including the password check for approval.
     Nothing,
     /// A confirmation of the last two hours.
     Confirmation,
@@ -83,6 +83,8 @@ const ROUTES: &[(&str, &str, Needs)] = &[
     ("POST", "/confirm", Needs::Nothing),
     ("POST", "/confirm/passkey/options", Needs::Nothing),
     ("POST", "/confirm/passkey", Needs::Nothing),
+    ("POST", "/confirm/approve/options", Needs::Nothing),
+    ("POST", "/confirm/approve", Needs::Nothing),
 ];
 
 /// The pages of the panel that have moved, old and new, relative to `/admin` (`support::moved`). The old address is read
@@ -221,7 +223,7 @@ fn assert_door(response: &TestResponse, method: &str, path: &str, what: &str) {
             response.assert_invalid_messages(&[("password", "account.error.password_required")]);
         }
         // The walk's administrators have no passkey, so there is nothing to ask for or to check.
-        ("POST", "/confirm/passkey/options" | "/confirm/passkey") => {
+        ("POST", "/confirm/passkey/options" | "/confirm/passkey" | "/confirm/approve/options" | "/confirm/approve") => {
             response.assert_invalid_messages(&[("credential", "account.error.passkey")]);
         }
         _ => panic!("{what}: a route of the door the walk does not know"),
@@ -665,7 +667,13 @@ async fn a_write_from_another_site_is_refused_without_a_token(app: Application) 
     let admin = administrator("mari").await?;
     let session = open_door(&app, &admin).await;
 
-    for path in ["/admin/probe", "/admin/confirm", "/admin/confirm/passkey/options"] {
+    for path in [
+        "/admin/probe",
+        "/admin/confirm",
+        "/admin/confirm/passkey/options",
+        "/admin/confirm/approve/options",
+        "/admin/confirm/approve",
+    ] {
         let response = app
             .post(path)
             .header("sec-fetch-site", "cross-site")
@@ -694,7 +702,11 @@ async fn writes_are_limited_per_administrator_and_reads_are_not(app: Application
             .assert_status(422);
     }
     // The count covers the door and the modules together.
-    for path in ["/admin/confirm/passkey/options", "/admin/probe"] {
+    for path in [
+        "/admin/confirm/passkey/options",
+        "/admin/confirm/approve",
+        "/admin/probe",
+    ] {
         app.post(path)
             .acting_as(&admin)
             .await
@@ -802,7 +814,7 @@ async fn add_app_passkey(app: &Application, user: &User, device: &mut Authentica
         .assert_status(201);
 }
 
-/// Adds `device` to `user` the one way that lets it open the door: on the site, with the door open.
+/// Adds `device` to `user` on the site while the door is open, so it can open it again.
 async fn enrol_for_the_door(app: &Application, user: &User, device: &mut Authenticator) {
     let opened = open_door(app, user).await;
     add_passkey(app, &opened, device).await;
@@ -828,14 +840,14 @@ async fn confirm_with_passkey(app: &Application, session: &TestResponse, device:
     answer(app, &started, device).await
 }
 
-/// What the confirm page says about passkeys: whether to offer one, and whether to say why it does not.
-async fn offers(app: &Application, session: &TestResponse, passkeys: bool, reenrol: bool) {
+/// What the confirm page says about passkeys: whether one can open the door, and whether one can be approved.
+async fn offers(app: &Application, session: &TestResponse, passkeys: bool, can_approve: bool) {
     app.get("/admin/bekreft")
         .with_cookies_from(session)
         .await
         .assert_inertia()
         .equals("passkeys", passkeys)
-        .equals("reenrol", reenrol);
+        .equals("canApprove", can_approve);
 }
 
 /// A passkey is added with no password, from a signed-in device or with the app's token, so by itself
@@ -893,6 +905,189 @@ async fn a_passkey_added_without_a_confirmation_does_not_open_the_door(app: Appl
     Ok(())
 }
 
+/// Ask specifically to approve an existing passkey, never to open the door.
+async fn approval_options(app: &Application, session: &TestResponse) -> TestResponse {
+    app.post("/admin/confirm/approve/options")
+        .with_cookies_from(session)
+        .json(json!({}))
+        .await
+}
+
+/// Send an assertion to the approval ceremony, whether or not that is where it came from.
+async fn approve(app: &Application, session: &TestResponse, credential: &Value) -> TestResponse {
+    app.post("/admin/confirm/approve")
+        .with_cookies_from(session)
+        .json(json!({ "credential": credential }))
+        .await
+}
+
+fn refused_passkey(response: &TestResponse) {
+    response.assert_invalid_messages(&[("credential", "account.error.passkey")]);
+}
+
+#[laravel::test]
+async fn the_password_offers_approval_and_only_the_passkey_that_answers_gets_it(
+    app: Application,
+) -> laravel::Result<()> {
+    let admin = administrator("mari").await?;
+    let mut first = Authenticator::new(1);
+    let mut second = Authenticator::new(2);
+    let session = sign_in(&app, &admin).await;
+    add_passkey(&app, &session, &mut first).await;
+    add_app_passkey(&app, &admin, &mut second).await;
+
+    let stopped = app.get("/en/admin/brukere?page=2").with_cookies_from(&session).await;
+    let opened = app
+        .post("/en/admin/confirm")
+        .with_cookies_from(&stopped)
+        .json(json!({ "password": test_password(), "offer_passkey": true }))
+        .await;
+    opened.assert_redirect_to("/en/admin/bekreft");
+    app.get("/en/admin/bekreft")
+        .with_cookies_from(&opened)
+        .await
+        .assert_inertia()
+        .flash("admin_continue", "/en/admin/brukere?page=2");
+    let started = approval_options(&app, &opened).await;
+    started.assert_ok();
+    let options = &started.json()["publicKey"];
+    assert_eq!(options["userVerification"], "required");
+    assert_eq!(options["allowCredentials"].as_array().unwrap().len(), 2);
+    let signed = second.get(options, ORIGIN, RP_ID, 1);
+    let done = approve(&app, &started, &signed).await;
+    done.assert_ok();
+    refused_passkey(&approve(&app, &done, &signed).await);
+    let keys = Passkey::of(admin.id).await?;
+    assert!(!keys[0].opens_admin && keys[0].last_used_at.is_none());
+    assert!(keys[1].opens_admin && keys[1].last_used_at.is_some());
+    let remaining = approval_options(&app, &done).await;
+    assert_eq!(
+        remaining.json()["publicKey"]["allowCredentials"],
+        json!([{ "type": "public-key", "id": b64(&first.id) }])
+    );
+
+    let fresh = sign_in(&app, &admin).await;
+    offers(&app, &fresh, true, true).await;
+    let door = app
+        .post("/admin/confirm/passkey/options")
+        .with_cookies_from(&fresh)
+        .await;
+    let answer = second.get(&door.json()["publicKey"], ORIGIN, RP_ID, 2);
+    let confirmed = app
+        .post("/admin/confirm/passkey")
+        .with_cookies_from(&door)
+        .json(json!({ "credential": answer }))
+        .await;
+    confirmed.assert_ok();
+    app.get("/admin").with_cookies_from(&confirmed).await.assert_ok();
+    refused_passkey(&approval_options(&app, &confirmed).await);
+
+    app.command("admin:revoke mari").await.assert_successful();
+    app.command("admin:grant mari").await.assert_successful();
+    offers(&app, &sign_in(&app, &admin).await, false, true).await;
+    Ok(())
+}
+
+#[laravel::test]
+async fn approval_requires_this_sessions_admin_password_at_both_steps(app: Application) -> laravel::Result<()> {
+    let admin = administrator("mari").await?;
+    app.travel_to(laravel::now());
+    let mut key = Authenticator::new(1);
+    let session = sign_in(&app, &admin).await;
+    add_passkey(&app, &session, &mut key).await;
+    let profile = app
+        .post("/profile/confirm")
+        .with_cookies_from(&session)
+        .json(json!({"password": test_password()}))
+        .await;
+    profile.assert_status(204);
+    refused_passkey(&approval_options(&app, &profile).await);
+    let opened = open_door(&app, &admin).await;
+    refused_passkey(&approval_options(&app, &session).await);
+
+    // An assertion can still be within its five minutes when the two hours end.
+    app.travel(119.minutes());
+    let started = approval_options(&app, &opened).await;
+    started.assert_ok();
+    let signed = key.get(&started.json()["publicKey"], ORIGIN, RP_ID, 1);
+    app.travel(1.minutes());
+    refused_passkey(&approve(&app, &started, &signed).await);
+    refused_passkey(&approval_options(&app, &opened).await);
+    assert!(!Passkey::of(admin.id).await?[0].opens_admin);
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_new_password_confirmation_discards_an_unfinished_approval(app: Application) -> laravel::Result<()> {
+    let admin = administrator("mari").await?;
+    let mut key = Authenticator::new(1);
+    add_app_passkey(&app, &admin, &mut key).await;
+    let opened = open_door(&app, &admin).await;
+    let started = approval_options(&app, &opened).await;
+    let signed = key.get(&started.json()["publicKey"], ORIGIN, RP_ID, 1);
+    let again = confirm_with(&app, &started, test_password()).await;
+    again.assert_redirect_to("/admin");
+    refused_passkey(&approve(&app, &again, &signed).await);
+    assert!(!Passkey::of(admin.id).await?[0].opens_admin);
+    Ok(())
+}
+
+/// Stand in for a request whose administrator was read before the command took the account lock.
+#[laravel::test]
+async fn a_revoke_during_approval_wins_even_with_a_valid_assertion(app: Application) -> laravel::Result<()> {
+    let admin = administrator("mari").await?;
+    let mut key = Authenticator::new(1);
+    add_app_passkey(&app, &admin, &mut key).await;
+    let purpose = passkeys::Confirming::AdminApproval;
+    let (options, state) = passkeys::start_confirmation(&admin, purpose).await?.unwrap();
+    let signed = serde_json::from_value(key.get(&options, ORIGIN, RP_ID, 1))?;
+    app.command("admin:revoke mari").await.assert_successful();
+    assert!(
+        passkeys::finish_confirmation(&admin, purpose, &signed, state)
+            .await?
+            .is_none()
+    );
+    let stored = Passkey::of(admin.id).await?.remove(0);
+    assert!(!stored.opens_admin && stored.last_used_at.is_none());
+    Ok(())
+}
+
+#[laravel::test]
+async fn approval_rejects_another_account_another_challenge_and_an_unverified_answer(
+    app: Application,
+) -> laravel::Result<()> {
+    let admin = administrator("mari").await?;
+    let other = administrator("kari").await?;
+    let mut key = Authenticator::new(1);
+    let mut theirs = Authenticator::new(2);
+    add_app_passkey(&app, &admin, &mut key).await;
+    add_app_passkey(&app, &other, &mut theirs).await;
+    let opened = open_door(&app, &admin).await;
+    let profile = app
+        .post("/profile/confirm/passkey/options")
+        .with_cookies_from(&opened)
+        .await;
+    let wrong = key.get(&profile.json()["publicKey"], ORIGIN, RP_ID, 1);
+    refused_passkey(&approve(&app, &profile, &wrong).await);
+
+    let started = approval_options(&app, &opened).await;
+    let signed = theirs.get(&started.json()["publicKey"], ORIGIN, RP_ID, 1);
+    refused_passkey(&approve(&app, &started, &signed).await);
+    let signed = key.get(&started.json()["publicKey"], ORIGIN, RP_ID, 1);
+    refused_passkey(&approve(&app, &started, &signed).await);
+
+    let started = approval_options(&app, &opened).await;
+    let signed = key
+        .without_user_verification()
+        .get(&started.json()["publicKey"], ORIGIN, RP_ID, 1);
+    refused_passkey(&approve(&app, &started, &signed).await);
+    for user in [admin, other] {
+        let stored = Passkey::of(user.id).await?.remove(0);
+        assert!(!stored.opens_admin && stored.last_used_at.is_none());
+    }
+    Ok(())
+}
+
 #[laravel::test]
 async fn a_passkey_added_while_confirmed_opens_the_door(app: Application) -> laravel::Result<()> {
     let admin = administrator("mari").await?;
@@ -901,7 +1096,7 @@ async fn a_passkey_added_while_confirmed_opens_the_door(app: Application) -> lar
     let mut key = Authenticator::new(2);
     enrol_for_the_door(&app, &admin, &mut key).await;
     let session = sign_in(&app, &admin).await;
-    offers(&app, &session, true, false).await;
+    offers(&app, &session, true, true).await;
 
     // The browser is asked for the passkeys that qualify and no other.
     let started = app
@@ -1227,6 +1422,7 @@ async fn the_door_is_sent_only_the_texts_it_shows(app: Application) -> laravel::
                 .filter(|key| !["nav.", "common.", "account.error."].iter().any(|p| key.starts_with(p)))
                 .collect();
             own == BTreeSet::from([
+                "account.field.email",
                 "account.field.password",
                 "account.forgot.sent_own",
                 "account.forgot.title",
@@ -1236,7 +1432,13 @@ async fn the_door_is_sent_only_the_texts_it_shows(app: Application) -> laravel::
                 "admin.confirm.again",
                 "admin.confirm.intro",
                 "admin.confirm.passkey",
-                "admin.confirm.reenrol",
+                "admin.confirm.hint",
+                "admin.confirm.offer",
+                "admin.confirm.choice",
+                "admin.confirm.approve",
+                "admin.confirm.approved",
+                "admin.confirm.continue",
+                "admin.confirm.skip",
                 "admin.confirm.submit",
                 "admin.confirm.title",
                 "error.generic",

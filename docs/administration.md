@@ -24,9 +24,16 @@ make one anyway.
 
 ## Opening the panel
 
-The panel asks for the password or a passkey again. That lasts two hours on that device. A passkey works here only if it
-was added while the panel was open. A local site outside Docker skips the question. For anybody else who is signed in,
-`/admin` is a `404`.
+The panel shows your account email and asks for your password or an approved passkey. Your password manager can
+use the email to find the right password. The panel stays open for two hours on this device. A local site outside
+Docker skips the question. For anyone else who is signed in, `/admin` is a `404`.
+
+To use an existing passkey next time, confirm with your password. Choose **Approve a passkey** and use the one
+you want. Only that passkey gets approved. **Skip** takes you straight to the page you asked for. Signing in with
+a passkey alone never approves it for administration.
+
+A new passkey added on the website while the panel is confirmed can already open it. A passkey added in an app
+needs approval on the website. `admin:revoke` removes all these approvals, even if the role is granted again.
 
 ## What administrators see
 

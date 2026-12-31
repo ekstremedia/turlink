@@ -80,7 +80,7 @@ pub async fn store(
         invalid!(credential => "account.error.passkey");
     };
 
-    // The one place a passkey can be given the run of `/admin`: here, while this session's door is open.
+    // A new web passkey inherits an open door. An existing one needs its own approval ceremony.
     let opens_admin = user.is_admin && admin::is_confirmed(&session, user.id);
     let stored = passkeys::keep(&user, new, name, locale, opens_admin).await?;
     // Shown by the next page the browser asks for: the profile reloads its list right after this.
