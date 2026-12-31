@@ -1,9 +1,8 @@
-{#- The button opens the profile. It never verifies an address by itself. -#}
-{% extends "mail.base" %}
+{#- Keep all eight characters together for copying. Only the requesting browser can use them. -#}
+{% extends "mail.security" %}
 
-{% block reason %}
-    <p style="font-size: 24px;"><strong>{{ code }}</strong></p>
-{% endblock %}
-{% block note %}
-    <p>{{ note }}</p>
+{% block details %}
+    <tr><td style="padding-top: 22px;">
+        <p class="band ink" style="margin: 0; padding: 18px 0; text-align: center; background-color: #e4ece1; color: #102f26; font-family: Consolas, Menlo, monospace; font-size: 30px; line-height: 40px; letter-spacing: 4px;"><strong>{{ code }}</strong></p>
+    </td></tr>
 {% endblock %}

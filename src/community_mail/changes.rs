@@ -26,7 +26,7 @@ pub(super) struct Revision {
 pub(super) struct Summary<'a> {
     heading: String,
     summary: Cow<'a, str>,
-    items: Vec<String>,
+    items: Vec<(&'static str, String)>,
 }
 
 impl Revision {
@@ -35,18 +35,18 @@ impl Revision {
         let mut items = Vec::new();
         let (old, new) = (&self.before, &self.after);
         if self.line_changed {
-            let mut line = locale.t("mail.reviews.line_changed").to_owned();
+            let mut line = locale.t("community.editor.amend_line").to_owned();
             if self.old_points != self.points {
                 let counts = format!("{} → {}", self.old_points, self.points);
                 line.push_str(" · ");
                 line.push_str(&locale.t("gpx.trip.points").replace("{count}", &counts));
             }
-            items.push(line);
+            items.push((locale.t("mail.reviews.changed"), line));
         }
         if let (Some(a), Some(b)) = (old["distance_m"].as_f64(), new["distance_m"].as_f64()) {
             let (from, to) = (distance(locale, a), distance(locale, b));
             if from != to {
-                items.push(format!("{from} → {to}"));
+                items.push((locale.t("walk.distance"), format!("{from} → {to}")));
             }
         }
         for (field, label) in [
@@ -60,7 +60,7 @@ impl Revision {
             if old[field] != new[field] {
                 let from = describe(locale, field, &old[field]);
                 let to = describe(locale, field, &new[field]);
-                items.push(format!("{label} · {from} → {to}"));
+                items.push((label, format!("{from} → {to}")));
             }
         }
         // A correction may remove sensitive details. Do not quote earlier notes, prose or coordinates.
@@ -69,16 +69,15 @@ impl Revision {
             ("access", locale.t("community.editor.access")),
         ] {
             if old[field] != new[field] {
-                items.push(format!("{} · {label}", locale.t("mail.reviews.changed")));
+                items.push((locale.t("mail.reviews.changed"), label.to_owned()));
             }
         }
         let start = items.len();
         place_changes(locale, &old["places"], &new["places"], &mut items);
         if items.len() == start && old["places"] != new["places"] {
-            items.push(format!(
-                "{} · {}",
+            items.push((
                 locale.t("mail.reviews.changed"),
-                locale.t("community.editor.amend_order")
+                locale.t("community.editor.amend_order").to_owned(),
             ));
         }
         let mut summary = change_summary(new["changes"].as_str().unwrap_or_default());
@@ -176,7 +175,7 @@ fn place_label(locale: Locale, place: &Value) -> String {
 /// A public place has no private marker id. Consume exact matches first, including duplicates, then
 /// pair edits at the same point, then unique moves by name or, for unnamed places, by note.
 /// Each side has at most 50 places.
-fn place_changes(locale: Locale, before: &Value, after: &Value, items: &mut Vec<String>) {
+fn place_changes(locale: Locale, before: &Value, after: &Value, items: &mut Vec<(&'static str, String)>) {
     let mut previous: Vec<_> = before.as_array().into_iter().flatten().collect();
     let mut current: Vec<_> = after.as_array().into_iter().flatten().collect();
     current.retain(|new| {
@@ -223,22 +222,14 @@ fn place_changes(locale: Locale, before: &Value, after: &Value, items: &mut Vec<
             } else {
                 locale.t("mail.reviews.changed")
             };
-            items.push(format!("{action} · {change}"));
+            items.push((action, change));
         }
     }
     for new in current {
-        items.push(format!(
-            "{} · {}",
-            locale.t("mail.reviews.added"),
-            place_label(locale, new)
-        ));
+        items.push((locale.t("mail.reviews.added"), place_label(locale, new)));
     }
     for old in previous {
-        items.push(format!(
-            "{} · {}",
-            locale.t("mail.reviews.place_removed"),
-            place_label(locale, old)
-        ));
+        items.push((locale.t("mail.reviews.place_removed"), place_label(locale, old)));
     }
 }
 
@@ -259,7 +250,10 @@ mod tests {
         ]);
         let mut items = Vec::new();
         place_changes(Locale::En, &old, &new, &mut items);
-        assert_eq!(items, ["Moved · Parking", "Moved · Parking"]);
+        assert_eq!(
+            items,
+            [("Moved", "Parking".to_owned()), ("Moved", "Parking".to_owned())]
+        );
     }
 
     #[test]
@@ -273,16 +267,27 @@ mod tests {
             place_changes(Locale::En, &before, &after, &mut items);
             items
         };
-        assert_eq!(changes(json!([a]), json!([d])), ["Added · Toilet", "Removed · Toilet"]);
+        assert_eq!(
+            changes(json!([a]), json!([d])),
+            [("Added", "Toilet".to_owned()), ("Removed", "Toilet".to_owned())]
+        );
         assert_eq!(
             changes(json!([a, b]), json!([c])),
-            ["Added · Toilet", "Removed · Toilet", "Removed · Toilet"]
+            [
+                ("Added", "Toilet".to_owned()),
+                ("Removed", "Toilet".to_owned()),
+                ("Removed", "Toilet".to_owned())
+            ]
         );
         assert_eq!(
             changes(json!([a]), json!([b, c])),
-            ["Added · Toilet", "Added · Toilet", "Removed · Toilet"]
+            [
+                ("Added", "Toilet".to_owned()),
+                ("Added", "Toilet".to_owned()),
+                ("Removed", "Toilet".to_owned())
+            ]
         );
-        assert_eq!(changes(json!([a, b]), json!([a, c])), ["Moved · Toilet"]);
+        assert_eq!(changes(json!([a, b]), json!([a, c])), [("Moved", "Toilet".to_owned())]);
     }
 
     #[test]
@@ -304,9 +309,9 @@ mod tests {
         assert_eq!(
             items,
             [
-                "Changed · Toilet · Rest stop → Toilet · Bridge",
-                "Moved · Parking · East",
-                "Removed · Bus stop",
+                ("Changed", "Toilet · Rest stop → Toilet · Bridge".to_owned()),
+                ("Moved", "Parking · East".to_owned()),
+                ("Removed", "Bus stop".to_owned()),
             ]
         );
     }
@@ -323,7 +328,7 @@ mod tests {
             line_changed: false,
         };
         let diff = edit.summary(Locale::Nb);
-        assert_eq!(diff.items, ["Lagt til · Vann"]);
+        assert_eq!(diff.items, [("Lagt til", "Vann".to_owned())]);
         assert_eq!(diff.summary, "");
         edit.after["changes"] = json!("• La til vann.\n\n• Fresh spring.\n\nOpen daily.");
         assert_eq!(edit.summary(Locale::En).summary, "• Fresh spring.\n\nOpen daily.");
@@ -348,10 +353,10 @@ mod tests {
         assert_eq!(
             diff.items,
             [
-                "Route line changed",
-                "Difficulty · Moderate → Easy",
-                "Recommended months · May → May, Jun",
-                "Suitable for · — → Children",
+                ("Changed", "Route line".to_owned()),
+                ("Difficulty", "Moderate → Easy".to_owned()),
+                ("Recommended months", "May → May, Jun".to_owned()),
+                ("Suitable for", "— → Children".to_owned()),
             ]
         );
     }

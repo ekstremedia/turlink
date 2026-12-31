@@ -1,63 +1,84 @@
-{#- ReviewNotice supplies only the submitted route snapshot. Of a report's route there is only the public address. -#}
+{#- ReviewNotice supplies only the submitted route snapshot. A report has only a public route address. -#}
 {% extends "mail.base" %}
 
 {% block details %}
     {% if name %}
-        <h2 style="margin: 0 0 6px; font-size: 22px; line-height: 28px; letter-spacing: -0.4px;">{{ name }}</h2>
-        {% if sender or distance %}
-            <p style="margin: 0 0 16px; color: #425f53; font-size: 14px; line-height: 22px;">
-                {% if sender %}{{ sender_label }} <strong style="color: #12553f;">@{{ sender }}</strong>{% endif %}
-                {% if sender and distance %}·{% endif %}
-                {% if distance %}<strong style="white-space: nowrap;">{{ distance }}</strong>{% endif %}
-            </p>
-        {% endif %}
         {% if preview and not mail_text %}
-            <img src="{{ preview }}" alt="{{ preview_alt }}" width="504"
-                 style="display: block; width: 100%; max-width: 504px; height: auto; margin: 0 0 20px; border-radius: 12px; border: 0;">
+            <tr><td style="padding-top: 22px;">
+                <img src="{{ preview }}" alt="{{ preview_alt }}" width="504"
+                     style="display: block; width: 100%; height: auto; border: 0; background-color: #e8f0e3; color: #102f26;">
+            </td></tr>
         {% endif %}
-        {% if changes %}
-            <h3 style="margin: 0 0 6px; font-size: 17px; line-height: 24px;">{{ changes.heading }}</h3>
-            {% if changes.summary %}
-                <p style="margin: 0 0 12px; white-space: pre-line;">{{ changes.summary }}</p>
+        <tr><td class="inset" style="padding: 16px 24px 0;">
+            {% if mail_text %}
+                <h2>{{ name }}{% if distance %} · {{ distance }}{% endif %}</h2>
+            {% else %}
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="table-layout: fixed;">
+                    <tr>
+                        <td valign="top"><h2 class="ink" style="margin: 0; font-size: 18px; line-height: 24px; color: #102f26;">{{ name }}</h2></td>
+                        {% if distance %}
+                            <td width="104" valign="top" align="right" class="muted" style="font-size: 16px; line-height: 24px; color: #425f53;">{{ distance }}</td>
+                        {% endif %}
+                    </tr>
+                </table>
             {% endif %}
-            {% if changes.items %}
-                <ul style="margin: 0 0 20px; padding-left: 22px;">
-                    {% for item in changes.items %}<li style="margin-bottom: 4px;">{{ item }}</li>{% endfor %}
-                </ul>
+            {% if sender %}
+                <p class="muted" style="margin: 2px 0 0; font-size: 14px; line-height: 22px; color: #425f53;">
+                    {{ sender_label }} <strong class="accent" style="color: #12553f;">@{{ sender }}</strong>
+                </p>
             {% endif %}
-        {% endif %}
+            {% if changes %}
+                <h3 style="margin: 20px 0 0; font-size: 16px; line-height: 24px;">{{ changes.heading }}</h3>
+                {% if changes.summary %}
+                    <p style="margin: 6px 0 0; white-space: pre-line;">{{ changes.summary }}</p>
+                {% endif %}
+                {% if changes.items %}
+                    {% if mail_text %}
+                        <ul>{% for label, value in changes.items %}<li>{{ label }} · {{ value }}</li>{% endfor %}</ul>
+                    {% else %}
+                        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top: 10px; table-layout: fixed; font-size: 15px; line-height: 22px;">
+                            {% for label, value in changes.items %}
+                                <tr>
+                                    <td width="34%" valign="top" class="muted" style="padding: 3px 10px 0 0; color: #425f53;">{{ label }}</td>
+                                    <td valign="top" class="ink" style="padding-top: 3px; color: #102f26;">{{ value }}</td>
+                                </tr>
+                            {% endfor %}
+                        </table>
+                    {% endif %}
+                {% endif %}
+            {% endif %}
+        </td></tr>
+    {% endif %}
+    {% if reason %}
+        <tr><td class="inset" style="padding: 18px 24px 0;">
+            <p class="band" style="margin: 0; padding: 12px 16px; border-left: 3px solid #ffbf5c; background-color: #e4ece1; white-space: pre-line;">{{ reason }}</p>
+        </td></tr>
     {% endif %}
     {% for card in cards %}
-        {% if mail_text %}
-            <p>{{ card.label }} · {{ card.location }}</p>
-        {% else %}
-            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#eef4eb"
-                   style="table-layout: fixed; margin: 14px 0 18px; border-radius: 14px; background: #eef4eb;">
-                <tr>
-                    <td colspan="2" style="padding: 12px 14px 8px; font-size: 14px; line-height: 22px; color: #12553f;">
-                        <strong style="white-space: nowrap;">{{ card.label }}</strong>
-                        <span style="color: #425f53;">&nbsp; · &nbsp;{{ card.location }}</span>
-                    </td>
-                </tr>
-                <tr>
-                    <td {% if not card.map %}colspan="2"{% endif %} align="center" style="padding: 4px 6px 12px 12px;">
-                        <a href="{{ url }}"><img src="{{ card.image }}" alt="{{ card.label }}" width="234"
-                            style="display: block; width: 100%; max-width: 234px; height: auto; border-radius: 10px; border: 0;"></a>
-                    </td>
-                    {% if card.map %}
-                        <td style="padding: 4px 12px 12px 6px;">
-                            <a href="{{ url }}"><img src="{{ card.map }}" alt="{{ card.location }}" width="234"
-                                style="display: block; width: 100%; height: auto; border-radius: 10px; border: 0;"></a>
+        <tr><td style="padding-top: 18px;">
+            {% if mail_text %}
+                <p>{{ card.label }} · {{ card.location }}</p>
+            {% else %}
+                <table role="presentation" class="band" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#e4ece1" style="table-layout: fixed;">
+                    <tr>
+                        <td colspan="2" class="inset muted" style="padding: 12px 24px 8px; font-size: 14px; line-height: 22px; color: #425f53;">
+                            <strong class="accent" style="color: #12553f;">{{ card.label }}</strong> · {{ card.location }}
                         </td>
-                    {% endif %}
-                </tr>
-            </table>
-        {% endif %}
+                    </tr>
+                    <tr>
+                        <td {% if not card.map %}colspan="2"{% endif %} align="center" style="padding: 4px 6px 12px 12px;">
+                            <a href="{{ url }}"><img src="{{ card.image }}" alt="{{ card.label }}" width="234"
+                                style="display: block; width: 100%; max-width: 234px; height: auto; border-radius: 10px; border: 0;"></a>
+                        </td>
+                        {% if card.map %}
+                            <td style="padding: 4px 12px 12px 6px;">
+                                <a href="{{ url }}"><img src="{{ card.map }}" alt="{{ card.location }}" width="234"
+                                    style="display: block; width: 100%; height: auto; border-radius: 10px; border: 0;"></a>
+                            </td>
+                        {% endif %}
+                    </tr>
+                </table>
+            {% endif %}
+        </td></tr>
     {% endfor %}
-{% endblock %}
-
-{% block reason %}
-    {% if reason %}
-        <p style="margin: 0 0 22px; padding: 12px 16px; border-left: 3px solid #ffbf5c; background-color: #f6f9f1; white-space: pre-line;">{{ reason }}</p>
-    {% endif %}
 {% endblock %}
