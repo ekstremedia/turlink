@@ -178,6 +178,10 @@ For either source, a separate instance of the WebAssembly core finds the nearest
 disturbing guidance. Beyond 100 m leave the photo unplaced. The uploader can choose a distance along the route
 instead. Moving the pin leaves the camera GPS unchanged.
 
+A photo attached to a saved walk's marker in the app can be selected on the sharing step after its
+place is selected. Check the private marker ID, kind and position, including for a place off the line.
+Deselecting the place clears its photo choices. Keep private marker IDs out of the submitted route.
+
 ## Friends on the map
 
 The map and the profile use the same badge for incoming requests. The profile starts with the server's count and

@@ -782,3 +782,30 @@ The link to Yr's map follows R46: coordinates only where no hidden zone touches 
 
 Many tests name the rule they hold, so searching for `R20` finds its code and its tests. No test asks MET, NVE or Esri:
 they are answered from stubs. [web-map.md](web-map.md#tests) says where to look.
+
+### Android contributions from finished walks
+
+After saving or in an owned review, open `walk-suggest` or `walk-edit`. The pencil opens the same editor.
+Only the account's complete saved version can be submitted. Offer to sync that walk separately when needed.
+Use `walk-publication`, `walk-cut-start`, `walk-cut-end`, `walk-join`, `walk-title`, `walk-description`, `walk-access`, `walk-suitable-{kind}`, `walk-author`, `walk-submitted`,
+`walk-include-place-{id}`, `walk-include-photo-{id}`, `walk-walked`, `walk-accepted`, `walk-next`, `walk-submit`.
+Start with private ends, no places or photos selected and no consent. Preview the public copy, including straight
+joins. Recheck hidden zones and camera positions before sending. Leave the recording alone. From the map menu,
+`my-contributions` lists decisions and reasons. Confirm `walk-withdraw-{id}` before withdrawing a suggestion.
+
+The saved walk editor uses `walk-editor`, `walk-places`, `walk-place-add`, `walk-place-{id}`, `walk-place-kind-{kind}`,
+`walk-place-name`, `walk-place-note`, `walk-place-private`, `walk-place-ends`, `walk-place-map`, `walk-place-save`,
+`walk-place-delete`, `walk-place-photos-{id}`, `walk-place-photo-{id}`, `walk-photo-skip`, `walk-photos`, `walk-photo-add`, `walk-photo-{id}`, `walk-photo-delete`,
+`walk-photo-slider`, `walk-photo-place`, `walk-photo-unpin`, `walk-photo-upload`, `walk-editor-back`,
+`walk-editor-confirm`, `walk-editor-cancel` and `walk-editor-error`. Only selected photos of included places may
+accompany those places into review.
+
+Public previews use `route-place-close`, `route-places-toggle`, `route-profile`, `route-profile-readout`, `route-profile-handle`, `route-places`, `route-place-open`,
+`route-place-locate`, `route-place-dialog`, `route-place-zoom`, `open-route-photos`, `route-photo-gallery`, `photo-carousel`,
+`route-photo-open-{id}`, `route-photo-locate`, `route-photo-close`, `route-photo-retry`, `route-photo-previous`,
+`route-photo-next`, `route-details-ascent`, `route-details-time`, `route-season` and `route-suitable`.
+
+
+Android keeps the public details and the chosen revision alongside a followed route. The route sheet opens them with
+`map-follow-details-toggle` under `map-follow-details`. The title, description, places and profile require no request.
+`open-route-photos` asks for public pictures only on a press here, also while recording or paused.

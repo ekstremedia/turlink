@@ -105,3 +105,119 @@ async fn only_selected_photos_on_the_submitted_line_become_public_after_approval
     photos::assert_cleaned(&disk, &file).await?;
     Ok(())
 }
+
+/// A private marker is identified by its own key. No other pin at the same spot may stand in for it.
+#[laravel::test]
+async fn a_walk_photo_can_only_be_submitted_with_its_own_visible_place(app: Application) -> laravel::Result<()> {
+    let _disk = laravel::storage::fake("local")?;
+    let _uploads = photos::UPLOADS.lock().await;
+    for mount in MOUNTS {
+        let site = Site::on(&app, mount);
+        let owner = site.person("walker").await?;
+        let other = site.person("stranger").await?;
+        let trip = site.ended_walk(&owner, 80).await;
+        let album = format!("/route-photos/for/trip/{trip}");
+        let read = format!("/trips/{trip}/corrections");
+        let key = laravel::str::uuid();
+        let place = format!("/trips/{trip}/places/{key}");
+        // Far enough from the route that an ordinary pin could never be submitted.
+        let spring = json!({"kind":"water","lat":lat_of(40),"lon":10.003,"name":"Spring","note":null});
+        site.put(&owner, &place, spring.clone()).await.assert_ok();
+        let walk = site.get(&owner, &read).await.json();
+        let mut photo = photos::upload(walk["revision"].as_str().unwrap());
+        photo["place_id"] = json!(key);
+        photo["method"] = json!("manual");
+        photo["lon"] = spring["lon"].clone();
+        photo["lat"] = spring["lat"].clone();
+        for (field, value) in [
+            ("lon", json!(10.0)),
+            ("method", json!("time")),
+            ("place_id", json!(laravel::str::uuid())),
+            ("revision", json!("")),
+        ] {
+            let mut wrong = photo.clone();
+            wrong[field] = value;
+            site.post(&owner, &album, wrong).await.assert_status(422);
+        }
+        site.post(&other, &album, photo.clone()).await.assert_status(404);
+        let receipt = site.post(&owner, &album, photo.clone()).await;
+        receipt.assert_status(201);
+        let item = receipt.json();
+        assert_eq!(item["place_id"], json!(key));
+        assert_eq!(item["place_kind"], "water");
+        assert_eq!(item["lon"], spring["lon"]);
+        assert_eq!(item["lat"], spring["lat"]);
+        assert_eq!(item["method"], "manual");
+        assert_eq!(site.get(&owner, &album).await.json()["photos"], json!([item]));
+        let pin = format!("/route-photos/{}", item["id"].as_str().unwrap());
+        site.put(&owner, &pin, json!({"lat":null,"lon":null,"method":null}))
+            .await
+            .assert_status(422);
+        let mut draft = submission();
+        draft["trip_id"] = json!(trip);
+        draft["trip_revision"] = walk["revision"].clone();
+        draft["from_index"] = json!(10);
+        draft["to_index"] = json!(60);
+        draft["route"]["source"] = json!("walk");
+        draft["route"]["segments"] = json!([(10..=60)
+            .map(|i| json!([10.0, lat_of(i), ele_of(i)]))
+            .collect::<Vec<_>>()]);
+        draft["route"]["places"] = json!([]);
+        draft["photo_ids"] = json!([item["id"]]);
+        let inbox = "/contributed-routes";
+        site.post(&owner, inbox, draft.clone()).await.assert_status(422);
+        draft["route"]["places"] = json!([spring]);
+        let sent = site.post(&owner, inbox, draft.clone()).await;
+        sent.assert_ok();
+        assert_eq!(sent.json(), site.post(&owner, inbox, draft.clone()).await.json());
+        let route = sent.json()["id"].as_str().unwrap().to_owned();
+        let copy = db::query!("SELECT id::text FROM route_photos WHERE kind='route' AND subject={route}::uuid")
+            .scalar::<String>()
+            .await?
+            .unwrap();
+        let image = format!("/api/routes/photos/{copy}/image");
+        app.get(&image).await.assert_status(404);
+
+        // Move to the line, change kind, then mark private. A second public place looks exactly the same.
+        let marker = json!({"kind":"hut","lat":lat_of(40),"lon":10.0,"name":"Cabin","note":null});
+        let mut hidden = marker.clone();
+        hidden["only_for_me"] = json!(true);
+        site.put(&owner, &place, hidden).await.assert_ok();
+        site.put(
+            &owner,
+            &format!("/trips/{trip}/places/{}", laravel::str::uuid()),
+            marker.clone(),
+        )
+        .await
+        .assert_ok();
+        site.post(&owner, &album, photo).await.assert_status(412);
+        let moved = &site.get(&owner, &album).await.json()["photos"][0];
+        assert_eq!(moved["lon"].as_f64(), marker["lon"].as_f64());
+        assert_eq!(moved["place_kind"], "hut");
+        draft["trip_revision"] = site.get(&owner, &read).await.json()["revision"].clone();
+        draft["route"]["places"] = json!([marker]);
+        site.post(&owner, inbox, draft).await.assert_status(422);
+
+        site.delete(&owner, &place).await.assert_status(204);
+        let detached = &site.get(&owner, &album).await.json()["photos"][0];
+        assert_eq!(detached, &json!({"id":item["id"],"method":null,"lat":null,"lon":null}));
+        // The independent copy goes public only on approval, still at the original marker.
+        db::query!("UPDATE contributed_route_versions SET status='accepted' WHERE route_id={route}::uuid")
+            .statement()
+            .await?;
+        let version = db::query!(
+            "UPDATE contributed_routes SET published_version=latest_version WHERE id={route}::uuid RETURNING published_version"
+        ).scalar::<i64>().await?.unwrap();
+        let public = app.get(format!("/api/routes/{route}/photos?revision={version}")).await;
+        public.assert_ok();
+        assert_eq!(
+            public.json()["photos"],
+            json!([{
+                "id":copy, "lon":spring["lon"],"lat":spring["lat"], "method":"manual", "place_kind":"water",
+                "photographer":owner.username()
+            }])
+        );
+        app.get(&image).await.assert_ok();
+    }
+    Ok(())
+}
