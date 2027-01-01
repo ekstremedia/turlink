@@ -60,6 +60,26 @@ function off(px: number, py: number, a: { x: number; y: number }, b: { x: number
     return Math.hypot(a.x + along * dx - px, a.y + along * dy - py);
 }
 
+/** Distance in screen pixels to the nearest segment of a rendered route or section. */
+export function lineDistance(map: Map_, geometry: GeoJSON.Geometry, x: number, y: number): number {
+    const lines =
+        geometry.type === 'MultiLineString'
+            ? geometry.coordinates
+            : geometry.type === 'LineString'
+              ? [geometry.coordinates]
+              : [];
+    let best = Infinity;
+    for (const line of lines) {
+        let last: { x: number; y: number } | null = null;
+        for (const place of line) {
+            const next = map.project(place as [number, number]);
+            if (last) best = Math.min(best, off(x, y, last, next));
+            last = next;
+        }
+    }
+    return best;
+}
+
 /** The map's combined selection, also when the routes switch is off and a walk is pressed. */
 export interface TrailPicker {
     walksAt: (point: { x: number; y: number }, reach: number) => Hit[];
@@ -164,21 +184,7 @@ export function pathPointing(host: Host) {
             }
             // MapLibre also indexes the features a zoom expression has drawn at zero opacity.
             if (map.getZoom() < 10 && !properties.name && !properties.number) continue;
-            const lines =
-                geometry.type === 'MultiLineString'
-                    ? geometry.coordinates
-                    : geometry.type === 'LineString'
-                      ? [geometry.coordinates]
-                      : [];
-            let best = Infinity;
-            for (const line of lines) {
-                let last: { x: number; y: number } | null = null;
-                for (const place of line) {
-                    const next = map.project(place as [number, number]);
-                    if (last) best = Math.min(best, off(x, y, last, next));
-                    last = next;
-                }
-            }
+            const best = lineDistance(map, geometry, x, y);
             if (best > reach) continue;
             const id = String(properties.route);
             // Hover follows the rows. A tap on a tile opens that exact route and section even when

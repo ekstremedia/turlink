@@ -14,7 +14,7 @@
 //   * The dots and paths are hidden from a screen reader: the list is their equal.
 import type { GeoJSONSource, LngLatBoundsLike } from 'maplibre-gl';
 import { PANE_MS, reducedMotion, SCREEN_MS } from '../motion';
-import type { TrailHit, TrailPicker } from './path-pointing';
+import { lineDistance, type TrailHit, type TrailPicker } from './path-pointing';
 import { routeContact } from './route-contact';
 import { fitMargins, placeOf } from './room';
 import { boundsOf } from '../routes/parts';
@@ -191,14 +191,27 @@ export function routeLayer(
     function partAt({ x, y }: { x: number; y: number }, finger: boolean): number | null {
         if (!pieces.length || !map.getLayer(REACH)) return null;
         const reach = REACH_PX[finger ? 1 : 0]!;
-        const [hit] = map.queryRenderedFeatures(
+        const hits = map.queryRenderedFeatures(
             [
                 [x - reach, y - reach],
                 [x + reach, y + reach],
             ],
             { layers: [REACH] },
         );
-        return hit ? Number(hit.properties.part) : null;
+        const first = hits[0];
+        if (!first) return null;
+        if (hits.length === 1) return Number(first.properties.part);
+        // Nearby sections can share a hit box on a small screen. Drawing order only breaks a tie.
+        let closest = first;
+        let best = Infinity;
+        for (const hit of hits) {
+            const distance = lineDistance(map, hit.geometry, x, y);
+            if (distance < best) {
+                closest = hit;
+                best = distance;
+            }
+        }
+        return Number(closest.properties.part);
     }
     function overPart(next: number | null) {
         if (next === over) return;

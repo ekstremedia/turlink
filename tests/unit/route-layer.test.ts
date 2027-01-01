@@ -52,7 +52,11 @@ function setup(options: Parameters<typeof fakeMap>[0] = {}) {
     const fake = fakeMap(options);
     const pressed: string[][] = [];
     const pointed: string[][] = [];
+    const pressPart = vi.fn();
+    const pointPart = vi.fn();
     const layer = routeLayer(fake.live, {
+        pressPart,
+        pointPart,
         press: (ids) => pressed.push(ids),
         point: (ids) => pointed.push(ids),
         words: {
@@ -64,7 +68,7 @@ function setup(options: Parameters<typeof fakeMap>[0] = {}) {
         may: async () => true,
         unfollow: () => {},
     });
-    return { ...fake, layer, pressed, pointed };
+    return { ...fake, layer, pressed, pointed, pressPart, pointPart };
 }
 
 /** A dot as the map finds it under the pointer: `ids` at a place on the screen. */
@@ -797,6 +801,27 @@ describe('the parts of a route in parts', () => {
                 .map((set) => (fake.specs.get(`found-part-${set}`)!.filter as unknown[])[2]);
         return { ...fake, opacity, inFront };
     }
+
+    it('picks the closest parallel part for both a pointer and a finger, regardless of drawing order', () => {
+        const fake = looking();
+        const section = (part: number, lon: number) => ({
+            properties: { part },
+            geometry: {
+                type: 'LineString',
+                coordinates: [
+                    [lon, 59.99],
+                    [lon, 60.01],
+                ],
+            },
+        });
+        fake.features.push(section(1, 10.007), section(0, 10));
+        fake.fire('mousemove', at(401));
+        expect(fake.pointPart).toHaveBeenCalledWith(0);
+        fake.features.reverse();
+        fake.fire('touchstart');
+        fake.fire('click', { ...at(406), preventDefault: vi.fn() });
+        expect(fake.pressPart).toHaveBeenCalledWith(1);
+    });
 
     it('one stands in front while the whole steps back, and each change fades to the next', () => {
         const { layer, opacity, inFront, order } = looking();
