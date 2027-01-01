@@ -1,16 +1,20 @@
 // Looking at a movement of the page halfway, for the specs that run with the motion on.
 import { expect, type Locator, type Page } from '@playwright/test';
 
-/** Hold the very first frame after a press, before a slow map redraw can outlast the whole transition. */
-export const pressAndHold = (button: Locator, fraction = 0.5) =>
-    button.evaluate(async (element, fraction) => {
-        (element as HTMLElement).click();
-        await new Promise(requestAnimationFrame);
-        for (const animation of document.getAnimations()) {
-            animation.pause();
-            animation.currentTime = Number(animation.effect!.getComputedTiming().duration) * fraction;
-        }
-    }, fraction);
+/** Hold the first frame and optionally measure a width before a slow redraw can outlast the transition. */
+export const pressAndHold = (button: Locator, fraction = 0.5, measure?: string) =>
+    button.evaluate(
+        async (element, { fraction, measure }) => {
+            (element as HTMLElement).click();
+            await new Promise(requestAnimationFrame);
+            for (const animation of document.getAnimations()) {
+                animation.pause();
+                animation.currentTime = Number(animation.effect!.getComputedTiming().duration) * fraction;
+            }
+            if (measure) return document.querySelector(measure)!.getBoundingClientRect().width;
+        },
+        { fraction, measure },
+    );
 
 /**
  * Stops every animation of the page at half its length, so that "halfway" is a state and not a race with the machine.

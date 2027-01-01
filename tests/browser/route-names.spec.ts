@@ -531,10 +531,11 @@ test.describe('on a map that opens too far out', () => {
             const start = (await pill(page).boundingBox())!.x;
 
             // Sample the actual glide evenly, including the first frame, even on a slow renderer.
-            await pressAndHold(find, 0);
+            // Pausing the glide cannot pause the timer that resizes the canvas at the end of the slide.
+            const initialWidth = await pressAndHold(find, 0, '.map-canvas');
             const terrain = (await page.locator('.map-terrain').boundingBox())!;
             const canvas = page.locator('.map-canvas');
-            expect((await canvas.boundingBox())!.width).toBeGreaterThan(terrain.width + 100);
+            expect(initialWidth).toBeGreaterThan(terrain.width + 100);
             const opening = await pill(page).evaluate((element) => {
                 const glide = element.getAnimations().find((animation) => animation.id === 'glide')!;
                 const duration = Number(glide.effect!.getComputedTiming().duration);

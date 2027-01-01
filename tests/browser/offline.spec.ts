@@ -833,7 +833,13 @@ async function proxyOf(target: string) {
     });
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-    return { state, url, close: () => new Promise<void>((resolve) => server.close(() => resolve())) };
+    // The worker can still have a connection open when the test finishes. Nothing else uses this proxy.
+    const close = () =>
+        new Promise<void>((resolve) => {
+            server.close(() => resolve());
+            server.closeAllConnections();
+        });
+    return { state, url, close };
 }
 
 test.describe("the document is the server's answer", () => {
