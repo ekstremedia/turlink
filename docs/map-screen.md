@@ -583,13 +583,15 @@ thousandths of a degree. Hide the other routes and stop discovery while recordin
   paths, which use nearby place names where possible. If only the list fails, say so and offer another try.
 - **[web]** **[Android]** List all favourites together, newest first. Use each route's name as its heading and keep the
   source as secondary information. Search across all saved routes.
-- On a phone drag or press the handle (`route-handle`) for small, half or full. Moving the map by hand makes
-  the list small.
-  **[Android]** Open details low enough to leave the route visible. The handle follows the finger continuously
-  between compact and full. Tapping switches heights. Keep its background steady during presses and drags.
-  Search expands the list. Keep the search, activity and scroll position. On a low landscape phone use a 320 px left
-  column, the actions in the header and the card at bottom left. From 744 px the card sits below the weather and
-  the list stands at the left. From 1112 px details can stand beside that list.
+- On a phone drag or press the handle (`route-handle`) for a small, half-height or full list. Moving the map by
+  hand makes the list small. Search expands it. Keep the search, activity and scroll position.
+- **[Android]** Open route details at compact height so the route stays visible. Keep the title on one line
+  and end it with an ellipsis if it is too long. Drag down from compact to leave only the handle, title, star
+  and close button. The handle follows the finger continuously from this lowest position to full height.
+  Tapping switches heights. Keep its background steady during presses and drags.
+- On a low landscape phone use a 320 px left column, the actions in the header and the card at bottom left.
+  From 744 px the card sits below the weather and the list stands at the left. From 1112 px details can stand
+  beside that list.
 
 Mine lists trips. **[web]** First the person's own within 10 km, nearest first by the line and not by its start, then the rest,
 newest first, then what friends have shared. **[app]** First what friends have shared, then the person's own within 10

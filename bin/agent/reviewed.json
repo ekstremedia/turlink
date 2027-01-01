@@ -729,7 +729,7 @@
         "docs/design.md#The rules": "c16ef438bcddf0b78f82a09f",
         "docs/map-screen.md#The layout": "b2abae80279d38d9790d4415",
         "docs/map-screen.md#The ids": "b6c911b3bffb43063552cf01",
-        "docs/map-screen.md#The screen": "7645a2509b1bea70e3d45449",
+        "docs/map-screen.md#The screen": "d46441f5706da04802c1fe70",
         "docs/map-screen.md#Old trips, following and sharing": "01ed11691c1b2d6c0d0dc12c",
         "docs/app-api.md#The heatmap": "684b10b7991bcbade8e18bd7",
         "docs/web-map.md#The parts, and who owns which state": "f9eb7adbca2bca38a903b800",
@@ -1534,7 +1534,7 @@
         "docs/route-catalogue.md#Shape": "456937714ce2ac6f0b081d41",
         "docs/route-catalogue.md#Map tiles": "e5ae4fb66168b68563f2fbd9",
         "docs/route-catalogue.md#What leaves the device": "f94dff082ce24cbbf3152073",
-        "docs/map-screen.md#R39. The finder": "a43c6e35de2021ca815617f6",
+        "docs/map-screen.md#R39. The finder": "82168b1885ed7d4e75d3fd82",
         "docs/web-map.md#Other trips, following and the finder": "5cfe20aba421519b7b8c1049",
         "docs/route-catalogue.md#What each place sees and keeps": "8b5ccf6155e7cf811de86be7",
         "docs/app-api.md#The route catalogue": "258f4e0c107b5b84c183631e",
@@ -2023,6 +2023,6 @@
         "docs/self-hosting.md#Route photo storage": "c9b2f3598f741acebc1f593f",
         "docs/privacy.md#What is deleted": "1a8e500cb270ca5cc93d940c",
         "docs/web-map.md#Route photos": "f77a052b1f70e7f5c80c6d76",
-        "docs/map-screen.md#R39. The finder": "a43c6e35de2021ca815617f6"
+        "docs/map-screen.md#R39. The finder": "82168b1885ed7d4e75d3fd82"
     }
 }
