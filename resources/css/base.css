@@ -254,6 +254,12 @@ button,
 .header-end > :is(.divider, .login, .btn) {
     display: none;
 }
+/* Words set wide apart leave the signs less room (WCAG 1.4.12). */
+@media (max-width: 339.98px) {
+    .mast {
+        gap: 2px;
+    }
+}
 /* The last sign ends on the page's line, not its 44 px of target. */
 .header-end {
     gap: 4px;

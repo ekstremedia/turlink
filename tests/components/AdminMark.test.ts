@@ -72,6 +72,7 @@ describe('Mark’s page', () => {
 
         vi.advanceTimersByTime(5000);
         expect(reloads().map((visit) => visit.data)).toEqual([{ only: ['mark'] }]);
+        reloads()[0]!.accept();
 
         const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
         vi.advanceTimersByTime(5000);
@@ -89,6 +90,22 @@ describe('Mark’s page', () => {
         unmountPages();
         vi.advanceTimersByTime(5000);
         expect(reloads()).toHaveLength(2);
+        vi.useRealTimers();
+    });
+
+    it('sends a press when the look under way is over, so that the notice of the press is not lost', async () => {
+        vi.useFakeTimers();
+        const host = page(walking);
+        vi.advanceTimersByTime(5000);
+        const [look] = inertia.visits.splice(0);
+        expect(look!.method).toBe('reload');
+        press(host, 'pause');
+        await vi.advanceTimersByTimeAsync(0);
+        expect(inertia.visits).toEqual([]);
+        look!.accept();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(inertia.visits.map(({ method, url }) => [method, url])).toEqual([['delete', '/admin/mark/driver']]);
+        unmountPages();
         vi.useRealTimers();
     });
 

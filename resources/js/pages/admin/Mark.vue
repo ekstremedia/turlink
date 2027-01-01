@@ -99,11 +99,25 @@ const ACTIONS = ['.admin-actions .btn', 'main h1'];
 const pollMs = 5000;
 let answeredAt = -Infinity;
 let timer: ReturnType<typeof setInterval>;
+/** Under way while the page looks how Mark is doing. */
+let looking: Promise<void> | null = null;
 onMounted(() => {
     timer = setInterval(() => {
         const noticeSeen = Date.now() - answeredAt >= pollMs;
         if (!noticeSeen || sending.value || document.hidden) return;
-        router.reload({ only: ['mark'], ...behindTheDoor(), ...heldVisit(ACTIONS) });
+        const held = heldVisit(ACTIONS);
+        looking ??= new Promise((done) => {
+            router.reload({
+                only: ['mark'],
+                ...behindTheDoor(),
+                onStart: held.onStart,
+                onFinish: () => {
+                    held.onFinish();
+                    looking = null;
+                    done();
+                },
+            });
+        });
     }, pollMs);
 });
 onBeforeUnmount(() => clearInterval(timer));
@@ -122,9 +136,11 @@ function done() {
     sending.value = false;
 }
 
-function press(method: 'post' | 'put' | 'delete', url: string, data: Record<string, any> = {}) {
+async function press(method: 'post' | 'put' | 'delete', url: string, data: Record<string, any> = {}) {
     if (sending.value) return;
     begin();
+    // A look that ends after the press would save the session as it was before it, without the notice of what was done.
+    if (looking) await looking;
     const held = heldVisit(url.startsWith('/admin/mark/friends') ? ['[data-part="friends"]'] : ACTIONS);
     const options = {
         preserveScroll: true,
@@ -198,13 +214,14 @@ const amountId = useId();
 const routeError = computed(() => errorText(i18n, start.errors.route));
 const amountError = computed(() => errorText(i18n, start.errors.at_percent ?? start.errors.minutes));
 
-function startWalk() {
+async function startWalk() {
     if (sending.value) return;
     const value = amount.value.trim() === '' ? null : Number(amount.value);
     start.route = chosen.value;
     start.at_percent = by.value === 'percent' ? value : null;
     start.minutes = by.value === 'minutes' ? value : null;
     begin();
+    if (looking) await looking;
     const held = heldVisit(ACTIONS);
     start.post(path('/admin/mark/driver'), {
         preserveScroll: true,

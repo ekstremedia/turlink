@@ -97,6 +97,8 @@ afterEach(() => {
 });
 
 const status = (host: HTMLElement) => host.querySelector('[data-viewer="status"]')!.textContent;
+/** How many points the route has now. The status line tells of the opening alone. */
+const points = (host: HTMLElement) => host.querySelector('.trip-title .muted-line')?.textContent;
 const press = (host: HTMLElement, selector: string) => host.querySelector<HTMLButtonElement>(selector)!.click();
 const shows = (host: HTMLElement, selector: string) =>
     vi.waitFor(() => expect(host.querySelector(selector)).toBeTruthy(), { timeout: 3000 });
@@ -122,7 +124,7 @@ async function changedRoute() {
         expect(host.querySelector<HTMLButtonElement>('[data-edit="trim-end"]')!.disabled).toBe(false),
     );
     press(host, '[data-edit="trim-end"]');
-    await vi.waitFor(() => expect(status(host)).toContain('2 punkter'));
+    await vi.waitFor(() => expect(points(host)).toContain('2 punkter'));
     return host;
 }
 /** Whether the browser asks before it closes the tab. */
@@ -151,7 +153,7 @@ describe('a route from the account with changes that are not saved', () => {
         await pause();
         expect(host.textContent).not.toContain('Coast');
         press(host, '[data-testid="resume-plan"]');
-        await vi.waitFor(() => expect(status(host)).toContain('2 punkter'));
+        await vi.waitFor(() => expect(points(host)).toContain('2 punkter'));
         expect(warns()).toBe(true);
         answers[`/account/route-plans/${id}`] = () => Response.json({ id, revision: 3, route });
         press(host, '[data-testid="save-plan"]');
@@ -179,7 +181,7 @@ describe('a route from the account with changes that are not saved', () => {
         answers['/account/me'] = me;
         host.querySelector<HTMLElement>('[data-testid="resume-plan"]')!.focus();
         press(host, '[data-testid="resume-plan"]');
-        await vi.waitFor(() => expect(status(host)).toContain('2 punkter'));
+        await vi.waitFor(() => expect(points(host)).toContain('2 punkter'));
         await vi.waitFor(() => expect(document.activeElement?.closest('main.stage')).toBeTruthy());
         expect(warns()).toBe(true);
     });
@@ -245,7 +247,7 @@ describe('a route from the account with changes that are not saved', () => {
         await pause();
 
         expect(status(host)).toContain('Coast');
-        expect(status(host)).toContain('2 punkter');
+        expect(points(host)).toContain('2 punkter');
         expect(warns()).toBe(true);
         expect(reload).not.toHaveBeenCalled();
     });

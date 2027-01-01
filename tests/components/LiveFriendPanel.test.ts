@@ -87,6 +87,20 @@ it('comes back with the focus it had when the walk is confirmed again, and takes
     elsewhere.remove();
 });
 
+it('hands the focus on when the walk ends while the panel waits out of sight', async () => {
+    const button = document.body.appendChild(document.createElement('button'));
+    button.dataset.testid = 'map-friends';
+    const { host, state } = open();
+    host.querySelector<HTMLElement>('[data-testid="live-friend-close"]')!.focus();
+    state.concealed = true;
+    await nextTick();
+    expect(document.activeElement).toBe(document.body);
+    state.profile = undefined;
+    await nextTick();
+    expect(document.activeElement).toBe(button);
+    button.remove();
+});
+
 /** An answered list of walks: what the map shows after it is so. */
 async function answer({ state }: ReturnType<typeof open>, walks: LiveWalk[]) {
     state.walks = walks;

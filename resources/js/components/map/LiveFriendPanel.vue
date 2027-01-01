@@ -43,6 +43,16 @@ watch(
     { immediate: true },
 );
 
+// The walk can end while the panel waits out of sight. Then there is no panel left to hand its focus on.
+watch(
+    () => props.live.state.profile,
+    (grant) => {
+        if (grant || !focused) return;
+        focused = false;
+        if (document.activeElement === document.body) back()?.focus();
+    },
+);
+
 // Friends, the finder and the forecast must all give the map back before the panel takes focus.
 watch(
     () => props.live.state.profile,
