@@ -31,7 +31,8 @@ preserves the camera’s GPS position in both files when available.
 Laravel stores both files locally by default. Site operators can choose S3-compatible storage instead.
 
 [Architecture](docs/architecture.md) follows a walk from the phone to a friend's map. This repository covers the
-website and API. The Android and iPhone apps are maintained separately in private repositories.
+website and API. The [Android app](https://github.com/ekstremedia/turlink-android) has a public repository of its own.
+The iPhone app is maintained in a private one.
 
 ## Behind TurLink
 
