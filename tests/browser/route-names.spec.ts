@@ -702,16 +702,12 @@ test('lists a named route and a numbered one before the nameless path, which ope
 
     const { x, y } = await onScreen(page, path);
     await page.mouse.click(x, y);
-    await expect(page.getByTestId('route-card').getByTestId('route-preview-title')).toHaveText(
-        nb['routes.path.walking']!,
-    );
-    await page.getByTestId('route-card').getByTestId('route-preview-title').click();
+    await expect(page.getByTestId('route-open')).toBeVisible();
     await expect(title(page)).toHaveText(nb['routes.path.walking']!);
     // One line, so it can be followed like any marked route.
     await expect(page.getByTestId('route-follow')).toBeVisible();
     await page.keyboard.press('Escape');
-    await expect(page.getByTestId('route-card').getByTestId('route-preview-title')).toBeVisible();
-    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('route-card')).toHaveCount(0);
     await expect(rows(page)).toHaveCount(3);
 
     // Found by its number, and no made-up number finds anything.
@@ -741,10 +737,7 @@ test('keeps two stretches without a name 20 km apart as two paths, each lit and 
     const { x, y } = await onScreen(page, east!);
     await page.mouse.click(x, y);
     await asked;
-    await expect(page.getByTestId('route-card').getByTestId('route-preview-title')).toHaveText(
-        nb['routes.path.walking']!,
-    );
-    await page.getByTestId('route-card').getByTestId('route-preview-title').click();
+    await expect(page.getByTestId('route-open')).toBeVisible();
     await expect(title(page)).toHaveText(nb['routes.path.walking']!);
 });
 
@@ -759,10 +752,7 @@ test('lists and opens a nameless path when there is nothing else nearby', async 
     await expect.poll(() => saidOf(page)).toEqual(['']);
     const { x, y } = await onScreen(page, (await drawnPaths(page))[0]!);
     await page.mouse.click(x, y);
-    await expect(page.getByTestId('route-card').getByTestId('route-preview-title')).toHaveText(
-        nb['routes.path.walking']!,
-    );
-    await page.getByTestId('route-card').getByTestId('route-preview-title').click();
+    await expect(page.getByTestId('route-open')).toBeVisible();
     await expect(title(page)).toHaveText(nb['routes.path.walking']!);
     expect(problems).toEqual([]);
 });

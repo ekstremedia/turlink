@@ -137,7 +137,9 @@ action opens the full preview or review while the recorder is idle.
 After the base map draws, `routes/on-map.ts` starts the public layer independently of the finder. Marked routes
 use [vector tiles](route-catalogue.md). All visitors get the same short-lived public set of walkers’ lines.
 The map alone sends no search rectangle. `routes/selection.ts` holds the pressed point, nearby pages and step.
-The picker, card and opened details share that selection. The list stays mounted to preserve its search and scroll.
+A single route opens straight into details, fitting the pressed section. A walk or several choices open the card
+or picker first. Back returns to a card only when one was shown. The list stays mounted to preserve its search
+and scroll.
 Only the public tab starts an area search. Mine reads the person's trips and the shared list. Favourites uses the
 saved list. Both can narrow the lines without starting another catalogue search.
 

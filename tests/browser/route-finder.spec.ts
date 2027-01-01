@@ -1469,6 +1469,7 @@ test('lists what stands on one spot to choose among, and makes the dot of the ro
     await expect(card).toBeVisible();
     await expect(counter).toHaveText('1 av 2 her');
     await expect(title(page)).toHaveText('Prøvestien');
+    expect(await axeViolations(page, '[data-testid="route-card"]')).toEqual([]);
     const star = card.getByTestId('route-favourite');
     await expect(star).toHaveAttribute('aria-pressed', 'false');
     await star.click();
@@ -1751,15 +1752,12 @@ for (const from of ['list', 'map'] as const) {
         await open(page);
         if (from === 'list') await rowOf(page, 3).click();
         else {
-            const before = await ground(page, ROUTES[2].marker);
             await pressDot(page, 3);
-            const card = page.getByTestId('route-card');
-            await expect(card).toBeVisible();
+            await expect(page.getByTestId('route-open')).toBeVisible();
+            await expect(page.getByTestId('route-card')).toHaveCount(0);
             await expect(title(page)).toHaveText(ROUTES[2].name);
-            await expect(page.getByTestId('route-preview')).toHaveCount(0);
-            await expect.poll(() => ground(page, ROUTES[2].marker)).toEqual(before);
-            expect(await axeViolations(page, '[data-testid="route-card"]')).toEqual([]);
-            await title(page).click();
+            await expect(page.getByTestId('route-preview')).toBeVisible();
+            expect(await axeViolations(page, '[data-testid="route-open"]')).toEqual([]);
         }
         await expect.poll(() => pieces(page)).toEqual(lineAt(ROUTES[2].marker));
         const close = page.getByTestId('map-finder-close');

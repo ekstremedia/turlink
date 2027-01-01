@@ -81,7 +81,7 @@ const decided = () => window.dispatchEvent(new CustomEvent('turlink:route', { de
 
 describe('a new route in review', () => {
     it.each(['signed out', 'demoted', 'declined', 'edited'])(
-        'drops a private card and its drawing when %s',
+        'drops a private preview and its drawing when %s',
         async (change) => {
             const fake = fakeMap();
             map.fake = fake.live;
@@ -94,7 +94,7 @@ describe('a new route in review', () => {
             });
             fake.fire('click', { point: fake.map.project([10.07, 60.01]) });
             await vi.waitFor(() => expect(text(host, 'route-preview-title')).toBe('Ny tur'));
-            expect(id(host, 'route-card')).not.toBeNull();
+            expect(id(host, 'route-open')).not.toBeNull();
             if (change === 'signed out') ctl.state.account = GUEST_PAGE;
             else if (change === 'demoted') ctl.state.account = accountWith(0);
             else {
@@ -102,6 +102,7 @@ describe('a new route in review', () => {
                 decided();
             }
             await vi.waitFor(() => expect(ctl.state.panel).toBe('none'));
+            expect(id(host, 'route-open')).toBeNull();
             expect(id(host, 'route-card')).toBeNull();
             expect(id(host, 'route-pick')).toBeNull();
             expect(fake.sources.has('route-contact')).toBe(false);

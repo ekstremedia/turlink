@@ -123,7 +123,7 @@ describe('the map', () => {
 
     it('takes Escape on the activities before the card beside them', async () => {
         const { host, pressDot } = await drawn();
-        await pressDot([3]);
+        await pressDot([1, 2]);
         const activities = id(host, 'route-activities')!;
         await press(activities);
         const choice = id(host, 'route-activity-skiing')!;
@@ -141,7 +141,7 @@ describe('the map', () => {
 
     it('leaves the focused card in place while Escape dismisses map overlays', async () => {
         const { host, pressDot } = await drawn();
-        await pressDot([3]);
+        await pressDot([1, 2]);
         const ui = screens.at(-1)!;
         const title = id(host, 'route-preview-title')!;
         ui.layersOpen = true;
@@ -189,33 +189,31 @@ describe('the map', () => {
         expect(view.getAttribute('aria-labelledby')).toBe('map-finder-tab-public');
     });
 
-    it('shows the card without moving, then frames the whole route and reads reports only on opening', async () => {
+    it('opens a lone dot, frames its route and reads reports on the first press', async () => {
         const { host, fake, pressDot } = await drawn();
         server.queue.push(reply(preview({ id: uuid(3), name: 'Runde 3' })));
         await pressDot([3]);
         await vi.waitFor(() => expect(title(host)).toBe('Runde 3'));
-        expect(id(host, 'route-card')).not.toBeNull();
-        expect(id(host, 'route-preview')).toBeNull();
-        expect(focused()).toBe('route-preview-title');
-        expect(fake.moves).toEqual([]);
-        const reads = () =>
-            server.asked.map(({ url }) => url).filter((url) => url.includes(uuid(3)) && !url.includes('/photos?'));
-        await vi.waitFor(() =>
-            expect(reads()).toEqual([`/api/routes/${uuid(3)}`, `/api/routes/${uuid(3)}/line?revision=12`]),
-        );
-
-        await press(id(host, 'route-preview-title'));
-        await vi.waitFor(() => expect(fake.line()).toBeDefined());
+        expect(id(host, 'route-card')).toBeNull();
         expect(id(host, 'route-open')).not.toBeNull();
+        expect(focused()).toBe('route-preview-title');
+        await vi.waitFor(() => expect(fake.line()).toBeDefined());
         expect(fake.dots()).toEqual([]);
-        expect(reads().at(-1)).toBe(`/api/routes/${uuid(3)}/reports?revision=12`);
+        const reads = server.asked
+            .map(({ url }) => url)
+            .filter((url) => url.includes(uuid(3)) && !url.includes('/photos?'));
+        expect(reads.sort()).toEqual([
+            `/api/routes/${uuid(3)}`,
+            `/api/routes/${uuid(3)}/line?revision=12`,
+            `/api/routes/${uuid(3)}/reports?revision=12`,
+        ]);
         expect(fake.moves.map((move) => [move.how, move.to])).toEqual([['fit', [10.06, 60, 10.12, 60.02]]]);
 
         await escape();
         expect(fake.moves.at(-1)!.how).toBe('ease');
         expect(fake.camera.zoom).toBe(14);
-        expect(id(host, 'route-card')).not.toBeNull();
-        await escape();
+        expect(id(host, 'route-card')).toBeNull();
+        expect(id(host, 'map-finder')).not.toBeNull();
         await vi.waitFor(() => expect(fake.line()).toBeUndefined());
         expect(fake.dots()).toHaveLength(2);
         expect(searches()).toHaveLength(1);
@@ -253,9 +251,8 @@ describe('the map', () => {
         fake.features.push(path(1));
         const point = fake.map.project(at);
         fake.fire('click', { point });
-        await vi.waitFor(() => expect(id(host, 'route-card')).not.toBeNull());
-        expect(fake.moves).toEqual([]);
-        await press(id(host, 'route-preview-title'));
+        await vi.waitFor(() => expect(id(host, 'route-open')).not.toBeNull());
+        expect(id(host, 'route-card')).toBeNull();
         await vi.waitFor(() => expect(id(host, 'route-preview-reason')).not.toBeNull());
         expect(id(host, 'route-back')).toBeNull();
         await press(id(host, 'map-finder-close'));
@@ -361,7 +358,7 @@ describe('the map', () => {
     it.each(['#find', '#12/61.7/8.4&find'])(
         'an explicit finder link %s returns from a card to the list',
         async (hash) => {
-            const { ctl, host, click } = await paths([2]);
+            const { ctl, host, click } = await paths([2, 3]);
             await press(id(host, 'map-finder-close'));
             await vi.waitFor(() => expect(id(host, 'map-finder')).toBeNull());
             paste('#12/61.7/8.4');
@@ -378,13 +375,14 @@ describe('the map', () => {
     it.each(['route-card', 'route-pick', 'route-open'])(
         'a camera-only link clears a %s without opening a list',
         async (step) => {
-            const { ctl, host, click } = await paths(step === 'route-pick' ? [2, 3, 4, 5, 6, 7] : [2]);
+            const { ctl, host, click } = await paths(
+                step === 'route-pick' ? [2, 3, 4, 5, 6, 7] : step === 'route-card' ? [2, 3] : [2],
+            );
             await press(id(host, 'map-finder-close'));
             await vi.waitFor(() => expect(id(host, 'map-finder')).toBeNull());
             const before = searches().length;
             server.queue.push(reply(preview({ id: uuid(2) })));
             await click();
-            if (step === 'route-open') await press(id(host, 'route-preview-title'));
             await vi.waitFor(() => expect(id(host, step)).not.toBeNull());
             paste('#12/61.7/8.4');
             await vi.waitFor(() => expect(id(host, 'map-finder')).toBeNull());
@@ -393,7 +391,7 @@ describe('the map', () => {
         },
     );
     it('a camera-only link clears a card above a list and keeps the list', async () => {
-        const { ctl, host, click } = await paths([2]);
+        const { ctl, host, click } = await paths([2, 3]);
         await click();
         expect(id(host, 'route-card')).not.toBeNull();
         paste('#12/61.7/8.4');
@@ -467,7 +465,7 @@ describe('the map', () => {
     });
 
     it('excludes a boat crossing from a trail on the card as in the opened details', async () => {
-        const { host, click } = await paths([2]);
+        const { host, click } = await paths([2, 3]);
         server.queue.push(
             reply(preview({ id: uuid(2), name: 'Sjøstien', length_m: 3600, crossing: 'part', crossing_m: 700 })),
         );
@@ -481,7 +479,7 @@ describe('the map', () => {
         const { host, fake, click } = await paths([]);
         const feature = path(2);
         Object.assign(feature.properties, { part: 0, parts: 2, position: 1, length_m: 1200 });
-        fake.features.push(feature);
+        fake.features.push(feature, path(3));
         const answer = preview({
             id: uuid(2),
             name: 'Øystien',
@@ -532,7 +530,7 @@ describe('the map', () => {
         expect(server.asked.filter(({ url }) => url === `/api/routes/${uuid(2)}`)).toHaveLength(1);
     });
     it('omits the length of a boat crossing with no walking at all', async () => {
-        const { host, click } = await paths([2]);
+        const { host, click } = await paths([2, 3]);
         server.queue.push(
             reply(preview({ id: uuid(2), name: 'Båten', length_m: 3100, crossing: 'all', crossing_m: 3100 })),
         );
@@ -551,8 +549,7 @@ describe('the map', () => {
         server.queue.push('offline');
         answer(reply(preview({ id: uuid(9), name: 'Gamle stien nord' })));
         await vi.waitFor(() => expect(title(host)).toBe('Gamle stien nord'));
-        expect(fake.moves).toEqual([]);
-        await click();
+        expect(fake.moves.map((move) => move.how)).toEqual(['fit']);
         expect(id(host, 'route-preview')!.textContent).toContain('640');
         expect(id(host, 'route-preview')!.querySelector('[data-testid="route-credit"]')).not.toBeNull();
         expect(server.asked.filter(({ url }) => url === `/api/routes/${uuid(9)}`)).toHaveLength(1);
@@ -729,6 +726,11 @@ describe('the map', () => {
         expect(server.asked.filter(({ url }) => url.includes('/line?'))).toHaveLength(2);
         expect(fake.moves).toEqual([]);
         expect(searches()).toHaveLength(1);
+        const reports = () => server.asked.filter(({ url }) => url.includes('/reports?')).map(({ url }) => url);
+        expect(reports()).toEqual([]);
+        await click();
+        await vi.waitFor(() => expect(reports()).toEqual([`/api/routes/${uuid(4)}/reports?revision=12`]));
+        expect(id(host, 'route-open')).not.toBeNull();
     });
 
     it('lets the counter show all the names and Escape take one step back to the same card', async () => {
@@ -775,7 +777,6 @@ describe('the map', () => {
     it('asks after returning to the list for what the person moved while inspecting a route', async () => {
         const { host, fake, pressDot } = await drawn();
         await pressDot([3]);
-        await press(id(host, 'route-preview-title'));
         await vi.waitFor(() => expect(fake.line()).toBeDefined());
         fake.gesture({ zoom: 10 });
         await moveMap({ ...VIEW, west: 10.3, east: 10.37 });
@@ -783,7 +784,7 @@ describe('the map', () => {
         expect(searches()).toHaveLength(1);
         await escape();
         expect(fake.camera.zoom).toBe(10);
-        await escape();
+        expect(id(host, 'route-card')).toBeNull();
         await asked(2);
         expect(searches()[1]!.body!.box).toEqual([10.3, 60, 10.37, 60.02]);
     });

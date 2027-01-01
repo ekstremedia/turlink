@@ -7,6 +7,30 @@ const shared = [
     { id: 'short', length_m: 10 },
     { id: 'own', walk: true as const },
 ];
+it.each([false, true])('opens one route at once and returns to its origin (list %s)', (listed) => {
+    const s = createSelection();
+    if (listed) s.find();
+    const route = { id: 'trail', part: 2 };
+    s.pick([route], [1, 2]);
+    expect(s.state.step).toBe('open');
+    expect(s.current()).toBe(route);
+    expect(s.state.full).toBe(false);
+    s.state.full = true;
+    s.back();
+    expect(s.state.step).toBe('open');
+    s.back();
+    expect(s.state.step).toBe(listed ? 'list' : 'map');
+    expect(s.current()).toBeUndefined();
+});
+it('keeps a walk on its card, then opens an unambiguous walker route on first press', () => {
+    const s = createSelection();
+    s.pick([{ id: 'trip', walk: true }]);
+    expect(s.state.step).toBe('card');
+    s.pick([{ id: 'route', community: true }]);
+    expect(s.state.step).toBe('open');
+    s.back();
+    expect(s.state.step).toBe('map');
+});
 it('keeps an own walk first even when a shared walk and a marked route are shorter', () => {
     const selection = createSelection();
     selection.pick([
@@ -33,7 +57,8 @@ it('puts walks first, pages both ways and opens a repeated press on the same par
     s.back();
     expect(s.state.step).toBe('card');
     s.pick([{ id: 'short', part: 0 }], [2, 3]);
-    expect(s.state.step).toBe('card');
+    expect(s.state.step).toBe('open');
+    expect(s.current()?.part).toBe(0);
     s.back();
     expect(s.current()).toBeUndefined();
     expect(s.state.step).toBe('map');

@@ -762,10 +762,12 @@ describe('a marked route that is one line or a loop', () => {
             reply(answer),
             reply({ revision: answer.revision, id: uuid(1), exact: true, lines: answer.preview.lines, notice }),
         );
-        fake.features.push({
-            properties: { route: uuid(1), name: 'Runde 1' },
-            geometry: { type: 'LineString', coordinates: LINE },
-        });
+        for (const n of [1, 2]) {
+            fake.features.push({
+                properties: { route: uuid(n), name: 'Runde ' + n },
+                geometry: { type: 'LineString', coordinates: LINE },
+            });
+        }
         fake.fire('click', { point: fake.map.project(LINE[0]!) });
         await vi.waitFor(() => expect(id(host, 'route-card')).not.toBeNull());
         await press(id(host, 'route-preview-title'));

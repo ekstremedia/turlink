@@ -5,6 +5,8 @@
 // `tests/route_map.rs`'s. What the finder does with its list is `route-finder.spec.ts`'s.
 import { expect, test, type BrowserContext, type Locator, type Page, type Request } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import walkers from '../fixtures/api/walker-map.json' with { type: 'json' };
+import walker from '../fixtures/api/walker-preview.json' with { type: 'json' };
 import { axeViolations } from './accessibility';
 import { steadyGeolocation } from './geolocation';
 import { notice, uuid } from './outings-support';
@@ -309,11 +311,54 @@ test('a second tab holding the recorder lock stops even a forced refresh of know
     expect(asked.tiles.some((tile) => tile.url().includes('/map/blocked/'))).toBe(false);
 });
 
-test('names a path under the pointer and leaves the camera still until the card opens', async ({
-    page,
-    context,
-    baseURL,
-}) => {
+for (const touch of [false, true]) {
+    test.describe(touch ? 'phone' : 'desktop', () => {
+        if (touch) test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+        test(`a single ${touch ? 'tap' : 'click'} opens a published walk from the map and Back returns to the map`, async ({
+            page,
+            context,
+        }) => {
+            const asked = await catalogue(context, [], []);
+            const { id, revision, preview, notice } = walker;
+            await context.route('**/api/routes/walkers', (route) => route.fulfill({ json: walkers }));
+            await context.route(`**/api/routes/${id}`, (route) => route.fulfill({ json: walker }));
+            await context.route(`**/api/routes/${id}/line?*`, (route) =>
+                route.fulfill({ json: { id, revision, exact: true, lines: preview.lines, notice } }),
+            );
+            await page.goto('/kart#14/60.006/10.0055');
+            await liveMapReady(page);
+            const spot: [number, number] = [10.0055, 60.006];
+            await expect
+                .poll(() =>
+                    onMap(
+                        page,
+                        (map, at) =>
+                            !!map.getLayer('found-walkers') &&
+                            map.queryRenderedFeatures(map.project(at), { layers: ['found-walkers'] }).length > 0,
+                        spot,
+                    ),
+                )
+                .toBe(true);
+            const before = await camera(page);
+            const { x, y } = await onScreen(page, spot);
+            if (touch) await page.touchscreen.tap(x, y);
+            else await page.mouse.click(x, y);
+            await expect(page.getByTestId('route-open')).toBeVisible();
+            await expect(page.getByTestId('route-card')).toHaveCount(0);
+            await expect(title(page)).toHaveText(walker.result.name);
+            await expect(page.getByTestId('route-author')).toContainText(walker.community.author);
+            await expect(page.getByTestId('route-profile')).toBeVisible();
+            await expect(page.getByTestId('route-follow')).toBeVisible();
+            await expect.poll(() => camera(page)).not.toEqual(before);
+            await page.goBack();
+            await expect(page.getByTestId('map-finder')).toHaveCount(0);
+            await expect.poll(() => camera(page)).toEqual(before);
+            expect(asked.searches).toBe(0);
+        });
+    });
+}
+
+test('names a path under the pointer and opens it on the first press', async ({ page, context, baseURL }) => {
     const problems = watchForProblems(page, baseURL!);
     const asked = await catalogue(context);
     await open(page);
@@ -329,29 +374,26 @@ test('names a path under the pointer and leaves the camera still until the card 
     await expect.poll(() => inFront(page)).toEqual([B.id]);
 
     const before = await camera(page);
-    const card = page.getByTestId('route-card').getByTestId('route-preview-title');
     await press(page, A);
-    await expect(card).toHaveText(A.name);
-    await expect.poll(() => asked.previews).toEqual([A.id]);
-    await expect.poll(() => inFront(page)).toEqual([A.id]);
-    expect(await camera(page)).toEqual(before);
-    await expect(label(page)).toBeHidden();
-
-    // A second press on the same trail opens the route. Its neighbours can still be pressed.
-    await press(page, A);
+    await expect(page.getByTestId('route-open')).toBeVisible();
+    await expect(page.getByTestId('route-card')).toHaveCount(0);
     await expect(title(page)).toHaveText(A.name);
+    await expect.poll(() => asked.previews).toEqual([A.id]);
+    await expect(label(page)).toBeHidden();
     await expect.poll(() => ours(page)).toContain('found-route');
     await expect.poll(() => drawn(page)).toContain(A.id);
+    await expect.poll(() => camera(page)).not.toEqual(before);
     await page.keyboard.press('Escape');
-    await expect(card).toHaveText(A.name);
+    await expect(page.getByTestId('route-open')).toHaveCount(0);
+    await expect(page.getByTestId('route-card')).toHaveCount(0);
+    await expect(page.getByTestId(`route-row-${A.id}`)).toBeVisible();
     await expect.poll(() => camera(page)).toEqual(before);
 
     // One that is in no list, by its path alone.
     await press(page, B);
-    await expect(card).toHaveText('Gamle eksempel vegen');
-    await expect.poll(() => asked.previews).toEqual([A.id, B.id]);
-    await card.click();
+    await expect(page.getByTestId('route-open')).toBeVisible();
     await expect(title(page)).toHaveText('Gamle eksempel vegen');
+    await expect.poll(() => asked.previews).toEqual([A.id, B.id]);
     await expect.poll(() => ours(page)).toContain('found-route');
     await page.getByTestId('route-open').getByTestId('map-finder-close').click();
     await expect(page.getByTestId('map-finder')).toBeHidden();

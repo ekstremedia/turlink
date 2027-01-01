@@ -35,6 +35,7 @@ export function createSelection() {
         favouriteIds: [] as string[],
         own: undefined as string[] | undefined,
     });
+    // Back returns to a card only if one was shown, even if a walk has since disappeared from the group.
     let fromCard = false;
     function clear(step: 'map' | 'list' | 'open') {
         const list = step === 'open' ? state.list : step === 'list';
@@ -60,19 +61,25 @@ export function createSelection() {
         state.hits = hits;
         state.index = index;
     }
+    function open() {
+        if (state.step === 'open') return;
+        fromCard = state.step === 'card';
+        state.step = 'open';
+    }
     function pick(hits: TrailHit[], at?: [number, number]) {
         if (!hits.length) return;
         const hit = current();
         if (state.step === 'card' && hit && hits.some((other) => other.id === hit.id && other.part === hit.part)) {
-            state.step = 'open';
-            return;
+            return open();
         }
         const order = (item: TrailHit) => (!item.walk ? 2 : item.shared ? 1 : 0);
         const pages = [...hits].sort(
             (a, b) => order(a) - order(b) || (a.length_m ?? Infinity) - (b.length_m ?? Infinity),
         );
         fromCard = false;
-        Object.assign(state, { step: pages.length > 5 ? 'pick' : 'card', hits: pages, index: 0, at, full: false });
+        const direct = pages.length === 1 && !pages[0]!.walk;
+        const step = direct ? 'open' : pages.length > 5 ? 'pick' : 'card';
+        Object.assign(state, { step, hits: pages, index: 0, at, full: false });
     }
     function page(index: number) {
         const n = state.hits.length;
@@ -83,8 +90,7 @@ export function createSelection() {
     }
     function back() {
         if (state.step === 'open' && state.full) state.full = false;
-        else if (state.step === 'open' && state.hits.length) state.step = 'card';
-        else if (state.step === 'pick' && fromCard) state.step = 'card';
+        else if ((state.step === 'open' || state.step === 'pick') && fromCard) state.step = 'card';
         else if (state.step !== 'list' && state.list) clear('list');
         else clear('map');
     }
@@ -103,9 +109,7 @@ export function createSelection() {
             state.returnedAt = at;
             clear('list');
         },
-        open() {
-            state.step = 'open';
-        },
+        open,
         /** A row or address names exactly one route, independent of any pages at the last map press. */
         openSingle() {
             clear('open');

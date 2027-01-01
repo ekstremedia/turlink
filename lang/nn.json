@@ -1319,7 +1319,7 @@
     "mail.routes.subject": "Turforslaga dine kan bli synlege i søkjemotorar",
     "mail.routes.body": "Kvart turforslag du har publisert på TurLink får ei eiga side som søkjemotorar kan finne. Det du har delt anonymt, blir framleis vist utan namn.",
     "mail.routes.withdraw": "Vil du fjerne ein tur? Logg inn, opne Rutene mine, vel Turforslaga mine og trykk på Trekk tilbake. Sida forsvinn straks. Søkjemotorar og andre tenester kan halde på kopiar ei stund.",
-    "changelog.note.map_routes": "Sjå turruter rett på kartet, trykk på ei linje og bla mellom rutene som går der.",
+    "changelog.note.map_routes": "Trykk på ei turrute på kartet for å opne henne. Går fleire ruter same veg, kan du bla mellom dei.",
     "changelog.note.dialog_drafts": "Lukkar du eit dialogvindauge ved eit uhell, er det du skreiv der framleis når du opnar det att.",
     "changelog.note.route_pages": "Du kan lese turforslag og sjå bilete og høgdeprofil utan å opne kartet.",
     "meta.map.title": "Turkart over Noreg med merkte stiar og turruter",

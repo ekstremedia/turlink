@@ -547,9 +547,12 @@ from versioned public tiles. **[web]** Add the same overview of published walker
 **[Android]** Get walkers’ routes with the list. Only a public list search sends the map box, rounded out to
 thousandths of a degree. Hide the other routes and stop discovery while recording, paused or following a route.
 
-- A press within 18 px (9 with a mouse) picks only the nearest trail. Keep the camera still. Lift the pressed part
-  and mark the spot. Other routes, the heatmap and saved tracks fade and can still be pressed. Show footprints only
-  at the start of the selected walk. Pointing with a mouse gives the name and length.
+- A press within 18 px (9 with a mouse) picks only the nearest trail. **[web]** When the line or dot identifies
+  one route, open its details and fit the pressed part immediately. Back returns straight to the map or list of
+  origin. Keep the card for personal and shared walks and for places with several choices.
+- While showing the card or short list, keep the camera still. Lift the pressed part and mark the spot. Other
+  routes, the heatmap and saved tracks fade and can still be pressed. Show footprints only at the start of the
+  selected walk. Pointing with a mouse gives the name and length.
 - The card (`route-card`) has one page per walk or route here, own walks first, then shortest routes. Swipe or
   use `route-previous` and `route-next`. The page count (`route-pages`) opens the short list (`route-pick`) with
   the current row marked. Above five choices start there. A row shows that card.

@@ -575,28 +575,24 @@ test('a pressed path opens that exact route, even when a reviewed outing covers 
     await expect.poll(() => lit(page)).toEqual([uuid(ROUND.n + 100)]);
 
     await page.mouse.click(of.x, of.y);
-    await expect(page.getByTestId('route-card')).toBeVisible();
+    await expect(page.getByTestId('route-open')).toBeVisible();
     await expect(page.getByTestId('route-preview-title')).toHaveText(ROUND.name);
-    await page.getByTestId('route-preview-title').click();
     await expect(page.getByTestId('route-preview-reason')).toHaveText(nb['catalogue.follow.too_long']!);
     await expect(button(page)).toHaveCount(0);
     expect(asked.previews).toEqual([uuid(ROUND.n + 100)]);
     await page.keyboard.press('Escape');
-    await expect(page.getByTestId('route-card')).toBeVisible();
-    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('route-card')).toHaveCount(0);
     await expect(row(page, ROUND)).toBeVisible();
 
     const there = await onPath(page, BACK);
     expect(Math.hypot(there.x - other.x, there.y - other.y)).toBeLessThan(2);
     await page.mouse.click(there.x, there.y);
-    await expect(page.getByTestId('route-card')).toBeVisible();
+    await expect(page.getByTestId('route-open')).toBeVisible();
     await expect(page.getByTestId('route-preview-title')).toHaveText(BACK.name);
-    await page.getByTestId('route-preview-title').click();
     await expect(page.getByTestId('route-preview-reason')).toHaveText(nb['catalogue.follow.too_long']!);
     await expect(button(page)).toHaveCount(0);
     expect(asked.previews).toEqual([uuid(ROUND.n + 100), uuid(BACK.n + 100)]);
     // The list still opens the reviewed outing as its own choice.
-    await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
     await follow(page, ROUND);
     expect(asked.previews.at(-1)).toBe(uuid(ROUND.n));
