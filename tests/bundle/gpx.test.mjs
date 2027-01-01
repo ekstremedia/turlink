@@ -632,13 +632,15 @@ test('the weather chip, the forecast panel and the radar stay small', () => {
     let styled = new Set([...stylesOf('resources/js/app.ts'), ...stylesOf(MAP_PAGE)]);
     const total = (files, size) => files.reduce((sum, file) => sum + sizes(file)[size], 0);
     for (const [key, script, gzipped, style, styleGzipped] of [
-        // Check stored hidden zones before asking for a forecast. With the chip: 19,885 / 8,907 and 2,757 / 1,000.
-        [WEATHER_CHIP, 19_985, 8_952, 2_772, 1_007],
-        // The panel, its chart, and the motion in which it grows out of the chip: 24,201 / 9,535 and 13,624 / 3,597 (the raw
-        // style has 1.7 % of room).
-        [WEATHER_BOX, 24_307, 9_564, 13_860, 3_615],
-        // The radar's client, its film, its layer and its strip: 18,356 / 7,853 and 6,057 / 1,882.
-        [RADAR_MAP, 18_448, 7_893, 6_088, 1_892],
+        // Check stored hidden zones before asking for a forecast. The chip says the warnings in its name, and when the
+        // heaviest rain comes: 20,568 / 9,213 and 2,770 / 1,009.
+        [WEATHER_CHIP, 20_671, 9_259, 2_784, 1_014],
+        // The panel, its chart, and the motion in which it grows out of the chip. The chart is read with the arrow keys, and
+        // the days say their warnings: 24,662 / 9,673 and 13,853 / 3,658.
+        [WEATHER_BOX, 24_785, 9_721, 13_922, 3_676],
+        // The radar's client, its film, its layer and its strip, which says the rain where the map's middle is: 18,881 / 8,051
+        // and 6,118 / 1,920.
+        [RADAR_MAP, 18_975, 8_091, 6_149, 1_930],
     ]) {
         const scripts = [...withImports(key)].filter((file) => !had.has(file));
         const styles = [...stylesOf(key)].filter((file) => !styled.has(file));
@@ -1064,10 +1066,11 @@ test('the JavaScript and the stylesheets /map loads up front stay at what they w
     const styles = weigh(new Set([...stylesOf('resources/js/app.ts'), ...stylesOf(MAP_PAGE)]));
     // The site's stylesheet, which has the share sheet's rules because the trip page shares them, and the screen's own:
     // language, theme and route attribution fit beside the map controls. Short screens use a two-column menu.
-    // With the retry message, measured 101,572 / 24,072 / 21,058.
-    assert.ok(styles.raw < room(101_572), `/map's stylesheets are ${styles.raw} bytes`);
-    assert.ok(styles.gzip < room(24_072), `/map's stylesheets are ${styles.gzip} bytes gzipped`);
-    assert.ok(styles.brotli < room(21_058), `/map's stylesheets are ${styles.brotli} bytes with Brotli`);
+    // With the buttons that move the map, what forced colours need, and bars and sheets that grow with the reader's letters,
+    // measured 114,263 / 26,755 / 23,434.
+    assert.ok(styles.raw < room(114_263), `/map's stylesheets are ${styles.raw} bytes`);
+    assert.ok(styles.gzip < room(26_755), `/map's stylesheets are ${styles.gzip} bytes gzipped`);
+    assert.ok(styles.brotli < room(23_434), `/map's stylesheets are ${styles.brotli} bytes with Brotli`);
 });
 
 test('trip and contributor pages load no map, WebAssembly, worker or trip view up front and stay within their budgets', () => {
@@ -1095,10 +1098,10 @@ test('trip and contributor pages load no map, WebAssembly, worker or trip view u
         // The shared link can retry a lost view or story, and the keyboard goes on from what came. Nearly all that it has grown
         // by is in what every page shares. Measured 337,709 / 120,834 / 105,665.
         'resources/js/pages/SharedTrip.vue': { raw: 339_397, gzip: 121_438, brotli: 106_193 },
-        // The contributor table needs only the small SVG drawings. Account requests load on demand: 330,818 / 117,046 / 102,594.
-        'resources/js/pages/RouteAuthor.vue': { raw: 332_472, gzip: 117_631, brotli: 103_107 },
-        // A walk shared live. The friendship controls, the password form and the map are on demand: 333,402 / 118,356 / 103,813.
-        'resources/js/pages/PublicWalk.vue': { raw: 335_069, gzip: 118_948, brotli: 104_332 },
+        // The contributor table needs only the small SVG drawings. Account requests load on demand: 334,020 / 118,396 / 103,651.
+        'resources/js/pages/RouteAuthor.vue': { raw: 335_690, gzip: 118_988, brotli: 104_169 },
+        // A walk shared live. The friendship controls, the password form and the map are on demand: 336,803 / 119,771 / 104,915.
+        'resources/js/pages/PublicWalk.vue': { raw: 338_487, gzip: 120_370, brotli: 105_440 },
     };
     for (const [page, budget] of Object.entries(budgets)) {
         const files = new Set([...withImports('resources/js/app.ts'), ...withImports(page)]);
