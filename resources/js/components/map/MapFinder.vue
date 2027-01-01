@@ -193,6 +193,11 @@ function cross(event: MouseEvent) {
     if (head.value && !preview.value) return back(event);
     if (secondPress(event, stepped)) return;
     keepFromMap(event);
+    if (routes.list && routes.step !== 'list') {
+        selection.hideList();
+        focusTestId(routes.step === 'pick' ? 'map-finder-close' : 'route-preview-title');
+        return;
+    }
     props.ctl.openPanel('none');
 }
 /** The person's own view is before them: only then are its lists asked for, and what was shared marked seen. */

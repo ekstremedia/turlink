@@ -1669,6 +1669,34 @@ test('a pan during a wider search leaves the next empty view alone', async ({ pa
     await expect(page.getByTestId('route-widen')).toBeEnabled();
 });
 
+test('closing the results beside a searched route keeps its details, line and map view', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const asked = await catalogue(page);
+    await open(page);
+    const route = ROUTES[3];
+    await page.getByTestId('route-search').fill('Lange');
+    await expect.poll(() => asked.searches.at(-1)?.text).toBe('Lange');
+    await rowOf(page, route.n).click();
+    await expect(title(page)).toHaveText(route.name);
+    await expect.poll(() => pieces(page)).toEqual(fullOf(route));
+    await expect.poll(async () => (await camera(page))[2]!).toBeLessThan(10);
+    const framed = await camera(page);
+
+    await page.getByTestId('route-list-close').click();
+    await expect(page.getByTestId('route-search')).toBeHidden();
+    await expect(title(page)).toBeFocused();
+    await expect(title(page)).toHaveText(route.name);
+    await expect(page).toHaveURL(new RegExp('r=' + encodeRouteId(uuid(route.n))));
+    await expect.poll(() => pieces(page)).toEqual(fullOf(route));
+    await expect.poll(() => wholeOnTheMap(page, [7.9, 61.4, 8.7, 61.9])).toBe(true);
+    expect(await camera(page)).toEqual(framed);
+    await page.getByTestId('map-finder-close').click();
+    await expect(title(page)).toBeHidden();
+    await expect.poll(() => lineSource(page)).toBe(false);
+    await expect(page.getByTestId('route-search')).toBeHidden();
+    expect(await camera(page)).toEqual(framed);
+});
+
 test('wide details sit directly under the weather beside the list, even with a short window', async ({
     page,
     baseURL,

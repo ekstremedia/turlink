@@ -142,7 +142,8 @@ A single route opens straight into details, fitting the pressed section. My trac
 even over a public route. The review count reopens the choices at the original press. Recheck public walker
 editions before restoring their names and lines. Pressing empty ground outside the reviewed line closes it.
 Shared walks, grouped heatmap visits and multiple public routes retain the card. Above five choices the list
-opens first. Back returns to a card only when one was shown.
+opens first. Back returns to a card only when one was shown. When the results and details sit side by side,
+closing the results discards the search camera and keeps the selected route framed as the map widens.
 Only the public tab starts an area search. Mine reads the person's trips and the shared list. Favourites uses the
 saved list. For a guest, join saved walker route ids to the current public overview for their names, distances,
 grades and drawings. The tab can request the overview while the route layer is hidden. Keep those details in

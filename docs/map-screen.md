@@ -595,7 +595,8 @@ thousandths of a degree. Hide the other routes and stop discovery while recordin
   For a route with several parts, put Follow beside the current part's distance, above the strip.
 - On a low landscape phone use a 320 px left column, the actions in the header and the card at bottom left.
   From 744 px the card sits below the weather and the list stands at the left. From 1112 px details can stand
-  beside that list.
+  beside that list. Closing just the list (`route-list-close`) keeps the details, selected route, map centre
+  and zoom. Closing the details afterwards leaves the map there.
 
 Mine lists trips. **[web]** First the person's own within 10 km, nearest first by the line and not by its start, then the rest,
 newest first, then what friends have shared. **[app]** First what friends have shared, then the person's own within 10

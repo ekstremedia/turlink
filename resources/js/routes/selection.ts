@@ -116,6 +116,11 @@ export function createSelection() {
             clear('list');
             state.level = 'half';
         },
+        /** Dismiss the results beside a selection, including the view Back would return to. */
+        hideList() {
+            state.list = false;
+            state.layer?.forget();
+        },
         returnToList(at: number) {
             state.returnedAt = at;
             clear('list');

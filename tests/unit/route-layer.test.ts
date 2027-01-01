@@ -561,6 +561,23 @@ describe('the camera', () => {
         expect(fake.layer.restore()).toBe(true);
     });
 
+    it('keeps the current frame when results close and still fits the section on a later rotation', () => {
+        const fake = setup();
+        fake.layer.choose('a');
+        fake.layer.draw(LONG);
+        const part = [10, 60, 10.1, 60.1];
+        fake.layer.fit(part);
+        fake.layer.forget();
+        turned(fake);
+        fake.layer.reframe();
+        vi.advanceTimersByTime(350);
+        expect(fake.moves.map(({ to }) => to)).toEqual([LONG.bounds, part]);
+        expect(fake.layer.restore()).toBe(false);
+        turned(fake);
+        vi.advanceTimersByTime(350);
+        expect(fake.moves.map(({ to }) => to)).toEqual([LONG.bounds, part, part]);
+    });
+
     it('returns the camera after the map got another size, which nobody moved', async () => {
         const fake = setup();
         fake.layer.spots(SPOTS.map((spot) => ({ ...spot, bounds: LONG.bounds })));

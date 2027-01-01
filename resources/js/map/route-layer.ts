@@ -133,6 +133,7 @@ export function routeLayer(
     let ring: [number, number] | undefined;
     let view: PathsView | null = null;
     let framedBounds: Bounds | undefined;
+    let keepFrame = false;
     let awaitingPart: number | null = null;
     let refitting: ReturnType<typeof setTimeout> | undefined;
     if (pick) live.pickTrails?.(true);
@@ -282,6 +283,7 @@ export function routeLayer(
     }
 
     function frame(bounds: Bounds) {
+        keepFrame = false;
         framed = true;
         framedBounds = bounds;
         const options = { padding: padding(), maxZoom: MAX_ZOOM, duration: duration(MOVE_MS) };
@@ -617,7 +619,8 @@ export function routeLayer(
     function reframe() {
         clearTimeout(refitting);
         refitting = setTimeout(() => {
-            if (chosen && framedBounds && !touched) frame(framedBounds);
+            if (chosen && framedBounds && !touched && !keepFrame) frame(framedBounds);
+            keepFrame = false;
         }, duration(FADE_MS));
     }
 
@@ -799,9 +802,11 @@ export function routeLayer(
             }
         },
 
-        /** The list is on show again, by Back or not: there is no camera to return to any more, and nothing to choose among. */
+        /** Leave the comparison behind, whether returning to the results or dismissing them. */
         forget() {
             before = null;
+            // Closing the list beside an open route gives it more room. Keep this view through that resize.
+            keepFrame = !!chosen && !!framedBounds;
             listed = [];
             // From afar those listed had dots for that alone.
             if (paths.hidden()) arrange();

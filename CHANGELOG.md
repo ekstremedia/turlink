@@ -6,7 +6,8 @@ written as [Release notes](docs/changelog.md) says.
 ## Unreleased
 
 - Show walking routes as the map opens. Open a route or personal walk with one press. Press empty
-  ground to close it. While following, About the trip opens just the details. Hover over or hold a
+  ground to close it. Closing search results keeps the selected route, its details and the map view.
+  While following, About the trip opens just the details. Hover over or hold a
   list row to highlight its line. Show all favourites by name in one list. Draw My tracks in solid
   green. Use a deeper purple for routes beneath the thin blue to red heatmap lines and leave the
   ground colours unchanged. Rebuild route tiles after deploying (#89).
