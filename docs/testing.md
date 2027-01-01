@@ -127,7 +127,7 @@ it fails again, it is a failure. If it passes, say so in the pull request. CI gi
 by itself, and keeps the traces of what failed for a week with the run, under Artifacts. It also waits longer than your
 machine does before it fails one: its runners draw the maps without a graphics card (`playwright.config.ts`).
 
-CI skips the five heaviest 3D tests, tagged `@slow-3d`, which failed there on time alone. `make verify` runs them. After a
+CI skips the six heaviest 3D tests, tagged `@slow-3d`, which failed there on time alone. `make verify` runs them. After a
 change to the 3D map, run them yourself: `npm run test:browser -- --project=app --grep @slow-3d`. After one that can
 slow down the map or the editing of very large tracks, run one of these too. CI has looser limits for some of it, and
 without `--no-deps` the whole browser suite runs first.

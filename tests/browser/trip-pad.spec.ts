@@ -84,6 +84,22 @@ test('a finger zooms, moves and turns the map with single presses, and the pad i
     await expect(pad(page)).toHaveCount(0);
 });
 
+const tiltNumber = (page: Page) => pad(page).getByRole('status');
+const pitchOf = (page: Page) => inViewer(page, (viewer) => viewer.getMap().getPitch()) as Promise<number>;
+/** Collects what the tilt's number turns to from now on, which is what a screen reader reads out. */
+async function listen(page: Page) {
+    await tiltNumber(page).evaluate((element) => {
+        const said: string[] = [];
+        Object.assign(window, { said });
+        new MutationObserver(() => said.push(element.textContent!)).observe(element, {
+            characterData: true,
+            childList: true,
+            subtree: true,
+        });
+    });
+    return () => page.evaluate(() => (window as unknown as { said: string[] }).said);
+}
+
 test('a trip in 3D has tilt buttons beside the other controls on a narrow phone', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await openPage(page);
@@ -95,43 +111,44 @@ test('a trip in 3D has tilt buttons beside the other controls on a narrow phone'
     await expect(tilt).toBeVisible();
     await mapStill(page);
     await expect.poll(() => crowded(page)).toEqual([]);
-    const pitch = () => inViewer(page, (viewer) => viewer.getMap().getPitch()) as Promise<number>;
+    const pitch = () => pitchOf(page);
     const before = await pitch();
     await tilt.tap();
     await expect.poll(pitch).toBeCloseTo(before - 10);
 
     // A screen reader reads the number out as it changes: once when the map rests, and not each degree on the way.
     await mapStill(page);
-    const number = pad(page).getByRole('status');
-    await expect(number).toHaveText(`${Math.round(before - 10)}°`);
-    await number.evaluate((element) => {
-        const said: string[] = [];
-        Object.assign(window, { said });
-        new MutationObserver(() => said.push(element.textContent!)).observe(element, {
-            characterData: true,
-            childList: true,
-            subtree: true,
-        });
-    });
-    const said = () => page.evaluate(() => (window as unknown as { said: string[] }).said);
+    await expect(tiltNumber(page)).toHaveText(`${Math.round(before - 10)}°`);
+    const said = await listen(page);
     await pad(page).getByTestId('map-tilt-up').tap();
     await expect.poll(said).toEqual([`${Math.round(before)}°`]);
-    // A flyover ends a movement with every frame. It tells where it starts and where it stops, and nothing between.
-    const position = () => inViewer(page, (viewer) => viewer.getFlyover()?.position?.join() ?? '') as Promise<string>;
-    await inViewer(page, (viewer) => void viewer.play());
-    const places = new Set<string>();
-    await expect.poll(async () => places.add(await position()).size).toBeGreaterThan(2);
-    expect((await said()).length).toBeLessThanOrEqual(2);
-    await inViewer(page, (viewer) => viewer.pause());
-    await mapStill(page);
-    await expect(number).toHaveText(`${Math.round(await pitch())}°`);
-    expect((await said()).length).toBeLessThanOrEqual(3);
 
     // The key for flat and 3D takes the tilt buttons away from under the focus.
     await tilt.focus();
     await page.keyboard.press('3');
     await expect(tilt).toHaveCount(0);
     await expect(pad(page).getByRole('button', { name: 'Zoom inn' })).toBeFocused();
+});
+
+// Without a graphics card the flyover hardly moves. The pipeline has the rule itself in tests/unit/trip-map.test.ts.
+test('a flyover in 3D tells its tilt where it starts and where it stops', { tag: '@slow-3d' }, async ({ page }) => {
+    await openPage(page);
+    await openTrip(page, 'loop');
+    await mapStill(page);
+    await toggle(page).tap();
+    await toggle(page).press('3');
+    await expect(tiltNumber(page)).toBeVisible();
+    await mapStill(page);
+    const said = await listen(page);
+    const position = () => inViewer(page, (viewer) => viewer.getFlyover()?.position?.join() ?? '') as Promise<string>;
+    await inViewer(page, (viewer) => void viewer.play());
+    const places = new Set<string>();
+    await expect.poll(async () => places.add(await position()).size).toBeGreaterThan(2);
+    expect((await said()).length).toBeLessThanOrEqual(1);
+    await inViewer(page, (viewer) => viewer.pause());
+    await mapStill(page);
+    await expect(tiltNumber(page)).toHaveText(`${Math.round(await pitchOf(page))}°`);
+    expect((await said()).length).toBeLessThanOrEqual(2);
 });
 
 test('a place is put where the map is moved to with the buttons, which can be asked for while it is placed', async ({
