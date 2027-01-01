@@ -751,6 +751,38 @@ describe('a marked route that is one line or a loop', () => {
         { at: LINE[last], text: 'Slutt' },
     ];
 
+    it('cancels a pending Follow when Escape returns to the map card, even if it immediately reopens', async () => {
+        const fake = fakeMap();
+        map.fake = fake.live;
+        server.tiles = true;
+        const { host, ctl } = await mountFinder({ harness: setupMap({ follows: FOLLOWS as never }) });
+        document.body.append(host);
+        const answer = shown();
+        server.queue.push(
+            reply(answer),
+            reply({ revision: answer.revision, id: uuid(1), exact: true, lines: answer.preview.lines, notice }),
+        );
+        fake.features.push({
+            properties: { route: uuid(1), name: 'Runde 1' },
+            geometry: { type: 'LineString', coordinates: LINE },
+        });
+        fake.fire('click', { point: fake.map.project(LINE[0]!) });
+        await vi.waitFor(() => expect(id(host, 'route-card')).not.toBeNull());
+        await press(id(host, 'route-preview-title'));
+        await vi.waitFor(() => expect(id(host, 'route-follow')).not.toBeNull());
+        const give = held();
+        await press(id(host, 'route-follow'));
+        await vi.waitFor(() => expect(server.asked.at(-1)!.url).toContain('/geometry?'));
+        key(document.body, 'Escape');
+        await settle();
+        expect(id(host, 'route-card')).not.toBeNull();
+        await press(id(host, 'route-preview-title'));
+        give(reply(line()));
+        await settle();
+        expect(ctl.trips.state.follow).toBeNull();
+        expect(text(host, 'route-follow')).toBe(nb['routes.follow.start_route']);
+    });
+
     it('marks both ends without suggesting a direction before Follow', async () => {
         const { host, chosen, ends } = await looking();
         expect(text(host, 'route-follow')).toBe('Følg ruten');

@@ -41,8 +41,10 @@ const MAP_PAGE = 'resources/js/pages/Map.vue';
 /** The owner's walking calendar, reached by a link from the profile or the map. */
 const STATS_PAGE = 'resources/js/pages/account/Stats.vue';
 /** The finder's route views, with the route client and their stylesheet: no part of `/kart`'s start, fetched once it
- * rests. */
+ * is opened. */
 const ROUTES = 'resources/js/components/routes/RouteFinder.vue';
+/** Route drawing loads after the base map, independently of the list or card. */
+const ROUTE_LAYER = 'resources/js/routes/on-map.ts';
 /**
  * The share sheet: the trip page's dialog, and the one `/kart` fetches on demand when the review's "Share" is pressed.
  * A chunk two pages reach in different ways (one imports it, one asks for it) is a shared chunk, whose manifest key is its
@@ -588,6 +590,7 @@ test('/map loads no WebAssembly, MapLibre or kart3d up front, and asks for the r
             WARNINGS_MAP,
             WARNING_SHEET,
             RADAR_MAP,
+            ROUTE_LAYER,
             ROUTES,
         ].sort(alphabetical),
         'the page names something else on demand',
@@ -641,7 +644,10 @@ test('the route views and the route client are a chunk of their own, which /map 
     const views = manifest[ROUTES];
     assert.ok(views?.isDynamicEntry, 'the route views have no chunk of their own');
     assert.match(text(views.file), /\/api\/routes/, 'the route client is not in the route views’ chunk');
-    assert.match(text(views.file), /found-route/, 'the route marks are not in the route views’ chunk');
+    const layer = manifest[ROUTE_LAYER];
+    assert.ok(layer?.isDynamicEntry, 'the route layer has no chunk of its own');
+    assert.match(text(layer.file), /found-route/, 'the map cannot draw routes without the finder');
+    assert.ok(!withImports(ROUTE_LAYER).has(views.file), 'the route layer loads the finder');
     for (const file of withImports(MAP_PAGE)) {
         assert.ok(!text(file).includes('/api/routes'), `${file} (loaded with /map) holds the route client`);
         assert.ok(!text(file).includes('found-route'), `${file} (loaded with /map) holds the route marks`);

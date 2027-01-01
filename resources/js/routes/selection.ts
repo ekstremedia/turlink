@@ -34,8 +34,9 @@ export function createSelection() {
         own: undefined as string[] | undefined,
     });
     let fromCard = false;
-    function clear(step: 'map' | 'list') {
-        Object.assign(state, { step, list: step === 'list', hits: [], at: undefined, index: 0, full: false });
+    function clear(step: 'map' | 'list' | 'open') {
+        const list = step === 'open' ? state.list : step === 'list';
+        Object.assign(state, { step, list, hits: [], at: undefined, index: 0, full: false });
         fromCard = false;
     }
     function current() {
@@ -84,6 +85,10 @@ export function createSelection() {
         },
         open() {
             state.step = 'open';
+        },
+        /** A row or address names exactly one route, independent of any pages at the last map press. */
+        openSingle() {
+            clear('open');
         },
         choose() {
             fromCard = true;

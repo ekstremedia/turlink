@@ -494,6 +494,11 @@ export function createRouteFinder({
         state.following = null;
     }
 
+    /** Keep the displayed preview while cancelling the action its details offered. */
+    function cancelFollow() {
+        if (state.following === 'loading') callOff();
+    }
+
     function closePreview() {
         previewTurn++;
         dropWhole();
@@ -987,7 +992,7 @@ export function createRouteFinder({
     }
 
     const stopListening = client.onCleared(() => {
-        pages.clear();
+        clearPages();
         // With a search or its rest on the way, the answer says the rest.
         const coming = state.status === 'loading' || state.rest === 'coming';
         clearList();
@@ -1050,14 +1055,21 @@ export function createRouteFinder({
 
     // Only retain completed public reads for the current group of overlapping lines.
     const pages = new Map<string, Pick<typeof state, 'preview' | 'full' | 'fullCounts'>>();
+    let pageId: string | undefined;
+    /** A new press cannot reuse a line from the previous group, even if the first page has the same id. */
+    function clearPages() {
+        pages.clear();
+        pageId = undefined;
+    }
     return {
         state,
-        clearPages: () => pages.clear(),
+        clearPages,
         turnPage(id?: string, name?: string) {
-            if (state.preview && !state.preview.waiting && state.full) {
+            if (state.preview && state.preview.result.id === pageId && !state.preview.waiting && state.full) {
                 const { preview, full, fullCounts } = state;
                 pages.set(preview.result.id, { preview, full, fullCounts });
             }
+            pageId = id;
             closePreview();
             if (!id) return;
             const row = { id, name, itself: true };
@@ -1091,7 +1103,7 @@ export function createRouteFinder({
         /** Leaving a preview on the map must not let a pending Follow start behind the panel. */
         collapse() {
             collapsed = true;
-            if (state.following === 'loading') callOff();
+            cancelFollow();
         },
         resume,
         /** The page holds the map's searches back, or lets them go on. */
@@ -1194,6 +1206,7 @@ export function createRouteFinder({
             void fetchPreview(row, false);
         },
         follow: () => void startFollowing(),
+        cancelFollow,
         /** A part of the route that is looked at was chosen, or with `null` the whole route again. */
         choosePart(part: number | null) {
             if (part === state.part || (part !== null && !state.preview?.sections?.[part])) return;

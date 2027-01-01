@@ -2640,6 +2640,17 @@ describe('opening an exact id from a view link (selectExact)', () => {
 });
 
 describe('a card at a pressed point', () => {
+    it('does not seed a fresh group with a preview from the previous press', async () => {
+        const { model, state, queue } = setup();
+        queue.push({ body: previewOf(1) }, { body: wholeOf(1) });
+        model.turnPage(uuid(1));
+        await settle();
+        expect(state.full).toEqual(wholeOf(1).lines);
+        model.clearPages();
+        model.turnPage(uuid(1));
+        expect(state.preview).toBeNull();
+    });
+
     it('turns a page and comes back without a search or another read of a completed line', async () => {
         const { model, state, queue, sent } = setup();
         queue.push({ body: previewOf(1) }, { body: wholeOf(1) }, { body: previewOf(2) }, { body: wholeOf(2) });

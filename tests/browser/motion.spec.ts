@@ -3,10 +3,12 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { steadyGeolocation } from './geolocation';
 import { halfway, pressAndHold, release } from './motion-support';
+import { withoutForecast } from './outings-support';
 import { emptyCatalogue, jumpTo, liveMapReady, mapReady, openPage, openTrip } from './support';
 import { weather, week } from './weather-support';
 
 test.use({ reducedMotion: 'no-preference' });
+test.beforeEach(({ context }) => withoutForecast(context));
 
 /** How far a part has come, read in one go: 0 is away and 1 is there. */
 const progress = (part: Locator) => part.evaluate((element) => Number(getComputedStyle(element).opacity));
@@ -163,6 +165,7 @@ test.describe('the weather chip and its panel are one thing', () => {
             expect(Math.abs(seen![side] - wanted![side]), `${what}: ${side}`).toBeLessThanOrEqual(within);
     }
     async function open(page: Page, baseURL: string, width: number, height: number, path = '/kart') {
+        await emptyCatalogue(page);
         await weather(page, baseURL, { full: true });
         await page.setViewportSize({ width, height });
         await page.goto(path);
@@ -439,6 +442,7 @@ test.describe('the weather chip and its panel are one thing', () => {
 });
 
 test('the forecast pane and its chip glide aside for the finder, and back', async ({ page, baseURL }) => {
+    await emptyCatalogue(page);
     await weather(page, baseURL!, { full: true });
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/kart#14/61.6365/8.3135');
@@ -450,7 +454,7 @@ test('the forecast pane and its chip glide aside for the finder, and back', asyn
         await expect(page.getByTestId(part)).toBeVisible();
         await still();
         const alone = await left(part);
-        // The finder's column is 392 px wide from 920.
+        // The finder's column is 392 px wide from a tablet on.
         for (const [press, from, to] of [
             ['map-find', alone, alone + 392],
             ['map-finder-close', alone + 392, alone],
@@ -694,6 +698,7 @@ test.describe('the map screen', () => {
         });
 
     test('the credits stand still at the right while the finder comes and goes at the left', async ({ page }) => {
+        await emptyCatalogue(page);
         await page.setViewportSize({ width: 1280, height: 800 });
         await open(page);
         const right = async () => {
@@ -712,6 +717,7 @@ test.describe('the map screen', () => {
     test('the finder slides in from its edge over a map that stands still, and out again with its rows', async ({
         page,
     }) => {
+        await emptyCatalogue(page);
         await page.setViewportSize({ width: 1280, height: 800 });
         await open(page);
         const still = await ground(page);
@@ -728,6 +734,8 @@ test.describe('the map screen', () => {
 
         await pressAndHold(page.getByTestId('map-finder-close'));
         await expect(finder.locator('h2')).toBeVisible();
+        await expect(page.getByTestId('route-tabs')).toBeVisible();
+        await expect(page.getByTestId('route-search')).toBeVisible();
         expect(await finder.evaluate((element) => (element as HTMLElement).inert)).toBe(true);
         await release(page);
         await expect(finder).toHaveCount(0);
@@ -778,7 +786,7 @@ test.describe('the map screen', () => {
         expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
     });
 
-    test('the finder’s line eases between its count and the state’s sentence, both ways', async ({ page }) => {
+    test('the finder’s error eases in and out while the result count stays in the search field', async ({ page }) => {
         await emptyCatalogue(page);
         let fails = false;
         await page.route('**/api/routes/search', (route) =>
@@ -820,6 +828,9 @@ test.describe('the map screen', () => {
         await open(page);
         await page.getByTestId('map-find').click();
         await expect(page.getByTestId('route-area')).toBeVisible();
+        const field = page.getByTestId('route-search');
+        await expect(field).toHaveAttribute('placeholder', 'Søk i 1 rute');
+        await expect(page.getByTestId('route-line')).toHaveClass(/sr-only/);
         await settled(page);
         const [count, said] = [page.locator('.route-count'), page.getByTestId('route-line-state')];
         const between = async (part: Locator) => {
@@ -861,6 +872,8 @@ test.describe('the map screen', () => {
         await release(page);
         await settled(page);
         expect([await progress(count), await progress(said)]).toEqual([0, 1]);
+        await expect(field).toHaveAttribute('placeholder', 'Søk i 1 rute');
+        await expect(page.getByTestId('route-line')).not.toHaveClass(/sr-only/);
 
         fails = false;
         const goes = fading(true);
@@ -871,6 +884,8 @@ test.describe('the map screen', () => {
         await between(said);
         await release(page);
         await expect(said).toHaveCount(0);
+        await expect(field).toHaveAttribute('placeholder', 'Søk i 1 rute');
+        await expect(page.getByTestId('route-line')).toHaveClass(/sr-only/);
     });
 
     test('the actions and the walk trade places in the bar, and the menu and the layers panel grow out of their buttons', async ({

@@ -244,6 +244,8 @@ async function saveBoth(page: Page, press = () => star(page).click()) {
         await press();
         await expect(star(page)).toHaveAttribute('aria-pressed', 'true');
         await back(page);
+        // The next row opens its own preview. Its Back is a new press even at the very same coordinates.
+        await expect(row(page, name)).toBeFocused();
     }
 }
 
@@ -265,11 +267,11 @@ for (const [screen, size] of [
             await page.evaluate((theme) => (document.documentElement.dataset.theme = theme), theme);
             expect(await axeViolations(page, '[data-testid="map-finder"]')).toEqual([]);
         }
-        const away = await camera(page);
-
         for (const out of ['Back', 'Escape'] as const) {
             await field(page).fill('furu');
             await expect(group(page).getByRole('listitem')).toHaveCount(1);
+            // Search raises the phone sheet. Return to the view that was under it when the row opened.
+            const away = await camera(page);
             const opener = keptRow(page, 'Furukollveten');
             // By the keyboard, as Enter in the field is another way in.
             if (out === 'Escape') await field(page).press('Enter');

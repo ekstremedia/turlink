@@ -27,15 +27,15 @@ const { t, number, path } = i18n;
 const state = props.ctl.state;
 const trips = props.ctl.trips;
 const root = useTemplateRef<HTMLElement>('root');
-/** Drawn from when it is opened until it has slid out; in full screen it is out and waits. */
-const { shown } = useLeaving(() => state.panel === 'finder', root);
 /** The person has it before them. */
 const open = computed(() => state.panel === 'finder' && !props.ui.fullscreen);
 const selection = routeSelection(props.ctl);
 const routes = selection.state;
 const tab = toRef(routes, 'tab');
 const sideBySide = useMedia('(min-width: 1112px) and (min-height: 511px)');
-const listShown = computed(() => routes.list && (routes.step === 'list' || sideBySide.value));
+// The selection clears at once. Keep the last step drawn while the inert panel slides out.
+const { shown } = useLeaving(() => state.panel === 'finder' && routes.step, root);
+const listShown = computed(() => shown.value === 'list' || (routes.list && sideBySide.value));
 watch(
     () => state.panel,
     (panel) => {
@@ -281,7 +281,7 @@ const favourites = shallowRef<FavouritesGroup | null>(null);
 const favQuery = ref('');
 const words = withMessages(i18n, () => favourites.value?.texts ?? {});
 const phone = useMedia('(max-width:743.98px) and (min-height:511px),(max-width:599.98px)');
-const small = computed(() => phone.value && routes.step === 'list' && routes.level === 'small');
+const small = computed(() => phone.value && shown.value === 'list' && routes.level === 'small');
 const summary = computed(() => {
     if (!favourites.value) return t('nav.find');
     if (tab.value === 'mine') return t('map.finder.tab_mine');
@@ -439,8 +439,8 @@ watch(
         v-show="shown"
         ref="root"
         class="map-finder"
-        :class="{ 'route-only': !listShown, 'route-beside': listShown && routes.step !== 'list' }"
-        :data-step="routes.step"
+        :class="{ 'route-only': !listShown, 'route-beside': listShown && shown !== 'list' }"
+        :data-step="shown"
         :inert="!open"
         data-testid="map-finder"
         @focusin="grow"

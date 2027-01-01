@@ -334,6 +334,59 @@ describe('the map', () => {
         await vi.waitFor(() => expect(pathsSource()).toBeUndefined(), { timeout: 2000 });
     });
 
+    it('opens the row beside a map card without retaining its pager or previous trail', async () => {
+        const actual = window.matchMedia.bind(window);
+        vi.stubGlobal('matchMedia', (query: string) => {
+            const media = actual(query);
+            if (query.includes('1112px')) Object.defineProperty(media, 'matches', { value: true });
+            return media;
+        });
+        const { host, click } = await paths([3, 9]);
+        await click();
+        expect(id(host, 'map-finder')!.classList).toContain('route-beside');
+        expect(text(host, 'route-pages')).toBe('1 av 2 her');
+        server.queue.push(reply(preview({ name: 'Fra listen' })));
+        await press(id(host, `route-row-${uuid(1)}`));
+        await vi.waitFor(() => expect(title(host)).toBe('Fra listen'));
+        expect(id(host, 'route-open')).not.toBeNull();
+        expect(id(host, 'route-pages')).toBeNull();
+        await escape();
+        expect(id(host, 'route-card')).toBeNull();
+        expect(id(host, 'route-open')).toBeNull();
+        expect(focused()).toBe(`route-row-${uuid(1)}`);
+    });
+
+    it.each(['withdrawn', 'replaced'])('forgets a walker route on a different page when it is %s', async (change) => {
+        const walk = {
+            id: uuid(3),
+            name: 'Langs elva',
+            grade: 'easy',
+            activity: 'walking',
+            total_m: 640,
+            community_revision: '12',
+            walker_path: [at, [10.31, 60.011]],
+        };
+        server.walkers = [walk];
+        const { host, click, ctl } = await paths([3, 9]);
+        const reads = () => server.asked.filter(({ url }) => url === '/api/routes/walkers').length;
+        await vi.waitFor(() => expect(reads()).toBe(1));
+        await settle();
+        server.queue.push(reply(preview({ id: walk.id, name: walk.name })));
+        await click();
+        await vi.waitFor(() => expect(title(host)).toBe(walk.name));
+        await press(id(host, 'route-next'));
+        expect(text(host, 'route-pages')).toBe('2 av 2 her');
+        // A refresh of the same edition leaves the selection alone.
+        window.dispatchEvent(new Event('online'));
+        await vi.waitFor(() => expect(reads()).toBe(2));
+        await settle();
+        expect(text(host, 'route-pages')).toBe('2 av 2 her');
+        server.walkers = change === 'withdrawn' ? [] : [{ ...walk, community_revision: '13' }];
+        window.dispatchEvent(new Event('online'));
+        await vi.waitFor(() => expect(ctl.state.panel).toBe('none'));
+        expect(id(host, 'route-card')).toBeNull();
+    });
+
     it('wraps through overlapping lines without moving, fetching each line just once', async () => {
         const { host, fake, click } = await paths([9, 4]);
         server.queue.push(reply(preview({ id: uuid(4), name: 'Kort' })));
@@ -580,7 +633,10 @@ describe('the list and card headings', () => {
         document.body.append(host);
         const cross = id(host, 'map-finder-close')!;
         const click = async (detail: number) => {
-            (id(host, 'route-back') ?? cross).dispatchEvent(new MouseEvent('click', { bubbles: true, detail }));
+            // All presses of the gesture land together, away from the subsequent row press.
+            (id(host, 'route-back') ?? cross).dispatchEvent(
+                new MouseEvent('click', { bubbles: true, detail, clientX: 150 }),
+            );
             await settle();
         };
 

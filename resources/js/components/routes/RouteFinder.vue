@@ -125,7 +125,7 @@ const model = createRouteFinder({
     follow: {
         start: props.ctl.trips.startFollowOuting,
         // The panel may be on its way out already, with this still in the page.
-        wanted: () => app.panel === 'finder' && inView.value,
+        wanted: () => app.panel === 'finder' && props.open && opened.value && inView.value,
         outing: async (core, line, preview) => {
             const { part } = state;
             const told = {
@@ -149,9 +149,16 @@ const model = createRouteFinder({
 });
 const state = model.state;
 /** This view is before the person: its list on the public tab, or a preview, which a favourite opens from the other. */
-const inView = computed(() => props.tab === 'public' || routes.step !== 'list' || !!state.selected);
+const inView = computed(
+    () => props.tab === 'public' || (routes.step !== 'list' && routes.step !== 'map') || !!state.selected,
+);
+/** A list can stand beside a card. Selecting its row leaves the group at the previous map press. */
+function selectRow(id: string, title?: string) {
+    if (hit.value) selection.openSingle();
+    model.select(id, title, title !== undefined);
+}
 /** A favourite opens what its row shows. */
-const opener = (id: string, title: string) => model.select(id, title, true);
+const opener = (id: string, title: string) => selectRow(id, title);
 openers.set(props.ctl, opener);
 onBeforeUnmount(() => openers.get(props.ctl) === opener && openers.delete(props.ctl));
 /** What is looked at: the route or outing that is chosen, or the part of it that is (`routes/parts.ts`). */
@@ -231,7 +238,7 @@ watch(
         if (!ready || !open || tab !== 'public' || !idle) return;
         handledLinkSeq = link.seq;
         if (link.frame) props.ctl.releaseFollow();
-        selection.open();
+        selection.openSingle();
         model.selectExact(link.id);
     },
     { immediate: true },
@@ -266,10 +273,23 @@ onBeforeUnmount(
 const readReviews = () =>
     reviews.load(async (decided) => {
         const { selected, preview } = state;
+        // Remove private map pages as soon as the queue excludes them, before waiting for a public search.
+        if (routes.hits.some((hit) => hit.waiting && decided.some(({ id }) => id === hit.id))) return selection.close();
         if (preview?.waiting && decided.some(({ id }) => id === selected?.id)) await model.refresh();
         await model.renew();
     });
-watch(reviews.rows, (rows) => (state.inReview = rows));
+watch(reviews.rows, (rows) => {
+    state.inReview = rows;
+    // A private page, including one behind another page, cannot outlive its row in the review queue.
+    if (
+        routes.hits.some(
+            (hit) =>
+                hit.waiting &&
+                !rows.some((row) => row.id === hit.id && row.community_revision === hit.community_revision),
+        )
+    )
+        selection.close();
+});
 /** An admin decided on the one on show. Where the sender has sent another version since, that is what is to be read. */
 async function decidedHere(stale: boolean) {
     await readReviews();
@@ -281,10 +301,18 @@ watch(
         const { account } = app;
         if (!app.ready || account.kind !== 'account') return null;
         const asks = publicList() && app.recorder.phase === 'idle';
-        return [account.owner, asks, account.me.admin === true && account.me.badges?.pending_reviews] as const;
+        return [
+            account.owner,
+            asks,
+            account.me.admin === true && account.me.badges?.pending_reviews,
+            account.me.admin === true,
+        ] as const;
     },
     (now, before) => {
-        if (now?.[0] !== before?.[0]) reviews.forget();
+        if (now?.[0] !== before?.[0] || now?.[3] !== before?.[3]) {
+            reviews.forget();
+            if (routes.hits.some((item) => item.waiting) || state.preview?.waiting || waitingRow()) selection.close();
+        }
         if (now?.[1] && now.join() !== before?.join()) void readReviews();
     },
     { immediate: true },
@@ -408,7 +436,7 @@ watch(
         if (!preview.waiting) favourites.renew(preview);
         // Only where the favourite was pressed: an outing chosen in a list or named by a link is meant itself.
         const { selected } = state;
-        if (!selected || !('itself' in selected) || !selected.itself || linked()) return;
+        if (hit.value || !selected || !('itself' in selected) || !selected.itself || linked()) return;
         const instead = favourites.outlived(preview.result);
         if (instead) opener(instead, selected.name ?? '');
     },
@@ -418,7 +446,7 @@ watch(
     () => (state.previewStatus === 'not_found' ? state.selected?.id : undefined),
     (id) => {
         const instead = id && favourites.lost(id);
-        if (instead && !linked()) opener(instead, state.selected!.name ?? '');
+        if (instead && !hit.value && !linked()) opener(instead, state.selected!.name ?? '');
     },
 );
 const unsaved = (why: Trouble) => (why === 'full' ? t('routes.favourite.full') : t('routes.favourite.failed'));
@@ -822,6 +850,8 @@ watch(
     () => app.panel,
     (panel) => (panel === 'finder' ? model.resume() : model.collapse()),
 );
+// Returning to the card preserves the preview, but invalidates a pending Follow even if the card reopens at once.
+watch(opened, (now) => !now && model.cancelFollow(), { flush: 'sync' });
 watch(
     () => state.selected,
     (selected) => {
@@ -1349,7 +1379,8 @@ onBeforeUnmount(() => heard?.removeEventListener('keydown', onKey));
 <template>
     <div ref="root" class="route-root" :hidden="!inView" data-testid="route-finder">
         <div class="route-public comes" :hidden="!inView" data-testid="route-public">
-            <div class="route-list comes from-left" :hidden="!routes.list || props.tab !== 'public' || !!state.choices">
+            <!-- The panel's route-only class hides the list. Keep it drawn while the finder slides out. -->
+            <div class="route-list comes from-left" :hidden="props.tab !== 'public' || !!state.choices">
                 <div class="map-finder-top">
                     <div ref="picker" @focusout="focusOut">
                         <div class="control map-finder-field">
@@ -1559,7 +1590,7 @@ onBeforeUnmount(() => heard?.removeEventListener('keydown', onKey));
                             :row="listed(result)"
                             :testid="`route-row-${result.id}`"
                             :lifted="pointed.has(result.id)"
-                            @press="model.select(result.id)"
+                            @press="selectRow(result.id)"
                             @point="(on: boolean) => point(on ? result.id : null)"
                         />
                     </div>
@@ -1596,7 +1627,7 @@ onBeforeUnmount(() => heard?.removeEventListener('keydown', onKey));
                                         :testid="`route-row-${result.id}`"
                                         :lifted="pointed.has(result.id)"
                                         :starred="starred(result)"
-                                        @press="model.select(result.id)"
+                                        @press="selectRow(result.id)"
                                         @point="(on: boolean) => point(on ? result.id : null)"
                                     />
                                 </div>

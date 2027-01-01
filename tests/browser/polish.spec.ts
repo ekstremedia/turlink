@@ -10,6 +10,7 @@ import { administrator } from './administrator';
 import { databaseMissing, readMarker } from './database';
 import { steadyGeolocation } from './geolocation';
 import { halfway, release } from './motion-support';
+import { withoutForecast } from './outings-support';
 import { emptyCatalogue, fixture, liveMapReady, mapReady } from './support';
 import { START, routeFrom, seedTrip } from './trips-support';
 import { weather } from './weather-support';
@@ -21,6 +22,7 @@ test.use({
     reducedMotion: 'reduce',
 });
 test.beforeEach(({ context }) => steadyGeolocation(context));
+test.beforeEach(({ context }) => withoutForecast(context));
 
 const texts: Record<string, string> = JSON.parse(readFileSync('lang/nb.json', 'utf8'));
 const t = (key: string): string => texts[key]!;

@@ -2,10 +2,12 @@
 import { describe, expect, it, vi } from 'vite-plus/test';
 import nb from '../../lang/nb.json';
 import type { Reply } from '../../resources/js/record/sync';
-import { accountWith, setupMap } from './map-support';
+import { accountWith, GUEST_PAGE, setupMap } from './map-support';
+import { fakeMap } from '../unit/fake-map';
 import {
     id,
     lineSays,
+    map,
     moveMap,
     mountFinder,
     page,
@@ -73,11 +75,39 @@ async function finder(rows: object[], admin = false, offline = false) {
     });
     const { host } = await mountFinder({ harness });
     await settle();
-    return { host, world };
+    return { host, world, ctl: harness.ctl };
 }
 const decided = () => window.dispatchEvent(new CustomEvent('turlink:route', { detail: { id: uuid(9) } }));
 
 describe('a new route in review', () => {
+    it.each(['signed out', 'demoted', 'declined', 'edited'])(
+        'drops a private card and its drawing when %s',
+        async (change) => {
+            const fake = fakeMap();
+            map.fake = fake.live;
+            server.waiting = [waiting];
+            server.one = opened;
+            const { host, world, ctl } = change === 'demoted' ? await finder([], true) : await finder([waiting]);
+            fake.features.push({
+                properties: { route: uuid(9), name: more.name, waiting: true },
+                geometry: { type: 'LineString', coordinates: line },
+            });
+            fake.fire('click', { point: fake.map.project([10.07, 60.01]) });
+            await vi.waitFor(() => expect(text(host, 'route-preview-title')).toBe('Ny tur'));
+            expect(id(host, 'route-card')).not.toBeNull();
+            if (change === 'signed out') ctl.state.account = GUEST_PAGE;
+            else if (change === 'demoted') ctl.state.account = accountWith(0);
+            else {
+                world.rows = change === 'edited' ? [{ ...waiting, community_revision: '94' }] : [];
+                decided();
+            }
+            await vi.waitFor(() => expect(ctl.state.panel).toBe('none'));
+            expect(id(host, 'route-card')).toBeNull();
+            expect(id(host, 'route-pick')).toBeNull();
+            expect(fake.sources.has('route-contact')).toBe(false);
+        },
+    );
+
     it('stands first for its sender, by what it waits for, and is no part of what is counted', async () => {
         const { host, world } = await finder([waiting]);
         const [first] = host.querySelectorAll('.route-rows .map-trip');

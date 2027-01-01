@@ -30,9 +30,11 @@ export interface TrailHit {
     length_m?: number;
     grade?: string;
     place?: string;
-    lines?: number[][][];
+    lines?: [number, number][][];
     startedAtMs?: number;
     community?: boolean;
+    /** Keep a page only for the edition of the walker route or review that supplied its line. */
+    community_revision?: string;
     waiting?: boolean;
 }
 
@@ -127,14 +129,17 @@ export function pathPointing(host: Host) {
             // Several tile fragments, and sometimes two parts of the same route, can lie within reach.
             if (px >= (found.get(id)?.px ?? Infinity)) return;
             const spot = host.spots().get(id);
+            // A removed review can still be in the previous frame of the map.
+            if (properties?.waiting && !spot?.walker?.waiting) return;
             const hit: Hit = { id, px, name: spot?.name, length_m: spot?.length_m, grade: spot?.grade };
             if (spot?.walker) {
                 hit.community = true;
+                hit.community_revision = spot.walker.revision;
                 hit.waiting = spot.walker.waiting;
                 hit.lines = [spot.walker.line];
                 hit.activity = spot.walker.activity;
             }
-            if (properties && properties.route === id) {
+            if (properties && properties.route === id && !spot?.walker) {
                 const title = called(properties);
                 names.set(id, title);
                 hit.name ??= title;

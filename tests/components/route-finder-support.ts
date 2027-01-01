@@ -123,6 +123,7 @@ export const server = {
     queue: [] as Array<Response | Promise<Response> | 'offline'>,
     /** Whether the map's paths are published. */
     tiles: false,
+    walkers: [] as unknown[],
     reports: [] as unknown[],
     /** The new routes in review, as an admin gets them. */
     waiting: [] as unknown[],
@@ -145,6 +146,7 @@ beforeEach(() => {
     server.asked.length = 0;
     server.queue.length = 0;
     server.tiles = false;
+    server.walkers = [];
     server.reports = [];
     server.waiting = [];
     server.one = null;
@@ -158,7 +160,7 @@ beforeEach(() => {
         // routes keep their dots.
         if (url === '/api/routes/map')
             return reply(server.tiles ? { tiles: `${url}/{z}/{x}/{y}`, minzoom: 5, maxzoom: 12 } : {});
-        if (url === '/api/routes/walkers') return reply({ routes: [] });
+        if (url === '/api/routes/walkers') return reply({ routes: server.walkers });
         // Walker reports run beside, and never consume an answer intended for, the public route requests.
         if (url.includes('/reports?')) return reply({ reports: server.reports });
         if (url === '/admin/reviews/routes' && init?.method === 'POST') {

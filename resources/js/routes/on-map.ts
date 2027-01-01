@@ -95,8 +95,11 @@ export function showRoutes(ctl: Controller, view: MapView, words: I18n) {
         void walkerLines(may, signal).then((lines) => {
             if (signal.aborted) return;
             layer.walkers(lines);
-            const hit = selection.current();
-            if (hit?.community && !hit.waiting && !lines.some(({ id }) => id === hit.id)) ctl.openPanel('none');
+            // A withdrawn or replaced route may be a different page, with its previous detailed line cached.
+            const publicPages = s.hits.filter((item) => item.community && !item.waiting);
+            if (!publicPages.length) return;
+            const editions = new Map(lines.map(({ id, walker }) => [id, walker!.revision]));
+            if (publicPages.some((item) => editions.get(item.id) !== item.community_revision)) selection.close();
         });
         timer = setTimeout(update, 60_000);
     }
