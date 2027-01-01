@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The private snapshot stays local until the final confirmation. Revisions begin at the previous public cut.
 import { creditLine } from './credit';
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, reactive, ref, watch } from 'vue';
 import { useI18n } from '../i18n';
 import { profilePaths } from '../record/profile';
 import { distanceKmText, profileSamples } from '../record/format';
@@ -24,6 +24,7 @@ const props = defineProps<{
     terms: string;
 }>();
 const emit = defineEmits<{
+    draft: [fields: SubmissionDraft];
     submit: [route: RouteData, fields: Record<string, unknown>];
     back: [];
     navigate: [];
@@ -91,11 +92,6 @@ const map = ref<InstanceType<typeof PreviewMap>>();
 const joined = ref(false);
 const confirmedJoins = ref(false);
 const inspected = ref(-1);
-watch([first, last, segment], () => {
-    joined.value = false;
-    confirmedJoins.value = false;
-    inspected.value = -1;
-});
 function inspectGap() {
     inspected.value = (inspected.value + 1) % joins.value.length;
     map.value?.focusGap(joins.value[inspected.value]!);
@@ -127,7 +123,7 @@ const choices = computed(() => {
             );
         });
 });
-watch(segment, resetTrim, { immediate: true });
+resetTrim();
 function initialSelection() {
     if (!previous && route.source !== 'drawing') return [];
     const valid = choices.value.filter(({ place }) => !tooLong(place));
@@ -140,6 +136,45 @@ function initialSelection() {
     );
 }
 const selected = ref(initialSelection());
+const selectedPhotos = ref<string[]>([]);
+// Only fields, never the source line, preview or permission to override a hidden-zone warning.
+// Restore them together before installing the watchers that reset choices on the next edit.
+const fields = reactive({
+    page,
+    segment,
+    first,
+    last,
+    placePage,
+    selected,
+    selectedPhotos,
+    joined,
+    confirmedJoins,
+    activity,
+    grade,
+    finish,
+    months,
+    suitable,
+    access,
+    title,
+    description,
+    author,
+    licence,
+    changes,
+    walkedOn,
+    minutes,
+    walked,
+    accepted,
+});
+/** The library keeps the fields while the dialog and its map are unmounted. */
+export type SubmissionDraft = typeof fields;
+emit('draft', fields);
+watch(segment, resetTrim);
+watch([first, last, segment], () => {
+    joined.value = false;
+    confirmedJoins.value = false;
+    inspected.value = -1;
+    selectedPhotos.value = [];
+});
 const placePages = computed(() => Math.ceil(choices.value.length / pageSize));
 const visiblePlaces = computed(() => choices.value.slice(placePage.value * pageSize, (placePage.value + 1) * pageSize));
 // Widening a cut should never silently select a previously excluded note again.
@@ -161,11 +196,6 @@ const placeCount = computed(() =>
 );
 // Keep the 100,000-point comparison independent of typing a title or note.
 const cut = computed(() => points.value.slice(first.value, last.value + 1));
-const selectedPhotos = ref<string[]>([]);
-// A photo from a cut end must never be selected again automatically after changing the cut.
-watch([first, last, segment], () => {
-    selectedPhotos.value = [];
-});
 // Checking a place must not measure an entire track again.
 const linePhotos = computed(() => {
     const photos = props.photos?.filter((photo) => !photo.place_id);
@@ -174,7 +204,7 @@ const linePhotos = computed(() => {
     return photos.filter((photo) => photo.method && (props.core.distanceToLine(lines, photo) ?? Infinity) <= 1);
 });
 const availablePhotos = computed(() => {
-    if (page.value !== 2) return [];
+    if (page.value !== 2 && !selectedPhotos.value.length) return [];
     if (!recording) return linePhotos.value;
     // A marker can be off the line. The album and the walk are separate reads, so check the pin too.
     const attached = props.photos?.filter((photo) =>
@@ -190,9 +220,18 @@ const availablePhotos = computed(() => {
     );
     return [...linePhotos.value, ...(attached ?? [])];
 });
-watch(availablePhotos, (photos) => {
-    if (page.value === 2) selectedPhotos.value = selectedPhotos.value.filter((id) => photos.some((p) => p.id === id));
-});
+// The fresh album may no longer offer a photo chosen before closing, even on the confirmation step.
+watch(
+    availablePhotos,
+    (photos) => {
+        const valid = selectedPhotos.value.filter((id) => photos.some((p) => p.id === id));
+        if (valid.length !== selectedPhotos.value.length) {
+            selectedPhotos.value = valid;
+            accepted.value = false;
+        }
+    },
+    { immediate: true },
+);
 const lineChanged = computed(() => !!amendment && !!changedLine(amendment.route.segments[0]!, cut.value));
 const submission = computed<RouteData>(() => ({
     source: route.source,

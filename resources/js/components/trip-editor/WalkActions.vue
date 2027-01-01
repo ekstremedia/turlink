@@ -6,6 +6,7 @@ import { useLeaving } from '../../motion';
 import { storyKey } from '../../trips/story';
 import { accountOwner } from '../../record/types';
 import { walkOwner } from './owner';
+import { useEditorDraft } from './editor-draft';
 import { mayFetchAhead } from '../../record/ahead';
 import AppDialog from '../ui/AppDialog.vue';
 import AppIcon from '../ui/AppIcon.vue';
@@ -45,6 +46,16 @@ interface Draft {
 }
 const draft = ref<Draft | null>(null);
 const key = 'walk-story-' + owner.uuid;
+const { shown: shownDraft } = useLeaving(
+    () => open.value && draft.value && { stored: owner.draft.value },
+    useTemplateRef<HTMLElement>('form'),
+);
+const text = useEditorDraft<Draft>(() => {
+    open.value = false;
+    name.value = description.value = '';
+    draft.value = null;
+    owner.draft.value = false;
+});
 
 async function device() {
     const { idbStore, ownerKey } = await import('../../record/store');
@@ -64,11 +75,29 @@ onMounted(async () => {
     }
 });
 function edit() {
-    name.value = draft.value?.name ?? trip.value?.name ?? '';
-    description.value = draft.value?.description ?? trip.value?.description ?? '';
+    if (saving.value || !owner.current()) return;
+    const { fields } = text.edit(
+        key,
+        {
+            name: trip.value?.name ?? '',
+            description: trip.value?.description ?? '',
+        },
+        draft.value,
+    );
+    name.value = fields.name;
+    description.value = fields.description;
     failed.value = false;
     notice.value = '';
     open.value = true;
+}
+function dismiss() {
+    if (saving.value || !owner.current()) return;
+    text.dismiss({ name: name.value, description: description.value });
+    open.value = false;
+}
+function cancel() {
+    if (draft.value) void remember(null);
+    open.value = false;
 }
 async function remember(copy: Draft | null) {
     if (!owner.current()) return;
@@ -101,10 +130,10 @@ async function save() {
         failed.value = true;
         await remember(next);
     } else {
-        if (draft.value) await remember(null);
-        if (!owner.current()) return;
         trip.value = { ...old, ...next };
         open.value = false;
+        if (draft.value) await remember(null);
+        if (!owner.current()) return;
         notice.value = t('trip.page.saved');
         owner.done();
     }
@@ -139,25 +168,17 @@ async function save() {
         <p v-if="owner.draft.value" class="muted-line">{{ t('trip.page.draft_note') }}</p>
         <SaidLine :text="notice" role="status" class="muted-line" />
     </div>
-    <AppDialog :open="open" :title="t('trip.page.write')" @close="!saving && (open = false)">
-        <form class="walk-form" data-testid="walk-text" @submit.prevent="save">
+    <AppDialog :open="open" :title="t('trip.page.write')" @close="dismiss">
+        <form ref="form" class="walk-form" data-testid="walk-text" @submit.prevent="save">
             <TripTextFields v-model:name="name" v-model:description="description" :required="true" :disabled="saving" />
+            <SaidLine :text="text.conflict.value && t('trip.page.draft_changed')" role="alert" />
             <SaidLine :text="failed && t('trip.page.failed_edit')" role="alert" />
-            <p v-if="owner.draft.value" class="muted-line">{{ t('trip.page.draft_note') }}</p>
-            <button
-                v-if="draft"
-                type="button"
-                class="btn outline"
-                :disabled="saving"
-                @click="
-                    remember(null);
-                    open = false;
-                "
-            >
+            <p v-if="shownDraft?.stored" class="muted-line">{{ t('trip.page.draft_note') }}</p>
+            <button v-if="shownDraft" type="button" class="btn outline" :disabled="saving" @click="cancel">
                 {{ t('trip.page.discard') }}
             </button>
             <div class="walk-buttons">
-                <button type="button" class="btn outline" :disabled="saving" @click="open = false">
+                <button type="button" class="btn outline" :disabled="saving" @click="cancel">
                     {{ t('trip.page.cancel') }}
                 </button>
                 <button class="btn primary" type="submit" data-testid="save-walk" :disabled="saving || !name.trim()">

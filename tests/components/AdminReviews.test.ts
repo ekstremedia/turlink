@@ -1,13 +1,14 @@
 // The queue of submitted routes, photos and reports in `/admin/turforslag`, in jsdom: what a decision sends and what the dialog does with each
 // answer, or with none. The log of `/admin/logg` reads the same submissions. The server is a stubbed `fetch`; its own side is `tests/admin_reviews.rs`, and the whole walk in a real
 // browser `tests/browser/admin-reviews.spec.ts`.
+import { dismissDialog } from './dialog';
 import { h, shallowRef, type Component } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import Actions from '../../resources/js/pages/admin/Actions.vue';
 import Reviews from '../../resources/js/pages/admin/Reviews.vue';
 import nb from '../../lang/nb.json';
 import { inertia } from './inertia-stub';
-import { mountPage, unmountPages } from './mount';
+import { easing, mountPage, unmountPages } from './mount';
 
 vi.mock('@inertiajs/vue3', async () => (await import('./inertia-stub')).inertiaModule);
 
@@ -147,6 +148,41 @@ function stalled(signal?: AbortSignal | null) {
         }),
     );
 }
+
+it('keeps a report reply and expiry together for that report alone until accepted', async () => {
+    const host = mountPage(Reviews, queueProps([REPORT, { ...REPORT, report: 'second', id: 4 }]));
+    const open = async (index = 0) => {
+        host.querySelectorAll<HTMLButtonElement>('.review-open')[index]!.click();
+        await pass();
+        requests.at(-1)!.answer(Response.json(REPORTED));
+        await pass();
+        return host.querySelector<HTMLDialogElement>('dialog[open]')!;
+    };
+    await pass();
+    const dialog = await open();
+    const reply = () => dialog.querySelector<HTMLTextAreaElement>('#report-reply')!;
+    const date = () => dialog.querySelector<HTMLInputElement>('[type="date"]')!;
+    reply().value = 'Takk!';
+    date().value = '2028-01-01';
+    for (const field of [reply(), date()]) field.dispatchEvent(new Event('input'));
+    await pass();
+    for (const way of ['close', 'escape', 'backdrop'] as const) {
+        dismissDialog(dialog, way);
+        await pass();
+        await open(1);
+        expect([reply().value, date().value]).toEqual(['', '']);
+        cross(dialog).click();
+        await pass();
+        await open();
+        expect([reply().value, date().value]).toEqual(['Takk!', '2028-01-01']);
+    }
+    button(dialog, 'admin.reviews.resolve').click();
+    await pass();
+    requests.at(-1)!.answer(Response.json({ done: 1 }));
+    await pass();
+    await open();
+    expect([reply().value, date().value]).toEqual(['', '']);
+});
 
 describe('a decision on a network that hangs', () => {
     it.each([
@@ -400,6 +436,89 @@ vi.mock('../../resources/js/route-photos/RoutePhotos.vue', async () => {
     };
 });
 
+it('rechecks a moved photo when the same decision opens again during the fade', async () => {
+    const dialog = await opened(PHOTO, PLACEMENT);
+    await vi.dynamicImportSettled();
+    await pass();
+    const slider = dialog.querySelector<HTMLInputElement>('input[type=range]')!;
+    slider.value = '130';
+    slider.dispatchEvent(new Event('input'));
+    await pass();
+    const motion = easing();
+    try {
+        cross(dialog).click();
+        await pass();
+        document.querySelector<HTMLButtonElement>('.review-open')!.click();
+        await pass();
+        expect(requests).toHaveLength(2);
+        expect(button(dialog, 'admin.reviews.approve').disabled).toBe(true);
+        requests[1]!.answer(Response.json(PLACEMENT));
+        await vi.dynamicImportSettled();
+        await pass();
+        expect(button(dialog, 'admin.reviews.save_pin').disabled).toBe(false);
+        expect(dialog.querySelector<HTMLInputElement>('input[type=range]')!.value).toBe('130');
+    } finally {
+        await motion.end();
+        motion.stop();
+    }
+});
+
+it('resumes the corrected photo position only while the inspected revision is current', async () => {
+    const dialog = await opened(PHOTO, PLACEMENT);
+    await vi.dynamicImportSettled();
+    await pass();
+    const slider = () => dialog.querySelector<HTMLInputElement>('input[type=range]')!;
+    slider().value = '140';
+    slider().dispatchEvent(new Event('input'));
+    await pass();
+    // Dismiss again while the pin is still loading. The pending move belongs to this photo.
+    cross(dialog).click();
+    await pass();
+    document.querySelector<HTMLButtonElement>('.review-open')!.click();
+    await pass();
+    const pending = requests.at(-1)!;
+    for (const [revision, expected] of [
+        ['31', '140'],
+        ['32', '10'],
+        ['31', '10'],
+    ]) {
+        cross(dialog).click();
+        await pass();
+        document.querySelector<HTMLButtonElement>('.review-open')!.click();
+        await pass();
+        requests.at(-1)!.answer(Response.json({ ...PLACEMENT, revision }));
+        await vi.dynamicImportSettled();
+        await pass();
+        expect(slider().value).toBe(expected);
+        if (revision === '32') {
+            pending.answer(Response.json(PLACEMENT));
+            await vi.dynamicImportSettled();
+            await pass();
+            expect(button(dialog, 'admin.reviews.approve')).toBeTruthy();
+        }
+    }
+});
+
+it('restores a rejection by photo and drops the reason on Cancel', async () => {
+    const dialog = await opened(PHOTO, PLACEMENT);
+    button(dialog, 'admin.reviews.reject').click();
+    await pass();
+    const reason = () => dialog.querySelector<HTMLTextAreaElement>('#photo-reason')!;
+    reason().value = 'Uskarpt';
+    reason().dispatchEvent(new Event('input'));
+    await pass();
+    dismissDialog(dialog, 'escape');
+    await pass();
+    document.querySelector<HTMLButtonElement>('.review-open')!.click();
+    await pass();
+    expect(reason().value).toBe('Uskarpt');
+    button(dialog, 'admin.reviews.cancel').click();
+    await pass();
+    button(dialog, 'admin.reviews.reject').click();
+    await pass();
+    expect(reason().value).toBe('');
+});
+
 it('keeps the corrected pin on a missed click and sends the inspected revision', async () => {
     const dialog = await opened(PHOTO, PLACEMENT);
     await vi.dynamicImportSettled();
@@ -491,6 +610,38 @@ describe('refreshing the pending photo queue', () => {
         const refresh = listen.mock.calls[0]![2];
         return { host, rows, refresh, stop };
     }
+
+    it('keeps a bulk reason for exactly the same photos until Cancel', async () => {
+        const host = mountPage(Reviews, queueProps([PHOTO, { ...incoming, id: -2 }]));
+        const boxes = host.querySelectorAll<HTMLInputElement>('tbody input[type=checkbox]');
+        const open = async (index: number) => {
+            boxes[index]!.click();
+            await pass();
+            button(host, 'admin.reviews.decline_selected', { count: 1 }).click();
+            await pass();
+            return host.querySelector<HTMLTextAreaElement>('dialog[open] #photo-reason')!;
+        };
+        const reason = await open(0);
+        const dialog = reason.closest('dialog')!;
+        reason.value = 'Uskarpt bilde';
+        reason.dispatchEvent(new Event('input'));
+        await pass();
+        for (const [from, to] of [
+            [0, 1],
+            [1, 0],
+        ] as const) {
+            dismissDialog(dialog, 'backdrop');
+            await pass();
+            boxes[from]!.click();
+            await pass();
+            expect((await open(to)).value).toBe(to ? '' : 'Uskarpt bilde');
+        }
+        button(dialog, 'admin.reviews.cancel').click();
+        await pass();
+        boxes[0]!.click();
+        await pass();
+        expect((await open(0)).value).toBe('');
+    });
 
     it('follows the selected UUID to its new row and sends only that photo for rejection', async () => {
         const { host, rows, refresh, stop } = await pending();

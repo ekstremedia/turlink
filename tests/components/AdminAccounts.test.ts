@@ -1,13 +1,15 @@
 // Making and changing an account in `/admin`, in jsdom: what each control sends, what it shows for each answer and
 // where a new password is kept. The server is a stubbed `fetch` and the Inertia client `inertia-stub.ts`; what the
 // server does with the requests is `tests/admin_accounts.rs`.
+import { dismissDialog } from './dialog';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import Dashboard from '../../resources/js/pages/admin/Dashboard.vue';
 import User from '../../resources/js/pages/admin/User.vue';
 import UserCreate from '../../resources/js/pages/admin/UserCreate.vue';
 import nb from '../../lang/nb.json';
 import { inertia } from './inertia-stub';
-import { mountPage, nextTick, unmountPages } from './mount';
+import { easing, mountPage, nextTick, unmountPages } from './mount';
+import { ACCOUNT_CHANGED } from '../../resources/js/account';
 
 vi.mock('@inertiajs/vue3', async () => (await import('./inertia-stub')).inertiaModule);
 
@@ -270,6 +272,53 @@ describe('the actions on an account', () => {
         expect(host.querySelector('dialog[open]')!.textContent).toContain(shown);
     });
 
+    it.each([false, true])('ignores a password reply from the previous sign-in (asked again: %s)', async (again) => {
+        const host = await accountPage();
+        const ask = async () => {
+            action(host, 'password').click();
+            await nextTick();
+            button(host, nb['admin.user.new_password_confirm']).click();
+            await settle();
+        };
+        await ask();
+        window.dispatchEvent(new Event(ACCOUNT_CHANGED));
+        await settle();
+        expect(host.querySelector('dialog[open]')).toBeNull();
+        if (again) await ask();
+        requests[0]!.answer(200, { password: 'previous' });
+        await settle();
+        expect(host.querySelector('[data-testid="new-password"]')).toBeNull();
+        expect(inertia.visits).toHaveLength(0);
+        if (!again) return expect(host.querySelector('dialog[open]')).toBeNull();
+        expect(requests).toHaveLength(2);
+        expect(button(host, nb['admin.user.new_password_confirm']).disabled).toBe(true);
+        requests[1]!.answer(200, { password: 'current' });
+        await settle();
+        expect(host.querySelector('[data-testid="new-password"]')?.textContent).toBe('current');
+    });
+
+    it('never shows the previous password on reopening during the fade', async () => {
+        const host = await accountPage();
+        action(host, 'password').click();
+        await nextTick();
+        button(host, nb['admin.user.new_password_confirm']).click();
+        await settle();
+        requests[0]!.answer(200, { password: 'once' });
+        await settle();
+        const motion = easing();
+        try {
+            button(host, nb['admin.user.close']).click();
+            await settle();
+            expect(host.querySelector('[data-testid="new-password"]')?.textContent).toBe('once');
+            action(host, 'password').click();
+            await settle();
+            expect(host.querySelector('[data-testid="new-password"]')).toBeNull();
+        } finally {
+            await motion.end();
+            motion.stop();
+        }
+    });
+
     it('signs the person out with one visit at a time', async () => {
         const host = await accountPage();
 
@@ -311,6 +360,34 @@ describe('the actions on an account', () => {
         await settle();
 
         expect(inertia.replaced).toEqual({});
+    });
+
+    it('keeps a refused ban note on dismissal, clears it on Cancel and after acceptance', async () => {
+        const host = await accountPage();
+        const open = async () => {
+            action(host, 'ban').click();
+            await nextTick();
+            return host.querySelector<HTMLTextAreaElement>('dialog[open] textarea')!;
+        };
+        const note = await open();
+        const dialog = note.closest('dialog')!;
+        await type(note as unknown as HTMLInputElement, 'Til vurdering');
+        dialog.querySelector<HTMLButtonElement>('[type="submit"]')!.click();
+        inertia.visits[0]!.refuse({ note: 'admin.user.ban_note_long' });
+        await settle();
+        for (const way of ['close', 'escape', 'backdrop'] as const) {
+            dismissDialog(dialog, way);
+            await settle();
+            expect((await open()).value).toBe('Til vurdering');
+        }
+        dialog.querySelector<HTMLButtonElement>('.outline')!.click();
+        await settle();
+        expect((await open()).value).toBe('');
+        await type(note as unknown as HTMLInputElement, 'Ny');
+        dialog.querySelector<HTMLButtonElement>('[type="submit"]')!.click();
+        inertia.visits[1]!.accept();
+        await settle();
+        expect((await open()).value).toBe('');
     });
 
     it('asks before banning, with a note that may be left empty, and says when it was refused', async () => {
@@ -387,6 +464,12 @@ describe('the actions on an account', () => {
         inertia.visits[0]!.refuse({ username: 'admin.user.delete_mismatch' });
         await settle();
         expect(confirm.querySelector('.field-error')!.textContent).toBe(nb['admin.user.delete_mismatch']);
+        dismissDialog(confirm, 'escape');
+        await settle();
+        action(host, 'delete').click();
+        await settle();
+        expect(host.querySelector<HTMLInputElement>('dialog[open] input[name="username"]')!.value).toBe('');
+        expect(confirm.querySelector('.field-error')).toBeNull();
     });
 });
 

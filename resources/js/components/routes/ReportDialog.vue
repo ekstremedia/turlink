@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // One draft per open preview. Closing the dialog releases its map but keeps the text and local photos.
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue';
+import { useDialogDraft } from '../../dialog-draft';
 import { useI18n } from '../../i18n';
 import { useLeaving } from '../../motion';
 import { dispatch } from '../../record/dispatch';
@@ -39,14 +40,45 @@ const privacy = computed(() => category.value === 'privacy');
 const pin = shallowRef<LatLon | null>(null);
 const error = ref('');
 const busy = ref(false);
-const life = new AbortController();
+let life = new AbortController();
 type Attachment = Awaited<ReturnType<typeof reportPhoto>> & { url: string; id?: string };
 const photos = shallowRef<Attachment[]>([]);
+// The preview is keyed by route, revision and viewer. Its attachments live until send, Cancel or page exit.
+const attachments = useDialogDraft<Attachment>(
+    () => {
+        life.abort();
+        reset();
+        if (props.open) emit('close', false);
+    },
+    (photo) => URL.revokeObjectURL(photo.url),
+);
+let clearing = false;
+function reset() {
+    clearing = false;
+    attachments.reset();
+    photos.value = [];
+    pin.value = null;
+    category.value = 'info';
+    message.value = error.value = '';
+    audience.value = 'walkers';
+    observed.value = today;
+}
+function finish(sent: boolean) {
+    if (!sent && busy.value) return;
+    clearing = true;
+    emit('close', sent);
+}
+watch(shown, (visible) => {
+    if (!visible && clearing) reset();
+});
 
 watch(
     () => props.open,
     async (open) => {
         if (!open) return;
+        // The outgoing fade may have been reversed.
+        if (clearing) reset();
+        if (life.signal.aborted) life = new AbortController();
         await nextTick();
         first.value?.focus();
     },
@@ -54,13 +86,10 @@ watch(
 );
 
 function remove(photo: Attachment) {
-    URL.revokeObjectURL(photo.url);
+    attachments.clear(photo.url);
     photos.value = photos.value.filter((item) => item !== photo);
 }
-onBeforeUnmount(() => {
-    life.abort();
-    photos.value.forEach(remove);
-});
+onBeforeUnmount(() => life.abort());
 
 function pick(point: LatLon | null) {
     if (busy.value) return;
@@ -101,11 +130,14 @@ async function attach(event: Event) {
     }
     error.value = '';
     busy.value = true;
+    const { signal } = life;
     try {
         for (const file of files) {
             const photo = await reportPhoto(file);
-            if (!(await visible([photo.gps], 'community.photos.zone')) || life.signal.aborted) return;
-            photos.value = [...photos.value, { ...photo, url: URL.createObjectURL(photo.blob) }];
+            if (!(await visible([photo.gps], 'community.photos.zone')) || signal.aborted) return;
+            const item = { ...photo, url: URL.createObjectURL(photo.blob) };
+            attachments.keep(item.url, item);
+            photos.value = [...photos.value, item];
         }
     } catch (cause) {
         error.value = t(cause instanceof PhotoError ? `community.photos.${cause.reason}` : 'community.photos.invalid');
@@ -119,7 +151,9 @@ async function save() {
     busy.value = true;
     error.value = '';
     try {
+        const { signal } = life;
         const session = await contributor(props.viewer, props.may, life);
+        if (signal.aborted) return;
         const point = pin.value;
         // Check both kinds of position immediately before every dispatch, including CSRF retries.
         const allowed = async () =>
@@ -128,7 +162,7 @@ async function save() {
                 photos.value.map(({ gps }) => gps),
                 'community.photos.zone',
             )) &&
-            !life.signal.aborted &&
+            !signal.aborted &&
             session.current();
         for (const photo of photos.value) {
             if (photo.id) continue;
@@ -155,20 +189,14 @@ async function save() {
             ...point,
         };
         const response = await dispatch(allowed, () => session.api.routes('POST', 'route-reports', data, allowed));
-        if (!session.current() || life.signal.aborted) return;
+        if (!session.current() || signal.aborted) return;
         if (response?.status !== 201 && response?.status !== 200) {
             // Expired reservations can be renewed from the same local pixels.
             if (response?.status === 422) photos.value.forEach((photo) => delete photo.id);
             error.value ||= refusalOf(response?.status ?? 0, locale);
             return;
         }
-        emit('close', true);
-        photos.value.forEach(remove);
-        pin.value = null;
-        category.value = 'info';
-        message.value = '';
-        audience.value = 'walkers';
-        observed.value = today;
+        finish(true);
     } catch {
         error.value = t('routes.community.failed');
     } finally {
@@ -339,7 +367,7 @@ function close() {
                         class="btn outline"
                         data-testid="route-report-cancel"
                         :disabled="busy"
-                        @click="close"
+                        @click="finish(false)"
                     >
                         {{ t('routes.community.cancel') }}
                     </button>

@@ -28,6 +28,7 @@ import nb from '../../lang/nb.json';
 import { fixtureText } from '../unit/support';
 import { inertia } from './inertia-stub';
 import { easing } from './mount';
+import { dismissDialog } from './dialog';
 
 // The page asks the Inertia router to take `#example` out of the address; there is no Inertia app here to answer.
 vi.mock('@inertiajs/vue3', async () => (await import('./inertia-stub')).inertiaModule);
@@ -1250,6 +1251,80 @@ describe('export and keeping in the page', () => {
         // Nothing is kept, so there is nothing to remove and nothing to offer.
         expect(part(host, 'keep', 'remove')).toBeNull();
         expect(part(host, 'keep', 'offer')).toBeNull();
+    });
+
+    it('keeps a local name per file and command until Cancel or a successful write', async () => {
+        vi.stubGlobal('indexedDB', new IDBFactory());
+        const host = mountPage();
+        const open = async (action: string) => {
+            host.querySelector<HTMLButtonElement>('[data-tool="files"]')!.click();
+            await nextTick();
+            host.querySelector<HTMLButtonElement>(`[data-menu="${action}"]`)!.click();
+            return vi.waitFor(() => {
+                const field = host.querySelector<HTMLInputElement>('dialog[open] [data-project="name"]');
+                expect(field, action).toBeTruthy();
+                return field!;
+            });
+        };
+        const chooseFile = async () => {
+            const opened = map.started.length;
+            choose(host, fileOf('loop.gpx', fixtureText('loop')));
+            await vi.waitFor(() => expect(map.started).toHaveLength(opened + 1));
+        };
+        await chooseFile();
+        for (const [action, way] of [
+            ['save', 'close'],
+            ['save-as', 'escape'],
+            ['copy', 'backdrop'],
+        ] as const) {
+            const field = await open(action);
+            expect(field.value).not.toContain('Draft');
+            field.value = 'Draft ' + action;
+            field.dispatchEvent(new Event('input'));
+            await nextTick();
+            dismissDialog(field.closest('dialog')!, way);
+            await nextTick();
+        }
+        const copy = await open('copy');
+        expect(copy.value).toBe('Draft copy');
+        host.querySelector<HTMLButtonElement>('[data-project="submit"]')!.click();
+        await vi.waitFor(() => expect(host.querySelector('dialog[open]')).toBeNull());
+        expect((await open('copy')).value).not.toBe('Draft copy');
+        dismissDialog(host.querySelector('dialog[open]')!, 'close');
+        await nextTick();
+        expect((await open('save-as')).value).toBe('Draft save-as');
+        host.querySelector<HTMLButtonElement>('[data-project="cancel"]')!.click();
+        await nextTick();
+        expect((await open('save-as')).value).not.toBe('Draft save-as');
+        dismissDialog(host.querySelector('dialog[open]')!, 'close');
+        await nextTick();
+        expect((await open('save')).value).toBe('Draft save');
+        dismissDialog(host.querySelector('dialog[open]')!, 'escape');
+        await nextTick();
+        await chooseFile();
+        expect((await open('save')).value).not.toBe('Draft save');
+    });
+
+    it('keeps a project name if this browser cannot save it', async () => {
+        const host = mountPage();
+        choose(host, fileOf('loop.gpx', fixtureText('loop')));
+        await vi.waitFor(() => expect(map.started).toHaveLength(1));
+        const open = async () => {
+            host.querySelector<HTMLButtonElement>('[data-tool="save"]')!.click();
+            await vi.waitFor(() => expect(host.querySelector('dialog[open] [data-project="name"]')).toBeTruthy());
+            return host.querySelector<HTMLInputElement>('[data-project="name"]')!;
+        };
+        const name = await open();
+        name.value = 'Try again';
+        name.dispatchEvent(new Event('input'));
+        await nextTick();
+        host.querySelector<HTMLButtonElement>('[data-project="submit"]')!.click();
+        await vi.waitFor(() =>
+            expect(name.closest('dialog')!.textContent).toContain(nb['gpx.keep.reason.unavailable']),
+        );
+        dismissDialog(name.closest('dialog')!, 'escape');
+        await nextTick();
+        expect((await open()).value).toBe('Try again');
     });
 
     it('offers a named project for the example without saving it automatically', async () => {

@@ -3,12 +3,14 @@
 import { creditLine } from './credit';
 import { computed, inject, nextTick, onBeforeUnmount, provide, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import { I18N_KEY, useI18n, type I18n } from '../i18n';
+import { useDialogDraft } from '../dialog-draft';
 import { BROWSER_MAP } from '../map-address';
 import { loadCommunityTexts } from '../community';
 import type { Viewer } from '../gpx/viewer';
 import { useLeaving } from '../motion';
 import AppDialog from '../components/ui/AppDialog.vue';
 import AppIcon from '../components/ui/AppIcon.vue';
+import { useEditorDraft } from '../components/trip-editor/editor-draft';
 import { walkOwner } from '../components/trip-editor/owner';
 import { parseServerTrip } from '../trips/server-trip';
 import { distanceKmText, matchesSearch } from '../record/format';
@@ -28,7 +30,7 @@ import {
     type Snapshot,
     type RouteData,
 } from './route';
-import Submission from './Submission.vue';
+import Submission, { type SubmissionDraft } from './Submission.vue';
 import Suggestions, { type Listing } from './Suggestions.vue';
 import '../../css/route-library.css';
 
@@ -105,6 +107,66 @@ const active = shallowRef<Plan>();
 const result = shallowRef<Plan>();
 const message = ref<HTMLElement>();
 let turn = 0;
+const titles = useEditorDraft<{ title: string }>(() => {
+    // Expiry hides the open plan until the same person signs back in. A real sign-out retires it.
+    if (lockedTo.value || session.value?.expired?.()) return;
+    title.value = '';
+    if (props.request) {
+        source.value = undefined;
+        emit('close');
+    }
+});
+function startTitle(key: string, initial: string) {
+    title.value = titles.edit(key, { title: initial }).fields.title;
+    if (titles.conflict.value) explain(t('trip.page.draft_changed'));
+}
+const submissions = useDialogDraft<{
+    revision: string | number;
+    terms: string;
+    fields: SubmissionDraft;
+    conflict: boolean;
+    base: Pick<SubmissionDraft, 'title' | 'description' | 'changes' | 'access'>;
+}>();
+let submissionKey = '';
+// The viewer replaces the track on every edit. Track the change without holding on to the old line.
+let editNumber = 0;
+watch(
+    () => {
+        const file = props.viewer?.state.value;
+        return file?.status === 'ready' ? file.track : undefined;
+    },
+    () => editNumber++,
+);
+function submissionTarget({ version, trip, plan, amendment, recording }: Source) {
+    if (version) return { key: 'revision/' + version.id, revision: version.revision };
+    if (trip) return { key: 'walk/' + trip.trip_id, revision: trip.trip_revision + '/' + recording?.hide };
+    if (plan) return { key: 'plan/' + plan.plan_id, revision: editNumber + '/' + plan.plan_revision };
+    if (amendment) return { key: 'amend/' + amendment.id, revision: editNumber + '/' + amendment.version_id };
+    const file = props.viewer!.state.value;
+    return { key: 'file/' + (file.status === 'ready' ? file.file : ''), revision: editNumber };
+}
+function restoreSubmission(fields: SubmissionDraft) {
+    const { key, revision } = submissionTarget(source.value!);
+    submissionKey = key;
+    const terms = inbox.value!.terms;
+    const saved = submissions.get(submissionKey);
+    const { title, description, changes, access } = fields;
+    const base = { title, description, changes, access };
+    let conflict = saved?.conflict ?? false;
+    if (saved && saved.revision === revision) {
+        Object.assign(fields, saved.fields);
+        if (saved.terms !== terms) fields.accepted = false;
+    } else if (saved) {
+        // A new line needs a fresh cut, places and permissions. Keep the author's edits to the text.
+        for (const name of Object.keys(base) as (keyof typeof base)[]) {
+            if (saved.fields[name] === saved.base[name] || saved.fields[name] === fields[name]) continue;
+            if (saved.base[name] !== base[name]) conflict = true;
+            fields[name] = saved.fields[name];
+        }
+    }
+    if (conflict) explain(t('trip.page.draft_changed'));
+    submissions.keep(submissionKey, { revision, terms, fields, base, conflict });
+}
 function current() {
     return !life.signal.aborted && !!session.value?.current() && (!owner || owner.current());
 }
@@ -216,6 +278,7 @@ function explain(text: string) {
 const matching = computed(() => plans.value.filter((p) => !filter.value || matchesSearch(filter.value, p.title)));
 
 async function list(own: boolean) {
+    titles.dismiss({ title: title.value });
     const mine = ++turn;
     mode.value = own ? 'submissions' : 'plans';
     problem.value = '';
@@ -338,9 +401,12 @@ async function begin(request: Action) {
         } else if (!props.plan?.amendment) {
             mode.value = 'save';
             const data = await fileSource();
-            title.value = (
-                request === 'copy' ? t('community.editor.copy_title', { title: data.route.title }) : data.route.title
-            ).slice(0, 120);
+            if (mine !== turn || !current()) return;
+            const file = props.viewer!.state.value;
+            if (file.status !== 'ready') return;
+            const initial =
+                request === 'copy' ? t('community.editor.copy_title', { title: data.route.title }) : data.route.title;
+            startTitle(`${request}/${data.plan?.plan_id ?? file.file}`, initial.slice(0, 120));
             source.value = data;
         }
     } catch {
@@ -355,6 +421,7 @@ async function begin(request: Action) {
 watch(
     () => props.request,
     (r) => {
+        titles.dismiss({ title: title.value });
         held.value = undefined;
         if (r) return void begin(r);
         turn++;
@@ -443,8 +510,11 @@ function choose(action: 'duplicate' | 'rename' | 'delete' | 'withdraw', item: Ro
     problem.value = '';
     submitting.value = mode.value === 'submissions';
     target.value = item;
-    title.value =
-        action === 'duplicate' ? t('community.editor.copy_title', { title: item.title }).slice(0, 120) : item.title;
+    if (action === 'rename' || action === 'duplicate') {
+        const initial =
+            action === 'duplicate' ? t('community.editor.copy_title', { title: item.title }).slice(0, 120) : item.title;
+        startTitle(action + '/' + item.id, initial);
+    } else title.value = item.title;
     mode.value = action;
 }
 async function apply() {
@@ -465,6 +535,7 @@ async function apply() {
                 : api.routes('PUT', `route-plans/${id}`, { revision, title: name }));
         if (!current()) return;
         if (reply.status < 200 || reply.status >= 300) return alert(reply.status);
+        titles.clear();
         await list(own);
     } finally {
         busy.value = false;
@@ -541,6 +612,7 @@ async function save(asNew: boolean) {
             return;
         }
         if (reply.status < 200 || reply.status >= 300 || !reply.body?.route) return alert(reply.status);
+        titles.clear();
         result.value = reply.body as unknown as Plan;
         if (old && !asNew) {
             // A rename here must survive the next save, export and review of this open project.
@@ -620,6 +692,7 @@ async function send(route: RouteData, fields: Record<string, unknown>, confirmed
         if (!current() || mine !== turn) return;
         if (reply.status < 200 || reply.status >= 300 || !reply.body?.id)
             return alert(reply.status, reply.body?.errors);
+        submissions.clear(submissionKey);
         mode.value = 'sent';
         if (amendment) emit('amended');
     } finally {
@@ -747,6 +820,7 @@ async function saveBeforeLeaving() {
                         :terms="inbox.terms"
                         :busy="busy"
                         :zone-warning="!!held"
+                        @draft="restoreSubmission"
                         @submit="send"
                         @confirm-zone="confirmZone"
                         @navigate="resetWarning"

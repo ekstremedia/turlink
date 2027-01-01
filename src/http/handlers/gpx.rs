@@ -75,6 +75,7 @@ pub fn show(locale: Locale, tiles: Section<Tiles>) -> Page {
         "trip.page.description",
         "trip.page.done",
         "trip.page.cancel",
+        "trip.page.draft_changed",
         "trip.page.failed_edit",
         "trip.page.add",
         "trip.page.more",

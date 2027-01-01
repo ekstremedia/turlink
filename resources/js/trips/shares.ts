@@ -204,8 +204,8 @@ export interface Shares {
     change(id: string, form: { hideEndsM: number; gpx: boolean }): Promise<boolean>;
     /** Withdraws a link or a share with friends. */
     withdraw(id: string): Promise<void>;
-    /** Forgets everything, for a sheet that is opened again. */
-    reset(): void;
+    /** Retire all pending replies and clear the lists before reopening, possibly for a different walk. */
+    reset(nextUuid?: string): void;
 }
 
 export function createShares({ api, uuid }: { api: ShareApi; uuid: string }): Shares {
@@ -420,7 +420,8 @@ export function createShares({ api, uuid }: { api: ShareApi; uuid: string }): Sh
                       }
                   }),
 
-        reset() {
+        reset(nextUuid = uuid) {
+            uuid = nextUuid;
             defaultsKnown = false;
             state.defaults = CONTRACT_DEFAULTS;
             checking = false;

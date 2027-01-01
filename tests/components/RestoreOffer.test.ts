@@ -1,6 +1,7 @@
 // The offer to carry on with a trip kept on this device: shown only before a trip is open, with the file's name and
 // two ways on (continue, remove after a question), and the notes under the list, the one place that says what happened
 // to the kept copy. The page puts the two components apart (rows, then notes), so these tests mount both in one element.
+import { dismissDialog } from './dialog';
 import { readFileSync } from 'node:fs';
 import { shallowRef } from 'vue';
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
@@ -343,19 +344,12 @@ describe('the offer', () => {
         const { host, store } = await open(kept());
         const dialog = host.querySelector('dialog')!;
 
-        for (const close of [
-            // Escape: the browser closes the element and tells it so.
-            () => dialog.close(),
-            // The dialog's own close button.
-            () => dialog.querySelector<HTMLButtonElement>('.modal-head button')!.click(),
-            // The backdrop: a click that lands on the dialog element itself.
-            () => dialog.dispatchEvent(new MouseEvent('click', { bubbles: true })),
-        ]) {
+        for (const way of ['close', 'escape', 'backdrop'] as const) {
             part(host, 'remove-offer')!.click();
             await nextTick();
             expect(dialog.hasAttribute('open')).toBe(true);
 
-            close();
+            dismissDialog(dialog, way);
             await nextTick();
 
             expect(dialog.hasAttribute('open')).toBe(false);

@@ -4,6 +4,7 @@
 // controller decides reaches the map. The controller is the real one over an in-memory store; the map itself (WebGL) is a spy.
 // Real browser, real IndexedDB, real geolocation: `tests/browser/record.spec.ts`. The panes' layout at a size is CSS and is
 // looked at in a browser (`tests/browser/map.spec.ts`), not here.
+import { dismissDialog } from './dialog';
 import { heatAnswer } from '../unit/browse-fakes';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { expectNoAutofill } from './autofill';
@@ -892,6 +893,14 @@ describe('recording', () => {
             expect(id(screen.host, 'map-dock')).not.toBeNull();
             expect(id(screen.host, 'map-toast')!.textContent).toContain('Turen er lagret på denne enheten');
             expect(screen.ctl.state.settings.tracks).toBe(true);
+
+            await press(id(screen.host, 'map-record'));
+            reading(screen, fixAt(10, 80));
+            reading(screen, fixAt(15, 120));
+            await screen.ctl.recorder.idle();
+            await settle();
+            await press(id(screen.host, 'map-finish'));
+            expect(field(screen.host).value).toBe('');
         });
 
         it('with fewer than two fixes says so and offers only Discard and Back', async () => {
@@ -925,7 +934,7 @@ describe('recording', () => {
             expect(screen.log.downloads).toHaveLength(1);
         });
 
-        it('Back and Escape close it and change nothing; the typed name is gone the next time', async () => {
+        it('keeps the unfinished name through Back and each dismissal, including after a failed save', async () => {
             const screen = await finishing();
             await type(field(screen.host), 'Halv');
             await press(id(screen.host, 'map-finish-back'));
@@ -933,7 +942,16 @@ describe('recording', () => {
             expect(screen.ctl.recorder.state.phase).toBe('recording');
 
             await press(id(screen.host, 'map-finish'));
-            expect(field(screen.host).value).toBe('');
+            expect(field(screen.host).value).toBe('Halv');
+            vi.spyOn(screen.store, 'updateTrip').mockRejectedValueOnce(new Error('quota'));
+            await press(id(screen.host, 'map-finish-save'));
+            for (const way of ['escape', 'close', 'backdrop'] as const) {
+                dismissDialog(screen.host.querySelector('dialog[open]')!, way);
+                await settle();
+                expect(id(screen.host, 'map-finish-dialog')).toBeNull();
+                await press(id(screen.host, 'map-finish'));
+                expect(field(screen.host).value).toBe('Halv');
+            }
             await escapeDialog(screen.host);
             expect(id(screen.host, 'map-finish-dialog')).toBeNull();
             expect(screen.host.querySelector('dialog[open]')).toBeNull();
@@ -3949,6 +3967,36 @@ describe('the review', () => {
         await press(id(host, 'map-trip-gpx-w1'));
         expect(log.downloads).toHaveLength(1);
         expect(log.downloads[0]!.text).toContain('GPX');
+    });
+
+    it('keeps a failed rename on dismissal and forgets it on success', async () => {
+        const { host, harness, ctl } = await openReview();
+        const open = async () => {
+            await press(id(host, 'map-trip-menu-w1'));
+            await press(id(host, 'map-trip-rename-w1'));
+            return host.querySelector<HTMLInputElement>('[data-testid="map-trip-rename-field"]')!;
+        };
+        const field = await open();
+        field.value = '  Nytt navn  ';
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+        await settle();
+        harness.api.rename = async () => ({ status: 500 });
+        await press(id(host, 'map-trip-rename-save'));
+        for (const way of ['close', 'backdrop', 'escape'] as const) {
+            dismissDialog(host.querySelector('dialog[open]')!, way);
+            await settle();
+            expect((await open()).value).toBe('  Nytt navn  ');
+        }
+        dismissDialog(host.querySelector('dialog[open]')!, 'close');
+        await settle();
+        harness.api.rename = async () => ({ status: 200 });
+        await ctl.trips.rename('w1', 'Endret');
+        expect((await open()).value).toBe('  Nytt navn  ');
+        expect(field.closest('dialog')!.textContent).toContain(nb['trip.page.draft_changed']);
+        await press(id(host, 'map-trip-rename-save'));
+        // The card updates before the rename dialog fades. Our own save is not a conflicting edit.
+        expect(field.closest('dialog')!.textContent).not.toContain(nb['trip.page.draft_changed']);
+        expect((await open()).value).toBe('Nytt navn');
     });
 
     it('renames a trip: the field has the name, an empty one cannot be saved, and the server is told', async () => {

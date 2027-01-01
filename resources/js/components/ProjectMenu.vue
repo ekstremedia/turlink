@@ -2,6 +2,7 @@
 // Named files are local to this browser. Save As switches projects, a copy stays in the library,
 // and the automatic draft has its own restore/remove controls. This dialog loads on first use.
 import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue';
+import { useDialogDraft } from '../dialog-draft';
 import type { SavedCopy } from '../gpx/saved';
 import type { StoredInfo } from '../gpx/storage';
 import { useI18n } from '../i18n';
@@ -19,6 +20,13 @@ const { projects, project, projectDirty, saving, removing, restoring, problem } 
 const busy = computed(() => saving.value || removing.value || restoring.value);
 const field = useTemplateRef<HTMLInputElement>('field');
 const name = ref('');
+// The page gives each open file its own menu, even when the names of two files match.
+const drafts = useDialogDraft<string>(() => {
+    name.value = '';
+    if (props.action) emit('close');
+});
+let key = '';
+let suggested = '';
 const deleting = shallowRef<StoredInfo | null>(null);
 const failed = ref(false);
 // Keep the outgoing dialog's contents intact through its fade.
@@ -65,7 +73,9 @@ watch(
             // Another tab may have added or removed a project since this page opened.
             await props.keep.check();
         } else if (action !== 'leave') {
-            name.value = suggestedName(action);
+            key = action + '/' + (project.value?.id ?? '');
+            suggested = suggestedName(action);
+            name.value = drafts.get(key) ?? suggested;
             await nextTick();
             field.value?.focus();
             field.value?.select();
@@ -80,7 +90,10 @@ async function submit() {
     const save =
         view.value === 'copy' ? props.keep.duplicate : view.value === 'save-as' ? props.keep.saveAs : props.keep.save;
     failed.value = !(await save(value));
-    if (!failed.value) emit('close');
+    if (!failed.value) {
+        drafts.clear(key);
+        emit('close');
+    }
 }
 
 async function saveAndContinue() {
@@ -94,21 +107,27 @@ async function remove() {
     if (!failed.value) deleting.value = null;
 }
 
-function close() {
+function close(cancel = false) {
     if (busy.value) return;
     if (deleting.value) {
         deleting.value = null;
         failed.value = false;
-    } else emit('close');
+    } else {
+        if (view.value !== 'open' && view.value !== 'leave') {
+            if (cancel || name.value === suggested) drafts.clear(key);
+            else drafts.keep(key, name.value);
+        }
+        emit('close');
+    }
 }
 </script>
 
 <template>
-    <AppDialog :open="!!action" :title="title" @close="close">
+    <AppDialog :open="!!action" :title="title" @close="close()">
         <div v-if="deleting" class="project-dialog comes from-right">
             <p class="case-note">{{ t('gpx.menu.confirm_remove', { name: deleting.name }) }}</p>
             <div class="row confirm">
-                <button type="button" class="btn outline" :disabled="busy" data-project="cancel" @click="close">
+                <button type="button" class="btn outline" :disabled="busy" data-project="cancel" @click="close(true)">
                     {{ t('gpx.edit.cancel') }}
                 </button>
                 <button type="button" class="btn danger" :disabled="busy" data-project="confirm-remove" @click="remove">
@@ -163,7 +182,7 @@ function close() {
         <div v-else-if="view === 'leave'" class="project-dialog comes">
             <p class="case-note">{{ t('gpx.menu.unsaved', { name: project?.name ?? '' }) }}</p>
             <div class="row confirm">
-                <button type="button" class="btn plain" :disabled="busy" data-project="cancel" @click="close">
+                <button type="button" class="btn plain" :disabled="busy" data-project="cancel" @click="close(true)">
                     {{ t('gpx.edit.cancel') }}
                 </button>
                 <button
@@ -199,7 +218,7 @@ function close() {
             </label>
             <SaidLine :text="taken && t('gpx.menu.taken')" class="field-error" role="alert" />
             <div class="row confirm">
-                <button type="button" class="btn outline" :disabled="busy" data-project="cancel" @click="close">
+                <button type="button" class="btn outline" :disabled="busy" data-project="cancel" @click="close(true)">
                     {{ t('gpx.edit.cancel') }}
                 </button>
                 <button

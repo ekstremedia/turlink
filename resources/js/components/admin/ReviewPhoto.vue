@@ -10,7 +10,13 @@ import { distanceKmText, metresText } from '../../record/format';
 import type PhotoMap from '../../route-photos/PhotoMap.vue';
 import type { PhotoRoute, PhotoPlace, positioner } from '../../route-photos/prepare';
 
-const props = defineProps<{ photo: string; route: string; title: string; placeKind?: string }>();
+const props = defineProps<{
+    photo: string;
+    route: string;
+    title: string;
+    placeKind?: string;
+    saved?: { along_m: number; revision: string } | null;
+}>();
 const { t, path, number } = useI18n();
 const location = shallowRef<PhotoRoute & { lon: number; lat: number; title?: string; place?: string }>();
 const mapComponent = shallowRef<typeof PhotoMap>();
@@ -56,11 +62,14 @@ onMounted(async () => {
     mapComponent.value = gallery.PlacementMap;
     location.value = { lines: point.lines, lon: point.lon, lat: point.lat, title: point.title, place: point.place };
     // A place may be off the route. Its exact pin belongs to the place, even during review.
+    if (props.saved && (props.placeKind || props.saved.revision !== point.revision)) move(null);
     if (props.placeKind || typeof point.revision !== 'string') return;
     revision = point.revision;
     try {
         tool.value = await gallery.measurePlacement(location.value);
         original.value = tool.value.nearest(location.value);
+        // A distance on a revised line can put the photo in a different place.
+        if (props.saved?.revision === revision) move(tool.value.at(props.saved.along_m));
     } catch {
         // The actual pin remains useful even when the distance calculator is unavailable.
     }

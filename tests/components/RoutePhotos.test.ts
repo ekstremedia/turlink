@@ -1,12 +1,14 @@
 // Synthetic devices, photos and routes. Exercise both public visitors and a signed-in gallery with real request handling.
 import { defineComponent, h, ref, type Component, type Ref } from 'vue';
+import { dismissDialog } from './dialog';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import nb from '../../lang/nb.json';
 import { createAccountApi } from '../../resources/js/record/api';
 import type { Photo, PhotoMarker } from '../../resources/js/route-photos/client';
+import PhotoButton from '../../resources/js/route-photos/PhotoButton.vue';
 import RoutePhotos from '../../resources/js/route-photos/RoutePhotos.vue';
-import { PhotoError } from '../../resources/js/route-photos/prepare';
-import { mountPage, nextTick } from './mount';
+import { PhotoError, positioner } from '../../resources/js/route-photos/prepare';
+import { mountPage, nextTick, unmountPages } from './mount';
 
 const account = vi.hoisted(() => vi.fn());
 const check = vi.hoisted(() => vi.fn());
@@ -28,13 +30,13 @@ vi.mock('../../resources/js/route-photos/PhotoMap.vue', () => ({
 vi.mock('../../resources/js/route-photos/prepare', async (original) => ({
     ...(await original<typeof import('../../resources/js/route-photos/prepare')>()),
     prepare,
-    positioner: async () => ({
+    positioner: vi.fn(async () => ({
         lengthM: 500,
         nearest: ({ lon }: { lon: number }) =>
             lon > 10.01 ? null : { lon, lat: 60, alongM: Math.round((lon - 10) * 50_000), method: 'gps' },
         at: (alongM: number) => ({ lat: 60, lon: 10 + alongM / 50_000, alongM, method: 'manual' }),
         check,
-    }),
+    })),
 }));
 
 const id = 'b08b2282-f4a7-456f-93fb-ae60e15922bc';
@@ -52,12 +54,15 @@ const locate = vi.fn(),
     changed = vi.fn(),
     close = vi.fn();
 
+const revoke = vi.fn();
 beforeEach(() => {
+    revoke.mockClear();
     HTMLDialogElement.prototype.showModal = function () {
         this.setAttribute('open', '');
     };
     HTMLDialogElement.prototype.close = function () {
         this.removeAttribute('open');
+        this.dispatchEvent(new Event('close'));
     };
     vi.stubGlobal('fetch', send);
     vi.stubGlobal(
@@ -66,7 +71,7 @@ beforeEach(() => {
             static createObjectURL() {
                 return 'blob:preview';
             }
-            static revokeObjectURL() {}
+            static revokeObjectURL = revoke;
         },
     );
     send.mockReset();
@@ -457,4 +462,193 @@ it('shows a decision in an open gallery, on the photo that is looked at', async 
     decided.value++;
     await nextTick();
     expect(send).toHaveBeenCalledTimes(asked);
+});
+
+async function gallery(kind: 'route' | 'plan' = 'route', carousel = false) {
+    if (carousel)
+        vi.stubGlobal(
+            'ResizeObserver',
+            class {
+                observe() {}
+                disconnect() {}
+            },
+        );
+    const panel = mountPage(PhotoButton, {
+        target: { id, kind, revision: 3 },
+        editing: carousel,
+        preview: carousel ? async () => true : undefined,
+        route: () => ({
+            lines: [
+                [
+                    [10, 60],
+                    [10.01, 60],
+                ],
+            ],
+        }),
+    });
+    async function open(index = 1) {
+        const button = carousel ? `.photo-row button:nth-child(${index})` : '[data-testid=open-route-photos]';
+        await vi.waitFor(() => expect(panel.querySelector(button)).toBeTruthy());
+        await click(panel, button);
+        await vi.waitFor(() => expect(panel.querySelector('[aria-busy="false"]')).toBeTruthy());
+    }
+    async function reopen(way: 'close' | 'escape' | 'backdrop' = 'close', index = 1) {
+        dismissDialog(panel.querySelector('dialog')!, way);
+        await vi.waitFor(() => expect(panel.querySelector('dialog')).toBeNull());
+        await open(index);
+    }
+    await open();
+    return { panel, open, reopen };
+}
+
+it.each(['close', 'escape', 'backdrop'] as const)(
+    'keeps the picture and its position after %s and drops it on Back or successful publication',
+    async (way) => {
+        send.mockImplementation(async () => answer({ photos: [] }));
+        const { panel, open, reopen } = await gallery();
+        const image = () => panel.querySelector('.photo-large');
+        await pick(panel);
+        await vi.waitFor(() => expect(panel.querySelector('.photo-expand')).toBeTruthy());
+        await click(panel, '.photo-expand');
+        await click(panel, '.hit');
+        await click(panel, '.photo-actions .primary');
+        await reopen(way);
+        expect(image()?.getAttribute('src')).toBe('blob:preview');
+        expect(panel.querySelector<HTMLInputElement>('input[type=range]')?.value).toBe('100');
+        await click(panel, '.photo-actions .outline');
+        expect(image()).toBeNull();
+        expect(revoke).toHaveBeenCalledWith('blob:preview');
+        await reopen();
+        expect(image()).toBeNull();
+        await pick(panel);
+        await vi.waitFor(() => expect(image()).toBeTruthy());
+        send.mockResolvedValueOnce(answer(photo, 201));
+        await click(panel, '.photo-actions .primary');
+        await vi.waitFor(() => expect(panel.querySelector('dialog')).toBeNull());
+        await open();
+        expect(image()).toBeNull();
+    },
+);
+
+it('retries only the pictures the server has not yet accepted, releasing their addresses on page exit', async () => {
+    send.mockImplementation(async () => answer({ photos: [] }));
+    const { panel, reopen } = await gallery();
+    await pick(panel, 2);
+    await vi.waitFor(() => expect(panel.querySelector('.photo-expand')).toBeTruthy());
+    send.mockResolvedValueOnce(answer(photo, 201)).mockResolvedValueOnce(answer({}, 503));
+    await click(panel, '.photo-actions .primary');
+    await vi.waitFor(() => expect(panel.querySelector('[role=alert]')).toBeTruthy());
+    expect(panel.querySelector('.photo-large')?.getAttribute('alt')).toBe('camera-1.jpg');
+    await reopen();
+    expect(panel.querySelector('.photo-large')?.getAttribute('alt')).toBe('camera-1.jpg');
+    expect(panel.querySelector('.photo-nav button')).toBeNull();
+    const released = revoke.mock.calls.length;
+    unmountPages();
+    expect(revoke).toHaveBeenCalledTimes(released + 1);
+});
+
+it('does not transfer a closed selection to another signed-in session', async () => {
+    send.mockImplementation(async () => answer({ photos: [] }));
+    const { panel, open } = await gallery();
+    await pick(panel);
+    await vi.waitFor(() => expect(panel.querySelector('.photo-large')).toBeTruthy());
+    dismissDialog(panel.querySelector('dialog')!, 'escape');
+    await vi.waitFor(() => expect(panel.querySelector('dialog')).toBeNull());
+    window.dispatchEvent(new StorageEvent('storage', { key: 'turlink-account' }));
+    await open();
+    expect(panel.querySelector('.photo-large')).toBeNull();
+    expect(panel.querySelector('input[type=file]')).toBeTruthy();
+});
+
+it('keeps a refused private upload for an explicit retry through reopening', async () => {
+    send.mockImplementation(async () => answer({ photos: [] }));
+    const { panel, reopen } = await gallery('plan');
+    send.mockResolvedValueOnce(answer({}, 503));
+    await pick(panel);
+    await vi.waitFor(() => expect(panel.querySelector('[role=alert]')).toBeTruthy());
+    await reopen();
+    expect(panel.querySelector('.photo-actions .primary')?.textContent).toBe(nb['community.photos.retry']);
+    send.mockResolvedValueOnce(answer(photo, 201));
+    await click(panel, '.photo-actions .primary');
+    await vi.waitFor(() => expect(panel.querySelector('.photo-large')).toBeTruthy());
+    await reopen();
+    expect(panel.querySelector('input[type=file]')).toBeTruthy();
+    expect(send.mock.calls.filter(([, request]) => request?.method === 'POST')).toHaveLength(2);
+});
+
+async function movePin(panel: HTMLElement, metres: string) {
+    await vi.waitFor(() => expect(panel.querySelectorAll('.photo-actions .outline')).toHaveLength(2));
+    await click(panel, '.photo-actions button:nth-child(2)');
+    const slider = panel.querySelector<HTMLInputElement>('[type=range]')!;
+    slider.value = metres;
+    slider.dispatchEvent(new Event('input'));
+    await nextTick();
+}
+
+it('keeps independent edits when the carousel opens a different photo on the same route', async () => {
+    send.mockImplementation(async () => answer({ photos: [photo, { ...photo, id: other.id }] }));
+    const { panel, reopen } = await gallery('route', true);
+    const slider = () => panel.querySelector<HTMLInputElement>('[type=range]');
+    await movePin(panel, '100');
+    await reopen('escape', 2);
+    expect(slider()).toBeNull();
+    await movePin(panel, '300');
+    await reopen('close', 1);
+    expect(slider()?.value).toBe('100');
+    await click(panel, '.photo-actions .outline');
+    await reopen('backdrop', 2);
+    expect(slider()?.value).toBe('300');
+    await reopen('close', 1);
+    expect(slider()).toBeNull();
+});
+
+it('keeps the last edit if the placement calculator fails on reopening', async () => {
+    send.mockImplementation(async () => answer({ photos: [photo] }));
+    const { panel, reopen } = await gallery('plan');
+    await click(panel, '.photo-grid button');
+    await movePin(panel, '100');
+    vi.mocked(positioner).mockRejectedValueOnce(new Error('Unavailable'));
+    await reopen();
+    expect(panel.querySelector('[role=alert]')).toBeTruthy();
+    await reopen();
+    expect(panel.querySelector<HTMLInputElement>('[type=range]')?.value).toBe('100');
+});
+
+it('does not consume a saved pin if the gallery closes while placement is loading', async () => {
+    send.mockImplementation(async () => answer({ photos: [photo] }));
+    const { panel, open } = await gallery('plan');
+    await click(panel, '.photo-grid button');
+    await movePin(panel, '100');
+    async function dismiss() {
+        dismissDialog(panel.querySelector('dialog')!, 'escape');
+        await vi.waitFor(() => expect(panel.querySelector('dialog')).toBeNull());
+    }
+    await dismiss();
+    const loading = Promise.withResolvers<void>();
+    const started = Promise.withResolvers<void>();
+    vi.mocked(positioner).mockImplementationOnce(async (route) => {
+        started.resolve();
+        await loading.promise;
+        return positioner(route);
+    });
+    await click(panel, '[data-testid=open-route-photos]');
+    await started.promise;
+    await dismiss();
+    loading.resolve();
+    await open();
+    expect(panel.querySelector<HTMLInputElement>('[type=range]')?.value).toBe('100');
+});
+
+it('restores a position edit only while the owner still has that same saved pin', async () => {
+    let row = photo;
+    send.mockImplementation(async () => answer({ photos: [row] }));
+    const { panel, reopen } = await gallery('plan');
+    await click(panel, '.photo-grid button');
+    await movePin(panel, '100');
+    const slider = () => panel.querySelector<HTMLInputElement>('[type=range]');
+    await reopen();
+    expect(slider()?.value).toBe('100');
+    row = { ...row, lon: 10.0005 };
+    await reopen();
+    expect(slider()).toBeNull();
 });

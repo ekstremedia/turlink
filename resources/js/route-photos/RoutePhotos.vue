@@ -3,10 +3,17 @@
 export { default as ReportDialog } from '../components/routes/ReportDialog.vue';
 export { default as PlacementMap } from './PhotoMap.vue';
 export { positioner as measurePlacement } from './prepare';
+
+/** One pending upload per destination, and a separate position edit for each owned photo. */
+export interface PhotoDraft {
+    upload?: { files: File[]; images: Awaited<ReturnType<typeof prepare>>[]; current: number };
+    edits: Map<string, { photo: Pick<Photo, 'lon' | 'lat' | 'method'>; place: PhotoPlace | null }>;
+}
 </script>
 
 <script setup lang="ts">
 // One route, one active position. Neither the photo grid nor the full image loads with the map.
+import type { useDialogDraft } from '../dialog-draft';
 import { atMarker } from './place';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, useTemplateRef, watch } from 'vue';
 import PhotoMap from './PhotoMap.vue';
@@ -36,6 +43,7 @@ import '../../css/route-photos.css';
 
 const props = defineProps<{
     target: PhotoTarget;
+    drafts?: ReturnType<typeof useDialogDraft<PhotoDraft>>;
     route: PhotoRoute;
     title?: string;
     canLocate?: boolean;
@@ -173,6 +181,67 @@ const distance = computed(() => {
     });
 });
 
+// The same gallery also opens from individual place pins. Each is its own publication target.
+function draftKey() {
+    const { kind, id, revision, place } = props.target;
+    return JSON.stringify([session.value?.id, kind, id, revision, place?.place_kind, place?.lon, place?.lat]);
+}
+function dismiss() {
+    if (mapping.value) return leaveMap();
+    if (busy.value || preparing.value) return;
+    const photo = active.value;
+    if (props.drafts && session.value?.current() && (pending.value.length || mode.value === 'edit')) {
+        const key = draftKey();
+        const saved: PhotoDraft = props.drafts.get(key) ?? { edits: new Map() };
+        if (pending.value.length) {
+            saved.upload = {
+                files: pending.value,
+                images: previews.value.map(({ image }) => image),
+                current: current.value,
+            };
+        } else if (photo) {
+            const { id, lat, lon, method } = photo;
+            saved.edits.set(id, { photo: { lat, lon, method }, place: draft.value });
+        }
+        props.drafts.keep(key, saved);
+    }
+    close();
+}
+async function restore(account: Account) {
+    const saved = props.drafts?.get(draftKey());
+    if (!saved || !account.current()) return false;
+    // The carousel and map name a photo. A generic gallery opening resumes the latest edit.
+    const selected = props.selectedId ?? props.initialIds?.[0];
+    const upload = saved.upload;
+    if (upload && (!selected || !saved.edits.has(selected))) {
+        if (upload.images.length) position.value = await positioner(props.route);
+        if (!open.value || !account.current()) return false;
+        pending.value = upload.files;
+        previews.value = upload.images.map((image) => ({ image, url: URL.createObjectURL(image.blob) }));
+        review(upload.current);
+        if (!isPublic.value) progress.value = t('community.photos.skipped', { count: upload.files.length });
+        delete saved.upload;
+        return true;
+    }
+    const id = selected ?? [...saved.edits.keys()].at(-1);
+    if (!id || !saved.edits.has(id)) return false;
+    const row = owned.value.get(id);
+    if (!row || !savedPosition(row)) {
+        saved.edits.delete(id);
+        return false;
+    }
+    await select(row);
+    // The placement helper can fail or arrive after another dismissal. Keep the edit for a retry.
+    if (open.value && account.current() && position.value) edit();
+    return true;
+}
+function savedPosition(row: Photo) {
+    const saved = props.drafts?.get(draftKey())?.edits.get(row.id);
+    if (!saved) return;
+    const { lat, lon, method } = saved.photo;
+    if (row.lat === lat && row.lon === lon && row.method === method && !row.place_kind) return saved;
+}
+
 let published: Photo[] | undefined;
 function close() {
     if (!open.value) return;
@@ -180,13 +249,15 @@ function close() {
     open.value = false;
     void nextTick(async () => {
         if (canMove(panel.value)) await settled(panel.value);
+        discard();
         if (published) emit('changed', published);
         emit('close');
     });
 }
 function retire() {
+    props.drafts?.reset();
+    discard();
     mine.value = [];
-    pending.value = [];
     session.value = undefined;
     close();
 }
@@ -212,6 +283,7 @@ async function start() {
         if (!open.value) return;
         mine.value = rows;
         gallery.value = shared;
+        if (account && (await restore(account))) return;
     } catch (error) {
         unavailable.value = true;
         problem.value = words.value ? reason(error) : t('photos.failed');
@@ -396,7 +468,7 @@ async function choose() {
         // Prepare sequentially. Keep compressed blobs for publication, never full-size camera bitmaps.
         for (const file of files) {
             const image = await prepare(file, props.route);
-            if (!open.value) return;
+            if (life.signal.aborted) return;
             const marker = props.target.place;
             if (marker) {
                 image.place = {
@@ -406,6 +478,7 @@ async function choose() {
                     alongM: image.nearest(marker)?.alongM ?? NaN,
                 };
                 await image.check(image.place);
+                if (life.signal.aborted) return;
             }
             previews.value = [...previews.value, { image, url: URL.createObjectURL(image.blob) }];
         }
@@ -427,6 +500,7 @@ async function upload(files: File[]) {
     busy.value = uploading.value = true;
     completed.value = 0;
     let skipped = 0;
+    const finished = new Set<number>();
     const added: Photo[] = [];
     for (const [i, file] of files.entries()) {
         if (!account.current() || !open.value) break;
@@ -437,6 +511,7 @@ async function upload(files: File[]) {
             const photo = await savePhoto(account, props.target, prepared, prepared.place, prepared.check);
             if (!account.current()) break;
             mine.value = [photo, ...mine.value];
+            finished.add(i);
             added.push(photo);
             completed.value++;
         } catch (error) {
@@ -446,6 +521,8 @@ async function upload(files: File[]) {
                 skipped += files.length - i - 1;
                 break;
             }
+            // Invalid or hidden private files were never ready to send.
+            if (!isPublic.value) finished.add(i);
         }
     }
     progress.value = skipped && files.length > 1 ? t('community.photos.skipped', { count: skipped }) : '';
@@ -460,10 +537,21 @@ async function upload(files: File[]) {
         if (!isPublic.value && files.length === 1) await select(added[0]);
     }
     uploading.value = false;
-    discard();
+    if (!account.current() || !open.value) return;
+    // A partial failure must not send an accepted picture again on retry.
+    pending.value = files.filter((_, index) => !finished.has(index));
+    previews.value = previews.value.filter(({ url }, index) => {
+        if (!finished.has(index)) return true;
+        URL.revokeObjectURL(url);
+        return false;
+    });
+    review(Math.max(0, Math.min(current.value, pending.value.length - 1)));
 }
 function edit() {
-    draft.value = placed.value ?? position.value!.at(0);
+    const row = active.value!;
+    const saved = savedPosition(row);
+    draft.value = saved ? saved.place : (placed.value ?? position.value!.at(0));
+    props.drafts?.get(draftKey())?.edits.delete(row.id);
     mode.value = 'edit';
     problem.value = '';
 }
@@ -509,11 +597,7 @@ async function apply() {
 </script>
 
 <template>
-    <AppDialog
-        :open="open"
-        :title="mapping ? t('community.photos.edit') : t('photos.button')"
-        @close="mapping ? leaveMap() : close()"
-    >
+    <AppDialog :open="open" :title="mapping ? t('community.photos.edit') : t('photos.button')" @close="dismiss">
         <div
             ref="panel"
             class="route-photos"
@@ -888,13 +972,14 @@ async function apply() {
                         class="btn outline"
                         @click="
                             discard();
+                            progress = problem = '';
                             focus('.photo-actions .primary');
                         "
                     >
                         {{ t('community.editor.back') }}
                     </button>
                     <button
-                        v-if="!target.place && draft?.method !== 'gps' && position?.lengthM"
+                        v-if="preview && !target.place && draft?.method !== 'gps' && position?.lengthM"
                         type="button"
                         class="btn outline photo-clear"
                         :disabled="!draft || busy"
@@ -923,7 +1008,7 @@ async function apply() {
                         :aria-describedby="noteId"
                         @click="upload(pending)"
                     >
-                        {{ t('community.photos.publish') }}
+                        {{ isPublic ? t('community.photos.publish') : t('community.photos.retry') }}
                     </button>
                 </template>
                 <template v-else-if="mine.length < MAX_PHOTOS">

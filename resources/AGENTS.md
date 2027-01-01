@@ -20,6 +20,12 @@ styles and texts inside the program, so `make dev` does not update them. `make s
   visible when closed. Give it an accessible name. Open to flags and full language names, with a check beside the
   current language. Bokmål and Nynorsk share the Norwegian flag.
 
+## Dialogs
+
+A dialog with fields keeps what was entered when it closes, and empties once it has been sent. Cancel clears it. Passwords and confirmations of a deletion always start empty.
+
+Use `useDialogDraft` in the form or its parent. Keep a separate draft for each item, in memory only.
+
 ## Motion
 
 - There is one curve and three lengths, in `css/tokens.css` and `js/motion.ts`. A test refuses any other in `css/`.
