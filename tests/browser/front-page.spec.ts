@@ -676,7 +676,9 @@ for (const theme of ['dark', 'light'] as const) {
                     button.after(refusal);
                 });
                 // The line of `.enter-forgot` is as tall as its target and touches the button. Its link is judged.
-                const parts = await page.locator('.quiet-main :is(a:not(.btn), p:not(.enter-forgot)):visible').all();
+                const parts = await page
+                    .locator('.quiet-main :is(a:not(.btn), p:not(.enter-forgot, .sr-only)):visible')
+                    .all();
                 expect(parts.length, path).toBeGreaterThan(1);
                 for (const part of parts) {
                     const text = (await part.textContent())!.trim();

@@ -21,7 +21,8 @@
         linear-gradient(
             0deg,
             color-mix(in srgb, var(--base) 96%, transparent),
-            color-mix(in srgb, var(--base) var(--veil-foot), transparent) calc(max(7%, 64px) + 5 * var(--extra)),
+            color-mix(in srgb, var(--base) var(--veil-foot), transparent)
+                calc(max(7%, var(--foot, 64px)) + 5 * var(--extra)),
             transparent calc(max(24%, 150px) + 8 * var(--extra))
         );
 }
@@ -172,6 +173,12 @@
     }
     .ridge::before {
         mask-image: linear-gradient(black 75%, transparent);
+    }
+}
+/* The links at the foot need three rows here, and the shade goes as high. */
+@media (max-width: 359.98px) {
+    .front {
+        --foot: 108px;
     }
 }
 /* On a phone held sideways the button and the hiker fit beside one another. */

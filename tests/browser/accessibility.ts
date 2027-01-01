@@ -475,7 +475,14 @@ export function faintControls(page: Page, within = 'body') {
             );
             const drawing = element.querySelector('svg');
             if (words || !drawing || !seen(drawing)) continue;
-            const ground = behind(drawing);
+            // A chosen button can have its ground as a part of its own, which glides from one button to the next.
+            const plate = [...element.querySelectorAll<HTMLElement>('[aria-hidden="true"]:not(svg)')].find(
+                (one) =>
+                    !one.childElementCount &&
+                    one.getBoundingClientRect().width >= drawing.getBoundingClientRect().width &&
+                    (parse(getComputedStyle(one).backgroundColor)[3] ?? 1) === 1,
+            );
+            const ground = behind(plate ?? drawing);
             const inks = [
                 ...drawing.querySelectorAll('path, circle, rect, line, polyline, polygon, use'),
                 drawing,
