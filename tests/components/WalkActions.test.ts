@@ -37,6 +37,7 @@ function setup() {
                 current: () => true,
                 done: vi.fn(),
                 editWalk: vi.fn(),
+                shown: vi.fn(),
                 draft,
             });
             provide(storyKey, {
@@ -44,6 +45,7 @@ function setup() {
                 map: shallowRef(null),
                 cursor: { distance: ref(0) },
                 manage,
+                loadPanel: vi.fn(),
             } as never);
             return () => h(WalkActions as never, { track: { pointCount: 0 } });
         },
@@ -86,6 +88,33 @@ it('retains only in memory until save, then starts again with the saved walk', a
     trip.value = { ...trip.value, name: 'Latest' };
     await open();
     expect(name()).toBe('Latest');
+});
+
+it('answers a walk without a name at the field, and keeps the focus through a save that fails', async () => {
+    const { review, open, field, type, save } = setup();
+    await open();
+    const done = field('[data-testid="save-walk"]');
+    const name = field('[data-testid="walk-name"]');
+    type('  ');
+    await nextTick();
+    done.focus();
+    await save();
+    await nextTick();
+    expect(review).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(name);
+    const error = () => document.getElementById(name.getAttribute('aria-describedby') ?? '');
+    expect([name.getAttribute('aria-invalid'), error()?.textContent?.trim()]).toEqual(['true', 'Skriv et navn.']);
+    // It is read with the field. Only where the focus was there already is it said by itself.
+    expect(error()?.getAttribute('role')).toBeNull();
+    type('Shore');
+    await nextTick();
+    expect(name.getAttribute('aria-invalid')).toBeNull();
+    review.mockResolvedValueOnce({ status: 503 });
+    done.focus();
+    await save();
+    expect(done.disabled).toBe(true);
+    await vi.waitFor(() => expect(done.disabled).toBe(false));
+    expect(document.activeElement).toBe(done);
 });
 
 it('preserves the device draft on failure and discards it with newer edits on Cancel', async () => {

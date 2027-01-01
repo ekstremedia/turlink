@@ -76,16 +76,19 @@ pub(crate) async fn list(sender: Option<i64>) -> laravel::Result<Value> {
 pub(crate) async fn one(id: Uuid, sender: Option<i64>) -> laravel::Result<Value> {
     let walk = waiting(Some(id), sender).await?.pop().or_abort(404)?;
     let version = walk.id;
-    let (DbJson(mut details), DbJson(line)) = db::query!(
+    let (DbJson(mut details), DbJson(line), has_photo_texts) = db::query!(
         "SELECT jsonb_build_object('author', metadata->'author', 'licence', metadata->'licence',
                 'description', metadata->'description', 'places', metadata->'places', 'duration_s', metadata->'duration_s',
                 'ascent_m', metadata->'ascent_m', 'month', metadata->'month', 'walked_on', metadata->'walked_on',
                 'months', metadata->'months', 'revision', revision, 'suitable', metadata->'suitable',
-                'access', metadata->'access', 'changes', metadata->'changes',
-                'credit', route_credit(metadata->'credit', true)), follow_line
+                'access', metadata->'access', 'changes', metadata->'changes', 'locale', locale,
+                'credit', route_credit(metadata->'credit', true)), follow_line,
+                {sender}::bigint IS NULL AND EXISTS (
+                    SELECT FROM route_photos p WHERE p.edition = {version} AND p.review IS NULL AND p.description IS NOT NULL
+                )
            FROM contributed_route_versions WHERE id = {version}"
     )
-    .select_one_as::<(DbJson<Value>, FollowLine)>()
+    .select_one_as::<(DbJson<Value>, FollowLine, bool)>()
     .await?
     .or_abort(404)?;
     present_changes(&mut details);
@@ -95,7 +98,7 @@ pub(crate) async fn one(id: Uuid, sender: Option<i64>) -> laravel::Result<Value>
     let mut result = json!(told(&walk)?.summary);
     result["end"] = json!(walk.preview.0.last());
     result["covers_route"] = json!(true);
-    Ok(json!({
+    let mut preview = json!({
         "id": id,
         "revision": version.to_string(),
         "waiting": true,
@@ -104,5 +107,9 @@ pub(crate) async fn one(id: Uuid, sender: Option<i64>) -> laravel::Result<Value>
         "preview": {"lines": [walk.preview.0], "partial": false},
         "community": details,
         "lines": [line.into_iter().map(|(lon, lat, _)| [lon, lat]).collect::<Vec<_>>()],
-    }))
+    });
+    if has_photo_texts {
+        preview["has_photo_texts"] = json!(true);
+    }
+    Ok(preview)
 }

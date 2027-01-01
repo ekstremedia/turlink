@@ -1,8 +1,8 @@
 <script setup vapor lang="ts">
 // The radar's next two hours in the forecast panel (`map-weather-nowcast`), under the weather now: one sentence
-// (`weather/rain.ts`) and a bar with the times under it. A step's height and shade say dry, light, moderate or heavy;
+// (`weather/rain.ts`) and a bar with the times under it. A step's height says dry, light, moderate or heavy;
 // where no step is, only the bar's ground shows, which is not dry. The bar is hidden from a screen reader: the sentence
-// says it. Reserve the bar while waiting. A phone gives the space back to the days if there is no chart to draw.
+// says it, and one more, for it alone, how heavy it gets and when. Reserve the bar while waiting. A phone gives the space back to the days if there is no chart to draw.
 // `rain` is absent while it is not yet known, and `null` where it is not to be had.
 //
 // Beside the sentence stands a switch for the precipitation radar on the map (`map-weather-radar`, R54), where the map's code has
@@ -12,7 +12,7 @@ import { useI18n } from '../../i18n';
 import { useLeaving } from '../../motion';
 import { foldSection } from '../../motion-places';
 import { weatherFormat } from '../../weather/format';
-import { AHEAD_MS, bars, outlook, panelSentence, type Rain } from '../../weather/rain';
+import { AHEAD_MS, bars, outlook, panelSentence, peakSentence, type Rain } from '../../weather/rain';
 import AppIcon from '../ui/AppIcon.vue';
 
 const props = defineProps<{ rain?: Rain | null; now: number; radar?: { on: boolean; offer: boolean } }>();
@@ -21,6 +21,8 @@ const i18n = useI18n();
 const { clock } = weatherFormat(i18n);
 
 const words = computed(() => (props.rain === undefined ? '' : panelSentence(i18n, props.rain, props.now)));
+/** What the bar's heights say. */
+const peak = computed(() => peakSentence(i18n, props.rain ?? null, props.now));
 
 /** The half hours under the bar, clear of "Now" at its start and of its end. */
 function halfHours(now: number) {
@@ -73,6 +75,7 @@ const percent = (share: number) => `${(share * 100).toFixed(2)}%`;
                 <AppIcon name="cloud-rain" /><span>{{ i18n.t('weather.box.radar') }}</span><i aria-hidden="true"></i>
             </button>
         </div>
+        <p v-if="peak" class="sr-only" data-testid="map-weather-nowcast-peak">{{ peak }}</p>
         <div ref="row" class="wx-nowcast-row" :class="{ 'is-empty': empty }" aria-hidden="true">
             <div v-if="shown" ref="plot" class="wx-nowcast-plot comes" :inert="leaving">
                 <div class="wx-nowcast-bar">

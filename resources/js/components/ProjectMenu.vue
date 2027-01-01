@@ -1,8 +1,9 @@
 <script setup vapor lang="ts">
 // Named files are local to this browser. Save As switches projects, a copy stays in the library,
 // and the automatic draft has its own restore/remove controls. This dialog loads on first use.
-import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, ref, shallowRef, useId, useTemplateRef, watch } from 'vue';
 import { useDialogDraft } from '../dialog-draft';
+import { giveFocus, holdFocus, keepInSight } from '../focus';
 import type { SavedCopy } from '../gpx/saved';
 import type { StoredInfo } from '../gpx/storage';
 import { useI18n } from '../i18n';
@@ -19,6 +20,8 @@ const { t, date } = useI18n();
 const { projects, project, projectDirty, saving, removing, restoring, problem } = props.keep;
 const busy = computed(() => saving.value || removing.value || restoring.value);
 const field = useTemplateRef<HTMLInputElement>('field');
+const question = useId();
+const problemId = useId();
 const name = ref('');
 // The page gives each open file its own menu, even when the names of two files match.
 const drafts = useDialogDraft<string>(() => {
@@ -48,7 +51,13 @@ const title = computed(() => {
 });
 
 const exists = (value: string) => projects.value.some((item) => item.name === value);
-const taken = computed(() => exists(name.value.trim()));
+// The name that is being saved is in the list a moment before the dialog has closed. It is not taken by another.
+const sending = ref(false);
+const taken = computed(() => !sending.value && exists(name.value.trim()));
+// The button answers also when the name is missing: the field says so, and has the keyboard.
+const missing = ref(false);
+watch(name, (now) => now.trim() && (missing.value = false));
+const fault = computed(() => (taken.value ? t('gpx.menu.taken') : missing.value && t('gpx.menu.name_missing')));
 
 /** A suggestion that can be accepted immediately, even if there are already several copies. */
 function suggestedName(action: ProjectAction) {
@@ -67,6 +76,8 @@ watch(
     async (action) => {
         if (!action) return;
         view.value = action;
+        sending.value = false;
+        missing.value = false;
         deleting.value = null;
         failed.value = false;
         if (action === 'open') {
@@ -84,25 +95,53 @@ watch(
     { immediate: true },
 );
 
+// The question stands in the place of the list. The keyboard goes to its safe answer, and back to the row it was about or,
+// once that is gone, to the first one left.
+watch(deleting, async (item, was) => {
+    await nextTick();
+    giveFocus(
+        item
+            ? ['[data-project=cancel]']
+            : [`[data-id="${was?.id}"] [data-project=remove]`, '[data-project=open]', '[data-project=pick]'],
+    );
+});
+
 async function submit() {
     const value = name.value.trim();
-    if (!value || taken.value || busy.value) return;
+    if (!value) {
+        // Away first: the same refusal twice is said twice.
+        missing.value = false;
+        await nextTick();
+        missing.value = true;
+        await nextTick();
+        const input = field.value;
+        if (!input) return;
+        input.focus();
+        // In the lowest windows the message would end below the edge of the dialog.
+        return void keepInSight(input, document.getElementById(problemId) ?? input);
+    }
+    if (taken.value || busy.value || sending.value) return;
+    sending.value = true;
+    failed.value = false;
     const save =
         view.value === 'copy' ? props.keep.duplicate : view.value === 'save-as' ? props.keep.saveAs : props.keep.save;
     failed.value = !(await save(value));
-    if (!failed.value) {
+    if (failed.value) sending.value = false;
+    else {
         drafts.clear(key);
         emit('close');
     }
 }
 
 async function saveAndContinue() {
+    failed.value = false;
     failed.value = !(await props.keep.save());
     if (!failed.value && !projectDirty.value) emit('close', true);
 }
 
 async function remove() {
     if (!deleting.value) return;
+    failed.value = false;
     failed.value = !(await props.keep.deleteProject(deleting.value.id, deleting.value.savedAt));
     if (!failed.value) deleting.value = null;
 }
@@ -125,24 +164,38 @@ function close(cancel = false) {
 <template>
     <AppDialog :open="!!action" :title="title" @close="close()">
         <div v-if="deleting" class="project-dialog comes from-right">
-            <p class="case-note">{{ t('gpx.menu.confirm_remove', { name: deleting.name }) }}</p>
+            <p :id="question" class="case-note">{{ t('gpx.menu.confirm_remove', { name: deleting.name }) }}</p>
             <div class="row confirm">
-                <button type="button" class="btn outline" :disabled="busy" data-project="cancel" @click="close(true)">
+                <button
+                    type="button"
+                    class="btn outline"
+                    :disabled="busy"
+                    :aria-describedby="question"
+                    data-project="cancel"
+                    @click="close(true)"
+                >
                     {{ t('gpx.edit.cancel') }}
                 </button>
-                <button type="button" class="btn danger" :disabled="busy" data-project="confirm-remove" @click="remove">
+                <button
+                    type="button"
+                    class="btn danger"
+                    :disabled="busy"
+                    data-project="confirm-remove"
+                    @click="holdFocus($event.target, remove())"
+                >
                     {{ t('gpx.menu.remove') }}
                 </button>
             </div>
         </div>
         <div v-else-if="view === 'open'" class="project-dialog comes">
             <p class="case-note">{{ projects.length ? t('gpx.menu.local') : t('gpx.menu.empty') }}</p>
-            <div v-for="item in projects" :key="item.id" class="project-row">
+            <div v-for="item in projects" :key="item.id" class="project-row" :data-id="item.id">
                 <button
                     type="button"
                     class="open-item"
                     data-project="open"
                     :disabled="busy"
+                    :aria-current="item.id === project?.id || undefined"
                     @click="
                         emit('close');
                         emit('open', item.id);
@@ -194,12 +247,23 @@ function close(cancel = false) {
                 >
                     {{ t('gpx.menu.discard') }}
                 </button>
-                <button type="button" class="btn primary" :disabled="busy" data-project="save" @click="saveAndContinue">
+                <button
+                    type="button"
+                    class="btn primary"
+                    :disabled="busy"
+                    data-project="save"
+                    @click="holdFocus($event.target, saveAndContinue())"
+                >
                     {{ t('gpx.menu.save') }}
                 </button>
             </div>
         </div>
-        <form v-else class="project-dialog comes" @submit.prevent="submit">
+        <form
+            v-else
+            class="project-dialog comes"
+            novalidate
+            @submit.prevent="holdFocus(($event as SubmitEvent).submitter, submit(), [() => field])"
+        >
             <p class="case-note">{{ view === 'copy' ? t('gpx.menu.copy_hint') : t('gpx.menu.local') }}</p>
             <label class="field">
                 {{ t('gpx.menu.name') }}
@@ -213,20 +277,17 @@ function close(cancel = false) {
                         maxlength="120"
                         data-project="name"
                         :readonly="busy"
+                        :aria-invalid="!!fault || undefined"
+                        :aria-describedby="fault ? problemId : undefined"
                     />
                 </span>
             </label>
-            <SaidLine :text="taken && t('gpx.menu.taken')" class="field-error" role="alert" />
+            <SaidLine :id="problemId" :text="fault" class="field-error" role="alert" />
             <div class="row confirm">
                 <button type="button" class="btn outline" :disabled="busy" data-project="cancel" @click="close(true)">
                     {{ t('gpx.edit.cancel') }}
                 </button>
-                <button
-                    type="submit"
-                    class="btn primary"
-                    :disabled="!name.trim() || taken || busy"
-                    data-project="submit"
-                >
+                <button type="submit" class="btn primary" :disabled="taken || busy" data-project="submit">
                     {{ view === 'copy' ? t('gpx.menu.copy') : t('gpx.menu.save') }}
                 </button>
             </div>

@@ -78,6 +78,14 @@
 :root[data-flip] .daylight::before {
     background-image: var(--daylight), var(--sunset);
 }
+/* Where the system sets the colours it takes the veils' place away: words get a ground of their own there, icons do not. */
+@media (forced-colors: active) {
+    .ridge,
+    .sun {
+        /* Over each page's own rules for the sun. */
+        display: none !important;
+    }
+}
 /* The disk slips behind the ridge. Keep its glow above both photos so the blue sky never tints it. */
 .sun {
     z-index: -1;

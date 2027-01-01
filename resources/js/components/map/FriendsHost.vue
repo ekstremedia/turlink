@@ -6,7 +6,7 @@ import { usePanelTexts } from './panel-texts';
 import type { Controller } from '../../record/controller';
 import AppDialog from '../ui/AppDialog.vue';
 import { shareSheetSource } from './share-sheet-source';
-import { focusTestId } from './screen';
+import { focusTestId, useSlowMapLoad } from './screen';
 
 const props = defineProps<{
     ctl: Controller;
@@ -32,6 +32,8 @@ const loadTexts = source(async () => {
 const View = shallowRef<Component | null>(null);
 const LiveView = shallowRef<typeof import('../LiveWalks.vue')>();
 const failed = ref(false);
+/** Said only when it takes time, in a region that was there before its words: many screen readers pass over one that was not. */
+const slow = useSlowMapLoad(() => !View.value && !failed.value);
 const liveFailed = ref(false);
 let controlsTimer: ReturnType<typeof setTimeout> | undefined;
 /** Close Friends before opening a second dialog so the upload control gets keyboard focus. */
@@ -142,7 +144,8 @@ onMounted(() => {
                     {{ t('map.note.tiles_retry') }}
                 </button>
             </template>
-            <p v-else role="status">{{ t('map.menu.friends_loading') }}</p>
+            <p v-else>{{ t('map.menu.friends_loading') }}</p>
+            <div class="sr-only" role="status">{{ slow ? t('map.menu.friends_loading') : '' }}</div>
         </div>
     </AppDialog>
 </template>

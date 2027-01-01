@@ -7,7 +7,7 @@
         <p>{{ t["route_page.intro"] }}</p>
         <ul class="route-directory">
             {% for route in page.routes %}
-            <li><a href="{{ route.href }}"><strong>{{ route.title }}</strong>
+            <li><a href="{{ route.href }}"><strong lang="{{ route.lang }}">{{ route.title }}</strong>
                 <span>{{ route.activity }} · {{ route.distance }}</span>{{ icon("chevron-right") }}</a></li>
             {% else %}
             <li>{{ t["route_page.empty"] }}</li>
@@ -51,8 +51,9 @@
                 <h2>{{ t["route_page.photos"] }}</h2>
                 <div class="route-gallery">
                     {% for photo in page.photos %}
-                    <a href="/api/routes/photos/{{ photo }}/image"><img loading="lazy" width="240" height="180"
-                        src="/api/routes/photos/{{ photo }}/thumbnail" alt="{{ t['route_page.photo'] }} {{ loop.index }}"></a>
+                    <a href="/api/routes/photos/{{ photo.id }}/image"><img loading="lazy" width="240" height="180"
+                        src="/api/routes/photos/{{ photo.id }}/thumbnail"
+                        {% if photo.description %}lang="{{ photo.lang }}" alt="{{ photo.description }}"{% else %}alt="{{ t['route_page.photo'] }} {{ loop.index }}"{% endif %}></a>
                     {% endfor %}
                 </div>
             {% endif %}

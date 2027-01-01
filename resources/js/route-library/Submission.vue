@@ -1,14 +1,19 @@
 <script setup lang="ts">
 // The private snapshot stays local until the final confirmation. Revisions begin at the previous public cut.
 import { creditLine } from './credit';
-import { computed, nextTick, reactive, ref, watch } from 'vue';
+import { computed, nextTick, reactive, ref, useTemplateRef, watch } from 'vue';
+import { focusFirst, giveFocus, holdFocus } from '../focus';
 import { useI18n } from '../i18n';
+import { useLeavingRows } from '../motion-places';
+import { DESCRIPTION_LENGTH, oneLine, photoWords } from '../route-photos/words';
 import { profilePaths } from '../record/profile';
 import { distanceKmText, profileSamples } from '../record/format';
 import type { RecordCore } from '../record/core';
 import AppIcon from '../components/ui/AppIcon.vue';
+import SaidLine from '../components/ui/SaidLine.vue';
 import PlaceIcon from '../components/PlaceIcon.vue';
 import AmendmentItem from './AmendmentItem.vue';
+import PlanField from './PlanField.vue';
 import PreviewMap from './PreviewMap.vue';
 import WalkDate from './WalkDate.vue';
 import { amendmentSummary, changedLine, changedPlaces, historyLines } from './revision-diff';
@@ -137,6 +142,8 @@ function initialSelection() {
 }
 const selected = ref(initialSelection());
 const selectedPhotos = ref<string[]>([]);
+/** What the walker wrote here about a photo, by its id. The album keeps its own words. */
+const photoTexts = ref<Record<string, string>>({});
 // Only fields, never the source line, preview or permission to override a hidden-zone warning.
 // Restore them together before installing the watchers that reset choices on the next edit.
 const fields = reactive({
@@ -147,6 +154,7 @@ const fields = reactive({
     placePage,
     selected,
     selectedPhotos,
+    photoTexts,
     joined,
     confirmedJoins,
     activity,
@@ -208,18 +216,35 @@ const availablePhotos = computed(() => {
     if (!recording) return linePhotos.value;
     // A marker can be off the line. The album and the walk are separate reads, so check the pin too.
     const attached = props.photos?.filter((photo) =>
-        selected.value.some((i) => {
-            const place = route.places[i]!;
-            return (
-                recording.placeIds[i] === photo.place_id &&
-                place.kind === photo.place_kind &&
-                place.lon === photo.lon &&
-                place.lat === photo.lat
-            );
-        }),
+        selected.value.some((i) => recording.placeIds[i] === photo.place_id && isFrom(photo, route.places[i]!)),
     );
     return [...linePhotos.value, ...(attached ?? [])];
 });
+type Photo = import('../route-photos/client').Photo;
+function isFrom({ place_kind, lon, lat }: Photo, place: Place) {
+    return place.kind === place_kind && place.lon === lon && place.lat === lat;
+}
+const placeName = (place: Place) => place.name || t(`trip.story.${place.kind}`);
+/** What will be said of a photo in public: what was written here, or else the words it has in the album. */
+const wordsOf = ({ id, description }: Photo) => photoTexts.value[id] ?? description ?? '';
+const photoSrc = ({ id }: Photo) => `/account/route-photos/${id}/thumbnail`;
+/** The photos that go along, each with its number among those offered. */
+const chosenPhotos = computed(() =>
+    availablePhotos.value
+        .map((photo, i) => ({ photo, number: i + 1 }))
+        .filter(({ photo }) => selectedPhotos.value.includes(photo.id)),
+);
+const textRows = useLeavingRows(
+    () => chosenPhotos.value,
+    ({ photo }) => photo.id,
+    useTemplateRef<HTMLElement>('texts'),
+);
+function photoName(photo: Photo, number: number) {
+    const place = route.places.find((place) => isFrom(photo, place));
+    return photoWords(t, { description: wordsOf(photo) }, number, availablePhotos.value.length, [
+        place && placeName(place),
+    ]);
+}
 // The fresh album may no longer offer a photo chosen before closing, even on the confirmation step.
 watch(
     availablePhotos,
@@ -290,25 +315,46 @@ const canLoop = computed(() => {
     const [endLon, endLat] = points.value[last.value]!;
     return props.core.distance({ lon, lat }, { lon: endLon, lat: endLat }) <= 50;
 });
-// Jumping ahead must check fields on unmounted steps as well as the final consents.
-const detailsProblem = computed(() => {
-    if (!title.value.trim() || description.value.trim().length > 4000 || (!amendment && route.credit && !note.value))
-        return 'invalid_details';
-    if (finish.value === 'loop' && !canLoop.value) return 'loop_gap';
-    if (
-        typeof minutes.value === 'number' &&
-        (!Number.isInteger(minutes.value) || minutes.value < 1 || minutes.value > 525600)
-    )
-        return 'invalid_time';
-    return '';
-});
+/** The browser shows what was typed for the minutes, but cannot read it as a number. */
+const unreadable = ref(false);
+/** What is wrong with the details. Jumping ahead must check them as well, when their step is not drawn. */
+const faults = computed(() => ({
+    title: !title.value.trim() && t('community.editor.title_missing'),
+    description: description.value.trim().length > 4000 && t('community.editor.description_long'),
+    finish: finish.value === 'loop' && !canLoop.value,
+    minutes:
+        (unreadable.value ||
+            (typeof minutes.value === 'number' &&
+                (!Number.isInteger(minutes.value) || minutes.value < 1 || minutes.value > 525600))) &&
+        t('community.editor.time_whole'),
+    changes: !amendment && !!route.credit && !note.value && t('community.editor.changes_missing'),
+}));
+const faulty = computed(() => Object.values(faults.value).some(Boolean));
+/** Nothing is called wrong before somebody has tried to go on. */
+const tried = ref(false);
+const shownFaults = computed(() => (tried.value ? faults.value : undefined));
+const extra = ref<HTMLDetailsElement>();
+/** Says under each field what is wrong with it, and goes to the first. */
+async function mend() {
+    // Away first: the same refusal twice is said twice.
+    tried.value = false;
+    await nextTick();
+    tried.value = true;
+    await nextTick();
+    const { minutes, changes, ...before } = faults.value;
+    // The additional details replace the other fields while they are open.
+    if (extra.value) extra.value.open = !!minutes && !Object.values(before).some(Boolean);
+    focusFirst(['.route-form [aria-invalid="true"]']);
+}
 const routeProblem = computed(() => length.value <= 0 || last.value - first.value >= 100_000);
 const ready = computed(
     () =>
         !routeProblem.value &&
-        (page.value === 0 || !detailsProblem.value) &&
         (page.value < lastStep ||
-            (accepted.value && (summary.value.placesOnly || walked.value) && (!joins.value.length || joined.value))),
+            (!faulty.value &&
+                accepted.value &&
+                (summary.value.placesOnly || walked.value) &&
+                (!joins.value.length || joined.value))),
 );
 const length = computed(() => along.value[last.value]! - along.value[first.value]!);
 const distance = (m: number) => (m < 1000 ? number(Math.round(m)) + ' m' : distanceKmText(m, number));
@@ -324,6 +370,8 @@ function clampHandle(event: Event, start: boolean) {
     else last.value = Math.max(first.value + 1, handle.valueAsNumber);
     handle.valueAsNumber = start ? first.value : last.value;
 }
+/** Where the focus goes when the button that changed both ends gives way to its opposite, or to none. */
+const TRIMMED = ['.route-caption .publish-reset', '[data-testid="publish-start"]'];
 function resetTrim() {
     [first.value, last.value] = margins.value;
 }
@@ -331,8 +379,9 @@ function go(to: number) {
     if (props.busy || to === page.value) return;
     if (to < 0) return emit('back');
     emit('navigate');
+    const stopped = to > 1 && faulty.value && !routeProblem.value;
     if (to > 0 && routeProblem.value) to = 0;
-    else if (to > 1 && detailsProblem.value) to = 1;
+    else if (stopped) to = 1;
     if (inspectingPlace.value || (to !== 0 && page.value === 0)) {
         inspectingPlace.value = false;
         map.value?.fit();
@@ -340,6 +389,8 @@ function go(to: number) {
     }
     page.value = to;
     accepted.value = walked.value = false;
+    if (stopped) return void mend();
+    unreadable.value = false;
     void nextTick(() => {
         body.value?.scrollTo?.(0, 0);
         step.value?.focus({ preventScroll: true });
@@ -349,7 +400,8 @@ const warning = ref<HTMLElement>();
 watch(
     () => props.zoneWarning,
     (show) => {
-        if (!show) return;
+        // Back to the step the question came from. Sent anyway, the next view takes the focus.
+        if (!show) return void (props.busy || nextTick(() => giveFocus([() => step.value])));
         void nextTick(() => {
             body.value?.scrollTo?.(0, 0);
             warning.value?.focus({ preventScroll: true });
@@ -379,7 +431,15 @@ function submit() {
         accepted: accepted.value,
         walked: !summary.value.placesOnly && walked.value,
         locale: i18n.locale,
-        ...(selectedPhotos.value.length ? { photo_ids: selectedPhotos.value } : {}),
+        // With the words as they were shown, so that nothing else can be published, whatever the album says by now.
+        ...(selectedPhotos.value.length
+            ? {
+                  photo_ids: selectedPhotos.value,
+                  photo_descriptions: Object.fromEntries(
+                      chosenPhotos.value.map(({ photo }) => [photo.id, oneLine(wordsOf(photo)) || null]),
+                  ),
+              }
+            : {}),
         ...plan,
         ...trip,
         ...(trip && joins.value.length ? { join_gaps: true } : {}),
@@ -389,19 +449,19 @@ function submit() {
 }
 </script>
 <template>
-    <form class="route-form" @submit.prevent="submit" data-testid="submit-route">
+    <!-- `novalidate`: the form says itself what is wrong, in the page's language and under the field. -->
+    <form class="route-form" novalidate @submit.prevent="submit" data-testid="submit-route">
         <ol class="publish-steps">
             <li
                 v-for="({ stage, index }, numberIndex) of steps"
                 :key="stage"
-                :aria-current="page === index ? 'step' : undefined"
-                :class="{ complete: page > index }"
+                :class="{ current: page === index, complete: page > index }"
             >
                 <button
                     type="button"
                     :data-testid="'publish-step-' + index"
                     :disabled="busy"
-                    :aria-label="t(`community.editor.${stage}`)"
+                    :aria-current="page === index ? 'step' : undefined"
                     @click="go(index)"
                 >
                     <span
@@ -410,6 +470,7 @@ function submit() {
                         }}</template></span
                     >
                     <b>{{ t(`community.editor.${stage}`) }}</b>
+                    <small v-if="page > index" class="sr-only">{{ t('community.editor.done') }}</small>
                 </button>
             </li>
         </ol>
@@ -445,6 +506,7 @@ function submit() {
                             class="publish-reset"
                             type="button"
                             @click="
+                                holdFocus($event.target, nextTick(), TRIMMED);
                                 first = 0;
                                 last = points.length - 1;
                             "
@@ -455,7 +517,10 @@ function submit() {
                             v-else-if="margins[0] || margins[1] < points.length - 1"
                             class="publish-reset"
                             type="button"
-                            @click="resetTrim"
+                            @click="
+                                holdFocus($event.target, nextTick(), TRIMMED);
+                                resetTrim();
+                            "
                         >
                             {{ t('community.editor.restore_trim') }}
                         </button>
@@ -549,8 +614,12 @@ function submit() {
                             }}
                         </button>
                     </div>
-                    <p v-if="longLeg" class="plan-warning">{{ t('community.editor.long_leg') }}</p>
-                    <p v-if="routeProblem" class="plan-warning">{{ t('community.editor.invalid_line') }}</p>
+                    <SaidLine :text="longLeg && t('community.editor.long_leg')" role="status" class="plan-warning" />
+                    <SaidLine
+                        :text="routeProblem && t('community.editor.invalid_line')"
+                        role="status"
+                        class="plan-warning"
+                    />
                     <div class="publish-trim">
                         <label>
                             <span
@@ -582,24 +651,32 @@ function submit() {
                     </div>
                 </template>
                 <template v-else-if="page === 1">
-                    <label
-                        >{{ t('community.editor.title')
-                        }}<input v-model="title" maxlength="120" required data-testid="submission-title"
-                    /></label>
+                    <PlanField
+                        v-slot="{ tied }"
+                        required
+                        :label="t('community.editor.title')"
+                        :fault="shownFaults?.title"
+                    >
+                        <input v-bind="tied" v-model="title" maxlength="120" data-testid="submission-title" />
+                    </PlanField>
                     <WalkDate v-if="!amendment" v-model="walkedOn" :today="today" :suggested-day="suggestedDay" />
                     <label v-else
                         >{{ t('community.editor.amend_changes') }}
                         <textarea v-model="changes" data-testid="amendment-changes" maxlength="650" rows="2" />
                     </label>
-                    <label
-                        >{{ t('community.editor.description')
-                        }}<textarea
+                    <PlanField
+                        v-slot="{ tied }"
+                        :label="t('community.editor.description')"
+                        :fault="shownFaults?.description"
+                    >
+                        <textarea
+                            v-bind="tied"
                             v-model="description"
                             maxlength="4000"
                             rows="2"
                             data-testid="submission-description"
                         />
-                    </label>
+                    </PlanField>
                     <div class="publish-classification">
                         <label
                             >{{ t('community.editor.activity')
@@ -619,31 +696,41 @@ function submit() {
                         >
                         <label
                             >{{ t('community.editor.finish')
-                            }}<select v-model="finish">
+                            }}<select
+                                v-model="finish"
+                                :aria-invalid="faults.finish ? 'true' : undefined"
+                                :aria-describedby="canLoop ? undefined : 'loop-note'"
+                            >
                                 <option v-for="f in finishes" :key="f" :value="f" :disabled="f === 'loop' && !canLoop">
                                     {{ t(`community.editor.finish.${f}`) }}
                                 </option>
                             </select></label
                         >
                     </div>
-                    <p v-if="!canLoop" class="muted-line" :class="{ 'plan-warning': finish === 'loop' }">
+                    <p v-if="!canLoop" id="loop-note" :class="faults.finish ? 'field-error' : 'muted-line'">
                         {{ t('community.editor.loop_gap') }}
                     </p>
                     <p v-if="finish === 'return_same_way'" class="muted-line">
                         {{ t('community.editor.return_help') }}
                     </p>
-                    <details class="publish-extra">
+                    <details ref="extra" class="publish-extra">
                         <summary>
                             {{ amendment ? t('community.editor.amend_extra') : t('community.editor.extra') }}
                         </summary>
                         <div class="route-fields">
-                            <h4>{{ t('community.editor.months') }}</h4>
-                            <div class="plan-months">
-                                <label v-for="n in 12" :key="n"
-                                    ><input type="checkbox" v-model="months" :value="n" />{{ monthLabel(n) }}</label
-                                >
-                            </div>
-                            <div class="publish-suitable">
+                            <fieldset>
+                                <legend>{{ t('community.editor.months') }}</legend>
+                                <div class="plan-months">
+                                    <label v-for="n in 12" :key="n"
+                                        ><input type="checkbox" v-model="months" :value="n" />{{ monthLabel(n) }}</label
+                                    >
+                                </div>
+                            </fieldset>
+                            <div
+                                class="publish-suitable"
+                                role="group"
+                                :aria-label="t('community.editor.amend_suitable')"
+                            >
                                 <label class="plan-check" v-for="s in options" :key="s"
                                     ><input type="checkbox" v-model="suitable" :value="s" />{{
                                         t(`community.editor.suitable.${s}`)
@@ -654,19 +741,40 @@ function submit() {
                                 >{{ t('community.editor.access')
                                 }}<textarea v-model="access" maxlength="1000" rows="3" />
                             </label>
-                            <label v-if="!amendment"
-                                >{{ t('community.editor.time')
-                                }}<input type="number" min="1" max="525600" step="1" v-model.number="minutes"
-                            /></label>
+                            <PlanField
+                                v-if="!amendment"
+                                v-slot="{ tied }"
+                                :label="t('community.editor.time')"
+                                :fault="shownFaults?.minutes"
+                            >
+                                <input
+                                    v-bind="tied"
+                                    v-model.number="minutes"
+                                    type="number"
+                                    min="1"
+                                    max="525600"
+                                    step="1"
+                                    data-testid="submission-minutes"
+                                    @input="unreadable = ($event.target as HTMLInputElement).validity.badInput"
+                                />
+                            </PlanField>
                         </div>
                     </details>
-                    <p v-if="detailsProblem && detailsProblem !== 'loop_gap'" class="plan-warning">
-                        {{ t(`community.editor.${detailsProblem}`) }}
-                    </p>
-                    <label v-if="!amendment && route.credit"
-                        >{{ t('community.editor.changes')
-                        }}<textarea v-model="changes" required maxlength="1000" rows="2" />
-                    </label>
+                    <PlanField
+                        v-if="!amendment && route.credit"
+                        v-slot="{ tied }"
+                        required
+                        :label="t('community.editor.changes')"
+                        :fault="shownFaults?.changes"
+                    >
+                        <textarea
+                            v-bind="tied"
+                            v-model="changes"
+                            maxlength="1000"
+                            rows="2"
+                            data-testid="submission-changes"
+                        />
+                    </PlanField>
                 </template>
                 <template v-else-if="page === 2">
                     <div>
@@ -701,7 +809,9 @@ function submit() {
                             </select></label
                         >
                         <p class="muted-line">
-                            <a :href="licenceUrl" target="_blank" rel="noopener noreferrer">{{ licence }}</a>
+                            <a data-testid="licence" :href="licenceUrl" target="_blank" rel="noopener noreferrer">{{
+                                licence
+                            }}</a>
                             {{ licence === 'CC0' ? t('community.editor.cc0') : t('community.editor.by') }}
                         </p>
                     </div>
@@ -712,9 +822,9 @@ function submit() {
                                 <button
                                     type="button"
                                     data-testid="places-prev"
-                                    :disabled="!placePage"
+                                    :aria-disabled="!placePage || undefined"
                                     :aria-label="t('community.editor.prev_places')"
-                                    @click="placePage--"
+                                    @click="placePage && placePage--"
                                 >
                                     <AppIcon name="chevron-left" :size="18" />
                                 </button>
@@ -722,9 +832,9 @@ function submit() {
                                 <button
                                     type="button"
                                     data-testid="places-next"
-                                    :disabled="placePage + 1 === placePages"
+                                    :aria-disabled="placePage + 1 === placePages || undefined"
                                     :aria-label="t('community.editor.next_places')"
-                                    @click="placePage++"
+                                    @click="placePage + 1 < placePages && placePage++"
                                 >
                                     <AppIcon name="chevron-right" :size="18" />
                                 </button>
@@ -756,7 +866,8 @@ function submit() {
                                 />
                                 <PlaceIcon :kind="p.kind" badge />
                                 <span
-                                    >{{ p.name || t(`trip.story.${p.kind}`)
+                                    ><span v-if="p.name" class="sr-only">{{ t(`trip.story.${p.kind}`) }}: </span
+                                    >{{ placeName(p)
                                     }}<small v-if="tooLong(p)" class="plan-warning">{{
                                         t('community.editor.long_place')
                                     }}</small><small v-else-if="p.note">{{ p.note }}</small></span
@@ -770,14 +881,40 @@ function submit() {
                         <div>
                             <label v-for="(photo, i) in availablePhotos" :key="photo.id">
                                 <input type="checkbox" v-model="selectedPhotos" :value="photo.id" />
-                                <img
-                                    :src="'/account/route-photos/' + photo.id + '/thumbnail'"
-                                    loading="lazy"
-                                    :alt="t('community.photos.photo', { number: i + 1, total: availablePhotos.length })"
-                                />
+                                <img :src="photoSrc(photo)" loading="lazy" :alt="photoName(photo, i + 1)" />
                             </label>
                         </div>
                     </fieldset>
+                    <!-- A description can be private. Nobody publishes one without having seen it. -->
+                    <div
+                        v-if="textRows.length"
+                        ref="texts"
+                        class="publication-texts comes from-above"
+                        role="group"
+                        :aria-label="t('community.photos.describe')"
+                        data-testid="publication-texts"
+                    >
+                        <p class="muted-line">{{ t('community.photos.describe_public') }}</p>
+                        <div
+                            v-for="{ row: { photo, number: n }, leaving } in textRows"
+                            :key="photo.id"
+                            :data-row="photo.id"
+                            class="comes"
+                            :inert="leaving"
+                        >
+                            <img :src="photoSrc(photo)" alt="" />
+                            <PlanField v-slot="{ tied }" :label="t('community.photos.describe_number', { number: n })">
+                                <input
+                                    v-bind="tied"
+                                    type="text"
+                                    autocomplete="off"
+                                    :value="wordsOf(photo)"
+                                    :maxlength="DESCRIPTION_LENGTH"
+                                    @input="photoTexts[photo.id] = ($event.target as HTMLInputElement).value"
+                                />
+                            </PlanField>
+                        </div>
+                    </div>
                 </template>
                 <div v-else-if="zoneWarning" class="publish-zone comes" role="alert">
                     <h3 ref="warning" tabindex="-1">
@@ -811,7 +948,11 @@ function submit() {
                                     ? (amendment.route.author ?? t('community.editor.anonymous_label'))
                                     : t(author ? 'community.editor.byline' : 'community.editor.anonymous_label')
                             }}
-                            · <a :href="licenceUrl" target="_blank" rel="noopener noreferrer">{{ licence }}</a> ·
+                            ·
+                            <a data-testid="licence" :href="licenceUrl" target="_blank" rel="noopener noreferrer">{{
+                                licence
+                            }}</a>
+                            ·
                             {{ placeCount }}
                         </p>
                     </div>
@@ -819,6 +960,16 @@ function submit() {
                         {{ t('community.photos.selection', { count: selectedPhotos.length }) }} ·
                         {{ t('community.photos.confirm_note') }}
                     </p>
+                    <ul v-if="chosenPhotos.length" class="publication-texts" data-testid="publication-words">
+                        <li v-for="{ photo, number: n } in chosenPhotos" :key="photo.id">
+                            <img
+                                :src="photoSrc(photo)"
+                                :alt="t('community.photos.photo', { number: n, total: availablePhotos.length })"
+                            />
+                            <span v-if="oneLine(wordsOf(photo))">{{ wordsOf(photo) }}</span>
+                            <span v-else class="muted-line">{{ t('community.photos.describe_none') }}</span>
+                        </li>
+                    </ul>
                     <p>{{ t('community.editor.public') }}</p>
                     <label v-if="joins.length && !confirmedJoins" class="plan-check">
                         <input v-model="joined" type="checkbox" required data-testid="confirm-joins" />

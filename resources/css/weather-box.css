@@ -510,7 +510,7 @@
     border-radius: 3px;
     background: var(--line);
 }
-/* Four heights, and shades with them: dry is a low line, and where no step is there is nothing on the ground. */
+/* Four heights in two colours: dry is a low line, and where no step is there is nothing on the ground. */
 .wx-nowcast-bar span {
     position: absolute;
     bottom: 0;
@@ -525,11 +525,9 @@
 }
 .wx-nowcast-bar span[data-level='1'] {
     height: 7px;
-    opacity: 0.6;
 }
 .wx-nowcast-bar span[data-level='2'] {
     height: 12px;
-    opacity: 0.8;
 }
 .wx-nowcast-bar span[data-level='3'] {
     height: 18px;
@@ -781,8 +779,9 @@
     border-radius: 1.5px 1.5px 0 0;
     background: var(--rain);
 }
+/* Still 3:1 against the panel (WCAG 1.4.11). The band is what shows the picked one. */
 .wx-bars .dim {
-    opacity: 0.45;
+    opacity: 0.7;
 }
 .wx-winds {
     height: 27px;
@@ -945,5 +944,18 @@
 @media (max-height: 510px) and (min-width: 744px) {
     .wx-panel {
         width: min(760px, 100% - 2 * var(--inset) - 54px - env(safe-area-inset-left, 0px));
+    }
+}
+/* In forced colours a background vanishes, and the bars and the band are nothing else. */
+@media (forced-colors: active) {
+    .wx-nowcast-bar span,
+    .wx-nowcast-bar span:not([data-level='0']),
+    .wx-bars .wx-at {
+        border-color: Canvas;
+        background: CanvasText;
+    }
+    .wx-band {
+        outline: 1px solid CanvasText;
+        outline-offset: -1px;
     }
 }

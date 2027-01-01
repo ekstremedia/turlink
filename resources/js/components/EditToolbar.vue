@@ -10,12 +10,14 @@
 // (big enough to press with a finger), the numbers of the point are written beside them, and what each edit
 // did, or why it was refused, is said in a live region. The state and the actions are the editor's
 // (`gpx/editing.ts`); this only shows them.
-import { computed, nextTick, shallowRef, watch } from 'vue';
+import { computed, nextTick } from 'vue';
 import '../edit-icons';
+import '../tips';
 import '../../css/point-tools.css';
 import { DRAW_STEP_M, type Direction, type EditTool, type Editing } from '../gpx/editing';
-import { holdFocus } from '../gpx/focus';
+import { holdFocus } from '../focus';
 import { MARK_HEIGHT_COMPUTED, MARK_INSERTED, MARK_MOVED, type Track } from '../gpx/track';
+import NudgeRow from './trip-editor/NudgeRow.vue';
 import RouteDetails from './trip-editor/RouteDetails.vue';
 import { useI18n } from '../i18n';
 import type { IconName } from '../icons';
@@ -27,26 +29,14 @@ const props = defineProps<{ track: Track; editing: Editing }>();
 const { t, number } = useI18n();
 const units = formattersFor({ t, number });
 
-const { on, tool, selected, announcement, said, busy, breakNext, curve, group, grouping, docked } = props.editing;
-
-// A live region is read when its text changes, so a sentence equal to the last (a second nudge north) would be
-// silent. Each sentence said empties the region first and puts the text back on the next tick.
-const heard = shallowRef(announcement.value);
-watch(
-    said,
-    () => {
-        heard.value = '';
-        void nextTick(() => void (heard.value = announcement.value));
-    },
-    { flush: 'sync' },
-);
+const { on, tool, selected, heard, unseen, busy, breakNext, curve, group, grouping, docked } = props.editing;
 
 /** A coordinate as the page's language writes numbers (a decimal comma in Bokmål), to about a metre. */
 const degrees = (value: number) => number(value, { minimumFractionDigits: 5, maximumFractionDigits: 5 });
 
 /**
  * Does an edit for the button that was pressed and keeps the keyboard on it: the buttons turn themselves off while an edit
- * is made, which would drop the focus to the top of the page (`gpx/focus.ts`). Where a button stays off (undo, with nothing
+ * is made, which would drop the focus to the top of the page (`focus.ts`). Where a button stays off (undo, with nothing
  * left to undo) the focus goes to `instead`, then to the Overview/Edit switch in the toolbar.
  */
 const press = (event: Event, work: Promise<unknown>, instead: string[] = []) =>
@@ -276,7 +266,7 @@ const blocked = computed(() => (whole.value ? !props.track.pointCount : selected
             >
                 <template v-if="multiple">
                     <div class="point-nav">
-                        <strong data-edit="selection-count" role="status">{{
+                        <strong data-edit="selection-count">{{
                             t('gpx.edit.selected_count', { count: number(group.length + 1) })
                         }}</strong>
                         <button
@@ -335,7 +325,7 @@ const blocked = computed(() => (whole.value ? !props.track.pointCount : selected
                         :disabled="selected === null"
                         :aria-label="t('gpx.edit.previous')"
                         data-edit="previous"
-                        @click="editing.select(Math.max(0, (selected ?? 0) - 1))"
+                        @click="editing.step(-1)"
                     >
                         <AppIcon name="chevron-left" />
                     </button>
@@ -345,7 +335,7 @@ const blocked = computed(() => (whole.value ? !props.track.pointCount : selected
                         :disabled="selected === null"
                         :aria-label="t('gpx.edit.next')"
                         data-edit="next"
-                        @click="editing.select(Math.min(track.pointCount - 1, (selected ?? 0) + 1))"
+                        @click="editing.step(1)"
                     >
                         <AppIcon name="chevron-right" />
                     </button>
@@ -405,21 +395,7 @@ const blocked = computed(() => (whole.value ? !props.track.pointCount : selected
                 >
                     <AppIcon name="link" :size="17" />{{ t(grouping ? 'gpx.edit.connect_tip' : 'gpx.edit.connect') }}
                 </button>
-                <div class="nudge-row">
-                    <span>{{ t('gpx.edit.step') }}</span>
-                    <button
-                        v-for="nudge in nudges"
-                        :key="nudge.direction"
-                        type="button"
-                        class="square"
-                        :disabled="blocked"
-                        :aria-label="t(`gpx.edit.nudge.${nudge.direction}`, { metres: number(1) })"
-                        :data-edit="`nudge-${nudge.direction}`"
-                        @click="press($event, editing.nudge(nudge.direction))"
-                    >
-                        <span aria-hidden="true">{{ nudge.glyph }}</span>
-                    </button>
-                </div>
+                <NudgeRow :editing="editing" :disabled="blocked" :instead="['[data-edit=\'toggle\']']" />
                 <div v-if="!docked && !whole && !multiple" class="edits">
                     <button
                         type="button"
@@ -471,18 +447,7 @@ const blocked = computed(() => (whole.value ? !props.track.pointCount : selected
         </div>
 
         <!-- There from the start, so a screen reader announces what appears in it. -->
-        <!-- That editing is off is plain to see: only a screen reader is told. -->
-        <p
-            role="status"
-            class="announcement"
-            :class="{
-                'sr-only':
-                    heard === t('gpx.edit.off') || heard === t('gpx.edit.on') || heard === t('gpx.draw.pan_hint'),
-            }"
-            data-edit="announcement"
-        >
-            {{ heard }}
-        </p>
+        <p role="status" class="announcement" :class="{ 'sr-only': unseen }" data-edit="announcement">{{ heard }}</p>
 
         <RouteDetails v-if="on" :track="track" :editing="editing" />
         <slot />

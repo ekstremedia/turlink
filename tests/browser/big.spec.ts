@@ -257,7 +257,7 @@ test.describe('big files', () => {
             await page.mouse.move(bounds.right - 12, bounds.bottom - 16, { steps: 20 });
             await expect(page.locator('.selection-box')).toBeVisible();
             await page.mouse.up();
-            const summary = page.locator('[data-edit="selection-count"][role="status"]');
+            const summary = page.locator('[data-edit="selection-count"]');
             await expect(summary).toBeVisible();
             const picked = Number((await summary.innerText()).replace(/\D/g, ''));
             expect(picked).toBeGreaterThan(1000);

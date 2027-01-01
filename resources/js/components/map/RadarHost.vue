@@ -134,14 +134,10 @@ onBeforeUnmount(() => {
         :compact="props.compact"
         :covered="props.covered"
     />
-    <p
-        v-if="said"
-        ref="note"
-        class="map-note comes from-below"
-        :inert="leaving"
-        role="status"
-        data-testid="map-radar-loading"
-    >
-        {{ said }}
-    </p>
+    <!-- There before its words, or they would not be read out (`SaidLine.vue`), and without room of its own while it is empty. -->
+    <div role="status" class="empty:absolute">
+        <p v-if="said" ref="note" class="map-note comes from-below" :inert="leaving" data-testid="map-radar-loading">
+            {{ said }}
+        </p>
+    </div>
 </template>

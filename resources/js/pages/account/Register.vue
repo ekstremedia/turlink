@@ -8,6 +8,7 @@ import { useForm } from '@inertiajs/vue3';
 import { onBeforeUnmount, ref, shallowRef } from 'vue';
 import { errorText, focusFirstInvalid, rememberAccountId, useLostConnection, type AuthProps } from '../../account';
 import { availableUsername, registrationProof } from '../../account/registration';
+import { holdFocus } from '../../focus';
 import FieldRow from '../../components/FieldRow.vue';
 import QuietShell from '../../components/QuietShell.vue';
 import AuthSwitch from '../../components/ui/AuthSwitch.vue';
@@ -27,7 +28,7 @@ rememberAccountId(null);
 
 const error = (field: keyof typeof form.errors) => errorText(i18n, form.errors[field]);
 
-const { lost, offline } = useLostConnection();
+const { lost, offline } = useLostConnection(form);
 const checking = shallowRef<AbortController>();
 const checkFailed = ref(false);
 let usernameEdited = false;
@@ -78,6 +79,7 @@ onBeforeUnmount(() => {
     checking.value?.abort();
 });
 
+/** Answers once the check and the request are over: the button is off until then, and has the focus again afterwards. */
 async function submit() {
     if (checking.value || form.processing || !props.open) return;
     cancelLookup();
@@ -97,14 +99,23 @@ async function submit() {
             checking.value = undefined;
         }
     }
-    form.post(path('/register'), { ...offline, onError: focusFirstInvalid, onFinish: () => form.reset('altcha') });
+    await new Promise<void>((over) =>
+        form.post(path('/register'), {
+            ...offline,
+            onError: focusFirstInvalid,
+            onFinish: () => {
+                form.reset('altcha');
+                over();
+            },
+        }),
+    );
 }
 </script>
 
 <template>
     <QuietShell summit class="enter enter-register" :class="{ 'enter-long': open }" :languages="languages">
         <!-- No browser validation: its bubbles speak the browser's language, and the page has its own texts. -->
-        <form v-if="open" novalidate @submit.prevent="submit">
+        <form v-if="open" novalidate @submit.prevent="holdFocus(($event as SubmitEvent).submitter, submit())">
             <h1>{{ t('account.register.title') }}</h1>
             <AuthSwitch to="login">{{ t('account.register.has_account') }}</AuthSwitch>
             <LegalLine />
@@ -115,6 +126,7 @@ async function submit() {
                     name="name"
                     type="text"
                     :label="t('account.field.name')"
+                    autocomplete="name"
                     autocapitalize="words"
                     :maxlength="95"
                     :error="error('name')"
@@ -126,6 +138,7 @@ async function submit() {
                     name="username"
                     type="text"
                     :label="t('account.field.username')"
+                    autocomplete="username"
                     :maxlength="24"
                     :error="error('username')"
                     @input="editUsername"
@@ -135,6 +148,7 @@ async function submit() {
                     name="email"
                     type="email"
                     :label="t('account.field.email')"
+                    autocomplete="email"
                     :error="error('email')"
                 />
                 <FieldRow
@@ -142,6 +156,7 @@ async function submit() {
                     name="password"
                     type="password"
                     :label="t('account.field.password')"
+                    autocomplete="new-password"
                     :hint="t('account.placeholder.new_password')"
                     :error="error('password')"
                 />
@@ -168,10 +183,9 @@ async function submit() {
             />
             <SaidLine :text="lost && t('error.generic')" class="field-error" role="alert" />
             <button type="submit" class="btn primary big full" :disabled="form.processing || !!checking">
-                <span aria-live="polite">{{
-                    checking ? t('account.register.checking') : t('account.register.submit')
-                }}</span>
+                {{ checking ? t('account.register.checking') : t('account.register.submit') }}
             </button>
+            <p class="sr-only" role="status">{{ checking ? t('account.register.checking') : '' }}</p>
         </form>
         <div v-else class="enter-dead">
             <h1>{{ t('account.register.title') }}</h1>

@@ -7,7 +7,7 @@ import type { Track } from '../../resources/js/gpx/track';
 import type { SpeedStyle } from '../../resources/js/units';
 import en from '../../lang/en.json';
 import nb from '../../lang/nb.json';
-import { fixtureTrack, openDrawn, trackOf } from '../unit/support';
+import { fixtureText, fixtureTrack, openDrawn, openForEditing, trackOf } from '../unit/support';
 import { mountVapor, nextTick } from './mount';
 
 async function mountGraphs(
@@ -97,6 +97,18 @@ describe('TripGraphs', () => {
         );
         expect(ids()).toEqual(['speed']);
         expect(shown()).toEqual(['speed']);
+    });
+
+    it('keeps the distance slider for a file with nothing to plot, where a keyboard finds a place', async () => {
+        const text = fixtureText('no-heights').replace(/<time>.*?<\/time>/g, '');
+        const { host, cursor, shown } = await mountGraphs((await openForEditing(text)).track());
+
+        expect(shown()).toEqual([]);
+        expect(host.querySelector('[data-graph="no-heights"]')).not.toBeNull();
+        const slider = host.querySelector<HTMLInputElement>('[data-graph="slider"]')!;
+        slider.focus();
+        await press(slider, 'End');
+        expect(cursor.distance.value).toBe(Number(slider.max));
     });
 
     it('has one hint, which the graph is described by', async () => {

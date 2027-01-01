@@ -17,6 +17,8 @@ const props = defineProps<{
     stacked?: boolean;
     compact: boolean;
     notes: string[];
+    /** What the picture shows, in words for who cannot see it. */
+    told?: string;
     /** When the picture on the map is from and how long ago that is, or `null` with none there. */
     time: { at: string; ago: string } | null;
     /**
@@ -131,6 +133,7 @@ const KEY = ['light', 'moderate', 'heavy'] as const;
     >
         <div class="map-radar-notes" role="status" data-testid="map-radar-notes">
             <p v-for="note in notes" :key="note" class="comes from-above">{{ note }}</p>
+            <p v-if="told" class="sr-only">{{ told }}</p>
         </div>
         <div class="map-radar-row">
             <button

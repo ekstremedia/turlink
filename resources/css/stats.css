@@ -13,6 +13,7 @@
     width: 100%;
     max-width: 800px;
     container-type: inline-size;
+    position: relative;
     font-variant-numeric: tabular-nums;
     color: var(--ink);
     overflow-wrap: anywhere;
@@ -284,6 +285,16 @@
 .stats-empty p {
     margin-bottom: 1.25rem;
 }
+/* What has come takes its place at once, and the words fade over it. */
+.stats-empty[inert] {
+    position: absolute;
+    inset-inline: 0;
+}
+/* Right under the words that say why, which have the room of the ridge around them. */
+.stats-retry {
+    display: flex;
+    margin: -1.75rem auto 3rem;
+}
 .stats-list,
 .stats-journey {
     margin-top: 2rem;
@@ -363,6 +374,12 @@
     }
     .stats-metrics {
         grid-template-columns: 1fr;
+    }
+}
+/* Forced colours also paint an edge that is transparent, and here only the chosen period has one. */
+@media (forced-colors: active) {
+    .stats-tabs button {
+        border-color: Canvas;
     }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Open a recorded walk as an independent file. Only the selected row needs coordinates.
 import { computed, nextTick, ref, shallowRef, watch } from 'vue';
+import { giveFocus, holdFocus } from '../focus';
 import { useI18n } from '../i18n';
 import { REST_MS } from '../motion';
 import { distanceKmText, isoDay, matchesSearch } from '../record/format';
@@ -53,10 +54,23 @@ const matches = computed(() =>
 const shown = computed(() => matches.value.slice(0, limit.value));
 const selected = computed(() => shown.value.find((row) => row.walk.uuid === picked.value) ?? shown.value[0]);
 
-function moreRows() {
+/** The button goes while older walks are fetched, and for good with the last of them. The focus goes on to the first that came. */
+async function moreRows() {
+    const first = shown.value.length;
     limit.value += batch;
-    if (next.value && matches.value.length < limit.value) void load(true);
+    if (next.value && matches.value.length < limit.value) await load(true);
+    await nextTick();
+    giveFocus([() => results.value?.querySelectorAll<HTMLElement>('[data-walk="row"]')[first], () => search.value]);
 }
+
+/** What the page says as it changes: that it reads, that there is nothing, or which walk is shown. */
+const said = computed(() => {
+    if (loading.value) return t('gpx.walk.loading');
+    const row = selected.value;
+    if (row) return [row.name, row.distance].filter(Boolean).join(', ');
+    if (failed.value || deviceFailed.value) return '';
+    return rows.value.length ? t('gpx.walk.none') : session.value?.id ? t('gpx.walk.empty') : '';
+});
 
 function current() {
     if (session.value && !session.value.current()) emit('close');
@@ -203,6 +217,7 @@ async function openWalk() {
 <template>
     <AppDialog :open="open" :title="t('gpx.walk.title')" @close="emit('close')">
         <div class="walk-picker">
+            <p class="sr-only" role="status" data-walk="said">{{ said }}</p>
             <template v-if="rows.length">
                 <div class="walk-library">
                     <input
@@ -228,7 +243,7 @@ async function openWalk() {
                             <span><strong>{{ row.name }}</strong><small>{{ row.detail }}</small></span>
                             <AppIcon :name="selected === row ? 'check' : 'chevron-right'" :size="18" />
                         </button>
-                        <p v-if="loading" role="status">{{ t('gpx.walk.loading') }}</p>
+                        <p v-if="loading">{{ t('gpx.walk.loading') }}</p>
                         <button
                             v-else-if="matches.length > limit || (next && !failed)"
                             type="button"
@@ -238,10 +253,10 @@ async function openWalk() {
                         >
                             {{ t('gpx.walk.more') }}
                         </button>
-                        <p v-else-if="!matches.length && !failed" role="status">{{ t('gpx.walk.none') }}</p>
+                        <p v-else-if="!matches.length && !failed">{{ t('gpx.walk.none') }}</p>
                     </div>
                 </div>
-                <div class="walk-choice" data-walk="preview" aria-live="polite">
+                <div class="walk-choice" data-walk="preview">
                     <template v-if="selected">
                         <div class="walk-drawing">
                             <svg
@@ -282,7 +297,7 @@ async function openWalk() {
                             class="btn primary"
                             data-walk="import"
                             :disabled="importing || drawing === undefined"
-                            @click="openWalk"
+                            @click="holdFocus($event.target, openWalk())"
                         >
                             <AppIcon name="download" />{{
                                 importing ? t('gpx.status.loading', { name: selected.name }) : t('gpx.walk.import')
@@ -291,8 +306,8 @@ async function openWalk() {
                     </template>
                 </div>
             </template>
-            <p v-else-if="loading" role="status">{{ t('gpx.walk.loading') }}</p>
-            <p v-else-if="!failed && !deviceFailed && session?.id" role="status">{{ t('gpx.walk.empty') }}</p>
+            <p v-else-if="loading">{{ t('gpx.walk.loading') }}</p>
+            <p v-else-if="!failed && !deviceFailed && session?.id">{{ t('gpx.walk.empty') }}</p>
             <div v-if="failed || deviceFailed" class="walk-retry" role="alert">
                 {{
                     failed ? t('gpx.walk.failed') : t('gpx.keep.problem.read', { reason: t('gpx.keep.reason.failed') })

@@ -14,12 +14,14 @@
 // offering the sheet. The GPX is the server's own file (`GET /account/trips/{uuid}/gpx`), a plain link: the browser downloads it.
 import WalkSummary from '../components/WalkSummary.vue';
 import WalkContours from '../components/WalkContours.vue';
+import { arrive } from '../components/trip-editor/arrive';
 import { walkOwner } from '../components/trip-editor/owner';
-import { computed, ref, watch, onBeforeUnmount, provide, shallowRef, type Component } from 'vue';
+import { computed, nextTick, ref, watch, onBeforeUnmount, provide, shallowRef, type Component } from 'vue';
 import { accountGeneration, rememberAccount, rememberedAccountId } from '../account';
 import { observeViewer, removeDeleted } from '../record/observer';
 import type { WalkSummary as WalkNumbers } from '../record/types';
 import { createAccountApi } from '../record/api';
+import { focusFirst } from '../focus';
 import { loadUpdates } from '../record/update-retry';
 import type { ServerPageState } from '../trips/server-page';
 import PublishRoute from '../components/PublishRoute.vue';
@@ -70,16 +72,33 @@ async function contribute() {
     contributing.value = true;
 }
 
+/** Closed, whether it was opened from the bar or from the editor, which is gone by then. */
+function closeLibrary() {
+    contributing.value = false;
+    void arrive('[data-testid="contribute-walk"]');
+}
+
 // The editor replaces the stage so there is one map, one worker and one active set of controls.
 const editor = shallowRef<Component>();
 const correcting = ref(false);
 const editorFailed = ref(false);
+/** The editor's file, the walk or its words are on their way. */
+const preparing = ref(false);
+/** The editor was opened with a button on the page, which has the focus again after it. An address with #edit opens it too. */
+let pressed = false;
+/** A correction was saved. It is said when the walk is on the page again, with the new line. */
+let corrected = false;
+const correctionSaved = ref(false);
 let pending: Promise<typeof import('../components/trip-editor/WalkCorrection.vue')> | undefined;
 function editWalk(ahead = false) {
     if (!api || !sameViewer() || !props.trip.ended || preview.value) return;
     if (!ahead) {
+        pressed = !!actions.value;
         correcting.value = true;
+        correctionSaved.value = false;
+        preparing.value = true;
         editorFailed.value = false;
+        if (pressed) void arrive('.editing-walk h1');
     }
     pending ??= import('../components/trip-editor/WalkCorrection.vue');
     void pending
@@ -88,14 +107,22 @@ function editWalk(ahead = false) {
         })
         .catch(() => {
             pending = undefined;
-            if (!ahead) editorFailed.value = true;
+            if (ahead) return;
+            preparing.value = false;
+            editorFailed.value = true;
         });
+}
+/** The editor has the walk, or says why not. Its heading, the walk's name, follows the one that stood there meanwhile. */
+function prepared(busy: boolean) {
+    preparing.value = busy;
+    if (pressed && !busy) void arrive('#gpx-trip-title', '.editing-walk h1');
 }
 function shareCorrection() {
     closeEditor();
     void contribute();
 }
-function closeEditor() {
+function closeEditor(saved = false) {
+    corrected = saved;
     // A reload while editing should stay in the editor. After closing, it should return to the overview.
     if (window.location.hash === '#edit')
         history.replaceState(history.state, '', window.location.pathname + window.location.search);
@@ -106,11 +133,19 @@ function closeEditor() {
 const draft = ref(false);
 const actions = shallowRef<Component>();
 const preview = ref<{ metres: number; gpx: boolean } | null>(null);
+/** The button in the sheet that opened the preview. The way back from it leads there, once the sheet shows more than that it waits. */
+let previewed: Element | null = null;
 function showPreview(metres: number, gpx: boolean) {
+    previewed = document.activeElement;
     preview.value = { metres, gpx };
+    void nextTick(() => focusFirst(['[data-testid="preview-back"]']));
 }
 function back() {
     preview.value = null;
+}
+function improve() {
+    improving.value = true;
+    void arrive('[data-testid="write-walk"]');
 }
 // The map has one subscription for the whole screen. An owner page needs one only with the sheet open.
 const generation = accountGeneration();
@@ -127,6 +162,7 @@ const close = () => {
     contributing.value = false;
     if (window.location.hash === '#share')
         history.replaceState(history.state, '', window.location.pathname + window.location.search);
+    void arrive('[data-testid="trip-share"]');
 };
 function retire() {
     retired.value = true;
@@ -177,6 +213,12 @@ if (api && props.viewerId && props.trip.ended) {
         done: () => {
             improving.value = false;
         },
+        shown: () => {
+            if (pressed) void arrive('[data-testid="correct-walk"]');
+            pressed = false;
+            correctionSaved.value = corrected;
+            corrected = false;
+        },
     });
     if (window.location.hash === '#edit') editWalk();
     else {
@@ -217,6 +259,13 @@ const readOwner = api
           return reply;
       }
     : undefined;
+watch(readingWalk, (reading) => {
+    if (reading || preview.value) return;
+    const button = previewed;
+    previewed = null;
+    if (button && sharing.value)
+        void nextTick(() => focusFirst([() => button.closest<HTMLElement>('.share-sheet button')]));
+});
 // A review reached from the map opens with #share already set. It needs the same pagehide cleanup.
 watch(
     sharing,
@@ -265,6 +314,11 @@ async function toggleStats() {
     savingStats.value = false;
 }
 
+/** The title of the page is the walk's name, as the server wrote it there. It follows a new one. */
+function named(name: string) {
+    document.title = [name, ...document.title.split(' · ').slice(-1)].join(' · ');
+}
+
 const uuid = encodeURIComponent(props.trip.uuid);
 // Written out, not looked up by a built key, so that the key check sees every text used.
 const words = computed(() => ({
@@ -280,6 +334,11 @@ const words = computed(() => ({
 
 <template>
     <div class="studio trip" data-testid="trip-page" :class="{ 'editing-walk': correcting && !retired }">
+        <p class="sr-only" role="status" data-testid="editor-status">
+            {{
+                correcting && !retired ? (preparing ? words.loading : '') : correctionSaved ? t('trip.page.saved') : ''
+            }}
+        </p>
         <template v-if="correcting && !retired">
             <component
                 v-if="editor"
@@ -287,16 +346,25 @@ const words = computed(() => ({
                 :languages="languages"
                 :tiles-url="tilesUrl"
                 :name="trip.name"
+                @loading="prepared"
                 @close="closeEditor"
                 @contribute="shareCorrection"
             />
             <template v-else>
                 <TripPageBar :languages="languages" :title="t('trip.page.correct')">
-                    <button type="button" class="btn outline" @click="closeEditor">{{ t('trip.page.cancel') }}</button>
+                    <button type="button" class="btn outline" @click="closeEditor()">
+                        {{ t('trip.page.cancel') }}
+                    </button>
                 </TripPageBar>
-                <main class="stage" role="status">
-                    <WalkContours v-if="editorFailed"><h1>{{ words.failed }}</h1></WalkContours>
-                    <template v-else>{{ words.loading }}</template>
+                <main class="stage">
+                    <h1 class="sr-only">{{ t('trip.page.correct') }}</h1>
+                    <WalkContours v-if="editorFailed">
+                        <p role="alert">{{ words.failed }}</p>
+                        <button type="button" class="btn primary" data-testid="editor-retry" @click="editWalk()">
+                            {{ t('trip.page.retry') }}
+                        </button>
+                    </WalkContours>
+                    <p v-else class="editor-wait">{{ words.loading }}</p>
                 </main>
             </template>
         </template>
@@ -389,6 +457,7 @@ const words = computed(() => ({
                     :tiles-url="tilesUrl"
                     :words="preview ? { ...words, empty: t('trip.page.short') } : words"
                     @state="stage = $event"
+                    @name="named"
                 />
             </main>
         </template>
@@ -402,14 +471,16 @@ const words = computed(() => ({
             :review="!!api"
             :suspended="!!preview || improving || correcting || contributing"
             :draft="draft"
-            @improve="improving = true"
+            @improve="improve"
             @preview="showPreview"
             @close="close"
         >
             <template #summary>
-                <p v-if="readingWalk" class="walk-wait muted-line" role="status">{{ words.loading }}</p>
+                <p role="status" class="muted-line" :class="{ 'walk-wait': readingWalk }">
+                    {{ readingWalk ? words.loading : '' }}
+                </p>
                 <div
-                    v-else-if="walk && !preview && !correcting && offered"
+                    v-if="!readingWalk && walk && !preview && !correcting && offered"
                     class="walk-readings comes from-above"
                     data-testid="share-walk-summary"
                 >
@@ -428,7 +499,7 @@ const words = computed(() => ({
             :request="contributing ? 'submit' : undefined"
             :tiles-url="tilesUrl"
             @retire="retire"
-            @close="contributing = false"
+            @close="closeLibrary"
         />
     </div>
 </template>
@@ -458,6 +529,11 @@ const words = computed(() => ({
 }
 .share-sheet:has(> .walk-readings) > .share-form > .btn.primary::before {
     content: none;
+}
+/* As the editor's own, which follows it. */
+.editor-wait {
+    margin: auto;
+    padding: 12px;
 }
 .walk-readings {
     display: grid;

@@ -136,6 +136,8 @@ async function usePasskey() {
                     :label="t('account.field.password')"
                     icon="lock-keyhole"
                     :placeholder="t('account.placeholder.password')"
+                    autocomplete="current-password"
+                    by-hand
                     :error="errorText(i18n, refused ?? undefined)"
                 />
                 <!-- A new one each time, so that "we have sent a link" is not said before it is pressed. -->

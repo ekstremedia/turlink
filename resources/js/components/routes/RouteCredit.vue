@@ -33,11 +33,13 @@ const format = (day: string) => date(day, { dateStyle: 'medium', timeZone: 'UTC'
         <p :data-testid="dated ? 'route-details-source' : undefined">
             <span v-if="dated">{{ t('routes.details.source') }} · </span>
             <a v-if="credit.datasetUrl" class="route-data" :href="credit.datasetUrl" target="_blank" rel="noreferrer"
-                >Turrutebasen</a
+                >Turrutebasen<span class="sr-only">&nbsp;{{ t('nav.new_tab') }}</span></a
             ><span v-else>Turrutebasen</span> {{ credit.attribution }}, {{ t('routes.credit.processed') }}.
         </p>
         <p v-if="credit.licenceUrl">
-            <a class="route-licence" :href="credit.licenceUrl" target="_blank" rel="noreferrer">CC BY 4.0</a>
+            <a class="route-licence" :href="credit.licenceUrl" target="_blank" rel="noreferrer"
+                >CC BY 4.0<span class="sr-only">&nbsp;{{ t('nav.new_tab') }}</span></a
+            >
         </p>
     </footer>
 </template>

@@ -78,8 +78,8 @@ dialog:has(> .warning-sheet) > .modal-head {
     font-size: 0.875rem;
 }
 .warning-head .warning-badge {
-    width: 48px;
-    height: 48px;
+    width: max(48px, 2.25rem);
+    height: max(48px, 2.25rem);
     font-size: 1.5rem;
 }
 .warning-main {

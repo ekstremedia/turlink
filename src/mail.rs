@@ -4,6 +4,7 @@
 use laravel::mail::{Attachment, Mailable, Message};
 use laravel::view::{ViewData, data, view};
 
+use crate::config::contact::Contact;
 use crate::http::handlers::{friends, profile};
 use crate::support::Locale;
 use crate::support::public_pages::PublicPage;
@@ -105,6 +106,7 @@ impl Mailable for SecurityMail {
                 title => subject,
                 body => body,
                 note => locale.t("mail.security.note"),
+                contact => Contact::address(),
                 button => locale.t("account.profile.title"),
                 fallback => locale.t("mail.reset.fallback"),
                 url => format!("{}{}", laravel::config().app.url.trim_end_matches('/'), locale.path(profile::PATH)),

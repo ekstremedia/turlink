@@ -22,6 +22,8 @@ export function useFinderBack(open: () => boolean, step: () => void) {
         }
     }
     function popped(event: PopStateEvent) {
+        // A new link has no state yet. Its `hashchange` is not that of a step back, which brings none when the address stays.
+        if (event.state === null) returningTo = '';
         if (!armed || event.state === null) return;
         returningTo = location.href;
         armed = false;

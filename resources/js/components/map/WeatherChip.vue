@@ -116,13 +116,11 @@ const card = computed(() => {
     const fetched = shown.old ? date(shown.answer.fetched, clock) : null;
     // "from 02:58": a time on its own would read as a clock.
     const since = fetched && t('weather.chip.since', { time: fetched });
-    // The name begins with exactly what is seen (WCAG 2.5.3, "Label in Name"), and then says it in words.
     const seen = [`${degrees}°`, next ?? (rain && `${rain} mm`), since].filter(Boolean).join(' ');
-    const words = [symbolWords(i18n, hour.sym), fetched && t('weather.chip.old', { time: fetched })]
+    const sky = [symbolWords(i18n, hour.sym), fetched && t('weather.chip.old', { time: fetched })]
         .filter(Boolean)
         .join(', ');
-    const said = [seen, words].filter(Boolean).join('. ');
-    return { sym: hour.sym, degrees, rain, next, since, said, stepped: shown.rain?.radar === 'ok' };
+    return { sym: hour.sym, degrees, rain, next, since, seen, sky, stepped: shown.rain?.radar === 'ok' };
 });
 
 let ticker: ReturnType<typeof setInterval> | undefined;
@@ -154,11 +152,14 @@ watch(
 const sign = computed(() => (active.value ? (props.ui.warnedHere?.sign ?? null) : null));
 
 const chip = useTemplateRef<HTMLElement>('chip');
-// Temperature, rain and warnings can change its width while a selection is on the map.
+// Temperature, rain and warnings can change its width while a selection is on the map. Large text makes it higher, and the
+// radar's strip stands under it (`radar.css`).
 watch(chip, (button, _, clean) => {
     if (!button || typeof ResizeObserver === 'undefined') return;
+    const screen = button.closest<HTMLElement>('.map-screen');
     const sizing = new ResizeObserver(([entry]) => {
         props.ui.weatherWidth = entry?.borderBoxSize?.[0]?.inlineSize ?? button.offsetWidth;
+        screen?.style.setProperty('--chip', `${button.offsetHeight}px`);
     });
     sizing.observe(button);
     clean(() => {
@@ -180,11 +181,19 @@ const { shown: signed, leaving: unsigning } = useLeaving(() => shown.value?.sign
 const words = useTemplateRef<HTMLElement>('words');
 const { shown: sentence, leaving: unsaying } = useLeaving(() => shown.value?.card?.next, words);
 
+/**
+ * What is seen on the chip stands together in its name, in the order it is seen (WCAG 2.5.3, "Label in Name"), and the sky in
+ * words after it. The sign has a number from two warnings on.
+ */
 const name = computed(() => {
-    const at = shown.value;
-    if (!at?.card) return at?.sign?.said;
+    const { card = null, sign = null } = shown.value ?? {};
+    const count = sign && sign.count > 1 && t('weather.chip.warnings', { count: number(sign.count) });
+    const said = sign?.said ?? [];
+    if (!card) return [...(count ? [{ text: `${count}. ` }] : []), ...said];
+    const seen = [card.seen, count].filter(Boolean).join(' ');
+    const weather = t('weather.chip.label', { weather: [seen, card.sky].filter(Boolean).join('. ') });
     // A danger warning is heard first.
-    return [at.sign?.said, t('weather.chip.label', { weather: at.card.said })].filter(Boolean).join('. ');
+    return [...said, { text: said.length ? `. ${weather}` : weather }];
 });
 /** The warnings' sign alone opens a warning, not the panel. */
 function near() {
@@ -205,21 +214,30 @@ function press() {
         :class="{ 'map-weather-alone': !shown.card }"
         :inert="leaving"
         data-testid="map-weather"
-        :aria-label="name"
         aria-haspopup="dialog"
         @click="press"
         @pointerenter="near"
         @pointerdown="near"
         @focus="near"
     >
+        <!-- The name, as text and not a label: a label cannot say that an area's name is in another language. -->
+        <span class="sr-only" data-testid="map-weather-name"
+            ><span v-for="(part, at) in name" :key="at" :lang="'lang' in part ? part.lang : undefined">{{
+                part.text
+            }}</span></span
+        >
         <template v-if="shown.card">
             <WeatherSymbol :code="shown.card.sym" :size="28" />
-            <span class="map-weather-degrees">{{ shown.card.degrees }}°</span>
-            <span v-if="sentence" ref="words" class="map-weather-next comes" :inert="unsaying">{{ sentence }}</span>
-            <span v-else-if="shown.card.rain" class="map-weather-rain">{{ shown.card.rain }} mm</span>
-            <span v-if="shown.card.since" class="map-weather-since">{{ shown.card.since }}</span>
+            <span class="map-weather-degrees" aria-hidden="true">{{ shown.card.degrees }}°</span>
+            <span v-if="sentence" ref="words" class="map-weather-next comes" :inert="unsaying" aria-hidden="true">{{
+                sentence
+            }}</span>
+            <span v-else-if="shown.card.rain" class="map-weather-rain" aria-hidden="true"
+                >{{ shown.card.rain }} mm</span
+            >
+            <span v-if="shown.card.since" class="map-weather-since" aria-hidden="true">{{ shown.card.since }}</span>
         </template>
-        <span v-if="signed" ref="mark" class="map-weather-sign comes from-button" :inert="unsigning">
+        <span v-if="signed" ref="mark" class="map-weather-sign comes from-button" :inert="unsigning" aria-hidden="true">
             <WarningSign :level="signed.level" :count="signed.count" />
         </span>
     </button>

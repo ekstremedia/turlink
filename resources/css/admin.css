@@ -10,14 +10,13 @@
 }
 .admin-main {
     flex: 1;
-    padding-top: 12px;
     padding-bottom: 48px;
 }
 .admin-nav {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
-    margin-bottom: 28px;
+    margin-block: 12px 28px;
 }
 .admin-nav a {
     display: inline-flex;
@@ -32,9 +31,20 @@
 .admin-nav a[aria-current] {
     color: var(--accent);
     background: var(--selected);
+    border-color: var(--accent);
+}
+/* A button that rests while its work is done, and keeps the focus: it looks as one that is off (base.css). */
+:is(.admin, .admin-door) button[aria-disabled='true'] {
+    opacity: 0.38;
+    cursor: default;
 }
 .admin-main .case-note {
     margin-top: 10px;
+}
+/* Long translations and larger letters take another line instead of widening the page. */
+.admin-main .btn {
+    max-width: 100%;
+    white-space: normal;
 }
 /* A page's own alert stands clear of the card below it. */
 .admin-main > [role='alert'].field-error {
@@ -53,6 +63,7 @@
 .admin-link {
     display: inline-flex;
     align-items: center;
+    min-width: 44px;
     min-height: 44px;
     color: var(--accent);
     font-weight: 700;
@@ -63,7 +74,7 @@
 /* The dashboard's figures and graphs. */
 .admin-figures {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, max(150px, 8rem)), 1fr));
     gap: 12px;
     margin-bottom: 24px;
 }
@@ -117,9 +128,10 @@
     margin: 0;
     font-size: 1.1rem;
 }
+/* The reading has a line of its own over the bars: it covers nothing, and stays while the pointer is on it. */
 .graph-plot {
     position: relative;
-    margin-top: 12px;
+    margin-top: 6px;
     touch-action: pan-y;
 }
 .graph-plot svg {
@@ -127,7 +139,7 @@
 }
 .graph-plot text {
     fill: var(--muted);
-    font-size: 12px;
+    font-size: 0.75rem;
     font-variant-numeric: tabular-nums;
 }
 .graph-line {
@@ -140,21 +152,43 @@
 .graph-bar[data-on] {
     fill: var(--ink);
 }
-.graph-tip {
-    position: absolute;
-    bottom: 100%;
+/* The longest reading, unseen, keeps the room for all of them. */
+.graph-room {
+    min-height: 2.4rem;
+    visibility: hidden;
+}
+.graph-tip,
+.graph-room span {
+    display: block;
+    width: max-content;
+    max-width: 100%;
     padding: 4px 10px;
-    background: var(--raised);
     border: 1px solid var(--edge);
-    border-radius: 8px;
-    white-space: nowrap;
-    pointer-events: none;
     font-weight: 700;
 }
+.graph-tip {
+    position: absolute;
+    top: 0;
+    background: var(--raised);
+    border-radius: 8px;
+    pointer-events: none;
+}
+/* Here the system sets the colours of the page, and not those of a drawing. */
+@media (forced-colors: active) {
+    .graph-plot text,
+    .graph-bar {
+        fill: CanvasText;
+    }
+    .graph-line {
+        stroke: GrayText;
+    }
+    .graph-bar[data-on] {
+        fill: Highlight;
+    }
+}
 .admin-graph summary {
-    display: flex;
-    align-items: center;
     min-height: 44px;
+    padding-block: 10px;
     cursor: pointer;
     color: var(--muted);
 }
@@ -170,6 +204,10 @@
 }
 
 /* The tables of accounts and of the log (`AdminTable.vue`). */
+.admin-search label {
+    display: block;
+    color: var(--muted);
+}
 .admin-search input {
     width: min(100%, 420px);
     min-height: 44px;
@@ -177,7 +215,7 @@
     padding: 0 14px;
     color: var(--ink);
     background: var(--surface);
-    border: 1px solid var(--edge);
+    border: 1px solid var(--field-edge);
     border-radius: 12px;
 }
 .admin-main table[role='table'] {
@@ -238,7 +276,6 @@
     visibility: hidden;
 }
 .admin-selection {
-    position: sticky;
     bottom: 12px;
     z-index: 5;
     display: flex;
@@ -252,6 +289,16 @@
     border: 1px solid var(--line);
     border-radius: var(--radius);
     box-shadow: var(--lift);
+}
+/* In sight while the list scrolls, unless it would take half of the window. What gets the focus is scrolled clear of it, also
+   on a phone, where its buttons stand over each other: `Users.vue` measures the bar. */
+@media (min-height: 481px) {
+    .admin-selection {
+        position: sticky;
+    }
+    html:has(.admin-selection) {
+        scroll-padding-bottom: calc(var(--selection, 118px) + 26px);
+    }
 }
 /* Whom a dialog is about: one account, or all that are selected. */
 .admin-whom {
@@ -392,7 +439,7 @@
     padding: 0 14px;
     color: var(--ink);
     background: var(--surface);
-    border: 1px solid var(--edge);
+    border: 1px solid var(--field-edge);
     border-radius: 12px;
 }
 .admin-autosave > input[aria-invalid] {
@@ -422,7 +469,8 @@
     margin-top: 16px;
 }
 
-@media (min-width: 1100px) {
+/* In `em`, so that the table gives way to cards as early as the reader's own letters ask for it. 68.75em is 1100 px. */
+@media (min-width: 68.75em) {
     .admin-main [data-select] {
         width: 44px;
     }
@@ -443,7 +491,7 @@
 
 /* Too narrow for eight columns: each row is a card that names its values, two beside each other where there is room, and the
    headers that sort stay as a row of buttons. */
-@media (max-width: 1099.98px) {
+@media (max-width: 68.7487em) {
     .admin-main table[role='table'],
     .admin-main [role='rowgroup'] {
         display: block;
@@ -489,9 +537,11 @@
     }
     .admin-main [role='cell'] {
         display: flex;
-        justify-content: space-between;
+        /* A value with no room beside its name goes under it, in one piece. */
+        flex-wrap: wrap;
+        justify-content: flex-end;
         align-items: center;
-        gap: 12px;
+        gap: 4px 12px;
         min-height: 36px;
         padding: 4px 0;
         border: 0;
@@ -500,12 +550,15 @@
     .admin-main [role='cell']::before {
         content: attr(data-label);
         /* The value wraps, never its name: "E-post" broke in two beside a long address. */
-        flex-shrink: 0;
+        flex: 1 0 auto;
         white-space: nowrap;
         color: var(--muted);
         text-align: left;
     }
     /* This name has the account's username in it, and no value but a box. */
+    .admin-main [role='cell'][data-select] {
+        flex-wrap: nowrap;
+    }
     .admin-main [role='cell'][data-select]::before {
         flex-shrink: 1;
         min-width: 0;
@@ -514,7 +567,7 @@
     }
 }
 
-@media (min-width: 640px) and (max-width: 1099.98px) {
+@media (min-width: 40em) and (max-width: 68.7487em) {
     .admin-main tbody [role='row'] {
         display: grid;
         grid-template-columns: 1fr 1fr;
@@ -545,6 +598,10 @@
 .admin-door-passkey .primary {
     margin-top: 0;
 }
-.admin-door > .outline {
+.admin-door > form > .primary {
+    margin-top: 22px;
+}
+.admin-door > .outline,
+.admin-door > form > .outline {
     margin-top: 12px;
 }

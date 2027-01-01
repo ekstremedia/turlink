@@ -43,7 +43,8 @@ dialog:has(> .route-photos) > .modal-head {
 .route-photos p {
     margin: 0;
 }
-.route-photos > p {
+.route-photos > p,
+.route-photos > [role='status'] > p {
     padding: 0 18px;
     font-variant-numeric: tabular-nums;
 }
@@ -95,18 +96,21 @@ dialog:has(> .route-photos) > .modal-head {
     object-fit: contain;
 }
 .photo-frame {
+    position: relative;
     width: 100%;
     min-width: 0;
+}
+/* All of the photo is the button. */
+.photo-zoom {
+    position: absolute;
+    inset: 0;
     border-radius: var(--radius);
     cursor: zoom-in;
-}
-.route-photos .photo-frame:disabled {
-    opacity: 1;
 }
 dialog:has(> .photo-enlarged) {
     width: min(1440px, calc(100% - 24px));
 }
-.photo-enlarged .photo-frame {
+.photo-enlarged .photo-zoom {
     cursor: zoom-out;
 }
 .photo-enlarged .photo-large {
@@ -133,6 +137,21 @@ dialog:has(> .photo-enlarged) {
 }
 .photo-prev {
     rotate: 180deg;
+}
+.photo-describe {
+    display: grid;
+    gap: 5px;
+}
+.photo-describe input {
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    padding: 9px 11px;
+    border: 1px solid var(--field-edge);
+    border-radius: 9px;
+    background: var(--base);
+    font-size: 1rem;
+    color: var(--ink);
 }
 .photo-spot > svg {
     flex: none;
@@ -177,6 +196,14 @@ dialog:has(> .photo-enlarged) {
     cursor: default;
     opacity: 0.6;
 }
+/* At either end an arrow rests, and keeps the focus. Only the sign fades, never the ring around it. */
+.photo-nav [aria-disabled='true'] {
+    cursor: default;
+    background: none;
+}
+.photo-nav [aria-disabled='true'] svg {
+    opacity: 0.6;
+}
 @media (max-height: 480px) {
     .route-photos:not(.photo-enlarged) .photo-body:has(> .photo-frame) {
         display: grid;
@@ -184,7 +211,8 @@ dialog:has(> .photo-enlarged) {
         grid-auto-rows: min-content;
     }
     .photo-title,
-    .photo-nav {
+    .photo-nav,
+    .photo-body > :has(> .photo-spot) {
         grid-column: 1 / -1;
     }
     .photo-frame {
@@ -215,8 +243,10 @@ dialog:has(> .photo-enlarged) {
     flex-wrap: nowrap;
     align-items: stretch;
 }
-.photo-actions.photo-approval:has(> .primary + .square) {
-    flex-wrap: nowrap;
+/* A word is never broken: the longer button takes two lines instead. */
+.photo-review .btn {
+    min-width: min-content;
+    overflow-wrap: normal;
 }
 .photo-approval .btn {
     align-self: stretch;

@@ -9,7 +9,7 @@ use laravel_yr::{YrConfig, YrServiceProvider};
 use crate::config::developer::{Developer, is_deployed};
 use crate::config::mail::Smtp;
 use crate::config::tech_stack::TechStack;
-use crate::http::errors::api_error_keys;
+use crate::http::errors::{api_error_keys, page_in_its_language};
 use crate::http::guards::Accounts;
 use crate::http::middleware::browser::keep_signed_in;
 use crate::http::middleware::{
@@ -110,6 +110,7 @@ pub fn configure() -> ApplicationBuilder {
             // A signup proof belongs only to the current attempt, including on validation errors.
             errors.dont_flash(["altcha"]);
             errors.respond(api_error_keys);
+            errors.respond(page_in_its_language);
         })
         .with_middleware(|middleware, config| {
             // Apache on the same host terminates TLS and proxies to us.

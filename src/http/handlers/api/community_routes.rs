@@ -67,6 +67,8 @@ struct Report {
     photo_ids: Option<laravel::db::Json<Vec<Uuid>>>,
     category: String,
     message: String,
+    /// The language of the page it was written on, which is the best that is known of the message's.
+    locale: String,
     observed_on: String,
     expires_on: Option<String>,
     lon: Option<f64>,
@@ -81,7 +83,7 @@ pub async fn reports(Params(id): Params<String>, Query(query): Query<ReportsQuer
     let target = report_target(id, &revision).await?;
     let today = day(laravel::now().timestamp()).to_string();
     let rows = db::query!(
-        "SELECT r.category, r.message, r.observed_on::text, r.expires_on::text, r.lon, r.lat,
+        "SELECT r.category, r.message, r.locale, r.observed_on::text, r.expires_on::text, r.lon, r.lat,
                   (SELECT jsonb_agg(file_id ORDER BY position) FROM route_report_photos
                     WHERE report_id=r.id) AS photo_ids
            FROM route_reports r JOIN users u ON u.id = r.owner_id AND u.banned_at IS NULL
@@ -254,6 +256,7 @@ pub(super) async fn read(id: &str, revision: Option<&str>, read: Read) -> larave
             'editor', CASE WHEN NOT EXISTS (SELECT 1 FROM contributed_route_versions v JOIN users e ON e.id = v.submitted_by
                            WHERE v.id = {version} AND e.banned_at IS NOT NULL) THEN metadata->'editor' END,
             'suitable', metadata->'suitable', 'access', metadata->'access', 'changes', metadata->'changes',
+            'locale', (SELECT v.locale FROM contributed_route_versions v WHERE v.id = {version}),
             'credit', route_credit(metadata->'credit', true)), can_contact, CASE WHEN {preview} THEN gravatar END,
             CASE WHEN {preview} AND metadata->>'ascent_m' IS NOT NULL THEN follow_line END,
             {preview} AND EXISTS (SELECT 1 FROM contributed_routes r WHERE r.id=p.route_id AND NOT r.awaiting_search_notice)

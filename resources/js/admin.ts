@@ -1,5 +1,6 @@
 // What the pages of `/admin` share: the account as the server sends it, and how its moments are written. Days are
 // Norwegian in the panel (the server counts by them), so its dates are too, wherever the administrator sits.
+import { watch, type Ref } from 'vue';
 import { useI18n } from './i18n';
 import type { IconName } from './icons';
 
@@ -55,4 +56,29 @@ export function useAdminDates() {
         day: (value: string) => date(value, { dateStyle: 'medium', timeZone }),
         moment: (value: string) => date(value, { dateStyle: 'medium', timeStyle: 'short', timeZone }),
     };
+}
+
+/**
+ * Says how high a bar that is pinned to the bottom is, in the custom property `name` on what scrolls behind it (`box`), for its
+ * `scroll-padding-bottom`: the bar grows as its buttons wrap, and what gets the focus is scrolled clear of it (WCAG 2.4.11).
+ */
+export function usePinnedHeight(
+    bar: Readonly<Ref<HTMLElement | null>>,
+    name: `--${string}`,
+    box: (bar: HTMLElement) => HTMLElement | null,
+) {
+    watch(
+        bar,
+        (bar, _, cleanup) => {
+            const around = bar && box(bar);
+            if (!around || typeof ResizeObserver === 'undefined') return;
+            const sizes = new ResizeObserver(() => around.style.setProperty(name, `${bar.offsetHeight}px`));
+            sizes.observe(bar);
+            cleanup(() => {
+                sizes.disconnect();
+                around.style.removeProperty(name);
+            });
+        },
+        { flush: 'post' },
+    );
 }

@@ -145,6 +145,14 @@ export function bars(rain: Rain, now: number): Array<{ from: number; to: number;
     });
 }
 
+/** The heaviest that the bar shows, and when it first gets so heavy; `null` where all of it is dry. */
+function peak(rain: Rain, now: number): Step | null {
+    const ahead = stepsOf(rain).filter(({ at }) => at + STEP_MS > now && at < now + AHEAD_MS);
+    const level = Math.max(0, ...ahead.map((step) => step.level));
+    const first = level > 0 && ahead.find((step) => step.level === level);
+    return first ? { level: first.level, at: Math.max(now, first.at) } : null;
+}
+
 /** The word for what falls, "precipitation" where MET does not say: never a guess. */
 function falls(i18n: I18n, rain: Rain | null) {
     const kind = rain?.kind && ['rain', 'sleet', 'snow'].includes(rain.kind) ? rain.kind : 'precipitation';
@@ -207,4 +215,17 @@ export function panelSentence(i18n: I18n, rain: Rain | null, now: number): strin
                 : t('weather.box.next.starts', { kind, min });
         }
     }
+}
+
+/**
+ * The bar in words, for who cannot see it: how heavy it gets, in the words of the radar's key, and when. `''` where there is no
+ * bar, or a dry one.
+ */
+export function peakSentence(i18n: I18n, rain: Rain | null, now: number): string {
+    const { t } = i18n;
+    if (!rain || ['unseen', 'unavailable'].includes(outlook(rain, now).says)) return '';
+    const most = peak(rain, now);
+    if (!most) return '';
+    const level = [t('radar.key.light'), t('radar.key.moderate'), t('radar.key.heavy')][most.level - 1]!;
+    return t('weather.box.next.peak', { level, time: weatherFormat(i18n).clock(most.at) });
 }

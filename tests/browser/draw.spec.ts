@@ -26,6 +26,7 @@ import {
     watchForProblems,
     ZONE,
     type Place,
+    mapStill,
 } from './support';
 
 // A real map in software WebGL on a CI machine is slow; a trip needs room.
@@ -303,6 +304,49 @@ test.describe('where a new route starts', () => {
     });
 });
 
+test('a route is drawn from the map itself: the arrow keys move it under the cross, and Enter puts a point there', async ({
+    page,
+}) => {
+    await startDrawing(page);
+    await viewOver(page, walkedPlaces()[0]!);
+    const canvas = page.locator('.map-host canvas').first();
+    await canvas.focus();
+    await page.keyboard.press('Enter');
+    await expect(tool(page, 'draw-info')).toContainText('1 punkt ');
+    await page.keyboard.press('ArrowRight');
+    await mapStill(page);
+    await page.keyboard.press('Enter');
+    await expect(tool(page, 'draw-info')).toContainText('2 punkter');
+    await expect(canvas).toBeFocused();
+    const cross = () =>
+        page.evaluate(() => getComputedStyle(document.querySelector('[data-draw-point]')!, '::after').width);
+    expect(await cross()).toBe('28px');
+});
+
+test('Enter snaps to the path under the crosshair and Alt+Enter bypasses it', async ({ page }) => {
+    await startDrawing(page);
+    await viewOver(page, { lon: 8.5, lat: 61.5 });
+    await tool(page, 'snap').click();
+    const road = await inViewer(page, (viewer) => {
+        const map = viewer.getMap();
+        const { x, y } = map.project(map.getCenter());
+        const coordinates = [x - 40, x + 40].map((at) => map.unproject([at, y + 7]).toArray());
+        const original = map.queryRenderedFeatures.bind(map);
+        map.queryRenderedFeatures = (box: unknown, options: { layers?: string[] }) =>
+            options?.layers?.includes('track')
+                ? [{ geometry: { type: 'LineString', coordinates } }]
+                : original(box, options);
+        return coordinates[0][1];
+    });
+    const canvas = page.locator('.map-host canvas').first();
+    await canvas.press('Enter');
+    await expect.poll(async () => (await dots(page))[0]?.[1]).toBeCloseTo(road as number, 7);
+    await canvas.press('Alt+Enter');
+    await expect
+        .poll(async () => (await routeCoordinates(page)).at(-1))
+        .toEqual([expect.closeTo(8.5, 6), expect.closeTo(61.5, 6)]);
+});
+
 test.describe('drawing with the mouse', () => {
     test('a click adds a point at the end, with the height of the terrain, and the route has no time, speed or pause', async ({
         page,
@@ -410,7 +454,8 @@ test.describe('drawing with the mouse', () => {
         await tool(page, 'tool-translate').click();
         await tool(page, 'tool-select').click();
         await expect(tool(page, 'tip')).toContainText('Dra en ramme');
-        await expect(tool(page, 'tip')).not.toContainText('grafen');
+        // The graph is there on a small screen too, and is the way to a point without a mouse.
+        await expect(tool(page, 'tip')).toContainText('piltastene på grafen');
 
         // With the room back, the graph is whole again, with the same note under it.
         await page.setViewportSize({ width: 1280, height: 800 });
@@ -1094,15 +1139,73 @@ test.describe('direct editing on a route', () => {
             await page.mouse.move(2, 2);
             await expect(label).toHaveCSS('opacity', '0');
         }
+        // WCAG 1.4.13: the pointer can go over to the words and rest there, and to press them is not to press the button.
+        const undo = tool(page, 'undo');
+        const name = undo.locator('.label');
+        const words = async () => {
+            const box = (await name.boundingBox())!;
+            return [box.x + box.width / 2, box.y + box.height / 2] as const;
+        };
+        await undo.hover();
+        await page.mouse.move(...(await words()), { steps: 12 });
+        await page.mouse.down();
+        await page.mouse.up();
+        await expect(name).toHaveCSS('opacity', '1');
+        await expect(tool(page, 'redo')).toBeDisabled();
+        // Escape closes it where the pointer is, and it is back when the pointer is.
+        await page.keyboard.press('Escape');
+        await expect(name).toHaveCSS('opacity', '0');
+        await page.mouse.move(2, 2);
+        await undo.hover();
+        await expect(name).toHaveCSS('opacity', '1');
+        await page.mouse.move(2, 2);
+
         await tool(page, 'undo').focus();
         await page.keyboard.press(browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab');
         await expect(tool(page, 'clear')).toBeFocused();
         await expect(tool(page, 'clear')).toHaveText('Tøm rute');
+        await expect(tool(page, 'clear').locator('.label')).toHaveCSS('opacity', '1');
+        await page.keyboard.press('Escape');
+        await expect(tool(page, 'clear').locator('.label')).toHaveCSS('opacity', '0');
+        await expect(tool(page, 'clear')).toBeFocused();
         await page.keyboard.press('Enter');
         await expect(status(page)).toContainText(points(0));
         await expect(tool(page, 'undo')).toBeFocused();
         await page.keyboard.press('Enter');
         await expect(status(page)).toContainText(points(2));
+    });
+
+    test('the name of an arrow never lies over another button', async ({ page }) => {
+        const at = await segment(page);
+        // The bubble is a part of its button, so a press in the middle of a button it lies over meets that one.
+        const covered = (id: string) =>
+            tool(page, 'toolbar').evaluate(
+                (panel, id) =>
+                    [...panel.querySelectorAll<HTMLElement>('button')]
+                        .filter((button) => {
+                            const { x, y, width, height } = button.getBoundingClientRect();
+                            const top = document.elementFromPoint(x + width / 2, y + height / 2);
+                            return button.dataset.edit !== id && !!top?.closest(`[data-edit="${id}"]`);
+                        })
+                        .map((button) => button.dataset.edit),
+                id,
+            );
+        const check = async (ids: string[]) => {
+            for (const id of ids) {
+                const button = tool(page, id);
+                await button.scrollIntoViewIfNeeded();
+                await button.hover();
+                await expect
+                    .poll(() => button.evaluate((one) => getComputedStyle(one, '::after').opacity), { message: id })
+                    .toBe('1');
+                expect(await covered(id), id).toEqual([]);
+            }
+        };
+        const ways = ['west', 'north', 'south', 'east'];
+        await page.mouse.click(at.x - 96, at.y);
+        await check([...ways.map((way) => `nudge-${way}`), 'previous', 'next']);
+        await tool(page, 'tool-draw').click();
+        await check(ways.map((way) => `draw-${way}`));
     });
 
     test('left toolbar edits in place, switches from split to merge and fits a shorter map', async ({ page }) => {

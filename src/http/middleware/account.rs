@@ -10,10 +10,12 @@
 use laravel::auth::Auth;
 use laravel::http::header::{self, HeaderValue};
 use laravel::http::{Next, Request, Response, StatusCode, middleware};
+use laravel::inertia;
 use laravel::prelude::*;
 
 use crate::config::updates::broker;
 use crate::http::handlers::{profile, sessions};
+use crate::http::middleware::browser;
 use crate::models::User;
 use crate::support::Locale;
 use crate::support::updates::scope;
@@ -40,7 +42,17 @@ pub async fn account_only(auth: Auth<User>, request: Request, next: Next, locale
         laravel::abort!(401);
     }
 
-    Ok(Redirect::to(locale.path(sessions::PATH)).into_response())
+    Ok(to_login(&request, locale)?.into_response())
+}
+
+/// Sends a guest to the login page. Someone whose sign-in has ended since the last visit, here or from another device,
+/// is told so there: their browser still has the cookie of it, which this answer takes away (`middleware::browser`).
+pub(super) fn to_login(request: &Request, locale: Locale) -> laravel::Result<Redirect> {
+    if request.cookie(browser::COOKIE).is_some() {
+        inertia::flash("notice", "account.login.ended")?;
+    }
+
+    Ok(Redirect::to(locale.path(sessions::PATH)))
 }
 
 /// Makes every request to `/account` ask for JSON, whatever its `Accept` says (`fetch` sends `*/*`, a browser

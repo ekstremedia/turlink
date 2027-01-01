@@ -11,6 +11,7 @@
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
 import { useI18n } from '../../i18n';
 import { useDialogDraft } from '../../dialog-draft';
+import { focusFirst } from '../../focus';
 import { useLeaving } from '../../motion';
 import type { Controller } from '../../record/controller';
 import { TRIP_NAME_MAX, numbersText } from '../../record/format';
@@ -59,9 +60,12 @@ watch(recording, () => names.reset());
 watch(dialog, (open) => {
     if (!open) typed.value = '';
 });
-// The confirmation replaces the form under the focus: put it on the safe answer, so a keyboard or a screen reader lands there.
+// The question and the form replace one another under the focus: in the question it is on the safe answer, and back in the form
+// on the button that asked. Not when both go with the dialog, which gives the focus back itself.
 watch(confirming, (now) => {
-    if (now) void nextTick(() => root.value?.querySelector<HTMLElement>('[data-testid="map-discard-back"]')?.focus());
+    if (!asked.value) return;
+    const next = now ? 'map-discard-back' : 'map-finish-discard';
+    void nextTick(() => focusFirst([() => root.value?.querySelector<HTMLElement>(`[data-testid="${next}"]`)]));
 });
 
 async function save() {

@@ -3,6 +3,8 @@
 /* Visitor controls share the map's colours and targets without loading the recorder's stylesheet. */
 .walk-map {
     position: relative;
+    /* The layers menu may reach over the details under it. */
+    z-index: 1;
     container-type: size;
     width: 100%;
     height: 100%;
@@ -20,6 +22,8 @@
     box-shadow:
         0 0 0 6px color-mix(in srgb, var(--here) 23%, transparent),
         0 1px 5px var(--edge);
+    /* As the map itself, where the system sets the colours of the page. */
+    forced-color-adjust: none;
     pointer-events: none;
 }
 /* The old canvas size must never hold the grid open when a phone turns or the details pane opens. */
@@ -43,7 +47,8 @@
     text-align: center;
 }
 .walk-tools,
-.walk-layers {
+.walk-layers,
+.walk-pad {
     position: absolute;
     background: color-mix(in srgb, var(--surface) 95%, transparent);
     color: var(--ink);
@@ -53,6 +58,8 @@
     backdrop-filter: blur(13px);
 }
 .walk-tools {
+    /* Over the buttons that move the map, for the layers menu. */
+    z-index: 1;
     top: 12px;
     right: 12px;
     display: flex;
@@ -61,6 +68,18 @@
 .walk-map.expanded .walk-tools {
     top: max(12px, env(safe-area-inset-top));
     right: max(12px, env(safe-area-inset-right));
+}
+/* The buttons that move the map, beside the column of tools (46 px) and under their row in a short map. */
+.walk-pad {
+    top: 12px;
+    right: 66px;
+}
+.walk-map.expanded .walk-pad {
+    top: max(12px, env(safe-area-inset-top));
+    right: calc(max(12px, env(safe-area-inset-right)) + 54px);
+}
+.walk-pad .map-pad {
+    border-radius: inherit;
 }
 .walk-tools button {
     display: flex;
@@ -226,12 +245,41 @@
         width: min(18rem, calc(100cqw - 298px));
     }
 }
+@container (height < 360px) {
+    .walk-pad {
+        top: 66px;
+        right: 12px;
+    }
+    .walk-map.expanded .walk-pad {
+        top: calc(max(12px, env(safe-area-inset-top)) + 54px);
+        right: max(12px, env(safe-area-inset-right));
+    }
+    /* They reach down to the credits, which then keep to what is left beside them. */
+    .walk-pad ~ .walk-credits {
+        max-width: min(420px, 100cqw - 168px);
+    }
+    .walk-pad ~ .walk-credits .walk-credits-box {
+        flex-wrap: wrap;
+    }
+}
+@container (202px <= height < 236px) {
+    .walk-map:has(.walk-pad) .maplibregl-ctrl-bottom-right {
+        right: 150px;
+    }
+}
+/* No room for them: they are there in full screen, which their switch then opens, and when the details are folded. */
+@container (height < 202px) {
+    .walk-pad {
+        display: none;
+    }
+}
 @container (height < 360px) and (width < 560px) {
     .walk-layers {
         top: calc(100% + 9px);
         right: -1px;
         transform-origin: 22px -8px;
         width: min(100cqw - 24px, 18rem);
-        max-height: calc(100cqh - 148px);
+        /* Over the details in the lowest windows, where the map alone has no room for a row. */
+        max-height: max(100cqh - 148px, min(140px, 100dvh - var(--bar) - 77px));
     }
 }

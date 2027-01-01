@@ -29,6 +29,9 @@ the account opens the panel directly after device verification. Below it sits a 
 email kept off screen for password managers. The panel stays open for two hours on this device. A local site
 outside Docker skips the question. For anyone else who is signed in, `/admin` is a `404`.
 
+When the two hours are over, a page that is open asks again over itself as you press a button or save a field. Nothing
+is done before you confirm. Then the same change is sent, and what you typed is still there.
+
 If an administrator has no passkey yet, confirming with the password offers to add one on that device. **Skip**
 takes you straight to the page you asked for. `admin:revoke` immediately closes `/admin` on the next request.
 
@@ -85,6 +88,9 @@ Sender links open a public contributor page when available and the admin account
 Photo approvals and declines send one email per uploader and route.
 Select up to 25 routes and photos on the current page to publish together. You can also decline a selection of
 photos. Reports need individual review. If any item has already been decided, the whole batch is cancelled.
+What the sender says a photo shows stands beside it and is published with it. A photo whose text has changed since
+you selected it leaves the selection and cancels any open bulk confirmation. A route submitted with photo descriptions
+requires individual review. Open it in the queue to read the descriptions before approving it.
 
 - Open the current version and choose **Approve and publish**. This records the review and approval together.
 - For a change to a published route, compare it with the version the editor started with. The dashed line shows the

@@ -46,8 +46,22 @@ const title = computed(() => {
     const row = state.selected;
     if (result.value) return titleOf(result.value, i18n);
     if (row && isListed(row)) return titleOf(row, i18n);
-    return row?.name || (hit.value ? nameOf(hit.value) : t('routes.state.searching'));
+    if (row?.name) return row.name;
+    if (hit.value) return nameOf(hit.value);
+    // A link may lead to one that is gone, or that could not be fetched: nothing is searched for any more.
+    if (state.previewStatus === 'not_found') return t('routes.preview.missing');
+    return state.previewStatus === 'loading' ? t('routes.state.searching') : t('routes.preview.untold');
 });
+// The tab and the history say which route is open, as on a page of its own.
+watch(
+    () => opened.value && state.preview && title.value,
+    (name, _, cleanup) => {
+        if (!name) return;
+        const [before, said] = [document.title, [name, ...document.title.split(' · ').slice(-1)].join(' · ')];
+        document.title = said;
+        cleanup(() => document.title === said && (document.title = before));
+    },
+);
 const part = computed(() => (state.part === null ? undefined : state.preview?.sections?.[state.part]));
 const strip = computed(() => {
     const sections = state.preview?.sections;
@@ -116,6 +130,11 @@ const choices = computed(() =>
               source: item.community ? t('routes.community.walkers') : undefined,
           })),
 );
+/** What a press on a part has chosen. The strip says it itself, as it has the focus. */
+const reading = computed(() => {
+    if (!part.value) return '';
+    return part.value.position ? describePart(part.value).join(' · ') : facts.value[0];
+});
 const counter = computed(() => t('routes.page', { number: number(s.index + 1), count: number(s.hits.length) }));
 const panel = useTemplateRef<HTMLElement>('panel');
 // Keep the attribution and scale above the card, also with larger fonts and a part strip.
@@ -142,7 +161,9 @@ watch(
         if (panel.value) panel.value.scrollTop = 0;
         if (step === 'pick') panel.value?.querySelector<HTMLElement>('.trip-lifted')?.focus();
         else if (step === 'open') {
-            if (!document.activeElement?.matches('.route-strip')) heading.value?.focus({ preventScroll: true });
+            // Whoever turns the pages or goes along the strip goes on with it, and hears below what has come.
+            if (!document.activeElement?.matches('.route-strip, .route-pager *'))
+                heading.value?.focus({ preventScroll: true });
         } else if (before?.[0] !== step) openButton.value?.focus({ preventScroll: true });
     },
     { immediate: true },
@@ -303,7 +324,7 @@ function press(e: MouseEvent) {
                     class="square route-star"
                     data-testid="route-favourite"
                     :aria-pressed="props.star.on"
-                    :aria-label="props.star.label"
+                    :aria-label="props.star.name"
                     :title="props.star.label"
                     @click="star"
                 >
@@ -346,7 +367,7 @@ function press(e: MouseEvent) {
                 </div>
             </div>
             <div class="sr-only" aria-live="polite" aria-atomic="true">
-                {{ s.hits.length > 1 ? counter : '' }} {{ title }}
+                {{ s.hits.length > 1 ? counter : '' }} {{ title }} {{ reading }}
             </div>
             <RoutePartStrip
                 v-if="part && strip.length"

@@ -11,6 +11,7 @@ them.
 | [Testing](testing.md) | Which test for what, and how to run it |
 | [Performance](performance.md) | Targets, a checklist and what we learned |
 | [Design](design.md) | What a good screen is here |
+| [Accessibility](accessibility.md) | The checklist for a new feature, how to test a screen, and where we stand |
 | [Search engines and link previews](seo.md) | Public pages, titles, previews and robots |
 | [Release notes](changelog.md) | What to write about a change, and how it reaches people |
 | [Tools for coding agents](agent-tools.md) | The project's MCP server and a simulated walker |

@@ -59,6 +59,12 @@ describe('a style for the live map', () => {
         expect(style.sprite).toBe('https://turlink.test/map/sprites/outdoor');
     });
 
+    it('credits the terrain without an English word in front, which the map would show in every language', () => {
+        expect((outdoor.sources.terrain as { attribution: string }).attribution).toMatch(/^Terrain: /);
+        const { attribution } = liveStyle(outdoor, '/tiles', ORIGIN).sources.terrain as { attribution: string };
+        expect(attribution).toMatch(/^<a [^>]*>Mapterhorn<\/a>/);
+    });
+
     it('keeps the background, which plain MapLibre draws and kart3d does not', async () => {
         expect(liveStyle(outdoor, '/tiles', ORIGIN).layers[0]).toMatchObject({ type: 'background' });
         expect(liveStyle(await verifySatellite(satellite), '/tiles', ORIGIN, 'satellite').layers[0]).toMatchObject({

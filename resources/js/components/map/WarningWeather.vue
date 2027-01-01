@@ -8,6 +8,7 @@ import type { ShownWeather } from '../../warnings/client';
 import { stampWith } from '../../warnings/fields';
 import { endOf, weatherArea, weatherTitle, type Texts, type WeatherText } from '../../warnings/model';
 import { now } from '../../warnings/now';
+import WarningWait from './WarningWait.vue';
 
 const props = defineProps<{
     id: string;
@@ -125,12 +126,15 @@ const facts = computed(() => {
             <span v-for="line in times" :key="line">{{ line }}</span>
         </p>
         <p v-if="lapsed" class="warning-change" data-testid="map-warning-lapsed">{{ t('warnings.weather.lapsed') }}</p>
-        <p v-if="gone" class="warning-change" data-testid="map-warning-gone">{{ t('warnings.gone') }}</p>
-        <p v-else-if="!props.texts" class="warning-quiet" role="status">{{ t('warnings.loading') }}</p>
         <!-- A warning with no text is one that could not be had, never no warning. -->
-        <p v-else-if="props.texts.state === 'unavailable' || !warning" data-testid="map-warning-no-text">
-            {{ t('warnings.weather.no_text') }}
-        </p>
+        <WarningWait
+            :waiting="!props.texts"
+            :instead="
+                gone
+                    ? ['gone', t('warnings.gone')]
+                    : !!props.texts && !warning && ['no-text', t('warnings.weather.no_text')]
+            "
+        />
         <article v-if="warning" class="comes" data-testid="map-warning-text">
             <p v-if="warning.name" class="warning-main" :lang="props.language">{{ warning.name }}</p>
             <p v-if="warning.response || warning.seriousness" class="warning-change" :lang="props.language">

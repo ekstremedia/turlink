@@ -33,31 +33,22 @@
                     <p style="margin: 6px 0 0; white-space: pre-line;">{{ changes.summary }}</p>
                 {% endif %}
                 {% if changes.items %}
-                    {% if mail_text %}
-                        <ul>{% for label, value in changes.items %}<li>{{ label }} · {{ value }}</li>{% endfor %}</ul>
-                    {% else %}
-                        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top: 10px; table-layout: fixed; font-size: 15px; line-height: 22px;">
-                            {% for label, value in changes.items %}
-                                <tr>
-                                    <td width="34%" valign="top" class="muted" style="padding: 3px 10px 0 0; color: #425f53;">{{ label }}</td>
-                                    <td valign="top" class="ink" style="padding-top: 3px; color: #102f26;">{{ value }}</td>
-                                </tr>
-                            {% endfor %}
-                        </table>
-                    {% endif %}
+                    <ul style="margin: 10px 0 0; padding: 0 0 0 20px; font-size: 15px; line-height: 22px;">
+                        {% for label, value in changes.items %}<li style="margin: 0; padding: 3px 0 0;"><span class="muted" style="color: #425f53;">{{ label }}</span> · {{ value }}</li>{% endfor %}
+                    </ul>
                 {% endif %}
             {% endif %}
         </td></tr>
     {% endif %}
     {% if reason %}
         <tr><td class="inset" style="padding: 18px 24px 0;">
-            <p class="band" style="margin: 0; padding: 12px 16px; border-left: 3px solid #ffbf5c; background-color: #e4ece1; white-space: pre-line;">{{ reason }}</p>
+            <p class="band" style="margin: 0; padding: 12px 16px; border-left: 3px solid #ffbf5c; background-color: #e4ece1; white-space: pre-line;"><strong class="accent" style="color: #12553f;">{{ reason_label }}</strong><br>{{ reason }}</p>
         </td></tr>
     {% endif %}
     {% for card in cards %}
         <tr><td style="padding-top: 18px;">
             {% if mail_text %}
-                <p>{{ card.label }} · {{ card.location }}</p>
+                <p>{{ card.label }} · {{ card.location }}{% if card.description %} · {{ card.description }}{% endif %}</p>
             {% else %}
                 <table role="presentation" class="band" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#e4ece1" style="table-layout: fixed;">
                     <tr>
@@ -67,13 +58,13 @@
                     </tr>
                     <tr>
                         <td {% if not card.map %}colspan="2"{% endif %} align="center" style="padding: 4px 6px 12px 12px;">
-                            <a href="{{ url }}"><img src="{{ card.image }}" alt="{{ card.label }}" width="234"
-                                style="display: block; width: 100%; max-width: 234px; height: auto; border-radius: 10px; border: 0;"></a>
+                            <img src="{{ card.image }}" alt="{{ card.description or photo_alt }}" width="234"
+                                style="display: block; width: 100%; max-width: 234px; height: auto; border-radius: 10px; border: 0;">
                         </td>
                         {% if card.map %}
                             <td style="padding: 4px 12px 12px 6px;">
-                                <a href="{{ url }}"><img src="{{ card.map }}" alt="{{ card.location }}" width="234"
-                                    style="display: block; width: 100%; height: auto; border-radius: 10px; border: 0;"></a>
+                                <img src="{{ card.map }}" alt="{{ map_alt }}" width="234"
+                                    style="display: block; width: 100%; height: auto; border-radius: 10px; border: 0;">
                             </td>
                         {% endif %}
                     </tr>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Immediate actions for a finished walk. A failed write keeps a draft in the recorder's account-scoped store.
 import { inject, onMounted, ref, shallowRef, useTemplateRef, type Component } from 'vue';
+import { holdFocus } from '../../focus';
 import { useI18n } from '../../i18n';
 import { useLeaving } from '../../motion';
 import { storyKey } from '../../trips/story';
@@ -35,6 +36,7 @@ async function exportWalk() {
 function warm() {
     if (mayFetchAhead()) owner.editWalk(true);
 }
+const fields = useTemplateRef<InstanceType<typeof TripTextFields>>('fields');
 const name = ref('');
 const description = ref('');
 const saving = ref(false);
@@ -62,6 +64,7 @@ async function device() {
     return { store: await idbStore(), key: ownerKey(key, accountOwner(owner.id)) };
 }
 onMounted(async () => {
+    owner.shown();
     try {
         const deviceCopy = await device();
         const saved = await deviceCopy.store.meta<Draft>(deviceCopy.key);
@@ -111,6 +114,11 @@ async function remember(copy: Draft | null) {
     } catch {
         if (copy) owner.draft.value = false;
     }
+}
+/** Sent from the button or from a field. Both are off meanwhile, and a walk that could not be saved leaves the form open. */
+function submit() {
+    if (!saving.value && fields.value?.check())
+        void holdFocus(document.activeElement, save(), ['[data-testid="save-walk"]']);
 }
 async function save() {
     const old = trip.value;
@@ -169,8 +177,14 @@ async function save() {
         <SaidLine :text="notice" role="status" class="muted-line" />
     </div>
     <AppDialog :open="open" :title="t('trip.page.write')" @close="dismiss">
-        <form ref="form" class="walk-form" data-testid="walk-text" @submit.prevent="save">
-            <TripTextFields v-model:name="name" v-model:description="description" :required="true" :disabled="saving" />
+        <form ref="form" class="walk-form" data-testid="walk-text" novalidate @submit.prevent="submit">
+            <TripTextFields
+                ref="fields"
+                v-model:name="name"
+                v-model:description="description"
+                :required="true"
+                :disabled="saving"
+            />
             <SaidLine :text="text.conflict.value && t('trip.page.draft_changed')" role="alert" />
             <SaidLine :text="failed && t('trip.page.failed_edit')" role="alert" />
             <p v-if="shownDraft?.stored" class="muted-line">{{ t('trip.page.draft_note') }}</p>
@@ -181,7 +195,7 @@ async function save() {
                 <button type="button" class="btn outline" :disabled="saving" @click="cancel">
                     {{ t('trip.page.cancel') }}
                 </button>
-                <button class="btn primary" type="submit" data-testid="save-walk" :disabled="saving || !name.trim()">
+                <button class="btn primary" type="submit" data-testid="save-walk" :disabled="saving">
                     {{ t('trip.page.done') }}
                 </button>
             </div>

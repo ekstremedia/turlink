@@ -43,5 +43,10 @@ fn page_within(total: u64, asked: Option<u64>) -> (u64, u64) {
 /// set here and not on the route group, where it would reach the `404` of someone who is no administrator
 /// and tell it from an address that does not exist.
 fn title(locale: Locale, key: &str) {
-    head::merge(Head::new().title(locale.t(key)).hidden_from_robots());
+    titled(locale.t(key));
+}
+
+/// [`title`] for a page whose title is not one text, such as an account's own page.
+fn titled(title: &str) {
+    head::merge(Head::new().title(title).hidden_from_robots());
 }

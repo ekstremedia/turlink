@@ -41,6 +41,7 @@
         <div class="quiet front summit">
             {% include "partials.summit" %}
             <header class="quiet-head wrap">
+                {% include "partials.skip" %}
                 <a class="brand" href="{{ home_href }}" aria-label="{{ t['nav.home_label'] }}">
                     <svg aria-hidden="true" viewBox="0 0 50 40" fill="none">
                         <path d="M2 34 19 5l9 15.5 5.7-9.5L47 34H31L19 14 7.5 34Z" fill="currentColor"/>
@@ -52,7 +53,7 @@
                 <a class="quiet-link when-account" href="{{ profile_href }}">{{ t["nav.profile"] }}</a>
                 {% include "partials.reading_tools" %}
             </header>
-            <main class="quiet-main wrap">
+            <main id="main" tabindex="-1" class="quiet-main wrap">
                 {# Screen readers and search engines get a heading that never changes. What people see is the block beside it,
                    where the first word changes (partials/changing_words.html). #}
                 <h1 class="sr-only">{{ t["landing.heading"] }}</h1>
@@ -63,21 +64,7 @@
                 <p>{{ t["landing.intro"] }}</p>
                 <a class="btn primary big" href="{{ map_href }}">{{ t["landing.cta"] }}</a>
             </main>
-            <footer class="quiet-foot wrap">
-                <nav aria-label="{{ t['nav.more'] }}">
-                    <a href="{{ gpx_href }}">{{ t["nav.gpx"] }}</a>
-                    <a href="{{ about_href }}">{{ t["nav.about"] }}</a>
-                    <a href="{{ changelog_href }}">{{ t_changelog }}</a>
-                    <a href="{{ sources_href }}">{{ sources_label }}</a>
-                    <a href="{{ privacy_href }}">{{ t["nav.about_privacy"] }}</a>
-                    <a href="{{ terms_href }}">{{ t["nav.about_terms"] }}</a>
-                    {% if repository_href is defined -%}
-                    <a class="github" href="{{ repository_href }}" rel="noreferrer" aria-label="{{ t['landing.github'] }}" title="{{ t['landing.github'] }}">
-                        {% include "partials.github" %}
-                    </a>
-                    {%- endif %}
-                </nav>
-            </footer>
+            {% include "partials.footer" %}
         </div>
 
         {% include "partials.changing_words" %}

@@ -129,11 +129,17 @@ async fn the_gpx_page_stays_small(app: Application) {
     // as data) and the language links write out: measured at 33,127 / 33,150 / 32,790 / 35,071 bytes.
     // The head identifies the WebApplication. The opening includes help and links to the map and FAQ without scripts.
     // Measured at 34,672 / 34,696 / 34,363 / 36,743 bytes after the build.
+    // The way past the header (WCAG 2.4.1) stands before everything else, and its words are also in the page's data for a
+    // change of language: 34,851 / 34,874 / 34,533 / 36,929 bytes.
+    // The buttons that move the map with single presses have names, and the tool says what became of a place and how many
+    // tools a search found (WCAG 2.5.1, 2.5.7 and 4.1.3): 35,621 / 35,635 / 35,255 / 37,729 bytes.
+    // The two 3D tilt buttons share their labels with the live map. The built pages now measure
+    // 35,873 / 35,884 / 35,477 / 37,974 bytes, with the same 0.5% margin.
     const PINS: [(&str, usize); 4] = [
-        ("/rediger-kart", 34_846),
-        ("/nn/rediger-kart", 34_870),
-        ("/en/rediger-kart", 34_535),
-        ("/es/rediger-kart", 36_927),
+        ("/rediger-kart", 36_053),
+        ("/nn/rediger-kart", 36_064),
+        ("/en/rediger-kart", 35_655),
+        ("/es/rediger-kart", 38_164),
     ];
     let mut sizes = Vec::new();
     for (path, pin) in PINS {

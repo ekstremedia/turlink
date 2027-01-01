@@ -283,6 +283,7 @@ async function start(
         onView: vi.fn(),
         onCredits: vi.fn(),
         onSettled: vi.fn(),
+        onRest: vi.fn(),
         onMarker: vi.fn(),
         onHeat: vi.fn(),
         followedPressable: vi.fn(() => false),
@@ -1014,6 +1015,20 @@ describe('the details of the base layer (R35)', () => {
         expect(ids.indexOf('heat-visits')).toBeLessThan(ids.indexOf('water-name'));
     });
 
+    it('draws a light rim round the heat over the photographs, and only there', async () => {
+        const { live } = await start();
+        expect(visibility('heat-edge')).toBe('none');
+        await live.setLayer('satellite');
+        expect(visibility('heat-edge')).toBe('visible');
+        await live.setLayer('outdoor');
+        expect(visibility('heat-edge')).toBe('none');
+    });
+
+    it('has the rim round the heat from the start on a map that opens with the photographs', async () => {
+        await start('satellite');
+        expect(visibility('heat-edge')).toBe('visible');
+    });
+
     it('are as chosen on the other base layer, after "Try again" and on a style made again, the contours too', async () => {
         const { live } = await start('outdoor', NONE);
         await live.setLayer('satellite');
@@ -1094,6 +1109,64 @@ describe('the view the page judges against the hidden zones (R19 to R21)', () =>
         world.map.emit('moveend');
         expect(live.centreOfMap()).toEqual({ lat: 61.5, lon: 8.8 });
         expect(drawn()).toBeCloseTo(61.5, 3);
+    });
+
+    it('brings the place that is pressed to the circle while a zone is placed, and answers nothing else there', async () => {
+        const { live, callbacks } = await start();
+        const press = (detail = 1) => ({
+            point: { x: 0, y: 0 },
+            lngLat: { lng: 8.81, lat: 61.51 },
+            originalEvent: { target: document.createElement('canvas'), detail },
+            preventDefault: vi.fn(),
+        });
+        const centred = () =>
+            (world.map.easeTo as ReturnType<typeof vi.fn>).mock.calls.filter(([to]) => to.center?.[0] === 8.81).length;
+        world.map.emit('click', press());
+        expect(centred(), 'the map stands still for a press when no zone is placed').toBe(0);
+
+        live.setPlacing(300);
+        const event = press();
+        world.map.emit('click', event);
+        expect(centred()).toBe(1);
+        // What lies under the press (a route, a warning) is told that it is taken.
+        expect(event.preventDefault).toHaveBeenCalled();
+        expect(callbacks.onUserMove).toHaveBeenCalled();
+        world.map.emit('click', press(2));
+        expect(centred(), 'the second of two is a zoom').toBe(1);
+    });
+
+    it('keeps the circle in the middle of what the bar leaves of a low map, and gives the map back after', async () => {
+        const { live } = await start();
+        const map = world.map as unknown as Record<string, ReturnType<typeof vi.fn>>;
+        const feet = () => map.easeTo!.mock.calls.flatMap(([to]) => (to.padding ? [to.padding.bottom] : []));
+        live.setPlacing(300);
+        expect(feet()).toEqual([]);
+        live.setPlacing(300, 150);
+        live.setPlacing(500, 150);
+        expect(feet(), 'once for each change').toEqual([150]);
+        live.setPlacing(null, 0);
+        expect(feet()).toEqual([150, 0]);
+    });
+
+    it('tells what it shows each time it has come to rest, with the name nearest to the middle', async () => {
+        const { host, callbacks } = await start();
+        Object.defineProperty(host, 'clientWidth', { value: 400 });
+        const named = (name: string, x: number) => ({
+            geometry: { type: 'Point', coordinates: [x, 0] },
+            properties: { name },
+        });
+        world.map.queryRenderedFeatures = () => [named('Far', 90), named('Near', -20), { ...named('', 1) }];
+        world.map.project = (at: number[] | { lng: number }) => ({ x: Array.isArray(at) ? at[0]! : 0, y: 0 });
+        callbacks.onRest.mockClear();
+        world.map.emit('idle');
+        expect(callbacks.onRest, 'it has not moved').not.toHaveBeenCalled();
+        world.map.emit('moveend');
+        world.map.emit('idle');
+        world.map.emit('idle');
+        expect(callbacks.onRest).toHaveBeenCalledTimes(1);
+        expect(callbacks.onRest.mock.calls[0]![0]).toMatchObject({ lat: 61.5, lon: 8.8, near: 'Near' });
+        // 400 px at zoom 9 and 61.5 degrees north.
+        expect(callbacks.onRest.mock.calls[0]![0].width).toBeCloseTo(29_200, -3);
     });
 
     it('is asked for again when 3D is turned on or off: the tilt moves the map, which ends in a moveend', async () => {

@@ -12,8 +12,8 @@ import {
     openTrip,
     pressDownload,
     showEditing,
+    pointCount,
     showOverview,
-    status,
     touchDrag,
     ZONE,
 } from './support';
@@ -244,7 +244,7 @@ test('an outside press dismisses the place picker without drawing a point', asyn
     const draw = page.locator('[data-edit="tool-draw"]');
     await draw.click();
     await expect(draw).toHaveAttribute('aria-pressed', 'true');
-    const before = await status(page).textContent();
+    const before = (await pointCount(page).textContent())!.trim();
     const at = await placementTarget(page);
     await page.getByTestId('add-place').click();
     const picker = page.getByTestId('place-picker');
@@ -252,12 +252,12 @@ test('an outside press dismisses the place picker without drawing a point', asyn
     await page.mouse.click(at.x, at.y);
     await expect(picker).toBeHidden();
     await expect(draw).toHaveAttribute('aria-pressed', 'true');
-    await expect(status(page)).toHaveText(before!);
+    await expect(pointCount(page)).toHaveText(before);
     await expect(page.locator('[data-edit="undo"]')).toBeDisabled();
     // A second press should reach the drawing tool. One undo must restore the original.
     await page.mouse.click(at.x + 40, at.y);
     await page.locator('[data-edit="undo"]').click();
-    await expect(status(page)).toHaveText(before!);
+    await expect(pointCount(page)).toHaveText(before);
     await expect(page.locator('[data-edit="undo"]')).toBeDisabled();
 });
 
@@ -384,7 +384,8 @@ for (const width of [1280, 390]) {
             };
             await showEditing(page);
             const west = page.getByTestId('show-parking');
-            await expect(west).toHaveAccessibleName('Vis på kartet · West');
+            // The kind is in the picture alone, so the name says it.
+            await expect(west).toHaveAccessibleName('Vis på kartet · Parkering: West');
             await west.click();
             await centred(8.805, 61.02);
             await page.getByTestId('manage-toilet').click();

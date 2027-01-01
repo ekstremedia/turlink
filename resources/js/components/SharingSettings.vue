@@ -1,6 +1,6 @@
 <script setup vapor lang="ts">
 // Sharing defaults and optional measurements on My profile. Each edit saves independently (`account/settings.ts`).
-import { computed, watch } from 'vue';
+import { computed, nextTick, reactive, watch } from 'vue';
 import { errorText, hideText, lifeText, type Settings } from '../account';
 import { PRESET_DAYS, PRESET_HIDE, useSettings, withCurrent, type SettingName } from '../account/settings';
 import { useI18n } from '../i18n';
@@ -24,9 +24,11 @@ const measurements = computed(
 );
 
 const formatted = (value?: number | null) => (value == null ? '' : i18n.number(value));
+/** What a field was left with. It stays there when it is refused, so that it can be corrected and not typed again. */
+const typed = reactive<Partial<Record<Measurement, string>>>({});
 
 /** Accept either decimal separator on a phone. Only an empty field removes a saved value. */
-function measure(name: Measurement, event: Event) {
+async function measure(name: Measurement, event: Event) {
     const field = event.target as HTMLInputElement;
     const text = field.value.trim().replace(',', '.');
     const value = text ? Number(text) : null;
@@ -36,12 +38,15 @@ function measure(name: Measurement, event: Event) {
         (weight
             ? /^\d{1,3}(?:\.\d)?$/.test(text) && value >= 10 && value <= 500
             : /^\d{1,3}$/.test(text) && value >= 50 && value <= 280);
+    typed[name] = valid ? formatted(value) : field.value;
     if (!valid) {
+        // The reason goes and comes, so that a screen reader says it at every try.
+        delete refused[name];
+        await nextTick();
         refused[name] = 'measurement-invalid';
-        field.value = formatted(shown[name]);
         return;
     }
-    field.value = formatted(value);
+    field.value = typed[name];
     delete refused[name];
     if ((shown[name] ?? null) !== value) change(name, value);
 }
@@ -115,11 +120,10 @@ function reason(name: SettingName) {
                                 data-1p-ignore="true"
                                 data-bwignore="true"
                                 data-lpignore="true"
-                                :value="formatted(shown[field.name])"
+                                :value="typed[field.name] ?? formatted(shown[field.name])"
                                 :aria-invalid="refused[field.name] ? 'true' : undefined"
                                 :aria-describedby="refused[field.name] ? field.name + '-error' : 'measurements-hint'"
                                 @change="measure(field.name, $event)"
-                                @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
                             />
                         </span>
                     </label>

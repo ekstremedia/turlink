@@ -1,0 +1,24 @@
+{# The same static reading layout as the questions page, including its language switcher. #}
+{% extends "about" %}
+
+{% block reading %}
+    <h1>{{ t["accessibility.heading"] }}</h1>
+    <p>{{ t["accessibility.intro"] }}</p>
+    <h2>{{ t["accessibility.map_title"] }}</h2>
+    <p>{{ t["accessibility.map"] }}</p>
+    <h2>{{ t["accessibility.keys_title"] }}</h2>
+    <p>{{ t["accessibility.keys"] }}</p>
+    <h2>{{ t["accessibility.rules_title"] }}</h2>
+    <p>{{ t["accessibility.rules"] }}</p>
+    <h2>{{ t["accessibility.missing_title"] }}</h2>
+    <p>{{ t["accessibility.missing_photos"] }}</p>
+    <p>{{ t["accessibility.missing_imagery"] }}</p>
+    <p>{{ t["accessibility.missing_apps"] }}</p>
+    <h2>{{ t["accessibility.tested_title"] }}</h2>
+    <p>{{ t["accessibility.tested"] }}</p>
+    <a class="onward" href="{{ table_href }}" rel="noreferrer">{{ t["accessibility.table"] }}</a>
+    <h2 id="report">{{ t["accessibility.report_title"] }}</h2>
+    <p>{{ t["accessibility.report"] }}</p>
+    {% if email %}<a class="onward" href="mailto:{{ email }}">{{ email }}</a>{% endif %}
+    <a class="onward" href="{{ issue_href }}" rel="noreferrer">{{ t["accessibility.issue"] }}</a>
+{% endblock %}

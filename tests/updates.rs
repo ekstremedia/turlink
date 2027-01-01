@@ -642,6 +642,10 @@ async fn direct_photo_changes_wake_only_reviewers(app: Application) -> laravel::
     db::query!("UPDATE route_photos SET review='accepted' WHERE id={photo}::uuid")
         .statement()
         .await?;
+    // New words bring a published photo back to the queue.
+    db::query!("UPDATE route_photos SET description='En bro',review='pending' WHERE id={photo}::uuid")
+        .statement()
+        .await?;
     db::query!("DELETE FROM route_photos WHERE id={photo}::uuid")
         .statement()
         .await?;
@@ -649,7 +653,7 @@ async fn direct_photo_changes_wake_only_reviewers(app: Application) -> laravel::
         db::query!("SELECT count(*),count(*) FILTER(WHERE recipients=ARRAY[{reviewer}::bigint]) FROM update_outbox")
             .select_one_as::<(i64, i64)>()
             .await?;
-    assert_eq!(counts, Some((2, 2)));
+    assert_eq!(counts, Some((4, 4)));
     Ok(())
 }
 

@@ -4,6 +4,7 @@
 // included, and a press that fails says so in the same place.
 import { router, usePage } from '@inertiajs/vue3';
 import { ref } from 'vue';
+import { heldVisit } from '../account';
 import { useI18n } from '../i18n';
 
 const { t, path } = useI18n();
@@ -20,6 +21,7 @@ function fail(key: NonNullable<typeof failed.value>) {
 }
 
 function send() {
+    const held = heldVisit();
     sending.value = true;
     // The last words go before the new try: a live region reads a change, not a text that was already there.
     sentTo.value = null;
@@ -29,13 +31,17 @@ function send() {
         {},
         {
             preserveScroll: true,
+            onStart: held.onStart,
             onSuccess: () => {
                 const address = page.flash?.password_link;
                 sentTo.value = typeof address === 'string' ? address : null;
             },
             onHttpException: (response) => fail(response.status === 429 ? 'account.error.throttled' : 'error.generic'),
             onNetworkError: () => fail('error.generic'),
-            onFinish: () => (sending.value = false),
+            onFinish: () => {
+                sending.value = false;
+                held.onFinish();
+            },
         },
     );
 }

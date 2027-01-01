@@ -85,8 +85,14 @@ async fn verify_once_in_the_requesting_browser_and_keep_the_code_out_of_urls(app
         .post("/login")
         .form([("email", "walker@example.com"), ("password", "several unrelated words")])
         .await;
-    confirm(&app, &other, secret).await.assert_redirect_to("/en/profil");
-    confirm(&app, &sent, "wrong").await.assert_redirect_to("/en/profil");
+    // Refused on the field, where it stays, and not as a notice that is soon gone.
+    for refused in [
+        confirm(&app, &other, secret).await,
+        confirm(&app, &sent, "wrong").await,
+        confirm(&app, &sent, "").await,
+    ] {
+        refused.assert_invalid_messages(&[("code", "account.error.code")]);
+    }
     assert!(!verified().await?);
     let done = confirm(&app, &sent, secret).await;
     done.assert_redirect_to("/en/profil");

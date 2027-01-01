@@ -217,10 +217,10 @@ function full() {
                 <span>{{ t('map.layers.heat_friends') }}</span><i aria-hidden="true"></i>
             </button>
             <SaidLine :text="heatNote" class="map-ask" role="status" data-testid="map-heat-note" />
-            <p v-if="asking" class="map-ask comes" data-testid="map-heat-signin">
-                {{ t('map.guest.sign_in_for') }}
-                <a class="btn primary" :href="path('/logg-inn')">{{ t('nav.login') }}</a>
-            </p>
+            <div :class="{ 'map-ask': asking }" :data-testid="asking ? 'map-heat-signin' : undefined">
+                <SaidLine :text="asking && t('map.guest.sign_in_for')" role="status" />
+                <a v-if="asking" class="btn primary comes" :href="path('/logg-inn')">{{ t('nav.login') }}</a>
+            </div>
         </div>
         <div v-if="ui.radar" role="group" aria-labelledby="map-layers-weather">
             <p id="map-layers-weather" class="map-layers-title">{{ t('map.radar.group') }}</p>

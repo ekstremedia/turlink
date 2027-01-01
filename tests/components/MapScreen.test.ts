@@ -8,7 +8,9 @@ import { dismissDialog } from './dialog';
 import { heatAnswer } from '../unit/browse-fakes';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { expectNoAutofill } from './autofill';
+import { reactive } from 'vue';
 import MapScreen from '../../resources/js/components/map/MapScreen.vue';
+import MapTools from '../../resources/js/components/map/MapTools.vue';
 // The friends panel is fetched when it opens. Loaded here first, so that no test waits for it to be compiled.
 import '../../resources/js/components/FriendsView.vue';
 // So is the finder's public view, with the control that leads to the person's own.
@@ -407,6 +409,8 @@ describe('the screen and its ids', () => {
         ]) {
             expect(id(host, testid), testid).not.toBeNull();
         }
+        // The map itself is the region called "Kart": what one can do here has a name of its own.
+        expect(id(host, 'map-dock')!.getAttribute('aria-label')).toBe('Turvalg');
         // What is only there at times: the walk, Fit (the review), Friends (an account), and what a panel holds.
         for (const testid of [
             'map-numbers',
@@ -556,8 +560,10 @@ describe('a map whose code or style was lost at the start', () => {
         await settle();
         expect(map.started).toHaveLength(1);
         expect(id(host, 'map-start-again')).toBeNull();
-        expect(document.activeElement, 'the focus is on the map, not lost with the button').toBe(
-            id(host, 'map-canvas'),
+        await vi.waitFor(() =>
+            expect(document.activeElement, 'the focus is on the map, not lost with the button').toBe(
+                id(host, 'map-canvas'),
+            ),
         );
         window.dispatchEvent(new Event('online'));
         await settle();
@@ -686,9 +692,10 @@ describe('recording', () => {
             expect(id(host, there), there).not.toBeNull();
         expect(id(host, 'map-status')!.dataset.state).toBe('waiting');
         expect(id(host, 'map-status')!.textContent!.trim()).toBe('Venter på GPS');
-        // In sight while there are no numbers, and a live region all the time.
+        // In sight while there are no numbers, and said by the walk's own voice, never by two.
         expect(id(host, 'map-status')!.classList.contains('sr-only')).toBe(false);
-        expect(id(host, 'map-status')!.getAttribute('role')).toBe('status');
+        expect(id(host, 'map-status')!.hasAttribute('role')).toBe(false);
+        expect(id(host, 'map-said')!.textContent).toBe('Venter på GPS');
         expect(id(host, 'map-pause')!.dataset.state).toBe('recording');
         expect(id(host, 'map-browser-note')!.textContent).toContain('bare opp mens denne siden er åpen');
     });
@@ -967,6 +974,7 @@ describe('recording', () => {
             await escapeDialog(screen.host);
             expect(id(screen.host, 'map-discard-dialog')).toBeNull();
             expect(id(screen.host, 'map-finish-dialog')).not.toBeNull();
+            expect(document.activeElement).toBe(id(screen.host, 'map-finish-discard'));
             expect(screen.host.querySelector('dialog[open]')).not.toBeNull();
             expect(screen.ctl.recorder.state.phase).toBe('recording');
 
@@ -1004,6 +1012,16 @@ describe('recording', () => {
             expect(id(screen.host, 'map-discard-dialog')).toBeNull();
             expect(id(screen.host, 'map-finish-dialog')).not.toBeNull();
             expect(screen.ctl.recorder.state.phase).toBe('recording');
+            // On the button that asked.
+            expect(document.activeElement).toBe(id(screen.host, 'map-finish-discard'));
+        });
+
+        it('leaves the focus on Record after a walk is discarded', async () => {
+            const screen = await finishing();
+            id(screen.host, 'map-finish')!.focus();
+            await press(id(screen.host, 'map-finish-discard'));
+            await press(id(screen.host, 'map-discard-confirm'));
+            await vi.waitFor(() => expect(document.activeElement).toBe(id(screen.host, 'map-record')));
         });
     });
 });
@@ -2056,8 +2074,10 @@ describe('full screen, fit, zoom and Escape (R38)', () => {
         expect(id(host, 'map-fullscreen-dot'), 'the bar says it').toBeNull();
         await goFullScreen(host);
         const dot = () => id(host, 'map-fullscreen-dot')!;
-        expect([dot().dataset.state, dot().textContent]).toEqual(['waiting', 'Venter på GPS']);
-        expect(dot().closest('[role="status"]')).not.toBeNull();
+        // The ring is for the eye; the walk's voice says the same.
+        const says = () => [dot().dataset.state, id(host, 'map-said')!.textContent];
+        expect(says()).toEqual(['waiting', 'Venter på GPS']);
+        expect(dot().closest('[aria-hidden="true"]')).not.toBeNull();
         expect(dot().closest('button')).toBeNull();
         expect(id(host, 'map-fullscreen-live'), 'not shared').toBeNull();
 
@@ -2065,10 +2085,34 @@ describe('full screen, fit, zoom and Escape (R38)', () => {
         reading(screen, fixAt(5, 40));
         await screen.ctl.recorder.idle();
         await settle();
-        expect([dot().dataset.state, dot().textContent]).toEqual(['recording', 'Tar opp']);
+        expect(says()).toEqual(['recording', 'Tar opp']);
         await screen.ctl.pressPause();
         await settle();
-        expect([dot().dataset.state, dot().textContent]).toEqual(['paused', 'På pause']);
+        expect(says()).toEqual(['paused', 'På pause']);
+    });
+
+    // A screen reader hears words that come into a region, not a region that comes with its words.
+    it('says each change of the walk in one region that is there before the walk and after it', async () => {
+        const harness = setupMap();
+        await harness.store.putMeta('zone-offered', 'upload');
+        const screen = await mountScreen(harness);
+        const { host, ctl } = screen;
+        const voice = id(host, 'map-said')!;
+        expect([voice.getAttribute('role'), voice.textContent]).toEqual(['status', '']);
+        await press(id(host, 'map-record'));
+        reading(screen, fixAt(0, 0));
+        reading(screen, fixAt(5, 40));
+        await ctl.recorder.idle();
+        await settle();
+        expect(voice.textContent).toBe('Tar opp');
+        await press(id(host, 'map-pause'));
+        expect(voice.textContent).toBe('På pause');
+        // Going on is said as much as stopping.
+        await press(id(host, 'map-pause'));
+        expect(voice.textContent).not.toBe('På pause');
+        expect(voice.textContent).not.toBe('');
+        expect(id(host, 'map-said')).toBe(voice);
+        expect(host.querySelectorAll('.map-walk [role="status"]')).toHaveLength(0);
     });
 
     it('holds back a note that says how things are, and lets one that says something is wrong come in', async () => {
@@ -2828,10 +2872,22 @@ describe('the notes', () => {
         const note = id(screen.host, 'map-permission-note')!;
         expect(note.textContent).toContain('Nettleseren har ikke fått bruke posisjonen din');
         expect(note.textContent).toContain('Tillat posisjon');
-        // The map and everything that needs no position keep working: a press of record says nothing more and starts nothing.
+        // The map and everything that needs no position keep working: a press of record starts nothing, and is told why.
+        expect(id(screen.host, 'map-toast')).toBeNull();
         await press(id(screen.host, 'map-record'));
         expect(screen.ctl.recorder.state.phase).toBe('idle');
+        expect(id(screen.host, 'map-toast')!.textContent).toContain(nb['map.note.no_permission']);
         expect(id(screen.host, 'map-layers')).not.toBeNull();
+        await press(id(screen.host, 'map-locate'));
+        expect(id(screen.host, 'map-locate')!.dataset.state).toBe('off');
+    });
+
+    it('closes the note of a refused location, which may cover a small map, and says it again at the next press', async () => {
+        const { host } = await mountScreen(setupMap({ permission: 'denied' }));
+        await press(id(host, 'map-permission-note')!.querySelector('button'));
+        expect(id(host, 'map-permission-note')).toBeNull();
+        await press(id(host, 'map-locate'));
+        expect(id(host, 'map-permission-note')!.textContent).toContain(nb['map.note.no_permission_how']);
     });
 
     it('says a walk deleted elsewhere was kept as a new trip, and a deleted account was removed, and lets each be closed', async () => {
@@ -3350,6 +3406,14 @@ describe('the settings and the hidden zones', () => {
         await settle();
         expect(screen.log.saved.at(-1)).toMatchObject({ screen: false });
 
+        const pad = id(screen.host, 'map-setting-pad') as unknown as HTMLInputElement;
+        expect(pad.checked).toBe(false);
+        pad.checked = true;
+        pad.dispatchEvent(new Event('change', { bubbles: true }));
+        await settle();
+        expect(screen.log.saved.at(-1)).toMatchObject({ pad: true });
+        expect(id(screen.host, 'map-pad')).not.toBeNull();
+
         const layer = id(screen.host, 'map-setting-layer') as unknown as HTMLSelectElement;
         expect(document.getElementById(layer.getAttribute('aria-describedby')!)?.textContent).toContain('Esri');
         expect(map.layers).toEqual([]);
@@ -3475,6 +3539,7 @@ describe('the settings and the hidden zones', () => {
         const motion = easing();
         try {
             await press(id(screen.host, 'map-zone-remove-1'));
+            await press(id(screen.host, 'map-zone-question-yes'));
             expect(await harness.store.zones()).toEqual([]);
             // Its row is out of reach and eases out where it stood.
             expect(id(screen.host, 'map-zone-1')!.closest('[inert]')).not.toBeNull();
@@ -3513,8 +3578,13 @@ describe('the settings and the hidden zones', () => {
             await harness.store.putZone({ id: zone, lat: START.lat, lon: START.lon, radius: 200, shift });
         const { host } = await settingsScreen(harness);
         const button = (zone: number) => id(host, `map-zone-clean-${zone}`) as HTMLButtonElement;
+        const off = (zone: number) => button(zone).getAttribute('aria-disabled') === 'true';
+        const clean = async () => {
+            await press(button(1));
+            await press(id(host, 'map-zone-question-yes'));
+        };
         const under = (zone: number) => id(host, `map-zone-${zone}`)!.textContent;
-        expect(button(1).disabled).toBe(false);
+        expect(off(1)).toBe(false);
 
         // Three trips from home. The server lets the first through and then refuses for as long as it is asked.
         let list!: () => void;
@@ -3527,27 +3597,27 @@ describe('the settings and the hidden zones', () => {
             refusing && uuid !== 'a' ? { status: 429, retryAfter: 2 } : { status: 200, body: { track: home } };
         harness.api.deletePoints = async () => ({ status: 200, body: {} });
 
-        await press(button(1));
+        await clean();
         // Nothing is known of how many there are before the list has come.
         expect(under(1)).toContain('aldri hvor området ligger');
-        expect([button(1).disabled, button(2).disabled]).toEqual([true, true]);
+        expect([off(1), off(2)]).toEqual([true, true]);
         list();
         for (let wait = 0; wait < 5; wait++) {
             await vi.waitFor(() => expect(harness.wakes).toHaveLength(1));
             await settle();
             expect(under(1)).toContain('Turer sjekket: 1 av 3.');
             expect(under(2)).not.toContain('Turer sjekket');
-            expect([button(1).disabled, button(2).disabled]).toEqual([true, true]);
+            expect([off(1), off(2)]).toEqual([true, true]);
             harness.wakes.shift()!();
         }
-        await vi.waitFor(() => expect(button(1).disabled).toBe(false));
+        await vi.waitFor(() => expect(off(1)).toBe(false));
         expect(host.textContent).toContain(
             'Turer renset: 1. Turer sjekket: 1 av 3. For mange forespørsler. Prøv igjen om litt.',
         );
 
         // The next press gets through, and says only that it is done.
         refusing = false;
-        await press(button(1));
+        await clean();
         list();
         await vi.waitFor(() => expect(host.textContent).toContain('Turer renset: 3.'));
         expect(host.textContent).not.toContain('Turer sjekket');
@@ -3884,6 +3954,20 @@ describe('the review', () => {
         }
     });
 
+    it('has the playback controls in the card on a phone’s map that is low too, where two panes would lie over each other', async () => {
+        vi.stubGlobal('matchMedia', (query: string) => ({
+            // As in a window of 320 x 256: a laptop's at 400 %.
+            matches: ['(max-height: 510px)', '(max-width: 599.98px)', '(max-height: 300px)'].some((low) =>
+                query.includes(low),
+            ),
+            addEventListener: () => {},
+            removeEventListener: () => {},
+        }));
+        const { host } = await openReview();
+        expect(id(host, 'map-review')!.contains(id(host, 'map-review-play'))).toBe(true);
+        expect(host.querySelectorAll('.map-review-controller')).toHaveLength(1);
+    });
+
     it('waits out full screen with its panes out of reach, playing on, and is there again after it', async () => {
         const { host } = await openReview();
         await press(id(host, 'map-review-play'));
@@ -4012,6 +4096,8 @@ describe('the review', () => {
         for (const way of ['close', 'backdrop', 'escape'] as const) {
             dismissDialog(host.querySelector('dialog[open]')!, way);
             await settle();
+            // The entry that opened it went with the menu.
+            expect(document.activeElement).toBe(id(host, 'map-trip-menu-w1'));
             expect((await open()).value).toBe('  Nytt navn  ');
         }
         dismissDialog(host.querySelector('dialog[open]')!, 'close');
@@ -4116,6 +4202,7 @@ describe('the review', () => {
         expect(await harness.store.trip('w1')).toBeUndefined();
         expect(ctl.trips.state.review).toBeNull();
         expect(id(host, 'map-review')).toBeNull();
+        expect(id(host, 'map-toast')!.textContent).toContain(nb['map.trips.deleted']);
     });
 
     it('says a trip that cannot be read, once, and closes', async () => {
@@ -4339,6 +4426,25 @@ describe('following', () => {
         await settle();
         expect(id(host, 'map-route-sheet')).toBeNull();
         expect(id(host, 'map-pair-route')!.ariaExpanded).toBe('false');
+    });
+
+    it('gives the finish its own slider stop and lets the keyboard pick a goal on a short route', async () => {
+        const { host, ctl, script } = await follow([{ endM: 480 }]);
+        await press(id(host, 'map-pair-route'));
+        const slider = id(host, 'map-goal-along') as HTMLInputElement;
+        for (const lengthM of [1230, 80]) {
+            const current = ctl.trips.state.follow!;
+            ctl.trips.state.follow = { ...current, way: { ...current.way!, lengthM } };
+            if (current.goal) ctl.trips.aimFollow(null);
+            await settle();
+            await press(id(host, 'map-goal-end'));
+            expect(slider.valueAsNumber).toBe(Number(slider.max));
+            expect(slider.valueAsNumber).toBeGreaterThan(1);
+            slider.valueAsNumber--;
+            slider.dispatchEvent(new Event('input'));
+            await settle();
+            expect(script.aim).toHaveBeenLastCalledWith(expect.objectContaining({ lat: expect.any(Number) }));
+        }
     });
 
     it('says in the route’s sheet how far each end is, takes one for a goal, and lets it go by the same press', async () => {
@@ -4770,6 +4876,9 @@ describe('following', () => {
         }
     });
 
+    /** What is heard of the map and not shown on it. */
+    const heard = (host: HTMLElement) => id(host, 'map-heard')!.textContent!.trim();
+
     it('takes the goal away where it is reached, and with it what it had turned on', async () => {
         const { host, ctl, fix } = await follow([{}, { reached: true }]);
         await fix(0);
@@ -4779,6 +4888,29 @@ describe('following', () => {
         await fix(1);
         expect(routeSays(host)).toBe('På ruten');
         expect(ctl.trips.state.follow).toMatchObject({ goal: null, tell: false, reached: 1 });
+        // Who sees the map sees that the goal is gone from it. It is heard once, and nothing more is shown.
+        expect(heard(host)).toBe(nb['map.follow.reached']);
+        expect(id(host, 'map-toast')).toBeNull();
+        ctl.trips.aimFollow('end');
+        await settle();
+        expect(heard(host)).toBe('');
+    });
+
+    it('says once that the position is lost while it follows without recording, and that it is back', async () => {
+        const { host, ctl, fix } = await follow([{}]);
+        await fix(0);
+        expect(heard(host)).toBe('');
+        ctl.state.positionLost = true;
+        await settle();
+        expect(heard(host)).toBe(nb['map.note.no_position']);
+        expect(routeSays(host)).toBe(nb['map.follow.no_position']);
+        await fix(1);
+        expect(heard(host)).toBe(nb['map.note.position_back']);
+
+        // Refused: its own note says so, and how to allow it.
+        Object.assign(ctl.state, { positionLost: true, permission: 'denied' });
+        await settle();
+        expect(heard(host)).toBe('');
     });
 
     it('goes with the route by Stop following, and the actions have their place again with the focus', async () => {
@@ -5167,6 +5299,21 @@ describe('the finder’s groups', () => {
         expect([...screen.host.querySelectorAll('.map-trip-text strong')].map((row) => row.textContent)).toEqual([
             'Mølen på langs',
         ]);
+        // What the search found is said a moment after the last key, and nothing once the field is empty.
+        const said = id(screen.host, 'map-finder-found')!;
+        expect(said.getAttribute('role')).toBe('status');
+        const type = (words: string) => {
+            search.value = words;
+            search.dispatchEvent(new Event('input', { bubbles: true }));
+        };
+        expect(said.textContent).toBe('');
+        await vi.waitFor(() => expect(said.textContent).toBe(nb['map.finder.found_one']), { timeout: 2000 });
+        type('finnes ikke');
+        await vi.waitFor(() => expect(said.textContent).toBe(nb['map.finder.empty']), { timeout: 2000 });
+        type('');
+        await vi.waitFor(() => expect(said.textContent).toBe(''), { timeout: 2000 });
+        type('molen');
+        await settle();
         search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
         await settle();
         expect(screen.ctl.trips.state.review?.uuid).toBe('b');
@@ -6153,9 +6300,8 @@ it.each([false, true])(
         ctl.state.liveUnavailable = failed;
         await settle();
         expect(id(host, 'map-live-controls')?.textContent).toContain(nb['map.live.unverified']);
-        expect(id(host, 'map-live-controls')?.querySelector('[role=status]')?.classList.contains('map-note')).toBe(
-            true,
-        );
+        expect(id(host, 'map-live-controls')?.querySelector('.map-note')).not.toBeNull();
+        expect(id(host, 'map-live-said')!.textContent).toBe(nb['map.live.unverified']);
         expect(!!id(host, 'map-live-model-retry')).toBe(failed);
         const stop = vi.spyOn(ctl.sync, 'stopSharing').mockResolvedValueOnce({ status: 412 });
         await press(id(host, 'map-live-stop'));
@@ -6504,6 +6650,7 @@ describe('cutting a trip (Trim turen)', () => {
     /** Takes the drive off the end and says yes to the question. */
     async function saveWithoutDrive(screen: Awaited<ReturnType<typeof review>>) {
         await cutDrive(screen.host);
+        id(screen.host, 'map-trim-save')!.focus();
         await press(id(screen.host, 'map-trim-save'));
         await press(id(screen.host, 'map-trim-confirm-yes'));
     }
@@ -6570,6 +6717,26 @@ describe('cutting a trip (Trim turen)', () => {
         expect(id(host, 'map-toast')!.textContent).toContain(nb['trim.saved']);
     });
 
+    it('keeps the focus on the menu while the track is fetched, says so, and gives it to the first handle', async () => {
+        const screen = await review();
+        const { host, harness } = screen;
+        document.body.append(host);
+        let reply = () => {};
+        const track = harness.api.trimTrack;
+        harness.api.trimTrack = async (...of) => (await new Promise<void>((done) => (reply = done)), track(...of));
+        const said = () => [...host.querySelectorAll('[role=status]')].map((region) => region.textContent).join(' ');
+        id(host, 'map-trip-trim-w1')!.focus();
+        await press(id(host, 'map-trip-trim-w1'));
+        const focused = () => document.activeElement?.getAttribute('data-testid');
+        await vi.waitFor(() => expect(focused()).toBe('map-trip-menu-w1'));
+        expect(said()).not.toContain(nb['map.trips.trim_fetching']);
+        await vi.waitFor(() => expect(said()).toContain(nb['map.trips.trim_fetching']), { timeout: 2000 });
+        expect(focused()).toBe('map-trip-menu-w1');
+        reply();
+        await vi.waitFor(() => expect(focused()).toBe('trim-handle-from'), { timeout: 3000 });
+        expect(said()).not.toContain(nb['map.trips.trim_fetching']);
+    });
+
     it('trades places with the review’s own controls and numbers, and the cut is off the map before it has gone', async () => {
         const screen = await review();
         const { host } = screen;
@@ -6629,6 +6796,7 @@ describe('cutting a trip (Trim turen)', () => {
         await trim(screen);
         await saveWithoutDrive(screen);
         expect(id(host, 'map-trim-problem')!.textContent).toContain(nb['trim.refused']);
+        expect(document.activeElement).toBe(id(host, 'map-trim-save'));
         expect((await harness.store.trip('w1'))!.cut).toBeUndefined();
     });
 
@@ -6661,7 +6829,17 @@ describe('cutting a trip (Trim turen)', () => {
         await saveWithoutDrive(screen);
         expect(id(host, 'map-trim-problem')!.textContent).toContain(nb['trim.unknown']);
         expect(id(host, 'map-trim-save')).toBeNull();
+        expect(document.activeElement).toBe(id(host, 'map-trim-retry'));
         expect((await harness.store.trip('w1'))!.cut).toBeUndefined();
+        // A try that fails as well keeps the button, and is said in a line of its own.
+        const answer = harness.api.trimTrack;
+        harness.api.trimTrack = async () => ({ status: 0 }) as never;
+        const before = id(host, 'map-trim-problem');
+        await press(id(host, 'map-trim-retry'));
+        await vi.waitFor(() => expect(id(host, 'map-trim-problem')).not.toBe(before));
+        expect(id(host, 'map-trim-problem')!.textContent).toContain(nb['trim.unknown']);
+        expect(document.activeElement).toBe(id(host, 'map-trim-retry'));
+        harness.api.trimTrack = answer;
         await press(id(host, 'map-trim-retry'));
         await vi.waitFor(() => expect(id(host, 'map-trim')).toBeNull());
         await settle();
@@ -7219,5 +7397,248 @@ describe('share view button', () => {
         await press(id(host, 'map-view-share'));
         expect(writeText).toHaveBeenCalledWith(`${location.origin}/kart#12/60.2/10.3`);
         expect(id(host, 'map-toast')?.textContent?.trim()).toBe(nb['map.tools.share_copied']);
+    });
+});
+
+// What docs/accessibility.md asks of the map itself: words for what is drawn, a question before something is lost, and a focus
+// that is never dropped.
+describe('the map for somebody who does not see it or uses the keyboard alone', () => {
+    const zoneAt = (zone: number) => ({
+        id: zone,
+        lat: START.lat,
+        lon: START.lon,
+        radius: 300,
+        shift: { bearing: 0, fraction: 0.3 },
+    });
+    async function zoned(harness: Harness = setupMap(), zones = [1, 2]) {
+        for (const zone of zones) await harness.store.putZone(zoneAt(zone));
+        const screen = await mountScreen(harness);
+        id(screen.host, 'map-menu')!.focus();
+        await press(id(screen.host, 'map-menu'));
+        await press(id(screen.host, 'map-menu-settings'));
+        return screen;
+    }
+    const question = (host: HTMLElement) => id(host, 'map-zone-question')!;
+    /** The live regions that hold words now. */
+    const said = (host: HTMLElement) =>
+        [...host.querySelectorAll('[role="status"]')].map((region) => region.textContent!.trim()).filter(Boolean);
+
+    it('describes what the map shows when it has come to rest, on its canvas', async () => {
+        const { host, ctl } = await mountScreen();
+        const about = id(host, 'map-about')!;
+        expect(about.closest('[role="status"], [aria-live]'), 'it is no live region').toBeNull();
+        expect(about.textContent).toBe('');
+        const { onRest } = map.started[0] as unknown as { onRest: (about: object) => void };
+        onRest({ lat: 61.5, lon: 8.75, near: 'Gjendesheim', width: 4200 });
+        await settle();
+        expect(about.textContent!.replaceAll('\u00a0', ' ')).toBe(
+            `Nærmest midten er Gjendesheim. Kartet er omtrent 4,2 km bredt. Nord er opp. ${nb['map.about.keys']} ${nb['map.about.routes']}`,
+        );
+        onRest({ lat: 61.5, lon: 8.75, near: null, width: 800 });
+        ctl.state.position = { ...fixAt(0, 0), lat: 61.5, lon: 8.76 };
+        await settle();
+        expect(about.textContent).toContain('Midten er 61,5° nord og 8,75° øst.');
+        expect(about.textContent!.replaceAll('\u00a0', ' ')).toMatch(/Du er 5\d0 m fra midten\./);
+    });
+
+    it('names the hidden zones, and asks before one is removed', async () => {
+        const { host, ...harness } = await zoned();
+        const row = id(host, 'map-zone-2')!;
+        expect(row.querySelector('h4')!.textContent).toBe('Skjult område 2');
+        expect(accessibleName(id(host, 'map-zone-remove-2')!)).toBe('Fjern området, Skjult område 2');
+        expect(row.querySelector('label')!.textContent!.trim()).toMatch(/^Radius: 300.m, Skjult område 2$/);
+
+        id(host, 'map-zone-remove-1')!.focus();
+        await press(id(host, 'map-zone-remove-1'));
+        expect(question(host).textContent).toContain('Skjult område 1 fjernes.');
+        expect(await harness.store.zones(), 'nothing is done yet').toHaveLength(2);
+        const dialog = question(host).closest('dialog')!;
+        dialog.removeAttribute('open');
+        dialog.dispatchEvent(new Event('close'));
+        await settle();
+        expect(await harness.store.zones()).toHaveLength(2);
+
+        await press(id(host, 'map-zone-remove-1'));
+        id(host, 'map-zone-remove-1')!.focus();
+        await press(id(host, 'map-zone-question-yes'));
+        expect((await harness.store.zones()).map((zone) => zone.id)).toEqual([2]);
+        expect(document.activeElement).toBe(id(host, 'map-zone-remove-2'));
+        expect(said(host)).toContain('Skjult område 1 er fjernet.');
+        expect(id(host, 'map-settings')!.querySelector('[role="status"]'), 'it is said in the dialog').not.toBeNull();
+
+        await press(id(host, 'map-zone-remove-2'));
+        id(host, 'map-zone-remove-2')!.focus();
+        await press(id(host, 'map-zone-question-yes'));
+        expect(document.activeElement).toBe(id(host, 'map-zone-add'));
+    });
+
+    it('asks before the points of a zone are deleted from the account, and keeps the focus on its button', async () => {
+        const harness = setupMap({ discovered: accountWith(0) });
+        const clean = vi.spyOn(harness.ctl, 'cleanZone');
+        const { host } = await zoned(harness);
+        await press(id(host, 'map-zone-clean-2'));
+        expect(question(host).textContent).toContain('Punktene i Skjult område 2 slettes fra turene på kontoen din.');
+        expect(question(host).textContent).toContain('Det kan ikke angres.');
+        expect(clean).not.toHaveBeenCalled();
+        id(host, 'map-zone-clean-2')!.focus();
+        let list!: () => void;
+        harness.api.list = () =>
+            new Promise((resolve) => (list = () => resolve({ status: 200, body: { trips: [], full: true } })));
+        await press(id(host, 'map-zone-question-yes'));
+        expect(clean).toHaveBeenCalledWith(2);
+        // `disabled` would drop the focus while the server works.
+        const button = id(host, 'map-zone-clean-2') as unknown as HTMLButtonElement;
+        expect([button.disabled, button.getAttribute('aria-disabled')]).toEqual([false, 'true']);
+        expect(document.activeElement).toBe(button);
+        await press(button);
+        expect(question(host)).toBeNull();
+        list();
+        await vi.waitFor(() => expect(said(id(host, 'map-settings')!)).toContain('Turer renset: 0.'));
+    });
+
+    it('takes the focus to the bar of the zone, lets Escape leave it, and brings it back to the zones', async () => {
+        const { host, ctl } = await zoned(setupMap(), []);
+        await press(id(host, 'map-zone-add'));
+        const bar = host.querySelector<HTMLElement>('.map-placing-bar')!;
+        expect(document.activeElement).toBe(bar);
+        expect(bar.getAttribute('role')).toBe('group');
+        const named = document.getElementById(bar.getAttribute('aria-labelledby')!)!;
+        expect(named.textContent).toBe(nb['map.zone.place_hint']);
+        // Shift and Tab from the bar is the map, whose keys it is about.
+        expect(host.querySelector('.map-canvas')!.nextElementSibling!.contains(bar)).toBe(true);
+
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+        await settle();
+        expect([ctl.state.placing, ctl.state.panel]).toEqual([null, 'settings']);
+        expect(document.activeElement).toBe(id(host, 'map-zone-add'));
+
+        await press(id(host, 'map-zone-add'));
+        await press(id(host, 'map-zone-confirm'));
+        expect(document.activeElement).toBe(id(host, 'map-zone-radius-1'));
+
+        (document.activeElement as HTMLElement).blur();
+        ctl.openPanel('none');
+        await settle();
+        expect(document.activeElement).toBe(id(host, 'map-menu'));
+    });
+
+    it('says that everything is gone from the device, where it was asked for', async () => {
+        const { host, ctl } = await zoned();
+        await press(id(host, 'map-remove-all'));
+        await press(id(host, 'map-remove-all-confirm'));
+        await vi.waitFor(() => expect(said(id(host, 'map-settings')!)).toContain(nb['map.settings.removed_all']));
+        ctl.openPanel('none');
+        await settle();
+        ctl.openPanel('settings');
+        await settle();
+        expect(said(id(host, 'map-settings')!)).not.toContain(nb['map.settings.removed_all']);
+    });
+
+    it('leaves the words of something that went wrong three times as long as a confirmation', async () => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        const { host, ctl } = await mountScreen();
+        ctl.state.notes.discarded = true;
+        ctl.state.sharing.failures++;
+        await settle();
+        const toasts = () =>
+            [...host.querySelectorAll('[data-testid="map-toast"]')].map((one) => one.textContent!.trim());
+        expect(toasts()).toHaveLength(2);
+        await vi.advanceTimersByTimeAsync(6_000);
+        await settle();
+        expect(toasts()).toEqual([nb['map.trips.share_failed']]);
+        await vi.advanceTimersByTimeAsync(10_000);
+        await settle();
+        expect(toasts()).toEqual([]);
+    });
+
+    it('moves the tools that do not fit beside the radar’s in the lowest window to the layers panel', async () => {
+        vi.stubGlobal('matchMedia', (query: string) => ({
+            matches: query === '(max-height: 303px)',
+            media: query,
+            addEventListener() {},
+            removeEventListener() {},
+        }));
+        try {
+            const { ctl } = setupMap();
+            await ctl.init();
+            const ui = reactive({ layersOpen: false, fullscreen: false, radarTool: '', radarOn: false });
+            const view = reactive({ mode: '2d', bearing: 0, atMinZoom: false, atMaxZoom: false });
+            const host = mountPage(MapTools, { ctl, ui, view, reviewing: false, bare: false });
+            const tools = () =>
+                [...id(host, 'map-tools')!.querySelectorAll<HTMLElement>('button')]
+                    .filter((button) => !button.closest('[inert]'))
+                    .map((button) => button.dataset.testid);
+            expect(tools(), 'they fit').toEqual([
+                'map-layers',
+                'map-3d',
+                'map-zoom-in',
+                'map-zoom-out',
+                'map-view-share',
+            ]);
+            ui.radarTool = 'Nedbørradar';
+            ui.layersOpen = true;
+            await settle();
+            expect(tools()).toEqual(['map-layers', 'map-radar-toggle']);
+            const panel = id(host, 'map-layers-menu')!;
+            for (const moved of ['map-3d', 'map-view-share'])
+                expect(panel.querySelector(`[data-testid="${moved}"]`), moved).not.toBeNull();
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    });
+
+    it('takes the focus of a note that is closed to the next one, and then to the walk', async () => {
+        const { host, ctl } = await mountScreen();
+        ctl.state.notes.otherTab = ctl.state.notes.exportFailed = true;
+        await settle();
+        const closes = () => [
+            ...host.querySelectorAll<HTMLElement>('.map-walk-notes [data-row]:not([inert]) .map-note-close'),
+        ];
+        const [first, second] = closes();
+        // Two notes have a button each, and the name says which.
+        expect(first!.getAttribute('aria-label')).toBe(`${nb['nav.close']}: ${nb['map.note.other_tab']}`);
+        expect(second!.getAttribute('aria-label')).toBe(`${nb['nav.close']}: ${nb['map.error.export_failed']}`);
+        first!.focus();
+        await press(first!);
+        expect(document.activeElement).toBe(second);
+        await press(second!);
+        expect(closes()).toEqual([]);
+        expect(document.activeElement).toBe(id(host, 'map-record'));
+    });
+
+    it('reads only what is new among the notes, and no count that grows', async () => {
+        const { host, ctl } = await mountScreen();
+        const region = host.querySelector('.map-walk-notes')!;
+        expect(region.getAttribute('aria-atomic')).toBe('false');
+        Object.assign(ctl.state.sync, { status: 'waiting', waiting: 4 });
+        await settle();
+        const note = () => region.querySelector('[data-row="waiting"]');
+        const row = note()!;
+        const heard = () =>
+            [...row.querySelectorAll('span')]
+                .filter((span) => !span.closest('[aria-hidden="true"]'))
+                .map((span) => span.textContent)
+                .join('');
+        expect(row.textContent).toContain('4');
+        expect(heard()).toBe(nb['map.note.waits']);
+        // The next try is over in a moment, and the note stands through it.
+        Object.assign(ctl.state.sync, { status: 'sending', waiting: 8 });
+        await settle();
+        expect(note()).toBe(row);
+        expect(heard()).toBe(nb['map.note.waits']);
+        Object.assign(ctl.state.sync, { status: 'idle', waiting: 0 });
+        await settle();
+        expect(note()?.closest('[inert]') ?? null).toBe(note());
+    });
+
+    it('says what the heatmap asks of a guest in a region that was there', async () => {
+        const { host } = await mountScreen();
+        await press(id(host, 'map-layers'));
+        const regions = [...id(host, 'map-layers-menu')!.querySelectorAll('[role="status"]')];
+        await press(id(host, 'map-layer-heatmap'));
+        const words = regions.find((region) => region.textContent!.includes(nb['map.guest.sign_in_for']));
+        expect(words).toBeDefined();
+        expect(words!.querySelector('a'), 'the link is beside what is said').toBeNull();
+        expect(id(host, 'map-heat-signin')!.querySelector('a')!.textContent).toBe(nb['nav.login']);
     });
 });

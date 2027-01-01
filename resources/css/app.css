@@ -49,18 +49,41 @@
     }
 }
 
-/* A title, a message or a section that only takes the focus from a script, to be read out, is nothing to press: it shows no
-   ring. What the Tab key stops at keeps its own (base.css). */
-@layer components {
-    [tabindex='-1']:focus-visible:not(a, button, input, select, textarea) {
-        outline: none;
-    }
-}
-
 /* A hint that is longer than its field says so with dots. */
 @layer base {
     :placeholder-shown {
         text-overflow: ellipsis;
+    }
+}
+
+/* Where the system sets the colours (Windows contrast themes), every background is the same, so a switch looks alike on and off
+   and a chosen button like the rest. A switch gets the system's own colours through the tokens it is drawn with, and what is
+   chosen gets an edge. Here and not in base.css: the plain views have neither. */
+@media (forced-colors: active) {
+    :is([role='switch'] > [aria-hidden='true']:last-child, input[role='switch']) {
+        --faint: ButtonFace;
+        --muted: ButtonFace;
+        --positive: Highlight;
+        --accent: Highlight;
+        --base: ButtonText;
+        /* The tokens are registered colours (theme.css), so what they hold no longer counts as the system's own. */
+        forced-color-adjust: none;
+    }
+    :is([role='switch'][aria-checked='true'] > [aria-hidden='true']:last-child, input[role='switch']:checked) {
+        --base: HighlightText;
+    }
+    :is([role='switch'] > [aria-hidden='true']:last-child, input[role='switch']):not(:focus-visible) {
+        outline: 1px solid ButtonText;
+        outline-offset: -1px;
+    }
+    :is(
+        [aria-pressed='true'],
+        [aria-selected='true'],
+        [aria-current]:not([aria-current='false']),
+        .segmented label:has(:checked)
+    ):not(:focus-visible, :has(:focus-visible)) {
+        outline: 2px solid Highlight;
+        outline-offset: -2px;
     }
 }
 

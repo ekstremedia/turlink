@@ -10,6 +10,7 @@
 // by itself (`map/retry.ts`) and with "Try again".
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, toRaw, useTemplateRef, watch, type Component } from 'vue';
 import { localPreview } from '../../mark/access';
+import { holdFocus } from '../../focus';
 import { icons } from '../../icons';
 import { useI18n, withMessages } from '../../i18n';
 import type { LiveMap } from '../../map/live';
@@ -126,11 +127,13 @@ async function startAgain() {
     // Friends who were waiting for the map have given up on it.
     if (live && !gone && state.live && !removeFriends) void mountFriends();
 }
-/** "Try again": the sentence goes while the try is on its way, and the host takes the focus of the button that goes with it. */
-function pressAgain() {
-    host.value?.focus();
+/** The map's own element, which takes the keys: it is what the focus is for once there is a map. */
+const canvas = () => host.value?.querySelector<HTMLElement>('canvas');
+/** "Try again": the sentence goes while the try is on its way. The focus goes on to the map, or to the button that is back. */
+function pressAgain(event: Event) {
+    const again = '[data-testid="map-start-again"]';
+    void holdFocus(event.target, startAgain(), [canvas, again, () => host.value]);
     failed.value = false;
-    void startAgain();
 }
 let removeFriends: (() => void) | undefined;
 async function mountFriends() {
@@ -320,7 +323,7 @@ function showAll(map: LiveMap, startLayer: ReturnType<typeof shownLayer>) {
     map.setFollow(state.locate === 'follow');
     map.setLine(toRaw(state.recorder).line);
     map.setZones(shownZones());
-    map.setPlacing(state.placing?.radius ?? null);
+    map.setPlacing(state.placing?.radius ?? null, props.view.foot);
     map.setTrackPointing(tracksPointable());
     map.setHeatTrails(heatShown.value);
     drawReview(map);
@@ -397,6 +400,7 @@ async function load() {
                 props.ctl.trips.viewSettled(view);
                 emit('settled');
             },
+            onRest: (about) => (props.view.about = about),
             onMarker: (uuid) => void props.ctl.trips.openReview(uuid),
             onReviewOutside: () => {
                 const trips = props.ctl.trips;
@@ -423,7 +427,11 @@ async function load() {
         if (gone) return map.remove();
         live = map;
         // "Try again" goes with the sentence, and may have the focus when the map comes by itself.
-        if (document.activeElement?.matches('[data-testid="map-start-again"]')) host.value?.focus();
+        void holdFocus(host.value!.querySelector('[data-testid="map-start-again"]'), nextTick(), [
+            canvas,
+            () => host.value,
+        ]);
+        canvas()?.setAttribute('aria-describedby', 'map-about');
         failed.value = unable.value = false;
         retry.done();
         Object.assign(props.view, {
@@ -441,6 +449,18 @@ async function load() {
             zoomTo: (zoom: number) => {
                 moved();
                 map.zoomTo(zoom);
+            },
+            pan: (x: number, y: number) => {
+                moved();
+                map.pan(x, y);
+            },
+            turn: (step: 1 | 0 | -1) => {
+                moved();
+                map.turn(step);
+            },
+            tilt: (step: 1 | -1) => {
+                moved();
+                map.tilt(step);
             },
             setMode: (mode: '2d' | '3d') => {
                 emit('interact');
@@ -564,8 +584,8 @@ watch(
     () => live?.setZones(shownZones()),
 );
 watch(
-    () => state.placing?.radius ?? null,
-    (radius) => live?.setPlacing(radius),
+    () => [state.placing?.radius ?? null, props.view.foot] as const,
+    ([radius, foot]) => live?.setPlacing(radius, foot),
 );
 // After the watchers that empty the map: nothing of an account that went is left to fade.
 watch(

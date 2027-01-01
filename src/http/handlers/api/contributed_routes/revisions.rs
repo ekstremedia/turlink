@@ -139,7 +139,7 @@ pub async fn index(Params(id): Params<String>, Query(query): Query<History>) -> 
                  'editor', CASE WHEN v.base_revision IS NOT NULL THEN
                                  CASE WHEN e.banned_at IS NULL THEN v.metadata->>'editor' END
                                WHEN p.metadata->>'author' = v.metadata->>'author' THEN v.metadata->>'author' END,
-                 'changes', coalesce(v.metadata->>'changes', ''))
+                 'changes', coalesce(v.metadata->>'changes', ''), 'locale', v.locale)
            FROM public_contributed_routes p JOIN contributed_routes r ON r.id = p.route_id
            JOIN contributed_route_versions v ON v.route_id = r.id
            LEFT JOIN users e ON e.id = v.submitted_by

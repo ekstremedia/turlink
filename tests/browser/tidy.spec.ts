@@ -62,6 +62,7 @@ for (const size of SIZES) {
             ['changelog', '/oppdateringer'],
             ['privacy', '/personvern'],
             ['terms', '/vilkar'],
+            ['accessibility', '/tilgjengelighet'],
             ['login', '/logg-inn'],
             ['register', '/opprett-konto'],
             ['forgot', '/glemt-passord'],

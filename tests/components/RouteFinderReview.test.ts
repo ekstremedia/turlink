@@ -164,6 +164,15 @@ describe('a new route in review', () => {
         await vi.waitFor(() => expect(id(host, KEY)).toBeNull(), { timeout: 3000 });
     });
 
+    it('links to individual review when the photos have descriptions', async () => {
+        server.waiting = [waiting];
+        server.one = { ...opened, has_photo_texts: true };
+        const { host } = await finder([], true);
+        await press(id(host, testid));
+        await vi.waitFor(() => expect(id(host, 'route-in-queue')).not.toBeNull());
+        expect(id(host, 'route-approve')).toBeNull();
+    });
+
     it('is published from where it is read by an admin, or opened in the queue', async () => {
         server.waiting = [waiting];
         server.one = opened;

@@ -251,6 +251,10 @@ test('the maps are chunks of their own, reached only by a dynamic import from th
         assert.ok(manifest[walk].dynamicImports.includes(part));
         assert.ok(!withImports(walk).has(manifest[part].file));
     }
+    // The buttons that move the visitor's map come only to whoever asks for them.
+    const pad = manifest[visitor].dynamicImports.find((key) => manifest[key].name === 'MapPad');
+    assert.ok(pad);
+    assert.ok(!withImports(visitor).has(manifest[pad].file));
     // The photo gallery requests the live map only when the placement outline is expanded.
     const photos = 'resources/js/route-photos/RoutePhotos.vue';
     assert.deepEqual(reachedBy(LIVE).sort(alphabetical), [MAP_PAGE, preview, visitor, photos].sort(alphabetical));
@@ -369,14 +373,19 @@ test('trip view and editor load independently and readers skip the entire editin
     for (const [entry, raw, gzip] of [
         // The file's inspector and its toolbar: 19,995 / 6,246.
         [panel, 20_096, 6_278],
-        // The inspector reconciles dismissed edits with saved fields and warns about conflicts. Node 22: 23,297 / 8,806.
-        [shared, 23_414, 8_851],
-        // Identify GPX places after reordering and only restore sharing consent at the original position: 12,573 / 4,638.
-        [manifest[shared].imports.find((key) => manifest[key].name === 'PlaceEditor'), 12_636, 4_662],
-        // The saved walk editor keeps language and theme available during corrections. Measured 21,452 / 8,034.
-        [walk, 21_560, 8_075],
-        // Drawing, selecting and moving on the map: 33,894 / 11,800.
-        [tools, 34_064, 11_859],
+        // The inspector reconciles dismissed edits with saved fields and warns about conflicts, says a missing name at its
+        // field and reads the kind of each place. Node 22: 25,225 / 9,502 on the Mac and 9,580 on Linux, which packs it less.
+        [shared, 25_330, 9_628],
+        // Identify GPX places after reordering and only restore sharing consent at the original position. It says what became of
+        // a place, puts it down with Enter on the map and gives the focus back to its row: 15,068 / 5,585. The name field in it
+        // says the same refusal again when it comes again, and shows all of it in a low window: 15,179 / 5,625.
+        [manifest[shared].imports.find((key) => manifest[key].name === 'PlaceEditor'), 15_255, 5_653],
+        // The saved walk editor keeps language and theme available during corrections. It moves a point with the arrow keys
+        // and with buttons, says what was done and keeps the focus through it. Measured 25,137 / 9,316.
+        [walk, 25_263, 9_363],
+        // Drawing, selecting and moving on the map. The tools say what a press did and how many a search found, and the focus
+        // stays when a button goes: 35,086 / 12,194.
+        [tools, 35_262, 12_255],
         // Terra Draw, for Freehand alone: 75,465 / 19,831.
         [ink, 75_569, 19_931],
     ]) {
@@ -396,6 +405,18 @@ test('the trip view chunk stays at the size it was measured at, with room for or
     const { raw, gzip } = sizes(manifest[TRIP_VIEW].file);
     assert.ok(raw < room(40_805), `the trip view chunk is ${raw} bytes`);
     assert.ok(gzip < room(14_620), `the trip view chunk is ${gzip} bytes gzipped`);
+    // The buttons that move the map with single presses come once the map is there: 1,702 / 922, and 1,575 / 619 of styles.
+    // The row that tilts a 3D map has its own room, also in the editor on a phone: 1,798 / 671 of styles.
+    const pad = 'resources/js/components/TripPad.vue';
+    assert.ok(manifest[TRIP_VIEW].dynamicImports.includes(pad), 'the pad comes on demand');
+    assert.ok(!withImports(TRIP_VIEW).has(manifest[pad].file), 'the trip view loads the pad up front');
+    for (const [file, most, gzipped] of [
+        [manifest[pad].file, 1_702, 922],
+        [manifest[pad].css[0], 1_798, 671],
+    ]) {
+        const size = sizes(file);
+        assert.ok(size.raw < room(most) && size.gzip < room(gzipped), `${file} ${JSON.stringify(size)}`);
+    }
 });
 
 test('the phone and profile stylesheets are fetched with the page that needs them, at the size they were measured at', () => {
@@ -592,11 +613,13 @@ test('/map loads no WebAssembly, MapLibre or kart3d up front, and asks for the r
         'the page names something else on demand',
     );
     assert.equal(page.assets, undefined, 'the page lists assets that it would preload');
-    // The site, map screen, toast and post-walk summary. No library rules before the map is asked for.
+    // The site, map screen, toast and post-walk summary, and the buttons that move the map, whose few rules the trip map asks
+    // for too. No library rules before the map is asked for.
     const styles = new Set([...stylesOf('resources/js/app.ts'), ...stylesOf(MAP_PAGE)]);
     assert.deepEqual([...styles].map((file) => file.replace(/^assets\/|-[\w-]{8}\.css$/g, '')).sort(alphabetical), [
         'app',
         'Map',
+        'MapPad',
         'toast',
         'WalkSummary',
     ]);
@@ -615,13 +638,15 @@ test('the weather chip, the forecast panel and the radar stay small', () => {
     let styled = new Set([...stylesOf('resources/js/app.ts'), ...stylesOf(MAP_PAGE)]);
     const total = (files, size) => files.reduce((sum, file) => sum + sizes(file)[size], 0);
     for (const [key, script, gzipped, style, styleGzipped] of [
-        // Check stored hidden zones before asking for a forecast. With the chip: 19,885 / 8,907 and 2,757 / 1,000.
-        [WEATHER_CHIP, 19_985, 8_952, 2_772, 1_007],
-        // The panel, its chart, and the motion in which it grows out of the chip: 24,201 / 9,535 and 13,624 / 3,597 (the raw
-        // style has 1.7 % of room).
-        [WEATHER_BOX, 24_307, 9_564, 13_860, 3_615],
-        // The radar's client, its film, its layer and its strip: 18,356 / 7,853 and 6,057 / 1,882.
-        [RADAR_MAP, 18_448, 7_893, 6_088, 1_892],
+        // Check stored hidden zones before asking for a forecast. The chip says the warnings in its name, and when the
+        // heaviest rain comes: 20,902 / 9,312 and 2,781 / 1,015.
+        [WEATHER_CHIP, 21_007, 9_359, 2_795, 1_021],
+        // The panel, its chart, and the motion in which it grows out of the chip. The chart is read with the arrow keys, and
+        // the days say their warnings: 24,662 / 9,673 and 13,853 / 3,658.
+        [WEATHER_BOX, 24_785, 9_721, 13_922, 3_676],
+        // The radar's client, its film, its layer and its strip, which says the rain where the map's middle is: 19,407 / 8,206
+        // and 6,118 / 1,920.
+        [RADAR_MAP, 19_504, 8_247, 6_149, 1_930],
     ]) {
         const scripts = [...withImports(key)].filter((file) => !had.has(file));
         const styles = [...stylesOf(key)].filter((file) => !styled.has(file));
@@ -1047,10 +1072,11 @@ test('the JavaScript and the stylesheets /map loads up front stay at what they w
     const styles = weigh(new Set([...stylesOf('resources/js/app.ts'), ...stylesOf(MAP_PAGE)]));
     // The site's stylesheet, which has the share sheet's rules because the trip page shares them, and the screen's own:
     // language, theme and route attribution fit beside the map controls. Short screens use a two-column menu.
-    // With the retry message, measured 101,572 / 24,072 / 21,058.
-    assert.ok(styles.raw < room(101_572), `/map's stylesheets are ${styles.raw} bytes`);
-    assert.ok(styles.gzip < room(24_072), `/map's stylesheets are ${styles.gzip} bytes gzipped`);
-    assert.ok(styles.brotli < room(21_058), `/map's stylesheets are ${styles.brotli} bytes with Brotli`);
+    // With the buttons that move the map, what forced colours need, and bars and sheets that grow with the reader's letters,
+    // measured 114,263 / 26,755 / 23,434.
+    assert.ok(styles.raw < room(114_263), `/map's stylesheets are ${styles.raw} bytes`);
+    assert.ok(styles.gzip < room(26_755), `/map's stylesheets are ${styles.gzip} bytes gzipped`);
+    assert.ok(styles.brotli < room(23_434), `/map's stylesheets are ${styles.brotli} bytes with Brotli`);
 });
 
 test('trip and contributor pages load no map, WebAssembly, worker or trip view up front and stay within their budgets', () => {
@@ -1070,16 +1096,18 @@ test('trip and contributor pages load no map, WebAssembly, worker or trip view u
         gpxFiles().parser,
         gpxFiles().worker,
     ];
+    // Every page has what moves the focus: the way past the header, and to the title of the next page (`app.ts`, `focus.ts`).
     const budgets = {
         // The shared account client rechecks hidden zones when retrying a photo upload. The gallery waits
         // for a press. Measured 387,221 / 140,011 / 123,238.
         'resources/js/pages/Trip.vue': { raw: 389_158, gzip: 140_712, brotli: 123_855 },
-        // The shared link can retry a lost view or story. Measured 331,049 / 118,232 / 103,539.
-        'resources/js/pages/SharedTrip.vue': { raw: 332_705, gzip: 118_824, brotli: 104_057 },
-        // The contributor table needs only the small SVG drawings. Account requests load on demand: 326,691 / 115,778 / 101,477.
-        'resources/js/pages/RouteAuthor.vue': { raw: 328_325, gzip: 116_357, brotli: 101_985 },
-        // A walk shared live. The friendship controls, the password form and the map are on demand: 329,908 / 117,436 / 102,888.
-        'resources/js/pages/PublicWalk.vue': { raw: 331_558, gzip: 118_023, brotli: 103_402 },
+        // The shared link can retry a lost view or story, and the keyboard goes on from what came. Nearly all that it has grown
+        // by is in what every page shares. Measured 337,709 / 120,834 / 105,665.
+        'resources/js/pages/SharedTrip.vue': { raw: 339_397, gzip: 121_438, brotli: 106_193 },
+        // The contributor table needs only the small SVG drawings. Account requests load on demand: 334,020 / 118,396 / 103,651.
+        'resources/js/pages/RouteAuthor.vue': { raw: 335_690, gzip: 118_988, brotli: 104_169 },
+        // A walk shared live. The friendship controls, the password form and the map are on demand: 336,803 / 119,771 / 104,915.
+        'resources/js/pages/PublicWalk.vue': { raw: 338_487, gzip: 120_370, brotli: 105_440 },
     };
     for (const [page, budget] of Object.entries(budgets)) {
         const files = new Set([...withImports('resources/js/app.ts'), ...withImports(page)]);
@@ -1291,8 +1319,9 @@ test('the dashboard and the users table of /admin stay at what they were measure
     const styles = manifest['resources/js/pages/admin/Confirm.vue'].css;
     assert.equal(styles.length, 1, 'the panel has one stylesheet of its own');
     const style = weigh(styles);
-    // The panel's own stylesheet, beside `app-*.css`: 7,743 / 2,051 / 1,743.
-    assert.ok(style.raw < room(7_743), `the panel's stylesheet is ${style.raw} bytes`);
-    assert.ok(style.gzip < room(2_051), `the panel's stylesheet is ${style.gzip} bytes gzipped`);
-    assert.ok(style.brotli < room(1_743), `the panel's stylesheet is ${style.brotli} bytes with Brotli`);
+    // The panel's own stylesheet, beside `app-*.css`. With names over the search fields, buttons that rest without losing the
+    // focus, and a list that scrolls clear of the bar over it: 8,434 / 2,244 / 1,918.
+    assert.ok(style.raw < room(8_434), `the panel's stylesheet is ${style.raw} bytes`);
+    assert.ok(style.gzip < room(2_244), `the panel's stylesheet is ${style.gzip} bytes gzipped`);
+    assert.ok(style.brotli < room(1_918), `the panel's stylesheet is ${style.brotli} bytes with Brotli`);
 });

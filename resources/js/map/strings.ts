@@ -215,6 +215,35 @@ export function kartStrings(locale: string): Strings {
     }
 }
 
+/** What the help says a hand does, on a map that leaves one finger and the plain wheel to the page (`cooperateWithPage`). */
+type Hands = Pick<Strings, 'helpMouseWheel' | 'helpTouchDrag' | 'helpTouchTilt'>;
+
+const hands: Record<string, Hands> = {
+    nb: {
+        helpMouseWheel: 'Hold inne Ctrl eller ⌘ og rull for å zoome.',
+        helpTouchDrag: 'Dra med to fingre for å flytte kartet, eller bruk knappen med fire piler.',
+        helpTouchTilt: 'Dra tre fingre opp eller ned for å vippe kartet. Det virker i 3D.',
+    },
+    nn: {
+        helpMouseWheel: 'Hald inne Ctrl eller ⌘ og rull for å zoome.',
+        helpTouchDrag: 'Dra med to fingrar for å flytte kartet, eller bruk knappen med fire piler.',
+        helpTouchTilt: 'Dra tre fingrar opp eller ned for å vippe kartet. Det verkar i 3D.',
+    },
+    en: {
+        helpMouseWheel: 'Hold Ctrl or ⌘ and scroll to zoom.',
+        helpTouchDrag: 'Drag with two fingers to move the map, or use the button with four arrows.',
+        helpTouchTilt: 'Drag three fingers up or down to tilt the map. It works in 3D.',
+    },
+    es: {
+        helpMouseWheel: 'Mantén Ctrl o ⌘ y gira la rueda para acercar o alejar.',
+        helpTouchDrag: 'Arrastra con dos dedos para mover el mapa, o usa el botón de las cuatro flechas.',
+        helpTouchTilt: 'Arrastra tres dedos hacia arriba o abajo para inclinar el mapa. Funciona en 3D.',
+    },
+};
+
+/** The controls' words on a trip's map, which stands in a page that scrolls. */
+export const tripStrings = (locale: string): Strings => ({ ...kartStrings(locale), ...(hands[locale] ?? hands.nb!) });
+
 /**
  * What the map says when a visitor's finger or wheel is left to the page instead of the map (see
  * `cooperateWithPage`): on a computer with Ctrl (or ⌘ on a Mac) held, on a phone with two fingers.
@@ -274,9 +303,14 @@ export const hereWords = (locale: string): HereWords => hereNames[locale] ?? her
 
 const mapNames: Record<string, string> = { nb: 'Kart', nn: 'Kart', en: 'Map', es: 'Mapa' };
 
-/** Names the map in `host` in the page's language for a screen reader: MapLibre calls it "Map" everywhere. */
+/**
+ * Names the map in `host`, and the button of its compact credits, in the page's language. MapLibre calls them "Map" and "Toggle
+ * attribution" everywhere. Call it as soon as the map is made, and again when the language changes.
+ */
 export function nameMap(host: HTMLElement, locale: string) {
     host.querySelector('.maplibregl-canvas')?.setAttribute('aria-label', mapNames[locale] ?? mapNames.nb!);
+    const credits = host.querySelector<HTMLElement>('.maplibregl-ctrl-attrib-button');
+    credits?.setAttribute('aria-label', (credits.title = kartStrings(locale).helpDataHeading!));
 }
 
 /** Nynorsk and Spanish, for the test that every key kart3d knows is translated. */

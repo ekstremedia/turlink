@@ -9,7 +9,7 @@ use crate::config::legal::{self, Legal};
 use crate::http::handlers::{profile, sessions};
 use crate::support::Locale;
 use crate::support::design::{ICONS, LEGAL_CSS};
-use crate::support::public_pages::PublicPage;
+use crate::support::public_pages::{PublicPage, REPOSITORY_URL, foot_links};
 
 /// Unapproved wording can be reviewed on development sites. Never publish a partial configuration.
 pub fn show(page: PublicPage, locale: Locale) -> View {
@@ -26,7 +26,7 @@ pub fn show(page: PublicPage, locale: Locale) -> View {
         "legal",
         data! {
             locale => locale.code(),
-            t => locale.messages(&["nav.", "common.", "legal.shared.", document]),
+            t => locale.messages(&["nav.", "common.", "landing.github", "legal.shared.", document]),
             languages => Locale::switcher(page.path()),
             css => LEGAL_CSS.as_str(),
             icons => &*ICONS,
@@ -35,6 +35,8 @@ pub fn show(page: PublicPage, locale: Locale) -> View {
             profile_href => locale.path(profile::PATH),
             privacy_href => locale.path(PublicPage::Privacy.path()),
             terms_href => locale.path(PublicPage::Terms.path()),
+            foot => foot_links(page, locale),
+            repository_href => REPOSITORY_URL,
             privacy,
             published,
             preview,

@@ -14,8 +14,8 @@ import {
     openTrip,
     plot,
     showEditing,
+    pointCount,
     showOverview,
-    status,
     totals,
     watchForProblems,
     ZONE,
@@ -192,7 +192,7 @@ test.describe('edit and undo', () => {
         await openPage(page);
         await openTrip(page, 'loop');
         const distance = await totals(page, 'distance').innerText();
-        const count = await status(page).innerText();
+        const count = await pointCount(page).innerText();
         await startEditing(page, 0.3);
 
         await tool(page, 'nudge-north').click();
@@ -207,7 +207,7 @@ test.describe('edit and undo', () => {
         await tool(page, 'reset').click();
 
         await expect(announcement(page)).toHaveText('Tilbake til originalen.');
-        await expect(status(page)).toHaveText(count);
+        await expect(pointCount(page)).toHaveText(count);
         await expect(page.locator('[data-edit="compare"]')).toHaveCount(0);
         await expect(tool(page, 'undo')).toBeDisabled();
         await expect(tool(page, 'redo')).toBeEnabled();
@@ -216,7 +216,7 @@ test.describe('edit and undo', () => {
         for (const id of ['undo', 'redo', 'reset']) await expect(tool(page, id)).toHaveCount(0);
         await page.keyboard.press('Control+Shift+z');
         await showEditing(page);
-        await expect(status(page)).toHaveText(count);
+        await expect(pointCount(page)).toHaveText(count);
         await expect(tool(page, 'undo')).toBeDisabled();
         await expect(tool(page, 'redo')).toBeEnabled();
     });

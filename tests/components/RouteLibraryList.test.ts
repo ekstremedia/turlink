@@ -174,3 +174,26 @@ it('shows a decision in the open list, and leaves a filter that has nothing more
     await nextTick();
     expect(host.querySelectorAll('article')).toHaveLength(2);
 });
+
+it('says how many of the private routes a search found, and tells no match from no routes', async () => {
+    const plan = { ...row, distance_m: 3500 };
+    api.mockResolvedValueOnce({ status: 200, body: { plans: [plan, { ...plan, id: 'lake', title: 'Lake' }] } });
+    const host = mountPage(RouteLibrary, { request: 'library', tilesUrl: '/tiles' });
+    await vi.waitFor(() => expect(host.querySelectorAll('article')).toHaveLength(2));
+    const field = host.querySelector<HTMLInputElement>('input[type="search"]')!;
+    // There before the words: a region that is born with them is passed over.
+    const said = host.querySelector('article')!.parentElement!.querySelector('p[role="status"]')!;
+    expect(said.textContent!.trim()).toBe('');
+    const search = async (words: string) => {
+        field.value = words;
+        field.dispatchEvent(new Event('input'));
+        await nextTick();
+        return said.textContent!.trim();
+    };
+    expect(await search('lak')).toBe('Antall treff: 1');
+    expect(said.classList).toContain('sr-only');
+    expect(await search('xyz')).toBe(nb['community.editor.no_match']);
+    expect(said.classList).not.toContain('sr-only');
+    expect(host.textContent).not.toContain(nb['community.editor.no_plans']);
+    expect(await search('')).toBe('');
+});

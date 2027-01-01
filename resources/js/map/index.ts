@@ -9,7 +9,7 @@ import type { Editing } from '../gpx/editing';
 import type { Playback } from '../gpx/playback';
 import type { Suggestion, Track } from '../gpx/track';
 import { createEngine } from './engine';
-import { gestureWords, kartStrings } from './strings';
+import { gestureWords, kartStrings, tripStrings } from './strings';
 import { resolveStyle, type StyleJson } from './style';
 import { mountTrip, type TripMap, type TripMapStatus } from './trip-map';
 
@@ -64,7 +64,7 @@ export function startTripMap(options: StartOptions): TripMap {
         track: options.track,
         style,
         locale: options.locale,
-        strings: kartStrings(options.locale),
+        strings: tripStrings(options.locale),
         gestureHints: gestureWords(options.locale),
         cursor: options.cursor,
         editing: options.editing,
