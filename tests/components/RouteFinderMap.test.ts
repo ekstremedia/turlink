@@ -34,6 +34,7 @@ import nb from '../../lang/nb.json';
 import { fakeMap } from '../unit/fake-map';
 import { setupMap } from './map-support';
 import { mountPage, unmountPages } from './mount';
+import walker from '../fixtures/api/walker-preview.json';
 
 describe('an address that opens the finder before the device is read', () => {
     it('asks once the device is read, not before', async () => {
@@ -476,7 +477,7 @@ describe('the map', () => {
         await press(id(host, 'route-preview-title'));
         expect(text(host, 'route-details-length')).toContain('2,9 km');
     });
-    it('subtracts the crossing from a section, but never twice from the mapped length of all sections', async () => {
+    it('subtracts the crossing once and restores the pressed section on Back from the whole route or another section', async () => {
         const { host, fake, click } = await paths([]);
         const feature = path(2);
         Object.assign(feature.properties, { part: 0, parts: 2, position: 1, length_m: 1200 });
@@ -511,9 +512,24 @@ describe('the map', () => {
         await click();
         await vi.waitFor(() => expect(title(host)).toBe('Øystien'));
         expect(text(host, 'route-card')).toContain('1,2 km');
+        const pin = fake.sources.get('route-contact')!.data;
         await press(id(host, 'route-preview-title'));
         expect(text(host, 'route-whole')).toContain('3,9 km');
         expect(text(host, 'route-details-length')).toContain('1,2 km');
+
+        // The compact card always describes the section at the original press.
+        for (const another of [false, true]) {
+            await press(id(host, 'route-whole'));
+            if (another) await press(id(host, 'route-part-1'));
+            expect(text(host, 'route-details-length')).toContain(another ? '2,7 km' : '3,9 km');
+            await escape();
+            expect(text(host, 'route-card')).toContain('1,2 km');
+            expect(text(host, 'route-card')).toContain('Del 1');
+            expect(fake.sources.get('route-contact')!.data).toEqual(pin);
+            await press(id(host, 'route-preview-title'));
+            expect(text(host, 'route-details-length')).toContain('1,2 km');
+        }
+        expect(server.asked.filter(({ url }) => url === `/api/routes/${uuid(2)}`)).toHaveLength(1);
     });
     it('omits the length of a boat crossing with no walking at all', async () => {
         const { host, click } = await paths([2]);
@@ -1027,4 +1043,55 @@ describe('the list and card headings', () => {
         await press(id(host, 'map-find'));
         expect(ctl.state.panel).toBe('finder');
     });
+
+    it.each(['row', 'link'])(
+        'checks a walker preview opened by %s for withdrawal, ignoring older replies',
+        async (via) => {
+            const fake = fakeMap();
+            map.fake = fake.live;
+            const walk = row(1, {
+                ...walker.result,
+                id: uuid(1),
+                route_id: uuid(1),
+                walker_path: walker.preview.lines[0],
+            });
+            server.walkers = [walk];
+            server.queue.push(reply(page([walk])));
+            const { host, ctl } = await mountFinder();
+            const overview = '/api/routes/walkers';
+            const reads = () => server.asked.filter(({ url }) => url === overview).length;
+            await vi.waitFor(() => expect(reads()).toBe(1));
+            await settle();
+
+            // An overview started before this edition was approved may arrive after its preview.
+            const fetch = globalThis.fetch;
+            const delayed = Promise.withResolvers<Response>();
+            const older = vi.fn(() => delayed.promise);
+            vi.stubGlobal('fetch', (url: string, init?: RequestInit) =>
+                url === overview ? older() : fetch(url, init),
+            );
+            window.dispatchEvent(new Event('online'));
+            await vi.waitFor(() => expect(older).toHaveBeenCalledOnce());
+            const community = { ...walker.community, places: [] };
+            server.queue.push(reply({ ...walker, community, id: walk.id, result: walk }));
+            if (via === 'row') await press(id(host, `route-row-${walk.id}`));
+            else screens.at(-1)!.linkRoute = { id: walk.id, seq: 1 };
+            await vi.waitFor(() => expect(fake.line()).toBeDefined());
+            expect(routeSelection(ctl).state.hits).toHaveLength(0);
+            delayed.resolve(reply({ routes: [] }));
+            await settle();
+            expect(text(host, 'route-preview-title')).toBe(walk.name);
+
+            vi.stubGlobal('fetch', fetch);
+            window.dispatchEvent(new Event('online'));
+            await vi.waitFor(() => expect(reads()).toBe(2));
+            await settle();
+            expect(text(host, 'route-preview-title')).toBe(walk.name);
+            server.walkers = [];
+            window.dispatchEvent(new Event('online'));
+            await vi.waitFor(() => expect(ctl.state.panel).toBe('none'));
+            expect(id(host, 'route-open')).toBeNull();
+            await vi.waitFor(() => expect(fake.line()).toBeUndefined());
+        },
+    );
 });

@@ -2,7 +2,7 @@
 // mounted behind it, retaining its search, scroll and height until the person comes back.
 import { shallowReactive } from 'vue';
 import type { Controller } from '../record/controller';
-import type { Activity } from './contract';
+import type { Activity, PreviewAnswer } from './contract';
 import type { TrailHit, RouteLayer } from '../map/route-layer';
 
 /** The three lists available from Find routes. */
@@ -20,6 +20,8 @@ export function createSelection() {
         returnedAt: -Infinity,
         tab: 'public' as RouteTab,
         hits: [] as TrailHit[],
+        /** A list row, favourite or address opens a preview without any map hits. */
+        singleWalker: null as (() => PreviewAnswer['result'] | undefined) | null,
         index: 0,
         at: undefined as [number, number] | undefined,
         activities: ['walking'] as Activity[],

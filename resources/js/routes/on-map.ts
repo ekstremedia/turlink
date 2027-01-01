@@ -79,15 +79,21 @@ export function showRoutes(ctl: Controller, view: MapView, words: I18n) {
             layer.walkers([]);
             return;
         }
+        // An overview that started before a new edition was opened cannot revoke its preview.
+        const single = s.singleWalker?.();
+        const pages = s.hits.filter((item) => item.community && !item.waiting);
         const { signal } = (request = new AbortController());
         void walkerLines(may, signal).then((lines) => {
             if (signal.aborted) return;
             layer.walkers(lines);
             // A withdrawn or replaced route may be a different page, with its previous detailed line cached.
-            const publicPages = s.hits.filter((item) => item.community && !item.waiting);
-            if (!publicPages.length) return;
+            if (!pages.length && !single) return;
             const editions = new Map(lines.map(({ id, walker }) => [id, walker!.revision]));
-            if (publicPages.some((item) => editions.get(item.id) !== item.community_revision)) selection.close();
+            if (
+                (single && single === s.singleWalker?.() && editions.get(single.id) !== single.community_revision) ||
+                pages.some((item) => editions.get(item.id) !== item.community_revision && s.hits.includes(item))
+            )
+                selection.close();
         });
         timer = setTimeout(update, 60_000);
     }

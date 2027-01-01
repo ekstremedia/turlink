@@ -149,6 +149,11 @@ const model = createRouteFinder({
     },
 });
 const state = model.state;
+routes.singleWalker = () => {
+    const preview = state.preview;
+    if (!opened.value || hit.value || preview?.waiting || !preview?.result.community_revision) return;
+    return preview.result;
+};
 /** This view is before the person: its list on the public tab, or a preview, which a favourite opens from the other. */
 const inView = computed(
     () => props.tab === 'public' || (routes.step !== 'list' && routes.step !== 'map') || !!state.selected,
@@ -385,6 +390,7 @@ onBeforeUnmount(() => {
     if (beside) beside.routeLine = beside.startAt = null;
     routes.filters = null;
     routes.onPart = null;
+    routes.singleWalker = null;
     routes.layer?.spots([]);
     routes.layer?.lift([]);
     routes.layer?.hush(false);
@@ -881,11 +887,13 @@ watch(
     },
     { immediate: true },
 );
+// Browsing the whole route or a different section in details leaves the original map press in place.
 watch(
-    () => state.preview,
-    (preview) => {
-        if (preview && hit.value?.part !== undefined && hit.value.id === preview.result.id)
-            model.choosePart(hit.value.part);
+    [() => state.preview, () => routes.step],
+    ([preview, step], [before]) => {
+        if (!preview || (preview === before && step !== 'card')) return;
+        const item = hit.value;
+        if (item?.id === preview.result.id) model.choosePart(item.part ?? null);
     },
     { flush: 'sync' },
 );
