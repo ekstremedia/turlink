@@ -30,6 +30,7 @@
                 {% include "partials.summit" %}
             {% endif %}
             <header class="quiet-head wrap">
+                {% include "partials.skip" %}
                 <a class="brand" href="{{ home_href }}" aria-label="{{ t['nav.home_label'] }}">
                     <svg aria-hidden="true" viewBox="0 0 50 40" fill="none">
                         <path d="M2 34 19 5l9 15.5 5.7-9.5L47 34H31L19 14 7.5 34Z" fill="currentColor"/>
@@ -41,7 +42,7 @@
                 <a class="quiet-link when-account" href="{{ profile_href }}">{{ t["nav.profile"] }}</a>{% endblock %}
                 {% include "partials.reading_tools" %}
             </header>
-            <main class="quiet-main wrap">
+            <main id="main" tabindex="-1" class="quiet-main wrap">
                 {% block reading %}
                 <h1>{{ t["about.heading"] }}</h1>
                 <p>{{ t["about.intro"] }}</p>
@@ -66,6 +67,7 @@
                 {%- endif %}
                 {% endblock %}
             </main>
+            {% include "partials.footer" %}
         </div>
         {% include "partials.languages" %}{% block enhance %}{% endblock %}
     </body>

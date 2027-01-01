@@ -124,17 +124,19 @@ onBeforeUnmount(() => window.removeEventListener('online', fetchCode));
         :weather="!!props.weather"
         @waiting="waiting = $event"
     />
-    <p v-else-if="failed && on" class="map-note comes from-below" role="status" data-testid="map-warnings-note">
-        {{ t('map.warnings.failed') }}
-    </p>
-    <p
-        v-if="fetching"
-        ref="late"
-        class="map-note comes from-below"
-        :inert="leaving"
-        role="status"
-        data-testid="map-warnings-fetching"
-    >
-        {{ fetching }}
-    </p>
+    <!-- There before its words, or they would not be read out (`SaidLine.vue`), and without room of its own while it is empty. -->
+    <div role="status" class="flex flex-col items-center gap-2 empty:absolute">
+        <p v-if="!OnMap && failed && on" class="map-note comes from-below" data-testid="map-warnings-note">
+            {{ t('map.warnings.failed') }}
+        </p>
+        <p
+            v-if="fetching"
+            ref="late"
+            class="map-note comes from-below"
+            :inert="leaving"
+            data-testid="map-warnings-fetching"
+        >
+            {{ fetching }}
+        </p>
+    </div>
 </template>

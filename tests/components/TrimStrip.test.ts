@@ -200,6 +200,24 @@ describe('the buttons', () => {
         ]);
     });
 
+    it('say what the press came to, and a drag and the keys are not read out twice', async () => {
+        const { press, key, slide, text, find, ready } = trimmer();
+        await ready();
+        expect(find('trim-said').getAttribute('role')).toBe('status');
+        expect(text('trim-said')).toBe('');
+        await key('from', 'ArrowRight');
+        await slide('from', 30_000);
+        expect(text('trim-said')).toBe('');
+
+        await press('trim-to-back');
+        await nextTick();
+        expect(text('trim-said')).toBe(`Slutt. ${text('trim-lost-to')}`);
+        const before = text('trim-said');
+        await press('trim-to-back');
+        await nextTick();
+        expect(text('trim-said')).not.toBe(before);
+    });
+
     it('are named', () => {
         const { find } = trimmer();
 

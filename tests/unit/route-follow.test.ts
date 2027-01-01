@@ -445,6 +445,7 @@ describe('the public facts retained when the finder closes', () => {
                 nb['routes.community.walked'].replace('{month}', 'mars 2025'),
             description: '',
             places: [],
+            changes: '',
             notes: ['CC0'],
         });
     });
@@ -468,5 +469,14 @@ describe('the public facts retained when the finder closes', () => {
         expect(facts.description).toBe(community.description);
         expect(facts.profile).toEqual(community.profile);
         expect(facts.notes).toEqual([expect.stringContaining('Stilaget, CC BY 4.0'), 'CC0']);
+        expect(facts.lang).toBeUndefined();
+    });
+
+    it('keeps the language of what the walker wrote apart from our own words, unless it is the page’s', () => {
+        const told = (locale?: string) =>
+            followFacts({ ...loop.preview, community: { ...walk, locale, changes: 'New bridge' } }, loop.line, i18n);
+        expect(told('en')).toMatchObject({ lang: 'en', changes: 'New bridge', notes: ['CC0'] });
+        expect(told('nb').lang).toBeUndefined();
+        expect(told().lang).toBeUndefined();
     });
 });

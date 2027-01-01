@@ -53,6 +53,7 @@ vi.mock('../../resources/js/map', () => {
                 destroy: () => void map.destroyed++,
                 setTrack: (track: unknown) => void map.tracks.push(track),
                 setSuggestions: () => {},
+                watchView: () => () => {},
                 heightAt: () => map.height(),
                 // The middle of the map is in Jotunheimen.
                 centre: () => ({ lon: 8.8, lat: 61.5 }),
@@ -622,6 +623,22 @@ describe('the page', () => {
         expect(document.activeElement).toBe(host.querySelector('#gpx-file'));
     });
 
+    it('puts the focus on the name of the trip when the button that opened it goes away', async () => {
+        const host = mountPage();
+        // jsdom does not lay anything out. A browser drops the focus of a button that is hidden.
+        const hides = vi.fn(function (this: Element) {
+            return !this.closest('.open-work.compact');
+        });
+        Object.assign(Element.prototype, { checkVisibility: hides });
+        try {
+            exampleButton(host).focus();
+            exampleButton(host).click();
+            await vi.waitFor(() => expect(document.activeElement?.id).toBe('gpx-trip-title'));
+        } finally {
+            Reflect.deleteProperty(Element.prototype, 'checkVisibility');
+        }
+    });
+
     it('says in the alert when the trip view cannot be loaded, and tries again when the next file is opened', async () => {
         const real = tripViewSource.load;
         let calls = 0;
@@ -1134,7 +1151,9 @@ describe('editing in the page', () => {
 
         // Trimmed at the point under the cursor, 1.5 km along the 5.5 km loop.
         button(host, 'trim-end').click();
-        await vi.waitFor(() => expect(text(host, '[role="status"]')).not.toContain('401 punkter'));
+        await vi.waitFor(() => expect(text(host, '.trip-title .muted-line')).not.toContain('401 punkter'));
+        // Nothing was opened by it, so what was said of the opening stays as it was and is not read again.
+        expect(text(host, '[data-viewer="status"]')).toBe('Åpnet loop.gpx: 401 punkter.');
 
         // The same file: the cursor was not cleared (it is at the selected point, which is the next one now), and
         // the map was given the new trip, not a new map.
@@ -1149,7 +1168,7 @@ describe('editing in the page', () => {
         await switchTo(host, 'edit');
 
         keydown({ key: 'z', ctrlKey: true });
-        await vi.waitFor(() => expect(text(host, '[role="status"]')).toContain('Åpnet loop.gpx: 401 punkter.'));
+        await vi.waitFor(() => expect(text(host, '.trip-title .muted-line')).toContain('401 punkter'));
         expect(host.querySelector('[data-edit="compare"]')).toBeNull();
         expect(map.tracks).toHaveLength(2);
         await switchTo(host, 'overview');
@@ -1157,7 +1176,7 @@ describe('editing in the page', () => {
         await switchTo(host, 'edit');
 
         keydown({ key: 'Z', ctrlKey: true, shiftKey: true });
-        await vi.waitFor(() => expect(text(host, '[role="status"]')).not.toContain('401 punkter'));
+        await vi.waitFor(() => expect(text(host, '.trip-title .muted-line')).not.toContain('401 punkter'));
         await switchTo(host, 'overview');
         expect(totalOf(host, 'distance')).toBe('Distanse1,5 km');
     });
@@ -1194,11 +1213,12 @@ describe('editing in the page', () => {
         expect(warns()).toBe(true);
         projectButton('cancel')!.click();
         await nextTick();
-        expect(text(host, '[data-viewer="status"]')).toContain('Loop: 400 punkter');
+        expect(text(host, '.trip-title .muted-line')).toContain('400 punkter');
         button(host, 'undo').click();
         save();
         await vi.waitFor(() => expect(warns()).toBe(false));
-        expect(text(host, '[data-viewer="status"]')).toContain('Loop: 401 punkter');
+        expect(text(host, '.trip-title .muted-line')).toContain('401 punkter');
+        expect(text(host, '[data-viewer="status"]')).toBe('Åpnet loop.gpx: 401 punkter.');
     });
 
     it('leaves the keys of a text box alone', async () => {
@@ -1327,6 +1347,81 @@ describe('export and keeping in the page', () => {
         expect((await open()).value).toBe('Try again');
     });
 
+    it('marks the open project, keeps the keyboard through the delete question, and calls no saved name taken', async () => {
+        vi.stubGlobal('indexedDB', new IDBFactory());
+        const host = mountPage();
+        choose(host, fileOf('loop.gpx', fixtureText('loop')));
+        await vi.waitFor(() => expect(map.started).toHaveLength(1));
+        const project = (name: string) => host.querySelectorAll<HTMLButtonElement>(`[data-project="${name}"]`);
+        const save = async (action: string, name: string) => {
+            host.querySelector<HTMLButtonElement>('[data-tool="files"]')!.click();
+            await nextTick();
+            host.querySelector<HTMLButtonElement>(`[data-menu="${action}"]`)!.click();
+            const field = await vi.waitFor(() => {
+                const field = host.querySelector<HTMLInputElement>('dialog[open] [data-project="name"]');
+                expect(field).toBeTruthy();
+                return field!;
+            });
+            field.value = name;
+            field.dispatchEvent(new Event('input'));
+            await nextTick();
+            return field;
+        };
+        // Everything that is read out while it is saved, for an alert is read as it is added.
+        const read: string[] = [];
+        new MutationObserver((changes) => {
+            for (const { addedNodes } of changes)
+                for (const node of addedNodes)
+                    if (node instanceof HTMLElement && node.matches('[role="alert"]'))
+                        read.push(node.textContent!.trim());
+        }).observe(host, { childList: true, subtree: true });
+        for (const [action, name] of [
+            ['save', 'Min tur'],
+            ['copy', 'En kopi'],
+        ] as const) {
+            await save(action, name);
+            project('submit')[0]!.click();
+            await vi.waitFor(() => expect(host.querySelector('dialog[open]')).toBeNull());
+        }
+        expect(read).toEqual([]);
+
+        const field = await save('copy', 'Min tur');
+        expect(read).toEqual([nb['gpx.menu.taken']]);
+        expect(field.getAttribute('aria-invalid')).toBe('true');
+        expect(document.getElementById(field.getAttribute('aria-describedby')!)!.textContent!.trim()).toBe(read[0]);
+        project('cancel')[0]!.click();
+        await nextTick();
+
+        host.querySelector<HTMLButtonElement>('[data-tool="files"]')!.click();
+        await nextTick();
+        host.querySelector<HTMLButtonElement>('[data-menu="open"]')!.click();
+        await vi.waitFor(() => expect(project('open')).toHaveLength(2));
+        const current = [...project('open')].filter((row) => row.getAttribute('aria-current') === 'true');
+        expect(current.map((row) => row.textContent)).toEqual([expect.stringContaining('Min tur')]);
+
+        const ask = async (named: string) => {
+            const row = [...project('remove')].find((button) => button.getAttribute('aria-label')!.includes(named))!;
+            const id = row.closest('[data-id]')!.getAttribute('data-id');
+            row.focus();
+            row.click();
+            await nextTick();
+            await nextTick();
+            expect(document.activeElement).toBe(project('cancel')[0]);
+            return () => host.querySelector(`[data-id="${id}"] [data-project="remove"]`);
+        };
+        const back = await ask('En kopi');
+        project('cancel')[0]!.click();
+        await vi.waitFor(() => expect(back()).not.toBeNull());
+        await nextTick();
+        expect(document.activeElement).toBe(back());
+        await ask('En kopi');
+        project('confirm-remove')[0]!.focus();
+        project('confirm-remove')[0]!.click();
+        await vi.waitFor(() => expect(project('open')).toHaveLength(1));
+        await nextTick();
+        expect(document.activeElement).toBe(project('open')[0]);
+    });
+
     it('offers a named project for the example without saving it automatically', async () => {
         const host = mountPage();
 
@@ -1342,7 +1437,16 @@ describe('export and keeping in the page', () => {
         field.value = '  ';
         field.dispatchEvent(new Event('input'));
         await nextTick();
-        expect(host.querySelector<HTMLButtonElement>('[data-project="submit"]')!.disabled).toBe(true);
+        // The button answers, and the field says what is missing until it is written.
+        host.querySelector<HTMLButtonElement>('[data-project="submit"]')!.click();
+        await vi.waitFor(() => expect(field.getAttribute('aria-invalid')).toBe('true'));
+        expect(document.activeElement).toBe(field);
+        const fault = () => document.getElementById(field.getAttribute('aria-describedby') ?? '');
+        expect(fault()!.textContent!.trim()).toBe(nb['gpx.menu.name_missing']);
+        field.value = 'A';
+        field.dispatchEvent(new Event('input'));
+        await nextTick();
+        expect(field.hasAttribute('aria-invalid')).toBe(false);
         host.querySelector<HTMLButtonElement>('[data-project="cancel"]')!.click();
         await nextTick();
         expect(host.querySelector('dialog[open]')).toBeNull();

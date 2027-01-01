@@ -20,6 +20,7 @@ import {
     totals,
     watchForProblems,
     ZONE,
+    pointCount,
 } from './support';
 
 // A real map in software WebGL on a CI machine is slow; a trip needs room.
@@ -47,7 +48,10 @@ async function startEditing(page: Page, fraction = 0.5) {
 async function editAndKeep(page: Page) {
     await openPage(page);
     await openTrip(page, 'loop');
-    const original = { distance: await totals(page, 'distance').innerText(), points: await status(page).innerText() };
+    const original = {
+        distance: await totals(page, 'distance').innerText(),
+        points: await pointCount(page).innerText(),
+    };
     await startEditing(page, 0.4);
     // The end is cut off: a change that shows in the distance and the number of points.
     await tool(page, 'trim-end').click();
@@ -126,7 +130,10 @@ test.describe('coming back after a reload', () => {
     test('an edited trip is offered after a reload and comes back with its history', async ({ page, baseURL }) => {
         const problems = watchForProblems(page, baseURL!);
         const original = await editAndKeep(page);
-        const edited = { distance: await totals(page, 'distance').innerText(), points: await status(page).innerText() };
+        const edited = {
+            distance: await totals(page, 'distance').innerText(),
+            points: await pointCount(page).innerText(),
+        };
         expect(edited.distance).not.toBe(original.distance);
 
         await page.reload();
@@ -153,7 +160,7 @@ test.describe('coming back after a reload', () => {
         await mapReady(page);
 
         await expect(tool(page, 'toggle')).toHaveAttribute('aria-pressed', 'true');
-        await expect(status(page)).toHaveText(edited.points);
+        await expect(pointCount(page)).toHaveText(edited.points);
         await expect(keep(page, 'announcement')).toHaveText(
             'Endringene i loop.gpx er hentet tilbake fra denne enheten.',
         );
@@ -164,7 +171,7 @@ test.describe('coming back after a reload', () => {
         await tool(page, 'undo').click();
         await showOverview(page);
         await expect(totals(page, 'distance')).toHaveText(original.distance);
-        await expect(status(page)).toHaveText(original.points);
+        await expect(pointCount(page)).toHaveText(original.points);
         await expect(tool(page, 'redo')).toHaveCount(0);
         await showEditing(page);
         await tool(page, 'redo').click();
@@ -388,7 +395,10 @@ test.describe('the download', () => {
         await tool(page, 'nudge-north').click();
         await expect(keep(page, 'state')).toContainText('Lagret på denne enheten');
         await showOverview(page);
-        const edited = { distance: await totals(page, 'distance').innerText(), points: await status(page).innerText() };
+        const edited = {
+            distance: await totals(page, 'distance').innerText(),
+            points: await pointCount(page).innerText(),
+        };
         await page.waitForTimeout(500);
         requests.length = 0;
 
@@ -421,7 +431,7 @@ test.describe('the download', () => {
             mimeType: 'application/gpx+xml',
             buffer: Buffer.from(written),
         });
-        await expect(status(page)).toHaveText(edited.points.replace('loop.gpx', 'loop-turlink.gpx'));
+        await expect(status(page)).toHaveText(`Åpnet loop-turlink.gpx: ${edited.points}.`);
         await expect(totals(page, 'distance')).toHaveText(edited.distance);
     });
 
@@ -737,6 +747,30 @@ async function fileCommand(page: Page, command: string) {
 
 const project = (page: Page, action: string) => page.locator(`dialog[open] [data-project="${action}"]`);
 
+test('a missing name is said whole in the lowest window, and again when it is still missing', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 256 });
+    await openPage(page);
+    await page.locator('[data-open="example"]').click();
+    await mapReady(page);
+    await fileCommand(page, 'save-as');
+    await project(page, 'name').fill('');
+    // What a screen reader hears is a line that is added.
+    await page.evaluate(() => {
+        const heard = ((window as unknown as { heard: string[] }).heard = []) as string[];
+        new MutationObserver((changes) => {
+            for (const node of changes.flatMap((change) => [...change.addedNodes]))
+                if (node instanceof Element && node.matches('[role=alert]')) heard.push(node.textContent!.trim());
+        }).observe(document.querySelector('dialog[open]')!, { childList: true, subtree: true });
+    });
+    const heard = () => page.evaluate(() => (window as unknown as { heard: string[] }).heard);
+    for (const times of [1, 2, 3]) {
+        await page.keyboard.press('Enter');
+        await expect.poll(heard).toEqual(Array(times).fill('Skriv et navn.'));
+        await expect(project(page, 'name')).toBeFocused();
+    }
+    await expect(page.locator('dialog[open] .field-error')).toBeInViewport({ ratio: 1 });
+});
+
 /** Accept a new name and wait for the write to complete before another command. */
 async function nameProject(page: Page, name: string) {
     await expect(project(page, 'name')).toBeFocused();
@@ -760,7 +794,7 @@ for (const width of [320, 390, 1024]) {
             await expect(compare(page)).toBeVisible();
             await showOverview(page);
         }
-        const points = await status(page).innerText();
+        const points = await pointCount(page).innerText();
         const quickSave = page.locator('[data-tool="save"]');
         if (width === 1024) await quickSave.click();
         else {
@@ -792,7 +826,7 @@ for (const width of [320, 390, 1024]) {
         await expect(project(page, 'open')).toHaveCount(2);
         await project(page, 'open').filter({ hasText: 'Rute A' }).click();
         await expect(keep(page, 'state')).toContainText('Lagret på denne enheten: Rute A');
-        await expect(status(page)).toContainText(points.split(': ').at(-1)!);
+        await expect(pointCount(page)).toHaveText(points);
         await mapReady(page);
         // Opening a named project still starts with its overview. Only Continue editing resumes a draft.
         await expect(tool(page, 'toggle')).toHaveAttribute('aria-pressed', 'false');

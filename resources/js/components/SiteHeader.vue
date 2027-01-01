@@ -1,6 +1,6 @@
 <script setup vapor lang="ts">
 // The site header of every Vue page, the same as the landing page's (resources/views/landing.html): the
-// brand, the main links, the language and theme, and the account's links. Plain links, because the landing page
+// brand, the main links, the account's links, and the language and theme, in the order of every other header. Plain links, because the landing page
 // is not an Inertia page and a visit to it must load a document; the account pages are few and small.
 //
 // Which account links show is the document's business (`data-account` on <html>, set by the inline script
@@ -42,13 +42,13 @@ function showAbout() {
             <button type="button" @click="aboutOpen = true">{{ t('nav.about') }}</button>
         </nav>
         <div class="header-end">
-            <ReadingTools :languages="languages" />
-            <span class="divider"></span>
             <a class="login when-guest" :href="path('/logg-inn')">{{ t('nav.login') }}</a>
             <a class="btn outline when-guest" :href="path('/opprett-konto')">{{ t('nav.register') }}</a>
             <a class="btn outline when-account" :href="path('/profil')"
                 ><AppIcon name="circle-user-round" />{{ t('nav.profile') }}</a
             >
+            <span class="divider"></span>
+            <ReadingTools :languages="languages" />
             <button type="button" class="square burger" :aria-label="t('nav.open_menu')" @click="menuOpen = true">
                 <AppIcon name="menu" :size="25" />
             </button>

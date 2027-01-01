@@ -3,7 +3,8 @@
 // "GPS" while there is none), and from 1100 px "My position" too. On small phones accuracy sits below the sight. In full screen
 // (`tool`) only the sight is drawn. Three states: `off` (a press centres on the position and turns follow on), `follow` (the
 // map keeps the position in view) and `released` (a pan, a rotate or a pinch let go of it; a press goes back to follow). The
-// state is on the button as `data-state` and in words for a screen reader. Location is asked here, on the first press, and never
+// state is on the button as `data-state`, in words for a screen reader, and in the middle of the sight: none, full and hollow
+// (`map.css`). Location is asked here, on the first press, and never
 // on page load (R17); the question is the browser's own. Not drawn in the review.
 import { computed } from 'vue';
 import { useI18n } from '../../i18n';
@@ -46,7 +47,7 @@ const label = computed(() => {
         :title="label"
         @click="props.ctl.pressLocate()"
     >
-        <AppIcon :name="locate === 'follow' ? 'locate-fixed' : 'locate'" :size="21" />
+        <AppIcon :name="locate === 'off' ? 'locate' : 'locate-fixed'" :size="21" />
         <template v-if="!tool">
             <span class="map-here-words">{{ `${t('map.place.position')} ` }}</span>
             <span data-testid="map-accuracy">{{ accuracy }}</span>

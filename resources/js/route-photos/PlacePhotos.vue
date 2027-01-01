@@ -19,13 +19,14 @@ const items = computed(() => props.album.published.filter((photo) => atMarker(ph
             :photos="items"
             :marks="album.marks"
             :busy="album.busy"
+            :place="() => place.name"
             @open="album.openPlace(place, $event)"
         />
         <button
             v-if="canAdd"
             type="button"
             class="btn outline"
-            :disabled="album.busy"
+            :aria-disabled="album.busy || undefined"
             data-testid="add-place-photos"
             aria-haspopup="dialog"
             @click="album.openPlace(place)"

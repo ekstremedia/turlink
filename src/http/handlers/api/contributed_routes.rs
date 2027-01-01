@@ -2,6 +2,8 @@
 //! Moderation holds a separate pointer to the last accepted revision until another is approved.
 pub mod revisions;
 
+use std::collections::BTreeMap;
+
 use laravel::db;
 use laravel::http::{Response, StatusCode};
 use laravel::prelude::*;
@@ -96,6 +98,9 @@ struct Submission {
     locale: String,
     #[serde(default)]
     photo_ids: Vec<Uuid>,
+    /// Only words sent here can go public. An omitted entry and `null` both mean no caption.
+    #[serde(default)]
+    photo_descriptions: BTreeMap<Uuid, Option<String>>,
     plan_id: Option<Uuid>,
     plan_revision: Option<i64>,
     trip_id: Option<Uuid>,
@@ -155,8 +160,12 @@ impl Submission {
             || self.photo_ids.len() > 30
             || (!self.photo_ids.is_empty() && self.trip_id.is_none() && self.plan_id.is_none())
             || self.join_gaps && self.trip_id.is_none()
+            || self.photo_descriptions.keys().any(|id| !self.photo_ids.contains(id))
         {
             invalid!("submission" => "api.error.invalid");
+        }
+        for text in self.photo_descriptions.values_mut() {
+            *text = super::route_photos::described(text.take())?;
         }
         // Following a loop closes the line. Never send walkers across an arbitrary gap.
         let points = &self.route.segments[0];
@@ -194,10 +203,11 @@ impl Submission {
     async fn repeated(&self, owner: u64, existing: Option<Uuid>, content: &Value) -> laravel::Result<Option<Value>> {
         let (title, terms, plan) = (&self.route.title, &self.terms, self.plan_id);
         let seen = self.revision;
-        // Selecting other photos changes the submission. Keep their ids out of the public snapshot.
+        // Selecting other photos, or saying something else about one, changes the submission. Keep their ids out of the public snapshot.
         let mut selection = self.photo_ids.clone();
         selection.sort_unstable();
         let photos = json!(selection);
+        let words = json!(self.photo_descriptions);
         db::query!(
             "SELECT jsonb_build_object('id', r.id, 'revision', v.revision)
                FROM contributed_routes r JOIN contributed_route_versions v ON v.id = r.latest_version
@@ -218,6 +228,8 @@ impl Submission {
                     = {content}::jsonb - 'source'
                 AND (SELECT coalesce(jsonb_agg(p.source_photo ORDER BY p.source_photo), '[]'::jsonb)
                        FROM route_photos p WHERE p.edition = v.id AND p.source_photo IS NOT NULL) = {photos}::jsonb
+                AND NOT EXISTS (SELECT FROM route_photos p WHERE p.edition = v.id AND p.source_photo IS NOT NULL
+                                  AND p.description IS DISTINCT FROM ({words}::jsonb->>p.source_photo::text))
               LIMIT 1"
         )
         .scalar::<Value>()
@@ -513,7 +525,9 @@ async fn submit(user: User, target: Target, mut input: Submission) -> laravel::R
                 (None, Some(trip)) => ("trip", trip),
                 _ => laravel::abort!(422),
             };
-            super::route_photos::submit(owner, kind, subject, id, version, &input.photo_ids, &places).await?;
+            let words = json!(input.photo_descriptions);
+            let chosen = super::route_photos::Chosen { photos: &input.photo_ids, descriptions: &words, places: &places };
+            super::route_photos::submit(owner, kind, subject, id, version, chosen).await?;
         }
         crate::community_mail::submitted(version).await?;
         Ok(private_json(StatusCode::OK, json!({"id":id,"revision":revision})))

@@ -34,6 +34,8 @@ const props = defineProps<{
     selectable?: (row: Row) => boolean;
     /** The name of a row's checkbox. */
     selectLabel?: (row: Row) => string;
+    /** What is heard after it, where several rows could have the same name. */
+    selectDetail?: (row: Row) => string;
 }>();
 
 const emit = defineEmits<{ sort: [key: string] }>();
@@ -61,10 +63,13 @@ function select(id: number) {
 </script>
 
 <template>
-    <p class="case-note" role="status">
+    <!-- The next page starts here (`app.ts`). Which page it is stands in sight at the foot, and is heard here. -->
+    <p class="case-note" role="status" data-list-start>
         {{ t('admin.table.total', { count: number(total) })
         }}<template v-if="selected.length">
             · {{ t('admin.table.selected', { count: number(selected.length) }) }}</template
+        ><span v-if="pages > 1" class="sr-only">
+            · {{ t('admin.table.pages', { page: number(page), pages: number(pages) }) }}</span
         >
     </p>
     <p v-if="!rows.length" class="admin-empty">{{ empty }}</p>
@@ -117,7 +122,7 @@ function select(id: number) {
                             type="checkbox"
                             :checked="selected.includes(row.id)"
                             :disabled="!selectable(row)"
-                            :aria-label="selectLabel?.(row)"
+                            :aria-label="[selectLabel?.(row), selectDetail?.(row)].filter(Boolean).join(' · ')"
                             @change="select(row.id)"
                         />
                     </label>

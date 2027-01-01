@@ -162,8 +162,8 @@ test.describe('satellite on a phone', () => {
         await openTrip(page, 'loop');
         const rail = page.locator('.kart3d-rail');
         await expect(page.getByTestId('gpx-layers')).toBeVisible();
-        await expect(rail.locator('.kart3d-zoom')).toHaveCount(2);
-        await expect(rail.locator('.kart3d-zoom:visible')).toHaveCount(0);
+        // Zoom is not for two fingers alone, and all ten buttons stand in one column.
+        await expect(rail.locator('.kart3d-zoom:visible')).toHaveCount(2);
         await expect(rail).toHaveCSS('width', '56px');
         await showEditing(page);
         await choose(page, 'satellite');

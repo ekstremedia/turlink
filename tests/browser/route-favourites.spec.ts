@@ -130,10 +130,12 @@ async function savedAndKept(page: Page, press = () => star(page).click()) {
     await expect(rowStatus(page, 'Furukollveten')).toHaveCount(0);
     await row(page, 'Furukollveten').click();
     await expect(star(page)).toHaveAttribute('aria-pressed', 'false');
-    await expect(star(page)).toHaveAccessibleName(nb['routes.favourite.add']!);
+    await expect(star(page)).toHaveAccessibleName(nb['routes.favourite.row']!);
+    await expect(star(page)).toHaveAttribute('title', nb['routes.favourite.add']!);
     await press();
     await expect(star(page)).toHaveAttribute('aria-pressed', 'true');
-    await expect(star(page)).toHaveAccessibleName(nb['routes.favourite.remove']!);
+    await expect(star(page)).toHaveAccessibleName(nb['routes.favourite.row']!);
+    await expect(star(page)).toHaveAttribute('title', nb['routes.favourite.remove']!);
     await aligned(page);
     for (const theme of ['dark', 'light']) {
         await page.evaluate((theme) => (document.documentElement.dataset.theme = theme), theme);

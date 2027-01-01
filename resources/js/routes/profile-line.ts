@@ -1,7 +1,24 @@
-// Shared distance scale for terrain samples and the pointer on a public route's height profile.
+// Shared distance scale for terrain samples and the pointer on a public route's height profile, and for a goal along a route
+// that is followed.
 import { metresApart } from '../trips/drawn';
 
 type Point = [number, number];
+
+/**
+ * The place `share` of the way through a route that is drawn as `lines`, whose breaks are no part of its length. Of one that
+ * `returns` the same way they are the way out alone. `null` where they have no length.
+ */
+export function placeAlong(lines: ReadonlyArray<readonly Point[]>, share: number, returns: boolean): Point | null {
+    const paths = lines.map(profileLine).filter((path) => path !== null);
+    const drawn = paths.reduce((sum, { length }) => sum + length, 0);
+    let left = (returns ? 2 * Math.min(share, 1 - share) : share) * drawn;
+    for (const path of paths) {
+        if (left <= path.length) return path.at(left / path.length);
+        left -= path.length;
+    }
+    // Rounding can leave a hair beyond the last of them.
+    return paths.at(-1)?.at(1) ?? null;
+}
 
 /** Index the continuous path once, in metres. A fraction of the walk then locates a point in logarithmic time. */
 export function profileLine(line: readonly Point[]): { length: number; at: (fraction: number) => Point } | null {

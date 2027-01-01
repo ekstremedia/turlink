@@ -158,6 +158,7 @@ async fn a_public_edit_preserves_owner_approval_history_and_privacy(app: Applica
     assert_eq!(log["revisions"][0]["editor"], editor.username());
     assert_eq!(log["revisions"][1]["editor"], owner.username());
     assert_eq!(log["revisions"][0]["changes"], "Add a toilet and correct the bend");
+    assert_eq!(log["revisions"][0]["locale"], "es");
     assert_eq!(log["more"], false);
     assert!(!log.to_string().contains("Open daily"));
     let older = app.get(format!("{history}?before=2")).await.json();
@@ -209,6 +210,7 @@ async fn a_new_route_in_review_is_shown_to_its_sender_and_administrators(app: Ap
     assert_eq!(preview["waiting"], true);
     assert_eq!(preview["result"]["follow"], false);
     assert_eq!(preview["community"]["places"][0]["name"], "North");
+    assert_eq!(preview["community"]["locale"], "es");
     assert_eq!(preview["lines"][0][0], row["marker"]);
     assert!(preview["community"].get("can_contact").is_none());
     let opened = app.get(format!("{queue}/{id}")).with_cookies_from(&session).await;
@@ -1083,6 +1085,7 @@ async fn only_a_current_public_byline_can_offer_contact_or_a_gravatar_even_if_th
     let named = preview().await;
     assert_eq!(named["community"]["author"], owner.username());
     assert_eq!(named["community"]["can_contact"], true);
+    assert_eq!(named["community"]["locale"], "es");
     assert!(named["community"].get("owner_id").is_none());
     let who = owner.id();
     assert!(named["community"].get("gravatar").is_none());
@@ -1701,6 +1704,7 @@ async fn a_route_edit_has_a_private_review_and_a_localized_diff_for_both_partici
     for (person, locale) in [(&owner, Locale::Es), (&editor, Locale::En)] {
         let notice = sent[before..].iter().find(|m| m.has_to(&person.user.email)).unwrap();
         assert_eq!(notice.subject(), locale.t("mail.reviews.edit_published"));
+        assert!(notice.html().unwrap().contains("<ul"), "the changes are a list");
         assert!(!notice.html().unwrap().contains("<b>WC</b>"));
         let bytes = pictures(notice, "summit.jpg")[0].bytes().await?;
         let mut reader = png::Decoder::new(std::io::Cursor::new(bytes)).read_info().unwrap();
@@ -1936,6 +1940,12 @@ async fn direct_route_photos_wait_for_an_admin(app: Application) -> laravel::Res
             let html = sent[before].html().unwrap();
             assert!(pictures(&sent[before], "trailhead.jpg").is_empty());
             assert!(html.contains("Too blurry &lt;b&gt;here&lt;/b&gt;") && html.contains("River"));
+            for body in [html, sent[before].text().unwrap()] {
+                let whose = body
+                    .find("Tilbakemelding fra TurLink")
+                    .expect("the reason says whose it is");
+                assert!(whose < body.find("Too blurry").unwrap());
+            }
             assert!(!html.contains(&id));
         }
         app.get(&image).with_cookies_from(&session).await.assert_status(404);
@@ -2012,7 +2022,24 @@ async fn mixed_selection_is_atomic(app: Application) -> laravel::Result<()> {
         .await
         .assert_inertia()
         .equals("total", 4);
-    send(&[], &ids[2..4], "approve_selected").await.assert_ok();
+    // The sender wrote something after the queue was opened. Nobody publishes words they have not seen.
+    let third = &ids[2];
+    db::query!("UPDATE route_photos SET description='En bro' WHERE id={third}::uuid")
+        .update()
+        .await?;
+    send(&[], &ids[2..4], "approve_selected").await.assert_status(409);
+    let read = async |words: Value| {
+        post(
+            &app,
+            &session,
+            "routes",
+            json!({"ids":[],"photos":ids[2..4],"descriptions":words,"action":"approve_selected"}),
+        )
+        .await
+    };
+    read(json!(["En foss", ""])).await.assert_status(409);
+    read(json!(["En bro"])).await.assert_status(422);
+    read(json!(["En bro", ""])).await.assert_ok();
     let counts = db::query!(
         "SELECT count(*) FILTER (WHERE action='approve_photo'), count(*) FILTER (WHERE action='reject_photo')
         FROM admin_actions WHERE user_id={user} AND fields='[]'::jsonb"
@@ -2026,12 +2053,112 @@ async fn mixed_selection_is_atomic(app: Application) -> laravel::Result<()> {
     assert!(approved.contains("Bildebidrag godkjent"));
     assert_eq!(pictures(&sent[before + 1], "trailhead.jpg").len(), 4);
     assert!(approved.contains("Bilde 2 av 2"));
+    // A picture says what it shows, and the button is the one way to the map.
+    assert_eq!(approved.matches("alt=\"En bro\"").count(), 1);
+    assert_eq!(approved.matches("alt=\"Bildet ditt\"").count(), 1);
+    assert_eq!(
+        approved
+            .matches("alt=\"Kart som viser hvor bildet er på ruten\"")
+            .count(),
+        2
+    );
+    assert_eq!(approved.matches("<a ").count(), 2, "the button and its address");
+    assert!(sent[before + 1].text().unwrap().contains("En bro"));
     send(&[other], &ids[4..], "approve_selected").await.assert_ok();
     app.get("/admin/turforslag")
         .with_cookies_from(&session)
         .await
         .assert_inertia()
         .equals("total", 0);
+    Ok(())
+}
+
+/// Whatever a photo is said to show is read before anybody else sees it, and what was read is what is published.
+#[laravel::test(app=mail_app)]
+async fn words_about_a_photo_are_published_only_as_the_reviewer_read_them(app: Application) -> laravel::Result<()> {
+    let _mail = mail::fake();
+    let site = Site::on(&app, Mount::Account);
+    let owner = site.person("walker").await?;
+    let session = door(&app, &administrator("reviewer").await?).await;
+    let (route, version) = submit(&site, &owner, "River").await?;
+    let user = owner.id();
+    // Chosen with the route, and read with it.
+    let chosen = db::query!(
+        "INSERT INTO route_photos(owner_id,kind,target,subject,edition,source_photo,image,thumbnail,lon,lat,method,description)
+         VALUES ({user},'route','community',{route}::uuid,{version},gen_random_uuid(),'a'::bytea,'b'::bytea,10.0,60.0,'manual','En bro')
+         RETURNING id::text"
+    )
+    .scalar::<String>()
+    .await?
+    .unwrap();
+    let detail = async || post(&app, &session, "details", json!({"version":version})).await.json();
+    let rows = app.get("/admin/turforslag").with_cookies_from(&session).await;
+    assert_eq!(rows.assert_inertia().prop("rows").unwrap()[0]["has_photo_texts"], true);
+    let preview = app
+        .get(format!("/admin/reviews/routes/{route}"))
+        .with_cookies_from(&session)
+        .await;
+    assert_eq!(preview.json()["has_photo_texts"], true);
+    decide(&app, &session, &[version], "approve_selected")
+        .await
+        .assert_status(409);
+    assert_eq!(detail().await["photo_texts"], json!(["En bro"]));
+    let item = format!("/route-photos/{chosen}");
+    site.put(&owner, &item, json!({"description":"En foss"}))
+        .await
+        .assert_ok();
+    // The walker wrote something else meanwhile. That waits on its own when the route goes out.
+    assert_eq!(detail().await["photo_texts"], json!(null));
+    decide(&app, &session, &[version], "approve").await.assert_ok();
+    let gallery = format!("/api/routes/{route}/photos?revision={version}");
+    assert_eq!(app.get(&gallery).await.json()["photos"], json!([]));
+
+    let row = async || {
+        app.get("/admin/turforslag")
+            .with_cookies_from(&session)
+            .await
+            .assert_inertia()
+            .prop("rows")
+            .unwrap()[0]
+            .clone()
+    };
+    assert_eq!(row().await["photo"], chosen);
+    assert_eq!(row().await["description"], "En foss");
+    let map = app
+        .get(format!("/admin/reviews/routes/{route}/photos"))
+        .with_cookies_from(&session)
+        .await
+        .json();
+    assert_eq!(map["photos"][0]["description"], "En foss");
+    let approve = async |words: Value| {
+        post(
+            &app,
+            &session,
+            "photos",
+            json!({"id":chosen,"action":"approve","description":words}),
+        )
+        .await
+    };
+    for stale in [json!(null), json!("En bro")] {
+        approve(stale).await.assert_status(409);
+    }
+    assert_eq!(app.get(&gallery).await.json()["photos"], json!([]));
+    approve(json!("En foss")).await.assert_ok();
+    assert_eq!(app.get(&gallery).await.json()["photos"][0]["description"], "En foss");
+
+    // A refusal needs no words read.
+    site.put(&owner, &item, json!({"description":"En elv"}))
+        .await
+        .assert_ok();
+    post(
+        &app,
+        &session,
+        "photos",
+        json!({"id":chosen,"action":"reject","reason":"Wrong river"}),
+    )
+    .await
+    .assert_ok();
+    assert_eq!(app.get(&gallery).await.json()["photos"], json!([]));
     Ok(())
 }
 
@@ -2413,6 +2540,7 @@ async fn report_photos_belong_to_one_review_and_follow_its_visibility(app: Appli
         let rows = app.get(&listing).await.json();
         if action == "approve" {
             assert_eq!(rows["reports"][0]["photo_ids"], json!(photos));
+            assert_eq!(rows["reports"][0]["locale"], "en");
             assert!(rows["reports"][0].get("owner").is_none());
             for size in ["image", "thumbnail"] {
                 app.get(public(size)).await.assert_ok();

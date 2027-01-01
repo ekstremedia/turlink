@@ -175,7 +175,8 @@ onBeforeUnmount(() => {
         aria-labelledby="friends-activity-title"
     >
         <h2 id="friends-activity-title">{{ t('friends.activity') }}</h2>
-        <SaidLine :text="failed && t('friends.activity_failed')" role="status" />
+        <!-- An alert: with nothing read yet the whole section comes with it, and a status born with its words is not read. -->
+        <SaidLine :text="failed && t('friends.activity_failed')" role="alert" />
         <button v-if="failed" class="btn outline" type="button" :aria-disabled="busy" @click="!busy && recover()">
             {{ t('friends.retry') }}
         </button>

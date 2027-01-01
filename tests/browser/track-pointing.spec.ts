@@ -43,7 +43,7 @@ const look = (page: Page) =>
     });
 const AT_REST = { others: 1, front: [] as number[] };
 const IN_REVIEW = { others: 0.32, front: [] as number[] };
-const inFront = (trip: { lon: number }) => ({ others: 0.5, front: [Number(trip.lon.toFixed(3))] });
+const inFront = (trip: { lon: number }) => ({ others: 0.75, front: [Number(trip.lon.toFixed(3))] });
 
 /** Signs in, puts the two walks on the account, opens the map with both of them in the middle of it. */
 async function open(page: Page) {

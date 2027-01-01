@@ -388,13 +388,15 @@ onBeforeUnmount(() => {
                     </button>
                 </div>
             </template>
-            <div class="review-fallback" v-else-if="failed">
-                <svg viewBox="0 0 180 180" aria-hidden="true">
-                    <path :d="fallback" fill="none" stroke="currentColor" stroke-width="3" />
-                </svg>
-                <span>{{ t('admin.reviews.map_failed') }}</span>
+            <!-- Stays, so that a map that fails is told as the wait was. -->
+            <div role="status" class="empty:absolute" :class="{ 'review-fallback': failed && !ready }">
+                <template v-if="!(ready && labels)">
+                    <svg v-if="failed" viewBox="0 0 180 180" aria-hidden="true">
+                        <path :d="fallback" fill="none" stroke="currentColor" stroke-width="3" />
+                    </svg>
+                    <span>{{ t(failed ? 'admin.reviews.map_failed' : 'admin.reviews.loading') }}</span>
+                </template>
             </div>
-            <span v-else role="status">{{ t('admin.reviews.loading') }}</span>
         </div>
         <div class="review-playback">
             <TripPlayRow :playback="playback" />
@@ -417,7 +419,7 @@ onBeforeUnmount(() => {
                 step="1"
                 :value="cursor"
                 :disabled="!ready"
-                :aria-label="labels?.scrubLabel"
+                :aria-label="labels?.scrubLabel ?? inspection"
                 :aria-valuetext="inspection"
                 :style="{ '--progress': (100 * cursor) / (points.length - 1) + '%' }"
                 data-testid="review-scrub"

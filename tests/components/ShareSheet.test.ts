@@ -85,6 +85,13 @@ async function open(api: ShareApi, messages: Record<string, string> = nb, locale
     await settle();
     return host;
 }
+/** Presses "Withdraw" of a link and answers the question with yes. */
+async function withdrawLink(host: HTMLElement, id: string) {
+    field(host, `share-withdraw-${id}`).click();
+    await settle();
+    field(host, 'share-withdraw-yes').click();
+    await settle();
+}
 async function choose(select: HTMLSelectElement, value: string) {
     select.value = value;
     select.dispatchEvent(new Event('change', { bubbles: true }));
@@ -183,6 +190,16 @@ describe('opening', () => {
         expect(q(host, 'share-load-failed')).toBeNull();
         expect(q(host, 'share-make')).not.toBeNull();
         expect(q(host, 'share-withdraw-a')).not.toBeNull();
+        // The button went with the failure, and the focus did not go with it.
+        expect(document.activeElement).toBe(q(host, 'share-expiry'));
+    });
+
+    it('names the link that "Withdraw" belongs to, by its end', async () => {
+        const url = (end: string) => ({ url: `https://example.test/t/ExampleCode${end}` });
+        const host = await open(fakeApi([link('a', url('AbCd')), link('b', url('EfGh'))]));
+        const names = ['a', 'b'].map((id) => q(host, `share-withdraw-${id}`)!.textContent!.replace(/\s+/g, ' ').trim());
+        const words = `${nb['share.sheet.withdraw']} ${nb['share.sheet.withdraw_link']}`;
+        expect(names).toEqual(['AbCd', 'EfGh'].map((end) => words.replace('{end}', end)));
     });
 
     it('says in words that it is reading while it reads, in a status region, and not just an ellipsis', async () => {
@@ -192,13 +209,16 @@ describe('opening', () => {
         const host = mountVapor(ShareSheet, { uuid: 'u1', open: true, api }, { messages: nb, locale: 'nb' });
         await settle();
 
-        const loading = q(host, 'share-loading')!;
-        expect(loading.getAttribute('role')).toBe('status');
-        expect(loading.textContent!.trim()).toBe(nb['share.sheet.loading_all']);
+        expect(q(host, 'share-loading')!.textContent!.trim()).toBe(nb['share.sheet.loading_all']);
+        // A region that comes with its words is passed over by many screen readers, and a quick answer needs no words.
+        const said = q(host, 'share-said')!;
+        expect([said.getAttribute('role'), said.textContent!.trim()]).toEqual(['status', '']);
+        await vi.waitFor(() => expect(said.textContent!.trim()).toBe(nb['share.sheet.loading_all']), 2000);
 
         finish({ status: 200, body: { shares: [] } });
         await settle();
         expect(q(host, 'share-loading')).toBeNull();
+        expect(said.textContent!.trim()).toBe('');
     });
 
     it.each([
@@ -299,8 +319,7 @@ describe('making a link', () => {
         field(host, 'share-make').click();
         await settle();
         field(host, 'share-copy').click();
-        field(host, 'share-withdraw-new').click();
-        await settle();
+        await withdrawLink(host, 'new');
         finish();
         await settle();
         expect(q(host, 'share-made')).toBeNull();
@@ -361,12 +380,31 @@ describe('the links', () => {
         expect(rows[1]).toContain('Hides 500 m at each end · No GPX · Expires ');
     });
 
+    it('asks before a link is withdrawn, naming it by its end, and does nothing until the answer is yes', async () => {
+        const api = fakeApi([link('a'), link('b', { url: 'https://example.test/t/ExampleCodeEfGh' })]);
+        const host = await open(api);
+
+        field(host, 'share-withdraw-b').click();
+        await settle();
+        const question = q(host, 'share-withdraw-question')!;
+        const dialog = question.closest('dialog')!;
+        expect(dialog.open).toBe(true);
+        expect(dialog.querySelector('h2')!.textContent).toBe(nb['share.sheet.withdraw_title'].replace('{end}', 'EfGh'));
+        expect(question.textContent).toContain(nb['share.sheet.withdraw_ask']);
+        expect(api.withdrawShare).not.toHaveBeenCalled();
+
+        field(host, 'share-withdraw-no').click();
+        await settle();
+        expect(dialog.open).toBe(false);
+        expect(api.withdrawShare).not.toHaveBeenCalled();
+        expect(q(host, 'share-withdraw-b')).not.toBeNull();
+    });
+
     it('withdraws one, which goes from the list, and says it no longer works', async () => {
         const api = fakeApi([link('a'), link('b')]);
         const host = await open(api);
 
-        field(host, 'share-withdraw-a').click();
-        await settle();
+        await withdrawLink(host, 'a');
 
         expect(api.withdrawShare).toHaveBeenCalledWith('u1', 'a');
         expect(q(host, 'share-withdraw-a')).toBeNull();
@@ -378,8 +416,7 @@ describe('the links', () => {
         const host = await open(fakeApi([link('a')]));
         const motion = easing();
         try {
-            field(host, 'share-withdraw-a').click();
-            await settle();
+            await withdrawLink(host, 'a');
             const row = host.querySelector('[data-share="a"]')!;
             expect(row.hasAttribute('inert')).toBe(true);
             expect(q(host, 'share-none')).toBeNull();
@@ -398,8 +435,7 @@ describe('the links', () => {
         button.focus();
         expect(document.activeElement).toBe(button);
 
-        button.click();
-        await settle();
+        await withdrawLink(host, 'a');
 
         expect(q(host, 'share-withdraw-a')).toBeNull();
         expect(document.activeElement).toBe(host.querySelector('#share-links-title'));
@@ -414,8 +450,7 @@ describe('the links', () => {
         const button = field(host, 'share-withdraw-a');
         button.focus();
 
-        button.click();
-        await settle();
+        await withdrawLink(host, 'a');
 
         expect(q(host, 'share-withdraw-a')).not.toBeNull();
         expect(document.activeElement).toBe(button);
@@ -427,8 +462,7 @@ describe('the links', () => {
         await settle();
         expect(q(host, 'share-made')).not.toBeNull();
 
-        field(host, 'share-withdraw-new').click();
-        await settle();
+        await withdrawLink(host, 'new');
 
         expect(q(host, 'share-made')).toBeNull();
     });
@@ -558,8 +592,7 @@ describe('sharing with friends', () => {
         const link403 = fakeApi([link('a')]);
         link403.withdrawShare.mockResolvedValue({ status: 403 });
         const third = await open(link403);
-        field(third, 'share-withdraw-a').click();
-        await settle();
+        await withdrawLink(third, 'a');
         expect(q(third, 'share-error')!.textContent).toBe(nb['share.sheet.not_withdrawn']);
         expect(q(third, 'share-error')!.getAttribute('role')).toBe('alert');
         expect(q(third, 'share-notice')!.textContent).toBe('');
@@ -663,6 +696,7 @@ describe('sharing with friends', () => {
         const host = await open(api);
 
         expect(q(host, 'share-friends-failed')!.textContent).toBe(nb['share.sheet.friends_failed']);
+        expect(q(host, 'share-friends-failed')!.getAttribute('role')).toBe('alert');
         expect(q(host, 'share-friends-form')).toBeNull();
         expect(q(host, 'share-make')).not.toBeNull();
     });

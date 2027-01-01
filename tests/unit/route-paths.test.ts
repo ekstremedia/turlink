@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { routeLayer, type Spot } from '../../resources/js/map/route-layer';
 import { pick } from '../../resources/js/map/path-pointing';
 import { farZoom, SMALL_PX } from '../../resources/js/map/route-paths';
-import { FADE_MS } from '../../resources/js/map/pointing';
+import { DIM, FADE_MS } from '../../resources/js/map/pointing';
 import { PANE_MS, SCREEN_MS } from '../../resources/js/motion';
 import { DEADLINE_MS } from '../../resources/js/routes/client';
 import { mapCredit } from '../../resources/js/routes/credit';
@@ -304,7 +304,7 @@ describe('the paths', () => {
         map.states.clear();
         map.fire('idle');
         expect(map.ours()).toEqual(OURS);
-        expect([map.opacity('found-routes'), map.front()]).toEqual([0.5, ['a']]);
+        expect([map.opacity('found-routes'), map.front()]).toEqual([DIM, ['a']]);
     });
 
     it('are back over a new base map as soon as the style changes, not when its tiles have come', async () => {
@@ -393,8 +393,8 @@ describe('what is in front', () => {
         map.layer.lift(['a']);
         expect([map.front(), map.opacity('found-routes'), map.opacity('found-routes-casing')]).toEqual([
             ['a'],
-            0.5,
-            0.5,
+            DIM,
+            DIM,
         ]);
         // The next one fades in on the other pair while this one fades out.
         const before = ['found-front-0', 'found-front-1'].find((id) => map.opacity(id) === 1);
@@ -533,10 +533,10 @@ describe('what is in front', () => {
         const map = setup();
         await map.open({ activities: ['foot'], named: true });
         map.layer.spots([spot('a', 9.7), spot('b', 10)]);
-        expect([map.front(), map.opacity('found-routes')]).toEqual([['a', 'b'], 0.5]);
+        expect([map.front(), map.opacity('found-routes')]).toEqual([['a', 'b'], DIM]);
         // A search that found nothing leaves every path faded.
         map.layer.spots([]);
-        expect([map.front(), map.opacity('found-routes')]).toEqual([[], 0.5]);
+        expect([map.front(), map.opacity('found-routes')]).toEqual([[], DIM]);
         await map.open({ activities: ['foot'], named: false });
         expect(map.opacity('found-routes')).toBe(1);
     });
@@ -546,7 +546,7 @@ describe('what is in front', () => {
         map.layer.spots([spot('a', 9.7)]);
         map.layer.choose('a');
         await map.open();
-        expect([map.front(), map.opacity('found-routes')]).toEqual([['a'], 0.5]);
+        expect([map.front(), map.opacity('found-routes')]).toEqual([['a'], DIM]);
         map.layer.choose(null);
         expect([map.front(), map.opacity('found-routes')]).toEqual([[], 1]);
     });
@@ -609,7 +609,7 @@ describe('a name search that finds many', () => {
         // Once, for casing and line, however many there are.
         expect(written()).toEqual([0, 2]);
         expect(sifted(map)).toEqual({ activities: ['foot'], ids: MANY });
-        expect([map.front(), stands(map), map.opacity('found-routes'), pair(map)]).toEqual([MANY, 1, 0.5, undefined]);
+        expect([map.front(), stands(map), map.opacity('found-routes'), pair(map)]).toEqual([MANY, 1, DIM, undefined]);
         expect(map.states.get('found-routes')).toBeUndefined();
     });
 
@@ -1456,7 +1456,7 @@ describe('dots', () => {
         const dots = ['routes', 'named-0', 'named-1', 'front-0', 'front-1'].map((set) => `found-${set}-dot`);
         expect(map.order.filter((id) => id.startsWith('found-'))).toEqual([...OURS, ...dots]);
         map.layer.lift(['tiny']);
-        expect([map.dotsInFront(), map.layers.get('found-routes-dot')!['circle-opacity']]).toEqual([['tiny'], 0.5]);
+        expect([map.dotsInFront(), map.layers.get('found-routes-dot')!['circle-opacity']]).toEqual([['tiny'], DIM]);
         map.layer.lift([]);
         expect([map.dotsInFront(), map.layers.get('found-routes-dot')!['circle-opacity']]).toEqual([[], 1]);
     });
@@ -1483,13 +1483,13 @@ describe('dots', () => {
         await map.open();
         const others = () => map.opacity('found-routes');
         map.layer.lift(['a']);
-        expect(others()).toBe(0.5);
+        expect(others()).toBe(DIM);
         map.map.addLayer({ id: 'imagery', paint: {} }, 'roads');
         map.fire('styledata');
         expect(others()).toBe(0.34);
         map.map.removeLayer('imagery');
         map.fire('idle');
-        expect(others()).toBe(0.5);
+        expect(others()).toBe(DIM);
     });
 
     it('are under the names also before there are any paths', () => {
@@ -1666,12 +1666,12 @@ describe('a map too far out for the paths', () => {
             ['big', 'tiny'],
             ['big', 'tiny'],
         ]);
-        expect(dot(map)).toBe(0.5);
+        expect(dot(map)).toBe(DIM);
         // The name goes, and its dots with it; typed again, they are back.
         map.layer.paths(VIEW);
         expect([dot(map), map.dotted()]).toEqual([undefined, []]);
         map.layer.paths({ ...VIEW, named: true });
-        expect([dot(map), map.dotted().sort()]).toEqual([0.5, ['big', 'tiny']]);
+        expect([dot(map), map.dotted().sort()]).toEqual([DIM, ['big', 'tiny']]);
     });
 
     it('marks the place of the row under the pointer, and lets it fade when it is left', async () => {
@@ -2149,7 +2149,7 @@ describe('a map too far out for the paths', () => {
         map.state.lost = true;
         map.layer.lift(['big']);
         restored(map);
-        expect([map.opacity('found-routes'), map.front()]).toEqual([0.5, ['big']]);
+        expect([map.opacity('found-routes'), map.front()]).toEqual([DIM, ['big']]);
     });
 
     it('gathers the dots at an idle only where the camera has moved, and on a style that is back', async () => {
@@ -2800,7 +2800,7 @@ describe('approved walker paths', () => {
         expect(map.line()).toEqual(lines);
         expect(map.label()).toBeNull();
         expect(map.dotted()).toEqual([]);
-        expect(overview.map(map.opacity)).toEqual([0.5, 0.5]);
+        expect(overview.map(map.opacity)).toEqual([DIM, DIM]);
 
         // Faded paths remain interactive while the preview is open.
         const queries = map.tests.length;

@@ -59,8 +59,9 @@ function focused({ target }: FocusEvent) {
             <span class="map-trip-text">
                 <strong>{{ row.title }}</strong>
                 <span
-                    v-if="row.source && (row.contributed || row.waiting)"
+                    v-if="row.source"
                     class="route-source"
+                    data-testid="route-row-source"
                     :class="{ 'from-walkers': row.contributed, 'in-review': row.waiting }"
                     >{{ row.source }}</span
                 >

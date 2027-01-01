@@ -16,7 +16,7 @@
 // The file menu is a dialog of plain rows. The file picker itself is the page's one file input, which stays in the page
 // for its whole life (`GpxOpener`): "Open another trip" asks the page to press it (`pick`), so a file is chosen, dropped or
 // opened from the desktop through the same input and the same live regions, with a trip open or not.
-import { computed, ref } from 'vue';
+import { computed, nextTick, ref } from 'vue';
 import type { Editing } from '../gpx/editing';
 import { useI18n, type LanguageLink } from '../i18n';
 import type { ProjectAction } from './ProjectMenu.vue';
@@ -57,27 +57,35 @@ const on = computed(() => props.editing?.on.value ?? false);
 const helpOpen = ref(false);
 const menuOpen = ref(false);
 
+/**
+ * What was asked, once the file menu has closed and given the focus back to its button. A dialog that opened before that would
+ * give the focus back to a row that is gone.
+ */
+function afterMenu(run: () => void) {
+    if (!menuOpen.value) return run();
+    menuOpen.value = false;
+    void nextTick(run);
+}
+
 /** A row of the file menu: the menu closes, then the page does what was asked. */
 function choose(what: 'example' | 'draw' | 'pick' | 'walks') {
-    menuOpen.value = false;
-    if (what === 'example') emit('example');
-    else if (what === 'draw') emit('draw');
-    else if (what === 'walks') emit('walks');
-    else emit('pick');
+    afterMenu(() => {
+        if (what === 'example') emit('example');
+        else if (what === 'draw') emit('draw');
+        else if (what === 'walks') emit('walks');
+        else emit('pick');
+    });
 }
 
 function library(action: 'library' | 'save' | 'submit') {
-    menuOpen.value = false;
-    emit('library', action);
+    afterMenu(() => emit('library', action));
 }
 function projectCommand(action: ProjectAction) {
-    menuOpen.value = false;
-    emit('project', action);
+    afterMenu(() => emit('project', action));
 }
 
 function help() {
-    menuOpen.value = false;
-    helpOpen.value = true;
+    afterMenu(() => (helpOpen.value = true));
 }
 
 function tryExample() {

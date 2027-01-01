@@ -17,6 +17,7 @@ import type { Shown } from '../../warnings/client';
 import {
     each,
     filled,
+    languageOf,
     list,
     names,
     rest,
@@ -61,6 +62,7 @@ import { now } from '../../warnings/now';
 import AppDialog from '../ui/AppDialog.vue';
 import WarningArea from './WarningArea.vue';
 import WarningDays from './WarningDays.vue';
+import WarningWait from './WarningWait.vue';
 import WarningWeather from './WarningWeather.vue';
 
 const props = defineProps<{
@@ -178,6 +180,11 @@ const sectors = Array.from({ length: 8 }, (_, at) => {
     return `M30 30L${point(at * 45 - 22.5)}A28 28 0 0 1 ${point(at * 45 + 22.5)}Z`;
 });
 
+/** A label and what stands beside it. The language is NVE's, and left out where the words are ours. */
+type Fact<Known = string> = [label: Known, value: Known, lang?: 'nb' | 'en'];
+/** The facts that NVE has given. */
+const given = (facts: Array<Fact<string | null>>) => facts.filter((fact): fact is Fact => !!fact[0] && !!fact[1]);
+
 const problems = computed(() => {
     const directions = t('warnings.directions').split(',');
     return list(warning.value?.AvalancheProblems).map((problem) => {
@@ -185,26 +192,28 @@ const problems = computed(() => {
         const aspects = (exposed ?? '').split('').map((bit) => bit === '1');
         const trigger = words(problem.AvalTriggerSimpleName);
         const sensitivity = words(problem.AvalTriggerSensitivityName);
+        const nve = language.value;
         return {
             name: words(problem.AvalancheProblemTypeName),
             level: words(problem.DangerLevelName),
             summary: words(problem.TriggerSenitivityPropagationDestuctiveSizeText),
             aspects,
             aspectNames: directions.filter((_, at) => aspects[at]).join(', '),
-            facts: [
-                [t('warnings.problem.avalanche'), words(problem.AvalancheExtName)],
-                [t('warnings.problem.type'), words(problem.AvalancheTypeName)],
-                [t('warnings.problem.cause'), words(problem.AvalCauseName)],
-                [t('warnings.problem.probability'), words(problem.AvalProbabilityName)],
+            // Each with the language of NVE's words; the heights are in ours.
+            facts: given([
+                [t('warnings.problem.avalanche'), words(problem.AvalancheExtName), nve],
+                [t('warnings.problem.type'), words(problem.AvalancheTypeName), nve],
+                [t('warnings.problem.cause'), words(problem.AvalCauseName), nve],
+                [t('warnings.problem.probability'), words(problem.AvalProbabilityName), nve],
                 // NVE often says the same twice: the sensitivity is the row that stays.
-                [t('warnings.problem.trigger'), trigger === sensitivity ? null : trigger],
-                [t('warnings.problem.sensitivity'), sensitivity],
-                [t('warnings.problem.size'), words(problem.DestructiveSizeExtName)],
-                [t('warnings.problem.spread'), words(problem.AvalPropagationName)],
+                [t('warnings.problem.trigger'), trigger === sensitivity ? null : trigger, nve],
+                [t('warnings.problem.sensitivity'), sensitivity, nve],
+                [t('warnings.problem.size'), words(problem.DestructiveSizeExtName), nve],
+                [t('warnings.problem.spread'), words(problem.AvalPropagationName), nve],
                 [t('warnings.problem.height'), heights(problem)],
                 // What cannot be drawn as the eight directions is shown as it came.
                 [t('warnings.problem.aspects'), aspects.length === 8 ? null : exposed],
-            ].filter((fact): fact is [string, string] => !!fact[1]),
+            ]),
         };
     });
 });
@@ -216,16 +225,18 @@ const mountain = computed(() => {
         lines: [...sorted(weather.MeasurementTexts).map((one) => words(one.Text)), words(weather.Comment)].filter(
             (line): line is string => !!line,
         ),
-        rows: [
+        // Each with the language of its label, where that is NVE's word and not ours.
+        rows: given([
             [t('warnings.cloud'), words(weather.CloudCoverName)],
-            ...sorted(weather.MeasurementTypes).map((type) => [
+            ...sorted(weather.MeasurementTypes).map((type): Fact<string | null> => [
                 words(type.Name),
                 sorted(type.MeasurementSubTypes)
                     .filter((sub) => words(sub.Value))
                     .map((sub) => `${words(sub.Name)} ${words(sub.Value)}`)
                     .join(', '),
+                language.value,
             ]),
-        ].filter((row): row is [string, string] => !!row[0] && !!row[1]),
+        ]),
         saved: stamp(weather.LastSavedTime),
     };
 });
@@ -353,13 +364,13 @@ const more = computed(() => {
         ['RegId', t('warnings.field.warning'), all.RegId],
         ['PreviousWarningRegId', t('warnings.field.previous'), all.PreviousWarningRegId],
         ['UtmZone', t('warnings.field.position'), all.UtmZone ? `${all.UtmZone} ${all.UtmEast} ${all.UtmNorth}` : null],
-        ['IsTendency', t('warnings.field.tendency'), all.IsTendency ? t('warnings.yes') : t('warnings.no')],
+        ['IsTendency', t('warnings.field.tendency'), all.IsTendency ? t('warnings.yes') : t('warnings.no'), true],
         ['ExtremWeatherName', t('warnings.field.extreme'), all.ExtremWeatherName],
         ['EmergencyWarning', t('warnings.emergency'), emergency.value ? null : all.EmergencyWarning],
-        ['ExposedHeightFill', t('warnings.problem.height'), heights(all)],
+        ['ExposedHeightFill', t('warnings.problem.height'), heights(all), true],
         ['LangKey', t('warnings.field.language'), all.LangKey],
     ];
-    return filled([...known, ...rest(all, PLACED, known), ...inside(all)]);
+    return filled([...known, ...rest(all, PLACED, known), ...inside(all)], language.value);
 });
 
 /** A source's warnings of the chosen day, or `null` where they cannot be told (and `pending` says whether yet). */
@@ -421,7 +432,17 @@ const weather = computed(() => {
 function told({ source, id }: Item) {
     if (source === 'avalanche') {
         const value = levels.value?.[String(id)] ?? null;
-        return { source, id, level: value, title: levelName(t, value), place: nameOf(Number(id)), area: undefined };
+        const name = levelName(t, value);
+        return {
+            source,
+            id,
+            level: value,
+            title: value
+                ? t('warnings.here.avalanche', { level: value, name })
+                : `${t('map.warnings.avalanche')}: ${name}`,
+            area: undefined,
+            place: nameOf(Number(id)),
+        };
     }
     if (source === 'weather') {
         const of = props.shown?.weather;
@@ -451,8 +472,9 @@ function told({ source, id }: Item) {
         id,
         level: found?.level ?? null,
         title: found ? hazardTitle(t, source, found.level) : missing,
-        place: [found?.area, found && untilText(page, found, onDay.value)].filter(Boolean).join(' · '),
-        area: undefined,
+        // NVE's words for where are Norwegian in every language.
+        area: found?.area ? ({ text: found.area, lang: 'nb' } as const) : undefined,
+        place: (found && untilText(page, found, onDay.value)) ?? '',
     };
 }
 const here = computed(() => (props.view.kind === 'here' ? props.view.items.map(told) : []));
@@ -558,30 +580,33 @@ watch(
                 testid="map-warning-sheet-day"
                 @day="emit('day', $event)"
             />
-            <p v-for="text in old" :key="text" class="warning-quiet" data-testid="map-warning-old">{{ text }}</p>
+            <!-- Each of the boxes with a role is there before its words, or they would not be read out (`SaidLine.vue`). -->
+            <div role="status" class="grid gap-2.5 empty:absolute">
+                <p v-for="text in old" :key="text" class="warning-quiet" data-testid="map-warning-old">{{ text }}</p>
+            </div>
 
             <template v-if="props.view.kind === 'list'">
                 <p class="warning-quiet">{{ dayName }}</p>
                 <section v-for="of in hazards" :key="of.hazard" :data-testid="`map-warning-${of.hazard}`">
                     <h3>{{ of.title }}</h3>
-                    <p v-if="of.pending" class="warning-quiet" role="status">{{ t('map.warnings.fetching') }}</p>
-                    <p v-else-if="!of.warnings" data-testid="map-warning-unavailable">
-                        {{ unavailableText(t, of.hazard) }}
-                    </p>
-                    <p v-else-if="!of.warnings.length">
-                        {{ of.none }}
-                        <a v-if="of.untold" :href="of.href" target="_blank" rel="noopener noreferrer">Varsom.no</a>
-                    </p>
-                    <ul v-else class="warning-regions">
+                    <div role="status">
+                        <p v-if="of.pending" class="warning-quiet">{{ t('map.warnings.fetching') }}</p>
+                        <p v-else-if="!of.warnings" data-testid="map-warning-unavailable">
+                            {{ unavailableText(t, of.hazard) }}
+                        </p>
+                        <p v-else-if="!of.warnings.length">
+                            {{ of.none }}
+                            <a v-if="of.untold" :href="of.href" target="_blank" rel="noopener noreferrer">Varsom.no</a>
+                        </p>
+                    </div>
+                    <ul v-if="of.warnings?.length" class="warning-regions">
                         <li v-for="one in of.warnings" :key="one.id">
                             <button
                                 type="button"
                                 :data-testid="`map-warning-area-${one.id}`"
                                 @click="emit('view', { kind: 'one', source: of.hazard, id: one.id })"
                             >
-                                <span class="warning-badge" :data-level="one.level" aria-hidden="true">{{
-                                    one.level
-                                }}</span>
+                                <span class="warning-badge" :data-level="one.level">{{ one.level }}</span>
                                 <span class="warning-row-words">
                                     <span>{{ hazardLevel(t, one.level) }}</span>
                                     <small lang="nb">{{ one.area }}</small>
@@ -593,16 +618,18 @@ watch(
                 </section>
                 <section v-if="weather" data-testid="map-warning-weather">
                     <h3>{{ t('warnings.weather.title') }}</h3>
-                    <p v-if="weather.pending" class="warning-quiet" role="status">{{ t('map.warnings.fetching') }}</p>
-                    <p v-else-if="!weather.warnings" data-testid="map-warning-unavailable">
-                        {{ unavailableText(t, 'weather') }}
-                    </p>
-                    <p v-else-if="!weather.warnings.length">
-                        {{ weather.none }}
-                        <a v-if="weather.untold" :href="MET_WARNINGS" target="_blank" rel="noopener noreferrer"
-                            >met.no</a
-                        >
-                    </p>
+                    <div role="status">
+                        <p v-if="weather.pending" class="warning-quiet">{{ t('map.warnings.fetching') }}</p>
+                        <p v-else-if="!weather.warnings" data-testid="map-warning-unavailable">
+                            {{ unavailableText(t, 'weather') }}
+                        </p>
+                        <p v-else-if="!weather.warnings.length">
+                            {{ weather.none }}
+                            <a v-if="weather.untold" :href="MET_WARNINGS" target="_blank" rel="noopener noreferrer"
+                                >met.no</a
+                            >
+                        </p>
+                    </div>
                     <template
                         v-for="[heading, rows] in [
                             ['', weather.warnings ?? []],
@@ -646,9 +673,13 @@ watch(
                                     :data-testid="`map-warning-region-${one.id}`"
                                     @click="emit('view', { kind: 'one', source: 'avalanche', id: one.id })"
                                 >
-                                    <span class="warning-badge" :data-level="one.level ?? -1" aria-hidden="true">{{
-                                        sign(one.level)
-                                    }}</span>
+                                    <!-- Its number is how people speak of avalanche danger. A "?" says no more than the words do. -->
+                                    <span
+                                        class="warning-badge"
+                                        :data-level="one.level ?? -1"
+                                        :aria-hidden="one.level ? undefined : 'true'"
+                                        >{{ sign(one.level) }}</span
+                                    >
                                     <span>{{ one.name }}</span>
                                     <small>{{ levelName(t, one.level) }}</small>
                                 </button>
@@ -729,17 +760,23 @@ watch(
                     {{ t('warnings.level_changed', { time: changedSince }) }}
                     <a :href="varsom" target="_blank" rel="noopener noreferrer">{{ t('warnings.read_on_varsom') }}</a>
                 </p>
-                <p v-if="!texts" class="warning-quiet" role="status">{{ t('warnings.loading') }}</p>
                 <!-- A level with no text is a warning that could not be had, never no warning. -->
-                <p
-                    v-else-if="texts.state === 'unavailable' || (!warning && level !== null)"
-                    data-testid="map-warning-no-text"
-                >
-                    {{ t('warnings.no_text') }}
-                </p>
-                <p v-else-if="!warning" data-testid="map-warning-unknown">{{ t('warnings.unknown_region') }}</p>
-                <article v-else class="comes" data-testid="map-warning-text">
-                    <p v-if="words(warning.MainText)" class="warning-main" :lang="language">
+                <WarningWait
+                    :waiting="!texts"
+                    :instead="
+                        !!texts &&
+                        !warning &&
+                        (texts.state === 'unavailable' || level !== null
+                            ? ['no-text', t('warnings.no_text')]
+                            : ['unknown', t('warnings.unknown_region')])
+                    "
+                />
+                <article v-if="warning" class="comes" data-testid="map-warning-text">
+                    <p
+                        v-if="words(warning.MainText)"
+                        class="warning-main"
+                        :lang="languageOf(words(warning.MainText)!, language)"
+                    >
                         {{ words(warning.MainText) }}
                     </p>
                     <p v-if="stamp(warning.DangerIncreaseTime)" class="warning-change">
@@ -765,13 +802,17 @@ watch(
 
                     <section v-if="emergency" data-testid="map-warning-emergency">
                         <h3>{{ t('warnings.emergency') }}</h3>
-                        <p :lang="language">{{ emergency }}</p>
+                        <p :lang="languageOf(emergency, language)">{{ emergency }}</p>
                     </section>
 
                     <section v-if="list(warning.AvalancheAdvices).length">
                         <h3>{{ t('warnings.advice') }}</h3>
-                        <ul class="warning-advice" :lang="language">
-                            <li v-for="(advice, at) in list(warning.AvalancheAdvices)" :key="at">
+                        <ul class="warning-advice">
+                            <li
+                                v-for="(advice, at) in list(warning.AvalancheAdvices)"
+                                :key="at"
+                                :lang="languageOf(words(advice.Text) ?? '', language)"
+                            >
                                 {{ words(advice.Text) }}
                             </li>
                         </ul>
@@ -782,7 +823,9 @@ watch(
                         <div v-for="(problem, at) in problems" :key="at" class="warning-problem">
                             <h4 :lang="language">{{ problem.name }}</h4>
                             <p v-if="problem.level" class="warning-quiet" :lang="language">{{ problem.level }}</p>
-                            <p v-if="problem.summary" :lang="language">{{ problem.summary }}</p>
+                            <p v-if="problem.summary" :lang="languageOf(problem.summary, language)">
+                                {{ problem.summary }}
+                            </p>
                             <div v-if="problem.aspects.length === 8" class="warning-aspects">
                                 <!-- North is up, and its letter stands over the circle. -->
                                 <svg viewBox="0 -12 60 72" aria-hidden="true">
@@ -800,9 +843,9 @@ watch(
                                 </p>
                             </div>
                             <dl>
-                                <div v-for="[label, value] in problem.facts" :key="label">
+                                <div v-for="[label, value, lang] in problem.facts" :key="label">
                                     <dt>{{ label }}</dt>
-                                    <dd :lang="language">{{ value }}</dd>
+                                    <dd :lang="lang">{{ value }}</dd>
                                 </div>
                             </dl>
                         </div>
@@ -810,17 +853,22 @@ watch(
 
                     <section v-for="[heading, text] in sections" :key="heading">
                         <h3>{{ heading }}</h3>
-                        <p class="warning-long" :lang="language">{{ text }}</p>
+                        <p class="warning-long" :lang="languageOf(text, language)">{{ text }}</p>
                     </section>
 
                     <section v-if="mountain">
                         <h3>{{ t('warnings.mountain') }}</h3>
-                        <p v-for="(line, at) in mountain.lines" :key="at" class="warning-long" :lang="language">
+                        <p
+                            v-for="(line, at) in mountain.lines"
+                            :key="at"
+                            class="warning-long"
+                            :lang="languageOf(line, language)"
+                        >
                             {{ line }}
                         </p>
                         <dl>
-                            <div v-for="[label, value] in mountain.rows" :key="label">
-                                <dt :lang="language">{{ label }}</dt>
+                            <div v-for="[label, value, lang] in mountain.rows" :key="label">
+                                <dt :lang="lang">{{ label }}</dt>
                                 <dd :lang="language">{{ value }}</dd>
                             </div>
                         </dl>
@@ -851,7 +899,7 @@ watch(
                         <dl>
                             <div v-for="row in more" :key="row.field">
                                 <dt>{{ row.label }}</dt>
-                                <dd>{{ row.value }}</dd>
+                                <dd :lang="row.lang">{{ row.value }}</dd>
                             </div>
                         </dl>
                     </section>

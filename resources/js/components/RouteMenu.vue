@@ -1,6 +1,7 @@
 <script setup vapor lang="ts">
 // The gear and a right-click open the same menu. Changing the route number also changes the highlighted line.
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
+import { holdFocus } from '../focus';
 import type { Editing } from '../gpx/editing';
 import type { Track } from '../gpx/track';
 import { useI18n } from '../i18n';
@@ -33,6 +34,16 @@ const position = computed(() => {
 function close() {
     routeMenu.value = null;
 }
+/** The arrow at the last route turns itself off, and the other one takes the keyboard. */
+function step(event: MouseEvent, by: 1 | -1) {
+    routePart.value = part.value + by;
+    void holdFocus(event.target, nextTick(), [`[data-edit=route-${by > 0 ? 'previous' : 'next'}]`]);
+}
+/** The menu closes at once, and the gear it came from is off until the work is done. */
+function leave(event: MouseEvent, work: Promise<unknown>) {
+    void holdFocus(event.target, work, ['[data-edit=route-menu]', '[data-edit=tool-translate]']);
+    close();
+}
 function copy() {
     props.editing.copyRoute();
     copied.value = true;
@@ -61,7 +72,7 @@ function copy() {
                         data-edit="route-previous"
                         :aria-label="t('gpx.edit.route.previous')"
                         :disabled="part === 0"
-                        @click="routePart = part - 1"
+                        @click="step($event, -1)"
                     >
                         <AppIcon name="chevron-left" />
                     </button>
@@ -70,7 +81,7 @@ function copy() {
                         data-edit="route-next"
                         :aria-label="t('gpx.edit.route.next')"
                         :disabled="part >= count - 1"
-                        @click="routePart = part + 1"
+                        @click="step($event, 1)"
                     >
                         <AppIcon name="chevron-right" />
                     </button>
@@ -99,10 +110,7 @@ function copy() {
                 type="button"
                 data-edit="route-paste"
                 :disabled="!routeCopy || busy > 0"
-                @click="
-                    editing.pasteRoute();
-                    close();
-                "
+                @click="leave($event, editing.pasteRoute())"
             >
                 <AppIcon name="paste" :size="17" />{{ t('gpx.edit.route.paste') }}
             </button>
@@ -111,14 +119,12 @@ function copy() {
                 data-edit="route-delete"
                 class="remove"
                 :disabled="!count || keep || busy > 0"
-                @click="
-                    editing.deleteRoute();
-                    close();
-                "
+                @click="leave($event, editing.deleteRoute())"
             >
                 <AppIcon name="trash-2" :size="17" />{{ t('gpx.edit.route.delete') }}
             </button>
             <p v-if="keep">{{ t('gpx.edit.route.keep') }}</p>
+            <p role="status" class="sr-only">{{ copied ? t('gpx.edit.route.copied') : '' }}</p>
         </div>
     </AppDialog>
 </template>

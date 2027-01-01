@@ -30,6 +30,9 @@ export interface PanelMore {
 
 export interface PanelStar {
     on: boolean;
+    /** What it is called whether it is on or not, as `aria-pressed` says which. */
+    name: string;
+    /** What a press does now, for its tooltip. */
     label: string;
     /** Answers the sentence for the toast when the press did not go through. */
     press(): Promise<string | undefined>;

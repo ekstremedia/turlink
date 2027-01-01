@@ -100,14 +100,70 @@ async fn the_error_page_sends_its_texts_and_its_language(app: Application) {
         ]
     );
     assert!(
-        messages
-            .keys()
-            .all(|key| key.starts_with("error.") || key.starts_with("nav.") || key == "common.language"),
+        messages.keys().all(|key| key.starts_with("error.")
+            || key.starts_with("nav.")
+            || ["common.language", "common.skip"].contains(&key.as_str())),
         "nothing else is sent: {:?}",
         messages.keys().collect::<Vec<_>>()
     );
     assert_eq!(messages["error.404"], "Fant ikke siden.");
     assert_eq!(messages["nav.home"], "Hjem");
+}
+
+/// The tab and a screen reader say the heading in the page's language, and not the framework's reason in English.
+#[laravel::test]
+async fn the_error_page_is_called_what_it_says_in_every_language(app: Application) {
+    for (path, title) in [
+        ("/no-such-page", "Fant ikke siden · TurLink"),
+        ("/nn/no-such-page", "Fann ikkje sida · TurLink"),
+        ("/en/no-such-page", "Page not found · TurLink"),
+        ("/es/no-such-page", "No se encontró la página · TurLink"),
+    ] {
+        let html = app.get(path).await.text();
+        assert!(
+            html.contains(&format!("<title data-inertia=\"title\">{title}</title>")),
+            "{path}: {html}"
+        );
+        assert_eq!(html.matches("<title").count(), 1, "{path}");
+    }
+}
+
+/// What fails before the pages' middleware has the same error page, in the language of its address and without a script:
+/// an address that only takes a form, and a session that cannot be read.
+#[laravel::test(app = without_a_database)]
+async fn an_error_before_the_page_can_be_made_speaks_its_language_too(app: Application) {
+    for (path, status, lang, text) in [
+        ("/logout", 405, "nb", "Noe gikk galt."),
+        ("/es/logout", 405, "es", "Algo salió mal."),
+        ("/logg-inn", 500, "nb", "Noe gikk galt hos oss. Prøv igjen om litt."),
+        (
+            "/en/logg-inn",
+            500,
+            "en",
+            "Something went wrong on our side. Try again shortly.",
+        ),
+    ] {
+        let response = app.get(path).await;
+        response.assert_status(status);
+        let html = response.text();
+        let title = text.split('.').next().unwrap();
+        assert!(html.contains(&format!("<html lang=\"{lang}\"")), "{path}: {html}");
+        assert!(
+            html.contains(&format!("<title>{title} · TurLink</title>")),
+            "{path}: {html}"
+        );
+        assert!(html.contains(&format!("<h1>{text}</h1>")), "{path}: {html}");
+        assert!(html.contains("noindex"), "{path}");
+        if status == 405 {
+            assert!(response.header("allow").is_some(), "the headers stay");
+        }
+    }
+    // A client that asked for JSON still gets JSON.
+    app.get("/logg-inn")
+        .header("accept", "application/json")
+        .await
+        .assert_status(500)
+        .assert_header_contains("content-type", "application/json");
 }
 
 /// A missing page stays on this host even when a prefix is followed by a second slash.

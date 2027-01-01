@@ -226,6 +226,8 @@ export interface Settings {
     /** NVE's flood and landslide warnings, a layer each (R52). Off until pressed on. */
     flood: boolean;
     landslide: boolean;
+    /** Buttons on the map for moving and turning it (`MapPad.vue`). Off until asked for, and this device's alone. */
+    pad: boolean;
     /** The person has pressed OK on Satellite's credits (R42): they start as the button from then on. */
     creditsRead: boolean;
 }
@@ -245,6 +247,7 @@ export const DEFAULT_SETTINGS: Settings = {
     avalanche: false,
     flood: false,
     landslide: false,
+    pad: false,
     creditsRead: false,
 };
 

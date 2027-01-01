@@ -37,6 +37,7 @@ vi.mock('../../resources/js/map', () => ({
         destroy: () => {},
         setTrack: () => {},
         setSuggestions: () => {},
+        watchView: () => () => {},
         heightAt: async () => 1000,
         centre: () => ({ lon: 8.8, lat: 61.5 }),
     }),

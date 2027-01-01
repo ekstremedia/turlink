@@ -16,7 +16,7 @@ import type { MapView } from '../../map/view';
 import { useLeaving } from '../../motion';
 import type { Controller } from '../../record/controller';
 import { numbersText, wayText } from '../../record/format';
-import { bearingTo } from '../../trips/drawn';
+import { bearingTo, eighthOf } from '../../trips/drawn';
 import AppIcon from '../ui/AppIcon.vue';
 import { followNews, type ScreenUi } from './screen';
 
@@ -61,14 +61,16 @@ const route = computed(() => {
     }
     return { name, value: t('map.follow.on_route') };
 });
-/** Where the arrow points: to the nearest place of the route, on the map as it is turned. */
+/** Which way the nearest place of the route is, from north; `null` while that is not known. */
+const bearing = computed(() => {
+    const here = props.ctl.state.position;
+    const to = follow.value?.seen?.nearest;
+    return here && to ? bearingTo(here, to) : null;
+});
+/** Where the arrow points: there, on the map as it is turned. */
 const turn = ref(0);
 watch(
-    () => {
-        const here = props.ctl.state.position;
-        const to = follow.value?.seen?.nearest;
-        return here && to ? Math.round(bearingTo(here, to) - props.view.bearing) : 0;
-    },
+    () => (bearing.value === null ? 0 : Math.round(bearing.value - props.view.bearing)),
     // The short way round: past north it goes on, and not back all the way.
     (to) => (turn.value += ((((to - turn.value + 180) % 360) + 360) % 360) - 180),
     { immediate: true },
@@ -152,7 +154,10 @@ onBeforeUnmount(() => props.ctl.trips.stopFollow());
                 >
                     <path d="M6 0 12 16 6 12 0 16Z" /></svg
                 >{{ shown.route.value }}</strong
-            >
+            ><!-- What the arrow shows, for who does not see it: by the compass, however the map is turned. -->
+            <span v-if="shown.route.points && bearing !== null" class="sr-only">{{
+                t(`map.follow.towards.${eighthOf(bearing)}`)
+            }}</span>
         </button>
         <button
             v-if="walked"

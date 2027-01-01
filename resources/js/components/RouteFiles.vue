@@ -2,6 +2,7 @@
 // Opened on demand from either editor. The local path never calls an account endpoint.
 import { computed, inject, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
 import { router } from '@inertiajs/vue3';
+import { holdFocus } from '../focus';
 import { accountPlan } from '../gpx/account-plan';
 import { offerPlan } from '../gpx/plan-copy';
 import type { ServerTrack } from '../trips/server-trip';
@@ -27,6 +28,8 @@ const caption = ref(false);
 const hide = owner?.hideEndsM ?? 200;
 const working = ref(!!owner);
 const error = ref('');
+/** The file that was made last, for the browser shows a download where a screen reader does not look. */
+const done = ref('');
 const corrected = shallowRef<ServerTrack>();
 const map = computed(() => (props.map ?? story?.map.value)?.viewer.getMap());
 const original = shallowRef(props.original);
@@ -88,7 +91,7 @@ const formats = { gpx: 'application/gpx+xml', geojson: 'application/geo+json', p
 async function write(format: keyof typeof formats) {
     if (working.value || !current()) return;
     working.value = true;
-    error.value = '';
+    error.value = done.value = '';
     try {
         let bytes = recorded.value ? original.value : undefined;
         if (owner && !bytes) {
@@ -146,7 +149,9 @@ async function write(format: keyof typeof formats) {
                 }
             }
         }
-        if (current()) download(output, name, formats[format]);
+        if (!current()) return;
+        download(output, name, formats[format]);
+        done.value = t('gpx.picture.done', { file: name });
     } catch {
         error.value = t('gpx.picture.failed');
     } finally {
@@ -178,7 +183,13 @@ async function write(format: keyof typeof formats) {
             </button>
         </div>
         <div v-if="owner || recorded" class="route-formats">
-            <button class="btn outline" type="button" :disabled="working" data-export="walk-gpx" @click="write('gpx')">
+            <button
+                class="btn outline"
+                type="button"
+                :disabled="working"
+                data-export="walk-gpx"
+                @click="holdFocus($event.target, write('gpx'))"
+            >
                 GPX
             </button>
             <button
@@ -186,7 +197,7 @@ async function write(format: keyof typeof formats) {
                 type="button"
                 :disabled="working"
                 data-export="walk-json"
-                @click="write('geojson')"
+                @click="holdFocus($event.target, write('geojson'))"
             >
                 GeoJSON
             </button>
@@ -198,11 +209,17 @@ async function write(format: keyof typeof formats) {
                 type="button"
                 :disabled="working || !canPrint(map)"
                 data-export="png"
-                @click="write('png')"
+                @click="holdFocus($event.target, write('png'))"
             >
                 <strong>PNG</strong>{{ t('gpx.picture.map') }}
             </button>
-            <button class="btn outline" type="button" :disabled="working" data-export="svg" @click="write('svg')">
+            <button
+                class="btn outline"
+                type="button"
+                :disabled="working"
+                data-export="svg"
+                @click="holdFocus($event.target, write('svg'))"
+            >
                 <strong>SVG</strong>{{ t('gpx.picture.line') }}
             </button>
         </div>
@@ -231,12 +248,13 @@ async function write(format: keyof typeof formats) {
                 data-export="plan"
                 type="button"
                 :disabled="working || !corrected"
-                @click="plan"
+                @click="holdFocus($event.target, plan())"
             >
                 {{ t('trip.page.plan') }}
             </button>
             <span class="muted-line fine">{{ t('trip.page.plan_copy') }}</span>
         </template>
+        <p role="status" class="muted-line announcement" data-export="done">{{ done }}</p>
         <SaidLine :text="error" role="alert" />
     </div>
 </template>

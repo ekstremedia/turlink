@@ -8,6 +8,8 @@ pub(super) struct Card {
     pub image: Attachment,
     pub map: Option<Attachment>,
     pub metres: Option<f64>,
+    /// What the photo shows, as the walker put it and the reviewer read it.
+    pub description: Option<String>,
 }
 
 /// Strip the optional camera EXIF without decoding the AV1 pixels or touching the full image.
@@ -30,7 +32,7 @@ pub(super) async fn cards(event: &mut Event, owner: i64, photos: &[Uuid]) -> lar
     let ids = serde_json::json!(photos).to_string();
     let route = event.route_id;
     let rows = db::query!(
-        "SELECT p.target,p.lon,p.lat,p.file_id,f.disk,p.thumbnail
+        "SELECT p.target,p.lon,p.lat,p.file_id,f.disk,p.thumbnail,p.description
          FROM published_route_photos v JOIN route_photos p ON p.id=v.id
          LEFT JOIN route_photo_files f ON f.id=p.file_id
          WHERE p.owner_id={owner} AND p.subject={route} AND p.review='accepted'
@@ -44,6 +46,7 @@ pub(super) async fn cards(event: &mut Event, owner: i64, photos: &[Uuid]) -> lar
         Option<Uuid>,
         Option<String>,
         Option<Vec<u8>>,
+        Option<String>,
     )>()
     .await?;
     let Some((target, ..)) = rows.first() else {
@@ -60,7 +63,7 @@ pub(super) async fn cards(event: &mut Event, owner: i64, photos: &[Uuid]) -> lar
     };
     let mut items = vec![];
     let target = target.clone();
-    for (source, lon, lat, id, disk, inline) in rows {
+    for (source, lon, lat, id, disk, inline, description) in rows {
         if source != target {
             continue;
         }
@@ -70,19 +73,24 @@ pub(super) async fn cards(event: &mut Event, owner: i64, photos: &[Uuid]) -> lar
         } else {
             Attachment::from_bytes(bytes.to_vec(), "photo.jpg")
         };
-        items.push((image, lon.zip(lat)));
+        items.push((image, lon.zip(lat), description));
     }
     laravel::task::spawn_blocking(move || {
         let guide = community::photo_guide(&lines);
         let mut cards = Vec::new();
-        for (image, pin) in items {
+        for (image, pin, description) in items {
             let metres = pin.and_then(|(lon, lat)| guide.as_ref()?.project(lat, lon).map(|p| p.0));
             let map = pin
                 .filter(|_| guide.is_some())
                 .map(|point| preview::inset(&lines, point))
                 .transpose()?
                 .map(|bytes| Attachment::from_bytes(bytes, "route.png"));
-            cards.push(Card { image, map, metres });
+            cards.push(Card {
+                image,
+                map,
+                metres,
+                description,
+            });
         }
         cards.sort_by(|a, b| {
             a.metres

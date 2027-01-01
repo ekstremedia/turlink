@@ -3,6 +3,7 @@ import { h, shallowRef } from 'vue';
 import { afterEach, expect, it, vi } from 'vite-plus/test';
 import PhotoMap from '../../resources/js/route-photos/PhotoMap.vue';
 import { fetchStyle } from '../../resources/js/gpx/map-style';
+import { inertia } from './inertia-stub';
 import { mountPage, nextTick, unmountPages } from './mount';
 
 vi.mock('@inertiajs/vue3', async () => (await import('./inertia-stub')).inertiaModule);
@@ -10,8 +11,10 @@ vi.mock('../../resources/js/gpx/map-style', () => ({ fetchStyle: vi.fn(async () 
 
 const extend = vi.fn(),
     created = vi.fn(),
+    named = vi.fn(),
     stop = vi.fn();
 const events = new EventTarget();
+const canvas = document.createElement('canvas');
 const map = {
     fitBounds: vi.fn(),
     zoomIn: vi.fn(),
@@ -22,6 +25,7 @@ const map = {
     getContainer: () => document.body,
     setLayoutProperty: vi.fn(),
     getSource: () => undefined,
+    getCanvas: () => canvas,
     on: (name: string, listener: EventListener) => events.addEventListener(name, listener),
     once: (name: string, listener: EventListener) => events.addEventListener(name, listener, { once: true }),
 };
@@ -33,6 +37,7 @@ vi.mock('../../resources/js/map/live', () => ({
     terrainOf: () => ({ tiles: [] }),
     watchLostTiles: vi.fn(),
     compactPreviewCredits: vi.fn(),
+    nameMap: (...args: unknown[]) => named(...args),
     showDetails: vi.fn(),
     whenContours: () => stop,
     LngLatBounds: class {
@@ -53,6 +58,7 @@ vi.mock('../../resources/js/map/live', () => ({
             return this.element;
         }
         setLngLat = setLngLat;
+        on() {}
         addTo() {
             document.body.append(this.element);
         }
@@ -77,6 +83,7 @@ it('frames the reviewed pin and route, picks coordinates and moves the pin witho
             disconnect = disconnect;
         },
     );
+    inertia.page.props = { locale: 'nn' };
     const point = shallowRef<typeof props.point | null>(props.point);
     const onPick = vi.fn();
     const host = mountPage({
@@ -87,6 +94,11 @@ it('frames the reviewed pin and route, picks coordinates and moves the pin witho
     expect(extend.mock.calls).toEqual([[[1, 2]], [[3, 4]], [[7, 8]]]);
     expect(created.mock.calls[0]![0].style.sources.placement.data.coordinates).toEqual([line]);
     expect(setLngLat).toHaveBeenCalledWith([7, 8]);
+    const box = host.querySelector('.photo-map-host');
+    expect(named.mock.calls).toEqual([[box, 'nn']]);
+    inertia.page.props = { locale: 'es' };
+    await nextTick();
+    expect(named).toHaveBeenLastCalledWith(box, 'es');
     events.dispatchEvent(Object.assign(new Event('click'), { lngLat: { lng: 3, lat: 4 } }));
     expect(onPick).toHaveBeenCalledWith({ lon: 3, lat: 4 });
     point.value = { lon: 3, lat: 4 };
@@ -123,4 +135,21 @@ it.each([
     await vi.dynamicImportSettled();
     expect(host.querySelector('[role=alert]')?.textContent).toBe(message);
     expect(host.querySelector('button')).toBeNull();
+});
+
+it('is named by what it is for where a pin is placed in a report, in every language', async () => {
+    vi.stubGlobal(
+        'ResizeObserver',
+        class {
+            observe() {}
+            disconnect() {}
+        },
+    );
+    const report = shallowRef('Velg sted i kartet');
+    mountPage({ render: () => h(PhotoMap as never, { ...props, point: null, report: report.value }) });
+    await vi.dynamicImportSettled();
+    expect(canvas.getAttribute('aria-label')).toBe('Velg sted i kartet');
+    report.value = 'Vel stad i kartet';
+    await nextTick();
+    expect(canvas.getAttribute('aria-label')).toBe('Vel stad i kartet');
 });

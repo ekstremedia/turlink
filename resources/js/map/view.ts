@@ -24,6 +24,14 @@ export interface MapCamera {
     mode: '2d' | '3d';
 }
 
+/** What the map shows where it stands: its middle, the name nearest to it on the map, and how many metres wide it is there. */
+export interface MapAbout {
+    lat: number;
+    lon: number;
+    near: string | null;
+    width: number;
+}
+
 export interface MapView {
     /** The place at the middle of the map, or `null` while there is no map. */
     centre(): { lat: number; lon: number } | null;
@@ -40,16 +48,27 @@ export interface MapView {
     live(): Awaited<ReturnType<typeof import('./live').startLiveMap>> | null;
     /** The ground the map showed when it last came to rest, or `null` while there is no map. */
     box: Box | null;
+    /** What it showed when it last came to rest, for the words about it (`MapAbout.vue`), or `null` before that. */
+    about: MapAbout | null;
+    /** How many px the bar of a zone being placed takes of the map's foot, where it would cover the middle; else 0. */
+    foot: number;
     /** The screen is moving to another layout, and the map has not its new size yet (`components/map/stage.ts`). */
     staging: boolean;
     /** How the map is turned, in degrees clockwise from north, in steps of a few: for what points at a place. */
     bearing: number;
+    pitch: number;
     zoomIn(): void;
     zoomOut(): void;
     /** Eases to this zoom round the same middle. */
     zoomTo(zoom: number): void;
     /** The view on show: flat, or 3D (kart3d's terrain, tilted). The 3D button reads it; the map reports it. */
     mode: '2d' | '3d';
+    /** Looks a step to the right and a step down (-1, 0 or 1 each), as a drag would (`MapPad.vue`). */
+    pan(x: number, y: number): void;
+    /** Turns the map an eighth with the clock (1) or against it (-1), or north up (0). */
+    turn(step: 1 | 0 | -1): void;
+    /** Tilt a 3D view further from or back towards the vertical. */
+    tilt(step: 1 | -1): void;
     /** Asks for flat or 3D; `mode` follows when the map has changed. */
     setMode(mode: '2d' | '3d'): void;
     /** Jumps the camera to a `/kart` view link's pose and switches 2D/3D mode when needed. */
@@ -91,11 +110,17 @@ const noMap = (): MapView => ({
     failed: false,
     live: () => null,
     box: null,
+    about: null,
+    foot: 0,
     staging: false,
     bearing: 0,
+    pitch: 0,
     zoomIn: () => {},
     zoomOut: () => {},
     zoomTo: () => {},
+    pan: () => {},
+    turn: () => {},
+    tilt: () => {},
     mode: '2d',
     setMode: () => {},
     setCamera: () => {},

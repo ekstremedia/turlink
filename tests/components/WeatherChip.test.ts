@@ -67,6 +67,12 @@ async function mountHost(locale = 'nb', weather = true) {
     return { ...harness, host, view, ui, said, chip };
 }
 
+/** What the chip is called: text, so that a part of it can be in another language. */
+const nameOf = (chip: Element) => chip.querySelector('[data-testid="map-weather-name"]')!.textContent;
+/** What is seen on it, which the name says already. */
+const seenOn = (chip: Element) =>
+    [...chip.querySelectorAll<HTMLElement>(':scope > [aria-hidden]')].map((part) => part.textContent).join(' ');
+
 const shows = (screen: Awaited<ReturnType<typeof mountHost>>) =>
     vi.waitFor(() => expect(screen.chip()).not.toBeNull(), { timeout: 3000 });
 const gone = (screen: Awaited<ReturnType<typeof mountHost>>) => vi.waitFor(() => expect(screen.chip()).toBeNull());
@@ -96,8 +102,8 @@ describe('the chip', () => {
         await shows(screen);
         const chip = screen.chip()!;
         expect(chip.tagName).toBe('BUTTON');
-        expect(chip.getAttribute('aria-label')).toBe('Været her: 3° 0,3 mm. Lett regn');
-        expect([...chip.querySelectorAll('span:not(.wx-symbol)')].map((part) => part.textContent)).toEqual([
+        expect(nameOf(chip)).toBe('Været her: 3° 0,3 mm. Lett regn');
+        expect([...chip.querySelectorAll('span[class^=map-weather]')].map((part) => part.textContent)).toEqual([
             '3°',
             '0,3 mm',
         ]);
@@ -114,9 +120,9 @@ describe('the chip', () => {
         screen.view.at = PEAK;
         await shows(screen);
         const chip = screen.chip()!;
-        expect(chip.textContent!.trim()).toBe('0°');
+        expect(seenOn(chip).trim()).toBe('0°');
         expect(chip.querySelector('svg')).toBeNull();
-        expect(chip.getAttribute('aria-label')).toBe('Været her: 0°');
+        expect(nameOf(chip)).toBe('Været her: 0°');
     });
 
     it('is not there without a temperature', async () => {
@@ -136,14 +142,10 @@ describe('the chip', () => {
         // Noon UTC, in Norway's time and on a 24-hour clock in English too, as the box says it.
         const time = '13:00';
         // Seen as "from", so that it does not read as a clock; the name begins with exactly what is seen.
-        expect([...screen.chip()!.querySelectorAll('span:not(.wx-symbol)')].map((part) => part.textContent)).toEqual([
-            '3°',
-            '0.3 mm',
-            `from ${time}`,
-        ]);
-        expect(screen.chip()!.getAttribute('aria-label')).toBe(
-            `Weather here: 3° 0.3 mm from ${time}. Light rain, fetched at ${time}`,
-        );
+        expect(
+            [...screen.chip()!.querySelectorAll('span[class^=map-weather]')].map((part) => part.textContent),
+        ).toEqual(['3°', '0.3 mm', `from ${time}`]);
+        expect(nameOf(screen.chip()!)).toBe(`Weather here: 3° 0.3 mm from ${time}. Light rain, fetched at ${time}`);
     });
 
     it('is gone outside Norway and zoomed far out, and back with the place', async () => {
@@ -296,7 +298,7 @@ describe('the chip and the rain', () => {
     const run = (rate: number, count: number) => Array<number>(count).fill(rate);
     const COMING = nowcast([...run(0, 8), ...run(1, 15)]);
     const parts = (chip: Element) =>
-        [...chip.querySelectorAll('span:not(.map-weather-sign, .wx-symbol)')].map((p) => p.textContent);
+        [...chip.querySelectorAll('span[class^=map-weather]:not(.map-weather-sign)')].map((p) => p.textContent);
 
     async function shown(rain: unknown, messages: Record<string, string> = nb, locale = 'nb') {
         const net = server(answer(), messages, rain);
@@ -312,9 +314,14 @@ describe('the chip and the rain', () => {
         const screen = await shown(COMING);
         expect(parts(screen.chip()!)).toEqual(['3°', 'Regn om ca. 40 min']);
         const said = 'Snøskredfare 3: Betydelig, Jotunheimen';
-        screen.ui.warnedHere = { sign: { level: 3, count: 1, said, open: () => {} }, rows: [], notes: [], foot: null };
+        screen.ui.warnedHere = {
+            sign: { level: 3, count: 1, said: [{ text: said }], open: () => {} },
+            rows: [],
+            notes: [],
+            foot: null,
+        };
         await vi.waitFor(() => expect(screen.chip()!.querySelector('.warning-sign')).not.toBeNull());
-        expect(screen.chip()!.getAttribute('aria-label')).toBe(`${said}. Været her: 3° Regn om ca. 40 min. Lett regn`);
+        expect(nameOf(screen.chip()!)).toBe(`${said}. Været her: 3° Regn om ca. 40 min. Lett regn`);
         // The sign keeps its place, after the weather.
         expect(screen.chip()!.lastElementChild!.classList.contains('map-weather-sign')).toBe(true);
     });
@@ -358,7 +365,7 @@ describe('the chip and the rain', () => {
             await vi.waitFor(() => expect(sentence!.hasAttribute('inert')).toBe(true));
             // Still seen, with no mm beside it yet, while the name already says what is true now.
             expect(parts(screen.chip()!)).toEqual(['3°', 'Rain in about 10 min']);
-            expect(screen.chip()!.getAttribute('aria-label')).toBe('Weather here: 3° 0.3 mm. Light rain');
+            expect(nameOf(screen.chip()!)).toBe('Weather here: 3° 0.3 mm. Light rain');
             await motion.end();
             await vi.waitFor(() => expect(parts(screen.chip()!)).toEqual(['3°', '0.3 mm']));
         } finally {
@@ -488,7 +495,12 @@ describe('the chip and the danger warnings', () => {
     const SAID = 'Snøskredfare 3: Betydelig, Jotunheimen';
     const opened: string[] = [];
     const sign = (level = 3, count = 1) => ({
-        sign: { level, count, said: SAID, open: () => void opened.push('warning') },
+        sign: {
+            level,
+            count,
+            said: [{ text: 'Snøskredfare 3: Betydelig' }, { text: ', ' }, { text: 'Jotunheimen', lang: 'nb' as const }],
+            open: () => void opened.push('warning'),
+        },
         rows: [],
         notes: [],
         foot: null,
@@ -508,9 +520,14 @@ describe('the chip and the danger warnings', () => {
         expect(marks(screen.chip()!)[0]!.getAttribute('data-level')).toBe('4');
         // One warning: no number on it.
         expect(marks(screen.chip()!)[0]!.querySelector('text')).toBeNull();
-        expect(screen.chip()!.getAttribute('aria-label')).toBe(`${SAID}. Været her: 3° 0,3 mm. Lett regn`);
+        expect(nameOf(screen.chip()!)).toBe(`${SAID}. Været her: 3° 0,3 mm. Lett regn`);
+        // The area's name is Norwegian in every language of the page (WCAG 3.1.2).
+        expect(screen.chip()!.querySelector('[lang=nb]')!.textContent).toBe('Jotunheimen');
+        expect(screen.chip()!.hasAttribute('aria-label')).toBe(false);
         screen.ui.warnedHere = sign(4, 2);
         await vi.waitFor(() => expect(marks(screen.chip()!)[0]!.querySelector('text')?.textContent).toBe('2'));
+        // The number is among what is seen on the chip, and so in its name: who speaks to the page says what stands there.
+        expect(nameOf(screen.chip()!)).toBe(`${SAID}. Været her: 3° 0,3 mm 2 varsler. Lett regn`);
         // The forecast, not the warning: the panel starts with it (`WeatherBox.test.ts`).
         screen.chip()!.click();
         await vi.waitFor(() => expect(screen.ui.weatherOpen).toBe(true), { timeout: 3000 });
@@ -532,9 +549,11 @@ describe('the chip and the danger warnings', () => {
         expect(screen.chip()).toBeNull();
         screen.ui.warnedHere = sign();
         await shows(screen);
-        expect(screen.chip()!.textContent!.trim()).toBe('');
+        expect(seenOn(screen.chip()!).trim()).toBe('');
         expect(marks(screen.chip()!)).toHaveLength(1);
-        expect(screen.chip()!.getAttribute('aria-label')).toBe(SAID);
+        expect(nameOf(screen.chip()!)).toBe(SAID);
+        screen.ui.warnedHere = sign(3, 2);
+        await vi.waitFor(() => expect(nameOf(screen.chip()!)).toBe(`2 varsler. ${SAID}`));
         screen.chip()!.click();
         expect(opened).toEqual(['warning']);
         expect(net.weather()).toEqual([]);
@@ -551,7 +570,7 @@ describe('the chip and the danger warnings', () => {
         expect(screen.chip()).toBeNull();
         screen.ui.warnedHere = sign();
         await shows(screen);
-        expect(screen.chip()!.getAttribute('aria-label')).toBe(SAID);
+        expect(nameOf(screen.chip()!)).toBe(SAID);
         expect(net.asked).toEqual([]);
     });
 });

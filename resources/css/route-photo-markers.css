@@ -129,7 +129,7 @@
     width: 44px;
     height: 44px;
 }
-.route-photo-strip button:enabled:hover,
+.route-photo-strip button:not([aria-disabled='true']):hover,
 .route-photo-strip button:focus-visible {
     background: var(--gold);
     color: var(--map-paper-ink);
@@ -161,6 +161,17 @@
 }
 .photo-carousel-frame .back {
     rotate: 180deg;
+}
+/* At either end an arrow rests, and keeps the focus. Only the sign fades, never the ring around it. */
+:is(.photo-carousel-frame, .route-photo-strip) > [aria-disabled='true'] {
+    cursor: default;
+}
+.photo-carousel-frame > [aria-disabled='true'] {
+    background: none;
+}
+.photo-carousel-frame > [aria-disabled='true'] svg,
+.route-photo-strip > [aria-disabled='true']::after {
+    opacity: 0.38;
 }
 .photo-track {
     overflow-x: auto;

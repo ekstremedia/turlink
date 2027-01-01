@@ -6,6 +6,7 @@ import { I18N_KEY, useI18n, type I18n } from '../i18n';
 import { useDialogDraft } from '../dialog-draft';
 import { BROWSER_MAP } from '../map-address';
 import { loadCommunityTexts } from '../community';
+import { giveFocus } from '../focus';
 import type { Viewer } from '../gpx/viewer';
 import { useLeaving } from '../motion';
 import AppDialog from '../components/ui/AppDialog.vue';
@@ -30,6 +31,7 @@ import {
     type Snapshot,
     type RouteData,
 } from './route';
+import PlanField from './PlanField.vue';
 import Submission, { type SubmissionDraft } from './Submission.vue';
 import Suggestions, { type Listing } from './Suggestions.vue';
 import '../../css/route-library.css';
@@ -84,6 +86,8 @@ const mode = ref<
     | 'gone'
     | 'unavailable'
 >('plans');
+/** The open question is about deleting or taking back, and has no field. */
+const asking = computed(() => mode.value === 'delete' || mode.value === 'withdraw');
 const loading = ref(true);
 const busy = ref(false);
 const problem = ref('');
@@ -116,6 +120,22 @@ const titles = useEditorDraft<{ title: string }>(() => {
         emit('close');
     }
 });
+// The button answers also when the title is missing: the field says so, and has the keyboard.
+const untitled = ref(false);
+watch([title, mode], () => (untitled.value = false));
+function titled() {
+    if (title.value.trim()) return true;
+    void refuse();
+    return false;
+}
+/** Away first: the same refusal twice is said twice. */
+async function refuse() {
+    untitled.value = false;
+    await nextTick();
+    untitled.value = true;
+    await nextTick();
+    desk.value?.querySelector<HTMLElement>('.plan-field input')?.focus();
+}
 function startTitle(key: string, initial: string) {
     title.value = titles.edit(key, { title: initial }).fields.title;
     if (titles.conflict.value) explain(t('trip.page.draft_changed'));
@@ -207,6 +227,8 @@ async function resume() {
         // Preserve the title typed in the Save dialog. Never repeat a write without a press.
         if (!source.value || !['save', 'conflict', 'gone'].includes(mode.value)) emit('close');
         emit('lock', false);
+        // The button that was pressed is gone with the question. The editor is back where it was.
+        void nextTick(() => giveFocus(['main h1', 'main']));
     } catch {
         explain(t('community.editor.failed'));
     } finally {
@@ -275,7 +297,37 @@ function explain(text: string) {
     problem.value = text;
     void nextTick(() => message.value?.focus());
 }
+const desk = useTemplateRef<HTMLElement>('desk');
+// Each view takes the place of the button that led to it. The focus goes to the row that was asked about, else to the
+// chosen list, the field to fill in, or the first words of the view.
+watch(
+    [mode, loading, busy, lockedTo],
+    () => {
+        // Until then the buttons are off.
+        if (loading.value || busy.value) return;
+        const inDesk = (selector: string) => () => desk.value?.querySelector<HTMLElement>(selector);
+        giveFocus([
+            '.plan-locked h1',
+            inDesk(`[data-row="${target.value?.id}"] button`),
+            inDesk('.plan-tabs [aria-pressed="true"]'),
+            inDesk('.suggestion-tabs [aria-pressed="true"]'),
+            inDesk('input[required]:not([type="checkbox"])'),
+            inDesk('.route-form h3'),
+            () => message.value,
+            inDesk('strong, :scope > p, .route-fields > p'),
+        ]);
+        // Used once: the next way to the list is another one.
+        if (mode.value === 'plans' || mode.value === 'submissions') target.value = undefined;
+    },
+    { flush: 'post' },
+);
 const matching = computed(() => plans.value.filter((p) => !filter.value || matchesSearch(filter.value, p.title)));
+/** What the search found, for the list changes under the field. */
+const found = computed(() => {
+    const count = matching.value.length;
+    if (!filter.value) return '';
+    return count ? t('community.editor.matches', { count: number(count) }) : t('community.editor.no_match');
+});
 
 async function list(own: boolean) {
     titles.dismiss({ title: title.value });
@@ -429,7 +481,7 @@ watch(
     { immediate: true },
 );
 /** Closed, it keeps what it shows until the dialog has faded: emptied at once it would collapse in sight. */
-const { shown } = useLeaving(() => props.request, useTemplateRef<HTMLElement>('desk'));
+const { shown } = useLeaving(() => props.request, desk);
 watch(shown, (still) => {
     if (still) return;
     source.value = active.value = result.value = target.value = inbox.value = undefined;
@@ -722,8 +774,10 @@ async function saveBeforeLeaving() {
     </main>
     <AppDialog v-else :open="!!request" :title="heading" @close="close()">
         <div ref="desk" class="plan-desk" data-testid="route-library" :aria-busy="busy || loading">
-            <p v-if="loading" role="status">{{ base.t('gpx.picture.library') }}…</p>
-            <template v-else-if="words">
+            <div role="status" class="empty:absolute">
+                <p v-if="loading">{{ base.t('gpx.picture.library') }}…</p>
+            </div>
+            <template v-if="!loading && words">
                 <p v-if="mode === 'unavailable'" />
                 <template v-else-if="!session">
                     <p>{{ t('community.editor.login_note') }}</p>
@@ -754,8 +808,17 @@ async function saveBeforeLeaving() {
                             :placeholder="t('community.editor.search')"
                             :aria-label="t('community.editor.search')"
                         />
-                        <p v-if="!matching.length && !problem">{{ t('community.editor.no_plans') }}</p>
-                        <article class="plan-row" v-for="p in matching" :key="p.id" :aria-label="p.title">
+                        <p v-if="!plans.length && !problem">{{ t('community.editor.no_plans') }}</p>
+                        <p role="status" :class="{ 'sr-only': !plans.length || !filter || matching.length }">
+                            {{ plans.length ? found : '' }}
+                        </p>
+                        <article
+                            class="plan-row"
+                            v-for="p in matching"
+                            :key="p.id"
+                            :aria-label="p.title"
+                            :data-row="p.id"
+                        >
                             <button
                                 type="button"
                                 class="plan-entry"
@@ -845,15 +908,26 @@ async function saveBeforeLeaving() {
                 <form
                     v-else-if="mode === 'save' || mode === 'conflict' || mode === 'gone'"
                     class="route-fields"
-                    @submit.prevent="save(mode !== 'save' || request !== 'save')"
+                    novalidate
+                    @submit.prevent="titled() && save(mode !== 'save' || request !== 'save')"
                 >
                     <p>{{ t('community.editor.private') }}</p>
                     <p v-if="mode !== 'save'" role="alert">{{ t(`community.editor.${mode}_note`) }}</p>
                     <p v-if="request === 'photos'">{{ t('community.photos.save_first') }}</p>
-                    <label
-                        >{{ t('community.editor.title')
-                        }}<input v-model="title" :disabled="busy" required maxlength="120" data-testid="plan-title"
-                    /></label>
+                    <PlanField
+                        v-slot="{ tied }"
+                        :label="t('community.editor.title')"
+                        :fault="untitled && t('community.editor.title_missing')"
+                    >
+                        <input
+                            v-bind="tied"
+                            v-model="title"
+                            :disabled="busy"
+                            required
+                            maxlength="120"
+                            data-testid="plan-title"
+                        />
+                    </PlanField>
                     <p>{{ t('community.editor.place_count', { count: source?.route.places.length ?? 0 }) }}</p>
                     <p v-if="source?.route.credit">
                         {{ t('community.editor.based') }} {{ creditLine(source.route.credit) }}
@@ -868,7 +942,7 @@ async function saveBeforeLeaving() {
                         >
                             {{ t('community.editor.reload') }}
                         </button>
-                        <button class="btn primary" :disabled="busy || !title.trim()" data-testid="save-plan">
+                        <button class="btn primary" :disabled="busy" data-testid="save-plan">
                             {{ mode === 'conflict' ? t('community.editor.duplicate') : t('community.editor.save') }}
                         </button>
                     </div>
@@ -899,10 +973,15 @@ async function saveBeforeLeaving() {
                         </button>
                     </div>
                 </template>
-                <form v-else-if="target" class="route-fields" @submit.prevent="apply">
-                    <template v-if="mode === 'delete' || mode === 'withdraw'">
-                        <strong>{{ target.title }}</strong>
-                        <p>
+                <form
+                    v-else-if="target"
+                    class="route-fields"
+                    novalidate
+                    @submit.prevent="(asking || titled()) && apply()"
+                >
+                    <template v-if="asking">
+                        <strong id="plan-question">{{ target.title }}</strong>
+                        <p id="plan-consequence">
                             {{
                                 mode === 'withdraw'
                                     ? t('community.editor.withdraw_note')
@@ -912,14 +991,25 @@ async function saveBeforeLeaving() {
                             }}
                         </p>
                     </template>
-                    <label v-else
-                        >{{ t('community.editor.title') }}<input v-model="title" required maxlength="120"
-                    /></label>
+                    <PlanField
+                        v-else
+                        v-slot="{ tied }"
+                        :label="t('community.editor.title')"
+                        :fault="untitled && t('community.editor.title_missing')"
+                    >
+                        <input v-bind="tied" v-model="title" required maxlength="120" />
+                    </PlanField>
                     <div class="plan-actions">
                         <button type="button" class="btn outline" :disabled="busy" @click="list(submitting)">
                             {{ t('community.editor.back') }}
                         </button>
-                        <button class="btn primary" :disabled="busy || !title.trim()">{{ heading }}</button>
+                        <button
+                            class="btn primary"
+                            :disabled="busy"
+                            :aria-describedby="asking ? 'plan-question plan-consequence' : undefined"
+                        >
+                            {{ heading }}
+                        </button>
                     </div>
                 </form>
             </template>

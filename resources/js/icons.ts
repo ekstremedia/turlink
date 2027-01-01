@@ -10,6 +10,7 @@ import paths from '../icons.json';
 import type { AdminIconName } from './admin-icons';
 import type { EditIconName } from './edit-icons';
 import type { MapIconName } from './map-icons';
+import type { PadIconName } from './map/pad-icons';
 import type { FavouriteIconName } from './routes/favourites';
 import type { PanelIconName } from './routes/panel-icons';
 
@@ -21,6 +22,7 @@ export type IconName =
     | keyof typeof paths
     | EditIconName
     | MapIconName
+    | PadIconName
     | AdminIconName
     | FavouriteIconName
     | PanelIconName;

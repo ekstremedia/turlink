@@ -325,6 +325,25 @@ describe('focus on a button that goes by itself', () => {
         expect(focused()).toBe('route-line');
     });
 
+    it.each([true, false])('comes back to Try again when that fails once more, with rows: %s', async (rows) => {
+        const { host } = await mountFinder(rows ? undefined : { rows: false });
+        document.body.append(host);
+        await vi.waitFor(() => expect(id(host, 'route-results')).not.toBeNull());
+        server.queue.push('offline');
+        if (rows) await moveMap();
+        else typeName(host, 'Aker');
+        await vi.waitFor(() => expect(id(host, 'route-retry')).not.toBeNull(), { timeout: 3000 });
+        for (let turn = 0; turn < 2; turn++) {
+            const asked = searches().length;
+            server.queue.push('offline');
+            id(host, 'route-retry')!.focus();
+            await press(id(host, 'route-retry'));
+            expect(focused()).toBe('route-line');
+            await vi.waitFor(() => expect(searches().length).toBeGreaterThan(asked), { timeout: 3000 });
+            await vi.waitFor(() => expect(focused()).toBe('route-retry'), { timeout: 3000 });
+        }
+    });
+
     it('is handed to the line from the button under the rows, and never taken from elsewhere', async () => {
         const { host } = await mountFinder();
         document.body.append(host);

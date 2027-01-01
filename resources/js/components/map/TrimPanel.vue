@@ -7,6 +7,7 @@
 // It comes on demand with everything it uses (`TrimHost.vue`), and takes the review's place only once it has the track.
 import { nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import { useI18n } from '../../i18n';
+import { giveFocus, holdFocus } from '../../focus';
 import { installTrimLayers, type TrimLayers } from '../../map/trim-layers';
 import type { MapView } from '../../map/view';
 import { settled } from '../../motion';
@@ -27,6 +28,8 @@ const asking = ref(false);
 const busy = ref(false);
 /** What the last Save came to, when it did not cut. */
 const problem = ref<'refused' | 'unknown' | null>(null);
+/** Counts the tries after a lost answer: a new one that fails is said again, in a line of its own. */
+const tries = ref(0);
 const root = useTemplateRef<HTMLElement>('root');
 // `measured` is what the core counted; without it the cut cannot be said, so it cannot be saved.
 const strip = useTemplateRef<{ measured: unknown; losses: Array<{ name: string; lost: string }> }>('strip');
@@ -36,6 +39,8 @@ const recordedHere = ref(false);
 
 let layers: TrimLayers | null = null;
 let gone = false;
+const SAVE = '[data-testid="map-trim-save"]';
+const AGAIN = '[data-testid="map-trim-retry"]';
 /** The `seq` numbers of the cut that was last asked for. */
 let sent: ReturnType<typeof cutSeqs> | null = null;
 
@@ -85,7 +90,8 @@ onMounted(async () => {
     await nextTick();
     if (gone) return;
     draw(read);
-    focusTestId('map-trim-cancel');
+    // The first of the controls, which also says what has opened: "New start", and where that is.
+    focusTestId(read.fixes.length > 1 ? 'trim-handle-from' : 'map-trim-cancel');
 });
 /** The cut is off the map as soon as the trimmer is left, and the panel eases out after it. */
 function left() {
@@ -137,6 +143,9 @@ async function save() {
     props.ctl.trips.setTrimming('shown');
     problem.value = outcome;
     busy.value = false;
+    // Save was off when the question gave it the focus back.
+    await nextTick();
+    giveFocus([AGAIN, SAVE]);
 }
 
 /** After a lost answer: the server's track says whether the cut was made. */
@@ -148,6 +157,7 @@ async function retry() {
     if (gone) return;
     if (!read) {
         busy.value = false;
+        tries.value++;
         return;
     }
     await followServer(deps, props.uuid, read.summary).catch(() => false);
@@ -169,6 +179,7 @@ async function retry() {
             :suggest="ctl.trips.state.review?.suggest"
         />
         <SaidLine
+            :key="tries"
             :text="problem && (problem === 'unknown' ? t('trim.unknown') : t('trim.refused'))"
             class="trim-failed"
             role="alert"
@@ -185,7 +196,7 @@ async function retry() {
                 class="btn primary"
                 data-testid="map-trim-retry"
                 :disabled="busy"
-                @click="retry"
+                @click="holdFocus($event.target, retry(), [SAVE])"
             >
                 {{ t('trim.retry') }}
             </button>

@@ -1,7 +1,14 @@
 /* File and image choices are loaded only when the export sheet opens. */
 .route-files {
     display: grid;
+    /* No wider than the sheet, whatever the words in it are. */
+    grid-template-columns: minmax(0, 1fr);
     gap: 10px;
+}
+.route-files > .btn {
+    height: auto;
+    white-space: normal;
+    padding-block: 8px;
 }
 .route-formats {
     display: grid;

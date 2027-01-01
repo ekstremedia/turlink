@@ -2472,6 +2472,8 @@ describe('the words for a result', () => {
         expect(going({}, near)).toBe('460 m til start.');
         expect(going({ finish: 'one_way' }, near)).toBe('460 m til start. Du ender et annet sted.');
         expect(going({ finish: 'one_way' }, null)).toBe('Du ender et annet sted.');
+        // One that is registered as one way and still comes back to where it began ends nowhere else.
+        expect(going({ finish: 'one_way', start: to, end: [10.0702, 60.0101] }, null)).toBe('');
         // From 500 m away the way there is one's own to find.
         expect(going({}, { lat: 60.015, lon: 10.07 })).toBe(
             '560 m til start. Avstanden er i luftlinje, og vi viser ikke veien dit.',

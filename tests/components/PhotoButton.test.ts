@@ -163,16 +163,60 @@ it('allows another try after a failed open and ignores a late route after changi
     button.click();
     await vi.dynamicImportSettled();
     expect(host.querySelector('[role=alert]')?.textContent).toBe(nb['photos.failed']);
-    expect(button.disabled).toBe(false);
+    const waits = () => button.getAttribute('aria-disabled') === 'true';
+    expect(waits()).toBe(false);
+    button.focus();
     button.click();
     await nextTick();
-    expect(button.disabled).toBe(true);
+    // It keeps the focus while the gallery is fetched: the dialog gives the focus back to what had it.
+    expect([waits(), button.disabled, document.activeElement]).toEqual([true, false, button]);
     expect(host.querySelector('[role=alert]')).toBeNull();
     revision.value++;
     await nextTick();
     slow.resolve(route());
     await vi.dynamicImportSettled();
-    expect(button.disabled).toBe(false);
+    expect(waits()).toBe(false);
     expect(host.querySelector('dialog')).toBeNull();
     expect(read).not.toHaveBeenCalled();
+});
+
+it('gives the focus to the next photo when the one it was opened from is gone', async () => {
+    let photos: Photo[] = [first, second];
+    const { host, scene } = await preview(photos);
+    vi.stubGlobal(
+        'fetch',
+        vi.fn(async (url: string) =>
+            url.endsWith('.wasm')
+                ? new Response(readFileSync('resources/wasm/turlink_core.wasm'))
+                : Response.json({ photos }),
+        ),
+    );
+    const thumbs = () => host.querySelectorAll<HTMLButtonElement>('.photo-row button');
+    const [opener] = thumbs();
+    opener!.focus();
+    opener!.click();
+    await vi.waitFor(() => expect(host.querySelector('.photo-large')).toBeTruthy());
+    opener!.focus();
+    // A reviewer takes the photo away while it is looked at.
+    photos = [second];
+    window.dispatchEvent(new CustomEvent('turlink:route', { detail: { id: target.id } }));
+    await vi.waitFor(() => expect(thumbs()).toHaveLength(1));
+    await vi.waitFor(() => expect(document.activeElement).toBe(thumbs()[0]));
+    expect(scene.container.querySelectorAll('.route-photo-marker')).toHaveLength(1);
+});
+
+it('says in the card and on the map which photo it is and how far along the route, where nobody described it', async () => {
+    const { host, scene } = await preview([
+        { ...first, description: 'En bro' },
+        { ...first, id: target.id, lon: 10.2 },
+        second,
+    ]);
+    const plain = (text?: string | null) => text?.replace(/\s+/g, ' ');
+    const row = () => [...host.querySelectorAll<HTMLImageElement>('.photo-row img')].map(({ alt }) => plain(alt));
+    // The second is far off the line, so nothing is said of where it is.
+    await vi.waitFor(() => expect(row()).toEqual(['En bro', 'Bilde 2 av 3', 'Bilde 3 av 3: 278 m fra start']));
+    scene.state.perDegree = 50_000;
+    scene.fire('moveend');
+    const names = [...scene.container.querySelectorAll('.route-photo-marker')].map((marker) => plain(marker.ariaLabel));
+    expect(names).toEqual(['En bro', 'Bilde 3 av 3: 278 m fra start']);
 });

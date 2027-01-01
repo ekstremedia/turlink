@@ -15,8 +15,8 @@
 // What is the screen's own work, because no pane owns it:
 //   * Escape (R38), one step for each press: a dialog or the settings close themselves (and the review's menu, which is its
 //     own); else the layers panel, else the sheet of the followed route or the walk, else the friend or forecast panel (no dialog
-//     of its own, so wherever the focus is), else full screen, else what full screen hid: the review (the
-//     trimmer first), then the finder;
+//     of its own, so wherever the focus is), else full screen, else what full screen hid: a zone being placed, the
+//     review (the trimmer first), then the finder;
 //   * the finder, a friend's details and the forecast share the room below the map on a phone;
 //   * the address `/kart#find`, which opens the finder (links from before the landing page had one button), and
 //     `/kart#walk={code}`, which follows the trip a share code reads ("Walk the same trip" on `/t/{code}`);
@@ -42,6 +42,7 @@ import FollowPair from './FollowPair.vue';
 import FriendsHost from './FriendsHost.vue';
 import LeaveDialog from './LeaveDialog.vue';
 import LiveFriendHost from './LiveFriendHost.vue';
+import MapAbout from './MapAbout.vue';
 import MapCanvas from './MapCanvas.vue';
 import MapController from './MapController.vue';
 import MapCredits from './MapCredits.vue';
@@ -246,7 +247,7 @@ async function shareView() {
         await navigator.clipboard.writeText(url);
         ui.say(t('map.tools.share_copied'), undefined, { stays: true });
     } catch {
-        ui.say(t('map.tools.share_failed'), undefined, { stays: true });
+        ui.say(t('map.tools.share_failed'), undefined, { stays: true, wrong: true });
     }
 }
 
@@ -332,12 +333,22 @@ watch(
 // screen says, in the toast, each time the page could not.
 watch(
     () => state.sharing.failures,
-    () => ui.say(t('map.trips.share_failed')),
+    () => ui.say(t('map.trips.share_failed'), undefined, { wrong: true }),
+);
+// The note that says how to allow it may have stood on the map all the while: a press it stops is answered too.
+watch(
+    () => state.refusals,
+    () => {
+        const text = t('map.note.no_permission');
+        // Pressed again while it stands: said again, and not twice on the screen.
+        ui.toasts.dismiss((toast) => toast.text === text);
+        ui.say(text, undefined, { wrong: true });
+    },
 );
 // The bar goes with the route of a link that was withdrawn or ran out, so something must say why.
 watch(
     () => props.ctl.trips.state.linksEnded,
-    () => ui.say(t('map.follow.failed')),
+    () => ui.say(t('map.follow.failed'), undefined, { wrong: true }),
 );
 
 // Losing the viewer can also stop a walk and close the finder in this render. The panel owns the focus return.
@@ -514,6 +525,10 @@ const sharedLive = computed(() => {
 });
 const stopNote = useTemplateRef<HTMLElement>('stopNote');
 const { shown: stopNoteShown, leaving: stopNoteLeaves } = useLeaving(() => props.ctl.withdrawals.withdrawing, stopNote);
+/** What a screen reader hears of the sharing (`MapReminder.vue`), wherever on the screen its words stand. */
+const sharingSaid = computed(
+    () => share.value?.note ?? sharedLive.value ?? (props.ctl.withdrawals.withdrawing ? t('map.live.stopping') : null),
+);
 
 /** A pane stands at the foot of the map: in a low window the credits stand beside it. */
 const hasPane = computed(() => !ui.fullscreen && (reviewing.value || placing.value));
@@ -530,8 +545,13 @@ const half = computed(() => {
 });
 /** A phone on its side. */
 const low = useMedia('(max-height: 510px)');
-/** A wide map has the profile and actions in the card. The trimmer always has the width of the foot. */
-const joinedReview = computed(() => !docked.value && !low.value);
+/** No room for two panes at all: a small phone with its keyboard open, and a laptop's window at 400 %. */
+const cramped = useMedia('(max-width: 479.98px) and (max-height: 510px), (max-height: 300px)');
+/**
+ * A wide map has the profile and actions in the card, and so has a cramped one: one column that scrolls, where two panes would
+ * lie over each other. The trimmer always has the width of the foot.
+ */
+const joinedReview = computed(() => (!docked.value && !low.value) || cramped.value);
 /** The radar's strip is one row where something else needs the room (R54). */
 const tight = computed(() => walking.value || following.value || ui.fullscreen || low.value);
 /** The layers panel reaches the radar's strip on a map this wide, alone and with the finder beside it. */
@@ -664,10 +684,16 @@ watch(now, () => props.ctl.tick());
 watch(walking, (now, before) => {
     // The actions come back with a walk that ends, and Record has the focus: on a phone the sheet would stand in their place.
     if (before && !now && phone.value) closeWeather(ui, false);
-    if (before && !now && !returningToMenu && !ui.friendsOpen) focusTestId('map-record');
     if (now && document.activeElement?.closest('.map-bar, .map-review-controller'))
         focusTestId(paired.value ? 'map-pair-walk' : 'map-pause');
 });
+// A discarded walk is gone a moment before its question, which holds the focus until it has closed.
+watch(
+    () => walking.value || state.dialog?.kind === 'finish',
+    (now, before) => {
+        if (before && !now && !returningToMenu && !ui.friendsOpen) focusTestId('map-record');
+    },
+);
 watch(
     () => state.panel,
     (panel, before) => {
@@ -704,15 +730,15 @@ watch(
 watch(
     () => state.notes.unmoved,
     (unmoved) => {
-        if (unmoved) ui.say(unmoved === 'full' ? t('map.adopt.full') : t('map.adopt.failed'));
+        if (unmoved)
+            ui.say(unmoved === 'full' ? t('map.adopt.full') : t('map.adopt.failed'), undefined, { wrong: true });
     },
 );
 
-/** Something modal or placing is open: it has its own Escape and the screen's steps wait. */
+/** Something modal is open: it has its own Escape and the screen's steps wait. */
 const asking = () =>
     state.dialog !== null ||
     state.panel === 'settings' ||
-    state.placing !== null ||
     ui.menuOpen ||
     ui.friendsOpen ||
     ui.aboutOpen ||
@@ -724,8 +750,8 @@ const asking = () =>
 
 /**
  * Escape (R38): the layers panel, then the bar's sheet, then the friend or forecast panel, then full screen, then what it hid,
- * the trimmer, the review and the finder; one for each press. In the finder a route that is open, or a list to choose from, is a
- * step of its own, wherever the focus is.
+ * a zone being placed, the trimmer, the review and the finder; one for each press. In the finder a route that is open, or a
+ * list to choose from, is a step of its own, wherever the focus is.
  */
 function onKey(event: KeyboardEvent) {
     if (event.key !== 'Escape' || event.defaultPrevented || asking()) return;
@@ -743,6 +769,8 @@ function onKey(event: KeyboardEvent) {
     } else if (ui.fullscreen) {
         ui.fullscreen = false;
         focusTestId('map-layers');
+    } else if (state.placing) {
+        props.ctl.cancelPlacing();
     } else if (props.ctl.trips.state.review?.trimming) {
         // A cut on its way cannot be taken back: the trimmer stays until the server has answered.
         const { uuid, trimming } = props.ctl.trips.state.review;
@@ -811,7 +839,7 @@ function walkFromCode(code: string, viewLink: MapViewLink | null) {
     const nextHash = viewLink ? writeView(viewLink) : '';
     router.replace({ url: location.pathname + location.search + nextHash, preserveScroll: true, preserveState: true });
     void props.ctl.trips.startFollowShared(code).then((followed) => {
-        if (followed === false) ui.say(t('map.follow.failed'));
+        if (followed === false) ui.say(t('map.follow.failed'), undefined, { wrong: true });
     });
 }
 
@@ -951,7 +979,7 @@ onBeforeUnmount(() => {
     >
         <h1 class="sr-only">{{ t('map.title') }}</h1>
         <MapHeader :ctl="ctl" :ui="ui" :reviewing="reviewing" :bare="bare" :languages="languages" />
-        <div class="map-bar" :inert="(ui.fullscreen && !called) || !hasBar">
+        <div class="map-bar" :inert="(ui.fullscreen && !called) || !hasBar" data-content>
             <!-- Docked, the bar goes with the actions in it; in the navbar they go alone. -->
             <MapDock :ctl="ctl" :on="!following && (acting || (docked && !walking))" />
             <MapController :ctl="ctl" :now="now" :on="!following" :sharing="share" @share="openLive" />
@@ -983,7 +1011,7 @@ onBeforeUnmount(() => {
             @unshare="stopSharing"
         />
         <AppToast :key="toastScope" class="map-toast-region" :messages="ui.toasts.messages" />
-        <MapReminder :ctl="ctl" :ui="ui" :live="sharedLive" />
+        <MapReminder :ctl="ctl" :ui="ui" :live="sharedLive" :said="sharingSaid" />
         <!-- On the map but not in the terrain: the phone's sheet has a row of the screen's grid. -->
         <WeatherHost v-if="weather || warnings" :ctl="ctl" :ui="ui" :view="view" :weather="!!weather" />
         <LiveFriendHost
@@ -993,7 +1021,8 @@ onBeforeUnmount(() => {
             :ui="ui"
             :ctl="ctl"
         />
-        <div class="map-terrain">
+        <div class="map-terrain" data-content>
+            <MapAbout :ctl="ctl" :view="view" :finder="acting" />
             <MapCanvas
                 :ctl="ctl"
                 :tiles-url="tilesUrl"
@@ -1005,6 +1034,8 @@ onBeforeUnmount(() => {
                 @settled="onMapSettled"
                 @friend-panel="friendPanel = $event"
             />
+            <!-- Before everything else on the map: Shift and Tab from its bar is the map, which the arrow keys move. -->
+            <ZonePlacing :ctl="ctl" :ui="ui" :view="view" />
             <ReviewCard :ctl="ctl" :ui="ui">
                 <ReviewController v-if="joinedReview" :ctl="ctl" :ui="ui" :view="view" place="card" />
             </ReviewCard>
@@ -1017,7 +1048,6 @@ onBeforeUnmount(() => {
                     ref="stopNote"
                     class="map-note comes from-below"
                     :inert="stopNoteLeaves"
-                    role="status"
                     data-testid="live-withdrawing"
                 >
                     {{ t('map.live.stopping') }}
@@ -1029,7 +1059,7 @@ onBeforeUnmount(() => {
                     :inert="sharingLeaves"
                     data-testid="map-live-controls"
                 >
-                    <SaidLine :text="sharing.note ?? sharedLive" class="map-note" role="status" />
+                    <SaidLine :text="sharing.note ?? sharedLive" class="map-note" />
                     <button
                         v-if="sharing.stop"
                         type="button"
@@ -1052,7 +1082,6 @@ onBeforeUnmount(() => {
                 <ReviewController :ctl="ctl" :ui="ui" :view="view" :place="joinedReview ? 'trim' : 'foot'" />
                 <MapCredits :ctl="ctl" :ui="ui" :view="view" :pane="hasPane" />
             </div>
-            <ZonePlacing :ctl="ctl" :ui="ui" :view="view" />
         </div>
         <MapFinder :ctl="ctl" :ui="ui" :view="view" />
         <FriendsHost

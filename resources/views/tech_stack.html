@@ -3,7 +3,8 @@
     Plain server-rendered HTML with inline CSS and SVG, no script file, no stylesheet file,
     no cookies, and nothing from other hosts. Presented as a Norwegian topographic hiking route:
     contour map backdrop, mountain ridge horizon, dashed trail spine with pointed trail signposts,
-    and airy trail-marker links opening each technology in a new tab.
+    and airy trail-marker links opening each technology in a new tab. The word that opened the page is not sent again, so
+    Back would lead to the lock.
 -#}
 {%- macro icon(name, size=20) -%}
 <svg aria-hidden="true" width="{{ size }}" height="{{ size }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">{{ icons[name] | safe }}</svg>
@@ -55,6 +56,7 @@
             </div>
             {%- endif %}
             <header class="quiet-head wrap">
+                {% include "partials.skip" %}
                 <a class="brand" href="{{ home_href }}" aria-label="{{ t['nav.home_label'] }}">
                     <svg aria-hidden="true" viewBox="0 0 50 40" fill="none">
                         <path d="M2 34 19 5l9 15.5 5.7-9.5L47 34H31L19 14 7.5 34Z" fill="currentColor"/>
@@ -64,7 +66,7 @@
                     </svg>TurLink</a>
                 {% include "partials.reading_tools" %}
             </header>
-            <main class="quiet-main wrap stack-main">
+            <main id="main" tabindex="-1" class="quiet-main wrap stack-main">
                 <header class="stack-head">
                     <svg class="stack-horizon" aria-hidden="true" viewBox="0 0 1120 112" preserveAspectRatio="xMidYMax slice" fill="none">
                         <path d="M0 112 150 54 260 84 412 26 550 72 710 16 854 68 980 38 1120 96V112Z" fill="var(--ridge-far)"/>
@@ -109,7 +111,7 @@
                                     <div class="stack-part-head">
                                         {%- for item in part.items %}
                                         {%- if item.url %}
-                                        <a class="stack-chip" href="{{ item.url }}" target="_blank" rel="noopener noreferrer">
+                                        <a class="stack-chip" href="{{ item.url }}" target="_blank" rel="noopener noreferrer" aria-describedby="new-tab">
                                             <span class="stack-part-name">{{ item.name }}</span>
                                             {%- if item.version %}<span class="stack-part-version">{{ item.version }}</span>{% endif -%}
                                             {%- if item.prerelease %}<span class="stack-prerelease">{{ t["tech_stack.open.prerelease"] }}</span>{% endif -%}
@@ -132,6 +134,7 @@
                     </section>
                     {%- endfor %}
                 </div>
+                <span id="new-tab" hidden>{{ t["tech_stack.open.new_tab"] }}</span>
                 <div class="stack-meta">
                     <p class="stack-footnote">{{ t["tech_stack.open.footnote"] }}</p>
                 </div>

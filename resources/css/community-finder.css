@@ -32,7 +32,7 @@
     min-height: 44px;
     min-width: 0;
     max-width: 100%;
-    border: 1px solid var(--line);
+    border: 1px solid var(--field-edge);
     border-radius: 9px;
     background: var(--surface);
     color: var(--ink);
@@ -164,7 +164,8 @@
     min-width: 0;
     gap: 12px;
 }
-.route-place-pin.highlighted {
+/* Over a photo that stands at the same spot, for a keyboard too. */
+.route-place-pin:is(.highlighted, :focus-visible) {
     z-index: 5;
 }
 .route-place-pin.highlighted .walker-pin {
@@ -344,6 +345,12 @@
 .route-author-dialog > .btn {
     margin-top: 10px;
     width: 100%;
+}
+/* As `button:disabled` (base.css), for the two that keep the focus while they ask again. */
+.route-author-dialog > .btn[aria-disabled='true'],
+.route-action[aria-disabled='true'] {
+    opacity: 0.38;
+    cursor: default;
 }
 .walker-identity {
     display: flex;

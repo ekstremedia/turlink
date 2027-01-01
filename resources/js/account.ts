@@ -1,6 +1,7 @@
 // What the pages of an account share: the device's "someone is signed in" hint, and the words of
 // a server error. No page of the account is built without both.
 import { nextTick, ref } from 'vue';
+import { holdFocus, keepInSight, type Focusable } from './focus';
 import { forgetMapView } from './map/forget-view';
 import { expiredKey as previewExpiredKey } from './mark/access';
 import type { I18n } from './i18n';
@@ -178,22 +179,52 @@ export function errorText(i18n: Pick<I18n, 't' | 'has'>, message: string | undef
     return i18n.has(message) ? i18n.t(message) : message;
 }
 
-/** Puts the focus in the first field the server refused, once the page shows its error: the person lands where to fix it. */
-export async function focusFirstInvalid() {
+/**
+ * Puts the focus in the first refused field of `form`, once the page shows its error, and both in sight: the person lands where
+ * to fix it. A page with more than one form names the one that was sent, for another may still show an old refusal.
+ */
+export async function focusInvalidIn(form: ParentNode | null | undefined) {
     await nextTick();
-    document.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+    const field = form?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    if (!field) return;
+    field.focus();
+    void keepInSight(field, field.closest('.field, .field-row') ?? field);
+}
+
+/** The same where the page, or the dialog that is open over it, has one form. */
+export const focusFirstInvalid = () => focusInvalidIn(document.querySelector('dialog[open]') ?? document);
+
+/**
+ * For a visit whose button is off while it is out, or goes away with what it did: put these two among the visit's options, and
+ * the focus is held through it (`focus.ts`). `instead` is where it goes when the button is gone.
+ */
+export function heldVisit(instead: Focusable[] = []) {
+    let over = () => {};
+    return {
+        onStart: () => void holdFocus(document.activeElement, new Promise<void>((done) => (over = done)), instead),
+        onFinish: () => over(),
+    };
 }
 
 /**
  * A form whose request got no answer: Inertia throws then, and the page would say nothing. Put `offline` among the visit's
- * options and `lost` in an alert by the button; `send` starts anew, so that the same failure twice is announced twice.
+ * options and `lost` in an alert by the button; a new visit starts anew, so that the same failure twice is announced twice. So do
+ * the refusals of `form`, for the same reason. The button, which is off meanwhile, has the focus again afterwards (`heldVisit`),
+ * and a refused form stays where the page is scrolled to.
  */
-export function useLostConnection() {
+export function useLostConnection(form?: { clearErrors: () => unknown }) {
     const lost = ref(false);
+    const held = heldVisit();
     return {
         lost,
         offline: {
-            onStart: () => void (lost.value = false),
+            preserveScroll: 'errors' as const,
+            onStart: () => {
+                lost.value = false;
+                form?.clearErrors();
+                held.onStart();
+            },
+            onFinish: held.onFinish,
             onNetworkError: () => {
                 lost.value = true;
                 return false;

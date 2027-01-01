@@ -1,0 +1,96 @@
+/* The buttons that move a trip's map (`components/TripPad.vue`), with kart3d's column of buttons. Their frame is the column's
+   (trip-map.css): 144 px square, the width of three of its buttons.
+
+   Under the column where the map has the height, with both in the middle together, and otherwise beside it, towards the map.
+   That needs no query: the two are one column that wraps, and `--pad-room` is what the column of buttons leaves to the pad: all
+   of 150 px from the height where three rows of buttons are left, and below that nothing, so that the pad has to wrap. */
+.trip-pad:not(:has(.map-pad)) {
+    display: none;
+}
+.trip-pad {
+    anchor-name: --trip-pad;
+    flex: none;
+    pointer-events: auto;
+}
+.trip-pad .map-pad {
+    backdrop-filter: none;
+}
+.trip-pad .map-pad button:nth-child(n) {
+    border-radius: 10px;
+}
+.trip-pad .map-pad svg {
+    width: 19px;
+    height: 19px;
+    stroke-width: 1.8;
+}
+.map-host .kart3d-top:has(.map-pad) {
+    --tilt-row: 0px;
+    --pad-room: clamp(0px, (var(--tools-height) - 293px - var(--tilt-row)) * 1000, 150px + var(--tilt-row));
+    display: flex;
+    flex-flow: column wrap-reverse;
+    place-content: flex-start center;
+    align-items: flex-start;
+    gap: 6px;
+    height: calc(var(--tools-top) + var(--tools-height));
+}
+.map-host .kart3d-top:has(.map-pad output) {
+    --tilt-row: 44px;
+}
+.map-host .kart3d-top:has(.map-pad) > .kart3d-top-main {
+    position: absolute;
+    top: var(--tools-top);
+    left: 10px;
+    right: 170px;
+    right: calc(max(anchor(--trip-rail left, 170px), anchor(--trip-pad left, 170px)) + 6px);
+}
+/* The pad has the two zoom buttons, where they always stand, and the column is shorter without them. */
+.map-host .kart3d-top:has(.map-pad) .kart3d-rail {
+    --column: 320px;
+    --rows: 188px;
+    align-self: flex-start;
+    flex: none;
+}
+.map-host .kart3d-top:has(.map-pad) .kart3d-rail:has(.gpx-layer-tools) {
+    --column: 364px;
+    --rows: 188px;
+}
+.map-host .kart3d-top:has(.map-pad) .kart3d-zoom {
+    display: none;
+}
+/* What else stands beside the column stands beside the pad too. */
+.map:has(.map-pad) > .map-notes {
+    right: 176px;
+    right: calc(max(anchor(--trip-rail left, 134px), anchor(--trip-pad left, 134px)) + 6px);
+}
+.map-host:has(.map-pad) .gpx-imagery {
+    right: 176px;
+    right: calc(max(anchor(--trip-rail left, 158px), anchor(--trip-pad left, 158px)) + 8px);
+}
+/* The 640 px playback dock reaches the wider column sooner. */
+@media (width >= 920px) {
+    @container kart3d (784px <= width < 970px) {
+        .map-host:has(.map-pad) :is(.kart3d-top, .tool-edge) {
+            --tools-bottom: 154px;
+        }
+    }
+}
+/* Beside one another the two fill a map of 320 px, credits button and all, so there the map is high enough for one under the other. */
+@media (width < 480px) {
+    .map:has(.map-pad) {
+        min-height: 334px;
+    }
+    .map:has(.map-pad output) {
+        min-height: 378px;
+    }
+}
+/* While editing on a phone the map has the tools on both sides, and is made higher, so that the pad goes under the column. */
+@media (width < 680px) {
+    .work.editing:has(.map-pad) {
+        --pad-height: 150px;
+        --pad-map: 428px;
+    }
+    .work.editing:has(.map-pad output) {
+        --pad-height: 194px;
+        --pad-map: 472px;
+    }
+}

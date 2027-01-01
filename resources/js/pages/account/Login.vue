@@ -7,8 +7,8 @@
 // for it. A browser without WebAuthn shows no button and the form works as before. One text covers every way a
 // passkey login can fail, as on the server.
 import '../../../css/login.css';
-import { Link, router, useForm } from '@inertiajs/vue3';
-import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { Link, router, useForm, usePage } from '@inertiajs/vue3';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import {
     carryEmail,
     errorText,
@@ -18,6 +18,7 @@ import {
     useLostConnection,
     type AuthProps,
 } from '../../account';
+import { holdFocus } from '../../focus';
 import { PasskeyError, autofillSupported, loginWithPasskey, passkeysSupported } from '../../account/passkeys';
 import FieldRow from '../../components/FieldRow.vue';
 import QuietShell from '../../components/QuietShell.vue';
@@ -43,11 +44,14 @@ defineProps<
 const i18n = useI18n();
 const { t, path } = i18n;
 const form = useForm({ email: '', password: '' });
+const page = usePage();
+/** The sign-in ended while the person was away, and a page that needs it sent them here (`account::to_login`). */
+const ended = computed(() => page.flash?.notice === 'account.login.ended');
 // Someone is about to sign in, so whoever the map page remembered is no longer this browser's account (an expired session
 // that nothing cleared): the map page asks `/account/me` again before it trusts an id.
 rememberAccountId(null);
 
-const { lost, offline } = useLostConnection();
+const { lost, offline } = useLostConnection(form);
 const error = (field: keyof typeof form.errors) => errorText(i18n, form.errors[field]);
 
 const passkeys = ref(false);
@@ -148,6 +152,7 @@ function submit() {
         <!-- No browser validation: its bubbles speak the browser's language, and the page has its own texts. -->
         <form novalidate @submit.prevent="submit">
             <h1>{{ t('account.login.title') }}</h1>
+            <p v-if="ended" class="enter-intro">{{ t('account.login.ended') }}</p>
             <AuthSwitch v-if="canRegister" to="register">{{ t('account.login.no_account') }}</AuthSwitch>
             <div class="field-group">
                 <FieldRow
@@ -177,7 +182,12 @@ function submit() {
             </button>
             <SaidLine :text="lost && t('error.generic')" class="field-error" role="alert" />
             <template v-if="passkeys">
-                <button type="button" class="btn plain full quiet-btn" :disabled="asking" @click="press">
+                <button
+                    type="button"
+                    class="btn plain full quiet-btn"
+                    :disabled="asking"
+                    @click="holdFocus($event.target, press())"
+                >
                     <AppIcon name="key-round" />{{ t('account.login.passkey') }}
                 </button>
                 <SaidLine :text="passkeyError" class="field-error" role="alert" />
@@ -202,5 +212,11 @@ function submit() {
                 </button>
             </div>
         </form>
+        <!-- Somebody who cannot get in needs it most: that page says how to report a fault. -->
+        <template #foot>
+            <nav :aria-label="t('nav.more')">
+                <a :href="path('/tilgjengelighet')">{{ t('nav.about_accessibility') }}</a>
+            </nav>
+        </template>
     </QuietShell>
 </template>

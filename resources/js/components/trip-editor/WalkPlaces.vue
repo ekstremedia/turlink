@@ -2,10 +2,12 @@
 // A place is a marker, never a change to the recorded line. Check zones again for every write, including undo.
 import { inject, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import type { Track } from '../../gpx/track';
+import { holdFocus } from '../../focus';
 import { useI18n } from '../../i18n';
 import { storyKey, type WalkPlace } from '../../trips/story';
 import { insideAnyZone } from '../../record/zones';
 import { accountOwner } from '../../record/types';
+import { arrive } from './arrive';
 import { nearestParking, parking, rest, type Hint } from './hints';
 import { walkOwner } from './owner';
 import PlaceEditor from './PlaceEditor.vue';
@@ -14,7 +16,7 @@ import SaidLine from '../ui/SaidLine.vue';
 import PlaceIcon from '../PlaceIcon.vue';
 
 const props = defineProps<{ track: Track }>();
-const { trip, map, cursor, manage } = inject(storyKey)!;
+const { trip, map, cursor, manage, loadPanel } = inject(storyKey)!;
 const owner = inject(walkOwner)!;
 const { t, number } = useI18n();
 const picker = ref<InstanceType<typeof PlaceEditor>>();
@@ -23,6 +25,11 @@ const error = ref('');
 const removed = shallowRef<WalkPlace>();
 let gone = false;
 manage.value = (p) => picker.value?.edit(p);
+function add(event: MouseEvent) {
+    // The list is there by the time the first place is, and the keyboard can go on from it.
+    void loadPanel();
+    picker.value?.pick(event);
+}
 onBeforeUnmount(() => {
     gone = true;
     manage.value = null;
@@ -97,21 +104,29 @@ async function dismiss() {
         hint.value = undefined;
     }
 }
-async function accept() {
+/** The button goes when its work is done. The keyboard goes on from the place (in `TripStory`), or from where one is added. */
+async function press(event: Event, work: Promise<unknown>, uuid = '') {
+    await holdFocus(event.target, work);
+    void arrive(`[data-row="${uuid}"]`, '[data-testid="add-place"]');
+}
+async function accept(event: Event) {
     const candidate = hint.value;
     if (!candidate || busy.value) return;
+    void loadPanel();
     const { kind, lat, lon, minutes } = candidate;
-    await save({
+    const uuid = crypto.randomUUID();
+    const place = {
         kind,
         lat,
         lon,
         along_m: 0,
-        uuid: crypto.randomUUID(),
+        uuid,
         only_for_me: false,
         show_near_ends: false,
         name: minutes ? t('trip.page.rest_place', { minutes: number(minutes) }) : null,
         note: null,
-    });
+    };
+    await press(event, save(place), uuid);
 }
 function update(p: WalkPlace, deleting: boolean) {
     const base = trip.value!;
@@ -191,8 +206,8 @@ async function save(place: WalkPlace, action: 'keep' | 'delete' | 'undo' = 'keep
         type="button"
         data-testid="add-place"
         aria-expanded="false"
-        :disabled="!map || busy"
-        @click="picker?.pick($event)"
+        :disabled="!map || busy || picker?.mode === 'position'"
+        @click="add"
     >
         <AppIcon name="map-pin" :size="18" />{{ t('trip.page.add') }}
     </button>
@@ -211,19 +226,20 @@ async function save(place: WalkPlace, action: 'keep' | 'delete' | 'undo' = 'keep
             type="button"
             :aria-label="t('trip.page.dismiss')"
             :disabled="busy"
-            @click="dismiss"
+            @click="press($event, dismiss())"
         >
             <AppIcon name="x" :size="16" />
         </button>
     </div>
-    <div v-if="removed" class="walk-buttons comes" role="status">
+    <!-- The editor says that the place is removed, and puts the keyboard on the button. -->
+    <div v-if="removed" class="walk-buttons comes">
         <span>{{ t('trip.page.removed') }}</span>
         <button
             type="button"
             class="btn outline"
             data-testid="undo-place"
             :disabled="busy"
-            @click="save(removed, 'undo')"
+            @click="press($event, save(removed, 'undo'), removed.uuid)"
         >
             {{ t('trip.page.undo') }}
         </button>

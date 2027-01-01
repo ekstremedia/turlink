@@ -13,7 +13,7 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { axeViolations, faults, lowContrast, nameOf, tabThrough, TARGET } from './accessibility';
+import { axeViolations, faults, judge, lowContrast, nameOf, tabThrough, TARGET } from './accessibility';
 import { register } from './accounts-support';
 import { databaseMissing } from './database';
 import { steadyGeolocation } from './geolocation';
@@ -1048,6 +1048,32 @@ test('Profile opens Friends with the two server lists and no repeated account re
     await page.getByTestId('profile-friends').click();
     await expect(page.getByTestId('friends-list')).toBeVisible();
     expect(reads).toEqual([]);
+    await viewer.context.close();
+});
+
+test('the friends page says at the field that a name is missing, and why the lists are gone', async ({
+    browser,
+    baseURL,
+}) => {
+    needDatabase();
+    const viewer = await person(browser, baseURL!);
+    const { page } = viewer;
+    await page.goto('/venner');
+    await page.getByTestId('friend-add-toggle').press('Enter');
+    const field = page.getByTestId('friends-add-field');
+    await expect(field).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(field).toHaveAccessibleDescription(t('friends.name_required'));
+    await expect(field).toHaveAttribute('aria-invalid', 'true');
+    await expect(field).toBeFocused();
+    await judge(page, '/venner (a name is missing)', { fewest: 5 });
+
+    // Signed out elsewhere: the lists go, and the same region that said they were fetched says why.
+    await viewer.context.clearCookies();
+    await page.getByTestId('friends-refresh').press('Enter');
+    await expect(page.getByRole('status').getByText(t('api.error.unauthenticated'))).toBeVisible();
+    await expect(page.getByTestId('friends-sign-in')).toBeFocused();
+    await judge(page, '/venner (signed out)');
     await viewer.context.close();
 });
 

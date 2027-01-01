@@ -1,0 +1,4 @@
+{# The first stop of the Tab key on every plain page leads past the header (WCAG 2.4.1). It is out of sight until then
+   (`.skip` in base.css). partials/languages.html moves the focus itself and leaves the address alone. Without scripts
+   the link works as it stands. -#}
+<a class="skip" href="#main">{{ t["common.skip"] }}</a>

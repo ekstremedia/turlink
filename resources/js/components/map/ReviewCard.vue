@@ -7,7 +7,8 @@
 // link that leaves the page: while a walk is kept it asks first). A trip that exists on this device only has neither: the server
 // has no page of it, and nothing to share. A trip that could not be read says so once, in the toast, and the review closes. "Trim
 // turen" turns the controller at the foot into the trimmer (`TrimHost.vue`), and the card then leaves its numbers to it.
-import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';
+import { giveFocus, holdFocus } from '../../focus';
 import { useI18n } from '../../i18n';
 import { useDialogDraft } from '../../dialog-draft';
 import { useLeaving } from '../../motion';
@@ -19,7 +20,7 @@ import { distanceKmText, metresText, runningTimeText, tidyName } from '../../rec
 import AppDialog from '../ui/AppDialog.vue';
 import AppIcon from '../ui/AppIcon.vue';
 import { closeWhenLeft } from './dismiss';
-import { focusTestId, type ScreenUi } from './screen';
+import { focusTestId, useSlowMapLoad, type ScreenUi } from './screen';
 
 const props = defineProps<{ ctl: Controller; ui: ScreenUi }>();
 const { t, number, path, date } = useI18n();
@@ -55,14 +56,24 @@ const numbers = computed(() =>
 );
 
 const root = useTemplateRef<HTMLElement>('root');
-// On a phone the toast and this card share a column. A long trip name can wrap at any text size.
+/** The buttons for moving the map (`MapPad.vue`), with a little air over and under them. */
+const PAD_STRIP = 146;
+// On a phone the toast, the buttons for moving the map and this card share a column. A long trip name can wrap at any text size,
+// and what stands at the foot has the same letters: both are measured, and the styles ("Taking turns" in map.css) use it.
 watch(root, (card, _, cleanup) => {
     const screen = card?.closest<HTMLElement>('.map-screen');
     if (!card || !screen || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(() => screen.style.setProperty('--review-height', card.offsetHeight + 'px'));
-    observer.observe(card);
+    const foot = screen.querySelector<HTMLElement>('.map-foot');
+    const observer = new ResizeObserver(() => {
+        screen.style.setProperty('--review-height', card.offsetHeight + 'px');
+        const strip = foot ? foot.offsetTop - card.offsetTop - card.offsetHeight : 0;
+        screen.dataset.reviewStrip = strip < PAD_STRIP ? 'low' : 'free';
+    });
+    // The map's own height too: it moves the foot, and not the card.
+    for (const part of [card, foot, card.parentElement]) if (part) observer.observe(part);
     cleanup(() => {
         observer.disconnect();
+        delete screen.dataset.reviewStrip;
         screen.style.removeProperty('--review-height');
     });
 });
@@ -140,7 +151,11 @@ const cut = computed(() => editOffer(props.ctl, trip.value));
 function askTrim() {
     menuOpen.value = false;
     props.ctl.trips.setTrimming('loading');
+    // The entry goes with the menu. The trimmer takes the focus from here once it has the track (`TrimPanel.vue`).
+    if (trip.value) focusTestId(`map-trip-menu-${trip.value.uuid}`);
 }
+/** The track is on its way for longer than a moment, which is heard. */
+const fetchingTrim = useSlowMapLoad(() => review.value?.trimming === 'loading');
 
 const renaming = ref(false);
 const typed = ref('');
@@ -172,6 +187,8 @@ watch(
         deleting.value = false;
     },
 );
+/** The field and the button are off while the name is saved. A name that was not saved leaves the dialog open. */
+const submitRename = () => void holdFocus(document.activeElement, saveRename());
 async function saveRename() {
     const uuid = trip.value?.uuid;
     if (!uuid || !nameOk.value) return;
@@ -203,8 +220,16 @@ async function confirmDelete() {
         }
         return;
     }
+    if (uuid) props.ui.say(t('map.trips.deleted'));
     focusTestId('map-find');
 }
+
+/** The entry of the menu that opened a dialog is gone when the dialog closes: the keyboard goes on from the menu's button. */
+watch([renaming, deleting], (open) => {
+    const uuid = trip.value?.uuid;
+    if (!uuid || open.includes(true)) return;
+    void nextTick(() => giveFocus([`[data-testid="map-trip-menu-${uuid}"]`], { preventScroll: true }));
+});
 
 /** Escape closes the trip's menu first, and gives the focus back to its button; the screen's handler takes the next step. */
 function onKey(event: KeyboardEvent) {
@@ -219,6 +244,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 </script>
 
 <template>
+    <p class="sr-only" role="status">{{ fetchingTrim ? t('map.trips.trim_fetching') : '' }}</p>
     <template v-if="card">
         <section
             ref="root"
@@ -382,7 +408,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
         </section>
 
         <AppDialog :open="renaming" :title="t('map.trips.rename')" @close="dismissRename">
-            <form class="map-dialog" @submit.prevent="saveRename">
+            <form class="map-dialog" @submit.prevent="submitRename">
                 <label class="map-field">
                     <span>{{ t('map.trips.rename_label') }}</span>
                     <input

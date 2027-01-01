@@ -56,7 +56,10 @@ A review names the rule by its number.
     there, such as the weather, the radar and the map's buttons. It goes in the browser's top layer, because no `z-index`
     inside the map reaches over them.
 14. **The focus ring is for what can be pressed.** A title, a message or a section that a script gives the focus to, so
-    that a screen reader reads it out, has `tabindex="-1"` and shows no ring (`app.css`). It is no stop of the Tab key.
+    that a screen reader reads it out, has `tabindex="-1"` and shows no ring (`base.css`). It is no stop of the Tab key.
+15. **Everybody can use it.** What can be done with a pointer can be done with the keys and with single presses. What is
+    shown by a colour, an icon or a place on the map is also said in words. [Accessibility](accessibility.md) has the
+    checklist, and a screen is not finished before it has been through it.
 
 ## Dialogs
 

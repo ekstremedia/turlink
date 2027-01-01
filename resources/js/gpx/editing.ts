@@ -12,7 +12,7 @@
 //
 // Actions run one after the other. A nudge reads the place of its point when it runs, not when it was asked for,
 // so a key held down moves the point one metre a press and never two presses from the same old place.
-import { computed, shallowRef, watch, type ComputedRef, type ShallowRef } from 'vue';
+import { computed, nextTick, shallowRef, watch, type ComputedRef, type ShallowRef } from 'vue';
 import type { EditCommand, GeometryEdit } from './core';
 import { bend, controls, smoothBends } from '../map/shape';
 import type { TripCursor } from './cursor';
@@ -39,9 +39,9 @@ export type StrokeEnd = Position & { index: number };
 /** The end where the stroke began and, when snapped on release, the other end it reaches. */
 type Stroke = StrokeEnd & { to?: StrokeEnd };
 
-/** How far an arrow key moves a point, in metres: one, and ten with Shift. */
-const NUDGE_M = 1;
-const NUDGE_LARGE_M = 10;
+/** How far an arrow key moves a point, in metres: one, and ten with Shift. The buttons have the same two (`reach`). */
+export const NUDGE_M = 1;
+export const NUDGE_LARGE_M = 10;
 /** How far the buttons that draw "a point to the north" put it from the end of the route, in metres. */
 export const DRAW_STEP_M = 100;
 
@@ -57,11 +57,12 @@ export interface MapAccess {
     /** The current map scale, so pasted lines sit a short drag from the original. */
     zoom?(): number;
     heightAt(lon: number, lat: number): Promise<number | null>;
-    centre(): { lon: number; lat: number } | null;
+    /** Drawing may use the nearest path when snapping is on. */
+    centre(snap?: boolean): { lon: number; lat: number } | null;
 }
 
 /** The four ways a point is nudged: east and north in metres, and the word for the direction in the texts. */
-const DIRECTIONS = {
+export const DIRECTIONS = {
     north: { east: 0, north: 1 },
     east: { east: 1, north: 0 },
     south: { east: 0, north: -1 },
@@ -133,13 +134,17 @@ export interface Editing {
     reshape(points: Position[], target?: Stroke | number | number[]): Promise<boolean>;
     /** Tell the user when a tool could not be loaded. */
     toolFailed(): void;
+    /** Says `text` in the live region. `alone` when the screen shows it already, so that only a screen reader is told. */
+    say(text: string, alone?: boolean): void;
     /** The sentence for the live region: what was done, or why it was not. */
     announcement: ShallowRef<string>;
     /**
-     * Counts every sentence said, even one equal to the last: a ref holding the same text does not change, and a live
-     * region whose text does not change is not read again (a second nudge north says the same words as the first).
+     * The sentence as a live region shows it: empty for a moment first. A region whose text does not change is not read again,
+     * and a second nudge north says the same words as the first.
      */
-    said: ShallowRef<number>;
+    heard: ShallowRef<string>;
+    /** What is said can be seen already, such as the number of the point that is selected: only a screen reader is told. */
+    unseen: ShallowRef<boolean>;
     /** How many edits are waiting or being made. */
     busy: ShallowRef<number>;
     /** Wait for the file edits requested so far, including any terrain lookup before the worker runs. */
@@ -165,6 +170,8 @@ export interface Editing {
     attachMap(map: MapAccess | null): void;
     /** Selects point `index` (null: none) and moves the graph's cursor to it. */
     select(index: number | null): void;
+    /** Selects the next point (1) or the one before (-1), and says which it is. */
+    step(by: 1 | -1): void;
     /** Moves point `at` to a place, as a drag ends. */
     move(at: number, lon: number, lat: number): Promise<boolean>;
     /**
@@ -173,13 +180,15 @@ export interface Editing {
      */
     drawAt(lon: number, lat: number): Promise<boolean>;
     /** Draws a point at the middle of the map: the keyboard's way to point at a place. */
-    drawAtCentre(): Promise<boolean>;
+    drawAtCentre(bypass?: boolean): Promise<boolean>;
     /** Draws a point `metres` from the end of the route toward `direction`. */
     drawStep(direction: Direction, metres?: number): Promise<boolean>;
     /** Puts a break after the selected point: it ends a segment and the next point starts another. */
     splitHere(): Promise<boolean>;
     /** Takes away the break after the selected point, which must end a segment that another follows. */
     mergeHere(): Promise<boolean>;
+    /** How many metres the four buttons move it with one press: as chosen in their row, for as long as the editor is there. */
+    reach: ShallowRef<number>;
     /** Moves the selected point `metres` toward `direction`; a run of these is one step of undo. */
     nudge(direction: Direction, metres?: number): Promise<boolean>;
     /** Move every segment together, keeping its recorded samples and one undo step. */
@@ -244,7 +253,8 @@ export function createEditing(
     const snapping = shallowRef(false);
     const curve = shallowRef(false);
     const announcement = shallowRef('');
-    const said = shallowRef(0);
+    const heard = shallowRef('');
+    const unseen = shallowRef(false);
     const busy = shallowRef(0);
     const focusedSuggestion = shallowRef<number | null>(null);
     const breakNext = shallowRef(false);
@@ -252,9 +262,17 @@ export function createEditing(
     /** Lookups that ran out of time and are still out. Until they end no other edit waits: a stroke asks many times. */
     let overdue = 0;
 
-    function say(text: string) {
+    /** `alone`: the screen shows it already, so the sentence is for a screen reader alone. */
+    function say(text: string, alone = false) {
         announcement.value = text;
-        said.value++;
+        unseen.value = alone;
+        heard.value = '';
+        void nextTick(() => void (heard.value = announcement.value));
+    }
+
+    /** How many points are selected together, which the panel and the map show as a number. */
+    function sayCount() {
+        if (group.value.length) say(t('gpx.edit.selected_count', { count: number(group.value.length + 1) }), true);
     }
 
     /** The open trip, or null while there is none. */
@@ -540,15 +558,19 @@ export function createEditing(
         recorded,
         map: shallowRef(null),
         placing: shallowRef(false),
+        reach: shallowRef(NUDGE_M),
         addPlace: shallowRef(null),
         editPlace: shallowRef(null),
         details: (title, description) =>
             queue(() => run({ op: 'details', title, description }, () => t('trip.page.done'))),
-        waypoint: (at, waypoint) => queue(() => run({ op: 'waypoint', at, waypoint }, () => t('trip.page.done'))),
-        movePlace(index, { lon, lat }) {
+        // The place's form knows whether it was added, moved or changed, and says so (`PlaceEditor`).
+        waypoint: (at, waypoint) => queue(() => run({ op: 'waypoint', at, waypoint }, () => '')),
+        async movePlace(index, { lon, lat }) {
             const point = track()?.waypoints[index];
-            if (!point || busy.value || (point.lon === lon && point.lat === lat)) return Promise.resolve(false);
-            return api.waypoint(index, { ...point, lon, lat, ele: null });
+            if (!point || busy.value || (point.lon === lon && point.lat === lat)) return false;
+            const moved = await api.waypoint(index, { ...point, lon, lat, ele: null });
+            if (moved) say(t('trip.page.place_moved'));
+            return moved;
         },
         on,
         tool,
@@ -611,6 +633,7 @@ export function createEditing(
                 select(indices[0] ?? null, true);
                 if (indices.length > 1) group.value = indices.slice(1);
             }
+            sayCount();
         },
         togglePoint(index) {
             const now = track();
@@ -621,6 +644,7 @@ export function createEditing(
             group.value = group.value.includes(index)
                 ? group.value.filter((i) => i !== index)
                 : [...group.value, index];
+            sayCount();
         },
         connection,
         connectSelected() {
@@ -703,8 +727,10 @@ export function createEditing(
                 });
             });
         },
+        say,
         announcement,
-        said,
+        heard,
+        unseen,
         busy,
         settled: () => chain,
         focusedSuggestion,
@@ -725,7 +751,7 @@ export function createEditing(
                 curve.value = false;
             }
             on.value = next;
-            say(next ? t('gpx.edit.on') : t('gpx.edit.off'));
+            say(next ? t('gpx.edit.on') : t('gpx.edit.off'), true);
         },
         pressTool(next) {
             if (next === 'select' && tool.value === 'select') api.toggleGrouping();
@@ -755,7 +781,8 @@ export function createEditing(
             tool.value = next;
             if (recorded) say(t(`gpx.edit.tool.${next}`));
             else if (next === 'draw') say(t('gpx.draw.started'));
-            else if (next === 'pan') say(t('gpx.draw.pan_hint'));
+            // The same words stand over the buttons as what the hand does.
+            else if (next === 'pan') say(t('gpx.draw.pan_hint'), true);
             else if (announcement.value === t('gpx.draw.pan_hint') || announcement.value === t('gpx.draw.started'))
                 say('');
         },
@@ -768,6 +795,13 @@ export function createEditing(
             map = next;
         },
         select,
+        step(by) {
+            const count = track()?.pointCount ?? 0;
+            if (!count) return;
+            const at = Math.min(count - 1, Math.max(0, (selected.value ?? 0) + by));
+            select(at);
+            say(t('gpx.edit.point_number', { number: number(at + 1), count: number(count) }), true);
+        },
         move: (at, lon, lat) =>
             queue(async () => {
                 const now = track();
@@ -780,8 +814,8 @@ export function createEditing(
                 });
             }),
         drawAt: draw,
-        drawAtCentre() {
-            const centre = map?.centre();
+        drawAtCentre(bypass = false) {
+            const centre = map?.centre(!bypass);
             if (!centre) {
                 say(t('gpx.draw.no_map'));
                 return Promise.resolve(false);
@@ -1012,10 +1046,12 @@ export function createEditing(
         },
         pointKey(event) {
             if (event.ctrlKey || event.metaKey || event.altKey) return false;
-            if (recorded && !['PageUp', 'PageDown', 'Delete', 'Backspace'].includes(event.key)) return false;
+            // A recorded point can be moved and removed, one at a time. Its line stays one line, with no new points.
+            const arrow = event.key.startsWith('Arrow');
+            if (recorded && (tool.value === 'translate' || (arrow && group.value.length))) return false;
+            if (recorded && !arrow && !['PageUp', 'PageDown', 'Delete', 'Backspace'].includes(event.key)) return false;
             if (group.value.length && ['Insert', 's', 'S', 'm', 'M'].includes(event.key)) return false;
-            if (tool.value === 'translate' ? !event.key.startsWith('Arrow') : selected.value === null) return false;
-            const now = track();
+            if (tool.value === 'translate' ? !arrow : selected.value === null) return false;
             const large = event.shiftKey ? NUDGE_LARGE_M : NUDGE_M;
             switch (event.key) {
                 case 'ArrowUp':
@@ -1047,14 +1083,14 @@ export function createEditing(
                     void api.mergeHere();
                     break;
                 case 'PageUp':
-                    select(Math.max(0, selected.value! - 1));
+                    api.step(-1);
                     break;
                 case 'PageDown':
                     if (grouping.value) {
                         api.togglePoint(group.value.reduce((max, i) => Math.max(max, i), selected.value!) + 1);
                         break;
                     }
-                    select(Math.min((now?.pointCount ?? 1) - 1, selected.value! + 1));
+                    api.step(1);
                     break;
                 default:
                     return false;

@@ -110,6 +110,14 @@ async fn sign_in(app: &Application, user: &User) -> TestResponse {
 async fn confirm_with(app: &Application, session: &TestResponse, password: &str) -> TestResponse {
     app.post("/admin/confirm")
         .with_cookies_from(session)
+        .form([("password", password)])
+        .await
+}
+
+/// The same from the dialog over an open page (`DoorDialog.vue`), which sends JSON.
+async fn confirm_over_the_page(app: &Application, session: &TestResponse, password: &str) -> TestResponse {
+    app.post("/admin/confirm")
+        .with_cookies_from(session)
         .json(json!({ "password": password }))
         .await
 }
@@ -588,47 +596,103 @@ async fn a_write_without_a_confirmation_does_nothing_and_asks_again(app: Applica
 }
 
 #[laravel::test(app = app_with_a_probe)]
-async fn a_script_is_told_to_confirm_again_and_the_door_still_knows_the_page(app: Application) -> laravel::Result<()> {
+async fn a_page_of_the_panel_asks_over_itself_and_the_same_write_goes_through(app: Application) -> laravel::Result<()> {
+    let admin = administrator("mari").await?;
+    let session = sign_in(&app, &admin).await;
+    let write = async |session: &TestResponse| {
+        app.post("/admin/probe")
+            .with_cookies_from(session)
+            .from("https://turlink.no/admin/brukere/7")
+            .json(json!({}))
+            .await
+    };
+
+    let stopped = write(&session).await;
+    stopped.assert_status(423);
+    let body = stopped.json();
+    assert_eq!(body["message"], "admin.confirm.again");
+    assert_eq!(body["confirm"], "/admin/bekreft");
+    assert_eq!(body["passkeys"], false);
+    assert!(body["messages"]["admin.confirm.expired"].is_string());
+    assert!(logged().await.is_empty(), "nothing is done before the proof");
+
+    // A wrong password is no way through, and is said where it was typed.
+    let refused = confirm_over_the_page(&app, &stopped, other_password()).await;
+    refused.assert_invalid_messages(&[("password", "account.error.password_wrong")]);
+    write(&refused).await.assert_status(423);
+    assert!(logged().await.is_empty());
+
+    let opened = confirm_over_the_page(&app, &refused, test_password()).await;
+    opened.assert_ok();
+    assert_eq!(opened.json(), json!({ "redirect": "/admin/brukere/7" }));
+    write(&opened).await.assert_status(204);
+    assert_eq!(logged().await.len(), 1);
+    // The change is saved: no notice that it was not waits for the next page.
+    app.get("/admin")
+        .with_cookies_from(&opened)
+        .await
+        .assert_ok()
+        .assert_dont_see("admin.confirm.again");
+
+    Ok(())
+}
+
+/// The map has no dialog for it: its script goes to the confirm page, which says why.
+#[laravel::test(app = app_with_a_probe)]
+async fn a_script_outside_the_panel_finds_the_notice_on_the_confirm_page(app: Application) -> laravel::Result<()> {
     let admin = administrator("mari").await?;
     let session = sign_in(&app, &admin).await;
 
     let stopped = app
         .post("/admin/probe")
         .with_cookies_from(&session)
-        .from("https://turlink.no/admin/brukere/7")
+        .from("https://turlink.no/kart")
         .json(json!({}))
         .await;
 
     stopped.assert_status(423);
-    assert_eq!(
-        stopped.json(),
-        json!({ "message": "admin.confirm.again", "confirm": "/admin/bekreft" })
-    );
-    assert!(logged().await.is_empty());
-    // The script goes to the confirm page, which says why.
+    assert_eq!(stopped.json()["confirm"], "/admin/bekreft");
     let door = app.get("/admin/bekreft").with_cookies_from(&stopped).await;
     door.assert_ok().assert_see("admin.confirm.again");
     confirm_with(&app, &door, test_password())
         .await
-        .assert_redirect_to("/admin/brukere/7");
+        .assert_redirect_to("/admin");
 
     Ok(())
 }
 
+/// What stays on its page (`useForm`, `router.reload` with `only`) gets the `423` its page asks by. A visit to a whole
+/// page has nothing to lose, and is led through the confirm page.
 #[laravel::test(app = app_with_a_probe)]
-async fn an_inertia_form_is_a_page_visit_and_not_a_script(app: Application) -> laravel::Result<()> {
+async fn an_inertia_visit_that_stays_on_its_page_is_told_and_one_that_leaves_is_led(
+    app: Application,
+) -> laravel::Result<()> {
     let admin = administrator("mari").await?;
+    let door = app.get("/admin/bekreft").acting_as(&admin).await.text();
+    // Without the version of the page's files a visit is answered with "load it all again".
+    let version = door
+        .split_once(r#""version":""#)
+        .and_then(|(_, rest)| rest.split('"').next());
+    let inertia = |request: TestRequest| {
+        request
+            .acting_as(&admin)
+            .header("x-inertia", "true")
+            .header("x-inertia-version", version.unwrap_or_default())
+            .header("x-requested-with", "XMLHttpRequest")
+            .header("accept", "text/html, application/xhtml+xml")
+    };
 
-    // What `useForm` sends: the panel's forms come back to the confirm page, never to a bare `423`.
-    let stopped = app
-        .post("/admin/probe")
-        .acting_as(&admin)
-        .header("x-inertia", "true")
-        .header("x-requested-with", "XMLHttpRequest")
-        .header("accept", "text/html, application/xhtml+xml")
-        .await;
-
-    stopped.assert_redirect_to("/admin/bekreft");
+    let write = inertia(app.post("/admin/probe")).await;
+    write.assert_status(423);
+    assert_eq!(write.json()["message"], "admin.confirm.again");
+    inertia(app.get("/admin/brukere"))
+        .header("x-inertia-partial-component", "admin/Users")
+        .header("x-inertia-partial-data", "rows")
+        .await
+        .assert_status(423);
+    inertia(app.get("/admin/brukere"))
+        .await
+        .assert_redirect_to("/admin/bekreft");
     assert!(logged().await.is_empty());
 
     Ok(())
@@ -868,6 +932,7 @@ async fn the_password_offers_adding_a_passkey_only_when_the_account_has_none(app
         .post("/en/admin/confirm")
         .with_cookies_from(&stopped)
         .json(json!({ "password": test_password(), "offer_passkey": true }))
+        .header("accept", "text/html, application/xhtml+xml")
         .await;
     opened.assert_redirect_to("/en/admin/bekreft");
     app.get("/en/admin/bekreft")
@@ -885,6 +950,7 @@ async fn the_password_offers_adding_a_passkey_only_when_the_account_has_none(app
     app.post("/en/admin/confirm")
         .with_cookies_from(&stopped)
         .json(json!({ "password": test_password(), "offer_passkey": true }))
+        .header("accept", "text/html, application/xhtml+xml")
         .await
         .assert_redirect_to("/en/admin/brukere?page=2");
 
@@ -1205,7 +1271,9 @@ async fn the_door_is_sent_only_the_texts_it_shows(app: Application) -> laravel::
                 "admin.confirm.added",
                 "admin.confirm.again",
                 "admin.confirm.continue",
+                "admin.confirm.expired",
                 "admin.confirm.intro",
+                "admin.confirm.not_added",
                 "admin.confirm.offer",
                 "admin.confirm.passkey",
                 "admin.confirm.skip",

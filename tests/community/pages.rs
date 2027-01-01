@@ -35,6 +35,14 @@ async fn the_route_is_readable_in_every_language_with_one_address_for_search(app
     .scalar::<String>()
     .await?
     .unwrap();
+    let named = db::query!(
+        "INSERT INTO route_photos(owner_id,kind,subject,target,edition,image,thumbnail,description,review_locale)
+         VALUES ({user},'route',{id}::uuid,'community',{version}::bigint,''::bytea,''::bytea,'A \"bridge\" <here>','en')
+         RETURNING id::text"
+    )
+    .scalar::<String>()
+    .await?
+    .unwrap();
     let canonical = Locale::En.url(&path);
     for locale in Locale::ALL {
         let page = locale.path(&path);
@@ -44,7 +52,9 @@ async fn the_route_is_readable_in_every_language_with_one_address_for_search(app
         app.get(locale.path("/ruter"))
             .await
             .assert_ok()
-            .assert_see_html(&format!("href=\"{page}\""));
+            .assert_see_html(&format!("href=\"{page}\""))
+            // A title is read aloud in the language it was written in, whatever the page is in.
+            .assert_see_html(r#"<strong lang="en">"#);
         app.get(locale.path(&format!("/ruter/old-title-{code}")))
             .await
             .assert_status(301)
@@ -80,6 +90,8 @@ async fn the_route_is_readable_in_every_language_with_one_address_for_search(app
             &picture,
             "<polyline",
             &format!("/api/routes/photos/{photo}/thumbnail"),
+            &format!("/api/routes/photos/{named}/thumbnail"),
+            "lang=\"en\" alt=\"A &quot;bridge&quot; &lt;here&gt;\"",
             &format!("{}?r={id}", locale.path(map_link::BROWSER_MAP)),
         ] {
             assert!(body.contains(text), "Missing {text} on {page}");
@@ -198,12 +210,13 @@ async fn every_public_surface_rechecks_visibility_even_with_a_previous_etag(app:
             .await?;
         for (address, etag) in addresses.iter().zip(&cached) {
             let response = app.get(*address).header("if-none-match", etag.as_str()).await;
-            response.assert_status(if *address == page || *address == picture {
-                404
+            if *address == page || *address == picture {
+                response.assert_status(404);
+                // The error page is there in every language, at the address it was asked for, and knows no more of it.
+                assert!(!response.text().replace(*address, "").contains(&code), "{address}");
             } else {
-                200
-            });
-            response.assert_dont_see_html(&code);
+                response.assert_ok().assert_dont_see_html(&code);
+            }
         }
         app.get(&stale)
             .await

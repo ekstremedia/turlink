@@ -12,6 +12,7 @@ import en from '../../lang/en.json';
 import es from '../../lang/es.json';
 import nb from '../../lang/nb.json';
 import nn from '../../lang/nn.json';
+import forecastEn from '../fixtures/warnings/forecast-en.json';
 import forecast from '../fixtures/warnings/forecast-nb.json';
 import floods from '../fixtures/warnings/flood-nb.json';
 import landslides from '../fixtures/warnings/landslide-nb.json';
@@ -176,12 +177,31 @@ describe('the whole warning', () => {
         expect(all).toContain(messages['map.warnings.credit']);
         // The English line is for the two languages NVE does not write in Norwegian.
         expect(all.includes(messages['warnings.english']!)).toBe(locale === 'en' || locale === 'es');
-        const own = locale === 'nb' || locale === 'nn' ? 'nb' : 'en';
-        expect(host.querySelector('.warning-main')!.getAttribute('lang')).toBe(own);
+        expect(host.querySelector('.warning-main')!.getAttribute('lang')).toBe('nb');
         expect((by('map-warning-varsom') as HTMLAnchorElement).href).toContain('/2026-12-24');
         // None of NVE's pictures, and nothing else from another host but the link.
         expect(host.innerHTML).not.toContain('api01.nve.no');
         expect(host.querySelector('img')).toBeNull();
+    });
+
+    it('says of each text in which language it is, for NVE’s English answer has Norwegian in it', async () => {
+        const english = forecastEn.find((one) => one.RegionId === 3003 && one.ValidFrom.startsWith('2026-12-24'))!;
+        const warning = {
+            ...english,
+            // The one NVE wrote in Norwegian, in an answer that is in English.
+            SnowSurface: 'Det er løs snø på toppen, og den ligger på et lag av skare.',
+        } as unknown as NveWarning;
+        const { host } = await mountSheet({ texts: { state: 'ok', warnings: [warning] } }, ['en', en]);
+        expect(host.querySelector('.warning-main')!.getAttribute('lang')).toBe('en');
+        const longs = [...host.querySelectorAll('.warning-long')].map((one) => [
+            one.getAttribute('lang'),
+            one.textContent!.trim().slice(0, 30),
+        ]);
+        expect(longs).toContainEqual(['nb', 'Det er løs snø på toppen, og d']);
+        expect(longs).toContainEqual(['en', expect.any(String)]);
+        // Our own words among NVE's are in the page's language.
+        const cloud = [...host.querySelectorAll('dt')].find((one) => one.textContent === en['warnings.cloud'])!;
+        expect(cloud.hasAttribute('lang')).toBe(false);
     });
 
     it('says which way the exposed slopes face and how high they are, in words beside the drawing', async () => {
@@ -576,6 +596,63 @@ describe('a flood or landslide warning', () => {
     });
 });
 
+describe('what is heard of the sheet', () => {
+    const heard = (host: HTMLElement) =>
+        [...host.querySelectorAll('[role="status"]')].map((box) => box.textContent!.trim()).filter(Boolean);
+
+    /** A sheet whose texts come later: `come` gives them. */
+    async function waiting(view: SheetView, all: Shown = shown) {
+        const texts = ref<unknown>(null);
+        const host = mountPage({
+            setup: () => () =>
+                h(WarningSheet as Component, { open: true, view, day: 0, shown: all, texts: texts.value }),
+        });
+        await nextTick();
+        const boxes = [...host.querySelectorAll('[role="status"]')];
+        const come = async (answer: unknown) => {
+            texts.value = answer;
+            await nextTick();
+            // What is read out is what changes in a box that was there.
+            expect([...host.querySelectorAll('[role="status"]')]).toEqual(boxes);
+        };
+        return { host, come };
+    }
+
+    const views = [
+        ['an avalanche warning', avalancheRegion(3003), shown, sent],
+        ['a landslide warning', { kind: 'one', source: 'landslide', id: 525914 } as SheetView, null, RED],
+    ] as const;
+    for (const [name, view, all, warning] of views) {
+        it(`says that the text of ${name} is on its way, and that it has come`, async () => {
+            const { host, come } = await waiting(view, all ?? hazards());
+            expect(heard(host)).toEqual([nb['warnings.loading']]);
+            await come({ state: 'ok', fetched: NOW, warnings: [warning] });
+            expect(heard(host)).toEqual([nb['warnings.loaded']]);
+            expect(host.querySelector('[data-testid="map-warning-text"]')).not.toBeNull();
+        });
+
+        it(`says that the text of ${name} cannot be had`, async () => {
+            const { host, come } = await waiting(view, all ?? hazards());
+            await come({ state: 'unavailable', warnings: [] });
+            expect(heard(host)).toEqual([nb['warnings.no_text']]);
+        });
+    }
+
+    it('says nothing of a text that was there as the warning opened', async () => {
+        const { host } = await mountSheet();
+        expect(heard(host)).toEqual([]);
+    });
+
+    it('has the number of each level in the lists, and no sign that only repeats the words', async () => {
+        const all = shownAll({ flood: shownHazard({ warnings: [areaWarning(1, 2)] }) });
+        const { host } = await mountSheet({ region: null, shown: all, texts: null });
+        const badges = [...host.querySelectorAll('.warning-regions .warning-badge')];
+        expect(badges.length).toBeGreaterThan(1);
+        for (const badge of badges)
+            expect(badge.hasAttribute('aria-hidden'), badge.textContent!).toBe(!/[1-5]/.test(badge.textContent!));
+    });
+});
+
 describe('the list and what stands at one place', () => {
     it('lists each source by itself: its warnings of the day, that it has none, or that it is not to be had', async () => {
         const all = shownAll({
@@ -622,7 +699,11 @@ describe('the list and what stands at one place', () => {
                 fill(nb['warnings.landslide.here'], { level: 4, name: nb['warnings.hazard_level.4'] }),
                 'Deler av Sør-Norge',
             ],
-            ['3', nb['warnings.level.3'], 'Nordenskiöld Land'],
+            ['3', fill(nb['warnings.here.avalanche'], { level: 3, name: nb['warnings.level.3'] }), 'Nordenskiöld Land'],
+        ]);
+        // NVE's words for where are Norwegian, whatever the page is in. A region's name is a name.
+        expect([...sheet.host.querySelectorAll('.warning-regions [lang]')].map((one) => one.textContent)).toEqual([
+            'Deler av Sør-Norge',
         ]);
         expect(sheet.text()).toContain(nb['map.warnings.credit_landslide']);
         expect(sheet.text()).not.toContain(nb['map.warnings.credit_flood']);
@@ -658,14 +739,14 @@ describe('the list and what stands at one place', () => {
 
         const view: SheetView = { kind: 'here', items: [{ source: 'flood', id: 1 }] };
         const pressed = await mountSheet({ view, shown: all, texts: null, day: 1 });
-        expect(rowsOf(pressed.host)[0]).toContain('Deler av Østlandet · til kl. 06:59');
+        expect(rowsOf(pressed.host)[0]).toEqual(expect.arrayContaining(['Deler av Østlandet', 'til kl. 06:59']));
         unmountPages();
 
         // Six in the morning in Norway on the 25th: today is that day.
         vi.setSystemTime(Date.parse('2026-12-25T05:00:00Z'));
         look();
         const here = await mountSheet({ view, shown: all, texts: null });
-        expect(rowsOf(here.host)[0]).toContain('Deler av Østlandet · til kl. 06:59');
+        expect(rowsOf(here.host)[0]).toEqual(expect.arrayContaining(['Deler av Østlandet', 'til kl. 06:59']));
     });
 
     it('cannot tell of a day the list has not spoken of, and links to Varsom for it', async () => {

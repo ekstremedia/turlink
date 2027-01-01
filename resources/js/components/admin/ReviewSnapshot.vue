@@ -193,7 +193,6 @@ function switchVersion(previous: boolean, index: number | null = null) {
                     :key="i"
                     class="review-place"
                     type="button"
-                    :aria-label="showPlaceLabel(pin)"
                     :title="showPlaceLabel(pin)"
                     :aria-pressed="place === i"
                     data-testid="review-place"

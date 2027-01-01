@@ -372,7 +372,7 @@ describe('the list', () => {
         const credit = id(screen.host, 'route-credit')!;
         // The day of the data is not said under a list: an opened route and the map's credits say it.
         expect(credit.textContent!.replace(/\s+/g, ' ')).toContain(
-            'Turrutebasen © Kartverket, bearbeidet av TurLink. CC BY 4.0',
+            'Turrutebasen (ny fane) © Kartverket, bearbeidet av TurLink. CC BY 4.0 (ny fane)',
         );
         expect([...credit.querySelectorAll('a')].map((a) => [a.target, a.rel, a.getAttribute('href')])).toEqual([
             ['_blank', 'noreferrer', notice.source_url],
@@ -449,8 +449,8 @@ describe('the list', () => {
         expect(says()).toBe('Aktiviteter: Gåtur');
         await press(button);
         await press(id(screen.host, 'route-activity-skiing'));
-        expect(button.querySelector('[aria-hidden="true"]:not(svg)')?.textContent).toBe('2 valgt');
-        // A screen reader is told which, not how many.
+        // A screen reader is told which as well as how many.
+        expect(says()).toBe('Aktiviteter: Gåtur, Ski, 2 valgt');
         expect(button.querySelector('.sr-only')!.textContent).toContain('Gåtur, Ski');
         await press(id(screen.host, 'route-all'));
         expect(says()).toBe('Aktiviteter: Alle');
@@ -604,7 +604,10 @@ describe('the activities', () => {
         expect(button.getAttribute('aria-expanded')).toBe('true');
         const sheet = id(host, 'route-chips')!;
         expect(sheet.querySelectorAll('button[aria-pressed]')).toHaveLength(9);
-        expect(sheet.querySelector('legend')!.textContent).toBe(nb['routes.activities.label']);
+        const group = sheet.querySelector('[role="group"]')!;
+        expect(group.getAttribute('aria-label')).toBe(nb['routes.activities.label']);
+        // "All" stands above it.
+        expect(group.querySelectorAll('button[aria-pressed]')).toHaveLength(8);
         expect(text(host, 'route-all')).toBe(nb['routes.activities.every']);
         expect(pressed(host)).toEqual(['route-activity-walking']);
 

@@ -10,7 +10,13 @@ import nb from '../../lang/nb.json';
 import { mountPage } from './mount';
 
 vi.mock('../../resources/js/map', () => ({
-    startTripMap: () => ({ destroy() {}, setTrack() {}, setSuggestions() {}, heightAt: async () => 1000 }),
+    startTripMap: () => ({
+        destroy() {},
+        setTrack() {},
+        setSuggestions() {},
+        watchView: () => () => {},
+        heightAt: async () => 1000,
+    }),
 }));
 /** The file as the network has it: `lost` until a test lets it through, and held while a test wants it slow. */
 const file = vi.hoisted(() => ({ lost: true, asked: 0, arrive: null as Promise<void> | null }));

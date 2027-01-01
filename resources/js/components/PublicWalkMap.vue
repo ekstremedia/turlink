@@ -1,9 +1,10 @@
 <script setup lang="ts">
 // The visitor's map draws only what this link shares. Its camera and layers belong to this tab.
-import { computed, nextTick, onMounted, onBeforeUnmount, reactive, ref, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, onMounted, onBeforeUnmount, reactive, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import type { AttributionControl, GeoJSONSource, Map, Marker } from 'maplibre-gl';
 import '../../css/public-walk-map.css';
 import '../map-icons';
+import '../map/pad-icons';
 import { fetchStyle } from '../gpx/map-style';
 import type { BaseLayer } from '../map/live';
 import { createRetry, inTime } from '../map/retry';
@@ -11,6 +12,10 @@ import type { StyleJson } from '../map/style';
 import { chooseLayer, satelliteAccess, SATELLITE_KEY } from '../record/satellite';
 import { loadSettings, saveSettings } from '../record/settings';
 import { PANE_MS, reducedMotion, useLeaving } from '../motion';
+import { TOLD_ANEW_M } from '../map/near-name';
+import { wayText } from '../record/format';
+import { metresApart } from '../trips/drawn';
+import { placeOnRoute } from '../trips/route-place';
 import { useI18n } from '../i18n';
 import type { XY, Snapshot } from '../trips/public-walk';
 import { useCreditMotion } from './map/credit-motion';
@@ -26,7 +31,7 @@ const props = defineProps<{
     position?: Snapshot['position'];
 }>();
 const i18n = useI18n();
-const { t } = i18n;
+const { t, number } = i18n;
 const host = useTemplateRef<HTMLElement>('host');
 const full = defineModel<boolean>('full', { required: true });
 const follow = ref(false);
@@ -41,6 +46,15 @@ const { shown, leaving } = useLeaving(
     useTemplateRef<HTMLElement>('panel'),
     () => trigger.value,
 );
+/** The buttons that move, turn and zoom the map with single presses, as on the map screen: this device remembers the choice. */
+const pad = ref(loadSettings().pad);
+const Pad = shallowRef<typeof import('./map/MapPad.vue').default>();
+const { shown: padShown, leaving: padLeaves } = useLeaving(
+    () => pad.value && !!Pad.value,
+    useTemplateRef<HTMLElement>('padPart'),
+    () => trigger.value,
+);
+const bearing = ref(0);
 const planned = ref(true);
 const layer = ref<BaseLayer>('outdoor');
 const picker = {
@@ -123,6 +137,30 @@ function closeCredits() {
 function escape() {
     if (layers.value) layers.value = false;
     else full.value = false;
+}
+
+/** Few ask for the buttons, so nobody else fetches them. Lost on the way, they come with the next press of the switch. */
+async function loadPad() {
+    if (pad.value) Pad.value ??= (await import('./map/MapPad.vue').catch(() => null))?.default;
+}
+
+function switchPad() {
+    pad.value = !pad.value;
+    saveSettings({ ...loadSettings(), pad: pad.value });
+    void loadPad();
+    if (!pad.value) return;
+    // The menu would lie over them, and the lowest map has room for them only in full screen (`public-walk-map.css`).
+    layers.value = false;
+    if (host.value && host.value.clientHeight < 202) full.value = true;
+}
+
+/** A press of theirs is the visitor's own move, so it lets go of the walker as a drag does. */
+const own = () => ({ originalEvent: new Event('click') });
+function pan(x: number, y: number) {
+    if (map) engine.panStep(map, x, y, own());
+}
+function turn(way: 1 | 0 | -1) {
+    if (map) engine.turnStep(map, way, own());
 }
 
 function fit() {
@@ -250,6 +288,49 @@ function draw() {
     if (follow.value) center();
 }
 
+/**
+ * Where the walker is, for the words about the map: the nearest name on it, and where that is on the planned route. Worked out
+ * anew when somebody comes to the map or the walker has come some way, and not for each position. It is the canvas's description
+ * and no live region, so it is read when it is asked for.
+ */
+const place = shallowRef<{
+    at: XY;
+    name: { name: string; awayM: number } | null;
+    route: ReturnType<typeof placeOnRoute>;
+} | null>(null);
+function locate(asked = false) {
+    const pos = props.position;
+    if (!pos) return void (place.value = null);
+    const at: XY = [pos.lon, pos.lat];
+    const route = planned.value ? placeOnRoute(props.route, at) : null;
+    const before = place.value;
+    const moved = !before || metresApart(before.at, at) >= TOLD_ANEW_M;
+    const strayed = !before?.route !== !route || !before?.route?.awayM !== !route?.awayM;
+    if (!asked && !moved && !strayed && before.name) return;
+    place.value = { at, name: map && ready ? engine.nameNear(map, at) : null, route };
+}
+const about = computed(() => {
+    if (!place.value) return t('walk.place.none');
+    const { at, name, route } = place.value;
+    const degrees = (value: number) => number(value, { maximumFractionDigits: 3 });
+    const way = (metres: number) => wayText(metres, number);
+    return [
+        name
+            ? t('map.live.place.near', { distance: way(name.awayM), place: name.name })
+            : t('map.live.place.at', { lat: degrees(at[1]), lon: degrees(at[0]) }),
+        !route
+            ? ''
+            : route.awayM
+              ? t('walk.place.off', { distance: way(route.awayM) })
+              : route.alongM === null
+                ? t('walk.place.on')
+                : t('walk.place.along', { distance: way(route.alongM), length: way(route.lengthM) }),
+    ]
+        .filter(Boolean)
+        .join(' ');
+});
+watch([() => props.position, () => props.route, planned], () => locate(), { immediate: true });
+
 watch(
     () => i18n.locale,
     () => {
@@ -309,6 +390,11 @@ function make(outdoor: StyleJson) {
         attributionControl: props.satelliteEnabled ? false : { compact: true },
     });
     engine.nameMap(host.value, i18n.locale);
+    const canvas = host.value.querySelector('canvas');
+    canvas?.setAttribute('aria-describedby', 'walk-map-about');
+    canvas?.addEventListener('focus', () => locate(true));
+    // The names are there once the map has been drawn.
+    map.on('idle', () => locate());
     engine.watchLostTiles(map, { terrain: terrain.tiles, satelliteAllowed });
     // Having a listener keeps MapLibre from writing every error to the console; a lost tile is expected, the rest is logged.
     map.on('error', (event) => {
@@ -330,6 +416,7 @@ function make(outdoor: StyleJson) {
         atMin.value = map.getZoom() <= map.getMinZoom() + 0.01;
         atMax.value = map.getZoom() >= map.getMaxZoom() - 0.01;
     });
+    map.on('rotate', () => (bearing.value = map?.getBearing() ?? 0));
     // MapLibre observes the canvas host. Keep the whole walk in a resized pane until the visitor takes the camera.
     map.on('resize', () => {
         if (framed) fit();
@@ -348,6 +435,7 @@ function make(outdoor: StyleJson) {
 onMounted(() => {
     if (props.satelliteEnabled) window.addEventListener('storage', permissionChanged);
     void start();
+    void loadPad();
 });
 onBeforeUnmount(() => {
     window.removeEventListener('storage', permissionChanged);
@@ -363,6 +451,7 @@ onBeforeUnmount(() => {
 <template>
     <section class="walk-map" :class="{ expanded: full }" :aria-label="t('walk.map')" @keydown.esc.stop="escape">
         <div ref="host" class="walk-canvas"></div>
+        <p id="walk-map-about" class="sr-only" data-testid="walk-map-about">{{ about }}</p>
         <p v-if="failed" role="alert">{{ t('walk.map_failed') }}</p>
         <div v-else class="walk-tools">
             <div ref="layerBox" @focusout="focusOut">
@@ -436,6 +525,11 @@ onBeforeUnmount(() => {
                         <span>{{ item.label }}</span>
                         <i aria-hidden="true"></i>
                     </button>
+                    <button type="button" data-testid="walk-pad" role="switch" :aria-checked="pad" @click="switchPad">
+                        <AppIcon name="move" />
+                        <span>{{ t('map.pad.switch') }}</span>
+                        <i aria-hidden="true"></i>
+                    </button>
                 </div>
             </div>
             <button
@@ -488,6 +582,17 @@ onBeforeUnmount(() => {
             >
                 <AppIcon :name="full ? 'minimize-2' : 'maximize-2'" :size="21" />
             </button>
+        </div>
+        <div v-if="padShown && !failed" ref="padPart" class="walk-pad comes from-right" :inert="padLeaves">
+            <component
+                :is="Pad"
+                :bearing="bearing"
+                :at-min-zoom="atMin"
+                :at-max-zoom="atMax"
+                @pan="pan"
+                @turn="turn"
+                @zoom="(way: number) => zoom(way > 0 ? 'zoomIn' : 'zoomOut')"
+            />
         </div>
         <div v-if="satelliteEnabled && !failed" class="walk-credits">
             <div

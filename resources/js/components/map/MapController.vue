@@ -7,8 +7,8 @@
 // `on` is whether it is this bar's turn: while a route is followed `FollowPair.vue` has its place.
 //
 // The three states are told apart by the dot (an empty ring, red, the accent colour) and in words: "Waiting for GPS" stands where
-// the numbers will be, and a paused walk says so in the label over its time. The status (`map-status`) is a live region in every
-// state, so a screen reader hears "Paused"; the numbers change every second and are neither announced nor animated.
+// the numbers will be, and a paused walk says so in the label over its time. A screen reader hears the state from
+// `MapReminder.vue`, which is there before the bar comes; the numbers change every second and are neither announced nor animated.
 import { computed, useTemplateRef } from 'vue';
 import { useI18n } from '../../i18n';
 import { useLeaving } from '../../motion';
@@ -55,7 +55,6 @@ const long = computed(() => {
             <p
                 class="map-status"
                 :class="{ 'sr-only': status !== 'waiting' }"
-                role="status"
                 :data-testid="leaving ? undefined : 'map-status'"
                 :data-state="status"
             >

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { TERRAIN_MAXZOOM } from '../../resources/js/map/style';
 import type { FetchTile } from '../../resources/js/map/terrain-heights';
 import { terrainProfile } from '../../resources/js/routes/follow-profile';
-import { profileLine } from '../../resources/js/routes/profile-line';
+import { placeAlong, profileLine } from '../../resources/js/routes/profile-line';
 import type { Lines } from '../../resources/js/trips/api';
 
 const fetchTile = vi.fn<FetchTile>();
@@ -15,6 +15,46 @@ const path = (width = 0.5): Lines => [[point(2100.25), point(2100.25 + width)]];
 
 beforeEach(() => {
     fetchTile.mockReset().mockResolvedValue(slope);
+});
+
+describe('placeAlong', () => {
+    const lines: Lines = [
+        [
+            [0, 0],
+            [0, 1],
+        ],
+        // The way to the next line is no part of the route, and one without a length has no place on it.
+        [
+            [5, 5],
+            [5, 5],
+        ],
+        [
+            [1, 0],
+            [1, 3],
+        ],
+    ];
+
+    it('goes along the lines one after another', () => {
+        const at = (share: number) => placeAlong(lines, share, false)!.map((value) => Number(value.toFixed(6)));
+        expect([0, 0.125, 0.25, 0.625, 1].map(at)).toEqual([
+            [0, 0],
+            [0, 0.5],
+            [0, 1],
+            [1, 1.5],
+            [1, 3],
+        ]);
+    });
+
+    it('turns half way where the route returns the same way', () => {
+        const at = (share: number) => placeAlong(lines, share, true)!.map((value) => Number(value.toFixed(6)));
+        expect(at(0.5)).toEqual([1, 3]);
+        expect(at(0.25)).toEqual(at(0.75));
+        expect(at(1)).toEqual([0, 0]);
+    });
+
+    it('has no place on a route without a length', () => {
+        expect(placeAlong([[[1, 1]]], 0.5, false)).toBeNull();
+    });
 });
 
 describe('profileLine', () => {

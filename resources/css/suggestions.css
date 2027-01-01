@@ -150,6 +150,14 @@
 .suggestion-pages button:first-child svg {
     rotate: 180deg;
 }
+/* At either end an arrow rests, and keeps the focus. Only the sign fades, never the ring around it. */
+.suggestion-pages button[aria-disabled='true'] {
+    background: none;
+    cursor: default;
+}
+.suggestion-pages button[aria-disabled='true'] svg {
+    opacity: 0.38;
+}
 @container (max-width: 480px) {
     .suggestion-row {
         grid-template-columns: 66px minmax(0, 1fr);

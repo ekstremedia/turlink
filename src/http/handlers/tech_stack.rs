@@ -111,7 +111,7 @@ fn locked_page(locale: Locale, status: StatusCode, error: Option<&str>, invalid:
         "tech_stack_locked",
         data! {
             locale => locale.code(),
-            t => locale.messages(&["tech_stack.lock.", "nav.home_label", "nav.theme_", "common.language"]),
+            t => locale.messages(&["tech_stack.lock.", "nav.home_label", "nav.theme_", "common."]),
             languages => Locale::switcher(&locked_address()),
             css => TECH_STACK_CSS.as_str(),
             contours => CONTOUR_HEART,
@@ -151,7 +151,7 @@ fn open_page(locale: Locale, animate_open: bool) -> Response {
         "tech_stack",
         data! {
             locale => locale.code(),
-            t => locale.messages(&["tech_stack.open.", "nav.home_label", "nav.theme_", "common.language"]),
+            t => locale.messages(&["tech_stack.open.", "nav.home_label", "nav.theme_", "common."]),
             languages => Locale::switcher(&if animate_open { locked_address() } else { PATH.to_owned() }),
             animate_open => animate_open,
             css => TECH_STACK_CSS.as_str(),

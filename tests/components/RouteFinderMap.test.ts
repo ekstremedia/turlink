@@ -164,6 +164,7 @@ describe('the map', () => {
     it('describes a standalone card, its current choice and the open heading without a hidden tab', async () => {
         narrowWindow();
         const { host, pressDot } = await drawn();
+        document.title = 'Kart · TurLink';
         const view = host.querySelector('#map-finder-view')!;
         const title = () => id(host, 'route-preview-title')!;
         expect(view.getAttribute('role')).toBe('tabpanel');
@@ -183,7 +184,10 @@ describe('the map', () => {
         // It takes the focus to be read out, and is no stop of the Tab key: there is nothing to press.
         expect(title().tabIndex).toBe(-1);
         expect(document.activeElement).toBe(title());
+        // The tab and the history say which route is open, and the map's own name is back after it.
+        expect(document.title).toBe(`${title().textContent!.trim()} · TurLink`);
         await escape();
+        expect(document.title).toBe('Kart · TurLink');
         expect(title().tagName).toBe('BUTTON');
         await escape();
         expect(view.getAttribute('role')).toBe('tabpanel');
@@ -950,7 +954,10 @@ describe('the map', () => {
         await press(id(host, 'route-next'));
         await press(id(host, 'route-preview-title'));
         await vi.waitFor(() => expect(text(host, 'route-preview-state')).toBe(nb['routes.state.not_found']));
+        // The button to the other route keeps the focus, though that route opens with a heading to read.
+        id(host, 'route-previous')!.focus();
         await press(id(host, 'route-previous'));
+        expect(document.activeElement).toBe(id(host, 'route-previous'));
         await vi.waitFor(() => expect(id(host, 'route-preview-reason')).not.toBeNull());
         expect(title(host)).toBe('Runde 1');
     });

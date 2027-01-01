@@ -3,7 +3,7 @@
 // where the focus goes after each press. The model's rules are `tests/unit/friends.test.ts`; the server's are `tests/friends.rs` and
 // `tests/friends_page.rs`; a real browser over the real server is `tests/browser/friends.spec.ts`.
 import { clearAccountUpdates } from '../../resources/js/record/update-retry';
-import { h, reactive } from 'vue';
+import { defineComponent, h, reactive } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { rememberAccount, rememberAccountId } from '../../resources/js/account';
 import * as device from '../../resources/js/record/store';
@@ -252,14 +252,46 @@ describe('asking by username', () => {
         expect(q(host, 'friend-accepted-toast')).toBeNull();
     });
 
-    it('asks nothing for an empty field', async () => {
+    it('asks nothing for an empty field, and says at the field what is missing until something is typed', async () => {
         const api = fakeApi();
         const host = mount(api);
-
         await press(host, 'friend-add-toggle');
+        const input = q(host, 'friends-add-field')!;
+        q(host, 'friends-add')!.focus();
+
+        await type(host, '  ');
         await submit(host);
 
         expect(api.ask).not.toHaveBeenCalled();
+        const error = q(host, 'friends-error')!;
+        expect(error.textContent).toBe(nb['friends.name_required']);
+        expect(error.getAttribute('role')).toBe('alert');
+        expect(input.getAttribute('aria-invalid')).toBe('true');
+        expect(input.getAttribute('aria-describedby')).toBe(error.id);
+        expect(document.activeElement).toBe(input);
+
+        // The same answer again is a new alert, or it would not be read.
+        await submit(host);
+        expect(q(host, 'friends-error')).not.toBe(error);
+
+        await type(host, 'n');
+        expect(q(host, 'friends-error')).toBeNull();
+        expect(input.getAttribute('aria-invalid')).toBeNull();
+        // It was about the empty field alone, and is not said of what is written now.
+        expect(q(host, 'friends-notice')!.textContent!.trim()).toBe('');
+    });
+
+    it('forgets what was missing when the form is closed, and has words for it from an older server too', async () => {
+        const { 'friends.name_required': _, ...older } = nb;
+        const host = mount(fakeApi(), DEFAULT, older);
+        await press(host, 'friend-add-toggle');
+        await submit(host);
+        expect(q(host, 'friends-error')!.textContent).toBe(nb['account.error.username_required']);
+
+        await press(host, 'friend-add-toggle');
+        await press(host, 'friend-add-toggle');
+
+        expect(q(host, 'friends-error')).toBeNull();
     });
 
     it.each([
@@ -425,7 +457,14 @@ describe('removing and blocking ask first', () => {
                 body: { to: 'mari@example.com', subject: 'Emne', body: 'Tekst', status: 'ready' },
             }));
             const host = mountPage(FriendInvitation, { api: { friendInvitation } }, { locale: 'nb', messages: nb });
-            await press(host, 'friends-invite');
+            // The region is there before the words that it says, which the press brings at once.
+            const region = host.querySelector('[role="status"]')!;
+            expect(region.textContent).toBe('');
+            q(host, 'friends-invite')!.click();
+            await nextTick();
+            expect(region.isConnected).toBe(true);
+            expect(region.textContent!.trim()).toBe(nb['friends_invite.checking']);
+            await settle();
             expect(q(host, 'friends-invite-preview')!.textContent).toContain('Emne');
             expect(q(host, 'friends-invite-send')).not.toBeNull();
 
@@ -603,6 +642,32 @@ describe('the words', () => {
 });
 
 describe('retiring a private page', () => {
+    it('says why the lists are gone in a region that was there before them', async () => {
+        rememberAccount(true);
+        rememberAccountId(7);
+        vi.stubGlobal('fetch', async () =>
+            Response.json({ message: 'api.error.unauthenticated' }, { status: 401, headers: {} }),
+        );
+        try {
+            const host = mount(fakeApi(), { ...DEFAULT, api: undefined });
+            const there = [...host.querySelectorAll('[role="status"]')];
+            await press(host, 'friend-accept-21');
+            await vi.waitFor(() => expect(q(host, 'friends-sign-in')).not.toBeNull());
+
+            const said = there.filter((region) => region.isConnected).map((region) => region.textContent!.trim());
+            expect(said).toContain(nb['api.error.unauthenticated']);
+            expect(document.activeElement).toBe(q(host, 'friends-sign-in'));
+            // The page is still Friends, and says so above it.
+            const heading = host.querySelector('h1')!;
+            expect(heading.textContent).toBe(nb['friends.title']);
+            const why = there.find((region) => region.textContent === nb['api.error.unauthenticated'])!;
+            expect(heading.compareDocumentPosition(why)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+        } finally {
+            vi.unstubAllGlobals();
+            localStorage.clear();
+        }
+    });
+
     it.each(['before mount', 'while submitting'])(
         'hides rows on a different remembered id %s, even if the generation did not change',
         async (when) => {
@@ -914,7 +979,7 @@ it('keeps the sharing choices readable with an earlier catalogue and no friends 
         { live, recording: true, disabled: false, friendships },
         { locale: 'en', messages },
     );
-    expect(host.textContent).toContain(en['friends.live_unavailable']);
+    await vi.waitFor(() => expect(host.textContent).toContain(en['friends.live_unavailable']));
     live.waitingForUpload = false;
     await settle();
     expect(host.textContent).toContain(en['friends.empty']);
@@ -950,6 +1015,104 @@ it('says that the friends on the map are disconnected only while they are', asyn
     state.walks = [];
     await settle();
     expect(host.textContent).not.toContain(en['map.live.disconnected']);
+});
+
+it('says each thing the walk waits for in one region that is there from the start', async () => {
+    const { default: LiveWalks } = await import('../../resources/js/components/LiveWalks.vue');
+    const state = reactive({
+        owner: null as null | { active: boolean; version: string; audience: [] },
+        walks: [],
+        sharing: false,
+        stopping: false,
+        offline: false,
+    });
+    const live = reactive({
+        state,
+        checkingOwner: true,
+        waitingForUpload: false,
+        eligible: () => state.owner !== null,
+    });
+    const host = mountPage(
+        LiveWalks,
+        { live, recording: true, disabled: false, friendships: [] },
+        { locale: 'en', messages: en },
+    );
+    const region = host.querySelector('.live-audience > [role="status"]')!;
+    const says = async (change: () => void) => {
+        change();
+        await settle();
+        expect(host.querySelector('.live-audience > [role="status"]')).toBe(region);
+        return region.textContent;
+    };
+    expect(await says(() => {})).toBe(en['friends.live_checking']);
+    // An answer that was dropped leaves no check for a moment, until the next one. That is not said as an answer.
+    expect(await says(() => (live.checkingOwner = false))).toBe(en['friends.live_checking']);
+    expect(await says(() => (live.checkingOwner = true))).toBe(en['friends.live_checking']);
+    live.checkingOwner = false;
+    await vi.waitFor(() => expect(region.textContent).toBe(en['friends.live_unavailable']));
+    expect(await says(() => (state.sharing = true))).toBe(en['map.live.unverified']);
+    expect(await says(() => (state.offline = true))).toBe(en['friends.offline']);
+    expect(await says(() => (state.stopping = true))).toBe(en['map.live.stopping']);
+    const ready = () => {
+        Object.assign(state, { sharing: false, offline: false, stopping: false });
+        state.owner = { active: false, version: 'a', audience: [] };
+    };
+    expect(await says(ready)).toBe('');
+});
+
+it('keeps the focus in the section when sharing starts, is refused or has stopped', async () => {
+    const { default: LiveWalks } = await import('../../resources/js/components/LiveWalks.vue');
+    const state = reactive({
+        owner: { active: false, version: 'a', audience: [] as { id: number; state: string }[] },
+        walks: [],
+        sharing: false,
+        working: false,
+    });
+    let answer!: (reply: { status: number }) => void;
+    const share = vi.fn(() => new Promise<{ status: number }>((done) => (answer = done)));
+    const stop = vi.fn(async () => {
+        state.sharing = false;
+        Object.assign(state.owner, { active: false, version: 'c', audience: [] });
+    });
+    const props = reactive({
+        live: { state, eligible: () => true, share, stop },
+        recording: true,
+        disabled: false,
+        friendships: [{ id: 1, name: 'A', username: 'a', state: 'accepted' }],
+    });
+    const host = mountPage(
+        defineComponent({ setup: () => () => h(LiveWalks as never, { ...props }) }),
+        {},
+        { locale: 'en', messages: en },
+    );
+    const heading = () => host.querySelector('.live-audience h2');
+    const group = q(host, 'live-recipient-1')!.closest('fieldset')!;
+    expect(group.querySelector('legend')!.textContent!.trim()).toBe(en['friends.live_choose']);
+    const confirm = async (status: number, change = () => {}) => {
+        const button = q(host, 'live-confirm') as HTMLButtonElement;
+        button.focus();
+        button.click();
+        props.disabled = true;
+        await settle();
+        change();
+        answer({ status });
+        props.disabled = false;
+        await settle();
+    };
+    await press(host, 'live-recipient-1');
+    await confirm(503);
+    expect(document.activeElement).toBe(q(host, 'live-confirm'));
+    // Shared: the choices fold together and the button goes with them.
+    await confirm(200, () => {
+        state.sharing = true;
+        Object.assign(state.owner, { active: true, version: 'b', audience: [{ id: 1, state: 'accepted' }] });
+    });
+    const button = host.querySelector<HTMLButtonElement>('.live-audience > .danger')!;
+    button.focus();
+    button.click();
+    await settle();
+    expect(stop).toHaveBeenCalledOnce();
+    expect(document.activeElement).toBe(heading());
 });
 
 it('offers one named recipient once and keeps sharing off until confirmation', async () => {
@@ -1151,6 +1314,8 @@ it('restores visible focus when the final activity retry disappears', async () =
     const onEmptyFocus = vi.fn();
     const host = mountPage(RecentActivity, { api: { activity }, version: 1, onEmptyFocus });
     await settle();
+    // With nothing read yet the message comes with its section, where a status would not be heard.
+    expect(host.querySelector('[role="alert"]')!.textContent!.trim()).toBe(nb['friends.activity_failed']);
     const retry = host.querySelector('button')!;
     retry.focus();
     retry.click();

@@ -4,6 +4,7 @@ import { nextTick, ref, shallowRef, useTemplateRef } from 'vue';
 import { useI18n } from '../../i18n';
 import type { PreviewAnswer } from '../../routes/contract';
 import type { Zone } from '../../record/types';
+import SaidLine from '../ui/SaidLine.vue';
 
 defineProps<{
     preview: PreviewAnswer;
@@ -61,7 +62,7 @@ async function closeReport(submitted: boolean) {
     >
         {{ t('routes.community.button') }}
     </a>
-    <p v-if="sent" role="status" data-testid="route-report-sent">{{ t('routes.community.sent') }}</p>
+    <SaidLine :text="sent && t('routes.community.sent')" role="status" data-testid="route-report-sent" />
     <p v-if="unavailable && writing" role="alert">{{ t('routes.community.failed') }}</p>
     <component
         v-if="ReportDialog && viewer"

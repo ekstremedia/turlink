@@ -4,8 +4,9 @@ use laravel::db;
 use laravel::http::{Response, StatusCode};
 use laravel::prelude::*;
 use laravel::str::Uuid;
-use serde::{Deserialize, Serialize};
-use serde_json::json;
+use laravel::validation::invalid;
+use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::{Value, json};
 
 use super::route_answers::public_id;
 use super::route_plans::{body, lock, position};
@@ -31,6 +32,8 @@ struct Photo {
     photographer: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     review: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    description: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -48,14 +51,42 @@ struct Upload {
     lon: Option<f64>,
     lat: Option<f64>,
     method: Option<String>,
+    description: Option<String>,
 }
 
+/// The pin, the text, or both. A missing field is not the same as `null`: an app that knows nothing of descriptions
+/// sends the pin alone, and must not wipe out the text. An empty object is how it removes a pin.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Pin {
-    lon: Option<f64>,
-    lat: Option<f64>,
-    method: Option<String>,
+struct Change {
+    #[serde(default, deserialize_with = "given")]
+    lon: Option<Option<f64>>,
+    #[serde(default, deserialize_with = "given")]
+    lat: Option<Option<f64>>,
+    #[serde(default, deserialize_with = "given")]
+    method: Option<Option<String>>,
+    #[serde(default, deserialize_with = "given")]
+    description: Option<Option<String>>,
+}
+
+/// Runs only for a field that is there, so `null` comes through as an answer.
+fn given<'de, D: Deserializer<'de>, T: Deserialize<'de>>(field: D) -> Result<Option<T>, D::Error> {
+    T::deserialize(field).map(Some)
+}
+
+/// The most letters in a description. The column has the same limit.
+const DESCRIPTION: usize = 300;
+
+/// What the picture shows, in the walker's words, for those who cannot see it. It is one line, and blank is none.
+pub(super) fn described(text: Option<String>) -> laravel::Result<Option<String>> {
+    let text = text.map(|text| text.trim().to_owned()).filter(|text| !text.is_empty());
+    if text.as_ref().is_some_and(|text| text.chars().count() > DESCRIPTION) {
+        invalid!("description" => "api.error.out_of_range");
+    }
+    if text.as_ref().is_some_and(|text| text.contains(char::is_control)) {
+        invalid!("description" => "api.error.invalid");
+    }
+    Ok(text)
 }
 
 fn validate(lon: Option<f64>, lat: Option<f64>, method: Option<&str>) -> laravel::Result<()> {
@@ -105,7 +136,7 @@ pub async fn index(
         "SELECT jsonb_build_object('id',f.id,'lon',coalesce(p.lon,f.lon),'lat',coalesce(p.lat,f.lat),
                    'method',CASE WHEN p.uuid IS NULL THEN f.method ELSE 'manual' END)
                 || jsonb_strip_nulls(jsonb_build_object('place_id',p.uuid,'place_kind',coalesce(p.kind,f.place_kind),
-                    'review',f.review,'taken_at_ms',f.taken_at_ms,'photographer',
+                    'review',f.review,'taken_at_ms',f.taken_at_ms,'description',f.description,'photographer',
                     CASE WHEN f.photographer={username} THEN f.photographer END))
                 || CASE WHEN f.camera IS NULL THEN jsonb_build_object() ELSE jsonb_build_object('gps',f.camera) END
            FROM route_photos f LEFT JOIN trip_places p ON (p.trip_id,p.uuid)=(f.place_trip_id,f.place_id)
@@ -167,8 +198,10 @@ pub async fn store(
         lon,
         lat,
         method,
+        description,
     } = body(&request)?;
     validate(lon, lat, method.as_deref())?;
+    let description = described(description)?;
     let latest = laravel::now().timestamp().as_millisecond() + 86_400_000;
     laravel::abort_if(
         taken_at_ms.is_some_and(|ms| !(-5_364_662_400_000..=latest).contains(&ms)),
@@ -250,7 +283,7 @@ pub async fn store(
         .await?
         .or_abort(500)?;
         if count >= 30 || total >= 1000 {
-            laravel::validation::invalid!("photos" => "api.error.out_of_range");
+            invalid!("photos" => "api.error.out_of_range");
         }
         // Only an independent pin has coordinates of its own. An attached pin reads them from the place.
         let pin_lon = lon.filter(|_| place_id.is_none());
@@ -258,11 +291,13 @@ pub async fn store(
         let pin_method = method.as_deref().filter(|_| place_id.is_none());
         let saved = db::query!(
             "INSERT INTO route_photos(owner_id,kind,subject,target,edition,lon,lat,method,camera,file_id,taken_at_ms,photographer,
-                                      review,review_locale,place_kind,place_trip_id,place_id)
+                                      review,review_locale,place_kind,place_trip_id,place_id,description)
              VALUES({owner},{kind},{id},{target},{edition},{pin_lon},{pin_lat},{pin_method},{camera}::jsonb,{file},{taken_at_ms},
-                    {photographer},CASE WHEN {public} THEN 'pending' END,{locale},{place_kind},{place_trip_id},{place_id})
+                    {photographer},CASE WHEN {public} THEN 'pending' END,{locale},{place_kind},{place_trip_id},{place_id},
+                    {description})
              RETURNING id,{lon}::float8 AS lon,{lat}::float8 AS lat,{method}::text AS method,
-                       coalesce(place_kind,{attached_kind}) AS place_kind,place_id,taken_at_ms,review,photographer"
+                       coalesce(place_kind,{attached_kind}) AS place_kind,place_id,taken_at_ms,review,photographer,
+                       description"
         )
         .select_one_as::<Photo>()
         .await?
@@ -270,6 +305,16 @@ pub async fn store(
         Ok(private_json(StatusCode::CREATED, saved))
     })
     .await
+}
+
+/// What the walker sends of their own with a route.
+pub(super) struct Chosen<'a> {
+    /// The pictures.
+    pub photos: &'a [Uuid],
+    /// The words sent with a picture, by its id. An omitted description stays private.
+    pub descriptions: &'a Value,
+    /// The places that are shown, which a picture may belong to.
+    pub places: &'a [Uuid],
 }
 
 /// Only the selected pictures on this particular submission can become public. Keep an independent
@@ -280,16 +325,22 @@ pub(super) async fn submit(
     subject: Uuid,
     route: Uuid,
     edition: i64,
-    selected: &[Uuid],
-    places: &[Uuid],
+    chosen: Chosen<'_>,
 ) -> laravel::Result<()> {
+    let Chosen {
+        photos: selected,
+        descriptions,
+        places,
+    } = chosen;
     let ids = json!(selected);
     let visible = json!(places);
     let copied = db::query!(
-        "INSERT INTO route_photos(owner_id,kind,subject,target,edition,source_photo,lon,lat,method,file_id,image,thumbnail,taken_at_ms,photographer,place_kind)
+        "INSERT INTO route_photos(owner_id,kind,subject,target,edition,source_photo,lon,lat,method,file_id,image,thumbnail,taken_at_ms,photographer,place_kind,
+                                  description,review_locale)
          SELECT f.owner_id,'route',{route},'community',{edition},f.id,coalesce(p.lon,f.lon),coalesce(p.lat,f.lat),
                 CASE WHEN p.uuid IS NULL THEN f.method ELSE 'manual' END,f.file_id,f.image,f.thumbnail,
-                f.taken_at_ms,v.metadata->>'author',p.kind
+                f.taken_at_ms,v.metadata->>'author',p.kind,
+                {descriptions}::jsonb->>f.id::text,v.locale
            FROM route_photos f JOIN contributed_route_versions v ON v.id={edition}
            LEFT JOIN trip_places p ON (p.trip_id,p.uuid)=(f.place_trip_id,f.place_id)
           WHERE f.owner_id={owner} AND f.kind={kind} AND f.subject={subject}
@@ -307,16 +358,23 @@ pub(super) async fn submit(
     Ok(())
 }
 
-/// A marker correction never rewrites the camera's original GPS tags.
+/// Correct the pin or say what the photo shows. Neither rewrites the camera's original GPS tags.
+///
+/// A new text on a public photo waits for a reviewer, and the photo waits with it. That holds for one that was reviewed
+/// with its route too. To take a text away needs no approval, and a declined photo stays declined.
 pub async fn update(
     Authenticated(user): Authenticated<User>,
     Params(id): Params<String>,
     request: Request,
 ) -> laravel::Result<Response> {
     let (id, owner) = (trip_uuid(&id)?, user.id);
-    let Pin { lon, lat, method } = body(&request)?;
+    let change: Change = body(&request)?;
+    let describes = change.description.is_some();
+    let moves = !describes || change.lon.is_some() || change.lat.is_some() || change.method.is_some();
+    let description = described(change.description.flatten())?;
+    let (lon, lat, method) = (change.lon.flatten(), change.lat.flatten(), change.method.flatten());
     validate(lon, lat, method.as_deref())?;
-    {
+    if moves {
         let valid = db::query!(
             "SELECT f.place_id IS NULL AND f.place_kind IS NULL AND CASE WHEN {lon}::float8 IS NULL THEN f.kind <> 'route' ELSE f.target IS DISTINCT FROM 'community' OR EXISTS (
                 SELECT 1 FROM public_contributed_routes r WHERE r.route_id=f.subject
@@ -328,11 +386,26 @@ pub async fn update(
         .or_abort(404)?;
         laravel::abort_if(!valid, 422)?;
     }
+    // The review and the text change in one statement, so a decision in between sees either both or neither.
     let photo = db::query!(
-        "UPDATE route_photos SET lon={lon},lat={lat},method={method},updated_at=now()
-         WHERE id={id} AND owner_id={owner} AND place_kind IS NULL AND place_id IS NULL
-         RETURNING id,lon,lat,method,place_kind,place_id,taken_at_ms,review,
-           CASE WHEN photographer=(SELECT username FROM users WHERE id={owner}) THEN photographer END AS photographer"
+        "WITH changed AS (
+            UPDATE route_photos SET
+                lon=CASE WHEN {moves} THEN {lon}::float8 ELSE lon END,
+                lat=CASE WHEN {moves} THEN {lat}::float8 ELSE lat END,
+                method=CASE WHEN {moves} THEN {method}::text ELSE method END,
+                description=CASE WHEN {describes} THEN {description}::text ELSE description END,
+                review=CASE WHEN {describes} AND kind='route' AND review IS DISTINCT FROM 'rejected'
+                             AND {description}::text IS NOT NULL AND description IS DISTINCT FROM {description}::text
+                            THEN 'pending' ELSE review END,
+                updated_at=now()
+             WHERE id={id} AND owner_id={owner} AND (NOT {moves} OR place_kind IS NULL AND place_id IS NULL)
+             RETURNING id,owner_id,lon,lat,method,place_trip_id,place_id,place_kind,taken_at_ms,review,description,photographer)
+         SELECT f.id,coalesce(p.lon,f.lon) AS lon,coalesce(p.lat,f.lat) AS lat,
+                CASE WHEN p.uuid IS NULL THEN f.method ELSE 'manual' END AS method,
+                coalesce(p.kind,f.place_kind) AS place_kind,f.place_id,f.taken_at_ms,f.review,f.description,
+                CASE WHEN f.photographer=u.username THEN f.photographer END AS photographer
+           FROM changed f JOIN users u ON u.id=f.owner_id
+           LEFT JOIN trip_places p ON (p.trip_id,p.uuid)=(f.place_trip_id,f.place_id)"
     )
     .select_one_as::<Photo>()
     .await?
@@ -396,7 +469,7 @@ pub mod published {
         let revision = query.revision.filter(|v| !v.is_empty()).or_abort(422)?;
         let target = target(id, &revision).await?;
         let photos = db::query!(
-            "SELECT p.id,p.lon,p.lat,p.method,p.place_kind,NULL::uuid AS place_id,p.taken_at_ms,NULL::text AS review,
+            "SELECT p.id,p.lon,p.lat,p.method,p.place_kind,NULL::uuid AS place_id,p.taken_at_ms,NULL::text AS review,p.description,
                     CASE WHEN p.photographer=u.username THEN p.photographer END AS photographer
                FROM published_route_photos v JOIN route_photos p ON p.id=v.id
                JOIN users u ON u.id=p.owner_id WHERE v.subject={id} AND v.target={target}

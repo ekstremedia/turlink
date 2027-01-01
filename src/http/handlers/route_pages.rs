@@ -17,7 +17,7 @@ use super::{api::community_routes::FollowLine, profile, sessions};
 use crate::community_mail::preview::{HEIGHT, Preview, WIDTH};
 use crate::support::design::{CONTOUR_HEART, ICONS, ROUTES_CSS};
 use crate::support::locale::SITE_URL;
-use crate::support::public_pages::{PublicPage, sized_picture};
+use crate::support::public_pages::{PublicPage, REPOSITORY_URL, foot_links, sized_picture};
 use crate::support::route_catalogue::fold::fold;
 use crate::support::{Locale, community, map_link, place_names};
 
@@ -45,11 +45,11 @@ pub async fn index(locale: Locale, Query(query): Query<Directory>) -> laravel::R
     const PAGE: usize = 40;
     let take = (PAGE + 1) as i64;
     let mut rows = db::query!(
-        "SELECT route_id, title, activity, (metadata->>'distance_m')::float8
+        "SELECT route_id, title, locale, activity, (metadata->>'distance_m')::float8
            FROM public_route_pages WHERE {after}::uuid IS NULL OR route_id > {after}::uuid
           ORDER BY route_id LIMIT {take}"
     )
-    .select_as::<(Uuid, String, String, f64)>()
+    .select_as::<(Uuid, String, String, String, f64)>()
     .await?;
     let page = PublicPage::Routes;
     let next = (rows.len() > PAGE).then(|| {
@@ -62,8 +62,8 @@ pub async fn index(locale: Locale, Query(query): Query<Directory>) -> laravel::R
     rows.truncate(PAGE);
     let routes = rows
         .into_iter()
-        .map(|(id, title, activity, metres)| {
-            json!({"href":locale.path(&path(id, &title)), "title":title, "activity":activity_name(locale, &activity),
+        .map(|(id, title, source, activity, metres)| {
+            json!({"href":locale.path(&path(id, &title)), "title":title, "lang":source, "activity":activity_name(locale, &activity),
                "distance":distance(locale, metres)})
         })
         .collect::<Vec<_>>();
@@ -93,7 +93,7 @@ struct Route {
     licence: String,
     credit: Option<DbJson<Value>>,
     places: DbJson<Vec<Value>>,
-    photos: DbJson<Vec<Uuid>>,
+    photos: DbJson<Vec<Value>>,
     line: Option<FollowLine>,
     returning: bool,
     start: DbJson<[f64; 2]>,
@@ -111,8 +111,10 @@ pub async fn show(locale: Locale, Params(slug): Params<String>) -> laravel::Resu
                 route_credit(metadata->'credit', true) AS credit, metadata->'places' AS places, preview->0 AS start,
                 CASE WHEN metadata->>'ascent_m' IS NOT NULL THEN follow_line END AS line,
                 metadata->>'finish'='return_same_way' AS returning,
-                to_jsonb(ARRAY(SELECT id FROM published_route_photos WHERE subject={id} AND target='community'
-                               ORDER BY created_at DESC,id LIMIT 100)) AS photos
+                to_jsonb(ARRAY(SELECT jsonb_build_object('id',p.id,'lang',p.review_locale,'description',p.description)
+                                 FROM published_route_photos v JOIN route_photos p ON p.id=v.id
+                                WHERE v.subject={id} AND v.target='community'
+                                ORDER BY v.created_at DESC,v.id LIMIT 100)) AS photos
            FROM public_route_pages WHERE route_id={id}"
     )
     .select_one_as::<Route>()
@@ -207,11 +209,12 @@ fn reading(locale: Locale, address: &str, page: Value) -> View {
         "route_pages",
         data! {
             locale => locale.code(), languages => Locale::switcher(address),
-            t => locale.messages(&["nav.", "common.", "route_page.", "trip.story.", "routes.details.length",
+            t => locale.messages(&["nav.", "common.", "landing.github", "route_page.", "trip.story.", "routes.details.length",
                 "routes.community.", "gpx.graph.elevation.heading", "community.editor.grade"]),
             css => ROUTES_CSS.as_str(), contours => CONTOUR_HEART, icons => &*ICONS,
             home_href => locale.path("/"), login_href => locale.path(sessions::PATH),
             profile_href => locale.path(profile::PATH), directory => locale.path(PublicPage::Routes.path()),
+            foot => foot_links(PublicPage::Routes, locale), repository_href => REPOSITORY_URL,
             page => page,
         },
     )

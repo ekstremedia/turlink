@@ -1,0 +1,10 @@
+{# The same ways on from every plain page, in the same order. The list is `foot_links` in src/support/public_pages.rs.
+   Written without line breaks between the links: the front page's size is pinned (tests/landing.rs). -#}
+<footer class="quiet-foot wrap">
+    <nav aria-label="{{ t['nav.more'] }}">
+        {%- for link in foot %}<a href="{{ link.href }}">{{ link.label }}</a>{% endfor %}
+        {%- if repository_href is defined -%}
+        <a class="github" href="{{ repository_href }}" rel="noreferrer" aria-label="{{ t['landing.github'] }}" title="{{ t['landing.github'] }}">{% include "partials.github" %}</a>
+        {%- endif %}
+    </nav>
+</footer>
