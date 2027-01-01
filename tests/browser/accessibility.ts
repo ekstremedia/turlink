@@ -377,55 +377,79 @@ export function sideways(page: Page, within = 'body') {
     }, within);
 }
 
+/** The text spaced out as far as WCAG 1.4.12 lets a person do it. */
+const SPACED =
+    '* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; transition: none !important } p { margin-bottom: 2em !important }';
+
+/** What leaves the window to the side when the text is spaced out. The page is left as it was. */
+export async function sidewaysWhenSpaced(page: Page, within = 'body') {
+    const style = await page.addStyleTag({ content: SPACED });
+    const wide = await sideways(page, within);
+    await style.evaluate((element) => (element as HTMLStyleElement).remove());
+    return wide;
+}
+
 /**
  * The words that are cut off when a person spaces the text out as WCAG 1.4.12 lets them: lines of 1.5, letters 0.12 em and words
  * 0.16 em apart, and room after a paragraph. Only what was whole before counts. The page is left as it was.
  */
 export function clippedWhenSpaced(page: Page, within = 'body') {
-    return page.evaluate((within) => {
-        const cut = () => {
-            const found = new Map<Text, string>();
-            const walker = document.createTreeWalker(document.querySelector(within)!, NodeFilter.SHOW_TEXT);
-            for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
-                if (!node.data.trim()) continue;
-                const element = node.parentElement!;
-                if (element.closest('[data-map="host"], svg, .sr-only, [aria-hidden="true"], [inert], script, style'))
-                    continue;
-                if (!element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
-                const range = document.createRange();
-                range.selectNodeContents(node);
-                const box = range.getBoundingClientRect();
-                if (!box.width) continue;
-                for (let up: Element | null = element; up && up !== document.documentElement; up = up.parentElement) {
-                    const style = getComputedStyle(up);
-                    const edge = up.getBoundingClientRect();
-                    const across =
-                        /hidden|clip/.test(style.overflowX) && (box.right > edge.right + 2 || box.left < edge.left - 2);
-                    // The letters are lower than their line, so a line that sticks out a little has lost nothing.
-                    const down =
-                        /hidden|clip/.test(style.overflowY) && (box.bottom > edge.bottom + 4 || box.top < edge.top - 4);
-                    // What can be scrolled to is not lost.
-                    if (/auto|scroll/.test(style.overflowY + style.overflowX)) break;
-                    if (across || down) {
-                        found.set(
-                            node,
-                            `${node.data.trim().slice(0, 40)} (in ${up.tagName.toLowerCase()}.${String(up.className).slice(0, 40)})`,
-                        );
-                        break;
+    return page.evaluate(
+        ([within, spaced]) => {
+            const cut = () => {
+                const found = new Map<Text, string>();
+                const walker = document.createTreeWalker(document.querySelector(within)!, NodeFilter.SHOW_TEXT);
+                for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
+                    if (!node.data.trim()) continue;
+                    const element = node.parentElement!;
+                    if (
+                        element.closest(
+                            '[data-map="host"], svg, .sr-only, [aria-hidden="true"], [inert], script, style',
+                        )
+                    )
+                        continue;
+                    if (!element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+                    const range = document.createRange();
+                    range.selectNodeContents(node);
+                    const box = range.getBoundingClientRect();
+                    if (!box.width) continue;
+                    for (
+                        let up: Element | null = element;
+                        up && up !== document.documentElement;
+                        up = up.parentElement
+                    ) {
+                        const style = getComputedStyle(up);
+                        const edge = up.getBoundingClientRect();
+                        const across =
+                            /hidden|clip/.test(style.overflowX) &&
+                            (box.right > edge.right + 2 || box.left < edge.left - 2);
+                        // The letters are lower than their line, so a line that sticks out a little has lost nothing.
+                        const down =
+                            /hidden|clip/.test(style.overflowY) &&
+                            (box.bottom > edge.bottom + 4 || box.top < edge.top - 4);
+                        // What can be scrolled to is not lost.
+                        if (/auto|scroll/.test(style.overflowY + style.overflowX)) break;
+                        if (across || down) {
+                            found.set(
+                                node,
+                                `${node.data.trim().slice(0, 40)} (in ${up.tagName.toLowerCase()}.${String(up.className).slice(0, 40)})`,
+                            );
+                            break;
+                        }
                     }
                 }
-            }
-            return found;
-        };
-        const before = cut();
-        const style = document.createElement('style');
-        style.textContent =
-            '* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; transition: none !important } p { margin-bottom: 2em !important }';
-        document.head.append(style);
-        const after = cut();
-        style.remove();
-        return [...after].filter(([node]) => !before.has(node)).map(([, said]) => said);
-    }, within);
+                return found;
+            };
+            const before = cut();
+            const style = document.createElement('style');
+            style.textContent = spaced;
+            document.head.append(style);
+            const after = cut();
+            style.remove();
+            return [...after].filter(([node]) => !before.has(node)).map(([, said]) => said);
+        },
+        [within, SPACED] as const,
+    );
 }
 
 /**

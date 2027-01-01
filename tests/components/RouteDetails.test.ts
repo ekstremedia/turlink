@@ -3,7 +3,7 @@ import { beforeEach, expect, it, vi } from 'vite-plus/test';
 import { reactive, ref, shallowRef } from 'vue';
 import nb from '../../lang/nb.json';
 import RouteDetails from '../../resources/js/components/trip-editor/RouteDetails.vue';
-import { mountPage, nextTick } from './mount';
+import { easing, mountPage, nextTick } from './mount';
 import { dismissDialog } from './dialog';
 
 beforeEach(() => {
@@ -17,7 +17,7 @@ beforeEach(() => {
 });
 
 const marker = { lat: 61.013, lon: 8.803, name: 'Bench', sym: 'bench', desc: 'In the shade', ele: 53 };
-function setup() {
+function setup(walk?: object) {
     const map = { focusPlace: vi.fn(() => true), place: vi.fn() };
     const editing = {
         map: shallowRef(map),
@@ -42,7 +42,7 @@ function setup() {
         lon: [8.8, 8.8],
         distance: [0, 11_000],
     });
-    const host = mountPage(RouteDetails, { track, editing });
+    const host = mountPage(RouteDetails, { track, editing, walk });
     const by = (id: string) => host.querySelector<HTMLButtonElement>('[data-testid="' + id + '"]')!;
     const press = async (id: string) => {
         by(id).click();
@@ -305,4 +305,41 @@ it('reads how a place is put down with the map, puts it down with Enter there, a
     expect(editing.say).toHaveBeenLastCalledWith(nb['trip.page.removed']);
     own.remove();
     expect(host.querySelector('[data-row]')).toBeNull();
+});
+
+it('says the same refusal and the same failure again each time, also before the last words have gone', async () => {
+    const { host, press, editing, field, type } = setup({
+        stale: ref(false),
+        pendingCut: ref(false),
+        places: ref([]),
+    });
+    await press('write-walk');
+    const motion = easing();
+    const again = async (words: string) => {
+        const lines = new Set<Element>();
+        for (let time = 1; time <= 3; time++) {
+            host.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+            await vi.waitFor(() => {
+                const line = host.querySelector('form [role=alert]');
+                expect(line?.textContent!.trim()).toBe(words);
+                lines.add(line!);
+                expect(lines.size).toBe(time);
+            });
+        }
+    };
+    try {
+        type('input', '');
+        await nextTick();
+        field('input').focus();
+        await again(nb['trip.page.name_missing']);
+        type('input', 'Updated');
+        await nextTick();
+        await nextTick();
+        await motion.end();
+        editing.details.mockResolvedValue(false);
+        await again(nb['trip.page.failed_edit']);
+        expect(editing.details).toHaveBeenCalledTimes(3);
+    } finally {
+        motion.stop();
+    }
 });

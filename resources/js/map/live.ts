@@ -3,6 +3,7 @@
 // fetch this chunk (`tests/bundle/gpx.test.mjs` pins that). kart3d's map viewer is part of this chunk, not of the page.
 export { nameMap } from './strings';
 export { nameNear } from './near-name';
+export { panStep, turnStep } from './steps';
 export { fetchStyle, startLiveMap } from './live-map';
 export type { BaseLayer, LiveMap } from './live-map';
 

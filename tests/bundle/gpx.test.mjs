@@ -251,6 +251,10 @@ test('the maps are chunks of their own, reached only by a dynamic import from th
         assert.ok(manifest[walk].dynamicImports.includes(part));
         assert.ok(!withImports(walk).has(manifest[part].file));
     }
+    // The buttons that move the visitor's map come only to whoever asks for them.
+    const pad = manifest[visitor].dynamicImports.find((key) => manifest[key].name === 'MapPad');
+    assert.ok(pad);
+    assert.ok(!withImports(visitor).has(manifest[pad].file));
     // The photo gallery requests the live map only when the placement outline is expanded.
     const photos = 'resources/js/route-photos/RoutePhotos.vue';
     assert.deepEqual(reachedBy(LIVE).sort(alphabetical), [MAP_PAGE, preview, visitor, photos].sort(alphabetical));
@@ -373,8 +377,9 @@ test('trip view and editor load independently and readers skip the entire editin
         // field and reads the kind of each place. Node 22: 25,203 / 9,505.
         [shared, 25_330, 9_553],
         // Identify GPX places after reordering and only restore sharing consent at the original position. It says what became of
-        // a place, puts it down with Enter on the map and gives the focus back to its row: 15,068 / 5,585.
-        [manifest[shared].imports.find((key) => manifest[key].name === 'PlaceEditor'), 15_144, 5_613],
+        // a place, puts it down with Enter on the map and gives the focus back to its row: 15,068 / 5,585. The name field in it
+        // says the same refusal again when it comes again, and shows all of it in a low window: 15,179 / 5,625.
+        [manifest[shared].imports.find((key) => manifest[key].name === 'PlaceEditor'), 15_255, 5_653],
         // The saved walk editor keeps language and theme available during corrections. It moves a point with the arrow keys
         // and with buttons, says what was done and keeps the focus through it. Measured 25,137 / 9,316.
         [walk, 25_263, 9_363],

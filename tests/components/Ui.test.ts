@@ -396,4 +396,44 @@ describe('SaidLine', () => {
         await nextTick();
         expect([region.isConnected, region.textContent]).toEqual([true, '']);
     });
+
+    it.each(['alert', 'status'])(
+        'is a new line when the same words come again before the last have gone (%s)',
+        async (role) => {
+            // A refusal that comes at once finds the last one on its way out. Turned round, the same paragraph is not read again.
+            const said = ref<string | false>('Skriv et navn.');
+            const tick = ref(0);
+            const host = mountPage({
+                render: () => h(SaidLine as never, { text: said.value, role, 'data-tick': tick.value }),
+            });
+            const lines = () => [...host.querySelectorAll('p')];
+            const first = lines()[0]!;
+            const motion = easing();
+            try {
+                for (let time = 0, last = first; time < 2; time++, last = lines()[0]!) {
+                    said.value = false;
+                    await nextTick();
+                    await nextTick();
+                    expect(lines()).toEqual([last]);
+                    said.value = 'Skriv et navn.';
+                    await nextTick();
+                    expect(lines()).toHaveLength(1);
+                    expect(lines()[0]).not.toBe(last);
+                    expect([lines()[0]!.textContent, lines()[0]!.hasAttribute('inert')]).toEqual([
+                        'Skriv et navn.',
+                        false,
+                    ]);
+                }
+                // The end of the old way out takes nothing with it, and a page drawn anew says nothing anew.
+                const line = lines()[0]!;
+                await motion.end();
+                tick.value++;
+                await nextTick();
+                expect(lines()).toHaveLength(1);
+                expect(lines()[0]).toBe(line);
+            } finally {
+                motion.stop();
+            }
+        },
+    );
 });

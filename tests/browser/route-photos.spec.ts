@@ -568,6 +568,37 @@ test('review local pictures, move a missing pin and return to the refreshed map 
     );
 });
 
+test('Escape puts away a strip that the pointer opened, and not the route under it', async ({ page }) => {
+    await outings(page);
+    const id = uuid(ROUND.n);
+    const [lon, lat] = ROUND.line[Math.floor(ROUND.line.length / 2)]!;
+    const photos = [401, 402].map((n) => ({ id: uuid(n), lon, lat, method: 'gps' }));
+    const file = await jpeg(page, false);
+    await page.route('**/api/routes/' + id + '/photos?*', (route) => route.fulfill({ json: { photos } }));
+    await page.route('**/api/routes/photos/*/*', (route) =>
+        route.fulfill({ body: file.buffer, contentType: file.mimeType }),
+    );
+    await page.goto('/kart');
+    await liveMapReady(page);
+    await openFinder(page);
+    await page.getByTestId('route-row-' + id).click();
+    const strip = page.getByTestId('route-photo-strip');
+    const group = page.locator('.route-photo-marker[data-count="2"]');
+    await expect(group).toBeVisible();
+    // The strip opens over the marker, so `hover` would wait for a marker that is covered. The map may still be on its way.
+    await expect(async () => {
+        const box = (await group.boundingBox())!;
+        await page.mouse.move(0, 0);
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await expect(strip).toBeVisible({ timeout: 500 });
+    }).toPass();
+    expect(await strip.evaluate((one) => one.contains(document.activeElement))).toBe(false);
+    await page.keyboard.press('Escape');
+    await expect(strip).toHaveCount(0);
+    await expect(page.getByTestId('route-preview')).toBeVisible();
+    await expect(page).toHaveURL(/[?&]r=/);
+});
+
 test('a photo is opened, described, sent and left with the keyboard alone, and every step can be read', async ({
     page,
 }) => {
@@ -605,7 +636,9 @@ test('a photo is opened, described, sent and left with the keyboard alone, and e
     const thumbnails = page.getByTestId('photo-carousel').locator('.photo-row button');
     await expect(thumbnails).toHaveCount(2);
     // What is seen on the picture is read with it.
-    await expect(thumbnails.first()).toHaveAccessibleName('Bilde 1 av 2 ' + t('photos.pending'));
+    await expect(thumbnails.first()).toHaveAccessibleName(
+        new RegExp('^Bilde 1 av 2: [\\d,]+\\sk?m fra start ' + t('photos.pending') + '$'),
+    );
     await expect(thumbnails.nth(1)).toHaveAccessibleName(seen.description);
     const press = async (control: ReturnType<Page['locator']>) => {
         await control.focus();

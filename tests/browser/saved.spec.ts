@@ -747,6 +747,30 @@ async function fileCommand(page: Page, command: string) {
 
 const project = (page: Page, action: string) => page.locator(`dialog[open] [data-project="${action}"]`);
 
+test('a missing name is said whole in the lowest window, and again when it is still missing', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 256 });
+    await openPage(page);
+    await page.locator('[data-open="example"]').click();
+    await mapReady(page);
+    await fileCommand(page, 'save-as');
+    await project(page, 'name').fill('');
+    // What a screen reader hears is a line that is added.
+    await page.evaluate(() => {
+        const heard = ((window as unknown as { heard: string[] }).heard = []) as string[];
+        new MutationObserver((changes) => {
+            for (const node of changes.flatMap((change) => [...change.addedNodes]))
+                if (node instanceof Element && node.matches('[role=alert]')) heard.push(node.textContent!.trim());
+        }).observe(document.querySelector('dialog[open]')!, { childList: true, subtree: true });
+    });
+    const heard = () => page.evaluate(() => (window as unknown as { heard: string[] }).heard);
+    for (const times of [1, 2, 3]) {
+        await page.keyboard.press('Enter');
+        await expect.poll(heard).toEqual(Array(times).fill('Skriv et navn.'));
+        await expect(project(page, 'name')).toBeFocused();
+    }
+    await expect(page.locator('dialog[open] .field-error')).toBeInViewport({ ratio: 1 });
+});
+
 /** Accept a new name and wait for the write to complete before another command. */
 async function nameProject(page: Page, name: string) {
     await expect(project(page, 'name')).toBeFocused();

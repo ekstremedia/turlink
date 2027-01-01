@@ -311,7 +311,7 @@ the ends of each segment in place, including cuts. My tracks and the opened walk
 `trips/heat-trails.ts` keeps one drawing per distinct geometry. Only the lines, dots and counts reach MapLibre.
 `track-pointing.ts` and the public paths share a nearest-line hit test. Heatmap walks at a press use the same
 pages and short list as other walks. A new answer replaces each walk’s cut. A missing walk leaves the list,
-closing its card if selected. The heatmap draws each trail once in a thin stroke, from sky blue to red.
+closing its card if selected. The heatmap draws each trail once in a thin stroke, from dark blue to orange.
 Public routes use a deeper purple at their usual opacity to distinguish them from the four-walk colour.
 The ground keeps its original colours on both base maps. My tracks use solid green strokes with a white edge.
 

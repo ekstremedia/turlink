@@ -3957,7 +3957,9 @@ describe('the review', () => {
     it('has the playback controls in the card on a phone’s map that is low too, where two panes would lie over each other', async () => {
         vi.stubGlobal('matchMedia', (query: string) => ({
             // As in a window of 320 x 256: a laptop's at 400 %.
-            matches: query === '(max-height: 510px)' || query.includes('(max-width: 599.98px)'),
+            matches: ['(max-height: 510px)', '(max-width: 599.98px)', '(max-height: 300px)'].some((low) =>
+                query.includes(low),
+            ),
             addEventListener: () => {},
             removeEventListener: () => {},
         }));

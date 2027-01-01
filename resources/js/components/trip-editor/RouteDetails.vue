@@ -118,6 +118,8 @@ function submit() {
 async function apply() {
     const title = name.value.trim();
     const text = description.value.trim();
+    // The same failure twice is said twice.
+    error.value = '';
     if (
         (title === (props.track.title ?? '') && text === (props.track.description ?? '')) ||
         (await props.editing.details(title, text))
@@ -128,6 +130,7 @@ async function apply() {
 async function put(p: WalkPlace, deleting: boolean) {
     if (pending.value) return false;
     checking.value = true;
+    error.value = '';
     try {
         if (props.walk && !deleting) {
             const warning = await props.walk.placeWarning([p]);

@@ -545,13 +545,13 @@ const half = computed(() => {
 });
 /** A phone on its side. */
 const low = useMedia('(max-height: 510px)');
-/** Not even that: a laptop's window at 200 % and more. */
-const lowest = useMedia('(max-height: 340px)');
+/** No room for two panes at all: a small phone with its keyboard open, and a laptop's window at 400 %. */
+const cramped = useMedia('(max-width: 479.98px) and (max-height: 510px), (max-height: 300px)');
 /**
- * A wide map has the profile and actions in the card, and so has a map that is narrow and low, or very low: one column that
- * scrolls, where two panes would lie over each other. The trimmer always has the width of the foot.
+ * A wide map has the profile and actions in the card, and so has a cramped one: one column that scrolls, where two panes would
+ * lie over each other. The trimmer always has the width of the foot.
  */
-const joinedReview = computed(() => docked.value === low.value || lowest.value);
+const joinedReview = computed(() => (!docked.value && !low.value) || cramped.value);
 /** The radar's strip is one row where something else needs the room (R54). */
 const tight = computed(() => walking.value || following.value || ui.fullscreen || low.value);
 /** The layers panel reaches the radar's strip on a map this wide, alone and with the finder beside it. */

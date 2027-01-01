@@ -336,6 +336,9 @@ const shownFaults = computed(() => (tried.value ? faults.value : undefined));
 const extra = ref<HTMLDetailsElement>();
 /** Says under each field what is wrong with it, and goes to the first. */
 async function mend() {
+    // Away first: the same refusal twice is said twice.
+    tried.value = false;
+    await nextTick();
     tried.value = true;
     await nextTick();
     const { minutes, changes, ...before } = faults.value;

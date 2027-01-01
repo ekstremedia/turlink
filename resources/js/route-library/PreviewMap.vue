@@ -206,6 +206,10 @@ function show([engine, style]: Awaited<ReturnType<typeof load>>) {
             pendingFrame = false;
             frameSelection(duration());
         });
+        // A press looks there, for whoever cannot drag the map (WCAG 2.5.7). The next press of a double one zooms.
+        map.on('click', ({ lngLat, originalEvent }) => {
+            if (originalEvent.detail < 2) map?.easeTo({ center: lngLat, duration: duration() });
+        });
         // A narrower preview (phone rotation or a change of step) must still show both ends.
         map.on('resize', () => frameSelection(0));
         map.once('load', () => {

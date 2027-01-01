@@ -30,7 +30,15 @@ function mapPins(photos: PhotoPin[], selected = false) {
 describe('a selected route’s photo markers', () => {
     it('keeps pending thumbnails on the owner endpoint', () => {
         expect(publicPins([{ id: 'p', review: 'pending', method: 'manual', lat: 60, lon: 10 }])).toEqual([
-            { id: 'p', lat: 60, lon: 10, thumbnail: '/account/route-photos/p/thumbnail', pending: true },
+            {
+                id: 'p',
+                lat: 60,
+                lon: 10,
+                thumbnail: '/account/route-photos/p/thumbnail',
+                number: 1,
+                total: 1,
+                pending: true,
+            },
         ]);
     });
     it('maps the placed point, keeps unplaced photos off the line and never uses the original GPS', () => {
@@ -40,7 +48,7 @@ describe('a selected route’s photo markers', () => {
                 { id: 'a', method: 'manual', lon: 10, lat: 60, gps },
                 { id: 'b', method: null, lon: null, lat: null, gps },
             ]),
-        ).toEqual([{ id: 'a', lon: 10, lat: 60, thumbnail: '/api/routes/photos/a/thumbnail' }]);
+        ).toEqual([{ id: 'a', lon: 10, lat: 60, thumbnail: '/api/routes/photos/a/thumbnail', number: 1, total: 2 }]);
     });
 
     it('leaves room around groups and accounts for every visible photo even on a busy phone map', () => {
@@ -260,6 +268,60 @@ describe('a selected route’s photo markers', () => {
         cover.click();
         document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
         expect(cover.ariaExpanded).toBe('false');
+        remove();
+    });
+
+    it('puts away with Escape a strip the pointer opened, wherever the focus is, and leaves the next Escape to the route', () => {
+        const { remove, markers } = mapPins([localPin('a', 0), localPin('b', 0)]);
+        const follow = document.body.appendChild(document.createElement('button'));
+        const closeRoute = vi.fn();
+        document.addEventListener('keydown', closeRoute);
+        try {
+            for (const held of [follow, document.body]) {
+                follow.focus();
+                if (held !== follow) follow.blur();
+                markers()[0]!.parentElement!.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
+                expect(markers()[0]!.ariaExpanded).toBe('true');
+                press('Escape');
+                expect(markers()[0]!.ariaExpanded).toBe('false');
+                expect(document.activeElement).toBe(held);
+                expect(closeRoute).not.toHaveBeenCalled();
+            }
+            press('Escape');
+            expect(closeRoute).toHaveBeenCalledOnce();
+        } finally {
+            document.removeEventListener('keydown', closeRoute);
+            remove();
+        }
+    });
+
+    it('names a photo by its words, or by its number in the card and how far along the route it is', async () => {
+        const counted = (id: string, offset: number, number: number, more = {}) => ({
+            ...localPin(id, offset),
+            number,
+            total: 4,
+            ...more,
+        });
+        const { remove, markers, scene } = mapPins([
+            counted('a', 0, 1, { description: 'En bro' }),
+            counted('b', -0.3, 2, { alongM: 430 }),
+            counted('c', 0.2, 3, { pending: true }),
+            counted('d', 0.2, 4, { alongM: 1234 }),
+        ]);
+        const names = () => [...markers()].map((marker) => marker.ariaLabel?.replace(/\s+/g, ' '));
+        await vi.waitFor(() =>
+            expect(names()).toEqual([
+                'En bro',
+                'Bilde 2 av 4: 430 m fra start',
+                `Bilder (2) · ${nb['photos.pending']}`,
+            ]),
+        );
+        markers()[2]!.click();
+        const choices = [...scene.container.querySelectorAll('.photo-choice')];
+        expect(choices.map((choice) => choice.ariaLabel?.replace(/\s+/g, ' '))).toEqual([
+            `Bilde 3 av 4 · ${nb['photos.pending']}`,
+            'Bilde 4 av 4: 1,23 km fra start',
+        ]);
         remove();
     });
 });

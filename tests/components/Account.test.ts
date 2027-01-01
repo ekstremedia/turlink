@@ -3660,3 +3660,18 @@ describe('A form that gets no answer', () => {
         expect(document.activeElement).toBe(passkey);
     });
 });
+
+describe('the way to report what cannot be used', () => {
+    it('is in the foot of the profile and of Log in, where somebody who cannot get in needs it', () => {
+        const signedIn = { auth: { user: MARI }, passkeys: [], signIns: [], settings: SETTINGS, viewerId: 7 };
+        const pages = [
+            mountPage(Profile, { languages: LANGUAGES, ...signedIn, canReset: true }),
+            mountPage(Login, { languages: LANGUAGES, canRegister: true, canReset: true }, { messages: nb }),
+        ];
+        for (const host of pages) {
+            const link = host.querySelector('footer nav a[href$="/tilgjengelighet"]')!;
+            expect(link.textContent!.trim()).toBe(nb['nav.about_accessibility']);
+            expect(link.closest('nav')!.getAttribute('aria-label')).toBe(nb['nav.more']);
+        }
+    });
+});

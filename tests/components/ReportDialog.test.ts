@@ -202,6 +202,10 @@ it('answers an empty message at the field, with the focus there, and takes it ba
     expect(message.getAttribute('aria-invalid')).toBe('true');
     const line = document.getElementById(message.getAttribute('aria-describedby')!)!;
     expect(line.textContent!.trim()).toBe(nb['routes.community.message_missing']);
+    // The same refusal again is a new line, which is read again.
+    send();
+    await vi.waitFor(() => expect(line.isConnected).toBe(false));
+    expect(document.getElementById(line.id)!.textContent!.trim()).toBe(nb['routes.community.message_missing']);
     expect(routes).not.toHaveBeenCalled();
     await write('I');
     expect(message.hasAttribute('aria-invalid')).toBe(false);

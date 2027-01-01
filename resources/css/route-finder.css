@@ -788,8 +788,7 @@ button.route-fold-row:hover .route-fold-words > span {
 }
 /*
  * Whose data it is, last in the list. The two links are 44 px to press without a line of their own being 44 px high: the
- * dataset's word reaches up into the room above the sentence, the licence a little into the line above it
- * and down into the list's foot.
+ * dataset's word reaches up into the room above the sentence, and the licence down into the list's foot.
  */
 .route-credit {
     margin-top: 14px;
@@ -814,8 +813,8 @@ button.route-fold-row:hover .route-fold-words > span {
     text-decoration: underline;
 }
 .route-licence {
-    margin: -6px 0 -19px;
-    padding: 6px 0 19px;
+    margin: -1px 0 -24px;
+    padding: 1px 0 24px;
     color: var(--accent);
     text-decoration: underline;
     white-space: nowrap;

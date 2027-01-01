@@ -850,6 +850,11 @@ describe('submitting a route for review', () => {
         await click(by(host, 'route-next'));
         await vi.waitFor(() => expect(document.activeElement).toBe(name));
         expect(faultOf(name)).toBe(nb['community.editor.title_missing']);
+        const line = document.getElementById(name.getAttribute('aria-describedby')!)!;
+        await click(by(host, 'route-next'));
+        // The same refusal again is a new line, which is read again.
+        await vi.waitFor(() => expect(line.isConnected).toBe(false));
+        expect(faultOf(name)).toBe(nb['community.editor.title_missing']);
         // Enter in the field itself: the focus is there already, so the words have to be an alert.
         await change(name, 'Coast');
         expect(faultOf(name)).toBeUndefined();
@@ -1832,6 +1837,10 @@ describe('the private route library', () => {
         expect(field.getAttribute('aria-invalid')).toBe('true');
         const fault = document.getElementById(field.getAttribute('aria-describedby')!)!;
         expect(fault.textContent!.trim()).toBe(nb['community.editor.title_missing']);
+        // The same refusal again is a new line, which is read again.
+        await click(by(host, 'save-plan'));
+        await vi.waitFor(() => expect(fault.isConnected).toBe(false));
+        expect(document.getElementById(fault.id)!.textContent!.trim()).toBe(nb['community.editor.title_missing']);
         expect(api.mock.calls.length).toBe(sent);
         await change(field, 'Estuary');
         expect(field.hasAttribute('aria-invalid')).toBe(false);

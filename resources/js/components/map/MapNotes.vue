@@ -20,7 +20,7 @@ import { distanceKmText, runningTimeText } from '../../record/format';
 import type { Owner, TripRecord, WalkSummary as Totals } from '../../record/types';
 import AppIcon from '../ui/AppIcon.vue';
 import WalkSummary from '../WalkSummary.vue';
-import { cleanedText, type ScreenUi } from './screen';
+import { cleanedText, useMedia, type ScreenUi } from './screen';
 
 const props = defineProps<{
     ctl: Controller;
@@ -109,9 +109,9 @@ watch(
 /**
  * What is seen on the map and heard from here alone: that the position is back, whose note only goes; that it is lost while a
  * route is followed and nothing is recorded, which the bar shows (`FollowPair.vue`); and that a goal is reached, which goes by
- * itself. A refused position has a note of its own.
+ * itself. A refused position has a note of its own, and is heard from here when that note is all there is room for.
  */
-const heard = ref<'' | 'lost' | 'back' | 'reached'>('');
+const heard = ref<'' | 'lost' | 'back' | 'reached' | 'refused'>('');
 watch(
     () => props.ctl.state.recorder.error,
     (now, before) => {
@@ -290,10 +290,22 @@ watch(
     () => notes.value.map((note) => note.id),
     (ids) => (closed.value = closed.value.filter((id) => ids.includes(id))),
 );
+/** A map that the note of a refused position may fill (the same windows as in "Taking turns" in map.css). */
+const small = useMedia('(max-width: 599.98px) and (max-height: 420px), (max-height: 280px)');
 // A press that the refusal stops needs the note again: it alone says how to allow the position.
 watch(
     () => props.ctl.state.refusals,
-    () => (closed.value = closed.value.filter((id) => id !== 'permission')),
+    async () => {
+        closed.value = closed.value.filter((id) => id !== 'permission');
+        if (!small.value) return;
+        // The toast (`MapScreen.vue`, whose watcher runs before this one) has the note's first words and would lie over the
+        // others. It is told to a screen reader instead, anew at each press.
+        const words = t('map.note.no_permission');
+        props.ui.toasts.dismiss((toast) => toast.text === words);
+        heard.value = '';
+        await nextTick();
+        heard.value = 'refused';
+    },
 );
 const list = useTemplateRef<HTMLElement>('list');
 const drawn = useLeavingRows(
@@ -342,7 +354,9 @@ const visible = computed(() =>
                   ? t('map.note.no_position')
                   : heard === 'reached'
                     ? t('map.follow.reached')
-                    : ''
+                    : heard === 'refused'
+                      ? t('map.note.no_permission')
+                      : ''
         }}
     </p>
     <div ref="list" class="map-walk-notes" role="status" aria-atomic="false">

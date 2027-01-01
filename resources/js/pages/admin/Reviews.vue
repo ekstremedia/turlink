@@ -15,7 +15,7 @@ import {
     watch,
 } from 'vue';
 import { heldVisit } from '../../account';
-import { useAdminDates } from '../../admin';
+import { useAdminDates, usePinnedHeight } from '../../admin';
 import { adminRequest, behindTheDoor, LINE_TIMEOUT_MS } from '../../admin-requests';
 import AdminShell from '../../components/admin/AdminShell.vue';
 import AdminTable from '../../components/admin/AdminTable.vue';
@@ -157,16 +157,7 @@ const { shown: counted, leaving: unpicked } = useLeaving(
 );
 /** The pinned answers under a photo. What gets the focus is scrolled clear of them, however many rows their buttons need (WCAG 2.4.11). */
 const answers = useTemplateRef<HTMLElement>('answers');
-watch(answers, (bar, _, cleanup) => {
-    const dialog = bar?.closest('dialog');
-    if (!bar || !dialog || typeof ResizeObserver === 'undefined') return;
-    const sizes = new ResizeObserver(() => dialog.style.setProperty('--answers', `${bar.offsetHeight}px`));
-    sizes.observe(bar);
-    cleanup(() => {
-        sizes.disconnect();
-        dialog.style.removeProperty('--answers');
-    });
-});
+usePinnedHeight(answers, '--answers', (bar) => bar.closest('dialog'));
 // A restored pin stays pending until the placement tool checks the current route revision.
 const correction = ref<{ along_m: number; revision: string } | null>(null);
 const pendingPin = ref<typeof correction.value>(null);

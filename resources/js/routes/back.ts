@@ -23,7 +23,8 @@ export function useFinderBack(open: () => boolean, step: () => void) {
     }
     function popped(event: PopStateEvent) {
         if (!armed || event.state === null) return;
-        returningTo = location.href;
+        // Back to the same address brings no `hashchange`, and waiting for one would swallow the next link instead.
+        returningTo = closing && url === location.href ? '' : location.href;
         armed = false;
         event.stopImmediatePropagation();
         if (!closing && open()) step();

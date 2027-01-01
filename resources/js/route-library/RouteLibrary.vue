@@ -125,9 +125,16 @@ const untitled = ref(false);
 watch([title, mode], () => (untitled.value = false));
 function titled() {
     if (title.value.trim()) return true;
-    untitled.value = true;
-    void nextTick(() => desk.value?.querySelector<HTMLElement>('.plan-field input')?.focus());
+    void refuse();
     return false;
+}
+/** Away first: the same refusal twice is said twice. */
+async function refuse() {
+    untitled.value = false;
+    await nextTick();
+    untitled.value = true;
+    await nextTick();
+    desk.value?.querySelector<HTMLElement>('.plan-field input')?.focus();
 }
 function startTitle(key: string, initial: string) {
     title.value = titles.edit(key, { title: initial }).fields.title;

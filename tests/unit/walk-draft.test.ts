@@ -1,5 +1,5 @@
 // A draft addresses the immutable order of the full recording, including identical stationary fixes.
-import { ref } from 'vue';
+import { effectScope, nextTick, ref, watch } from 'vue';
 import { describe, expect, it, vi } from 'vite-plus/test';
 import nb from '../../lang/nb.json';
 import { keptTrack, previewOf, removeFrom, type Span } from '../../resources/js/components/trip-editor/line-preview';
@@ -231,6 +231,23 @@ describe('moving a saved walk point or marker', () => {
         expect(editing.busy.value).toBe(0);
         expect(editing.selected.value).toBe(1);
         draft.dispose();
+    });
+
+    it('takes a refusal away before it gives the same one again, so that it is heard again', async () => {
+        const { draft, editing } = await open();
+        const shown: string[] = [];
+        const scope = effectScope();
+        scope.run(() => watch(draft.notice, (now) => shown.push(now)));
+        // Only the first point would be left, and a walk has two.
+        for (let time = 0; time < 2; time++) {
+            editing.select(0);
+            expect(await editing.trimEndHere()).toBe(false);
+            await nextTick();
+        }
+        scope.stop();
+        draft.dispose();
+        const words = nb['trip.page.two'];
+        expect(shown).toEqual([words, '', words]);
     });
 
     it('can be opened again after a reading that failed', async () => {

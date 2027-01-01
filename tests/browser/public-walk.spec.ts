@@ -450,6 +450,67 @@ test('the walk, its layers, a graph, the password and the end of the link are ju
     expect([...imagery, ...foreign]).toEqual([]);
 });
 
+test('whoever cannot drag moves the map with single presses, by buttons fetched only when they are asked for', async ({
+    page,
+    baseURL,
+}) => {
+    const { imagery, foreign } = await stubImagery(page, baseURL!, false);
+    const fetched: string[] = [];
+    page.on('request', (request) => {
+        if (/MapPad/.test(request.url())) fetched.push(request.url());
+    });
+    await page.route('**/api/public-walk**', (route) => route.fulfill({ json: snapshot() }));
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(link);
+    const dot = page.locator('.walk-map .maplibregl-marker');
+    await expect(dot).toBeVisible();
+    await page.getByTestId('walk-follow').click();
+    expect(fetched).toEqual([]);
+    await page.getByTestId('walk-layers').click();
+    await page.getByTestId('walk-pad').click();
+    const pad = page.getByTestId('map-pad');
+    await expect(pad).toBeVisible();
+    await expect(page.getByTestId('walk-layers')).toBeFocused();
+    const left = async () => (await dot.boundingBox())!.x;
+    const before = await left();
+    await pad.getByRole('button', { name: 'Move right', exact: true }).click();
+    await expect.poll(left).toBeLessThan(before - 50);
+    await expect(page.getByTestId('walk-follow')).toHaveAttribute('aria-pressed', 'false');
+    await judge(page, 'the buttons that move the map');
+
+    // The device remembers them. They are whole and over none of the map's other controls, in full screen on the lowest map.
+    await page.reload();
+    for (const [width, height] of [
+        [390, 844],
+        [320, 568],
+        [740, 360],
+        [1280, 800],
+        [320, 256],
+    ] as const) {
+        await page.setViewportSize({ width, height });
+        if (height === 256) {
+            await expect(pad).toBeHidden();
+            await page.getByTestId('walk-full').click();
+        }
+        await expect(pad).toBeInViewport({ ratio: 1 });
+        await expect
+            .poll(() =>
+                pad.evaluate((one) => {
+                    const a = one.getBoundingClientRect();
+                    return [...document.querySelectorAll('.walk-tools, .walk-credits, .maplibregl-ctrl-attrib')]
+                        .filter((other) => other.getBoundingClientRect().height > 0)
+                        .filter((other) => {
+                            const b = other.getBoundingClientRect();
+                            return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+                        })
+                        .map((other) => other.className);
+                }),
+            )
+            .toEqual([]);
+    }
+    expect([...imagery, ...foreign]).toEqual([]);
+});
+
 test('a protected link asks for the walk password before it loads the map and forgets access on reload', async ({
     page,
     baseURL,

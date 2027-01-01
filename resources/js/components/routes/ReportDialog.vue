@@ -148,11 +148,13 @@ function attach(event: Event) {
 }
 async function add(chosen: File[]) {
     if (busy.value || !chosen.length) return;
+    error.value = '';
     if (photos.value.length + chosen.length > 3) {
+        // The same refusal twice is said twice.
+        await nextTick();
         error.value = t('routes.community.photo_limit');
         return;
     }
-    error.value = '';
     busy.value = true;
     const { signal } = life;
     try {
@@ -171,10 +173,16 @@ async function add(chosen: File[]) {
     }
 }
 
-function submit() {
+async function submit() {
     if (busy.value) return;
-    missing.value = !message.value.trim();
-    if (missing.value) return void nextTick(() => writing.value?.focus());
+    missing.value = false;
+    if (!message.value.trim()) {
+        // Away first: the same refusal twice is said twice.
+        await nextTick();
+        missing.value = true;
+        await nextTick();
+        return writing.value?.focus();
+    }
     // Enter in the date sends it too, and the fields are off meanwhile.
     void holdFocus(document.activeElement, save());
 }

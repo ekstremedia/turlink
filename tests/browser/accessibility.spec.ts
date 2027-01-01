@@ -1376,7 +1376,7 @@ test.describe('the map screen: dialogs, placing a zone, notes and the Satellite 
             await page.keyboard.press('Shift+Tab');
             await expect(page.locator('.map-canvas canvas')).toBeFocused();
             await expect(page.locator('.map-canvas canvas')).toHaveAccessibleDescription(
-                new RegExp(nb['map.about.keys']!.replaceAll(/[.+]/g, '\\$&')),
+                new RegExp(nb['map.about.keys']!.replaceAll(/[\\^$.*+?()[\]{}|]/g, '\\$&')),
             );
             const before = (await mapCentre(page))!;
             await page.keyboard.press('ArrowRight');

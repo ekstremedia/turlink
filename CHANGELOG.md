@@ -24,6 +24,9 @@ written as [Release notes](docs/changelog.md) says.
 
 - Move a point 10 m as well as 1 m at a press, and draw a route with Enter at the middle of the map (#98).
 
+- Move the map of a shared live walk with buttons, switched on under Layers. Close the photos on the map with Escape and keep
+  the route open. Read photos without a description with their number and how far along the route they are (#98).
+
 - Draw the heaviest rain darker on the radar, so that the levels differ without colour (#98).
 
 - Slide a route's card out as the card it was when it closes, with everything it says, instead of an empty panel in

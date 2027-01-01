@@ -212,5 +212,11 @@ function submit() {
                 </button>
             </div>
         </form>
+        <!-- Somebody who cannot get in needs it most: that page says how to report a fault. -->
+        <template #foot>
+            <nav :aria-label="t('nav.more')">
+                <a :href="path('/tilgjengelighet')">{{ t('nav.about_accessibility') }}</a>
+            </nav>
+        </template>
     </QuietShell>
 </template>

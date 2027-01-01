@@ -585,7 +585,7 @@ fn without_scripts(html: &str) -> String {
 }
 
 /// Every reading page can be found from every other, and its first link leads past the header (WCAG 2.4.1 and 2.4.5). The
-/// front page leaves the routes and accessibility out, which would give its links a third row on a phone. The map and the GPX tool have menus.
+/// front page leaves the routes out, which would give its links a third row on a phone. The map and the GPX tool have menus.
 #[laravel::test]
 async fn the_reading_pages_lead_to_one_another_from_the_foot(app: Application) {
     for (page, locale, address) in addresses() {

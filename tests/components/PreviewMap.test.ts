@@ -100,6 +100,17 @@ describe('the preview of a route in poor signal', () => {
         logged.mockRestore();
     });
 
+    it('looks at a place that is pressed, and leaves a double press to the zoom', async () => {
+        online = true;
+        mount();
+        await vi.waitFor(() => expect(makeMap).toHaveBeenCalledTimes(1));
+        const at = [10.005, 60.002];
+        view.fire('click', { lngLat: at, originalEvent: { detail: 2 } });
+        expect(view.moves).toEqual([]);
+        view.fire('click', { lngLat: at, originalEvent: { detail: 1 } });
+        expect(view.moves.map(({ how, to }) => [how, (to as { center: unknown }).center])).toEqual([['ease', at]]);
+    });
+
     it('asks for nothing once it is closed', async () => {
         mount();
         await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));

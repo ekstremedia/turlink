@@ -5,7 +5,7 @@
 // spec of that screen, with `judge`.
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { clippedWhenSpaced, faintControls, reach, sideways } from './accessibility';
+import { clippedWhenSpaced, faintControls, reach, sideways, sidewaysWhenSpaced } from './accessibility';
 import { documentationAddress, PASSWORD, register } from './accounts-support';
 import { administrator } from './administrator';
 import { databaseMissing, readMarker } from './database';
@@ -43,6 +43,7 @@ async function sweep(page: Page, addresses: string[]) {
         titles.set(title, address);
 
         faults.push(...(await sideways(page)).map((fault) => `${address}: ${fault}`));
+        faults.push(...(await sidewaysWhenSpaced(page)).map((fault) => `${address}: wide when spaced: ${fault}`));
         faults.push(...(await clippedWhenSpaced(page)).map((fault) => `${address}: cut when spaced: ${fault}`));
         for (const theme of ['light', 'dark']) {
             await page.evaluate((theme) => (document.documentElement.dataset.theme = theme), theme);

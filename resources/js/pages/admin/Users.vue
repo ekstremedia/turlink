@@ -18,7 +18,7 @@ import TextField from '../../components/TextField.vue';
 import AppDialog from '../../components/ui/AppDialog.vue';
 import { useI18n, type LanguageLink } from '../../i18n';
 import { useLeaving } from '../../motion';
-import { isEditable, useAdminDates, type Account } from '../../admin';
+import { isEditable, useAdminDates, usePinnedHeight, type Account } from '../../admin';
 
 type SortKey = 'name' | 'username' | 'email' | 'created' | 'last_seen' | 'trips' | 'status';
 type Direction = 'asc' | 'desc';
@@ -141,6 +141,9 @@ const { shown: ticked, leaving } = useLeaving(
     // "Clear" goes with what was ticked. Here the next choice begins.
     () => document.querySelector<HTMLElement>('thead [data-select] input'),
 );
+
+// What gets the focus is scrolled clear of the bar, however many rows its buttons need (WCAG 2.4.11).
+usePinnedHeight(selection, '--selection', () => document.documentElement);
 
 /**
  * The usernames the dialog says it deletes, in the table's order: those it was opened for, also

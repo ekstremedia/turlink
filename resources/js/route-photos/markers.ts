@@ -9,7 +9,7 @@ import type { I18n } from '../i18n';
 import { loadCommunityTexts } from '../community';
 import { giveFocus } from '../focus';
 import { canMove, depart, settled } from '../motion';
-import { photoWords } from './words';
+import { alongText, photoWords } from './words';
 import '../../css/route-photo-markers.css';
 
 export { default as PhotoCarousel } from './PhotoCarousel.vue';
@@ -61,19 +61,30 @@ export interface PhotoPin extends LatLon {
     thumbnail: string;
     /** What the photo shows, in the walker's words. */
     description?: string;
+    /** Which one it is among the route's, as the card under the map counts them. */
+    number?: number;
+    total?: number;
+    /** How many metres along the route, where that is known. */
+    alongM?: number;
     pending?: boolean;
     /** It was approved a moment ago, while it was on show. */
     mark?: Mark;
 }
 
+/** What a pin is called: the walker's words, or else its number and how far along the route it is. */
+function pinWords({ t, number: written }: I18n, pin: PhotoPin, number: number, total: number) {
+    return photoWords(t, pin, pin.number ?? number, pin.total ?? total, [alongText(t, written, pin.alongM)]);
+}
+
 /** Only visible, placed pins can appear automatically on a selected route. */
 export function publicPins(photos: Photo[], marks?: ReadonlyMap<string, Mark>): PhotoPin[] {
-    return photos.flatMap((photo) => {
+    return photos.flatMap((photo, i) => {
         const { id, method, lat, lon, description } = photo;
         if (!method || photo.place_kind) return [];
         const mark = marks?.get(id);
         const state = photo.review === 'pending' ? { pending: true } : mark && { mark };
-        return [{ id, lat, lon, thumbnail: thumbnail(photo), ...(description && { description }), ...state }];
+        const count = { number: i + 1, total: photos.length };
+        return [{ id, lat, lon, thumbnail: thumbnail(photo), ...count, ...(description && { description }), ...state }];
     });
 }
 
@@ -137,6 +148,8 @@ function expand(
     ids: string[],
     pins: Map<string, PhotoPin>,
     i18n: I18n,
+    /** The words for a photo, once they are here. */
+    words: () => I18n | undefined,
     open: (ids: string[]) => void,
     dismiss: () => void,
 ) {
@@ -160,15 +173,15 @@ function expand(
     // Reuse decoded thumbnails while stepping through a group in either direction.
     const seen = new Map<string, HTMLImageElement>();
     let start = 0;
-    let words: I18n | undefined;
     function labels() {
-        if (!words) return;
-        const { t } = words;
+        const told = words();
+        if (!told) return;
+        const { t } = told;
         previous.ariaLabel = t('community.photos.previous');
         next.ariaLabel = t('community.photos.next');
         slots.forEach((button, i) => {
             const number = start + i + 1;
-            const name = photoWords(t, pins.get(ids[number - 1]!)!, number, ids.length);
+            const name = pinWords(told, pins.get(ids[number - 1]!)!, number, ids.length);
             button.ariaLabel = [name, button.title].filter(Boolean).join(' · ');
         });
     }
@@ -198,11 +211,7 @@ function expand(
     next.onclick = turn(1);
     strip.onclick = (event) => event.stopPropagation();
     strip.onkeydown = (event) => {
-        if (event.key === 'Escape') {
-            event.preventDefault();
-            event.stopPropagation();
-            dismiss();
-        } else if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+        if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
             event.preventDefault();
             event.stopPropagation();
             const index = slots.indexOf(document.activeElement as HTMLButtonElement);
@@ -213,12 +222,6 @@ function expand(
         }
     };
     draw();
-    void loadCommunityTexts(i18n)
-        .then((texts) => {
-            words = texts;
-            labels();
-        })
-        .catch(() => {});
     const middle = anchor.getBoundingClientRect();
     anchor.append(strip);
     if (lift(strip)) {
@@ -253,8 +256,16 @@ export function showPins(
     let expanded: HTMLElement | undefined;
     let tray: HTMLElement | undefined;
     let redrawTray: (() => void) | undefined;
+    let words: I18n | undefined;
     function outside(event: Event) {
         if (!expanded?.contains(event.target as Node)) close();
+    }
+    /** Wherever the focus is: a strip that the pointer opened has it not, and the next Escape is the route's own. */
+    function escape(event: KeyboardEvent) {
+        if (event.key !== 'Escape') return;
+        event.preventDefault();
+        event.stopPropagation();
+        close();
     }
     function close() {
         if (!expanded || !tray) return;
@@ -270,13 +281,16 @@ export function showPins(
         expanded.classList.remove('expanded');
         button.ariaExpanded = 'false';
         document.removeEventListener('pointerdown', outside, true);
+        document.removeEventListener('keydown', escape, true);
         expanded = undefined;
     }
     // Reuse already decoded covers when groups split and rejoin.
     const covers = new Map<string, HTMLImageElement>();
     function clothe(button: HTMLButtonElement, ids: string[]) {
         dress(button, ids, pins, i18n);
-        const name = pins.get(ids[0]!)?.description ?? label;
+        const pin = pins.get(ids[0]!)!;
+        // Without its number until the words are here, and where it is shown apart from an album.
+        const name = words && pin.number ? pinWords(words, pin, pin.number, photos.length) : (pin.description ?? label);
         button.ariaLabel = [ids.length > 1 ? `${label} (${ids.length})` : name, button.title]
             .filter(Boolean)
             .join(' · ');
@@ -312,14 +326,23 @@ export function showPins(
             expanded = anchor;
             button.ariaExpanded = 'true';
             anchor.classList.add('expanded');
-            const { strip, draw } = expand(anchor, ids, pins, i18n, open, () => {
-                close();
-                button.focus({ preventScroll: true });
-            });
+            const { strip, draw } = expand(
+                anchor,
+                ids,
+                pins,
+                i18n,
+                () => words,
+                open,
+                () => {
+                    close();
+                    button.focus({ preventScroll: true });
+                },
+            );
             tray = strip;
             redrawTray = draw;
             if (focus) strip.querySelector<HTMLButtonElement>('.photo-choice')?.focus({ preventScroll: true });
             document.addEventListener('pointerdown', outside, true);
+            document.addEventListener('keydown', escape, true);
         }
         anchor.onpointerenter = (event) => {
             if (event.pointerType === 'mouse' && !event.buttons) reveal(false);
@@ -391,10 +414,19 @@ export function showPins(
             if (cover && cover.getAttribute('src') !== pin.thumbnail) cover.src = pin.thumbnail;
         }
         if (placed() !== before) draw();
+        name();
+    }
+    function name() {
         for (const { anchor, ids } of visible.values()) clothe(anchor.querySelector('button')!, ids);
         redrawTray?.();
     }
     draw();
+    void loadCommunityTexts(i18n)
+        .then((texts) => {
+            words = texts;
+            name();
+        })
+        .catch(() => {});
     map.on('movestart', close);
     map.on('move', move);
     map.on('moveend', draw);

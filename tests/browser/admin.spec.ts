@@ -6,7 +6,7 @@
 // says when there is none).
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { axeViolations, doubleLetters, judge, lowContrast, reach, sideways } from './accessibility';
+import { axeViolations, doubleLetters, judge, lowContrast, neverHidden, reach, sideways } from './accessibility';
 import { PASSWORD, register } from './accounts-support';
 import { administrator, grant } from './administrator';
 import { databaseMissing, readMarker } from './database';
@@ -144,8 +144,8 @@ async function lifecycle(page: Page) {
     await expect(page.getByText(t('admin.users.empty'))).toBeVisible();
 }
 
-/** Bans and deletes from the menu of a row, then deletes the rest of the list together, and stays on the list all along. */
-async function fromTheTable(page: Page) {
+/** Makes four accounts, and gives what the usernames of all four begin with. */
+async function fourAccounts(page: Page) {
     const prefix = `v${Date.now().toString(36)}${test.info().parallelIndex}`;
     for (const name of ['Anna', 'Berit', 'Carl', 'Dina']) {
         const status = await page.evaluate(
@@ -164,6 +164,12 @@ async function fromTheTable(page: Page) {
         );
         expect(status).toBe(201);
     }
+    return prefix;
+}
+
+/** Bans and deletes from the menu of a row, then deletes the rest of the list together, and stays on the list all along. */
+async function fromTheTable(page: Page) {
+    const prefix = await fourAccounts(page);
     const list = `/admin/brukere?q=${prefix}&sort=name`;
     const rows = page.locator('tbody [role="row"]');
     const row = (name: string) => rows.filter({ hasText: name });
@@ -322,6 +328,26 @@ for (const [width, height] of [
         expect(await sideways(page), 'the dashboard').toEqual([]);
     });
 }
+
+// The bar with what can be done to the ticked accounts grows as its buttons wrap, and the page keeps as much free (WCAG 2.4.11).
+test('with letters twice as large the bar of the ticked accounts hides nothing that gets the focus', async ({
+    page,
+}) => {
+    test.setTimeout(90_000);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await administrator(page);
+    await page.setViewportSize({ width: 360, height: 740 });
+    await doubleLetters(page);
+    const prefix = await fourAccounts(page);
+    await page.goto(`/es/admin/brukere?q=${prefix}&sort=name`);
+    await expect(page.locator('tbody [role="row"]')).toHaveCount(4);
+    await page.locator('tbody [data-select] input').first().check();
+    const bar = page.locator('.admin-selection');
+    await expect(bar).toBeVisible();
+    // Higher than what was once kept free for it.
+    expect((await bar.boundingBox())!.height).toBeGreaterThan(144);
+    await neverHidden(page, 'the accounts');
+});
 
 for (const [device, width] of [
     ['desktop', 1100],

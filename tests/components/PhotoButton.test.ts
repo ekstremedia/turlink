@@ -204,3 +204,19 @@ it('gives the focus to the next photo when the one it was opened from is gone', 
     await vi.waitFor(() => expect(document.activeElement).toBe(thumbs()[0]));
     expect(scene.container.querySelectorAll('.route-photo-marker')).toHaveLength(1);
 });
+
+it('says in the card and on the map which photo it is and how far along the route, where nobody described it', async () => {
+    const { host, scene } = await preview([
+        { ...first, description: 'En bro' },
+        { ...first, id: target.id, lon: 10.2 },
+        second,
+    ]);
+    const plain = (text?: string | null) => text?.replace(/\s+/g, ' ');
+    const row = () => [...host.querySelectorAll<HTMLImageElement>('.photo-row img')].map(({ alt }) => plain(alt));
+    // The second is far off the line, so nothing is said of where it is.
+    await vi.waitFor(() => expect(row()).toEqual(['En bro', 'Bilde 2 av 3', 'Bilde 3 av 3: 278 m fra start']));
+    scene.state.perDegree = 50_000;
+    scene.fire('moveend');
+    const names = [...scene.container.querySelectorAll('.route-photo-marker')].map((marker) => plain(marker.ariaLabel));
+    expect(names).toEqual(['En bro', 'Bilde 3 av 3: 278 m fra start']);
+});

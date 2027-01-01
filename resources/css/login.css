@@ -42,6 +42,8 @@
     font-size: min(2.75rem, 15vw);
     line-height: 1.04;
     letter-spacing: -0.05em;
+    /* A long word breaks rather than run out of the smallest window once the text is spaced out (WCAG 1.4.12). */
+    overflow-wrap: anywhere;
 }
 /* What a page of the forgotten password says before its fields, and after its button. */
 .enter-intro {

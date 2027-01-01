@@ -300,6 +300,12 @@
         grid-row-end: bar-end;
         padding-bottom: calc(12px + var(--safe-bottom));
     }
+    /* In a window as low as 400 % makes it, the map would leave it a slot of one line: it has all but a strip (map.css). */
+    @media (max-height: 340px) {
+        .map-screen > .live-profile {
+            max-height: calc(100dvh - var(--nav) - var(--safe-top) - var(--under) - 32px);
+        }
+    }
     /* The finder's is lighter than a floating card's own place (route-card.css), which it leaves from. */
     .map-screen > .live-profile[inert],
     .map-screen:where(:has(> .live-profile)) .map-finder[inert] {

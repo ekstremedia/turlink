@@ -6,7 +6,7 @@ import { loadCommunityTexts } from '../community';
 import { useI18n, type I18n } from '../i18n';
 import { thumbnail, type Photo } from './client';
 import type { Mark } from './marks';
-import { photoWords } from './words';
+import { alongText, photoWords } from './words';
 
 defineProps<{
     photos: Photo[];
@@ -14,6 +14,8 @@ defineProps<{
     marks?: ReadonlyMap<string, Mark>;
     /** What the place a photo is from is called, where that is known. */
     place?: (photo: Photo) => string | undefined;
+    /** How many metres along the route a photo is, by its id, where that is known. */
+    along?: ReadonlyMap<string, number>;
 }>();
 const emit = defineEmits<{ open: [id: string]; highlight: [id?: string] }>();
 const locale = useI18n();
@@ -88,7 +90,10 @@ function step(direction: number) {
                             decoding="async"
                             :alt="
                                 words
-                                    ? photoWords(words.t, photo, i + 1, photos.length, [place?.(photo)])
+                                    ? photoWords(words.t, photo, i + 1, photos.length, [
+                                          place?.(photo),
+                                          alongText(words.t, locale.number, along?.get(photo.id)),
+                                      ])
                                     : photo.description || locale.t('photos.button')
                             "
                         />

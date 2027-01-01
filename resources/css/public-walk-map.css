@@ -47,7 +47,8 @@
     text-align: center;
 }
 .walk-tools,
-.walk-layers {
+.walk-layers,
+.walk-pad {
     position: absolute;
     background: color-mix(in srgb, var(--surface) 95%, transparent);
     color: var(--ink);
@@ -57,6 +58,8 @@
     backdrop-filter: blur(13px);
 }
 .walk-tools {
+    /* Over the buttons that move the map, for the layers menu. */
+    z-index: 1;
     top: 12px;
     right: 12px;
     display: flex;
@@ -65,6 +68,18 @@
 .walk-map.expanded .walk-tools {
     top: max(12px, env(safe-area-inset-top));
     right: max(12px, env(safe-area-inset-right));
+}
+/* The buttons that move the map, beside the column of tools (46 px) and under their row in a short map. */
+.walk-pad {
+    top: 12px;
+    right: 66px;
+}
+.walk-map.expanded .walk-pad {
+    top: max(12px, env(safe-area-inset-top));
+    right: calc(max(12px, env(safe-area-inset-right)) + 54px);
+}
+.walk-pad .map-pad {
+    border-radius: inherit;
 }
 .walk-tools button {
     display: flex;
@@ -228,6 +243,34 @@
     .walk-layers {
         transform-origin: calc(100% + 8px) 22px;
         width: min(18rem, calc(100cqw - 298px));
+    }
+}
+@container (height < 360px) {
+    .walk-pad {
+        top: 66px;
+        right: 12px;
+    }
+    .walk-map.expanded .walk-pad {
+        top: calc(max(12px, env(safe-area-inset-top)) + 54px);
+        right: max(12px, env(safe-area-inset-right));
+    }
+    /* They reach down to the credits, which then keep to what is left beside them. */
+    .walk-pad ~ .walk-credits {
+        max-width: min(420px, 100cqw - 168px);
+    }
+    .walk-pad ~ .walk-credits .walk-credits-box {
+        flex-wrap: wrap;
+    }
+}
+@container (202px <= height < 236px) {
+    .walk-map:has(.walk-pad) .maplibregl-ctrl-bottom-right {
+        right: 150px;
+    }
+}
+/* No room for them: they are there in full screen, which their switch then opens, and when the details are folded. */
+@container (height < 202px) {
+    .walk-pad {
+        display: none;
     }
 }
 @container (height < 360px) and (width < 560px) {

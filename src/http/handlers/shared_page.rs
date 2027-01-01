@@ -150,6 +150,7 @@ pub async fn live(locale: Locale, tiles: Section<Tiles>, card: Option<String>) -
         "walk.",
         "map.live.place.",
         "map.tools.zoom_",
+        "map.pad.",
         "routes.community.add_friend",
         "friends.explain",
         "nav.register",

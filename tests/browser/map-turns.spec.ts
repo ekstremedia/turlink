@@ -4,7 +4,7 @@
 // are read whole (1.4.10). Where the parts stand is `map-layout.spec.ts`'s.
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { register } from './accounts-support';
 import { databaseMissing } from './database';
 import { openHalf } from './follow-support';
@@ -57,8 +57,9 @@ const covered = (page: Page) =>
             // A box or a range is drawn by what it stands in.
             const own = focus.matches('input') ? (focus.closest('label, .control') ?? focus.parentElement!) : focus;
             if (!seen(own)) problems.push(`${name(focus)} has the focus and is not seen`);
-            // A link in a sentence can be on two lines, which are two boxes.
-            const on = over(own, own.getClientRects()[0] ?? own.getBoundingClientRect());
+            // A link in a sentence can be on two lines, which are two boxes, and the first may be an empty one at a line's end.
+            const [box] = [...own.getClientRects()].sort((a, b) => b.width * b.height - a.width * a.height);
+            const on = over(own, box ?? own.getBoundingClientRect());
             if (on.length > 3) problems.push(`${name(focus)} has the focus under ${[...new Set(on)].join(', ')}`);
         }
         const scale = document.querySelector<HTMLElement>('.map-scale > *');
@@ -312,3 +313,174 @@ for (const size of SIZES) {
         }
     });
 }
+
+/** Starts a walk, puts the last note away, and loses the position while `what` has the focus: a note comes by itself. */
+async function losePosition(page: Page, what: Locator) {
+    await page.getByTestId('map-record').press('Enter');
+    await page.getByTestId('map-zone-offer-skip').press('Enter');
+    await page.getByTestId('map-browser-note').locator('.map-note-close').press('Enter');
+    await expect(page.locator('.map-walk-notes .map-note')).toHaveCount(0);
+    await what.focus();
+    await page.context().setGeolocation(null);
+    await expect(page.locator('.map-walk-notes')).toContainText(t('map.note.no_position'), { timeout: 15_000 });
+    // As long as a part takes to step aside.
+    await page.waitForTimeout(400);
+}
+
+for (const size of [
+    [320, 256],
+    [320, 568],
+    [390, 400],
+    [390, 600],
+] as const)
+    test.describe(`a note that comes by itself at ${size.join('x')}`, () => {
+        test.use({ permissions: ['geolocation'], geolocation: HERE, reducedMotion: 'reduce' });
+        for (const part of ['map-pad', 'map-weather', 'map-credits-button'])
+            test(`leaves the focus in ${part}, which steps aside when the focus has gone`, async ({
+                page,
+                context,
+                baseURL,
+            }) => {
+                await steadyGeolocation(context);
+                await emptyCatalogue(page);
+                await openMap(page, baseURL!, size);
+                const pad = await askForPad(page);
+                const what = part === 'map-pad' ? pad.getByRole('button').last() : page.getByTestId(part);
+                await losePosition(page, what);
+                await expect(what).toBeFocused();
+                if (SHOTS) await page.screenshot({ path: `${SHOTS}/turns-${size.join('x')}-kept-${part}.png` });
+                // In sight, and over whatever it shares its place with: the note is behind it, and looks out at its round corners.
+                const whole = await what.evaluate((one) => {
+                    const { left, top, width, height } = one.getBoundingClientRect();
+                    return [0.02, 0.5, 0.98].every(
+                        (at) =>
+                            one.contains(document.elementFromPoint(left + width * at, top + height / 2)) &&
+                            one.contains(document.elementFromPoint(left + width / 2, top + height * at)),
+                    );
+                });
+                expect(whole).toBe(true);
+                await page.locator('.map-walk-notes .map-note-close').focus();
+                if (part === 'map-pad') await expect(pad).toBeHidden();
+                await page.waitForTimeout(400);
+                expect(await covered(page)).toEqual([]);
+            });
+    });
+
+for (const size of [
+    [320, 256],
+    [360, 300],
+    [320, 568],
+] as const)
+    test(`a refused position is said once at ${size.join('x')}, and nothing lies over how to allow it`, async ({
+        page,
+        baseURL,
+    }) => {
+        await emptyCatalogue(page);
+        await openMap(page, baseURL!, size);
+        const words = t('map.note.no_permission');
+        for (let press = 0; press < 2; press++) {
+            await page.getByTestId('map-locate').press('Enter');
+            const note = page.getByTestId('map-permission-note');
+            await expect(note).toBeVisible();
+            // The browser's answer brings the note. A press after it is answered too: in the toast, or for a screen reader alone
+            // where that has no room.
+            await expect(
+                page.locator('.map-toast-region, [data-testid="map-heard"]').filter({ hasText: words }),
+            ).toHaveCount(press);
+            await page.waitForTimeout(400);
+            const on = await note.evaluate((one) => {
+                const { left, top, right, bottom } = one.getBoundingClientRect();
+                return [...document.querySelectorAll('.app-toast')]
+                    .map((toast) => toast.getBoundingClientRect())
+                    .some((box) => box.left < right && box.right > left && box.top < bottom && box.bottom > top);
+            });
+            expect(on).toBe(false);
+        }
+    });
+
+test.describe('the sheet of a followed route', () => {
+    test.use({ permissions: ['geolocation'], geolocation: HERE, reducedMotion: 'reduce' });
+    for (const [width, height, letters] of [
+        [320, 256, 16],
+        [360, 300, 16],
+        [740, 360, 32],
+        [390, 844, 32],
+    ] as const)
+        test(`leaves the weather free of the credits at ${width}x${height}, letters of ${letters} px`, async ({
+            page,
+            context,
+            baseURL,
+        }) => {
+            await steadyGeolocation(context);
+            const browser = await context.newCDPSession(page);
+            await browser.send('Page.setFontSizes', { fontSizes: { standard: letters } });
+            await outings(page, MANY);
+            await openMap(page, baseURL!, [width, height]);
+            await page.getByTestId('map-find').press('Enter');
+            await page.getByTestId(`route-row-${uuid(11)}`).press('Enter');
+            await page.getByTestId('route-follow').press('Enter');
+            await openHalf(page, 'route');
+            // One line more, as with a warning on the map.
+            await page
+                .locator('.map-credits-button > span')
+                .first()
+                .evaluate((one) => one.prepend('Varsel: Varsom.no', document.createElement('br')));
+            await page.waitForTimeout(400);
+            const apart = await page.evaluate(() => {
+                const chip = document.querySelector('.map-weather')!.getBoundingClientRect();
+                const credits = document.querySelector('.map-credits-button')!;
+                if (!credits.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return 'hidden';
+                const range = document.createRange();
+                range.selectNodeContents(credits);
+                return [...range.getClientRects()].every((box) => box.top >= chip.bottom || box.left >= chip.right);
+            });
+            expect(apart).toBe(height > 400 ? true : 'hidden');
+            await page.getByTestId('map-pair-route').press('Enter');
+            await expect(page.getByTestId('map-credits-button')).toBeVisible();
+        });
+});
+
+for (const [width, height, room] of [
+    [375, 667, true],
+    [390, 664, true],
+    [360, 640, false],
+    [390, 844, true],
+    [320, 568, false],
+] as const)
+    test(`the buttons for moving the map ${room ? 'stand in the strip' : 'have no room'} between a walk’s card and its controls at ${width}x${height}`, async ({
+        page,
+        baseURL,
+    }) => {
+        const missing = databaseMissing();
+        test.skip(missing !== null, missing ?? '');
+        await page.setViewportSize({ width: 390, height: 844 });
+        await emptyCatalogue(page);
+        await register(page, t);
+        const trip = randomUUID();
+        await seedTrip(page, trip, 'Prøveturen', routeFrom(START, 30));
+        await openMap(page, baseURL!, [width, height]);
+        const pad = await askForPad(page);
+        await page.getByTestId('map-find').press('Enter');
+        await showOwnWalks(page);
+        await page.getByTestId(`map-trip-${trip}`).press('Enter');
+        await expect(page.getByTestId('map-review-controller')).toBeVisible();
+        // As long as they take to step aside.
+        await page.waitForTimeout(400);
+        await expect(pad).toBeVisible({ visible: room });
+        if (SHOTS) await page.screenshot({ path: `${SHOTS}/turns-${width}x${height}-walk-pad.png` });
+        if (!room) return;
+        const on = await pad.evaluate((one) => {
+            const { left, top, right, bottom } = one.getBoundingClientRect();
+            return [
+                ...document.querySelectorAll(
+                    '.map-review, .map-review-controller, .map-tools, .map-credits-button, .map-header',
+                ),
+            ]
+                .filter((other) => {
+                    const box = other.getBoundingClientRect();
+                    return box.left < right && box.right > left && box.top < bottom && box.bottom > top;
+                })
+                .map((other) => other.className);
+        });
+        expect(on).toEqual([]);
+    });

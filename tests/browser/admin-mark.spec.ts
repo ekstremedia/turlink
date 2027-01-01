@@ -737,6 +737,19 @@ test('walking Mark accepts friends and shares the whole walk with each open map 
         // The phone keeps the profile open while the other viewer watches the list.
         await second.getByTestId('friends-list').locator('[data-testid^="friend-profile-"]').click();
         await expect(second.getByTestId('live-friend-profile')).toBeVisible();
+        // At 400 % it has more than one line to read in, its button is whole, and the map keeps a strip.
+        for (const [width, height] of [
+            [320, 256],
+            [360, 300],
+        ] as const) {
+            await second.setViewportSize({ width, height });
+            await expect
+                .poll(async () => (await second.getByTestId('live-friend-profile').boundingBox())!.height)
+                .toBeGreaterThan(150);
+            await expect(second.getByTestId('live-friend-close')).toBeInViewport({ ratio: 1 });
+            expect((await second.getByTestId('map-canvas').boundingBox())!.height).toBeGreaterThan(24);
+        }
+        await second.setViewportSize({ width: 390, height: 844 });
         await action(panel, 'stop-sharing').click();
         await expect(panel.getByText(t('admin.notice.mark_stopped_sharing'))).toBeVisible({ timeout: 30_000 });
         const before = await fixes(panel);

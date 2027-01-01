@@ -56,14 +56,24 @@ const numbers = computed(() =>
 );
 
 const root = useTemplateRef<HTMLElement>('root');
-// On a phone the toast and this card share a column. A long trip name can wrap at any text size.
+/** The buttons for moving the map (`MapPad.vue`), with a little air over and under them. */
+const PAD_STRIP = 146;
+// On a phone the toast, the buttons for moving the map and this card share a column. A long trip name can wrap at any text size,
+// and what stands at the foot has the same letters: both are measured, and the styles ("Taking turns" in map.css) use it.
 watch(root, (card, _, cleanup) => {
     const screen = card?.closest<HTMLElement>('.map-screen');
     if (!card || !screen || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(() => screen.style.setProperty('--review-height', card.offsetHeight + 'px'));
-    observer.observe(card);
+    const foot = screen.querySelector<HTMLElement>('.map-foot');
+    const observer = new ResizeObserver(() => {
+        screen.style.setProperty('--review-height', card.offsetHeight + 'px');
+        const strip = foot ? foot.offsetTop - card.offsetTop - card.offsetHeight : 0;
+        screen.dataset.reviewStrip = strip < PAD_STRIP ? 'low' : 'free';
+    });
+    // The map's own height too: it moves the foot, and not the card.
+    for (const part of [card, foot, card.parentElement]) if (part) observer.observe(part);
     cleanup(() => {
         observer.disconnect();
+        delete screen.dataset.reviewStrip;
         screen.style.removeProperty('--review-height');
     });
 });

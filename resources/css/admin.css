@@ -291,13 +291,13 @@
     box-shadow: var(--lift);
 }
 /* In sight while the list scrolls, unless it would take half of the window. What gets the focus is scrolled clear of it, also
-   on a phone, where its buttons stand over each other. */
+   on a phone, where its buttons stand over each other: `Users.vue` measures the bar. */
 @media (min-height: 481px) {
     .admin-selection {
         position: sticky;
     }
     html:has(.admin-selection) {
-        scroll-padding-bottom: 144px;
+        scroll-padding-bottom: calc(var(--selection, 118px) + 26px);
     }
 }
 /* Whom a dialog is about: one account, or all that are selected. */

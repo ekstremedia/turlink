@@ -23,7 +23,7 @@ export interface PhotoDraft {
 // One route, one active position. Neither the photo grid nor the full image loads with the map.
 import type { useDialogDraft } from '../dialog-draft';
 import { atMarker } from './place';
-import { DESCRIPTION_LENGTH, oneLine, photoWords } from './words';
+import { alongText, DESCRIPTION_LENGTH, oneLine, photoWords } from './words';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, useTemplateRef, watch } from 'vue';
 import PhotoMap from './PhotoMap.vue';
 import { loadCommunityTexts } from '../community';
@@ -34,7 +34,6 @@ import SaidLine from '../components/ui/SaidLine.vue';
 import { giveFocus, holdFocus } from '../focus';
 import { useI18n, type I18n } from '../i18n';
 import { canMove, settled } from '../motion';
-import { distanceKmText, metresText } from '../record/format';
 import { libraryAccount } from '../route-library/account';
 import { routeDrawing } from '../trips/geometry';
 import {
@@ -199,13 +198,7 @@ const placed = computed(() => {
 });
 const drawing = computed(() => routeDrawing(props.route.lines, 128, 12));
 const pin = computed(() => placed.value && drawing.value?.project(placed.value.lon, placed.value.lat));
-const distance = computed(() => {
-    const m = placed.value?.alongM ?? 0;
-    if (!Number.isFinite(m)) return '';
-    return t('community.photos.distance', {
-        distance: m < 1000 ? metresText(m, base.number) : distanceKmText(m, base.number),
-    });
-});
+const distance = computed(() => alongText(t, base.number, placed.value?.alongM ?? 0));
 
 // The same gallery also opens from individual place pins. Each is its own publication target.
 function draftKey() {
@@ -511,6 +504,8 @@ async function choose() {
     if (body.value) body.value.scrollTop = 0;
     problem.value = progress.value = '';
     if (files.length + mine.value.length > MAX_PHOTOS) {
+        // The same refusal twice is said twice.
+        await nextTick();
         problem.value = t('community.photos.limit');
         return;
     }

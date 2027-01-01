@@ -3,7 +3,7 @@
 // and the automatic draft has its own restore/remove controls. This dialog loads on first use.
 import { computed, nextTick, ref, shallowRef, useId, useTemplateRef, watch } from 'vue';
 import { useDialogDraft } from '../dialog-draft';
-import { giveFocus, holdFocus } from '../focus';
+import { giveFocus, holdFocus, keepInSight } from '../focus';
 import type { SavedCopy } from '../gpx/saved';
 import type { StoredInfo } from '../gpx/storage';
 import { useI18n } from '../i18n';
@@ -109,12 +109,20 @@ watch(deleting, async (item, was) => {
 async function submit() {
     const value = name.value.trim();
     if (!value) {
+        // Away first: the same refusal twice is said twice.
+        missing.value = false;
+        await nextTick();
         missing.value = true;
         await nextTick();
-        return field.value?.focus();
+        const input = field.value;
+        if (!input) return;
+        input.focus();
+        // In the lowest windows the message would end below the edge of the dialog.
+        return void keepInSight(input, document.getElementById(problemId) ?? input);
     }
     if (taken.value || busy.value || sending.value) return;
     sending.value = true;
+    failed.value = false;
     const save =
         view.value === 'copy' ? props.keep.duplicate : view.value === 'save-as' ? props.keep.saveAs : props.keep.save;
     failed.value = !(await save(value));
@@ -126,12 +134,14 @@ async function submit() {
 }
 
 async function saveAndContinue() {
+    failed.value = false;
     failed.value = !(await props.keep.save());
     if (!failed.value && !projectDirty.value) emit('close', true);
 }
 
 async function remove() {
     if (!deleting.value) return;
+    failed.value = false;
     failed.value = !(await props.keep.deleteProject(deleting.value.id, deleting.value.savedAt));
     if (!failed.value) deleting.value = null;
 }

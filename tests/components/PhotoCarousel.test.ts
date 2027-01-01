@@ -92,15 +92,16 @@ it('steps by one thumbnail including spacing and removes the arrows when the pan
 it('calls a photo by its words, its number or its place, and reads the state that is seen', async () => {
     const host = mountPage(PhotoCarousel, {
         photos: [{ id: 'a', description: 'En bro over elva' }, { id: 'b' }, { id: 'c', review: 'pending' }],
+        along: new Map([['c', 430]]),
         busy: true,
         place: ({ id }: { id: string }) => (id === 'b' ? 'Testkilden' : undefined),
     });
     const buttons = [...host.querySelectorAll<HTMLButtonElement>('.photo-row button')];
     await vi.waitFor(() =>
-        expect(buttons.map((button) => button.querySelector('img')!.alt)).toEqual([
+        expect(buttons.map((button) => button.querySelector('img')!.alt.replace(/\s+/g, ' '))).toEqual([
             'En bro over elva',
             'Bilde 2 av 3: Testkilden',
-            'Bilde 3 av 3',
+            'Bilde 3 av 3: 430 m fra start',
         ]),
     );
     expect(buttons.some((button) => button.hasAttribute('aria-label'))).toBe(false);

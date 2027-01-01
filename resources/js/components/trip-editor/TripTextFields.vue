@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // The owner page and both draft editors share the same labels and character limits.
 import { nextTick, ref, useId, useTemplateRef, watch } from 'vue';
+import { keepInSight } from '../../focus';
 import { useI18n } from '../../i18n';
 import SaidLine from '../ui/SaidLine.vue';
 const { t } = useI18n();
@@ -17,10 +18,20 @@ watch(name, (now) => now.trim() && (missing.value = false));
 /** Whether the form can be saved. A walk without a name cannot: the field says so, and has the keyboard. */
 function check() {
     if (!props.required || name.value.trim()) return true;
+    void refuse();
+    return false;
+}
+/** Takes the message away first, so that the same refusal twice is said twice (`SaidLine`), and shows all of it in a low window. */
+async function refuse() {
+    missing.value = false;
+    await nextTick();
     heard.value = document.activeElement === input.value;
     missing.value = true;
-    void nextTick(() => input.value?.focus());
-    return false;
+    await nextTick();
+    const field = input.value;
+    if (!field) return;
+    field.focus();
+    void keepInSight(field, document.getElementById(id) ?? field);
 }
 defineExpose({ check });
 </script>

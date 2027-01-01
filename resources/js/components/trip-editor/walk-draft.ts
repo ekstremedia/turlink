@@ -1,6 +1,6 @@
 // A recorded walk uses the file editor's selection, map, profile and worker. The server owns cuts and breaks.
 // History keeps ranges and individual moves on the original revision, never a second line per step.
-import { computed, markRaw, ref, shallowReactive, shallowRef, type InjectionKey } from 'vue';
+import { computed, markRaw, nextTick, ref, shallowReactive, shallowRef, type InjectionKey } from 'vue';
 import { createTripCursor } from '../../gpx/cursor';
 import { createEditing, DIRECTIONS, NUDGE_M, type Direction } from '../../gpx/editing';
 import { offsetPlace } from '../../gpx/hit';
@@ -185,9 +185,12 @@ export function createWalkDraft(owner: WalkOwner, i18n: I18n, close: (submit?: b
     function change(action: () => Promise<boolean>) {
         if (!idle() || !ready.value) return Promise.resolve(false);
         busy.value++;
+        const said = notice.value;
         notice.value = '';
         const work = (async () => {
             try {
+                // A refusal can come at once. Away first, the same one twice is said twice.
+                if (said) await nextTick();
                 return await action();
             } catch {
                 return problem(0);

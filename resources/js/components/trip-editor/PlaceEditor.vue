@@ -135,11 +135,13 @@ function same(a: WalkPlace, b: WalkPlace) {
 async function save(p: WalkPlace, deleting = false, picked?: { lat: number; lon: number }) {
     if (locked.value) return;
     const at = picked ?? (mode.value === 'position' ? props.map?.centre() : p);
+    error.value = '';
     if (!at) {
+        // The same failure twice is said twice.
+        await nextTick();
         error.value = t('trip.page.failed_edit');
         return;
     }
-    error.value = '';
     saving.value = true;
     let unchanged = false;
     try {

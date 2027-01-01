@@ -72,13 +72,13 @@ One row for each requirement: the 48 and, marked 2.2, the six new ones. **Met** 
 
 | | Requirement | Level | Web | Android | iPhone |
 | --- | --- | --- | --- | --- | --- |
-| 1.1.1 | Non-text content | A | Met. Icons have words, a photo has the text its owner wrote or what is known of it, and the map has a sentence and a list of routes | Not tested | Not tested |
+| 1.1.1 | Non-text content | A | Met. Icons have words, a photo has the text its owner wrote or a number and, where known, its place, and the map has a sentence and a list of routes | Not tested | Not tested |
 | 1.2.1 | Audio-only and video-only | A | Not relevant: no sound or video | Not tested | Not tested |
 | 1.2.2 | Captions | A | Not relevant: no video | Not tested | Not tested |
 | 1.2.5 | Audio description | AA | Not relevant: no video | Not tested | Not tested |
 | 1.3.1 | Info and relationships | A | Met. Headings, lists, groups of boxes and one `<main>` | Not tested | Not tested |
 | 1.3.2 | Meaningful sequence | A | Met. The order in the page is the order on the screen | Not tested | Not tested |
-| 1.3.3 | Sensory characteristics | A | Met. No instruction points at a shape or a place alone | Not tested | Not tested |
+| 1.3.3 | Sensory characteristics | A | Met. No instruction points at a shape, a colour or a place alone | Not tested | Not tested |
 | 1.3.4 | Orientation | AA | Met. Nothing locks the screen | Not tested | Not tested |
 | 1.3.5 | Identify input purpose | AA | Met. Name, username, email, password and code can be filled in by the browser | Not tested | Not tested |
 | 1.4.1 | Use of colour | A | Met. Levels have a number or a word, and the steps of the heatmap and the radar differ in lightness too | Not tested | Not tested |
@@ -92,8 +92,8 @@ One row for each requirement: the 48 and, marked 2.2, the six new ones. **Met** 
 | 1.4.13 | Content on hover or focus | AA | Met. Escape closes a tooltip, and the pointer can rest on it | Not tested | Not tested |
 | 2.1.1 | Keyboard | A | Met. Everything, also moving a point and placing a zone | Not tested | Not tested |
 | 2.1.2 | No keyboard trap | A | Met. Escape leaves every dialog | Not tested | Not tested |
-| 2.1.4 | Character key shortcuts | A | Met. Single letters act only while the map has the focus | Not tested | Not tested |
-| 2.2.1 | Timing adjustable | A | Met. A sign-in lasts 24 hours from the last use. Administration asks again after two hours and keeps what was typed | Not tested | Not tested |
+| 2.1.4 | Character key shortcuts | A | Met. Single letters act only while the map, a button on it or the selected point has the focus | Not tested | Not tested |
+| 2.2.1 | Timing adjustable | A | Met. A browser stays signed in for 400 days after its last use. Administration asks again after two hours and keeps what was typed | Not tested | Not tested |
 | 2.2.2 | Pause, stop, hide | A | Met. The words on the front page have a pause button, and drawings come to rest | Not tested | Not tested |
 | 2.3.1 | Three flashes | A | Met. Nothing flashes | Not tested | Not tested |
 | 2.4.1 | Bypass blocks | A | Met. The first stop on every page skips to the content | Not tested | Not tested |
@@ -104,11 +104,11 @@ One row for each requirement: the 48 and, marked 2.2, the six new ones. **Met** 
 | 2.4.6 | Headings and labels | AA | Met | Not tested | Not tested |
 | 2.4.7 | Focus visible | AA | Met. A ring of 3 px, in two tones over the map | Not tested | Not tested |
 | 2.4.11 | Focus not obscured | AA 2.2 | Met. Fixed bars make room for the control that has the focus | Not tested | Not tested |
-| 2.5.1 | Pointer gestures | A | Met. Buttons to move, turn and zoom the map | Not tested | Not tested |
+| 2.5.1 | Pointer gestures | A | Met. Buttons to move, turn and zoom the map, switched on in its settings. The small map for publishing a route has zoom, and a press centres it | Not tested | Not tested |
 | 2.5.2 | Pointer cancellation | A | Met. Nothing happens before the finger lets go | Not tested | Not tested |
 | 2.5.3 | Label in name | A | Met | Not tested | Not tested |
 | 2.5.4 | Motion actuation | A | Not relevant: shaking or tilting does nothing | Not tested | Not tested |
-| 2.5.7 | Dragging movements | AA 2.2 | Met. Step buttons or a press for every drag | Not tested | Not tested |
+| 2.5.7 | Dragging movements | AA 2.2 | Met. Step buttons or a press for every drag, also on the map of a shared live walk | Not tested | Not tested |
 | 2.5.8 | Target size | AA 2.2 | Met. We use 44 px. The requirement is 24 | Not tested | Not tested |
 | 3.1.1 | Language of page | A | Met | Not tested | Not tested |
 | 3.1.2 | Language of parts | AA | Met. Norwegian warnings and what walkers write are marked where the language is known | Not tested | Not tested |
@@ -116,7 +116,7 @@ One row for each requirement: the 48 and, marked 2.2, the six new ones. **Met** 
 | 3.2.2 | On input | A | Met | Not tested | Not tested |
 | 3.2.3 | Consistent navigation | AA | Met. One order in every header and foot | Not tested | Not tested |
 | 3.2.4 | Consistent identification | AA | Met | Not tested | Not tested |
-| 3.2.6 | Consistent help | A 2.2 | Met. Accessibility and the way to report a fault are in the foot, and under Help and About | Not tested | Not tested |
+| 3.2.6 | Consistent help | A 2.2 | Met. Accessibility, which says how to report a fault, is in the foot of the reading pages, the profile and Log in, in About on the map and in Help in the GPX tool, always in the same order | Not tested | Not tested |
 | 3.3.1 | Error identification | A | Met. A fault stands at its field and is read out | Not tested | Not tested |
 | 3.3.2 | Labels or instructions | A | Met | Not tested | Not tested |
 | 3.3.3 | Error suggestion | AA | Met | Not tested | Not tested |

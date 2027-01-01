@@ -819,6 +819,7 @@ function destroy(event: Event) {
             <nav :aria-label="t('nav.more')">
                 <a :href="path('/personvern')">{{ t('nav.about_privacy') }}</a>
                 <a :href="path('/vilkar')">{{ t('nav.about_terms') }}</a>
+                <a :href="path('/tilgjengelighet')">{{ t('nav.about_accessibility') }}</a>
             </nav>
             <div class="me-outs">
                 <button type="button" class="me-out" :disabled="leaving" @click="logout">
