@@ -1319,6 +1319,7 @@
     "mail.routes.subject": "Turforslagene dine kan bli synlige i søkemotorer",
     "mail.routes.body": "Hvert turforslag du har publisert på TurLink får en egen side som søkemotorer kan finne. Det du har delt anonymt, vises fortsatt uten navn.",
     "mail.routes.withdraw": "Vil du fjerne en tur? Logg inn, åpne Mine ruter, velg Mine turforslag og trykk på Trekk tilbake. Siden forsvinner med en gang. Søkemotorer og andre tjenester kan beholde kopier en stund.",
+    "changelog.note.heat_colours": "Varmekartet viser hvor ofte du har gått en sti, fra lyseblått til rødt.",
     "changelog.note.map_routes": "Trykk på en turrute på kartet for å åpne den. Går flere ruter samme vei, kan du bla mellom dem.",
     "changelog.note.dialog_drafts": "Lukker du et dialogvindu ved et uhell, er det du skrev der fortsatt når du åpner det igjen.",
     "changelog.note.route_pages": "Du kan lese turforslag og se bilder og høydeprofil uten å åpne kartet.",

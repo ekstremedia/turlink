@@ -1319,6 +1319,7 @@
     "mail.routes.subject": "Your published routes may appear in search results",
     "mail.routes.body": "Each route you have published on TurLink will have a page that search engines can find. Anonymous routes will still appear without your name.",
     "mail.routes.withdraw": "To remove a route, sign in, open My routes, choose My submissions and select Withdraw. The page disappears immediately. Search engines and other services may keep copies for a while.",
+    "changelog.note.heat_colours": "The heatmap shows how often you’ve walked each trail, from sky blue to red.",
     "changelog.note.map_routes": "Tap a walking route on the map to open it. Where several routes share a trail, you can page through them.",
     "changelog.note.dialog_drafts": "If you close a dialog by mistake, what you typed is still there when you reopen it.",
     "changelog.note.route_pages": "You can read about a route and see its photos and elevation profile without opening the map.",

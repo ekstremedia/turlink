@@ -123,13 +123,17 @@ test('a selected public route dims heat without clearing the walks or changing e
     const heatStrength = () =>
         page.getByTestId('map-canvas').evaluate((host) => {
             const { map } = (host as any)[Symbol.for('turlink.live-map')];
-            return map.getPaintProperty('heat-cells', 'line-layer-opacity') as number;
+            return [
+                map.getPaintProperty('heat-cells', 'line-layer-opacity'),
+                map.getPaintProperty('heat-visits', 'circle-opacity'),
+                map.getPaintProperty('heat-visits', 'circle-stroke-opacity'),
+            ];
         });
     await layers.click();
     await heat.click();
     await layers.click();
     await walksLoaded();
-    await expect.poll(heatStrength).toBe(1);
+    await expect.poll(heatStrength).toEqual([1, 1, 1]);
 
     await page.getByTestId('map-find').click();
     const row = page.getByTestId(`route-row-${outingId(ROUND.n)}`);
@@ -137,8 +141,7 @@ test('a selected public route dims heat without clearing the walks or changing e
     await expect(page.getByTestId('route-preview-title')).toHaveText(ROUND.name);
     await expect.poll(() => sourceData(page, 'found-route')).not.toBeNull();
     await walksLoaded();
-    await expect.poll(heatStrength).toBeGreaterThan(0);
-    await expect.poll(heatStrength).toBeLessThan(1);
+    await expect.poll(heatStrength).toEqual([0.32, 0.32, 0.32]);
     await layers.click();
     await expect(page.getByTestId('map-tracks')).toHaveAttribute('aria-checked', 'true');
     await expect(heat).toHaveAttribute('aria-checked', 'true');
@@ -147,7 +150,7 @@ test('a selected public route dims heat without clearing the walks or changing e
     await expect(row).toBeVisible();
     await page.getByTestId('map-finder-close').click();
     await walksLoaded();
-    await expect.poll(heatStrength).toBe(1);
+    await expect.poll(heatStrength).toEqual([1, 1, 1]);
 });
 
 test('pressing a marker opens the review: the numbers, the line on the map, a handle that moves the dot and play', async ({
@@ -290,10 +293,19 @@ test('the heatmap draws trails and single visits, and says so when a view is too
                 .getLayersOrder()
                 .filter((id: string) => id.startsWith('heat-'))
                 .map((id: string) => map.getLayer(id).type),
+            scale: map.getPaintProperty('heat-cells', 'line-color'),
             tracks: map.getPaintProperty('my-tracks', 'line-dasharray'),
         };
     });
-    expect(style.heat).toEqual(['circle', 'line', 'line', 'line', 'line']);
+    expect(style.heat).toEqual(['circle', 'line']);
+    const colours = ['#37a6ff', '#3677e8', '#7057d1', '#b143a3', '#e83563', '#ef2f35', '#eb2e12'];
+    expect(style.scale.filter((value: unknown) => typeof value === 'string' && value.startsWith('#'))).toEqual(colours);
+    const legend = await page
+        .getByTestId('map-heat-legend')
+        .evaluate((el) => getComputedStyle(el, '::before').backgroundImage);
+    expect(legend.match(/rgb\([^)]+\)/g)).toEqual(
+        colours.map((hex) => 'rgb(' + [...Buffer.from(hex.slice(1), 'hex')].join(', ') + ')'),
+    );
     expect(style.tracks).toBeUndefined();
     const visits = (await sourceData(page, 'heat-cells'))!.features!;
     expect(visits.map((visit) => visit.geometry.type).sort()).toEqual(['LineString', 'Point']);
@@ -303,7 +315,7 @@ test('the heatmap draws trails and single visits, and says so when a view is too
         .poll(() =>
             page.getByTestId('map-canvas').evaluate((host) => {
                 const { map } = (host as any)[Symbol.for('turlink.live-map')];
-                return ['heat-edge', 'heat-cells', 'heat-visits'].every(
+                return ['heat-cells', 'heat-visits'].every(
                     (id) => map.queryRenderedFeatures({ layers: [id] }).length > 0,
                 );
             }),

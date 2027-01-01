@@ -9,7 +9,7 @@
  *   --friend-line  the selected live walk and its marker border
  *   --follow        the route being followed (R27), wide, and its sign in the bar
  *   --walk          one's own walk: its line, its sign in the bar, and the position's dot, ring and heading
- *   --heat-*        the seven walk counts in the heatmap (R30), its light edge and the routes under it
+ *   --heat-*        the seven walk counts in the heatmap (R30), the visit dots’ rims and the routes under it
  *   --record-button the amber Record trip button and its dark text (the theme's --primary is green in the light theme)
  *   --map-paper-ink the dark ink of the scale bar and the credits' line, of the ring round the full-screen sign and of the words
  *                   along a followed route
@@ -28,15 +28,15 @@
     --friend-line: #007766;
     --follow: #a21f8e;
     --walk: #1668c8;
-    --heat-edge: #fbfdf8;
+    --heat-visit-edge: #fbfdf8;
     --heat-route: #4e6358;
-    --heat-low: #7139ac;
-    --heat-two: #b026c9;
-    --heat-three: #d61fa8;
-    --heat-mid: #f0246e;
-    --heat-six: #f5333f;
-    --heat-eight: #fa4b1e;
-    --heat-high: #ff7d00;
+    --heat-low: #37a6ff;
+    --heat-two: #3677e8;
+    --heat-three: #7057d1;
+    --heat-mid: #b143a3;
+    --heat-six: #e83563;
+    --heat-eight: #ef2f35;
+    --heat-high: #eb2e12;
     --yr-blue: #00b9f1;
     --yr-ink: #00769e;
     --record-button: #ffc162;

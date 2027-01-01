@@ -10,7 +10,8 @@ how it should look in [design.md](design.md).
 Every rule has a number, which comments, tests and the apps cite. A number never moves to another rule and is never used
 again. The gaps are numbers with no rule, and R47 is withdrawn. Where the Android code says R44 of smoothed heights it
 means R48, and where it says R46 of a trip that is not sent it means R50. A rule holds for every client unless it is
-marked **[web]** or **[app]**. The apps are separate projects, so a rule that changes here has to be changed there too.
+marked **[web]**, **[app]** (both apps), **[Android]** or **[iPhone]**. The apps are separate projects, so a rule
+that changes here has to be changed there too.
 
 If you read only some of it, read the rules that protect people: R11 (nothing recorded is lost), R19 to R21 (hidden
 zones), R24 (whose walks a device shows and sends) and R46 (what the weather is told about a place).
@@ -422,10 +423,13 @@ Ask for `trips/heat?lines=1` in a region rounded out on a 0.25-degree grid, the 
 zone. Lower the request zoom until the entire region fits 64 tiles a side. No requests while recording or paused.
 Reuse the same lines across zoom levels. The server rounds local bends for the heatmap. Use those same curves
 for drawing, highlighting and hit testing. Draw each part separately with rounded ends and the same thin strokes at every count.
-One, two, three, four, six, eight and twelve or more walks use #7139ac, #b026c9, #d61fa8, #f0246e, #f5333f,
-#fa4b1e and #ff7d00. Give them a light edge and a narrow glow. Turn routes grey and keep the place names above
-the lines. **[web]** Leave both base maps unchanged. **[app]** Soften the ground except on satellite.
-Show the colour scale under the switch.
+Turn routes grey, keep the place names above the lines and show the matching colour scale under the switch.
+
+- **[web]** **[Android]** Draw one line without an outline or glow. Leave the base map unchanged.
+  Use 1.1 px at zoom 6 through 2.4 px at zoom 16 (dp on Android). One, two, three, four, six, eight and twelve
+  or more walks use #37a6ff, #3677e8, #7057d1, #b143a3, #e83563, #ef2f35 and #eb2e12.
+- **[iPhone]** Use #7139ac, #b026c9, #d61fa8, #f0246e, #f5333f, #fa4b1e and #ff7d00 for the same counts.
+  Give them a light edge and a narrow glow. Soften the ground except on satellite.
 
 Pointing shows the name, date and distance. Use the same card and short list as R39. A walk that is also in My
 tracks appears once. Opening it shows its usual review. No pointer location leaves the device. Remove the walks

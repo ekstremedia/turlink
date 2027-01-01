@@ -1319,6 +1319,7 @@
     "mail.routes.subject": "Tus rutas publicadas podrán aparecer en los buscadores",
     "mail.routes.body": "Cada ruta que hayas publicado en TurLink tendrá una página que los buscadores podrán encontrar. Las rutas anónimas seguirán sin mostrar tu nombre.",
     "mail.routes.withdraw": "Para eliminar una ruta, inicia sesión, abre Mis rutas, elige Mis propuestas y pulsa Retirar. La página desaparece de inmediato. Los buscadores y otros servicios pueden guardar copias durante un tiempo.",
+    "changelog.note.heat_colours": "El mapa de calor muestra con qué frecuencia has recorrido cada sendero, del azul cielo al rojo.",
     "changelog.note.map_routes": "Toca una ruta a pie en el mapa para abrirla. Si varias rutas comparten un sendero, puedes pasar de una a otra.",
     "changelog.note.dialog_drafts": "Si cierras un cuadro de diálogo por error, lo que escribiste seguirá ahí cuando vuelvas a abrirlo.",
     "changelog.note.route_pages": "Puedes leer la descripción de una ruta y ver sus fotos y su perfil de elevación sin abrir el mapa.",

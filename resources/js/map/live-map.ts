@@ -46,7 +46,7 @@ import { courseLayer, type Course } from './course';
 import { framePlaces, type Lines } from './frame';
 import { clearOf, panesOver } from './room';
 import { canMove, EASE, settled as easedOut, SMALL_MS } from '../motion';
-import { HEAT_LAYERS, HEAT_SOURCE, heatLayers, heatStrength } from './heat-layers';
+import { HEAT_LAYERS, HEAT_SOURCE, heatLayers } from './heat-layers';
 import { layerFade } from './layer-fade';
 import { trackPointing, type PointedTrack, type TrackWords } from './track-pointing';
 import {
@@ -389,7 +389,7 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
             colour('--heat-six'),
             colour('--heat-eight'),
             colour('--heat-high'),
-            colour('--heat-edge'),
+            colour('--heat-visit-edge'),
         ] as const,
     };
     let atMinZoom = false;
@@ -761,7 +761,7 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
             });
         }
         fades ??= {
-            heat: layerFade(map, HEAT_LAYERS, { full: (id) => heatStrength(id, quietHeat) }),
+            heat: layerFade(map, HEAT_LAYERS, { full: () => (quietHeat ? 0.32 : 1) }),
             review: layerFade(map, [`${REVIEW_SOURCE}-casing`, REVIEW_SOURCE]),
             followed: layerFade(map, [`${FOLLOW_SOURCE}-casing`, FOLLOW_SOURCE, WALKED_SOURCE]),
         };
