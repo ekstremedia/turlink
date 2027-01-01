@@ -14,6 +14,7 @@ import {
     searches,
 } from './route-finder-support';
 import { previewAnswer } from '../../resources/js/routes/contract';
+import { backdrop } from './dialog';
 import { nextTick } from './mount';
 import { accountWith, setupMap } from './map-support';
 import { shareSheetSource } from '../../resources/js/components/map/share-sheet-source';
@@ -396,8 +397,16 @@ describe('walker routes', () => {
             nb['routes.community.changed'],
         );
         expect(id(host, 'route-more-report')).toBeNull();
-        id(host, 'route-more-menu')!.closest('dialog')!.dispatchEvent(new MouseEvent('click'));
+        const menu = id(host, 'route-more-menu')!.closest('dialog')!;
+        // A click without a press and release on the backdrop must leave the menu open.
+        menu.dispatchEvent(new MouseEvent('click'));
         await nextTick();
+        expect(menu.open).toBe(true);
+        expect(id(host, 'route-more')!.getAttribute('aria-expanded')).toBe('true');
+        backdrop(menu);
+        await nextTick();
+        expect(menu.open).toBe(false);
+        expect(id(host, 'route-more')!.getAttribute('aria-expanded')).toBe('false');
         const messages = id(host, 'route-messages')!;
         await press(id(messages, 'route-report-open'));
         await vi.waitFor(() => expect(id(host, 'route-report-message')).not.toBeNull());
@@ -474,6 +483,13 @@ describe('walker routes', () => {
         await nextTick();
         // The browser closes the dialog by it, which it does only where nobody has taken the key.
         expect([pressed.defaultPrevented, !!id(host, 'route-preview')]).toEqual([false, true]);
+        const menu = id(host, 'route-more-menu')!.closest('dialog')!;
+        menu.close();
+        menu.dispatchEvent(new Event('close'));
+        await nextTick();
+        expect(menu.open).toBe(false);
+        expect(id(host, 'route-more')!.getAttribute('aria-expanded')).toBe('false');
+        expect(id(host, 'route-preview')).not.toBeNull();
     });
 
     it('closes the menu when the window changes, as its button is then somewhere else', async () => {
