@@ -56,14 +56,24 @@ let gone = false;
 const state = props.ctl.state;
 const selection = routeSelection(props.ctl);
 let removeRoutes: (() => void) | undefined;
+let drawn = false;
+let loadingTexts: ReturnType<typeof routeFinderSource.texts> | undefined;
 async function routes() {
+    if (
+        gone ||
+        !drawn ||
+        removeRoutes ||
+        !state.ready ||
+        state.recorder.phase !== 'idle' ||
+        props.ctl.trips.state.follow
+    )
+        return;
+    const request = routeFinderSource.texts(i18n.path);
+    if (request === loadingTexts) return;
+    loadingTexts = request;
     try {
-        if (gone || !state.ready || state.recorder.phase !== 'idle' || props.ctl.trips.state.follow) return;
-        const [{ showRoutes }, texts] = await Promise.all([
-            import('../../routes/on-map'),
-            routeFinderSource.texts(i18n.path),
-        ]);
-        if (gone || !live || removeRoutes) return;
+        const [{ showRoutes }, texts] = await Promise.all([import('../../routes/on-map'), request]);
+        if (gone || !live || loadingTexts !== request) return;
         removeRoutes = showRoutes(
             props.ctl,
             props.view,
@@ -71,15 +81,17 @@ async function routes() {
         );
         selection.state.activity = texts['routes.activity.walking']!;
     } catch {
-        // A missing optional chunk must not prevent recording. Retry on reconnect.
+        // A missing optional chunk must not prevent recording. Reconnect or opening the finder tries again.
+    } finally {
+        if (loadingTexts === request) loadingTexts = undefined;
     }
 }
 window.addEventListener('online', routes);
-let drawn = false;
 watch(
     () => [state.ready, state.recorder.phase, props.ctl.trips.state.follow, i18n.locale] as const,
     (now, before) => {
         if (now[3] !== before[3]) {
+            loadingTexts = undefined;
             removeRoutes?.();
             removeRoutes = undefined;
         }
@@ -433,6 +445,7 @@ async function load() {
             trimMap: () => map.map ?? null,
             resize: (by: [number, number]) => map.resize(by),
             reload: () => map.reload(),
+            ensureRoutes: routes,
         });
         if (cameraUpdatedWhileStarting && pendingCamera) {
             cameraUpdatedWhileStarting = false;

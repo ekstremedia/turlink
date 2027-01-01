@@ -29,7 +29,12 @@ const emit = defineEmits<{
 
 const page = useI18n();
 const { source, texts } = usePanelTexts(page);
-const loadTexts = source((again) => routeFinderSource.texts(page.path, again));
+const loadTexts = source((again) => {
+    const request = routeFinderSource.texts(page.path, again);
+    // Retry can replace a stalled read. Let the map join this one before the old answer can arrive.
+    props.view.ensureRoutes();
+    return request;
+});
 const View = shallowRef<Component | null>(null);
 const failed = ref(false);
 

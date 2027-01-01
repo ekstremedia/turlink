@@ -27,6 +27,8 @@ import {
 } from './route-finder-support';
 import { describe, expect, it, vi } from 'vite-plus/test';
 import MapScreen from '../../resources/js/components/map/MapScreen.vue';
+import { routeFinderSource } from '../../resources/js/components/map/route-finder-source';
+import { shareSheetSource } from '../../resources/js/components/map/share-sheet-source';
 import { routeSelection } from '../../resources/js/routes/selection';
 import nb from '../../lang/nb.json';
 import { fakeMap } from '../unit/fake-map';
@@ -260,6 +262,73 @@ describe('the map', () => {
         expect(fake.map.getSource('found-routes')).toBeDefined();
         expect(searches()).toEqual([]);
     });
+
+    it.each(['fails', 'stalls', 'finishes during retry'])(
+        'restores paths when the first map text request %s and the finder recovers',
+        async (how) => {
+            const fake = fakeMap();
+            map.fake = fake.live;
+            server.tiles = true;
+            const texts = vi.fn(async () => nb);
+            let finish: (() => void) | undefined;
+            let fresh: (() => void) | undefined;
+            if (how === 'fails') texts.mockRejectedValueOnce(new Error('unavailable'));
+            else
+                texts.mockImplementationOnce(
+                    () =>
+                        new Promise((resolve) => {
+                            finish = () => resolve({ ...nb, 'routes.activity.walking': 'Old' });
+                        }),
+                );
+            if (how === 'finishes during retry')
+                texts.mockImplementationOnce(
+                    () =>
+                        new Promise((resolve) => {
+                            fresh = () => resolve(nb);
+                        }),
+                );
+            shareSheetSource.texts = texts;
+            const { ctl } = setupMap();
+            await ctl.init();
+            const host = mountPage(MapScreen, {
+                ctl,
+                languages: [],
+                tilesUrl: '/tiles',
+                storage: 'device',
+            });
+            await vi.waitFor(() => expect(map.started).toHaveLength(1));
+            map.started[0]!.onSettled!(VIEW);
+            await settle();
+            expect(texts).toHaveBeenCalledTimes(1);
+            expect(fake.map.getSource('found-routes')).toBeUndefined();
+
+            // The failed chunk offers Retry now, without waiting for the stalled request's deadline.
+            const component = routeFinderSource.component;
+            if (finish) routeFinderSource.component = () => Promise.reject(new Error('gone'));
+            await press(id(host, 'map-find'));
+            if (finish) {
+                await vi.waitFor(() => expect(id(host, 'map-finder-routes-retry')).not.toBeNull());
+                routeFinderSource.component = component;
+                await press(id(host, 'map-finder-routes-retry'));
+                if (fresh) {
+                    finish();
+                    await settle();
+                    expect(fake.map.getSource('found-routes')).toBeUndefined();
+                    fresh();
+                }
+            }
+            const row = () => id(host, `route-row-${uuid(1)}`);
+            await vi.waitFor(() => expect(row()).not.toBeNull());
+            await vi.waitFor(() => expect(fake.map.getSource('found-routes')).toBeDefined());
+            if (!fresh) finish?.();
+            await settle();
+            expect(texts).toHaveBeenCalledTimes(2);
+            expect(routeSelection(ctl).state.activity).toBe(nb['routes.activity.walking']);
+            expect(server.asked.filter(({ url }) => url === '/api/routes/walkers')).toHaveLength(1);
+            await press(row());
+            await vi.waitFor(() => expect(fake.line()).toBeDefined());
+        },
+    );
 
     /** A press in the map beside a list containing other routes or outings on the same path. */
     async function paths(routes: number[], rows: unknown[] = [row(1)]) {
