@@ -8,7 +8,7 @@
 import '../../../css/profile-frame.css';
 import { Link, useForm } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
-import { errorText, focusFirstInvalid, useLostConnection, type AuthProps } from '../../account';
+import { errorText, focusInvalidIn, useLostConnection, type AuthProps } from '../../account';
 import AccountFields from '../../components/AccountFields.vue';
 import QuietShell from '../../components/QuietShell.vue';
 import ForgotPasswordLink from '../../components/ForgotPasswordLink.vue';
@@ -43,15 +43,15 @@ watch(
 
 const error = (field: keyof typeof form.errors) => errorText(i18n, form.errors[field]);
 
-const { lost, offline } = useLostConnection();
-function submit() {
+const { lost, offline } = useLostConnection(form);
+function submit(event: Event) {
     // A password typed for an address that was then put back is not sent.
     if (!asked.value) form.current_password = '';
     form.put(path('/profile'), {
         ...offline,
         onError: () => {
             form.reset('current_password');
-            void focusFirstInvalid();
+            void focusInvalidIn(event.target as HTMLFormElement);
         },
     });
 }
@@ -59,13 +59,13 @@ function submit() {
 // The password has a form of its own (`password::update`): the profile is saved without it, and it asks for today's.
 const passwords = useForm({ current_password: '', password: '' });
 
-const { lost: passwordLost, offline: passwordOffline } = useLostConnection();
-function changePassword() {
+const { lost: passwordLost, offline: passwordOffline } = useLostConnection(passwords);
+function changePassword(event: Event) {
     passwords.put(path('/profile/password'), {
         ...passwordOffline,
         onError: () => {
             passwords.reset();
-            void focusFirstInvalid();
+            void focusInvalidIn(event.target as HTMLFormElement);
         },
     });
 }

@@ -6,7 +6,7 @@
 // says when there is none).
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { axeViolations, judge, lowContrast, reach } from './accessibility';
+import { axeViolations, doubleLetters, judge, lowContrast, reach, sideways } from './accessibility';
 import { PASSWORD, register } from './accounts-support';
 import { administrator, grant } from './administrator';
 import { databaseMissing, readMarker } from './database';
@@ -286,6 +286,42 @@ test('the door closes behind an open page: it asks over the page, and nothing ty
     await expect(door).toHaveCount(0);
     await expect(page).toHaveURL('/admin/brukere/ny');
 });
+
+// Spanish has the longest words. The table gives way to cards as early as the reader's letters ask for it.
+for (const [width, height] of [
+    [390, 844],
+    [768, 1024],
+    [1280, 800],
+] as const) {
+    test(`with letters twice as large nothing leaves the page at ${width} px`, async ({ page }) => {
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        const { username } = await administrator(page);
+        await page.setViewportSize({ width, height });
+        await doubleLetters(page);
+
+        await page.goto(`/es/admin/brukere?q=${username}`);
+        await expect(page.locator('tbody [role="row"]')).toHaveCount(1);
+        expect(await sideways(page), 'the accounts').toEqual([]);
+        await page.getByRole('link', { name: 'Ada Administrator' }).click();
+        await expect(page).toHaveURL(/brukere\/\d+$/);
+        expect(await sideways(page), 'one account').toEqual([]);
+
+        await page.goto('/es/admin');
+        const graph = page.locator('.graph-plot').first();
+        await graph.focus();
+        for (const key of ['Home', 'End']) {
+            await page.keyboard.press(key);
+            const [plot, tip, drawing] = await Promise.all(
+                [graph, graph.locator('.graph-tip'), graph.locator('svg')].map((part) => part.boundingBox()),
+            );
+            expect(tip!.x, key).toBeGreaterThanOrEqual(plot!.x - 1);
+            expect(tip!.x + tip!.width, key).toBeLessThanOrEqual(plot!.x + plot!.width + 1);
+            // On two lines it still covers none of the bars.
+            expect(tip!.y + tip!.height, key).toBeLessThanOrEqual(drawing!.y + 1);
+        }
+        expect(await sideways(page), 'the dashboard').toEqual([]);
+    });
+}
 
 for (const [device, width] of [
     ['desktop', 1100],

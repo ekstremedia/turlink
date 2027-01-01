@@ -28,7 +28,7 @@ rememberAccountId(null);
 
 const error = (field: keyof typeof form.errors) => errorText(i18n, form.errors[field]);
 
-const { lost, offline } = useLostConnection();
+const { lost, offline } = useLostConnection(form);
 const checking = shallowRef<AbortController>();
 const checkFailed = ref(false);
 let usernameEdited = false;

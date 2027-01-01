@@ -95,6 +95,8 @@ for (const prefix of ['', '/es'])
     test(`every row of the review’s menu can be reached on every window (${prefix || 'nb'}, L2)`, async ({ page }) => {
         const uuid = await review(page, prefix);
         for (const [width, height] of [
+            // 1280 px at 400 % zoom (WCAG 1.4.10): there the menu scrolls.
+            [320, 256],
             [320, 568],
             [390, 844],
             [768, 1024],
@@ -120,7 +122,7 @@ for (const prefix of ['', '/es'])
             // Whole, and nothing of what it lies over shows through it.
             const menu = page.locator('.map-review-menu-list');
             const hidden = await menu.evaluate((list) => list.scrollHeight - list.clientHeight);
-            if (!prefix) expect(hidden, `${width}x${height}`).toBe(0);
+            if (!prefix && height > 256) expect(hidden, `${width}x${height}`).toBe(0);
             expect(await menu.evaluate((list) => getComputedStyle(list).backgroundColor)).toMatch(/^rgb\(/);
             await page.keyboard.press('Escape');
             await expect(rows).toHaveCount(0);
@@ -180,7 +182,16 @@ test('the place a zone is put on is in sight, and the bar holds its buttons (L4)
     await page.getByTestId('map-menu-settings').click();
     await page.getByTestId('map-zone-add').click();
     await expect(page.getByTestId('map-zone-placing')).toBeVisible();
-    for (const [width, height] of [
+    // The map is as light in the dark theme, and the crosshair as dark.
+    const drawn = (theme: string) =>
+        page.locator('.map-crosshair').evaluate((cross, theme) => {
+            document.documentElement.dataset.theme = theme;
+            return getComputedStyle(cross).backgroundImage;
+        }, theme);
+    expect(await drawn('dark')).toBe(await drawn('light'));
+    // The browser's own text size, as a person sets it.
+    const browser = await page.context().newCDPSession(page);
+    for (const [width, height, letters = 16] of [
         // 1280 px at 400 % zoom (WCAG 1.4.10).
         [320, 256],
         [320, 568],
@@ -189,13 +200,19 @@ test('the place a zone is put on is in sight, and the bar holds its buttons (L4)
         [667, 375],
         [844, 390],
         [1440, 900],
-    ] as const) {
+        // And the browser's letters at 200 %: what the bar has no room for scrolls.
+        [320, 256, 32],
+        [740, 360, 32],
+        [844, 390, 32],
+    ] as [number, number, number?][]) {
+        await browser.send('Page.setFontSizes', { fontSizes: { standard: letters } });
         await page.setViewportSize({ width, height });
         // The crosshair follows a bar that grows over the middle of the map at the next frame.
         await expect(async () => {
             const at = await page.getByTestId('map-zone-placing').evaluate((placing) => {
                 const box = (part: string) => placing.querySelector(part)!.getBoundingClientRect();
                 const bar = box('.map-placing-bar');
+                placing.querySelector('.map-placing-bar')!.scrollTop = 9999;
                 const cancel = box('[data-testid="map-zone-cancel"]');
                 return {
                     // The header stands over the map.
@@ -205,12 +222,14 @@ test('the place a zone is put on is in sight, and the bar holds its buttons (L4)
                     clear: bar.top - box('.map-crosshair').bottom,
                     inside: bar.right - cancel.right,
                     under: bar.bottom - cancel.bottom,
+                    slider: box('input[type="range"]').width,
                 };
             });
             expect(at.seen, `${width}x${height}`).toBeGreaterThanOrEqual(8);
             expect(at.clear, `${width}x${height}`).toBeGreaterThanOrEqual(12);
             expect(at.inside, `${width}x${height}`).toBeGreaterThanOrEqual(8);
             expect(at.under, `${width}x${height}`).toBeGreaterThanOrEqual(8);
+            expect(at.slider, `${width}x${height}`).toBeGreaterThanOrEqual(80);
         }).toPass({ timeout: 5000 });
     }
 });

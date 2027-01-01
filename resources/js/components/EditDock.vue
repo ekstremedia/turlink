@@ -310,7 +310,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', shortcuts, true));
             type="button"
             :aria-label="mapOnly ? t('gpx.edit.panels') : t('gpx.edit.focus')"
             :data-caption="mapOnly ? t('gpx.edit.panels') : t('gpx.edit.focus')"
-            :aria-pressed="mapOnly"
+            :class="{ 'panels-away': mapOnly }"
             data-edit="focus"
             @click="mapOnly = !mapOnly"
         >

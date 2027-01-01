@@ -242,6 +242,28 @@ describe('a field that saves itself', () => {
         expect(failure(host, 'name')).toBe(nb['admin.user.conflict']);
     });
 
+    it.each([
+        ['tries again without an answer', 0, {}, 2],
+        ['tries again after a server that failed', 502, {}, 2],
+        ['does not send a refused value again', 422, { errors: { name: ['account.error.name'] } }, 1],
+    ])('%s when the field is left once more', async (_name, status, data, sent) => {
+        vi.useFakeTimers();
+        const host = await accountPage();
+        const name = input(host, 'name');
+        await type(name, 'Ola Ny');
+        leave(name);
+        if (status) requests[0]!.answer(status, data);
+        await vi.advanceTimersByTimeAsync(20_000);
+        expect(failure(host, 'name')).not.toBe('');
+
+        name.focus();
+        leave(name);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(requests.map(({ body }) => body)).toEqual(
+            Array(sent).fill({ name: 'Ola Ny', was: { name: 'Ola Eksempel' } }),
+        );
+    });
+
     it('asks for the password over the page when the door has closed, and sends the same again', async () => {
         const host = await accountPage();
         await type(input(host, 'name'), 'Ola Ny');
@@ -290,13 +312,10 @@ describe('a field that saves itself', () => {
         expect(input(host, 'name').value).toBe('Ola Ny');
         expect(failure(host, 'name')).toBe(nb['admin.user.failed']);
         expect(requests).toHaveLength(1);
-        // Nor does going on from the field ask again: what was refused is still there.
+        // Nobody has judged what stands there, and the words say "Try again": going on from the field does.
         leave(input(host, 'name'));
         await settle();
-        expect(requests).toHaveLength(1);
-
-        enter(input(host, 'name'));
-        await settle();
+        expect(requests).toHaveLength(2);
         requests[1]!.answer(423, CLOSED);
         expect(input(await theDoor(host), 'password').value).toBe('');
     });

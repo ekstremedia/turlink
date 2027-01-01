@@ -51,7 +51,7 @@ const ended = computed(() => page.flash?.notice === 'account.login.ended');
 // that nothing cleared): the map page asks `/account/me` again before it trusts an id.
 rememberAccountId(null);
 
-const { lost, offline } = useLostConnection();
+const { lost, offline } = useLostConnection(form);
 const error = (field: keyof typeof form.errors) => errorText(i18n, form.errors[field]);
 
 const passkeys = ref(false);

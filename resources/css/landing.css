@@ -23,7 +23,7 @@
             color-mix(in srgb, var(--base) 96%, transparent),
             color-mix(in srgb, var(--base) var(--veil-foot), transparent)
                 calc(max(7%, var(--foot, 64px)) + 5 * var(--extra)),
-            transparent calc(max(24%, 150px) + 8 * var(--extra))
+            transparent calc(max(24%, 150px) + var(--fade, 8) * var(--extra))
         );
 }
 /* The heading people see on the front page is `.say`, two lines beside an `h1` that only screen readers get; the page of a
@@ -158,17 +158,17 @@
         --photo-top: calc(170px + 13 * var(--extra));
     }
     .front .quiet-main p {
-        margin-bottom: calc(9 * var(--extra));
+        margin-bottom: max(16px, 9 * var(--extra));
     }
     .ridge::before,
     .sun {
-        /* At double text size the five links can each need their own 44 px line. */
-        bottom: calc(13.75 * var(--extra));
+        /* At double text size most of the links need a 44 px line of their own: five at 390 px. */
+        bottom: calc(var(--lines, 13.75) * var(--extra));
     }
     @media (max-height: 680px) {
         .ridge::before,
         .sun {
-            bottom: max(108px, 13.75 * var(--extra));
+            bottom: max(108px, var(--lines, 13.75) * var(--extra));
         }
     }
     .ridge::before {
@@ -176,13 +176,24 @@
     }
 }
 /* The links at the foot need three rows here, and the shade goes as high. */
-@media (max-width: 359.98px) {
+@media (max-width: 374.98px) {
     .front {
+        /* With letters twice as large the Spanish ones need seven rows. */
+        --foot: calc(108px + 9 * var(--extra));
+        --fade: 14;
+        --lines: 19.25;
+    }
+}
+@media (min-width: 375px) and (max-width: 499.98px) {
+    :lang(es) .front {
         --foot: 108px;
     }
 }
 /* On a phone held sideways the button and the hiker fit beside one another. */
 @media (max-width: 699px) and (orientation: landscape) {
+    .front .quiet-main p {
+        margin-bottom: 16px;
+    }
     .summit .btn.big {
         align-self: flex-start;
     }

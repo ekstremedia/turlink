@@ -121,7 +121,12 @@ function visit(action: AccountAction, again: () => void) {
     waiting.value = action;
     return {
         ...behindTheDoor(again),
-        onStart: held.onStart,
+        onStart: () => {
+            // The same refusal twice is said twice.
+            ban.clearErrors();
+            deletion.clearErrors();
+            held.onStart();
+        },
         preserveScroll: (next: { component: string }) => next.component === here,
         onSuccess: action === 'ban' ? discardBan : close,
         onError: focusFirstInvalid,

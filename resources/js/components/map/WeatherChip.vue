@@ -188,11 +188,12 @@ const { shown: sentence, leaving: unsaying } = useLeaving(() => shown.value?.car
 const name = computed(() => {
     const { card = null, sign = null } = shown.value ?? {};
     const count = sign && sign.count > 1 && t('weather.chip.warnings', { count: number(sign.count) });
-    const sentence = (...parts: unknown[]) => parts.filter(Boolean).join('. ');
-    if (!card) return sentence(count, sign?.said);
+    const said = sign?.said ?? [];
+    if (!card) return [...(count ? [{ text: `${count}. ` }] : []), ...said];
     const seen = [card.seen, count].filter(Boolean).join(' ');
+    const weather = t('weather.chip.label', { weather: [seen, card.sky].filter(Boolean).join('. ') });
     // A danger warning is heard first.
-    return sentence(sign?.said, t('weather.chip.label', { weather: sentence(seen, card.sky) }));
+    return [...said, { text: said.length ? `. ${weather}` : weather }];
 });
 /** The warnings' sign alone opens a warning, not the panel. */
 function near() {
@@ -213,23 +214,31 @@ function press() {
         :class="{ 'map-weather-alone': !shown.card }"
         :inert="leaving"
         data-testid="map-weather"
-        :aria-label="name"
         aria-haspopup="dialog"
         @click="press"
         @pointerenter="near"
         @pointerdown="near"
         @focus="near"
     >
+        <!-- The name, as text and not a label: a label cannot say that an area's name is in another language. -->
+        <span class="sr-only" data-testid="map-weather-name"
+            ><span v-for="(part, at) in name" :key="at" :lang="'lang' in part ? part.lang : undefined">{{
+                part.text
+            }}</span></span
+        >
         <template v-if="shown.card">
             <WeatherSymbol :code="shown.card.sym" :size="28" />
-            <span class="map-weather-degrees">{{ shown.card.degrees }}°</span>
-            <span v-if="sentence" ref="words" class="map-weather-next comes" :inert="unsaying">{{ sentence }}</span>
-            <span v-else-if="shown.card.rain" class="map-weather-rain">{{ shown.card.rain }} mm</span>
-            <span v-if="shown.card.since" class="map-weather-since">{{ shown.card.since }}</span>
+            <span class="map-weather-degrees" aria-hidden="true">{{ shown.card.degrees }}°</span>
+            <span v-if="sentence" ref="words" class="map-weather-next comes" :inert="unsaying" aria-hidden="true">{{
+                sentence
+            }}</span>
+            <span v-else-if="shown.card.rain" class="map-weather-rain" aria-hidden="true"
+                >{{ shown.card.rain }} mm</span
+            >
+            <span v-if="shown.card.since" class="map-weather-since" aria-hidden="true">{{ shown.card.since }}</span>
         </template>
-        <span v-if="signed" ref="mark" class="map-weather-sign comes from-button" :inert="unsigning">
-            <!-- The space is not seen. Without it the number is read into the word before it, which the chip's name has not. -->
-            {{ ' ' }}<WarningSign :level="signed.level" :count="signed.count" />
+        <span v-if="signed" ref="mark" class="map-weather-sign comes from-button" :inert="unsigning" aria-hidden="true">
+            <WarningSign :level="signed.level" :count="signed.count" />
         </span>
     </button>
 </template>

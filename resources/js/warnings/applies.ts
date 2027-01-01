@@ -321,9 +321,10 @@ export interface Credit {
 export interface Here {
     /**
      * The chip's sign, of the warnings that count for one (`counts`): the highest level, how many there are, and what its
-     * button is named. A press opens the one warning, or the list of those here. `null` for no sign.
+     * button is named, in pieces that follow one another: a source's own words have their language (WCAG 3.1.2). A press opens
+     * the one warning, or the list of those here. `null` for no sign.
      */
-    sign: { level: number; count: number; said: string; open: () => void } | null;
+    sign: { level: number; count: number; said: Array<{ text: string; lang?: 'nb' | 'en' }>; open: () => void } | null;
     /** `area` is the source's own words for where, with their language; `place` is what follows them. */
     rows: Array<{
         key: string;

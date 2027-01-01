@@ -166,28 +166,59 @@ export async function tabTo(page: Page, selector: string, { back = false, limit 
     throw new Error(`${selector} cannot be reached by ${back ? 'Shift+' : ''}Tab. Passed: ${passed.join(', ')}`);
 }
 
+/** Doubles the browser's own letter size, as its settings do: what is measured in `em` in a media query follows too. */
+export async function doubleLetters(page: Page) {
+    const browser = await page.context().newCDPSession(page);
+    await browser.send('Page.setFontSizes', { fontSizes: { standard: 32 } });
+}
+
+/** Whether some of what has the focus is in sight, and not behind something that stays in place over the page (WCAG 2.4.11). */
+const inSight = (page: Page) =>
+    page.evaluate(() => {
+        const element = document.activeElement as HTMLElement;
+        // A box that its label draws is judged by the label.
+        const owner = (element as HTMLInputElement).labels?.[0]?.contains(element)
+            ? element.closest('label')!
+            : element;
+        const { left, top, width, height } = owner.getBoundingClientRect();
+        return [0.1, 0.3, 0.5, 0.7, 0.9].some((x) =>
+            [0.1, 0.3, 0.5, 0.7, 0.9].some((y) => {
+                const hit = document.elementFromPoint(left + width * x, top + height * y);
+                return hit !== null && owner.contains(hit);
+            }),
+        );
+    });
+
+/** Goes through the whole page with Tab and back with Shift+Tab, and sees that no stop is hidden where the focus lands. */
+export async function neverHidden(page: Page, where: string) {
+    for (const key of ['Tab', 'Shift+Tab']) {
+        // From where the keyboard is to the end, and once more from the start.
+        let judged = 0;
+        for (let presses = 0, ends = 0; presses < 120 && ends < 2; presses++) {
+            await page.keyboard.press(key);
+            const stop = await page.evaluate(() => {
+                const now = document.activeElement as HTMLElement;
+                return now === document.body
+                    ? ''
+                    : now.ariaLabel || now.textContent!.trim() || now.outerHTML.slice(0, 80);
+            });
+            if (!stop) ends++;
+            else {
+                judged++;
+                await expect.poll(() => inSight(page), `${where}, ${key}: ${stop} is in sight`).toBe(true);
+            }
+        }
+        expect(judged, `${where}, ${key}: the page has stops`).toBeGreaterThan(15);
+    }
+}
+
 /**
  * Goes on to the control with the Tab key, as somebody without a mouse does, and sees that some of it is in sight where the
  * focus lands: nothing that stays in place on a small window may hide it whole (WCAG 2.4.11).
  */
 export async function reach(page: Page, selector: string, way: { back?: boolean } = {}) {
     await tabTo(page, selector, way);
-    const seen = () =>
-        page.evaluate(() => {
-            const element = document.activeElement as HTMLElement;
-            // A box that its label draws is judged by the label.
-            const owner = (element as HTMLInputElement).labels?.[0]?.contains(element)
-                ? element.closest('label')!
-                : element;
-            const { left, top, width, height } = owner.getBoundingClientRect();
-            return [0.1, 0.3, 0.5, 0.7, 0.9].some((x) =>
-                [0.1, 0.3, 0.5, 0.7, 0.9].some((y) => {
-                    const hit = document.elementFromPoint(left + width * x, top + height * y);
-                    return hit !== null && owner.contains(hit);
-                }),
-            );
-        });
-    await expect.poll(seen, `${selector} is in sight when it has the focus`).toBe(true);
+    await expect.poll(() => inSight(page), `${selector} is in sight when it has the focus`).toBe(true);
 }
 
 /** Playwright reports a native summary as text, without a role or quotes around its name. */
@@ -315,6 +346,10 @@ export function sideways(page: Page, within = 'body') {
         const width = document.documentElement.clientWidth;
         if (document.documentElement.scrollWidth > width + 1)
             wide.push(`the page is ${document.documentElement.scrollWidth} px wide in ${width} px`);
+        // A sheet scrolls, and would hide this: its words are to fit in it all the same.
+        for (const sheet of document.querySelectorAll<HTMLElement>('dialog[open]'))
+            if (sheet.scrollWidth > sheet.clientWidth + 1)
+                wide.push(`an open dialog holds ${sheet.scrollWidth} px in ${sheet.clientWidth} px`);
         for (const element of document.querySelector(within)!.querySelectorAll<HTMLElement>('*')) {
             if (element.closest('[data-map="host"], svg, .sr-only, [aria-hidden="true"], [inert]')) continue;
             const holds = [...element.childNodes].some((node) => node.nodeType === 3 && node.textContent!.trim());

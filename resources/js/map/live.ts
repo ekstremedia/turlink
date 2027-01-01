@@ -2,6 +2,7 @@
 // `import('../map/live')` once the page is up. The landing page, `/rediger-kart` and the first paint of `/kart` never
 // fetch this chunk (`tests/bundle/gpx.test.mjs` pins that). kart3d's map viewer is part of this chunk, not of the page.
 export { nameMap } from './strings';
+export { nameNear } from './near-name';
 export { fetchStyle, startLiveMap } from './live-map';
 export type { BaseLayer, LiveMap } from './live-map';
 

@@ -184,9 +184,13 @@ export function useAutosave<Value extends string | boolean>(
         await sending;
     }
 
-    /** Leaving the field saves as Enter does, unless what stands there was just refused: that is sent again with Enter alone. */
+    /**
+     * Leaving the field saves as Enter does. What the server has judged and refused is sent again with Enter alone. Without a
+     * judgement (no answer, a closed door, a server that failed) the words say "Try again", and leaving the field does.
+     */
     function leave() {
-        if (!failure.value || draft.value !== sent) void commit();
+        const judged = failure.value && failure.value !== 'admin.user.failed';
+        if (!judged || draft.value !== sent) void commit();
     }
 
     function undo() {

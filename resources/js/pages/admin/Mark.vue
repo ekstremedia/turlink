@@ -209,7 +209,11 @@ function startWalk() {
     start.post(path('/admin/mark/driver'), {
         preserveScroll: true,
         ...behindTheDoor(startWalk),
-        onStart: held.onStart,
+        onStart: () => {
+            // The same refusal twice is said twice.
+            start.clearErrors();
+            held.onStart();
+        },
         onError: focusFirstInvalid,
         onFinish: () => {
             done();

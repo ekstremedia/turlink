@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Click or use the crosshair to place a marker in either editor. Only walks offer sharing and hidden-end controls.
-import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useId, useTemplateRef } from 'vue';
-import { giveFocus, type Focusable } from '../../focus';
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useId, useTemplateRef, watch } from 'vue';
+import type { Focusable } from '../../focus';
 import type { Editing } from '../../gpx/editing';
 import { nearestPoint, type Track } from '../../gpx/track';
 import { useI18n } from '../../i18n';
@@ -15,6 +15,7 @@ import AppDialog from '../ui/AppDialog.vue';
 import AppIcon from '../ui/AppIcon.vue';
 import SaidLine from '../ui/SaidLine.vue';
 import PlacePicker from './PlacePicker.vue';
+import { arrive } from './arrive';
 import { useMapPopover } from './map-popover';
 import { useEditorDraft } from './editor-draft';
 import { edgeDistance, kinds } from './place-changes';
@@ -54,6 +55,34 @@ const { shown: formShown } = useLeaving(() => mode.value === 'edit', useTemplate
 /** The bar stays, with the place it was about, until it has eased out. */
 const { shown: placing, leaving: placed } = useLeaving(() => mode.value === 'position' && draft.value, bar);
 const openBar = useMapPopover(() => !!placing.value);
+let barGone: (() => void) | undefined;
+watch(placing, (there) => there || barGone?.(), { flush: 'post' });
+// The bar floats over the page. What gets the focus behind it stops above it, however high its words make it, and the end of a
+// page that scrolls has room to come up over it.
+watch(
+    () => placing.value && !placed.value && bar.value,
+    (element, _, cleanup) => {
+        if (!element || typeof ResizeObserver === 'undefined') return;
+        const page = document.documentElement;
+        const scrolls = page.scrollHeight > page.clientHeight;
+        const size = new ResizeObserver(() => {
+            // In the panel of a wide screen it covers nothing.
+            const covered = getComputedStyle(element).position === 'fixed' ? element.offsetHeight + 24 + 'px' : '';
+            page.style.scrollPaddingBottom = covered;
+            document.body.style.paddingBottom = scrolls ? covered : '';
+            // It grows with the words about a hidden end, also over what has the focus already.
+            const now = document.activeElement;
+            if (covered && now?.matches(':focus-visible:not(canvas)') && !element.contains(now))
+                now.scrollIntoView({ block: 'nearest' });
+        });
+        size.observe(element);
+        cleanup(() => {
+            size.disconnect();
+            page.style.scrollPaddingBottom = document.body.style.paddingBottom = '';
+        });
+    },
+    { flush: 'post' },
+);
 const saving = ref(false);
 const locked = computed(() => props.busy || saving.value);
 const label = (kind: string) => (kinds.includes(kind) ? t(`trip.story.${kind}`) : kind);
@@ -70,13 +99,13 @@ function say(text: string) {
 }
 /**
  * The button that was pressed goes away with the bar or the form, and the keyboard goes on from the first of `places` that is
- * there, or else from the list or from where a place is added. The page stands still for a visitor with a mouse or a finger.
+ * there, or else from the list or from where a place is added (`arrive`).
  */
 async function goOn(places: () => Focusable[]) {
-    const options = { preventScroll: !document.activeElement?.matches(':focus-visible') };
     await nextTick();
-    const adding = ['.route-stops summary', () => anchor.value, '[data-testid=add-place]'];
-    giveFocus([...places(), ...adding], options);
+    // On a wide screen the bar has the place of the list until it has eased out.
+    if (placing.value) await new Promise<void>((gone) => (barGone = gone));
+    await arrive(...places(), '.route-stops summary', () => anchor.value, '[data-testid=add-place]');
 }
 /** The row of `p` in the list. A file's places are known by their number there, and a new one is the last. */
 const row = (p: WalkPlace) => `[data-row="${p.uuid || props.track.waypoints.length - 1}"]`;
@@ -90,6 +119,19 @@ function release() {
     }
     if (props.editing) props.editing.placing.value = false;
 }
+/** Whether the place would be saved as it already is. A name that was typed and taken away again is no name. */
+function same(a: WalkPlace, b: WalkPlace) {
+    const text = (value: string | null | undefined) => value?.trim() || null;
+    return (
+        a.lat === b.lat &&
+        a.lon === b.lon &&
+        a.kind === b.kind &&
+        text(a.name) === text(b.name) &&
+        text(a.note) === text(b.note) &&
+        !!a.only_for_me === !!b.only_for_me &&
+        !!a.show_near_ends === !!b.show_near_ends
+    );
+}
 async function save(p: WalkPlace, deleting = false, picked?: { lat: number; lon: number }) {
     if (locked.value) return;
     const at = picked ?? (mode.value === 'position' ? props.map?.centre() : p);
@@ -99,6 +141,7 @@ async function save(p: WalkPlace, deleting = false, picked?: { lat: number; lon:
     }
     error.value = '';
     saving.value = true;
+    let unchanged = false;
     try {
         // A sharing exception for the crosshair must never follow a click at a different location.
         const place = {
@@ -108,6 +151,9 @@ async function save(p: WalkPlace, deleting = false, picked?: { lat: number; lon:
             show_near_ends: !picked && !p.only_for_me && !!p.show_near_ends,
         };
         if (picked) place.edge_m = edgeDistance(props.track, picked, metres);
+        // Nothing to save is no fault. It closes, as a press on "Cancel" does.
+        unchanged = !deleting && !!original && same(original, place);
+        if (unchanged) return;
         if (!(await props.commit(place, deleting))) return;
         const moved = original && (original.lat !== place.lat || original.lon !== place.lon);
         if (deleting) say(t('trip.page.removed'));
@@ -118,6 +164,7 @@ async function save(p: WalkPlace, deleting = false, picked?: { lat: number; lon:
         void goOn(() => [deleting ? '[data-testid=undo-place]' : row(place)]);
     } finally {
         saving.value = false;
+        if (unchanged) cancel();
     }
 }
 

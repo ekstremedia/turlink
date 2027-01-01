@@ -4,6 +4,28 @@
     top: 0;
     z-index: 12;
 }
+/* What gets the focus stops under the bar. The cross of a place that is being put down stays in the middle of the window. */
+html:has(.editing-walk .toolbar) {
+    --pinned: 84px;
+    scroll-padding-top: var(--pinned);
+}
+.editing-walk .map-host[data-placing] canvas {
+    scroll-margin-top: calc(-1 * var(--pinned));
+}
+@media (max-width: 479px) {
+    html:has(.editing-walk .toolbar) {
+        --pinned: 118px;
+    }
+}
+/* At 400 % zoom two rows of buttons would take half the window. There the bar scrolls away with the page. */
+@media (max-width: 479px) and (max-height: 400px) {
+    html:has(.editing-walk .toolbar) {
+        --pinned: 0px;
+    }
+    .editing-walk .toolbar {
+        position: relative;
+    }
+}
 .editing-walk .stage {
     min-height: calc(100svh - var(--bar));
 }

@@ -28,17 +28,22 @@ function open() {
     const state = reactive({
         profile: walk as LiveWalk | undefined,
         trail: null,
+        walks: [walk],
+        hidden: new Map<string, LiveWalk>(),
+        rendererFailed: false,
+        answered: 1,
+        place: null as unknown,
         now,
         connected: false,
         polled: true,
         disconnected: false,
         concealed: false,
     });
-    const shared = reactive({ walks: true, allowed: true });
+    const shared = reactive({ allowed: true });
     const live = {
         state,
         allowed: () => shared.allowed,
-        visibleFriend: () => (state.concealed || !shared.walks ? undefined : walk),
+        visibleFriend: () => (state.concealed ? undefined : state.walks[0]),
         dismiss: () => {},
         drive: () => {},
     };
@@ -48,7 +53,7 @@ function open() {
         { live, ui: { friendsOpen: false, weatherOpen: false, say }, ctl: { state: { panel: 'none' } } },
         { locale: 'en', messages: en },
     );
-    return { host, state, shared, say };
+    return { host, state, shared, say, walk };
 }
 
 it('says that the friend is disconnected only while that is so', async () => {
@@ -82,22 +87,64 @@ it('comes back with the focus it had when the walk is confirmed again, and takes
     elsewhere.remove();
 });
 
-it('says once, and neutrally, that a friend is no longer shown, and nothing when the person closed the panel', async () => {
-    const gone = open();
-    gone.shared.walks = false;
-    gone.state.profile = undefined;
+/** An answered list of walks: what the map shows after it is so. */
+async function answer({ state }: ReturnType<typeof open>, walks: LiveWalk[]) {
+    state.walks = walks;
+    state.answered++;
     await nextTick();
-    expect(gone.say.mock.calls).toEqual([['Synthetic is no longer shown on the map.']]);
+    await nextTick();
+}
+const came = (host: HTMLElement) => host.querySelector('[data-testid="live-friend-came"]')!.textContent;
 
-    const closed = open();
-    closed.state.profile = undefined;
-    await nextTick();
-    expect(closed.say).not.toHaveBeenCalled();
+it('says who has come to the map and, once and neutrally, who has gone from it, with the panel open or not', async () => {
+    vi.useFakeTimers();
+    try {
+        const map = open();
+        map.state.profile = undefined;
+        expect(came(map.host)).toBe('');
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(came(map.host)).toBe('Now on the map: Synthetic');
+        // A list that is not answered yet says nothing: a marker can be away for a moment.
+        map.state.walks = [];
+        await nextTick();
+        expect(map.say).not.toHaveBeenCalled();
+        await answer(map, [map.walk]);
+        expect(map.say).not.toHaveBeenCalled();
+        await answer(map, []);
+        await answer(map, []);
+        expect(map.say.mock.calls).toEqual([['Synthetic is no longer shown on the map.']]);
+        expect(came(map.host)).toBe('');
+        await answer(map, [map.walk]);
+        expect(came(map.host)).toBe('Now on the map: Synthetic');
+    } finally {
+        vi.useRealTimers();
+    }
+});
 
-    // Signed out, or friends hidden: the map has said that itself.
-    const hidden = open();
-    hidden.shared.allowed = hidden.shared.walks = false;
-    hidden.state.profile = undefined;
+it('says nothing of a friend the person has hidden, nor while friends are not shown', async () => {
+    const map = open();
+    await answer(map, [map.walk]);
+    map.state.hidden = new Map([['s', map.walk]]);
+    await answer(map, []);
+    map.state.hidden = new Map();
+    await answer(map, []);
+    expect(map.say).not.toHaveBeenCalled();
+
+    const away = open();
+    await answer(away, [away.walk]);
+    away.shared.allowed = false;
+    await answer(away, []);
+    expect(away.say).not.toHaveBeenCalled();
+});
+
+it('says where the friend is, by the nearest name on the map or by the coordinates', async () => {
+    const { host, state } = open();
+    const place = () => host.querySelector('[data-testid="live-friend-place"]')?.textContent?.replace(/\s+/g, ' ');
+    expect(place()).toBeUndefined();
+    state.place = { source: 's', at: [8.3, 61.6], near: { name: 'Gjendebu', awayM: 1112 } };
     await nextTick();
-    expect(hidden.say).not.toHaveBeenCalled();
+    expect(place()).toBe('The last position is 1.1 km from Gjendebu, the nearest name on the map.');
+    state.place = { source: 's', at: [8.3, 61.6], near: null };
+    await nextTick();
+    expect(place()).toBe('The last position is 61.6° north, 8.3° east.');
 });

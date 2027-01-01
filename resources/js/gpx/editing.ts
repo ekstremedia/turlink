@@ -39,9 +39,9 @@ export type StrokeEnd = Position & { index: number };
 /** The end where the stroke began and, when snapped on release, the other end it reaches. */
 type Stroke = StrokeEnd & { to?: StrokeEnd };
 
-/** How far an arrow key moves a point, in metres: one, and ten with Shift. */
+/** How far an arrow key moves a point, in metres: one, and ten with Shift. The buttons have the same two (`reach`). */
 export const NUDGE_M = 1;
-const NUDGE_LARGE_M = 10;
+export const NUDGE_LARGE_M = 10;
 /** How far the buttons that draw "a point to the north" put it from the end of the route, in metres. */
 export const DRAW_STEP_M = 100;
 
@@ -186,6 +186,8 @@ export interface Editing {
     splitHere(): Promise<boolean>;
     /** Takes away the break after the selected point, which must end a segment that another follows. */
     mergeHere(): Promise<boolean>;
+    /** How many metres the four buttons move it with one press: as chosen in their row, for as long as the editor is there. */
+    reach: ShallowRef<number>;
     /** Moves the selected point `metres` toward `direction`; a run of these is one step of undo. */
     nudge(direction: Direction, metres?: number): Promise<boolean>;
     /** Move every segment together, keeping its recorded samples and one undo step. */
@@ -555,6 +557,7 @@ export function createEditing(
         recorded,
         map: shallowRef(null),
         placing: shallowRef(false),
+        reach: shallowRef(NUDGE_M),
         addPlace: shallowRef(null),
         editPlace: shallowRef(null),
         details: (title, description) =>

@@ -77,17 +77,14 @@ const plane = shallowRef<Grid | null>(null);
 /** What the newest picture says of what the map shows, and which that is. */
 const seen = shallowRef<(Seen & { of: Picture }) | null>(null);
 
-/** Counts the looks, so that an earlier one's answer is dropped. */
-let turn = 0;
-async function look() {
-    const mine = ++turn;
-    const [picture, box, middle] = [newest.value, props.view.box, props.view.centre()];
-    // What was seen last is not of where the map is when somebody asks again.
-    if (!picture || !(props.on || props.asked)) return void (seen.value = null);
-    if (!box || !middle) return;
+/** What a picture says of the part of the country that the map shows, or `null` where that cannot be read. */
+async function readIn(
+    picture: Picture,
+    box: Box,
+    middle: { lat: number; lon: number },
+): Promise<(Seen & { of: Picture }) | null> {
     const png = await client.picture(picture.url);
-    if (mine !== turn) return;
-    if (!png) return void (seen.value = null);
+    if (!png) return null;
     const where = (plane.value ??= grid(shown.value.list!.bounds, ...sizeOf(png)));
     const view = where.part(box);
     const all = where.part(withNear(box, middle));
@@ -97,21 +94,22 @@ async function look() {
         ? where.part(withNear({ west: middle.lon, east: middle.lon, south: middle.lat, north: middle.lat }, middle))
         : all;
     // Outside the pictures altogether.
-    if (!part)
-        return void (seen.value = {
-            wet: false,
-            near: false,
-            heaviest: 0,
-            blind: true,
-            unseen: false,
-            middle: true,
-            of: picture,
-        });
+    if (!part) return { wet: false, near: false, heaviest: 0, blind: true, unseen: false, middle: true, of: picture };
     const found = await pixels(png, part).catch(() => null);
-    if (mine !== turn) return;
-    if (!found) return void (seen.value = null);
+    if (!found) return null;
     const it = read(found, part, view, where.at(middle), wide || where.leaves(box));
-    seen.value = { ...it, unseen: it.unseen || wide, of: picture };
+    return { ...it, unseen: it.unseen || wide, of: picture };
+}
+/** Counts the looks, so that an earlier one's answer is dropped. */
+let turn = 0;
+async function look() {
+    const mine = ++turn;
+    const [picture, box, middle] = [newest.value, props.view.box, props.view.centre()];
+    // What was seen last is not of where the map is when somebody asks again.
+    if (!picture || !(props.on || props.asked)) return void (seen.value = null);
+    if (!box || !middle) return;
+    const found = await readIn(picture, box, middle);
+    if (mine === turn) seen.value = found;
 }
 watch(() => [newest.value?.url, props.view.box, props.on || props.asked], look, { immediate: true });
 // The forecast panel has the switch where there is something to see, and once it is there it stays while the panel is open.
@@ -224,22 +222,46 @@ const notes = computed(() => {
         lines.push(t('radar.dry_here'));
     return lines;
 });
+const levelName = (heaviest: number) =>
+    [t('radar.key.light'), t('radar.key.moderate'), t('radar.key.heavy')][heaviest - 1]!;
 /** What the picture shows of precipitation, in words: that there is some in view, and how heavy it gets. */
 const told = computed(() => {
     const here = seen.value;
     if (!here?.wet || here.middle || !resting.value || state.value === 'unavailable') return '';
-    const level = [t('radar.key.light'), t('radar.key.moderate'), t('radar.key.heavy')][here.heaviest - 1]!;
-    return t('radar.wet_here', { level });
+    return t('radar.wet_here', { level: levelName(here.heaviest) });
 });
 const time = computed(() => {
     if (!drawn.value) return null;
     const { at } = drawn.value;
     return { at: clock(at), ago: t('radar.ago', { min: number(Math.max(1, Math.round((now.value - at) / 60_000))) }) };
 });
+/** What an older picture says that the handle rests on: who cannot see it is told of each, and not of the newest alone. */
+const picked = shallowRef<(Seen & { of: Picture }) | null>(null);
+let pickTurn = 0;
+watch(
+    () => [playing.value?.playing ? undefined : playing.value?.picture.url, props.view.box],
+    async () => {
+        const mine = ++pickTurn;
+        const [it, box, middle] = [playing.value, props.view.box, props.view.centre()];
+        if (!it || it.playing || it.picture.url === newest.value?.url || !box || !middle)
+            return void (picked.value = null);
+        const found = await readIn(it.picture, box, middle);
+        if (mine === pickTurn) picked.value = found;
+    },
+);
+/** The handle's picture in words: its time and, once it has been read, how heavy the precipitation gets or that there is none. */
+function handleSays({ picture, playing }: Playing) {
+    const time = clock(picture.at);
+    const here = [picked.value, seen.value].find((one) => one?.of.url === picture.url);
+    if (playing || !here || here.middle) return time;
+    if (here.wet) return t('radar.then_wet', { time, level: levelName(here.heaviest) });
+    const whole = !here.blind && !here.unseen && !outIn(shown.value.list!.out, props.view.box!).length;
+    return whole ? t('radar.then_dry', { time }) : time;
+}
 /** The hour as the handle has it; nothing to move with one picture. */
 const hour = computed(() => {
     const it = playing.value;
-    return drawn.value && it && it.from < it.to ? { ...it, says: clock(it.picture.at) } : null;
+    return drawn.value && it && it.from < it.to ? { ...it, says: handleSays(it) } : null;
 });
 /** The map is so close that there is little to see of the rain. Asked anew when the map has come to rest. */
 const close = computed(() => !!props.view.box && (props.view.camera()?.zoom ?? 0) > CLOSE);

@@ -631,18 +631,27 @@ it('goes on to the choice of what to see when the submission it was opened from 
     expect(document.activeElement).toBe(host.querySelector('select'));
 });
 
-it('names each box so that two versions and a photo of one route are told apart', async () => {
+it('names each box so that the versions and photos of one route are told apart', async () => {
     const host = mountPage(
         Reviews,
-        queueProps([ROUTE, { ...ROUTE, id: 12, revision: 2 }, { ...PHOTO, username: 'kari' }]),
+        queueProps([
+            ROUTE,
+            { ...ROUTE, id: 12, revision: 2 },
+            { ...PHOTO, username: 'kari' },
+            { ...PHOTO, id: -2, username: 'kari', place_kind: 'parking' },
+            { ...PHOTO, id: -3, username: 'kari', place_kind: 'water' },
+            { ...PHOTO, id: -4, username: 'kari', description: 'Bom ved parkeringen' },
+        ]),
     );
     await pass();
     const names = [...host.querySelectorAll('tbody input[type=checkbox]')].map((box) =>
         box.getAttribute('aria-label')!,
     );
-    expect(new Set(names).size).toBe(3);
+    expect(new Set(names).size).toBe(6);
     for (const name of names) expect(name).toContain(text('admin.reviews.select', { title: ROUTE.title }));
     expect(names[2]).toContain('@kari');
+    expect(names[3]).toContain(text('trip.story.parking'));
+    expect(names[5]).toContain('Bom ved parkeringen');
 });
 
 describe('refreshing the pending photo queue', () => {

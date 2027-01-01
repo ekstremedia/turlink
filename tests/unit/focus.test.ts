@@ -2,7 +2,7 @@
 // (`resources/js/focus.ts`): put back where it was, sent on where it cannot be, and left alone where it went somewhere
 // on purpose or never was on the control.
 import { nextTick } from 'vue';
-import { afterEach, describe, expect, it } from 'vite-plus/test';
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import { giveFocus, holdFocus } from '../../resources/js/focus';
 
 afterEach(() => void (document.body.innerHTML = ''));
@@ -153,5 +153,26 @@ describe('giveFocus', () => {
         giveFocus(['#c']);
 
         expect(document.activeElement).toBe(button('b'));
+    });
+});
+
+describe('keepInSight', () => {
+    /** Gives `#b` the focus and answers whether the page scrolled to it. */
+    async function scrolled(options?: FocusOptions, meanwhile = () => {}) {
+        const button = page(null);
+        const scroll = (button('b').scrollIntoView = vi.fn<() => void>());
+        giveFocus(['#b'], options);
+        meanwhile();
+        await new Promise((done) => setTimeout(done, 50));
+        return scroll.mock.calls.length > 0;
+    }
+
+    it('scrolls to what got the focus once the page has come to rest, unless the page is to stand still', async () => {
+        expect(await scrolled()).toBe(true);
+        expect(await scrolled({ preventScroll: true })).toBe(false);
+    });
+
+    it('leaves the page alone when the visitor has moved on meanwhile', async () => {
+        expect(await scrolled(undefined, () => document.getElementById('c')!.focus())).toBe(false);
     });
 });

@@ -2882,6 +2882,14 @@ describe('the notes', () => {
         expect(id(screen.host, 'map-locate')!.dataset.state).toBe('off');
     });
 
+    it('closes the note of a refused location, which may cover a small map, and says it again at the next press', async () => {
+        const { host } = await mountScreen(setupMap({ permission: 'denied' }));
+        await press(id(host, 'map-permission-note')!.querySelector('button'));
+        expect(id(host, 'map-permission-note')).toBeNull();
+        await press(id(host, 'map-locate'));
+        expect(id(host, 'map-permission-note')!.textContent).toContain(nb['map.note.no_permission_how']);
+    });
+
     it('says a walk deleted elsewhere was kept as a new trip, and a deleted account was removed, and lets each be closed', async () => {
         const screen = await mountScreen(setupMap({ discovered: accountWith(0) }));
         screen.ctl.state.notes.keptAsNew = true;
@@ -3946,6 +3954,18 @@ describe('the review', () => {
         }
     });
 
+    it('has the playback controls in the card on a phone’s map that is low too, where two panes would lie over each other', async () => {
+        vi.stubGlobal('matchMedia', (query: string) => ({
+            // As in a window of 320 x 256: a laptop's at 400 %.
+            matches: query === '(max-height: 510px)' || query.includes('(max-width: 599.98px)'),
+            addEventListener: () => {},
+            removeEventListener: () => {},
+        }));
+        const { host } = await openReview();
+        expect(id(host, 'map-review')!.contains(id(host, 'map-review-play'))).toBe(true);
+        expect(host.querySelectorAll('.map-review-controller')).toHaveLength(1);
+    });
+
     it('waits out full screen with its panes out of reach, playing on, and is there again after it', async () => {
         const { host } = await openReview();
         await press(id(host, 'map-review-play'));
@@ -4180,6 +4200,7 @@ describe('the review', () => {
         expect(await harness.store.trip('w1')).toBeUndefined();
         expect(ctl.trips.state.review).toBeNull();
         expect(id(host, 'map-review')).toBeNull();
+        expect(id(host, 'map-toast')!.textContent).toContain(nb['map.trips.deleted']);
     });
 
     it('says a trip that cannot be read, once, and closes', async () => {
@@ -4834,6 +4855,9 @@ describe('following', () => {
         }
     });
 
+    /** What is heard of the map and not shown on it. */
+    const heard = (host: HTMLElement) => id(host, 'map-heard')!.textContent!.trim();
+
     it('takes the goal away where it is reached, and with it what it had turned on', async () => {
         const { host, ctl, fix } = await follow([{}, { reached: true }]);
         await fix(0);
@@ -4843,6 +4867,29 @@ describe('following', () => {
         await fix(1);
         expect(routeSays(host)).toBe('På ruten');
         expect(ctl.trips.state.follow).toMatchObject({ goal: null, tell: false, reached: 1 });
+        // Who sees the map sees that the goal is gone from it. It is heard once, and nothing more is shown.
+        expect(heard(host)).toBe(nb['map.follow.reached']);
+        expect(id(host, 'map-toast')).toBeNull();
+        ctl.trips.aimFollow('end');
+        await settle();
+        expect(heard(host)).toBe('');
+    });
+
+    it('says once that the position is lost while it follows without recording, and that it is back', async () => {
+        const { host, ctl, fix } = await follow([{}]);
+        await fix(0);
+        expect(heard(host)).toBe('');
+        ctl.state.positionLost = true;
+        await settle();
+        expect(heard(host)).toBe(nb['map.note.no_position']);
+        expect(routeSays(host)).toBe(nb['map.follow.no_position']);
+        await fix(1);
+        expect(heard(host)).toBe(nb['map.note.position_back']);
+
+        // Refused: its own note says so, and how to allow it.
+        Object.assign(ctl.state, { positionLost: true, permission: 'denied' });
+        await settle();
+        expect(heard(host)).toBe('');
     });
 
     it('goes with the route by Stop following, and the actions have their place again with the focus', async () => {
@@ -6647,6 +6694,26 @@ describe('cutting a trip (Trim turen)', () => {
         expect(distanceShown(host)).toContain('0,14');
         expect(map.reviews.at(-1)!.line).not.toBeNull();
         expect(id(host, 'map-toast')!.textContent).toContain(nb['trim.saved']);
+    });
+
+    it('keeps the focus on the menu while the track is fetched, says so, and gives it to the first handle', async () => {
+        const screen = await review();
+        const { host, harness } = screen;
+        document.body.append(host);
+        let reply = () => {};
+        const track = harness.api.trimTrack;
+        harness.api.trimTrack = async (...of) => (await new Promise<void>((done) => (reply = done)), track(...of));
+        const said = () => [...host.querySelectorAll('[role=status]')].map((region) => region.textContent).join(' ');
+        id(host, 'map-trip-trim-w1')!.focus();
+        await press(id(host, 'map-trip-trim-w1'));
+        const focused = () => document.activeElement?.getAttribute('data-testid');
+        await vi.waitFor(() => expect(focused()).toBe('map-trip-menu-w1'));
+        expect(said()).not.toContain(nb['map.trips.trim_fetching']);
+        await vi.waitFor(() => expect(said()).toContain(nb['map.trips.trim_fetching']), { timeout: 2000 });
+        expect(focused()).toBe('map-trip-menu-w1');
+        reply();
+        await vi.waitFor(() => expect(focused()).toBe('trim-handle-from'), { timeout: 3000 });
+        expect(said()).not.toContain(nb['map.trips.trim_fetching']);
     });
 
     it('trades places with the review’s own controls and numbers, and the cut is off the map before it has gone', async () => {

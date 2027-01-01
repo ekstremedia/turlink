@@ -1,8 +1,8 @@
 <script setup vapor lang="ts">
 // The share sheet of one trip (`docs/map-screen.md`, R22 and R28): a dialog on the trip's page and on the map's review.
 // It makes a link (how long it works, how much of each end it hides, whether the GPX may be downloaded), shows the
-// address to copy, lists the links the trip has and withdraws one (which kills it at once: the server asks the share
-// table on every read). Under them is the part for friends: share with chosen friends or with every friend (the same
+// address to copy, lists the links the trip has and withdraws one once a question is answered (which kills it at once:
+// the server asks the share table on every read). Under them is the part for friends: share with chosen friends or with every friend (the same
 // two settings, no end), change what a friend's share hides and allows, and withdraw it. The friends to choose from are
 // the accepted ones of the friends page.
 //
@@ -296,6 +296,23 @@ async function focusAfter(target: () => HTMLElement | null | undefined) {
 async function retry() {
     await shares.load();
     await focusAfter(() => byTestId('share-expiry'));
+}
+
+// Everybody who has the link loses it, and a new one gets another address: it is asked about first (WCAG 3.3.4). What a friend
+// was given can be given again.
+const withdrawing = shallowRef<Share | null>(null);
+/** The link as the question draws it: kept until the dialog has faded. */
+const { shown: asked } = useLeaving(() => withdrawing.value, useTemplateRef<HTMLElement>('question'));
+watch([() => props.open, () => props.uuid, () => props.suspended], () => (withdrawing.value = null));
+const ending = (link: Share | null | undefined) => link?.url?.slice(-4) ?? '';
+
+/** The question closes first, and gives the focus back to the button in the sheet. `withdraw` takes it on from there. */
+async function confirmWithdraw() {
+    const link = withdrawing.value;
+    if (!link || state.working) return;
+    withdrawing.value = null;
+    await nextTick();
+    await withdraw(link);
 }
 
 async function withdraw(link: Share) {
@@ -610,12 +627,10 @@ const friendName = (share: Share) =>
                             class="btn outline"
                             :data-testid="`share-withdraw-${link.id}`"
                             :disabled="state.working"
-                            @click="withdraw(link)"
+                            @click="withdrawing = link"
                         >
                             {{ t('share.sheet.withdraw') }}
-                            <span class="sr-only">{{
-                                t('share.sheet.withdraw_link', { end: link.url?.slice(-4) ?? '' })
-                            }}</span>
+                            <span class="sr-only">{{ t('share.sheet.withdraw_link', { end: ending(link) }) }}</span>
                         </button>
                     </li>
                 </ul>
@@ -825,6 +840,29 @@ const friendName = (share: Share) =>
                     </li>
                 </ul>
             </section>
+        </div>
+    </AppDialog>
+    <AppDialog
+        :open="withdrawing !== null"
+        :title="asked ? t('share.sheet.withdraw_title', { end: ending(asked) }) : ''"
+        @close="withdrawing = null"
+    >
+        <div v-if="asked" ref="question" data-testid="share-withdraw-question">
+            <p class="case-note">{{ t('share.sheet.withdraw_ask') }}</p>
+            <div class="row confirm">
+                <button type="button" class="btn outline" data-testid="share-withdraw-no" @click="withdrawing = null">
+                    {{ t('share.sheet.cancel') }}
+                </button>
+                <button
+                    type="button"
+                    class="btn danger"
+                    data-testid="share-withdraw-yes"
+                    :disabled="state.working"
+                    @click="confirmWithdraw"
+                >
+                    {{ t('share.sheet.withdraw') }}
+                </button>
+            </div>
         </div>
     </AppDialog>
 </template>

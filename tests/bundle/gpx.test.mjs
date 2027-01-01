@@ -370,11 +370,11 @@ test('trip view and editor load independently and readers skip the entire editin
         // The file's inspector and its toolbar: 19,995 / 6,246.
         [panel, 20_096, 6_278],
         // The inspector reconciles dismissed edits with saved fields and warns about conflicts, says a missing name at its
-        // field and reads the kind of each place. Node 22: 23,841 / 8,965.
-        [shared, 23_961, 9_010],
+        // field and reads the kind of each place. Node 22: 25,203 / 9,505.
+        [shared, 25_330, 9_553],
         // Identify GPX places after reordering and only restore sharing consent at the original position. It says what became of
-        // a place, puts it down with Enter on the map and gives the focus back to its row: 14,224 / 5,259.
-        [manifest[shared].imports.find((key) => manifest[key].name === 'PlaceEditor'), 14_296, 5_286],
+        // a place, puts it down with Enter on the map and gives the focus back to its row: 15,068 / 5,585.
+        [manifest[shared].imports.find((key) => manifest[key].name === 'PlaceEditor'), 15_144, 5_613],
         // The saved walk editor keeps language and theme available during corrections. It moves a point with the arrow keys
         // and with buttons, says what was done and keeps the focus through it. Measured 25,137 / 9,316.
         [walk, 25_263, 9_363],
@@ -633,14 +633,14 @@ test('the weather chip, the forecast panel and the radar stay small', () => {
     const total = (files, size) => files.reduce((sum, file) => sum + sizes(file)[size], 0);
     for (const [key, script, gzipped, style, styleGzipped] of [
         // Check stored hidden zones before asking for a forecast. The chip says the warnings in its name, and when the
-        // heaviest rain comes: 20,568 / 9,213 and 2,770 / 1,009.
-        [WEATHER_CHIP, 20_671, 9_259, 2_784, 1_014],
+        // heaviest rain comes: 20,902 / 9,312 and 2,781 / 1,015.
+        [WEATHER_CHIP, 21_007, 9_359, 2_795, 1_021],
         // The panel, its chart, and the motion in which it grows out of the chip. The chart is read with the arrow keys, and
         // the days say their warnings: 24,662 / 9,673 and 13,853 / 3,658.
         [WEATHER_BOX, 24_785, 9_721, 13_922, 3_676],
-        // The radar's client, its film, its layer and its strip, which says the rain where the map's middle is: 18,881 / 8,051
+        // The radar's client, its film, its layer and its strip, which says the rain where the map's middle is: 19,407 / 8,206
         // and 6,118 / 1,920.
-        [RADAR_MAP, 18_975, 8_091, 6_149, 1_930],
+        [RADAR_MAP, 19_504, 8_247, 6_149, 1_930],
     ]) {
         const scripts = [...withImports(key)].filter((file) => !had.has(file));
         const styles = [...stylesOf(key)].filter((file) => !styled.has(file));

@@ -2,7 +2,7 @@
 // "tur." stands still (resources/views/partials/changing_words.html). Here motion is on and the clock can be stopped
 // to turn the words when the test says.
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { lowContrast } from './accessibility';
+import { doubleLetters, lowContrast } from './accessibility';
 import { databaseMissing } from './database';
 import { halfway } from './motion-support';
 import { watchForProblems } from './support';
@@ -336,6 +336,35 @@ for (const [width, textSize] of [
     });
 }
 
+test('the button keeps clear of the words above it in a low window, in every language', async ({ page }) => {
+    for (const path of PATHS) {
+        await page.goto(path);
+        await page.evaluate(() => document.fonts.ready);
+        for (const [width, height] of [
+            [320, 256],
+            [320, 400],
+            [320, 480],
+            [568, 320],
+            [640, 400],
+        ] as const) {
+            await page.setViewportSize({ width, height });
+            const words = (await page.locator('.quiet-main > p').boundingBox())!;
+            const button = (await page.locator('.quiet-main .btn').boundingBox())!;
+            expect(button.y - words.y - words.height, `${path} ${width}x${height}`).toBeGreaterThanOrEqual(15.9);
+        }
+    }
+});
+
+// Words get a ground of their own from the system there, icons do not: on the photograph they could not be seen.
+test('where the system sets the colours, the photograph goes', async ({ page }) => {
+    await page.emulateMedia({ forcedColors: 'active' });
+    for (const path of ['/', '/logg-inn', '/tilgjengelighet']) {
+        await page.goto(path);
+        await expect(page.locator('main')).toBeVisible();
+        for (const layer of await page.locator('.ridge, .sun').all()) await expect(layer).toBeHidden();
+    }
+});
+
 /**
  * The lowest contrast between the text of `part` and any pixel behind it, as drawn: the photograph under its veils.
  * `lowContrast` reads CSS colours, so what it judges a word against is the page's own ground. Each line is judged by
@@ -396,6 +425,29 @@ async function overPicture(page: Page, part: Locator) {
         { ground, ink, seen, lines },
     );
 }
+
+test('the words of the way in keep clear of the bright sky, also with letters twice the size', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('turlink-theme', 'dark'));
+    for (const large of [false, true]) {
+        if (large) await doubleLetters(page);
+        for (const [width, height] of [
+            [740, 360],
+            [844, 390],
+            [1024, 768],
+            [1280, 800],
+        ]) {
+            await page.setViewportSize({ width: width!, height: height! });
+            for (const path of ['/glemt-passord', '/es/glemt-passord']) {
+                await page.goto(path);
+                await page.evaluate(() => document.fonts.ready);
+                const where = `${path} ${width}x${height}${large ? ', large' : ''}`;
+                expect(await overPicture(page, page.locator('.quiet-main h1')), where).toBeGreaterThanOrEqual(3);
+                const link = await overPicture(page, page.locator('.quiet-head .quiet-link'));
+                expect(link, `${where}, log in`).toBeGreaterThanOrEqual(large ? 3 : 4.5);
+            }
+        }
+    }
+});
 
 /** Read the colours actually painted, including the mountain mark and the cutout inside it. */
 async function foreground(page: Page) {

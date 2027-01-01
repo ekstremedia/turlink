@@ -319,21 +319,28 @@ export function createController(deps: ControllerDeps): Controller {
     });
     const { reloadZones, zonesNow } = zones;
 
+    /** A press after a refusal has made the browser ask anew: another refusal is the answer to that press. */
+    let askedAnew = false;
     /** The browser will not say where this is, so the map follows nobody. */
     function refused() {
+        if (askedAnew) state.refusals++;
+        askedAnew = false;
         state.permission = 'denied';
         state.locate = 'off';
     }
     /**
      * Whether a press may go on after a refusal. The note over the map says how to allow the position and to press again, so the
-     * browser is asked anew; while it still refuses, the press is answered and not only ignored.
+     * browser is asked anew; while it still refuses, the press is answered and not only ignored. A question that was closed
+     * without an answer, or a browser that cannot say, is `prompt`: then only the watch can tell, which asks the person again.
      */
     async function allowedSince() {
-        if ((await deps.geo.permission()) !== 'granted') {
+        const now = await deps.geo.permission();
+        if (now === 'denied') {
             state.refusals++;
             return false;
         }
-        state.permission = 'granted';
+        askedAnew = now === 'prompt';
+        state.permission = now;
         return true;
     }
 
@@ -345,6 +352,7 @@ export function createController(deps: ControllerDeps): Controller {
                 recorder.hear(fix);
                 state.position = fix;
                 state.permission = 'granted';
+                askedAnew = false;
                 state.positionLost = false;
                 trips.fix(fix);
             },

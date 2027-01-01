@@ -374,15 +374,15 @@ async fn the_trip_pages_send_no_text_of_a_drawn_route(app: Application) -> larav
 #[laravel::test]
 async fn the_trip_pages_stay_small_in_every_language(app: Application) -> laravel::Result<()> {
     // Both pages carry the retry and failure messages for the view and story, even when the view never loads.
-    // Measured after `npm run build`: 17,509 / 17,506 / 17,439 / 18,517 bytes for the owner's page and
+    // Measured after `npm run build`: 17,739 / 17,736 / 17,664 / 18,750 bytes for the owner's page and
     // 10,872 / 10,876 / 10,938 / 11,471 for the code's; each pin is that and half a per cent.
     // Both were some 400 bytes less. They grew by the names of the buttons that move, turn and zoom the map (`map.pad.`,
     // `map.tools.zoom_`), and the owner's page also by what is said of a missing name, of a place and of a link that is withdrawn.
     const PINS: [(&str, usize, usize); 4] = [
-        ("", 17_596, 10_926),
-        ("/nn", 17_593, 10_930),
-        ("/en", 17_526, 10_992),
-        ("/es", 18_609, 11_528),
+        ("", 17_828, 10_926),
+        ("/nn", 17_825, 10_930),
+        ("/en", 17_752, 10_992),
+        ("/es", 18_844, 11_528),
     ];
     let site = Site::on(&app, Mount::Account);
     let owner = site.person("mari").await?;
@@ -478,6 +478,7 @@ async fn walk_tools_have_their_own_cacheable_texts(app: Application) -> laravel:
             "walk.edit.translate",
             "gpx.edit.trim_end",
             "gpx.edit.undo",
+            "gpx.edit.step_change",
             "gpx.edit.nudge.north",
             "gpx.edit.done.nudge",
             "gpx.edit.direction.west",

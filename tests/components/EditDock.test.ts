@@ -114,6 +114,19 @@ it('says what was done while the panels are away, and leaves it to them when the
     Reflect.deleteProperty(document, 'fullscreenElement');
 });
 
+it('names the button for the panels after what it does, and does not say that it is pressed too', async () => {
+    const { editing, track } = await openForEditing(fixtureText('loop'));
+    editing.setOn(true);
+    const host = mountVapor(EditDock, { track: track(), editing });
+    const button = host.querySelector<HTMLButtonElement>('[data-edit="focus"]')!;
+    for (const name of ['focus', 'panels', 'focus'] as const) {
+        expect(button.getAttribute('aria-label')).toBe(nb[`gpx.edit.${name}`]);
+        expect(button.hasAttribute('aria-pressed')).toBe(false);
+        button.click();
+        await nextTick();
+    }
+});
+
 it('tells how many tools a search found, and when there are none', async () => {
     const { host } = await dock();
     const dialog = host.querySelector('dialog')!;

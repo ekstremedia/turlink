@@ -5,8 +5,8 @@
 // landslide area dots and a landslide's word. For avalanche, grey is "not assessed" (–) and "unknown" (?).
 //
 // In the warnings' own chunk, so it takes the map as `map/live.ts` hands it out and imports nothing of MapLibre. The areas lie
-// under the contours, roads and tracks, the signs under the first names, on either base map: a base map that is swapped puts its
-// layers over ours, which are then moved back (`arrange`). A press answers with everything warned under it, unless something
+// under the contours, roads and tracks, the signs right over the names, on either base map: a base map that is swapped puts its
+// layers elsewhere, and ours are then moved back (`arrange`). A press answers with everything warned under it, unless something
 // that lies over the areas took the press (a track, footprints, a route's path or part, any marker).
 import type { GeoJSONSource, MapMouseEvent } from 'maplibre-gl';
 import { PANE_MS, reducedMotion } from '../motion';
@@ -41,8 +41,11 @@ const names = (source: Layer) => {
         number: `${stem}-number`,
     };
 };
-/** The signs go under the first of the base map's names, so that a sign never takes the room of one. */
-const NAMES = 'water-name';
+/**
+ * The signs go over the last of the base map's names that is there. What lies highest is given its room first: a name gives way
+ * to a sign, never the other way round, or an area's level would be told by its colour alone (WCAG 1.4.1).
+ */
+const NAMES = ['place-country', 'place-region', 'place-town', 'place-small', 'poi', 'peak', 'water-name'];
 const SIGN = 'warnings-sign';
 /** The sign's image, two px to one of the screen: a disc of 22 px with room for its ring. */
 const SIGN_PX = 56;
@@ -63,8 +66,14 @@ const CASING_DASHES: Record<Hazard, number[]> = {
     // The round ends reach out by themselves.
     landslide: DASHES.landslide.map((length) => length / CASING),
 };
-/** In ems: a flood's sign over the middle and a landslide's under it, both clear of an avalanche region's sign. */
-const OFFSET: Record<Hazard, [number, number]> = { flood: [0, -2.4], landslide: [0, 2.4] };
+/**
+ * Where a hazard's sign stands, in ems from its area's middle: a flood's over it and a landslide's under it, both clear of an
+ * avalanche region's sign. Where another sign has that room it takes the next of these, so that none goes unsaid.
+ */
+const ROOM: Record<Hazard, Array<string | [number, number]>> = {
+    flood: ['bottom', [0, -2.3], 'left', [1.6, 0], 'right', [-1.6, 0], 'top', [0, 2.3], 'center', [0, 0]],
+    landslide: ['top', [0, 2.3], 'right', [-1.6, 0], 'left', [1.6, 0], 'bottom', [0, -2.3], 'center', [0, 0]],
+};
 
 /** A disc as the distance from its edge, which is what MapLibre needs to give one picture any colour and a ring. */
 function disc() {
@@ -164,15 +173,25 @@ export function warningsLayer(map: Map_, words: Record<Hazard, string>, press: (
         const areas = LAYERS.map(names)
             .flatMap(({ fill, casing, edge }) => [fill, casing, edge])
             .filter((id) => map.getLayer(id));
-        const signs = LAYERS.map((source) => names(source).number).filter((id) => map.getLayer(id));
+        // The avalanche regions' signs lie highest and have their room first: there are many of them, side by side.
+        const signs = LAYERS.map((source) => names(source).number)
+            .filter((id) => map.getLayer(id))
+            .reverse();
         if (!areas.length) return;
-        const order = map.getLayersOrder();
-        /** Whether `ids` stand together right under `over`, in this order. */
-        const stand = (ids: string[], over: string) =>
-            ids.every((id, at) => order[order.indexOf(over) - ids.length + at] === id);
+        let order = map.getLayersOrder();
+        /** Whether `ids` stand together in this order, the first of them at `from`. */
+        const stand = (ids: string[], from: number) => ids.every((id, at) => order[from + at] === id);
         const under = UNDER.find((id) => order.includes(id));
-        if (under && !stand(areas, under)) for (const id of areas) map.moveLayer(id, under);
-        if (order.includes(NAMES) && !stand(signs, NAMES)) for (const id of signs) map.moveLayer(id, NAMES);
+        if (under && !stand(areas, order.indexOf(under) - areas.length)) {
+            for (const id of areas) map.moveLayer(id, under);
+            order = map.getLayersOrder();
+        }
+        const name = NAMES.find((id) => order.includes(id));
+        if (!name) return;
+        const from = order.indexOf(name) + 1;
+        if (stand(signs, from)) return;
+        const over = order.slice(from).find((id) => !signs.includes(id));
+        for (const id of signs) map.moveLayer(id, over);
     }
 
     function add(source: Layer) {
@@ -219,7 +238,10 @@ export function warningsLayer(map: Map_, words: Record<Hazard, string>, press: (
                 // Signs that would lie on one another are not drawn: an area that crosses tiles is signed once in each.
                 'icon-padding': 0,
                 'symbol-sort-key': ['-', ['get', 'level']],
-                ...(hazard && { 'icon-text-fit': 'width' as const, 'text-offset': OFFSET[hazard] }),
+                ...(hazard && {
+                    'icon-text-fit': 'width' as const,
+                    'text-variable-anchor-offset': ROOM[hazard] as never,
+                }),
             },
             paint: {
                 'icon-color': levelColour(),

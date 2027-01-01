@@ -431,6 +431,8 @@ const shownWords = computed(() => {
         ? photoWords(t, { description: oneLine(description.value) }, current.value + 1, pending.value.length, known)
         : photoWords(t, active.value ?? {}, selected.value, photos.value.length, known);
 });
+/** What is read after the number of the photo that was moved to, for whoever does not see it change. */
+const said = computed(() => active.value?.description || photoPlace.value?.name);
 async function select(photo?: Photo, before = selected.value) {
     if (busy.value && mode.value === 'view') return;
     if (body.value) body.value.scrollTop = 0;
@@ -581,7 +583,15 @@ async function upload(files: File[]) {
             if (!isPublic.value) finished.add(i);
         }
     }
-    progress.value = skipped && files.length > 1 ? t('community.photos.skipped', { count: skipped }) : '';
+    progress.value =
+        files.length > 1
+            ? [
+                  added.length && t('community.photos.added', { count: added.length }),
+                  skipped && t('community.photos.skipped', { count: skipped }),
+              ]
+                  .filter(Boolean)
+                  .join(' ')
+            : '';
     busy.value = false;
     if (added.length && account.current()) {
         if (isPublic.value && added.length === files.length) {
@@ -762,7 +772,9 @@ async function apply() {
                                 >
                                     <AppIcon name="chevron-right" class="photo-prev" />
                                 </button>
-                                <strong aria-live="polite" tabindex="-1">{{ label(selected) }}</strong>
+                                <strong aria-live="polite" aria-atomic="true" tabindex="-1"
+                                    >{{ label(selected) }}<span v-if="said" class="sr-only">: {{ said }}</span></strong
+                                >
                                 <button
                                     type="button"
                                     class="square"

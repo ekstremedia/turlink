@@ -4,7 +4,7 @@
 // `tests/unit/warnings-layer.test.ts`, what is asked `tests/unit/warnings.test.ts`.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { markRaw, reactive } from 'vue';
-import { createScreenUi } from '../../resources/js/components/map/screen';
+import { createScreenUi, type ScreenUi } from '../../resources/js/components/map/screen';
 import WarningsHost from '../../resources/js/components/map/WarningsHost.vue';
 import { warningsSource } from '../../resources/js/components/map/warnings-source';
 import { createMapView } from '../../resources/js/map/view';
@@ -43,6 +43,10 @@ beforeEach(() => {
         this.removeAttribute('open');
     };
 });
+/** What the chip's sign says, its pieces put together as they are read. */
+const saidOf = ({ ui }: { ui: Pick<ScreenUi, 'warnedHere'> }) =>
+    ui.warnedHere!.sign!.said.map((part) => part.text).join('');
+
 afterEach(() => {
     unmountPages();
     Object.assign(warningsSource, original);
@@ -310,8 +314,8 @@ describe('what is warned where the map looks', () => {
         expect(screen.here()!.sign).toMatchObject({
             level: 3,
             count: 1,
-            said: 'Snøskredfare 3: Betydelig, Nordenskiöld Land',
         });
+        expect(saidOf(screen)).toBe('Snøskredfare 3: Betydelig, Nordenskiöld Land');
         expect(screen.here()!.notes).toEqual([]);
         expect(screen.here()!.foot).toMatchObject({
             safe: nb['warnings.safe'],
@@ -380,7 +384,7 @@ describe('what is warned where the map looks', () => {
         const screen = watching();
         await later(1_000);
         expect(screen.here()!.notes[0]!.text).toContain('hentet 24. des.');
-        expect(screen.here()!.sign!.said).toContain('hentet 24. des.');
+        expect(saidOf(screen)).toContain('hentet 24. des.');
         expect(screen.here()!.sign!.level).toBe(3);
     });
 
@@ -556,7 +560,7 @@ describe('the flood and landslide warnings on the map', () => {
         vi.setSystemTime(Date.parse('2026-12-25T05:00:00Z'));
         await later(1_000);
         expect(screen.ui.warnedHere!.rows.map((row) => row.place)).toEqual(['til kl. 06:59']);
-        expect(screen.ui.warnedHere!.sign!.said).toContain('til kl. 06:59');
+        expect(saidOf(screen)).toContain('til kl. 06:59');
     });
 });
 
@@ -818,7 +822,7 @@ describe('MET’s weather warnings on the map screen', () => {
             ['Skogbrannfare 2: Gult nivå', { text: 'Deler av Østlandet', lang: 'nb' }, 'til fre. kl. 19:00'],
         ]);
         expect(here.sign).toMatchObject({ level: 2, count: 1 });
-        expect(here.sign!.said).toContain('Deler av Østlandet');
+        expect(here.sign!.said).toContainEqual({ text: 'Deler av Østlandet', lang: 'nb' });
         expect(here.foot!.credits).toEqual([
             { text: nb['warnings.weather.credit_short'], href: 'https://www.met.no/' },
         ]);
@@ -885,7 +889,7 @@ describe('MET’s weather warnings on the map screen', () => {
         expect(row).toMatchObject({ level: 0, title: 'Skogbrannfare: ukjent nivå' });
         expect(row!.place).toBe('slutt ikke oppgitt · ukjent hvor det gjelder');
         expect(screen.ui.warnedHere!.sign).toMatchObject({ level: 0, count: 1 });
-        expect(screen.ui.warnedHere!.sign!.said).toContain('ukjent nivå');
+        expect(saidOf(screen)).toContain('ukjent nivå');
         const [crossing] = screen.ui.warnedAlong!.rows;
         // A colour nobody here knows puts the sign up, so it is loud in the panel too.
         expect(crossing).toMatchObject({ level: 0, title: 'Skogbrannfare: ukjent nivå', loud: true });

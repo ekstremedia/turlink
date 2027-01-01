@@ -31,6 +31,8 @@ async function submit() {
     if (sending.value) return;
     sending.value = true;
     failed.value = null;
+    // The same refusal twice is said twice.
+    errors.value = {};
     const { status, data } = await adminRequest('POST', path('/admin/users'), { ...form });
     sending.value = false;
     errors.value = data.errors ?? {};

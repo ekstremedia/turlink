@@ -67,6 +67,43 @@ async fn only_selected_photos_on_the_submitted_line_become_public_after_approval
     )
     .await
     .assert_ok();
+    // The walker reads the words before sending, and may publish others or none. The album keeps its own.
+    let chosen = photos[0].as_str();
+    for refused in [
+        json!({plan_id: "En foss"}),
+        json!({chosen: "a\nb"}),
+        json!({chosen: "x".repeat(301)}),
+    ] {
+        draft["photo_descriptions"] = refused;
+        site.post(&owner, inbox, draft.clone()).await.assert_status(422);
+    }
+    for (given, public) in [(json!(" En foss "), Some("En foss")), (json!(null), None)] {
+        draft["photo_descriptions"] = json!({chosen: given});
+        let sent = site.post(&owner, inbox, draft.clone()).await;
+        sent.assert_ok();
+        assert_eq!(sent.json(), site.post(&owner, inbox, draft.clone()).await.json());
+        let id = sent.json()["id"].as_str().unwrap().to_owned();
+        let copied = db::query!("SELECT description FROM route_photos WHERE kind='route' AND subject={id}::uuid")
+            .scalar::<Option<String>>()
+            .await?;
+        assert_eq!(copied.flatten().as_deref(), public);
+        site.send(
+            Some(&owner),
+            Method::Delete,
+            &format!("/contributed-routes/{id}"),
+            Some(json!({"revision":1})),
+        )
+        .await
+        .assert_ok();
+    }
+    let kept = site.get(&owner, &album).await.json();
+    let kept = kept["photos"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|photo| photo["id"] == chosen);
+    assert_eq!(kept.unwrap()["description"], "Ei elv");
+    draft.as_object_mut().unwrap().remove("photo_descriptions");
     draft["photo_ids"] = json!([]);
     let without = site.post(&owner, inbox, draft).await;
     without.assert_ok();

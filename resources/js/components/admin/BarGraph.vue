@@ -101,6 +101,10 @@ const tip = computed(() => {
     const share = ((bars.value[current.value]?.middle ?? 0) / width.value) * 100;
     return { left: `${share}%`, transform: `translateX(-${share}%)` };
 });
+/** The longest reading. Drawn unseen, it keeps the room that any of them needs over the bars, also where it takes two lines. */
+const longest = computed(() =>
+    props.points.map((point) => `${point.label}: ${point.text}`).reduce((a, b) => (b.length > a.length ? b : a), ''),
+);
 const shown = ref(false);
 
 // Another series (months for days, or newly counted totals) has other bars: the place kept is not one of them, so the
@@ -158,6 +162,7 @@ function point(event: PointerEvent) {
             @pointerdown="point"
             @pointerleave="shown = false"
         >
+            <p class="graph-room" aria-hidden="true"><span>{{ longest }}</span></p>
             <svg :height="TOP + HEIGHT + below" width="100%" aria-hidden="true" focusable="false">
                 <g v-for="share in [1, 0.5, 0]" :key="share">
                     <line

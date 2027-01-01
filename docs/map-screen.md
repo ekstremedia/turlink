@@ -716,8 +716,9 @@ Each kind of line looks the same in every client. The colours are in `resources/
 ### R42. The credits
 
 They can be put away but never disappear, because the sources' licences ask for them. The short form on the map opens
-them. Satellite's are open until the person has pressed OK once, and "Esri" stays on the map after that. Only the person
-closes an open box. Full screen puts it away for a while, which is not an OK.
+them. Satellite's are open until the person has pressed OK once, and "Esri" stays on the map after that. The person
+closes an open box with OK or **[web]** Escape. Full screen and **[web]** the placing of a hidden zone put it away too,
+which is not an OK.
 
 ### R43. One motion
 

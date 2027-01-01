@@ -17,6 +17,7 @@ import '../../css/point-tools.css';
 import { DRAW_STEP_M, type Direction, type EditTool, type Editing } from '../gpx/editing';
 import { holdFocus } from '../focus';
 import { MARK_HEIGHT_COMPUTED, MARK_INSERTED, MARK_MOVED, type Track } from '../gpx/track';
+import NudgeRow from './trip-editor/NudgeRow.vue';
 import RouteDetails from './trip-editor/RouteDetails.vue';
 import { useI18n } from '../i18n';
 import type { IconName } from '../icons';
@@ -394,21 +395,7 @@ const blocked = computed(() => (whole.value ? !props.track.pointCount : selected
                 >
                     <AppIcon name="link" :size="17" />{{ t(grouping ? 'gpx.edit.connect_tip' : 'gpx.edit.connect') }}
                 </button>
-                <div class="nudge-row">
-                    <span>{{ t('gpx.edit.step') }}</span>
-                    <button
-                        v-for="nudge in nudges"
-                        :key="nudge.direction"
-                        type="button"
-                        class="square"
-                        :disabled="blocked"
-                        :aria-label="t(`gpx.edit.nudge.${nudge.direction}`, { metres: number(1) })"
-                        :data-edit="`nudge-${nudge.direction}`"
-                        @click="press($event, editing.nudge(nudge.direction))"
-                    >
-                        <span aria-hidden="true">{{ nudge.glyph }}</span>
-                    </button>
-                </div>
+                <NudgeRow :editing="editing" :disabled="blocked" :instead="['[data-edit=\'toggle\']']" />
                 <div v-if="!docked && !whole && !multiple" class="edits">
                     <button
                         type="button"

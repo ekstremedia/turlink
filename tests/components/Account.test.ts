@@ -1620,6 +1620,11 @@ describe('Profile', () => {
                     en['account.settings.weight_invalid'],
                 );
             }
+            // Another wrong value has the same reason, and it is said anew.
+            const reason = weight.closest('li')!.querySelector('[role="alert"]');
+            await enter(weight, '9999');
+            expect(weight.closest('li')!.querySelector('[role="alert"]')).not.toBeNull();
+            expect(weight.closest('li')!.querySelector('[role="alert"]')).not.toBe(reason);
             await enter(height, '178.5');
             expect(height.value).toBe('178.5');
             expect(answers).not.toHaveBeenCalled();
@@ -1860,6 +1865,38 @@ describe('Profile', () => {
         expect(errorOf(dialog(host), 'password')).toBe('Passordet er feil.');
         expect(field(dialog(host), 'password')!.value).toBe('');
         expect(localStorage.getItem('turlink-account')).toBe('1');
+        expect(document.activeElement).toBe(field(dialog(host), 'password'));
+    });
+
+    it('puts the focus on the password in the dialog, past a wrong code on the page behind it', async () => {
+        const host = mountPage(
+            Profile,
+            {
+                languages: LANGUAGES,
+                auth: { user: MARI },
+                passkeys: [],
+                signIns: [],
+                settings: SETTINGS,
+                viewerId: 7,
+                verificationOffered: true,
+                verificationPending: true,
+            },
+            { messages: nb },
+        );
+        await type(field(host, 'code'), '123456');
+        host.querySelector('[data-testid="verify-email"]')!.dispatchEvent(
+            new Event('submit', { bubbles: true, cancelable: true }),
+        );
+        inertia.visits[0]!.refuse({ code: 'account.error.code' });
+        await nextTick();
+        button(host, 'Slett profil').click();
+        await nextTick();
+        await submit(dialog(host));
+        inertia.visits[1]!.refuse({ password: 'account.error.password_wrong' });
+        await nextTick();
+        await nextTick();
+
+        expect(field(host, 'code')!.getAttribute('aria-invalid')).toBe('true');
         expect(document.activeElement).toBe(field(dialog(host), 'password'));
     });
 
@@ -3492,6 +3529,22 @@ describe('ProfileEdit', () => {
         expect(password.placeholder).not.toBe(nb['account.placeholder.new_password']);
     });
 
+    it('puts the focus in the form that was sent, past an old refusal in the other', async () => {
+        const host = mount();
+        await submit(host);
+        inertia.visits[0]!.refuse({ email: 'account.error.email_format' });
+        await nextTick();
+        const form = host.querySelector<HTMLFormElement>('form[data-form="password"]')!;
+        form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+        await nextTick();
+        inertia.visits[1]!.refuse({ current_password: 'account.error.password_wrong' });
+        await nextTick();
+        await nextTick();
+
+        expect(field(host, 'email')!.getAttribute('aria-invalid')).toBe('true');
+        expect(document.activeElement).toBe(field(form, 'current_password'));
+    });
+
     it('changes the password in a form of its own, and empties it when refused', async () => {
         const host = mount('en');
         const form = host.querySelector<HTMLFormElement>('form[data-form="password"]')!;
@@ -3515,6 +3568,35 @@ describe('ProfileEdit', () => {
 
         expect(errorOf(host, 'password')).toBe(en['account.error.password_short']);
         expect([field(host, 'current_password')!.value, field(host, 'password')!.value]).toEqual(['', '']);
+    });
+});
+
+describe('A form refused twice', () => {
+    it.each([
+        ['Login', Login, 'email', 'account.error.credentials'],
+        ['Register', Register, 'email', 'account.error.email_taken'],
+        ['ForgotPassword', ForgotPassword, 'email', 'account.error.email_format'],
+        ['ResetPassword', ResetPassword, 'password', 'account.error.password_short'],
+        ['ProfileEdit', ProfileEdit, 'email', 'account.error.email_format'],
+    ] as const)('says the same fault anew on %s, where the focus already is', async (_, component, name, key) => {
+        const props = { languages: LANGUAGES, open: true, altchaRequired: false, canRegister: true, canReset: true };
+        const link = { token: 'x', email: MARI.email, account: 'mari', signedInAs: null };
+        const host = mountPage(component as Component, { ...props, ...link, auth: { user: MARI } }, { messages: nb });
+        const said = () => field(host, name)!.closest('.field, .field-row')!.querySelector('[role="alert"]');
+        field(host, name)!.focus();
+        await submit(host);
+        inertia.visits[0]!.refuse({ [name]: key });
+        await nextTick();
+        const first = said();
+        expect(first).not.toBeNull();
+
+        // A live region is read as it comes: the old words go as the new try leaves.
+        await submit(host);
+        expect(said()).toBeNull();
+        inertia.visits[1]!.refuse({ [name]: key });
+        await nextTick();
+        expect(said()).not.toBeNull();
+        expect(said()).not.toBe(first);
     });
 });
 

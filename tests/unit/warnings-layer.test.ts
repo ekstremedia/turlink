@@ -6,7 +6,7 @@ import { fakeMap } from './fake-map';
 import { outlines, shapes } from './warnings-support';
 
 const OURS = ['warnings-fill', 'warnings-casing', 'warnings-edge', 'warnings-number'];
-const BASE = ['road-service-casing', 'water-name'];
+const BASE = ['road-service-casing', 'water-name', 'place-country'];
 const WORDS = { flood: 'Flom', landslide: 'Jordskred' };
 
 /** The avalanche regions of the made-up list, each with a level. */
@@ -138,7 +138,7 @@ describe('the warned areas', () => {
         expect(levels('warnings-landslide-areas')).toEqual([{ level: 2, sign: 'Landslide 2' }]);
     });
 
-    it('lie under the roads and the names, again after the base map is changed', () => {
+    it('lie under the roads, with their signs over the names, again after the base map is changed', () => {
         const { fake, layer, install, remove } = setup();
         layer.show('landslide', [area(2, 2, 10)]);
         layer.show('avalanche', regions());
@@ -157,11 +157,14 @@ describe('the warned areas', () => {
                 'warnings-landslide-edge',
             ]);
             expect(fake.order[at + 9]).toBe('road-service-casing');
-            expect(fake.order.slice(at + 10, at + 14)).toEqual([
-                'warnings-number',
-                'warnings-flood-number',
-                'warnings-landslide-number',
+            // What lies highest is placed first: a name gives way to a level, and not a level to a name.
+            expect(fake.order.slice(at + 10, at + 16)).toEqual([
                 'water-name',
+                'place-country',
+                'warnings-landslide-number',
+                'warnings-flood-number',
+                'warnings-number',
+                'ground',
             ]);
         };
         ours();

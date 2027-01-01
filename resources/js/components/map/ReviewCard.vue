@@ -20,7 +20,7 @@ import { distanceKmText, metresText, runningTimeText, tidyName } from '../../rec
 import AppDialog from '../ui/AppDialog.vue';
 import AppIcon from '../ui/AppIcon.vue';
 import { closeWhenLeft } from './dismiss';
-import { focusTestId, type ScreenUi } from './screen';
+import { focusTestId, useSlowMapLoad, type ScreenUi } from './screen';
 
 const props = defineProps<{ ctl: Controller; ui: ScreenUi }>();
 const { t, number, path, date } = useI18n();
@@ -141,7 +141,11 @@ const cut = computed(() => editOffer(props.ctl, trip.value));
 function askTrim() {
     menuOpen.value = false;
     props.ctl.trips.setTrimming('loading');
+    // The entry goes with the menu. The trimmer takes the focus from here once it has the track (`TrimPanel.vue`).
+    if (trip.value) focusTestId(`map-trip-menu-${trip.value.uuid}`);
 }
+/** The track is on its way for longer than a moment, which is heard. */
+const fetchingTrim = useSlowMapLoad(() => review.value?.trimming === 'loading');
 
 const renaming = ref(false);
 const typed = ref('');
@@ -206,6 +210,7 @@ async function confirmDelete() {
         }
         return;
     }
+    if (uuid) props.ui.say(t('map.trips.deleted'));
     focusTestId('map-find');
 }
 
@@ -229,6 +234,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 </script>
 
 <template>
+    <p class="sr-only" role="status">{{ fetchingTrim ? t('map.trips.trim_fetching') : '' }}</p>
     <template v-if="card">
         <section
             ref="root"

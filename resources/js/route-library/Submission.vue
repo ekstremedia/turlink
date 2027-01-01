@@ -1,10 +1,11 @@
 <script setup lang="ts">
 // The private snapshot stays local until the final confirmation. Revisions begin at the previous public cut.
 import { creditLine } from './credit';
-import { computed, nextTick, reactive, ref, watch } from 'vue';
+import { computed, nextTick, reactive, ref, useTemplateRef, watch } from 'vue';
 import { focusFirst, giveFocus, holdFocus } from '../focus';
 import { useI18n } from '../i18n';
-import { photoWords } from '../route-photos/words';
+import { useLeavingRows } from '../motion-places';
+import { DESCRIPTION_LENGTH, oneLine, photoWords } from '../route-photos/words';
 import { profilePaths } from '../record/profile';
 import { distanceKmText, profileSamples } from '../record/format';
 import type { RecordCore } from '../record/core';
@@ -141,6 +142,8 @@ function initialSelection() {
 }
 const selected = ref(initialSelection());
 const selectedPhotos = ref<string[]>([]);
+/** What the walker wrote here about a photo, by its id. The album keeps its own words. */
+const photoTexts = ref<Record<string, string>>({});
 // Only fields, never the source line, preview or permission to override a hidden-zone warning.
 // Restore them together before installing the watchers that reset choices on the next edit.
 const fields = reactive({
@@ -151,6 +154,7 @@ const fields = reactive({
     placePage,
     selected,
     selectedPhotos,
+    photoTexts,
     joined,
     confirmedJoins,
     activity,
@@ -221,9 +225,25 @@ function isFrom({ place_kind, lon, lat }: Photo, place: Place) {
     return place.kind === place_kind && place.lon === lon && place.lat === lat;
 }
 const placeName = (place: Place) => place.name || t(`trip.story.${place.kind}`);
+/** What will be said of a photo in public: what was written here, or else the words it has in the album. */
+const wordsOf = ({ id, description }: Photo) => photoTexts.value[id] ?? description ?? '';
+const photoSrc = ({ id }: Photo) => `/account/route-photos/${id}/thumbnail`;
+/** The photos that go along, each with its number among those offered. */
+const chosenPhotos = computed(() =>
+    availablePhotos.value
+        .map((photo, i) => ({ photo, number: i + 1 }))
+        .filter(({ photo }) => selectedPhotos.value.includes(photo.id)),
+);
+const textRows = useLeavingRows(
+    () => chosenPhotos.value,
+    ({ photo }) => photo.id,
+    useTemplateRef<HTMLElement>('texts'),
+);
 function photoName(photo: Photo, number: number) {
     const place = route.places.find((place) => isFrom(photo, place));
-    return photoWords(t, photo, number, availablePhotos.value.length, [place && placeName(place)]);
+    return photoWords(t, { description: wordsOf(photo) }, number, availablePhotos.value.length, [
+        place && placeName(place),
+    ]);
 }
 // The fresh album may no longer offer a photo chosen before closing, even on the confirmation step.
 watch(
@@ -408,7 +428,15 @@ function submit() {
         accepted: accepted.value,
         walked: !summary.value.placesOnly && walked.value,
         locale: i18n.locale,
-        ...(selectedPhotos.value.length ? { photo_ids: selectedPhotos.value } : {}),
+        // With the words as they were shown, so that nothing else can be published, whatever the album says by now.
+        ...(selectedPhotos.value.length
+            ? {
+                  photo_ids: selectedPhotos.value,
+                  photo_descriptions: Object.fromEntries(
+                      chosenPhotos.value.map(({ photo }) => [photo.id, oneLine(wordsOf(photo)) || null]),
+                  ),
+              }
+            : {}),
         ...plan,
         ...trip,
         ...(trip && joins.value.length ? { join_gaps: true } : {}),
@@ -850,14 +878,40 @@ function submit() {
                         <div>
                             <label v-for="(photo, i) in availablePhotos" :key="photo.id">
                                 <input type="checkbox" v-model="selectedPhotos" :value="photo.id" />
-                                <img
-                                    :src="'/account/route-photos/' + photo.id + '/thumbnail'"
-                                    loading="lazy"
-                                    :alt="photoName(photo, i + 1)"
-                                />
+                                <img :src="photoSrc(photo)" loading="lazy" :alt="photoName(photo, i + 1)" />
                             </label>
                         </div>
                     </fieldset>
+                    <!-- A description can be private. Nobody publishes one without having seen it. -->
+                    <div
+                        v-if="textRows.length"
+                        ref="texts"
+                        class="publication-texts comes from-above"
+                        role="group"
+                        :aria-label="t('community.photos.describe')"
+                        data-testid="publication-texts"
+                    >
+                        <p class="muted-line">{{ t('community.photos.describe_public') }}</p>
+                        <div
+                            v-for="{ row: { photo, number: n }, leaving } in textRows"
+                            :key="photo.id"
+                            :data-row="photo.id"
+                            class="comes"
+                            :inert="leaving"
+                        >
+                            <img :src="photoSrc(photo)" alt="" />
+                            <PlanField v-slot="{ tied }" :label="t('community.photos.describe_number', { number: n })">
+                                <input
+                                    v-bind="tied"
+                                    type="text"
+                                    autocomplete="off"
+                                    :value="wordsOf(photo)"
+                                    :maxlength="DESCRIPTION_LENGTH"
+                                    @input="photoTexts[photo.id] = ($event.target as HTMLInputElement).value"
+                                />
+                            </PlanField>
+                        </div>
+                    </div>
                 </template>
                 <div v-else-if="zoneWarning" class="publish-zone comes" role="alert">
                     <h3 ref="warning" tabindex="-1">
@@ -903,6 +957,16 @@ function submit() {
                         {{ t('community.photos.selection', { count: selectedPhotos.length }) }} ·
                         {{ t('community.photos.confirm_note') }}
                     </p>
+                    <ul v-if="chosenPhotos.length" class="publication-texts" data-testid="publication-words">
+                        <li v-for="{ photo, number: n } in chosenPhotos" :key="photo.id">
+                            <img
+                                :src="photoSrc(photo)"
+                                :alt="t('community.photos.photo', { number: n, total: availablePhotos.length })"
+                            />
+                            <span v-if="oneLine(wordsOf(photo))">{{ wordsOf(photo) }}</span>
+                            <span v-else class="muted-line">{{ t('community.photos.describe_none') }}</span>
+                        </li>
+                    </ul>
                     <p>{{ t('community.editor.public') }}</p>
                     <label v-if="joins.length && !confirmedJoins" class="plan-check">
                         <input v-model="joined" type="checkbox" required data-testid="confirm-joins" />

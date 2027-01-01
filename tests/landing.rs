@@ -212,6 +212,7 @@ async fn the_page_leads_to_the_tool_and_the_account_in_its_own_language(app: App
             "/kilder",
             "/personvern",
             "/vilkar",
+            "/tilgjengelighet",
             "/logg-inn",
             "/profil",
         ] {
@@ -403,7 +404,9 @@ async fn a_browser_with_the_current_page_gets_an_empty_304(app: Application) {
 /// What WCAG asks for adds 2,052–2,079 bytes: about 980 for the button that stops the words (its two drawings and names,
 /// its style and the choice it remembers), 430 for a language menu that closes with Escape or a press outside, 400 for
 /// the link past the header, and the rest for veils that grow with the reader's text size.
-const LANDING_MEASURED: [(&str, usize); 4] = [("/", 32_072), ("/nn", 32_122), ("/en", 32_296), ("/es", 32_138)];
+/// Its second round adds 606–610 bytes: the link to accessibility at the foot, lines of links that share the words evenly with
+/// the veil as high, room over the button in a low window, and no photograph where the system sets the colours.
+const LANDING_MEASURED: [(&str, usize); 4] = [("/", 32_681), ("/nn", 32_728), ("/en", 32_906), ("/es", 32_748)];
 
 #[laravel::test]
 async fn the_page_stays_small_in_every_language(app: Application) {

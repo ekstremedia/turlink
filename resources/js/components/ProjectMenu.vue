@@ -54,6 +54,10 @@ const exists = (value: string) => projects.value.some((item) => item.name === va
 // The name that is being saved is in the list a moment before the dialog has closed. It is not taken by another.
 const sending = ref(false);
 const taken = computed(() => !sending.value && exists(name.value.trim()));
+// The button answers also when the name is missing: the field says so, and has the keyboard.
+const missing = ref(false);
+watch(name, (now) => now.trim() && (missing.value = false));
+const fault = computed(() => (taken.value ? t('gpx.menu.taken') : missing.value && t('gpx.menu.name_missing')));
 
 /** A suggestion that can be accepted immediately, even if there are already several copies. */
 function suggestedName(action: ProjectAction) {
@@ -73,6 +77,7 @@ watch(
         if (!action) return;
         view.value = action;
         sending.value = false;
+        missing.value = false;
         deleting.value = null;
         failed.value = false;
         if (action === 'open') {
@@ -103,7 +108,12 @@ watch(deleting, async (item, was) => {
 
 async function submit() {
     const value = name.value.trim();
-    if (!value || taken.value || busy.value || sending.value) return;
+    if (!value) {
+        missing.value = true;
+        await nextTick();
+        return field.value?.focus();
+    }
+    if (taken.value || busy.value || sending.value) return;
     sending.value = true;
     const save =
         view.value === 'copy' ? props.keep.duplicate : view.value === 'save-as' ? props.keep.saveAs : props.keep.save;
@@ -241,6 +251,7 @@ function close(cancel = false) {
         <form
             v-else
             class="project-dialog comes"
+            novalidate
             @submit.prevent="holdFocus(($event as SubmitEvent).submitter, submit(), [() => field])"
         >
             <p class="case-note">{{ view === 'copy' ? t('gpx.menu.copy_hint') : t('gpx.menu.local') }}</p>
@@ -256,22 +267,17 @@ function close(cancel = false) {
                         maxlength="120"
                         data-project="name"
                         :readonly="busy"
-                        :aria-invalid="taken || undefined"
-                        :aria-describedby="taken ? problemId : undefined"
+                        :aria-invalid="!!fault || undefined"
+                        :aria-describedby="fault ? problemId : undefined"
                     />
                 </span>
             </label>
-            <SaidLine :id="problemId" :text="taken && t('gpx.menu.taken')" class="field-error" role="alert" />
+            <SaidLine :id="problemId" :text="fault" class="field-error" role="alert" />
             <div class="row confirm">
                 <button type="button" class="btn outline" :disabled="busy" data-project="cancel" @click="close(true)">
                     {{ t('gpx.edit.cancel') }}
                 </button>
-                <button
-                    type="submit"
-                    class="btn primary"
-                    :disabled="!name.trim() || taken || busy"
-                    data-project="submit"
-                >
+                <button type="submit" class="btn primary" :disabled="taken || busy" data-project="submit">
                     {{ view === 'copy' ? t('gpx.menu.copy') : t('gpx.menu.save') }}
                 </button>
             </div>

@@ -74,6 +74,7 @@ import {
     TERRAIN_TILE_SIZE,
     type StyleJson,
 } from './style';
+import { nameNear } from './near-name';
 import { createTileWatch } from './tile-watch';
 import type { Padding } from './trim-layers';
 import type { MapAbout, MapCamera } from './view';
@@ -278,8 +279,6 @@ const FOLLOW_WIDTH = byZoom(3.5, 10.5);
 const WALKED_SOURCE = 'follow-walked';
 const RING_SOURCE = 'position-ring';
 const ZONE_SOURCE = 'hidden-zones';
-/** The layers of either style with names that belong to one place. */
-const NAMES = ['place-small', 'place-town', 'place-region', 'peak', 'poi', 'water-name'];
 /** The length of the equator, which is 512 px at zoom 0. */
 const EQUATOR_M = 40_075_016.686;
 /** How far beside the followed route a finger may land and still press it, in px. */
@@ -929,19 +928,6 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
         });
     };
     map.on('moveend', settled);
-    /** The name nearest to the middle, of those that can be read on the map now. */
-    const nearName = () => {
-        const layers = NAMES.filter((id) => map.getLayer(id));
-        const middle = map.project(map.getCenter());
-        let [name, nearest] = [null as string | null, Infinity];
-        for (const { geometry, properties } of layers.length ? map.queryRenderedFeatures({ layers }) : []) {
-            if (geometry.type !== 'Point' || !properties.name) continue;
-            const { x, y } = map.project(geometry.coordinates as [number, number]);
-            const away = Math.hypot(x - middle.x, y - middle.y);
-            if (away < nearest) [name, nearest] = [String(properties.name), away];
-        }
-        return name;
-    };
     let rested = true;
     map.on('moveend', () => (rested = false));
     map.on('idle', () => {
@@ -949,7 +935,12 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
         rested = true;
         const { lat, lng } = map.getCenter();
         const metresPerPixel = (EQUATOR_M * Math.cos((lat * Math.PI) / 180)) / (512 * 2 ** map.getZoom());
-        options.onRest?.({ lat, lon: lng, near: nearName(), width: metresPerPixel * host.clientWidth });
+        options.onRest?.({
+            lat,
+            lon: lng,
+            near: nameNear(map, [lng, lat])?.name ?? null,
+            width: metresPerPixel * host.clientWidth,
+        });
     });
     const turnedTo = () => {
         const next = Math.round(map.getBearing() / 5) * 5;

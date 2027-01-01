@@ -439,6 +439,8 @@ describe('route photo gallery', () => {
         await pick(panel, 3);
         await vi.waitFor(() => expect(panel.querySelectorAll('.photo-grid img')).toHaveLength(2));
         expect(document.activeElement).toBe(panel.querySelector('.photo-grid button'));
+        const said = [...panel.querySelectorAll('[role=status]')].map((region) => region.textContent!.trim());
+        expect(said).toContain('Bilder lagt til: 2. Hoppet over 1.');
         expect(changed).toHaveBeenCalledOnce();
         expect(send.mock.calls.map(([url]) => url)).toEqual([privateList, privateList, privateList]);
         expect(JSON.parse(send.mock.calls[1]![1]!.body as string)).not.toHaveProperty('public');
@@ -721,8 +723,14 @@ it('calls each photo by what it shows, or by what is known of it, and leaves the
         expect(large().getAttribute('alt')).toBe('Bilde 2 av 3: Testkilden, 200\u00a0m fra start, Gravdalsrunden'),
     );
     expect(large().closest('button')).toBeNull();
+    // Whoever moves on hears which photo came, and not only its number.
+    const number = panel.querySelector('.photo-nav strong')!;
+    expect([number.ariaLive, number.getAttribute('aria-atomic')]).toEqual(['polite', 'true']);
+    expect(number.textContent).toBe('Bilde 2 av 3: Testkilden');
     await click(panel, '.photo-nav button:first-child');
     expect(large().getAttribute('alt')).toBe('En bro over elva');
+    expect(panel.querySelector('.photo-nav strong')!.textContent).toBe('Bilde 1 av 3: En bro over elva');
+    expect(panel.querySelector('.photo-nav strong .sr-only')!.textContent).toBe(': En bro over elva');
 });
 
 it('asks what a new photo shows, one at a time, and sends one line of it', async () => {

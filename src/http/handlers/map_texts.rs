@@ -57,6 +57,7 @@ pub fn walk_edit(locale: Locale) -> Texts {
     let mut words = locale.messages(&["walk.edit.", "gpx.edit.nudge.", "gpx.edit.direction."]);
     for key in [
         "gpx.edit.step",
+        "gpx.edit.step_change",
         "gpx.edit.done.move",
         "gpx.edit.done.nudge",
         "gpx.edit.done.undo",

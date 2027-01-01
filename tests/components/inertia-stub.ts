@@ -87,8 +87,8 @@ function useForm<T extends Data>(initial: T) {
     for (const method of ['post', 'put', 'delete'] as const) {
         Object.assign(form, {
             [method](url: string, options: Options = {}) {
+                // The errors stay until the answer, as Inertia's do: a page that wants them gone takes them away itself.
                 form.processing = true;
-                form.clearErrors();
                 const data = Object.fromEntries(Object.keys(fields).map((name) => [name, (form as Data)[name]]));
                 const done = () => {
                     form.processing = false;
@@ -106,6 +106,7 @@ function useForm<T extends Data>(initial: T) {
                         done();
                     },
                     accept() {
+                        form.clearErrors();
                         options.onSuccess?.();
                         // Inertia uses the successful form values as the defaults for the next reset.
                         for (const name of Object.keys(fields)) (fields as Data)[name] = (form as Data)[name];

@@ -187,6 +187,23 @@ it('keeps place edits separate through dismissal and failure, then clears only t
     expect(field('input').value).toBe('Spring');
 });
 
+it('closes a place that was opened and not changed, without an edit and without a fault', async () => {
+    const { host, press, editing, field, type } = setup();
+    const done = async () => {
+        await press('update-place');
+        await vi.waitFor(() => expect(host.querySelector('dialog[open]')).toBeNull());
+        expect(editing.waypoint).not.toHaveBeenCalled();
+        expect(host.querySelector('[role="alert"]')).toBeNull();
+    };
+    await press('manage-bench');
+    await done();
+    // Written and taken away again.
+    await press('manage-bench');
+    type('textarea', marker.desc + ' ');
+    expect(field('textarea').value).toBe(marker.desc + ' ');
+    await done();
+});
+
 it('never restores a draft against a different GPX point which took its index', async () => {
     const { press, track, close, field, type } = setup();
     await press('manage-bench');

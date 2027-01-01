@@ -98,6 +98,8 @@ async function chooseView(page: Page, selector: string) {
 export const showOverview = (page: Page) => chooseView(page, '[data-mode="overview"]');
 /** Shows the editing tools again. */
 export const showEditing = (page: Page) => chooseView(page, '[data-edit="toggle"]');
+/** How many points the open trip has now. The status line says it as the file was opened, and is not said again for a change. */
+export const pointCount = (page: Page) => page.locator('.trip-title .muted-line');
 /** The ids of the graphs a trip can have, in the order the page draws them. */
 export type GraphId = 'elevation' | 'speed' | 'pace' | 'heart_rate' | 'cadence' | 'temperature' | 'water_temperature';
 /** One graph of the open trip (the height graph unless another is named): there only while its tab is the chosen one. */

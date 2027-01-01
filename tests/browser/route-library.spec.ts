@@ -382,6 +382,9 @@ test('a timed file suggests the day in Norway and the calendar can be dismissed 
     await fits(page);
 });
 
+/** The licence is a link in a line of text, and the credit button the map library's: neither has to be 44 px. */
+const INLINE = /licence|maplibregl/;
+
 test('include an off-path marker photo saved by the app only after selecting that place', async ({ page }) => {
     const trip = randomUUID();
     const place = randomUUID();
@@ -402,6 +405,7 @@ test('include an off-path marker photo saved by the app only after selecting tha
             revision,
             place_id: place,
             method: 'manual',
+            description: 'Made-up private words',
             image: readFileSync('public/icons/gpx-192.png', 'base64'),
         },
     });
@@ -430,7 +434,15 @@ test('include an off-path marker photo saved by the app only after selecting tha
             }
         }
     }
+    // What the album says about the photo is shown before it is published, and can be changed without touching the album.
+    const { id } = await result.json();
+    const words = panel.getByTestId('publication-texts').getByRole('textbox');
+    await expect(words).toHaveValue('Made-up private words');
+    await words.fill('A spring');
+    await judge(page, 'Sharing step', { dialog: true, apart: INLINE });
     await panel.getByTestId('route-next').click();
+    await expect(panel.getByTestId('publication-words')).toHaveText('A spring');
+    await judge(page, 'Confirm step', { dialog: true, apart: INLINE });
     await panel.getByTestId('route-walked').check();
     await panel.getByTestId('route-accepted').check();
     const [sent] = await Promise.all([
@@ -438,7 +450,10 @@ test('include an off-path marker photo saved by the app only after selecting tha
         panel.getByTestId('route-next').click(),
     ]);
     expect(sent.status()).toBe(200);
-    expect(sent.request().postDataJSON().photo_ids).toEqual([(await result.json()).id]);
+    expect(sent.request().postDataJSON().photo_ids).toEqual([id]);
+    expect(sent.request().postDataJSON().photo_descriptions).toEqual({ [id]: 'A spring' });
+    const album = await page.request.get('/account/route-photos/for/trip/' + trip);
+    expect((await album.json()).photos[0].description).toBe('Made-up private words');
     expect(sent.request().postData()).not.toContain(place);
 });
 

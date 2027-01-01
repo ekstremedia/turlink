@@ -139,8 +139,8 @@ pub struct FootLink {
 }
 
 /// The ways on from the foot of `page`, in the same order everywhere, so that each page can be found from every other (WCAG
-/// 2.4.5 and 3.2.3). `/teknologi` is hidden on purpose and never here. The front page names neither the
-/// routes nor this page's subject, accessibility, which would give its links a third row on a phone: every page it leads to does.
+/// 2.4.5 and 3.2.3). `/teknologi` is hidden on purpose and never here. The front page does not name the routes, which its
+/// button leads to on the map: every page it links to does.
 pub fn foot_links(page: PublicPage, locale: Locale) -> Vec<FootLink> {
     [
         (PublicPage::Gpx, "nav.gpx"),
@@ -153,7 +153,7 @@ pub fn foot_links(page: PublicPage, locale: Locale) -> Vec<FootLink> {
         (PublicPage::Accessibility, "nav.about_accessibility"),
     ]
     .into_iter()
-    .filter(|(to, _)| page != PublicPage::Front || !matches!(to, PublicPage::Routes | PublicPage::Accessibility))
+    .filter(|(to, _)| page != PublicPage::Front || *to != PublicPage::Routes)
     .map(|(to, label)| FootLink {
         href: locale.path(to.path()),
         label: locale.t(label),

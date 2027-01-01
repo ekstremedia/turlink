@@ -20,13 +20,15 @@ import '../../../css/walk-correction.css';
 
 const props = defineProps<{ name: string | null; tilesUrl: string; languages: LanguageLink[] }>();
 /** `loading` as it begins again and as it ends, with the walk or without it: the page around it says so (`Trip.vue`). */
-const emit = defineEmits<{ close: []; contribute: []; loading: [now: boolean] }>();
+const emit = defineEmits<{ close: [saved?: boolean]; contribute: []; loading: [now: boolean] }>();
 const page = useI18n();
 const words = shallowRef<Messages>();
 const i18n = withMessages(page, () => words.value ?? {});
 const { t } = i18n;
 provide(I18N_KEY, i18n);
-const draft = createWalkDraft(inject(walkOwner)!, i18n, (submit) => (submit ? emit('contribute') : emit('close')));
+const draft = createWalkDraft(inject(walkOwner)!, i18n, (submit) =>
+    submit ? emit('contribute') : emit('close', true),
+);
 provide(walkDraft, draft);
 useWalkPreview(draft);
 const { viewer, cursor, editing, saving, ready, notice, stale, dirty, range, pendingCut } = draft;

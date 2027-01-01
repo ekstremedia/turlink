@@ -16,6 +16,7 @@ import { computed, nextTick, ref, shallowRef, useTemplateRef, watch, watchEffect
 import '../../../css/route-details.css';
 import PlacePhotos from '../../route-photos/PlacePhotos.vue';
 import PhotoButton from '../../route-photos/PhotoButton.vue';
+import { keepInSight } from '../../focus';
 import { useI18n } from '../../i18n';
 import { PANE_MS, useLeaving } from '../../motion';
 import { glide } from '../../motion-places';
@@ -123,9 +124,11 @@ const toTitle = () =>
     (heading.value ?? panel()?.querySelector<HTMLElement>('[data-testid="route-preview-title"]'))?.focus({
         preventScroll: true,
     });
-/** The button goes while the answer is awaited: the focus goes to the title first, which stays. */
+/** The button goes while the answer is awaited: the focus goes to the title first, which stays, and is seen in a low window. */
 function retry() {
     toTitle();
+    const title = document.activeElement;
+    if (title instanceof HTMLElement) void keepInSight(title);
     props.model.retry();
 }
 

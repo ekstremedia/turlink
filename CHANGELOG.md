@@ -14,8 +14,15 @@ written as [Release notes](docs/changelog.md) says.
 - Let walkers describe their photos. `POST route-photos/for/{kind}/{id}` and `PUT route-photos/{id}` take a
   `description` of at most 300 characters. A new text on a public route is reviewed before it is shown (#98).
 
-- Keep a browser signed in for 24 hours after its last use instead of two (`SESSION_LIFETIME`). The administrators' door
-  still closes after two hours. Give error pages a title and the page's own language (#98).
+- Give error pages a title and the page's own language. When the administrators' two hours are over, ask for the proof in
+  a dialog over the page, so that nothing typed is lost (#98).
+
+- Ask before a shared link is withdrawn. Show the descriptions that go with a route's photos before it is published, and
+  take changed ones in `photo_descriptions` (#98).
+
+- Let “Record walk” and “My position” ask the browser again after its question was dismissed (#98).
+
+- Move a point 10 m as well as 1 m at a press, and draw a route with Enter at the middle of the map (#98).
 
 - Draw the heaviest rain darker on the radar, so that the levels differ without colour (#98).
 

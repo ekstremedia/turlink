@@ -442,16 +442,28 @@ const saveable = computed(() => {
     );
 });
 
+/** The open file's name and how much is in it. */
+function contents({ name, track }: NonNullable<typeof ready.value>) {
+    const places = track.line === 'none';
+    return { name, places, total: places ? track.waypoints.length : track.pointCount };
+}
+/** The same as it was when it opened: an edit or a new name opens nothing, and is not to be read as if it did. */
+const openedAs = shallowRef<ReturnType<typeof contents>>();
+watch(
+    () => ready.value?.file,
+    () => (openedAs.value = ready.value ? contents(ready.value) : undefined),
+    { flush: 'sync' },
+);
+
 /** The sentence for a screen reader that says what was opened (or is being drawn), with the singular for one point. */
 const opened = computed(() => {
-    if (!ready.value) return '';
-    const { name, track } = ready.value;
-    const places = track.line === 'none';
-    const total = places ? track.waypoints.length : track.pointCount;
+    if (!ready.value || !openedAs.value) return '';
+    const { drawn } = ready.value.track.edit;
+    const { name, places, total } = drawn ? contents(ready.value) : openedAs.value;
     const values = { name, count: number(total) };
     if (places)
         return total === 1 ? t('gpx.status.ready_waypoints_one', values) : t('gpx.status.ready_waypoints', values);
-    if (track.edit.drawn) return total === 1 ? t('gpx.status.drawing_one', values) : t('gpx.status.drawing', values);
+    if (drawn) return total === 1 ? t('gpx.status.drawing_one', values) : t('gpx.status.drawing', values);
     return total === 1 ? t('gpx.status.ready_one', values) : t('gpx.status.ready', values);
 });
 </script>

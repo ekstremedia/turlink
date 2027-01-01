@@ -114,16 +114,17 @@
 .quiet-foot a:hover {
     color: var(--accent);
 }
-/* The destinations take another line only when the words need it. */
+/* The destinations take another line only when the words need it, and share the lines evenly: no link is left alone. */
 .quiet-foot nav {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0 18px;
+    --apart: 18px;
+    margin-right: calc(-1 * var(--apart));
+    text-wrap: balance;
 }
 .quiet-foot nav > * {
     display: inline-flex;
     align-items: center;
+    vertical-align: top;
+    margin-right: var(--apart);
     min-width: 44px;
     min-height: 44px;
     font-size: 0.844rem;
@@ -131,17 +132,14 @@
     white-space: nowrap;
     color: var(--quiet-ink);
 }
-/* The empty end of the icon’s 44 px target can use the page margin, keeping Spanish on two lines at 360 px. */
+/* The empty end of the icon’s 44 px target can use the page margin. */
 .quiet-foot .github {
-    margin-right: -16px;
+    margin-right: calc(var(--apart) - 16px);
 }
-/* The four parts on one line from 360 px, and apart. */
-@media (max-width: 389.98px) {
-    .quiet-foot {
-        column-gap: 14px;
-    }
+/* The front page's eight links on two lines from 375 px, but for Spanish, which needs three. */
+@media (max-width: 411.98px) {
     .quiet-foot nav {
-        gap: 0 10px;
+        --apart: 9px;
     }
 }
 /* The large button of a quiet page: one per page. */
@@ -165,7 +163,7 @@
         width: 44px;
     }
     .quiet-foot nav {
-        gap: 0 28px;
+        --apart: 28px;
     }
     .quiet-foot nav > * {
         font-size: 0.875rem;

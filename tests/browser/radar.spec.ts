@@ -289,7 +289,8 @@ test('the hour is gone through by key and by finger, and the picture stays where
     await expect(handle(page)).toHaveValue('11');
     // The time is the drawn picture's, and this one is fetched first.
     await expect.poll(() => time(page)).not.toBe(newest);
-    await expect(handle(page)).toHaveAttribute('aria-valuetext', (await time(page))!);
+    // With what that picture has here, which is not seen with the eyes shut.
+    await expect(handle(page)).toHaveAttribute('aria-valuetext', `${await time(page)}. Kraftig nedbør på det meste`);
     await page.keyboard.press('Home');
     await expect(handle(page)).toHaveValue('0');
 

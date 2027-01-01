@@ -648,6 +648,7 @@ describe('submitting a route for review', () => {
         );
         const photo = {
             id: 'spring',
+            description: 'Privat om hytta',
             place_id: place.uuid,
             place_kind: place.kind,
             method: 'manual',
@@ -679,12 +680,34 @@ describe('submitting a route for review', () => {
         expect(photos()).toHaveLength(0);
         await click(placeBox);
         expect(photos()[0]!.checked).toBe(false);
+        // The private words of a photo are seen, and can be changed, by whoever publishes it.
+        expect(by(host, 'publication-texts')).toBeNull();
         await click(photos()[0]!);
+        const words = () => by(host, 'publication-texts')!.querySelector<HTMLInputElement>('input')!;
+        expect(words().value).toBe(photo.description);
+        expect(words().labels![0]!.textContent).toContain('Beskriv bilde 1');
         await click(by(host, 'publish-step-3'));
-        await click(by(host, 'route-walked'));
-        await click(by(host, 'route-accepted'));
-        await click(by(host, 'route-next'));
-        expect(send.mock.calls[0]![1].photo_ids).toEqual([photo.id]);
+        expect(by(host, 'publication-words')!.textContent).toContain(photo.description);
+        const sendIt = async () => {
+            await click(by(host, 'route-walked'));
+            await click(by(host, 'route-accepted'));
+            await click(by(host, 'route-next'));
+        };
+        await sendIt();
+        expect(send.mock.lastCall![1].photo_ids).toEqual([photo.id]);
+        expect(send.mock.lastCall![1].photo_descriptions).toEqual({ [photo.id]: photo.description });
+        for (const [typed, sent, seen] of [
+            [' En kilde ', 'En kilde', 'En kilde'],
+            ['', null, nb['community.photos.describe_none']],
+        ] as const) {
+            await click(by(host, 'publish-step-2'));
+            await change(words(), typed);
+            await click(by(host, 'publish-step-3'));
+            expect(by(host, 'publication-words')!.textContent).toContain(seen);
+            expect(by(host, 'publication-words')!.textContent).not.toContain(photo.description);
+            await sendIt();
+            expect(send.mock.lastCall![1].photo_descriptions).toEqual({ [photo.id]: sent });
+        }
         expect(JSON.stringify(send.mock.calls[0])).not.toContain(place.uuid);
     });
 
@@ -1797,6 +1820,21 @@ describe('the private route library', () => {
         await vi.waitFor(() => expect(load).toHaveBeenCalledOnce());
         expect(load.mock.calls[0]![0]).toEqual({ id: 'rescued', revision: 1, route: renamed });
         expect(saved).toHaveBeenCalledExactlyOnceWith({ plan_id: project.id, plan_revision: 2, route: renamed });
+    });
+    it('says at the field that a title is missing, and sends nothing', async () => {
+        const host = mountPage(RouteLibrary, { request: 'save', viewer: await viewer(), tilesUrl: '/tiles' });
+        await vi.waitFor(() => expect(by(host, 'save-plan')).toBeTruthy());
+        const sent = api.mock.calls.length;
+        await change(by(host, 'plan-title'), '  ');
+        await click(by(host, 'save-plan'));
+        const field = by(host, 'plan-title');
+        await vi.waitFor(() => expect(document.activeElement).toBe(field));
+        expect(field.getAttribute('aria-invalid')).toBe('true');
+        const fault = document.getElementById(field.getAttribute('aria-describedby')!)!;
+        expect(fault.textContent!.trim()).toBe(nb['community.editor.title_missing']);
+        expect(api.mock.calls.length).toBe(sent);
+        await change(field, 'Estuary');
+        expect(field.hasAttribute('aria-invalid')).toBe(false);
     });
     it('still opens the other route after the work was saved as a new one', async () => {
         const close = vi.fn();

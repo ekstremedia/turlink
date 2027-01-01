@@ -2058,7 +2058,7 @@ async fn mixed_selection_is_atomic(app: Application) -> laravel::Result<()> {
     assert_eq!(approved.matches("alt=\"Bildet ditt\"").count(), 1);
     assert_eq!(
         approved
-            .matches("alt=\"Kart som viser hvor bildet er på ruta\"")
+            .matches("alt=\"Kart som viser hvor bildet er på ruten\"")
             .count(),
         2
     );

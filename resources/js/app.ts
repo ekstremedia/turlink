@@ -5,7 +5,7 @@ import { resolveServerHead } from '@inertiajs/core';
 import { createInertiaApp, router, usePage } from '@inertiajs/vue3';
 import { nextTick, vaporInteropPlugin, watch, type DefineComponent } from 'vue';
 import { createI18n, I18N_KEY, type I18nProps } from './i18n';
-import { focusFirst, giveFocus } from './focus';
+import { focusFirst, giveFocus, keepInSight } from './focus';
 import { pageBack } from './history';
 import { reducedMotion } from './motion';
 
@@ -33,8 +33,13 @@ router.on('navigate', ({ detail }) => {
     if (turned && next.search === search) return;
     ({ pathname, search } = next);
     const start = turned ? ['[data-list-start]'] : [];
-    // The router has the say over the scroll: to the top, or back to where somebody was.
-    void nextTick(() => giveFocus([...start, 'main h1', 'main'], { preventScroll: true }));
+    // The router has the say over the scroll: to the top, or back to where somebody was. In a low window the top is all header,
+    // and the keyboard goes on down to the heading of a new page.
+    void nextTick(() => {
+        giveFocus([...start, 'main h1', 'main'], { preventScroll: true });
+        const given = document.activeElement;
+        if (detail.type === 'visit' && given?.matches('main h1')) void keepInSight(given as HTMLElement);
+    });
 });
 void createInertiaApp({
     async resolve(name) {

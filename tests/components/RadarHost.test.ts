@@ -98,6 +98,7 @@ function mount({ zoom = 8, box = { west: 9, south: 61, east: 11, north: 62 } } =
         settings: { layer: 'outdoor', avalanche: false, flood: false, landslide: false, creditsRead: true },
         viewOverlay: {} as { layer?: string },
         account: { kind: 'guest' },
+        placing: null as { radius: number } | null,
         panel: 'none',
     });
     const view = createMapView();
@@ -302,9 +303,21 @@ describe('the radar on the map screen', () => {
         handle.dispatchEvent(new Event('input'));
         await later(100);
         expect(text('map-radar-time')).toBe('02:20');
-        expect(handle.getAttribute('aria-valuetext')).toBe('02:20');
+        // What the map shows then is said with it, for who cannot see it: of each picture and not of the newest alone.
+        expect(handle.getAttribute('aria-valuetext')).toBe('02:20. Light precipitation at its peak');
         await later(5_000);
         expect([text('map-radar-time'), by('map-radar-play')!.dataset.state]).toEqual(['02:20', 'off']);
+    });
+
+    it('says on the handle that an older picture is dry here', async () => {
+        pixel = () => 0;
+        const { by } = await mountOn();
+        await later(1_500);
+        const handle = by('map-radar-at') as HTMLInputElement;
+        handle.value = '3';
+        handle.dispatchEvent(new Event('input'));
+        await later(100);
+        expect(handle.getAttribute('aria-valuetext')).toBe('02:20. No precipitation here');
     });
 
     it('has neither Play nor a handle for one picture alone', async () => {
@@ -481,6 +494,39 @@ describe('the radar on the map screen', () => {
         expect(link().href).toBe('https://www.varsom.no/en/');
         expect(link().textContent).toBe(en['map.warnings.credit']);
         expect(credits.querySelector('[data-testid="map-credits"]')?.getAttribute('data-state')).toBe('open');
+    });
+
+    it('shuts the credits with Escape, the focus back on their button, and when a zone is to be placed', async () => {
+        const { ui, ctl, view } = mount();
+        view.credits = document.createElement('div');
+        const credits = mountVapor(MapCredits, { ctl, ui, view, pane: false }, { locale: 'en', messages: pageTexts });
+        const part = <T extends HTMLElement>(name: string) =>
+            credits.querySelector<T>(`[data-testid="map-credits${name}"]`)!;
+        const state = () => part('').dataset.state;
+        part('-button').click();
+        await later(0);
+        expect(document.activeElement).toBe(part('-ok'));
+        const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+        part('-ok').dispatchEvent(escape);
+        await later(0);
+        expect(state()).toBe('shut');
+        expect(document.activeElement).toBe(part('-button'));
+        // The screen's own steps wait for the next press.
+        expect(escape.defaultPrevented).toBe(true);
+
+        part('-button').click();
+        await later(0);
+        ctl.state.placing = { radius: 300 };
+        await later(0);
+        expect(state()).toBe('shut');
+        // They can still be read then, and are shut after it.
+        part('-button').click();
+        await later(0);
+        expect(state()).toBe('open');
+        part('-ok').click();
+        ctl.state.placing = null;
+        await later(0);
+        expect(state()).toBe('shut');
     });
 
     it('credits nobody while the radar is not available: nothing of it is drawn', async () => {

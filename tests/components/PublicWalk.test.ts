@@ -69,6 +69,9 @@ it('uses the password once, polls with the access token and discards the walk im
     expect(send.mock.calls[3]![0]).toBe('/api/public-walk?since=12');
     expect(host.textContent).not.toContain('Test walker');
     expect(host.querySelector('input[type=password]')).toBeTruthy();
+    // Why the walk went, in the region that stands there all the while, and not that data is on its way.
+    expect(host.querySelector('main > [role=status]')!.textContent).toContain(nb['walk.locked']);
+    expect(host.textContent).not.toContain(nb['walk.wait']);
     for (const [, init] of send.mock.calls) {
         expect(init).toMatchObject({ credentials: 'omit', cache: 'no-store', redirect: 'error' });
         expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer ' + code);

@@ -797,3 +797,27 @@ dialog:has(> .plan-desk .route-form) .modal-head h2 {
     object-fit: cover;
     border-radius: 8px;
 }
+/* The words that go with the chosen pictures: to be written, and as they will be read. */
+.publication-texts {
+    display: grid;
+    gap: 10px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.publication-texts > :is(div, li) {
+    display: grid;
+    grid-template-columns: 56px minmax(0, 1fr);
+    gap: 12px;
+    align-items: end;
+}
+.publication-texts > li {
+    align-items: center;
+    overflow-wrap: anywhere;
+}
+.publication-texts img {
+    width: 56px;
+    height: 48px;
+    object-fit: cover;
+    border-radius: 8px;
+}

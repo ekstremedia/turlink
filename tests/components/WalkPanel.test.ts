@@ -97,6 +97,25 @@ it('moves the chosen point a metre with a button of its own, says so and keeps t
     expect(words()).toBe('Punkt 3 flyttet 1 m nord.');
 });
 
+it('moves it ten metres with a press when that is chosen, and keeps the length for the next point', async () => {
+    const { editing, by, press, words, draft } = await panel();
+    editing.select(2);
+    await nextTick();
+    const reach = () => by('nudge-reach');
+    expect(reach().textContent!.trim()).toBe('Flytt 1\u00a0m');
+    expect(reach().getAttribute('aria-label')).toBe('Flytt 1\u00a0m. Bytt til 10\u00a0m');
+    await press('nudge-reach');
+    expect(reach().textContent!.trim()).toBe('Flytt 10\u00a0m');
+    expect(words()).toBe('Flytt 10\u00a0m');
+    const before = draft.ready.value!.track.lat[2]!;
+    await press('nudge-north');
+    expect(words()).toBe('Punkt 3 flyttet 10 m nord.');
+    expect((draft.ready.value!.track.lat[2]! - before) * 111_195).toBeCloseTo(10, 0);
+    editing.select(3);
+    await nextTick();
+    expect(by('nudge-north').getAttribute('aria-label')).toBe('Flytt 10 m nordover');
+});
+
 it('names the chosen point and its keys, and stays on it as the keys move and remove it', async () => {
     const { editing, by, on, words, host } = await panel();
     editing.select(2);

@@ -354,7 +354,9 @@
 }
 
 /* Place the camera under a fixed target so a finger never obscures the saved position. */
-.map-host[data-placing]::after {
+.map-host[data-placing]::after,
+/* Drawing with the keyboard: where Enter puts the next point. */
+[data-draw-point]:has(canvas:focus-visible)::after {
     content: '';
     position: absolute;
     pointer-events: none;

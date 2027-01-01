@@ -6,7 +6,7 @@ use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::validation::invalid;
 use serde::{Deserialize, Deserializer, Serialize};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::route_answers::public_id;
 use super::route_plans::{body, lock, position};
@@ -78,7 +78,7 @@ fn given<'de, D: Deserializer<'de>, T: Deserialize<'de>>(field: D) -> Result<Opt
 const DESCRIPTION: usize = 300;
 
 /// What the picture shows, in the walker's words, for those who cannot see it. It is one line, and blank is none.
-fn described(text: Option<String>) -> laravel::Result<Option<String>> {
+pub(super) fn described(text: Option<String>) -> laravel::Result<Option<String>> {
     let text = text.map(|text| text.trim().to_owned()).filter(|text| !text.is_empty());
     if text.as_ref().is_some_and(|text| text.chars().count() > DESCRIPTION) {
         invalid!("description" => "api.error.out_of_range");
@@ -307,6 +307,16 @@ pub async fn store(
     .await
 }
 
+/// What the walker sends of their own with a route.
+pub(super) struct Chosen<'a> {
+    /// The pictures.
+    pub photos: &'a [Uuid],
+    /// The words sent with a picture, by its id. One that is not in it keeps its own.
+    pub descriptions: &'a Value,
+    /// The places that are shown, which a picture may belong to.
+    pub places: &'a [Uuid],
+}
+
 /// Only the selected pictures on this particular submission can become public. Keep an independent
 /// copy so an edit or deletion of a draft cannot change a publication. Never carry a cut pin across.
 pub(super) async fn submit(
@@ -315,9 +325,13 @@ pub(super) async fn submit(
     subject: Uuid,
     route: Uuid,
     edition: i64,
-    selected: &[Uuid],
-    places: &[Uuid],
+    chosen: Chosen<'_>,
 ) -> laravel::Result<()> {
+    let Chosen {
+        photos: selected,
+        descriptions,
+        places,
+    } = chosen;
     let ids = json!(selected);
     let visible = json!(places);
     let copied = db::query!(
@@ -325,7 +339,9 @@ pub(super) async fn submit(
                                   description,review_locale)
          SELECT f.owner_id,'route',{route},'community',{edition},f.id,coalesce(p.lon,f.lon),coalesce(p.lat,f.lat),
                 CASE WHEN p.uuid IS NULL THEN f.method ELSE 'manual' END,f.file_id,f.image,f.thumbnail,
-                f.taken_at_ms,v.metadata->>'author',p.kind,f.description,v.locale
+                f.taken_at_ms,v.metadata->>'author',p.kind,
+                CASE WHEN jsonb_exists({descriptions}::jsonb,f.id::text)
+                     THEN {descriptions}::jsonb->>f.id::text ELSE f.description END,v.locale
            FROM route_photos f JOIN contributed_route_versions v ON v.id={edition}
            LEFT JOIN trip_places p ON (p.trip_id,p.uuid)=(f.place_trip_id,f.place_id)
           WHERE f.owner_id={owner} AND f.kind={kind} AND f.subject={subject}

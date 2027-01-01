@@ -183,6 +183,28 @@ test.describe('editing', () => {
         await expect(page.locator('body:focus')).toHaveCount(0);
     });
 
+    test('with its movement on, a moved place gives the keyboard back to its row, and one left as it was closes', async ({
+        page,
+    }) => {
+        await page.emulateMedia({ reducedMotion: 'no-preference' });
+        await enter(page, '[data-testid="add-place"]');
+        await enter(page, '[data-testid="kind-water"]');
+        await page.keyboard.press('Enter');
+        const row = page.getByTestId('manage-water');
+        await expect(row).toBeVisible();
+        await enter(page, '[data-testid="manage-water"]');
+        await enter(page, '[data-testid="move-place"]');
+        await page.keyboard.press('ArrowRight');
+        await mapStill(page);
+        await enter(page, '[data-testid="place-done"]');
+        await expect(row).toBeFocused();
+        await page.keyboard.press('Enter');
+        await enter(page, '[data-testid="update-place"]');
+        await expect(page.locator('dialog[open]')).toHaveCount(0);
+        await expect(row).toBeFocused();
+        await expect(page.getByRole('alert').filter({ hasText: /./ })).toHaveCount(0);
+    });
+
     test('the tool search says how many it found, and that it found none', async ({ page }) => {
         await page.keyboard.press('Control+k');
         const found = page.locator('dialog[open] .tool-found');

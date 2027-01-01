@@ -32,6 +32,22 @@ function usable(element: Element | null | undefined): element is HTMLElement {
     );
 }
 
+/**
+ * Scrolls to `element`, which was just given the focus, once the page has come to rest: a dialog that closes and a row that
+ * leaves or arrives move it after the browser's own scroll, in a low window right out of it. Only for somebody with a
+ * keyboard, and only while the focus is still there. `box` is what to show when it is more than the element.
+ */
+export async function keepInSight(element: HTMLElement, box: Element = element): Promise<void> {
+    const page = element.ownerDocument;
+    await new Promise((frame) => requestAnimationFrame(frame));
+    // A movement without an end (a pulse, a spinner) is not waited for, and jsdom knows none.
+    const moving = (page.getAnimations?.() ?? []).filter(
+        ({ effect, playState }) => playState === 'running' && Number.isFinite(effect?.getComputedTiming().endTime),
+    );
+    await Promise.allSettled(moving.map(({ finished }) => finished));
+    if (page.activeElement === element && element.matches(':focus-visible')) box.scrollIntoView?.({ block: 'nearest' });
+}
+
 /** Puts the focus on the first of `places` that can have it, wherever it is now. For a link that leads somewhere in the page. */
 export function focusFirst(places: Focusable[], options?: FocusOptions): void {
     const next = places
@@ -39,10 +55,12 @@ export function focusFirst(places: Focusable[], options?: FocusOptions): void {
         .find(usable);
     if (!next) return;
     next.focus(options);
-    if (document.activeElement === next) return;
-    // A heading, a list or a panel, which only a script may give the focus.
-    next.tabIndex = -1;
-    next.focus(options);
+    if (document.activeElement !== next) {
+        // A heading, a list or a panel, which only a script may give the focus.
+        next.tabIndex = -1;
+        next.focus(options);
+    }
+    if (!options?.preventScroll) void keepInSight(next);
 }
 
 /** Puts the focus on the first of `places` that can have it, if the page has dropped it. */

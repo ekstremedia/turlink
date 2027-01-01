@@ -29,7 +29,7 @@
     margin-inline: -10px;
     width: calc(100% + 20px);
 }
-.route-details > .walk-action:first-child {
+.route-details > .walk-action {
     margin-left: -7px;
     width: calc(100% + 7px);
 }
@@ -291,7 +291,7 @@
 .route-details {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(142px, 100%), 1fr));
-    gap: 4px;
+    gap: 4px 11px;
     padding-block: 6px;
     border-block: 1px solid var(--edge);
 }

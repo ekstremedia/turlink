@@ -9,6 +9,8 @@
 /* Keep the ridge and header fixed in the same place as the two forms slide past each other. */
 .quiet.enter {
     --photo-top: 0px;
+    /* How much larger than usual the letters are, as on the front page. The shades follow the words by it. */
+    --extra: max(0px, 1rem - 16px);
 }
 .enter .ridge,
 .enter .sun {
@@ -20,8 +22,8 @@
         linear-gradient(
             180deg,
             color-mix(in srgb, var(--base) 86%, transparent),
-            color-mix(in srgb, var(--base) 56%, transparent) 27%,
-            transparent 48%,
+            color-mix(in srgb, var(--base) 56%, transparent) calc(max(27%, 0.7 * var(--head)) + 1.6 * var(--extra)),
+            transparent calc(max(48%, var(--head)) + 1 * var(--extra)),
             color-mix(in srgb, var(--base) 78%, transparent) 71%,
             var(--base)
         ),
@@ -269,6 +271,10 @@
 }
 .enter .btn.big {
     margin-top: 14px;
+    padding-block: 8px;
+    /* Large letters take a second line rather than leave the button. */
+    white-space: normal;
+    text-align: center;
 }
 .enter .enter-forgot + .btn.big {
     margin-top: 0;
@@ -283,6 +289,11 @@
     color: var(--accent);
 }
 @media (min-width: 700px) {
+    /* The header is taller here, and the heading begins further down. */
+    .enter .ridge,
+    .enter .sun {
+        height: calc(clamp(150px, 23svh, 210px) + 3 * var(--extra));
+    }
     .enter form,
     .enter-dead {
         max-width: 400px;
@@ -300,12 +311,16 @@
     }
     /* The shade holds as far as the words reach, to the right edge of the form, and lets go of the photograph beyond it. */
     .enter .ridge {
-        --form-end: calc(max(var(--side), 50% - 720px) + 400px);
+        --form-end: calc(max(var(--side), 50% - 720px) + 400px + 18 * var(--extra));
         --veil-side: 80%;
         --veil-side-2: 72%;
         --veil-bottom-2: 60%;
         --veil:
-            linear-gradient(180deg, color-mix(in srgb, var(--base) 76%, transparent), transparent 160px),
+            linear-gradient(
+                180deg,
+                color-mix(in srgb, var(--base) 76%, transparent) calc(4 * var(--extra)),
+                transparent calc(160px + 6 * var(--extra))
+            ),
             linear-gradient(
                 90deg,
                 color-mix(in srgb, var(--base) var(--veil-side), transparent),

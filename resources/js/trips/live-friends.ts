@@ -35,6 +35,13 @@ interface Intent {
     complete: (ok: boolean) => void;
 }
 
+/** A friend's place, and the name on the map that is nearest to it. `null` for a name while the map has none to read. */
+export interface FriendPlace {
+    source: string;
+    at: [number, number];
+    near: { name: string; awayM: number } | null;
+}
+
 /** The panel and canvas share one account's authorization lifecycle. */
 export type LiveFriends = ReturnType<typeof createLiveFriends>;
 
@@ -66,6 +73,10 @@ export function createLiveFriends(
         rendererFailed: false,
         deferred: false,
         now: Date.now(),
+        /** How many lists of walks have been answered: what the map shows after one is so, and not only for want of an answer. */
+        answered: 0,
+        /** Where the chosen friend is among the names on the map (`map/friends-overlay.ts`). */
+        place: null as FriendPlace | null,
         owner: null as Owner | null,
         sharing: false,
         get stopping() {
@@ -593,6 +604,7 @@ export function createLiveFriends(
             }
             clear();
         } else arm(recheck);
+        if (!recheck) state.answered++;
     }
 
     // A later hint invalidates the in-flight answer immediately. Keep at most one follow-up read.

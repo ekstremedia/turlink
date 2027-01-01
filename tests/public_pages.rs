@@ -613,7 +613,7 @@ async fn the_reading_pages_lead_to_one_another_from_the_foot(app: Application) {
             (PublicPage::Accessibility, "nav.about_accessibility"),
         ] {
             let link = format!(r#"<a href="{}">{}</a>"#, locale.path(to.path()), locale.t(label));
-            let left_out = page == PublicPage::Front && matches!(to, PublicPage::Routes | PublicPage::Accessibility);
+            let left_out = page == PublicPage::Front && to == PublicPage::Routes;
             assert_eq!(foot.contains(&link), !left_out, "{address}: {link}");
         }
         assert!(

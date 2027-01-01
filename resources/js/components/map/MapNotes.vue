@@ -80,8 +80,6 @@ interface Note {
     text: string;
     /** What a screen reader is told instead, where the text has a count that changes all the time. */
     said?: string;
-    /** A note of a situation that the screen itself ends (the permission) has no close button. */
-    closable: boolean;
     /** A sign-in link, for a note that asks for one. */
     signin?: boolean;
     /** A "Try again" button, for the map's tiles. */
@@ -108,11 +106,39 @@ watch(
     { immediate: true, flush: 'sync' },
 );
 
-/** The position that was lost is here again. Its note goes, which is seen and not heard. */
-const found = ref(false);
+/**
+ * What is seen on the map and heard from here alone: that the position is back, whose note only goes; that it is lost while a
+ * route is followed and nothing is recorded, which the bar shows (`FollowPair.vue`); and that a goal is reached, which goes by
+ * itself. A refused position has a note of its own.
+ */
+const heard = ref<'' | 'lost' | 'back' | 'reached'>('');
 watch(
     () => props.ctl.state.recorder.error,
-    (now, before) => (found.value = before === 'unavailable' && !now && props.ctl.state.recorder.phase !== 'idle'),
+    (now, before) => {
+        if (before === 'unavailable' && !now && props.ctl.state.recorder.phase !== 'idle') heard.value = 'back';
+        else if (now) heard.value = '';
+    },
+);
+const follow = computed(() => props.ctl.trips.state.follow);
+watch(
+    () => {
+        const { permission, positionLost } = props.ctl.state;
+        return !follow.value || permission === 'denied' ? 'untold' : positionLost ? 'lost' : 'here';
+    },
+    (now, before) => {
+        // While a walk is recorded its own note says it.
+        if (props.ctl.state.recorder.phase !== 'idle') return;
+        heard.value = now === 'lost' ? 'lost' : now === 'here' && before === 'lost' ? 'back' : '';
+    },
+);
+watch(
+    () => follow.value?.reached,
+    (now, before) => now && before !== undefined && now > before && (heard.value = 'reached'),
+);
+// The next goal may be reached in the same words, which are then new ones.
+watch(
+    () => follow.value?.goal,
+    (goal) => (goal || !follow.value) && heard.value === 'reached' && (heard.value = ''),
 );
 
 const notes = computed<Note[]>(() => {
@@ -125,29 +151,26 @@ const notes = computed<Note[]>(() => {
             id: 'permission',
             testid: 'map-permission-note',
             text: `${t('map.note.no_permission')} ${t('map.note.no_permission_how')}`,
-            closable: false,
         });
     } else if (state.recorder.error === 'unavailable') {
-        list.push({ id: 'no-position', text: t('map.note.no_position'), closable: false });
+        list.push({ id: 'no-position', text: t('map.note.no_position') });
     } else if (state.recorder.error === 'clock' && state.recorder.phase === 'recording') {
         // The dot follows the person all the same, so without this the recorder seems to wait for GPS for ever.
-        list.push({ id: 'clock', testid: 'map-clock-note', text: t('map.note.clock'), closable: false });
+        list.push({ id: 'clock', testid: 'map-clock-note', text: t('map.note.clock') });
     }
     if (state.recorder.error === 'storage' || (state.notes.finishFailed && state.dialog?.kind !== 'finish'))
-        list.push({ id: 'storage', text: t('map.error.storage'), closable: true });
-    if (props.storage === 'memory')
-        list.push({ id: 'memory', text: t('map.note.storage_memory'), closable: true, waits: true });
+        list.push({ id: 'storage', text: t('map.error.storage') });
+    if (props.storage === 'memory') list.push({ id: 'memory', text: t('map.note.storage_memory'), waits: true });
     // While a route is followed the walk's own sheet says it (`WalkSheet.vue`), and the map is left alone.
     if (recording && !props.paired)
         list.push({
             id: 'browser',
             testid: 'map-browser-note',
             text: t('map.note.browser_only_open'),
-            closable: true,
             waits: true,
         });
     if (props.storage !== 'memory' && !online.value && (recording || state.sync.waiting > 0)) {
-        list.push({ id: 'offline', text: t('map.note.offline'), closable: false, waits: true });
+        list.push({ id: 'offline', text: t('map.note.offline'), waits: true });
     } else if (props.storage !== 'memory' && stuck.value && state.sync.waiting > 0) {
         list.push({
             id: 'waiting',
@@ -156,7 +179,6 @@ const notes = computed<Note[]>(() => {
                     ? t('map.note.upload_waiting_one', { count: 1 })
                     : t('map.note.upload_waiting', { count: state.sync.waiting }),
             said: t('map.note.waits'),
-            closable: false,
             waits: true,
         });
     }
@@ -168,14 +190,13 @@ const notes = computed<Note[]>(() => {
             testid: 'map-note-trim',
             owner: walk.owner,
             text: saved.endsIn === 'drive' ? t('map.note.ends_in_drive') : t('map.note.ends_in_standstill'),
-            closable: true,
             waits: true,
             trim: { uuid: walk.uuid, sent: walk.endSent },
             walk: walk.endSent ? saved.walk : undefined,
             local: walk.endSent ? undefined : recorded(walk),
         });
     else if (saved && walk?.owner === state.account.owner && !walk.failed && !walk.running) {
-        const note = { id: `saved-${walk.uuid}`, owner: walk.owner, closable: true, waits: true };
+        const note = { id: `saved-${walk.uuid}`, owner: walk.owner, waits: true };
         if (!saved.local && state.account.kind === 'account' && walk.created && walk.endSent)
             list.push({
                 ...note,
@@ -198,40 +219,34 @@ const notes = computed<Note[]>(() => {
             id: 'sharing-ended',
             testid: 'map-note-sharing-ended',
             text: t('map.live.ended'),
-            closable: true,
         });
     if (state.notes.logoutFailed)
         list.push({
             id: 'logout',
             testid: 'map-note-logout-failed',
             text: t('map.error.logout_failed'),
-            closable: true,
         });
-    if (state.notes.signin)
-        list.push({ id: 'signin', text: t('map.error.sign_in_again'), closable: true, signin: true });
+    if (state.notes.signin) list.push({ id: 'signin', text: t('map.error.sign_in_again'), signin: true });
     if (state.trips.some((trip) => trip.failed === 'rejected'))
-        list.push({ id: 'failed', text: t('map.error.upload_failed'), closable: true });
+        list.push({ id: 'failed', text: t('map.error.upload_failed') });
     // A walk the server deleted that still has fixes it never got stays here, unsent (the list of trips takes away only a walk
     // with nothing unsent), and says so. Its GPX is in the finder.
-    if (state.trips.some((trip) => trip.failed === 'gone'))
-        list.push({ id: 'gone', text: t('map.error.trip_gone'), closable: true });
+    if (state.trips.some((trip) => trip.failed === 'gone')) list.push({ id: 'gone', text: t('map.error.trip_gone') });
     if (state.notes.keptAsNew) {
         list.push({
             id: 'kept',
             testid: 'map-note-kept-as-new',
             text: t('map.trips.deleted_while_recording'),
-            closable: true,
         });
     }
     if (state.notes.accountChanged) {
-        list.push({ id: 'account-changed', text: t('map.note.account_changed'), closable: true });
+        list.push({ id: 'account-changed', text: t('map.note.account_changed') });
     }
     if (state.notes.accountDeleted) {
         list.push({
             id: 'deleted',
             testid: 'map-note-account-deleted',
             text: t('map.trips.account_deleted'),
-            closable: true,
         });
     }
     // Not in the middle of a walk, which a reload would break in two, nor where it would lose the walks kept in memory alone.
@@ -240,29 +255,25 @@ const notes = computed<Note[]>(() => {
             id: 'replaced',
             testid: 'map-note-replaced',
             text: t('map.error.replaced'),
-            closable: true,
             reload: true,
         });
     else if (state.notes.core)
         list.push({
             id: 'core',
             text: online.value ? t('map.error.core') : t('map.error.core_offline'),
-            closable: true,
         });
-    if (state.notes.otherTab) list.push({ id: 'other-tab', text: t('map.note.other_tab'), closable: true });
-    if (state.notes.exportFailed) list.push({ id: 'export', text: t('map.error.export_failed'), closable: true });
-    if (state.notes.discardWaiting)
-        list.push({ id: 'discard-waiting', text: t('map.note.discard_waiting'), closable: true });
+    if (state.notes.otherTab) list.push({ id: 'other-tab', text: t('map.note.other_tab') });
+    if (state.notes.exportFailed) list.push({ id: 'export', text: t('map.error.export_failed') });
+    if (state.notes.discardWaiting) list.push({ id: 'discard-waiting', text: t('map.note.discard_waiting') });
     if (props.view.tilesFailed) {
         list.push({
             id: 'tiles',
             testid: 'map-tiles-note',
             text: t('map.note.tiles_failed'),
-            closable: false,
             retry: true,
         });
     }
-    if (state.notes.cleaned) list.push({ id: 'cleaned', text: cleanedText(page, state.notes.cleaned), closable: true });
+    if (state.notes.cleaned) list.push({ id: 'cleaned', text: cleanedText(page, state.notes.cleaned) });
     return list;
 });
 
@@ -278,6 +289,11 @@ const closed = ref<string[]>([]);
 watch(
     () => notes.value.map((note) => note.id),
     (ids) => (closed.value = closed.value.filter((id) => ids.includes(id))),
+);
+// A press that the refusal stops needs the note again: it alone says how to allow the position.
+watch(
+    () => props.ctl.state.refusals,
+    () => (closed.value = closed.value.filter((id) => id !== 'permission')),
 );
 const list = useTemplateRef<HTMLElement>('list');
 const drawn = useLeavingRows(
@@ -318,7 +334,17 @@ const visible = computed(() =>
 </script>
 
 <template>
-    <p class="sr-only" role="status">{{ found ? t('map.note.position_back') : '' }}</p>
+    <p class="sr-only" role="status" data-testid="map-heard">
+        {{
+            heard === 'back'
+                ? t('map.note.position_back')
+                : heard === 'lost'
+                  ? t('map.note.no_position')
+                  : heard === 'reached'
+                    ? t('map.follow.reached')
+                    : ''
+        }}
+    </p>
     <div ref="list" class="map-walk-notes" role="status" aria-atomic="false">
         <p
             v-for="{ row: note, leaving } in visible"
@@ -383,7 +409,6 @@ const visible = computed(() =>
                 {{ t('map.error.reload') }}
             </button>
             <button
-                v-if="note.closable"
                 type="button"
                 class="map-note-close"
                 :aria-label="t('nav.close')"

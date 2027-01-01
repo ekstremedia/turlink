@@ -117,10 +117,16 @@ const columns = computed(() => [
 const selected = ref<number[]>([]);
 const title = (row: Row) =>
     row.report ? t(`admin.reviews.category.${row.title}`) : row.title || t('admin.reviews.photo');
-/** What tells the boxes of one route from each other: a photo or which version, who sent it and when. */
+/** The marker a photo is sent in for, in words. */
+const markerOf = (row: Row) =>
+    row.place_kind && `${t('admin.reviews.marker_photo')} · ${t(`trip.story.${placeKind(row.place_kind)}`)}`;
+/** What tells the boxes of one route from each other: a photo and what it is for and shows, or which version, who sent it and when. */
 const detailOf = (row: Row) =>
     [
-        row.photo ? t('admin.reviews.photo') : t('admin.reviews.version', { n: number(row.revision ?? 1) }),
+        row.photo
+            ? markerOf(row) || t('admin.reviews.photo')
+            : t('admin.reviews.version', { n: number(row.revision ?? 1) }),
+        row.photo && row.description,
         row.username && '@' + row.username,
         moment(row.created_at),
     ]
@@ -149,6 +155,18 @@ const { shown: counted, leaving: unpicked } = useLeaving(
     useTemplateRef<HTMLElement>('selection'),
     () => field.value,
 );
+/** The pinned answers under a photo. What gets the focus is scrolled clear of them, however many rows their buttons need (WCAG 2.4.11). */
+const answers = useTemplateRef<HTMLElement>('answers');
+watch(answers, (bar, _, cleanup) => {
+    const dialog = bar?.closest('dialog');
+    if (!bar || !dialog || typeof ResizeObserver === 'undefined') return;
+    const sizes = new ResizeObserver(() => dialog.style.setProperty('--answers', `${bar.offsetHeight}px`));
+    sizes.observe(bar);
+    cleanup(() => {
+        sizes.disconnect();
+        dialog.style.removeProperty('--answers');
+    });
+});
 // A restored pin stays pending until the placement tool checks the current route revision.
 const correction = ref<{ along_m: number; revision: string } | null>(null);
 const pendingPin = ref<typeof correction.value>(null);
@@ -598,13 +616,15 @@ async function decide(action: 'approve' | 'reject' | 'remove' | 'resolve') {
                         <span>{{ title(row) }}</span>
                         <small v-if="row.place_kind" class="review-marker">
                             <PlaceIcon :kind="row.place_kind" badge />
-                            {{ t('admin.reviews.marker_photo') }} · {{ t(`trip.story.${placeKind(row.place_kind)}`) }}
+                            {{ markerOf(row) }}
                         </small>
                         <small v-if="row.description">{{ row.description }}</small>
                     </span>
                 </button>
                 <small v-if="row.report">{{ t('admin.reviews.report') }}</small>
-                <small v-else-if="row.revision">{{ t('admin.reviews.version', { n: number(row.revision) }) }}</small>
+                <small v-else-if="row.revision" class="review-version">{{
+                    t('admin.reviews.version', { n: number(row.revision) })
+                }}</small>
             </template>
             <template #username="{ row }">
                 <a
@@ -692,7 +712,7 @@ async function decide(action: 'approve' | 'reject' | 'remove' | 'resolve') {
                         </button>
                     </div>
                 </div>
-                <div :hidden="!!explaining" class="review-actions">
+                <div ref="answers" :hidden="!!explaining" class="review-actions">
                     <button type="button" class="btn outline" :disabled="busy" @click="explain('reject', $event)">
                         {{ t('admin.reviews.reject') }}
                     </button>

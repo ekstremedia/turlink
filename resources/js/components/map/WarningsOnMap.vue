@@ -382,9 +382,13 @@ const here = computed<Here | null>(() => {
     // The sign speaks of fewer than the rows: only of what counts for one.
     const signed = rows.filter((one) => counts(one.kind, one.level));
     const said = [
-        ...signed.map((one) => [one.title, one.area?.text, one.place].filter(Boolean).join(', ')),
-        ...olds,
-    ].join('. ');
+        ...signed.map(({ title, area, place }) => [{ text: title }, ...(area ? [area] : []), { text: place }]),
+        ...olds.map((text) => [{ text }]),
+    ].flatMap((sentence, at) =>
+        sentence
+            .filter(({ text }) => text)
+            .flatMap((part, nth) => [...(nth ? [{ text: ', ' }] : at ? [{ text: '. ' }] : []), part]),
+    );
     const known = present(all).some((source) => found[source]);
     return {
         sign: signed.length

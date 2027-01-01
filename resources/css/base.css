@@ -372,8 +372,12 @@ dialog[open]::backdrop,
     padding: 14px 14px 8px 22px;
     background: var(--surface);
 }
+/* With large letters on a small phone a title of one long word stays beside the ✕, and a longer one breaks. */
 .modal-head h2 {
+    min-width: 0;
     padding-top: calc((44px - 1lh) / 2);
+    font-size: min(1.45rem, 10.5vw);
+    overflow-wrap: anywhere;
 }
 .modal-head button {
     flex: none;

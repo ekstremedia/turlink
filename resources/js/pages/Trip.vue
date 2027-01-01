@@ -86,12 +86,16 @@ const editorFailed = ref(false);
 const preparing = ref(false);
 /** The editor was opened with a button on the page, which has the focus again after it. An address with #edit opens it too. */
 let pressed = false;
+/** A correction was saved. It is said when the walk is on the page again, with the new line. */
+let corrected = false;
+const correctionSaved = ref(false);
 let pending: Promise<typeof import('../components/trip-editor/WalkCorrection.vue')> | undefined;
 function editWalk(ahead = false) {
     if (!api || !sameViewer() || !props.trip.ended || preview.value) return;
     if (!ahead) {
         pressed = !!actions.value;
         correcting.value = true;
+        correctionSaved.value = false;
         preparing.value = true;
         editorFailed.value = false;
         if (pressed) void arrive('.editing-walk h1');
@@ -117,7 +121,8 @@ function shareCorrection() {
     closeEditor();
     void contribute();
 }
-function closeEditor() {
+function closeEditor(saved = false) {
+    corrected = saved;
     // A reload while editing should stay in the editor. After closing, it should return to the overview.
     if (window.location.hash === '#edit')
         history.replaceState(history.state, '', window.location.pathname + window.location.search);
@@ -211,6 +216,8 @@ if (api && props.viewerId && props.trip.ended) {
         shown: () => {
             if (pressed) void arrive('[data-testid="correct-walk"]');
             pressed = false;
+            correctionSaved.value = corrected;
+            corrected = false;
         },
     });
     if (window.location.hash === '#edit') editWalk();
@@ -328,7 +335,9 @@ const words = computed(() => ({
 <template>
     <div class="studio trip" data-testid="trip-page" :class="{ 'editing-walk': correcting && !retired }">
         <p class="sr-only" role="status" data-testid="editor-status">
-            {{ correcting && !retired && preparing ? words.loading : '' }}
+            {{
+                correcting && !retired ? (preparing ? words.loading : '') : correctionSaved ? t('trip.page.saved') : ''
+            }}
         </p>
         <template v-if="correcting && !retired">
             <component
@@ -343,7 +352,9 @@ const words = computed(() => ({
             />
             <template v-else>
                 <TripPageBar :languages="languages" :title="t('trip.page.correct')">
-                    <button type="button" class="btn outline" @click="closeEditor">{{ t('trip.page.cancel') }}</button>
+                    <button type="button" class="btn outline" @click="closeEditor()">
+                        {{ t('trip.page.cancel') }}
+                    </button>
                 </TripPageBar>
                 <main class="stage">
                     <h1 class="sr-only">{{ t('trip.page.correct') }}</h1>

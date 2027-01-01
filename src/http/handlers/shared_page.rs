@@ -148,6 +148,7 @@ pub async fn live(locale: Locale, tiles: Section<Tiles>, card: Option<String>) -
     });
     let mut messages = locale.messages(&[
         "walk.",
+        "map.live.place.",
         "map.tools.zoom_",
         "routes.community.add_friend",
         "friends.explain",

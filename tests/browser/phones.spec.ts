@@ -306,6 +306,28 @@ test('on its side a phone keeps every main answer in sight, and what stands at t
 
     await page.getByTestId('map-record').click();
     for (const id of ['map-zone-offer-add', 'map-zone-offer-skip']) await whole(id, 'dialog');
+    // At 400 % zoom (WCAG 1.4.10) and with the browser's letters at 200 % the answers do not lie over the setting.
+    const browser = await page.context().newCDPSession(page);
+    const upload = page.getByTestId('map-offer-upload');
+    for (const [width, height, letters] of [
+        [320, 256, 16],
+        [740, 360, 32],
+        [740, 360, 16],
+    ] as const) {
+        await browser.send('Page.setFontSizes', { fontSizes: { standard: letters } });
+        await page.setViewportSize({ width, height });
+        await page.locator('dialog[open] .modal-head button').focus();
+        await page.keyboard.press('Tab');
+        await expect(upload).toBeFocused();
+        const seen = () =>
+            upload.evaluate((select) => {
+                const { left, top, width, height } = select.getBoundingClientRect();
+                return [0.1, 0.5, 0.9].every(
+                    (y) => document.elementFromPoint(left + width / 2, top + height * y) === select,
+                );
+            });
+        await expect.poll(seen, `${width}x${height}, ${letters}`).toBe(true);
+    }
     await page.getByTestId('map-zone-offer-skip').click();
     await page.getByTestId('map-pair-walk').click();
     for (const step of [1, 2, 3, 4, 5, 6])
@@ -315,6 +337,38 @@ test('on its side a phone keeps every main answer in sight, and what stands at t
     const sheet = page.locator('.map-sheet-walk');
     expect(await sheet.evaluate((one) => one.scrollWidth - one.clientWidth)).toBe(0);
     await expect.poll(async () => (await top('.map-tools')) - (await top('.map-menu-alone'))).toBe(0);
+});
+
+test('large letters keep the settings and the numbers of a finished walk inside their dialogs', async ({ page }) => {
+    await emptyCatalogue(page);
+    await page.goto('/kart');
+    await liveMapReady(page);
+    const browser = await page.context().newCDPSession(page);
+    const box = page.locator('dialog[open]');
+    /** With the browser's own letters at `letters` px: how far what the dialog holds reaches out at its side. */
+    const out = async (width: number, height: number, letters: number) => {
+        await browser.send('Page.setFontSizes', { fontSizes: { standard: letters } });
+        await page.setViewportSize({ width, height });
+        return box.evaluate((one) => one.scrollWidth - one.clientWidth);
+    };
+    await page.getByTestId('map-menu').click();
+    await page.getByTestId('map-menu-settings').click();
+    await expect(page.getByTestId('map-zone-add')).toBeAttached();
+    expect(await out(320, 568, 32)).toBe(0);
+    expect(await out(740, 360, 16)).toBe(0);
+    await page.keyboard.press('Escape');
+    await expect(box).toHaveCount(0);
+
+    await page.getByTestId('map-record').click();
+    await page.getByTestId('map-zone-offer-skip').click();
+    await page.getByTestId('map-finish').click();
+    const tops = () =>
+        page
+            .locator('.map-stats-dialog > div')
+            .evaluateAll((all) => new Set(all.map((one) => one.getBoundingClientRect().top)).size);
+    await expect.poll(tops).toBe(1);
+    expect(await out(740, 360, 32)).toBe(0);
+    expect(await tops()).toBeGreaterThan(1);
 });
 
 // The warnings put a group of their own in the panel (R52). A wide phone has three columns and shows every row; a short one has
@@ -502,8 +556,9 @@ test('the landing page keeps the brand, account link, one flag and theme icon in
     }
 });
 
-test('at 360 px all seven footer links wrap below the map button without overlapping', async ({ page }) => {
-    await page.setViewportSize({ width: 360, height: 800 });
+test('on a phone all eight footer links wrap below the map button without overlapping, and none stands alone', async ({
+    page,
+}) => {
     const boxes = (parts: string) =>
         page.locator(parts).evaluateAll((all) =>
             all.map((one) => {
@@ -511,21 +566,30 @@ test('at 360 px all seven footer links wrap below the map button without overlap
                 return { left, right, top, bottom, width, height };
             }),
         );
-    for (const path of ['/', '/nn', '/en', '/es']) {
-        await page.goto(path);
+    const visits = [320, 360, 375, 390].flatMap((width) =>
+        ['/', '/nn', '/en', '/es'].map((at) => [width, at] as const),
+    );
+    for (const [width, at] of visits) {
+        const path = `${at} at ${width} px`;
+        await page.setViewportSize({ width, height: 800 });
+        await page.goto(at);
+        await page.evaluate(() => document.fonts.ready);
         const foot = await boxes('.quiet-foot nav > a');
-        expect(foot).toHaveLength(7);
-        expect(new Set(foot.map(({ top }) => Math.round(top))).size, path).toBeLessThanOrEqual(2);
+        expect(foot).toHaveLength(8);
+        const rows = Object.values(Object.groupBy(foot, ({ top }) => Math.round(top)));
+        // Three lines where the words are long or the phone is narrow, two on the others.
+        expect(rows.length, path).toBeLessThanOrEqual(width < 375 || at === '/es' ? 3 : 2);
+        for (const row of rows) expect(row!.length, path).toBeGreaterThanOrEqual(2);
         const [button] = await boxes('.quiet-main .btn');
         expect(foot[0]!.top - button!.top).toBeGreaterThanOrEqual(56);
         for (const [i, one] of foot.entries()) {
             expect(Math.min(one.width, one.height), path).toBeGreaterThanOrEqual(44);
             expect(one.left, path).toBeGreaterThanOrEqual(0);
-            expect(one.right, path).toBeLessThanOrEqual(360);
+            expect(one.right, path).toBeLessThanOrEqual(width);
             expect(one.bottom, path).toBeLessThanOrEqual(800);
             const previous = foot[i - 1];
             if (!previous) continue;
-            if (one.top === previous.top) expect(one.left - previous.right, path).toBeGreaterThanOrEqual(9);
+            if (one.top === previous.top) expect(one.left - previous.right, path).toBeGreaterThanOrEqual(8.9);
             else expect(one.top, path).toBeGreaterThanOrEqual(previous.bottom);
         }
     }

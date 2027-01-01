@@ -19,7 +19,7 @@ import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue';
 import {
     accountGeneration,
     errorText,
-    focusFirstInvalid,
+    focusInvalidIn,
     heldVisit,
     rememberAccount,
     useLostConnection,
@@ -163,7 +163,7 @@ function verifyEmail(send: boolean) {
             },
             onError: (errors: Record<string, string>) => {
                 codeError.value = errorText(i18n, errors.code);
-                void focusFirstInvalid();
+                void focusInvalidIn(codeForm.value);
             },
             onHttpException: ({ status }: { status: number }) => {
                 if (status === 412) router.get(path('/profil'), {}, { replace: true });
@@ -364,14 +364,20 @@ const unanswered = {
     },
 };
 
-function saveRename(passkey: PasskeySummary) {
+function saveRename(passkey: PasskeySummary, event: Event) {
     rename.put(path(`/profile/passkeys/${passkey.id}`), {
         ...unanswered,
+        preserveScroll: true,
+        onStart: () => {
+            // The same refusal twice is said twice.
+            rename.clearErrors();
+            unanswered.onStart();
+        },
         onSuccess: () => {
             renaming.value = null;
             void focusPasskey(renameButton(passkey));
         },
-        onError: focusFirstInvalid,
+        onError: () => focusInvalidIn(event.target as HTMLFormElement),
     });
 }
 
@@ -407,8 +413,10 @@ function removePasskey() {
 // A visit that fails (the server refuses, no answer comes, it is cancelled) leaves the account where it was, and the
 // hint taken away for it must come back. A success is a full page load, which ends this page: nothing to undo.
 const FAILED = ['onError', 'onNetworkError', 'onHttpException', 'onCancel'] as const;
+const deleting = ref(false);
+const form = useForm({ password: '', remove_routes: false });
 // No answer came to one of these: the page says so by the buttons, or in the dialog.
-const { lost, offline } = useLostConnection();
+const { lost, offline } = useLostConnection(form);
 const onFailure = (undo: () => void) => ({
     ...Object.fromEntries(FAILED.map((name) => [name, undo])),
     ...offline,
@@ -433,9 +441,6 @@ function logout() {
     );
 }
 
-const deleting = ref(false);
-const form = useForm({ password: '', remove_routes: false });
-
 function openDialog() {
     form.reset();
     form.clearErrors();
@@ -443,7 +448,7 @@ function openDialog() {
     deleting.value = true;
 }
 
-function destroy() {
+function destroy(event: Event) {
     rememberAccount(false);
     form.delete(path('/profile'), {
         // Whatever went wrong, the account is still there: the hint was true after all.
@@ -451,7 +456,7 @@ function destroy() {
         onError: () => {
             rememberAccount(true);
             form.reset('password');
-            void focusFirstInvalid();
+            void focusInvalidIn(event.target as HTMLFormElement);
         },
     });
 }
@@ -645,7 +650,7 @@ function destroy() {
                                 v-if="renaming === passkey.id"
                                 class="comes from-above"
                                 novalidate
-                                @submit.prevent="saveRename(passkey)"
+                                @submit.prevent="saveRename(passkey, $event)"
                             >
                                 <TextField
                                     v-model="rename.name"
@@ -745,7 +750,6 @@ function destroy() {
                 </div>
             </form>
         </AppDialog>
-        <!-- After the delete dialog: its refused field must be the first one `focusFirstInvalid` finds. -->
         <ConfirmSignIn
             :open="confirming"
             :passkey="passkeys.length > 0"

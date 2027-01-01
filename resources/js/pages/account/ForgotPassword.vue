@@ -20,7 +20,7 @@ const form = useForm({ email: takeEmail() });
 const answered = () => page.flash?.notice === 'account.forgot.sent';
 const sent = ref(answered());
 
-const { lost, offline } = useLostConnection();
+const { lost, offline } = useLostConnection(form);
 function submit() {
     // The last answer goes before the new try: a live region reads a change, not a text that was already there.
     sent.value = false;

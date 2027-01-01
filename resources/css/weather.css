@@ -53,8 +53,9 @@
         opacity var(--t-pane) var(--ease),
         visibility var(--t-pane);
 }
-/* Beside the finder's column the terrain is the second one. */
-.map-screen.finding > .map-weather {
+/* Beside the finder's column the terrain is the second one. Under the details of a followed route it reaches up where the navbar
+   was (`.bare` in `map.css`), and the chip with it. */
+.map-screen.finding:not(.bare) > .map-weather {
     grid-area: terrain;
 }
 /* The rule above. */

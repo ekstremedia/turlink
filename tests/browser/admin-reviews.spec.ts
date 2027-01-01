@@ -6,7 +6,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { encodeRouteId } from '../../resources/js/map/view-link';
 import { liveMapReady, metres, type Place } from './support';
 import { register } from './accounts-support';
-import { axeViolations, judge } from './accessibility';
+import { axeViolations, judge, reach } from './accessibility';
 import { administrator } from './administrator';
 import { databaseMissing, psqlConnection, readMarker } from './database';
 import { xsrf } from './trips-support';
@@ -167,6 +167,25 @@ test('the queue and its dialogs by keyboard, judged in both themes', async ({ pa
     // The row it was opened from is gone: on to the choice of what to see.
     await expect(page.locator('tbody tr')).toHaveCount(0);
     await expect(page.getByLabel(t('admin.reviews.status'), { exact: true })).toBeFocused();
+});
+
+test('no name in the queue is broken in the middle on a narrow phone', async ({ page }) => {
+    test.skip(!!databaseMissing() || !readMarker(), 'The admin test needs the suite database.');
+    const { username } = await administrator(page);
+    const title = 'Gravdalsrunden';
+    await submit(page, title, false, false);
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto('/es/admin/turforslag?q=' + username);
+    const row = page.locator('tbody tr').filter({ hasText: title });
+    for (const part of ['.review-caption > span', '.review-version'])
+        expect(
+            await row.locator(part).evaluate((element) => {
+                const words = document.createRange();
+                words.selectNodeContents(element);
+                return words.getClientRects().length;
+            }),
+            part,
+        ).toBe(1);
 });
 
 test('select a known route directly, find the approval and open its editor or add its author', async ({
@@ -1009,6 +1028,16 @@ test('place photos use the shared viewer and stay pending until review', async (
     await expect(review.getByRole('slider')).toHaveCount(0);
     await expect(review.locator('.review-marker')).toContainText('North');
     await expect(review.getByRole('button', { name: t('admin.reviews.reset_pin') })).toHaveCount(0);
+    // With wide spacing the answers need two rows. They still hide nothing that has the focus (WCAG 2.4.11).
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.addStyleTag({ content: '* { letter-spacing: 0.12em !important; word-spacing: 0.16em !important; }' });
+    const answers = review.locator('.review-actions:visible');
+    await expect.poll(async () => (await answers.boundingBox())!.height).toBeGreaterThan(110);
+    await review.evaluate((dialog) => dialog.scrollTo(0, 0));
+    await review.locator('.modal-head button').focus();
+    await reach(page, 'dialog[open] .maplibregl-ctrl-attrib-button');
+    await reach(page, 'dialog[open] .review-meta .admin-link');
+    await page.setViewportSize(desktop);
 
     const reviewer = await browser.newPage({ baseURL });
     await withoutForecast(reviewer.context());

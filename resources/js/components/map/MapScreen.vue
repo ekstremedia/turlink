@@ -335,7 +335,7 @@ watch(
     () => state.sharing.failures,
     () => ui.say(t('map.trips.share_failed'), undefined, { wrong: true }),
 );
-// The note that says how to allow it has stood on the map all the while: a press it stops is answered too.
+// The note that says how to allow it may have stood on the map all the while: a press it stops is answered too.
 watch(
     () => state.refusals,
     () => {
@@ -545,8 +545,13 @@ const half = computed(() => {
 });
 /** A phone on its side. */
 const low = useMedia('(max-height: 510px)');
-/** A wide map has the profile and actions in the card. The trimmer always has the width of the foot. */
-const joinedReview = computed(() => !docked.value && !low.value);
+/** Not even that: a laptop's window at 200 % and more. */
+const lowest = useMedia('(max-height: 340px)');
+/**
+ * A wide map has the profile and actions in the card, and so has a map that is narrow and low, or very low: one column that
+ * scrolls, where two panes would lie over each other. The trimmer always has the width of the foot.
+ */
+const joinedReview = computed(() => docked.value === low.value || lowest.value);
 /** The radar's strip is one row where something else needs the room (R54). */
 const tight = computed(() => walking.value || following.value || ui.fullscreen || low.value);
 /** The layers panel reaches the radar's strip on a map this wide, alone and with the finder beside it. */

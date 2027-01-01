@@ -125,6 +125,9 @@ test.describe('signed in', () => {
         await reach(page, '.me-edit', { back: true });
         await page.keyboard.press('Enter');
         await expect(page).toHaveURL('/profil/rediger');
+        // The new page is read from its heading, which has the focus and is not left under the edge of the window.
+        await expect(page.locator('main h1')).toBeFocused();
+        await expect(page.locator('main h1')).toBeInViewport({ ratio: 1 });
         await reach(page, '[name="name"]');
         await page.keyboard.press('ControlOrMeta+A');
         await page.keyboard.type('Kari Tastatur');
@@ -168,6 +171,17 @@ test.describe('signed in', () => {
             await page.keyboard.press('ControlOrMeta+A');
             await page.keyboard.type(text!);
         }
+        // Refused, the form stays where it was: the field that has the focus is in sight, with what is wrong with it.
+        const password = page.locator('[name="password"]');
+        await password.fill('kort');
+        await page.keyboard.press('Enter');
+        await expect(password).toHaveAttribute('aria-invalid', 'true', { timeout: 30_000 });
+        await expect(password).toBeFocused();
+        await expect(password).toBeInViewport({ ratio: 1 });
+        await expect(page.locator('.field-row', { has: password }).locator('.field-error')).toBeInViewport({
+            ratio: 1,
+        });
+        await password.fill(PASSWORD);
         if (await page.locator('[name="terms_version"]').count()) {
             await reach(page, '[name="terms_version"]');
             await page.keyboard.press('Space');

@@ -302,7 +302,7 @@ async fn registering_keeps_the_browser_logged_in_with_its_own_cookie(app: Applic
     response.assert_redirect();
     let cookie = browser_cookie(&response)
         .unwrap_or_else(|| panic!("the browser's cookie is set: {:?}", set_cookies(&response)));
-    // Long-lived (the session cookie itself lasts a day): a trip app is used from one's own phone.
+    // Long-lived (the session cookie itself lasts two hours): a trip app is used from one's own phone.
     assert!(cookie.contains("Max-Age=34560000"), "400 days: {cookie}");
 }
 
@@ -887,7 +887,7 @@ async fn logging_out_from_a_stale_map_preserves_the_replacement_session_and_sign
             .assert_header_contains("cache-control", "no-store");
     }
     app.get("/profil").with_cookies_from(&login).await.assert_ok();
-    app.travel(25.hours());
+    app.travel(3.hours());
     app.get("/profil").with_cookies_from(&login).await.assert_ok();
     app.post("/en/logout")
         .acting_as(&current)
@@ -2031,10 +2031,33 @@ async fn the_browsers_cookie_keeps_it_in_after_its_session_has_run_out(app: Appl
         .form(login_form("mari@example.com", test_password()))
         .await;
 
-    // The session lasts a day; the browser's cookie is what is left of the login after that.
+    // The session lasts two hours; the browser's cookie is what is left of the login after that.
     app.get("/profil").with_cookies_from(&laptop).await.assert_ok();
-    app.travel(25.hours());
+    app.travel(3.hours());
     app.get("/profil").with_cookies_from(&laptop).await.assert_ok();
+
+    Ok(())
+}
+
+/// No time limit a walker meets (WCAG 2.2.1): what was typed on a page that was open for longer than the session is saved as it
+/// is sent, without a new sign-in. That is why a session needs no longer life than the framework's.
+#[laravel::test]
+async fn a_form_open_for_longer_than_the_session_is_saved_as_it_was_typed(app: Application) -> laravel::Result<()> {
+    let user = mari().await?;
+    let laptop = app
+        .post("/login")
+        .form(login_form("mari@example.com", test_password()))
+        .await;
+
+    app.travel(30.hours());
+    app.put("/profile")
+        .with_cookies_from(&laptop)
+        .header("sec-fetch-site", "same-origin")
+        .form(profile_form(&[("name", "Mari Ny")]))
+        .await
+        .assert_redirect_to("/profil");
+    app.assert_database_has("users", json!({ "id": user.id, "name": "Mari Ny" }))
+        .await;
 
     Ok(())
 }
@@ -2059,7 +2082,7 @@ async fn logging_out_leaves_another_browser_signed_in_also_after_its_session_has
         .assert_redirect_to("/");
 
     app.get("/profil").with_cookies_from(&laptop).await.assert_ok();
-    app.travel(25.hours());
+    app.travel(3.hours());
     app.get("/profil").with_cookies_from(&laptop).await.assert_ok();
     // The one that logged out stays out, whatever it kept.
     app.get("/profil")

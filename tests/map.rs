@@ -563,11 +563,15 @@ async fn the_map_page_stays_small_in_every_language(app: Application) {
     // buttons that move and turn it, the way along a followed route, and the question before a hidden zone is removed. They
     // are needed with the map and without a network, and add some 2,200 bytes (600 compressed).
     // Measured at 30,172 / 30,278 / 30,533 / 31,875 bytes after the build.
+    //
+    // So is where a followed friend walks, who has come to the map, that a track is being fetched for trimming, that a trip is
+    // deleted and that the goal of a route is reached (WCAG 1.1.1, 4.1.3): some 430 bytes, heard while the map is in use.
+    // Measured at 30,598 / 30,702 / 30,968 / 32,330 bytes after the build.
     const PINS: [(&str, usize); 4] = [
-        ("/kart", 30_323),
-        ("/nn/kart", 30_430),
-        ("/en/kart", 30_686),
-        ("/es/kart", 32_035),
+        ("/kart", 30_751),
+        ("/nn/kart", 30_856),
+        ("/en/kart", 31_123),
+        ("/es/kart", 32_492),
     ];
     let mut sizes = Vec::new();
     for (path, pin) in PINS {

@@ -428,6 +428,7 @@ export function installEditLayer(map: EditMap, track: Track, editing: Editing): 
             'data-place-point',
             active() && (editing.tool.value === 'draw' || editing.tool.value === 'add'),
         );
+        container.toggleAttribute('data-draw-point', active() && editing.tool.value === 'draw');
         if (!whole || current !== previewed || previewPart !== editing.routePart.value || !map.getSource(EDIT_SOURCE)) {
             previewed = null;
             shiftPreview(0, 0);
@@ -956,7 +957,13 @@ export function installEditLayer(map: EditMap, track: Track, editing: Editing): 
             )
                 editing.pointKey(event);
         }
-        if (event.key === 'Escape' && event.type === 'keydown') {
+        // The keyboard draws where the cross is, as a press draws under the pointer.
+        const onMap = event.target instanceof HTMLCanvasElement && container.contains(event.target);
+        if (event.key === 'Enter' && event.type === 'keydown' && onMap) {
+            if (editing.tool.value !== 'draw' || event.repeat || event.defaultPrevented) return;
+            event.preventDefault();
+            void editing.drawAtCentre();
+        } else if (event.key === 'Escape' && event.type === 'keydown') {
             if (drag || box || press) abandon();
             else if (editing.recorded && editing.selected.value !== null) editing.select(null);
             else if (editing.joinFrom.value !== null) void editing.pickEnd(null);
@@ -1108,6 +1115,7 @@ export function installEditLayer(map: EditMap, track: Track, editing: Editing): 
             container.style.touchAction = '';
             container.removeAttribute('data-move-route');
             container.removeAttribute('data-place-point');
+            container.removeAttribute('data-draw-point');
             if (map.getLayer(EDIT_HANDLES_LAYER)) map.removeLayer(EDIT_HANDLES_LAYER);
             for (const id of [EDIT_PREVIEW_LAYER, EDIT_LEGS_LAYER]) if (map.getLayer(id)) map.removeLayer(id);
             if (map.getSource(EDIT_SOURCE)) map.removeSource(EDIT_SOURCE);

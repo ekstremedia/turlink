@@ -89,6 +89,8 @@ const viewer = globalThis.crypto?.randomUUID?.();
 // A 401 loads the form. Keep the resulting credential only in the open page.
 const Unlock = shallowRef<(typeof import('../components/PublicWalkUnlock.vue'))['default']>();
 let access: string | undefined;
+/** The link has begun to ask for a password while the walk was on the page: the walk goes, and the words say why. */
+const locked = ref(false);
 const lost = ref(false);
 const pollMs = 5000;
 /** How old a position may be and still be where the walker is, as for a friend on the map: a phone sends only every 15 s. */
@@ -98,6 +100,7 @@ const delayedAt = ref<number>();
 const silentAt = computed(() => last.value?.silent_since_ms);
 // Fresh fixes need only the live indicator. Announce a delayed fix once, in the viewer's local time.
 const status = computed(() => {
+    if (locked.value) return '';
     if (lost.value) return t('walk.lost');
     if (!last.value) return t('walk.wait');
     if (silentAt.value != null) return t('walk.silent', { time: date(silentAt.value, { timeStyle: 'short' }) });
@@ -184,6 +187,7 @@ function leave() {
 function opened(token: string) {
     access = token;
     Unlock.value = undefined;
+    locked.value = false;
     lost.value = false;
     void read();
 }
@@ -213,6 +217,7 @@ async function read() {
             access = undefined;
             clear();
             if (response.status === 401) {
+                if (prior) locked.value = true;
                 // If this import fails, retry on the next poll without holding on to a previous display.
                 const form = await import('../components/PublicWalkUnlock.vue');
                 if (pending === request) Unlock.value = form.default;
@@ -358,7 +363,9 @@ const profiles = computed(() =>
             </button>
         </TripPageBar>
         <main class="walk-layout" :class="{ split: mapped, folded: !shown }">
-            <p class="sr-only" role="status">{{ gone ? t('share.page.unavailable') : '' }}</p>
+            <p class="sr-only" role="status">
+                {{ gone ? t('share.page.unavailable') : locked ? t('walk.locked') : '' }}
+            </p>
             <component
                 :is="PublicWalkMap"
                 v-if="mapped && PublicWalkMap"

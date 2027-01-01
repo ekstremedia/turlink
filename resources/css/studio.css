@@ -106,6 +106,9 @@
         display: none;
     }
 }
+.studio .stack > * {
+    text-align: start;
+}
 @media (min-width: 1024px) {
     .stack > [data-menu='save'] {
         display: none;
@@ -1419,7 +1422,8 @@ button.open-item:hover:not(:disabled),
         border-right: 1px solid var(--line);
     }
     .metrics {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+        /* Two beside each other, and one with large letters, where a long word needs the whole panel. */
+        grid-template-columns: repeat(auto-fit, minmax(min(7rem, 100%), 1fr));
         gap: 18px 14px;
         margin-top: 22px;
         padding-top: 20px;

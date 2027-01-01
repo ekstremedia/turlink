@@ -161,6 +161,8 @@ function askToDelete() {
 
 function deleteSelected() {
     if (deletion.processing) return;
+    // The same refusal twice is said twice.
+    deletion.clearErrors();
     deletion.delete(path('/admin/users'), {
         preserveScroll: true,
         // The button that opened the dialog goes with the accounts: on to the line that says how many are left.

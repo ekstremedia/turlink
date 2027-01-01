@@ -95,3 +95,57 @@ for (const [width, height] of [
         expect(await faintControls(page, '[data-testid="map-pad"]')).toEqual([]);
     });
 }
+
+for (const [width, height, letters] of [
+    [320, 568, 16],
+    [390, 844, 16],
+    [740, 360, 16],
+    [320, 256, 16],
+    [740, 360, 32],
+] as const) {
+    test(`the buttons can be pressed while a hidden zone is placed at ${width} x ${height}, letters of ${letters} px`, async ({
+        page,
+    }) => {
+        const browser = await page.context().newCDPSession(page);
+        await browser.send('Page.setFontSizes', { fontSizes: { standard: letters } });
+        await page.setViewportSize({ width, height });
+        await askForPad(page);
+        await page.getByTestId('map-menu').click();
+        await page.getByTestId('map-menu-settings').click();
+        await page.getByTestId('map-zone-add').click();
+        const cross = page.locator('.map-crosshair');
+        await expect(cross).toBeVisible();
+        // On the map, or in the bar where the window has no room for both: never two.
+        const pad = page.getByTestId('map-pad').filter({ visible: true });
+        await expect(pad).toHaveCount(1);
+        for (const button of await pad.getByRole('button').all()) {
+            await button.scrollIntoViewIfNeeded();
+            const seen = await button.evaluate((one) => {
+                const { left, top, width, height } = one.getBoundingClientRect();
+                return [0.1, 0.5, 0.9].every((x) =>
+                    [0.1, 0.5, 0.9].every((y) =>
+                        one.contains(document.elementFromPoint(left + width * x, top + height * y)),
+                    ),
+                );
+            });
+            expect(seen, (await button.getAttribute('aria-label'))!).toBe(true);
+        }
+        const was = await look(page);
+        await pad.getByRole('button', { name: 'Flytt ned', exact: true }).click();
+        await expect.poll(async () => (await look(page)).lat).toBeLessThan(was.lat);
+        // The middle is in sight between the header and the bar, and no button lies on it.
+        const [middle, buttons, bar, header] = await Promise.all(
+            [cross, pad, page.locator('.map-placing-bar'), page.locator('.map-header')].map(
+                async (one) => (await one.boundingBox())!,
+            ),
+        );
+        expect(middle!.y).toBeGreaterThan(header!.y + header!.height);
+        expect(middle!.y + middle!.height).toBeLessThan(bar!.y);
+        expect(
+            buttons!.y >= bar!.y ||
+                buttons!.x + buttons!.width <= middle!.x ||
+                buttons!.x >= middle!.x + middle!.width ||
+                buttons!.y + buttons!.height <= middle!.y,
+        ).toBe(true);
+    });
+}

@@ -482,9 +482,14 @@ html:has(.map-screen) {
     flex-direction: column;
     align-items: flex-end;
     gap: 8px;
+    /* Between its parts, and where one of them is away, the map or a pane is pressed. */
+    pointer-events: none;
     transition:
         opacity var(--t-pane) var(--ease),
         visibility var(--t-pane);
+}
+.map-tools-wrap > * {
+    pointer-events: auto;
 }
 .immersive .map-tools-wrap {
     --top: var(--safe-top);
@@ -582,20 +587,6 @@ html:has(.map-screen) {
         position: absolute;
         top: 0;
         right: calc(100% + 8px);
-    }
-}
-/* In the smallest window the two of them leave room for the weather's sign and its degrees, and for the credits. */
-@media (max-width: 420px) and (max-height: 546px) {
-    .map-screen:has(.map-tools-pad) > .map-weather :is(.map-weather-next, .map-weather-rain, .map-weather-since),
-    .map-screen:has(.map-tools-pad) .map-scale {
-        display: none;
-    }
-    .map-screen:has(.map-tools-pad) .map-foot > .map-credits[data-state='shut'] {
-        margin-right: calc(var(--beside) + 142px);
-    }
-    .map-screen:has(.map-tools-pad) .map-credits-button {
-        justify-content: flex-start;
-        text-align: left;
     }
 }
 /* The compass would reach under the edge of the smallest window. The buttons have a north of their own. */
@@ -713,7 +704,8 @@ html:has(.map-screen) {
 .map-layer > span {
     flex: 1 1 auto;
     min-width: 0;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
+    hyphens: auto;
 }
 .map-layer > span small {
     color: var(--muted);
@@ -1344,6 +1336,10 @@ hr.map-layers-zoom {
     inset: auto 0 0;
     padding: inherit;
 }
+/* On its way, the trimmer's pane is an empty strip over the card: it eases in with what it holds. */
+.map-review-controller:not(:has(.map-trim, .map-review-own)) {
+    opacity: 0;
+}
 .map-review-controller:has(> .comes[inert]) {
     overflow: clip;
 }
@@ -1619,6 +1615,13 @@ hr.map-layers-zoom {
     gap: 7px;
     text-align: left;
     overflow-wrap: anywhere;
+}
+/* Its longest word is its least width, so that large letters send what stands beside it to the next line first. */
+.map-follow-name {
+    overflow-wrap: break-word;
+}
+.map-follow-name > span {
+    min-width: 0;
 }
 .map-info-name svg {
     color: var(--accent);
@@ -2412,14 +2415,21 @@ dialog:has(> .map-settings) {
     width: 22px;
     height: 22px;
     margin: -11px 0 0 -11px;
+    /* The map is light in both themes: its own ink, with its paper round it, as the scale and the credits have. */
     background:
-        linear-gradient(var(--ink), var(--ink)) center / 2px 100% no-repeat,
-        linear-gradient(var(--ink), var(--ink)) center / 100% 2px no-repeat;
-    filter: drop-shadow(0 0 2px var(--base));
+        linear-gradient(var(--map-paper-ink), var(--map-paper-ink)) center / 2px 100% no-repeat,
+        linear-gradient(var(--map-paper-ink), var(--map-paper-ink)) center / 100% 2px no-repeat;
+    filter: drop-shadow(0 0 1px var(--ring)) drop-shadow(0 0 2px var(--ring));
 }
 .map-placing-bar {
+    /* The room under it, for the line at the foot. */
+    --under: calc(var(--inset) + 52px + var(--clear));
     position: absolute;
-    inset: auto var(--inset) calc(var(--inset) + 52px + var(--clear));
+    inset: auto var(--inset) var(--under);
+    /* However large the letters are, a strip of map is left over it for the crosshair: what it has no room for scrolls. */
+    max-height: calc(100% - var(--under) - 46px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
     max-width: 30rem;
     margin: 0 auto;
     display: flex;
@@ -2431,6 +2441,9 @@ dialog:has(> .map-settings) {
     border: 1px solid var(--edge);
     box-shadow: var(--shadow);
     pointer-events: auto;
+}
+.map-placing-bar > * {
+    flex: none;
 }
 /* With large letters the buttons stand under each other, and a long one takes two lines. */
 .map-placing-bar .row {
@@ -2464,7 +2477,7 @@ dialog:has(> .map-settings) {
         min-width: 0;
     }
 }
-@media (max-height: 510px) and (min-width: 600px) {
+@media (max-height: 510px) and (min-width: 640px) {
     .map-placing-bar {
         flex-direction: row;
         align-items: center;
@@ -2476,15 +2489,21 @@ dialog:has(> .map-settings) {
     .map-placing-bar .btn {
         padding-inline: 10px;
     }
-    .map-placing-bar > :is(p, .map-field) {
+    .map-placing-bar > p {
         flex: 1;
         min-width: 0;
+    }
+    .map-placing-bar .map-field input {
+        flex: 0 0 6rem;
+    }
+    .map-placing-bar > .row {
+        flex: 0 1 auto;
     }
 }
 /* In the smallest window it needs the whole foot of the map, and the line there steps aside. */
 @media (max-height: 510px) and (max-width: 599.98px) {
     .map-placing-bar {
-        bottom: calc(var(--inset) + var(--clear));
+        --under: calc(var(--inset) + var(--clear));
         font-size: 0.8125rem;
         line-height: 1.2;
     }
@@ -2495,6 +2514,61 @@ dialog:has(> .map-settings) {
     .map-screen:has(.map-placing-bar:not([inert])) .map-foot > .map-credits {
         opacity: 0;
         visibility: hidden;
+    }
+}
+/* Asked for while the bar is there, the whole text of the credits lies over it, not under. */
+.map-screen:has(.map-placing) .map-foot:has(> .map-credits[data-state='open']) {
+    z-index: 5;
+}
+/* The buttons that move the map would stand under the bar or over the crosshair: while a zone is placed they have the corner
+   where the weather was. */
+@media (max-height: 32em), (max-width: 639.98px) and (max-height: 45em) {
+    .map-screen:has(.map-placing-bar:not([inert])) .map-tools-pad {
+        position: absolute;
+        top: 0;
+        right: calc(100cqw - 2 * var(--inset) - 134px);
+        margin: 0;
+    }
+}
+/* As low as 400 % or large letters make a window, there is no room for both (`ZonePlacing.vue` says when). The bar holds the
+   buttons itself and takes the whole foot, and the line there and the tools it would cover step aside. */
+.map-placing-bar.whole {
+    --under: calc(var(--inset) + var(--clear));
+    flex-direction: column;
+    align-items: stretch;
+}
+.map-placing-bar.whole > :is(p, .map-field) {
+    flex: none;
+}
+.map-placing-bar.whole .map-field input {
+    flex: 1;
+}
+.map-placing-bar > .map-pad {
+    align-self: center;
+    box-shadow: none;
+}
+.map-screen:has(.map-placing-bar.whole:not([inert])) :is(.map-tools-pad, .map-foot > .map-credits) {
+    opacity: 0;
+    visibility: hidden;
+}
+@media (max-height: 480px), (max-width: 599.98px) {
+    .map-screen:has(.map-placing-bar.whole:not([inert])) .map-tools-wrap {
+        opacity: 0;
+        visibility: hidden;
+    }
+}
+/* Where it is wide enough they stand beside the rest. */
+@media (min-width: 480px) {
+    .map-placing-bar:has(> .map-pad) {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        max-width: calc(30rem + 146px);
+    }
+    .map-placing-bar > .map-pad {
+        grid-area: 1 / 2 / span 3;
+    }
+    .map-placing-bar:has(> .map-pad) > :not(.map-pad) {
+        grid-column: 1;
     }
 }
 
@@ -2860,6 +2934,17 @@ dialog.pane::backdrop {
         margin-left: 0;
     }
 }
+/* Letters set wide apart (WCAG 1.4.12) take a second line there. The smaller gap leaves the others a little to spare, so that
+   they never do. */
+@media (max-width: 349.98px) {
+    .map-dock .map-record {
+        gap: 6px;
+    }
+    .map-dock .map-record > span {
+        line-height: 1.15;
+        white-space: normal;
+    }
+}
 /* A phone on its side: the bar is a line lower, its words beside the icons. */
 @media (max-height: 480px) and (max-width: 743.98px) {
     .map-screen {
@@ -2877,6 +2962,18 @@ dialog.pane::backdrop {
     .map-dock .map-record,
     .map-walk-btn {
         height: 44px;
+    }
+    /* As narrow as well, as at 400 %, two words stand under each other there. */
+    @media (max-width: 479.98px) {
+        .map-act {
+            gap: 5px;
+        }
+        .map-act > svg + span {
+            width: min-content;
+            line-height: 1.15;
+            text-align: left;
+            white-space: normal;
+        }
     }
 }
 
@@ -3165,7 +3262,12 @@ dialog.pane::backdrop {
     .map-dialog > .map-profile {
         display: none;
     }
-    @media (min-width: 400px) {
+    .map-dialog:has(> .map-stats-dialog),
+    .map-follow-details .map-finder-scroll {
+        container: stats / inline-size;
+    }
+    /* Where the four have room for their own letters. */
+    @container stats (min-width: 19em) {
         .map-stats-dialog {
             grid-template-columns: repeat(4, auto);
             justify-content: space-between;
@@ -3199,20 +3301,23 @@ dialog.pane::backdrop {
         padding-inline: 8px;
     }
     /* And they stay there while a longer question scrolls, with the dialog's ground round them. Three would lie over one another:
-       their text is short. */
-    .map-dialog:not(.map-finish-form, :has(> .btn ~ .btn ~ .btn)) > .btn {
-        position: sticky;
-        bottom: -11px;
-        z-index: 1;
-    }
-    .map-dialog:not(.map-finish-form, :has(> .btn ~ .btn ~ .btn)) > .btn::before {
-        content: '';
-        position: absolute;
-        inset: -13px -13px -17px;
-        border: 12px solid var(--surface);
-        border-bottom-width: 16px;
-        border-radius: 22px;
-        pointer-events: none;
+       their text is short. In a window of fewer lines, as at 400 % or with large letters, they would hide the question and its
+       setting: there they follow the text. */
+    @media (min-height: 22em) {
+        .map-dialog:not(.map-finish-form, :has(> .btn ~ .btn ~ .btn)) > .btn {
+            position: sticky;
+            bottom: -11px;
+            z-index: 1;
+        }
+        .map-dialog:not(.map-finish-form, :has(> .btn ~ .btn ~ .btn)) > .btn::before {
+            content: '';
+            position: absolute;
+            inset: -13px -13px -17px;
+            border: 12px solid var(--surface);
+            border-bottom-width: 16px;
+            border-radius: 22px;
+            pointer-events: none;
+        }
     }
     .map-dialog > .btn:not(.primary, .danger, :hover) {
         background-color: var(--surface);
@@ -3425,10 +3530,10 @@ dialog.pane::backdrop {
             grid-template: 'bases privacy' auto 'trips details' auto 'trips foot' auto 'weather weather' auto / 1fr 1fr;
         }
     }
-    /* A map this wide has room for the words of three: every row is then in sight. The first is the widest, for Full screen
+    /* A map this wide has room for the whole words of three: every row is then in sight. The first is the widest, for Full screen
        beside minus and plus, and the second has the longest word (Spanish). While a route is followed on a phone the menu's
        button and the tools take more of the width, and it has two. */
-    @container (min-width: 740px) {
+    @container (min-width: 780px) {
         .map-screen:not(.bare) .map-layers-menu:has(> [aria-labelledby='map-layers-warnings']) {
             grid-template:
                 'bases privacy privacy' auto 'trips warnings details' auto 'more warnings details' var(
@@ -3447,6 +3552,217 @@ dialog.pane::backdrop {
                     0,
                     1fr
                 ) 238px minmax(0, 1fr);
+        }
+    }
+}
+/*
+ * Taking turns. A low or narrow map has no room for all that can stand on it at once: what the person opened comes first, then a
+ * note, the buttons for moving the map, the credits and last the weather. What steps aside is hidden, so that the Tab key passes
+ * it, and is back when the other is closed (`tests/browser/map-turns.spec.ts`).
+ */
+.map-tools-pad.comes {
+    transition: var(--t-pane) var(--ease);
+    transition-property: translate, scale, opacity, visibility;
+}
+/* The list, or a route's page, over all of a phone: what is left of the map is a strip under it. */
+@media (max-width: 743.98px) and (min-height: 511px), (max-width: 599.98px) {
+    .map-screen:is([data-routes='list'], [data-routes='open'])[data-height='full']
+        :is(.map-weather, .map-foot > :not(dialog)) {
+        opacity: 0;
+        visibility: hidden;
+    }
+}
+/* A sheet hangs from the bar on a wide map, and reaches the weather on a tablet. */
+@media (min-width: 744px) and (max-width: 1023.98px) {
+    .map-screen:has(> .map-sheet:not([inert])) > .map-weather {
+        opacity: 0;
+        visibility: hidden;
+    }
+}
+/* At 400 % the strip over them holds the credits alone. */
+@container (max-width: 379.98px) and (max-height: 157px) {
+    .finding .map-scale {
+        display: none;
+    }
+}
+/* A note may be as high as the map there, and so may the whole credits. */
+@media (max-width: 599.98px) and (max-height: 420px), (max-height: 280px) {
+    .map-screen:has(.map-foot .map-note:not([inert], :empty), .map-credits[data-state='open']) > .map-weather {
+        opacity: 0;
+        visibility: hidden;
+    }
+}
+@media (max-width: 599.98px) and (max-height: 420px), (max-width: 420px) and (max-height: 640px) {
+    .map-screen:has(:is(.map-foot, .map-walk-notes) > .map-note:not([inert])) .map-tools-pad {
+        opacity: 0;
+        visibility: hidden;
+    }
+}
+@media (max-width: 599.98px) and (max-height: 300px) {
+    .map-foot:has(> .map-live-controls:not([inert]), .map-note:not([inert], :empty)) > .map-credits[data-state='shut'] {
+        opacity: 0;
+        visibility: hidden;
+    }
+    .map-note:has(.walk-summary) {
+        max-height: calc(100cqh - 2 * var(--inset));
+    }
+    .map-screen:has(.map-tools-pad) .map-foot > .map-live-controls {
+        max-width: calc(100% - var(--beside) - 142px);
+        margin-right: calc(var(--beside) + 142px);
+    }
+}
+/* The card of a walk: one column that scrolls, and while the walk is trimmed the trimmer has its place. Its menu reaches out of
+   it, and what would look out from under that is away meanwhile. */
+@media (max-width: 599.98px) and (max-height: 510px), (max-height: 340px) {
+    .map-review > * {
+        transition: opacity var(--t-pane) var(--ease);
+    }
+    .map-review:has(.map-review-menu-list:not([inert])) {
+        overflow: visible;
+    }
+    .map-review:has(.map-review-menu-list:not([inert])) > :not(.map-review-head) {
+        opacity: 0;
+    }
+    .map-review:has(> .map-review-controller) .map-review-menu-list {
+        max-height: calc(100cqh - 2 * var(--inset) - 56px);
+    }
+}
+@media (max-width: 599.98px) and (max-height: 420px), (max-height: 340px) {
+    /* Once the trimmer is there: until then the card's menu button has the focus. */
+    .map-terrain:has(> .map-foot > .map-review-controller:not([inert]) .map-trim) > .map-review {
+        opacity: 0;
+        visibility: hidden;
+        transition:
+            opacity var(--t-pane) var(--ease),
+            visibility var(--t-pane);
+    }
+    .map-foot .map-trim {
+        max-height: min(180px, 100cqh - 2 * var(--inset) - 66px);
+    }
+}
+/* At 400 % the strip with the ends is what is in sight first, and the numbers are scrolled to. */
+@media (max-height: 300px) {
+    .map-trim .trim-summary {
+        order: 1;
+    }
+}
+/* The buttons for moving the map need 134 px of its height, and the credits under them some more. A phone's card or the
+   whole credits leave them none. */
+@container (max-height: 150px) or ((min-width: 420.02px) and (max-height: 190px)) {
+    .map-tools-pad {
+        opacity: 0;
+        visibility: hidden;
+    }
+}
+@media (min-height: 510.02px) {
+    @container (max-height: 207px) {
+        .bare:not(.immersive) .map-tools-pad {
+            opacity: 0;
+            visibility: hidden;
+        }
+    }
+}
+@container ((max-width: 599.98px) and (max-height: 700px)) or ((max-width: 640px) and (max-height: 430px)) {
+    .map-terrain > .map-review:not([inert]) ~ .map-tools-wrap .map-tools-pad {
+        opacity: 0;
+        visibility: hidden;
+    }
+}
+@container (max-width: 47em) and (max-height: 36em) {
+    .map-tools-wrap:has(~ .map-foot > .map-credits[data-state='open']) .map-tools-pad {
+        opacity: 0;
+        visibility: hidden;
+    }
+}
+/* On a higher phone they stand under the card, however long the walk's name is. */
+@media (max-width: 599.98px) {
+    .map-terrain > .map-review:not([inert]) ~ .map-tools-wrap .map-tools-pad {
+        margin-top: max(0px, var(--review-height, 0px) - 190px);
+    }
+}
+/* Beside the tools they leave the weather room for its symbol, its degrees and its warning. */
+@media (max-width: 599.98px) {
+    @media (max-height: 546px) {
+        .map-screen:has(.map-tools-pad) > .map-weather {
+            max-width: calc(100% - 222px);
+        }
+    }
+    .map-screen.finding:not(.bare):has(.map-tools-pad) > .map-weather {
+        max-width: calc(100% - 222px);
+    }
+}
+@media (max-width: 420px) {
+    @media (max-height: 546px) {
+        .map-screen:has(.map-tools-pad) > .map-weather :is(.map-weather-next, .map-weather-rain, .map-weather-since) {
+            display: none;
+        }
+    }
+    .map-screen.finding:not(.bare):has(.map-tools-pad)
+        > .map-weather
+        :is(.map-weather-next, .map-weather-rain, .map-weather-since) {
+        display: none;
+    }
+}
+/* On the narrowest the warning says more than the sky. */
+@media (max-width: 359.98px) {
+    .map-screen:has(.map-tools-pad) > .map-weather:has(.map-weather-sign) .wx-symbol {
+        display: none;
+    }
+}
+/* With the navbar away the tools stand beside the menu's button, and all of them further in. */
+@media (max-height: 510px) and (max-width: 743.98px) {
+    .map-screen.bare:not(.immersive) > .map-weather {
+        max-width: calc(100% - 130px);
+        text-wrap: balance;
+    }
+    @media (min-width: 420.02px) and (max-width: 599.98px) {
+        .map-screen.bare:not(.immersive):has(.map-tools-pad) > .map-weather {
+            max-width: calc(100% - 272px);
+        }
+    }
+    @media (max-width: 379.98px) {
+        .map-screen.bare:not(.immersive):has(.map-tools-pad) > .map-weather .map-weather-degrees {
+            display: none;
+        }
+    }
+}
+/* The credits stand beside them, and a note too: under them a low map has no room. */
+@container (max-width: 420px) and (min-height: 150.02px) and (max-height: 260px) {
+    .map-screen:has(.map-tools-pad) .map-scale {
+        display: none;
+    }
+    .map-screen:has(.map-tools-pad) .map-foot > .map-credits[data-state='shut'] {
+        margin-right: calc(var(--beside) + 142px);
+    }
+    .map-screen:has(.map-tools-pad) .map-credits-button {
+        justify-content: flex-start;
+        text-align: left;
+    }
+}
+@media (max-height: 510px) and (max-width: 420px) {
+    /* Under the menu's button the corner is free. */
+    @container (min-height: 150.02px) and (max-height: 260px) {
+        .map-screen.bare:not(.immersive):has(.map-tools-pad) .map-foot > .map-credits[data-state='shut'] {
+            max-width: 98px;
+            margin: 0 0 0 auto;
+        }
+        .map-screen.bare:not(.immersive):has(.map-tools-pad) .map-credits-button {
+            justify-content: flex-end;
+            text-align: right;
+        }
+    }
+}
+@media (min-width: 600px) {
+    @container (max-height: 290px) {
+        .map-screen:not(.has-pane) .map-foot > .map-walk-notes:not(:empty) {
+            max-width: calc(100% - var(--beside));
+            margin-inline: 0 var(--beside);
+        }
+    }
+    @container (max-height: 430px) {
+        .map-screen:not(.has-pane):has(.map-tools-pad) .map-foot > .map-walk-notes:not(:empty) {
+            max-width: calc(100% - var(--beside) - 142px);
+            margin-inline: 0 calc(var(--beside) + 142px);
         }
     }
 }

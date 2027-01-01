@@ -26,6 +26,7 @@ import {
     watchForProblems,
     ZONE,
     type Place,
+    mapStill,
 } from './support';
 
 // A real map in software WebGL on a CI machine is slow; a trip needs room.
@@ -301,6 +302,25 @@ test.describe('where a new route starts', () => {
         await expect(page.locator('[data-map="no-position"]')).toHaveCount(0);
         await expect(page.locator('[data-map="position"]')).toHaveCount(0);
     });
+});
+
+test('a route is drawn from the map itself: the arrow keys move it under the cross, and Enter puts a point there', async ({
+    page,
+}) => {
+    await startDrawing(page);
+    await viewOver(page, walkedPlaces()[0]!);
+    const canvas = page.locator('.map-host canvas').first();
+    await canvas.focus();
+    await page.keyboard.press('Enter');
+    await expect(tool(page, 'draw-info')).toContainText('1 punkt ');
+    await page.keyboard.press('ArrowRight');
+    await mapStill(page);
+    await page.keyboard.press('Enter');
+    await expect(tool(page, 'draw-info')).toContainText('2 punkter');
+    await expect(canvas).toBeFocused();
+    const cross = () =>
+        page.evaluate(() => getComputedStyle(document.querySelector('[data-draw-point]')!, '::after').width);
+    expect(await cross()).toBe('28px');
 });
 
 test.describe('drawing with the mouse', () => {

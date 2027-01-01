@@ -9,7 +9,7 @@ import { expect, test, type Locator, type Page, type Request } from '@playwright
 import { axeViolations, judge } from './accessibility';
 import { steadyGeolocation } from './geolocation';
 import { notice } from './outings-support';
-import { emptyCatalogue, liveLayers, liveMapReady, sourceData, stubImagery, zoneMade } from './support';
+import { emptyCatalogue, jumpTo, liveLayers, liveMapReady, sourceData, stubImagery, zoneMade } from './support';
 import { nowcast, week } from './weather-support';
 
 /** Set to a directory to keep pictures there. */
@@ -142,7 +142,7 @@ const hazardList = {
 async function warned(
     page: Page,
     baseURL: string,
-    answer: { list?: unknown; shapesGone?: boolean; weather?: boolean; down?: () => boolean } = {},
+    answer: { list?: unknown; regions?: unknown; shapesGone?: boolean; weather?: boolean; down?: () => boolean } = {},
 ): Promise<{ asked: Request[]; weather: Request[]; foreign: string[] }> {
     const asked: Request[] = [];
     const weather: Request[] = [];
@@ -184,7 +184,7 @@ async function warned(
                 if (answer.shapesGone) return route.fulfill({ status: 404 });
                 const outline = hazard && area(Number(hazard.warning.Id), hazard === HAZARDS.flood ? 0.25 : 0.55);
                 return route.fulfill({
-                    json: outline ? { type: 'FeatureCollection', features: [outline] } : shapes,
+                    json: outline ? { type: 'FeatureCollection', features: [outline] } : (answer.regions ?? shapes),
                 });
             }
             return route.fulfill({ json: { state: 'ok', fetched, warnings: [hazard?.warning ?? warning] } });
@@ -226,7 +226,7 @@ async function switchOn(page: Page) {
 const levels = async (page: Page) =>
     (await sourceData(page, 'warnings-areas'))?.features?.map((feature) => feature.properties.level) ?? null;
 
-/** The areas and their edge are under `under`, the numbers under the base map's first names. */
+/** The areas and their edge are under `under`, the numbers over the base map's last names, which give way to them. */
 async function expectUnder(page: Page, under: string) {
     await expect
         .poll(async () => {
@@ -237,7 +237,7 @@ async function expectUnder(page: Page, under: string) {
                 at('warnings-fill') < at('warnings-casing') &&
                 at('warnings-casing') < at('warnings-edge') &&
                 at('warnings-edge') < at(under) &&
-                at('warnings-number') === at('water-name') - 1
+                at('warnings-number') === at('place-country') + 1
             );
         })
         .toBe(true);
@@ -477,6 +477,17 @@ test('is read with the keyboard from the list of regions, and the focus comes ba
     await expect(page.getByTestId('map-warning-text')).toBeVisible();
     // The row is gone: the focus is on what is read, inside the dialog.
     await expect(sheet(page)).toBeFocused();
+    // The number stays inside its sign with the browser's letters at 200 % (WCAG 1.4.4).
+    const browser = await page.context().newCDPSession(page);
+    await browser.send('Page.setFontSizes', { fontSizes: { standard: 32 } });
+    const spare = () =>
+        page.locator('.warning-head .warning-badge').evaluate((badge) => {
+            const number = document.createRange();
+            number.selectNodeContents(badge);
+            const [disc, drawn] = [badge.getBoundingClientRect(), number.getBoundingClientRect()];
+            return Math.min(drawn.top - disc.top, disc.bottom - drawn.bottom);
+        });
+    await expect.poll(spare).toBeGreaterThan(0);
     await page.keyboard.press('Escape');
     await expect(page.locator('dialog[open]')).toHaveCount(0);
     await expect(panel(page)).toBeFocused();
@@ -574,7 +585,7 @@ test('flood and landslide: a layer each, told apart by edge and word, and a pres
             return (
                 at('warnings-flood-fill') >= 0 &&
                 at('warnings-landslide-edge') < at('road-service-casing') &&
-                at('warnings-landslide-number') === at('water-name') - 1
+                at('warnings-landslide-number') === at('place-country') + 1
             );
         })
         .toBe(true);
@@ -617,6 +628,55 @@ test('flood and landslide: a layer each, told apart by edge and word, and a pres
         expect(asked).toContain(path);
     expect(asked.filter((path) => path.includes('?'))).toEqual([]);
     expect(net.foreign).toEqual([]);
+});
+
+/** Seven regions side by side, of every level and the two without one: each level is told by its sign and not by colour alone. */
+const EVERY_LEVEL = [1, 2, 3, 4, 5, 0, -1];
+const strips = {
+    type: 'FeatureCollection',
+    features: EVERY_LEVEL.map((_, at) => {
+        const [west, east] = [7 + at * 0.42, 7.4 + at * 0.42];
+        const ring = [[west, 61.2], [east, 61.2], [east, 61.8], [west, 61.8], [west, 61.2]]; // prettier-ignore
+        const geometry = { type: 'MultiPolygon', coordinates: [[ring]] };
+        return { type: 'Feature', id: 3028 + at, properties: { name: `Region ${at}`, type: 'A' }, geometry };
+    }),
+};
+
+test('every warned area has its sign beside the others and among the names, zoomed out and in', async ({
+    page,
+    baseURL,
+}) => {
+    await page.setViewportSize({ width: 1000, height: 640 });
+    const levels = Object.fromEntries(
+        EVERY_LEVEL.flatMap((level, at) => (level < 0 ? [] : [[String(3028 + at), level]])),
+    );
+    const list = { ...hazardList, avalanche: hazardList.avalanche.map((day) => ({ ...day, levels })) };
+    await warned(page, baseURL!, { list, regions: strips });
+    await openMap(page);
+    await panel(page).click();
+    for (const layer of ['avalanche', 'flood', 'landslide']) await page.getByTestId(`map-layer-${layer}`).click();
+    await panel(page).click();
+    /** The signs that are drawn of a layer, each once. */
+    const signs = (source: string) =>
+        page.evaluate((layer) => {
+            const host = document.querySelector('[data-map="host"]') as unknown as Record<symbol, any>;
+            const drawn = host[Symbol.for('turlink.live-map')].map.queryRenderedFeatures({ layers: [layer] });
+            return [...new Set(drawn.map((one: any) => one.properties.sign as string))];
+        }, `${source}-number`);
+    // Around the middle of the region at level 4: the nearer, the fewer regions have theirs in view.
+    for (const [zoom, drawn] of [
+        [7, ['1', '2', '3', '4', '5', '?', '–']],
+        [7.3, ['1', '2', '3', '4', '5', '?', '–']],
+        [8, ['2', '3', '4', '5', '–']],
+        [9, ['3', '4', '5']],
+        [10, ['4']],
+    ] as const) {
+        await jumpTo(page, { lat: 61.5, lon: 8.46 }, zoom);
+        await expect.poll(() => signs('warnings'), `zoom ${zoom}`).toEqual(expect.arrayContaining([...drawn]));
+        if (zoom > 9) continue;
+        await expect.poll(() => signs('warnings-flood'), `flood at ${zoom}`).toEqual(['Flom 2']);
+        await expect.poll(() => signs('warnings-landslide'), `landslide at ${zoom}`).toEqual(['Jordskred 4']);
+    }
 });
 
 test('flood and landslide count for the sign from level 2, and the sign lists them', async ({ page, baseURL }) => {

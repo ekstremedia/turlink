@@ -384,8 +384,8 @@ for (const language of LANGUAGES) {
             await expect(github).toHaveAttribute('title', /GitHub/);
 
             const stops = await tabThrough(page, { from: 'top' });
-            // The way past the header, brand, account, flag, theme, map and seven footer links.
-            expect(stops.length, stops.map((stop) => `${stop.tag} ${stop.where} ${nameOf(stop)}`).join('\n')).toBe(13);
+            // The way past the header, brand, account, flag, theme, map and eight footer links.
+            expect(stops.length, stops.map((stop) => `${stop.tag} ${stop.where} ${nameOf(stop)}`).join('\n')).toBe(14);
             expect(faults(stops)).toEqual([]);
             expect(await lowContrast(page, 'body')).toEqual([]);
             expect(await axeViolations(page)).toEqual([]);

@@ -1151,7 +1151,9 @@ describe('editing in the page', () => {
 
         // Trimmed at the point under the cursor, 1.5 km along the 5.5 km loop.
         button(host, 'trim-end').click();
-        await vi.waitFor(() => expect(text(host, '[role="status"]')).not.toContain('401 punkter'));
+        await vi.waitFor(() => expect(text(host, '.trip-title .muted-line')).not.toContain('401 punkter'));
+        // Nothing was opened by it, so what was said of the opening stays as it was and is not read again.
+        expect(text(host, '[data-viewer="status"]')).toBe('Åpnet loop.gpx: 401 punkter.');
 
         // The same file: the cursor was not cleared (it is at the selected point, which is the next one now), and
         // the map was given the new trip, not a new map.
@@ -1166,7 +1168,7 @@ describe('editing in the page', () => {
         await switchTo(host, 'edit');
 
         keydown({ key: 'z', ctrlKey: true });
-        await vi.waitFor(() => expect(text(host, '[role="status"]')).toContain('Åpnet loop.gpx: 401 punkter.'));
+        await vi.waitFor(() => expect(text(host, '.trip-title .muted-line')).toContain('401 punkter'));
         expect(host.querySelector('[data-edit="compare"]')).toBeNull();
         expect(map.tracks).toHaveLength(2);
         await switchTo(host, 'overview');
@@ -1174,7 +1176,7 @@ describe('editing in the page', () => {
         await switchTo(host, 'edit');
 
         keydown({ key: 'Z', ctrlKey: true, shiftKey: true });
-        await vi.waitFor(() => expect(text(host, '[role="status"]')).not.toContain('401 punkter'));
+        await vi.waitFor(() => expect(text(host, '.trip-title .muted-line')).not.toContain('401 punkter'));
         await switchTo(host, 'overview');
         expect(totalOf(host, 'distance')).toBe('Distanse1,5 km');
     });
@@ -1211,11 +1213,12 @@ describe('editing in the page', () => {
         expect(warns()).toBe(true);
         projectButton('cancel')!.click();
         await nextTick();
-        expect(text(host, '[data-viewer="status"]')).toContain('Loop: 400 punkter');
+        expect(text(host, '.trip-title .muted-line')).toContain('400 punkter');
         button(host, 'undo').click();
         save();
         await vi.waitFor(() => expect(warns()).toBe(false));
-        expect(text(host, '[data-viewer="status"]')).toContain('Loop: 401 punkter');
+        expect(text(host, '.trip-title .muted-line')).toContain('401 punkter');
+        expect(text(host, '[data-viewer="status"]')).toBe('Åpnet loop.gpx: 401 punkter.');
     });
 
     it('leaves the keys of a text box alone', async () => {
@@ -1434,7 +1437,16 @@ describe('export and keeping in the page', () => {
         field.value = '  ';
         field.dispatchEvent(new Event('input'));
         await nextTick();
-        expect(host.querySelector<HTMLButtonElement>('[data-project="submit"]')!.disabled).toBe(true);
+        // The button answers, and the field says what is missing until it is written.
+        host.querySelector<HTMLButtonElement>('[data-project="submit"]')!.click();
+        await vi.waitFor(() => expect(field.getAttribute('aria-invalid')).toBe('true'));
+        expect(document.activeElement).toBe(field);
+        const fault = () => document.getElementById(field.getAttribute('aria-describedby') ?? '');
+        expect(fault()!.textContent!.trim()).toBe(nb['gpx.menu.name_missing']);
+        field.value = 'A';
+        field.dispatchEvent(new Event('input'));
+        await nextTick();
+        expect(field.hasAttribute('aria-invalid')).toBe(false);
         host.querySelector<HTMLButtonElement>('[data-project="cancel"]')!.click();
         await nextTick();
         expect(host.querySelector('dialog[open]')).toBeNull();

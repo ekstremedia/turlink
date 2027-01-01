@@ -1034,9 +1034,12 @@ const skip = () => end.value?.focus();
 
 /** A button goes with what it ends: the focus goes to something that stays, before it does. */
 function act(run: () => void, stays: HTMLElement | null) {
+    tried = { id: action.value?.id, stays };
     stays?.focus({ preventScroll: true });
     run();
 }
+/** The button that was pressed last, and what has held the focus for it since. */
+let tried: { id?: string; stays: HTMLElement | null } | null = null;
 
 /** Enter searches at once and, where a keyboard stands on the screen (a narrow window), puts it away. */
 function submit() {
@@ -1253,9 +1256,28 @@ keepFocus(
 );
 /** The line's button goes once it is pressed. The focus stays where it is unless it is the button that has it. */
 function pressLine(event: MouseEvent) {
-    if (event.currentTarget === document.activeElement) line.value?.focus({ preventScroll: true });
-    inLine.value?.run();
+    if (!inLine.value) return;
+    if (event.currentTarget === document.activeElement) act(inLine.value.run, line.value);
+    else inLine.value.run();
 }
+// What was pressed has failed and its button is back: so is the focus, unless it has moved on meanwhile.
+watch(
+    () => (state.status !== 'loading' && action.value && !action.value.disabled ? action.value.id : ''),
+    (id) => {
+        if (!id) return;
+        const before = tried;
+        tried = null;
+        if (before?.id !== id) return;
+        // The line's button is still hidden in the frame it begins to ease in.
+        requestAnimationFrame(() =>
+            requestAnimationFrame(() => {
+                if (before.stays && document.activeElement === before.stays)
+                    inRoot(`route-${id}`)?.focus({ preventScroll: true });
+            }),
+        );
+    },
+    { flush: 'post' },
+);
 
 const previewSentence = computed(() => {
     if (state.previewStatus === 'ready') return '';

@@ -210,10 +210,11 @@
     background: var(--raised);
     color: var(--ink);
 }
-.drawing-dock button[aria-pressed='true']:not(:disabled) {
+.drawing-dock button:is([aria-pressed='true'], .panels-away):not(:disabled) {
     color: var(--primary-text);
 }
-.drawing-dock button[aria-pressed='true']:not(:disabled, [data-edit^='tool-']) {
+/* The button for the panels changes its name, and so is not said to be pressed as well. */
+.drawing-dock button:is([aria-pressed='true'], .panels-away):not(:disabled, [data-edit^='tool-']) {
     background: var(--primary);
 }
 .drawing-dock button:has(.dock-label) {
@@ -387,6 +388,25 @@
         bottom: calc(anchor(--trip-credits top, 24px) + 12px);
     }
 }
+/* Counted in the reader's text size: with large letters the words do not fit between the tools at the two sides. */
+@container kart3d (width < 42rem) {
+    .drawing-dock:not(.recorded, .finding-start) .dock-label,
+    .drawing-dock:not(.recorded) [data-edit='add-place'] span {
+        display: none;
+    }
+    .drawing-dock:not(.recorded, .finding-start) button:has(.dock-label) {
+        padding: 0;
+    }
+}
+/* The correction of a walk has fewer tools, whose words fit longer. */
+@container kart3d (width < 19rem) {
+    .drawing-dock.recorded .dock-label {
+        display: none;
+    }
+    .drawing-dock.recorded button:has(.dock-label) {
+        padding: 0;
+    }
+}
 @media (max-width: 919px) {
     /* A narrow map has its credits behind a button at the top. A desktop map that narrows after mounting keeps the full line. */
     .map-host:not(:has(.kart3d-credits)) .drawing-dock {
@@ -406,12 +426,11 @@
 }
 /* On the narrowest phones the panel toggle is still available in search. */
 @media (max-width: 417px) {
-    .drawing-dock:not(.recorded) [data-edit='focus']:not([aria-pressed='true']) {
+    .drawing-dock:not(.recorded) [data-edit='focus']:not(.panels-away) {
         display: none;
     }
-    .drawing-dock:has([data-edit='focus'][aria-pressed='true']) [data-edit='snap'],
-    .drawing-dock:has([data-edit='focus'][aria-pressed='true']):has([data-edit='route-menu'])
-        [data-edit='tool-freehand'] {
+    .drawing-dock:has(.panels-away) [data-edit='snap'],
+    .drawing-dock:has(.panels-away):has([data-edit='route-menu']) [data-edit='tool-freehand'] {
         display: none;
     }
 }

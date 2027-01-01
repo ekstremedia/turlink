@@ -72,6 +72,16 @@ vi.mock('maplibre-gl', () => ({
         setLayoutProperty = (id: string, name: string, value: unknown) =>
             void (this.getLayer(id)!.layout[name] = value);
         setFilter() {}
+        getSprite = () => [];
+        getContainer = () => ({ clientWidth: 800, clientHeight: 600 });
+        project = ([lon, lat]: [number, number]) => ({ x: lon, y: lat });
+        queryRenderedFeatures = () =>
+            this.names.map(([name, lon, lat]) => ({
+                geometry: { type: 'Point', coordinates: [lon, lat] },
+                properties: { name },
+            }));
+        /** The names that can be read on it. */
+        names: Array<[string, number, number]> = [];
         getZoom = () => 12;
         getMinZoom = () => 0;
         getMaxZoom = () => 20;
@@ -157,6 +167,60 @@ afterEach(() => {
     unmountPages();
     vi.unstubAllGlobals();
     vi.useRealTimers();
+});
+
+describe('the words about the map', () => {
+    const about = (host: HTMLElement) =>
+        host.querySelector('[data-testid="walk-map-about"]')!.textContent!.replace(/\s+/g, ' ');
+    const at = (lat: number, lon = 10) => ({ lon, lat, t: 1 });
+    const route: XY[][] = [
+        [
+            [10, 60],
+            [10, 60.02],
+        ],
+    ];
+
+    it('say where the walker is by the nearest name and on the planned route, anew only after some way', async () => {
+        const position = shallowRef<ReturnType<typeof at> | undefined>(at(60.005));
+        const host = mountPage(
+            defineComponent(
+                () => () =>
+                    h(PublicWalkMap as never, {
+                        full: false,
+                        tilesUrl: '/tiles',
+                        route,
+                        lines: lines.value,
+                        position: position.value,
+                    }),
+            ),
+        );
+        const map = await shown(host);
+        expect(about(host)).toBe(
+            'Siste posisjon er 60,005° nord og 10° øst. Den er på den planlagte ruten, 560 m av 2,2 km.',
+        );
+        map.names = [
+            ['Langt unna', 10, 60.5],
+            ['Gjendebu', 10, 60.006],
+        ];
+        map.emit('idle');
+        await nextTick();
+        const near = 'Siste posisjon er 110 m fra Gjendebu, det nærmeste navnet på kartet.';
+        expect(about(host)).toBe(`${near} Den er på den planlagte ruten, 560 m av 2,2 km.`);
+
+        position.value = at(60.0052);
+        await nextTick();
+        expect(about(host)).toContain(near);
+        // Off the route, which is told at once.
+        position.value = at(60.0052, 10.0012);
+        await nextTick();
+        expect(about(host)).toContain('fra den planlagte ruten.');
+        // No region that is read out by itself.
+        expect(host.querySelector('[data-testid="walk-map-about"]')!.closest('[role=status], [aria-live]')).toBeNull();
+
+        position.value = undefined;
+        await nextTick();
+        expect(about(host)).toBe(nb['walk.place.none']);
+    });
 });
 
 describe('a first load that was lost', () => {

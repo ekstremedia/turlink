@@ -8,6 +8,7 @@ import { useI18n } from '../../i18n';
 import { formattersFor } from '../../units';
 import AppIcon from '../ui/AppIcon.vue';
 import SaidLine from '../ui/SaidLine.vue';
+import NudgeRow from './NudgeRow.vue';
 import RouteDetails from './RouteDetails.vue';
 import { walkDraft } from './walk-draft';
 
@@ -131,13 +132,6 @@ function key(event: KeyboardEvent) {
         giveFocus(places(null));
     });
 }
-/** The ways a point moves with one press, in the order of the file editor's buttons and with its words. */
-const nudges = [
-    ['west', '←'],
-    ['north', '↑'],
-    ['south', '↓'],
-    ['east', '→'],
-] as const;
 </script>
 
 <template>
@@ -203,22 +197,7 @@ const nudges = [
             >
                 {{ t('walk.edit.remove') }}
             </button>
-            <div v-if="!group.length" class="nudge-row">
-                <span>{{ t('gpx.edit.step') }}</span>
-                <button
-                    v-for="[direction, glyph] in nudges"
-                    :key="direction"
-                    type="button"
-                    class="square"
-                    :data-edit="`nudge-${direction}`"
-                    :aria-label="t(`gpx.edit.nudge.${direction}`, { metres: number(1) })"
-                    :title="t(`gpx.edit.nudge.${direction}`, { metres: number(1) })"
-                    :disabled="disabled"
-                    @click="press($event, editing.nudge(direction))"
-                >
-                    <span aria-hidden="true">{{ glyph }}</span>
-                </button>
-            </div>
+            <NudgeRow v-if="!group.length" :editing="editing" :disabled="disabled" :instead="places(mode)" titled />
             <span :id="id + 'keys'" hidden>{{ t('walk.edit.keys') }}</span>
         </div>
         <p v-else-if="editing.tool.value === 'translate'" class="walk-pick-hint">{{ t('walk.edit.translate') }}</p>

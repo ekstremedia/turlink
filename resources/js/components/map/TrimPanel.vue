@@ -90,7 +90,8 @@ onMounted(async () => {
     await nextTick();
     if (gone) return;
     draw(read);
-    focusTestId('map-trim-cancel');
+    // The first of the controls, which also says what has opened: "New start", and where that is.
+    focusTestId(read.fixes.length > 1 ? 'trim-handle-from' : 'map-trim-cancel');
 });
 /** The cut is off the map as soon as the trimmer is left, and the panel eases out after it. */
 function left() {

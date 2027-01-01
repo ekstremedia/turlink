@@ -17,7 +17,17 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { expect, test, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
-import { axeViolations, faults, judge, lowContrast, nameOf, reach, tabThrough } from './accessibility';
+import {
+    axeViolations,
+    faults,
+    judge,
+    lowContrast,
+    nameOf,
+    neverHidden,
+    reach,
+    sideways,
+    tabThrough,
+} from './accessibility';
 import { register } from './accounts-support';
 import { databaseMissing, psqlConnection, readMarker } from './database';
 import { ends, openHalf, stopFollowing } from './follow-support';
@@ -34,6 +44,7 @@ import {
     status,
     touchDrag,
     watchForProblems,
+    pointCount,
 } from './support';
 import { START, hideStart, routeFrom, seedTrip, xsrf } from './trips-support';
 
@@ -317,6 +328,16 @@ test('a link is made in the sheet, copied, opens in a clean browser with the end
             `share-withdraw-${(await page.getByTestId('share-links').locator('li').first().getAttribute('data-share'))!}`,
         )
         .click();
+    // It asks first. "No" and Escape leave the link, and the focus on the button that asked.
+    const question = page.getByTestId('share-withdraw-question');
+    const withdraw = page.locator('[data-testid="share-links"] li button');
+    await expect(question).toBeVisible();
+    await judge(page, 'Withdraw a link', { dialog: true, fewest: 1 });
+    await page.keyboard.press('Escape');
+    await expect(question).toBeHidden();
+    await expect(withdraw).toBeFocused();
+    await page.keyboard.press('Enter');
+    await page.getByTestId('share-withdraw-yes').click();
     await expect(page.getByTestId('share-notice')).toHaveText(t('share.sheet.withdrawn'));
     await expect(page.getByTestId('share-none')).toBeVisible();
     // The pressed button went with its row: the focus is on the list's heading, still inside the dialog, not on the page behind it.
@@ -1322,6 +1343,7 @@ test.describe('accessibility', () => {
         await press(at('fix-save'));
         await expect(at('walk-correction')).toHaveCount(0);
         await expect(at('correct-walk')).toBeFocused({ timeout: 15_000 });
+        await expect(at('editor-status')).toHaveText(t('trip.page.saved'));
         const after = await read();
         expect(after.count).toBe(40);
         const moved = before.lat.findIndex((lat: number, i: number) => lat !== after.lat[i]);
@@ -1329,6 +1351,33 @@ test.describe('accessibility', () => {
         expect(metres(where(before), where(after))).toBeCloseTo(10, 0);
         await context.close();
     });
+
+    for (const [width, height] of [
+        [320, 256],
+        [390, 664],
+    ] as const)
+        test(`at ${width}x${height}, neither the bar of a place nor the one of the correction hides what has the focus`, async ({
+            browser,
+            baseURL,
+        }) => {
+            needDatabase();
+            const { context, page, at, press } = await ownWalk(browser, baseURL!, { width, height });
+            await press(at('walk-export'));
+            await expect(at('route-files')).toBeVisible();
+            expect(await sideways(page, 'dialog[open]')).toEqual([]);
+            await page.keyboard.press('Escape');
+            await press(at('add-place'));
+            await press(at('kind-water'));
+            await expect(at('placing-place')).toBeVisible();
+            await neverHidden(page, 'placing');
+            await page.keyboard.press('Escape');
+            await expect(at('placing-place')).toHaveCount(0);
+            await press(at('correct-walk'));
+            await expect(at('fix-trim')).toBeVisible();
+            await tripShown(page);
+            await neverHidden(page, 'correcting');
+            await context.close();
+        });
 
     test('on a small window, the pinned button never hides what the keyboard has come to in the sheet', async ({
         browser,
@@ -2138,7 +2187,7 @@ test('a new plan from a corrected walk is independent and carries no recording o
     await expect(page.locator('[data-edit="tools"]')).toBeVisible();
     await plot(page).click();
     await page.locator('[data-edit="delete"]').click();
-    await expect(status(page)).toContainText('13 punkter');
+    await expect(pointCount(page)).toHaveText('13 punkter');
     const [download] = await Promise.all([page.waitForEvent('download'), pressDownload(page)]);
     const text = readFileSync((await download.path())!, 'utf8');
     expect(text.match(/<trkpt /g)).toHaveLength(13);
