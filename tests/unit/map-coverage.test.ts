@@ -3,7 +3,7 @@
 import { nb as kartNb, en as kartEn } from 'kart3d/route';
 import { describe, expect, it } from 'vite-plus/test';
 import { inNorway, mostlyOutsideNorway } from '../../resources/js/map/coverage';
-import { kartStrings, nameMap, translated } from '../../resources/js/map/strings';
+import { kartStrings, nameMap, translated, tripStrings } from '../../resources/js/map/strings';
 import { builtTrack, fixtureTrack, trackFromGpx, trackOf } from './support';
 
 describe('inNorway', () => {
@@ -140,6 +140,20 @@ describe('the words of the controls', () => {
         expect(kartStrings('nn').play).toBe('Spel av');
         expect(kartStrings('es').play).toBe('Reproducir');
         expect(kartStrings('de')).toEqual(kartNb);
+    });
+
+    // WCAG 3.3.2: on a trip's map one finger and the plain wheel scroll the page (`cooperateWithPage`).
+    it('say of a trip’s map that it takes two fingers, or Ctrl with the wheel', () => {
+        for (const locale of ['nb', 'nn', 'en', 'es']) {
+            const [trip, kart] = [tripStrings(locale), kartStrings(locale)];
+            const changed = Object.keys(kart).filter(
+                (key) => trip[key as keyof typeof trip] !== kart[key as keyof typeof kart],
+            );
+            expect(changed.sort(), locale).toEqual(['helpMouseWheel', 'helpTouchDrag', 'helpTouchTilt']);
+            expect(trip.helpMouseWheel, locale).toMatch(/Ctrl.*⌘/);
+        }
+        expect(tripStrings('nb').helpTouchDrag).toContain('to fingre');
+        expect(tripStrings('de')).toEqual(tripStrings('nb'));
     });
 
     it('are copies: changing one language does not change the next call', () => {

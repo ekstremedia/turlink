@@ -19,8 +19,6 @@
 //
 // **Map details.** Contour lines, huts and peaks are available on either base map.
 //
-// **Buttons to move the map** (`MapPad.vue`), for whoever cannot drag or use two fingers (WCAG 2.5.1 and 2.5.7).
-//
 // At the foot are Full screen (R38) and, on a touch screen, whose pinch needs two fingers, minus and plus (WCAG 2.5.1; the
 // stylesheet decides who sees them). While a route is followed on a phone (`bare`, R27) 3D and Share this view are here too.
 import { routeSelection } from '../../routes/selection';
@@ -219,10 +217,10 @@ function full() {
                 <span>{{ t('map.layers.heat_friends') }}</span><i aria-hidden="true"></i>
             </button>
             <SaidLine :text="heatNote" class="map-ask" role="status" data-testid="map-heat-note" />
-            <p v-if="asking" class="map-ask comes" data-testid="map-heat-signin">
-                {{ t('map.guest.sign_in_for') }}
-                <a class="btn primary" :href="path('/logg-inn')">{{ t('nav.login') }}</a>
-            </p>
+            <div :class="{ 'map-ask': asking }" :data-testid="asking ? 'map-heat-signin' : undefined">
+                <SaidLine :text="asking && t('map.guest.sign_in_for')" role="status" />
+                <a v-if="asking" class="btn primary comes" :href="path('/logg-inn')">{{ t('nav.login') }}</a>
+            </div>
         </div>
         <div v-if="ui.radar" role="group" aria-labelledby="map-layers-weather">
             <p id="map-layers-weather" class="map-layers-title">{{ t('map.radar.group') }}</p>
@@ -287,17 +285,6 @@ function full() {
                 @click="props.ctl.setSetting(detail, !shownDetails[detail])"
             >
                 <AppIcon :name="icon" /><span>{{ t(`map.layers.${detail}`) }}</span><i aria-hidden="true"></i>
-            </button>
-            <button
-                type="button"
-                class="map-layer"
-                role="switch"
-                data-testid="map-pad-switch"
-                :data-state="settings.pad ? 'on' : 'off'"
-                :aria-checked="settings.pad"
-                @click="ctl.setSetting('pad', !settings.pad)"
-            >
-                <AppIcon name="move" /><span>{{ t('map.pad.switch') }}</span><i aria-hidden="true"></i>
             </button>
         </div>
         <hr class="map-rule" :class="{ 'map-layers-zoom': !offersFull && !bare }" />

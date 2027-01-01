@@ -17,11 +17,11 @@
         translate: none;
     }
 }
-/* On a wide map the weather chip is 44 px tall. The strip can also arrive before it, or without weather at all.
-   Let the strip take the top of the same flex column, leaving notes and credits at the bottom. */
+/* On a wide map it stands under the weather chip, whose height is `--chip` (`WeatherChip.vue`): 44 px, and more with large text.
+   The strip can also arrive before it, or without weather at all. Let the strip take the top of the same flex column, leaving notes and credits at the bottom. */
 @media (min-width: 744px) {
     .map-screen:has(> .map-weather:not([inert])) .map-foot {
-        --radar-top: calc(44px + var(--inset));
+        --radar-top: calc(var(--chip, 44px) + var(--inset));
     }
     /* A friend's details or an open walk or route sheet can already occupy this corner. */
     .map-screen:not(:has(> .live-profile, > .map-sheet)) .map-foot:has(> .map-radar) {
@@ -109,7 +109,7 @@
     align-items: center;
     min-width: 0;
     /* The time, and the line's 22 px under it. */
-    height: calc(22px + 1.375rem);
+    min-height: calc(22px + 1.375rem);
     container-type: inline-size;
 }
 /* With the button for a wider map beside it in one row, on the smallest phones: the time alone. */
@@ -120,7 +120,7 @@
 }
 .map-radar-play + .map-radar-hour {
     align-items: flex-start;
-    padding: 3px 6px 0;
+    padding: 3px 6px 19px;
 }
 .map-radar-time {
     min-width: 0;
@@ -130,15 +130,16 @@
     pointer-events: none;
     color: var(--muted);
     font-size: 0.8125rem;
+}
+/* One line. With letters and words set wide apart (WCAG 1.4.12) the age goes under the time, and is not cut. */
+.map-radar-time > * {
     white-space: nowrap;
 }
 .map-radar-time > strong {
+    margin-right: 4px;
     color: var(--ink);
     /* Five buttons share the compact row with the clock, even at double text size. */
     font-size: min(1rem, 35cqi);
-}
-.map-radar-time > span {
-    margin-left: 4px;
 }
 .map-radar-row > button {
     min-width: 44px;
@@ -275,6 +276,17 @@
 }
 .map-radar-key i[data-pixel='heavy'] {
     --pixel: var(--radar-3);
+}
+/* In forced colours a background vanishes: the handle is drawn in the system's own, and the key keeps the map's. */
+@media (forced-colors: active) {
+    .map-radar-handle {
+        --field-edge: CanvasText;
+        --accent: Highlight;
+    }
+    .map-radar-handle,
+    .map-radar-key i {
+        forced-color-adjust: none;
+    }
 }
 /* On a wide map the forecast and radar share one scroll area at the forecast’s usual position.
    Give the shadows room outside the cards without changing the 12 px map inset. */

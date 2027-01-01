@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // One draft per open preview. Closing the dialog releases its map but keeps the text and local photos.
-import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useId, useTemplateRef, watch } from 'vue';
 import { useDialogDraft } from '../../dialog-draft';
+import { holdFocus } from '../../focus';
 import { useI18n } from '../../i18n';
 import { useLeaving } from '../../motion';
 import { dispatch } from '../../record/dispatch';
@@ -29,6 +30,9 @@ const locale = useI18n();
 const { t, number } = locale;
 const picker = useTemplateRef<HTMLInputElement>('picker');
 const first = useTemplateRef<HTMLSelectElement>('first');
+const writing = useTemplateRef<HTMLTextAreaElement>('writing');
+const files = useTemplateRef<HTMLButtonElement>('files');
+const thumbs = useTemplateRef<HTMLElement>('thumbs');
 const map = useTemplateRef<InstanceType<typeof PhotoMap>>('map');
 const { shown, leaving } = useLeaving(() => props.open, useTemplateRef<HTMLElement>('form'));
 const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Oslo' }).format(new Date());
@@ -39,6 +43,11 @@ const audience = ref('walkers');
 const privacy = computed(() => category.value === 'privacy');
 const pin = shallowRef<LatLon | null>(null);
 const error = ref('');
+/** Sent without a word of what was seen: said at the field. */
+const missing = ref(false);
+const missingId = useId();
+/** What a screen reader is told of what is seen to happen. */
+const news = ref('');
 const busy = ref(false);
 let life = new AbortController();
 type Attachment = Awaited<ReturnType<typeof reportPhoto>> & { url: string; id?: string };
@@ -59,7 +68,8 @@ function reset() {
     photos.value = [];
     pin.value = null;
     category.value = 'info';
-    message.value = error.value = '';
+    message.value = error.value = news.value = '';
+    missing.value = false;
     audience.value = 'walkers';
     observed.value = today;
 }
@@ -85,9 +95,14 @@ watch(
     { immediate: true, flush: 'post' },
 );
 
-function remove(photo: Attachment) {
+/** The button goes with its photo: the focus is then on the next photo's, or on the one that adds them. */
+function remove(photo: Attachment, event: Event) {
+    const at = photos.value.indexOf(photo);
     attachments.clear(photo.url);
     photos.value = photos.value.filter((item) => item !== photo);
+    news.value = t('routes.community.photo_removed');
+    const next = () => thumbs.value?.querySelectorAll('button')[Math.min(at, photos.value.length - 1)];
+    void holdFocus(event.target, nextTick(), [next, () => files.value]);
 }
 onBeforeUnmount(() => life.abort());
 
@@ -95,6 +110,10 @@ function pick(point: LatLon | null) {
     if (busy.value) return;
     pin.value = point;
     error.value = '';
+}
+function unpin(event: Event) {
+    pick(null);
+    void holdFocus(event.target, nextTick(), ['[data-testid=route-report-pin]']);
 }
 
 /** A failed read blocks a location too. The camera point is used only for this check. */
@@ -119,12 +138,17 @@ async function visible(points: (LatLon | null)[], key: string) {
     return false;
 }
 
-async function attach(event: Event) {
+/** With the third photo the button that adds them is off: the focus is then on the photo. */
+function attach(event: Event) {
     const input = event.target as HTMLInputElement;
-    const files = [...(input.files ?? [])];
+    const chosen = [...(input.files ?? [])];
     input.value = '';
-    if (busy.value || !files.length) return;
-    if (photos.value.length + files.length > 3) {
+    const last = () => thumbs.value?.querySelector<HTMLElement>('button:last-child');
+    void holdFocus(document.activeElement, add(chosen), [() => files.value, last]);
+}
+async function add(chosen: File[]) {
+    if (busy.value || !chosen.length) return;
+    if (photos.value.length + chosen.length > 3) {
         error.value = t('routes.community.photo_limit');
         return;
     }
@@ -132,12 +156,13 @@ async function attach(event: Event) {
     busy.value = true;
     const { signal } = life;
     try {
-        for (const file of files) {
+        for (const file of chosen) {
             const photo = await reportPhoto(file);
             if (!(await visible([photo.gps], 'community.photos.zone')) || signal.aborted) return;
             const item = { ...photo, url: URL.createObjectURL(photo.blob) };
             attachments.keep(item.url, item);
             photos.value = [...photos.value, item];
+            news.value = t('routes.community.photo_added', { number: number(photos.value.length) });
         }
     } catch (cause) {
         error.value = t(cause instanceof PhotoError ? `community.photos.${cause.reason}` : 'community.photos.invalid');
@@ -146,10 +171,17 @@ async function attach(event: Event) {
     }
 }
 
+function submit() {
+    if (busy.value) return;
+    missing.value = !message.value.trim();
+    if (missing.value) return void nextTick(() => writing.value?.focus());
+    // Enter in the date sends it too, and the fields are off meanwhile.
+    void holdFocus(document.activeElement, save());
+}
 async function save() {
-    if (busy.value || !message.value.trim()) return;
     busy.value = true;
     error.value = '';
+    news.value = t('routes.community.sending');
     try {
         const { signal } = life;
         const session = await contributor(props.viewer, props.may, life);
@@ -201,6 +233,7 @@ async function save() {
         error.value = t('routes.community.failed');
     } finally {
         busy.value = false;
+        news.value = '';
     }
 }
 function close() {
@@ -216,7 +249,7 @@ function close() {
         :title="t('routes.community.report')"
         @close="close"
     >
-        <form v-if="shown" ref="form" :inert="leaving" :aria-busy="busy" @submit.prevent="save">
+        <form v-if="shown" ref="form" :inert="leaving" :aria-busy="busy" @submit.prevent="submit">
             <div class="report-scroll">
                 <fieldset :disabled="busy" class="report-fields">
                     <div class="report-when">
@@ -250,17 +283,31 @@ function close() {
                             />
                         </label>
                     </div>
-                    <label
-                        >{{ t('routes.community.message') }}
-                        <textarea
-                            :value="message"
-                            @input="message = ($event.target as HTMLTextAreaElement).value"
-                            data-testid="route-report-message"
-                            rows="5"
-                            required
-                            maxlength="2000"
+                    <div class="report-message">
+                        <label
+                            >{{ t('routes.community.message') }}
+                            <!-- Not `required`: the browser would say it in its own words, and not of a field of spaces. -->
+                            <textarea
+                                ref="writing"
+                                :value="message"
+                                @input="
+                                    message = ($event.target as HTMLTextAreaElement).value;
+                                    missing = false;
+                                "
+                                data-testid="route-report-message"
+                                rows="5"
+                                aria-required="true"
+                                :aria-invalid="missing ? 'true' : undefined"
+                                :aria-describedby="missing ? missingId : undefined"
+                                maxlength="2000"
+                            />
+                        </label>
+                        <SaidLine
+                            :id="missingId"
+                            :text="missing && t('routes.community.message_missing')"
+                            class="field-error"
                         />
-                    </label>
+                    </div>
                     <fieldset class="report-audience">
                         <legend>{{ t('routes.community.audience') }}</legend>
                         <label v-if="!privacy">
@@ -313,7 +360,7 @@ function close() {
                         >
                             <AppIcon name="locate" :size="18" />{{ t('routes.community.centre') }}
                         </button>
-                        <button v-if="pin" type="button" class="btn outline" :disabled="busy" @click="pick(null)">
+                        <button v-if="pin" type="button" class="btn outline" :disabled="busy" @click="unpin">
                             {{ t('routes.community.unpin') }}
                         </button>
                     </div>
@@ -336,37 +383,41 @@ function close() {
                         @change="attach"
                     />
                     <button
+                        ref="files"
                         type="button"
                         class="btn outline report-files"
+                        data-testid="route-report-add-photo"
                         :disabled="busy || photos.length === 3"
                         @click="picker?.click()"
                     >
                         <AppIcon name="file-up" :size="18" />{{ t('routes.community.photo_limit') }}
                     </button>
                     <small>{{ t('routes.community.no_gps') }}</small>
-                    <div v-if="photos.length" class="report-thumbs">
+                    <div v-if="photos.length" ref="thumbs" class="report-thumbs">
                         <button
                             v-for="(photo, i) in photos"
                             :key="photo.url"
                             type="button"
                             :disabled="busy"
                             :aria-label="t('routes.community.remove_photo', { number: i + 1 })"
-                            @click="remove(photo)"
+                            @click="remove(photo, $event)"
                         >
                             <img :src="photo.url" alt="" /><AppIcon name="x" :size="18" />
                         </button>
                     </div>
                 </div>
             </div>
+            <p class="sr-only" role="status" data-testid="route-report-news">{{ news }}</p>
             <div class="report-footer">
                 <small>{{ t('routes.community.emergency') }}</small>
                 <SaidLine :text="error" role="alert" data-testid="route-report-error" />
+                <!-- Never `disabled`, which would drop the focus. While it sends a press does nothing. -->
                 <div>
                     <button
                         type="button"
                         class="btn outline"
                         data-testid="route-report-cancel"
-                        :disabled="busy"
+                        :aria-disabled="busy || undefined"
                         @click="finish(false)"
                     >
                         {{ t('routes.community.cancel') }}
@@ -375,7 +426,7 @@ function close() {
                         type="submit"
                         class="btn primary"
                         data-testid="route-report-submit"
-                        :disabled="busy || !message.trim()"
+                        :aria-disabled="busy || undefined"
                     >
                         {{ t('routes.community.send') }}
                     </button>

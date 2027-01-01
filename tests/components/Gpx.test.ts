@@ -53,6 +53,7 @@ vi.mock('../../resources/js/map', () => {
                 destroy: () => void map.destroyed++,
                 setTrack: (track: unknown) => void map.tracks.push(track),
                 setSuggestions: () => {},
+                watchView: () => () => {},
                 heightAt: () => map.height(),
                 // The middle of the map is in Jotunheimen.
                 centre: () => ({ lon: 8.8, lat: 61.5 }),
@@ -620,6 +621,22 @@ describe('the page', () => {
         await nextTick();
 
         expect(document.activeElement).toBe(host.querySelector('#gpx-file'));
+    });
+
+    it('puts the focus on the name of the trip when the button that opened it goes away', async () => {
+        const host = mountPage();
+        // jsdom does not lay anything out. A browser drops the focus of a button that is hidden.
+        const hides = vi.fn(function (this: Element) {
+            return !this.closest('.open-work.compact');
+        });
+        Object.assign(Element.prototype, { checkVisibility: hides });
+        try {
+            exampleButton(host).focus();
+            exampleButton(host).click();
+            await vi.waitFor(() => expect(document.activeElement?.id).toBe('gpx-trip-title'));
+        } finally {
+            Reflect.deleteProperty(Element.prototype, 'checkVisibility');
+        }
     });
 
     it('says in the alert when the trip view cannot be loaded, and tries again when the next file is opened', async () => {
@@ -1325,6 +1342,81 @@ describe('export and keeping in the page', () => {
         dismissDialog(name.closest('dialog')!, 'escape');
         await nextTick();
         expect((await open()).value).toBe('Try again');
+    });
+
+    it('marks the open project, keeps the keyboard through the delete question, and calls no saved name taken', async () => {
+        vi.stubGlobal('indexedDB', new IDBFactory());
+        const host = mountPage();
+        choose(host, fileOf('loop.gpx', fixtureText('loop')));
+        await vi.waitFor(() => expect(map.started).toHaveLength(1));
+        const project = (name: string) => host.querySelectorAll<HTMLButtonElement>(`[data-project="${name}"]`);
+        const save = async (action: string, name: string) => {
+            host.querySelector<HTMLButtonElement>('[data-tool="files"]')!.click();
+            await nextTick();
+            host.querySelector<HTMLButtonElement>(`[data-menu="${action}"]`)!.click();
+            const field = await vi.waitFor(() => {
+                const field = host.querySelector<HTMLInputElement>('dialog[open] [data-project="name"]');
+                expect(field).toBeTruthy();
+                return field!;
+            });
+            field.value = name;
+            field.dispatchEvent(new Event('input'));
+            await nextTick();
+            return field;
+        };
+        // Everything that is read out while it is saved, for an alert is read as it is added.
+        const read: string[] = [];
+        new MutationObserver((changes) => {
+            for (const { addedNodes } of changes)
+                for (const node of addedNodes)
+                    if (node instanceof HTMLElement && node.matches('[role="alert"]'))
+                        read.push(node.textContent!.trim());
+        }).observe(host, { childList: true, subtree: true });
+        for (const [action, name] of [
+            ['save', 'Min tur'],
+            ['copy', 'En kopi'],
+        ] as const) {
+            await save(action, name);
+            project('submit')[0]!.click();
+            await vi.waitFor(() => expect(host.querySelector('dialog[open]')).toBeNull());
+        }
+        expect(read).toEqual([]);
+
+        const field = await save('copy', 'Min tur');
+        expect(read).toEqual([nb['gpx.menu.taken']]);
+        expect(field.getAttribute('aria-invalid')).toBe('true');
+        expect(document.getElementById(field.getAttribute('aria-describedby')!)!.textContent!.trim()).toBe(read[0]);
+        project('cancel')[0]!.click();
+        await nextTick();
+
+        host.querySelector<HTMLButtonElement>('[data-tool="files"]')!.click();
+        await nextTick();
+        host.querySelector<HTMLButtonElement>('[data-menu="open"]')!.click();
+        await vi.waitFor(() => expect(project('open')).toHaveLength(2));
+        const current = [...project('open')].filter((row) => row.getAttribute('aria-current') === 'true');
+        expect(current.map((row) => row.textContent)).toEqual([expect.stringContaining('Min tur')]);
+
+        const ask = async (named: string) => {
+            const row = [...project('remove')].find((button) => button.getAttribute('aria-label')!.includes(named))!;
+            const id = row.closest('[data-id]')!.getAttribute('data-id');
+            row.focus();
+            row.click();
+            await nextTick();
+            await nextTick();
+            expect(document.activeElement).toBe(project('cancel')[0]);
+            return () => host.querySelector(`[data-id="${id}"] [data-project="remove"]`);
+        };
+        const back = await ask('En kopi');
+        project('cancel')[0]!.click();
+        await vi.waitFor(() => expect(back()).not.toBeNull());
+        await nextTick();
+        expect(document.activeElement).toBe(back());
+        await ask('En kopi');
+        project('confirm-remove')[0]!.focus();
+        project('confirm-remove')[0]!.click();
+        await vi.waitFor(() => expect(project('open')).toHaveLength(1));
+        await nextTick();
+        expect(document.activeElement).toBe(project('open')[0]);
     });
 
     it('offers a named project for the example without saving it automatically', async () => {

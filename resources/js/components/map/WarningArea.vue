@@ -5,9 +5,21 @@
 import { computed } from 'vue';
 import { useI18n } from '../../i18n';
 import type { ShownHazard } from '../../warnings/client';
-import { each, filled, list, names, rest, stampWith, words, type Fields, type Row } from '../../warnings/fields';
+import {
+    each,
+    filled,
+    languageOf,
+    list,
+    names,
+    rest,
+    stampWith,
+    words,
+    type Fields,
+    type Row,
+} from '../../warnings/fields';
 import { hazardTitle, type Hazard, type NveAreaWarning, type Texts } from '../../warnings/model';
 import { now } from '../../warnings/now';
+import WarningWait from './WarningWait.vue';
 
 const props = defineProps<{
     hazard: Hazard;
@@ -117,19 +129,22 @@ const more = computed(() => {
     if (!all) return [];
     const known: Row[] = [
         ['Id', t('warnings.field.warning'), all.Id],
-        ['FirstPublishTime', t('warnings.field.first_published'), stamp(all.FirstPublishTime) ?? all.FirstPublishTime],
-        ['CreatedTime', t('warnings.field.created'), stamp(all.CreatedTime) ?? all.CreatedTime],
+        [
+            'FirstPublishTime',
+            t('warnings.field.first_published'),
+            stamp(all.FirstPublishTime) ?? all.FirstPublishTime,
+            true,
+        ],
+        ['CreatedTime', t('warnings.field.created'), stamp(all.CreatedTime) ?? all.CreatedTime, true],
         ['LangKey', t('warnings.field.language'), all.LangKey],
     ];
     const inside = ['CountyList', 'MunicipalityList', 'CauseList', 'LandSlideTypeList'].flatMap((field) =>
         each(all[field], NAMED, field),
     );
-    return filled([
-        ...known,
-        ...rest(all, PLACED, known),
-        ...inside,
-        ...each(all.MicroBlogPostList, UPDATE, 'MicroBlogPostList'),
-    ]);
+    return filled(
+        [...known, ...rest(all, PLACED, known), ...inside, ...each(all.MicroBlogPostList, UPDATE, 'MicroBlogPostList')],
+        props.language,
+    );
 });
 </script>
 
@@ -155,14 +170,19 @@ const more = computed(() => {
         <p v-if="mapless" class="warning-change" data-testid="map-warning-mapless">
             {{ placed ? t('warnings.check_area') : t('warnings.area_not_shown') }}
         </p>
-        <p v-if="gone" class="warning-change" data-testid="map-warning-gone">{{ t('warnings.gone') }}</p>
-        <p v-else-if="!props.texts" class="warning-quiet" role="status">{{ t('warnings.loading') }}</p>
         <!-- A warning with no text is one that could not be had, never no warning. -->
-        <p v-else-if="props.texts.state === 'unavailable' || !warning" data-testid="map-warning-no-text">
-            {{ t('warnings.no_text') }}
-        </p>
+        <WarningWait
+            :waiting="!props.texts"
+            :instead="
+                gone ? ['gone', t('warnings.gone')] : !!props.texts && !warning && ['no-text', t('warnings.no_text')]
+            "
+        />
         <article v-if="warning" class="comes" data-testid="map-warning-text">
-            <p v-if="words(warning.MainText)" class="warning-main" :lang="props.language">
+            <p
+                v-if="words(warning.MainText)"
+                class="warning-main"
+                :lang="languageOf(words(warning.MainText)!, props.language)"
+            >
                 {{ words(warning.MainText) }}
             </p>
             <p v-if="stamp(warning.DangerIncreaseDateTime)" class="warning-change">
@@ -185,14 +205,14 @@ const more = computed(() => {
 
             <section v-for="[heading, text] in sections" :key="heading">
                 <h3>{{ heading }}</h3>
-                <p class="warning-long" :lang="props.language">{{ text }}</p>
+                <p class="warning-long" :lang="languageOf(text, props.language)">{{ text }}</p>
             </section>
 
             <section v-if="updates.length">
                 <h3>{{ t('warnings.area.updates') }}</h3>
                 <p v-for="(update, at) in updates" :key="at" class="warning-long">
                     <span class="warning-quiet">{{ update.time }}</span>
-                    <span :lang="props.language">{{ update.text }}</span>
+                    <span v-if="update.text" :lang="languageOf(update.text, props.language)">{{ update.text }}</span>
                 </p>
             </section>
 
@@ -210,7 +230,7 @@ const more = computed(() => {
                 <dl>
                     <div v-for="row in more" :key="row.field">
                         <dt>{{ row.label }}</dt>
-                        <dd>{{ row.value }}</dd>
+                        <dd :lang="row.lang">{{ row.value }}</dd>
                     </div>
                 </dl>
             </section>

@@ -22,7 +22,9 @@ function setup() {
     const editing = {
         map: shallowRef(map),
         mapOnly: ref(false),
-        addPlace: shallowRef(null),
+        addPlace: shallowRef<((event: MouseEvent) => void) | null>(null),
+        selected: ref(null),
+        say: vi.fn(),
         editPlace: shallowRef(null),
         placing: ref(false),
         docked: ref(true),
@@ -30,7 +32,16 @@ function setup() {
         waypoint: vi.fn().mockResolvedValue(true),
         details: vi.fn().mockResolvedValue(true),
     };
-    const track = reactive({ title: 'Trail', description: 'Old', waypoints: [{ ...marker }] });
+    const track = reactive({
+        title: 'Trail',
+        description: 'Old',
+        waypoints: [{ ...marker }],
+        pointCount: 2,
+        highestPoint: null,
+        lat: [61, 61.1],
+        lon: [8.8, 8.8],
+        distance: [0, 11_000],
+    });
     const host = mountPage(RouteDetails, { track, editing });
     const by = (id: string) => host.querySelector<HTMLButtonElement>('[data-testid="' + id + '"]')!;
     const press = async (id: string) => {
@@ -52,7 +63,10 @@ function setup() {
 
 it('centres the marker from the row or the dialog without starting a move or making an edit', async () => {
     const { host, by, press, map, editing } = setup();
-    expect(by('show-bench').getAttribute('aria-label')).toBe(nb['gpx.places.show'] + ' · Bench');
+    expect(by('show-bench').getAttribute('aria-label')).toBe(nb['gpx.places.show'] + ' · Benk: Bench');
+    // The row is called by all it shows, after what it does.
+    expect(by('manage-bench').hasAttribute('aria-label')).toBe(false);
+    expect(by('manage-bench').textContent!.trim()).toBe(nb['trip.page.place'] + ' · Benk: Bench' + marker.desc);
     await press('show-bench');
     expect(host.querySelector('dialog[open]')).toBeNull();
     await press('manage-bench');
@@ -213,4 +227,65 @@ it('never exchanges drafts between identical GPX rows', async () => {
     rows[1]!.click();
     await nextTick();
     expect(field('textarea').value).toBe('Only on the second stop');
+});
+
+it('reads how a place is put down with the map, puts it down with Enter there, and says what was done', async () => {
+    const { host, by, press, map, editing, track } = setup();
+    // The map the bar belongs to, which the editor turns into the place's own while one is put down.
+    const own = document.createElement('div');
+    own.className = 'map-host';
+    own.innerHTML = '<canvas tabindex="0"></canvas>';
+    document.body.append(own);
+    const canvas = own.querySelector('canvas')!;
+    canvas.scrollIntoView = vi.fn();
+    Object.assign(map, {
+        centre: () => ({ lat: 61.05, lon: 8.81 }),
+        place: (at: unknown) => own.toggleAttribute('data-placing', !!at) || true,
+    });
+    editing.waypoint.mockImplementation(async (i: number, place: typeof marker | null) => {
+        track.waypoints.splice(i, 1, ...(place ? [place] : []));
+        return true;
+    });
+    /** The bar's words are read with the map, for the focus goes there. */
+    const described = () =>
+        (canvas.getAttribute('aria-describedby') ?? '')
+            .split(' ')
+            .map((id) => document.getElementById(id)?.textContent)
+            .join('. ');
+    const settle = async () => {
+        for (let i = 0; i < 6; i++) await nextTick();
+    };
+
+    await press('manage-bench');
+    await press('move-place');
+    await settle();
+    expect(document.activeElement).toBe(canvas);
+    expect(described()).toBe(`${nb['trip.story.bench']}. ${nb['trip.page.placing']}`);
+    const bar = by('placing-place');
+    expect(bar.getAttribute('role')).toBe('group');
+    expect(document.getElementById(bar.getAttribute('aria-labelledby')!)!.textContent).toBe(nb['trip.story.bench']);
+    canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await settle();
+    expect(editing.waypoint).toHaveBeenLastCalledWith(0, { ...marker, lat: 61.05, lon: 8.81, ele: null });
+    expect(editing.say).toHaveBeenLastCalledWith(nb['trip.page.place_moved']);
+    expect(canvas.hasAttribute('aria-describedby')).toBe(false);
+
+    // With the bar's own button the keyboard goes on from the place in the list.
+    await press('manage-bench');
+    await press('move-place');
+    await settle();
+    Object.assign(map, { centre: () => ({ lat: 61.06, lon: 8.81 }) });
+    by('place-done').focus();
+    await press('place-done');
+    await settle();
+    expect(document.activeElement).toBe(by('manage-bench'));
+
+    await press('manage-bench');
+    by('remove-place').focus();
+    await press('remove-place');
+    await settle();
+    expect(track.waypoints).toHaveLength(0);
+    expect(editing.say).toHaveBeenLastCalledWith(nb['trip.page.removed']);
+    own.remove();
+    expect(host.querySelector('[data-row]')).toBeNull();
 });

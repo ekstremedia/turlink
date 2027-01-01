@@ -585,7 +585,7 @@ fn without_scripts(html: &str) -> String {
 }
 
 /// Every reading page can be found from every other, and its first link leads past the header (WCAG 2.4.1 and 2.4.5). The
-/// front page leaves the routes out, which would give its links a third row on a phone. The map and the GPX tool have menus.
+/// front page leaves the routes and accessibility out, which would give its links a third row on a phone. The map and the GPX tool have menus.
 #[laravel::test]
 async fn the_reading_pages_lead_to_one_another_from_the_foot(app: Application) {
     for (page, locale, address) in addresses() {
@@ -610,9 +610,10 @@ async fn the_reading_pages_lead_to_one_another_from_the_foot(app: Application) {
             (PublicPage::Sources, "sources.heading"),
             (PublicPage::Privacy, "nav.about_privacy"),
             (PublicPage::Terms, "nav.about_terms"),
+            (PublicPage::Accessibility, "nav.about_accessibility"),
         ] {
             let link = format!(r#"<a href="{}">{}</a>"#, locale.path(to.path()), locale.t(label));
-            let left_out = page == PublicPage::Front && to == PublicPage::Routes;
+            let left_out = page == PublicPage::Front && matches!(to, PublicPage::Routes | PublicPage::Accessibility);
             assert_eq!(foot.contains(&link), !left_out, "{address}: {link}");
         }
         assert!(
@@ -640,6 +641,7 @@ async fn every_public_page_can_be_read_without_scripts(app: Application) {
             PublicPage::Routes => ["route_page.heading", "route_page.intro"],
             PublicPage::Privacy => ["legal.privacy.heading", "legal.privacy.intro"],
             PublicPage::Terms => ["legal.terms.heading", "legal.terms.intro"],
+            PublicPage::Accessibility => ["accessibility.heading", "accessibility.intro"],
         };
         for key in words {
             assert!(body.contains(&format!(">{}</", locale.t(key))), "{address}: {key}");

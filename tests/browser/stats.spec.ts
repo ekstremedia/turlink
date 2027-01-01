@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { axeViolations, lowContrast, tabThrough } from './accessibility';
+import { axeViolations, judge, lowContrast, tabThrough } from './accessibility';
 import { register } from './accounts-support';
 import { databaseMissing, psqlConnection, readMarker } from './database';
 import { liveMapReady, touchDrag } from './support';
@@ -257,7 +257,9 @@ test('optional profile measurements persist, adjust active calories and can be c
     await weight.fill('71,55');
     await weight.press('Enter');
     await expect(weight).toHaveAttribute('aria-invalid', 'true');
-    await expect(weight).toHaveValue('71,5');
+    // What was typed stays to be put right, and the keyboard with it.
+    await expect(weight).toHaveValue('71,55');
+    await expect(weight).toBeFocused();
     await expect(page.locator('#body-measurements').getByRole('alert')).toHaveText(
         t('account.settings.weight_invalid'),
     );
@@ -319,10 +321,17 @@ test('older details can be retried and the next day reuses the loaded month', as
         else await route.continue();
     });
     await page.goto('/statistikk#2025-10-05');
-    await page.getByText(t('stats.retry')).click();
+    const retry = page.getByTestId('stats-retry');
+    await expect(page.getByRole('status').getByText(t('stats.failed'))).toBeVisible();
+    await judge(page, '/statistikk (a day that did not load)', { fewest: 5 });
+    await retry.press('Enter');
     await expect(page.getByRole('link', { name: /Tur 5/ })).toBeVisible();
-    await page.getByTestId('stats-next').click();
+    // The button went with the failure: the keyboard is on what came in its place.
+    await expect(page.getByTestId('stats-ridge')).toBeFocused();
+    await page.getByTestId('stats-next').press('Enter');
     await expect(page.getByRole('link', { name: /Tur 15/ })).toBeVisible();
+    await expect(page.getByTestId('stats-next')).toBeFocused();
+    await expect(page.getByRole('status').filter({ hasText: /^15\. oktober 2025: / })).toHaveCount(1);
     expect(reads).toEqual(['/account/stats/months/2025-10', '/account/stats/months/2025-10']);
 });
 

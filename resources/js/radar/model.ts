@@ -159,6 +159,8 @@ export interface Seen {
     /** Precipitation in view, and in view or near the middle. */
     wet: boolean;
     near: boolean;
+    /** The heaviest in view: 1 light, 2 moderate, 3 heavy, and 0 for none. */
+    heaviest: number;
     /** Something in view is not seen, or nobody knows whether it is. */
     blind: boolean;
     /** Something in view is known not to be seen. */
@@ -178,6 +180,10 @@ const EDGE = 3;
  */
 const STRONG = 128;
 const UNKNOWN = 1;
+/** From which opacity precipitation is moderate and heavy: between the three that `PALETTE` has (`src/support/radar/picture.rs`). */
+const MODERATE = 200;
+const HEAVY = 225;
+const levelOf = (opacity: number) => (opacity < MODERATE ? 1 : opacity < HEAVY ? 2 : 3);
 
 /**
  * Reads `pixels` (red, green, blue and opacity of `part`): what of `view` is wet or not seen, and whether `middle` is. A pixel
@@ -190,7 +196,7 @@ export function read(
     middle: { x: number; y: number },
     leaves: boolean,
 ): Seen {
-    const seen: Seen = { wet: false, near: false, blind: leaves || !view, unseen: false, middle: true };
+    const seen: Seen = { wet: false, near: false, heaviest: 0, blind: leaves || !view, unseen: false, middle: true };
     const [mx, my] = [middle.x - part.x, middle.y - part.y];
     const at = (x: number, y: number) => pixels[(y * part.width + x) * 4 + 3]!;
     for (let y = 0; y < part.height; y++) {
@@ -205,6 +211,7 @@ export function read(
             const inView = row && x + part.x >= view.x && x + part.x < view.x + view.width;
             if (!dim) {
                 seen.near = true;
+                if (inView) seen.heaviest = Math.max(seen.heaviest, levelOf(opacity));
                 seen.wet ||= inView;
             } else if (inView) {
                 seen.blind = true;

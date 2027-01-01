@@ -422,7 +422,20 @@ describe('starting', () => {
 
         expect(it.ctl.recorder.state.phase).toBe('idle');
         expect(it.ctl.state.permission).toBe('denied');
+        expect(it.ctl.state.refusals).toBe(1);
         expect(it.ctl.state.dialog).toBeNull();
+    });
+
+    it('starts at the next press once the person has allowed the position in the browser', async () => {
+        const it = setup({ permission: 'denied' });
+        await it.ctl.init();
+        it.deps.geo.permission = async () => 'granted';
+        await it.ctl.pressRecord();
+
+        expect(it.ctl.state.permission).toBe('granted');
+        expect(it.ctl.state.refusals).toBe(0);
+        // The first walk asks about a hidden zone, as it would have done.
+        expect(it.ctl.state.dialog?.kind ?? it.ctl.recorder.state.phase).not.toBe('idle');
     });
 
     it('says the core could not be loaded and does not start when the module will not come', async () => {
@@ -3021,6 +3034,26 @@ describe('the position', () => {
         it.ctl.pressLocate();
         it.denied();
         expect(it.ctl.state.permission).toBe('denied');
+        expect(it.ctl.state.refusals).toBe(0);
+    });
+
+    it('follows nobody while the browser refuses, answers the press, and follows once it is allowed', async () => {
+        const it = setup({ permission: 'prompt' });
+        await it.ctl.init();
+        it.ctl.pressLocate();
+        it.denied();
+        expect(it.ctl.state.locate).toBe('off');
+
+        it.deps.geo.permission = async () => 'denied';
+        it.ctl.pressLocate();
+        await vi.waitFor(() => expect(it.ctl.state.refusals).toBe(1));
+        expect(it.ctl.state.locate).toBe('off');
+
+        it.deps.geo.permission = async () => 'granted';
+        it.ctl.pressLocate();
+        await vi.waitFor(() => expect(it.ctl.state.locate).toBe('follow'));
+        await it.fix(fixAt(0, 0), it.ctl);
+        expect(it.ctl.state.position).not.toBeNull();
     });
 });
 

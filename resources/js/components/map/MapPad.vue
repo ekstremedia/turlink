@@ -1,6 +1,6 @@
 <script setup vapor lang="ts">
 // Buttons for what else takes a drag or two fingers on the map: move it, turn it, zoom, and north up again (WCAG 2.5.1 and
-// 2.5.7). Nine of 44 px in a square, so that each way lies where it points. A person asks for them in the layers panel, and
+// 2.5.7). Nine of 44 px in a square, so that each way lies where it points. A person asks for them in the settings, and
 // until then the map has none. They only say what was pressed: the map screen and the GPX tool each move a map of their own.
 import { useI18n } from '../../i18n';
 import '../../map/pad-icons';

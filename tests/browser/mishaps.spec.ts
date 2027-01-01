@@ -181,6 +181,8 @@ test('the place a zone is put on is in sight, and the bar holds its buttons (L4)
     await page.getByTestId('map-zone-add').click();
     await expect(page.getByTestId('map-zone-placing')).toBeVisible();
     for (const [width, height] of [
+        // 1280 px at 400 % zoom (WCAG 1.4.10).
+        [320, 256],
         [320, 568],
         [320, 640],
         [390, 844],
@@ -189,19 +191,27 @@ test('the place a zone is put on is in sight, and the bar holds its buttons (L4)
         [1440, 900],
     ] as const) {
         await page.setViewportSize({ width, height });
-        const at = await page.getByTestId('map-zone-placing').evaluate((placing) => {
-            const box = (part: string) => placing.querySelector(part)!.getBoundingClientRect();
-            const bar = box('.map-placing-bar');
-            const cancel = box('[data-testid="map-zone-cancel"]');
-            return {
-                clear: bar.top - box('.map-crosshair').bottom,
-                inside: bar.right - cancel.right,
-                under: bar.bottom - cancel.bottom,
-            };
-        });
-        expect(at.clear, `${width}x${height}`).toBeGreaterThanOrEqual(12);
-        expect(at.inside, `${width}x${height}`).toBeGreaterThanOrEqual(8);
-        expect(at.under, `${width}x${height}`).toBeGreaterThanOrEqual(8);
+        // The crosshair follows a bar that grows over the middle of the map at the next frame.
+        await expect(async () => {
+            const at = await page.getByTestId('map-zone-placing').evaluate((placing) => {
+                const box = (part: string) => placing.querySelector(part)!.getBoundingClientRect();
+                const bar = box('.map-placing-bar');
+                const cancel = box('[data-testid="map-zone-cancel"]');
+                return {
+                    // The header stands over the map.
+                    seen:
+                        box('.map-crosshair').top -
+                        document.querySelector('.map-header')!.getBoundingClientRect().bottom,
+                    clear: bar.top - box('.map-crosshair').bottom,
+                    inside: bar.right - cancel.right,
+                    under: bar.bottom - cancel.bottom,
+                };
+            });
+            expect(at.seen, `${width}x${height}`).toBeGreaterThanOrEqual(8);
+            expect(at.clear, `${width}x${height}`).toBeGreaterThanOrEqual(12);
+            expect(at.inside, `${width}x${height}`).toBeGreaterThanOrEqual(8);
+            expect(at.under, `${width}x${height}`).toBeGreaterThanOrEqual(8);
+        }).toPass({ timeout: 5000 });
     }
 });
 
@@ -269,7 +279,8 @@ test.describe('with motion', () => {
         await page.evaluate(() => {
             const seen: number[] = ((window as any).seen = []);
             const look = () => {
-                const prompt = document.querySelector('[data-testid="map-heat-signin"]');
+                // Its box stays in the page for the screen reader. What is seen is in it, the sentence and the link.
+                const prompt = document.querySelector('[data-testid="map-heat-signin"] a');
                 if (prompt) seen.push(Number(getComputedStyle(prompt).opacity));
                 requestAnimationFrame(look);
             };

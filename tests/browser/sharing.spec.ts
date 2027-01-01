@@ -17,7 +17,7 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { expect, test, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
-import { axeViolations, faults, lowContrast, nameOf, tabThrough } from './accessibility';
+import { axeViolations, faults, judge, lowContrast, nameOf, reach, tabThrough } from './accessibility';
 import { register } from './accounts-support';
 import { databaseMissing, psqlConnection, readMarker } from './database';
 import { ends, openHalf, stopFollowing } from './follow-support';
@@ -444,15 +444,18 @@ test('what is lost on the way to a shared trip is fetched again: the trip from i
     await there.goto(`/t/${link.code}`);
     await expect(there.locator('[data-trip-page="error"]')).toContainText(t('share.page.failed'));
 
+    // Both buttons go with what they fetched, and the keyboard goes on from what came.
     await there.unroute(read);
-    await there.getByTestId('trip-retry').click();
+    await there.getByTestId('trip-retry').press('Enter');
     await tripShown(there);
+    await expect(there.locator('#gpx-trip-title')).toBeFocused();
     await expect(there.locator('[data-trip-page="error"] p')).toHaveCount(0);
     await expect(there.getByTestId('trip-story-lost')).toContainText(t('trip.story.failed'));
 
     await there.unroute(story);
-    await there.getByTestId('trip-story-retry').click();
+    await there.getByTestId('trip-story-retry').press('Enter');
     await expect(there.getByTestId('trip-story')).toContainText('Følg stranda.');
+    await expect(there.getByTestId('trip-story')).toBeFocused();
     await expect(there.getByTestId('trip-story-lost')).toHaveCount(0);
     await friend.close();
 });
@@ -1178,6 +1181,176 @@ test.describe('accessibility', () => {
         }
     }
 
+    /** A page of the owner's in a window of `size`, with a walk of its own called Lake. */
+    async function ownWalk(browser: Browser, baseURL: string, size: { width: number; height: number }) {
+        const context = await browser.newContext({
+            baseURL,
+            storageState: state!,
+            reducedMotion: 'reduce',
+            viewport: size,
+        });
+        const page = await context.newPage();
+        const own = randomUUID();
+        await page.goto('/404');
+        await seedTrip(page, own, 'Lake', routeFrom(START, 39));
+        await page.goto(`/turer/${own}`);
+        await tripShown(page);
+        const at = (id: string) => page.getByTestId(id);
+        /** Press it with the keyboard. */
+        const press = async (button: Locator) => {
+            await button.focus();
+            await button.press('Enter');
+        };
+        return { context, page, own, at, press };
+    }
+
+    test('with the keyboard alone: the text and the places of a walk, and what others get to see of it', async ({
+        browser,
+        baseURL,
+    }) => {
+        needDatabase();
+        const { context, page, own, at, press } = await ownWalk(browser, baseURL!, { width: 1280, height: 800 });
+
+        // A save that fails gives the button back, and the title of the page is the name that was saved.
+        await expect(page).toHaveTitle('Lake · TurLink');
+        await press(at('write-walk'));
+        await at('walk-name').fill('Over the ridge');
+        await judge(page, 'writing about a walk', { dialog: true });
+        const url = `**/account/trips/${own}`;
+        await page.route(url, (route) => (route.request().method() === 'PATCH' ? route.abort() : route.fallback()));
+        await press(at('save-walk'));
+        await expect(at('walk-text').getByRole('alert')).toBeVisible();
+        await expect(at('save-walk')).toBeFocused();
+        await page.unroute(url);
+        await page.keyboard.press('Enter');
+        await expect(at('write-walk')).toBeFocused();
+        await expect(page).toHaveTitle('Over the ridge · TurLink');
+
+        // A place: put down, removed and brought back.
+        await press(at('add-place'));
+        await press(at('kind-water'));
+        await expect(page.locator('.map-host[data-placing]')).toBeVisible();
+        await press(at('place-done'));
+        const place = at('trip-story').getByRole('listitem').locator('.walk-point');
+        await expect(place).toBeFocused();
+        await press(at('manage-water'));
+        await at('place-form').locator('input[maxlength]').fill('Kilden');
+        await press(at('update-place'));
+        await expect(place).toHaveAccessibleName(/^Vann: Kilden/);
+        await press(at('manage-water'));
+        await press(at('remove-place'));
+        await expect(at('undo-place')).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect(place).toBeFocused();
+
+        // The preview of what others see, and the way back to the button that showed it.
+        await press(at('trip-share'));
+        await expect(at('share-make')).toBeVisible();
+        await press(at('share-preview'));
+        await expect(at('preview-back')).toBeFocused();
+        await tripShown(page);
+        await page.keyboard.press('Enter');
+        await expect(at('share-preview')).toBeFocused();
+        await page.keyboard.press('Escape');
+        await expect(at('trip-share')).toBeFocused();
+        await context.close();
+    });
+
+    test('with the keyboard alone: a point of a walk is moved, a part is cut and the draft is saved', async ({
+        browser,
+        baseURL,
+    }) => {
+        needDatabase();
+        const { context, page, own, at, press } = await ownWalk(browser, baseURL!, { width: 1280, height: 800 });
+        const read = async () => (await (await page.request.get('/account/trips/' + own)).json()).track;
+        const before = await read();
+        const tool = (key: string) => page.locator(`[data-edit="${key}"]`);
+        const point = at('fix-selection');
+
+        // The file of the editor is lost once. The page keeps its main part and a heading, and has a way to try again.
+        const chunk = /\/assets\/WalkCorrection[^/]*\.js/;
+        await page.route(chunk, (route) => route.abort());
+        await press(at('correct-walk'));
+        await expect(page.getByRole('main').getByRole('alert')).toHaveText(t('trip.page.failed'));
+        await expect(page.getByRole('heading', { level: 1, name: t('trip.page.correct') })).toBeFocused();
+        await page.unroute(chunk);
+        await press(at('editor-retry'));
+        await tripShown(page);
+        await expect(page.locator('#gpx-trip-title')).toBeFocused();
+
+        // A point of the profile, moved with the keys and with the buttons for who cannot drag.
+        await plot(page).focus();
+        for (const key of ['ArrowRight', 'ArrowRight', 'Enter']) await page.keyboard.press(key);
+        await expect(point).toHaveAttribute('role', 'group');
+        await expect(point).toHaveAccessibleName(/^Punkt \d+ av 40$/);
+        await expect(point).toHaveAccessibleDescription(t('walk.edit.keys'));
+        await judge(page, 'a point of a walk', { fewest: 15 });
+        await point.focus();
+        await page.keyboard.press('Shift+ArrowUp');
+        await expect(at('walk-said')).toContainText('10 m nord');
+        await expect(point).toBeFocused();
+        await press(tool('nudge-east'));
+        await expect(at('walk-said')).toContainText('1 m øst');
+        await expect(tool('nudge-east')).toBeFocused();
+        await point.focus();
+        await page.keyboard.press('Delete');
+        await expect(point).toHaveAccessibleName(/ av 39$/);
+        await expect(point).toBeFocused();
+
+        // A cut, with sliders that say where on the walk they are, and the reason "Save" waits.
+        await press(at('fix-trim'));
+        await at('fix-last').focus();
+        await page.keyboard.press('ArrowLeft');
+        await expect(at('fix-last')).toHaveAttribute('aria-valuetext', /m$/);
+        await expect(at('fix-save')).toBeDisabled();
+        await expect(at('fix-save')).toHaveAccessibleDescription(t('walk.edit.apply_first'));
+        await judge(page, 'a cut of a walk', { fewest: 15 });
+        await press(at('fix-apply'));
+        await expect(at('fix-trim')).toBeFocused();
+        for (const points of [39, 40]) {
+            await press(tool('undo'));
+            await expect(page.locator('.walk-stat')).toContainText(String(points));
+            await expect(tool('undo')).toBeFocused();
+        }
+        // The two presses that moved the point are one step, and the last of them: nothing is left to undo.
+        await page.keyboard.press('Enter');
+        await expect(tool('redo')).toBeFocused();
+        await expect(at('fix-save')).toBeDisabled();
+        await press(tool('redo'));
+
+        // Saved: the page of the walk is back, and so is the button the editor was opened with.
+        await press(at('fix-save'));
+        await expect(at('walk-correction')).toHaveCount(0);
+        await expect(at('correct-walk')).toBeFocused({ timeout: 15_000 });
+        const after = await read();
+        expect(after.count).toBe(40);
+        const moved = before.lat.findIndex((lat: number, i: number) => lat !== after.lat[i]);
+        const where = (track: typeof after) => ({ lat: track.lat[moved], lon: track.lon[moved] });
+        expect(metres(where(before), where(after))).toBeCloseTo(10, 0);
+        await context.close();
+    });
+
+    test('on a small window, the pinned button never hides what the keyboard has come to in the sheet', async ({
+        browser,
+        baseURL,
+    }) => {
+        needDatabase();
+        for (const size of [
+            { width: 320, height: 256 },
+            { width: 320, height: 640 },
+            { width: 1280, height: 800 },
+        ]) {
+            const { context, page, at } = await ownWalk(browser, baseURL!, size);
+            await at('trip-share').click();
+            await expect(at('share-make')).toBeVisible();
+            for (const id of ['share-expiry', 'share-hide', 'share-gpx', 'share-preview', 'share-make'])
+                await reach(page, `[data-testid="${id}"]`);
+            for (const id of ['share-preview', 'share-gpx', 'share-hide', 'share-expiry'])
+                await reach(page, `[data-testid="${id}"]`, { back: true });
+            await context.close();
+        }
+    });
+
     // The mark, language and theme controls and trip actions each have a 44 px target on a phone.
     test('on a phone, both pages keep every stop at 44 px and nothing wider than the screen', async ({
         browser,
@@ -1594,7 +1767,7 @@ for (const width of [390, 844, 1280]) {
             const editor = page.getByTestId('walk-correction');
             const panel = page.getByTestId('walk-panel');
             const remaining = (count: number) =>
-                expect(panel.getByRole('status')).toContainText(
+                expect(panel.locator('.walk-stat')).toContainText(
                     t('trip.page.survive').replace('{count}', String(count)),
                 );
             const save = page.getByTestId('fix-save');
@@ -1636,7 +1809,7 @@ for (const width of [390, 844, 1280]) {
             await expect(panel).toContainText(t('walk.edit.preview'));
             await expect(save).toBeEnabled();
             await press(tool('undo'));
-            await expect(panel.getByRole('status')).toContainText(t('gpx.trip.points').replace('{count}', '40'));
+            await expect(panel.locator('.walk-stat')).toContainText(t('gpx.trip.points').replace('{count}', '40'));
             await expect(save).toBeDisabled();
             await press(tool('redo'));
             await expect(save).toBeEnabled();
@@ -1911,9 +2084,11 @@ test('one measured pause can be added once or dismissed for this walk', async ({
         await tripShown(page);
         await expect(page.getByTestId('walk-hint')).toContainText('5 min');
         expect((await (await page.request.get('/account/trips/' + uuid)).json()).places).toBeUndefined();
-        await page.getByTestId(take ? 'accept-hint' : 'dismiss-hint').click();
+        await page.getByTestId(take ? 'accept-hint' : 'dismiss-hint').press('Enter');
         await expect(page.getByTestId('walk-hint')).toHaveCount(0);
         if (take) await expect(page.getByTestId('trip-story')).toContainText('5 min');
+        // The suggestion goes, and the keyboard goes on from the place, or from where one is added.
+        await expect(take ? page.locator('.walk-point') : page.getByTestId('add-place')).toBeFocused();
         await page.reload();
         await tripShown(page);
         await expect(page.getByTestId('add-place')).toBeVisible();

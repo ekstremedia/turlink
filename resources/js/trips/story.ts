@@ -26,8 +26,8 @@ export interface Story {
     panel: ShallowRef<Component | null>;
     /** The panel could not be fetched: until it is there the inspector says so, and lists the stops as it does for any file. */
     panelFailed: Ref<boolean>;
-    /** Fetches the panel again. */
-    loadPanel(): void;
+    /** Fetches the panel, if it is not here or on its way. */
+    loadPanel(): Promise<void>;
     actions?: Component;
     manage: ShallowRef<((place: WalkPlace) => void) | null>;
 }

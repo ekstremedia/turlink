@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import exifr from 'exifr';
 import { metadata } from '../photo-metadata';
+import { judge } from './accessibility';
 import { administrator } from './administrator';
 import { xsrf } from './trips-support';
 import { register } from './accounts-support';
@@ -498,7 +499,9 @@ test('review local pictures, move a missing pin and return to the refreshed map 
     await page.getByTestId('open-route-photos').click();
     const gallery = page.getByTestId('route-photo-gallery');
     await gallery.locator('input[type=file]').setInputFiles([file, { ...file, name: 'other.jpg' }]);
-    await expect(gallery.getByAltText(file.name)).toHaveJSProperty('naturalWidth', 480);
+    const large = gallery.locator('.photo-large');
+    await expect(large).toHaveJSProperty('naturalWidth', 480);
+    await expect(large).toHaveAttribute('alt', `Bilde 1 av 2: ${ROUND.name}`);
     const publish = gallery.locator('.photo-actions .primary');
     await expect(publish).toBeDisabled();
     const slider = gallery.getByRole('slider');
@@ -537,7 +540,7 @@ test('review local pictures, move a missing pin and return to the refreshed map 
     await slider.press('ArrowRight');
     await expect(gallery.locator('.photo-spot circle')).toBeVisible();
     await gallery.getByRole('button', { name: t('community.photos.next') }).click();
-    await expect(gallery.getByAltText('other.jpg')).toBeVisible();
+    await expect(large).toHaveAttribute('alt', `Bilde 2 av 2: ${ROUND.name}`);
     await expect(gallery.locator('.photo-spot circle')).toHaveCount(0);
     await expect(publish).toBeDisabled();
     await slider.press('End');
@@ -563,4 +566,91 @@ test('review local pictures, move a missing pin and return to the refreshed map 
         'src',
         /^\/account\/route-photos\//,
     );
+});
+
+test('a photo is opened, described, sent and left with the keyboard alone, and every step can be read', async ({
+    page,
+}) => {
+    await outings(page);
+    const id = uuid(ROUND.n);
+    const spot = (part: number) => {
+        const [lon, lat] = ROUND.line[Math.floor(ROUND.line.length * part)]!;
+        return { lon, lat, method: 'gps' };
+    };
+    const seen = { id: uuid(401), ...spot(0.3), description: 'En gapahuk ved et tjern' };
+    let own: Record<string, unknown>[] = [{ id: uuid(402), ...spot(0.6), review: 'pending' }];
+    const asked: Record<string, unknown>[] = [];
+    const file = await jpeg(page, true, true);
+    await page.route('**/api/routes/' + id + '/photos?*', (route) => route.fulfill({ json: { photos: [seen] } }));
+    for (const address of ['**/api/routes/photos/*/*', '**/account/route-photos/*/*'])
+        await page.route(address, (route) => route.fulfill({ body: file.buffer, contentType: file.mimeType }));
+    await page.route('**/account/route-photos/' + uuid(402), (route) => {
+        const changed = route.request().postDataJSON();
+        asked.push(changed);
+        own = [{ ...own[0], ...changed }];
+        return route.fulfill({ json: own[0] });
+    });
+    await page.route('**/account/route-photos/for/route/' + id, (route) => {
+        if (route.request().method() === 'GET') return route.fulfill({ json: { photos: own } });
+        const { description, lat, lon, method } = route.request().postDataJSON();
+        asked.push({ description });
+        own = [...own, { id: uuid(403), review: 'pending', description, lat, lon, method }];
+        return route.fulfill({ status: 201, json: own.at(-1) });
+    });
+    await page.goto('/kart');
+    await liveMapReady(page);
+    await openFinder(page);
+    await page.getByTestId('route-row-' + id).click();
+
+    const thumbnails = page.getByTestId('photo-carousel').locator('.photo-row button');
+    await expect(thumbnails).toHaveCount(2);
+    // What is seen on the picture is read with it.
+    await expect(thumbnails.first()).toHaveAccessibleName('Bilde 1 av 2 ' + t('photos.pending'));
+    await expect(thumbnails.nth(1)).toHaveAccessibleName(seen.description);
+    const press = async (control: ReturnType<Page['locator']>) => {
+        await control.focus();
+        await page.keyboard.press('Enter');
+    };
+    const gallery = page.getByTestId('route-photo-gallery');
+    const large = gallery.locator('.photo-large');
+    await press(thumbnails.first());
+    await expect(large).toHaveAttribute('alt', /^Bilde 1 av 2: [\d,]+\s(k?m) fra start, /);
+    await expect(large).toHaveAccessibleName(/^Bilde 1 av 2/);
+    await judge(page, 'a photo', { dialog: true });
+    await press(gallery.locator('.photo-zoom'));
+    await expect(gallery.locator('.photo-zoom')).toHaveAttribute('aria-expanded', 'true');
+    await expect(gallery.locator('.photo-zoom')).toBeFocused();
+    await page.keyboard.press('Enter');
+
+    await press(gallery.getByRole('button', { name: t('community.photos.change'), exact: true }));
+    await expect(gallery.getByRole('heading', { name: t('community.photos.change'), exact: true })).toBeFocused();
+    await page.keyboard.press('Tab');
+    const words = gallery.getByLabel(t('community.photos.describe'));
+    await expect(words).toBeFocused();
+    await expect(words).toHaveAccessibleDescription(t('community.photos.describe_why'));
+    await page.keyboard.type('Ei klopp over myra');
+    await judge(page, 'the change of a photo', { dialog: true });
+    await press(gallery.getByRole('button', { name: t('community.photos.save'), exact: true }));
+    await expect(large).toHaveAccessibleName('Ei klopp over myra');
+    await expect(gallery.locator('.photo-nav strong')).toBeFocused();
+
+    await press(gallery.getByRole('button', { name: t('community.photos.gallery') }));
+    await expect(gallery.locator('.photo-grid button').first()).toBeFocused();
+    await judge(page, 'all the photos', { dialog: true });
+    await gallery.locator('input[type=file]').setInputFiles(file);
+    await words.fill('Utsikt fra toppen');
+    await expect(large).toHaveAccessibleName('Utsikt fra toppen');
+    await judge(page, 'a photo that is to be sent', { dialog: true });
+    await press(gallery.locator('.photo-actions .primary'));
+    await expect(gallery).toBeHidden();
+    expect(asked).toEqual([{ description: 'Ei klopp over myra' }, { description: 'Utsikt fra toppen' }]);
+    await expect(thumbnails).toHaveCount(3);
+    // Back on the photo the gallery was opened from, wherever the new one puts it.
+    await expect(thumbnails.and(page.locator(':focus'))).toHaveAccessibleName(/^Ei klopp over myra/);
+
+    await press(thumbnails.nth(1));
+    await expect(large).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(gallery).toBeHidden();
+    await expect(thumbnails.nth(1)).toBeFocused();
 });

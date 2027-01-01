@@ -260,6 +260,7 @@ async fn the_route_views_texts_come_on_their_own_and_not_with_the_map_page(app: 
                         "gpx.edit.route.previous"
                             | "gpx.edit.route.next"
                             | "walk.up"
+                            | "nav.new_tab"
                             | "community.photos.photo"
                             | "community.photos.relief"
                             | "community.photos.zone"
@@ -366,7 +367,7 @@ async fn the_weathers_texts_come_on_their_own_and_not_with_the_map_page(app: App
                 .expect("valid JSON");
         for (address, groups) in [
             ("weather-texts", &["weather.chip.", "weather.sym."][..]),
-            ("weather-box-texts", &["weather.box."][..]),
+            ("weather-box-texts", &["weather.box.", "radar.key."][..]),
         ] {
             let texts = app.get(format!("{prefix}/map/{address}")).await;
             texts
@@ -557,11 +558,16 @@ async fn the_map_page_stays_small_in_every_language(app: Application) {
     // 27,169 / 27,276 / 27,487 / 28,784 bytes. Keep the same 0.5% margin.
     // The hiking map heading, help and links to the GPX tool and FAQ are also available without scripts.
     // Measured at 27,647 / 27,744 / 27,953 / 29,168 bytes after the build.
+    //
+    // What only the eye could tell is said in words as well (WCAG 2.2): what the map shows and the keys that move it, the
+    // buttons that move and turn it, the way along a followed route, and the question before a hidden zone is removed. They
+    // are needed with the map and without a network, and add some 2,200 bytes (600 compressed).
+    // Measured at 30,172 / 30,278 / 30,533 / 31,875 bytes after the build.
     const PINS: [(&str, usize); 4] = [
-        ("/kart", 27_786),
-        ("/nn/kart", 27_883),
-        ("/en/kart", 28_093),
-        ("/es/kart", 29_314),
+        ("/kart", 30_323),
+        ("/nn/kart", 30_430),
+        ("/en/kart", 30_686),
+        ("/es/kart", 32_035),
     ];
     let mut sizes = Vec::new();
     for (path, pin) in PINS {

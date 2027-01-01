@@ -184,3 +184,77 @@ it('releases a dismissed attachment and clears text as soon as the account chang
     expect(host.querySelector('textarea')!.value).toBe('');
     expect(host.querySelector('.report-thumbs img')).toBeNull();
 });
+
+it('answers an empty message at the field, with the focus there, and takes it back at the first letter', async () => {
+    const { host, send } = await open(async () => []);
+    const message = host.querySelector('textarea')!;
+    const write = async (words: string) => {
+        message.value = words;
+        message.dispatchEvent(new Event('input'));
+        await nextTick();
+    };
+    await write('  ');
+    const submit = host.querySelector<HTMLButtonElement>('[type=submit]')!;
+    expect(submit.disabled).toBe(false);
+    submit.focus();
+    send();
+    await vi.waitFor(() => expect(document.activeElement).toBe(message));
+    expect(message.getAttribute('aria-invalid')).toBe('true');
+    const line = document.getElementById(message.getAttribute('aria-describedby')!)!;
+    expect(line.textContent!.trim()).toBe(nb['routes.community.message_missing']);
+    expect(routes).not.toHaveBeenCalled();
+    await write('I');
+    expect(message.hasAttribute('aria-invalid')).toBe(false);
+    expect(message.hasAttribute('aria-describedby')).toBe(false);
+});
+
+it('keeps the focus and says what happens while it is sent, and when that fails', async () => {
+    const { host, send } = await open(async () => []);
+    const news = host.querySelector('[data-testid=route-report-news]')!;
+    expect([news.getAttribute('role'), news.textContent]).toEqual(['status', '']);
+    let answer!: (reply: unknown) => void;
+    routes.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    const submit = host.querySelector<HTMLButtonElement>('[type=submit]')!;
+    submit.focus();
+    send();
+    await vi.waitFor(() => expect(routes).toHaveBeenCalledOnce());
+    expect(news.textContent).toBe(nb['routes.community.sending']);
+    expect([submit.disabled, submit.getAttribute('aria-disabled')]).toEqual([false, 'true']);
+    // Pressed again meanwhile: it is sent once.
+    send();
+    host.querySelector<HTMLButtonElement>('[data-testid=route-report-cancel]')!.click();
+    answer({ status: 503 });
+    await vi.waitFor(() => expect(host.textContent).toContain(nb['routes.community.failed']));
+    expect(routes).toHaveBeenCalledOnce();
+    expect(host.querySelector('dialog[open]')).not.toBeNull();
+    expect(document.activeElement).toBe(submit);
+    expect(submit.hasAttribute('aria-disabled')).toBe(false);
+    expect(news.textContent).toBe('');
+});
+
+it('puts the focus on what is next when the mark or a photo is taken away, and says what came and went', async () => {
+    const { host, attach } = await open(async () => []);
+    const news = host.querySelector('[data-testid=route-report-news]')!;
+    const thumbs = () => host.querySelectorAll<HTMLButtonElement>('.report-thumbs button');
+    host.querySelector<HTMLButtonElement>('.pin-test')!.click();
+    await nextTick();
+    const unpin = host.querySelectorAll<HTMLButtonElement>('.report-pin-actions button')[1]!;
+    unpin.focus();
+    unpin.click();
+    await vi.waitFor(() => expect(document.activeElement).toBe(host.querySelector('[data-testid=route-report-pin]')));
+
+    attach();
+    await vi.waitFor(() => expect(thumbs()).toHaveLength(1));
+    expect(news.textContent).toBe(nb['routes.community.photo_added'].replace('{number}', '1'));
+    host.querySelector<HTMLInputElement>('input[type=file]')!.dispatchEvent(new Event('change'));
+    await vi.waitFor(() => expect(thumbs()).toHaveLength(2));
+    const last = thumbs()[0]!;
+    thumbs()[1]!.focus();
+    thumbs()[1]!.click();
+    await vi.waitFor(() => expect(document.activeElement).toBe(last));
+    expect(news.textContent).toBe(nb['routes.community.photo_removed']);
+    last.click();
+    await vi.waitFor(() =>
+        expect(document.activeElement).toBe(host.querySelector('[data-testid=route-report-add-photo]')),
+    );
+});

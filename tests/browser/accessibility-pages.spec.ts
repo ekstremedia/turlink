@@ -5,8 +5,8 @@
 // spec of that screen, with `judge`.
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { clippedWhenSpaced, faintControls, sideways } from './accessibility';
-import { register } from './accounts-support';
+import { clippedWhenSpaced, faintControls, reach, sideways } from './accessibility';
+import { documentationAddress, PASSWORD, register } from './accounts-support';
 import { administrator } from './administrator';
 import { databaseMissing, readMarker } from './database';
 
@@ -15,7 +15,18 @@ test.use({ viewport: { width: 320, height: 256 } });
 const nb: Record<string, string> = JSON.parse(readFileSync('lang/nb.json', 'utf8'));
 
 /** The pages anybody can open. The map and the GPX tool are judged in all their states in `accessibility.spec.ts`. */
-const OPEN = ['/', '/kart', '/ruter', '/rediger-kart', '/om', '/kilder', '/oppdateringer', '/personvern', '/vilkar'];
+const OPEN = [
+    '/',
+    '/kart',
+    '/ruter',
+    '/rediger-kart',
+    '/om',
+    '/kilder',
+    '/oppdateringer',
+    '/personvern',
+    '/vilkar',
+    '/tilgjengelighet',
+];
 const DOOR = ['/logg-inn', '/opprett-konto', '/glemt-passord', '/finnes-ikke'];
 const OWN = ['/profil', '/profil/rediger', '/venner', '/statistikk'];
 const ADMIN = ['/admin', '/admin/brukere', '/admin/brukere/ny', '/admin/turforslag', '/admin/logg'];
@@ -85,6 +96,86 @@ test.describe('signed in', () => {
     test('your own pages at 400 %', async ({ page }) => {
         await register(page, (key) => nb[key]!);
         await sweep(page, OWN);
+    });
+
+    test('a profile is changed, left and entered again at 400 % with the keyboard alone', async ({ page }) => {
+        const username = await register(page, (key) => nb[key]!);
+        const saved = () =>
+            page.waitForResponse((r) => r.url().endsWith('/account/me') && r.request().method() === 'PATCH');
+
+        // A field that saves itself: Enter is enough, and the keyboard stays in it.
+        await reach(page, '[name="weight_kg"]');
+        await page.keyboard.type('71,5');
+        const [weight] = await Promise.all([saved(), page.keyboard.press('Enter')]);
+        expect(weight.ok()).toBe(true);
+        await expect(page.locator('[name="weight_kg"]')).toBeFocused();
+        const [requests] = await Promise.all([
+            saved(),
+            reach(page, '[role="switch"]', { back: true }).then(() => page.keyboard.press('Space')),
+        ]);
+        expect(requests.ok()).toBe(true);
+
+        // A dialog is left with Escape, and the focus is back where it was opened.
+        await reach(page, '.me-out.remove');
+        await page.keyboard.press('Enter');
+        await expect(page.locator('dialog[open]')).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(page.locator('.me-out.remove')).toBeFocused();
+
+        await reach(page, '.me-edit', { back: true });
+        await page.keyboard.press('Enter');
+        await expect(page).toHaveURL('/profil/rediger');
+        await reach(page, '[name="name"]');
+        await page.keyboard.press('ControlOrMeta+A');
+        await page.keyboard.type('Kari Tastatur');
+        await reach(page, 'main [type="submit"]');
+        await page.keyboard.press('Enter');
+        await expect(page).toHaveURL('/profil');
+        await expect(page.locator('h1')).toHaveText('Kari Tastatur');
+
+        await reach(page, '.me-out:not(.remove)');
+        await page.keyboard.press('Enter');
+        await expect(page).toHaveURL('/');
+        await page.goto('/logg-inn');
+        await reach(page, '[name="email"]');
+        await page.keyboard.type(`${username}@example.com`);
+        await reach(page, '[name="password"]');
+        await page.keyboard.type('wrong');
+        await page.keyboard.press('Enter');
+        await expect(page.locator('.field-error').first()).toBeVisible();
+        await expect(page.locator('main [aria-invalid="true"]').first()).toBeFocused();
+        await reach(page, '[name="password"]');
+        await page.keyboard.press('ControlOrMeta+A');
+        await page.keyboard.type(PASSWORD);
+        await reach(page, 'main [type="submit"]');
+        await page.keyboard.press('Enter');
+        await expect(page).toHaveURL('/profil');
+    });
+
+    test('an account is made at 400 % with the keyboard alone', async ({ page }) => {
+        await page.context().setExtraHTTPHeaders({
+            'X-Forwarded-For': documentationAddress(test.info().workerIndex, 23),
+        });
+        const username = `tast${Date.now().toString(36)}${test.info().parallelIndex}`;
+        await page.goto('/opprett-konto');
+        for (const [name, text] of [
+            ['name', 'Kari Tastatur'],
+            ['username', username],
+            ['email', `${username}@example.com`],
+            ['password', PASSWORD],
+        ]) {
+            await reach(page, `[name="${name}"]`);
+            await page.keyboard.press('ControlOrMeta+A');
+            await page.keyboard.type(text!);
+        }
+        if (await page.locator('[name="terms_version"]').count()) {
+            await reach(page, '[name="terms_version"]');
+            await page.keyboard.press('Space');
+        }
+        await reach(page, 'main [type="submit"]');
+        await page.keyboard.press('Enter');
+        // The proof of work and the password's hash each take a core.
+        await expect(page).toHaveURL('/profil', { timeout: 30_000 });
     });
 
     test('the administrators’ pages at 400 %', async ({ page }) => {

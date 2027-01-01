@@ -2,12 +2,12 @@
 // command that does it, through the door, then the dashboard's figures and graphs, the users table (search, order,
 // filter, Back, the menu of a row, several accounts deleted at once), one account's page, an account made, changed and
 // deleted, and the log, at a desktop's and a phone's
-// width, with axe and the contrast check in both themes. It needs the suite's throwaway database (`account.spec.ts`
+// width, with axe and the contrast check in both themes, and the door that closes behind an open page. It needs the suite's throwaway database (`account.spec.ts`
 // says when there is none).
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { axeViolations, judge, lowContrast } from './accessibility';
-import { register } from './accounts-support';
+import { axeViolations, judge, lowContrast, reach } from './accessibility';
+import { PASSWORD, register } from './accounts-support';
 import { administrator, grant } from './administrator';
 import { databaseMissing, readMarker } from './database';
 import { watchForProblems } from './support';
@@ -51,8 +51,10 @@ async function lifecycle(page: Page) {
     await field('account.field.email').fill(`${username}@example.com`);
     await page.getByRole('button', { name: t('admin.create.submit'), exact: true }).click();
     await expect(password).toHaveText(/^\w{16}$/);
+    // The form and its button are gone: the focus is on what came, and is read out.
+    await expect(page.getByRole('group', { name: t('admin.password.label') })).toBeFocused();
     const first = await password.textContent();
-    await sound(page);
+    await judge(page, 'an account that was made');
     // Shown once: the page asked for again is the empty form.
     await page.reload();
     await expect(password).toHaveCount(0);
@@ -81,8 +83,9 @@ async function lifecycle(page: Page) {
     await expect(name).toHaveValue('Kari Endret');
     await name.fill('Kari Igjen');
     await name.blur();
-    await row.getByRole('button', { name: t('admin.user.undo') }).click();
+    await row.getByRole('button', { name: t('admin.user.undo') }).press('Enter');
     await expect(name).toHaveValue('Kari Endret');
+    await expect(name).toBeFocused();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Kari Endret');
     const gpx = field('admin.user.share_gpx');
     const was = await gpx.isChecked();
@@ -90,25 +93,29 @@ async function lifecycle(page: Page) {
     await expect(page.locator('[data-field="share_gpx"]').getByRole('status')).toContainText(t('admin.user.saved'));
     await page.reload();
     await expect(gpx).toBeChecked({ checked: !was });
-    await sound(page);
+    await judge(page, "an account's page");
 
     // A new password, after being asked; then signed out everywhere.
     await page.locator('[data-action="password"]').click();
-    await page.getByRole('button', { name: t('admin.user.new_password_confirm') }).click();
+    await page.getByRole('button', { name: t('admin.user.new_password_confirm') }).press('Enter');
     await expect(password).toHaveText(/^\w{16}$/);
+    await expect(page.getByRole('group', { name: t('admin.password.label') })).toBeFocused();
+    // The cross and the button: the walk starts on the one and ends on the other.
+    await judge(page, 'a new password', { dialog: true, fewest: 0 });
     expect(await password.textContent()).not.toBe(first);
     // The words, not the dialog's own cross, which has the same name.
     await page.getByRole('dialog').getByText(t('admin.user.close'), { exact: true }).click();
     await expect(password).toHaveCount(0);
-    await page.locator('[data-action="sign-out"]').click();
+    await page.locator('[data-action="sign-out"]').press('Enter');
     await expect(page.getByText(t('admin.notice.signed_out'))).toBeVisible();
+    await expect(page.locator('[data-action="sign-out"]')).toBeFocused();
 
     // Banned after a dialog with a note, shown only here; unbanned with one press.
     const status = page.locator('[data-detail="status"] dd');
     await page.locator('[data-action="ban"]').click();
     const banning = page.getByRole('dialog', { name: t('admin.user.ban') });
     await banning.getByLabel(t('admin.user.ban_note'), { exact: true }).fill('Første linje.\nAndre linje.');
-    await sound(page);
+    await judge(page, 'banning', { dialog: true });
     await banning.getByRole('button', { name: t('admin.user.ban'), exact: true }).click();
     await expect(status).toHaveText(t('admin.status.banned'));
     await expect(banning).toHaveCount(0);
@@ -127,7 +134,8 @@ async function lifecycle(page: Page) {
     await confirm.fill('someone_else');
     await dialog.getByRole('button', { name: t('admin.user.delete') }).click();
     await expect(dialog.getByText(t('admin.user.delete_mismatch'))).toBeVisible();
-    await sound(page);
+    await expect(confirm).toBeFocused();
+    await judge(page, 'deleting, with the wrong name', { dialog: true });
     await confirm.fill(username);
     await dialog.getByRole('button', { name: t('admin.user.delete') }).click();
     await expect(page).toHaveURL('/admin/brukere');
@@ -199,8 +207,15 @@ async function fromTheTable(page: Page) {
     await row('Dina').getByRole('checkbox').check();
     const remove = page.locator('[data-action="delete-selected"]');
     await expect(remove).toHaveText(t('admin.users.delete_selected').replace('{count}', '2'));
-    await sound(page);
-    await page.getByRole('checkbox', { name: t('admin.table.select_all') }).click();
+    await judge(page, 'the users table with two of them ticked');
+    // The bar that came with them hides nothing that has the focus (WCAG 2.4.11), and "Clear" goes with what was ticked.
+    await row('Carl').getByRole('checkbox').focus();
+    await reach(page, `tbody [role="row"]:last-child [data-action="menu"]`);
+    await reach(page, `tbody [role="row"]:first-child [data-select] input`, { back: true });
+    const everyone = page.getByRole('checkbox', { name: t('admin.table.select_all') });
+    await page.locator('[data-action="clear"]').press('Enter');
+    await expect(everyone).toBeFocused();
+    await everyone.press('Space');
     await remove.click();
     const all = page.getByRole('dialog');
     for (const letter of ['b', 'c', 'd']) await expect(all).toContainText(`@${prefix}_${letter}`);
@@ -208,12 +223,14 @@ async function fromTheTable(page: Page) {
     await count.fill('2');
     await count.press('Enter');
     await expect(all.getByText(t('admin.users.count_mismatch'))).toBeVisible();
-    await sound(page);
+    await judge(page, 'deleting several, with the wrong number', { dialog: true });
     await count.fill('3');
     await count.press('Enter');
     await expect(page.getByText(t('admin.users.empty'))).toBeVisible();
     await expect(page.getByText(t('admin.notice.deleted_selected'))).toBeVisible();
     await expect(page).toHaveURL(list);
+    // The rows and the button are gone: on to the line that says how many are left.
+    await expect(page.locator('[data-list-start]')).toBeFocused();
 }
 
 test('the door, with the link for a forgotten password, before and after it is sent', async ({ page }) => {
@@ -227,6 +244,47 @@ test('the door, with the link for a forgotten password, before and after it is s
     await forgot.click();
     await expect(page.getByRole('status')).toContainText(`${username}@example.com`);
     await judge(page, '/admin (door, link sent)');
+});
+
+/**
+ * The two hours are over: the server asks again of a browser that is not on this machine, and an open door there is the same
+ * proof as one that has not run out. `tests/admin.rs` moves the clock.
+ */
+const expire = (page: Page) => page.context().setExtraHTTPHeaders({ 'X-Forwarded-For': '203.0.113.77' });
+
+test('the door closes behind an open page: it asks over the page, and nothing typed is lost', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const { username } = await administrator(page);
+    const made = `d${username.slice(1)}`;
+    await page.goto('/admin/brukere/ny');
+    const field = (key: string) => page.getByLabel(t(key), { exact: true });
+    await field('account.field.name').fill('Kari Prøve');
+    await field('account.field.username').fill(made);
+    await field('account.field.email').fill(`${made}@example.com`);
+    await expire(page);
+    await field('account.field.email').press('Enter');
+
+    const door = page.getByRole('dialog', { name: t('admin.confirm.title') });
+    const password = door.getByLabel(t('account.field.password'), { exact: true });
+    await expect(password).toBeFocused();
+    await judge(page, 'the door over a page', { dialog: true });
+    await password.fill('not the password');
+    await password.press('Enter');
+    await expect(door.getByText(t('account.error.password_wrong'))).toBeVisible();
+    await expect(password).toBeFocused();
+    await expect(password).toHaveValue('');
+    // Not now: what was typed stands there, and the page says that nothing was done.
+    await page.keyboard.press('Escape');
+    await expect(door).toHaveCount(0);
+    await expect(field('account.field.username')).toHaveValue(made);
+    await expect(page.getByRole('alert').filter({ hasText: /\S/ })).toHaveCount(1);
+
+    await page.getByRole('button', { name: t('admin.create.submit'), exact: true }).press('Enter');
+    await password.fill(PASSWORD);
+    await password.press('Enter');
+    await expect(page.getByTestId('new-password')).toHaveText(/^\w{16}$/);
+    await expect(door).toHaveCount(0);
+    await expect(page).toHaveURL('/admin/brukere/ny');
 });
 
 for (const [device, width] of [
@@ -262,7 +320,15 @@ for (const [device, width] of [
         await expect(accounts).toHaveAttribute('aria-valuemax', '12');
         await page.locator('.admin-graph summary').first().click();
         await expect(page.locator('.admin-graph').first().locator('tbody tr')).toHaveCount(12);
-        await sound(page);
+        await judge(page, 'the dashboard');
+        // The reading has room of its own over the bars, and goes on Escape (WCAG 1.4.13).
+        await accounts.focus();
+        const reading = accounts.locator('.graph-tip');
+        const [tip, drawing] = [await reading.boundingBox(), await accounts.locator('svg').boundingBox()];
+        expect(tip!.y).toBeGreaterThanOrEqual((await accounts.boundingBox())!.y);
+        expect(tip!.y + tip!.height).toBeLessThanOrEqual(drawing!.y + 1);
+        await page.keyboard.press('Escape');
+        await expect(reading).toHaveCount(0);
 
         // A figure opens the list it counts.
         await page.locator('[data-figure="new"]').click();
@@ -301,6 +367,7 @@ for (const [device, width] of [
         await expect(page).toHaveURL('/admin/logg');
         await expect(page.getByRole('heading', { level: 1 })).toHaveText(t('admin.log.title'));
         await sound(page);
+        await judge(page, 'the log');
 
         expect(problems).toEqual([]);
     });

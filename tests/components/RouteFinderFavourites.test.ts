@@ -40,11 +40,15 @@ import { encodeRouteId, readView } from '../../resources/js/map/view-link';
 
 describe('the favourite star', () => {
     const star = (host: HTMLElement) => id(host, 'route-favourite') as HTMLButtonElement | null;
-    /** Whether the star is pressed, and what it is called. */
-    const told = (host: HTMLElement) => [star(host)?.getAttribute('aria-pressed'), star(host)?.ariaLabel];
+    /** Whether the star is pressed, its tooltip, and its name: one that changed too would be heard as "remove, pressed". */
+    const told = (host: HTMLElement) => [
+        star(host)?.getAttribute('aria-pressed'),
+        star(host)?.title,
+        star(host)?.ariaLabel,
+    ];
     const rowStar = (host: HTMLElement, n: number) => id(host, `route-row-${uuid(n)}`)!.querySelector('.route-starred');
-    const off = ['false', nb['routes.favourite.add']];
-    const on = ['true', nb['routes.favourite.remove']];
+    const off = ['false', nb['routes.favourite.add'], nb['routes.favourite.row']];
+    const on = ['true', nb['routes.favourite.remove'], nb['routes.favourite.row']];
     const listed = (n: number) => ({ id: uuid(n), saved_at: '2026-12-20T08:00:00.000Z', result: summary(n) });
 
     /** A signed-in screen whose account server answers `favourites`, noting what it was asked. */
@@ -547,6 +551,12 @@ describe('the favourites in their own tab', () => {
             await vi.waitFor(() => expect(text(other, 'route-preview-state')).toBe(nb['routes.state.not_found']));
             await settle();
             expect(previews().map(({ url }) => url.split('?')[0])).toEqual([`/api/routes/${uuid(5)}`]);
+        });
+
+        it('says in the heading that a link’s route is not there', async () => {
+            server.queue.push(reply({ message: 'api.error.not_found' }, 404));
+            const { host } = await linked(5);
+            await vi.waitFor(() => expect(text(host, 'route-preview-title')).toBe(nb['routes.preview.missing']));
         });
 
         it('retries a linked preview interrupted as the guest becomes a confirmed account', async () => {

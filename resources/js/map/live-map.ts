@@ -45,8 +45,8 @@ import { removeContours } from './contours';
 import { courseLayer, type Course } from './course';
 import { framePlaces, type Lines } from './frame';
 import { clearOf, panesOver } from './room';
-import { canMove, EASE, settled as easedOut, SMALL_MS } from '../motion';
-import { HEAT_LAYERS, HEAT_SOURCE, heatLayers } from './heat-layers';
+import { canMove, EASE, PANE_MS, settled as easedOut, SMALL_MS } from '../motion';
+import { HEAT_EDGE, HEAT_LAYERS, HEAT_SOURCE, heatLayers, rimmed } from './heat-layers';
 import { layerFade } from './layer-fade';
 import { trackPointing, type PointedTrack, type TrackWords } from './track-pointing';
 import {
@@ -63,6 +63,7 @@ import {
 import { watchLostTiles } from './lost-tiles';
 import { followContourWorkers, registerProtocols, startContours, terrainFetcher, whenContours } from './protocols';
 import { createRetry, STYLE_MS } from './retry';
+import { panStep, turnStep } from './steps';
 import { kartStrings, nameMap } from './strings';
 import { terrainFade } from './terrain-fade';
 import {
@@ -75,7 +76,7 @@ import {
 } from './style';
 import { createTileWatch } from './tile-watch';
 import type { Padding } from './trim-layers';
-import type { MapCamera } from './view';
+import type { MapAbout, MapCamera } from './view';
 
 export type BaseLayer = 'outdoor' | 'satellite';
 /** The view on show: flat (the first load, no terrain to fetch) or 3D (kart3d's terrain, tilted). */
@@ -119,6 +120,8 @@ export interface LiveMapOptions {
      * box, unless the layout has shifted it since).
      */
     onSettled?(view: Box & { zoom: number; at: { lat: number; lon: number; zoom: number } }): void;
+    /** The map has come to rest and drawn its names: what it shows now, for the words about it (`MapAbout.vue`). */
+    onRest?(about: MapAbout): void;
     /** A footprints marker was pressed: the review of that trip opens. */
     onMarker?(uuid: string): void;
     /** A press outside the line in review closes it, unless another interaction owns the map. */
@@ -231,8 +234,11 @@ export interface LiveMap {
     cutFades(): void;
     /** The hidden zones as the person drew them (never the shifted circle the cut uses), for the editor. */
     setZones(zones: ReadonlyArray<{ lat: number; lon: number; radius: number }>): void;
-    /** The circle a new zone would have, kept at the middle of the map while the person pans; `null` takes it away. */
-    setPlacing(radius: number | null): void;
+    /**
+     * The circle a new zone would have, kept at the middle of the map while the person pans; `null` takes it away. `foot` is what
+     * the bar takes of the map's foot where it would cover that middle: the middle is then that of the rest.
+     */
+    setPlacing(radius: number | null, foot?: number): void;
     /** The place at the middle of the map: where a zone being placed goes. */
     centreOfMap(): { lat: number; lon: number };
     /** The current camera pose and 2D/3D mode, for writing `/kart`'s view fragment. */
@@ -272,6 +278,10 @@ const FOLLOW_WIDTH = byZoom(3.5, 10.5);
 const WALKED_SOURCE = 'follow-walked';
 const RING_SOURCE = 'position-ring';
 const ZONE_SOURCE = 'hidden-zones';
+/** The layers of either style with names that belong to one place. */
+const NAMES = ['place-small', 'place-town', 'place-region', 'peak', 'poi', 'water-name'];
+/** The length of the equator, which is 512 px at zoom 0. */
+const EQUATOR_M = 40_075_016.686;
 /** How far beside the followed route a finger may land and still press it, in px. */
 const PRESS_PX = 14;
 /** Fit never comes in closer than this (R38). */
@@ -376,6 +386,7 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
     let gone = false;
     let zones: ReadonlyArray<{ lat: number; lon: number; radius: number }> = [];
     let placing: number | null = null;
+    let placingFoot = 0;
     /**
      * What the map draws in, from the page's tokens (`tokens.css`), read once: the same in both themes, so none is read again.
      */
@@ -536,7 +547,7 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
     const screenMiddle = () => {
         if (!map.isMoving() || (map.getPitch() === 0 && !map.getTerrain())) return map.getCenter();
         const { clientWidth, clientHeight } = map.getContainer();
-        return map.unproject([clientWidth / 2, clientHeight / 2]);
+        return map.unproject([clientWidth / 2, (clientHeight - placingFoot) / 2]);
     };
 
     /** The zones as drawn, and the circle being placed at the middle of the screen. A circle's polygon is `accuracyRing`'s. */
@@ -639,7 +650,8 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
         installBase();
         // Leave the names above every trail, with public routes below the heat trails (R30).
         const names = map.getLayer('water-name') ? 'water-name' : undefined;
-        if (added(HEAT_SOURCE, heatData())) for (const trail of heatLayers(paint.heat)) map.addLayer(trail, names);
+        if (added(HEAT_SOURCE, heatData()))
+            for (const trail of heatLayers(paint.heat, layer === 'satellite')) map.addLayer(trail, names);
         // My tracks lie under the walk's line (R41).
         if (added(TRACKS_SOURCE, linesData(tracks))) {
             map.addLayer(
@@ -917,6 +929,28 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
         });
     };
     map.on('moveend', settled);
+    /** The name nearest to the middle, of those that can be read on the map now. */
+    const nearName = () => {
+        const layers = NAMES.filter((id) => map.getLayer(id));
+        const middle = map.project(map.getCenter());
+        let [name, nearest] = [null as string | null, Infinity];
+        for (const { geometry, properties } of layers.length ? map.queryRenderedFeatures({ layers }) : []) {
+            if (geometry.type !== 'Point' || !properties.name) continue;
+            const { x, y } = map.project(geometry.coordinates as [number, number]);
+            const away = Math.hypot(x - middle.x, y - middle.y);
+            if (away < nearest) [name, nearest] = [String(properties.name), away];
+        }
+        return name;
+    };
+    let rested = true;
+    map.on('moveend', () => (rested = false));
+    map.on('idle', () => {
+        if (rested) return;
+        rested = true;
+        const { lat, lng } = map.getCenter();
+        const metresPerPixel = (EQUATOR_M * Math.cos((lat * Math.PI) / 180)) / (512 * 2 ** map.getZoom());
+        options.onRest?.({ lat, lon: lng, near: nearName(), width: metresPerPixel * host.clientWidth });
+    });
     const turnedTo = () => {
         const next = Math.round(map.getBearing() / 5) * 5;
         if (next === bearing) return;
@@ -929,7 +963,10 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
         courses.follow.turned();
         courses.chosen.turned();
     });
-    map.once('load', settled);
+    map.once('load', () => {
+        rested = false;
+        settled();
+    });
 
     // One footprint at the selected walk's start. A trip may still be loading when the map starts.
     let starts: readonly TripMarker[] = [];
@@ -981,6 +1018,14 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
     }
     // A press on the followed route, while the page asks for a goal on it. Before the tracks', which may lie under it.
     map.on('click', (event) => {
+        // While a zone is placed a press brings the place to the crosshair, for whoever cannot drag the map there (WCAG 2.5.7).
+        // The second of two is a zoom's.
+        if (placing !== null) {
+            event.preventDefault();
+            if (event.originalEvent.detail > 1) return;
+            options.onUserMove();
+            return void move([event.lngLat.lng, event.lngLat.lat]);
+        }
         const target = event.originalEvent?.target;
         if (target instanceof Element && target.closest('.map-marker')) return event.preventDefault();
         if (event.defaultPrevented) return;
@@ -1118,9 +1163,10 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
         const before = layer;
         layer = next;
         // The base layer's parts are swapped on the map the viewer made; the terrain, the tilt
-        // and what is ours are not touched.
+        // and what is ours are not touched, but for the rim that the heat has over photographs.
         removeBase(before);
         installBase();
+        map.setLayoutProperty(HEAT_EDGE, 'visibility', rimmed(layer === 'satellite'));
         installContours();
         // What the other layer lacked is not missing any more.
         lostTiles.again();
@@ -1313,16 +1359,8 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
             map.easeTo({ zoom, duration: reduced() ? 0 : 600 }, looks);
         },
 
-        pan(x, y) {
-            const step = Math.min(host.clientWidth, host.clientHeight) / 3;
-            map.panBy([x * step, y * step], { duration: reduced() ? 0 : 300 }, looks);
-        },
-
-        turn(step) {
-            // The next whole eighth. A press before the last one has come to rest counts from where the map is by then.
-            const next = step && Math.round(map.getBearing() / 45 + step * 0.9) * 45;
-            map.easeTo({ bearing: next, duration: reduced() ? 0 : 300 }, looks);
-        },
+        pan: (x, y) => panStep(map, x, y, looks),
+        turn: (step) => turnStep(map, step, looks),
 
         setMode(next) {
             if (baseDrawn && next !== mode) terrainChange.capture();
@@ -1424,8 +1462,13 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
             showZones();
         },
 
-        setPlacing(radius) {
+        setPlacing(radius, foot = 0) {
             placing = radius;
+            if (foot !== placingFoot) {
+                placingFoot = foot;
+                // The same place, in the middle of what is left. Nobody looks anywhere new (`looked`, above).
+                map.easeTo({ padding: { top: 0, right: 0, bottom: foot, left: 0 }, duration: reduced() ? 0 : PANE_MS });
+            }
             showZones();
         },
 

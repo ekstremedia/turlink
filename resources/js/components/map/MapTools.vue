@@ -7,11 +7,12 @@
 // then, and Fit in the review (it frames what is drawn, R38, and releases follow). The layers button opens the panel beside the
 // tools; it closes on a press outside, on the focus leaving it and on Escape (R35, the screen's handler). While a route is
 // followed on a phone (`bare`, R27) there are two: My position, whose navbar is away, and the layers, whose panel has the others.
-// The radar adds a tool while its controls can be shown (R54).
+// The radar adds a tool while its controls can be shown (R54). In the lowest windows (400 % zoom) the column would then reach
+// out of the map, so the panel has the others there too.
 //
-// Whoever cannot drag or use two fingers asks in the layers panel for buttons that move and turn the map (`MapPad.vue`). They
+// Whoever cannot drag or use two fingers asks in the settings for buttons that move and turn the map (`MapPad.vue`). They
 // stand under the tools, or beside them in a low window. Without them a compass joins the tools while north is not up.
-import { ref, toRef, useTemplateRef, watch } from 'vue';
+import { computed, ref, toRef, useTemplateRef, watch } from 'vue';
 import { useI18n } from '../../i18n';
 import type { MapView } from '../../map/view';
 import { useLeaving } from '../../motion';
@@ -21,7 +22,7 @@ import { closeWhenLeft } from './dismiss';
 import LayersMenu from './LayersMenu.vue';
 import LocateButton from './LocateButton.vue';
 import MapPad from './MapPad.vue';
-import { focusTestId, type ScreenUi } from './screen';
+import { focusTestId, useMedia, type ScreenUi } from './screen';
 
 const props = defineProps<{ ctl: Controller; ui: ScreenUi; view: MapView; reviewing: boolean; bare: boolean }>();
 const emit = defineEmits<{ share: [] }>();
@@ -36,8 +37,11 @@ const { shown: more, leaving } = useLeaving(() => {
     const fit = props.reviewing;
     return (full || fit) && { full, fit, locate: full && !props.reviewing && !props.bare };
 }, extra);
-/** What the layers panel has while a route is followed on a phone. The tools make room for it, and close up after it. */
-const { shown: rest, leaving: restLeaves } = useLeaving(() => !props.bare, useTemplateRef<HTMLElement>('restPart'));
+/** A map lower than the tools are, with the header over it and the actions under it. */
+const lowest = useMedia('(max-height: 303px)');
+const few = computed(() => props.bare || (lowest.value && !!props.ui.radarTool));
+/** What the layers panel has while the tools are few. They make room for it, and close up after it. */
+const { shown: rest, leaving: restLeaves } = useLeaving(() => !few.value, useTemplateRef<HTMLElement>('restPart'));
 const { shown: locate, leaving: locateLeaves } = useLeaving(
     () => props.bare,
     useTemplateRef<HTMLElement>('locatePart'),
@@ -59,10 +63,7 @@ const { shown: compass, leaving: compassLeaves } = useLeaving(
 );
 /** What is there when the page opens is there in its first picture. Only what comes later opens the column. */
 const later = ref(false);
-watch(
-    () => props.bare,
-    () => (later.value = true),
-);
+watch(few, () => (later.value = true));
 
 function exit() {
     props.ui.fullscreen = false;
@@ -204,6 +205,6 @@ function exit() {
                 @zoom="(step) => (step > 0 ? view.zoomIn() : view.zoomOut())"
             />
         </div>
-        <LayersMenu :ctl="ctl" :ui="ui" :view="view" :bare="bare" @share="emit('share')" />
+        <LayersMenu :ctl="ctl" :ui="ui" :view="view" :bare="few" @share="emit('share')" />
     </div>
 </template>

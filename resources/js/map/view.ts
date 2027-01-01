@@ -24,6 +24,14 @@ export interface MapCamera {
     mode: '2d' | '3d';
 }
 
+/** What the map shows where it stands: its middle, the name nearest to it on the map, and how many metres wide it is there. */
+export interface MapAbout {
+    lat: number;
+    lon: number;
+    near: string | null;
+    width: number;
+}
+
 export interface MapView {
     /** The place at the middle of the map, or `null` while there is no map. */
     centre(): { lat: number; lon: number } | null;
@@ -40,6 +48,10 @@ export interface MapView {
     live(): Awaited<ReturnType<typeof import('./live').startLiveMap>> | null;
     /** The ground the map showed when it last came to rest, or `null` while there is no map. */
     box: Box | null;
+    /** What it showed when it last came to rest, for the words about it (`MapAbout.vue`), or `null` before that. */
+    about: MapAbout | null;
+    /** How many px the bar of a zone being placed takes of the map's foot, where it would cover the middle; else 0. */
+    foot: number;
     /** The screen is moving to another layout, and the map has not its new size yet (`components/map/stage.ts`). */
     staging: boolean;
     /** How the map is turned, in degrees clockwise from north, in steps of a few: for what points at a place. */
@@ -95,6 +107,8 @@ const noMap = (): MapView => ({
     failed: false,
     live: () => null,
     box: null,
+    about: null,
+    foot: 0,
     staging: false,
     bearing: 0,
     zoomIn: () => {},

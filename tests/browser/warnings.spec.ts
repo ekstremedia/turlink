@@ -234,7 +234,8 @@ async function expectUnder(page: Page, under: string) {
             const at = (id: string) => layers.indexOf(id);
             return (
                 at('warnings-fill') >= 0 &&
-                at('warnings-fill') < at('warnings-edge') &&
+                at('warnings-fill') < at('warnings-casing') &&
+                at('warnings-casing') < at('warnings-edge') &&
                 at('warnings-edge') < at(under) &&
                 at('warnings-number') === at('water-name') - 1
             );
@@ -721,6 +722,44 @@ for (const [name, viewport] of [
         expect(net.foreign).toEqual([]);
     });
 }
+
+test('the focus is seen as the panel opens, also where the warnings push the days out of sight', async ({
+    page,
+    baseURL,
+}) => {
+    await warned(page, baseURL!, { weather: true, list: hazardList });
+    await openMap(page);
+    for (const [width, height, on] of [
+        [1280, 800, 'tab'],
+        [390, 844, 'tab'],
+        [640, 400, 'close'],
+        [320, 568, 'close'],
+        [320, 256, 'close'],
+    ] as const) {
+        await page.setViewportSize({ width, height });
+        // Without the weather in it the chip opens the warning itself.
+        await expect(chip(page).locator('.wx-symbol')).toBeVisible();
+        await expect(chip(page).locator('.warning-sign text')).toHaveText('3');
+        // What is seen on it, the number too, is in its name (WCAG 2.5.3).
+        expect(await axeViolations(page, '.map-weather')).toEqual([]);
+        await chip(page).focus();
+        await page.keyboard.press('Enter');
+        await expect(page.getByTestId('map-weather-warning')).toHaveCount(3);
+        const tab = forecastPanel(page).getByRole('tab').first();
+        const has = on === 'tab' ? tab : page.getByTestId('map-weather-close');
+        await expect(has, `${width}x${height}`).toBeFocused();
+        // All of it, once the sheet has come up.
+        await expect(has, `${width}x${height}`).toBeInViewport({ ratio: 1 });
+        if (width === 1280) {
+            expect(await axeViolations(page, '.wx-panel')).toEqual([]);
+            // The part that is read out when a warning comes has them in it.
+            await expect(forecastPanel(page).getByRole('status').first().getByRole('button')).toHaveCount(3);
+        }
+        await page.keyboard.press('Escape');
+        await expect(forecastPanel(page)).toHaveCount(0);
+        await expect(chip(page)).toBeFocused();
+    }
+});
 
 test('with a warning on top the panel still grows out of the chip, and its sign comes back', async ({
     page,

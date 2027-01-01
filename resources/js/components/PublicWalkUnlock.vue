@@ -76,7 +76,7 @@ async function unlock() {
 </script>
 <template>
     <form class="walk-unlock comes" autocomplete="off" @submit.prevent="unlock">
-        <h1>{{ t('walk.live') }}</h1>
+        <h1>{{ t('walk.title') }}</h1>
         <label class="field" :class="{ invalid: failure === 'wrong' }" for="walk-password">
             {{ t('walk.password') }}
             <span class="control">
@@ -99,8 +99,10 @@ async function unlock() {
             <template v-else-if="failure === 'limited'">{{ t('account.error.throttled') }}</template>
             <template v-else>{{ t('walk.unlock_failed') }}</template>
         </span>
-        <button type="submit" class="btn primary full" :disabled="unlocking">
+        <!-- Not `disabled`, which would drop the focus. A second press does nothing while the first is asked about. -->
+        <button type="submit" class="btn primary full" :aria-disabled="unlocking || undefined">
             {{ unlocking ? t('walk.unlocking') : t('walk.unlock') }}
         </button>
+        <p class="sr-only" role="status">{{ unlocking ? t('walk.unlocking') : '' }}</p>
     </form>
 </template>

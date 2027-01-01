@@ -3,10 +3,12 @@
 import { computed, inject, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from 'vue';
 import { I18N_KEY, useI18n, withMessages, type LanguageLink, type Messages } from '../../i18n';
 import '../../edit-icons';
+import { holdFocus } from '../../focus';
 import { createTripViewLoader } from '../../gpx/trip-view';
 import '../../../css/point-tools.css';
 import PublishRoute from '../PublishRoute.vue';
 import TripPageBar from '../TripPageBar.vue';
+import WalkContours from '../WalkContours.vue';
 import AppDialog from '../ui/AppDialog.vue';
 import AppIcon from '../ui/AppIcon.vue';
 import SaidLine from '../ui/SaidLine.vue';
@@ -17,7 +19,8 @@ import WalkPanel from './WalkPanel.vue';
 import '../../../css/walk-correction.css';
 
 const props = defineProps<{ name: string | null; tilesUrl: string; languages: LanguageLink[] }>();
-const emit = defineEmits<{ close: []; contribute: [] }>();
+/** `loading` as it begins again and as it ends, with the walk or without it: the page around it says so (`Trip.vue`). */
+const emit = defineEmits<{ close: []; contribute: []; loading: [now: boolean] }>();
 const page = useI18n();
 const words = shallowRef<Messages>();
 const i18n = withMessages(page, () => words.value ?? {});
@@ -28,11 +31,13 @@ provide(walkDraft, draft);
 useWalkPreview(draft);
 const { viewer, cursor, editing, saving, ready, notice, stale, dirty, range, pendingCut } = draft;
 const { busy, placing } = editing;
-const { component: TripView, failed, ensure } = createTripViewLoader();
+const { component: TripView, failed, again } = createTripViewLoader();
 const error = ref(false);
 const loaded = ref(false);
 const discard = ref(false);
-const active = computed(() => loaded.value && !!words.value && !error.value && !failed.value);
+const broken = computed(() => error.value || failed.value);
+const active = computed(() => loaded.value && !!words.value && !broken.value);
+watch([active, broken], ([there, lost]) => emit('loading', !there && !lost), { flush: 'post' });
 
 // A separate, cacheable dictionary keeps the editing labels off the trip and reader pages.
 async function editorWords(): Promise<Messages> {
@@ -42,8 +47,9 @@ async function editorWords(): Promise<Messages> {
 }
 
 // Keep the draft and its undo history mounted while a new language arrives.
+const tries = ref(0);
 watch(
-    () => page.locale,
+    [() => page.locale, tries],
     async (_, __, onCleanup) => {
         let current = true;
         onCleanup(() => (current = false));
@@ -64,23 +70,36 @@ function leave() {
 }
 function shortcut(event: KeyboardEvent) {
     if (event.defaultPrevented || !active.value || document.querySelector('dialog[open]')) return;
-    editing.shortcut(event);
+    const at = document.activeElement;
+    if (editing.shortcut(event)) void press(at, editing.settled());
 }
+/** The buttons are off while the line is worked out or saved, and "Undo" stays off when there is nothing left to undo. */
+const press = (at: EventTarget | null, work: Promise<unknown>) =>
+    holdFocus(at, work, ['[data-edit="undo"]', '[data-edit="redo"]', '[data-testid="fix-close"]']);
 function protect(event: BeforeUnloadEvent) {
     if (!dirty.value) return;
     event.preventDefault();
     event.returnValue = true;
 }
 
-onMounted(async () => {
-    window.addEventListener('keydown', shortcut);
-    window.addEventListener('beforeunload', protect);
+/** Reads the walk and fetches what shows it, or what is missing of them when somebody tries again. */
+async function start() {
+    error.value = false;
     try {
-        await Promise.all([draft.load(props.name || t('trip.page.title')), ensure()]);
+        await Promise.all([loaded.value || draft.load(props.name || t('trip.page.title')), again()]);
         loaded.value = true;
     } catch {
         error.value = true;
     }
+}
+function retry() {
+    if (!words.value) tries.value++;
+    void start();
+}
+onMounted(() => {
+    window.addEventListener('keydown', shortcut);
+    window.addEventListener('beforeunload', protect);
+    void start();
 });
 onBeforeUnmount(() => {
     window.removeEventListener('keydown', shortcut);
@@ -101,7 +120,7 @@ onBeforeUnmount(() => {
                 :aria-label="t(`gpx.edit.${key}`)"
                 :title="t(`gpx.edit.${key}`)"
                 :disabled="placing || busy > 0 || stale || !ready.track.edit[key]"
-                @click="editing[key]()"
+                @click="press($event.target, editing[key]())"
             >
                 <AppIcon :name="key === 'undo' ? 'undo-2' : 'redo-2'" :size="18" />
             </button>
@@ -123,7 +142,8 @@ onBeforeUnmount(() => {
             :save="dirty"
             :disabled="placing || !!busy || saving || stale || pendingCut"
             :hint="pendingCut ? t('walk.edit.apply_first') : undefined"
-            @click="draft.contribute()"
+            :aria-describedby="pendingCut ? 'walk-apply-first' : undefined"
+            @click="press($event.target, draft.contribute())"
         />
         <button
             v-if="active"
@@ -132,7 +152,8 @@ onBeforeUnmount(() => {
             data-testid="fix-save"
             :disabled="placing || !!busy || stale || !dirty || pendingCut"
             :title="pendingCut ? t('walk.edit.apply_first') : undefined"
-            @click="draft.save()"
+            :aria-describedby="pendingCut ? 'walk-apply-first' : undefined"
+            @click="press($event.target, draft.save())"
         >
             {{ saving ? t('walk.edit.saving') : t('walk.edit.save') }}
         </button>
@@ -143,8 +164,15 @@ onBeforeUnmount(() => {
         :data-cut="range ? (range.trim ? 'ends' : 'middle') : undefined"
         :style="range ? { '--cut-start': range.start, '--cut-end': range.end } : undefined"
     >
-        <p v-if="error || failed" class="walk-load" role="alert">{{ t('trip.page.failed') }}</p>
-        <p v-else-if="!active" class="walk-load" role="status">{{ t('trip.page.loading') }}</p>
+        <!-- Until the walk is here, with its name as the heading. -->
+        <h1 v-if="!active" class="sr-only">{{ t('trip.page.correct') }}</h1>
+        <WalkContours v-if="broken">
+            <p role="alert">{{ t('trip.page.failed') }}</p>
+            <button type="button" class="btn primary" data-testid="fix-retry" @click="retry">
+                {{ t('trip.page.retry') }}
+            </button>
+        </WalkContours>
+        <p v-else-if="!active" class="walk-load">{{ t('trip.page.loading') }}</p>
         <template v-else>
             <SaidLine :text="notice" class="walk-issue" role="alert" />
             <component

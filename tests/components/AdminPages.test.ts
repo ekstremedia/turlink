@@ -74,6 +74,9 @@ describe('the users table', () => {
     it('shows each account, with a link to its page and its dates in Norwegian time', async () => {
         const host = await usersPage();
 
+        expect(text(host.querySelector<HTMLInputElement>('input[type="search"]')!.labels![0]!)).toBe(
+            nb['admin.users.search'],
+        );
         const cells = all(host, 'tbody [role="cell"]:not([data-select])');
         expect(cells.map((cell) => cell.dataset.label)).toEqual([
             nb['account.field.name'],
@@ -321,8 +324,12 @@ describe('selecting accounts in the users table', () => {
 
         await press(boxes(host)[2]!);
         expect(boxes(host).map((box) => box.checked)).toEqual([true, false, false]);
-        await press(host.querySelector<HTMLElement>('[data-action="clear"]')!);
+        const clear = host.querySelector<HTMLElement>('[data-action="clear"]')!;
+        clear.focus();
+        await press(clear);
         expect(boxes(host).some((box) => box.checked)).toBe(false);
+        // The button goes with what was ticked.
+        expect(document.activeElement).toBe(header(host));
         expect(remove(host)).toBeNull();
 
         await press(header(host));
@@ -608,6 +615,11 @@ describe('the dashboard', () => {
         await press(accounts, 'End');
         await press(accounts, 'ArrowRight');
         expect(accounts.getAttribute('aria-valuenow')).toBe('30');
+        // Away on Escape (WCAG 1.4.13), and back with the next key.
+        await press(accounts, 'Escape');
+        expect(accounts.querySelector('.graph-tip')).toBeNull();
+        await press(accounts, 'ArrowLeft');
+        expect(accounts.querySelector('.graph-tip')!.textContent).toBe(reading());
     });
 
     it('reads the newest month after a switch from a late day, and the newest day after switching back', async () => {

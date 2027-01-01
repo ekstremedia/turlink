@@ -5,9 +5,9 @@
 // protected account on its own too, and sends the administrator back to the page they were on.
 import { router, useForm, usePage } from '@inertiajs/vue3';
 import { computed, ref, shallowRef, useId, useTemplateRef } from 'vue';
-import { errorText, focusFirstInvalid } from '../../account';
+import { errorText, focusFirstInvalid, heldVisit } from '../../account';
 import type { Account, AccountAction } from '../../admin';
-import { adminRequest } from '../../admin-requests';
+import { adminRequest, behindTheDoor } from '../../admin-requests';
 import { useI18n } from '../../i18n';
 import { useDialogDraft } from '../../dialog-draft';
 import { useLeaving } from '../../motion';
@@ -79,7 +79,11 @@ function run(action: AccountAction, on: Account) {
 /** The two that need no question: each takes something away that can be given again. */
 function send(action: AccountAction, what: string) {
     waiting.value = action;
-    router.delete(url.value + what, { preserveScroll: true, onFinish: () => (waiting.value = null) });
+    router.delete(url.value + what, {
+        preserveScroll: true,
+        onFinish: () => (waiting.value = null),
+        ...behindTheDoor(() => send(action, what)),
+    });
 }
 
 async function replacePassword() {
@@ -107,20 +111,33 @@ function close() {
     password.value = null;
 }
 
-/** What the two forms share: they close when the server took it, and stay where the page is scrolled to unless it is left. */
-function visit(action: AccountAction) {
+/**
+ * What the two forms share: they close when the server took it, and stay where the page is scrolled to unless it is left. A
+ * deleted account takes its row along, and the focus then goes to the line over the list.
+ */
+function visit(action: AccountAction, again: () => void) {
     const here = page.component;
+    const held = heldVisit(['[data-list-start]']);
     waiting.value = action;
     return {
+        ...behindTheDoor(again),
+        onStart: held.onStart,
         preserveScroll: (next: { component: string }) => next.component === here,
         onSuccess: action === 'ban' ? discardBan : close,
         onError: focusFirstInvalid,
-        onFinish: () => (waiting.value = null),
+        onFinish: () => {
+            waiting.value = null;
+            held.onFinish();
+        },
     };
 }
 
-const banAccount = () => ban.post(`${url.value}/ban`, visit('ban'));
-const deleteAccount = () => deletion.delete(url.value, visit('delete'));
+function banAccount() {
+    if (!waiting.value) ban.post(`${url.value}/ban`, visit('ban', banAccount));
+}
+function deleteAccount() {
+    if (!waiting.value) deletion.delete(url.value, visit('delete', deleteAccount));
+}
 
 defineExpose({ run, waiting });
 </script>
@@ -140,7 +157,12 @@ defineExpose({ run, waiting });
                 <SaidLine :text="failed" class="field-error" role="alert" />
                 <div class="row confirm">
                     <button type="button" class="btn outline" @click="close">{{ t('admin.user.cancel') }}</button>
-                    <button type="button" class="btn primary" :disabled="waiting !== null" @click="replacePassword">
+                    <button
+                        type="button"
+                        class="btn primary"
+                        :aria-disabled="waiting !== null"
+                        @click="replacePassword"
+                    >
                         {{ t('admin.user.new_password_confirm') }}
                     </button>
                 </div>
@@ -172,7 +194,7 @@ defineExpose({ run, waiting });
                 </div>
                 <div class="row confirm">
                     <button type="button" class="btn outline" @click="discardBan">{{ t('admin.user.cancel') }}</button>
-                    <button type="submit" class="btn danger" :disabled="ban.processing">
+                    <button type="submit" class="btn danger" :aria-disabled="ban.processing">
                         {{ t('admin.user.ban') }}
                     </button>
                 </div>
@@ -194,7 +216,7 @@ defineExpose({ run, waiting });
                 />
                 <div class="row confirm">
                     <button type="button" class="btn outline" @click="close">{{ t('admin.user.cancel') }}</button>
-                    <button type="submit" class="btn danger" :disabled="deletion.processing">
+                    <button type="submit" class="btn danger" :aria-disabled="deletion.processing">
                         {{ t('admin.user.delete') }}
                     </button>
                 </div>

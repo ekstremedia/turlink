@@ -317,6 +317,7 @@ test('an administrator walks Mark from the panel, and a restart leaves the walk 
         await expect(detail(page, 'prepared')).toHaveText(t('admin.mark.yes'), { timeout: 90_000 });
         await expect(action(page, 'start')).toBeEnabled();
         await sound(page);
+        await judge(page, 'Mark ready to walk');
 
         await page.getByLabel(t('admin.mark.route'), { exact: true }).selectOption('trollstien');
         await page.getByLabel(t('admin.mark.by_percent'), { exact: true }).fill('10');
@@ -324,6 +325,7 @@ test('an administrator walks Mark from the panel, and a restart leaves the walk 
         await expectWalking(page);
         await expect(detail(page, 'route')).toHaveText('trollstien');
         await sound(page);
+        await judge(page, 'Mark walking');
         const before = await fixes(page);
         const driver = site.driver();
 

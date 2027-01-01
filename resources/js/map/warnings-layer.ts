@@ -1,4 +1,5 @@
-// The warnings on the live map (R52). Each warned area has an edge in its level's colour, a light fill that fades as the map
+// The warnings on the live map (R52). Each warned area has an edge in its level's colour, cased in a thin dark line, for
+// the lighter levels are hardly told from the ground (WCAG 1.4.11: 3:1), a light fill that fades as the map
 // comes closer, and a sign with the level as a number, so that colour is never the only one. The kind is told apart by the
 // edge and the sign: an avalanche region has a solid edge and a round sign, a flood area dashes and a flood's word, a
 // landslide area dots and a landslide's word. For avalanche, grey is "not assessed" (–) and "unknown" (?).
@@ -35,6 +36,7 @@ const names = (source: Layer) => {
     return {
         source: `${stem}-areas`,
         fill: `${stem}-fill`,
+        casing: `${stem}-casing`,
         edge: `${stem}-edge`,
         number: `${stem}-number`,
     };
@@ -52,6 +54,15 @@ const STRETCH: [number, number] = [SIGN_PX / 2 - 1, SIGN_PX / 2 + 1];
 const CONTENT: [number, number, number, number] = [14, 10, 42, 46];
 /** How the edges differ, in widths of the line. The two hazards are often warned over the same area. */
 const DASHES: Record<Hazard, number[]> = { flood: [3, 1.5], landslide: [0.1, 2] };
+/** How much wider than the edge the line under it is. By a factor, so that the dashes of the two go together at every zoom. */
+const CASING = 1.9;
+/** The dashes of that line, in widths of its own: out past both ends of a flood's dash, as it is along the sides. */
+const CASING_DASHES: Record<Hazard, number[]> = {
+    // Three parts: the last dash and the first are one.
+    flood: [3 + (CASING - 1) / 2, 1.5 - (CASING - 1), (CASING - 1) / 2].map((length) => length / CASING),
+    // The round ends reach out by themselves.
+    landslide: DASHES.landslide.map((length) => length / CASING),
+};
 /** In ems: a flood's sign over the middle and a landslide's under it, both clear of an avalanche region's sign. */
 const OFFSET: Record<Hazard, [number, number]> = { flood: [0, -2.4], landslide: [0, 2.4] };
 
@@ -91,6 +102,15 @@ export function warningsLayer(map: Map_, words: Record<Hazard, string>, press: (
             colour('--warning-none'),
         );
 
+    /** Ink on the light levels, white on the two darkest. */
+    const contrast = () => {
+        const [ink, paper] = [colour('--warning-ink'), colour('--warning-paper')];
+        return byLevel([ink, ink, ink, paper, paper], ink);
+    };
+    /** Whether the satellite's imagery is the ground. It is dark itself, and there the two darkest levels are cased in white. */
+    let aerial = false;
+    const casingColour = () => (aerial ? contrast() : colour('--warning-ink'));
+
     function data(source: Layer) {
         const features = (wanted[source] ?? []).map(({ level, geometry }) => ({
             type: 'Feature' as const,
@@ -128,7 +148,7 @@ export function warningsLayer(map: Map_, words: Record<Hazard, string>, press: (
             12,
             0.04 * weight,
         ]);
-        map.setPaintProperty(ids.edge, 'line-opacity', 0.9 * value);
+        for (const id of [ids.casing, ids.edge]) map.setPaintProperty(id, 'line-opacity', 0.9 * value);
         map.setPaintProperty(ids.number, 'icon-opacity', value);
         map.setPaintProperty(ids.number, 'text-opacity', value);
     }
@@ -136,9 +156,14 @@ export function warningsLayer(map: Map_, words: Record<Hazard, string>, press: (
     /** Ours where they belong. A layer that stands right is left: a style that is touched draws a new frame. */
     function arrange() {
         if (!map.getStyle()) return;
-        const areas = LAYERS.flatMap((source) => [names(source).fill, names(source).edge]).filter((id) =>
-            map.getLayer(id),
-        );
+        if (!!map.getLayer('imagery') !== aerial) {
+            aerial = !aerial;
+            for (const { casing } of LAYERS.map(names))
+                if (map.getLayer(casing)) map.setPaintProperty(casing, 'line-color', casingColour());
+        }
+        const areas = LAYERS.map(names)
+            .flatMap(({ fill, casing, edge }) => [fill, casing, edge])
+            .filter((id) => map.getLayer(id));
         const signs = LAYERS.map((source) => names(source).number).filter((id) => map.getLayer(id));
         if (!areas.length) return;
         const order = map.getLayersOrder();
@@ -153,7 +178,6 @@ export function warningsLayer(map: Map_, words: Record<Hazard, string>, press: (
     function add(source: Layer) {
         const ids = names(source);
         const ring = colour('--ring');
-        const [ink, paper] = [colour('--warning-ink'), colour('--warning-paper')];
         const hazard = source === 'avalanche' ? null : source;
         map.addSource(ids.source, { type: 'geojson', data: data(source) });
         map.addLayer({
@@ -162,19 +186,27 @@ export function warningsLayer(map: Map_, words: Record<Hazard, string>, press: (
             source: ids.source,
             paint: { 'fill-color': levelColour(), 'fill-opacity': 0, 'fill-opacity-transition': fades() },
         });
-        map.addLayer({
-            id: ids.edge,
-            type: 'line',
-            source: ids.source,
-            layout: { 'line-join': 'round', ...(hazard && { 'line-cap': hazard === 'landslide' ? 'round' : 'butt' }) },
-            paint: {
-                'line-color': levelColour(),
-                'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1.2, 12, 3],
-                'line-opacity': 0,
-                'line-opacity-transition': fades(),
-                ...(hazard && { 'line-dasharray': DASHES[hazard] }),
-            },
-        });
+        const lines = [
+            { id: ids.casing, colour: casingColour(), wider: CASING, dashes: CASING_DASHES },
+            { id: ids.edge, colour: levelColour(), wider: 1, dashes: DASHES },
+        ];
+        for (const { id, colour, wider, dashes } of lines)
+            map.addLayer({
+                id,
+                type: 'line',
+                source: ids.source,
+                layout: {
+                    'line-join': 'round',
+                    ...(hazard && { 'line-cap': hazard === 'landslide' ? 'round' : 'butt' }),
+                },
+                paint: {
+                    'line-color': colour,
+                    'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1.2 * wider, 12, 3 * wider],
+                    'line-opacity': 0,
+                    'line-opacity-transition': fades(),
+                    ...(hazard && { 'line-dasharray': dashes[hazard] }),
+                },
+            });
         map.addLayer({
             id: ids.number,
             type: 'symbol',
@@ -193,8 +225,7 @@ export function warningsLayer(map: Map_, words: Record<Hazard, string>, press: (
                 'icon-color': levelColour(),
                 'icon-halo-color': ring,
                 'icon-halo-width': 1.5,
-                // Ink on the light signs, white on the two darkest.
-                'text-color': byLevel([ink, ink, ink, paper, paper], ink),
+                'text-color': contrast(),
                 'icon-opacity': 0,
                 'text-opacity': 0,
                 'icon-opacity-transition': fades(),
@@ -229,7 +260,7 @@ export function warningsLayer(map: Map_, words: Record<Hazard, string>, press: (
         // Nothing is left to take off a map that is gone.
         if (!map.getStyle()) return;
         const ids = names(source);
-        for (const id of [ids.number, ids.edge, ids.fill]) if (map.getLayer(id)) map.removeLayer(id);
+        for (const id of [ids.number, ids.edge, ids.casing, ids.fill]) if (map.getLayer(id)) map.removeLayer(id);
         if (map.getSource(ids.source)) map.removeSource(ids.source);
     }
 

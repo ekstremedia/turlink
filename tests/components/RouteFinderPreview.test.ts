@@ -24,6 +24,7 @@ import {
     mountFinder,
 } from './route-finder-support';
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
+import { DIM } from '../../resources/js/map/pointing';
 import type { ScreenUi } from '../../resources/js/components/map/screen';
 import { shareSheetSource } from '../../resources/js/components/map/share-sheet-source';
 import nb from '../../lang/nb.json';
@@ -178,7 +179,7 @@ describe('the preview', () => {
             'Avgift',
         ]);
         const credit = id(screen.host, 'route-preview')!.querySelector('[data-testid="route-credit"]')!;
-        expect(credit.textContent!.replace(/\s+/g, ' ')).toContain('Turrutebasen © Kartverket,');
+        expect(credit.textContent!.replace(/\s+/g, ' ')).toContain('Turrutebasen (ny fane) © Kartverket,');
         expect(text(screen.host, 'route-details-updated')).toContain('15. des. 2026');
         const back = id(screen.host, 'route-back')!;
         expect(back.textContent!.trim()).toBe('2 ruter');
@@ -854,6 +855,8 @@ describe('a marked route that is one line or a loop', () => {
         // To the nearest place of the route, which can be joined anywhere.
         expect(text(host, 'route-preview-going')).toMatch(/^5,9\s*km til ruten\. /);
         expect(text(host, 'route-preview-going')).toContain(nb['routes.follow.far']);
+        // The line on the map shows which way it is; who does not see it is told.
+        expect(text(host, 'route-preview-towards')).toBe('Mot sør:');
     });
 
     async function following() {
@@ -1195,7 +1198,7 @@ describe('a route in parts', () => {
 
         id(host, 'route-part-1')!.dispatchEvent(new Event('pointerenter'));
         await vi.waitFor(() => expect(inFront()).toEqual([1]));
-        expect(main()).toBe(0.5);
+        expect(main()).toBe(DIM);
 
         id(host, 'route-part-1')!.dispatchEvent(new Event('pointerleave'));
         await vi.waitFor(() => expect(inFront()).toEqual([]));

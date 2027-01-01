@@ -1,6 +1,9 @@
 {
     "web": [
         "changelog.note.map_routes",
+        "changelog.note.accessibility",
+        "changelog.note.photo_texts",
+        "changelog.note.signed_in_day",
         "changelog.note.heat_colours",
         "changelog.note.dialog_drafts",
         "changelog.note.route_pages",

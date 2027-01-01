@@ -15,6 +15,9 @@ if (!('inert' in HTMLElement.prototype))
             this.toggleAttribute('inert', !!on);
         },
     });
+// Nor does it scroll.
+if (!('scrollIntoView' in Element.prototype))
+    Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, writable: true, value: () => {} });
 
 let apps: Array<ReturnType<typeof createVaporApp>> = [];
 const appOf = new WeakMap<HTMLElement, ReturnType<typeof createVaporApp>>();

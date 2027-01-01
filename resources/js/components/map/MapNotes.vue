@@ -9,8 +9,9 @@
 // new version and no longer the files of this one (with a button that loads it).
 // A walk just saved that ends in a drive or a long standstill is offered the trimmer, once it is sent (R45). Others show the
 // walk's numbers. The trip saved and the walk discarded are the toast's (`AppToast.vue`). Each carries the contract's id where it
-// has one. A live region, so a screen reader hears a note that arrives.
-import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';
+// has one. A live region, so a screen reader hears a note that arrives, and that one alone.
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';
+import { holdFocus } from '../../focus';
 import { useI18n } from '../../i18n';
 import type { MapView } from '../../map/view';
 import { useLeavingRows } from '../../motion-places';
@@ -19,7 +20,7 @@ import { distanceKmText, runningTimeText } from '../../record/format';
 import type { Owner, TripRecord, WalkSummary as Totals } from '../../record/types';
 import AppIcon from '../ui/AppIcon.vue';
 import WalkSummary from '../WalkSummary.vue';
-import { focusTestId, type ScreenUi } from './screen';
+import { cleanedText, type ScreenUi } from './screen';
 
 const props = defineProps<{
     ctl: Controller;
@@ -29,7 +30,8 @@ const props = defineProps<{
     /** A route is followed: the bar is the two halves of `FollowPair.vue`. */
     paired: boolean;
 }>();
-const { t, path, number } = useI18n();
+const page = useI18n();
+const { t, path, number } = page;
 
 // The local distance includes hidden stretches. Pair it only with the recorder's own clock.
 const recorded = (trip: TripRecord) => `${distanceKmText(trip.distanceM, number)} · ${runningTimeText(trip.runMs)}`;
@@ -76,6 +78,8 @@ interface Note {
     id: string;
     testid?: string;
     text: string;
+    /** What a screen reader is told instead, where the text has a count that changes all the time. */
+    said?: string;
     /** A note of a situation that the screen itself ends (the permission) has no close button. */
     closable: boolean;
     /** A sign-in link, for a note that asks for one. */
@@ -95,6 +99,21 @@ interface Note {
     /** It says how things are and not that something is wrong: it waits while full screen is on (R38). */
     waits?: boolean;
 }
+
+/** The server did not answer. The note of what waits stands through each new try, which is over in a moment. */
+const stuck = ref(false);
+watch(
+    () => props.ctl.state.sync.status,
+    (status) => (stuck.value = status === 'waiting' || (status === 'sending' && stuck.value)),
+    { immediate: true, flush: 'sync' },
+);
+
+/** The position that was lost is here again. Its note goes, which is seen and not heard. */
+const found = ref(false);
+watch(
+    () => props.ctl.state.recorder.error,
+    (now, before) => (found.value = before === 'unavailable' && !now && props.ctl.state.recorder.phase !== 'idle'),
+);
 
 const notes = computed<Note[]>(() => {
     const { state } = props.ctl;
@@ -129,13 +148,14 @@ const notes = computed<Note[]>(() => {
         });
     if (props.storage !== 'memory' && !online.value && (recording || state.sync.waiting > 0)) {
         list.push({ id: 'offline', text: t('map.note.offline'), closable: false, waits: true });
-    } else if (props.storage !== 'memory' && state.sync.status === 'waiting' && state.sync.waiting > 0) {
+    } else if (props.storage !== 'memory' && stuck.value && state.sync.waiting > 0) {
         list.push({
             id: 'waiting',
             text:
                 state.sync.waiting === 1
                     ? t('map.note.upload_waiting_one', { count: 1 })
                     : t('map.note.upload_waiting', { count: state.sync.waiting }),
+            said: t('map.note.waits'),
             closable: false,
             waits: true,
         });
@@ -242,23 +262,7 @@ const notes = computed<Note[]>(() => {
             retry: true,
         });
     }
-    if (state.notes.cleaned) {
-        const { count, looked, total, stopped } = state.notes.cleaned;
-        // Written out, not looked up by a built key, so that the key check sees every text used.
-        const why =
-            stopped === 'rate-limited'
-                ? t('map.error.rate_limited')
-                : stopped === 'signin'
-                  ? t('map.error.sign_in_again')
-                  : stopped === 'failed'
-                    ? t('map.error.server')
-                    : '';
-        // One that stopped early says how far it came: the count alone would read as if it were done.
-        const far =
-            stopped && total ? t('map.zone.clean_progress', { looked: number(looked), total: number(total) }) : '';
-        const text = [t('map.zone.clean_done', { count }), far, why].filter(Boolean).join(' ');
-        list.push({ id: 'cleaned', text, closable: true });
-    }
+    if (state.notes.cleaned) list.push({ id: 'cleaned', text: cleanedText(page, state.notes.cleaned), closable: true });
     return list;
 });
 
@@ -287,20 +291,35 @@ const drawn = useLeavingRows(
     (note) => note.id,
     list,
 );
+/** The map itself, which takes the keys, or its place on the page until there is one. */
+const MAP = ['.map-canvas canvas', '.map-canvas'];
 // The tiles come by themselves too, and "Try again" goes with their note: the map takes the focus that it had.
 watch(
     () => props.view.tilesFailed,
     (failed) => {
-        if (!failed && document.activeElement?.matches('[data-testid="map-tiles-retry"]')) focusTestId('map-canvas');
+        if (failed) return;
+        void holdFocus(document.querySelector('[data-testid="map-tiles-retry"]'), nextTick(), MAP);
     },
 );
+/** A note that is closed gives the focus to the next one, or else to the walk or the button that starts one. */
+function close(event: Event, id: string) {
+    closed.value.push(id);
+    void holdFocus(event.target, nextTick(), [
+        '.map-walk-notes [data-row]:not([inert]) .map-note-close',
+        '[data-testid="map-pause"]',
+        '[data-testid="map-pair-walk"]',
+        '[data-testid="map-record"]',
+        ...MAP,
+    ]);
+}
 const visible = computed(() =>
     drawn.value.filter(({ row }) => !row.owner || row.owner === props.ctl.state.account.owner),
 );
 </script>
 
 <template>
-    <div ref="list" class="map-walk-notes" role="status">
+    <p class="sr-only" role="status">{{ found ? t('map.note.position_back') : '' }}</p>
+    <div ref="list" class="map-walk-notes" role="status" aria-atomic="false">
         <p
             v-for="{ row: note, leaving } in visible"
             :key="note.id"
@@ -309,7 +328,7 @@ const visible = computed(() =>
             :inert="leaving"
             :data-testid="note.testid"
         >
-            <span v-if="note.publish || note.trim" class="map-saved-details">
+            <span v-if="note.publish || note.trim" :id="`map-note-${note.id}`" class="map-saved-details">
                 <WalkSummary v-if="note.walk" data-testid="map-saved-summary" :walk="note.walk" compact />
                 <span v-if="note.local" data-testid="map-saved-local">{{ note.local }}</span>
                 <span v-if="note.publish" class="map-saved-actions">
@@ -340,7 +359,10 @@ const visible = computed(() =>
                     </button>
                 </span>
             </span>
-            <span v-else>{{ note.text }}</span>
+            <span v-else :id="`map-note-${note.id}`" :aria-hidden="note.said ? 'true' : undefined">{{
+                note.text
+            }}</span>
+            <span v-if="note.said" class="sr-only">{{ note.said }}</span>
             <a v-if="note.signin" class="map-note-link" :href="path('/logg-inn')">{{ t('nav.login') }}</a>
             <button
                 v-if="note.retry"
@@ -365,7 +387,8 @@ const visible = computed(() =>
                 type="button"
                 class="map-note-close"
                 :aria-label="t('nav.close')"
-                @click="closed.push(note.id)"
+                :aria-describedby="`map-note-${note.id}`"
+                @click="close($event, note.id)"
             >
                 <AppIcon name="x" :size="18" />
             </button>

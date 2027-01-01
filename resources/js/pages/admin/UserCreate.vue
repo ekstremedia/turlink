@@ -2,12 +2,13 @@
 // Makes an account for someone. The server chooses the password and answers it once; it is kept in this component alone
 // (`admin-requests.ts` says why this is not an Inertia visit). The administrator stays signed in as themself.
 import { Link } from '@inertiajs/vue3';
-import { reactive, ref } from 'vue';
+import { nextTick, reactive, ref } from 'vue';
 import { errorText, focusFirstInvalid, type AuthProps } from '../../account';
 import { adminRequest } from '../../admin-requests';
 import AccountFields from '../../components/AccountFields.vue';
 import AdminShell from '../../components/admin/AdminShell.vue';
 import NewPassword from '../../components/admin/NewPassword.vue';
+import { focusFirst } from '../../focus';
 import { useI18n, type LanguageLink } from '../../i18n';
 import SaidLine from '../../components/ui/SaidLine.vue';
 
@@ -42,6 +43,7 @@ async function submit() {
 function again() {
     made.value = null;
     Object.assign(form, { name: '', username: '', email: '' });
+    void nextTick(() => focusFirst(['.admin-form input']));
 }
 </script>
 
@@ -49,8 +51,12 @@ function again() {
     <AdminShell :languages="languages">
         <Link class="admin-link" :href="path('/admin/brukere')">{{ t('admin.create.back') }}</Link>
         <h1>{{ t('admin.create.title') }}</h1>
+        <SaidLine
+            :text="made && t('admin.create.done', { username: `@${made.username}` })"
+            role="status"
+            class="mb-2"
+        />
         <div v-if="made" class="admin-form">
-            <p role="status">{{ t('admin.create.done', { username: `@${made.username}` }) }}</p>
             <NewPassword :password="made.password" />
             <Link class="btn primary full" :href="path(`/admin/brukere/${made.id}`)">{{ t('admin.create.open') }}</Link>
             <button type="button" class="btn outline full" @click="again">{{ t('admin.create.another') }}</button>
@@ -64,7 +70,9 @@ function again() {
                 :error="error"
             />
             <SaidLine :text="failed" class="field-error" role="alert" />
-            <button type="submit" class="btn primary full" :disabled="sending">{{ t('admin.create.submit') }}</button>
+            <button type="submit" class="btn primary full" :aria-disabled="sending">
+                {{ t('admin.create.submit') }}
+            </button>
         </form>
     </AdminShell>
 </template>

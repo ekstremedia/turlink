@@ -77,7 +77,7 @@ function rowOf(entry: Favourite) {
             id,
             opens: result.id,
             title: titleOf(result, i18n),
-            source: result.community_revision ? t('routes.community.walkers') : t('routes.community.catalogue'),
+            source: result.community_revision ? t('routes.community.walkers') : undefined,
             contributed: !!result.community_revision,
             facts,
             path: pictureOf(result.drawing),
@@ -168,20 +168,23 @@ watchEffect(() => {
 
 <template>
     <div ref="root">
-        <p
-            v-if="!rows.length && !unread && favourites.list()"
+        <SaidLine
+            :text="
+                !rows.length &&
+                !unread &&
+                favourites.list() &&
+                (all.length ? t('map.finder.empty') : t('routes.favourite.empty'))
+            "
             class="map-empty route-empty"
             role="status"
             data-testid="route-favourites-empty"
-        >
-            {{ all.length ? t('map.finder.empty') : t('routes.favourite.empty') }}
-        </p>
+        />
         <div v-if="rows.length || unread" class="map-finder-group route-favourites" data-testid="map-finder-favourites">
             <h3 id="route-favourites" class="sr-only">{{ t('routes.favourite.heading') }}</h3>
             <SaidLine
                 :text="unread && t('routes.favourite.unread')"
                 class="route-state"
-                role="status"
+                role="alert"
                 data-testid="route-favourites-unread"
             />
             <button

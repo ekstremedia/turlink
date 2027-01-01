@@ -33,6 +33,7 @@ import type { HeightSource } from './terrain-heights';
 import { DRAW_LIMIT, keptPoints } from './trip-layers';
 export { DRAW_LIMIT };
 import { installHere, type AskPosition, type HereMap, type HereMarker } from './here';
+import { panStep, turnStep } from './steps';
 import { hereWords, nameMap, type GestureHints } from './strings';
 import type { SuggestLayer, SuggestMap } from './suggest-layer';
 import {
@@ -117,8 +118,21 @@ export interface TripMapOptions {
     frames?: FrameClock;
 }
 
+/** How the map stands, for the buttons that move it. */
+export interface PadView {
+    bearing: number;
+    atMinZoom: boolean;
+    atMaxZoom: boolean;
+}
+
 /** A trip on a map; `destroy` takes it all away (the map, its layers, every listener). */
 export interface TripMap {
+    /** One press of a button for moving the map (`TripPad.vue`): the visitor's own move, so that a flyover lets go of the camera. */
+    pan(x: number, y: number): void;
+    zoomBy(step: 1 | -1): void;
+    turn(step: 1 | 0 | -1): void;
+    /** Tells how the map stands, now and as it moves, until the function it returns is called. */
+    watchView(tell: (view: PadView) => void): () => void;
     /** On-demand owner tools draw transient marks on this same viewer. */
     readonly viewer: RouteViewer;
     /** Swap only the background beneath the route. A null style removes the imagery source entirely. */
@@ -514,6 +528,8 @@ export function mountTrip(engine: TripMapEngine, options: TripMapOptions): TripM
         const map = viewer.getMap();
         if (map) setHillshade(map as unknown as StyleMap, style.hillshade, state.mode);
         editLayer?.setMode(state.mode);
+        // The button's name says what a press does now. "Pause, pressed" would be heard as paused already.
+        host.querySelector('.kart3d-play')?.removeAttribute('aria-pressed');
         report();
     });
     // With no line there is nothing to play along and no graph to tie to. A route being drawn has none yet, and gets
@@ -544,6 +560,12 @@ export function mountTrip(engine: TripMapEngine, options: TripMapOptions): TripM
         const at = cursor.distance.value;
         if (at !== null && next.totals) viewer.setCursor({ distance: Math.min(at, next.totals.distanceM) * scale });
     }, clock);
+
+    /** While a place is put down its bar can lie over the credits: they can be read, and are no stop for the keyboard. */
+    function keepCredits(still: boolean) {
+        for (const credits of host.querySelectorAll<HTMLElement>('.kart3d-credits, .maplibregl-ctrl-attrib'))
+            credits.inert = still;
+    }
 
     return {
         viewer,
@@ -580,6 +602,39 @@ export function mountTrip(engine: TripMapEngine, options: TripMapOptions): TripM
             host.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
             return true;
         },
+        pan(x, y) {
+            const map = viewer.getMap();
+            if (map) panStep(map, x, y, { originalEvent: new Event('click') });
+        },
+        turn(step) {
+            const map = viewer.getMap();
+            if (map) turnStep(map, step, { originalEvent: new Event('click') });
+        },
+        zoomBy(step) {
+            // kart3d's own button, which during a flyover comes closer without letting go of it.
+            host.querySelector<HTMLButtonElement>(step > 0 ? '.kart3d-zoom-in' : '.kart3d-zoom-out')?.click();
+        },
+        watchView(tell) {
+            let stop = () => {};
+            const wait = viewer.onStyleLoad(({ map }) => {
+                stop();
+                const look = () => {
+                    const zoom = map.getZoom();
+                    tell({
+                        bearing: map.getBearing(),
+                        atMinZoom: zoom <= map.getMinZoom(),
+                        atMaxZoom: zoom >= map.getMaxZoom(),
+                    });
+                };
+                look();
+                map.on('move', look);
+                stop = () => map.off('move', look);
+            });
+            return () => {
+                wait();
+                stop();
+            };
+        },
         setPlaces(places) {
             shown = { ...shown, waypoints: places };
             const map = viewer.getMap();
@@ -591,6 +646,7 @@ export function mountTrip(engine: TripMapEngine, options: TripMapOptions): TripM
                 stopPlacement?.();
                 stopPlacement = undefined;
                 host.removeAttribute('data-placing');
+                keepCredits(false);
                 restoreCamera?.();
                 restoreCamera = undefined;
                 return true;
@@ -599,6 +655,7 @@ export function mountTrip(engine: TripMapEngine, options: TripMapOptions): TripM
             stopPlacement?.();
             stopPlacement = listenForPlace(map, moved, onPick);
             host.setAttribute('data-placing', '');
+            keepCredits(true);
             if (keepView) {
                 // Stop would refit the route and lose the spot the person just found.
                 if (viewer.getFlyover()?.playing) viewer.pause();

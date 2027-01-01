@@ -6,7 +6,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { encodeRouteId } from '../../resources/js/map/view-link';
 import { liveMapReady, metres, type Place } from './support';
 import { register } from './accounts-support';
-import { axeViolations } from './accessibility';
+import { axeViolations, judge } from './accessibility';
 import { administrator } from './administrator';
 import { databaseMissing, psqlConnection, readMarker } from './database';
 import { xsrf } from './trips-support';
@@ -80,6 +80,16 @@ async function inspectProfile(page: Page) {
     await expect(point).toBeHidden();
 }
 
+/**
+ * `judge` for the dialog of a route. Its map has the credits behind MapLibre's own button: a `summary`, which Playwright's
+ * snapshot cannot name (its name is read from the element), and of 24 px, which is what WCAG 2.5.8 asks for.
+ */
+async function judgeRoute(page: Page, where: string) {
+    const credits = page.locator('dialog[open] .maplibregl-ctrl-attrib-button');
+    await expect(credits).toHaveAccessibleName(/\S/);
+    await judge(page, where, { dialog: true, fewest: 7, apart: /maplibregl-ctrl-attrib-button/ });
+}
+
 test('review without heights has a visible slider and asks for a reason only when declining', async ({ page }) => {
     test.skip(!!databaseMissing() || !readMarker(), 'The admin test needs the suite database.');
     const { username } = await administrator(page);
@@ -122,6 +132,41 @@ test('review without heights has a visible slider and asks for a reason only whe
     await expect(dialog).not.toBeVisible();
     const submission = await page.request.get('/account/contributed-routes/' + id);
     expect((await submission.json()).status).toBe('rejected');
+});
+
+test('the queue and its dialogs by keyboard, judged in both themes', async ({ page }) => {
+    test.skip(!!databaseMissing() || !readMarker(), 'The admin test needs the suite database.');
+    test.setTimeout(90_000);
+    // Colours change at once when the theme does: the contrast check would otherwise read them halfway.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const { username } = await administrator(page);
+    const title = 'Lyngstien ' + username;
+    await submit(page, title, false, false);
+    await page.goto('/admin/turforslag?q=' + username);
+    const box = page.getByRole('checkbox', { name: new RegExp(title) });
+    // Two versions of one route have the same title: the name says which, whose and when.
+    await expect(box).toHaveAccessibleName(new RegExp('@' + username));
+    await box.press('Space');
+    await judge(page, 'the queue with one ticked');
+    await page.getByRole('button', { name: t('admin.reviews.bulk').replace('{count}', '1') }).press('Enter');
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText(title);
+    await judge(page, 'approving several', { dialog: true, fewest: 1 });
+    await page.keyboard.press('Escape');
+    // At once, as quick fingers do: the dialog that closes does not take the next one with it.
+    await page.getByRole('button', { name: title, exact: true }).press('Enter');
+    await expect(dialog.getByTestId('review-scrub')).toBeEnabled();
+    await expect(dialog.getByTestId('trip-play')).toBeEnabled();
+    await judgeRoute(page, 'a route under review');
+    const reject = dialog.getByRole('button', { name: t('admin.reviews.reject'), exact: true });
+    await reject.press('Enter');
+    await dialog.getByRole('textbox', { name: t('admin.reviews.reason') }).fill('Please check this turn.');
+    await judgeRoute(page, 'declining it');
+    await reject.press('Enter');
+    await expect(page.getByRole('status').filter({ hasText: t('admin.reviews.done.reject') })).toBeVisible();
+    // The row it was opened from is gone: on to the choice of what to see.
+    await expect(page.locator('tbody tr')).toHaveCount(0);
+    await expect(page.getByLabel(t('admin.reviews.status'), { exact: true })).toBeFocused();
 });
 
 test('select a known route directly, find the approval and open its editor or add its author', async ({
@@ -322,7 +367,9 @@ test('inspect the map and notes, then approve the checked row from the list', as
         await expect.poll(offset).toBeGreaterThan(40);
         await place.click();
         await expect.poll(offset).toBeLessThan(2);
-        await expect(place).toHaveAccessibleName(t('admin.reviews.show_place').replace('{name}', 'North'));
+        // Its name is the words on it, with the kind and the note.
+        await expect(place).toHaveAccessibleName(/North/);
+        await expect(place).toHaveAccessibleDescription(t('admin.reviews.show_place').replace('{name}', 'North'));
         await scrub.press('Home');
         await expect(pin).toHaveAttribute('aria-pressed', 'false');
         await dialog.getByTestId('review-fit').click();
@@ -425,6 +472,14 @@ test('inspect the map and notes, then approve the checked row from the list', as
         await expect(report).toBeInViewport({ ratio: 1 });
         expect(await report.boundingBox()).toMatchObject({ x: 0, y: 0, width: 390, height: 844 });
         await expect(report.getByTestId('route-report-submit')).toBeInViewport({ ratio: 1 });
+        // The date is several stops in one field.
+        const apart = /maplibregl-ctrl-attrib-button|route-report-observed/;
+        await judge(reader, 'reporting on a route', { dialog: true, apart });
+        await reader.getByTestId('route-report-submit').press('Enter');
+        await expect(reader.getByTestId('route-report-message')).toBeFocused();
+        await expect(reader.getByTestId('route-report-message')).toHaveAccessibleDescription(
+            t('routes.community.message_missing'),
+        );
         await reader.getByTestId('route-report-category').selectOption('danger');
         const reportMap = report.locator('canvas.maplibregl-canvas');
         const audience = report.getByRole('group', { name: t('routes.community.audience') });

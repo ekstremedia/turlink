@@ -89,11 +89,6 @@
     font-size: 0.9375rem;
     line-height: 1.4;
 }
-.me-name [data-detail='username'] {
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-}
 .me-private {
     display: inline-flex;
     align-items: center;

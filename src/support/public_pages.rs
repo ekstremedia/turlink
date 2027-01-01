@@ -43,6 +43,8 @@ pub enum PublicPage {
     Privacy,
     /// The agreement for using the service.
     Terms,
+    /// What works without a mouse or without seeing the map, and what does not yet.
+    Accessibility,
 }
 
 impl PublicPage {
@@ -50,7 +52,7 @@ impl PublicPage {
     pub const ROUTE: &str = "/ruter/{slug}";
 
     /// Every public page, in the order the sitemap has them.
-    pub const ALL: [PublicPage; 9] = [
+    pub const ALL: [PublicPage; 10] = [
         Self::Front,
         Self::Map,
         Self::Routes,
@@ -60,6 +62,7 @@ impl PublicPage {
         Self::Changelog,
         Self::Privacy,
         Self::Terms,
+        Self::Accessibility,
     ];
 
     /// Its address in Bokmål, which `Locale::path` and `Locale::url` put a language before.
@@ -74,6 +77,7 @@ impl PublicPage {
             PublicPage::Changelog => "/oppdateringer",
             PublicPage::Privacy => "/personvern",
             PublicPage::Terms => "/vilkar",
+            PublicPage::Accessibility => "/tilgjengelighet",
         }
     }
 
@@ -89,6 +93,7 @@ impl PublicPage {
             PublicPage::Changelog => locale.t("meta.changelog.title"),
             PublicPage::Privacy => locale.t("meta.privacy.title"),
             PublicPage::Terms => locale.t("meta.terms.title"),
+            PublicPage::Accessibility => locale.t("meta.accessibility.title"),
         }
     }
 
@@ -104,6 +109,7 @@ impl PublicPage {
             PublicPage::Changelog => locale.t("meta.changelog.description"),
             PublicPage::Privacy => locale.t("meta.privacy.description"),
             PublicPage::Terms => locale.t("meta.terms.description"),
+            PublicPage::Accessibility => locale.t("meta.accessibility.description"),
         }
     }
 
@@ -133,8 +139,8 @@ pub struct FootLink {
 }
 
 /// The ways on from the foot of `page`, in the same order everywhere, so that each page can be found from every other (WCAG
-/// 2.4.5 and 3.2.3). Two are left out. `/teknologi` is hidden on purpose. The front page does not name the routes, which would
-/// give its links a third row on a phone: every page it leads to does.
+/// 2.4.5 and 3.2.3). `/teknologi` is hidden on purpose and never here. The front page names neither the
+/// routes nor this page's subject, accessibility, which would give its links a third row on a phone: every page it leads to does.
 pub fn foot_links(page: PublicPage, locale: Locale) -> Vec<FootLink> {
     [
         (PublicPage::Gpx, "nav.gpx"),
@@ -144,9 +150,10 @@ pub fn foot_links(page: PublicPage, locale: Locale) -> Vec<FootLink> {
         (PublicPage::Sources, "sources.heading"),
         (PublicPage::Privacy, "nav.about_privacy"),
         (PublicPage::Terms, "nav.about_terms"),
+        (PublicPage::Accessibility, "nav.about_accessibility"),
     ]
     .into_iter()
-    .filter(|(to, _)| page != PublicPage::Front || *to != PublicPage::Routes)
+    .filter(|(to, _)| page != PublicPage::Front || !matches!(to, PublicPage::Routes | PublicPage::Accessibility))
     .map(|(to, label)| FootLink {
         href: locale.path(to.path()),
         label: locale.t(label),

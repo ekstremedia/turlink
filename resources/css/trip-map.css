@@ -108,6 +108,7 @@
     padding: var(--tools-top) 10px 0;
 }
 .map-host .kart3d-rail,
+.trip-pad .map-pad,
 .point-dock,
 .dock-surface {
     background: var(--base);
@@ -117,6 +118,7 @@
         0 1px 4px #061b1733;
 }
 .map-host .kart3d-rail,
+.trip-pad .map-pad,
 .point-dock {
     font-family: var(--font);
     width: fit-content;
@@ -124,44 +126,30 @@
     border-radius: 18px;
     color: var(--ink);
 }
-/* Only visible buttons fill rows. Touch, satellite credits and camera reset all change the count. */
+/* Only visible buttons fill rows. Satellite credits, camera reset and the pad (trip-pad.css) change the count. One column where
+   all of them fit (`--column`: 44 px each and 12 px around them), and otherwise no more than `--rows`, so that the last column
+   is not almost empty: nine are five and four, or three by three where five rows have no room. */
 .map-host .kart3d-rail {
+    --room: calc(var(--tools-height) - var(--pad-room, 0px));
+    --column: 408px;
+    --rows: clamp(144px, (var(--room) - 231px) * 1000, 232px);
     anchor-name: --trip-rail;
     position: relative;
     align-self: center;
-    max-height: var(--tools-height);
+    max-height: max(min(var(--rows), var(--room)), min((var(--room) - var(--column) + 1px) * 1000, var(--room)));
     display: grid;
     grid-auto-flow: column;
     grid-template-rows: repeat(auto-fit, 44px);
     gap: 0;
     backdrop-filter: none;
 }
-/* A mouse gives the viewer at least eight buttons. Avoid an almost empty second column
-   when one more row would have fit all of them. */
-@media (pointer: fine), (hover: hover) {
-    @container kart3d (height < 398px) {
-        .map-host .kart3d-rail {
-            max-height: min(232px, var(--tools-height));
-        }
-    }
-    @container kart3d (height < 442px) {
-        .map-host .kart3d-rail:has(.gpx-layer-tools) {
-            max-height: min(232px, var(--tools-height));
-        }
-    }
-    /* Balance nine controls in two or three columns above a wide playback dock. */
-    @media (width >= 920px) {
-        @container kart3d (width < 784px) and (height < 570px) {
-            .map-host .kart3d-rail:has(.gpx-layer-tools) {
-                max-height: min(232px, var(--tools-height));
-            }
-        }
-        @container kart3d (width < 876px) and (height < 394px) {
-            .map-host .kart3d-rail:has(.gpx-layer-tools) {
-                max-height: min(144px, var(--tools-height));
-            }
-        }
-    }
+.map-host .kart3d-rail:has(.gpx-layer-tools) {
+    --column: 452px;
+    --rows: 232px;
+}
+/* kart3d leaves zoom to two fingers on a touch screen. Whoever has one to spare needs the buttons. */
+.map-host .kart3d-rail .kart3d-zoom {
+    display: inline-flex;
 }
 .kart3d-rail .kart3d-button {
     border-radius: 10px;
@@ -283,6 +271,12 @@
     background-position: center;
     background-clip: padding-box;
 }
+/* MapLibre's is a black picture, which a system that sets the colours would put on black. On both maps. */
+@media (forced-colors: active) {
+    .maplibregl-ctrl-attrib-button {
+        forced-color-adjust: none;
+    }
+}
 
 /*
  * A trip's page on a phone (R49): our own play row stands under the map (`TripPlayRow.vue`), so kart3d's play panel and its
@@ -374,7 +368,9 @@
         linear-gradient(var(--ink), var(--ink)) center / 100% 2px no-repeat;
     filter: drop-shadow(0 0 2px var(--base));
 }
-.map-host[data-placing] :is(.kart3d-dock, .kart3d-follow, .kart3d-rail) {
+/* The button for the pad stays, for whoever cannot drag the map to the place. So does the imagery's credit. */
+.map-host[data-placing] :is(.kart3d-dock, .kart3d-follow),
+.map-host[data-placing] .kart3d-rail > :not(.trip-pad-switch, .gpx-credit) {
     display: none;
 }
 

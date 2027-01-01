@@ -511,6 +511,8 @@ describe('the chip and the danger warnings', () => {
         expect(screen.chip()!.getAttribute('aria-label')).toBe(`${SAID}. Været her: 3° 0,3 mm. Lett regn`);
         screen.ui.warnedHere = sign(4, 2);
         await vi.waitFor(() => expect(marks(screen.chip()!)[0]!.querySelector('text')?.textContent).toBe('2'));
+        // The number is among what is seen on the chip, and so in its name: who speaks to the page says what stands there.
+        expect(screen.chip()!.getAttribute('aria-label')).toBe(`${SAID}. Været her: 3° 0,3 mm 2 varsler. Lett regn`);
         // The forecast, not the warning: the panel starts with it (`WeatherBox.test.ts`).
         screen.chip()!.click();
         await vi.waitFor(() => expect(screen.ui.weatherOpen).toBe(true), { timeout: 3000 });
@@ -535,6 +537,8 @@ describe('the chip and the danger warnings', () => {
         expect(screen.chip()!.textContent!.trim()).toBe('');
         expect(marks(screen.chip()!)).toHaveLength(1);
         expect(screen.chip()!.getAttribute('aria-label')).toBe(SAID);
+        screen.ui.warnedHere = sign(3, 2);
+        await vi.waitFor(() => expect(screen.chip()!.getAttribute('aria-label')).toBe(`2 varsler. ${SAID}`));
         screen.chip()!.click();
         expect(opened).toEqual(['warning']);
         expect(net.weather()).toEqual([]);

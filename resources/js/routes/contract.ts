@@ -72,6 +72,9 @@ const bounds = (value: unknown): value is [number, number, number, number] =>
     value[0] <= value[2] &&
     value[1] <= value[3];
 
+/** The language of the page that something was written on. An answer of an older server does not say it. */
+const locale = optional(text);
+
 const activity = oneOf('walking', 'skiing', 'cycling', 'paddling', 'riding', 'snowshoeing', 'climbing', 'other');
 /** One of the activities the catalogue is searched by. */
 export type Activity = Checked<typeof activity>;
@@ -229,6 +232,7 @@ const community = shape({
     suitable: list(text),
     access: text,
     changes: text,
+    locale,
     credit: nullable(shape({ title: text, author: nullable(text), licence: text })),
 });
 
@@ -266,6 +270,7 @@ export const historyAnswer = shape({
             editor: nullable(text),
             published_at: publicationTime,
             changes: text,
+            locale,
         }),
         50,
         1,
@@ -280,6 +285,7 @@ export const reportAnswer = shape({
         shape({
             category: oneOf('info', 'danger', 'obstruction', 'correction'),
             message: text,
+            locale,
             observed_on: text,
             photo_ids: optional(list(publicId, 3)),
             expires_on: nullable(text),

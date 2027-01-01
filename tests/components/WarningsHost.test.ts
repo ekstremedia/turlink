@@ -132,7 +132,10 @@ describe('the warnings on the map screen', () => {
         const { by, fake } = mount();
         await later(0);
         expect(by('map-warnings-fetching')).toBeNull();
+        // The box that is read out is there before its words: one that comes with them is not.
+        const boxes = [...document.querySelectorAll('[role="status"]')];
         await later(1_000);
+        expect(boxes).toContain(by('map-warnings-fetching')!.closest('[role="status"]'));
         expect(by('map-warnings-fetching')!.textContent).toContain(nb['map.warnings.fetching']);
 
         answer(Response.json(answerList()));
@@ -518,10 +521,8 @@ describe('the flood and landslide warnings on the map', () => {
             nb['warnings.landslide.no_area'],
         ]);
         expect(document.querySelectorAll('[data-testid="map-warnings-read"]')).toHaveLength(1);
-        expect(screen.ui.warnedHere!.rows.map((row) => row.place)).toEqual([
-            `Deler av Østlandet · ${nb['warnings.no_map_area']}`,
-            `Deler av Østlandet · ${nb['warnings.no_map_area']}`,
-        ]);
+        const row = { area: { text: 'Deler av Østlandet', lang: 'nb' }, place: nb['warnings.no_map_area'] };
+        expect(screen.ui.warnedHere!.rows).toEqual([expect.objectContaining(row), expect.objectContaining(row)]);
         expect(screen.say).not.toHaveBeenCalled();
 
         screen.by('map-warnings-read')!.click();
@@ -554,7 +555,7 @@ describe('the flood and landslide warnings on the map', () => {
         // Six in the morning in Norway on the 25th.
         vi.setSystemTime(Date.parse('2026-12-25T05:00:00Z'));
         await later(1_000);
-        expect(screen.ui.warnedHere!.rows.map((row) => row.place)).toEqual(['Deler av Østlandet · til kl. 06:59']);
+        expect(screen.ui.warnedHere!.rows.map((row) => row.place)).toEqual(['til kl. 06:59']);
         expect(screen.ui.warnedHere!.sign!.said).toContain('til kl. 06:59');
     });
 });

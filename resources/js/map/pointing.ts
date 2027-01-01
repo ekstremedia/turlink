@@ -5,10 +5,11 @@
 /** How long it takes to come forward, step back and return. */
 export const FADE_MS = 180;
 /**
- * How strong the others are while some are in front: they fade a bit and can still be read. Over the photograph they keep
- * a casing at every zoom, which shines, so they step further back there.
+ * How strong the others are while some are in front: they fade a bit and can still be read, a route's line at 3:1 against the
+ * woods and the open ground of our map (WCAG 1.4.11). Over the photograph they keep a casing at every zoom, which shines, so
+ * they step further back there.
  */
-export const DIM = 0.5;
+export const DIM = 0.75;
 export const AERIAL_DIM = 0.34;
 /** What is this near the nearest one, in px, is not clearly farther: what is in front stays in front. */
 export const SHARE_PX = 3;

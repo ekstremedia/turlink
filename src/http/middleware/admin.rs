@@ -7,12 +7,11 @@
 
 use hyper::Uri;
 use laravel::auth::Auth;
-use laravel::http::{Next, Request, Response, StatusCode, middleware};
+use laravel::http::{Next, Request, Response, middleware};
 use laravel::inertia;
 use laravel::prelude::*;
 use laravel::rate_limit::{self, Limit};
 use serde::{Deserialize, Serialize};
-use serde_json::json;
 
 use crate::http::handlers::admin::confirmations;
 use crate::http::middleware::account::to_login;
@@ -20,7 +19,6 @@ use crate::http::middleware::recent_sign_in;
 use crate::models::User;
 use crate::support::Locale;
 use crate::support::dev_site;
-use crate::support::locale::text_key;
 
 /// How long a confirmation holds on a device, in seconds: two hours, however busy.
 pub const CONFIRMATION: i64 = 2 * 60 * 60;
@@ -96,9 +94,10 @@ fn local_panel(request: &Request, user: &User) -> bool {
 }
 
 /// Outside local development the request needs a live confirmation of this account. Otherwise nothing is
-/// done. A page visit is sent to the confirm page, and so is a write, with a notice that says to confirm
-/// again; a JSON client gets `423` with that text key and the confirm page's address. The door remembers
-/// the page to come back to.
+/// done. A page visit is sent to the confirm page, and so is a plain form, with a notice that says to confirm
+/// again. What a page of the panel sends while it stays open (JSON, an Inertia write, a reload of some of its
+/// props) gets `423` ([`confirmations::locked`]): the page asks in a dialog and sends the same again, so that nothing
+/// typed is lost. The door remembers the page to come back to.
 ///
 /// It runs behind [`admins_only`], which has already refused everybody else.
 #[middleware]
@@ -123,31 +122,34 @@ pub async fn confirmed_only(
     }
 
     let reading = request.method().is_safe();
-    let json = request.expects_json();
+    let stays = request.expects_json()
+        || (request.header("x-inertia").is_some()
+            && (!reading || request.header("x-inertia-partial-component").is_some()));
     // Where the person was: the address of a page visit, and for a write or a fetch the page that sent it.
-    let from = if reading && !json {
+    let from = if reading && !stays {
         Some(request.uri().clone())
     } else {
         request
             .header("referer")
             .and_then(|referer| referer.parse::<Uri>().ok())
     };
-    match from.as_ref().and_then(|from| within_panel(locale, from)) {
+    let page = from.as_ref().and_then(|from| within_panel(locale, from));
+    let asks_itself = stays && page.is_some();
+    match page {
         Some(page) => session.put(RETURN_TO, page),
         None => session.forget(RETURN_TO),
     }
 
-    let confirm = locale.path(confirmations::PATH);
-    // A script goes to the confirm page itself, and finds the same notice there as a form's visit.
-    if !reading {
+    // A script outside the panel (the map) goes to the confirm page itself, and finds the same notice there as a
+    // form's visit. A page of the panel stays, and would show it after the change had been saved.
+    if !reading && !asks_itself {
         inertia::flash("notice", "admin.confirm.again")?;
     }
-    if json {
-        let body = json!({ "message": text_key("admin.confirm.again"), "confirm": confirm });
-        return Ok((StatusCode::LOCKED, Json(body)).into_response());
+    if stays {
+        return confirmations::locked(locale, &user).await;
     }
 
-    Ok(Redirect::to(confirm).into_response())
+    Ok(Redirect::to(locale.path(confirmations::PATH)).into_response())
 }
 
 /// The guard of Mark's routes, on top of the two above: anywhere but on a developer's own site

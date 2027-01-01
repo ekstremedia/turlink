@@ -7,7 +7,8 @@
 // link that leaves the page: while a walk is kept it asks first). A trip that exists on this device only has neither: the server
 // has no page of it, and nothing to share. A trip that could not be read says so once, in the toast, and the review closes. "Trim
 // turen" turns the controller at the foot into the trimmer (`TrimHost.vue`), and the card then leaves its numbers to it.
-import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';
+import { giveFocus, holdFocus } from '../../focus';
 import { useI18n } from '../../i18n';
 import { useDialogDraft } from '../../dialog-draft';
 import { useLeaving } from '../../motion';
@@ -172,6 +173,8 @@ watch(
         deleting.value = false;
     },
 );
+/** The field and the button are off while the name is saved. A name that was not saved leaves the dialog open. */
+const submitRename = () => void holdFocus(document.activeElement, saveRename());
 async function saveRename() {
     const uuid = trip.value?.uuid;
     if (!uuid || !nameOk.value) return;
@@ -205,6 +208,13 @@ async function confirmDelete() {
     }
     focusTestId('map-find');
 }
+
+/** The entry of the menu that opened a dialog is gone when the dialog closes: the keyboard goes on from the menu's button. */
+watch([renaming, deleting], (open) => {
+    const uuid = trip.value?.uuid;
+    if (!uuid || open.includes(true)) return;
+    void nextTick(() => giveFocus([`[data-testid="map-trip-menu-${uuid}"]`], { preventScroll: true }));
+});
 
 /** Escape closes the trip's menu first, and gives the focus back to its button; the screen's handler takes the next step. */
 function onKey(event: KeyboardEvent) {
@@ -382,7 +392,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
         </section>
 
         <AppDialog :open="renaming" :title="t('map.trips.rename')" @close="dismissRename">
-            <form class="map-dialog" @submit.prevent="saveRename">
+            <form class="map-dialog" @submit.prevent="submitRename">
                 <label class="map-field">
                     <span>{{ t('map.trips.rename_label') }}</span>
                     <input

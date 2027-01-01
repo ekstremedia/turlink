@@ -617,3 +617,13 @@ export async function touchDrag(page: Page, from: { x: number; y: number }, by: 
     await touch('touchEnd', 1);
     await session.detach();
 }
+
+/** Asks in the map's settings for the buttons that move, turn and zoom it (`MapPad.vue`), and gives them. */
+export async function askForPad(page: Page) {
+    await page.getByTestId('map-menu').click();
+    await page.getByTestId('map-menu-settings').click();
+    await page.getByTestId('map-setting-pad').check();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('dialog[open]')).toHaveCount(0);
+    return page.getByTestId('map-pad');
+}

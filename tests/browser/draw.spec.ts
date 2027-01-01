@@ -410,7 +410,8 @@ test.describe('drawing with the mouse', () => {
         await tool(page, 'tool-translate').click();
         await tool(page, 'tool-select').click();
         await expect(tool(page, 'tip')).toContainText('Dra en ramme');
-        await expect(tool(page, 'tip')).not.toContainText('grafen');
+        // The graph is there on a small screen too, and is the way to a point without a mouse.
+        await expect(tool(page, 'tip')).toContainText('piltastene på grafen');
 
         // With the room back, the graph is whole again, with the same note under it.
         await page.setViewportSize({ width: 1280, height: 800 });

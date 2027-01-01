@@ -106,18 +106,21 @@ describe('moving a saved walk point or marker', () => {
         { ...start, uuid: 'second', only_for_me: true, show_near_ends: false },
     ];
 
-    async function open() {
+    const answer = () => ({
+        status: 200,
+        body: {
+            revision: 'original',
+            trip: { name: 'Walk' },
+            track: { count: 3, lat: [60, 60, 60], lon: [10, 10.01, 10.02], t: [1000, 6000, 11000] },
+            places: structuredClone(places),
+        },
+    });
+
+    async function open(load = true) {
         zones.mockReset().mockResolvedValue([]);
         const current = vi.fn(() => true);
-        const review = vi.fn<ReviewApi['review']>().mockResolvedValueOnce({
-            status: 200,
-            body: {
-                revision: 'original',
-                trip: { name: 'Walk' },
-                track: { count: 3, lat: [60, 60, 60], lon: [10, 10.01, 10.02], t: [1000, 6000, 11000] },
-                places: structuredClone(places),
-            },
-        });
+        const review = vi.fn<ReviewApi['review']>();
+        if (load) review.mockResolvedValueOnce(answer());
         const close = vi.fn();
         const draft = createWalkDraft(
             {
@@ -129,11 +132,12 @@ describe('moving a saved walk point or marker', () => {
                 draft: ref(false),
                 done: vi.fn(),
                 editWalk: vi.fn(),
+                shown: vi.fn(),
             },
             createI18n(() => ({ locale: 'nb', messages: nb })),
             close,
         );
-        await draft.load('Walk');
+        if (load) await draft.load('Walk');
         return { close, draft, editing: draft.editing, current, review };
     }
 
@@ -158,6 +162,85 @@ describe('moving a saved walk point or marker', () => {
             action: 'selection',
             moves: [{ index: 1, lat: 60, lon: 10.016 }],
         });
+        draft.dispose();
+    });
+
+    it('moves a point with the arrow keys, a press a metre and a run of them one step back', async () => {
+        const { draft, editing, review } = await open();
+        const key = (key: string, shiftKey = false) =>
+            editing.pointKey(new KeyboardEvent('keydown', { key, shiftKey, cancelable: true }));
+        const metres = () => (draft.ready.value!.track.lat[1]! - 60) * 111_320;
+        expect(key('ArrowUp')).toBe(false);
+        editing.select(1);
+        // The presses that come while the line is worked out are not lost.
+        expect(key('ArrowUp')).toBe(true);
+        expect(key('ArrowUp')).toBe(true);
+        expect(key('ArrowUp', true)).toBe(true);
+        await editing.settled();
+        expect(metres()).toBeCloseTo(12, 1);
+        expect(draft.ready.value!.track.lon[1]).toBeCloseTo(10.01, 9);
+        expect(editing.selected.value).toBe(1);
+        expect(draft.dirty.value).toBe(true);
+        expect(editing.announcement.value).toBe('Punkt 2 flyttet 11 m nord.');
+        expect(draft.ready.value!.track.edit.undo).toBe(1);
+
+        // Another point is a step of its own, and so is a name given in between.
+        editing.select(0);
+        expect(await editing.nudge('east')).toBe(true);
+        expect(draft.ready.value!.track.edit.undo).toBe(2);
+        expect(await editing.details('Lake', '')).toBe(true);
+        expect(await editing.nudge('east')).toBe(true);
+        expect(draft.ready.value!.track.edit.undo).toBe(4);
+        for (let left = 4; left; left--) expect(await editing.undo()).toBe(true);
+        expect(draft.dirty.value).toBe(false);
+        expect(editing.selected.value).toBe(0);
+        expect(metres()).toBe(0);
+        expect(review).toHaveBeenCalledOnce();
+        draft.dispose();
+    });
+
+    it('moves no point with the keys while a cut waits, several are picked or a place is what moves', async () => {
+        const { draft, editing } = await open();
+        const key = (key: string) => editing.pointKey(new KeyboardEvent('keydown', { key, cancelable: true }));
+        editing.select(1);
+        editing.togglePoint(2);
+        expect(key('ArrowUp')).toBe(false);
+        expect(await editing.nudge('north')).toBe(false);
+        editing.select(1);
+        draft.range.value = { first: 1, last: 2, start: '', end: '', trim: true };
+        expect(await editing.nudge('north')).toBe(false);
+        draft.range.value = null;
+        editing.setTool('translate');
+        expect(key('ArrowUp')).toBe(false);
+        expect(key('Insert')).toBe(false);
+        expect(draft.step.value).toBe(0);
+        draft.dispose();
+    });
+
+    it('selects the next point when one is removed, and waits for the line to be worked out', async () => {
+        const { draft, editing, review } = await open();
+        editing.select(2);
+        review.mockResolvedValueOnce({ status: 200, body: { preview: { count: 2, spans: [[2, 2, false]] } } });
+        const removed = editing.removeSelected();
+        let done = false;
+        const settled = editing.settled().then(() => (done = true));
+        await Promise.resolve();
+        expect(done).toBe(false);
+        expect(await removed).toBe(true);
+        await settled;
+        expect(editing.busy.value).toBe(0);
+        expect(editing.selected.value).toBe(1);
+        draft.dispose();
+    });
+
+    it('can be opened again after a reading that failed', async () => {
+        const { draft, review } = await open(false);
+        review.mockResolvedValueOnce({ status: 503 });
+        await expect(draft.load('Walk')).rejects.toThrow();
+        review.mockResolvedValueOnce(answer());
+        await draft.load('Walk');
+        expect(draft.ready.value!.track.pointCount).toBe(3);
+        expect(draft.ready.value!.track.edit).toMatchObject({ undo: 0, redo: 0 });
         draft.dispose();
     });
 

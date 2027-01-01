@@ -183,6 +183,16 @@ describe('opening', () => {
         expect(q(host, 'share-load-failed')).toBeNull();
         expect(q(host, 'share-make')).not.toBeNull();
         expect(q(host, 'share-withdraw-a')).not.toBeNull();
+        // The button went with the failure, and the focus did not go with it.
+        expect(document.activeElement).toBe(q(host, 'share-expiry'));
+    });
+
+    it('names the link that "Withdraw" belongs to, by its end', async () => {
+        const url = (end: string) => ({ url: `https://example.test/t/ExampleCode${end}` });
+        const host = await open(fakeApi([link('a', url('AbCd')), link('b', url('EfGh'))]));
+        const names = ['a', 'b'].map((id) => q(host, `share-withdraw-${id}`)!.textContent!.replace(/\s+/g, ' ').trim());
+        const words = `${nb['share.sheet.withdraw']} ${nb['share.sheet.withdraw_link']}`;
+        expect(names).toEqual(['AbCd', 'EfGh'].map((end) => words.replace('{end}', end)));
     });
 
     it('says in words that it is reading while it reads, in a status region, and not just an ellipsis', async () => {
@@ -192,13 +202,16 @@ describe('opening', () => {
         const host = mountVapor(ShareSheet, { uuid: 'u1', open: true, api }, { messages: nb, locale: 'nb' });
         await settle();
 
-        const loading = q(host, 'share-loading')!;
-        expect(loading.getAttribute('role')).toBe('status');
-        expect(loading.textContent!.trim()).toBe(nb['share.sheet.loading_all']);
+        expect(q(host, 'share-loading')!.textContent!.trim()).toBe(nb['share.sheet.loading_all']);
+        // A region that comes with its words is passed over by many screen readers, and a quick answer needs no words.
+        const said = q(host, 'share-said')!;
+        expect([said.getAttribute('role'), said.textContent!.trim()]).toEqual(['status', '']);
+        await vi.waitFor(() => expect(said.textContent!.trim()).toBe(nb['share.sheet.loading_all']), 2000);
 
         finish({ status: 200, body: { shares: [] } });
         await settle();
         expect(q(host, 'share-loading')).toBeNull();
+        expect(said.textContent!.trim()).toBe('');
     });
 
     it.each([
@@ -663,6 +676,7 @@ describe('sharing with friends', () => {
         const host = await open(api);
 
         expect(q(host, 'share-friends-failed')!.textContent).toBe(nb['share.sheet.friends_failed']);
+        expect(q(host, 'share-friends-failed')!.getAttribute('role')).toBe('alert');
         expect(q(host, 'share-friends-form')).toBeNull();
         expect(q(host, 'share-make')).not.toBeNull();
     });

@@ -6,7 +6,7 @@ import { useLeaving } from '../../motion';
 import type { Controller } from '../../record/controller';
 import { liveDistance } from '../../trips/live-distance';
 import type { LiveFriends } from '../../trips/live-friends';
-import { fixAge } from '../../trips/live-walk';
+import { fixAge, type LiveWalk } from '../../trips/live-walk';
 import AppIcon from '../ui/AppIcon.vue';
 import SaidLine from '../ui/SaidLine.vue';
 import { closeWeather, focusTestId, type ScreenUi } from './screen';
@@ -24,22 +24,36 @@ function back() {
 // Keep only the grant during the exit animation. Revocation takes the details away immediately.
 const { shown, leaving } = useLeaving(() => props.live.state.profile, panel, back);
 const walk = computed(() => shown.value && props.live.visibleFriend(shown.value));
+const nameOf = ({ name, username }: LiveWalk) => name || username;
+/** Whose panel it is, kept for when the walk has gone. */
+let name = '';
 const distance = computed(() => walk.value && liveDistance(props.live.state.trail, walk.value, number));
 /** The panel is out of sight while a hint waits for a slow answer, and comes back with the focus it had. */
 let focused = false;
-watch(walk, (now) => {
-    if (!now) focused = !!panel.value?.contains(document.activeElement);
-    else if (focused) {
-        focused = false;
-        if (document.activeElement === document.body) focusTestId('live-friend-close');
-    }
-});
+watch(
+    walk,
+    (now) => {
+        if (now) name = nameOf(now);
+        if (!now) focused = !!panel.value?.contains(document.activeElement);
+        else if (focused) {
+            focused = false;
+            if (document.activeElement === document.body) focusTestId('live-friend-close');
+        }
+    },
+    { immediate: true },
+);
 
 // Friends, the finder and the forecast must all give the map back before the panel takes focus.
 watch(
     () => props.live.state.profile,
-    (grant) => {
-        if (!grant) return;
+    (grant, before) => {
+        if (!grant) {
+            // Closed by nobody here: the friend's walk went, and the map shows friends still. In words that say nothing of why.
+            const { state, allowed, visibleFriend } = props.live;
+            if (before && allowed() && !state.concealed && !visibleFriend(before))
+                props.ui.say(t('map.live.gone', { name }));
+            return;
+        }
         const active = document.activeElement;
         opener =
             active instanceof HTMLElement && active.matches('.friend-pick')
@@ -72,7 +86,7 @@ watch(
         <div class="live-identity">
             <span aria-hidden="true">{{ Array.from(walk.name.trim() || walk.username)[0] }}</span>
             <div>
-                <h2>{{ walk.name || walk.username }}</h2>
+                <h2>{{ nameOf(walk) }}</h2>
                 <p>@{{ walk.username }}</p>
             </div>
             <button

@@ -334,17 +334,19 @@ function row({ kind, level, id, name, everywhere }: Warned) {
     }
     const warning = kind === 'avalanche' ? undefined : shown.value?.[kind].warnings.find((one) => one.id === id);
     const until = warning && untilText(page, warning, dayDate(0, now.value));
-    const place = [name, until, everywhere && t('warnings.no_map_area')].filter(Boolean).join(' · ');
+    const avalanche = kind === 'avalanche';
+    const place = [avalanche && name, until, everywhere && t('warnings.no_map_area')];
     return {
         key,
         kind,
         id,
         level,
-        title:
-            kind === 'avalanche'
-                ? t('warnings.here.avalanche', { level, name: levelName(t, level) })
-                : hazardTitle(t, kind, level),
-        place,
+        title: avalanche
+            ? t('warnings.here.avalanche', { level, name: levelName(t, level) })
+            : hazardTitle(t, kind, level),
+        // A flood's or a landslide's area is in NVE's Norwegian words.
+        area: !avalanche && name ? ({ text: name, lang: 'nb' } as const) : undefined,
+        place: place.filter(Boolean).join(' · '),
         open,
     };
 }
@@ -380,7 +382,7 @@ const here = computed<Here | null>(() => {
     // The sign speaks of fewer than the rows: only of what counts for one.
     const signed = rows.filter((one) => counts(one.kind, one.level));
     const said = [
-        ...signed.map((one) => [one.title, 'area' in one && one.area?.text, one.place].filter(Boolean).join(', ')),
+        ...signed.map((one) => [one.title, one.area?.text, one.place].filter(Boolean).join(', ')),
         ...olds,
     ].join('. ');
     const known = present(all).some((source) => found[source]);
@@ -604,34 +606,36 @@ watch(
 </script>
 
 <template>
-    <div
-        v-if="said"
-        ref="note"
-        class="map-note map-warnings-note comes from-below"
-        :inert="leaving"
-        role="status"
-        data-testid="map-warnings-note"
-    >
-        <p v-for="line in said" :key="`${line.source} ${line.text}`">
-            <span>{{ line.text }}</span>
-            <button
-                v-if="line.read"
-                type="button"
-                class="map-note-action"
-                data-testid="map-warnings-read"
-                @click="openSheet({ kind: 'list' })"
-            >
-                {{ t('warnings.note.read') }}
-            </button>
-            <a
-                v-if="line.link"
-                class="map-note-link map-note-action"
-                :href="sourcePage(line.source, language, chosen)"
-                target="_blank"
-                rel="noopener noreferrer"
-                >Varsom.no</a
-            >
-        </p>
+    <!-- There before its words, or they would not be read out (`SaidLine.vue`), and without room of its own while it is empty. -->
+    <div role="status" class="empty:absolute">
+        <div
+            v-if="said"
+            ref="note"
+            class="map-note map-warnings-note comes from-below"
+            :inert="leaving"
+            data-testid="map-warnings-note"
+        >
+            <p v-for="line in said" :key="`${line.source} ${line.text}`">
+                <span>{{ line.text }}</span>
+                <button
+                    v-if="line.read"
+                    type="button"
+                    class="map-note-action"
+                    data-testid="map-warnings-read"
+                    @click="openSheet({ kind: 'list' })"
+                >
+                    {{ t('warnings.note.read') }}
+                </button>
+                <a
+                    v-if="line.link"
+                    class="map-note-link map-note-action"
+                    :href="sourcePage(line.source, language, chosen)"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    >Varsom.no</a
+                >
+            </p>
+        </div>
     </div>
     <component
         :is="Sheet"

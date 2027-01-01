@@ -28,6 +28,9 @@ const original = { ...radarSource };
 const pageTexts = Object.fromEntries(Object.entries(en).filter(([key]) => !key.startsWith('radar.')));
 const ownTexts = Object.fromEntries(Object.entries(en).filter(([key]) => key.startsWith('radar.')));
 
+/** What the strip says, and does not show, of the light precipitation below. */
+const WET = 'Precipitation on the radar here. Light at its peak.';
+
 /** What our server answers, and what each pixel of its pictures says: replaced by a test. */
 let list: () => Promise<Response>;
 let pixel: (x: number, y: number) => number;
@@ -230,7 +233,9 @@ describe('the radar on the map screen', () => {
             'Heavy',
             'MET Norway',
         ]);
-        expect(text('map-radar-notes')).toBe('');
+        // Said, and not shown: who sees the map sees it there.
+        expect(text('map-radar-notes')).toBe(WET);
+        expect(by('map-radar-notes')!.firstElementChild!.className).toBe('sr-only');
         await later(120_000);
         expect(by('map-radar')!.textContent).toContain('9 min ago');
     });
@@ -541,6 +546,23 @@ describe('what the strip says of the map', () => {
         expect(text('map-radar-notes')).toBe('');
     });
 
+    it.each([
+        [1, 'Light'],
+        [2, 'Moderate'],
+        [3, 'Heavy'],
+    ])('that there is precipitation here, and how heavy it gets: %i', async (heaviest, level) => {
+        // Light all over, with a line of the heaviest.
+        pixel = (x) => (x === 48 ? heaviest : 1);
+        const { by, text } = await mountOn();
+        expect(text('map-radar-notes')).toBe(`Precipitation on the radar here. ${level} at its peak.`);
+        // An hour ago is not now.
+        const handle = by('map-radar-at') as HTMLInputElement;
+        handle.value = '6';
+        handle.dispatchEvent(new Event('input'));
+        await later(100);
+        expect(text('map-radar-notes')).toBe('');
+    });
+
     it('that the radar does not see the place, and not that it is dry there', async () => {
         pixel = () => 4;
         const { text } = await mountOn();
@@ -607,7 +629,7 @@ describe('what the strip says of the map', () => {
         expect(text('map-radar-notes')).toBe('Fetching the radar pictures …');
         reply(Response.json(answer()));
         await later(100);
-        expect(text('map-radar-notes')).toBe('');
+        expect(text('map-radar-notes')).toBe(WET);
     });
 
     it('that its own code could not be fetched, and tries again', async () => {
@@ -636,7 +658,7 @@ describe('the strip and the picture on the map', () => {
         list = async () => Response.json(answer({ pictures: picturesAt(12, 7, 2) }));
         picture = async () => new Response('', { status: 502 });
         await later(5 * 60_000);
-        expect([text('map-radar-time'), text('map-radar-notes')]).toEqual(['03:05', '']);
+        expect([text('map-radar-time'), text('map-radar-notes')]).toEqual(['03:05', WET]);
         expect(by('map-radar')!.textContent).toContain('12 min ago');
         picture = async () => new Response(png(100, 120, pixel));
         await later(61_000);
@@ -655,11 +677,11 @@ describe('the strip and the picture on the map', () => {
             '02:20',
         ]);
         await later(800);
-        expect(text('map-radar-notes')).toBe('Fetching the radar pictures …');
+        expect(text('map-radar-notes')).toBe(`Fetching the radar pictures …${WET}`);
         fail();
         await later(100);
         expect([text('map-radar-time'), (by('map-radar-at') as HTMLInputElement).value]).toEqual(['03:05', '12']);
-        expect(text('map-radar-notes')).toBe('Could not fetch the radar pictures');
+        expect(text('map-radar-notes')).toBe(`Could not fetch the radar pictures${WET}`);
         // What is pressed next is another matter.
         picture = async () => new Response(png(100, 120, pixel));
         await later(61_000);

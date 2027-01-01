@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
+import { judge } from './accessibility';
 import { register } from './accounts-support';
 import { databaseMissing } from './database';
 import { nextFix, steadyGeolocation, walkingClock } from './geolocation';
@@ -122,9 +123,16 @@ for (const width of [1280, 390]) {
             await expect(rows.first()).toContainText('Bekkefaret');
             await expect(rows.last()).toContainText('Myrstien');
             await expect(rows.last()).toContainText('2025');
+            // The walk that is shown is said by its name and length alone, and so is a search that finds nothing.
+            const said = walk(page, 'said');
+            await expect(said).toHaveAttribute('role', 'status');
+            await expect(said).toHaveText(/^Bekkefaret, [\d,]+\s(km|m)$/);
+            await expect(walk(page, 'preview').locator('svg[role="img"] path')).toHaveAttribute('d', /\d/);
+            if (width === 390) await judge(page, 'importing a walk', { dialog: true });
             const search = walk(page, 'search');
             await search.fill('zzzzzz');
             await expect(rows).toHaveCount(0);
+            await expect(said).toHaveText(nb['gpx.walk.none']!);
             await expect(page.locator('[data-walk="import"]:enabled')).toHaveCount(0);
             await search.fill('MYR');
             await expect(rows).toHaveCount(1);

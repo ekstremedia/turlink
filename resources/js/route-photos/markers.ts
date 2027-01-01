@@ -7,7 +7,9 @@ import { thumbnail, ownAlbum, reviewAlbum, type Album, type Photo, type PhotoTar
 import type { Mark } from './marks';
 import type { I18n } from '../i18n';
 import { loadCommunityTexts } from '../community';
+import { giveFocus } from '../focus';
 import { canMove, depart, settled } from '../motion';
+import { photoWords } from './words';
 import '../../css/route-photo-markers.css';
 
 export { default as PhotoCarousel } from './PhotoCarousel.vue';
@@ -57,6 +59,8 @@ export async function pendingAlbum(
 export interface PhotoPin extends LatLon {
     id: string;
     thumbnail: string;
+    /** What the photo shows, in the walker's words. */
+    description?: string;
     pending?: boolean;
     /** It was approved a moment ago, while it was on show. */
     mark?: Mark;
@@ -65,11 +69,11 @@ export interface PhotoPin extends LatLon {
 /** Only visible, placed pins can appear automatically on a selected route. */
 export function publicPins(photos: Photo[], marks?: ReadonlyMap<string, Mark>): PhotoPin[] {
     return photos.flatMap((photo) => {
-        const { id, method, lat, lon } = photo;
+        const { id, method, lat, lon, description } = photo;
         if (!method || photo.place_kind) return [];
         const mark = marks?.get(id);
         const state = photo.review === 'pending' ? { pending: true } : mark && { mark };
-        return [{ id, lat, lon, thumbnail: thumbnail(photo), ...state }];
+        return [{ id, lat, lon, thumbnail: thumbnail(photo), ...(description && { description }), ...state }];
     });
 }
 
@@ -163,12 +167,16 @@ function expand(
         previous.ariaLabel = t('community.photos.previous');
         next.ariaLabel = t('community.photos.next');
         slots.forEach((button, i) => {
-            button.ariaLabel = t('community.photos.photo', { number: start + i + 1, total: ids.length });
+            const number = start + i + 1;
+            const name = photoWords(t, pins.get(ids[number - 1]!)!, number, ids.length);
+            button.ariaLabel = [name, button.title].filter(Boolean).join(' · ');
         });
     }
+    const last = ids.length - slots.length;
     function draw() {
-        previous.disabled = start === 0;
-        next.disabled = start + slots.length >= ids.length;
+        // Not `disabled`, which would drop the focus of an arrow that was pressed to the end.
+        previous.ariaDisabled = String(start === 0);
+        next.ariaDisabled = String(start >= last);
         slots.forEach((button, i) => {
             const id = ids[start + i]!;
             const thumb = seen.get(id) ?? image(pins.get(id)!);
@@ -182,14 +190,12 @@ function expand(
         });
         labels();
     }
-    previous.onclick = () => {
-        start--;
+    const turn = (by: number) => () => {
+        start = Math.min(last, Math.max(0, start + by));
         draw();
     };
-    next.onclick = () => {
-        start++;
-        draw();
-    };
+    previous.onclick = turn(-1);
+    next.onclick = turn(1);
     strip.onclick = (event) => event.stopPropagation();
     strip.onkeydown = (event) => {
         if (event.key === 'Escape') {
@@ -255,6 +261,8 @@ export function showPins(
         const button = expanded.querySelector('button')!;
         const leaving = tray;
         tray = redrawTray = undefined;
+        // The map can move away under the strip.
+        if (leaving.contains(document.activeElement)) button.focus({ preventScroll: true });
         if (canMove(leaving)) {
             leaving.inert = true;
             void settled(leaving).then(() => leaving.remove());
@@ -268,7 +276,8 @@ export function showPins(
     const covers = new Map<string, HTMLImageElement>();
     function clothe(button: HTMLButtonElement, ids: string[]) {
         dress(button, ids, pins, i18n);
-        button.ariaLabel = [ids.length > 1 ? `${label} (${ids.length})` : label, button.title]
+        const name = pins.get(ids[0]!)?.description ?? label;
+        button.ariaLabel = [ids.length > 1 ? `${label} (${ids.length})` : name, button.title]
             .filter(Boolean)
             .join(' · ');
     }
@@ -347,6 +356,7 @@ export function showPins(
                       host.clientHeight,
                   );
         close();
+        const held = [...visible.values()].find(({ anchor }) => anchor.contains(document.activeElement))?.ids[0];
         const keep = new Set(groups.map((group) => group[0]!));
         for (const [id, { anchor }] of visible) {
             if (keep.has(id)) continue;
@@ -363,6 +373,9 @@ export function showPins(
             visible.set(id, { anchor, ids });
             host.append(anchor);
         }
+        // The group that took over the photo takes over the focus.
+        const heir = held && [...visible.values()].find(({ ids }) => ids.includes(held));
+        if (heir) giveFocus([() => heir.anchor.querySelector('button')], { preventScroll: true });
         move();
     }
     const placed = () => photos.map(({ id, lat, lon }) => [id, lat, lon].join()).join(';');

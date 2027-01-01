@@ -158,6 +158,7 @@ async fn a_public_edit_preserves_owner_approval_history_and_privacy(app: Applica
     assert_eq!(log["revisions"][0]["editor"], editor.username());
     assert_eq!(log["revisions"][1]["editor"], owner.username());
     assert_eq!(log["revisions"][0]["changes"], "Add a toilet and correct the bend");
+    assert_eq!(log["revisions"][0]["locale"], "es");
     assert_eq!(log["more"], false);
     assert!(!log.to_string().contains("Open daily"));
     let older = app.get(format!("{history}?before=2")).await.json();
@@ -209,6 +210,7 @@ async fn a_new_route_in_review_is_shown_to_its_sender_and_administrators(app: Ap
     assert_eq!(preview["waiting"], true);
     assert_eq!(preview["result"]["follow"], false);
     assert_eq!(preview["community"]["places"][0]["name"], "North");
+    assert_eq!(preview["community"]["locale"], "es");
     assert_eq!(preview["lines"][0][0], row["marker"]);
     assert!(preview["community"].get("can_contact").is_none());
     let opened = app.get(format!("{queue}/{id}")).with_cookies_from(&session).await;
@@ -1083,6 +1085,7 @@ async fn only_a_current_public_byline_can_offer_contact_or_a_gravatar_even_if_th
     let named = preview().await;
     assert_eq!(named["community"]["author"], owner.username());
     assert_eq!(named["community"]["can_contact"], true);
+    assert_eq!(named["community"]["locale"], "es");
     assert!(named["community"].get("owner_id").is_none());
     let who = owner.id();
     assert!(named["community"].get("gravatar").is_none());
@@ -2527,6 +2530,7 @@ async fn report_photos_belong_to_one_review_and_follow_its_visibility(app: Appli
         let rows = app.get(&listing).await.json();
         if action == "approve" {
             assert_eq!(rows["reports"][0]["photo_ids"], json!(photos));
+            assert_eq!(rows["reports"][0]["locale"], "en");
             assert!(rows["reports"][0].get("owner").is_none());
             for size in ["image", "thumbnail"] {
                 app.get(public(size)).await.assert_ok();

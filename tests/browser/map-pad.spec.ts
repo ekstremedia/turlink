@@ -1,8 +1,8 @@
 // Everything a drag and two fingers do on the map can be done by pressing (WCAG 2.5.1 and 2.5.7): buttons that move, turn and
-// zoom it, asked for in the layers panel, and a compass that puts north up again.
+// zoom it, asked for in the settings, and a compass that puts north up again.
 import { expect, test, type Page } from '@playwright/test';
 import { axeViolations, faintControls } from './accessibility';
-import { emptyCatalogue, liveMapReady } from './support';
+import { askForPad, emptyCatalogue, liveMapReady } from './support';
 
 test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
 
@@ -12,14 +12,6 @@ const look = (page: Page) =>
         const [zoom, lat, lon, bearing] = location.hash.slice(1).split('/').map(Number);
         return { zoom: zoom!, lat: lat!, lon: lon!, bearing: bearing ?? 0 };
     });
-
-async function openPad(page: Page) {
-    await page.getByTestId('map-layers').click();
-    await page.getByTestId('map-pad-switch').click();
-    await page.keyboard.press('Escape');
-    await expect(page.getByTestId('map-layers-menu')).toHaveCount(0);
-    return page.getByTestId('map-pad');
-}
 
 test.beforeEach(async ({ page }) => {
     await emptyCatalogue(page);
@@ -31,7 +23,7 @@ test('the map is moved, zoomed and turned with single presses, and the buttons a
     page,
 }) => {
     await expect(page.getByTestId('map-pad')).toHaveCount(0);
-    const pad = await openPad(page);
+    const pad = await askForPad(page);
     const press = (name: string) => pad.getByRole('button', { name, exact: true }).click();
     const was = await look(page);
 
@@ -70,7 +62,7 @@ for (const [width, height] of [
 ]) {
     test(`the buttons are whole, in sight and over nothing at ${width} x ${height}`, async ({ page }) => {
         await page.setViewportSize({ width, height });
-        const pad = await openPad(page);
+        const pad = await askForPad(page);
         const boxes = await page.evaluate(() => {
             const box = (one: Element) => ({
                 what: one.className,
@@ -79,6 +71,8 @@ for (const [width, height] of [
             return {
                 pad: box(document.querySelector('[data-testid="map-pad"]')!),
                 others: [...document.querySelectorAll('.map-weather, .map-tools, .map-foot > *, .map-bar')]
+                    // Not what is only for a screen reader, nor a place that has nothing to say yet.
+                    .filter((one) => !one.matches('.sr-only') && one.getBoundingClientRect().height > 0)
                     .filter((one) => one.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
                     .map(box),
             };

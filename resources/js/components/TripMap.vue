@@ -49,6 +49,7 @@ const i18n = useI18n();
 const { t } = i18n;
 const Dock = shallowRef<typeof import('./EditDock.vue').default>();
 const Satellite = shallowRef<typeof import('./GpxSatellite.vue').default>();
+const Pad = shallowRef<typeof import('./TripPad.vue').default>();
 const editingOn = props.editing?.on ?? ref(false);
 
 const host = ref<HTMLElement>();
@@ -93,12 +94,20 @@ function stopIfUnplayable() {
 }
 watch(editingOn, stopIfUnplayable);
 
+/** What the editor has on the map (`EditDock.vue`). */
+const EDITOR = '.drawing-dock, .tool-edge, .map-history, .cancel-drag, dialog';
+
 function holdPlayKeys(event: KeyboardEvent) {
     // The browser's and the system's shortcuts, none of which the viewer takes.
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const key = event.key.toLowerCase();
+    const target = event.target as Element;
+    // The viewer's letters act from the map and its own buttons. The editor's buttons and dialogs lie in the same element, and a
+    // letter meant for them, or spoken to the computer, must not move the map.
+    if (key.length === 1 && key !== ' ' && target.closest(EDITOR) && !target.closest('input, textarea, select'))
+        return event.preventDefault();
     // Space on a button presses that button; the viewer plays with it only from the map itself.
-    const plays = key === 'k' || (key === ' ' && !(event.target as Element).closest('button, a, summary'));
+    const plays = key === 'k' || (key === ' ' && !target.closest('button, a, summary'));
     // The rail is hidden during placement. Its shortcuts must not move the camera or hide the placement bar.
     if ((plays && unplayable()) || ((plays || key === 'e') && host.value?.hasAttribute('data-placing')))
         event.preventDefault();
@@ -109,6 +118,7 @@ const load = () =>
     Promise.all([
         import('../map'),
         fetchStyle(),
+        import('./TripPad.vue'),
         props.editing && props.track.edit.editable ? import('../map/edit-tools') : undefined,
     ]);
 
@@ -151,7 +161,7 @@ function pressAgain() {
     void start();
 }
 
-function show([{ startTripMap }, style, tools]: Awaited<ReturnType<typeof load>>) {
+function show([{ startTripMap }, style, pad, tools]: Awaited<ReturnType<typeof load>>) {
     map = startTripMap({
         host: host.value!,
         opening,
@@ -177,6 +187,7 @@ function show([{ startTripMap }, style, tools]: Awaited<ReturnType<typeof load>>
         zoom: () => map!.zoom(),
     });
     map.setSuggestions(props.suggestions);
+    if (!status.value?.noWebgl) Pad.value = pad.default;
     if (tools && props.editing && !status.value?.noWebgl) {
         Dock.value = tools.Dock;
         props.editing.docked.value = true;
@@ -252,6 +263,7 @@ onBeforeUnmount(() => {
             <!-- kart3d takes this host fullscreen. The dock mounts after the map has claimed its canvas. -->
             <component :is="Dock" v-if="editingOn && Dock && editing" :editing="editing" :track="track" />
             <component :is="Satellite" v-if="Satellite && host && map" :host="host" :trip="map" />
+            <component :is="Pad" v-if="Pad && host && map" :host="host" :trip="map" />
         </div>
         <!-- One region for everything said about the map, there from the start, so a screen reader
              announces what appears in it. It sits on the map's lower left, above the play controls once the

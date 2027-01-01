@@ -18,6 +18,7 @@ import {
     useLostConnection,
     type AuthProps,
 } from '../../account';
+import { holdFocus } from '../../focus';
 import { PasskeyError, autofillSupported, loginWithPasskey, passkeysSupported } from '../../account/passkeys';
 import FieldRow from '../../components/FieldRow.vue';
 import QuietShell from '../../components/QuietShell.vue';
@@ -181,7 +182,12 @@ function submit() {
             </button>
             <SaidLine :text="lost && t('error.generic')" class="field-error" role="alert" />
             <template v-if="passkeys">
-                <button type="button" class="btn plain full quiet-btn" :disabled="asking" @click="press">
+                <button
+                    type="button"
+                    class="btn plain full quiet-btn"
+                    :disabled="asking"
+                    @click="holdFocus($event.target, press())"
+                >
                     <AppIcon name="key-round" />{{ t('account.login.passkey') }}
                 </button>
                 <SaidLine :text="passkeyError" class="field-error" role="alert" />

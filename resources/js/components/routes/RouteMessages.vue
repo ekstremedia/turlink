@@ -7,6 +7,7 @@ import { drawRoutePins, type PinState } from '../../map/route-pins';
 import { readJson, DEADLINE_MS } from '../../routes/client';
 import { reportAnswer, type PreviewAnswer, type RouteReport } from '../../routes/contract';
 import { onRouteDecided } from '../../routes/decided';
+import { langOf } from '../../routes/describe';
 import { useLeaving } from '../../motion';
 import RouteFold from './RouteFold.vue';
 import AppDialog from '../ui/AppDialog.vue';
@@ -22,7 +23,8 @@ const props = defineProps<{
     view: MapView;
     may: () => Promise<boolean>;
 }>();
-const { t, date, number } = useI18n();
+const i18n = useI18n();
+const { t, date, number } = i18n;
 const {
     result: { id },
     revision,
@@ -143,7 +145,7 @@ watchEffect((cleanup) => {
         >
             <strong>{{ t(`routes.community.${report.category}`) }}</strong>
             <time :datetime="report.observed_on">{{ day(report) }}</time>
-            <p>{{ report.message }}</p>
+            <p :lang="langOf(report.locale, i18n)">{{ report.message }}</p>
             <ReportPhotos v-if="report.photo_ids" :ids="report.photo_ids" />
         </div>
     </RouteFold>
@@ -157,7 +159,7 @@ watchEffect((cleanup) => {
         <div v-if="shown" ref="detail" class="walker-note" :class="{ 'is-hazard': shown.category === 'danger' }">
             <strong>{{ t(`routes.community.${shown.category}`) }}</strong>
             <time :datetime="shown.observed_on">{{ day(shown) }}</time>
-            <p>{{ shown.message }}</p>
+            <p :lang="langOf(shown.locale, i18n)">{{ shown.message }}</p>
             <ReportPhotos v-if="shown.photo_ids" :ids="shown.photo_ids" />
             <small>{{ t('routes.community.note') }}</small>
         </div>

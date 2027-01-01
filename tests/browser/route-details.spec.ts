@@ -384,7 +384,8 @@ for (const width of [1280, 390]) {
             };
             await showEditing(page);
             const west = page.getByTestId('show-parking');
-            await expect(west).toHaveAccessibleName('Vis på kartet · West');
+            // The kind is in the picture alone, so the name says it.
+            await expect(west).toHaveAccessibleName('Vis på kartet · Parkering: West');
             await west.click();
             await centred(8.805, 61.02);
             await page.getByTestId('manage-toilet').click();

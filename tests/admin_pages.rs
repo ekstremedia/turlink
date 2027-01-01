@@ -695,12 +695,13 @@ async fn the_log_lists_the_newest_first_and_names_a_deleted_account_by_its_numbe
 /// The users table holds the texts of its dialogs too, because it asks for nothing when one opens. The dashboard has the
 /// switches for registration and submissions, and why registration stays closed. Measured with both review queues empty.
 /// The header's About dialog explains how to find a route and edit a GPX file, and links to the questions: 64 to 104 bytes.
-/// The link past the menu to the content has a text: 32 to 36 bytes.
+/// The link past the menu to the content has a text: 32 to 36 bytes. So have the menu's link to the accessibility statement
+/// and the words that say a link opens a new tab: 64 to 75 bytes.
 const MEASURED: [(Locale, usize, usize); 4] = [
-    (Locale::Nb, 3_750, 10_877),
-    (Locale::Nn, 3_748, 10_900),
-    (Locale::En, 3_757, 10_979),
-    (Locale::Es, 3_944, 11_487),
+    (Locale::Nb, 3_820, 10_947),
+    (Locale::Nn, 3_812, 10_964),
+    (Locale::En, 3_825, 11_047),
+    (Locale::Es, 4_019, 11_562),
 ];
 
 #[laravel::test]

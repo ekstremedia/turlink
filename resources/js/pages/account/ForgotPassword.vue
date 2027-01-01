@@ -4,7 +4,7 @@
 // along (`carryEmail` in `account.ts`), never in the web address.
 import '../../../css/login.css';
 import { Link, useForm, usePage } from '@inertiajs/vue3';
-import { computed } from 'vue';
+import { ref } from 'vue';
 import { errorText, focusFirstInvalid, takeEmail, useLostConnection, type AuthProps } from '../../account';
 import FieldRow from '../../components/FieldRow.vue';
 import QuietShell from '../../components/QuietShell.vue';
@@ -17,11 +17,19 @@ const i18n = useI18n();
 const { t, path } = i18n;
 const page = usePage();
 const form = useForm({ email: takeEmail() });
-const sent = computed(() => page.flash?.notice === 'account.forgot.sent');
+const answered = () => page.flash?.notice === 'account.forgot.sent';
+const sent = ref(answered());
 
 const { lost, offline } = useLostConnection();
 function submit() {
-    form.post(path('/forgot-password'), { ...offline, preserveScroll: true, onError: focusFirstInvalid });
+    // The last answer goes before the new try: a live region reads a change, not a text that was already there.
+    sent.value = false;
+    form.post(path('/forgot-password'), {
+        ...offline,
+        preserveScroll: true,
+        onSuccess: () => void (sent.value = answered()),
+        onError: focusFirstInvalid,
+    });
 }
 </script>
 

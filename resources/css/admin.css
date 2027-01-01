@@ -31,6 +31,12 @@
 .admin-nav a[aria-current] {
     color: var(--accent);
     background: var(--selected);
+    border-color: var(--accent);
+}
+/* A button that rests while its work is done, and keeps the focus: it looks as one that is off (base.css). */
+:is(.admin, .admin-door) button[aria-disabled='true'] {
+    opacity: 0.38;
+    cursor: default;
 }
 .admin-main .case-note {
     margin-top: 10px;
@@ -52,6 +58,7 @@
 .admin-link {
     display: inline-flex;
     align-items: center;
+    min-width: 44px;
     min-height: 44px;
     color: var(--accent);
     font-weight: 700;
@@ -116,9 +123,11 @@
     margin: 0;
     font-size: 1.1rem;
 }
+/* The reading has a line of its own over the bars: it covers nothing, and stays while the pointer is on it. */
 .graph-plot {
     position: relative;
-    margin-top: 12px;
+    margin-top: 6px;
+    padding-top: 2.4rem;
     touch-action: pan-y;
 }
 .graph-plot svg {
@@ -126,7 +135,7 @@
 }
 .graph-plot text {
     fill: var(--muted);
-    font-size: 12px;
+    font-size: 0.75rem;
     font-variant-numeric: tabular-nums;
 }
 .graph-line {
@@ -141,7 +150,7 @@
 }
 .graph-tip {
     position: absolute;
-    bottom: 100%;
+    top: 0;
     padding: 4px 10px;
     background: var(--raised);
     border: 1px solid var(--edge);
@@ -151,9 +160,8 @@
     font-weight: 700;
 }
 .admin-graph summary {
-    display: flex;
-    align-items: center;
     min-height: 44px;
+    padding-block: 10px;
     cursor: pointer;
     color: var(--muted);
 }
@@ -169,6 +177,10 @@
 }
 
 /* The tables of accounts and of the log (`AdminTable.vue`). */
+.admin-search label {
+    display: block;
+    color: var(--muted);
+}
 .admin-search input {
     width: min(100%, 420px);
     min-height: 44px;
@@ -176,7 +188,7 @@
     padding: 0 14px;
     color: var(--ink);
     background: var(--surface);
-    border: 1px solid var(--edge);
+    border: 1px solid var(--field-edge);
     border-radius: 12px;
 }
 .admin-main table[role='table'] {
@@ -237,7 +249,6 @@
     visibility: hidden;
 }
 .admin-selection {
-    position: sticky;
     bottom: 12px;
     z-index: 5;
     display: flex;
@@ -251,6 +262,16 @@
     border: 1px solid var(--line);
     border-radius: var(--radius);
     box-shadow: var(--lift);
+}
+/* In sight while the list scrolls, unless it would take half of the window. What gets the focus is scrolled clear of it, also
+   on a phone, where its buttons stand over each other. */
+@media (min-height: 481px) {
+    .admin-selection {
+        position: sticky;
+    }
+    html:has(.admin-selection) {
+        scroll-padding-bottom: 144px;
+    }
 }
 /* Whom a dialog is about: one account, or all that are selected. */
 .admin-whom {
@@ -391,7 +412,7 @@
     padding: 0 14px;
     color: var(--ink);
     background: var(--surface);
-    border: 1px solid var(--edge);
+    border: 1px solid var(--field-edge);
     border-radius: 12px;
 }
 .admin-autosave > input[aria-invalid] {
@@ -544,6 +565,10 @@
 .admin-door-passkey .primary {
     margin-top: 0;
 }
-.admin-door > .outline {
+.admin-door > form > .primary {
+    margin-top: 22px;
+}
+.admin-door > .outline,
+.admin-door > form > .outline {
     margin-top: 12px;
 }

@@ -102,7 +102,12 @@ export async function tabThrough(
             const ringOf = (css: CSSStyleDeclaration) =>
                 (css.outlineStyle !== 'none' && parseFloat(css.outlineWidth) > 0) ||
                 (css.boxShadow !== 'none' && css.boxShadow !== '');
-            const hasRing = ringOf(style) || ringOf(getComputedStyle(element));
+            // A ring that stands wider than the control is drawn by a part of it (the drawing of the weather, `.wx-plot`).
+            const drawn = getComputedStyle(element, '::after');
+            const hasRing =
+                ringOf(style) ||
+                ringOf(getComputedStyle(element)) ||
+                (element.matches(':focus-visible') && drawn.content !== 'none' && ringOf(drawn));
             const shown = getComputedStyle(element);
             return {
                 tag: element.tagName.toLowerCase(),
@@ -116,19 +121,73 @@ export async function tabThrough(
                 ring: hasRing ? `${style.outlineStyle} ${style.outlineWidth} ${style.outlineColor}` : '',
                 ofMap: element.matches(ofMap),
                 inDialog: element.closest('dialog[open]') !== null,
+                // The calendar button inside a date field, which the browser draws and names itself.
+                inField: element.matches('input[type="date"]:not(:focus)'),
                 // Back where a dialog's ring began.
                 back: element === (window as unknown as { tabStart?: Element }).tabStart,
             };
         }, OF_THE_MAP);
         if (!stop) break;
-        const { back, ...of } = stop;
+        const { back, inField, ...of } = stop;
+        if (inField) continue;
         // Playwright's own accessible-name computation: the same one `getByRole` uses. It has the test's own time and no
         // limit here: on a busy machine a slow answer would pass for a control without a name.
-        const named = (await page.locator(':focus').ariaSnapshot()).split('\n')[0]!;
+        // That tree leaves out a summary that is only a picture (the map's credits button), whose name is its label.
+        const named =
+            (await page.locator(':focus').ariaSnapshot()).split('\n')[0] ||
+            (await page.evaluate(() => {
+                const label = document.activeElement?.matches('summary') && document.activeElement.ariaLabel;
+                return label ? `- text: ${label}` : '';
+            }));
         stops.push({ ...of, named });
         if (back) break;
     }
     return stops;
+}
+
+/**
+ * Presses Tab (Shift+Tab with `back`) until the focus is on an element that matches `selector`, and returns how many
+ * presses it took. A page whose control cannot be reached fails here, with the stops that were passed.
+ */
+export async function tabTo(page: Page, selector: string, { back = false, limit = 120 } = {}) {
+    const passed: string[] = [];
+    for (let presses = 1; presses <= limit; presses++) {
+        await page.keyboard.press(back ? 'Shift+Tab' : 'Tab');
+        const stop = await page.evaluate((selector) => {
+            const element = document.activeElement as HTMLElement | null;
+            return {
+                matches: Boolean(element?.matches(selector)),
+                label: `${element?.tagName.toLowerCase()}${element?.dataset?.edit ? `[${element.dataset.edit}]` : ''}`,
+            };
+        }, selector);
+        if (stop.matches) return presses;
+        passed.push(stop.label);
+    }
+    throw new Error(`${selector} cannot be reached by ${back ? 'Shift+' : ''}Tab. Passed: ${passed.join(', ')}`);
+}
+
+/**
+ * Goes on to the control with the Tab key, as somebody without a mouse does, and sees that some of it is in sight where the
+ * focus lands: nothing that stays in place on a small window may hide it whole (WCAG 2.4.11).
+ */
+export async function reach(page: Page, selector: string, way: { back?: boolean } = {}) {
+    await tabTo(page, selector, way);
+    const seen = () =>
+        page.evaluate(() => {
+            const element = document.activeElement as HTMLElement;
+            // A box that its label draws is judged by the label.
+            const owner = (element as HTMLInputElement).labels?.[0]?.contains(element)
+                ? element.closest('label')!
+                : element;
+            const { left, top, width, height } = owner.getBoundingClientRect();
+            return [0.1, 0.3, 0.5, 0.7, 0.9].some((x) =>
+                [0.1, 0.3, 0.5, 0.7, 0.9].some((y) => {
+                    const hit = document.elementFromPoint(left + width * x, top + height * y);
+                    return hit !== null && owner.contains(hit);
+                }),
+            );
+        });
+    await expect.poll(seen, `${selector} is in sight when it has the focus`).toBe(true);
 }
 
 /** Playwright reports a native summary as text, without a role or quotes around its name. */
@@ -165,17 +224,25 @@ export function faults(stops: Stop[]) {
  * All of the above on a state of a page that took some doing to reach, in both themes, switched where the page stands
  * so that the way there is not gone twice. `dialog` judges the open modal dialog alone, round its ring of stops from
  * its first control. `fewest` is how many stops there must be more than, so that a page that drew nothing does not pass.
+ * `apart` leaves out the stops whose `where` it matches, for what WCAG lets be smaller (a link in a sentence) or what
+ * Playwright's snapshot cannot name (MapLibre's credits button): axe judges them still.
  */
-export async function judge(page: Page, where: string, { dialog = false, fewest = 2 } = {}) {
+export async function judge(
+    page: Page,
+    where: string,
+    { dialog = false, fewest = 2, apart }: { dialog?: boolean; fewest?: number; apart?: RegExp } = {},
+) {
     for (const theme of ['dark', 'light']) {
         await page.evaluate((theme) => (document.documentElement.dataset.theme = theme), theme);
         const said = `${where}, ${theme}`;
         if (dialog) await page.locator('dialog[open] button').first().focus();
-        const stops = await tabThrough(page, { from: dialog ? 'dialog' : 'top' });
+        const all = await tabThrough(page, { from: dialog ? 'dialog' : 'top' });
+        const stops = all.filter((stop) => !apart?.test(stop.where));
         expect(stops.length, `${said} has controls to reach`).toBeGreaterThan(fewest);
         expect(stops.map((stop) => nameOf(stop)).filter(Boolean).length, said).toBe(stops.length);
         expect(faults(stops), said).toEqual([]);
         expect(await lowContrast(page, dialog ? 'dialog[open]' : 'body'), said).toEqual([]);
+        expect(await faintControls(page, dialog ? 'dialog[open]' : 'body'), said).toEqual([]);
         expect(await axeViolations(page, dialog ? 'dialog[open]' : undefined), said).toEqual([]);
     }
 }

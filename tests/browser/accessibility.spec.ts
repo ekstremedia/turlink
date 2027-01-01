@@ -22,6 +22,7 @@ import {
     graphTab,
     liveLayers,
     liveMapReady,
+    mapCentre,
     mapReady,
     openExport,
     openPage,
@@ -434,8 +435,8 @@ for (const language of LANGUAGES) {
 
             const stops = await tabThrough(page, { from: 'top' });
             // The way past the header, brand, account, language, theme, map, GPX tool, route suggestions, route source,
-            // the source code and eight footer links.
-            expect(stops.length, stops.map((stop) => `${stop.tag} ${stop.where} ${nameOf(stop)}`).join('\n')).toBe(18);
+            // the source code and nine footer links.
+            expect(stops.length, stops.map((stop) => `${stop.tag} ${stop.where} ${nameOf(stop)}`).join('\n')).toBe(19);
             expect(faults(stops)).toEqual([]);
             expect(await axeViolations(page)).toEqual([]);
             for (const width of [320, 390, 1440]) {
@@ -1369,7 +1370,47 @@ test.describe('the map screen: dialogs, placing a zone, notes and the Satellite 
             await page.getByTestId('map-zone-add').click();
             await expect(page.getByTestId('map-zone-placing')).toBeVisible();
             await judgeOpen(page, 'placing a zone', 'top', 'main');
+
+            // With the keyboard alone: one step back from the bar is the map, which says what it shows and takes the arrow keys.
+            await page.locator('.map-placing-bar').focus();
+            await page.keyboard.press('Shift+Tab');
+            await expect(page.locator('.map-canvas canvas')).toBeFocused();
+            await expect(page.locator('.map-canvas canvas')).toHaveAccessibleDescription(
+                new RegExp(nb['map.about.keys']!.replaceAll(/[.+]/g, '\\$&')),
+            );
+            const before = (await mapCentre(page))!;
+            await page.keyboard.press('ArrowRight');
+            await expect.poll(async () => (await mapCentre(page))!.lon).toBeGreaterThan(before.lon);
+            // One press does what a drag does (WCAG 2.5.7): the place that is pressed comes to the crosshair.
+            const cross = (await page.locator('.map-crosshair').boundingBox())!;
+            const [x, y] = [cross.x + cross.width / 2 - 90, cross.y + cross.height / 2 - 40];
+            await page.waitForTimeout(400);
+            const pressed = await page.getByTestId('map-canvas').evaluate(
+                (host, [x, y]) => {
+                    const { map } = (host as any)[Symbol.for('turlink.live-map')];
+                    const { left, top } = host.getBoundingClientRect();
+                    const { lng, lat } = map.unproject([x! - left, y! - top]);
+                    return { lon: lng as number, lat: lat as number };
+                },
+                [x, y],
+            );
+            await page.mouse.click(x, y);
+            await expect.poll(async () => (await mapCentre(page))!.lon).toBeCloseTo(pressed.lon, 4);
+            expect((await mapCentre(page))!.lat).toBeCloseTo(pressed.lat, 4);
+
             await page.getByTestId('map-zone-confirm').click();
+            await expect(page.getByTestId('map-zone-radius-1')).toBeFocused();
+            await judgeOpen(page, 'the settings with a hidden zone', 'dialog', 'dialog[open]');
+            await page.getByTestId('map-zone-remove-1').press('Enter');
+            await expect(page.getByTestId('map-zone-question')).toBeVisible();
+            await judgeOpen(
+                page,
+                'the question about a zone',
+                'dialog',
+                'dialog[open]:has([data-testid="map-zone-question"])',
+            );
+            await page.keyboard.press('Escape');
+            await expect(page.getByTestId('map-zone-remove-1')).toBeFocused();
             await zoneMade(page);
 
             // A walk with the network gone: the browser's note and the offline note are on the screen together.

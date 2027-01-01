@@ -9,6 +9,8 @@ import {
     preview,
     server,
     mountFinder,
+    focused,
+    held,
     row,
     page,
     searches,
@@ -150,7 +152,7 @@ describe('walker routes', () => {
         );
         for (const [at, part] of order.slice(1).entries())
             expect(order[at]!.compareDocumentPosition(part) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        expect(panel.querySelector('a[href*="creativecommons.org"]')?.textContent?.trim()).toBe('CC0');
+        expect(panel.querySelector('a[href*="creativecommons.org"]')?.textContent?.trim()).toBe('CC0\u00a0(ny fane)');
     });
 
     it('shows the initial while the guest waits for the named walker’s picture', async () => {
@@ -214,6 +216,8 @@ describe('walker routes', () => {
         expect(rows()[1]!.textContent).toContain(older.title);
         expect(rows()[3]!.textContent).toContain('Tur 5');
         expect(dialog()!.querySelector('[aria-current]')).toBeNull();
+        // The day and the licence are drawn with the name.
+        expect(text(rows()[0] as HTMLElement, 'route-row-source')).toBe('12. des. 2026 · CC0');
         expect(id(dialog()!, 'author-routes-more')).toBeNull();
         expect(id(dialog()!, 'author-routes-all')?.getAttribute('href')).toBe('/ruter/' + uuid(1) + '/forfatter');
         expect(authorReads()).toEqual([recent]);
@@ -250,13 +254,27 @@ describe('walker routes', () => {
         expect(id(host, 'author-route')).toBeNull();
         expect(text(host, 'route-preview-title')).toBe(title);
         expect(authorReads()).toEqual([recent]);
-        server.queue.push(reply({ author: 'lina', routes: [published], more: false }));
-        await press(id(host, 'author-routes-retry'));
+        // The button stays with the focus while it asks, also when that fails again.
+        const retry = id(host, 'author-routes-retry')!;
+        const answer = held();
+        retry.focus();
+        await press(retry);
+        expect(retry.getAttribute('aria-disabled')).toBe('true');
+        expect(document.activeElement).toBe(retry);
+        answer(reply({}, 503));
+        await vi.waitFor(() => expect(retry.getAttribute('aria-disabled')).toBeNull());
+        expect(document.activeElement).toBe(retry);
+        server.queue.push(reply({ author: 'lina', routes: [published, { ...published, id: uuid(1) }], more: false }));
+        await press(retry);
         await vi.waitFor(() => expect(text(host, 'author-route')).toContain(published.title));
         expect(id(host, 'author-routes-retry')).toBeNull();
         expect(document.activeElement).toBe(id(host, 'author-route'));
+        // The one that is open is the current one, on the button that is read.
+        const current = id(host, 'route-author-dialog')!.querySelectorAll('[aria-current="true"]');
+        expect([...current].map((one) => one.tagName)).toEqual(['BUTTON']);
+        expect(current[0]!.textContent).toContain(nb['routes.author.current']);
         expect(id(host, 'author-routes-all')?.getAttribute('href')).toBe('/ruter/' + uuid(1) + '/forfatter');
-        expect(authorReads()).toEqual([recent, recent]);
+        expect(authorReads()).toEqual([recent, recent, recent]);
     });
 
     it('opens Friends with just the author, waits for an explicit request and returns to the route', async () => {
@@ -539,6 +557,9 @@ describe('walker routes', () => {
         await press(id(host, 'route-report-cancel'));
         await vi.waitFor(() => expect(document.activeElement).toBe(id(host, 'route-report-open')));
 
+        // The box that tells of it is there before it has anything to tell.
+        const regions = () => [...host.querySelectorAll('[role="status"]')];
+        const before = regions();
         await write();
         const message = id(host, 'route-report-message') as HTMLTextAreaElement;
         message.value = 'Stein i stien';
@@ -548,6 +569,7 @@ describe('walker routes', () => {
         post.mockResolvedValueOnce({ status: 201 });
         await press(id(host, 'route-report-submit'));
         await vi.waitFor(() => expect(id(host, 'route-report-sent')).not.toBeNull());
+        expect(before).toContain(id(host, 'route-report-sent')!.closest('[role="status"]'));
         await vi.waitFor(() => expect(document.activeElement).toBe(id(host, 'route-report-open')));
     });
 
@@ -600,6 +622,59 @@ describe('walker routes', () => {
         await press(id(host, 'route-history-toggle'));
         await vi.waitFor(() => expect(text(host, 'route-history')).toContain(nb['routes.community.history_error']));
         expect(text(host, 'route-history')).not.toContain('Newer text');
+
+        // Trying again keeps the button and the focus until there is something else to have it.
+        const retry = id(host, 'route-history-more')!;
+        const answer = held();
+        retry.focus();
+        await press(retry);
+        expect([retry.textContent!.trim(), retry.getAttribute('aria-disabled')]).toEqual([nb['routes.retry'], 'true']);
+        expect(document.activeElement).toBe(retry);
+        answer(
+            reply({
+                more: false,
+                revisions: [{ revision: 2, editor: null, published_at: '2026-12-19T12:00:00Z', changes: 'New bridge' }],
+            }),
+        );
+        await vi.waitFor(() => expect(id(host, 'route-history-more')).toBeNull());
+        await vi.waitFor(() => expect(focused()).toBe('route-version-0'));
+    });
+
+    it('marks what a walker wrote in another language than the page’s, and nothing where that is not known', async () => {
+        const note = { category: 'info', observed_on: '2026-12-23', expires_on: null, lon: null, lat: null };
+        server.reports = [
+            { ...note, message: 'The bridge is gone', locale: 'en' },
+            { ...note, message: 'Is på stien', locale: 'nb' },
+            { ...note, message: 'Vått', locale: undefined },
+        ];
+        const host = await open(false, { locale: 'nn', changes: 'Ny bru' });
+        const lang = (element: Element | null) => element!.getAttribute('lang');
+        await vi.waitFor(() => expect(id(host, 'route-message-2')).not.toBeNull());
+        expect([0, 1, 2].map((n) => lang(id(host, `route-message-${n}`)!.querySelector('p')))).toEqual([
+            'en',
+            null,
+            null,
+        ]);
+        expect(lang(id(host, 'route-description'))).toBe('nn');
+        expect(lang(id(host, 'route-place-open')!.querySelector('small'))).toBe('nn');
+        const words = (said: string) =>
+            [...id(host, 'route-preview')!.querySelectorAll('p, span')].filter(
+                (one) => one.textContent!.trim() === said,
+            );
+        expect(words('Ta bussen').map(lang)).toEqual(['nn']);
+        expect(words('Ny bru').map(lang)).toEqual(['nn']);
+    });
+
+    it('says what kind of place it is where the name does not', async () => {
+        const place = { note: null, lat: 60.01, lon: 10.07 };
+        const host = await open(false, {
+            places: [
+                { ...place, name: 'Nordre', kind: 'parking' },
+                { ...place, name: null, kind: 'water', lat: 60.011 },
+            ],
+        });
+        const rows = [...host.querySelectorAll('[data-testid="route-place-open"]')];
+        expect(rows.map((one) => one.textContent!.trim())).toEqual(['Parkering: Nordre', nb['trip.story.water']]);
     });
 
     it('opens a place without a name from the list, with the same note and kind as the pin', async () => {

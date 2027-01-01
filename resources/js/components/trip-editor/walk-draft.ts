@@ -1,8 +1,9 @@
 // A recorded walk uses the file editor's selection, map, profile and worker. The server owns cuts and breaks.
 // History keeps ranges and individual moves on the original revision, never a second line per step.
-import { computed, markRaw, ref, shallowRef, type InjectionKey } from 'vue';
+import { computed, markRaw, ref, shallowReactive, shallowRef, type InjectionKey } from 'vue';
 import { createTripCursor } from '../../gpx/cursor';
-import { createEditing } from '../../gpx/editing';
+import { createEditing, DIRECTIONS, NUDGE_M, type Direction } from '../../gpx/editing';
+import { offsetPlace } from '../../gpx/hit';
 import { createParser } from '../../gpx/parser';
 import { recordedWalk } from '../../gpx/recorded-walk';
 import { createViewer } from '../../gpx/viewer';
@@ -67,7 +68,7 @@ export function createWalkDraft(owner: WalkOwner, i18n: I18n, close: (submit?: b
     const editing = createEditing(viewer, cursor, i18n, true);
     const { busy, selected, group } = editing;
     const ready = computed(() => (viewer.state.value.status === 'ready' ? viewer.state.value : null));
-    const history: Step[] = [];
+    const history = shallowReactive<Step[]>([]);
     const step = ref(0);
     const places = computed(() => history[step.value]?.places ?? []);
     const dirty = computed(() => {
@@ -126,6 +127,7 @@ export function createWalkDraft(owner: WalkOwner, i18n: I18n, close: (submit?: b
         line = walk.track;
         canRestore.value = body.undo === true;
         originalCount.value = line.count;
+        history.length = 0;
         history.push({
             ranges: '',
             moves: [],
@@ -143,8 +145,9 @@ export function createWalkDraft(owner: WalkOwner, i18n: I18n, close: (submit?: b
         editing.setOn(true);
     }
 
-    // Recalculate the map, speed and elevation together. Keep the same file number so the camera stays put.
-    async function show(target: number, next?: Step) {
+    // Recalculate the map, speed and elevation together. Keep the same file number so the camera stays put. `keep` is the point
+    // that is selected on the new line, or the one that took its place: the controls of it stay, and the keyboard on them.
+    async function show(target: number, next?: Step, keep: number | null = null) {
         const entry = next ?? history[target]!;
         const initial = saved;
         const previous = history[step.value]!;
@@ -173,24 +176,31 @@ export function createWalkDraft(owner: WalkOwner, i18n: I18n, close: (submit?: b
             moreSuggestions: parsed.moreSuggestions,
         };
         step.value = target;
+        if (!sameLine && keep !== null) editing.select(Math.min(keep, entry.count - 1));
         return true;
     }
 
-    async function change(action: () => Promise<boolean>) {
-        if (!idle() || !ready.value) return false;
+    let working: Promise<unknown> = Promise.resolve();
+
+    function change(action: () => Promise<boolean>) {
+        if (!idle() || !ready.value) return Promise.resolve(false);
         busy.value++;
         notice.value = '';
-        try {
-            return await action();
-        } catch {
-            return problem(0);
-        } finally {
-            busy.value--;
-        }
+        const work = (async () => {
+            try {
+                return await action();
+            } catch {
+                return problem(0);
+            } finally {
+                busy.value--;
+            }
+        })();
+        working = work;
+        return work;
     }
 
     // Moving either neighbour of a cut can change whether the server leaves a break there.
-    async function preview(ranges: string, moves: MovedPoint[]) {
+    async function preview(ranges: string, moves: MovedPoint[], keep: number | null, target = step.value + 1) {
         const warning = await placeWarning(moves);
         if (!current() || stale.value || editing.placing.value) return false;
         if (warning) {
@@ -198,7 +208,7 @@ export function createWalkDraft(owner: WalkOwner, i18n: I18n, close: (submit?: b
             return false;
         }
         const entry = history[step.value]!;
-        if (!ranges) return show(step.value + 1, { ...entry, moves });
+        if (!ranges) return show(target, { ...entry, moves }, keep);
         const result = await owner.api.review('POST', owner.uuid, '/corrections', {
             revision,
             ...selection(ranges, moves),
@@ -207,10 +217,10 @@ export function createWalkDraft(owner: WalkOwner, i18n: I18n, close: (submit?: b
         if (!current()) return false;
         const plan = previewOf(result.body?.preview, ranges, line.count);
         if (result.status !== 200 || !plan) return problem(result.status);
-        return show(step.value + 1, { ...entry, ranges, moves, ...plan });
+        return show(target, { ...entry, ranges, moves, ...plan }, keep);
     }
 
-    function remove(picked: Parameters<typeof removeFrom>[2]) {
+    function remove(picked: Parameters<typeof removeFrom>[2], keep: number | null = null) {
         return change(async () => {
             const ranges = removeFrom(line.count, history[step.value]!.spans, picked);
             if (!ranges) return problem(422);
@@ -218,12 +228,15 @@ export function createWalkDraft(owner: WalkOwner, i18n: I18n, close: (submit?: b
                 notice.value = i18n.t('walk.edit.limit');
                 return false;
             }
-            return preview(ranges, survivingMoves(history[step.value]!.moves, ranges));
+            return preview(ranges, survivingMoves(history[step.value]!.moves, ranges), keep);
         });
     }
 
-    editing.move = (at, lon, lat) =>
-        change(async () => {
+    /** The step the arrow keys made, and the point they moved: the next press of them goes into the same step. */
+    let nudged: { entry: Step; index: number } | null = null;
+
+    function move(at: number, lon: number, lat: number, byKeys: boolean) {
+        return change(async () => {
             const entry = history[step.value]!;
             if (
                 range.value ||
@@ -246,10 +259,55 @@ export function createWalkDraft(owner: WalkOwner, i18n: I18n, close: (submit?: b
                 notice.value = i18n.t('walk.edit.move_limit');
                 return false;
             }
-            if (!(await preview(entry.ranges, moves))) return false;
-            editing.select(at);
+            const again = byKeys && nudged?.entry === entry && nudged.index === index;
+            if (!(await preview(entry.ranges, moves, at, again ? step.value : undefined))) return false;
+            nudged = byKeys ? { entry: history[step.value]!, index } : null;
             return true;
         });
+    }
+    const number = (at: number) => i18n.number(at + 1);
+    editing.move = async (at, lon, lat) => {
+        const moved = await move(at, lon, lat, false);
+        if (moved) editing.say(i18n.t('gpx.edit.done.move', { number: number(at) }), true);
+        return moved;
+    };
+
+    /** The metres asked for with the keys or the buttons, and of which point. What comes while the line is worked out adds up. */
+    const nothing = { at: -1, east: 0, north: 0 };
+    let asked = nothing;
+    let nudging: Promise<boolean> | null = null;
+    async function nudge(): Promise<boolean> {
+        const { at, east, north } = asked;
+        asked = { at, east: 0, north: 0 };
+        const track = ready.value?.track;
+        if ((!east && !north) || !track || at !== selected.value) return false;
+        const { lon, lat } = offsetPlace(track.lon[at]!, track.lat[at]!, east, north);
+        if (!(await move(at, lon, lat, true))) return false;
+        let said = i18n.t('gpx.edit.done.move', { number: number(at) });
+        if (!east || !north) {
+            const direction: Direction = east ? (east > 0 ? 'east' : 'west') : north > 0 ? 'north' : 'south';
+            said = i18n.t('gpx.edit.done.nudge', {
+                number: number(at),
+                metres: i18n.number(Math.abs(east + north)),
+                direction: i18n.t(`gpx.edit.direction.${direction}`),
+            });
+        }
+        editing.say(said, true);
+        await nudge();
+        return true;
+    }
+    editing.nudge = (direction, metres = NUDGE_M) => {
+        const at = selected.value;
+        if (at === null || group.value.length || (busy.value && !nudging)) return Promise.resolve(false);
+        const { east, north } = DIRECTIONS[direction];
+        if (asked.at !== at) asked = nothing;
+        asked = { at, east: asked.east + east * metres, north: asked.north + north * metres };
+        return (nudging ??= nudge().finally(() => {
+            nudging = null;
+            asked = nothing;
+        }));
+    };
+    editing.settled = () => nudging ?? working;
 
     function updatePlace(p: WalkPlace, deleting: boolean) {
         const entry = history[step.value]!;
@@ -296,13 +354,25 @@ export function createWalkDraft(owner: WalkOwner, i18n: I18n, close: (submit?: b
     editing.details = (name, description) =>
         change(() => show(step.value + 1, { ...history[step.value]!, name, description }));
 
-    const go = (to: number) => change(() => (to >= 0 && to < history.length ? show(to) : Promise.resolve(false)));
-    editing.undo = () => go(step.value - 1);
-    editing.redo = () => go(step.value + 1);
+    const go = (to: number) =>
+        change(() => (to >= 0 && to < history.length ? show(to, undefined, selected.value) : Promise.resolve(false)));
+    editing.undo = async () => {
+        const done = await go(step.value - 1);
+        if (done) editing.say(i18n.t('gpx.edit.done.undo', { steps: i18n.number(step.value) }), true);
+        return done;
+    };
+    editing.redo = async () => {
+        const done = await go(step.value + 1);
+        const steps = i18n.number(history.length - step.value - 1);
+        if (done) editing.say(i18n.t('gpx.edit.done.redo', { steps }), true);
+        return done;
+    };
     editing.removeSelected = () => {
         const cut = range.value;
         if (cut) return cut.trim ? Promise.resolve(false) : remove({ first: cut.first, last: cut.last, keep: false });
-        return selected.value === null ? Promise.resolve(false) : remove([selected.value, ...group.value]);
+        if (selected.value === null) return Promise.resolve(false);
+        // The point after the one that goes takes its number, and the next press of Delete.
+        return remove([selected.value, ...group.value], group.value.length ? null : selected.value);
     };
     editing.trimStartHere = () =>
         selected.value === null
@@ -373,7 +443,7 @@ export function createWalkDraft(owner: WalkOwner, i18n: I18n, close: (submit?: b
     }
 
     /** Save once and start from a fresh owner read. A rejected correction must leave the draft open. */
-    function contribute() {
+    async function contribute() {
         if (!idle() || pendingCut.value || !ready.value) return;
         if (dirty.value) return save(false, true);
         close(true);

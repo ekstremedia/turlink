@@ -4,6 +4,9 @@ import nb from '../../lang/nb.json';
 import PublicWalk from '../../resources/js/pages/PublicWalk.vue';
 import { mountPage, nextTick, unmountPages } from './mount';
 
+// The map has tests of its own (`PublicWalkMap.test.ts`), and jsdom cannot draw one.
+vi.mock('../../resources/js/components/PublicWalkMap.vue', () => ({ default: { render: () => null } }));
+
 const send = vi.fn<typeof fetch>();
 const code = 'q'.repeat(22);
 const token = 'Z'.repeat(64);
@@ -132,4 +135,105 @@ it('says when contact with the phone was lost, keeps the walk and goes on withou
     await vi.advanceTimersByTimeAsync(5000);
     expect(host.textContent).not.toContain(told);
     expect(host.textContent).toContain('Test walker');
+});
+
+it('hands the focus to the heading when the password is right, and to the field when it is asked for again', async () => {
+    vi.useFakeTimers();
+    const { host, field, submit } = await locked();
+    expect(host.querySelector('h1')!.textContent).toBe(nb['walk.title']);
+    send.mockResolvedValueOnce(Response.json({ access_token: token }))
+        .mockResolvedValueOnce(snapshot())
+        .mockResolvedValueOnce(refused(401));
+    field.focus();
+    submit();
+    await vi.advanceTimersByTimeAsync(1);
+    const title = host.querySelector('h1')!;
+    expect(title.textContent).toBe('Test walker');
+    expect(document.activeElement).toBe(title);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(document.activeElement).toBe(host.querySelector('input[type=password]'));
+});
+
+it('says that the password is being checked, and keeps the focus on the button meanwhile', async () => {
+    const { host, submit } = await locked();
+    const button = host.querySelector<HTMLButtonElement>('button[type=submit]')!;
+    const region = host.querySelector('.walk-unlock [role=status]')!;
+    expect(region.textContent).toBe('');
+    const reply = Promise.withResolvers<Response>();
+    send.mockReturnValueOnce(reply.promise);
+    button.focus();
+    submit();
+    await nextTick();
+    expect(region.textContent).toBe(nb['walk.unlocking']);
+    expect([button.disabled, button.getAttribute('aria-disabled')]).toEqual([false, 'true']);
+    expect(document.activeElement).toBe(button);
+    reply.resolve(refused(401));
+    await vi.waitFor(() => expect(host.textContent).toContain(nb['walk.password_wrong']));
+    expect(region.textContent).toBe('');
+    expect(button.hasAttribute('aria-disabled')).toBe(false);
+});
+
+it('says that the link has ended, and hands over the focus only from somebody who had it', async () => {
+    vi.useFakeTimers();
+    for (const had of [true, false]) {
+        send.mockResolvedValueOnce(
+            Response.json({
+                version: 12,
+                reset: true,
+                server_ms: 42,
+                valid_until_ms: 15_042,
+                position: { lon: 8.3, lat: 61.6, t: 42 },
+                chunks: [],
+            }),
+        ).mockResolvedValueOnce(refused(404));
+        const host = mountPage(PublicWalk, { languages: [], tilesUrl: '/tiles', satelliteEnabled: false });
+        await vi.advanceTimersByTimeAsync(1);
+        const region = host.querySelector('main > [role=status].sr-only')!;
+        expect(region.textContent).toBe('');
+        const google = host.querySelector<HTMLElement>('[data-testid="walk-google"]')!;
+        if (had) google.focus();
+        await vi.advanceTimersByTimeAsync(5000);
+        expect(region.textContent).toBe(nb['share.page.unavailable']);
+        expect(document.activeElement).toBe(had ? host.querySelector('h1') : document.body);
+        unmountPages();
+    }
+});
+
+it('names the details button as it shows, with its state in aria-expanded', async () => {
+    send.mockResolvedValue(
+        Response.json({
+            version: 12,
+            reset: true,
+            server_ms: 42,
+            valid_until_ms: 15_042,
+            position: { lon: 8.3, lat: 61.6, t: 42 },
+            chunks: [],
+        }),
+    );
+    const host = mountPage(PublicWalk, { languages: [], tilesUrl: '/tiles', satelliteEnabled: false });
+    const toggle = () => host.querySelector<HTMLElement>('[data-testid="walk-toggle"]')!;
+    await vi.waitFor(() => expect(toggle()).toBeTruthy());
+    expect(toggle().getAttribute('aria-label')).toBe(nb['walk.details']);
+    expect([toggle().title, toggle().getAttribute('aria-expanded')]).toEqual([nb['walk.hide_details'], 'true']);
+});
+
+it('calls a walk live until its position is 45 seconds old', async () => {
+    vi.useFakeTimers();
+    const now = Date.UTC(2026, 11, 30, 12, 0);
+    const reading = (age: number) =>
+        Response.json({
+            version: 12,
+            reset: true,
+            server_ms: now,
+            valid_until_ms: now + 15_000,
+            position: { lon: 8.3, lat: 61.6, t: now - age },
+            chunks: [],
+        });
+    send.mockResolvedValueOnce(reading(39_000)).mockResolvedValueOnce(reading(46_000));
+    const host = mountPage(PublicWalk, { languages: [], tilesUrl: '/tiles', satelliteEnabled: false });
+    await vi.advanceTimersByTimeAsync(3001);
+    const state = host.querySelector('.walk-state')!;
+    expect(state.textContent!.trim()).toBe(nb['walk.live']);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(state.textContent).toContain(nb['walk.last_position'].split('{time}')[0]!);
 });

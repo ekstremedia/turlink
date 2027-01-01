@@ -369,14 +369,18 @@ test('trip view and editor load independently and readers skip the entire editin
     for (const [entry, raw, gzip] of [
         // The file's inspector and its toolbar: 19,995 / 6,246.
         [panel, 20_096, 6_278],
-        // The inspector reconciles dismissed edits with saved fields and warns about conflicts. Node 22: 23,297 / 8,806.
-        [shared, 23_414, 8_851],
-        // Identify GPX places after reordering and only restore sharing consent at the original position: 12,573 / 4,638.
-        [manifest[shared].imports.find((key) => manifest[key].name === 'PlaceEditor'), 12_636, 4_662],
-        // The saved walk editor keeps language and theme available during corrections. Measured 21,452 / 8,034.
-        [walk, 21_560, 8_075],
-        // Drawing, selecting and moving on the map: 33,894 / 11,800.
-        [tools, 34_064, 11_859],
+        // The inspector reconciles dismissed edits with saved fields and warns about conflicts, says a missing name at its
+        // field and reads the kind of each place. Node 22: 23,841 / 8,965.
+        [shared, 23_961, 9_010],
+        // Identify GPX places after reordering and only restore sharing consent at the original position. It says what became of
+        // a place, puts it down with Enter on the map and gives the focus back to its row: 14,224 / 5,259.
+        [manifest[shared].imports.find((key) => manifest[key].name === 'PlaceEditor'), 14_296, 5_286],
+        // The saved walk editor keeps language and theme available during corrections. It moves a point with the arrow keys
+        // and with buttons, says what was done and keeps the focus through it. Measured 25,137 / 9,316.
+        [walk, 25_263, 9_363],
+        // Drawing, selecting and moving on the map. The tools say what a press did and how many a search found, and the focus
+        // stays when a button goes: 34,757 / 12,099.
+        [tools, 34_931, 12_160],
         // Terra Draw, for Freehand alone: 75,465 / 19,831.
         [ink, 75_569, 19_931],
     ]) {
@@ -396,6 +400,17 @@ test('the trip view chunk stays at the size it was measured at, with room for or
     const { raw, gzip } = sizes(manifest[TRIP_VIEW].file);
     assert.ok(raw < room(40_805), `the trip view chunk is ${raw} bytes`);
     assert.ok(gzip < room(14_620), `the trip view chunk is ${gzip} bytes gzipped`);
+    // The buttons that move the map with single presses come once the map is there: 1,702 / 922, and 1,575 / 619 of styles.
+    const pad = 'resources/js/components/TripPad.vue';
+    assert.ok(manifest[TRIP_VIEW].dynamicImports.includes(pad), 'the pad comes on demand');
+    assert.ok(!withImports(TRIP_VIEW).has(manifest[pad].file), 'the trip view loads the pad up front');
+    for (const [file, most, gzipped] of [
+        [manifest[pad].file, 1_702, 922],
+        [manifest[pad].css[0], 1_575, 619],
+    ]) {
+        const size = sizes(file);
+        assert.ok(size.raw < room(most) && size.gzip < room(gzipped), `${file} ${JSON.stringify(size)}`);
+    }
 });
 
 test('the phone and profile stylesheets are fetched with the page that needs them, at the size they were measured at', () => {
@@ -592,11 +607,13 @@ test('/map loads no WebAssembly, MapLibre or kart3d up front, and asks for the r
         'the page names something else on demand',
     );
     assert.equal(page.assets, undefined, 'the page lists assets that it would preload');
-    // The site, map screen, toast and post-walk summary. No library rules before the map is asked for.
+    // The site, map screen, toast and post-walk summary, and the buttons that move the map, whose few rules the trip map asks
+    // for too. No library rules before the map is asked for.
     const styles = new Set([...stylesOf('resources/js/app.ts'), ...stylesOf(MAP_PAGE)]);
     assert.deepEqual([...styles].map((file) => file.replace(/^assets\/|-[\w-]{8}\.css$/g, '')).sort(alphabetical), [
         'app',
         'Map',
+        'MapPad',
         'toast',
         'WalkSummary',
     ]);
@@ -1075,8 +1092,9 @@ test('trip and contributor pages load no map, WebAssembly, worker or trip view u
         // The shared account client rechecks hidden zones when retrying a photo upload. The gallery waits
         // for a press. Measured 387,221 / 140,011 / 123,238.
         'resources/js/pages/Trip.vue': { raw: 389_158, gzip: 140_712, brotli: 123_855 },
-        // The shared link can retry a lost view or story. Measured 334,470 / 119,474 / 104,721.
-        'resources/js/pages/SharedTrip.vue': { raw: 336_142, gzip: 120_071, brotli: 105_245 },
+        // The shared link can retry a lost view or story, and the keyboard goes on from what came. Nearly all that it has grown
+        // by is in what every page shares. Measured 337,709 / 120,834 / 105,665.
+        'resources/js/pages/SharedTrip.vue': { raw: 339_397, gzip: 121_438, brotli: 106_193 },
         // The contributor table needs only the small SVG drawings. Account requests load on demand: 330,818 / 117,046 / 102,594.
         'resources/js/pages/RouteAuthor.vue': { raw: 332_472, gzip: 117_631, brotli: 103_107 },
         // A walk shared live. The friendship controls, the password form and the map are on demand: 333,402 / 118,356 / 103,813.
@@ -1292,8 +1310,9 @@ test('the dashboard and the users table of /admin stay at what they were measure
     const styles = manifest['resources/js/pages/admin/Confirm.vue'].css;
     assert.equal(styles.length, 1, 'the panel has one stylesheet of its own');
     const style = weigh(styles);
-    // The panel's own stylesheet, beside `app-*.css`: 7,743 / 2,051 / 1,743.
-    assert.ok(style.raw < room(7_743), `the panel's stylesheet is ${style.raw} bytes`);
-    assert.ok(style.gzip < room(2_051), `the panel's stylesheet is ${style.gzip} bytes gzipped`);
-    assert.ok(style.brotli < room(1_743), `the panel's stylesheet is ${style.brotli} bytes with Brotli`);
+    // The panel's own stylesheet, beside `app-*.css`. With names over the search fields, buttons that rest without losing the
+    // focus, and a list that scrolls clear of the bar over it: 8,434 / 2,244 / 1,918.
+    assert.ok(style.raw < room(8_434), `the panel's stylesheet is ${style.raw} bytes`);
+    assert.ok(style.gzip < room(2_244), `the panel's stylesheet is ${style.gzip} bytes gzipped`);
+    assert.ok(style.brotli < room(1_918), `the panel's stylesheet is ${style.brotli} bytes with Brotli`);
 });

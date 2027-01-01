@@ -3,6 +3,8 @@
 /* Visitor controls share the map's colours and targets without loading the recorder's stylesheet. */
 .walk-map {
     position: relative;
+    /* The layers menu may reach over the details under it. */
+    z-index: 1;
     container-type: size;
     width: 100%;
     height: 100%;
@@ -20,6 +22,8 @@
     box-shadow:
         0 0 0 6px color-mix(in srgb, var(--here) 23%, transparent),
         0 1px 5px var(--edge);
+    /* As the map itself, where the system sets the colours of the page. */
+    forced-color-adjust: none;
     pointer-events: none;
 }
 /* The old canvas size must never hold the grid open when a phone turns or the details pane opens. */
@@ -232,6 +236,7 @@
         right: -1px;
         transform-origin: 22px -8px;
         width: min(100cqw - 24px, 18rem);
-        max-height: calc(100cqh - 148px);
+        /* Over the details in the lowest windows, where the map alone has no room for a row. */
+        max-height: max(100cqh - 148px, min(140px, 100dvh - var(--bar) - 77px));
     }
 }

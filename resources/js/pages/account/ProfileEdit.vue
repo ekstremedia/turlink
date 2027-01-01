@@ -131,7 +131,7 @@ function changePassword() {
                     type="password"
                     :label="t('account.change_password.new')"
                     icon="lock-keyhole"
-                    :placeholder="t('account.placeholder.new_password')"
+                    :hint="t('account.placeholder.new_password')"
                     autocomplete="new-password"
                     :error="errorText(i18n, passwords.errors.password)"
                 />

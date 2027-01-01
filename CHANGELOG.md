@@ -5,6 +5,20 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Make the website usable with a keyboard, a screen reader, 400 % zoom and one finger, after a review against the 48
+  Norwegian requirements and the six new ones in WCAG 2.2. Add a first link past the header on every page, buttons that
+  move, turn and zoom the map, messages that are read out, a focus that never gets lost, and a button that stops the
+  moving words on the front page. Say what works and what does not on `/tilgjengelighet`. Keep it so with a checklist in
+  `docs/accessibility.md` and browser tests (#98).
+
+- Let walkers describe their photos. `POST route-photos/for/{kind}/{id}` and `PUT route-photos/{id}` take a
+  `description` of at most 300 characters. A new text on a public route is reviewed before it is shown (#98).
+
+- Keep a browser signed in for 24 hours after its last use instead of two (`SESSION_LIFETIME`). The administrators' door
+  still closes after two hours. Give error pages a title and the page's own language (#98).
+
+- Draw the heaviest rain darker on the radar, so that the levels differ without colour (#98).
+
 - Slide a route's card out as the card it was when it closes, with everything it says, instead of an empty panel in
   the full height of the window. The list and the sheets of a phone keep their size on the way out too. Show no focus
   ring round a title or a message that only takes the focus to be read out, and make the link past the list 44 px

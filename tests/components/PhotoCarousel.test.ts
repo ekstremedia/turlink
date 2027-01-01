@@ -65,13 +65,20 @@ it('steps by one thumbnail including spacing and removes the arrows when the pan
     measure();
     await nextTick();
     const [previous, next] = host.querySelectorAll<HTMLButtonElement>('.square');
-    expect(previous!.disabled).toBe(true);
+    const rests = (arrow?: Element) => arrow?.getAttribute('aria-disabled');
+    expect(rests(previous)).toBe('true');
+    previous!.click();
+    expect(scrollBy).not.toHaveBeenCalled();
+    next!.focus();
     next!.click();
     expect(scrollBy).toHaveBeenCalledWith({ left: 96 });
     track.scrollLeft = 96;
     track.dispatchEvent(new Event('scroll'));
     await nextTick();
-    expect(next!.disabled).toBe(true);
+    // The arrow that was pressed to the end rests, and keeps the focus.
+    expect([rests(next), rests(previous)]).toEqual(['true', null]);
+    expect(next!.disabled).toBe(false);
+    expect(document.activeElement).toBe(next);
     previous!.click();
     expect(scrollBy).toHaveBeenLastCalledWith({ left: -96 });
     Object.defineProperty(frame, 'clientWidth', { value: 200 });
@@ -80,4 +87,25 @@ it('steps by one thumbnail including spacing and removes the arrows when the pan
     expect(host.querySelector('.square')).toBeNull();
     unmountPages();
     expect(disconnect).toHaveBeenCalled();
+});
+
+it('calls a photo by its words, its number or its place, and reads the state that is seen', async () => {
+    const host = mountPage(PhotoCarousel, {
+        photos: [{ id: 'a', description: 'En bro over elva' }, { id: 'b' }, { id: 'c', review: 'pending' }],
+        busy: true,
+        place: ({ id }: { id: string }) => (id === 'b' ? 'Testkilden' : undefined),
+    });
+    const buttons = [...host.querySelectorAll<HTMLButtonElement>('.photo-row button')];
+    await vi.waitFor(() =>
+        expect(buttons.map((button) => button.querySelector('img')!.alt)).toEqual([
+            'En bro over elva',
+            'Bilde 2 av 3: Testkilden',
+            'Bilde 3 av 3',
+        ]),
+    );
+    expect(buttons.some((button) => button.hasAttribute('aria-label'))).toBe(false);
+    // While a photo is being opened its button has to keep the focus, which the dialog gives back to it.
+    expect(buttons.map((button) => [button.disabled, button.getAttribute('aria-disabled')])).toEqual(
+        buttons.map(() => [false, 'true']),
+    );
 });

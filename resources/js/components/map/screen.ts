@@ -6,13 +6,35 @@ import { nextTick, onBeforeUnmount, reactive, ref, watch, type InjectionKey, typ
 
 import type { WeatherPlace } from '../../weather/place';
 import type { I18n } from '../../i18n';
-import { PANE_MS, SCREEN_MS } from '../../motion';
+import { PANE_MS, SCREEN_MS, TOAST_MS } from '../../motion';
 import type { Controller } from '../../record/controller';
+import type { ControllerState } from '../../record/controller-types';
 import type { Along, Here, RouteLine } from '../../warnings/applies';
 import { useToasts, type ToastMessage } from '../ui/toast';
 
 /** Map feedback can stay through a change of account if its words belong to nobody. */
-type ToastOptions = Pick<ToastMessage, 'icon' | 'openDialog'> & { stays?: boolean };
+type ToastOptions = Pick<ToastMessage, 'icon' | 'openDialog'> & {
+    stays?: boolean;
+    /** It says that something went wrong: it stands three times as long, for whoever needs the time to read it. */
+    wrong?: boolean;
+};
+
+/** How cleaning a hidden zone out of the uploaded trips ended, for the note on the map and for the settings. */
+export function cleanedText({ t, number }: I18n, done: NonNullable<ControllerState['notes']['cleaned']>) {
+    const { count, looked, total, stopped } = done;
+    // Written out, not looked up by a built key, so that the key check sees every text used.
+    const why =
+        stopped === 'rate-limited'
+            ? t('map.error.rate_limited')
+            : stopped === 'signin'
+              ? t('map.error.sign_in_again')
+              : stopped === 'failed'
+                ? t('map.error.server')
+                : '';
+    // One that stopped early says how far it came: the count alone would read as if it were done.
+    const far = stopped && total ? t('map.zone.clean_progress', { looked: number(looked), total: number(total) }) : '';
+    return [t('map.zone.clean_done', { count }), far, why].filter(Boolean).join(' ');
+}
 
 /** Speak the full localized count even when the visual badge stops at 9+. */
 export function waitingText(i18n: I18n, waiting: number) {
@@ -145,6 +167,12 @@ export const ROUTE_PREVIEW = Symbol() as InjectionKey<
     >
 >;
 
+/** Nothing has the focus, or only a part on its way out, which the browser takes it from at its next frame. */
+function focusDropped(): boolean {
+    const active = document.activeElement;
+    return !active || active === document.body || active.closest('[inert]') !== null;
+}
+
 /**
  * The control with this id, once the screen has drawn it (the next tick): the focus goes there when what had it is gone. A bar
  * that slides in cannot take the focus until its first frame, so it is tried again for as long as a pane
@@ -156,9 +184,9 @@ export function focusTestId(testid: string): void {
         const control = document.querySelector<HTMLElement>(`[data-testid="${testid}"]`);
         // Where the bar still stands outside the window, the screen would be scrolled to it.
         control?.focus({ preventScroll: true });
-        if (control && document.activeElement === document.body && performance.now() < until)
+        if (control && focusDropped() && performance.now() < until)
             requestAnimationFrame(() => {
-                if (document.activeElement === document.body) take();
+                if (focusDropped()) take();
             });
     };
     void nextTick(take);
@@ -214,7 +242,7 @@ export function createScreenUi(): ScreenUi {
         returnTo: null,
         toasts: useToasts<ToastOptions>(),
         say(text: string, testid = 'map-toast', options?: ToastOptions) {
-            ui.toasts.show({ text, testid, ...options });
+            ui.toasts.show({ text, testid, ...options }, options?.wrong ? 3 * TOAST_MS : undefined);
         },
     });
     return ui;

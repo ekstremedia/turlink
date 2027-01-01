@@ -898,7 +898,7 @@ for (const [name, path] of [
                 const box = root.getBoundingClientRect();
                 const over = (a: DOMRect, b: DOMRect) =>
                     a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
-                const seen = [...root.querySelectorAll<HTMLElement>('p, button, a, li, input')].filter(
+                const seen = [...root.querySelectorAll<HTMLElement>('p:not(.sr-only), button, a, li, input')].filter(
                     (one) => one.getClientRects().length,
                 );
                 const name = (one: Element) => (one as HTMLElement).dataset.testid ?? one.textContent!.trim();
@@ -936,7 +936,7 @@ for (const [name, path] of [
             });
             expect(wrong, what).toEqual([]);
         };
-        await expect(page.getByTestId('map-radar-notes').locator('p')).toHaveCount(2);
+        await expect(page.getByTestId('map-radar-notes').locator('p:not(.sr-only)')).toHaveCount(2);
         await apart('with two notes');
         await shot(page, `320${path.replaceAll('/', '-')}`);
         await jumpTo(page, { lat: 61.5, lon: 8.5 }, 12);
@@ -954,6 +954,46 @@ for (const [name, path] of [
         await expect(strip(page)).toHaveCount(0);
     });
 }
+
+test('in a window of 1280 px at 400 % zoom nothing on the map lies over anything, near and far (WCAG 1.4.10)', async ({
+    page,
+    baseURL,
+}) => {
+    await page.setViewportSize({ width: 1280, height: 1024 });
+    await radared(page, baseURL!, { weather: true });
+    await openMap(page);
+    await expect(page.getByTestId('map-weather')).toBeVisible();
+    await switchOn(page);
+    await page.setViewportSize({ width: 320, height: 256 });
+    const wrong = () =>
+        page.evaluate(() => {
+            const seen = [
+                ...document.querySelectorAll<HTMLElement>(
+                    '.map-header, .map-weather, [data-testid="map-radar"], .map-tools, .map-scale, .map-credits-button, .map-bar',
+                ),
+            ].filter((one) => one.checkVisibility({ visibilityProperty: true, opacityProperty: true }));
+            const name = (one: HTMLElement) => one.dataset.testid ?? one.className;
+            return seen.flatMap((one, index) => {
+                const a = one.getBoundingClientRect();
+                return seen.slice(index + 1).flatMap((other) => {
+                    const b = other.getBoundingClientRect();
+                    const over =
+                        a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+                    return over ? [`${name(other)} lies on ${name(one)}`] : [];
+                });
+            });
+        });
+    for (const zoom of [8, 12]) {
+        await jumpTo(page, { lat: 61.5, lon: 8.5 }, zoom);
+        await expect(page.getByTestId('map-radar-zoom')).toHaveCount(zoom === 12 ? 1 : 0);
+        await expect.poll(wrong, `zoom ${zoom}`).toEqual([]);
+    }
+    // What stepped aside for the strip is back without it.
+    await page.getByTestId('map-radar-hide').click();
+    await expect(page.getByTestId('map-credits-button')).toBeVisible();
+    await expect(page.getByTestId('map-weather')).toBeVisible();
+    await expect.poll(wrong, 'without the strip').toEqual([]);
+});
 
 test('phone radar has matching insets above the dock and keeps the credits within reach', async ({ page, baseURL }) => {
     await radared(page, baseURL!);
@@ -1139,6 +1179,44 @@ for (const [width, height] of [
         await shot(page, `${width}-finder`);
     });
 }
+
+test('letters and words set wide apart cut nothing of the strip, and large text moves it under the chip', async ({
+    page,
+    baseURL,
+}) => {
+    await page.setViewportSize({ width: 740, height: 360 });
+    await radared(page, baseURL!, { weather: true });
+    await openMap(page);
+    await switchOn(page);
+    const height = (await strip(page).boundingBox())!.height;
+    // WCAG 1.4.12, "Text Spacing".
+    const spaced = await page.addStyleTag({
+        content:
+            '* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important }',
+    });
+    const cut = () =>
+        strip(page).evaluate((strip) =>
+            [...strip.querySelectorAll('*:not(.sr-only)')]
+                .filter((part) => getComputedStyle(part).overflowX !== 'visible' && part.clientWidth > 0)
+                .filter((part) => part.scrollWidth > part.clientWidth + 1 || part.scrollHeight > part.clientHeight + 1)
+                .map((part) => part.className),
+        );
+    expect(await cut()).toEqual([]);
+    await expect(strip(page).locator('.map-radar-time > span')).toBeVisible();
+    await shot(page, 'spaced');
+    await spaced.evaluate((style) => (style as HTMLStyleElement).remove());
+    await expect.poll(async () => (await strip(page).boundingBox())!.height).toBe(height);
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+    const between = async () => {
+        const chip = (await page.getByTestId('map-weather').boundingBox())!;
+        return (await strip(page).boundingBox())!.y - chip.y - chip.height;
+    };
+    await expect.poll(between).toBeGreaterThanOrEqual(0);
+    await expect.poll(between).toBeLessThan(40);
+    await shot(page, 'large');
+});
 
 test.describe('through a walk', () => {
     test.use({ permissions: ['geolocation'], geolocation: { latitude: 61.6365, longitude: 8.3135, accuracy: 6 } });

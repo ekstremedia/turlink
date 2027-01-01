@@ -5,7 +5,12 @@ import { computed } from 'vue';
 import { errorText } from '../../account';
 import { useI18n } from '../../i18n';
 
-const props = defineProps<{ previous: unknown; failure: string | null }>();
+const props = defineProps<{
+    previous: unknown;
+    failure: string | null;
+    /** The id of the line that says what is wrong, for the control's `aria-describedby`. */
+    errorId: string;
+}>();
 defineEmits<{ undo: [] }>();
 
 const i18n = useI18n();
@@ -22,5 +27,5 @@ const why = computed(() => errorText(i18n, props.failure ?? undefined));
             </button>
         </template>
     </p>
-    <p class="field-error" role="alert">{{ why }}</p>
+    <p :id="errorId" class="field-error" role="alert">{{ why }}</p>
 </template>

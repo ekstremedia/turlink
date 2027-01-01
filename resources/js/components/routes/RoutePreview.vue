@@ -34,6 +34,7 @@ import {
     walkedOn,
     factsOf,
     goingOf,
+    langOf,
     nearestOf,
     lengthText,
     partFacts,
@@ -44,9 +45,10 @@ import {
     titleOf,
     whyNot,
 } from '../../routes/describe';
-import { isListed, type Place, type RouteFinderModel } from '../../routes/finder';
+import { isListed, metresBetween, type Place, type RouteFinderModel } from '../../routes/finder';
 import type { ProfileSample } from '../../routes/contract';
 import { cut, drawingOf, lookedAt } from '../../routes/parts';
+import { bearingTo, eighthOf } from '../../trips/drawn';
 import type { Along } from '../../warnings/applies';
 import type { PanelStar } from '../map/panel-head';
 import RouteCredit from './RouteCredit.vue';
@@ -184,11 +186,25 @@ const { places: spots, stateOf } = useSuggestedPlaces(
     () => photos.value?.suggested,
     () => props.model.refresh(),
 );
+/** What the walker wrote is in this language, where that is known and is not the page's. */
+const lang = computed(() => langOf(walk.value?.locale, i18n));
 const places = computed(() =>
     spots.value.map(({ name, note, kind, lat, lon }, index) => {
         const known = placeKind(kind);
-        const state = stateOf(index);
-        return { name: name?.trim() || t(`trip.story.${known}`), note, kind: known, place_kind: kind, lat, lon, state };
+        const word = t(`trip.story.${known}`);
+        const said = name?.trim() || word;
+        return {
+            name: said,
+            /** What the symbol shows, where the name is another word. */
+            word: said === word ? '' : word,
+            note,
+            lang: lang.value,
+            kind: known,
+            place_kind: kind,
+            lat,
+            lon,
+            state: stateOf(index),
+        };
     }),
 );
 /** Nothing is said of a place that is public, but for the moment after its approval. */
@@ -234,6 +250,15 @@ const going = computed(() => {
     // Where one ends is a word to somebody who is about to go.
     const told = props.followable ? full.value : { ...full.value, finish: undefined };
     return goingOf(told, to.value, props.position, i18n);
+});
+/** Which way that is from the person: what a look at the map tells everybody else. */
+const towards = computed(() => {
+    if (!going.value || !to.value || !props.position) return '';
+    const [lon, lat] = to.value;
+    // Nobody is sent a way to where they stand.
+    if (metresBetween(props.position, { lon, lat }) < 50) return '';
+    const words = t(`map.follow.towards.${eighthOf(bearingTo(props.position, { lon, lat }))}`);
+    return `${words[0]!.toLocaleUpperCase()}${words.slice(1)}:`;
 });
 const start = computed(() => (full.value ? startOf(full.value, i18n) : ''));
 /** A network has a sum of mapped stretches. Only a single line or an outing describes one trip. */
@@ -580,9 +605,12 @@ const note = computed(() => {
             </div>
         </div>
         <p v-if="result && (!embedded || lost)" class="route-preview-facts"><RouteFacts :facts="facts" /></p>
-        <p v-if="review" class="route-suggested" :class="review" role="status" data-testid="route-preview-review">
-            {{ placeState(review) }}
-        </p>
+        <!-- There before its words are, or a screen reader passes over them. -->
+        <div role="status" class="empty:absolute">
+            <p v-if="review" class="route-suggested" :class="review" data-testid="route-preview-review">
+                {{ placeState(review) }}
+            </p>
+        </div>
 
         <!-- One place says how the fetch goes, always there so that a change of it is read out. -->
         <p class="route-state" role="status" data-testid="route-preview-state">{{ sentence }}</p>
@@ -629,7 +657,7 @@ const note = computed(() => {
             <ul v-if="restrictions.length" class="route-restrictions" data-testid="route-preview-restrictions">
                 <li v-for="restriction in restrictions" :key="restriction">{{ restriction }}</li>
             </ul>
-            <p v-if="warned" class="sr-only" role="status" data-testid="route-warnings-state">{{ warnedSaid }}</p>
+            <p class="sr-only" role="status" data-testid="route-warnings-state">{{ warnedSaid }}</p>
             <RouteWarnings v-if="strip" strip class="comes" :inert="stripLeaves" :said="strip" />
             <p v-if="waited" ref="waiting" class="comes" :inert="leaving" data-testid="route-preview-wait">
                 {{
@@ -689,6 +717,7 @@ const note = computed(() => {
             >
                 {{ said }}
             </p>
+            <p v-if="towards" class="sr-only" data-testid="route-preview-towards">{{ towards }}</p>
             <p v-if="going" class="route-going" data-testid="route-preview-going">{{ going }}</p>
 
             <RouteMessages
@@ -729,7 +758,7 @@ const note = computed(() => {
             <button v-if="unfold" type="button" class="route-action" data-testid="route-parts-all" @click="unfoldAll">
                 {{ unfold }}
             </button>
-            <p v-if="walk?.description" class="route-words-of" data-testid="route-description">
+            <p v-if="walk?.description" class="route-words-of" :lang="lang" data-testid="route-description">
                 {{ walk.description }}
             </p>
             <a
@@ -742,7 +771,7 @@ const note = computed(() => {
             </a>
             <p v-if="start" class="route-more-of" data-testid="route-preview-start">{{ start }}</p>
             <p v-if="walk?.access" class="route-more-of">
-                <strong>{{ t('routes.community.access') }}</strong> {{ walk.access }}
+                <strong>{{ t('routes.community.access') }}</strong> <span :lang="lang">{{ walk.access }}</span>
             </p>
             <p v-if="season" class="route-more-of"><strong>{{ t('routes.community.season') }}</strong> {{ season }}</p>
             <p v-if="suitable" class="route-more-of">
@@ -794,10 +823,11 @@ const note = computed(() => {
                     >
                         <PlaceIcon :kind="place.kind" badge />
                         <span
+                            ><span v-if="place.word" class="sr-only">{{ place.word }}: </span
                             ><strong>{{ place.name }}</strong
                             ><small v-if="place.state" class="route-suggested" :class="place.state">{{
                                 placeState(place.state)
-                            }}</small><small v-if="place.note">{{ place.note }}</small></span
+                            }}</small><small v-if="place.note" :lang="place.lang">{{ place.note }}</small></span
                         >
                     </button>
                     <button
@@ -829,13 +859,14 @@ const note = computed(() => {
                     <p
                         v-if="walk.changes && (!acts || !walk.revision || walk.revision === 1)"
                         class="whitespace-pre-line"
+                        :lang="lang"
                     >
                         {{ walk.changes }}
                     </p>
                     <p>
-                        <a class="route-licence" :href="licence" target="_blank" rel="noreferrer">{{
-                            licenceName(walk.licence)
-                        }}</a>
+                        <a class="route-licence" :href="licence" target="_blank" rel="noreferrer"
+                            >{{ licenceName(walk.licence) }}<span class="sr-only">&nbsp;{{ t('nav.new_tab') }}</span></a
+                        >
                     </p>
                 </template>
             </footer>
@@ -859,9 +890,11 @@ const note = computed(() => {
             @close="selectedPlace = null"
             @zoom="locate(selectedPlace)"
         >
-            <p v-if="placeShown?.state" class="route-suggested" :class="placeShown.state" role="status">
-                {{ placeState(placeShown.state) }}
-            </p>
+            <div role="status" class="empty:absolute">
+                <p v-if="placeShown?.state" class="route-suggested" :class="placeShown.state">
+                    {{ placeState(placeShown.state) }}
+                </p>
+            </div>
             <!-- Nobody can add a photo to a place that is not public yet. -->
             <PlacePhotos
                 v-if="placeShown && placeShown.state !== 'pending' && !state.preview?.waiting && photos"

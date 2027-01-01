@@ -90,7 +90,9 @@ onMounted(async () => {
             review
             @pick="pick"
         />
-        <p v-else role="status">{{ t(failed ? 'admin.reviews.position_failed' : 'admin.reviews.loading') }}</p>
+        <div role="status" class="empty:absolute">
+            <p v-if="!location">{{ t(failed ? 'admin.reviews.position_failed' : 'admin.reviews.loading') }}</p>
+        </div>
     </div>
     <p v-if="description" class="review-prose">{{ description }}</p>
     <div class="review-meta">
@@ -113,7 +115,6 @@ onMounted(async () => {
             :max="tool.lengthM"
             step="any"
             :value="active.alongM"
-            :aria-label="t('admin.reviews.move_photo')"
             :aria-valuetext="distance"
             @input="slide"
         />

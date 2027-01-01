@@ -29,6 +29,9 @@ the account opens the panel directly after device verification. Below it sits a 
 email kept off screen for password managers. The panel stays open for two hours on this device. A local site
 outside Docker skips the question. For anyone else who is signed in, `/admin` is a `404`.
 
+When the two hours are over, a page that is open asks again over itself as you press a button or save a field. Nothing
+is done before you confirm. Then the same change is sent, and what you typed is still there.
+
 If an administrator has no passkey yet, confirming with the password offers to add one on that device. **Skip**
 takes you straight to the page you asked for. `admin:revoke` immediately closes `/admin` on the next request.
 

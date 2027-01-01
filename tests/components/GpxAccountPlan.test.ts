@@ -25,6 +25,7 @@ vi.mock('../../resources/js/map', () => ({
             destroy: () => {},
             setTrack: () => {},
             setSuggestions: () => {},
+            watchView: () => () => {},
             heightAt: async () => 1000,
             centre: () => ({ lon: 8.8, lat: 61.5 }),
         };
@@ -167,6 +168,8 @@ describe('a route from the account with changes that are not saved', () => {
         rememberAccount(false, 'expired');
         window.dispatchEvent(new StorageEvent('storage', { key: 'turlink-account', newValue: null }));
         await shows(host, '[data-testid="resume-plan"]');
+        // The editor and its focus are gone: the question is where to go on.
+        await vi.waitFor(() => expect(document.activeElement).toBe(host.querySelector('.plan-locked h1')));
         answers['/account/me'] = () => Response.error();
         press(host, '[data-testid="resume-plan"]');
         await shows(host, '[role="alert"][tabindex]');
@@ -174,8 +177,10 @@ describe('a route from the account with changes that are not saved', () => {
         expect(warns()).toBe(true);
         rememberAccount(true);
         answers['/account/me'] = me;
+        host.querySelector<HTMLElement>('[data-testid="resume-plan"]')!.focus();
         press(host, '[data-testid="resume-plan"]');
         await vi.waitFor(() => expect(status(host)).toContain('2 punkter'));
+        await vi.waitFor(() => expect(document.activeElement?.closest('main.stage')).toBeTruthy());
         expect(warns()).toBe(true);
     });
 

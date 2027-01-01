@@ -65,3 +65,89 @@ The browser tests do what can be measured. Call these from the spec that already
 They are in `tests/browser/accessibility.ts`. `accessibility-pages.spec.ts` runs the last ones on every page at 400 %. Add a
 new page to its lists.
 
+## Where we stand
+
+One row for each requirement: the 48 and, marked 2.2, the six new ones. **Met** means that every screen in
+[what was tried](#what-was-tried) was held to it. Otherwise the row names the issue. The apps have not been reviewed yet.
+
+| | Requirement | Level | Web | Android | iPhone |
+| --- | --- | --- | --- | --- | --- |
+| 1.1.1 | Non-text content | A | Met. Icons have words, a photo has the text its owner wrote or what is known of it, and the map has a sentence and a list of routes | Not tested | Not tested |
+| 1.2.1 | Audio-only and video-only | A | Not relevant: no sound or video | Not tested | Not tested |
+| 1.2.2 | Captions | A | Not relevant: no video | Not tested | Not tested |
+| 1.2.5 | Audio description | AA | Not relevant: no video | Not tested | Not tested |
+| 1.3.1 | Info and relationships | A | Met. Headings, lists, groups of boxes and one `<main>` | Not tested | Not tested |
+| 1.3.2 | Meaningful sequence | A | Met. The order in the page is the order on the screen | Not tested | Not tested |
+| 1.3.3 | Sensory characteristics | A | Met. No instruction points at a shape or a place alone | Not tested | Not tested |
+| 1.3.4 | Orientation | AA | Met. Nothing locks the screen | Not tested | Not tested |
+| 1.3.5 | Identify input purpose | AA | Met. Name, username, email, password and code can be filled in by the browser | Not tested | Not tested |
+| 1.4.1 | Use of colour | A | Met. Levels have a number or a word, and the steps of the heatmap and the radar differ in lightness too | Not tested | Not tested |
+| 1.4.2 | Audio control | A | Not relevant: no sound | Not tested | Not tested |
+| 1.4.3 | Contrast of text | AA | Met. 4.5:1, measured over photos as well | Not tested | Not tested |
+| 1.4.4 | Resize text | AA | Met. Zoom to 200 %. Letters in the map’s bars grow as far as their box | Not tested | Not tested |
+| 1.4.5 | Images of text | AA | Met. Only the logo | Not tested | Not tested |
+| 1.4.10 | Reflow | AA | Met. 320 × 256 px without sideways scrolling, but for the map, the graphs and wide tables | Not tested | Not tested |
+| 1.4.11 | Contrast of icons and edges | AA | Met. 3:1 for icons, fields, the focus and what is chosen. Place names and the ground of the map are the map’s own | Not tested | Not tested |
+| 1.4.12 | Text spacing | AA | Met. No words cut | Not tested | Not tested |
+| 1.4.13 | Content on hover or focus | AA | Met. Escape closes a tooltip, and the pointer can rest on it | Not tested | Not tested |
+| 2.1.1 | Keyboard | A | Met. Everything, also moving a point and placing a zone | Not tested | Not tested |
+| 2.1.2 | No keyboard trap | A | Met. Escape leaves every dialog | Not tested | Not tested |
+| 2.1.4 | Character key shortcuts | A | Met. Single letters act only while the map has the focus | Not tested | Not tested |
+| 2.2.1 | Timing adjustable | A | Met. A sign-in lasts 24 hours from the last use. Administration asks again after two hours and keeps what was typed | Not tested | Not tested |
+| 2.2.2 | Pause, stop, hide | A | Met. The words on the front page have a pause button, and drawings come to rest | Not tested | Not tested |
+| 2.3.1 | Three flashes | A | Met. Nothing flashes | Not tested | Not tested |
+| 2.4.1 | Bypass blocks | A | Met. The first stop on every page skips to the content | Not tested | Not tested |
+| 2.4.2 | Page titled | A | Met. Every page has its own title | Not tested | Not tested |
+| 2.4.3 | Focus order | A | Met. The focus moves to the next sensible thing when a control goes away | Not tested | Not tested |
+| 2.4.4 | Link purpose | A | Met | Not tested | Not tested |
+| 2.4.5 | Multiple ways | AA | Met. Every page is linked from the foot of the reading pages or from a menu | Not tested | Not tested |
+| 2.4.6 | Headings and labels | AA | Met | Not tested | Not tested |
+| 2.4.7 | Focus visible | AA | Met. A ring of 3 px, in two tones over the map | Not tested | Not tested |
+| 2.4.11 | Focus not obscured | AA 2.2 | Met. Fixed bars make room for the control that has the focus | Not tested | Not tested |
+| 2.5.1 | Pointer gestures | A | Met. Buttons to move, turn and zoom the map | Not tested | Not tested |
+| 2.5.2 | Pointer cancellation | A | Met. Nothing happens before the finger lets go | Not tested | Not tested |
+| 2.5.3 | Label in name | A | Met | Not tested | Not tested |
+| 2.5.4 | Motion actuation | A | Not relevant: shaking or tilting does nothing | Not tested | Not tested |
+| 2.5.7 | Dragging movements | AA 2.2 | Met. Step buttons or a press for every drag | Not tested | Not tested |
+| 2.5.8 | Target size | AA 2.2 | Met. We use 44 px. The requirement is 24 | Not tested | Not tested |
+| 3.1.1 | Language of page | A | Met | Not tested | Not tested |
+| 3.1.2 | Language of parts | AA | Met. Norwegian warnings and what walkers write are marked where the language is known | Not tested | Not tested |
+| 3.2.1 | On focus | A | Met | Not tested | Not tested |
+| 3.2.2 | On input | A | Met | Not tested | Not tested |
+| 3.2.3 | Consistent navigation | AA | Met. One order in every header and foot | Not tested | Not tested |
+| 3.2.4 | Consistent identification | AA | Met | Not tested | Not tested |
+| 3.2.6 | Consistent help | A 2.2 | Met. Accessibility and the way to report a fault are in the foot, and under Help and About | Not tested | Not tested |
+| 3.3.1 | Error identification | A | Met. A fault stands at its field and is read out | Not tested | Not tested |
+| 3.3.2 | Labels or instructions | A | Met | Not tested | Not tested |
+| 3.3.3 | Error suggestion | AA | Met | Not tested | Not tested |
+| 3.3.4 | Error prevention | AA | Met. What deletes or publishes asks first, or can be taken back | Not tested | Not tested |
+| 3.3.7 | Redundant entry | A 2.2 | Met | Not tested | Not tested |
+| 3.3.8 | Accessible authentication | AA 2.2 | Met. Passkeys, password managers and pasting work | Not tested | Not tested |
+| 4.1.1 | Parsing | A | Met. Always met by HTML, says W3C, which has taken it out of 2.2 | Not tested | Not tested |
+| 4.1.2 | Name, role, value | A | Met | Not tested | Not tested |
+| 4.1.3 | Status messages | AA | Met. The place that says something is there before its words | Not tested | Not tested |
+
+## What was tried
+
+The website, in January 2027, by agents in Chromium: the keyboard alone, the tree that screen readers get, a log of what
+live regions said, text at 200 %, 320 × 256 px, wide spacing, both themes, forced colours, simulated colour blindness,
+emulated phones and no motion. Weather, radar and warnings were made up.
+
+| Screens | |
+| --- | --- |
+| For everybody | Front page, About, Behind TurLink, What's new, privacy, terms, accessibility, route pages, an author's page, the error page |
+| The map | Layers, settings, hidden zones, notes, credits, 3D, full screen |
+| Routes | Search, filters, a route's card, reports, photos, following |
+| Weather | The forecast, rain, the radar and the three kinds of warnings |
+| Recording | Start, pause, finish, trim, sharing live, a live page without an account |
+| The GPX tool | Drawing, editing, places, graphs, files, export, the route library and publishing |
+| Walks | A walk's page, corrections, the share sheet, a shared walk |
+| Accounts | Signing in and up, a new password, the profile, passkeys, friends, statistics |
+| Administration | The door, the dashboard, users, the review queue, the log, and the emails |
+
+**Nobody has tried these yet.** A person has to.
+
+- VoiceOver, NVDA and TalkBack by ear. What they say was read from the browser, not heard.
+- Safari, Firefox and a real phone, with its own largest text and a keyboard connected.
+- Windows with a contrast theme. Forced colours were only emulated.
+- The satellite layer with real pictures. It was off.

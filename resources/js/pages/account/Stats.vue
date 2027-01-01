@@ -2,14 +2,16 @@
 // The owner's walking calendar. Fragments keep visits local. Only day details outside the initial month need a request.
 import '../../../css/stats.css';
 import { router } from '@inertiajs/vue3';
-import { computed, ref, shallowRef, onMounted, onBeforeUnmount, watch } from 'vue';
+import { computed, nextTick, ref, shallowRef, onMounted, onBeforeUnmount, watch } from 'vue';
 import { accountGeneration, rememberedAccountId } from '../../account';
+import { giveFocus, holdFocus } from '../../focus';
 import { useI18n, type LanguageLink } from '../../i18n';
 import { BROWSER_MAP } from '../../map-address';
 import { useLeaving } from '../../motion';
 import { formattersFor } from '../../units';
 import QuietShell from '../../components/QuietShell.vue';
 import AppIcon from '../../components/ui/AppIcon.vue';
+import SaidLine from '../../components/ui/SaidLine.vue';
 import WalkRidge from '../../components/stats/WalkRidge.vue';
 import {
     adjacent,
@@ -131,6 +133,9 @@ function label(s: string) {
     });
 }
 const short = (s: string) => date(s, { day: 'numeric', month: 'short', timeZone: 'UTC' });
+const heading = computed(() =>
+    kind.value === 'all' ? label(days[0]![0]) + ' – ' + label(lastDate(days, now)) : label(key.value),
+);
 const names = computed(() =>
     graph.value.map((p) => {
         if (kind.value === 'year') return short(p.date) + ' – ' + short(p.end);
@@ -176,6 +181,20 @@ const quiet = computed(() => {
     if (!delta) return t('stats.same', { period: prior });
     const params = { value: format(measure.value, Math.abs(delta)), period: prior };
     return delta > 0 ? t('stats.more', params) : t('stats.less', params);
+});
+/** What stands where the ridge would: that the period is empty, or that its day is on the way or did not come. */
+const instead = computed(() => {
+    if (!slice.value.length) return t('stats.empty');
+    if (kind.value !== 'day' || detail.value) return '';
+    return failed.value ? t('stats.failed') : t('stats.loading');
+});
+/** What a press changed, for somebody who does not see it: the period, and the number it has now. Nothing until then. */
+const turned = ref(false);
+watch([key, measure], () => (turned.value = true));
+const news = computed(() => {
+    if (!turned.value) return '';
+    if (!slice.value.length) return heading.value;
+    return `${heading.value}: ${measures.value[measure.value]} ${format(measure.value, total.value[measure.value])}`;
 });
 function switchMeasure(i: number) {
     const old = measure.value;
@@ -227,7 +246,17 @@ onMounted(() => {
         });
     }
 });
-watch(key, read, { immediate: true });
+void read();
+/** Where the keyboard goes on from in a new period. */
+const ONWARD = ['.walk-ridge', '.stats-retry', '.stats-period h2'];
+// What was pressed may go with its period: the arrow when there is no more that way, the ridge while its day is fetched.
+watch(key, async (here) => {
+    const pressed = document.activeElement;
+    await read();
+    await nextTick();
+    if (here !== key.value || !pressed || pressed === document.body) return;
+    giveFocus(pressed.closest('.stats-period') ? ['.stats-period button:enabled', ...ONWARD] : ONWARD);
+});
 window.addEventListener('hashchange', restore);
 window.addEventListener('storage', checkViewer);
 window.addEventListener('pageshow', checkViewer);
@@ -259,7 +288,7 @@ onBeforeUnmount(() => {
                     <a class="btn primary" :href="path(BROWSER_MAP)">{{ t('nav.to_map') }}</a>
                 </div>
                 <template v-else>
-                    <div class="stats-tabs">
+                    <div class="stats-tabs" role="group" :aria-label="t('stats.period')">
                         <button
                             v-for="(name, p) in periods"
                             :key="p"
@@ -283,9 +312,7 @@ onBeforeUnmount(() => {
                         >
                             <AppIcon name="chevron-right" />
                         </button>
-                        <h2>
-                            {{ kind === 'all' ? label(days[0]![0]) + ' – ' + label(lastDate(days, now)) : label(key) }}
-                        </h2>
+                        <h2>{{ heading }}</h2>
                         <button
                             v-if="kind !== 'all'"
                             type="button"
@@ -298,43 +325,47 @@ onBeforeUnmount(() => {
                             <AppIcon name="chevron-right" />
                         </button>
                     </div>
-                    <p v-if="!slice.length" class="stats-empty">{{ t('stats.empty') }}</p>
-                    <template v-else>
-                        <div class="stats-reading">
-                            <span>
-                                {{ measures[measure]
-                                }}<template v-if="picked && kind !== 'month'"> · {{ names[selected] }}</template>
-                            </span>
-                            <strong data-testid="stats-value">{{ format(measure, value[measure]) }}</strong>
-                            <small v-if="coverageText(measure)" :class="{ 'stats-reserved': picked }">{{
-                                coverageText(measure)
-                            }}</small>
-                            <div class="stats-guide">
-                                <span :class="{ 'stats-reserved': picked || openDate }">{{ quiet }}</span>
+                    <p class="sr-only" role="status">{{ news }}</p>
+                    <div v-if="slice.length" class="stats-reading">
+                        <span>
+                            {{ measures[measure]
+                            }}<template v-if="picked && kind !== 'month'"> · {{ names[selected] }}</template>
+                        </span>
+                        <strong data-testid="stats-value">{{ format(measure, value[measure]) }}</strong>
+                        <small v-if="coverageText(measure)" :class="{ 'stats-reserved': picked }">{{
+                            coverageText(measure)
+                        }}</small>
+                        <div class="stats-guide">
+                            <span :class="{ 'stats-reserved': picked || openDate }">{{ quiet }}</span>
 
-                                <button
-                                    v-if="openDate"
-                                    ref="openButton"
-                                    class="comes"
-                                    :inert="leaving"
-                                    type="button"
-                                    data-testid="stats-peak-open"
-                                    @click="openPeak(selected)"
-                                >
-                                    {{ t('stats.open', { date: label(openDate) }) }}
-                                    <AppIcon name="chevron-right" :size="16" />
-                                </button>
-                                <span v-else-if="picked">{{ label(key) }} · {{ format(measure, total[measure]) }}</span>
-                            </div>
-                        </div>
-                        <div v-if="kind === 'day' && !detail" class="stats-empty" role="status">
-                            <button type="button" v-if="failed" class="btn outline" @click="read">
-                                {{ t('stats.retry') }}
+                            <button
+                                v-if="openDate"
+                                ref="openButton"
+                                class="comes"
+                                :inert="leaving"
+                                type="button"
+                                data-testid="stats-peak-open"
+                                @click="openPeak(selected)"
+                            >
+                                {{ t('stats.open', { date: label(openDate) }) }}
+                                <AppIcon name="chevron-right" :size="16" />
                             </button>
-                            <span v-else>{{ t('stats.loading') }}</span>
+                            <span v-else-if="picked">{{ label(key) }} · {{ format(measure, total[measure]) }}</span>
                         </div>
+                    </div>
+                    <SaidLine :text="instead" role="status" class="stats-empty" />
+                    <template v-if="slice.length">
+                        <button
+                            v-if="kind === 'day' && failed"
+                            type="button"
+                            class="btn outline stats-retry"
+                            data-testid="stats-retry"
+                            @click="holdFocus($event.target, read(), ONWARD)"
+                        >
+                            {{ t('stats.retry') }}
+                        </button>
                         <WalkRidge
-                            v-else
+                            v-else-if="kind !== 'day' || detail"
                             v-model="selected"
                             :peaks="graph"
                             :day="kind === 'day' ? key : ''"

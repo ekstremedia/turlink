@@ -451,18 +451,28 @@ dialog[open]::backdrop,
     color: var(--faint);
     opacity: 1;
 }
+/* Half of the text's colour, which a browser gives it, is too faint in both themes. */
+:where(input, textarea)::placeholder {
+    color: var(--muted);
+    opacity: 1;
+}
 .control button {
     min-height: 44px;
 }
 .field.invalid .control:not(:focus-within) {
     border-color: var(--danger);
 }
-.field-error {
+.field-error,
+.field-note {
     display: block;
     margin-top: 6px;
     font-size: 0.85rem;
     font-weight: 400;
     color: var(--danger);
+}
+/* What the value must be (`TextField`), where its error would stand. */
+.field-note {
+    color: var(--muted);
 }
 
 @container mast (width >= 28.875rem) {

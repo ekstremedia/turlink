@@ -1098,6 +1098,9 @@ Use `info`, `obstruction`, `correction`, `danger` or `privacy` and up to 2,000 c
 Read `GET /api/routes/{id}/reports?revision=…` for the preview on screen. The existing anonymous rows in `reports`
 include `photo_ids` only when there are photos. Fetch each from `/api/routes/report-photos/{id}/{size}` with
 `thumbnail` or `image`. Both return AVIF with `private, no-store`. The gallery endpoints never serve report photos.
+Each row, each entry of `GET /api/routes/{id}/history` and the `community` of a preview has `locale`: the language of
+the page or app it was written in (`nb`, `nn`, `en` or `es`), which is the best that is known of the words' own. Give it
+to the screen reader where it differs from yours.
 Only published reports on the current line appear, danger first. Text edits preserve them. A changed line, expiry,
 resolution or ban also makes saved image addresses return `404`. A report without a place belongs in the panel alone.
 

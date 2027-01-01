@@ -115,8 +115,24 @@ describe('the shared cases', () => {
         paint(all, part);
         for (const spot of spots) paint(spot.is, spot);
         // The app's copy of the cases does not tell what is known not to be seen from what nobody has asked about: the next test does.
-        const { unseen: _, ...rest } = read(data, part, view, middle, leaves);
+        // Nor does it say how heavy it is.
+        const { unseen: _, heaviest, ...rest } = read(data, part, view, middle, leaves);
         expect(rest).toEqual(expected);
+        expect(heaviest > 0).toBe(expected.wet);
+    });
+
+    it('tells how heavy the heaviest in view is, and nothing of what is outside it', () => {
+        const part = { x: 0, y: 0, width: 20, height: 20 };
+        const heaviest = (...kinds: Kind[]) => {
+            const data = new Uint8ClampedArray(part.width * part.height * 4);
+            kinds.forEach((kind, at) => (data[(9 * part.width + 9 - at) * 4 + 3] = OPACITY[kind]));
+            data[(9 * part.width + 15) * 4 + 3] = OPACITY.heavy;
+            return read(data, part, { ...part, width: 10 }, { x: 3, y: 10 }, false).heaviest;
+        };
+        expect(heaviest()).toBe(0);
+        expect(heaviest('light', 'unseen')).toBe(1);
+        expect(heaviest('moderate', 'light')).toBe(2);
+        expect(heaviest('light', 'heavy', 'moderate')).toBe(3);
     });
 
     it('tells what is known not to be seen from what nobody has asked about', () => {

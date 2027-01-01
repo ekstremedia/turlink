@@ -124,6 +124,16 @@ async function click(panel: HTMLElement, selector: string) {
     button!.click();
     await nextTick();
 }
+/** The button under the photo with the text `community.photos.{key}`. */
+const action = (panel: HTMLElement, key: string) =>
+    [...panel.querySelectorAll<HTMLButtonElement>('.photo-actions button')].find(
+        (button) => button.textContent?.trim() === (nb as Record<string, string>)['community.photos.' + key],
+    );
+function write(panel: HTMLElement, text: string) {
+    const field = panel.querySelector<HTMLInputElement>('[data-testid=photo-description]')!;
+    field.value = text;
+    field.dispatchEvent(new Event('input'));
+}
 async function pick(panel: HTMLElement, count = 1) {
     const input = panel.querySelector<HTMLInputElement>('input[type="file"]')!;
     Object.defineProperty(input, 'files', {
@@ -155,11 +165,11 @@ describe('route photo gallery', () => {
         await vi.waitFor(() => expect(panel.querySelectorAll('.photo-spot > svg circle')).toHaveLength(1));
         expect(document.activeElement).toBe(panel.querySelector('.photo-nav strong'));
         const original = panel.querySelector('.photo-large');
-        await click(panel, '.photo-frame');
+        await click(panel, '.photo-zoom');
         expect(panel.querySelector('.photo-spot')).toBeNull();
         expect(panel.querySelector('.photo-large')).toBe(original);
         panel
-            .querySelector('.photo-frame')!
+            .querySelector('.photo-zoom')!
             .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
         await nextTick();
         expect(panel.querySelector('.photo-spot')).toBeTruthy();
@@ -265,8 +275,18 @@ describe('route photo gallery', () => {
             `/account/route-photos/${fixed.id}/image`,
         );
         expect(panel.querySelector('.photo-actions .square')).toBeTruthy();
-        expect(panel.querySelectorAll('.photo-actions .outline')).toHaveLength(1);
         expect(panel.querySelector('.photo-spot button')).toBeNull();
+        // Its words can be changed, and only they are sent: the pin is the place's own.
+        await vi.waitFor(() => expect(action(panel, 'change')).toBeTruthy());
+        action(panel, 'change')!.click();
+        await nextTick();
+        expect(panel.querySelector('input[type=range], .photo-expand')).toBeNull();
+        write(panel, 'En kilde under en bjørk');
+        send.mockResolvedValueOnce(answer({ ...fixed, review: 'pending', description: 'En kilde under en bjørk' }));
+        await click(panel, '.photo-actions .primary');
+        await vi.waitFor(() => expect(changed).toHaveBeenCalledOnce());
+        expect(check).not.toHaveBeenCalled();
+        expect(JSON.parse(send.mock.calls[2]![1]!.body as string)).toEqual({ description: 'En kilde under en bjørk' });
     });
 
     it('checks and publishes the exact place even when it is off the line and the camera suggests another pin', async () => {
@@ -388,7 +408,7 @@ describe('route photo gallery', () => {
         await vi.waitFor(() => expect(panel.querySelectorAll('.photo-actions .outline')).toHaveLength(2));
         await click(panel, '.photo-actions button:nth-child(2)');
         const slider = panel.querySelector<HTMLInputElement>('[type=range]')!;
-        expect(document.activeElement).toBe(slider);
+        expect(document.activeElement?.textContent?.trim()).toBe(nb['community.photos.change']);
         slider.value = '100';
         slider.dispatchEvent(new Event('input'));
         await click(panel, '.photo-actions .primary');
@@ -402,6 +422,8 @@ describe('route photo gallery', () => {
         expect(send).toHaveBeenCalledTimes(3);
         await click(panel, '.photo-actions .danger');
         await vi.waitFor(() => expect(panel.querySelectorAll('.photo-grid button')).toHaveLength(1));
+        // The question and its button are gone with the photo.
+        expect(document.activeElement).toBe(panel.querySelector('.photo-grid button'));
         expect(send.mock.calls[3]?.[1]?.method).toBe('DELETE');
         expect(changed).toHaveBeenCalledTimes(2);
         await click(panel, '.photo-grid button');
@@ -416,6 +438,7 @@ describe('route photo gallery', () => {
         const panel = await mount('plan');
         await pick(panel, 3);
         await vi.waitFor(() => expect(panel.querySelectorAll('.photo-grid img')).toHaveLength(2));
+        expect(document.activeElement).toBe(panel.querySelector('.photo-grid button'));
         expect(changed).toHaveBeenCalledOnce();
         expect(send.mock.calls.map(([url]) => url)).toEqual([privateList, privateList, privateList]);
         expect(JSON.parse(send.mock.calls[1]![1]!.body as string)).not.toHaveProperty('public');
@@ -548,12 +571,14 @@ it('retries only the pictures the server has not yet accepted, releasing their a
     const { panel, reopen } = await gallery();
     await pick(panel, 2);
     await vi.waitFor(() => expect(panel.querySelector('.photo-expand')).toBeTruthy());
+    await click(panel, '.photo-nav button:last-child');
+    write(panel, 'Et vann');
     send.mockResolvedValueOnce(answer(photo, 201)).mockResolvedValueOnce(answer({}, 503));
     await click(panel, '.photo-actions .primary');
     await vi.waitFor(() => expect(panel.querySelector('[role=alert]')).toBeTruthy());
-    expect(panel.querySelector('.photo-large')?.getAttribute('alt')).toBe('camera-1.jpg');
+    expect(panel.querySelector('.photo-large')?.getAttribute('alt')).toBe('Et vann');
     await reopen();
-    expect(panel.querySelector('.photo-large')?.getAttribute('alt')).toBe('camera-1.jpg');
+    expect(panel.querySelector('.photo-large')?.getAttribute('alt')).toBe('Et vann');
     expect(panel.querySelector('.photo-nav button')).toBeNull();
     const released = revoke.mock.calls.length;
     unmountPages();
@@ -664,4 +689,144 @@ it('restores a position edit only while the owner still has that same saved pin'
     row = { ...row, lon: 10.0005 };
     await reopen();
     expect(slider()).toBeNull();
+});
+
+const words = { ...photo, description: 'En bro over elva' };
+const named = (button: Element) =>
+    [...button.querySelectorAll('img, span')].map((part) => part.getAttribute('alt') ?? part.textContent).join(' ');
+
+it('calls each photo by what it shows, or by what is known of it, and leaves the large one out of the button', async () => {
+    account.mockResolvedValue(null);
+    send.mockResolvedValueOnce(answer({ photos: [words, { ...fixed, id }, { ...other, review: 'pending' }] }));
+    const panel = mountPage({
+        render: () =>
+            h(RoutePhotos as Component, {
+                route: { lines: [] },
+                target: { id, kind: 'route', revision: 3, places: [spring] },
+                title: 'Gravdalsrunden',
+            }),
+    });
+    await vi.waitFor(() => expect(panel.querySelectorAll('.photo-grid button')).toHaveLength(3));
+    const buttons = [...panel.querySelectorAll('.photo-grid button')];
+    expect(buttons.map(named)).toEqual([
+        'En bro over elva',
+        'Bilde 2 av 3: Testkilden',
+        // A state that is seen is read as well.
+        'Bilde 3 av 3 ' + nb['photos.pending'],
+    ]);
+    expect(buttons.some((button) => button.hasAttribute('aria-label'))).toBe(false);
+    await click(panel, '.photo-grid button:nth-child(2)');
+    const large = () => panel.querySelector('.photo-large')!;
+    await vi.waitFor(() =>
+        expect(large().getAttribute('alt')).toBe('Bilde 2 av 3: Testkilden, 200\u00a0m fra start, Gravdalsrunden'),
+    );
+    expect(large().closest('button')).toBeNull();
+    await click(panel, '.photo-nav button:first-child');
+    expect(large().getAttribute('alt')).toBe('En bro over elva');
+});
+
+it('asks what a new photo shows, one at a time, and sends one line of it', async () => {
+    send.mockImplementation(async (_, request) =>
+        request?.method === 'POST' ? answer(photo, 201) : answer({ photos: [] }),
+    );
+    const panel = await mount();
+    await pick(panel, 2);
+    await vi.waitFor(() => expect(panel.querySelector('.photo-nav button')).toBeTruthy());
+    const field = () => panel.querySelector<HTMLInputElement>('[data-testid=photo-description]')!;
+    const large = () => panel.querySelector('.photo-large')!.getAttribute('alt');
+    expect(large()).toBe('Bilde 1 av 2: 250\u00a0m fra start');
+    expect(field().labels![0]!.textContent).toBe(nb['community.photos.describe']);
+    expect(document.getElementById(field().getAttribute('aria-describedby')!)!.textContent!.trim()).toBe(
+        nb['community.photos.describe_why'],
+    );
+    const next = panel.querySelector<HTMLButtonElement>('.photo-nav button:last-child')!;
+    next.focus();
+    next.click();
+    await nextTick();
+    // The last photo is reached, and the arrow that led there still has the focus.
+    expect([next.disabled, next.getAttribute('aria-disabled')]).toEqual([false, 'true']);
+    next.click();
+    write(panel, '  En bro\tover elva ');
+    await nextTick();
+    expect(large()).toBe('En bro over elva');
+    await click(panel, '.photo-nav button:first-child');
+    expect(field().value).toBe('');
+    await click(panel, '.photo-actions .primary');
+    await vi.waitFor(() => expect(close).toHaveBeenCalledOnce());
+    const bodies = send.mock.calls.slice(2).map(([, request]) => JSON.parse(request!.body as string));
+    expect(bodies.map((body) => body.description)).toEqual([undefined, 'En bro over elva']);
+});
+
+describe('the words of a photo that is there', () => {
+    async function open(row: object, kind: 'route' | 'plan' = 'route') {
+        send.mockImplementation(async (url) => answer({ photos: url === publicList ? [] : [row] }));
+        const panel = await mount(kind);
+        await click(panel, '.photo-grid button');
+        await vi.waitFor(() => expect(action(panel, 'change')).toBeTruthy());
+        action(panel, 'change')!.click();
+        await nextTick();
+        send.mockClear();
+        return panel;
+    }
+    const sent = () => send.mock.calls.map(([, request]) => JSON.parse(request!.body as string));
+
+    it('warns before a new text takes a public photo back to the reviewers, and leaves its pin alone', async () => {
+        const panel = await open(words);
+        const field = panel.querySelector<HTMLInputElement>('[data-testid=photo-description]')!;
+        expect(field.value).toBe('En bro over elva');
+        expect(field.maxLength).toBe(300);
+        expect(document.getElementById(field.getAttribute('aria-describedby')!)!.textContent).toContain(
+            nb['community.photos.describe_review'],
+        );
+        write(panel, 'En ny bro');
+        send.mockResolvedValueOnce(answer({ ...words, description: 'En ny bro', review: 'pending' }));
+        await click(panel, '.photo-actions .primary');
+        await vi.waitFor(() => expect(panel.querySelector('.photo-large')!.getAttribute('alt')).toBe('En ny bro'));
+        expect(sent()).toEqual([{ description: 'En ny bro' }]);
+        expect(panel.querySelector('[role=status] .photo-status')!.textContent!.trim()).toBe(nb['photos.pending']);
+        expect(document.activeElement).toBe(panel.querySelector('.photo-nav strong'));
+    });
+
+    it('sends nothing when nothing is new, and takes the words away with an empty field', async () => {
+        const panel = await open(words, 'plan');
+        expect(panel.textContent).not.toContain(nb['community.photos.describe_review']);
+        await click(panel, '.photo-actions .primary');
+        await vi.waitFor(() => expect(panel.querySelector('.photo-nav')).toBeTruthy());
+        expect(send).not.toHaveBeenCalled();
+        expect(changed).not.toHaveBeenCalled();
+        await click(panel, '.photo-actions button:nth-child(2)');
+        write(panel, ' ');
+        send.mockResolvedValueOnce(answer(photo));
+        await click(panel, '.photo-actions .primary');
+        await vi.waitFor(() => expect(changed).toHaveBeenCalledOnce());
+        expect(sent()).toEqual([{ description: null }]);
+    });
+
+    it('does not place a photo that has no pin unless the walker does', async () => {
+        const panel = await open(other, 'plan');
+        expect(panel.querySelector('.photo-large')!.getAttribute('alt')).toBe('Bilde 1 av 1');
+        write(panel, 'Et vann');
+        send.mockResolvedValueOnce(answer({ ...other, description: 'Et vann' }));
+        await click(panel, '.photo-actions .primary');
+        await vi.waitFor(() => expect(changed).toHaveBeenCalledOnce());
+        expect(sent()).toEqual([{ description: 'Et vann' }]);
+    });
+
+    it('keeps the words and the focus when the change is refused, and the words through reopening', async () => {
+        send.mockImplementation(async (url) => answer({ photos: url === publicList ? [] : [words] }));
+        const { panel, reopen } = await gallery('plan');
+        await click(panel, '.photo-grid button');
+        await vi.waitFor(() => expect(action(panel, 'change')).toBeTruthy());
+        action(panel, 'change')!.click();
+        await vi.waitFor(() => expect(document.activeElement).toBe(panel.querySelector('.photo-step-title')));
+        write(panel, 'En ny bro');
+        send.mockResolvedValueOnce(answer({}, 503));
+        const save = panel.querySelector<HTMLButtonElement>('.photo-actions .primary')!;
+        save.focus();
+        save.click();
+        await vi.waitFor(() => expect(panel.querySelector('[role=alert]')).toBeTruthy());
+        await vi.waitFor(() => expect(document.activeElement).toBe(save));
+        await reopen();
+        expect(panel.querySelector<HTMLInputElement>('[data-testid=photo-description]')!.value).toBe('En ny bro');
+    });
 });

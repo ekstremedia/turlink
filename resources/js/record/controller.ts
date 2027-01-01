@@ -100,6 +100,7 @@ export function createController(deps: ControllerDeps): Controller {
         zones: [],
         trips: [],
         permission: 'unknown',
+        refusals: 0,
         position: null,
         positionLost: false,
         locate: 'off',
@@ -119,6 +120,7 @@ export function createController(deps: ControllerDeps): Controller {
             exportFailed: false,
             saved: null,
             cleaned: null,
+            removedAll: false,
             discarded: false,
             discardWaiting: false,
             finishFailed: false,
@@ -262,7 +264,7 @@ export function createController(deps: ControllerDeps): Controller {
             return;
         }
         state.recorder = recorder.state;
-        if (recorder.state.error === 'denied') state.permission = 'denied';
+        if (recorder.state.error === 'denied') refused();
         if (recorder.state.still && !state.dialog) state.dialog = { kind: 'still' };
         // A pause (or anything else that ends the question) takes the question away: it is not
         // asked of a walk that is not moving.
@@ -317,6 +319,24 @@ export function createController(deps: ControllerDeps): Controller {
     });
     const { reloadZones, zonesNow } = zones;
 
+    /** The browser will not say where this is, so the map follows nobody. */
+    function refused() {
+        state.permission = 'denied';
+        state.locate = 'off';
+    }
+    /**
+     * Whether a press may go on after a refusal. The note over the map says how to allow the position and to press again, so the
+     * browser is asked anew; while it still refuses, the press is answered and not only ignored.
+     */
+    async function allowedSince() {
+        if ((await deps.geo.permission()) !== 'granted') {
+            state.refusals++;
+            return false;
+        }
+        state.permission = 'granted';
+        return true;
+    }
+
     /** The position dot's own watch: started once, when the position is first wanted. */
     function showPosition() {
         if (displayStop || disposed) return;
@@ -330,7 +350,11 @@ export function createController(deps: ControllerDeps): Controller {
             },
             (code) => {
                 state.positionLost = true;
-                if (code === 'denied') state.permission = 'denied';
+                if (code !== 'denied') return;
+                refused();
+                // The browser has ended the watch: a position that is allowed later needs a new one.
+                displayStop?.();
+                displayStop = null;
             },
         );
     }
@@ -901,8 +925,8 @@ export function createController(deps: ControllerDeps): Controller {
             if (!state.ready) return void (pressedEarly = person);
             if (leaving) return;
             if (recorder.state.phase !== 'idle' || state.dialog) return;
-            if (state.permission === 'denied') return;
             const pressedBy = person;
+            if (state.permission === 'denied' && (!(await allowedSince()) || pressedBy !== person)) return;
             if (!(await ensureCore()) || pressedBy !== person) return;
             if (owner() === GUEST && (await guestLimitReached(deps.store))) {
                 oldest =
@@ -1028,7 +1052,11 @@ export function createController(deps: ControllerDeps): Controller {
         },
 
         pressLocate() {
-            if (state.permission !== 'denied') showPosition();
+            if (state.permission === 'denied')
+                return void allowedSince().then((now) => {
+                    if (now) controller.pressLocate();
+                });
+            showPosition();
             state.locate = 'follow';
         },
 
@@ -1129,6 +1157,7 @@ export function createController(deps: ControllerDeps): Controller {
             state.notes.saved = null;
             await reloadZones();
             await reloadTrips();
+            state.notes.removedAll = true;
         },
 
         closeDialog() {

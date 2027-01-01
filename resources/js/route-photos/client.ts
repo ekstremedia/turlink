@@ -70,7 +70,7 @@ function collection(target: PhotoTarget) {
 
 function isPhoto(value: unknown): value is Photo {
     if (!value || typeof value !== 'object') return false;
-    const { id, lat, lon, method, gps, taken_at_ms, photographer } = value as Partial<Photo>;
+    const { id, lat, lon, method, gps, taken_at_ms, photographer, description } = value as Partial<Photo>;
     if (
         gps !== undefined &&
         (!gps ||
@@ -84,6 +84,7 @@ function isPhoto(value: unknown): value is Photo {
         return false;
     if (taken_at_ms !== undefined && (!Number.isSafeInteger(taken_at_ms) || Math.abs(taken_at_ms) > 8640000000000000))
         return false;
+    if (description !== undefined && typeof description !== 'string') return false;
     const { review, place_id, place_kind } = value as Partial<Photo>;
     if (place_id !== undefined && (!publicId(place_id) || !place_kind)) return false;
     if (place_kind !== undefined && (typeof place_kind !== 'string' || !place_kind || method !== 'manual'))
@@ -191,19 +192,25 @@ export function encoded(blob: Blob): Promise<string> {
     });
 }
 
-/** Update a position or upload a new photo. Re-read zones just before dispatch, including any resend. */
+/**
+ * Upload a new photo, or change one. A change says only what is new: without `place` the pin stays as it is, and without
+ * `description` the text does. Re-read zones just before dispatch, including any resend.
+ */
 export async function savePhoto(
     account: Account,
     target: PhotoTarget,
     photo: { blob: Blob; gps: PhotoGps | null; taken_at_ms?: number | null } | { id: string },
-    place: PhotoPlace | null,
+    { place, description }: { place?: PhotoPlace | null; description?: string },
     check: (place: PhotoPlace | null) => Promise<void>,
 ): Promise<Photo> {
+    // The server takes an empty change for a pin to remove.
+    if ('id' in photo && place === undefined && description === undefined) throw new Error('Nothing to save');
     const position = { lon: place?.lon ?? null, lat: place?.lat ?? null, method: place?.method ?? null };
     const body =
         'blob' in photo
             ? {
                   ...position,
+                  description: description || undefined,
                   place_kind: target.place?.place_kind,
                   revision: String(target.revision),
                   image: await encoded(photo.blob),
@@ -211,11 +218,15 @@ export async function savePhoto(
                   taken_at_ms: photo.taken_at_ms,
                   ...(target.kind === 'route' ? { public: true, locale: document.documentElement.lang || 'nb' } : {}),
               }
-            : position;
+            : {
+                  ...(place !== undefined && position),
+                  ...(description !== undefined && { description: description || null }),
+              };
     let refused: unknown;
     const allowed = async () => {
         try {
-            await check(place);
+            // The words alone say nothing of where the photo is.
+            if ('blob' in photo || place !== undefined) await check(place ?? null);
             return account.current();
         } catch (error) {
             refused = error;

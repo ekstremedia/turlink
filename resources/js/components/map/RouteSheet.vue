@@ -1,19 +1,22 @@
 <script setup vapor lang="ts">
 // The route's sheet (`map-route-sheet`, R27), which a press on the route's half of the bar opens: over the bar on a phone, under
 // the navbar from 744 px. The route as a bar with the person on it, how far it is along it to each end, and what they may want of
-// it: a goal (an end here, or a press on the route on the map while this is open; the same press again takes it away), to be told
+// it: a goal (an end or a place on the bar here, or a press on the route on the map while this is open; the same press again takes
+// it away), to be told
 // when they leave the route, the whole of it on the map, and to stop following. One that branches has no ends, and nothing of
 // them or of a goal. "About the trip" opens its panel, and is not there during a walk: nothing is asked of the catalogue then
 // (R39). The route's name opens what was kept of it when following began (`FollowDetails.vue`).
-import { computed, useTemplateRef } from 'vue';
+import { computed, nextTick, ref, useTemplateRef } from 'vue';
+import { holdFocus } from '../../focus';
 import { useI18n } from '../../i18n';
 import type { MapView } from '../../map/view';
 import { useLeaving } from '../../motion';
 import type { Controller } from '../../record/controller';
 import { wayText } from '../../record/format';
+import { placeAlong } from '../../routes/profile-line';
 import AppIcon from '../ui/AppIcon.vue';
 import FollowDetails from './FollowDetails.vue';
-import type { ScreenUi } from './screen';
+import { focusTestId, type ScreenUi } from './screen';
 
 const props = defineProps<{ ctl: Controller; ui: ScreenUi; view: MapView; open: boolean }>();
 const emit = defineEmits<{ about: []; hide: []; stop: [] }>();
@@ -42,6 +45,42 @@ const ends = computed(() => {
         },
     ] as const;
 });
+/** So far is one step along the bar. */
+const STEP_M = 100;
+/** The bar in steps, the last of which may be shorter: both ends can be reached. */
+const steps = computed(() => Math.max(1, Math.ceil((shown.value?.way?.lengthM ?? 0) / STEP_M)));
+/**
+ * The place last chosen on the bar, and where the core has put it. A way out and back passes each place twice, and the core takes
+ * the nearer pass, while the bar stays where it was put.
+ */
+const picked = ref<{ metres: number; atM?: number }>();
+/** How far along the route the goal is, if there is one. */
+const goalM = computed(() => {
+    const { goal, toGoal, way } = shown.value ?? {};
+    if (!goal || !way) return null;
+    if (goal !== 'place') return goal === 'start' ? 0 : way.lengthM;
+    return picked.value?.atM === toGoal?.atM ? (picked.value?.metres ?? null) : (toGoal?.atM ?? null);
+});
+/** What the bar says where a goal is, and before one is chosen, how far along the person is. */
+const along = computed(() => {
+    const here = shown.value?.seen?.along?.alongM;
+    const distance = (metres: number) => ({ distance: wayText(metres, number) });
+    const value = Math.round((goalM.value ?? here ?? 0) / STEP_M);
+    if (goalM.value !== null) return { value, text: t('map.follow.from_start', distance(goalM.value)) };
+    const none = t('map.follow.goal_none');
+    return { value, text: here === undefined ? none : `${none}. ${t('map.follow.you_at', distance(here))}` };
+});
+/** A goal at a step of the bar. */
+function pick(step: number) {
+    const { way, segments, outing } = props.ctl.trips.state.follow ?? {};
+    if (!way || !segments) return;
+    if (step <= 0 || step >= steps.value) return props.ctl.trips.aimFollow(step <= 0 ? 'start' : 'end');
+    const metres = step * STEP_M;
+    const place = placeAlong(segments, metres / way.lengthM, outing?.returns ?? false);
+    if (!place) return;
+    props.ctl.trips.aimFollow({ lat: place[1], lon: place[0] });
+    picked.value = { metres, atM: props.ctl.trips.state.follow?.toGoal?.atM };
+}
 const canTell = computed(() => shown.value?.source !== 'link' && props.ctl.state.recorder.phase === 'idle');
 const said = computed(() => {
     const goal = shown.value?.goal;
@@ -50,10 +89,17 @@ const said = computed(() => {
 });
 const aim = (end: 'start' | 'end') =>
     props.ctl.trips.aimFollow(props.ctl.trips.state.follow?.goal === end ? null : end);
+/** The button goes with the goal: the focus is then on the end that was chosen, or on the first. */
+function clear(event: Event) {
+    const end = props.ctl.trips.state.follow?.goal === 'end' ? 'end' : 'start';
+    props.ctl.trips.aimFollow(null);
+    void holdFocus(event.target, nextTick(), [`[data-testid=map-goal-${end}]`]);
+}
 function whole() {
     const { segments } = props.ctl.trips.state.follow ?? {};
     props.ui.pair = null;
     if (segments) props.view.fit(segments);
+    focusTestId('map-pair-route');
 }
 </script>
 
@@ -99,19 +145,31 @@ function whole() {
                 <AppIcon name="chevron-down" :size="22" />
             </button>
         </div>
-        <div v-if="shown.way" class="map-along" aria-hidden="true">
+        <div v-if="shown.way" class="map-along">
             <i
-                v-if="shown.toGoal"
+                v-if="goalM !== null"
                 class="map-along-goal"
-                :style="{ left: percent(shown.toGoal.atM, shown.way.lengthM) }"
+                aria-hidden="true"
+                :style="{ left: percent(goalM, shown.way.lengthM) }"
             ></i>
             <i
                 v-if="shown.seen?.along"
                 class="map-along-here"
+                aria-hidden="true"
                 :style="{ left: percent(shown.seen.along.alongM, shown.way.lengthM) }"
             ></i>
+            <input
+                type="range"
+                data-testid="map-goal-along"
+                min="0"
+                :max="steps"
+                :value="along.value"
+                :aria-label="t('map.follow.goal_along')"
+                :aria-valuetext="along.text"
+                @input="pick(($event.target as HTMLInputElement).valueAsNumber)"
+            />
         </div>
-        <div v-if="shown.way" class="map-ends">
+        <div v-if="shown.way" class="map-ends" role="group" :aria-label="t('map.follow.goal')">
             <button
                 v-for="{ end, text, metres } in ends"
                 :key="end"
@@ -121,17 +179,14 @@ function whole() {
                 @click="aim(end)"
             >
                 <strong>{{ metres === undefined ? '–' : wayText(metres, number) }}</strong><span>{{ text }}</span>
+                <span v-if="shown.way.closed" class="sr-only">{{
+                    end === 'start' ? t('map.follow.way_back') : t('map.follow.way_on')
+                }}</span>
             </button>
         </div>
         <div v-if="shown.way" class="map-goal-line">
             <p role="status">{{ said }}</p>
-            <button
-                v-if="shown.goal"
-                type="button"
-                class="map-sheet-link"
-                data-testid="map-goal-clear"
-                @click="props.ctl.trips.aimFollow(null)"
-            >
+            <button v-if="shown.goal" type="button" class="map-sheet-link" data-testid="map-goal-clear" @click="clear">
                 {{ t('map.follow.goal_clear') }}
             </button>
         </div>

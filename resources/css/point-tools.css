@@ -381,7 +381,10 @@
         color: var(--muted);
         text-align: left;
     }
-    /* "Done" stays in reach when the tools scroll. */
+    /* "Done" stays in reach when the tools scroll, and what has the focus stops above it. */
+    .editor.on :is(a, button, input, summary, [tabindex]) {
+        scroll-margin-bottom: 84px;
+    }
     .edit-end {
         position: sticky;
         bottom: 0;

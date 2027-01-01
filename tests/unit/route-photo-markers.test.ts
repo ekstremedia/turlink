@@ -225,6 +225,30 @@ describe('a selected route’s photo markers', () => {
         remove();
     });
 
+    it('keeps the focus on an arrow at its end, and on the photo when the map groups it anew', async () => {
+        const photos = ['a', 'b', 'c', 'd'].map((id, i) => localPin(id, i * 0.01));
+        const { scene, remove, markers } = mapPins([{ ...photos[0]!, description: 'En bro' }, ...photos.slice(1)]);
+        markers()[0]!.click();
+        const choice = () => scene.container.querySelector('.photo-choice')!;
+        await vi.waitFor(() => expect(choice().ariaLabel).toBe('En bro'));
+        const [previous, next] = scene.container.querySelectorAll<HTMLButtonElement>('.photo-step');
+        expect([previous!.ariaDisabled, next!.ariaDisabled]).toEqual(['true', 'false']);
+        next!.focus();
+        next!.click();
+        next!.click();
+        expect([previous!.ariaDisabled, next!.ariaDisabled]).toEqual(['false', 'true']);
+        expect(document.activeElement).toBe(next);
+        expect(choice().ariaLabel).toBe(words.t('community.photos.photo', { number: 2, total: 4 }));
+        scene.fire('movestart');
+        expect(document.activeElement).toBe(markers()[0]);
+        scene.state.perDegree = 20_000;
+        scene.fire('moveend');
+        expect(markers().length).toBeGreaterThan(1);
+        expect(document.activeElement).toBe(markers()[0]);
+        expect(markers()[0]!.ariaLabel).toBe('En bro');
+        remove();
+    });
+
     it('dismisses the strip without closing the underlying route', () => {
         const { scene, remove, markers } = mapPins(['a', 'b', 'c', 'd'].map((id) => localPin(id, 0)));
         const cover = markers()[0]!;

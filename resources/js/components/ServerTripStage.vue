@@ -21,6 +21,7 @@ import AppIcon from './ui/AppIcon.vue';
 import type { Component } from 'vue';
 import { storyKey } from '../trips/story';
 import { computed, provide, ref, shallowRef, onBeforeUnmount, onMounted, watch } from 'vue';
+import { holdFocus } from '../focus';
 import { createTripCursor } from '../gpx/cursor';
 import { createParser } from '../gpx/parser';
 import { createTripViewLoader } from '../gpx/trip-view';
@@ -63,7 +64,11 @@ const props = defineProps<{
 }>();
 
 /** The page's state as it changes, for the page around the stage (a trip that is gone has no route to walk). */
-const emit = defineEmits<{ state: [state: ServerPageState] }>();
+const emit = defineEmits<{
+    state: [state: ServerPageState];
+    /** What the trip is called, as it is read and when its owner gives it another name. */
+    name: [name: string];
+}>();
 
 const { t, path } = useI18n();
 
@@ -91,7 +96,7 @@ provide(storyKey, {
     cursor,
     panel: story.component,
     panelFailed: storyLost,
-    loadPanel: () => void story.again(),
+    loadPanel: story.again,
     manage: shallowRef(null),
     get actions() {
         return props.actions;
@@ -101,6 +106,10 @@ provide(storyKey, {
 watch(trip, (answer) => {
     if (answer?.description || answer?.places?.length) void story.ensure();
 });
+watch(
+    () => trip.value?.name,
+    (name) => name && emit('name', name),
+);
 let unwatch = () => {};
 watch(state, (now) => emit('state', now));
 // Once the view is gone from the page (`post`), what it drew goes from the memory too: the track here and the core's copy.
@@ -133,11 +142,17 @@ const waiting = computed(
 );
 
 /** Fetches again what failed, and leaves alone what is there or on its way: a second press finds nothing to do. */
-function again() {
-    if (state.value === 'failed') void page.load();
-    if (tripViewFailed.value) void tripViewLoader.again();
+async function again() {
+    const missing = [];
+    if (state.value === 'failed') missing.push(page.load());
+    if (tripViewFailed.value) missing.push(tripViewLoader.again());
     if (story.failed.value) void story.again();
+    await Promise.all(missing);
 }
+
+/** "Try again" goes as it is pressed. The trip's name, which the page shows in its place, has the focus after it. */
+const retry = (event: MouseEvent) =>
+    holdFocus(event.target, again(), ['#gpx-trip-title', '[data-trip-page="gone"] h1']);
 
 onMounted(() => {
     unwatch = props.watchShare?.(page.clock) ?? unwatch;
@@ -163,7 +178,7 @@ onBeforeUnmount(() => {
     <div role="alert" data-trip-page="error">
         <WalkContours v-if="failed">
             <p>{{ words.failed }}</p>
-            <button type="button" class="btn primary" data-testid="trip-retry" @click="again">
+            <button type="button" class="btn primary" data-testid="trip-retry" @click="retry">
                 {{ t('trip.page.retry') }}
             </button>
         </WalkContours>

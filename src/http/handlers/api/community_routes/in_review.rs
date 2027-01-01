@@ -81,7 +81,7 @@ pub(crate) async fn one(id: Uuid, sender: Option<i64>) -> laravel::Result<Value>
                 'description', metadata->'description', 'places', metadata->'places', 'duration_s', metadata->'duration_s',
                 'ascent_m', metadata->'ascent_m', 'month', metadata->'month', 'walked_on', metadata->'walked_on',
                 'months', metadata->'months', 'revision', revision, 'suitable', metadata->'suitable',
-                'access', metadata->'access', 'changes', metadata->'changes',
+                'access', metadata->'access', 'changes', metadata->'changes', 'locale', locale,
                 'credit', route_credit(metadata->'credit', true)), follow_line
            FROM contributed_route_versions WHERE id = {version}"
     )

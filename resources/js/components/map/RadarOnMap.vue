@@ -98,7 +98,15 @@ async function look() {
         : all;
     // Outside the pictures altogether.
     if (!part)
-        return void (seen.value = { wet: false, near: false, blind: true, unseen: false, middle: true, of: picture });
+        return void (seen.value = {
+            wet: false,
+            near: false,
+            heaviest: 0,
+            blind: true,
+            unseen: false,
+            middle: true,
+            of: picture,
+        });
     const found = await pixels(png, part).catch(() => null);
     if (mine !== turn) return;
     if (!found) return void (seen.value = null);
@@ -193,6 +201,11 @@ const slow = useSlowMapLoad(
 
 const clock = (at: number) =>
     date(at, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Europe/Oslo' });
+/** The map shows the newest picture, and it is what was looked at: an older one can have what the newest has not. */
+const resting = computed(() => {
+    const url = newest.value?.url;
+    return !!url && seen.value?.of.url === url && drawn.value?.url === url && !playing.value?.playing;
+});
 const notes = computed(() => {
     if (state.value === 'unavailable') return [t('radar.unavailable')];
     const lines = [];
@@ -204,14 +217,19 @@ const notes = computed(() => {
     const out = outIn(shown.value.list!.out, props.view.box);
     if (out.length) lines.push(t('radar.out', { names: out.map(({ name }) => name).join(', ') }));
     const here = seen.value;
-    // An older picture can have what the newest has not. What no radar sees is the same in all of them, so that is not taken back
-    // and said again at each new one.
-    const resting = here?.of.url === last.url && drawn.value?.url === last.url && !playing.value?.playing;
+    // What no radar sees is the same in all of the pictures, so that is not taken back and said again at each new one.
     if (here?.middle) lines.push(t('radar.unseen_here'));
     else if (here?.unseen) lines.push(t('radar.unseen_some'));
-    else if (here && resting && state.value === 'ok' && !out.length && !here.wet && !here.blind)
+    else if (here && resting.value && state.value === 'ok' && !out.length && !here.wet && !here.blind)
         lines.push(t('radar.dry_here'));
     return lines;
+});
+/** What the picture shows of precipitation, in words: that there is some in view, and how heavy it gets. */
+const told = computed(() => {
+    const here = seen.value;
+    if (!here?.wet || here.middle || !resting.value || state.value === 'unavailable') return '';
+    const level = [t('radar.key.light'), t('radar.key.moderate'), t('radar.key.heavy')][here.heaviest - 1]!;
+    return t('radar.wet_here', { level });
 });
 const time = computed(() => {
     if (!drawn.value) return null;
@@ -300,6 +318,7 @@ function off() {
         :open="on && !covered"
         :compact="compact"
         :notes="notes"
+        :told="told"
         :time="time"
         :hour="hour"
         :close="close"

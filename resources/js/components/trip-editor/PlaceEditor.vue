@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Click or use the crosshair to place a marker in either editor. Only walks offer sharing and hidden-end controls.
-import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useId, useTemplateRef } from 'vue';
+import { giveFocus, type Focusable } from '../../focus';
 import type { Editing } from '../../gpx/editing';
 import { nearestPoint, type Track } from '../../gpx/track';
 import { useI18n } from '../../i18n';
@@ -57,10 +58,36 @@ const saving = ref(false);
 const locked = computed(() => props.busy || saving.value);
 const label = (kind: string) => (kinds.includes(kind) ? t(`trip.story.${kind}`) : kind);
 let metres: Metres | undefined;
+/** The place as it was, or nothing for one that is being added. */
+let original: WalkPlace | undefined;
+const id = useId();
+/** What was done, for the map and the list show it where a screen reader does not look. In the editor its own line says it. */
+const said = ref('');
+function say(text: string) {
+    if (props.editing) return props.editing.say(text);
+    said.value = '';
+    void nextTick(() => (said.value = text));
+}
+/**
+ * The button that was pressed goes away with the bar or the form, and the keyboard goes on from the first of `places` that is
+ * there, or else from the list or from where a place is added. The page stands still for a visitor with a mouse or a finger.
+ */
+async function goOn(places: () => Focusable[]) {
+    const options = { preventScroll: !document.activeElement?.matches(':focus-visible') };
+    await nextTick();
+    const adding = ['.route-stops summary', () => anchor.value, '[data-testid=add-place]'];
+    giveFocus([...places(), ...adding], options);
+}
+/** The row of `p` in the list. A file's places are known by their number there, and a new one is the last. */
+const row = (p: WalkPlace) => `[data-row="${p.uuid || props.track.waypoints.length - 1}"]`;
+const canvasOf = () => document.querySelector<HTMLElement>('.map-host[data-placing] canvas');
 
 function release() {
     if (mode.value !== 'position' && mode.value !== 'preview') return;
-    if (mode.value === 'position') props.map?.place(null);
+    if (mode.value === 'position') {
+        canvasOf()?.removeAttribute('aria-describedby');
+        props.map?.place(null);
+    }
     if (props.editing) props.editing.placing.value = false;
 }
 async function save(p: WalkPlace, deleting = false, picked?: { lat: number; lon: number }) {
@@ -81,10 +108,14 @@ async function save(p: WalkPlace, deleting = false, picked?: { lat: number; lon:
             show_near_ends: !picked && !p.only_for_me && !!p.show_near_ends,
         };
         if (picked) place.edge_m = edgeDistance(props.track, picked, metres);
-        if (await props.commit(place, deleting)) {
-            release();
-            mode.value = 'closed';
-        }
+        if (!(await props.commit(place, deleting))) return;
+        const moved = original && (original.lat !== place.lat || original.lon !== place.lon);
+        if (deleting) say(t('trip.page.removed'));
+        else if (!original) say(t('trip.page.place_added'));
+        else say(moved ? t('trip.page.place_moved') : t('trip.page.place_changed'));
+        release();
+        mode.value = 'closed';
+        void goOn(() => [deleting ? '[data-testid=undo-place]' : row(place)]);
     } finally {
         saving.value = false;
     }
@@ -95,6 +126,7 @@ function pick(event: MouseEvent) {
     error.value = '';
     emit('reset');
     anchor.value = event.currentTarget as HTMLElement;
+    original = undefined;
     mode.value = 'pick';
 }
 // A GPX point has no stable id. Its index may change after deleting an earlier point.
@@ -132,6 +164,7 @@ function edit(p: WalkPlace) {
     // A sharing exception was given for the old position only.
     if (previous && (previous.lat !== p.lat || previous.lon !== p.lon)) fields.show_near_ends = p.show_near_ends;
     draft.value = fields;
+    original = p;
     near.value = (p.edge_m ?? Infinity) < (props.hideEnds ?? 0);
     error.value = '';
     emit('reset');
@@ -168,10 +201,12 @@ function dismiss() {
 }
 function cancel() {
     if (locked.value) return;
+    const placing = mode.value === 'position';
     release();
     error.value = '';
     emit('reset');
     mode.value = 'closed';
+    if (placing) void goOn(() => (original ? [row(original)] : [() => anchor.value]));
 }
 function moved() {
     const at = props.map?.centre();
@@ -218,11 +253,13 @@ async function position(kind: string, old?: WalkPlace) {
     if (props.editing) props.editing.placing.value = true;
     near.value = false;
     await nextTick();
-    const canvas = document.querySelector<HTMLElement>('.map-host[data-placing] canvas');
+    const canvas = canvasOf();
     // Like the picker, the controls need the top layer when only the map is visible.
     if (bar.value && (props.editing?.mapOnly.value || canvas?.closest(':fullscreen, .kart3d-fullscreen-fallback')))
         openBar(bar.value);
     canvas?.scrollIntoView({ block: 'center', behavior: 'instant' });
+    // Read with the focus: what is being placed, and how.
+    canvas?.setAttribute('aria-describedby', `${id}-kind ${id}-how`);
     canvas?.focus({ preventScroll: true });
     if (props.hideEnds === undefined) return;
     try {
@@ -234,6 +271,12 @@ async function position(kind: string, old?: WalkPlace) {
     }
 }
 function key(e: KeyboardEvent) {
+    // On the map itself Enter puts the place under the cross, as the button does.
+    if (e.key === 'Enter' && !e.repeat && mode.value === 'position' && draft.value && e.target === canvasOf()) {
+        e.preventDefault();
+        void save(draft.value);
+        return;
+    }
     if (e.key !== 'Escape' || (mode.value !== 'position' && mode.value !== 'preview')) return;
     e.preventDefault();
     if (mode.value === 'preview') resume();
@@ -253,12 +296,22 @@ onBeforeUnmount(() => {
         @choose="position"
         @close="cancel"
     />
-    <div v-if="placing" ref="bar" class="walk-placing comes" :inert="placed" data-testid="placing-place">
-        <strong>{{ label(placing.kind) }}</strong>
-        <span>{{ t('trip.page.placing') }}</span>
-        <small v-if="near && !placing.only_for_me && !placing.show_near_ends"
-            >{{ t('trip.page.hidden') }} ({{ hideEnds }} m)</small
-        >
+    <div
+        v-if="placing"
+        ref="bar"
+        class="walk-placing comes"
+        role="group"
+        :aria-labelledby="`${id}-kind`"
+        :inert="placed"
+        data-testid="placing-place"
+    >
+        <strong :id="`${id}-kind`">{{ label(placing.kind) }}</strong>
+        <span :id="`${id}-how`">{{ t('trip.page.placing') }}</span>
+        <div role="status" class="empty:absolute">
+            <small v-if="near && !placing.only_for_me && !placing.show_near_ends"
+                >{{ t('trip.page.hidden') }} ({{ hideEnds }} m)</small
+            >
+        </div>
         <label v-if="near && !placing.only_for_me"
             ><input
                 type="checkbox"
@@ -282,6 +335,7 @@ onBeforeUnmount(() => {
             </button>
         </div>
     </div>
+    <p role="status" class="sr-only" data-testid="place-said">{{ said }}</p>
     <div v-if="mode === 'preview'" ref="preview" class="walk-placing comes">
         <button type="button" class="btn outline" data-testid="resume-place" @click="resume">
             <AppIcon name="pencil" :size="17" />{{ t('gpx.places.resume') }}

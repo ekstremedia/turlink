@@ -13,7 +13,11 @@
     flex-wrap: wrap;
 }
 .review-search {
+    align-items: end;
     margin: 16px 0;
+}
+.review-search > :has([type='search']) {
+    flex: 0 1 420px;
 }
 .review-selection,
 .review-status {
@@ -82,6 +86,7 @@
     color: var(--muted);
 }
 .review-search input[type='search'] {
+    width: 100%;
     margin: 0;
 }
 .review-search select,
@@ -90,7 +95,7 @@
     padding: 8px 12px;
     background: var(--surface);
     color: var(--ink);
-    border: 1px solid var(--edge);
+    border: 1px solid var(--field-edge);
     border-radius: 12px;
     font: inherit;
 }
@@ -294,9 +299,9 @@ dialog.route-review {
 }
 .review-viewer .trip-speed {
     min-height: 44px;
-    padding: 0 10px;
-    background: var(--raised);
+    padding-left: 10px;
     color: var(--ink);
+    border: 1px solid var(--field-edge);
     border-radius: 10px;
 }
 .review-timeline {
@@ -633,14 +638,20 @@ dialog.route-review {
         flex: 1 1 auto;
         padding-inline: 8px;
     }
-    .review-search select,
+    .review-search :is(div, select),
     .review-selection,
     .review-editor {
         width: 100%;
     }
-    .review-selection > *,
-    .review-actions > * {
+    .review-search > :has([type='search']) {
+        flex-basis: 100%;
+    }
+    .review-selection > * {
         flex: 1;
+    }
+    /* By their words: three equal ones broke them in the middle. */
+    .review-actions > * {
+        flex: 1 1 auto;
     }
 }
 

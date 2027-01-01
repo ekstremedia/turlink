@@ -1,16 +1,18 @@
 <script setup lang="ts">
 // Public previews and amendment editors load markers. The uploader’s pending pins use account-bound reads.
 import type { PhotoMarker } from './client';
-import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
+import { nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import { useDialogDraft } from '../dialog-draft';
 import type { PhotoDraft } from './RoutePhotos.vue';
 import { hasAccountHint } from '../account';
+import { giveFocus, holdFocus } from '../focus';
 import { useI18n } from '../i18n';
 import { onRouteDecided } from '../routes/decided';
 import PhotoIcon from './PhotoIcon.vue';
 import type { TripMap } from '../map/trip-map';
 import type { MapView } from '../map/view';
 import { useMarks } from './marks';
+import { atMarker } from './place';
 import type { PhotoPin } from './markers';
 import type { Photo, PhotoTarget, Suggested } from './client';
 import type { PhotoRoute } from './prepare';
@@ -51,7 +53,16 @@ const refresh = ref(0);
 const decided = ref(0);
 const { marks, celebrate, forget } = useMarks(() => show(published.value));
 let markers: typeof import('./markers') | undefined;
+/** What can have the focus when the thumbnail or the marker that had it is gone: the album, or what leads to it. */
+const ENTRIES = [
+    '.photo-carousel .photo-row button',
+    '[data-testid="open-route-photos"]',
+    '[data-testid="route-more"]',
+];
 function show(photos: Photo[]) {
+    // Nobody else's: in the editor the button is made anew after every step, while "Undo" waits for its focus.
+    const held = document.activeElement;
+    if (held?.closest('.photo-carousel, .photo-anchor')) void holdFocus(held, nextTick(), ENTRIES);
     published.value = photos;
     pins.value = photos.length ? markers!.publicPins(photos, marks.value) : [];
 }
@@ -130,6 +141,10 @@ async function open(ids?: string[], selected?: string, place?: PhotoMarker) {
 onMounted(() => {
     if (props.start) void open();
 });
+function closed() {
+    route.value = undefined;
+    void nextTick(() => giveFocus(ENTRIES));
+}
 function locate(point: PhotoPin & Pick<Photo, 'place_kind'>) {
     props.editor?.focusPlace(point, new MouseEvent('click'));
     const camera = props.view?.camera();
@@ -265,6 +280,7 @@ watch([highlighted, () => props.view?.live()?.map, route], async ([id, map, gall
         :photos="published"
         :marks="marks"
         :busy="busy"
+        :place="(photo: Photo) => target?.places?.find((place) => atMarker(photo, place))?.name"
         @highlight="highlighted = $event"
         @open="
             open(
@@ -277,7 +293,7 @@ watch([highlighted, () => props.view?.live()?.map, route], async ([id, map, gall
         v-else-if="!preview"
         type="button"
         :class="editing ? 'walk-action' : 'btn outline'"
-        :disabled="busy"
+        :aria-disabled="busy || undefined"
         aria-haspopup="dialog"
         data-testid="open-route-photos"
         @click="open()"
@@ -303,6 +319,6 @@ watch([highlighted, () => props.view?.live()?.map, route], async ([id, map, gall
         :selected-id="selectedId"
         @changed="changed"
         @locate="locate"
-        @close="route = undefined"
+        @close="closed"
     />
 </template>

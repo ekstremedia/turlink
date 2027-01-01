@@ -116,13 +116,11 @@ const card = computed(() => {
     const fetched = shown.old ? date(shown.answer.fetched, clock) : null;
     // "from 02:58": a time on its own would read as a clock.
     const since = fetched && t('weather.chip.since', { time: fetched });
-    // The name begins with exactly what is seen (WCAG 2.5.3, "Label in Name"), and then says it in words.
     const seen = [`${degrees}°`, next ?? (rain && `${rain} mm`), since].filter(Boolean).join(' ');
-    const words = [symbolWords(i18n, hour.sym), fetched && t('weather.chip.old', { time: fetched })]
+    const sky = [symbolWords(i18n, hour.sym), fetched && t('weather.chip.old', { time: fetched })]
         .filter(Boolean)
         .join(', ');
-    const said = [seen, words].filter(Boolean).join('. ');
-    return { sym: hour.sym, degrees, rain, next, since, said, stepped: shown.rain?.radar === 'ok' };
+    return { sym: hour.sym, degrees, rain, next, since, seen, sky, stepped: shown.rain?.radar === 'ok' };
 });
 
 let ticker: ReturnType<typeof setInterval> | undefined;
@@ -154,11 +152,14 @@ watch(
 const sign = computed(() => (active.value ? (props.ui.warnedHere?.sign ?? null) : null));
 
 const chip = useTemplateRef<HTMLElement>('chip');
-// Temperature, rain and warnings can change its width while a selection is on the map.
+// Temperature, rain and warnings can change its width while a selection is on the map. Large text makes it higher, and the
+// radar's strip stands under it (`radar.css`).
 watch(chip, (button, _, clean) => {
     if (!button || typeof ResizeObserver === 'undefined') return;
+    const screen = button.closest<HTMLElement>('.map-screen');
     const sizing = new ResizeObserver(([entry]) => {
         props.ui.weatherWidth = entry?.borderBoxSize?.[0]?.inlineSize ?? button.offsetWidth;
+        screen?.style.setProperty('--chip', `${button.offsetHeight}px`);
     });
     sizing.observe(button);
     clean(() => {
@@ -180,11 +181,18 @@ const { shown: signed, leaving: unsigning } = useLeaving(() => shown.value?.sign
 const words = useTemplateRef<HTMLElement>('words');
 const { shown: sentence, leaving: unsaying } = useLeaving(() => shown.value?.card?.next, words);
 
+/**
+ * What is seen on the chip stands together in its name, in the order it is seen (WCAG 2.5.3, "Label in Name"), and the sky in
+ * words after it. The sign has a number from two warnings on.
+ */
 const name = computed(() => {
-    const at = shown.value;
-    if (!at?.card) return at?.sign?.said;
+    const { card = null, sign = null } = shown.value ?? {};
+    const count = sign && sign.count > 1 && t('weather.chip.warnings', { count: number(sign.count) });
+    const sentence = (...parts: unknown[]) => parts.filter(Boolean).join('. ');
+    if (!card) return sentence(count, sign?.said);
+    const seen = [card.seen, count].filter(Boolean).join(' ');
     // A danger warning is heard first.
-    return [at.sign?.said, t('weather.chip.label', { weather: at.card.said })].filter(Boolean).join('. ');
+    return sentence(sign?.said, t('weather.chip.label', { weather: sentence(seen, card.sky) }));
 });
 /** The warnings' sign alone opens a warning, not the panel. */
 function near() {
@@ -220,7 +228,8 @@ function press() {
             <span v-if="shown.card.since" class="map-weather-since">{{ shown.card.since }}</span>
         </template>
         <span v-if="signed" ref="mark" class="map-weather-sign comes from-button" :inert="unsigning">
-            <WarningSign :level="signed.level" :count="signed.count" />
+            <!-- The space is not seen. Without it the number is read into the word before it, which the chip's name has not. -->
+            {{ ' ' }}<WarningSign :level="signed.level" :count="signed.count" />
         </span>
     </button>
 </template>

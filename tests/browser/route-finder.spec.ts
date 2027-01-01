@@ -4,7 +4,7 @@
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { encodeRouteId } from '../../resources/js/map/view-link';
-import { axeViolations } from './accessibility';
+import { axeViolations, judge } from './accessibility';
 import { register } from './accounts-support';
 import { databaseMissing } from './database';
 import { steadyGeolocation } from './geolocation';
@@ -473,6 +473,55 @@ async function expectAskedOfTheMap(page: Page, asked: Asked) {
             return Math.max(...box.map((edge, at) => Math.abs(edge - seen[at]!)));
         })
         .toBeLessThan(0.002);
+}
+
+// A phone, and a laptop's page at 400 %: there the panel leaves only an edge of the map, which has no route on it.
+for (const [width, height] of [
+    [390, 844],
+    [320, 256],
+] as const) {
+    test(`keeps the rows when the panel covers the map, for somebody with a keyboard, at ${width}x${height}`, async ({
+        page,
+    }) => {
+        const asked = await catalogue(page);
+        // As the server does it: only the routes that are in the box that is asked about.
+        await page.route('**/api/routes/search', (route) => {
+            const search = route.request().postDataJSON() as Asked['searches'][number];
+            asked.searches.push(search);
+            const [west, south, east, north] = search.box as [number, number, number, number];
+            const inside = ({ marker: [lon, lat] }: Made) => lon > west && lon < east && lat > south && lat < north;
+            return route.fulfill({ json: page1(ROUTES.filter(inside)) });
+        });
+        await page.setViewportSize({ width, height });
+        await page.goto('/kart');
+        await expect(page.getByTestId('map-position')).toBeVisible();
+        await page.getByTestId('map-find').press('Enter');
+        const rows = page.locator('[data-testid^="route-row-"]');
+        await expect.poll(() => rows.count()).toBeGreaterThan(1);
+        await page.waitForTimeout(1500);
+        const before = await rows.count();
+
+        // Into the field, which gives the panel all of the screen, and on to the rows.
+        await page.getByTestId('map-finder-close').press('Tab');
+        await expect(page.getByTestId('route-search')).toBeFocused();
+        await expect(page.getByTestId('map-finder')).toHaveAttribute('data-height', 'full');
+        await page.waitForTimeout(1500);
+        expect(await rows.count()).toBe(before);
+        // The handle, both ways.
+        for (let turn = 0; turn < 2; turn++) {
+            await page.getByTestId('route-handle').press('Enter');
+            await page.waitForTimeout(1500);
+            expect(await rows.count()).toBe(before);
+        }
+        // Around a route and back.
+        await rows.first().press('Enter');
+        await expect(title(page)).toBeFocused();
+        await page.keyboard.press('Escape');
+        await expect(rows.first()).toBeFocused();
+        await expect(rows.first()).toBeInViewport({ ratio: 1 });
+        await page.waitForTimeout(1500);
+        expect(await rows.count()).toBe(before);
+    });
 }
 
 test('asks about where the first fix brought the map, when the fix comes after the first answer', async ({ page }) => {
@@ -1951,6 +2000,26 @@ for (const theme of ['dark', 'light'] as const) {
         await expect.poll(() => dots(page)).toEqual([]);
     });
 }
+
+test('an opened route, a card and the routes at one spot are judged as a page is', async ({ page }) => {
+    await catalogue(page);
+    await open(page);
+    await rowOf(page, 3).click();
+    await expect(page.getByTestId('route-preview-reason')).toBeVisible();
+    await judge(page, 'an opened route');
+    await page.getByTestId('route-preview-title').press('Escape');
+    await pressDot(page, 1, 2);
+    await expect(page.getByTestId('route-card')).toBeVisible();
+    await judge(page, 'a card');
+    // Whoever turns the pages with the keyboard goes on turning them.
+    const first = (await title(page).textContent())!;
+    await page.getByTestId('route-next').press('Enter');
+    await expect(title(page)).not.toHaveText(first);
+    await expect(page.getByTestId('route-next')).toBeFocused();
+    await page.getByTestId('route-pages').press('Enter');
+    await expect(page.getByTestId('route-pick')).toBeVisible();
+    await judge(page, 'the routes at one spot');
+});
 
 test('keeps just the selected route over another base map, in 3D and after a lost graphics context', async ({
     page,

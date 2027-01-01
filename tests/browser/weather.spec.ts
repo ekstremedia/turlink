@@ -4,11 +4,11 @@
 // is asked when, and what the forecast panel says, is the unit and component tests' (`tests/unit/weather-*.test.ts`,
 // `tests/components/Weather*.test.ts`).
 import { expect, test, type Page } from '@playwright/test';
-import { axeViolations, lowContrast } from './accessibility';
+import { axeViolations, faintControls, judge, lowContrast } from './accessibility';
 import { openFinder, openHalf } from './follow-support';
 import { steadyGeolocation } from './geolocation';
 import { outings, ROUND, THROUGH, uuid, withoutForecast } from './outings-support';
-import { emptyCatalogue, jumpTo, liveMapReady, pan, zoneMade } from './support';
+import { askForPad, emptyCatalogue, jumpTo, liveMapReady, pan, zoneMade } from './support';
 import { nowcast, stopping, weather, week } from './weather-support';
 
 // Gjendesheim, a made-up position: its cell is 61.64, 8.31.
@@ -238,6 +238,40 @@ for (const theme of ['dark', 'light'] as const) {
     });
 }
 
+// The buttons for moving the map are for who asks for them in the settings, and take more of a small window than the tools.
+test('the chip and the buttons for moving the map stand apart, also in a window of 320 px', async ({
+    page,
+    baseURL,
+}) => {
+    await weather(page, baseURL!, { rain: nowcast });
+    await openMap(page);
+    const pad = await askForPad(page);
+    for (const [width, height] of [
+        [1280, 800],
+        [390, 844],
+        [320, 568],
+        [320, 256],
+    ] as const) {
+        await page.setViewportSize({ width, height });
+        await expect(pad).toBeVisible();
+        await expect(chip(page)).toBeVisible();
+        // Not one over the other: a press in the middle of each of the buttons, and on the chip, is its own.
+        const covered = () =>
+            page.evaluate(() =>
+                [...document.querySelectorAll('.map-weather, .map-pad button')]
+                    .filter((control) => {
+                        const { left, top, width, height } = control.getBoundingClientRect();
+                        const points = [0.1, 0.5, 0.9].map((part) => [left + part * width, top + height / 2] as const);
+                        return points.some(([x, y]) => !control.contains(document.elementFromPoint(x, y)));
+                    })
+                    .map((control) => control.getAttribute('aria-label')),
+            );
+        await expect.poll(covered, { message: `${width}x${height}` }).toEqual([]);
+        expect((await chip(page).boundingBox())!.height, `${width}x${height}`).toBe(44);
+        if (SHOTS) await page.screenshot({ path: `${SHOTS}/pad-${width}x${height}.png` });
+    }
+});
+
 // Far out with the finder open, the route paths offer to come in, at the top of the map: the chip's corner is taken.
 // A person's zoom cannot leave both standing: there is no chip below zoom 8, and no offer until the scale bar says 20 km
 // (about zoom 7.5). A move the map makes by itself looks nowhere new, so the chip stays while the offer comes, as the two
@@ -321,9 +355,12 @@ const box = (page: Page) => page.getByTestId('map-weather-box');
 const drawing = (page: Page) => page.getByTestId('map-weather-hours');
 const title = (page: Page) => page.getByTestId('map-weather-title');
 
-async function openPanel(page: Page) {
+/** The focus is on today's tab, or on the close button where a `low` window has the days further down than can be seen. */
+async function openPanel(page: Page, { low = false } = {}) {
     await chip(page).click();
-    await expect(box(page).getByRole('tab').first()).toBeFocused();
+    const focused = low ? page.getByTestId('map-weather-close') : box(page).getByRole('tab').first();
+    await expect(focused).toBeFocused();
+    await expect(focused).toBeInViewport();
 }
 
 for (const [path, name, credit] of LANGUAGES) {
@@ -854,7 +891,7 @@ test.describe('the lowest thing on the map', () => {
         await weather(page, baseURL!, { full: true });
         await followRound(page);
         await page.setViewportSize({ width: 667, height: 375 });
-        await openPanel(page);
+        await openPanel(page, { low: true });
         await takes(page, 'map-weather-close', 'map-pair-route');
     });
 
@@ -864,7 +901,7 @@ test.describe('the lowest thing on the map', () => {
         await openMap(page);
         await page.getByTestId('map-record').click();
         await page.getByTestId('map-zone-offer-skip').click();
-        await openPanel(page);
+        await openPanel(page, { low: true });
         await expect
             .poll(async () => {
                 const map = await edges(page, '.map-terrain');
@@ -888,7 +925,7 @@ test.describe('the lowest thing on the map', () => {
             await page.waitForTimeout(400);
         }
         await expect(page.getByTestId('map-follow-state')).toHaveText(/til ruten$/);
-        await openPanel(page);
+        await openPanel(page, { low: true });
         await takes(page, 'map-pair-route', 'map-weather-close');
         await page.locator('.wx-room').evaluate((room) => room.scrollTo(0, room.scrollHeight));
         const [pane, foot] = [await edges(page, '.wx-panel'), await edges(page, '.wx-foot')];
@@ -1053,6 +1090,39 @@ test('can be read by a screen reader, with targets and contrast, in both themes'
         expect(await axeViolations(page, panel), theme).toEqual([]);
         expect(await lowContrast(page, panel), theme).toEqual([]);
     }
+});
+
+test('the map with the forecast open is judged as the rest of the site is: the keyboard, the names, the contrast', async ({
+    page,
+    baseURL,
+}) => {
+    await weather(page, baseURL!, { full: true, rain: () => nowcast({ dry: 6 }) });
+    await openMap(page);
+    await expect(chip(page).locator('.map-weather-next')).toBeVisible();
+    await openPanel(page);
+    await judge(page, 'the forecast', { fewest: 10 });
+    for (const theme of ['dark', 'light']) {
+        await page.evaluate((theme) => (document.documentElement.dataset.theme = theme), theme);
+        expect(await faintControls(page, '.wx-panel'), theme).toEqual([]);
+    }
+});
+
+test('large text makes the chip higher, and nothing of it is outside it', async ({ page, baseURL }) => {
+    await weather(page, baseURL!, { rain: nowcast });
+    await page.setViewportSize({ width: 320, height: 640 });
+    await openMap(page);
+    await expect(chip(page).locator('.map-weather-next')).toBeVisible();
+    await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+    await expect.poll(async () => (await chip(page).boundingBox())!.height).toBeGreaterThan(44);
+    const outside = await chip(page).evaluate((chip) => {
+        const own = chip.getBoundingClientRect();
+        const range = document.createRange();
+        range.selectNodeContents(chip);
+        return [...range.getClientRects()].filter((line) => line.top < own.top - 1 || line.bottom > own.bottom + 1)
+            .length;
+    });
+    expect(outside).toBe(0);
+    await expect.poll(() => inTheWay(page)).toEqual([]);
 });
 
 test('a mouse on a symbol, an arrow or a time of the sun is told what it means', async ({ page, baseURL }) => {
@@ -1300,6 +1370,7 @@ test.describe('a shift made by the layout is not a move', () => {
 
             await settings(page);
             await page.locator('[data-testid^="map-zone-remove-"]').click();
+            await page.getByTestId('map-zone-question-yes').click();
             await expect(page.getByTestId('map-zones').locator('li')).toHaveCount(0);
             await page.keyboard.press('Escape');
             await rest(page);

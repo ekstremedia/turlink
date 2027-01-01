@@ -39,8 +39,8 @@ export interface Visit {
     accept: () => void;
     /** The request never got an answer (the device is offline, the server is down). */
     networkError: () => void;
-    /** The server answered with an error status. Answers what the page's handler did (`false` keeps the page). */
-    httpException?: (status: number) => unknown;
+    /** The server answered with an error status, and a body if it has one. Answers what the page's handler did (`false` keeps the page). */
+    httpException?: (status: number, data?: unknown) => unknown;
 }
 
 export const inertia = {
@@ -115,6 +115,11 @@ function useForm<T extends Data>(initial: T) {
                         options.onNetworkError?.(new Error('Network Error'));
                         done();
                     },
+                    httpException(status, data) {
+                        const kept = options.onHttpException?.({ status, data });
+                        done();
+                        return kept;
+                    },
                 });
             },
         });
@@ -144,8 +149,8 @@ function record(method: Visit['method'], url: string, data: Data, options: Optio
             options.onNetworkError?.(new Error('Network Error'));
             options.onFinish?.();
         },
-        httpException: (status) => {
-            const kept = options.onHttpException?.({ status });
+        httpException: (status, data) => {
+            const kept = options.onHttpException?.({ status, data });
             options.onFinish?.();
             return kept;
         },
@@ -154,8 +159,8 @@ function record(method: Visit['method'], url: string, data: Data, options: Optio
 
 /** `router.post(url, data, options)` and the others the pages use, recorded like a form's visit. */
 const router = {
-    on: (event: 'before', listener: () => void) => {
-        inertia.before.add(listener);
+    on: (event: 'before' | 'httpException', listener: () => void) => {
+        if (event === 'before') inertia.before.add(listener);
         return () => inertia.before.delete(listener);
     },
     get: (url: string, data: Data = {}, options: Options = {}) => record('get', url, data, options),

@@ -48,6 +48,7 @@ import { openRouteClient } from '../../routes/discovery';
 import { favouritesOf, openers, type Trouble } from '../../routes/favourites';
 import { linesOf, marksOf, outingOf, routeOf } from '../../routes/follow';
 import { ACTIVITIES, createRouteFinder, isListed, TEXT_MAX, type Block, type Problem } from '../../routes/finder';
+import { searchGround } from '../../routes/ground';
 import { lineOf, type Line } from '../../routes/line';
 import { closeWhenLeft } from '../map/dismiss';
 import { PANEL_BACK, type PanelStar } from '../map/panel-head';
@@ -106,15 +107,21 @@ function before() {
     const south = view.south - (view.north - view.south) * under;
     return { ...view, west, south };
 }
+const area = searchGround(props.view, () => routes.step === 'list', before);
+watch([() => props.view.box, () => props.view.staging], area.settled, { immediate: true });
 const reviews = routesInReview(props.ctl, client.may);
 const model = createRouteFinder({
     client,
     review: reviews.open,
     map: {
-        view: () => props.view.box,
+        view: area.now,
         before,
-        keep: (place) => routes.layer?.centre(place),
-        coming: (keep) => routes.layer?.coming(keep) ?? null,
+        // In the edge that is left of a covered map nobody looks for a place.
+        keep: (place) => area.covered() || routes.layer?.centre(place),
+        coming: (keep) => {
+            const box = routes.layer?.coming(keep) ?? null;
+            return box && area.covered() ? area.now() : box;
+        },
         // A search has passed the gate: the paths are asked about again. It does nothing while there are none.
         admitted: () => routes.layer?.searched(),
         moving: () => props.view.staging || !!props.view.live()?.map?.isMoving?.(),
@@ -352,7 +359,7 @@ const inReview = computed(() => {
 });
 /** The list has those that the map shows, or with a name typed all of them. */
 const listedReviews = computed(() => {
-    const box = props.view.box;
+    const box = area.now();
     if (state.text.trim() || !box) return inReview.value;
     return inReview.value.filter(
         ({ bounds: [west, south, east, north] }) =>
@@ -470,6 +477,7 @@ const star = computed<PanelStar | undefined>(() => {
     const on = favourites.has(preview.result);
     return {
         on,
+        name: t('routes.favourite.row'),
         label: on ? t('routes.favourite.remove') : t('routes.favourite.add'),
         press: async () => {
             const why = await favourites.set(preview, !on);
@@ -702,7 +710,7 @@ function high({ results }: Block): number {
                 62,
                 19 +
                     (result.waiting || result.community_revision ? 23 : 0) +
-                    21 * Math.min(2, Math.ceil(title.length / 29)) +
+                    21 * Math.ceil(title.length / 29) +
                     facing,
             )
         );
@@ -1393,6 +1401,8 @@ watch(at, async (now, before) => {
     if (over) over.scrollTop = 0;
     else if (list.value) list.value.scrollTop = scrolled[0]!;
     const still = { preventScroll: true };
+    // Whoever turns the pages goes on turning them: the card says which route it is.
+    if (now && before && document.activeElement?.closest('.route-pager')) return;
     const chosen = now === 'choices' && before ? inRoot(`route-choice-${before}`) : null;
     if (chosen) chosen.focus(still);
     else if (now)
@@ -1453,21 +1463,20 @@ onBeforeUnmount(() => (step.value = null));
                                 @click="filtering = !filtering"
                             >
                                 <span class="sr-only"
-                                    >{{ t('routes.activities.label') }}: {{ several ? chosenNames : '' }}</span
+                                    >{{ t('routes.activities.label') }}: {{ several ? `${chosenNames}, ` : '' }}</span
                                 >
-                                <span :aria-hidden="several || undefined">{{ chosenText }}</span>
+                                <span>{{ chosenText }}</span>
                                 <AppIcon name="chevron-down" :size="17" />
                             </button>
                         </div>
 
-                        <fieldset
+                        <div
                             v-if="choosing"
                             ref="sheet"
                             class="route-sheet comes from-above"
                             :inert="chosenAway"
                             data-testid="route-chips"
                         >
-                            <legend class="sr-only">{{ t('routes.activities.label') }}</legend>
                             <label class="route-source-filter">
                                 {{ t('routes.community.source') }}
                                 <select
@@ -1491,7 +1500,7 @@ onBeforeUnmount(() => (step.value = null));
                                 {{ t('routes.activities.every') }}
                             </button>
                             <div class="route-sheet-line" aria-hidden="true"></div>
-                            <div class="route-options">
+                            <div class="route-options" role="group" :aria-label="t('routes.activities.label')">
                                 <button
                                     v-for="activity in ACTIVITIES"
                                     :key="activity"
@@ -1511,7 +1520,7 @@ onBeforeUnmount(() => (step.value = null));
                                     {{ t(`routes.activity.${activity}`) }}
                                 </button>
                             </div>
-                        </fieldset>
+                        </div>
                     </div>
                 </div>
 

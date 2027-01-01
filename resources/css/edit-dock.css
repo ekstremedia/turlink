@@ -165,7 +165,10 @@
 }
 @media (max-width: 679px) {
     .work.editing {
-        --edit-map-min: calc(278px + var(--credit-room, 0px) + var(--notes-room, 0px) + var(--imagery-room, 0px));
+        --edit-map-min: calc(
+            278px + var(--tools-room, 0px) + var(--pad-height, 0px) + var(--credit-room, 0px) + var(--notes-room, 0px) +
+                var(--imagery-room, 0px)
+        );
     }
     /* A desktop map keeps the full credit line on rotation. Allow three more lines below the tools. */
     .work.editing:has(.kart3d-credits) {
@@ -267,6 +270,10 @@
     }
 }
 @media (max-width: 359px) {
+    /* The layers are the tenth button, and a fourth row keeps the column clear of the point tools. */
+    .work.editing:has(.gpx-layer-tools):not(:has(.map-pad)) {
+        --tools-room: 44px;
+    }
     /* Short maps put three navigation buttons abreast in the opposite corner. */
     .map-history [data-edit='add-place'] {
         gap: 3px;
@@ -340,6 +347,10 @@
     max-height: min(44dvh, 360px);
     overflow: auto;
 }
+.tool-found {
+    margin: 0;
+    color: var(--muted);
+}
 .tool-results button {
     display: flex;
     gap: 12px;
@@ -376,8 +387,8 @@
         bottom: calc(anchor(--trip-credits top, 24px) + 12px);
     }
 }
-@media (max-width: 640px) {
-    /* A desktop map that narrows after mounting keeps the full credits line. */
+@media (max-width: 919px) {
+    /* A narrow map has its credits behind a button at the top. A desktop map that narrows after mounting keeps the full line. */
     .map-host:not(:has(.kart3d-credits)) .drawing-dock {
         bottom: 12px;
     }

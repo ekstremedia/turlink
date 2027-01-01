@@ -164,7 +164,7 @@
     position: absolute;
     inset-inline: 22px;
 }
-.map-friends-panel .friends-feedback:has(> .friends-status:only-child:empty) {
+.map-friends-panel .friends-feedback:not(:has(> :not(:empty))) {
     margin: 0;
 }
 

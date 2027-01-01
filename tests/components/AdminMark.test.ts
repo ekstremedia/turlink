@@ -4,6 +4,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { h, shallowRef } from 'vue';
 import Mark from '../../resources/js/pages/admin/Mark.vue';
+import nb from '../../lang/nb.json';
 import { inertia } from './inertia-stub';
 import { mountPage, nextTick, unmountPages } from './mount';
 
@@ -82,6 +83,9 @@ describe('Mark’s page', () => {
         inertia.visits.at(-1)!.accept();
         vi.advanceTimersByTime(5000);
         expect(reloads()).toHaveLength(2);
+        // The door has closed: what the page asks by itself asks nobody for a password.
+        expect(inertia.visits.at(-1)!.httpException!(423, {})).toBe(false);
+        expect(host.querySelector('dialog[open]')).toBeNull();
         unmountPages();
         vi.advanceTimersByTime(5000);
         expect(reloads()).toHaveLength(2);
@@ -104,13 +108,14 @@ describe('Mark’s page', () => {
         vi.useRealTimers();
     });
 
-    it('disables the other buttons while a press is being answered', async () => {
+    it('lets the other buttons rest while a press is being answered', async () => {
         const host = page(walking);
 
         press(host, 'pause');
         await nextTick();
 
-        expect(host.querySelector<HTMLButtonElement>('[data-action="end"]')!.disabled).toBe(true);
+        const end = host.querySelector<HTMLButtonElement>('[data-action="end"]')!;
+        expect([end.disabled, end.getAttribute('aria-disabled')]).toEqual([false, 'true']);
     });
 
     it.each([
@@ -275,6 +280,20 @@ describe('Mark’s friends', () => {
 
     const share = (host: HTMLElement) => host.querySelector<HTMLInputElement>('input[name="share_live"]');
 
+    it('says how many accounts the search found, in a region that is there before it', async () => {
+        server([200, { rows: [{ id: 7, username: 'kari', name: 'Kari' }] }], [200, { rows: [] }]);
+        const host = page({ ...idle, friends });
+        const regions = [...host.querySelectorAll('[role="status"]')];
+        const words = () => regions.map((region) => region.textContent!.trim()).filter(Boolean);
+        expect(words()).toEqual([]);
+
+        await pick(host);
+        expect(words()).toEqual([nb['admin.mark.find_count'].replace('{count}', '1')]);
+        host.querySelector('form[role="search"]')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await settled();
+        expect(words()).toEqual([nb['admin.mark.find_none']]);
+    });
+
     it('sends a request to the account picked, sharing the walk only when that is ticked', async () => {
         const fetch = server([200, { rows: [{ id: 7, username: 'kari', name: 'Kari' }] }]);
         const host = page({ ...walking, friends: [], browser: false });
@@ -414,6 +433,34 @@ describe('a browser as Mark', () => {
             submit.mockRestore();
             vi.useRealTimers();
         }
+    });
+
+    it('closes the empty tab before it asks who it is, for the question is on the page behind', async () => {
+        const closed = { confirm: '/admin/bekreft', passkeys: false, messages: {} };
+        const fetch = server(
+            [423, closed],
+            [200, { redirect: '/admin' }],
+            [409, { message: 'admin.mark.browser_here' }],
+        );
+        const tab = newTab();
+        // jsdom has the dialog element but not its modal behaviour.
+        HTMLDialogElement.prototype.showModal = HTMLDialogElement.prototype.close = () => {};
+        const host = page(idle);
+        await vi.dynamicImportSettled();
+
+        press(host, 'open-as');
+        await settled();
+        expect(tab.close).toHaveBeenCalledOnce();
+        const door = host.querySelector('[data-dialog="door"]')!;
+        door.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await settled();
+
+        expect(fetch.mock.calls.map(([url]: unknown[]) => url)).toEqual([
+            '/admin/mark/browser',
+            '/admin/confirm',
+            '/admin/mark/browser',
+        ]);
+        expect(window.open).toHaveBeenCalledTimes(2);
     });
 
     it('asks the server for no link when the tab is stopped', async () => {

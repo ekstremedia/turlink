@@ -9,8 +9,8 @@
 // drawing five of them for a file with sensors. What the graphs have in common is said once here: how to read them
 // (for assistive technology: the slider describes itself with it) and where the track is broken.
 //
-// Folded, the plot gives way to a native distance slider on the same cursor. Keep the active tab here
-// while its plot is unmounted so no path or axes are drawn for the miniature view.
+// Folded, the plot gives way to a native distance slider on the same cursor, which a file with nothing to plot has
+// always. Keep the active tab here while its plot is unmounted so no path or axes are drawn for the miniature view.
 //
 // The tabs are the WAI-ARIA tabs pattern with automatic activation: one tab stop for the list (the chosen tab), the
 // arrow keys, Home and End move between tabs and choose the one they land on.
@@ -41,6 +41,12 @@ const emit = defineEmits<{ toggle: [] }>();
 
 const { t, number } = useI18n();
 const units = formattersFor({ t, number });
+const total = computed(() => props.track.totals?.distanceM ?? 0);
+// One point can have a height, but there is no distance axis to draw until a leg exists.
+const waiting = computed(() => props.track.edit.drawn && !props.track.totals?.distanceM);
+const specs = computed(() => (waiting.value ? [] : graphSpecs(props.track, props.speedStyle)));
+/** A file with a line and nothing to plot along it. The slider is then the way to a place for the keyboard. */
+const flat = computed(() => !props.track.edit.drawn && !!total.value && !specs.value.length);
 const toggle = useTemplateRef<HTMLButtonElement>('toggle');
 const toggleLabel = computed(() => t(props.collapsed ? 'gpx.graph.expand' : 'gpx.graph.collapse'));
 const { shown: full, leaving: folding } = useLeaving(
@@ -49,11 +55,10 @@ const { shown: full, leaving: folding } = useLeaving(
     () => toggle.value,
 );
 const { shown: mini, leaving: unfolding } = useLeaving(
-    () => props.collapsed,
+    () => props.collapsed || flat.value,
     useTemplateRef<HTMLElement>('mini'),
     () => toggle.value,
 );
-const total = computed(() => props.track.totals?.distanceM ?? 0);
 const distance = computed(() => Math.min(total.value, Math.max(0, props.cursor.distance.value ?? 0)));
 const spoken = useGraphReading(props.cursor, () => (mini.value ? units.distance(distance.value) : ''));
 const progress = computed(() => (total.value ? distance.value / total.value : 0));
@@ -63,9 +68,6 @@ function scrub(event: Event) {
     props.cursor.fromGraph((event.target as HTMLInputElement).valueAsNumber);
 }
 
-// One point can have a height, but there is no distance axis to draw until a leg exists.
-const waiting = computed(() => props.track.edit.drawn && !props.track.totals?.distanceM);
-const specs = computed(() => (waiting.value ? [] : graphSpecs(props.track, props.speedStyle)));
 const breaks = computed(() => props.track.starts.length - 1);
 
 // The place of the chosen tab, not its name: reading a speed as a pace swaps the speed graph for the pace graph,
@@ -124,8 +126,26 @@ function key(event: KeyboardEvent) {
 
 <template>
     <div class="chart" data-graphs="chart">
+        <div v-if="mini" ref="mini" class="profile-slider comes from-above" :inert="unfolding">
+            <span>{{ units.distance(distance) }}</span>
+            <input
+                type="range"
+                data-graph="slider"
+                min="0"
+                :max="total"
+                step="any"
+                :disabled="!total"
+                :value="distance"
+                :aria-label="t('gpx.totals.distance')"
+                :aria-valuetext="spoken"
+                @keydown="moveOnGraph($event, cursor, total)"
+                :style="{ '--progress': progress * 100 + '%' }"
+                @input="scrub"
+            />
+            <span>{{ units.distance(total) }}</span>
+        </div>
         <div v-if="full" ref="full" class="profile-body comes from-below" :inert="folding">
-            <div class="chart-head">
+            <div v-if="!flat" class="chart-head">
                 <div
                     v-if="specs.length > 0"
                     ref="tabs"
@@ -185,24 +205,6 @@ function key(event: KeyboardEvent) {
             <p v-if="smoothNote && track.speed" class="graph-note" data-testid="gpx-smooth-note">
                 {{ t('gpx.smooth_note') }}
             </p>
-        </div>
-        <div v-if="mini" ref="mini" class="profile-slider comes from-above" :inert="unfolding">
-            <span>{{ units.distance(distance) }}</span>
-            <input
-                type="range"
-                data-graph="slider"
-                min="0"
-                :max="total"
-                step="any"
-                :disabled="!total"
-                :value="distance"
-                :aria-label="t('gpx.totals.distance')"
-                :aria-valuetext="spoken"
-                @keydown="moveOnGraph($event, cursor, total)"
-                :style="{ '--progress': progress * 100 + '%' }"
-                @input="scrub"
-            />
-            <span>{{ units.distance(total) }}</span>
         </div>
         <button
             ref="toggle"

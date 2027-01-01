@@ -66,7 +66,7 @@ pub async fn show(locale: Locale, code: String, tiles: Section<Tiles>) -> larave
             messages => without_drawn_route_texts(locale.messages(&[
                 "share.page.", "trip.page.empty", "trip.page.retry", "trip.page.simplified", "gpx.details.", "gpx.graph.",
                 "gpx.totals.", "gpx.places.", if trip.has_places { "trip.story." } else { "trip.story.failed" }, "gpx.map.",
-                "gpx.trip.", "gpx.speed_style.", "units.", "common.",
+                "gpx.trip.", "gpx.speed_style.", "map.pad.", "map.tools.zoom_", "units.", "common.",
                 "nav.home_label", "nav.theme_", "nav.close",
             ])),
             languages => Locale::switcher(&format!("/t/{code}")),

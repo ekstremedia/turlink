@@ -34,6 +34,8 @@ const props = defineProps<{
     selectable?: (row: Row) => boolean;
     /** The name of a row's checkbox. */
     selectLabel?: (row: Row) => string;
+    /** What is heard after it, where several rows could have the same name. */
+    selectDetail?: (row: Row) => string;
 }>();
 
 const emit = defineEmits<{ sort: [key: string] }>();
@@ -120,7 +122,7 @@ function select(id: number) {
                             type="checkbox"
                             :checked="selected.includes(row.id)"
                             :disabled="!selectable(row)"
-                            :aria-label="selectLabel?.(row)"
+                            :aria-label="[selectLabel?.(row), selectDetail?.(row)].filter(Boolean).join(' · ')"
                             @change="select(row.id)"
                         />
                     </label>

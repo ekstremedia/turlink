@@ -35,6 +35,7 @@ import UpdateNotice from '../components/UpdateNotice.vue';
 import { accountPlan } from '../gpx/account-plan';
 import type { Action, Plan } from '../route-library/route';
 import { createTripCursor } from '../gpx/cursor';
+import { giveFocus } from '../focus';
 import { useFileDrop } from '../gpx/drop';
 import type { Editing } from '../gpx/editing';
 import { createOffline } from '../gpx/offline';
@@ -118,17 +119,17 @@ const compact = computed(() => state.value.status === 'ready' || (state.value.st
 const drop = ref<HTMLElement | null>(null);
 const { shown: dropShown, leaving: dropLeaves } = useLeaving(() => dragging.value && compact.value, drop);
 
-// A second file that cannot be read takes the trip view away, and the toolbar's file menu button that had the focus
-// with it: the focus would fall to the top of the page. It goes to the drop zone's input instead, where the next try is
-// made (the error itself is read from its alert). A focus that is somewhere else is left where it is.
+// What was pressed goes away with the welcome panel, and with the trip view, and the focus would fall to the top of the
+// page. An open trip takes it on its name, above the numbers. After a file that cannot be read it goes to the drop zone's
+// input, where the next try is made (the error itself is read from its alert).
 watch(
     () => state.value.status,
-    (status) => {
-        if (status !== 'error') return;
-        void nextTick(() => {
-            const active = document.activeElement;
-            if (!active || active === document.body) document.querySelector<HTMLElement>('#gpx-file')?.focus();
-        });
+    async (status) => {
+        if (status === 'ready') await tripViewLoader.ensure();
+        else if (status !== 'error') return;
+        await nextTick();
+        if (state.value.status !== status) return;
+        giveFocus([status === 'ready' ? '#gpx-trip-title' : '#gpx-file'], { preventScroll: true });
     },
 );
 // Undo and redo work throughout Edit, except in fields with their own text history.

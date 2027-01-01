@@ -8,6 +8,7 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
+import { judge } from './accessibility';
 import { register } from './accounts-support';
 import { databaseMissing } from './database';
 import { nextFix, steadyGeolocation, walkingClock } from './geolocation';
@@ -154,8 +155,22 @@ test('a walk that ends in a drive: the handle, an adjustment, the save, and it s
     const walked = await drawn(page, 'kept');
     await page.getByTestId('trim-to-back').click();
     await expect.poll(() => drawn(page, 'kept')).toBeLessThan(walked);
+    // What a press on a step button came to is said, in the region that was there before.
+    await expect(page.getByTestId('trim-said')).toHaveText(
+        `${t('trim.to')}. ${await page.getByTestId('trim-lost-to').innerText()}`,
+    );
+    // The ring of a handle is on its thumb, which the walk of Tab cannot see.
+    await judge(page, 'the trimmer', { apart: /trim-handle/ });
+    for (const which of ['from', 'to']) {
+        const handle = page.getByTestId(`trim-handle-${which}`);
+        await handle.focus();
+        await page.keyboard.press('Shift');
+        const ring = await handle.evaluate((input) => getComputedStyle(input, '::-webkit-slider-thumb').outlineWidth);
+        expect(ring, `the ${which} handle shows its focus`).toBe('3px');
+    }
     await page.getByTestId('map-trim-save').click();
     await expect(page.getByTestId('map-trim-confirm')).toContainText(t('trim.confirm'));
+    await judge(page, 'the question before a cut', { dialog: true, fewest: 0 });
     await page.getByTestId('map-trim-confirm-yes').click();
     await expect(page.getByTestId('map-trim')).toHaveCount(0);
     await expect(distance).toHaveText(/^0,4\d\s*km$/);

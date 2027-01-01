@@ -144,6 +144,7 @@ async function show(opened: boolean) {
             </button>
         </div>
         <div v-show="!open" class="map-credits-line">
+            <span class="sr-only">{{ t('map.credits.scale') }}: </span>
             <div ref="scale" class="map-scale"></div>
             <button
                 ref="button"
