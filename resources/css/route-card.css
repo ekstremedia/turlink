@@ -1,8 +1,11 @@
-/* One header for a pressed trail and its details. Keep the map under the compact card at its original size. */
+/* One header for a pressed trail and its details. Keep the map under the compact card at its original size.
+   The shape hangs on the panel's own attributes, which it keeps until it has slid out (`MapFinder.vue`), and `--from` takes
+   the whole card over the edge, with the room around it and its shadow. */
 .route-only .route-list {
     display: none;
 }
-.map-screen[data-routes] .map-finder.route-only:is([data-step='card'], [data-step='pick']) {
+.map-screen .map-finder.route-only:is([data-step='card'], [data-step='pick']) {
+    --from: 0 calc(100% + var(--dock) + var(--safe-bottom) + 12px);
     position: fixed;
     grid-area: auto;
     inset: auto 12px calc(var(--dock) + var(--safe-bottom) + 12px);
@@ -14,6 +17,29 @@
 }
 .route-only :is(.map-finder-view, .route-root, .route-public) {
     display: contents;
+}
+/* The picture of a card on its way out stands in the card's place, and nothing in it moves by itself. In full screen the
+   card is still there: unseen, but laid out, so that the map keeps clear of it and it comes back without easing in anew. */
+.map-finder:has(> .route-still) .route-panel:not(.route-still) {
+    visibility: hidden;
+}
+.map-finder.route-only:has(> .route-still) .route-panel:not(.route-still) {
+    position: absolute;
+    inset: 0 0 auto;
+}
+.route-panel.route-still * {
+    transition: none;
+    animation: none;
+}
+/* In full screen the weather above the card leaves with it. The card keeps its height on the screen until it has gone. */
+.map-finder.route-only[inert],
+.route-beside[inert] > .route-still {
+    --gone: var(--t-stage, var(--t-pane));
+    transition:
+        translate var(--gone) var(--ease),
+        visibility var(--gone) var(--ease),
+        top var(--gone) step-end,
+        max-height var(--gone) step-end;
 }
 .route-panel {
     --part-ink: #8a2f6b;
@@ -79,7 +105,6 @@
     flex: none;
 }
 .route-cap-row button:focus-visible,
-.route-cap-row .route-name:focus-visible,
 .route-compass button:focus-visible {
     outline-offset: -3px;
 }
@@ -206,7 +231,7 @@
 }
 @media (max-width: 743.98px) and (min-height: 511px), (max-width: 599.98px) {
     /* Keep the scale and credits below the tools, even with more walks than fit on one screen. */
-    .map-screen[data-routes] .map-finder.route-only[data-step='pick'] {
+    .map-screen .map-finder.route-only[data-step='pick'] {
         max-height: min(
             50dvh,
             max(
@@ -237,8 +262,9 @@
     }
 }
 @media (min-width: 744px) and (min-height: 511px) {
-    .map-screen[data-routes] .map-finder.route-only:is([data-step='card'], [data-step='open'], [data-step='pick']),
+    .map-screen .map-finder.route-only:is([data-step='card'], [data-step='open'], [data-step='pick']),
     .route-beside .route-panel {
+        --from: calc(-100% - 32px) 0;
         position: fixed;
         grid-area: auto;
         inset: calc(var(--safe-top) + var(--nav) + 12px + var(--under-weather, 0px)) auto auto 12px;
@@ -252,11 +278,17 @@
     .map-screen:has(> .map-weather:not([inert])) {
         --under-weather: 56px;
     }
+    /* The card beside the list is anchored to the finder, so that the two slide out as one. Even an identity transform on
+       an ancestor between them would put its top edge below the list header a second time. */
+    .map-finder.route-beside {
+        --from: calc(-100% - 400px) 0;
+        position: relative;
+    }
     .route-beside .route-panel {
+        position: absolute;
+        top: calc(12px + var(--under-weather, 0px));
         left: 404px;
     }
-    /* The fixed panel is anchored to the viewport. Even an identity transform on either
-       ancestor would put its top edge below the list header a second time. */
     .route-beside,
     .route-beside .route-public {
         overflow: visible;
@@ -266,7 +298,8 @@
     }
 }
 @media (min-width: 600px) and (max-height: 510px) {
-    .map-screen[data-routes] .map-finder.route-only:is([data-step='card'], [data-step='pick']) {
+    .map-screen .map-finder.route-only:is([data-step='card'], [data-step='pick']) {
+        --from: calc(-100% - 32px) 0;
         width: 320px;
         inset: auto auto calc(12px + var(--safe-bottom)) 12px;
         max-height: calc(100dvh - var(--nav) - var(--safe-top) - 24px);
@@ -285,7 +318,7 @@
 }
 
 /* The list is kept in the DOM under a card, including its scroll position. */
-.map-screen[data-routes] .map-finder-mine[hidden] {
+.map-finder[data-step] .map-finder-mine[hidden] {
     display: none;
 }
 .map-finder-title .map-finder-tabs {
@@ -307,19 +340,19 @@
     min-height: 0;
     overflow: hidden;
 }
-.map-screen[data-routes] .map-trip {
+.map-finder[data-step] .map-trip {
     min-height: 62px;
     gap: 12px;
     padding-block: 8px;
 }
-.map-screen[data-routes] .map-trip-text strong {
+.map-finder[data-step] .map-trip-text strong {
     display: -webkit-box;
     line-clamp: 2;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
 }
-.map-screen[data-routes] .map-trip-drawing {
+.map-finder[data-step] .map-trip-drawing {
     width: 44px;
     height: 44px;
 }
@@ -343,7 +376,8 @@
     box-shadow: 0 22px var(--raised);
     margin-top: -22px;
 }
-.map-screen[data-routes] .map-finder[data-small] {
+.map-screen .map-finder[data-step][data-small] {
+    --from: 0 calc(100% + var(--dock) + var(--safe-bottom) + 12px);
     position: fixed;
     grid-area: auto;
     inset: auto 12px calc(var(--dock) + var(--safe-bottom) + 12px);

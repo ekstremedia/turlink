@@ -96,3 +96,18 @@ it('Find always returns to the last tab with nothing selected', () => {
     s.pick([], [0, 0]);
     expect(s.state.step).toBe('map');
 });
+it('says that a walk was withdrawn until something else is chosen, and not when the person closes it', () => {
+    const s = createSelection();
+    const walk = { id: 'friend', walk: true as const, shared: true };
+    s.pick([walk]);
+    s.close();
+    expect(s.state.withdrawn).toBe(false);
+    s.pick([walk]);
+    s.refreshWalks(() => undefined);
+    expect(s.state.step).toBe('map');
+    // The panel closes itself after that, which is no closing by the person.
+    s.close();
+    expect(s.state.withdrawn).toBe(true);
+    s.find();
+    expect(s.state.withdrawn).toBe(false);
+});

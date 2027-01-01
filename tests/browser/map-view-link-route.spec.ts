@@ -202,7 +202,15 @@ for (const [label, viewport] of [
             // Finder is open on the public tab with the exact route previewed (NOT replaced by its outing via leadTo).
             await expect(page.getByTestId('map-finder')).toBeVisible();
             await expect(page.getByTestId('route-preview')).toBeVisible();
-            await expect(page.getByTestId('route-preview-title')).toHaveText('Prøvestien langt borte');
+            const title = page.getByTestId('route-preview-title');
+            await expect(title).toHaveText('Prøvestien langt borte');
+            // It has the focus to be read out. With nothing to press it shows no ring, and the Tab key does not stop at it.
+            await expect(title).toBeFocused();
+            await expect(title).toHaveCSS('outline-style', 'none');
+            await page.keyboard.press('Shift+Tab');
+            await page.keyboard.press('Tab');
+            await expect(title).not.toBeFocused();
+            await expect(page.locator(':focus')).toHaveCSS('outline-style', 'solid');
             await expect(page.getByTestId('route-pick')).toHaveCount(0);
             await expect(page.getByTestId('route-card')).toHaveCount(0);
             await expect(page.getByTestId('map-pair')).toHaveCount(0);

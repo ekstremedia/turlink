@@ -23,6 +23,8 @@ export function createSelection() {
         list: false,
         level: 'half' as Level,
         full: false,
+        /** What was chosen may no longer be read. It goes at once, and no picture of it slides out (R43). */
+        withdrawn: false,
         returnedAt: -Infinity,
         tab: 'public' as RouteTab,
         hits: [] as TrailHit[],
@@ -53,8 +55,14 @@ export function createSelection() {
     let fromCard = false;
     function clear(step: 'map' | 'list' | 'open') {
         const list = step === 'open' ? state.list : step === 'list';
+        if (step !== 'map') state.withdrawn = false;
         Object.assign(state, { step, list, hits: [], at: undefined, index: 0, full: false });
         fromCard = false;
+    }
+    /** Closes what the person may not read any more, such as a walk that is no longer shared. */
+    function withdraw() {
+        state.withdrawn = true;
+        clear('map');
     }
     function current() {
         return state.hits[state.index];
@@ -70,7 +78,7 @@ export function createSelection() {
             if (item === selected) index = hits.length;
             hits.push(next);
         }
-        if (index < 0) return clear('map');
+        if (index < 0) return withdraw();
         if (hits.length === state.hits.length && hits.every((item, i) => item === state.hits[i])) return;
         state.hits = hits;
         state.index = index;
@@ -90,7 +98,7 @@ export function createSelection() {
         fromCard = false;
         const direct = pages.length === 1 && !pages[0]!.walk;
         const step = direct ? 'open' : pages.length > 5 ? 'pick' : 'card';
-        Object.assign(state, { step, hits: pages, index: 0, at, full: false });
+        Object.assign(state, { step, hits: pages, index: 0, at, full: false, withdrawn: false });
     }
     function page(index: number) {
         const n = state.hits.length;
@@ -134,7 +142,7 @@ export function createSelection() {
         resumeChoices(hits: TrailHit[], id: string, at?: [number, number]) {
             fromCard = false;
             const index = hits.findIndex((item) => item.walk && item.id === id);
-            Object.assign(state, { step: 'pick', hits, index, at, full: false });
+            Object.assign(state, { step: 'pick', hits, index, at, full: false, withdrawn: false });
         },
         choose() {
             fromCard = true;
@@ -143,6 +151,7 @@ export function createSelection() {
         close() {
             clear('map');
         },
+        withdraw,
     };
 }
 

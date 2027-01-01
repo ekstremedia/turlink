@@ -156,9 +156,6 @@
     min-height: 46px;
     padding: 0 var(--side);
 }
-.route-line:focus-visible {
-    outline-offset: -3px;
-}
 .route-said {
     grid-area: 1 / 1 / 2 / -1;
     display: grid;
@@ -327,6 +324,9 @@
     position: absolute;
     top: 0;
     right: 0;
+    display: flex;
+    align-items: center;
+    min-height: 44px;
     padding: 0 8px;
     border-radius: 8px;
     background: var(--surface);
@@ -420,9 +420,6 @@
     letter-spacing: -0.035em;
     overflow-wrap: anywhere;
     text-wrap: balance;
-}
-.route-preview > h2:focus-visible {
-    outline: none;
 }
 .route-preview-facts {
     margin-top: 3px;

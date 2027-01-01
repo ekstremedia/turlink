@@ -148,7 +148,7 @@ export function showRoutes(ctl: Controller, view: MapView, words: I18n) {
                     overview.get(single.id)?.walker?.revision !== single.community_revision) ||
                 pages.some((item) => overview.get(item.id)?.walker?.revision !== item.community_revision)
             ) {
-                selection.close();
+                selection.withdraw();
                 return;
             }
             if (pages.some((item) => !item.lines)) {

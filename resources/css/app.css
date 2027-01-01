@@ -49,6 +49,14 @@
     }
 }
 
+/* A title, a message or a section that only takes the focus from a script, to be read out, is nothing to press: it shows no
+   ring. What the Tab key stops at keeps its own (base.css). */
+@layer components {
+    [tabindex='-1']:focus-visible:not(a, button, input, select, textarea) {
+        outline: none;
+    }
+}
+
 /* A hint that is longer than its field says so with dots. */
 @layer base {
     :placeholder-shown {

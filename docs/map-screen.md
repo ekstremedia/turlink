@@ -718,8 +718,9 @@ closes an open box. Full screen puts it away for a while, which is not an OK.
 
 Whatever comes, goes or moves eases in and out, on one curve and with three lengths: 180 ms for small things, 250 ms for
 panes and 320 ms for screens. The web's are in `resources/css/tokens.css`. A movement that is interrupted turns round
-where it is. A part on its way out cannot be pressed or read by a screen reader. With reduced motion everything switches
-at once. The walk's numbers are never animated. What a person may no longer see, such as a friend's position after
+where it is. A part on its way out cannot be pressed or read by a screen reader. **[web]** It keeps its shape, its place
+and what it says until it is gone: a route's card slides out to the left as the card it was, and down on a phone. What it
+drew on the map goes at once. With reduced motion everything switches at once. The walk's numbers are never animated. What a person may no longer see, such as a friend's position after
 logout, goes at once.
 
 ### R44. Cutting off an end

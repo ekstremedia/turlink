@@ -6,7 +6,7 @@ import { useFinderBack } from '../../routes/back';
 import { computed, toRef, nextTick, onBeforeUnmount, provide, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import { useI18n, withMessages } from '../../i18n';
 import type { MapView } from '../../map/view';
-import { REST_MS, useLeaving } from '../../motion';
+import { canMove, REST_MS, useLeaving } from '../../motion';
 import type { Controller } from '../../record/controller';
 import { badgeText, listDistanceText, matchesSearch, wayText } from '../../record/format';
 import { routePath } from '../../trips/geometry';
@@ -33,9 +33,38 @@ const selection = routeSelection(props.ctl);
 const routes = selection.state;
 const tab = toRef(routes, 'tab');
 const sideBySide = useMedia('(min-width: 1112px) and (min-height: 511px)');
-// The selection clears at once. Keep the last step drawn while the inert panel slides out.
-const { shown } = useLeaving(() => state.panel === 'finder' && routes.step, root);
-const listShown = computed(() => shown.value === 'list' || (routes.list && sideBySide.value));
+// The selection clears at once. The inert panel keeps the shape it had while it slides out.
+const { shown: shape } = useLeaving(
+    () =>
+        state.panel === 'finder' && {
+            step: routes.step,
+            list: routes.list,
+            height: routes.step === 'open' ? (routes.full ? 'full' : 'half') : routes.step === 'list' && routes.level,
+        },
+    root,
+);
+const shown = computed(() => shape.value?.step);
+const listShown = computed(() => shown.value === 'list' || (!!shape.value?.list && sideBySide.value));
+/**
+ * A card's own parts, and its pins on the map, go the moment the finder closes or full screen puts it aside. A still
+ * picture of it slides out in its place, unless what it showed may no longer be read.
+ */
+let still: HTMLElement | undefined;
+watch(
+    open,
+    (now) => {
+        still?.remove();
+        still = undefined;
+        const card = root.value?.querySelector<HTMLElement>('.route-panel');
+        if (now || !card || routes.withdrawn || !canMove(card)) return;
+        still = card.cloneNode(true) as HTMLElement;
+        still.classList.add('route-still');
+        for (const part of [still, ...still.querySelectorAll('[data-testid]')]) part.removeAttribute('data-testid');
+        root.value!.append(still);
+        still.scrollTop = card.scrollTop;
+    },
+    { flush: 'sync' },
+);
 const phone = useMedia('(max-width:743.98px) and (min-height:511px),(max-width:599.98px)');
 const small = computed(() => phone.value && shown.value === 'list' && routes.level === 'small');
 watch(
@@ -444,6 +473,7 @@ watch(
         class="map-finder"
         :class="{ 'route-only': !listShown, 'route-beside': listShown && shown !== 'list' }"
         :data-step="shown"
+        :data-height="shape?.height || undefined"
         :inert="!open"
         data-testid="map-finder"
         @focusin="grow"

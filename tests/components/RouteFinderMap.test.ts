@@ -33,7 +33,7 @@ import { routeSelection } from '../../resources/js/routes/selection';
 import nb from '../../lang/nb.json';
 import { fakeMap } from '../unit/fake-map';
 import { setupMap } from './map-support';
-import { mountPage, unmountPages } from './mount';
+import { easing, mountPage, unmountPages } from './mount';
 import walker from '../fixtures/api/walker-preview.json';
 
 describe('an address that opens the finder before the device is read', () => {
@@ -180,7 +180,8 @@ describe('the map', () => {
         await press(title());
         expect(view.hasAttribute('role')).toBe(false);
         expect(title().tagName).toBe('H2');
-        expect(title().tabIndex).toBe(0);
+        // It takes the focus to be read out, and is no stop of the Tab key: there is nothing to press.
+        expect(title().tabIndex).toBe(-1);
         expect(document.activeElement).toBe(title());
         await escape();
         expect(title().tagName).toBe('BUTTON');
@@ -523,6 +524,40 @@ describe('the map', () => {
         expect(selection.state.hits).toEqual([]);
         await settle();
         expect(id(host, 'route-card')).toBeNull();
+    });
+
+    it('leaves a picture of a card that closes, and none of a walk that is withdrawn', async () => {
+        const { host, refresh, selection } = await mixed(true);
+        const picture = () => host.querySelector('.route-still');
+        const motion = easing();
+        try {
+            selection.close();
+            await settle();
+            expect(picture()?.textContent).toContain('Kveldstur');
+            // It is nobody's to find or to press.
+            expect(picture()!.querySelector('[data-testid]')).toBeNull();
+            expect(picture()!.closest('[inert]')).not.toBeNull();
+            await motion.end();
+            expect(picture()).toBeNull();
+        } finally {
+            motion.stop();
+        }
+        refresh([]);
+        await settle();
+        expect(host.textContent).not.toContain('Kveldstur');
+    });
+    it('takes a withdrawn walk off the screen at once, also where a card would have slid out', async () => {
+        const { host, refresh } = await mixed(true);
+        expect(text(host, 'route-card')).toContain('Kveldstur');
+        const motion = easing();
+        try {
+            refresh([]);
+            await settle();
+            expect(host.querySelector('.route-still')).toBeNull();
+            expect(host.textContent).not.toContain('Kveldstur');
+        } finally {
+            motion.stop();
+        }
     });
 
     it('excludes a boat crossing from a trail on the card as in the opened details', async () => {

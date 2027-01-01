@@ -284,7 +284,8 @@ const readReviews = () =>
     reviews.load(async (decided) => {
         const { selected, preview } = state;
         // Remove private map pages as soon as the queue excludes them, before waiting for a public search.
-        if (routes.hits.some((hit) => hit.waiting && decided.some(({ id }) => id === hit.id))) return selection.close();
+        if (routes.hits.some((hit) => hit.waiting && decided.some(({ id }) => id === hit.id)))
+            return selection.withdraw();
         if (preview?.waiting && decided.some(({ id }) => id === selected?.id)) await model.refresh();
         await model.renew();
     });
@@ -298,7 +299,7 @@ watch(reviews.rows, (rows) => {
                 !rows.some((row) => row.id === hit.id && row.community_revision === hit.community_revision),
         )
     )
-        selection.close();
+        selection.withdraw();
 });
 /** An admin decided on the one on show. Where the sender has sent another version since, that is what is to be read. */
 async function decidedHere(stale: boolean) {
@@ -321,7 +322,8 @@ watch(
     (now, before) => {
         if (now?.[0] !== before?.[0] || now?.[3] !== before?.[3]) {
             reviews.forget();
-            if (routes.hits.some((item) => item.waiting) || state.preview?.waiting || waitingRow()) selection.close();
+            if (routes.hits.some((item) => item.waiting) || state.preview?.waiting || waitingRow())
+                selection.withdraw();
         }
         if (now?.[1] && now.join() !== before?.join()) void readReviews();
     },

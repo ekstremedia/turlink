@@ -282,7 +282,7 @@ function press(e: MouseEvent) {
                 }}
             </button>
             <div class="route-cap-row">
-                <h2 v-if="opened" ref="heading" class="route-name" tabindex="0" data-testid="route-preview-title">
+                <h2 v-if="opened" ref="heading" class="route-name" tabindex="-1" data-testid="route-preview-title">
                     {{ title }}
                 </h2>
                 <h2 v-else class="route-card-heading">

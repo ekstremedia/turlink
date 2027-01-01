@@ -5,6 +5,11 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Slide a route's card out as the card it was when it closes, with everything it says, instead of an empty panel in
+  the full height of the window. The list and the sheets of a phone keep their size on the way out too. Show no focus
+  ring round a title or a message that only takes the focus to be read out, and make the link past the list 44 px
+  high (#89).
+
 - Show walking routes as the map opens. Open a route or personal walk with one press. Press empty
   ground to close it. Closing search results keeps the selected route, its details and the map view.
   While following, About the trip opens just the details. The comparison arrows bring a path back into

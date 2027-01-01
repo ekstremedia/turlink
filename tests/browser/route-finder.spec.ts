@@ -684,6 +684,7 @@ for (const [kind, width, height] of [
         await page.keyboard.press('Shift+Tab');
         await expect(skip).toBeFocused();
         await expect(skip).toHaveCSS('opacity', '1');
+        expect((await skip.boundingBox())!.height).toBeGreaterThanOrEqual(44);
         await page.keyboard.press('Enter');
         await expect(page.getByTestId('route-end')).toBeFocused();
         // Back took the route out of the address, which is written a moment later.
@@ -1909,10 +1910,11 @@ for (const theme of ['dark', 'light'] as const) {
             await page.keyboard.press('Tab');
             await expect(page.getByTestId(button)).toBeFocused();
         }
-        for (const button of ['route-favourite', 'route-preview-title']) {
-            await page.keyboard.press('Shift+Tab');
-            await expect(page.getByTestId(button)).toBeFocused();
-        }
+        await page.keyboard.press('Shift+Tab');
+        await expect(page.getByTestId('route-favourite')).toBeFocused();
+        // Reverse navigation skips the static heading and reaches the list's last link.
+        await page.keyboard.press('Shift+Tab');
+        await expect(page.getByTestId('route-end').locator('.route-licence')).toBeFocused();
         await page.keyboard.press('Escape');
         await expect(rowOf(page, 3)).toBeFocused();
         await pressDot(page, 1, 2);

@@ -55,6 +55,8 @@ A review names the rule by its number.
 13. **What a person opens is on top.** A tooltip or popup of something on the map lies over everything that always stands
     there, such as the weather, the radar and the map's buttons. It goes in the browser's top layer, because no `z-index`
     inside the map reaches over them.
+14. **The focus ring is for what can be pressed.** A title, a message or a section that a script gives the focus to, so
+    that a screen reader reads it out, has `tabindex="-1"` and shows no ring (`app.css`). It is no stop of the Tab key.
 
 ## Dialogs
 
