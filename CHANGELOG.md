@@ -7,8 +7,8 @@ written as [Release notes](docs/changelog.md) says.
 
 - Make the website usable with a keyboard, a screen reader, 400 % zoom and one finger, after a review against the 48
   Norwegian requirements and the six new ones in WCAG 2.2. Add a first link past the header on every page, buttons that
-  move, turn and zoom the map, messages that are read out, a focus that never gets lost, and a button that stops the
-  moving words on the front page. Say what works and what does not on `/tilgjengelighet`. Keep it so with a checklist in
+  move, turn and zoom the map, messages that are read out, and a focus that never gets lost. The word that changes on the
+  front page now rests after two changes. Say what works and what does not on `/tilgjengelighet`. Keep it so with a checklist in
   `docs/accessibility.md` and browser tests (#98).
 
 - Let walkers describe their photos. `POST route-photos/for/{kind}/{id}` and `PUT route-photos/{id}` take a

@@ -53,30 +53,6 @@
 .say .goes {
     opacity: 0.001;
 }
-/* Stops the words and lets them change again (partials/changing_words.html). `data-still` is what the reader chose. Where
-   nothing changes, without scripts and with reduced motion, there is nothing to stop. */
-.hold {
-    display: inline-flex;
-    vertical-align: middle;
-    color: var(--quiet-ink);
-    opacity: 0.8;
-}
-.hold path {
-    transition: opacity var(--t-small) var(--ease);
-}
-[data-still='1'] .hold path:first-child,
-:root:not([data-still='1']) .hold path:last-child {
-    opacity: 0;
-}
-[data-still='1'] .hold span:not(:last-child),
-:root:not([data-still='1']) .hold span:last-child {
-    display: none;
-}
-@media (scripting: none), (prefers-reduced-motion: reduce) {
-    .hold {
-        display: none;
-    }
-}
 /* The old word goes first, then the new one comes: moving at once, they lay on each other and looked untidy. */
 .say .goes {
     animation: word-goes var(--t-small) var(--ease);

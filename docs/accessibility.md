@@ -94,7 +94,7 @@ One row for each requirement: the 48 and, marked 2.2, the six new ones. **Met** 
 | 2.1.2 | No keyboard trap | A | Met. Escape leaves every dialog | Not tested | Not tested |
 | 2.1.4 | Character key shortcuts | A | Met. Single letters act only while the map, a button on it or the selected point has the focus | Not tested | Not tested |
 | 2.2.1 | Timing adjustable | A | Met. A browser stays signed in for 400 days after its last use. Administration asks again after two hours and keeps what was typed | Not tested | Not tested |
-| 2.2.2 | Pause, stop, hide | A | Met. The words on the front page have a pause button, and drawings come to rest | Not tested | Not tested |
+| 2.2.2 | Pause, stop, hide | A | Met. The words on the front page rest after four seconds of change, and drawings come to rest | Not tested | Not tested |
 | 2.3.1 | Three flashes | A | Met. Nothing flashes | Not tested | Not tested |
 | 2.4.1 | Bypass blocks | A | Met. The first stop on every page skips to the content | Not tested | Not tested |
 | 2.4.2 | Page titled | A | Met. Every page has its own title | Not tested | Not tested |
