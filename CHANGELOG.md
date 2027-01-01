@@ -7,10 +7,12 @@ written as [Release notes](docs/changelog.md) says.
 
 - Show walking routes as the map opens. Open a route or personal walk with one press. Press empty
   ground to close it. Closing search results keeps the selected route, its details and the map view.
-  While following, About the trip opens just the details. Hover over or hold a
-  list row to highlight its line. Show all favourites by name in one list. Draw My tracks in solid
-  green. Use a deeper purple for routes beneath the thin blue to red heatmap lines and leave the
-  ground colours unchanged. Rebuild route tiles after deploying (#89).
+  While following, About the trip opens just the details. The comparison arrows bring a path back into
+  view. Preview and choose sections on the strip. The information circle opens details, including the
+  recorded date and times for personal walks. Choosing your walk from a heatmap list opens the
+  review directly. Hover over or hold a list row to highlight its line. Show all favourites by name
+  in one list. Draw My tracks in solid green. Use a deeper purple for routes beneath the thin blue to
+  red heatmap lines and leave the ground colours unchanged. Rebuild route tiles after deploying (#89).
 
 - Put passkeys first on `/admin/bekreft` and let any passkey on an administrator account open the panel directly
   without a separate approval step. Hide the email field off screen for password managers (verified with Keeper),

@@ -26,6 +26,7 @@ import { pointAt } from '../../trips/play';
 import { metresApart } from '../../trips/drawn';
 import { routeFinderSource } from './route-finder-source';
 import { routeSelection } from '../../routes/selection';
+import type { TrailHit } from '../../map/route-layer';
 
 const props = defineProps<{
     ctl: Controller;
@@ -238,6 +239,9 @@ function walkWords(walk: Ghost) {
         length_m: walk.distanceM ?? undefined,
     };
 }
+function walkPage(item: TrailHit, walk?: Ghost) {
+    return walk && { ...item, ...walkWords(walk), lines: walk.lines };
+}
 // Fitting an open route starts another viewport read. Replace a friend's cut even if the UUID is
 // unchanged, but leave an open public route alone when a walk disappears.
 function refreshWalkPages() {
@@ -247,8 +251,7 @@ function refreshWalkPages() {
     selection.refreshWalks((item) => {
         if (!heat && (item.shared || !showsTracks())) return;
         if (local && local.has(item.id)) return item;
-        const walk = walks.get(item.id);
-        return walk && { ...item, ...walkWords(walk), lines: walk.lines };
+        return walkPage(item, walks.get(item.id));
     });
 }
 // Also covers heat presses while the optional route layer is loading. Observe private data only
@@ -257,6 +260,9 @@ watch(
     () => selection.state.hits.some((item) => item.walk),
     (hasWalk, _, cleanup) => {
         if (!hasWalk) return;
+        // A list reopened from review carries only the ids of other people's walks.
+        if (selection.state.hits.some((item) => item.shared && !item.lines))
+            selection.refreshWalks((item) => (item.shared ? walkPage(item, heatWalks.value.get(item.id)) : item));
         const trips = props.ctl.trips.state;
         cleanup(
             watch(

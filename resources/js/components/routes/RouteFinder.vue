@@ -886,7 +886,7 @@ watch(
         if (app.recorder.phase === 'idle') props.ctl.releaseFollow();
     },
 );
-// Moving between pages never searches the surrounding area. Only the detail step may move the camera.
+// Moving between pages never searches the surrounding area.
 watch(
     () => routes.hits,
     () => model.clearPages(),
@@ -917,14 +917,21 @@ watch(
     () => (pointedChoice.value = null),
     { flush: 'sync' },
 );
-watchEffect(() => {
-    const compare = pointedChoice.value && routes.hits.find((item) => item.id === pointedChoice.value);
-    if (compare && compare !== hit.value) return routes.layer?.card(compare, routes.at);
-    const item = hit.value;
-    if (!item || opened.value) return routes.layer?.card(null);
-    const lines = looked.value?.preview.lines;
-    routes.layer?.card(lines ? { ...item, lines } : item, routes.at);
-});
+watchEffect(
+    () => {
+        const item = hit.value;
+        if (!item || opened.value) return routes.layer?.card(null);
+        if (routes.step === 'pick') {
+            const compare = pointedChoice.value && routes.hits.find((hit) => hit.id === pointedChoice.value);
+            return routes.layer?.card(compare || item, routes.at);
+        }
+        const section = frontPart.value === null ? undefined : partLines.value?.[frontPart.value];
+        const lines = section ?? looked.value?.preview.lines;
+        const card = lines ? { ...item, lines, part: frontPart.value ?? item.part } : item;
+        routes.layer?.card(card, routes.at, looked.value?.result.bounds);
+    },
+    { flush: 'post' },
+);
 watch(
     [() => routes.layer, opened, () => state.selected],
     ([layer, open, selected]) => {
@@ -1721,6 +1728,8 @@ onBeforeUnmount(() => (step.value = null));
                 :model="model"
                 :star="star"
                 :estimate="estimate"
+                :pointed="pointedPart"
+                @point-part="pointPart"
                 @point="pointedChoice = $event"
                 @back="back"
                 @say="beside?.say($event)"

@@ -3728,7 +3728,8 @@ describe('the ghosts and their footprints', () => {
                     uuid: 'srv',
                     name: 'Fra serveren',
                     started_at_ms: T0,
-                    ended_at_ms: T0 + 1,
+                    ended_at_ms: T0 + 2_700_000,
+                    utc_offset_s: -18_000,
                     totals: { distance_m: 900, ascent_m: 30, duration_s: 1800 },
                 },
                 track: { lon: [10.2, 10.2, 10.2], lat: [60.1, 60.104, 60.108], ele: [10, 20, 40], starts: [0] },
@@ -3745,6 +3746,7 @@ describe('the ghosts and their footprints', () => {
         expect(immersive(screen.host)).toBe(false);
         expect(id(screen.host, 'map-review')!.closest('[inert]')).toBeNull();
         expect(id(screen.host, 'map-review-title')!.textContent).toBe('Fra serveren');
+        expect(id(screen.host, 'map-review-date')!.textContent).toBe('18. des. 2026 · 05:00–05:45');
         expect(id(screen.host, 'map-review-distance')!.textContent).toBe('0,90\u00a0km');
         expect(id(screen.host, 'map-review-ascent')!.textContent).toBe('30\u00a0m');
         expect(id(screen.host, 'map-review-time')!.textContent).toBe('00:30:00');
@@ -3825,10 +3827,10 @@ describe('the ghosts and their footprints', () => {
 });
 
 describe('the review', () => {
-    async function openReview(extra = {}) {
+    async function openReview(extra = {}, walk: Partial<ReturnType<typeof tripRecord>> = {}) {
         const harness = setupMap({ discovered: accountWith(0), ...extra });
         await harness.store.putMeta('zone-offered', 'upload');
-        await savedWalk(harness, 'w1');
+        await savedWalk(harness, 'w1', 6, walk);
         const screen = await mountScreen(harness);
         await press(id(screen.host, 'map-find'));
         await openMine(screen.host);
@@ -3901,6 +3903,7 @@ describe('the review', () => {
     it('shows the trip’s numbers and its profile with a handle that is a slider', async () => {
         const { host } = await openReview();
         expect(id(host, 'map-review-title')!.textContent).toMatch(/des\./);
+        expect(id(host, 'map-review-date')!.textContent).toBe('18. des. 2026 · 11:00–12:00');
         expect(id(host, 'map-review-distance')!.textContent).toBe('0,50\u00a0km');
         expect(id(host, 'map-review-time')!.textContent).toBe('00:10:00');
         const handle = id(host, 'map-review-handle') as unknown as HTMLInputElement;
@@ -3908,6 +3911,30 @@ describe('the review', () => {
         expect(accessibleName(handle)).toBe('Høydeprofil');
         expect(id(host, 'map-profile')!.dataset.state).toBe('drawn');
         expect(id(host, 'map-review-progress')!.textContent).toBe('0,00 / 0,50 km');
+    });
+
+    it('shows both dates for an overnight walk using the saved trim and the recorded offset', async () => {
+        const { host } = await openReview(
+            {},
+            {
+                endedAtMs: Date.UTC(2026, 11, 19, 1),
+                cut: {
+                    startedAtMs: Date.UTC(2026, 11, 18, 22, 45),
+                    endedAtMs: Date.UTC(2026, 11, 18, 23, 30),
+                },
+            },
+        );
+        expect(id(host, 'map-review-date')!.textContent).toBe('18. des. 2026 23:45 – 19. des. 2026 00:30');
+    });
+
+    it('shows only the start without a recorded end', async () => {
+        const { host } = await openReview({}, { endedAtMs: undefined });
+        expect(id(host, 'map-review-date')!.textContent).toBe('18. des. 2026 · 11:00');
+    });
+
+    it('omits the date when the start is missing', async () => {
+        const { host } = await openReview({}, { startedAtMs: 0 });
+        expect(id(host, 'map-review-date')).toBeNull();
     });
 
     it('moves the dot and "1,20 / 2,96 km"-style progress with the handle, and play runs the whole trip and stops at the end', async () => {

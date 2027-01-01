@@ -130,6 +130,7 @@ export function routeLayer(
     const { map } = live;
     const contact = routeContact(map);
     let card: TrailHit | null = null;
+    let pageToReveal: string | undefined;
     let ring: [number, number] | undefined;
     let view: PathsView | null = null;
     let framedBounds: Bounds | undefined;
@@ -241,12 +242,10 @@ export function routeLayer(
      * or an outing's way has words at its first and last points, half of them to each side, and they are clear of all that
      * too: they are not on the map yet when a list's extent is framed, so every frame has their room.
      */
-    function padding() {
+    function padding(checkingCard = false) {
         const { clientWidth: width, clientHeight: height } = map.getContainer();
         const host = map.getContainer();
-        const panel = host
-            .closest('.map-screen')
-            ?.querySelector<HTMLElement>('.route-panel[data-open="true"]:not([inert])');
+        const panel = host.closest('.map-screen')?.querySelector<HTMLElement>('.route-panel:not([inert])');
         if (panel?.offsetWidth) {
             const box = placeOf(host);
             const pane = placeOf(panel);
@@ -255,7 +254,10 @@ export function routeLayer(
             const covered = below ? Math.max(0, Math.min(height - 24, box.bottom - pane.top)) : 0;
             const weather = host.closest('.map-screen')?.querySelector<HTMLElement>('.map-weather:not([inert])');
             // Endpoint words extend on both sides of the dot and may sit below it, above the scale and credits.
-            const [left, right] = fitMargins(56, 112, width - beside);
+            // When checking an existing view the compact card has no endpoint labels to fit.
+            const [left, right] = checkingCard
+                ? fitMargins(12, 12, width - beside)
+                : fitMargins(56, 112, width - beside);
             const underWeather = weather?.offsetWidth && placeOf(weather).right > box.left + beside + left;
             const [top, bottom] = fitMargins(underWeather ? 88 : 36, 88, height - covered);
             return { left: beside + left, right, top, bottom: covered + bottom };
@@ -270,6 +272,21 @@ export function routeLayer(
             top: room.top * down,
             bottom: room.bottom * down,
         };
+    }
+
+    /** Keep the comparison steady while the whole path fits clear of the card and controls. */
+    function reveal(bounds: Bounds) {
+        const { clientWidth, clientHeight } = map.getContainer();
+        const { left, right, top, bottom } = padding(true);
+        for (const lon of [bounds[0]!, bounds[2]!]) {
+            for (const lat of [bounds[1]!, bounds[3]!]) {
+                const { x, y } = map.project([lon, lat]);
+                if (x < left || x > clientWidth - right || y < top || y > clientHeight - bottom) {
+                    frame(bounds);
+                    return;
+                }
+            }
+        }
     }
 
     // A simplified preview can leave out a bend, or even a whole branch of the selected section.
@@ -337,7 +354,8 @@ export function routeLayer(
     function show() {
         focus = near.length ? near : lifted;
         live.selectTrack?.(card?.walk ? card.id : undefined, !!card || !!chosen || !!(view?.listing && !view.quiet));
-        if (card) return void paths.front(card.walk ? [] : [card.id], true, card);
+        // The selected preview takes over from the tiles, which may still be loading after a page turn.
+        if (card) return void paths.front(card.walk || card.lines?.length ? [] : [card.id], true, card);
         if (line && chosen)
             return void paths.front(
                 focus.filter((id) => id !== chosen),
@@ -421,7 +439,9 @@ export function routeLayer(
 
     /** A preview always supplies its own geometry, even where the catalogue has a tile. */
     function own(): Pieces {
-        return (line?.full ?? line?.lines ?? []).filter((piece) => piece.length > 1);
+        // Walks already have a dedicated highlight in the tracks or heatmap layer.
+        const lines = card ? (card.walk ? undefined : card.lines) : (line?.full ?? line?.lines);
+        return lines?.filter((piece) => piece.length > 1) ?? [];
     }
 
     /** A layer that stands so is left: a style that is touched draws a new frame. */
@@ -435,11 +455,13 @@ export function routeLayer(
 
     const colored = (name: string) => getComputedStyle(map.getContainer()).getPropertyValue(name).trim();
     /** Of the chosen one's edge and line. A route that is approved while it is on show eases from the one to the other. */
-    const tints = () =>
-        [
-            [CASING, colored(line?.waiting ? '--waiting-ring' : '--ring')],
-            [SOURCE, colored(line?.waiting ? '--waiting-route' : '--found-route')],
+    const tints = () => {
+        const waiting = (card ?? line)?.waiting;
+        return [
+            [CASING, colored(waiting ? '--waiting-ring' : '--ring')],
+            [SOURCE, colored(waiting ? '--waiting-route' : '--found-route')],
         ] as const;
+    };
     const setOf = (at: number) => [`${FRONT_PARTS[at]}-casing`, FRONT_PARTS[at]!];
     const partData = () => ({
         type: 'FeatureCollection' as const,
@@ -539,7 +561,7 @@ export function routeLayer(
         if (!map.getSource('position-ring')) return;
         drawn = next;
         // setData preserves the previous source's credit when switching between walkers and the catalogue.
-        const catalogue = !line?.community;
+        const catalogue = !(card ?? line)?.community;
         if (source && !!source.attribution !== catalogue) {
             clearTimeout(going);
             erase();
@@ -598,6 +620,7 @@ export function routeLayer(
     function moved(event: unknown) {
         const { turlinkRoute, firstFix } = event as { turlinkRoute?: boolean; firstFix?: boolean };
         if (turlinkRoute || resizing) return;
+        pageToReveal = undefined;
         was = [touched, unframed, strayed];
         touched = strayed = true;
         // The map goes by itself to the first position: a route that was opened before it is still to be shown.
@@ -688,14 +711,24 @@ export function routeLayer(
             if (spots.some((s) => s.walker)) arrange();
         },
 
-        /** Turn a page or clear the card. Neither moves the camera. */
-        card(hit: TrailHit | null, at?: [number, number]) {
+        /** An arrow or swipe requests a fit once the new page has its line. A later pan cancels it. */
+        revealPage(id: string) {
+            pageToReveal = id;
+        },
+
+        /** Show a card or its hover preview. Only an explicit turn can move the map. */
+        card(hit: TrailHit | null, at?: [number, number], bounds?: Bounds) {
             card = hit;
             ring = hit ? at : undefined;
             listed = [];
             show();
             render();
             paths.hush(!!card);
+            if (hit?.id !== pageToReveal) pageToReveal = undefined;
+            if (pageToReveal && hit?.lines?.some((piece) => piece.length)) {
+                pageToReveal = undefined;
+                reveal(bounds ?? boundsOf(hit.lines));
+            }
         },
 
         reframe,

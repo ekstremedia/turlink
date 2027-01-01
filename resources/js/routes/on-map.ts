@@ -28,6 +28,7 @@ export function showRoutes(ctl: Controller, view: MapView, words: I18n) {
             () => app.settings.tracks,
             () => app.settings.routes,
             () => app.settings.heat,
+            () => app.settings.heatFriends,
         ],
         () => (s.reviewChoices = null),
         { flush: 'sync' },
@@ -35,13 +36,14 @@ export function showRoutes(ctl: Controller, view: MapView, words: I18n) {
     s.reviewWalk = (walk, hits, at) => {
         void ctl.trips.openReview(walk.id);
         if (trips.review?.uuid !== walk.id || hits.length < 2) return;
-        // Walker publications can be withdrawn while the review is open. Read their names and lines
-        // from the next public overview, never from a snapshot of the previous edition.
-        const choices = hits.map((hit) =>
-            hit.community && !hit.waiting
-                ? { id: hit.id, community: true, community_revision: hit.community_revision }
-                : hit,
-        );
+        // Shared cuts and publications can be withdrawn during review. Resolve their ids from the
+        // current heatmap and the next public overview when the list reopens.
+        const choices = hits.map((hit): typeof hit => {
+            if (hit.shared) return { id: hit.id, walk: true, shared: true };
+            if (hit.community && !hit.waiting)
+                return { id: hit.id, community: true, community_revision: hit.community_revision };
+            return hit;
+        });
         s.reviewChoices = {
             count: choices.length,
             label: words.t('routes.here', { count: words.number(choices.length) }),

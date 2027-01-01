@@ -1509,6 +1509,44 @@ test('lists what stands on one spot to choose among, and makes the dot of the ro
     await expect(rowOf(page, 1)).toBeVisible();
 });
 
+for (const phone of [false, true]) {
+    test(`card arrows bring an offscreen path back into view on ${phone ? 'phone' : 'desktop'}`, async ({ page }) => {
+        await page.setViewportSize(phone ? { width: 390, height: 844 } : { width: 1280, height: 800 });
+        const asked = await catalogue(page);
+        await open(page);
+        await pressDot(page, 1, 2);
+        const card = page.getByTestId('route-card');
+        await expect(card).toBeVisible();
+        await expect.poll(() => pieces(page)).toEqual(lineAt(ROUTES[0].marker));
+        for (const [arrow, route] of [
+            ['next', ROUTES[1]],
+            ['previous', ROUTES[0]],
+        ] as const) {
+            await jumpTo(page, { lat: 61.7, lon: 8.45 }, 14);
+            const seen = async () => {
+                const { x, y, width, height } = (await page.getByTestId('map-canvas').boundingBox())!;
+                const pane = (await card.boundingBox())!;
+                for (const point of lineAt(route.marker)[0]!) {
+                    const [px, py] = await ground(page, [point[0]!, point[1]!]);
+                    if (px! < x || px! > x + width || py! < y || py! > y + height) return false;
+                    if (px! >= pane.x && px! <= pane.x + pane.width && py! >= pane.y && py! <= pane.y + pane.height)
+                        return false;
+                }
+                return true;
+            };
+            expect(await seen()).toBe(false);
+            await card.getByTestId('route-' + arrow).click();
+            await expect(title(page)).toHaveText(route.name);
+            await expect.poll(seen).toBe(true);
+            // With no overview tiles the path itself must still join the two visible ends.
+            await expect.poll(() => pieces(page)).toEqual(lineAt(route.marker));
+            await expect(card).toBeVisible();
+        }
+        expect(asked.searches).toHaveLength(1);
+        expect(asked.previews).toEqual([uuid(1), uuid(2)]);
+    });
+}
+
 test.describe('a busy spot on a phone', () => {
     test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
 
@@ -2126,12 +2164,61 @@ for (const [name, viewport] of [
         await partAt(page, column);
         expect(await cut()).toEqual([0]);
 
-        if (ordered) await whole.click();
-        else await page.keyboard.press('Escape');
+        if (ordered) {
+            const highlighted = () =>
+                page.getByTestId('map-canvas').evaluate((host) => {
+                    const { map } = (host as any)[Symbol.for('turlink.live-map')];
+                    const layer = ['found-part-0', 'found-part-1'].find(
+                        (id) => map.getPaintProperty(id, 'line-opacity') === 1,
+                    );
+                    return layer && map.getFilter(layer)[2];
+                });
+            const framed = await camera(page);
+            const west = strip.locator('span').first();
+            await west.hover();
+            // The westernmost part is first in the strip, but last in the source.
+            await expect.poll(highlighted).toBe(9);
+            expect(await camera(page)).toEqual(framed);
+            await expect(strip).toHaveAttribute('aria-valuenow', '7');
+            await whole.hover();
+            await expect.poll(highlighted).toBe(3);
+            await west.click();
+            await expect(strip).toHaveAttribute('aria-valuenow', '1');
+            await expect.poll(highlighted).toBe(9);
+            await expect.poll(() => camera(page)).not.toEqual(framed);
+            await expect(page.getByTestId('route-open')).toContainText('Del 1');
+            await strip.focus();
+            await page.keyboard.press('ArrowRight');
+            await expect(strip).toBeFocused();
+            await expect(strip).toHaveAttribute('aria-valuenow', '2');
+            await expect.poll(highlighted).toBe(8);
+            expect(await axeViolations(page, '[data-testid="map-finder"]')).toEqual([]);
+            await whole.click();
+        } else await page.keyboard.press('Escape');
         await expect(parts).toHaveCount(8);
         await expect(finder).toBeVisible();
     });
 }
+
+test.describe('Ordered route sections on a phone', () => {
+    test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+    test('a tap on the strip selects a section without paging the card', async ({ page }) => {
+        await catalogue(page);
+        const made = inParts(true);
+        await page.route(`**/api/routes/${uuid(1)}?*`, (route) => route.fulfill({ json: made }));
+        await open(page);
+        await rowOf(page, 1).tap();
+        await page.getByTestId('route-part-3').tap();
+        const strip = page.getByTestId('route-part-strip');
+        await expect(strip).toHaveAttribute('aria-valuenow', '7');
+        expect((await strip.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+        await strip.locator('span').nth(2).tap();
+        await expect(strip).toHaveAttribute('aria-valuenow', '3');
+        await expect(page.getByTestId('route-open')).toContainText('Del 3');
+        await page.getByTestId('route-whole').tap();
+        await expect(page.getByTestId('route-parts')).toBeVisible();
+    });
+});
 
 test('the phone list opens halfway, search fills it and a map drag leaves just the count and activity', async ({
     page,

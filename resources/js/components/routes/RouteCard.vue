@@ -4,20 +4,32 @@ import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
 import type { Controller } from '../../record/controller';
 import { useI18n } from '../../i18n';
 import type { TrailHit } from '../../map/route-layer';
-import { pathTitle, pictureOf, routeDistanceText, routeMetres, titleOf } from '../../routes/describe';
+import { partFacts, pathTitle, pictureOf, routeDistanceText, routeMetres, titleOf } from '../../routes/describe';
 import { isListed, type RouteFinderModel } from '../../routes/finder';
-import { drawingOf } from '../../routes/parts';
+import { drawingOf, type Part } from '../../routes/parts';
 import { routePath } from '../../trips/geometry';
 import { routeSelection } from '../../routes/selection';
 import { keepFromMap, keepSecondPressFrom } from '../map/double-press';
 import { routeCount } from '../map/route-finder-source';
 import type { PanelStar } from '../map/panel-head';
 import RouteRow from './RouteRow.vue';
+import RoutePartStrip from './RoutePartStrip.vue';
 import AppIcon from '../ui/AppIcon.vue';
 import '../../../css/route-card.css';
 
-const props = defineProps<{ ctl: Controller; model: RouteFinderModel; star?: PanelStar; estimate?: string }>();
-const emit = defineEmits<{ back: []; say: [message: string]; point: [id: string | null] }>();
+const props = defineProps<{
+    ctl: Controller;
+    model: RouteFinderModel;
+    star?: PanelStar;
+    estimate?: string;
+    pointed?: number | null;
+}>();
+const emit = defineEmits<{
+    back: [];
+    say: [message: string];
+    point: [id: string | null];
+    pointPart: [id: number | null];
+}>();
 const i18n = useI18n();
 const { t, number, date } = i18n;
 const selection = routeSelection(props.ctl);
@@ -43,6 +55,12 @@ const strip = computed(() => {
     return [...sections].sort((a, b) => a.position! - b.position!);
 });
 const direction = computed(() => (result.value?.axis === 'ns' ? ['south', 'north'] : ['west', 'east']));
+function describePart(section: Part) {
+    return [
+        t('routes.parts.one', { number: number(section.position!) }),
+        ...partFacts(section, i18n).map((f) => f.text),
+    ];
+}
 function walkFacts(item: TrailHit) {
     const facts = [item.shared ? t('map.finder.shared') : t('routes.yours')];
     if (item.length_m != null) facts.push(distance(item.length_m));
@@ -52,6 +70,8 @@ function walkFacts(item: TrailHit) {
 const facts = computed(() => {
     const item = hit.value;
     if (item?.walk) return walkFacts(item);
+    const over = strip.value.find((p) => p.section === props.pointed && p.section !== state.part);
+    if (over) return describePart(over);
     const r = result.value;
     const current = part.value;
     const position = current?.position ?? (current ? current.section + 1 : !r ? item?.position : undefined);
@@ -121,8 +141,9 @@ watch(
         await nextTick();
         if (panel.value) panel.value.scrollTop = 0;
         if (step === 'pick') panel.value?.querySelector<HTMLElement>('.trip-lifted')?.focus();
-        else if (step === 'open') heading.value?.focus({ preventScroll: true });
-        else if (before?.[0] !== step) openButton.value?.focus({ preventScroll: true });
+        else if (step === 'open') {
+            if (!document.activeElement?.matches('.route-strip')) heading.value?.focus({ preventScroll: true });
+        } else if (before?.[0] !== step) openButton.value?.focus({ preventScroll: true });
     },
     { immediate: true },
 );
@@ -139,9 +160,18 @@ function open() {
     if (hit.value?.walk) void props.ctl.trips.openReview(hit.value.id);
     else selection.open();
 }
+function choosePart(id: number) {
+    props.model.choosePart(id);
+    open();
+}
+function turn(delta: number) {
+    selection.page(s.index + delta);
+    const item = hit.value;
+    if (item && s.step === 'card') s.layer?.revealPage(item.id);
+}
 function choose(index: number) {
     const item = s.hits[index];
-    if (item?.walk && !item.shared && s.reviewWalk && !props.ctl.state.settings.heat) {
+    if (item?.walk && !item.shared && s.reviewWalk) {
         return s.reviewWalk(item, s.hits, s.at);
     }
     selection.page(index);
@@ -165,7 +195,7 @@ function up(e: PointerEvent) {
     if (Math.max(Math.abs(x), Math.abs(y)) < 32) return;
     swiped = true;
     if (Math.abs(x) > Math.abs(y)) {
-        if (s.hits.length > 1) selection.page(s.index + (x > 0 ? -1 : 1));
+        if (s.hits.length > 1) turn(x > 0 ? -1 : 1);
     } else if (y > 0) emit('back');
     else if (opened.value) s.full = true;
     else open();
@@ -174,7 +204,7 @@ function press(e: MouseEvent) {
     if (swiped && e.detail) {
         e.preventDefault();
         e.stopPropagation();
-    } else if (!(e.target as Element).closest('button')) open();
+    } else if (!(e.target as Element).closest('button, .route-strip')) open();
     swiped = false;
 }
 </script>
@@ -259,11 +289,12 @@ function press(e: MouseEvent) {
                     <button
                         ref="openButton"
                         type="button"
-                        class="route-name"
+                        class="route-name map-info-name"
                         data-testid="route-preview-title"
+                        :title="t('map.follow.about')"
                         @click="open"
                     >
-                        {{ title }}
+                        <span>{{ title }}</span><AppIcon name="info" :size="17" />
                     </button>
                 </h2>
                 <button
@@ -299,7 +330,7 @@ function press(e: MouseEvent) {
                         type="button"
                         data-testid="route-previous"
                         :aria-label="t('gpx.edit.route.previous')"
-                        @click="selection.page(s.index - 1)"
+                        @click="turn(-1)"
                     >
                         <AppIcon name="chevron-right" :size="20" />
                     </button>
@@ -308,7 +339,7 @@ function press(e: MouseEvent) {
                         type="button"
                         data-testid="route-next"
                         :aria-label="t('gpx.edit.route.next')"
-                        @click="selection.page(s.index + 1)"
+                        @click="turn(1)"
                     >
                         <AppIcon name="chevron-right" :size="20" />
                     </button>
@@ -317,20 +348,15 @@ function press(e: MouseEvent) {
             <div class="sr-only" aria-live="polite" aria-atomic="true">
                 {{ s.hits.length > 1 ? counter : '' }} {{ title }}
             </div>
-            <div
-                v-if="strip.length"
-                class="route-strip"
-                :class="{ continuous: strip.length > 24 }"
-                data-testid="route-part-strip"
-                aria-hidden="true"
-            >
-                <span
-                    v-for="section in strip"
-                    :key="section.section"
-                    :class="{ current: section.section === state.part }"
-                    :style="{ flexGrow: Math.pow(section.length_m, 0.7) }"
-                ></span>
-            </div>
+            <RoutePartStrip
+                v-if="part && strip.length"
+                :parts="strip"
+                :current="part"
+                :reading="describePart(part).join(' · ')"
+                :pointed="props.pointed"
+                @point="emit('pointPart', $event)"
+                @choose="choosePart"
+            />
             <div v-if="opened && part && result" class="route-compass">
                 <span>{{ strip.length ? t(`routes.parts.${direction[0]}`) : '' }}</span>
                 <button type="button" data-testid="route-whole" @click="model.choosePart(null)">

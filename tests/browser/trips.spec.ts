@@ -455,6 +455,8 @@ test('a busy heat trail keeps the map controls clear and the selected walk marke
         distance_m: 1000 + 50 * i,
     }));
     const line = [START.lon - 0.003, START.lon + 0.003].map((lon) => [lon, START.lat]);
+    const last = walks[11]!;
+    await seedTrip(page, last.uuid, last.name, routeFrom(START));
     await page.route('**/account/trips/heat?**', (route) =>
         route.fulfill({ json: { trails: [{ walks, parts: [{ n: walks.length, line }] }] } }),
     );
@@ -494,8 +496,11 @@ test('a busy heat trail keeps the map controls clear and the selected walk marke
         await expect(picture).toHaveCSS('stroke', green);
     }
     await row(11).click();
-    await expect(page.getByTestId('route-preview-title')).toHaveText(walks[11]!.name);
-    await page.getByTestId('route-pages').click();
+    await expect(page.getByTestId('map-review-title')).toHaveText(last.name);
+    await expect(page.getByTestId('route-card')).toHaveCount(0);
+    const count = page.getByTestId('map-review-choices');
+    await expect(count).toHaveText('12');
+    await count.click();
     await expect(row(11)).toBeInViewport();
     await row(10).hover();
     await expect(row(11)).toHaveClass(/trip-lifted/);
@@ -636,6 +641,11 @@ for (const phone of [false, true]) {
             await press(await projectOnScreen(page, place(0, -2.2)));
             await expect(card).toBeVisible();
             await expect(name).toHaveText('Furustien');
+            await page.getByTestId('route-next').click();
+            await expect(name).toHaveText('Bjørkestien');
+            await page.getByTestId('route-previous').click();
+            await expect(name).toHaveText('Furustien');
+            await page.mouse.move(5, 5);
             await pages.focus();
             await page.keyboard.press('Enter');
             await expect(choose).toBeVisible();
@@ -664,14 +674,25 @@ for (const phone of [false, true]) {
             expect(page.url()).toBe(before);
             if (phone) await next.tap();
             else await page.keyboard.press('Enter');
-            await expect(name).toHaveText('Bjørkestien');
+            await expect(page.getByTestId('map-review-title')).toHaveText('Bjørkestien');
+            await expect(card).toHaveCount(0);
+            await expect(page.getByTestId('map-review-date')).toBeVisible();
+            await page.getByTestId('map-review-choices').click();
+            await expect(next).toHaveAttribute('aria-current', 'true');
             await expect.poll(highlighted).toBe(birch);
-            await page.getByTestId('route-previous').click();
-            await expect(name).toHaveText('Furustien');
+            await page.keyboard.press('Escape');
+            await expect(choose).toBeHidden();
+            await jumpTo(page, START, 14);
+            await press(await projectOnScreen(page, place(0, -1.7)));
             await page.getByTestId('route-next').click();
             await expect(name).toHaveText('Bjørkestien');
-            await name.click();
+            await expect(name).toHaveAttribute('title', t('map.follow.about'));
+            const info = name.locator('svg');
+            await expect(info).toBeVisible();
+            if (phone) await info.tap();
+            else await info.click();
             await expect(page.getByTestId('map-review-title')).toHaveText('Bjørkestien');
+            await expect(page.getByTestId('map-review-date')).toContainText(/\d{4} (?:· )?\d{2}:\d{2}/);
             await page.getByTestId('map-review-close').click();
             await expect(page.getByTestId('map-review-title')).toBeHidden();
             await jumpTo(page, START, 14);

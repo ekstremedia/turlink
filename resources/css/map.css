@@ -1145,8 +1145,9 @@ hr.map-layers-zoom {
     font-size: 0.875rem;
     font-weight: 700;
 }
-/* Who shared a friend's trip: a line under the name, in the muted ink the numbers' labels have. */
-.map-review-owner {
+/* The recording time for a personal walk, or the name of the friend who shared theirs. */
+.map-review-owner,
+.map-review-date {
     margin: 0 6px 2px 0;
     color: var(--muted);
     font-size: 0.875rem;
@@ -1307,7 +1308,7 @@ hr.map-layers-zoom {
     overscroll-behavior: contain;
     padding: 12px;
 }
-.map-review:has(> .map-review-controller) :is(.map-stats, .map-review-owner, .map-publish) {
+.map-review:has(> .map-review-controller) :is(.map-stats, .map-review-owner, .map-review-date, .map-publish) {
     margin-right: 0;
 }
 .map-review:has(> .map-review-controller) .map-review-menu-list {
@@ -1501,15 +1502,17 @@ hr.map-layers-zoom {
     min-height: 44px;
     margin-block: -8px;
     padding-block: 8px;
+}
+.map-info-name {
     gap: 7px;
     text-align: left;
     overflow-wrap: anywhere;
 }
-.map-follow-name svg {
+.map-info-name svg {
     color: var(--accent);
     flex: none;
 }
-.map-follow-name:hover span {
+.map-info-name:hover span {
     text-decoration: underline;
 }
 .map-sheet-link {

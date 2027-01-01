@@ -188,6 +188,25 @@ describe('the dots', () => {
 });
 
 describe('the line of the chosen one', () => {
+    it('draws the selected card between its endpoints and leaves walks to their own layer', () => {
+        const fake = setup();
+        const lines: [number, number][][] = [
+            [
+                [10, 60],
+                [10.4, 60.2],
+            ],
+        ];
+        fake.layer.card({ id: 'a', lines });
+        expect(fake.line()).toEqual(lines);
+        expect(fake.sources.get('found-route')).toHaveProperty('attribution');
+        fake.layer.card({ id: 'b', community: true, lines });
+        expect(fake.sources.get('found-route')).not.toHaveProperty('attribution');
+        fake.layer.card({ id: 'c', walk: true, lines });
+        vi.advanceTimersByTime(PANE_MS);
+        expect(fake.line()).toBeUndefined();
+        expect(fake.moves).toEqual([]);
+    });
+
     it('credits the national catalogue only when its route is selected', () => {
         const fake = setup();
         fake.layer.draw({ ...LONG, community: true });

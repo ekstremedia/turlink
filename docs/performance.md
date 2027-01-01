@@ -96,6 +96,9 @@ When a pin fails:
 
 ### The map
 
+Follow [the rules for route lines](map-lines.md) when changing the heatmap, My tracks, published routes
+or Turrutebasen. Browsing uses simplified lines. Only the selection needs a detailed line.
+
 - **Ask first for what is wanted first.** The hillshade and the contours wait for the base map. On a first visit it is
   drawn after 6.3 s instead of 8.1.
 - **Do not send the map what it already has.** Compare before `setData`. Playing a trip sent the unchanged line ten

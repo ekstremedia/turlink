@@ -5,7 +5,8 @@ each control does, and what a client may never do with somebody's position. Read
 person sees or records on the map.
 
 How the web builds the screen is in [web-map.md](web-map.md), what goes over the wire in [app-api.md](app-api.md), and
-how it should look in [design.md](design.md).
+how it should look in [design.md](design.md). Follow [the rules for simplified lines](map-lines.md)
+for the heatmap, published routes, Turrutebasen and My tracks.
 
 Every rule has a number, which comments, tests and the apps cite. A number never moves to another rule and is never used
 again. The gaps are numbers with no rule, and R47 is withdrawn. Where the Android code says R44 of smoothed heights it
@@ -559,20 +560,26 @@ thousandths of a degree. Hide the other routes and stop discovery while recordin
   one route, open its details and fit the pressed part immediately. Back returns straight to the map or list of
   origin. Open a personal track in review (R41), even where it overlaps a public route. Keep the card for
   shared walks, grouped heatmap visits and overlapping public routes. Above five choices, start with the list.
-- While showing the card or short list, keep the camera still. Lift the pressed part and mark the spot. Other
+- Keep the camera still when the card or short list first appears. Lift the pressed part and mark the spot. Other
   routes, the heatmap and saved tracks fade and can still be pressed. Show footprints only at the start of the
   selected walk. Pointing with a mouse gives the name and length.
 - The card (`route-card`) has one page per walk or route here, own walks first, then shortest routes. Swipe or
   use `route-previous` and `route-next`. The page count (`route-pages`) opens the short list (`route-pick`) with
-  the current row marked.
+  the current row marked. **[web]** **[Android]** Selecting your own walk from this list opens its review
+  immediately, including on the heatmap. When paging, bring the chosen path or pressed section
+  into view clear of the card. Leave a path already in view in place. Keep the card open.
+  The information circle in the title (`route-preview-title`) opens the details or walk review.
 - **[web]** **[Android]** In every route list, including Mine, Favourites and the short list, highlight the
   line of the row under the pointer, keyboard focus or a held finger. Keep the map still. Leaving the row or
   scrolling away restores the previous highlights.
 - Press the card or the same line to open it. A list row opens directly. A walk opens its review. Keep the heading,
   fit the part clear of the header, weather, controls, credits and panel, and fit again when the screen changes.
   Give a part its place along the trail and an action for the whole route. Keep the geometry section id stable.
-  Mark the part on a strip (`route-part-strip`), simplified above 24 parts. Use `route-whole` to see the whole route
-  and `route-parts-all` for all listed parts. Without a clear order use words alone.
+  Mark the part on a strip (`route-part-strip`), simplified above 24 parts. Without a clear order use words alone.
+  **[web]** **[Android]** In the card and details, point at or hold a section to highlight it without moving
+  the map. Select it to open its details and fit it. **[web]** Arrow keys step through the strip in display
+  order. Home and End select the extremes. Use `route-whole` to see the whole route and `route-parts-all`
+  for all listed parts.
 - Show length, climb, estimated time and a profile where known. For walking use 4 km/h plus 10 minutes per 100 m
   climbed, rounded to ten minutes. Put Follow and More (`route-more`) together and the report action in one place.
   The full view has markings, roads, dates and source.
@@ -680,13 +687,17 @@ tracks".
 
 My tracks draws the owner's trips on the map, on to begin with, but never while a walk is recorded.
 **[web]** **[Android]** Press a personal track or its list row once to open the review. Where several trails
-meet, the count (`map-review-choices`) opens the list with this walk marked. **[web]** Dim the other tracks
+meet, the count (`map-review-choices`) reopens the list with this walk marked. Check shared walks against
+the current heatmap before showing them again. **[web]** Dim the other tracks
 and heat while the review is on screen. **[web]** **[Android]** A press on empty map ground
 closes the review. A press on the line, a drag or editing the trip keeps it open.
 **[iPhone]** Press a line for its card (R39) and open it for the review.
 
 The review shows the name, the numbers, the profile with a handle that moves a dot along the line,
 Play (the whole trip in 30 seconds), Follow and the trip's menu.
+**[web]** **[Android]** For the person's own walk, show the date and start time in the recorded offset
+(`map-review-date`). Include the recorded end time when available and both dates when crossing midnight.
+Respect trimmed ends. Keep duration (`map-review-time`) separate and never use it to infer an end time.
 
 Each kind of line looks the same in every client. The colours are in `resources/css/map-tokens.css`.
 

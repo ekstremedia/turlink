@@ -494,6 +494,24 @@ describe('the map', () => {
             expect(id(host, 'route-pages')).toBeNull();
         },
     );
+    it('does not restore a withdrawn heatmap walk after reviewing my own walk', async () => {
+        const { ctl, host, refresh, selection, walk } = await mixed(true);
+        const mine = { id: uuid(7), name: 'Morgentur', walk: true as const, lines: walk.lines };
+        selection.state.hits = [mine, ...selection.state.hits];
+        selection.choose();
+        await settle();
+        vi.spyOn(ctl.trips, 'openReview').mockImplementation(async (uuid) => {
+            ctl.openPanel('none');
+            ctl.trips.state.review = { uuid, status: 'loading', trip: null, progress: 0, playing: false };
+        });
+        await press(id(host, 'route-choice-' + mine.id));
+        expect(ctl.trips.state.review?.uuid).toBe(mine.id);
+        refresh([]);
+        selection.state.reviewChoices!.show();
+        await settle();
+        expect(selection.state.hits.map((item) => item.id)).toEqual([mine.id, uuid(9)]);
+        expect(id(host, 'route-choice-' + walk.uuid)).toBeNull();
+    });
     it('replaces the selected shared cut and closes the card when the walk is withdrawn', async () => {
         const { host, refresh, selection } = await mixed(true);
         const shorter: [number, number][][] = [[at, [10.301, 60.011]]];
@@ -754,7 +772,7 @@ describe('the map', () => {
         expect(id(host, 'route-card')).toBeNull();
     });
 
-    it('wraps through overlapping lines without moving, fetching each line just once', async () => {
+    it('wraps through lines already in view without moving, fetching each line just once', async () => {
         const { host, fake, click } = await paths([9, 4]);
         server.queue.push(reply(preview({ id: uuid(4), name: 'Kort' })));
         await click();
@@ -774,6 +792,54 @@ describe('the map', () => {
         await click();
         await vi.waitFor(() => expect(reports()).toEqual([`/api/routes/${uuid(4)}/reports?revision=12`]));
         expect(id(host, 'route-open')).not.toBeNull();
+    });
+
+    it.each([false, true])('brings the paged section into view unless panned again (pan %s)', async (pan) => {
+        const { host, fake, click } = await paths([]);
+        const second = path(9);
+        Object.assign(second.properties, { part: 1, parts: 2, position: 1 });
+        fake.features.push(path(4), second);
+        server.queue.push(reply(preview({ id: uuid(4), name: 'Kort' })));
+        await click();
+        await vi.waitFor(() => expect(title(host)).toBe('Kort'));
+        fake.camera.lat = 62;
+        fake.fire('movestart', {});
+        fake.fire('moveend', {});
+        let answer!: (response: Response) => void;
+        server.queue.push(new Promise<Response>((resolve) => (answer = resolve)));
+        await press(id(host, 'route-next'));
+        if (pan) fake.fire('movestart', {});
+        const next = preview({ id: uuid(9), name: 'Lang', shape: 'sections', sections: 2, axis: 'we' });
+        const west = [
+            [10.06, 60],
+            [10.07, 60.01],
+        ];
+        answer(
+            reply({
+                ...next,
+                sections: [next.preview.lines, [west]].map((lines, section) => ({
+                    section,
+                    position: 2 - section,
+                    shape: 'line',
+                    length_m: 300,
+                    follow: false,
+                    lines,
+                })),
+            }),
+        );
+        await vi.waitFor(() => expect(title(host)).toBe('Lang'));
+        expect(fake.moves.map(({ how, to }) => [how, to])).toEqual(pan ? [] : [['fit', [10.06, 60, 10.07, 60.01]]]);
+        expect(text(host, 'route-card')).toContain('Del 1');
+        const strip = id(host, 'route-part-strip')!;
+        strip.focus();
+        key(strip, 'End');
+        await settle();
+        expect(text(host, 'route-open')).toContain('Del 2');
+        expect(focused()).toBe('route-part-strip');
+        key(strip, 'Home');
+        await settle();
+        expect(strip.getAttribute('aria-valuenow')).toBe('1');
+        expect(searches()).toHaveLength(1);
     });
 
     it('lets the counter show all the names and Escape take one step back to the same card', async () => {

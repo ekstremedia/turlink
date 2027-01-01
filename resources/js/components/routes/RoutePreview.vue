@@ -357,6 +357,8 @@ watch(
     () => state.part,
     async (now, before) => {
         const held = document.activeElement;
+        // The slider stays in place so another arrow key can move to the next section.
+        if (now !== null && held?.matches('.route-strip')) return;
         const elsewhere = held !== document.body && !root.value?.closest('.map-finder, .route-panel')?.contains(held);
         if (now === null && elsewhere) return;
         await nextTick();

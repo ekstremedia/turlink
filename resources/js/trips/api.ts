@@ -199,6 +199,7 @@ export interface ServerTrip {
     uuid: string;
     name: string | null;
     startedAtMs: number;
+    utcOffsetS: number;
     /** Not set while the trip is still being recorded (on another device). */
     endedAtMs: number | null;
     distanceM: number | null;
@@ -242,6 +243,7 @@ export function parseTrip(body: unknown): ServerTrip | null {
         uuid: trip.uuid,
         name: typeof trip.name === 'string' ? trip.name : null,
         startedAtMs: isNumber(trip.started_at_ms) ? trip.started_at_ms : 0,
+        utcOffsetS: isNumber(trip.utc_offset_s) ? trip.utc_offset_s : 0,
         endedAtMs: isNumber(trip.ended_at_ms) ? trip.ended_at_ms : null,
         distanceM: isNumber(totals.distance_m) ? totals.distance_m : null,
         ascentM: isNumber(totals.ascent_m) ? totals.ascent_m : null,

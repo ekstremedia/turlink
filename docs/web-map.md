@@ -137,12 +137,16 @@ finder so its synchronous panel watcher skips the list and Back returns to guida
 
 After the base map draws, `routes/on-map.ts` starts the public layer independently of the finder. Marked routes
 use [vector tiles](route-catalogue.md). All visitors get the same short-lived public set of walkers’ lines.
+See [map lines](map-lines.md) for each layer’s limits and when to fetch more detail.
 The map alone sends no search rectangle. `routes/selection.ts` holds the pressed point, nearby pages and step.
 A single route opens straight into details, fitting the pressed section. My tracks opens the trip review directly,
 even over a public route. The review count reopens the choices at the original press. Recheck public walker
 editions before restoring their names and lines. Pressing empty ground outside the reviewed line closes it.
 Shared walks, grouped heatmap visits and multiple public routes retain the card. Above five choices the list
-opens first. Back returns to a card only when one was shown. When the results and details sit side by side,
+opens first. Choosing your own walk there opens the review directly, even on the heatmap. Restore shared
+walks from the current heatmap when returning to the list. Back returns to a card only when one was shown.
+Paging brings an offscreen path into view unless the person has moved the map again. On an ordered route,
+the strip displays parts by position and selects each by section id. When the results and details sit side by side,
 closing the results discards the search camera and keeps the selected route framed as the map widens.
 Only the public tab starts an area search. Mine reads the person's trips and the shared list. Favourites uses the
 saved list. For a guest, join saved walker route ids to the current public overview for their names, distances,
