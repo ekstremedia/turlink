@@ -24,16 +24,13 @@ make one anyway.
 
 ## Opening the panel
 
-The panel shows your account email and asks for your password or an approved passkey. Your password manager can
-use the email to find the right password. The panel stays open for two hours on this device. A local site outside
-Docker skips the question. For anyone else who is signed in, `/admin` is a `404`.
+The panel puts your passkey first whenever the account has one and the browser supports WebAuthn. Any passkey on
+the account opens the panel directly after device verification. Below it sits a password field, with the account
+email kept off screen for password managers. The panel stays open for two hours on this device. A local site
+outside Docker skips the question. For anyone else who is signed in, `/admin` is a `404`.
 
-To use an existing passkey next time, confirm with your password. Choose **Approve a passkey** and use the one
-you want. Only that passkey gets approved. **Skip** takes you straight to the page you asked for. Signing in with
-a passkey alone never approves it for administration.
-
-A new passkey added on the website while the panel is confirmed can already open it. A passkey added in an app
-needs approval on the website. `admin:revoke` removes all these approvals, even if the role is granted again.
+If an administrator has no passkey yet, confirming with the password offers to add one on that device. **Skip**
+takes you straight to the page you asked for. `admin:revoke` immediately closes `/admin` on the next request.
 
 ## What administrators see
 

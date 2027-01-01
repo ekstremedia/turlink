@@ -102,8 +102,7 @@ pub async fn store(Authenticated(user): Authenticated<User>, request: Request) -
         invalid!(credential => "account.error.passkey");
     };
 
-    // Never one for `/admin`: a token holds no confirmation.
-    let stored = passkeys::keep(&user, new, name, Locale::Nb, false).await?;
+    let stored = passkeys::keep(&user, new, name, Locale::Nb).await?;
 
     Ok(private_json(
         StatusCode::CREATED,

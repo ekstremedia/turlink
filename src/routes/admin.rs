@@ -13,7 +13,6 @@ use laravel::prelude::*;
 use laravel::time::ToSpan;
 use laravel::validation::ValidRequest;
 
-use crate::http::handlers::admin::passkey_confirmations::Purpose;
 use crate::http::handlers::admin::{
     actions, confirmations, dashboard, mark, mark_accounts, mark_browsers, mark_drivers, mark_friends, mark_locks,
     mark_setups, mark_sharing, mark_walks, passkey_confirmations, reviews, settings, user_bans, user_passwords,
@@ -229,7 +228,7 @@ pub fn behind_the_door(route: &mut Router, locale: Locale, routes: impl FnOnce(&
     route.middleware(confirmed_only(locale)).group(routes);
 }
 
-/// The door checks its own proofs. Approving an existing passkey requires the admin password on both requests.
+/// The door: no `confirmed_only`, because this is what gives the confirmation.
 fn door(route: &mut Router, locale: Locale) {
     route.get(below(confirmations::PATH), async move |user: Authenticated<User>| {
         confirmations::create(locale, user).await
@@ -240,21 +239,14 @@ fn door(route: &mut Router, locale: Locale) {
             confirmations::store(locale, session, user, form).await
         },
     );
-    for (path, purpose) in [
-        ("/confirm/passkey", Purpose::Open),
-        ("/confirm/approve", Purpose::Approve),
-    ] {
-        route.post(
-            &format!("{path}/options"),
-            async move |session: Session, user: Authenticated<User>| {
-                passkey_confirmations::options(purpose, session, user).await
-            },
-        );
-        route.post(
-            path,
-            async move |session: Session, user: Authenticated<User>, request: Request| {
-                passkey_confirmations::store(purpose, locale, session, user, request).await
-            },
-        );
-    }
+    route.post(
+        "/confirm/passkey/options",
+        async move |session: Session, user: Authenticated<User>| passkey_confirmations::options(session, user).await,
+    );
+    route.post(
+        "/confirm/passkey",
+        async move |session: Session, user: Authenticated<User>, request: Request| {
+            passkey_confirmations::store(locale, session, user, request).await
+        },
+    );
 }

@@ -8,7 +8,6 @@ import { confirmPassword } from '../../resources/js/account/confirm';
 import {
     PasskeyError,
     addPasskey,
-    approveAdminPasskey,
     autofillSupported,
     confirmWithPasskey,
     creationOptions,
@@ -372,16 +371,6 @@ describe('a recent sign-in before a passkey', () => {
 
         await expect(addPasskey(path)).rejects.toMatchObject({ reason: 'unconfirmed' });
         expect(create).not.toHaveBeenCalled();
-    });
-
-    it('approves only through the separate admin approval routes in the current language', async () => {
-        serverSays(answer(200, REQUEST), answer(200, {}));
-        get.mockResolvedValueOnce(assertion());
-
-        await approveAdminPasskey(path);
-
-        expect([sent(0).url, sent(1).url]).toEqual(['/en/admin/confirm/approve/options', '/en/admin/confirm/approve']);
-        expect(sent(1).body.credential.id).toBe('AQID');
     });
 
     it("confirms with a passkey on the profile's own two addresses", async () => {

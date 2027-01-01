@@ -5,6 +5,10 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Put passkeys first on `/admin/bekreft` and let any passkey on an administrator account open the panel directly
+  without a separate approval step. Hide the email field off screen for password managers (verified with Keeper),
+  and offer to add a passkey after password confirmation when the account has none (#76).
+
 - Keep unfinished dialog entries in memory for each item until submission or Cancel. Require a press and release
   on the backdrop to dismiss a dialog from outside (#91).
 

@@ -55,41 +55,16 @@ pub enum Ceremony {
     Login,
     /// A signed-in administrator confirms who they are at the door of `/admin`.
     Confirmation,
-    /// After the admin password check, one existing passkey proves it can be approved.
-    AdminApproval,
     /// A signed-in person confirms who they are before adding a passkey.
     RecentSignIn,
 }
 
-/// What a signed-in person confirms who they are for, which decides which of their passkeys may answer.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Confirming {
-    /// A recent sign-in: any passkey of the account.
-    RecentSignIn,
-    /// The door of `/admin`: only a passkey that may open it ([`Passkey::opens_admin`]).
-    AdminDoor,
-    /// Approve an existing passkey after confirming with the password at the door.
-    AdminApproval,
-}
-
-impl Confirming {
-    fn accepts(self, passkey: &Passkey) -> bool {
-        match self {
-            Self::RecentSignIn => true,
-            Self::AdminDoor => passkey.opens_admin,
-            Self::AdminApproval => !passkey.opens_admin,
-        }
-    }
-}
-
 impl Ceremony {
-    /// Session key, also used to cancel an approval when a new confirmation replaces it.
-    pub(crate) fn key(self) -> &'static str {
+    fn key(self) -> &'static str {
         match self {
             Self::Registration => "passkey_ceremony.registration",
             Self::Login => "passkey_ceremony.login",
             Self::Confirmation => "passkey_ceremony.confirmation",
-            Self::AdminApproval => "passkey_ceremony.admin_approval",
             Self::RecentSignIn => "passkey_ceremony.recent_sign_in",
         }
     }
@@ -344,44 +319,22 @@ pub fn given_name(name: Option<&str>) -> Result<Option<String>, NameTooLong> {
     Ok(Some(name))
 }
 
-/// Lock the account before its passkeys, in the same order as `admin:revoke`. Either we see that
-/// the role has gone, or a later revoke waits for this transaction and clears the new approval.
-async fn still_admin(id: u64) -> laravel::Result<bool> {
-    Ok(
-        db::query!("SELECT is_admin FROM users WHERE id = {id} FOR NO KEY UPDATE")
-            .scalar::<bool>()
-            .await?
-            .unwrap_or(false),
-    )
-}
-
 /// Keeps a credential the server accepted as one of `user`'s passkeys, under `name` or, when the person gave
-/// none, "Passkey 3" in `locale`. At registration only a web passkey added while the panel is open
-/// can open it later. An existing passkey can qualify through [`Confirming::AdminApproval`].
-/// A credential id another request kept since [`finish_registration`] found it free is refused as
-/// `account.error.passkey`.
-pub async fn keep(
-    user: &User,
-    new: NewCredential,
-    name: Option<String>,
-    locale: Locale,
-    opens_admin: bool,
-) -> laravel::Result<Passkey> {
+/// none, "Passkey 3" in `locale`. A credential id another request kept since [`finish_registration`] found it
+/// free is refused as `account.error.passkey`.
+pub async fn keep(user: &User, new: NewCredential, name: Option<String>, locale: Locale) -> laravel::Result<Passkey> {
     let name = match name {
         Some(name) => name,
         None => default_name(locale, &Passkey::of(user.id).await?),
     };
 
     let stored = refuse_clash(async move || {
-        let opens_admin = opens_admin && still_admin(user.id).await?;
-
         create!(Passkey {
             user: user,
             user_handle: new.handle,
             credential_id: new.credential.cred_id().to_vec(),
             credential: JsonColumn(new.credential),
             name,
-            opens_admin,
         })
         .await
     })
@@ -450,17 +403,12 @@ pub async fn finish_login(
     .await
 }
 
-/// Starts a confirmation by `user`, who is signed in already and confirms who they are for `confirming`: options
-/// that name the account's own passkeys that may answer it and no other, and the state to [`begin`] with. `None`
-/// for an account with none of those.
-pub async fn start_confirmation(
-    user: &User,
-    confirming: Confirming,
-) -> laravel::Result<Option<(serde_json::Value, PasskeyAuthentication)>> {
+/// Starts a confirmation by `user`, who is signed in already: options that name the account's own passkeys
+/// and no other, and the state to [`begin`] with. `None` for an account with no passkeys.
+pub async fn start_confirmation(user: &User) -> laravel::Result<Option<(serde_json::Value, PasskeyAuthentication)>> {
     let own: Vec<Credential> = Passkey::of(user.id)
         .await?
         .into_iter()
-        .filter(|passkey| confirming.accepts(passkey))
         .map(|passkey| passkey.credential.0)
         .collect();
     if own.is_empty() {
@@ -472,11 +420,10 @@ pub async fn start_confirmation(
 }
 
 /// Finishes a confirmation by `user`: the passkey that was used, with its use written down, or `None`
-/// unless the answer is a valid, user-verified one from a passkey the state named that is still `user`'s,
-/// still may answer `confirming`, and whose counter is past the one stored by now.
+/// unless the answer is a valid, user-verified one from a passkey the state named that is still `user`'s
+/// and whose counter is past the one stored by now.
 pub async fn finish_confirmation(
     user: &User,
-    confirming: Confirming,
     credential: &PublicKeyCredential,
     state: PasskeyAuthentication,
 ) -> laravel::Result<Option<Passkey>> {
@@ -489,13 +436,10 @@ pub async fn finish_confirmation(
     };
     // Locked as a login locks it, so that neither writes the counter it read before the other's.
     db::transaction(async |_| {
-        if confirming == Confirming::AdminApproval && !still_admin(user.id).await? {
-            return Ok(None);
-        }
-        // Removed since the ceremony started, another account's, or not one for this: no confirmation.
+        // Removed since the ceremony started, or another account's: no confirmation.
         let Some(passkey) = Passkey::lock_with_credential_id(result.cred_id())
             .await?
-            .filter(|passkey| passkey.user_id == user.id && confirming.accepts(passkey))
+            .filter(|passkey| passkey.user_id == user.id)
         else {
             return Ok(None);
         };
@@ -506,11 +450,7 @@ pub async fn finish_confirmation(
             return Ok(None);
         }
 
-        let mut used = record_use(passkey, &result).await?;
-        if confirming == Confirming::AdminApproval {
-            update!(used { opens_admin: true }).await?;
-        }
-        Ok(Some(used))
+        Ok(Some(record_use(passkey, &result).await?))
     })
     .await
 }

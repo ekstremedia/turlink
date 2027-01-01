@@ -55,21 +55,20 @@ An account can remove its last passkey, since the password still works. Removing
 signs out other devices but keeps the passkeys. Signing in and adding a passkey send a mail to a verified address. The
 [administration panel](administration.md#opening-the-panel) has a rule of its own.
 
-## Approve an existing passkey for administration
+## Opening administration with a passkey
 
-At [the admin confirmation](administration.md#opening-the-panel) the email is read-only and identifies the account
-to password managers. The server checks the signed-in account's password. The profile's separate reminder still
-asks password managers to leave it alone because submitting it immediately starts adding a new credential.
+At [the admin confirmation](administration.md#opening-the-panel), **Confirm with a passkey** is the primary action
+whenever the account has a passkey and the browser supports WebAuthn. Any passkey on the administrator's account
+can open the panel directly through its own single-use, five-minute confirmation ceremony, with user verification
+required and the credential counter checked under row lock.
 
-Only a password checked at the admin prompt in this session permits approval. Both requests must fall within the
-same two-hour confirmation. A login, a profile check, an approved passkey opening the panel and the local
-development shortcut give no such permission. The optional offer can be skipped.
+Below it sits only the password field, with the signed-in email kept off screen (`autocomplete="username"`) for
+password managers. The profile's separate reminder still asks password managers to leave it alone because
+submitting it immediately starts adding a new credential.
 
-Approval has its own single-use, five-minute challenge. It lists only this account's unapproved passkeys. The
-server verifies the signed answer, checks the administrator role under the account lock, then checks ownership,
-eligibility and the counter under the credential lock. Only the answering row gains `opens_admin`. This does
-not extend the confirmation. A passkey added on the website during an open confirmation still gets the flag
-at registration. Revoking the role clears every flag in the same lock order.
+If an administrator has no passkey yet, confirming with the password offers to add one on this device (reusing the
+normal `/profile/passkeys` ceremony, satisfied by the recent sign-in recorded when the panel opens). **Skip** goes
+straight to the requested page.
 
 ## The site's own routes
 
@@ -84,8 +83,7 @@ an empty `204` from `/profile/confirm`. The others go back to the profile.
 | `PUT` and `DELETE /profile/passkeys/{id}` | Rename, remove |
 | `POST /profile/confirm` | Confirm with the password |
 | `POST /profile/confirm/passkey/options`, `POST /profile/confirm/passkey` | Confirm with a passkey |
-| `POST /admin/confirm/passkey/options`, `POST /admin/confirm/passkey` | Open the panel with an approved passkey |
-| `POST /admin/confirm/approve/options`, `POST /admin/confirm/approve` | Approve the existing passkey used for this challenge |
+| `POST /admin/confirm/passkey/options`, `POST /admin/confirm/passkey` | Open the panel with a passkey |
 
 The login page offers passkeys in the email field and with a button.
 
