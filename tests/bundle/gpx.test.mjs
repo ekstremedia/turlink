@@ -374,8 +374,8 @@ test('trip view and editor load independently and readers skip the entire editin
         // The file's inspector and its toolbar: 19,995 / 6,246.
         [panel, 20_096, 6_278],
         // The inspector reconciles dismissed edits with saved fields and warns about conflicts, says a missing name at its
-        // field and reads the kind of each place. Node 22: 25,203 / 9,505.
-        [shared, 25_330, 9_553],
+        // field and reads the kind of each place. Node 22: 25,225 / 9,502 on the Mac and 9,580 on Linux, which packs it less.
+        [shared, 25_330, 9_628],
         // Identify GPX places after reordering and only restore sharing consent at the original position. It says what became of
         // a place, puts it down with Enter on the map and gives the focus back to its row: 15,068 / 5,585. The name field in it
         // says the same refusal again when it comes again, and shows all of it in a low window: 15,179 / 5,625.

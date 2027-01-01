@@ -1085,18 +1085,19 @@ async fn both_tech_stack_pages_fulfill_the_bottom_line_promises(app: Application
 /// script that keeps the typed word in place. The open POST uses ordinary links back to the translated lock.
 /// The link past the header, wrapping foot and header rows, the menu that closes with Escape and, on the open page, the
 /// words "opens in a new tab" for each link add 1,154–1,160 and 1,393–1,408 bytes.
+/// Room in the header for words set wide apart, dialog titles that break and a foot that shares its lines evenly add 266.
 const TECH_STACK_LOCKED_MEASURED: [(&str, usize); 4] = [
-    ("/teknologi", 45_748),
-    ("/nn/teknologi", 45_736),
-    ("/en/teknologi", 45_898),
-    ("/es/teknologi", 45_711),
+    ("/teknologi", 46_014),
+    ("/nn/teknologi", 46_002),
+    ("/en/teknologi", 46_164),
+    ("/es/teknologi", 45_977),
 ];
 
 const TECH_STACK_OPEN_MEASURED: [(&str, usize); 4] = [
-    ("/teknologi", 62_435),
-    ("/nn/teknologi", 62_442),
-    ("/en/teknologi", 62_593),
-    ("/es/teknologi", 62_466),
+    ("/teknologi", 62_701),
+    ("/nn/teknologi", 62_708),
+    ("/en/teknologi", 62_859),
+    ("/es/teknologi", 62_732),
 ];
 
 #[laravel::test(app = locked_app)]
