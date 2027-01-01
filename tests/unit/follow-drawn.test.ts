@@ -1,7 +1,7 @@
 // What is drawn along a route that is followed (`trips/drawn.ts`, R27): the walked stretches and the way to a goal, cut out of the line
 // the map has, which is lighter and somewhat shorter than the one the core counts along.
 import { describe, expect, it } from 'vite-plus/test';
-import { bearingTo, drawnLines, drawnRoute, metresApart } from '../../resources/js/trips/drawn';
+import { bearingTo, drawnLines, eighthOf, drawnRoute, metresApart } from '../../resources/js/trips/drawn';
 import type { ToGoal } from '../../resources/js/record/core';
 
 type Point = [number, number];
@@ -133,6 +133,12 @@ describe('from one place to another nearby', () => {
     it('says which way, clockwise from north', () => {
         const ways = [at(100), at(0, 100), at(-100), at(0, -100)].map((to) => bearingTo(point(at(0)), point(to)));
         expect(ways.map((way) => Math.round(way + 360) % 360)).toEqual([0, 90, 180, 270]);
+    });
+
+    it('has the nearest of eight words for a way, whichever side of north it is counted from', () => {
+        expect([0, 22, 23, 90, 180, 315, 359, -45, -180, -10].map(eighthOf)).toEqual(
+            ['n', 'n', 'ne', 'e', 's', 'nw', 'n', 'nw', 's', 'n'], // prettier-ignore
+        );
     });
 
     it('says how far', () => {

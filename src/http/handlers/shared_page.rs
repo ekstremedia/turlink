@@ -66,7 +66,7 @@ pub async fn show(locale: Locale, code: String, tiles: Section<Tiles>) -> larave
             messages => without_drawn_route_texts(locale.messages(&[
                 "share.page.", "trip.page.empty", "trip.page.retry", "trip.page.simplified", "gpx.details.", "gpx.graph.",
                 "gpx.totals.", "gpx.places.", if trip.has_places { "trip.story." } else { "trip.story.failed" }, "gpx.map.",
-                "gpx.trip.", "gpx.speed_style.", "units.", "common.",
+                "gpx.trip.", "gpx.speed_style.", "map.pad.", "map.tools.zoom_", "units.", "common.",
                 "nav.home_label", "nav.theme_", "nav.close",
             ])),
             languages => Locale::switcher(&format!("/t/{code}")),
@@ -100,7 +100,7 @@ fn unavailable(locale: Locale) -> Response {
         "shared_trip",
         data! {
             locale => locale.code(),
-            t => locale.messages(&["share.page.", "nav.home_label", "nav.theme_", "common.language"]),
+            t => locale.messages(&["share.page.", "nav.home_label", "nav.theme_", "common."]),
             // A share code is 22 characters. Every language link stays unavailable and reveals no code.
             languages => Locale::switcher("/t/unavailable"),
             css => UNAVAILABLE_CSS.as_str(),
@@ -148,7 +148,9 @@ pub async fn live(locale: Locale, tiles: Section<Tiles>, card: Option<String>) -
     });
     let mut messages = locale.messages(&[
         "walk.",
+        "map.live.place.",
         "map.tools.zoom_",
+        "map.pad.",
         "routes.community.add_friend",
         "friends.explain",
         "nav.register",

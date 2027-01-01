@@ -5,6 +5,34 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Add tilt buttons to the 3D maps, snap points drawn with Enter and let the goal slider reach both ends and points
+  between them on short routes. Keep generated passwords out of focus labels. Publish only photo descriptions sent
+  for review and require individual review of routes that include them (#99).
+
+- Make the website usable with a keyboard, a screen reader, 400 % zoom and one finger, after a review against the 48
+  Norwegian requirements and the six new ones in WCAG 2.2. Add a first link past the header on every page, buttons that
+  move, turn and zoom the map, messages that are read out, and clearer keyboard focus. The word that changes on the
+  front page now rests after two changes. Say what works and what does not on `/tilgjengelighet`. Keep it so with a checklist in
+  `docs/accessibility.md` and browser tests (#98).
+
+- Let walkers describe their photos. `POST route-photos/for/{kind}/{id}` and `PUT route-photos/{id}` take a
+  `description` of at most 300 characters. A new text on a public route is reviewed before it is shown (#98).
+
+- Give error pages a title and the page's own language. When the administrators' two hours are over, ask for the proof in
+  a dialog over the page, so that nothing typed is lost (#98).
+
+- Ask before a shared link is withdrawn. Show the descriptions that go with a route's photos before it is published, and
+  take the ones to publish in `photo_descriptions` (#98).
+
+- Let “Record walk” and “My position” ask the browser again after its question was dismissed (#98).
+
+- Move a point 10 m as well as 1 m at a press, and draw a route with Enter at the middle of the map (#98).
+
+- Move the map of a shared live walk with buttons, switched on under Layers. Close the photos on the map with Escape and keep
+  the route open. Read photos without a description with their number and how far along the route they are (#98).
+
+- Draw the heaviest rain darker on the radar, so that the levels differ without colour (#98).
+
 - Slide a route's card out as the card it was when it closes, with everything it says, instead of an empty panel in
   the full height of the window. The list and the sheets of a phone keep their size on the way out too. Show no focus
   ring round a title or a message that only takes the focus to be read out, and make the link past the list 44 px

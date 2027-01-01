@@ -318,6 +318,17 @@ describe('the forecast panel: the rain of the next two hours', () => {
         ]);
     });
 
+    it('says for a screen reader how heavy the bar gets, and when', async () => {
+        const peak = (panel: ReturnType<typeof reading>) => panel.find('map-weather-nowcast-peak');
+        const panel = await panelWith(forecast(), { rain: nowcast([0, 1, 3, 12, ...run(0, 19)]) });
+        expect(words(peak(panel))).toBe('Kraftig på det meste, rundt kl. 13:15');
+        expect(peak(panel)!.className).toBe('sr-only');
+        unmountPages();
+        // A dry bar, or none, is all in the sentence.
+        for (const rain of [nowcast(), without('down'), null])
+            expect(peak(await panelWith(forecast(), { rain })), JSON.stringify(rain)).toBeNull();
+    });
+
     it('counts down each minute while it is open', async () => {
         const panel = await panelWith(forecast(), {
             rain: nowcast([...run(0, 8), ...run(1, 15)], { expires: iso(NOON + 20 * 60_000) }),
@@ -491,7 +502,7 @@ describe('the forecast panel: reading an hour', () => {
             ['role', 'tabindex', 'aria-label', 'aria-valuemin', 'aria-valuemax', 'aria-valuenow'].map((name) =>
                 drawing.getAttribute(name),
             ),
-        ).toEqual(['slider', '0', 'Time for time', '0', '11', '0']);
+        ).toEqual(['slider', '0', 'Time for time', '0', '12', '0']);
         expect(drawing.getAttribute('aria-valuetext')!.replace(/\s+/g, ' ')).toBe(
             'I dag: Skyet. Nedbør 1,5 mm, 80 %. Vind Opptil 8 m/s, kast 14',
         );
@@ -502,8 +513,14 @@ describe('the forecast panel: reading an hour', () => {
         const press = (key: string) => panel.press(panel.drawing(), key);
         expect((await press('ArrowRight')).defaultPrevented).toBe(true);
         expect(panel.numbers()).toEqual(['I dag kl. 13', '3°, lett regn', '0,3 mm, 50 %', '4 m/s fra sør']);
-        await press('ArrowLeft');
-        expect(panel.drawing().getAttribute('aria-valuenow')).toBe('0');
+        expect(panel.drawing().getAttribute('aria-valuenow')).toBe('1');
+        // The day as a whole is the step before the first: the keys go back to it, and stop there.
+        for (let presses = 0; presses < 2; presses++) {
+            await press('ArrowLeft');
+            expect(panel.text('map-weather-title')).toBe('I dag');
+            expect(panel.drawing().getAttribute('aria-valuenow')).toBe('0');
+        }
+        await press('ArrowUp');
         await press('ArrowUp');
         expect(panel.numbers()).toEqual(['I dag kl. 14', '4°, regn', '1,2 mm, 80 %', '8 m/s fra nord, kast 14']);
         expect(panel.said()).toBe('I dag kl. 14: 4°, regn. Nedbør 1,2 mm, 80 %. Vind 8 m/s fra nord, kast 14');
@@ -514,7 +531,7 @@ describe('the forecast panel: reading an hour', () => {
         expect(panel.text('map-weather-title')).toBe('Onsdag kl. 00');
         expect(panel.text('map-weather-rain')).toBe('Opphold');
         await press('ArrowRight');
-        expect(panel.drawing().getAttribute('aria-valuenow')).toBe('11');
+        expect(panel.drawing().getAttribute('aria-valuenow')).toBe('12');
         await press('Home');
         expect(panel.text('map-weather-title')).toBe('I dag kl. 13');
         expect((await press('a')).defaultPrevented).toBe(false);
@@ -582,6 +599,32 @@ describe('the forecast panel: reading an hour', () => {
         expect(panel.text('map-weather-title')).toBe('I dag kl. 19');
         await point(panel.drawing(), 'pointerleave', 0, 'touch');
         expect(panel.text('map-weather-title')).toBe('I dag kl. 19');
+    });
+
+    it('shows the day again when a finger presses the one it picked once more', async () => {
+        const panel = await panelWith();
+        const title = () => panel.text('map-weather-title');
+        const tap = async (x: number) => {
+            await point(panel.drawing(), 'pointerdown', x, 'touch', 1);
+            await point(panel.drawing(), 'pointerup', x, 'touch');
+        };
+        await tap(9);
+        expect(title()).toBe('I dag kl. 14');
+        await tap(50);
+        expect(title()).toBe('I dag kl. 19');
+        await tap(50);
+        expect(title()).toBe('I dag');
+        // Pressed on the picked one and drawn along to another, it reads that one.
+        await tap(50);
+        await point(panel.drawing(), 'pointerdown', 50, 'touch', 1);
+        await point(panel.drawing(), 'pointermove', 9, 'touch', 1);
+        await point(panel.drawing(), 'pointermove', 50, 'touch', 1);
+        await point(panel.drawing(), 'pointerup', 50, 'touch');
+        expect(title()).toBe('I dag kl. 19');
+        // A click of a mouse, which reads what is under it all the time, takes nothing away.
+        await point(panel.drawing(), 'pointerdown', 50, 'mouse', 1);
+        await point(panel.drawing(), 'pointerup', 50);
+        expect(title()).toBe('I dag kl. 19');
     });
 
     it('starts another day with the day as a whole', async () => {
@@ -716,7 +759,7 @@ function server(body: () => Answer, messages: Record<string, string>, rain: unkn
         const group = url.endsWith('/map/weather-texts')
             ? /^weather\.(chip|sym)\./
             : url.endsWith('/map/weather-box-texts')
-              ? /^weather\.box\./
+              ? /^(weather\.box|radar\.key)\./
               : null;
         if (url.startsWith('/api/weather/rain?'))
             return rain ? Response.json(rain) : new Response('{}', { status: 503 });
@@ -1188,6 +1231,25 @@ describe('the forecast panel: the danger warnings', () => {
         return { ...reading(host), warnings: warnings as typeof warned };
     }
 
+    it('gives the focus to the close button where they push the days out of sight', async () => {
+        const places = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+            this: Element,
+        ) {
+            const at = this.matches('.wx-room') ? [100, 200] : this.matches('[role="tab"]') ? [290, 60] : [0, 0];
+            return { top: at[0], height: at[1], bottom: at[0]! + at[1]! } as DOMRect;
+        });
+        try {
+            const panel = await panelWarned(warned);
+            expect(document.activeElement).toBe(panel.find('map-weather-close'));
+            unmountPages();
+            places.mockRestore();
+            const roomy = await panelWarned(warned);
+            expect(document.activeElement).toBe(roomy.tabs()[0]);
+        } finally {
+            places.mockRestore();
+        }
+    });
+
     it('starts with them, and a press opens the warning', async () => {
         const panel = await panelWarned(warned);
         const part = panel.find('map-weather-warnings')!;
@@ -1217,6 +1279,17 @@ describe('the forecast panel: the danger warnings', () => {
         expect(panel.find('map-weather-warnings')).toBeNull();
         expect(panel.text('map-weather-warning-foot')).toBe(nb['warnings.safe']);
         expect(panel.find('map-weather-warning-foot')!.querySelector('a')).toBeNull();
+    });
+
+    it('has them in a part that is read out when they change, there before them', async () => {
+        const panel = await panelWarned({ ...warned, rows: [] });
+        expect(panel.find('map-weather-warnings')).toBeNull();
+        const box = panel.panel()!.querySelector('[role="status"]')!;
+        expect(box.textContent!.trim()).toBe('');
+        panel.warnings.rows = warned.rows;
+        await nextTick();
+        await nextTick();
+        expect(box.contains(panel.find('map-weather-warnings'))).toBe(true);
     });
 
     it('has nothing of them on a site with the warnings off', async () => {

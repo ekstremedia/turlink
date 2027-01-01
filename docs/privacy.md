@@ -69,6 +69,12 @@ only see it once approved. A reviewer can correct the map pin when approving a p
 unchanged. Declined photos stay in the uploader’s own gallery until deleted. The site stores the reason with
 the photo and emails it privately to the uploader. The message includes a route link and no photo attachment.
 
+The uploader can describe what a photo shows, for people who cannot see it. The text is stored with the photo and has
+the same readers. It is deleted with the photo. A new text on a public photo sends both back to review, and
+nobody else sees the photo until they are approved. A reviewer approves the text they read: if it has changed
+since, the approval is refused. Only captions explicitly sent with a route suggestion go to review with that route.
+Leaving a caption out keeps the album text private, even when the photo itself is selected.
+
 A photo attached to a place on a finished walk follows that place privately. Removing the place unpins the
 photo. Submitting the photo requires selecting its place too, with the same visibility and hidden-end checks
 as for the place itself. A public copy contains the place kind and location, never the private marker ID.
@@ -168,7 +174,7 @@ Everything goes to our own server, maps and fonts too, except satellite photogra
 | Routes on the map | National route tiles reveal the area in view, even with the finder closed. The separate overview of walkers' routes is the same everywhere and sends no account, view or referring URL |
 | Route finder | Only a public list search sends the view rounded out to three decimals, the search text and activities. Hidden zones do not change this. Opening a route sends its public id |
 | A saved or suggested route | Its line. Through a hidden zone it is not saved, and suggested only after a warning |
-| Route photos | On request, the route or photo ID. On upload, a resized JPEG, any camera position and capture time, and the chosen pin |
+| Route photos | On request, the route or photo ID. On upload, a resized JPEG, any camera position and capture time, the chosen pin and any description |
 | Rain radar, danger warnings | No place. Answers cover the country |
 | Weather | The middle of the map to about a kilometre, in a hidden zone too. Our server asks MET Norway, which never sees the person. [More](weather.md#what-is-sent) |
 | Satellite photographs | Esri gets the IP address and the tiles viewed while Satellite is on |

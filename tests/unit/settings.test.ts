@@ -29,6 +29,7 @@ describe('the settings', () => {
             avalanche: false,
             flood: false,
             landslide: false,
+            pad: false,
             creditsRead: false,
         });
         expect(DEFAULT_SETTINGS.interval).toBe(5);
@@ -50,6 +51,7 @@ describe('the settings', () => {
             avalanche: true,
             flood: true,
             landslide: true,
+            pad: true,
             creditsRead: true,
         } as const;
         saveSettings(chosen);
@@ -112,6 +114,7 @@ describe('the settings', () => {
             'interval',
             'landslide',
             'layer',
+            'pad',
             'peaks',
             'routes',
             'screen',

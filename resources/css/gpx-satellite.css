@@ -9,7 +9,7 @@
 .gpx-layers-menu {
     --insets: calc(20px + env(safe-area-inset-left) + env(safe-area-inset-right));
     /* From the top of the centred rail to the bottom of the usable map. */
-    --room: calc((var(--tools-height) + 100%) / 2);
+    --room: calc((var(--tools-height) + var(--pad-room, 0px) + 100%) / 2);
     position: absolute;
     z-index: 1;
     top: -1px;
@@ -103,13 +103,6 @@
 .map-host .kart3d-rail .gpx-credit {
     font-size: 0.75rem;
     color: var(--accent);
-}
-/* Only the credit remains while the editor hides the controls for placing a pin. */
-.map-host[data-placing] .kart3d-rail:has(.gpx-credit:not([hidden])) {
-    display: flex;
-}
-.map-host[data-placing] .kart3d-rail:has(.gpx-credit) > :not(.gpx-credit) {
-    display: none;
 }
 .map-host .kart3d-rail .gpx-credit[hidden] {
     display: none;

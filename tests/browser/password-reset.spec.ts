@@ -11,7 +11,7 @@ import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { promisify } from 'node:util';
 import { expect, type Browser, type Page } from '@playwright/test';
-import { judge } from './accessibility';
+import { judge, reach } from './accessibility';
 import { PASSWORD, register } from './accounts-support';
 import { databaseMissing, databaseName, readMarker } from './database';
 import { freePort, own, stop, test } from './owned';
@@ -162,6 +162,36 @@ test('from Log in to a new password, with each page on the way judged in both th
         ),
     ).toBeVisible();
     await judge(page, '/nytt-passord (another account)');
+});
+
+test('a forgotten password is replaced with the keyboard alone at 320 by 256', async ({ browser }) => {
+    const { visitor, account, mailedLink } = await site(browser);
+    const email = await account('tastatur');
+    const page = await visitor();
+    await page.setViewportSize({ width: 320, height: 256 });
+    await page.goto('/logg-inn');
+    await reach(page, 'a[href="/glemt-passord"]');
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL('/glemt-passord');
+    await reach(page, '[name="email"]');
+    await page.keyboard.type(email);
+    await reach(page, 'main [type="submit"]');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('status')).toHaveText(t('account.forgot.sent'));
+
+    // A password that is too short brings the focus back to the field that is to be put right.
+    await page.goto(await mailedLink());
+    await reach(page, '[name="password"]');
+    await page.keyboard.type('short');
+    await page.keyboard.press('Enter');
+    await expect(field(page, 'account.reset.password')).toHaveAttribute('aria-invalid', 'true');
+    await expect(field(page, 'account.reset.password')).toBeFocused();
+    await page.keyboard.press('ControlOrMeta+A');
+    await page.keyboard.type(`${PASSWORD} anew`);
+    await reach(page, 'main [type="submit"]');
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL('/profil');
+    await expect(page.getByRole('status')).toHaveText(t('account.notice.password_reset'));
 });
 
 test('a dead link leads to a new one, and a mistyped address is refused on that page', async ({ browser }) => {

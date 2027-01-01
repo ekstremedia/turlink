@@ -58,8 +58,9 @@ might ask in each language. Check them against Search Console as more searches c
 | `/oppdateringer` | nytt i TurLink | nytt i turkartet | TurLink updates | novedades de TurLink |
 | `/personvern` | deling av posisjon | kven ser kvar eg er? | location privacy | privacidad de la ubicación |
 | `/vilkar` | bruksvilkår | vilkår for bruk | terms of service | condiciones de uso |
+| `/tilgjengelighet` | turkart for blinde og svaksynte | turkart med skjermlesar | accessible hiking map, screen reader | mapa de senderismo accesible |
 
-The sitemap has nine fixed pages in four languages, and one address for each
+The sitemap has ten fixed pages in four languages, and one address for each
 [published route](#published-routes) with enough text. Neither a location after `#` nor a selection such as `?r=…` belongs
 in a sitemap address or an alternate. For links within the site use `BROWSER_MAP` (`/kart/`) so Android stays in
 the browser. Its canonical address is `/kart` in the same language.

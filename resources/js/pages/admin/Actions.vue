@@ -10,6 +10,7 @@ import AdminShell from '../../components/admin/AdminShell.vue';
 import AdminTable from '../../components/admin/AdminTable.vue';
 import type { Proposal } from '../../route-library/revision-diff';
 import AppDialog from '../../components/ui/AppDialog.vue';
+import SaidLine from '../../components/ui/SaidLine.vue';
 import { useI18n, type LanguageLink } from '../../i18n';
 import { useLeaving } from '../../motion';
 
@@ -185,8 +186,12 @@ const address = (page: number) => path('/admin/logg') + (page > 1 ? `?page=${pag
                     <p v-if="seen.detail.reason" class="review-prose">{{ seen.detail.reason }}</p>
                 </component>
                 <p v-else-if="seen.error" role="alert">{{ seen.error }}</p>
-                <p v-else role="status">{{ t('admin.reviews.loading') }}</p>
             </template>
+            <SaidLine
+                :text="seen && !seen.detail && !seen.error && t('admin.reviews.loading')"
+                role="status"
+                class="inert:absolute"
+            />
         </AppDialog>
     </AdminShell>
 </template>

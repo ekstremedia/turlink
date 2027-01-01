@@ -33,7 +33,7 @@ other parts are drawn over the map. The sizes are in `resources/css/map.css`.
 | --- | --- | --- |
 | Navbar | Brand, My position, Friends, **[web]** language and theme, menu. While following a route the navbar hides and **[web]** the menu offers both choices | The same, and the bar stands in it |
 | The bar | At the foot: Find routes, Record trip, Create route on the web (Draw route in the apps). A walk's numbers with Pause and Finish take their place, and a followed route splits the bar in two (R27) | In the navbar |
-| Tools, top right | Layers, the radar's button (R54), **[web]** 3D, Share this view. Zoom buttons where a mouse needs them, and **[app]** where there is room. Otherwise they are in the layers panel | The same |
+| Tools, top right | Layers, the radar's button (R54), **[web]** 3D, Share this view. Zoom buttons where a mouse needs them, and **[app]** where there is room. Otherwise they are in the layers panel. **[web]** In a window too low for the radar's button as well, 3D and Share this view are there too | The same |
 | Weather chip, top left | R46 and R52 | The same |
 | Finder (R39) | Under the map | A column beside it |
 | Forecast (R46) | A sheet in the finder's place, so one of the two at a time | A pane at the top left |
@@ -258,7 +258,8 @@ Every client tests these rows, for a made-up zone at 60, 10:
 
 A zone is offered the first time somebody records, **[web]** and again to a guest who has signed in. It can be skipped.
 The zones are drawn only while the settings are open or one is being placed, so that a glance at the map does not show
-where a person lives. **[app]** While one is placed the map lies flat with north up and follows nobody, so that the
+where a person lives. **[web]** While one is placed, a press on the map brings that place under the circle, so nobody has
+to drag. Removing a zone, or its points from the account, is asked about first. **[app]** While one is placed the map lies flat with north up and follows nobody, so that the
 circle on the screen is the zone.
 
 ### R21. A zone made later
@@ -331,7 +332,7 @@ only locks the data.
 
 ### R25. Kept on the device
 
-When to upload (while recording, after the trip, or never), the GPS interval, the hidden zones, keeping the screen on,
+When to upload (while recording, after the trip, or never), the GPS interval, the hidden zones, keeping the screen on, **[web]** buttons that move the map,
 and the theme. **[web]** The language is the address. **[app]** Also the language, the sensors, and mobile data or Wi-Fi
 only, which a browser cannot tell apart.
 
@@ -427,11 +428,15 @@ Reuse the same lines across zoom levels. The server rounds local bends for the h
 for drawing, highlighting and hit testing. Draw each part separately with rounded ends and the same thin strokes at every count.
 Keep place names above the lines and show the matching colour scale under the switch.
 
-- **[web]** **[Android]** Draw one line without an outline or glow. Leave the base map unchanged.
+- **[web]** **[Android]** Draw one line without an outline or glow. Leave the base map unchanged. **[web]** Over
+  Satellite the lines have the thin light rim of the dots, or their dark end is lost in the forests.
   Use a deeper purple (#552044) at the usual opacity for unselected routes beneath the heatmap.
   Restore the usual purple (#8a2f6b) when the heatmap closes.
   Use 1.1 px at zoom 6 through 2.4 px at zoom 16 (dp on Android). One, two, three, four, six, eight and twelve
-  or more walks use #37a6ff, #3677e8, #7057d1, #b143a3, #e83563, #ef2f35 and #eb2e12.
+  or more walks use these colours:
+  - **[web]** #0f2f9c, #3c37c0, #7138c4, #a83ab0, #d23a80, #e84850 and #f4552a. Each is lighter than the one before, and
+    the ends are 3:1 apart, so that the scale is read without telling blue from red.
+  - **[Android]** #37a6ff, #3677e8, #7057d1, #b143a3, #e83563, #ef2f35 and #eb2e12.
 - **[iPhone]** Use #7139ac, #b026c9, #d61fa8, #f0246e, #f5333f, #fa4b1e and #ff7d00 for the same counts.
   Give them a light edge and a narrow glow. Turn routes grey and soften the ground except on satellite.
 
@@ -546,7 +551,7 @@ parts slide out and come back as they were.
 - It ends with its button, Escape or a press on a trip.
 
 Escape closes one thing at a time, the innermost first: a dialog, the layers panel, the open sheet or panel, full
-screen, and then what full screen hid.
+screen, and then what full screen hid. **[web]** While a zone is placed it is the same as Cancel.
 
 ### R39. The finder
 
@@ -711,8 +716,9 @@ Each kind of line looks the same in every client. The colours are in `resources/
 ### R42. The credits
 
 They can be put away but never disappear, because the sources' licences ask for them. The short form on the map opens
-them. Satellite's are open until the person has pressed OK once, and "Esri" stays on the map after that. Only the person
-closes an open box. Full screen puts it away for a while, which is not an OK.
+them. Satellite's are open until the person has pressed OK once, and "Esri" stays on the map after that. The person
+closes an open box with OK or **[web]** Escape. Full screen and **[web]** the placing of a hidden zone put it away too,
+which is not an OK.
 
 ### R43. One motion
 

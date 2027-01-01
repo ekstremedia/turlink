@@ -8,6 +8,7 @@ import { authorAnswer, type AuthorRoute } from '../../routes/contract';
 import { lengthText, pathOf } from '../../routes/describe';
 import AppDialog from '../ui/AppDialog.vue';
 import AppIcon from '../ui/AppIcon.vue';
+import SaidLine from '../ui/SaidLine.vue';
 import RouteRow from './RouteRow.vue';
 
 const LIMIT = 4;
@@ -19,6 +20,8 @@ const entries = shallowRef<AuthorRoute[]>([]);
 const list = useTemplateRef<HTMLElement>('list');
 const pending = ref(false);
 const failed = ref(false);
+/** Tried again after a failure: the button keeps its place, and the focus, meanwhile. */
+const again = ref(false);
 const rows = computed(() =>
     entries.value.map((route) => ({
         id: route.id,
@@ -48,18 +51,19 @@ watch(
         request = undefined;
         if (!open) return emit('point', null);
         entries.value = [];
-        pending.value = false;
+        pending.value = again.value = false;
         void read();
     },
 );
 async function read(retry = false) {
     if (pending.value) return;
     pending.value = true;
+    again.value = retry;
     failed.value = false;
     const controller = (request = new AbortController());
     const body = await readRoutePage(props.id, { part: 'author', limit: LIMIT }, props.may, controller, authorAnswer);
     if (request !== controller || !props.open) return;
-    pending.value = false;
+    pending.value = again.value = false;
     if (!body || body.author !== props.author) {
         failed.value = true;
         return;
@@ -87,13 +91,20 @@ async function read(retry = false) {
                 :row="row"
                 testid="author-route"
                 @point="(on: boolean) => emit('point', on ? row.id : null)"
-                :aria-current="row.id === id ? 'true' : undefined"
+                :current="row.id === id"
                 @press="emit('select', row.id, row.title)"
             />
         </ol>
-        <p v-if="pending" role="status">{{ t('routes.author.loading') }}</p>
+        <SaidLine :text="pending && t('routes.author.loading')" role="status" />
         <p v-if="failed" role="alert">{{ t('routes.author.failed') }}</p>
-        <button v-if="failed" type="button" class="btn outline" data-testid="author-routes-retry" @click="read(true)">
+        <button
+            v-if="failed || again"
+            type="button"
+            class="btn outline"
+            data-testid="author-routes-retry"
+            :aria-disabled="pending || undefined"
+            @click="read(true)"
+        >
             {{ t('routes.retry') }}
         </button>
         <a

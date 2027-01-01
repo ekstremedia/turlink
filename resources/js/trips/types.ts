@@ -154,6 +154,10 @@ export interface FollowFacts {
     byline?: string;
     description?: string;
     places?: { label: string; note: string | null }[];
+    /** What was changed in this version, in the walker's words. */
+    changes?: string;
+    /** The language of the walker's words, where it is known and not the page's. */
+    lang?: string;
     /** For a network, the combined length of mapped stretches has a different label. */
     mapped?: string;
     /** Public attribution or a friend's permitted byline, in the page's language. */

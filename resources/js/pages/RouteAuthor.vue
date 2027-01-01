@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // A current byline's public route collection and edit history. Each list has its own page in the address.
 import { router } from '@inertiajs/vue3';
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue';
 import '../../css/route-author.css';
 import QuietShell from '../components/QuietShell.vue';
 import AuthorPager from '../components/routes/AuthorPager.vue';
@@ -125,6 +125,13 @@ watch([() => props.viewerId, () => props.author, () => props.filters], () => {
     sent.value = false;
     error.value = '';
 });
+// The button goes as the relationship changes. Whoever pressed it goes on from the link in its place, unless they moved on.
+const friendBox = useTemplateRef<HTMLElement>('friendBox');
+watch(relationship, async () => {
+    const had = friendBox.value?.contains(document.activeElement);
+    await nextTick();
+    if (had) friendBox.value?.querySelector('a')?.focus();
+});
 
 /** The write is conditional on the signed-in account, a live byline and an absent friendship. */
 async function ask() {
@@ -172,11 +179,12 @@ async function ask() {
                     <p>{{ t('contributor.public') }}</p>
                     <h1>{{ author }}</h1>
                 </div>
-                <div v-if="relationship" class="author-friend" aria-live="polite">
+                <div v-if="relationship" ref="friendBox" class="author-friend" aria-live="polite">
+                    <!-- `aria-disabled`, not `disabled`: the button keeps the focus while it works, and `ask` refuses a second press. -->
                     <button
                         v-if="relationship === 'ask'"
                         class="btn primary"
-                        :disabled="working"
+                        :aria-disabled="working"
                         data-testid="author-add"
                         @click="ask"
                     >
@@ -186,7 +194,7 @@ async function ask() {
                         <AppIcon :name="relationship === 'received' ? 'user-plus' : 'check'" />
                         {{ t(`contributor.${relationship}`) }}
                     </a>
-                    <p v-if="error" role="alert">{{ t(error) }}</p>
+                    <p v-if="error" class="author-error">{{ t(error) }}</p>
                 </div>
             </header>
 

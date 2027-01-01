@@ -63,6 +63,7 @@
     "author": "author_api",
     "credit": null,
     "editor": null,
+    "locale": "nb",
     "months": [
       5,
       6

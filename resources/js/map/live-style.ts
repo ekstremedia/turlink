@@ -3,8 +3,8 @@
 //
 // `/kart` is kart3d's map viewer (MapLibre) over `public/map/outdoor.json` or `public/map/satellite.json`. Both name
 // our tile archives as `pmtiles:///tiles/<file>.pmtiles` and the glyphs and sprite by a path; `liveStyle` puts them
-// where this deployment keeps them (`TILES_URL`) and makes the glyphs and sprite whole addresses, and changes nothing
-// else. kart3d's `resolveStyle` is not used: it insists on a terrain source and takes the background out, and the
+// where this deployment keeps them (`TILES_URL`), makes the glyphs and sprite whole addresses and takes the English label
+// off the terrain's credit, and changes nothing else. kart3d's `resolveStyle` is not used: it insists on a terrain source and takes the background out, and the
 // satellite style has no terrain source. The viewer owns the terrain (our archive, handed to it by `live-map.ts`);
 // these styles' layers are added to its map under its placeholder basemap.
 //
@@ -14,7 +14,7 @@
 import type { FilterSpecification, LayerSpecification, SourceSpecification, StyleSpecification } from 'maplibre-gl';
 import { contourLayers, contourSource, CONTOUR_SOURCE } from './contours';
 import type { BaseLayer } from './live-map';
-import { imagerySource, mapArchive, mapResources, tilesBase, type StyleJson } from './style';
+import { imagerySource, mapArchive, mapResources, tilesBase, withoutLabel, type StyleJson } from './style';
 
 /** The part of MapLibre's map that adding the contours needs: a test gives it a fake. */
 export interface LiveStyleMap {
@@ -42,7 +42,7 @@ export function terrainOf(outdoor: StyleJson, tilesUrl: string, origin: string):
     const terrain = mapArchive('terrain', outdoor.sources.terrain, tilesBase(tilesUrl, origin));
     return {
         tiles: terrain.url + '/{z}/{x}/{y}',
-        credit: (terrain.attribution ?? '').replace(/^\s*Terrain:\s*/, ''),
+        credit: withoutLabel(terrain.attribution ?? ''),
     };
 }
 
@@ -72,9 +72,13 @@ export function liveStyle(
         if (!(verified in style) || typeof style[verified] !== 'string') throw new Error('unverified imagery');
         imagery = style[verified];
     }
+    const resources = mapResources(style, tilesUrl, origin, imagery);
+    // The credits of a page in Norwegian or Spanish have no English word in front of the terrain's.
+    const terrain = resources.sources.terrain as { attribution?: string } | undefined;
+    if (terrain?.attribution) terrain.attribution = withoutLabel(terrain.attribution);
     return {
         version: 8,
-        ...mapResources(style, tilesUrl, origin, imagery),
+        ...resources,
         layers: style.layers.map((item) => ({ ...item })),
     };
 }

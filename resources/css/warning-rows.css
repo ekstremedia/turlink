@@ -4,17 +4,19 @@
  * it is fetched with whichever comes first.
  */
 
-/* The same sign as on the map: a disc in the level's colour with its number. */
+/* The same sign as on the map: a disc in the level's colour with its number. It grows with the letters, so that the number
+   stays inside it. */
 .warning-badge {
     display: grid;
     flex: none;
     place-items: center;
-    width: 32px;
-    height: 32px;
+    width: max(32px, 1.75rem);
+    height: max(32px, 1.75rem);
     border-radius: 50%;
     background: var(--warning-none);
     color: var(--warning-ink);
     font-weight: 700;
+    line-height: 1;
     font-variant-numeric: tabular-nums;
 }
 .warning-badge[data-level='1'] {

@@ -422,7 +422,32 @@ describe('starting', () => {
 
         expect(it.ctl.recorder.state.phase).toBe('idle');
         expect(it.ctl.state.permission).toBe('denied');
+        expect(it.ctl.state.refusals).toBe(1);
         expect(it.ctl.state.dialog).toBeNull();
+    });
+
+    it('starts at the next press once the person has allowed the position in the browser', async () => {
+        const it = setup({ permission: 'denied' });
+        await it.ctl.init();
+        it.deps.geo.permission = async () => 'granted';
+        await it.ctl.pressRecord();
+
+        expect(it.ctl.state.permission).toBe('granted');
+        expect(it.ctl.state.refusals).toBe(0);
+        // The first walk asks about a hidden zone, as it would have done.
+        expect(it.ctl.state.dialog?.kind ?? it.ctl.recorder.state.phase).not.toBe('idle');
+    });
+
+    it('goes on at the next press after a question that was closed without an answer', async () => {
+        const it = setup({ permission: 'prompt' });
+        await it.ctl.init();
+        it.ctl.pressLocate();
+        it.denied();
+        await it.ctl.pressRecord();
+
+        expect(it.ctl.state.permission).toBe('prompt');
+        expect(it.ctl.state.refusals).toBe(0);
+        expect(it.ctl.state.dialog?.kind ?? it.ctl.recorder.state.phase).not.toBe('idle');
     });
 
     it('says the core could not be loaded and does not start when the module will not come', async () => {
@@ -3021,6 +3046,47 @@ describe('the position', () => {
         it.ctl.pressLocate();
         it.denied();
         expect(it.ctl.state.permission).toBe('denied');
+        expect(it.ctl.state.refusals).toBe(0);
+    });
+
+    it('asks the browser again at each press after a question that was closed, and answers a new refusal', async () => {
+        const it = setup({ permission: 'prompt' });
+        const watch = vi.spyOn(it.deps.geo, 'watch');
+        await it.ctl.init();
+        it.ctl.pressLocate();
+        it.denied();
+        expect(it.ctl.state.refusals).toBe(0);
+
+        it.ctl.pressLocate();
+        await vi.waitFor(() => expect(watch).toHaveBeenCalledTimes(2));
+        it.denied();
+        // The press was heard by nobody else: the note stood there all along.
+        expect(it.ctl.state.refusals).toBe(1);
+        expect(it.ctl.state.locate).toBe('off');
+
+        it.ctl.pressLocate();
+        await vi.waitFor(() => expect(watch).toHaveBeenCalledTimes(3));
+        await it.fix(fixAt(0, 0), it.ctl);
+        expect(it.ctl.state).toMatchObject({ permission: 'granted', locate: 'follow', refusals: 1 });
+    });
+
+    it('follows nobody while the browser refuses, answers the press, and follows once it is allowed', async () => {
+        const it = setup({ permission: 'prompt' });
+        await it.ctl.init();
+        it.ctl.pressLocate();
+        it.denied();
+        expect(it.ctl.state.locate).toBe('off');
+
+        it.deps.geo.permission = async () => 'denied';
+        it.ctl.pressLocate();
+        await vi.waitFor(() => expect(it.ctl.state.refusals).toBe(1));
+        expect(it.ctl.state.locate).toBe('off');
+
+        it.deps.geo.permission = async () => 'granted';
+        it.ctl.pressLocate();
+        await vi.waitFor(() => expect(it.ctl.state.locate).toBe('follow'));
+        await it.fix(fixAt(0, 0), it.ctl);
+        expect(it.ctl.state.position).not.toBeNull();
     });
 });
 

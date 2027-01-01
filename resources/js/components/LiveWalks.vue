@@ -34,7 +34,9 @@ export function friendWalks(model?: LiveFriends) {
 <script setup lang="ts">
 // The private Friends panel borrows the map's model. An audience change discards any unconfirmed selection.
 import { computed, nextTick, onBeforeUpdate, ref, watch } from 'vue';
+import { holdFocus } from '../focus';
 import { useI18n } from '../i18n';
+import { useSlowMapLoad } from './map/screen';
 import PublicWalkShare from './PublicWalkShare.vue';
 import AppIcon from './ui/AppIcon.vue';
 import SaidLine from './ui/SaidLine.vue';
@@ -64,11 +66,54 @@ async function upload(uuid: string) {
     uploading.value = false;
 }
 const audience = ref<HTMLElement>();
+// What had the focus can go at any answer, such as Stop once the server has confirmed it. The heading says how things are now.
 onBeforeUpdate(() => {
     if (!audience.value?.contains(document.activeElement)) return;
     void nextTick(() => {
-        if (document.activeElement === document.body) emit('emptyFocus');
+        if (document.activeElement !== document.body) return;
+        if (heading.value) heading.value.focus({ preventScroll: true });
+        else emit('emptyFocus');
     });
+});
+/** Waits for `work` and keeps the keyboard in this section, also when what was pressed is gone after it. */
+const hold = (work: Promise<unknown>) => void holdFocus(document.activeElement, work, [() => heading.value]);
+/** What the walk waits for before it can be shared, or is waiting for now: the first that holds. */
+const stage = computed(() => {
+    const { live } = props;
+    const { stopping, offline, sharing, owner, ownerFailed } = state.value;
+    if (stopping) return 'stopping';
+    if (offline) return 'offline';
+    if (sharing && !owner) return 'unverified';
+    if (live.uploadCandidate && i18n.has('friends.live_upload_setting') && i18n.has('friends.live_upload_once'))
+        return 'upload';
+    if (live.checkingOwner && i18n.has('friends.live_checking')) return 'checking';
+    if (live.waitingForUpload && i18n.has('friends.live_waiting')) return 'waiting';
+    return live.eligible() || ownerFailed ? null : 'unavailable';
+});
+/** Between two checks there is none for a moment, so only an answer that stands is one. */
+const answered = useSlowMapLoad(() => stage.value === 'unavailable');
+/** The same in words. They share one line, which is there from the start, so that a screen reader hears each as it comes. */
+const waiting = computed(() => {
+    switch (stage.value) {
+        case 'stopping':
+            return t('map.live.stopping');
+        case 'offline':
+            return t('friends.offline');
+        case 'unverified':
+            return t('map.live.unverified');
+        case 'upload':
+            return t('friends.live_upload_setting');
+        case 'checking':
+            return t('friends.live_checking');
+        case 'waiting':
+            return props.live.prepareFailed ? null : t('friends.live_waiting');
+        case 'unavailable':
+            return answered.value || !i18n.has('friends.live_checking')
+                ? t('friends.live_unavailable')
+                : t('friends.live_checking');
+        default:
+            return null;
+    }
 });
 const all = ref(false);
 const invalidated = ref(false);
@@ -128,15 +173,8 @@ async function confirm() {
             <AppIcon name="share-2" :size="18" />
             {{ state.owner?.active ? t('map.live.sharing') : t('map.live.share') }}
         </h2>
-        <p v-if="state.stopping" role="status">{{ t('map.live.stopping') }}</p>
-        <p v-else-if="state.offline" role="status">{{ t('friends.offline') }}</p>
-        <p v-else-if="state.sharing && !state.owner" role="status">{{ t('map.live.unverified') }}</p>
-        <template
-            v-else-if="
-                live.uploadCandidate && i18n.has('friends.live_upload_setting') && i18n.has('friends.live_upload_once')
-            "
-        >
-            <p role="status">{{ t('friends.live_upload_setting') }}</p>
+        <SaidLine :text="waiting" role="status" />
+        <template v-if="stage === 'upload' && live.uploadCandidate">
             <button
                 type="button"
                 class="btn primary"
@@ -157,12 +195,8 @@ async function confirm() {
                 <AppIcon name="sliders-horizontal" :size="16" />{{ t('friends.live_upload_settings') }}
             </button>
         </template>
-        <p v-else-if="live.checkingOwner && i18n.has('friends.live_checking')" role="status">
-            {{ t('friends.live_checking') }}
-        </p>
-        <template v-else-if="live.waitingForUpload && i18n.has('friends.live_waiting')">
+        <template v-else-if="stage === 'waiting'">
             <p v-if="live.prepareFailed" role="alert">{{ t('friends.live_upload_failed') }}</p>
-            <p v-else role="status">{{ t('friends.live_waiting') }}</p>
             <button
                 type="button"
                 class="btn primary"
@@ -176,8 +210,7 @@ async function confirm() {
                 {{ t('map.live.share') }}
             </button>
         </template>
-        <p v-else-if="!live.eligible() && !state.ownerFailed" role="status">{{ t('friends.live_unavailable') }}</p>
-        <p v-else-if="live.eligible() && !state.owner?.active && !recipients.length" class="case-note">
+        <p v-else-if="!stage && live.eligible() && !state.owner?.active && !recipients.length" class="case-note">
             {{ i18n.has('friends.live_no_friends') ? t('friends.live_no_friends') : t('friends.empty') }}
         </p>
         <PublicWalkShare
@@ -217,30 +250,35 @@ async function confirm() {
                 }}</template>
                 <AppIcon name="chevron-down" :size="16" />
             </summary>
-            <form class="comes from-above" @change="edited" @submit.prevent="confirm">
+            <form class="comes from-above" @change="edited" @submit.prevent="hold(confirm())">
                 <p v-if="state.owner?.active" class="case-note">{{ t('friends.live_replace') }}</p>
-                <label v-if="recipients.length > 1" class="row live-choice">
-                    <input
-                        v-model="all"
-                        type="checkbox"
-                        data-testid="live-all"
-                        :disabled="disabled"
-                        @change="selected = all ? [...ids] : []"
-                    />
-                    {{ t('friends.live_all') }}
-                </label>
-                <label v-for="person in recipients" :key="person.id" class="row live-choice">
-                    <input
-                        v-model="selected"
-                        type="checkbox"
-                        :data-testid="`live-recipient-${person.id}`"
-                        :value="person.id"
-                        :disabled="disabled || all"
-                    />
-                    <span class="friend-text"
-                        ><strong>{{ person.name }}</strong><small>@{{ person.username }}</small></span
-                    >
-                </label>
+                <fieldset class="live-choices">
+                    <legend class="sr-only">
+                        {{ i18n.has('friends.live_choose') ? t('friends.live_choose') : t('friends.list') }}
+                    </legend>
+                    <label v-if="recipients.length > 1" class="row live-choice">
+                        <input
+                            v-model="all"
+                            type="checkbox"
+                            data-testid="live-all"
+                            :disabled="disabled"
+                            @change="selected = all ? [...ids] : []"
+                        />
+                        {{ t('friends.live_all') }}
+                    </label>
+                    <label v-for="person in recipients" :key="person.id" class="row live-choice">
+                        <input
+                            v-model="selected"
+                            type="checkbox"
+                            :data-testid="`live-recipient-${person.id}`"
+                            :value="person.id"
+                            :disabled="disabled || all"
+                        />
+                        <span class="friend-text"
+                            ><strong>{{ person.name }}</strong><small>@{{ person.username }}</small></span
+                        >
+                    </label>
+                </fieldset>
                 <p class="friends-privacy"><AppIcon name="shield-check" :size="16" />{{ t('friends.live_consent') }}</p>
                 <button type="submit" class="btn primary" data-testid="live-confirm" :disabled="disabled || !complete">
                     {{
@@ -256,7 +294,7 @@ async function confirm() {
             v-if="state.sharing || state.working || state.stopping"
             type="button"
             class="btn danger comes"
-            @click="live.stop()"
+            @click="hold(live.stop())"
         >
             {{ t('map.live.stop') }}
         </button>
@@ -269,5 +307,5 @@ async function confirm() {
         {{ t('friends.retry') }}
     </button>
     <SaidLine :text="(state.failed || state.rendererFailed) && t('friends.live_failed')" role="status" />
-    <p v-if="state.disconnected && state.walks.length">{{ t('map.live.disconnected') }}</p>
+    <SaidLine :text="state.disconnected && state.walks.length > 0 && t('map.live.disconnected')" role="status" />
 </template>

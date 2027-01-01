@@ -26,6 +26,7 @@ const AUTH = { languages: LANGUAGES, auth: { user: MARI } };
 
 beforeEach(() => {
     inertia.reset();
+    inertia.page.props = { auth: AUTH.auth };
     localStorage.clear();
     passkeyApi.supported.mockReset().mockReturnValue(true);
     passkeyApi.login.mockReset();
@@ -88,8 +89,7 @@ describe('the door', () => {
         expect(inertia.visits[0]!.data.password).toBe('silently filled');
         expect(inertia.visits[0]!.data).not.toHaveProperty('email');
         inertia.visits[0]!.refuse({ password: 'account.error.password_wrong' });
-        await nextTick();
-        expect(password.value).toBe('');
+        await vi.waitFor(() => expect(password.value).toBe(''));
         expect(document.activeElement).toBe(password);
     });
 
@@ -104,11 +104,17 @@ describe('the door', () => {
             url: '/admin/confirm',
             data: { password: 'correct-horse' },
         });
-        expect(host.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(true);
+        // It rests, and keeps the focus: one that is `disabled` loses it.
+        const button = host.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+        expect([button.disabled, button.getAttribute('aria-disabled')]).toEqual([false, 'true']);
+        host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+        await nextTick();
+        expect(inertia.visits).toHaveLength(1);
 
         inertia.visits[0]!.refuse({ password: 'account.error.password_wrong' });
-        await nextTick();
-        expect(host.querySelector('.field-error')!.textContent).toBe(nb['account.error.password_wrong']);
+        await vi.waitFor(() =>
+            expect(host.querySelector('.field-error')?.textContent).toBe(nb['account.error.password_wrong']),
+        );
         expect(input.value).toBe('');
     });
 
@@ -165,7 +171,7 @@ describe('the door', () => {
         expect(link().textContent).toContain(nb['admin.confirm.skip']);
         button.click();
         await vi.waitFor(() =>
-            expect(host.querySelector('[role="alert"]')?.textContent).toBe(nb['account.error.passkey']),
+            expect(host.querySelector('[role="alert"]')?.textContent).toBe(nb['admin.confirm.not_added']),
         );
         button.click();
         await vi.waitFor(() =>
@@ -199,7 +205,7 @@ describe('the door', () => {
         passkeyButton(host)!.click();
 
         await vi.waitFor(() => expect(host.querySelector('[role="alert"]')?.textContent).toBe(nb[key]));
-        expect(passkeyButton(host)!.disabled).toBe(false);
+        expect(passkeyButton(host)!.getAttribute('aria-disabled')).toBe('false');
         expect(inertia.visits).toHaveLength(0);
     });
 });

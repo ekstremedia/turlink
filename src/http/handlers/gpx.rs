@@ -48,6 +48,9 @@ pub fn show(locale: Locale, tiles: Section<Tiles>) -> Page {
         "common.",
         "photos.",
         "units.",
+        // The buttons that move the map with single presses.
+        "map.pad.",
+        "map.tools.zoom_",
         "nav.home_label",
         "nav.theme_",
         "nav.about",
@@ -87,6 +90,10 @@ pub fn show(locale: Locale, tiles: Section<Tiles>) -> Page {
         "trip.page.note",
         "trip.page.remove",
         "trip.page.hint",
+        "trip.page.place_added",
+        "trip.page.place_moved",
+        "trip.page.place_changed",
+        "trip.page.removed",
     ] {
         words.insert(key, locale.t(key));
     }

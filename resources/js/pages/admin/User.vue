@@ -11,6 +11,7 @@ import AccountActions from '../../components/admin/AccountActions.vue';
 import AdminShell from '../../components/admin/AdminShell.vue';
 import AutosaveField from '../../components/admin/AutosaveField.vue';
 import AutosaveSwitch from '../../components/admin/AutosaveSwitch.vue';
+import { behindTheDoor } from '../../admin-requests';
 import { useAccountActions, useAdminDates, type Account } from '../../admin';
 import { useI18n, type LanguageLink } from '../../i18n';
 
@@ -134,21 +135,25 @@ const actions = useTemplateRef('actions');
         <template v-if="editable">
             <h2>{{ t('admin.user.actions') }}</h2>
             <div class="admin-actions">
+                <!-- By their place: the one that closed the account is the one that opens it, and keeps the focus. -->
                 <button
-                    v-for="{ action, label, danger } in actionsOf(account)"
-                    :key="action"
+                    v-for="({ action, label, danger }, place) in actionsOf(account)"
+                    :key="place"
                     type="button"
                     class="btn"
                     :class="danger ? 'danger' : 'outline'"
                     :data-action="action"
-                    :disabled="actions?.waiting === action"
+                    :aria-disabled="actions?.waiting === action"
                     @click="actions?.run(action, account)"
                 >
                     {{ label }}
                 </button>
             </div>
             <!-- A new password ends the sign-ins: the lists and counts are asked for again. -->
-            <AccountActions ref="actions" @replaced="router.reload({ only: ['account', 'counts', 'sign_ins'] })" />
+            <AccountActions
+                ref="actions"
+                @replaced="router.reload({ only: ['account', 'counts', 'sign_ins'], ...behindTheDoor() })"
+            />
         </template>
     </AdminShell>
 </template>

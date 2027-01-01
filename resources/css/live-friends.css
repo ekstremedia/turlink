@@ -27,6 +27,8 @@
     box-shadow:
         0 1px 6px #0006,
         0 0 0 6px color-mix(in srgb, var(--friend-line) 21%, transparent);
+    /* On the map, which keeps its colours where the system sets those of the page. */
+    forced-color-adjust: none;
     transition: var(--t-pane) var(--ease);
     transition-property: opacity, scale;
 }
@@ -81,6 +83,9 @@
     font-size: 12px;
 }
 
+.live-choices {
+    min-width: 0;
+}
 .live-choice {
     min-height: 44px;
     overflow-wrap: anywhere;
@@ -127,7 +132,8 @@
 .live-audience details[open] summary svg {
     transform: rotate(180deg);
 }
-.live-audience > p {
+.live-audience > p,
+.live-audience > [role='status'] > p {
     margin: 8px 0 0;
     font-size: 0.9rem;
     color: var(--muted);
@@ -293,6 +299,12 @@
         --under: 0px;
         grid-row-end: bar-end;
         padding-bottom: calc(12px + var(--safe-bottom));
+    }
+    /* In a window as low as 400 % makes it, the map would leave it a slot of one line: it has all but a strip (map.css). */
+    @media (max-height: 340px) {
+        .map-screen > .live-profile {
+            max-height: calc(100dvh - var(--nav) - var(--safe-top) - var(--under) - 32px);
+        }
     }
     /* The finder's is lighter than a floating card's own place (route-card.css), which it leaves from. */
     .map-screen > .live-profile[inert],

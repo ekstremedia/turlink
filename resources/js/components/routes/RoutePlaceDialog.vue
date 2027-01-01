@@ -9,7 +9,7 @@ import AppDialog from '../ui/AppDialog.vue';
 import AppIcon from '../ui/AppIcon.vue';
 
 const props = defineProps<{
-    place?: { name: string; kind: string; note: string | null; lat: number; lon: number };
+    place?: { name: string; kind: string; note: string | null; lang?: string; lat: number; lon: number };
 }>();
 const emit = defineEmits<{ close: []; zoom: [] }>();
 const { t, number } = useI18n();
@@ -35,7 +35,7 @@ const coordinate = (value: number) => number(value, { minimumFractionDigits: 5, 
                     {{ coordinate(shown.lat) }}° · {{ coordinate(shown.lon) }}°
                 </span>
             </div>
-            <p v-if="shown.note">{{ shown.note }}</p>
+            <p v-if="shown.note" :lang="shown.lang">{{ shown.note }}</p>
             <slot />
             <div class="route-place-actions">
                 <button type="button" class="btn primary" data-testid="route-place-zoom" @click="emit('zoom')">

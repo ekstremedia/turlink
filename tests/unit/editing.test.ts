@@ -1,6 +1,7 @@
 // The editor of the open trip over the REAL core: each action is one edit and one step of undo, what the visitor is
 // told, which point is selected and where the graph's cursor is, the keys, and what happens when nothing can be done.
 import { describe, expect, it, vi } from 'vite-plus/test';
+import { nextTick, watch } from 'vue';
 import { createEditing } from '../../resources/js/gpx/editing';
 import { nearestVertex } from '../../resources/js/gpx/hit';
 import { createI18n } from '../../resources/js/i18n';
@@ -78,7 +79,8 @@ describe('an owner correcting a recorded walk', () => {
             editing.pressTool(tool);
             expect(editing.tool.value).toBe('select');
         }
-        for (const name of ['ArrowLeft', 'Insert', 's', 'M']) expect(editing.pointKey(key({ key: name }))).toBe(false);
+        for (const name of ['Insert', 's', 'M']) expect(editing.pointKey(key({ key: name }))).toBe(false);
+        expect(await editing.nudge('west')).toBe(false);
         expect(await editing.move(7, 8, 61)).toBe(false);
         expect(await editing.reshape([{ lon: 8, lat: 61 }])).toBe(false);
         expect(await editing.drawAt(8, 61)).toBe(false);
@@ -94,8 +96,15 @@ describe('an owner correcting a recorded walk', () => {
         const removeSelected = vi.spyOn(editing, 'removeSelected').mockResolvedValue(true);
         const undo = vi.spyOn(editing, 'undo').mockResolvedValue(true);
         const redo = vi.spyOn(editing, 'redo').mockResolvedValue(true);
+        const nudge = vi.spyOn(editing, 'nudge').mockResolvedValue(true);
         expect(editing.pointKey(key({ key: 'PageDown' }))).toBe(true);
         expect(editing.selected.value).toBe(4);
+        expect(editing.pointKey(key({ key: 'ArrowLeft' }))).toBe(true);
+        expect(editing.pointKey(key({ key: 'ArrowUp', shiftKey: true }))).toBe(true);
+        expect(nudge.mock.calls).toEqual([
+            ['west', 1],
+            ['north', 10],
+        ]);
         expect(editing.pointKey(key({ key: 'Delete' }))).toBe(true);
         expect(editing.shortcut(key({ key: 'z', metaKey: true }))).toBe(true);
         expect(editing.shortcut(key({ key: 'z', ctrlKey: true, shiftKey: true }))).toBe(true);
@@ -213,17 +222,45 @@ describe('selecting a point', () => {
 });
 
 describe('saying what was done', () => {
-    it('counts a sentence equal to the last one as said again, for a live region only changes with new text', async () => {
+    it('empties the region before a sentence equal to the last one, for a live region only changes with new text', async () => {
         const { editing } = await loop();
         editing.select(20);
+        await editing.nudge('north');
+        await nextTick();
+        const sentence = editing.heard.value;
+        expect(sentence).toBe('Punkt 21 flyttet 1 m nord.');
+        const seen: string[] = [];
+        watch(editing.heard, (text) => seen.push(text), { flush: 'sync' });
 
         await editing.nudge('north');
-        const first = editing.said.value;
-        const sentence = editing.announcement.value;
-        await editing.nudge('north');
+        await nextTick();
 
-        expect(editing.announcement.value).toBe(sentence);
-        expect(editing.said.value).toBe(first + 1);
+        expect(seen).toEqual(['', sentence]);
+    });
+
+    // The number on the screen changes, and a screen reader that stands on the button is told nothing of that by itself.
+    it('says which point the next and the previous one are, and how many are selected, without writing it twice', async () => {
+        const { editing, track } = await loop();
+        editing.setOn(true);
+        const count = track().pointCount;
+        editing.select(20);
+
+        editing.step(1);
+        expect(editing.selected.value).toBe(21);
+        expect(editing.announcement.value).toBe(`Punkt 22 av ${count}`);
+        expect(editing.unseen.value).toBe(true);
+        expect(editing.pointKey(key({ key: 'PageUp' }))).toBe(true);
+        expect(editing.announcement.value).toBe(`Punkt 21 av ${count}`);
+        editing.select(0);
+        editing.step(-1);
+        expect(editing.announcement.value).toBe(`Punkt 1 av ${count}`);
+
+        editing.togglePoint(1);
+        expect(editing.announcement.value).toBe('2 valgt');
+        editing.selectPoints([4, 5, 6]);
+        expect(editing.announcement.value).toBe('3 valgt');
+        await editing.nudge('north');
+        expect(editing.unseen.value).toBe(false);
     });
 });
 

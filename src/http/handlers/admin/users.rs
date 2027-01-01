@@ -326,11 +326,11 @@ pub async fn show(
     Authenticated(admin): Authenticated<User>,
     Params(id): Params<i64>,
 ) -> laravel::Result<Page> {
-    super::title(locale, "admin.user.title");
-
     let Some(account) = accounts(&[id]).await?.pop() else {
         laravel::abort!(404);
     };
+    // Two accounts are often open side by side, so each tab says whose it is.
+    super::titled(&format!("@{} – {}", account.username, locale.t("admin.user.title")));
     // There is a row, so the number is one a `User` can hold.
     let user = User::find(id as u64).await?.or_abort(404)?;
     // A sign-in that has run out is none, whether or not the hourly prune has taken its row.
@@ -406,7 +406,8 @@ pub async fn show(
 
 /// The form that makes an account, in `locale`.
 pub async fn create(locale: Locale) -> laravel::Result<Page> {
-    super::title(locale, "admin.create.title");
+    // Not the heading's words, which are also the title of the public page for a new account.
+    super::titled(locale.t("admin.create.page_title"));
 
     Ok(inertia::render(
         "admin/UserCreate",

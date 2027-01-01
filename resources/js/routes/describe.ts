@@ -147,6 +147,11 @@ export const wayOf = ({ finish, total_m, crossing_m }: NonNullable<Unlisted['goi
     { text: finish === 'loop' ? i18n.t('routes.shape.loop') : i18n.t(`routes.finish.${finish}`) },
 ];
 
+/** One that ends within so many metres of its start is a round trip, as the core has it (`CLOSED_M` of `follow.rs`). */
+const CLOSED_M = 50;
+const comesBack = ({ start, end }: PreviewAnswer['result']) =>
+    !!start && !!end && metresBetween({ lon: start[0], lat: start[1] }, { lon: end[0], lat: end[1] }) <= CLOSED_M;
+
 /** Over this far from a start, what the distance is and is not is said too. */
 const FAR_M = 500;
 
@@ -176,7 +181,7 @@ export function goingOf(
             result.kind === 'route' ? t('map.follow.to_route', { distance }) : t('routes.start_away', { distance });
         said.push(`${text[0]!.toLocaleUpperCase()}${text.slice(1)}.`);
     }
-    if (result.finish === 'one_way') said.push(t('routes.follow.elsewhere'));
+    if (result.finish === 'one_way' && !comesBack(result)) said.push(t('routes.follow.elsewhere'));
     if (to && isFar(to, position)) said.push(t('routes.follow.far'));
     return said.join(' ');
 }
@@ -247,11 +252,12 @@ export function rowOf(result: Row, _position: Place | null, i18n: I18n) {
         id: result.id,
         title: titleOf(result, i18n),
         waiting: result.waiting,
+        // That it is the catalogue's goes without saying.
         source: result.waiting
             ? i18n.t('photos.pending')
             : result.community_revision
               ? i18n.t('routes.community.walkers')
-              : i18n.t('routes.community.catalogue'),
+              : undefined,
         contributed: !!result.community_revision,
         facts: listFacts(result, i18n),
         path: pictureOf(result.drawing),
@@ -276,6 +282,12 @@ export function basedOn(from: NonNullable<PreviewAnswer['community']>['credit'],
     return `${t('routes.community.original', { title: from.title })} · ${whose}`;
 }
 
+/**
+ * The `lang` of what a walker wrote, so that a screen reader reads it with the right voice. The best that is known is the language of
+ * the page it was written on: nothing is said where that is this page's, or is not known.
+ */
+export const langOf = (written: string | undefined, { locale }: I18n) => (written === locale ? undefined : written);
+
 /** Retain only what the route name opens. The preview and its catalogue translations can then be released. */
 export function followFacts(
     { result, community, notice }: PreviewAnswer,
@@ -294,7 +306,9 @@ export function followFacts(
             description,
             profile,
             places: places.map(({ name, kind, note }) => ({ label: name || t(`trip.story.${placeKind(kind)}`), note })),
-            notes: [basedOn(credit, t), changes, licence.replaceAll('-', ' ')].filter(Boolean),
+            changes,
+            lang: langOf(community.locale, i18n),
+            notes: [basedOn(credit, t), licence.replaceAll('-', ' ')].filter(Boolean),
         };
     }
     const { attribution, sourceDate } = creditOf(notice);

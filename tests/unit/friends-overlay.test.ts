@@ -39,18 +39,27 @@ afterEach(() => {
 
 function start() {
     const host = document.body.appendChild(document.createElement('div'));
+    Object.defineProperties(host, { clientWidth: { value: 800 }, clientHeight: { value: 600 } });
+    const canvas = host.appendChild(document.createElement('canvas'));
+    canvas.tabIndex = 0;
     const sources = new Set(['position-ring']);
     const map = {
         getContainer: () => host,
         getSource: (id: string) => sources.has(id) || undefined,
         addSource: (id: string) => sources.add(id),
         removeSource: (id: string) => sources.delete(id),
-        getLayer: (id: string) => sources.has(id),
+        getLayer: (id: string) => id === 'poi' || sources.has(id),
         isSourceLoaded: vi.fn(() => true),
         removeLayer: vi.fn(),
         addLayer: vi.fn(),
         setPaintProperty: vi.fn(),
         fitBounds: vi.fn(),
+        // The names on the map: one a step to the north of the friend.
+        project: ([lon, lat]: [number, number]) => ({ x: lon, y: lat }),
+        queryRenderedFeatures: () => [
+            { geometry: { type: 'Point', coordinates: [8.3, 61.61] }, properties: { name: 'Gjendebu' } },
+        ],
+        getCanvas: () => canvas,
         on: vi.fn(),
         off: vi.fn(),
     };
@@ -86,6 +95,7 @@ function start() {
         focused: null as LiveWalk | null,
         camera: null as Trail | null,
         hidden: new Map(),
+        place: null as LiveFriends['state']['place'],
     });
     const model = { state, allowed: () => true, idle: () => true, fitted: vi.fn(), rendererFailure: vi.fn() };
     const stop = overlay(
@@ -120,6 +130,39 @@ it('the card says that the connection is gone only while it is', () => {
     expect(said()).toContain('map.live.disconnected');
     state.disconnected = false;
     expect(said()).not.toContain('map.live.disconnected');
+});
+
+it('gives the focus to the map when the marker that has it goes, and takes it from nobody else', () => {
+    for (const away of ['walks', 'concealed'] as const) {
+        const { state, dot } = start();
+        dot()!.focus();
+        expect(document.activeElement).toBe(dot());
+        if (away === 'walks') state.walks = [];
+        else state.concealed = true;
+        expect(document.activeElement!.tagName).toBe('CANVAS');
+        document.body.innerHTML = '';
+    }
+    const { state } = start();
+    const elsewhere = document.body.appendChild(document.createElement('button'));
+    elsewhere.focus();
+    state.walks = [];
+    expect(document.activeElement).toBe(elsewhere);
+});
+
+it('says where the chosen friend is among the names, anew only when the friend has come some way', () => {
+    const { state, one } = start();
+    expect(state.place).toBeNull();
+    state.focused = one;
+    expect(state.place).toMatchObject({ source: 's', at: [8.3, 61.6], near: { name: 'Gjendebu' } });
+    expect(state.place!.near!.awayM).toBeCloseTo(1112, 0);
+    const step = (lat: number) =>
+        (state.walks = [{ ...one, position: { ...one.position!, lat }, projection_version: 2 }]);
+    step(61.6001);
+    expect(state.place!.at[1]).toBe(61.6);
+    step(61.602);
+    expect(state.place!.at[1]).toBe(61.602);
+    state.focused = null;
+    expect(state.place).toBeNull();
 });
 
 it('a friend who stops sharing fades off the map, and is out of reach meanwhile', async () => {

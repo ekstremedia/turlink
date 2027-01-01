@@ -4,6 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { defineComponent, h, shallowRef } from 'vue';
+import MapPad from '../../resources/js/components/map/MapPad.vue';
 import PublicWalkMap from '../../resources/js/components/PublicWalkMap.vue';
 import { forgetStyle } from '../../resources/js/gpx/map-style';
 import type { XY } from '../../resources/js/trips/public-walk';
@@ -30,6 +31,11 @@ vi.mock('maplibre-gl', () => ({
         layers: Array<{ id: string; layout: Record<string, unknown> }> = [];
         removed = 0;
         refreshTiles = vi.fn();
+        panBy = vi.fn();
+        easeTo = vi.fn();
+        zoomIn = vi.fn();
+        bearing = 0;
+        getBearing = () => this.bearing;
         fitBounds = vi.fn();
         constructor(readonly options: { container: HTMLElement; style: any }) {
             if (!library.webgl) {
@@ -72,6 +78,16 @@ vi.mock('maplibre-gl', () => ({
         setLayoutProperty = (id: string, name: string, value: unknown) =>
             void (this.getLayer(id)!.layout[name] = value);
         setFilter() {}
+        getSprite = () => [];
+        getContainer = () => ({ clientWidth: 800, clientHeight: 600 });
+        project = ([lon, lat]: [number, number]) => ({ x: lon, y: lat });
+        queryRenderedFeatures = () =>
+            this.names.map(([name, lon, lat]) => ({
+                geometry: { type: 'Point', coordinates: [lon, lat] },
+                properties: { name },
+            }));
+        /** The names that can be read on it. */
+        names: Array<[string, number, number]> = [];
         getZoom = () => 12;
         getMinZoom = () => 0;
         getMaxZoom = () => 20;
@@ -157,6 +173,118 @@ afterEach(() => {
     unmountPages();
     vi.unstubAllGlobals();
     vi.useRealTimers();
+});
+
+describe('the words about the map', () => {
+    const about = (host: HTMLElement) =>
+        host.querySelector('[data-testid="walk-map-about"]')!.textContent!.replace(/\s+/g, ' ');
+    const at = (lat: number, lon = 10) => ({ lon, lat, t: 1 });
+    const route: XY[][] = [
+        [
+            [10, 60],
+            [10, 60.02],
+        ],
+    ];
+
+    it('say where the walker is by the nearest name and on the planned route, anew only after some way', async () => {
+        const position = shallowRef<ReturnType<typeof at> | undefined>(at(60.005));
+        const host = mountPage(
+            defineComponent(
+                () => () =>
+                    h(PublicWalkMap as never, {
+                        full: false,
+                        tilesUrl: '/tiles',
+                        route,
+                        lines: lines.value,
+                        position: position.value,
+                    }),
+            ),
+        );
+        const map = await shown(host);
+        expect(about(host)).toBe(
+            'Siste posisjon er 60,005° nord og 10° øst. Den er på den planlagte ruten, 560 m av 2,2 km.',
+        );
+        map.names = [
+            ['Langt unna', 10, 60.5],
+            ['Gjendebu', 10, 60.006],
+        ];
+        map.emit('idle');
+        await nextTick();
+        const near = 'Siste posisjon er 110 m fra Gjendebu, det nærmeste navnet på kartet.';
+        expect(about(host)).toBe(`${near} Den er på den planlagte ruten, 560 m av 2,2 km.`);
+
+        position.value = at(60.0052);
+        await nextTick();
+        expect(about(host)).toContain(near);
+        // Off the route, which is told at once.
+        position.value = at(60.0052, 10.0012);
+        await nextTick();
+        expect(about(host)).toContain('fra den planlagte ruten.');
+        // No region that is read out by itself.
+        expect(host.querySelector('[data-testid="walk-map-about"]')!.closest('[role=status], [aria-live]')).toBeNull();
+
+        position.value = undefined;
+        await nextTick();
+        expect(about(host)).toBe(nb['walk.place.none']);
+    });
+});
+
+describe('the buttons that move the map with single presses', () => {
+    beforeEach(() => {
+        localStorage.clear();
+        // The reset of the modules would give them another page's words.
+        vi.doMock('../../resources/js/components/map/MapPad.vue', () => ({ default: MapPad }));
+    });
+    afterEach(() => localStorage.clear());
+    const pad = (host: HTMLElement) => host.querySelector<HTMLElement>('[data-testid="map-pad"]');
+    const push = (host: HTMLElement, key: keyof typeof nb) =>
+        pad(host)!.querySelector<HTMLElement>(`[aria-label="${nb[key]}"]`)!.click();
+
+    it('come from the layers, move the map as the visitor would, and are remembered', async () => {
+        const host = mount();
+        const map = await shown(host);
+        // As high as the smallest map that has room for them beside its tools.
+        Object.defineProperty(host.querySelector('.walk-canvas')!, 'clientHeight', { value: 202 });
+        expect(pad(host)).toBeNull();
+        press(host, 'walk-layers');
+        await nextTick();
+        expect(host.querySelector('[data-testid="walk-pad"]')!.getAttribute('aria-checked')).toBe('false');
+        press(host, 'walk-pad');
+        await vi.waitFor(() => expect(pad(host)).not.toBeNull());
+        // The menu would lie over them.
+        expect(host.querySelector('[data-testid="walk-layers"]')!.getAttribute('aria-expanded')).toBe('false');
+        expect(JSON.parse(localStorage.getItem('turlink-record')!).pad).toBe(true);
+
+        push(host, 'map.pad.right');
+        // With an event of its own, so that the map lets go of the walker as after a drag.
+        expect(map.panBy).toHaveBeenCalledWith([200, 0], expect.anything(), { originalEvent: expect.any(Event) });
+        push(host, 'map.pad.turn_left');
+        expect(map.easeTo.mock.calls[0]).toEqual([
+            expect.objectContaining({ bearing: 45 }),
+            { originalEvent: expect.any(Event) },
+        ]);
+        push(host, 'map.tools.zoom_in');
+        expect(map.zoomIn).toHaveBeenCalledOnce();
+        map.bearing = 45;
+        map.emit('rotate');
+        await nextTick();
+        expect(pad(host)!.querySelector<HTMLElement>('.map-needle')!.style.rotate).toBe('-45deg');
+
+        unmountPages();
+        const again = mount();
+        await vi.waitFor(() => expect(pad(again)).not.toBeNull());
+    });
+
+    it('open full screen where the map is too low for them', async () => {
+        const onFull = vi.fn();
+        const host = mount({ 'onUpdate:full': onFull });
+        await shown(host);
+        Object.defineProperty(host.querySelector('.walk-canvas')!, 'clientHeight', { value: 116 });
+        press(host, 'walk-layers');
+        await nextTick();
+        press(host, 'walk-pad');
+        expect(onFull).toHaveBeenCalledExactlyOnceWith(true);
+    });
 });
 
 describe('a first load that was lost', () => {

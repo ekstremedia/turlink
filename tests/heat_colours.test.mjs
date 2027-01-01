@@ -52,20 +52,49 @@ test('the CIEDE2000 calculation agrees with the standard worked example', () => 
     assert.equal(difference([50, 2.6772, -79.7751], [50, 0, -82.7485]).toFixed(4), '2.0425');
 });
 
-test('every heat stop stays distinct from the routes and roads on the outdoor map', () => {
-    const tokens = Object.fromEntries(
-        [...read('resources/css/map-tokens.css').matchAll(/--heat-([\w-]+): (#[\da-f]{6});/g)].map(([, name, hex]) => [
-            name,
-            rgb(hex),
-        ]),
+const tokens = Object.fromEntries(
+    [...read('resources/css/map-tokens.css').matchAll(/--heat-([\w-]+): (#[\da-f]{6});/g)].map(([, name, hex]) => [
+        name,
+        rgb(hex),
+    ]),
+);
+const scale = ['low', 'two', 'three', 'mid', 'six', 'eight', 'high'];
+
+/** The relative luminance of WCAG 2. */
+const luminance = (colour) =>
+    colour
+        .map((value) => value / 255)
+        .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+        .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
+const contrast = (one, other) => {
+    const [dark, light] = [luminance(one), luminance(other)].sort((a, b) => a - b);
+    return (light + 0.05) / (dark + 0.05);
+};
+
+test('the heat scale can be read without its hues: each step is lighter, and its ends are 3:1 apart', () => {
+    const lightness = scale.map((name) => lab(tokens[name])[0]);
+    for (const [i, value] of lightness.slice(1).entries())
+        assert.ok(value - lightness[i] >= 3, `${scale[i + 1]} is ${value - lightness[i]} lighter than ${scale[i]}`);
+    const ends = contrast(tokens.low, tokens.high);
+    assert.ok(ends >= 3, `the ends: ${ends}`);
+    // The ground of the outdoor map, which both ends are drawn on.
+    const paper = rgb('#f3f1ea');
+    for (const name of scale) assert.ok(contrast(tokens[name], paper) >= 3, `${name} on the ground`);
+    const legend = /^\.heat-legend::before \{[^}]*\}/m.exec(read('resources/css/map.css'))[0];
+    assert.deepEqual(
+        [...legend.matchAll(/var\(--heat-(\w+)\),?\n/g)].map(([, name]) => name),
+        scale,
     );
+});
+
+test('every heat stop stays distinct from the routes and roads on the outdoor map', () => {
     const layers = JSON.parse(read('public/map/outdoor.json')).layers;
     const fill = layers.find(({ id }) => id === 'landcover').paint['fill-color'];
     const ground = fill.filter((value) => typeof value === 'string' && value.startsWith('#'));
     const roads = layers.filter(({ id }) => /^road-.*-fill$/.test(id)).map(({ paint }) => rgb(paint['line-color']));
     assert.ok(tokens.route, 'the route colour beneath the heatmap is defined');
     const routes = ground.flatMap((hex) => [0.78, 0.9].map((alpha) => over(tokens.route, rgb(hex), alpha)));
-    const stops = ['low', 'two', 'three', 'mid', 'six', 'eight', 'high'].map((name) => lab(tokens[name]));
+    const stops = scale.map((name) => lab(tokens[name]));
     const minimum = (colours) =>
         Math.min(...colours.flatMap((colour) => stops.map((stop) => difference(lab(colour), stop))));
     const route = minimum(routes);

@@ -10,11 +10,13 @@ import {
     onMounted,
     ref,
     shallowRef,
+    useId,
     useTemplateRef,
     watch,
 } from 'vue';
-import { useAdminDates } from '../../admin';
-import { adminRequest, LINE_TIMEOUT_MS } from '../../admin-requests';
+import { heldVisit } from '../../account';
+import { useAdminDates, usePinnedHeight } from '../../admin';
+import { adminRequest, behindTheDoor, LINE_TIMEOUT_MS } from '../../admin-requests';
 import AdminShell from '../../components/admin/AdminShell.vue';
 import AdminTable from '../../components/admin/AdminTable.vue';
 import PreviewMap from '../../route-library/PreviewMap.vue';
@@ -38,6 +40,9 @@ interface Row {
     report: string | null;
     photo?: string;
     place_kind?: string;
+    /** What the sender says the photo shows. Sent back with an approval, which is refused if it has changed since. */
+    description?: string;
+    has_photo_texts?: boolean;
     route_id: string;
     revision: number | null;
     title: string;
@@ -61,6 +66,8 @@ interface Detail {
     route?: Proposal;
     previous: Proposal | null;
     published: number | null;
+    /** What the photos sent in with this version are said to show. They are published with the route. */
+    photo_texts?: string[] | null;
     terms: string;
     agreed: string;
     report?: {
@@ -111,8 +118,23 @@ const columns = computed(() => [
 const selected = ref<number[]>([]);
 const title = (row: Row) =>
     row.report ? t(`admin.reviews.category.${row.title}`) : row.title || t('admin.reviews.photo');
-const selectable = (row: Row) => !row.report && row.status === 'pending';
-const checked = (row: Row) => selectable(row) && row.reviewed;
+/** The marker a photo is sent in for, in words. */
+const markerOf = (row: Row) =>
+    row.place_kind && `${t('admin.reviews.marker_photo')} · ${t(`trip.story.${placeKind(row.place_kind)}`)}`;
+/** What tells the boxes of one route from each other: a photo and what it is for and shows, or which version, who sent it and when. */
+const detailOf = (row: Row) =>
+    [
+        row.photo
+            ? markerOf(row) || t('admin.reviews.photo')
+            : t('admin.reviews.version', { n: number(row.revision ?? 1) }),
+        row.photo && row.description,
+        row.username && '@' + row.username,
+        moment(row.created_at),
+    ]
+        .filter(Boolean)
+        .join(' · ');
+const selectable = (row: Row) => !row.report && !row.has_photo_texts && row.status === 'pending';
+const checked = (row: Row) => !row.report && row.status === 'pending' && row.reviewed;
 const picked = computed(() => props.rows.filter((row) => selectable(row) && selected.value.includes(row.id)));
 const canSelect = computed(() => props.rows.some(selectable));
 const bulk = ref(false);
@@ -134,6 +156,9 @@ const { shown: counted, leaving: unpicked } = useLeaving(
     useTemplateRef<HTMLElement>('selection'),
     () => field.value,
 );
+/** The pinned answers under a photo. What gets the focus is scrolled clear of them, however many rows their buttons need (WCAG 2.4.11). */
+const answers = useTemplateRef<HTMLElement>('answers');
+usePinnedHeight(answers, '--answers', (bar) => bar.closest('dialog'));
 // A restored pin stays pending until the placement tool checks the current route revision.
 const correction = ref<{ along_m: number; revision: string } | null>(null);
 const pendingPin = ref<typeof correction.value>(null);
@@ -144,6 +169,7 @@ const explaining = ref<'reject' | 'remove' | null>(null);
 const message = ref<HTMLTextAreaElement>();
 let reasonButton: HTMLButtonElement | null = null;
 const expires = ref('');
+/** A decision is out. The button that sent it only rests (`aria-disabled`), so that it has the focus if it is refused. */
 const busy = ref(false);
 const error = ref('');
 const result = ref('');
@@ -202,10 +228,26 @@ function discard() {
 }
 
 const search = ref(props.filters.q);
+const fieldId = useId();
 let timer: ReturnType<typeof setTimeout> | undefined;
 let asked = props.filters;
 const life = new AbortController();
-const queueFields = ['rows', 'total', 'page', 'pages', 'filters', 'pending_reviews'];
+/** Asks for the queue again. The row that has the focus may be decided by now: on to the field that chooses what to see. */
+function reloadQueue() {
+    const held = heldVisit([() => field.value, '[data-list-start]']);
+    return new Promise<void>((resolve) =>
+        router.reload({
+            only: ['rows', 'total', 'page', 'pages', 'filters', 'pending_reviews'],
+            showProgress: false,
+            ...behindTheDoor(),
+            onStart: held.onStart,
+            onFinish: () => {
+                held.onFinish();
+                resolve();
+            },
+        }),
+    );
+}
 async function watchQueue(id: number) {
     const [{ listen }, { createAccountApi }] = await Promise.all([
         import('../../record/updates'),
@@ -220,9 +262,7 @@ async function watchQueue(id: number) {
         active,
         async (fresh) => {
             if (!fresh() || busy.value || search.value.trim() !== props.filters.q) return;
-            await new Promise<void>((resolve) =>
-                router.reload({ only: queueFields, showProgress: false, onFinish: () => resolve() }),
-            );
+            await reloadQueue();
         },
         { viewer: id, cost: () => 1, pollLists: true },
     );
@@ -248,12 +288,12 @@ watch(
 watch(
     () => props.rows,
     (rows, previous) => {
-        // A photo's table key is its page position. Keep the selection attached to its UUID.
+        // A photo's table key is its page position. Keep a selection only while its UUID and text still match.
         const prior = selected.value.length;
         selected.value = selected.value.flatMap((id) => {
             const old = previous.find((row) => row.id === id);
             const next = rows.find((row) => selectable(row) && (old?.photo ? row.photo === old.photo : row.id === id));
-            return next ? [next.id] : [];
+            return next && next.description === old?.description ? [next.id] : [];
         });
         const open = current.value;
         if (
@@ -298,6 +338,7 @@ function visit(filters: Partial<Filters>, replace = false) {
             preserveState: true,
             preserveScroll: true,
             only: ['rows', 'total', 'page', 'pages', 'filters', 'languages', 'pending_reviews'],
+            ...behindTheDoor(() => visit(filters, replace)),
         },
     );
 }
@@ -313,6 +354,7 @@ function close() {
 }
 /** What went wrong stays in the dialog while it goes, and the next one that opens begins without it. */
 function openBulk(decline = false) {
+    if (current.value) dismiss();
     restore(decline ? 'decline:' + picked.value.map(decisionKey).sort().join(',') : '');
     declining.value = decline;
     error.value = '';
@@ -339,6 +381,8 @@ function otherLine({ seen, shown, gone }: NonNullable<Detail['line']>, row: Row)
 }
 async function inspect(row: Row) {
     clearTimeout(timer);
+    // The browser tells that a dialog is closed after the next key: the list's would take this one with it.
+    if (bulk.value) dismiss();
     error.value = '';
     result.value = '';
     current.value = row;
@@ -417,12 +461,21 @@ async function decide(action: 'approve' | 'reject' | 'remove' | 'resolve') {
     const reasonText = item?.report || action === 'reject' || action === 'remove' ? reason.value.trim() || null : null;
     const endpoint = item?.photo ? 'photos' : item?.report ? 'reports' : 'routes';
     const payload = item?.photo
-        ? { id: item.photo, action, reason: reasonText, ...(action === 'approve' ? correction.value : null) }
+        ? {
+              id: item.photo,
+              action,
+              reason: reasonText,
+              description: item.description,
+              ...(action === 'approve' ? correction.value : null),
+          }
         : item?.report
           ? { id: item.report, action, reason: reasonText, expires_on: expires.value || null }
           : {
                 ids: item ? [item.id] : picked.value.filter((row) => !row.photo).map((row) => row.id),
                 photos: item ? undefined : picked.value.flatMap((row) => (row.photo ? [row.photo] : [])),
+                descriptions: item
+                    ? undefined
+                    : picked.value.flatMap((row) => (row.photo ? [row.description ?? ''] : [])),
                 action: item ? action : action === 'approve' ? 'approve_selected' : 'reject_selected',
                 reason: reasonText,
                 published: action === 'remove' ? detail.value?.published : null,
@@ -446,7 +499,7 @@ async function decide(action: 'approve' | 'reject' | 'remove' | 'resolve') {
         // The button that opened the dialog goes with what was picked.
         void nextTick(() => field.value?.focus());
     }
-    router.reload({ only: queueFields });
+    void reloadQueue();
 }
 </script>
 
@@ -457,30 +510,35 @@ async function decide(action: 'approve' | 'reject' | 'remove' | 'resolve') {
             t('admin.reviews.all_routes')
         }}</Link>
         <form v-if="!linkedRoute" class="admin-search review-search" role="search" @submit.prevent="visit({}, true)">
-            <input
-                :value="search"
-                type="search"
-                name="q"
-                maxlength="100"
-                autocomplete="off"
-                :aria-label="t('admin.reviews.search')"
-                :placeholder="t('admin.reviews.search')"
-                @input="typed"
-            />
-            <select
-                ref="field"
-                :aria-label="t('admin.reviews.status')"
-                :value="filters.status"
-                @change="visit({ status: ($event.target as HTMLSelectElement).value })"
-            >
-                <option
-                    v-for="state in ['pending', 'accepted', 'rejected', 'resolved', 'removed', 'all']"
-                    :key="state"
-                    :value="state"
+            <div>
+                <label :for="`${fieldId}-search`">{{ t('admin.reviews.search') }}</label>
+                <input
+                    :id="`${fieldId}-search`"
+                    :value="search"
+                    type="search"
+                    name="q"
+                    maxlength="100"
+                    autocomplete="off"
+                    @input="typed"
+                />
+            </div>
+            <div>
+                <label :for="`${fieldId}-status`">{{ t('admin.reviews.status') }}</label>
+                <select
+                    :id="`${fieldId}-status`"
+                    ref="field"
+                    :value="filters.status"
+                    @change="visit({ status: ($event.target as HTMLSelectElement).value })"
                 >
-                    {{ t(`admin.reviews.state.${state}`) }}
-                </option>
-            </select>
+                    <option
+                        v-for="state in ['pending', 'accepted', 'rejected', 'resolved', 'removed', 'all']"
+                        :key="state"
+                        :value="state"
+                    >
+                        {{ t(`admin.reviews.state.${state}`) }}
+                    </option>
+                </select>
+            </div>
             <div v-if="counted !== null" ref="selection" class="review-selection comes" :inert="unpicked">
                 <button type="button" data-testid="review-clear" class="btn outline" @click="selected = []">
                     <AppIcon name="x" :size="16" />{{ t('admin.reviews.clear') }}
@@ -530,7 +588,8 @@ async function decide(action: 'approve' | 'reject' | 'remove' | 'resolve') {
             :empty="linkedRoute ? t('admin.reviews.unavailable') : t('admin.reviews.empty')"
             :href="(page: number) => address(filters, page)"
             :selectable="canSelect ? selectable : undefined"
-            :select-label="(row: Row) => t('admin.reviews.select', { title: row.title })"
+            :select-label="(row: Row) => t('admin.reviews.select', { title: title(row) })"
+            :select-detail="detailOf"
             @sort="
                 (sort: string) => visit({ sort, dir: sort === filters.sort && filters.dir === 'asc' ? 'desc' : 'asc' })
             "
@@ -549,12 +608,15 @@ async function decide(action: 'approve' | 'reject' | 'remove' | 'resolve') {
                         <span>{{ title(row) }}</span>
                         <small v-if="row.place_kind" class="review-marker">
                             <PlaceIcon :kind="row.place_kind" badge />
-                            {{ t('admin.reviews.marker_photo') }} · {{ t(`trip.story.${placeKind(row.place_kind)}`) }}
+                            {{ markerOf(row) }}
                         </small>
+                        <small v-if="row.description">{{ row.description }}</small>
                     </span>
                 </button>
                 <small v-if="row.report">{{ t('admin.reviews.report') }}</small>
-                <small v-else-if="row.revision">{{ t('admin.reviews.version', { n: number(row.revision) }) }}</small>
+                <small v-else-if="row.revision" class="review-version">{{
+                    t('admin.reviews.version', { n: number(row.revision) })
+                }}</small>
             </template>
             <template #username="{ row }">
                 <a
@@ -597,6 +659,7 @@ async function decide(action: 'approve' | 'reject' | 'remove' | 'resolve') {
                     :key="inspection"
                     :photo="seen.photo"
                     :place-kind="seen.place_kind"
+                    :description="seen.description"
                     :route="seen.route_id"
                     :title="title(seen)"
                 >
@@ -633,21 +696,23 @@ async function decide(action: 'approve' | 'reject' | 'remove' | 'resolve') {
                         <button
                             type="button"
                             class="btn danger"
-                            :disabled="busy || !reason.trim()"
+                            :disabled="!reason.trim()"
+                            :aria-disabled="busy"
                             @click="decide('reject')"
                         >
                             {{ t('admin.reviews.reject') }}
                         </button>
                     </div>
                 </div>
-                <div :hidden="!!explaining" class="review-actions">
+                <div ref="answers" :hidden="!!explaining" class="review-actions">
                     <button type="button" class="btn outline" :disabled="busy" @click="explain('reject', $event)">
                         {{ t('admin.reviews.reject') }}
                     </button>
                     <button
                         type="button"
                         class="btn primary"
-                        :disabled="busy || !!pendingPin"
+                        :disabled="!!pendingPin"
+                        :aria-disabled="busy"
                         @click="decide('approve')"
                     >
                         {{ t(correction === null ? 'admin.reviews.approve' : 'admin.reviews.save_pin') }}
@@ -680,7 +745,7 @@ async function decide(action: 'approve' | 'reject' | 'remove' | 'resolve') {
                         v-else-if="detail.adminId"
                         class="btn outline review-editor"
                         type="button"
-                        :disabled="busy"
+                        :aria-disabled="busy"
                         @click="editCopy(seen, detail.adminId)"
                     >
                         <AppIcon name="pencil" :size="16" />{{ t('admin.reviews.copy') }}
@@ -693,6 +758,9 @@ async function decide(action: 'approve' | 'reject' | 'remove' | 'resolve') {
                     :base-revision="detail.base_revision"
                     :tiles-url="tilesUrl"
                 >
+                    <p v-for="(text, i) in detail.photo_texts ?? []" :key="i" class="review-prose">
+                        {{ t('admin.reviews.photo') }} · {{ text }}
+                    </p>
                     <p>{{ t('admin.reviews.terms', { version: detail.terms, when: moment(detail.agreed) }) }}</p>
                     <p v-if="seen.approved_by">
                         {{ t('admin.reviews.approved_by', { name: '@' + seen.approved_by }) }}
@@ -820,7 +888,8 @@ async function decide(action: 'approve' | 'reject' | 'remove' | 'resolve') {
                             <button
                                 type="button"
                                 class="btn danger"
-                                :disabled="busy || !reason.trim()"
+                                :disabled="!reason.trim()"
+                                :aria-disabled="busy"
                                 @click="decide(explaining)"
                             >
                                 {{ explaining === 'reject' ? t('admin.reviews.reject') : t('admin.reviews.remove') }}
@@ -836,7 +905,7 @@ async function decide(action: 'approve' | 'reject' | 'remove' | 'resolve') {
                                 "
                                 type="button"
                                 class="btn primary"
-                                :disabled="busy"
+                                :aria-disabled="busy"
                                 @click="decide('approve')"
                             >
                                 {{ t('admin.reviews.approve') }}
@@ -854,7 +923,7 @@ async function decide(action: 'approve' | 'reject' | 'remove' | 'resolve') {
                             v-if="seen.report && ['pending', 'accepted'].includes(seen.status)"
                             type="button"
                             class="btn outline"
-                            :disabled="busy"
+                            :aria-disabled="busy"
                             @click="decide('resolve')"
                         >
                             {{ t(seen.status === 'accepted' ? 'admin.reviews.close_report' : 'admin.reviews.resolve') }}
@@ -871,7 +940,11 @@ async function decide(action: 'approve' | 'reject' | 'remove' | 'resolve') {
                     </div>
                 </div>
             </template>
-            <p v-else-if="!error" role="status">{{ t('admin.reviews.loading') }}</p>
+            <SaidLine
+                :text="seen && !seen.photo && !detail && !error && t('admin.reviews.loading')"
+                role="status"
+                class="inert:absolute"
+            />
             <SaidLine :text="error" role="alert" />
         </AppDialog>
         <AppDialog
@@ -901,6 +974,7 @@ async function decide(action: 'approve' | 'reject' | 'remove' | 'resolve') {
                             }}{{ t('admin.reviews.version', { n: number(row.revision) }) }}</template
                         >
                     </small>
+                    <small v-if="row.description">{{ row.description }}</small>
                     <span v-if="row.reports_lost" class="review-warning">{{
                         t('admin.reviews.reports_lost', { count: number(row.reports_lost) })
                     }}</span>
@@ -921,7 +995,8 @@ async function decide(action: 'approve' | 'reject' | 'remove' | 'resolve') {
                     type="button"
                     class="btn"
                     :class="declining ? 'danger' : 'primary'"
-                    :disabled="busy || !picked.length || (declining && (!photosOnly || !reason.trim()))"
+                    :disabled="!picked.length || (declining && (!photosOnly || !reason.trim()))"
+                    :aria-disabled="busy"
                     @click="decide(declining ? 'reject' : 'approve')"
                 >
                     {{ t(declining ? 'admin.reviews.reject' : 'admin.reviews.approve') }}

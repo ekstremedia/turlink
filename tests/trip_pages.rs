@@ -9,6 +9,8 @@
 
 mod support;
 
+use app::support::Locale;
+use laravel::db;
 use laravel::testing::prelude::*;
 use laravel::time::ToSpan;
 use serde_json::json;
@@ -372,16 +374,15 @@ async fn the_trip_pages_send_no_text_of_a_drawn_route(app: Application) -> larav
 #[laravel::test]
 async fn the_trip_pages_stay_small_in_every_language(app: Application) -> laravel::Result<()> {
     // Both pages carry the retry and failure messages for the view and story, even when the view never loads.
-    // Measured after `npm run build`: 17,082 / 17,083 / 17,086 / 18,061 bytes for the owner's page and
-    // 10,465 / 10,469 / 10,570 / 11,032 for the code's; each pin is that and half a per cent.
-    // The owner's page was 16,947 / 16,947 / 16,954 / 17,928. It grew by the photo button's two texts (`photos.`, 66
-    // bytes) and one more preloaded chunk (`dispatch`, 69). The Norwegian address adds nothing: `/turer/` is as long as
-    // `/trips/`.
+    // Measured after `npm run build`: 17,739 / 17,736 / 17,664 / 18,750 bytes for the owner's page and
+    // 10,872 / 10,876 / 10,938 / 11,471 for the code's; each pin is that and half a per cent.
+    // Both were some 400 bytes less. They grew by the names of the buttons that move, turn and zoom the map (`map.pad.`,
+    // `map.tools.zoom_`), and the owner's page also by what is said of a missing name, of a place and of a link that is withdrawn.
     const PINS: [(&str, usize, usize); 4] = [
-        ("", 17_168, 10_518),
-        ("/nn", 17_169, 10_522),
-        ("/en", 17_172, 10_623),
-        ("/es", 18_152, 11_088),
+        ("", 17_828, 10_926),
+        ("/nn", 17_825, 10_930),
+        ("/en", 17_752, 10_992),
+        ("/es", 18_844, 11_528),
     ];
     let site = Site::on(&app, Mount::Account);
     let owner = site.person("mari").await?;
@@ -418,18 +419,37 @@ async fn the_trip_pages_of_the_four_languages_name_themselves_in_the_head(app: A
     let site = Site::on(&app, Mount::Account);
     let owner = site.person("mari").await?;
     let uuid = site.ended_walk(&owner, 30).await;
+    site.patch(
+        &owner,
+        &format!("/trips/{uuid}"),
+        json!({ "name": "Over <Storetoppen>" }),
+    )
+    .await
+    .assert_ok();
     let made = site
         .post(&owner, &format!("/trips/{uuid}/shares"), json!({ "kind": "link" }))
         .await;
     let code = made.json()["shares"][0]["code"].as_str().unwrap().to_owned();
 
     for (prefix, lang) in LANGUAGES {
+        // The walk's name tells the owner's open walks apart. It is nobody else's to read in a tab or a history.
         let owned = app.get(format!("{prefix}/turer/{uuid}")).acting_as(&owner.user).await;
         owned.assert_see_html(&format!(r#"<html lang="{lang}" data-theme="dark">"#));
+        owned.assert_see_html("<title data-inertia=\"title\">Over &lt;Storetoppen&gt; · TurLink</title>");
         let shared = site.page(&format!("{prefix}/t/{code}")).await;
         shared.assert_see_html(&format!(r#"<html lang="{lang}" data-theme="dark">"#));
-        shared.assert_see("<title data-inertia=\"title\">");
+        let title = Locale::from_code(lang).unwrap().t("share.page.title");
+        shared.assert_see_html(&format!("<title data-inertia=\"title\">{title} · TurLink</title>"));
     }
+
+    // Without a name it says what it is.
+    db::query!("UPDATE trips SET name = NULL WHERE uuid = {uuid}::uuid")
+        .update()
+        .await?;
+    app.get(format!("/en/turer/{uuid}"))
+        .acting_as(&owner.user)
+        .await
+        .assert_see_html("<title data-inertia=\"title\">Trip · TurLink</title>");
 
     Ok(())
 }
@@ -458,13 +478,18 @@ async fn walk_tools_have_their_own_cacheable_texts(app: Application) -> laravel:
             "walk.edit.translate",
             "gpx.edit.trim_end",
             "gpx.edit.undo",
+            "gpx.edit.step_change",
+            "gpx.edit.nudge.north",
+            "gpx.edit.done.nudge",
+            "gpx.edit.direction.west",
         ] {
             assert!(words[key].is_string());
             assert_eq!(words[key], all[key]);
         }
         assert!(words.get("gpx.edit.tool.draw").is_none());
         assert!(words.get("gpx.edit.tool.freehand").is_none());
-        assert!(response.text().len() < 2800);
+        // 300 bytes more than before the keys and the buttons that move a point, and what is said when it has moved.
+        assert!(response.text().len() < 3100);
     }
     Ok(())
 }

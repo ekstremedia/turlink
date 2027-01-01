@@ -85,6 +85,12 @@ struct Row {
     photo: Option<Uuid>,
     #[serde(skip_serializing_if = "Option::is_none")]
     place_kind: Option<String>,
+    /// What the sender says the photo shows. The decision sends it back, so that nobody publishes words they never saw.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    description: Option<String>,
+    /// A reviewer must open this version to read the descriptions that would be published with it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    has_photo_texts: Option<bool>,
     route_id: Uuid,
     title: String,
     username: Option<String>,
@@ -201,6 +207,10 @@ pub async fn index(
         )
         SELECT coalesce(i.id, -pos) AS id, report, photo, route_id, title, username, status, revision, i.created_at, total,
                (SELECT f.place_kind FROM route_photos f WHERE f.id=i.photo) AS place_kind,
+               (SELECT f.description FROM route_photos f WHERE f.id=i.photo) AS description,
+               CASE WHEN i.status = 'pending' AND i.id IS NOT NULL AND EXISTS (
+                   SELECT FROM route_photos p WHERE p.edition = i.id AND p.review IS NULL AND p.description IS NOT NULL
+               ) THEN true END AS has_photo_texts,
                CASE WHEN i.username IS NOT NULL THEN coalesce(
                    photo_sender_profile(i.sender_id,i.username,{publication}),
                    '/admin/brukere/' || i.sender_id
@@ -372,7 +382,9 @@ pub async fn details(
                        'terms', v.terms, 'agreed', v.accepted_at AT TIME ZONE 'UTC',
                        'reviewed_at', v.reviewed_at AT TIME ZONE 'UTC',
                        'submitter', v.submitted_by, 'base_revision', v.base_revision,
-                       'published', r.published_version, 'previous', previous.snapshot) AS detail
+                       'published', r.published_version, 'previous', previous.snapshot,
+                       'photo_texts', (SELECT jsonb_agg(p.description ORDER BY p.created_at, p.id) FROM route_photos p
+                                        WHERE p.edition = v.id AND p.review IS NULL AND p.description IS NOT NULL)) AS detail
                FROM contributed_route_versions v JOIN contributed_routes r ON r.latest_version = v.id
                LEFT JOIN users u ON u.id = r.owner_id
                LEFT JOIN users e ON e.id = v.submitted_by
@@ -450,6 +462,8 @@ pub struct Decision {
     )]
     ids: Vec<i64>,
     photos: Option<Vec<String>>,
+    // What each of the photos was said to show when it was picked, in the same order. Nothing for one without words.
+    descriptions: Option<Vec<Option<String>>>,
     // Which public version was shown when asking to take a route down.
     published: Option<i64>,
     #[validate(required.message("api.error.required"))]
@@ -479,10 +493,13 @@ pub async fn decide(
 ) -> laravel::Result<Json<Value>> {
     let photos = form.photos.unwrap_or_default();
     laravel::abort_if(form.ids.len() + photos.len() > 25, 422)?;
+    let seen = form.descriptions.unwrap_or_else(|| vec![None; photos.len()]);
+    laravel::abort_if(seen.len() != photos.len(), 422)?;
     let photos = photos
         .iter()
-        .map(|id| parse_id(id))
-        .collect::<laravel::Result<BTreeSet<_>>>()?;
+        .zip(seen)
+        .map(|(id, text)| Ok((parse_id(id)?, text.unwrap_or_default())))
+        .collect::<laravel::Result<BTreeMap<_, _>>>()?;
     let ids: BTreeSet<_> = form.ids.into_iter().collect();
     let count = ids.len() + photos.len();
     laravel::abort_if(count == 0, 422)?;
@@ -533,6 +550,9 @@ async fn decide_one(
            LEFT JOIN users u ON u.id = r.owner_id
            LEFT JOIN users e ON e.id = v.submitted_by
           WHERE (CASE WHEN {from_publication} THEN r.published_version ELSE v.id END) = {version}
+            AND (NOT {from_queue} OR NOT EXISTS (
+                SELECT FROM route_photos p WHERE p.edition = v.id AND p.review IS NULL AND p.description IS NOT NULL
+            ))
             AND NOT r.withdrawn AND NOT r.removed AND r.deleted_at IS NULL
             AND u.banned_at IS NULL FOR UPDATE OF r, v"
     )
@@ -639,6 +659,8 @@ pub struct Moderation {
     expires_on: Option<String>,
     along_m: Option<f64>,
     revision: Option<String>,
+    // What the photo was said to show when it was inspected.
+    description: Option<String>,
 }
 
 /// Recheck the public identity before deciding. Catalogue reads use their own read-only transaction.
@@ -713,7 +735,7 @@ pub async fn route_photos(Params(route): Params<String>) -> laravel::Result<Json
     let publication = publish::photo_publication().await?;
     let photos = db::query!(
         "SELECT jsonb_strip_nulls(jsonb_build_object('id',p.id,'lon',p.lon,'lat',p.lat,'method',p.method,
-                'place_kind',p.place_kind,'review','pending','photographer',u.username,
+                'place_kind',p.place_kind,'review','pending','description',p.description,'photographer',u.username,
                 'profile',photo_sender_profile(u.id,u.username,{publication})))
          FROM route_photos p JOIN reviewable_photos({publication}) v ON v.id=p.id JOIN users u ON u.id=p.owner_id
          WHERE p.kind='route' AND p.subject={route} AND p.review='pending'
@@ -781,7 +803,8 @@ pub async fn moderate_photo(
             .await?
             .or_abort(422)?;
         }
-        let status = decide_photos(admin.id, &BTreeSet::from([id]), approve, reason, publication).await?;
+        let seen = BTreeMap::from([(id, form.description.unwrap_or_default())]);
+        let status = decide_photos(admin.id, &seen, approve, reason, publication).await?;
         Ok(Json(json!({"status":status})))
     })
     .await
@@ -795,23 +818,26 @@ async fn lock_catalogue() -> laravel::Result<Option<i64>> {
     publish::photo_publication().await
 }
 
-// Lock in UUID order after the route versions. A missing or already decided photo rolls back the batch.
+// Lock in UUID order after the route versions. A missing or already decided photo rolls back the batch, and so does one
+// to be published whose text is no longer the one the reviewer saw.
 async fn decide_photos(
     admin: u64,
-    photos: &BTreeSet<Uuid>,
+    photos: &BTreeMap<Uuid, String>,
     approve: bool,
     reason: Option<&str>,
     publication: Option<i64>,
 ) -> laravel::Result<&'static str> {
     let status = if approve { "accepted" } else { "rejected" };
-    let ids = json!(photos).to_string();
+    let seen = json!(photos).to_string();
     let owners = db::query!(
         "WITH chosen AS (
           SELECT p.id FROM route_photos p JOIN reviewable_photos({publication}) v ON v.id=p.id
-          WHERE p.id IN (SELECT value::uuid FROM jsonb_array_elements_text({ids}::jsonb))
+          WHERE p.id IN (SELECT key::uuid FROM jsonb_each({seen}::jsonb))
           ORDER BY p.id FOR UPDATE OF p)
          UPDATE route_photos p SET review={status}, review_reason={reason}, updated_at=now()
-         FROM chosen c WHERE p.id=c.id AND p.review='pending' RETURNING p.owner_id,p.subject,p.id"
+         FROM chosen c WHERE p.id=c.id AND p.review='pending'
+           AND (NOT {approve} OR coalesce(p.description,'')={seen}::jsonb->>p.id::text)
+         RETURNING p.owner_id,p.subject,p.id"
     )
     .select_as::<(i64, Uuid, Uuid)>()
     .await?;

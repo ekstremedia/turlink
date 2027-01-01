@@ -9,7 +9,7 @@
 import { readFileSync } from 'node:fs';
 import { isIP } from 'node:net';
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
-import { axeViolations, faults, lowContrast, nameOf, tabThrough } from './accessibility';
+import { axeViolations, faults, judge, lowContrast, nameOf, tabThrough } from './accessibility';
 import { PASSWORD, register as registerAccount } from './accounts-support';
 import { grant } from './administrator';
 import { databaseMissing, readMarker } from './database';
@@ -74,6 +74,21 @@ const register = (page: Page, who: ReturnType<typeof someone>) => registerAccoun
 const section = (page: Page) => page.locator('section.passkeys');
 const rows = (page: Page) => section(page).locator('li');
 const notice = (page: Page) => page.getByRole('status').locator('.app-toast').first();
+
+/** The dialog that asks before the passkey goes, opened from the bin of the first row. */
+async function askToRemove(page: Page) {
+    await rows(page)
+        .first()
+        .getByRole('button', { name: new RegExp(`^${t('nb', 'account.passkey.remove')}:`) })
+        .click();
+    const dialog = page.locator('dialog[open]');
+    await expect(dialog).toContainText(t('nb', 'account.passkey.remove_text'));
+    return dialog;
+}
+
+/** The dialog's own button: the passkey goes. */
+const remove = async (page: Page) =>
+    (await askToRemove(page)).getByRole('button', { name: t('nb', 'account.passkey.remove'), exact: true }).click();
 
 /** The browser says it has no autofill for passkeys, so that the login page waits for the button and for nothing else. */
 const withoutAutofill = (page: Page) =>
@@ -207,10 +222,7 @@ test('register, add a passkey from the offer, rename it, log in with the button 
     await expect(page).toHaveURL('/profil');
 
     // Removing the only passkey is allowed, and from then on the device's key is useless: the one answer.
-    await rows(page)
-        .first()
-        .getByRole('button', { name: new RegExp(`^${t('nb', 'account.passkey.remove')}:`) })
-        .click();
+    await remove(page);
     await expect(rows(page)).toHaveCount(0);
     await expect(notice(page)).toHaveText(t('nb', 'account.notice.passkey_removed'));
     // Its row is gone: the focus is on "Add a passkey".
@@ -258,10 +270,7 @@ test('the login page logs in by itself when the browser offers the passkey, and 
 
     // The server forgets the passkey; the device still offers it. The page says the one thing, tries a few
     // times more at most, and the form below it still works.
-    await rows(page)
-        .first()
-        .getByRole('button', { name: new RegExp(`^${t('nb', 'account.passkey.remove')}:`) })
-        .click();
+    await remove(page);
     await expect(rows(page)).toHaveCount(0);
     await page.getByRole('button', { name: t('nb', 'account.profile.logout') }).click();
     await expect(page).toHaveURL('/');
@@ -485,6 +494,16 @@ test.describe('accessibility of the passkey screens, in both themes', () => {
                 .click();
             await expect(rows(page)).toHaveCount(1);
             await check(page, '/profil (list)');
+
+            // The bin asks first; Escape leaves the passkey where it was and the focus on the bin.
+            await askToRemove(page);
+            await judge(page, '/profil (remove a passkey)', { dialog: true, fewest: 1 });
+            await page.evaluate((theme) => (document.documentElement.dataset.theme = theme), theme);
+            await page.keyboard.press('Escape');
+            await expect(
+                rows(page).getByRole('button', { name: new RegExp(`^${t('nb', 'account.passkey.remove')}:`) }),
+            ).toBeFocused();
+            await expect(rows(page)).toHaveCount(1);
 
             await rows(page)
                 .first()

@@ -2,7 +2,7 @@
 // answer, or with none. The log of `/admin/logg` reads the same submissions. The server is a stubbed `fetch`; its own side is `tests/admin_reviews.rs`, and the whole walk in a real
 // browser `tests/browser/admin-reviews.spec.ts`.
 import { dismissDialog } from './dialog';
-import { h, shallowRef, type Component } from 'vue';
+import { h, nextTick, shallowRef, type Component } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import Actions from '../../resources/js/pages/admin/Actions.vue';
 import Reviews from '../../resources/js/pages/admin/Reviews.vue';
@@ -125,6 +125,11 @@ function queueProps(rows: Record<string, unknown>[]) {
 
 const button = (dialog: HTMLElement, key: keyof typeof nb, values?: Record<string, string | number>) =>
     [...dialog.querySelectorAll('button')].find((one) => one.textContent!.trim() === text(key, values))!;
+/** Whether a button waits for its answer. It keeps the focus meanwhile, which one that is `disabled` loses. */
+function resting(button: HTMLButtonElement) {
+    expect(button.disabled).toBe(false);
+    return button.getAttribute('aria-disabled') === 'true';
+}
 const said = (dialog: HTMLElement) => dialog.querySelector('[role="alert"]')?.textContent?.trim() ?? '';
 const cross = (dialog: HTMLElement) => dialog.querySelector<HTMLButtonElement>('.modal-head button')!;
 
@@ -194,12 +199,12 @@ describe('a decision on a network that hangs', () => {
         await pass();
         reach();
         await pass(10_000);
-        expect(button(dialog, 'admin.reviews.resolve').disabled).toBe(true);
+        expect(resting(button(dialog, 'admin.reviews.resolve'))).toBe(true);
         expect(said(dialog)).toBe('');
 
         await pass(10_000);
         expect(said(dialog)).toBe(nb['admin.reviews.failed']);
-        expect(button(dialog, 'admin.reviews.resolve').disabled).toBe(false);
+        expect(resting(button(dialog, 'admin.reviews.resolve'))).toBe(false);
         cross(dialog).click();
         await pass(1000);
         expect(dialog.hasAttribute('open')).toBe(false);
@@ -562,13 +567,13 @@ describe('moderating a pending photo', () => {
             url: '/admin/reviews/photos',
             body: { id: PHOTO.photo, action: 'reject', reason: reason.value.trim() },
         });
-        expect(submit.disabled).toBe(true);
+        expect(resting(submit)).toBe(true);
         requests[1]!.answer(Response.json({}, { status }));
         await pass();
         expect(said(dialog)).toBe(nb[message]);
         expect(dialog.open).toBe(true);
         expect(dialog.querySelector<HTMLTextAreaElement>('#photo-reason')!.value).toBe('  Velg et klarere bilde.  ');
-        expect(submit.disabled).toBe(false);
+        expect(resting(submit)).toBe(false);
         expect(inertia.visits).toHaveLength(0);
         button(dialog, 'admin.reviews.cancel').click();
         await pass();
@@ -576,15 +581,25 @@ describe('moderating a pending photo', () => {
         expect(document.activeElement).toBe(reject);
     });
 
+    it('shows what the photos sent in with a route are said to show, for they are published with it', async () => {
+        const dialog = await opened(ROUTE, { ...SUBMITTED, photo_texts: ['En bro', 'En foss'] });
+        for (const words of ['En bro', 'En foss']) expect(dialog.textContent).toContain(words);
+    });
+
     it('keeps a place fixed and refreshes the queue and pending count only after approval succeeds', async () => {
-        const dialog = await opened({ ...PHOTO, place_kind: 'water' }, { ...PLACEMENT, place: 'Testkilden' });
+        const description = 'En kilde under en stein';
+        const dialog = await opened(
+            { ...PHOTO, place_kind: 'water', description },
+            { ...PLACEMENT, place: 'Testkilden' },
+        );
         await vi.dynamicImportSettled();
         await pass();
+        expect(dialog.textContent).toContain(description);
         expect(dialog.querySelector('.review-marker')?.textContent).toContain('Testkilden');
         expect(dialog.querySelector('input[type=range]')).toBeNull();
         button(dialog, 'admin.reviews.approve').click();
         await pass();
-        expect(requests[1]!.body).toEqual({ id: PHOTO.photo, action: 'approve', reason: null });
+        expect(requests[1]!.body).toEqual({ id: PHOTO.photo, action: 'approve', reason: null, description });
         expect(inertia.visits).toHaveLength(0);
         requests[1]!.answer(Response.json({ status: 'accepted' }));
         await pass();
@@ -595,12 +610,56 @@ describe('moderating a pending photo', () => {
     });
 });
 
+it('goes on to the choice of what to see when the submission it was opened from is decided and gone', async () => {
+    const rows = shallowRef<Record<string, unknown>[]>([REPORT]);
+    const host = mountPage({ render: () => h(Reviews as Component, queueProps(rows.value)) });
+    await pass();
+    const opener = host.querySelector<HTMLButtonElement>('.review-open')!;
+    opener.focus();
+    opener.click();
+    await pass();
+    requests[0]!.answer(Response.json(REPORTED));
+    await pass();
+    button(host, 'admin.reviews.resolve').click();
+    await pass();
+    requests[1]!.answer(Response.json({ done: 1 }));
+    await pass();
+    rows.value = [];
+    await pass();
+    inertia.visits[0]!.accept();
+    await pass();
+    expect(document.activeElement).toBe(host.querySelector('select'));
+});
+
+it('names each box so that the versions and photos of one route are told apart', async () => {
+    const host = mountPage(
+        Reviews,
+        queueProps([
+            ROUTE,
+            { ...ROUTE, id: 12, revision: 2 },
+            { ...PHOTO, username: 'kari' },
+            { ...PHOTO, id: -2, username: 'kari', place_kind: 'parking' },
+            { ...PHOTO, id: -3, username: 'kari', place_kind: 'water' },
+            { ...PHOTO, id: -4, username: 'kari', description: 'Bom ved parkeringen' },
+        ]),
+    );
+    await pass();
+    const names = [...host.querySelectorAll('tbody input[type=checkbox]')].map((box) =>
+        box.getAttribute('aria-label')!,
+    );
+    expect(new Set(names).size).toBe(6);
+    for (const name of names) expect(name).toContain(text('admin.reviews.select', { title: ROUTE.title }));
+    expect(names[2]).toContain('@kari');
+    expect(names[3]).toContain(text('trip.story.parking'));
+    expect(names[5]).toContain('Bom ved parkeringen');
+});
+
 describe('refreshing the pending photo queue', () => {
     const incoming = { ...PHOTO, photo: '00000000-0000-4000-8000-000000000002' };
     const moved = { ...PHOTO, id: -2 };
 
     async function pending() {
-        const rows = shallowRef([PHOTO]);
+        const rows = shallowRef<Array<typeof PHOTO & { description?: string }>>([PHOTO]);
         const stop = vi.fn();
         listen.mockReturnValue(stop);
         const host = mountPage({
@@ -610,6 +669,30 @@ describe('refreshing the pending photo queue', () => {
         const refresh = listen.mock.calls[0]![2];
         return { host, rows, refresh, stop };
     }
+
+    it('requires the individual review for routes with photo descriptions', async () => {
+        const host = queue({ ...ROUTE, has_photo_texts: true });
+        await pass();
+        expect(host.querySelector('tbody input[type=checkbox]')).toBeNull();
+        expect(host.querySelector('.review-open')).not.toBeNull();
+        expect(host.querySelector('.review-status')?.textContent).toContain(nb['admin.reviews.checked']);
+    });
+
+    it('retires a bulk approval when the selected photo gets a different description', async () => {
+        const { host, rows } = await pending();
+        host.querySelector<HTMLInputElement>('tbody input[type=checkbox]')!.click();
+        await pass();
+        host.querySelector<HTMLButtonElement>('.review-selection .primary')!.click();
+        await pass();
+        const dialog = host.querySelector<HTMLDialogElement>('dialog[open]')!;
+        dialog.querySelector<HTMLButtonElement>('.review-actions .primary')!.focus();
+        rows.value = [{ ...PHOTO, description: 'En bro' }];
+        await pass();
+        expect(dialog.open).toBe(false);
+        expect(host.querySelector('.review-result')?.textContent?.trim()).toBe(nb['admin.reviews.stale']);
+        expect(host.querySelector<HTMLInputElement>('tbody input')!.checked).toBe(false);
+        expect(requests).toEqual([]);
+    });
 
     it('keeps a bulk reason for exactly the same photos until Cancel', async () => {
         const host = mountPage(Reviews, queueProps([PHOTO, { ...incoming, id: -2 }]));
@@ -643,6 +726,34 @@ describe('refreshing the pending photo queue', () => {
         expect((await open(0)).value).toBe('');
     });
 
+    it('keeps the row that is opened before the browser has told that the list’s dialog is closed', async () => {
+        const host = mountPage(Reviews, queueProps([PHOTO]));
+        host.querySelector<HTMLInputElement>('tbody input[type=checkbox]')!.click();
+        await pass();
+        button(host, 'admin.reviews.decline_selected', { count: 1 }).click();
+        await pass();
+        const reason = host.querySelector<HTMLTextAreaElement>('dialog[open] #photo-reason')!;
+        const dialog = reason.closest('dialog')!;
+        reason.value = 'Uskarpt bilde';
+        reason.dispatchEvent(new Event('input'));
+        await pass();
+        // Escape: the browser closes the dialog at once, and its event comes after the next key.
+        dialog.removeAttribute('open');
+        host.querySelector<HTMLButtonElement>('.review-open')!.click();
+        await nextTick();
+        dialog.dispatchEvent(new Event('close'));
+        await pass();
+        const opened = host.querySelector<HTMLDialogElement>('dialog[open]')!;
+        expect(opened?.classList.contains('admin-review')).toBe(true);
+        expect(opened).not.toBe(dialog);
+        // What was typed for the list is still there, and not in the row's own dialog.
+        dismissDialog(opened, 'close');
+        await pass();
+        button(host, 'admin.reviews.decline_selected', { count: 1 }).click();
+        await pass();
+        expect(host.querySelector<HTMLTextAreaElement>('dialog[open] #photo-reason')!.value).toBe('Uskarpt bilde');
+    });
+
     it('follows the selected UUID to its new row and sends only that photo for rejection', async () => {
         const { host, rows, refresh, stop } = await pending();
         const boxes = () => [...host.querySelectorAll<HTMLInputElement>('tbody input[type=checkbox]')];
@@ -674,7 +785,13 @@ describe('refreshing the pending photo queue', () => {
         await pass();
         expect(requests[0]).toMatchObject({
             url: '/admin/reviews/routes',
-            body: { action: 'reject_selected', ids: [], photos: [PHOTO.photo], reason: reason.value },
+            body: {
+                action: 'reject_selected',
+                ids: [],
+                photos: [PHOTO.photo],
+                descriptions: [''],
+                reason: reason.value,
+            },
         });
         const duringDecision = refresh(() => true);
         expect(inertia.visits).toHaveLength(1);

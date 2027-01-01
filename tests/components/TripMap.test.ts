@@ -29,6 +29,7 @@ vi.mock('../../resources/js/map', () => ({
         return {
             destroy: () => void started.destroyed++,
             setTrack: () => {},
+            watchView: () => () => {},
             stop: () => void started.stopped++,
             setSuggestions: (suggestions: unknown) => void started.suggestions.push(suggestions),
         };
@@ -522,6 +523,26 @@ describe('editing on a phone', () => {
             false,
             false,
         ]);
+    });
+
+    // WCAG 2.1.4: kart3d's letters act from the map and its own buttons, and the editor's dock lies in the same element.
+    it('keeps the map’s letters from the editor’s own controls, and nothing else', async () => {
+        screenOf(false);
+        const { host, editing } = mount();
+        await settle();
+        editing.on.value = true;
+        await nextTick();
+        const from = (where: string, key: string) => {
+            const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+            host.querySelector(where)!.dispatchEvent(event);
+            return event.defaultPrevented;
+        };
+        const tool = '.drawing-dock button';
+        expect(['f', 'S', '3', '-', '?'].map((key) => from(tool, key))).toEqual([true, true, true, true, true]);
+        expect(['Enter', ' ', 'Tab', 'ArrowRight', 'Escape'].map((key) => from(tool, key))).toEqual(
+            Array(5).fill(false),
+        );
+        expect(['f', 'S', '3'].map((key) => held(host, key, 'button'))).toEqual([false, false, false]);
     });
 
     // The editor reserves Ctrl/Cmd+K for the palette. Space and Alt+K are left alone.

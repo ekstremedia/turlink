@@ -197,6 +197,9 @@ function mount(
 describe('placing a point', () => {
     it('keeps the current view on entry and the panned view on exit when placing from the toolbar', () => {
         const { map, host, fake } = mount();
+        const credits = document.createElement('div');
+        credits.className = 'kart3d-credits';
+        host.append(credits);
         const jumpTo = vi.fn();
         const setMode = vi.fn();
         Object.assign(fake.map, {
@@ -212,10 +215,13 @@ describe('placing a point', () => {
         expect(fake.raw.pause).toHaveBeenCalledOnce();
         expect(fake.raw.stop).not.toHaveBeenCalled();
         expect(host.hasAttribute('data-placing')).toBe(true);
+        // The bar of the place can lie over the credits, and is the next stop after the map.
+        expect(credits.inert).toBe(true);
         fake.map.getCenter = () => ({ lng: 8.6, lat: 61.7 });
         expect(map.centre()).toEqual({ lon: 8.6, lat: 61.7 });
         map.place(null);
         expect(host.hasAttribute('data-placing')).toBe(false);
+        expect(credits.inert).toBe(false);
         expect(jumpTo).not.toHaveBeenCalled();
         expect(setMode).not.toHaveBeenCalled();
         map.destroy();
@@ -305,6 +311,126 @@ describe('placing a point', () => {
         fake.loseMap();
         expect(map.place({ lon: 8, lat: 61 })).toBe(false);
         map.destroy();
+    });
+});
+
+// WCAG 2.5.1 and 2.5.7: what a drag and two fingers do is done by single presses too (`TripPad.vue`).
+describe('the buttons that move the map', () => {
+    function ready() {
+        const mounted = mount();
+        const moves: unknown[][] = [];
+        const listeners: Array<() => void> = [];
+        /** What listens for the end of a movement. */
+        const ends: Array<() => void> = [];
+        const camera = { zoom: 4, bearing: 10, pitch: 0 };
+        Object.assign(mounted.fake.map, {
+            getZoom: () => camera.zoom,
+            getMinZoom: () => 4,
+            getMaxZoom: () => 18,
+            getBearing: () => camera.bearing,
+            getPitch: () => camera.pitch,
+            panBy: (...given: unknown[]) => moves.push(['pan', ...given]),
+            easeTo: (...given: unknown[]) => moves.push(['ease', ...given]),
+            on: (event: string, listener: () => void) => (event === 'moveend' ? ends : listeners).push(listener),
+            off: (event: string, listener: () => void) => {
+                const all = event === 'moveend' ? ends : listeners;
+                all.splice(all.indexOf(listener), 1);
+            },
+        });
+        Object.defineProperties(mounted.fake.container, { clientWidth: { value: 600 }, clientHeight: { value: 300 } });
+        return { ...mounted, moves, listeners, ends, camera };
+    }
+
+    it('look a third of the map further and turn it an eighth, as the visitor’s own moves', () => {
+        const { map, moves } = ready();
+        map.pan(1, 0);
+        map.pan(0, -1);
+        map.turn(1);
+        map.turn(0);
+        // With an event of the visitor's a flyover lets go of the camera.
+        const own = { originalEvent: expect.any(Event) };
+        expect(moves).toEqual([
+            ['pan', [100, 0], expect.anything(), own],
+            ['pan', [0, -100], expect.anything(), own],
+            ['ease', expect.objectContaining({ bearing: 45 }), own],
+            ['ease', expect.objectContaining({ bearing: 0 }), own],
+        ]);
+    });
+
+    it('zoom with kart3d’s own buttons, and do nothing while there is no map', () => {
+        const { map, host, fake, moves } = ready();
+        const pressed: string[] = [];
+        for (const name of ['kart3d-zoom-in', 'kart3d-zoom-out']) {
+            const button = document.createElement('button');
+            button.className = name;
+            button.addEventListener('click', () => pressed.push(name));
+            host.append(button);
+        }
+        map.zoomBy(1);
+        map.zoomBy(-1);
+        expect(pressed).toEqual(['kart3d-zoom-in', 'kart3d-zoom-out']);
+        fake.loseMap();
+        map.pan(1, 0);
+        map.turn(1);
+        expect(moves).toEqual([]);
+    });
+
+    it('are told how the map stands, from when it has a style until they go', () => {
+        const { map, fake, listeners, camera } = ready();
+        const views: unknown[] = [];
+        const before = fake.listenerCount();
+        const stop = map.watchView((view) => views.push(view));
+        expect(views).toEqual([]);
+        fake.loadStyle();
+        Object.assign(camera, { zoom: 18, bearing: 90 });
+        listeners.forEach((listener) => listener());
+        expect(views).toEqual([
+            { bearing: 10, atMinZoom: true, atMaxZoom: false },
+            { bearing: 90, atMinZoom: false, atMaxZoom: true },
+        ]);
+        stop();
+        expect(fake.listenerCount()).toBe(before);
+        expect(listeners).toEqual([]);
+    });
+
+    it('are told the tilt in 3D when a movement ends, and that of a flyover when it stops', () => {
+        const { map, fake, listeners, ends, camera } = ready();
+        const tilts: Array<number | undefined> = [];
+        const tell = (all: Array<() => void>, pitch: number) => {
+            Object.assign(camera, { pitch });
+            all.forEach((listener) => listener());
+        };
+        fake.setState({ mode: '3d' });
+        Object.assign(camera, { pitch: 45 });
+        const stop = map.watchView(({ pitch }) => tilts.push(pitch));
+        fake.loadStyle();
+        tell(listeners, 50);
+        expect(tilts.splice(0)).toEqual([45, 45]);
+        tell(ends, 55);
+        expect(tilts.splice(0)).toEqual([55]);
+
+        const fly = (playing: boolean) => {
+            fake.raw.getFlyover.mockReturnValue({ playing, position: null });
+            fake.setState({});
+        };
+        fly(true);
+        for (const pitch of [56, 57, 58]) tell(ends, pitch);
+        expect(new Set(tilts.splice(0))).toEqual(new Set([55]));
+        fly(false);
+        expect(tilts.splice(0)).toEqual([58]);
+
+        stop();
+        expect(ends).toEqual([]);
+    });
+});
+
+describe('the play button', () => {
+    // WCAG 4.1.2: its name already says what a press does now, "Pause" while it plays.
+    it('has no pressed state beside a name that changes', () => {
+        const { host, fake } = mount();
+        host.innerHTML = '<button class="kart3d-play" aria-pressed="true" aria-label="Pause"></button>';
+        fake.setState({ ready: true });
+        expect(host.querySelector('.kart3d-play')!.hasAttribute('aria-pressed')).toBe(false);
     });
 });
 

@@ -19,8 +19,8 @@ use crate::config::tiles::Tiles;
 use crate::config::warnings::Warnings;
 use crate::http::handlers::map_texts::Texts;
 use crate::http::handlers::{
-    about, changelog, examples, gpx, gravatars, landing, legal, map, map_texts, route_pages, shared_page, sitemap,
-    sources, tech_stack, tiles, updates, well_known, worker,
+    about, accessibility, changelog, examples, gpx, gravatars, landing, legal, map, map_texts, route_pages,
+    shared_page, sitemap, sources, tech_stack, tiles, updates, well_known, worker,
 };
 use crate::http::middleware::{HandleInertiaRequests, MemoryThrottle, keep_private, keep_tiles};
 use crate::support::Locale;
@@ -108,6 +108,13 @@ pub fn routes(route: &mut Router, tech_stack_enabled: bool) {
                 .get(&locale.path(page.path()), async move || legal::show(page, locale))
                 .middleware(CacheHeaders::new().public().no_cache().etag());
         }
+
+        // Revalidated, so that a fault that is mended, or a new one, is told at the next visit.
+        route
+            .get(&locale.path(PublicPage::Accessibility.path()), async move || {
+                accessibility::show(locale)
+            })
+            .middleware(CacheHeaders::new().public().no_cache().etag());
 
         // The GPX tool: an Inertia page, but the same for every visitor and with no
         // server state (the file never leaves the browser). Inertia normally runs only

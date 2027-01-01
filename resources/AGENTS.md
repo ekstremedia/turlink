@@ -26,6 +26,25 @@ A dialog with fields keeps what was entered when it closes, and empties once it 
 
 Use `useDialogDraft` in the form or its parent. Keep a separate draft for each item, in memory only.
 
+## For everybody
+
+[Accessibility](../docs/accessibility.md) has the questions to ask of a new feature and says how to test a screen. Reach for
+what exists:
+
+| Need | Use |
+| --- | --- |
+| Say what happened, or what went wrong | `SaidLine`, or `AppToast` for a toast. Never `v-if` on the element with the `role`: a screen reader passes over a region that is born with its words |
+| Say it without showing it | `<p class="sr-only" role="status">` that is always there |
+| A control that goes away or turns itself off when pressed | `holdFocus` and `giveFocus` (`js/focus.ts`), or `back` in `useLeaving` |
+| A field, its hint and its fault | `FieldRow` or `TextField`, with `autocomplete` for what is about the person |
+| Delete for good, or publish | A question in an `AppDialog` first, or a way to undo |
+| Move, turn and zoom a map with single presses | `components/map/MapPad.vue` |
+| A new page shell | `.skip` as the first stop, and one `<main>` without the header in it |
+
+- An icon, a colour or a place on the map that tells something is also said in words, in `sr-only` if it need not be seen.
+- A name holds the words that are shown, first and in the same order. In a list it also says which row it is for.
+- In forced colours a background vanishes. What is chosen, on or a handle has a border or an outline there too (`base.css`).
+
 ## Motion
 
 - There is one curve and three lengths, in `css/tokens.css` and `js/motion.ts`. A test refuses any other in `css/`.

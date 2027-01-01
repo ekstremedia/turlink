@@ -62,10 +62,30 @@ dialog:has(> .plan-desk .route-form) {
     white-space: normal;
     font-size: 0.92rem;
 }
-.plan-desk label:not(.plan-check, .plan-months label) {
+.plan-desk label:not(.plan-check, .plan-months label),
+.plan-field {
     display: grid;
     gap: 5px;
     min-width: 0;
+}
+/* Brought into view with its label, and with what is wrong with it. */
+.plan-field :is(input, textarea) {
+    scroll-margin-block: 34px;
+}
+.plan-label {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    column-gap: 8px;
+}
+.plan-desk fieldset {
+    min-width: 0;
+}
+.plan-desk legend {
+    margin-bottom: 12px;
+    padding: 0;
+    font-weight: 700;
 }
 .plan-desk input:not([type='checkbox'], [type='range']),
 .plan-desk textarea,
@@ -294,10 +314,10 @@ dialog:has(> .plan-desk .route-form) .modal-head h2 {
     border-radius: 50%;
     font-size: 0.85rem;
 }
-.publish-steps li[aria-current] {
+.publish-steps .current {
     color: var(--accent);
 }
-.publish-steps li[aria-current] span {
+.publish-steps .current span {
     background: var(--primary);
     border-color: transparent;
     color: var(--primary-text);
@@ -307,6 +327,8 @@ dialog:has(> .plan-desk .route-form) .modal-head h2 {
     color: var(--positive);
 }
 .publish-content {
+    /* Holds the words that only a screen reader gets: else they stretch the dialog, which the focus then scrolls. */
+    position: relative;
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     min-height: 0;
@@ -370,7 +392,11 @@ dialog:has(> .plan-desk .route-form) .modal-head h2 {
     width: 44px;
     height: 44px;
 }
-.publish-pager button:disabled {
+/* At either end an arrow rests, and keeps the focus. Only the sign fades, never the ring around it. */
+:is(.publish-pager, .walk-month) [aria-disabled='true'] {
+    cursor: default;
+}
+:is(.publish-pager, .walk-month) [aria-disabled='true'] svg {
     opacity: 0.4;
 }
 .publish-description {
@@ -546,9 +572,20 @@ dialog:has(> .plan-desk .route-form) .modal-head h2 {
     }
     .publish-content:has([data-step]:not([data-step='0'], [data-warning])) .publish-preview:not(.inspecting-place),
     .publish-preview.inspecting-place > :not(.plan-map),
-    .publish-steps li:not([aria-current]) b,
     .publish-preview .route-caption span {
         display: none;
+    }
+    /* Only the step one is at has room for its word. The others are still called by it. */
+    .publish-steps li button {
+        position: relative;
+    }
+    .publish-steps li:not(.current) b {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
     }
     .publish-preview .plan-map {
         height: clamp(120px, calc(100dvh - 638px), 240px);
@@ -716,7 +753,7 @@ dialog:has(> .plan-desk .route-form) .modal-head h2 {
     box-shadow: inset 0 0 0 1px var(--accent);
 }
 .walk-calendar td button:enabled:hover,
-.walk-month button:enabled:hover {
+.walk-month button:not([aria-disabled='true']):hover {
     background: var(--raised);
 }
 .walk-calendar td[aria-selected='true'] button:enabled {
@@ -757,6 +794,30 @@ dialog:has(> .plan-desk .route-form) .modal-head h2 {
 .publication-photos img {
     width: 84px;
     height: 72px;
+    object-fit: cover;
+    border-radius: 8px;
+}
+/* The words that go with the chosen pictures: to be written, and as they will be read. */
+.publication-texts {
+    display: grid;
+    gap: 10px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.publication-texts > :is(div, li) {
+    display: grid;
+    grid-template-columns: 56px minmax(0, 1fr);
+    gap: 12px;
+    align-items: end;
+}
+.publication-texts > li {
+    align-items: center;
+    overflow-wrap: anywhere;
+}
+.publication-texts img {
+    width: 56px;
+    height: 48px;
     object-fit: cover;
     border-radius: 8px;
 }

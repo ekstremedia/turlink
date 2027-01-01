@@ -440,7 +440,10 @@ impl Mailable for ReviewNotice {
                         .replace("{distance}", &distance(locale, m))
                 },
             );
-            cards.push(serde_json::json!({"image":format!("cid:{id}"),"map":map,"label":label,"location":location}));
+            cards.push(
+                serde_json::json!({"image":format!("cid:{id}"),"map":map,"label":label,"location":location,
+                "description":card.description}),
+            );
         }
         let changes = event.changes.as_ref().map(|Json(revision)| revision.summary(locale));
         let header = if !report && event.status == "accepted" {
@@ -463,7 +466,9 @@ impl Mailable for ReviewNotice {
                 distance => event.distance_m.map(|m| distance(locale, m)),
                 changes, cards,
                 preview, preview_alt => locale.t("mail.reviews.preview"),
+                photo_alt => locale.t("mail.reviews.photo"), map_alt => locale.t("mail.reviews.photo_map"),
                 reason => if self.alert { None } else { event.reason.as_deref() },
+                reason_label => locale.t("mail.reviews.feedback"),
                 fallback => locale.t("mail.reset.fallback"),
             },
         ))

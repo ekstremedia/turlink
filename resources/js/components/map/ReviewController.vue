@@ -14,7 +14,7 @@ import { profileState } from '../../record/format';
 import { pointAt } from '../../trips/play';
 import AppIcon from '../ui/AppIcon.vue';
 import HeightProfile from './HeightProfile.vue';
-import type { ScreenUi } from './screen';
+import { focusTestId, type ScreenUi } from './screen';
 import TrimHost from './TrimHost.vue';
 
 const props = defineProps<{
@@ -74,12 +74,16 @@ const progressText = computed(() => {
 });
 
 /**
- * Follow: the review closes and the bar takes over; a trip with no line to follow says so and the review stays. A start that the
- * person has called off (Stop, another route) answers `undefined` and says nothing.
+ * Follow: the review closes and the bar takes over, with the focus on the route's half, whose name tells what happened. A trip
+ * with no line to follow says so and the review stays. A start that the person has called off (Stop, another route) answers
+ * `undefined` and says nothing.
  */
 async function follow() {
     const uuid = review.value?.uuid;
-    if (uuid && (await props.ctl.trips.startFollow(uuid)) === false) props.ui.say(t('map.follow.failed'));
+    if (!uuid) return;
+    const started = await props.ctl.trips.startFollow(uuid);
+    if (started) focusTestId('map-pair-route');
+    else if (started === false) props.ui.say(t('map.follow.failed'));
 }
 </script>
 

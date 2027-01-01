@@ -191,6 +191,40 @@ it('opens only a stationary icon tap and leaves the hand, selection and cancella
     layer.destroy();
 });
 
+it('draws under the cross with Enter on the map itself, once for a press and only with the pen', async () => {
+    const { fake, layer, editing } = await setUp();
+    const draw = vi.spyOn(editing, 'drawAtCentre').mockResolvedValue(true);
+    const canvas = fake.container.appendChild(document.createElement('canvas'));
+    const button = fake.container.appendChild(document.createElement('button'));
+    const enter = (on: HTMLElement, repeat = false) => {
+        const event = new KeyboardEvent('keydown', { key: 'Enter', repeat, bubbles: true, cancelable: true });
+        on.dispatchEvent(event);
+        return event.defaultPrevented;
+    };
+    expect(enter(canvas)).toBe(false);
+    editing.setTool('draw');
+    expect(enter(button)).toBe(false);
+    expect(enter(canvas, true)).toBe(false);
+    expect(draw).not.toHaveBeenCalled();
+    expect(enter(canvas)).toBe(true);
+    expect(draw).toHaveBeenCalledOnce();
+    layer.destroy();
+});
+
+it('snaps the crosshair to the same visible road as a click when snapping is enabled', async () => {
+    const { fake, layer, editing } = await setUp();
+    const path = [fake.place(80, 157), fake.place(360, 157)].map((point) => [point.lng, point.lat]);
+    fake.layers.add('track');
+    fake.map.queryRenderedFeatures = () => [{ geometry: { type: 'LineString', coordinates: path } }];
+    editing.setTool('draw');
+    editing.snapping.value = true;
+    const centre = { lon: CENTRE.lon, lat: CENTRE.lat };
+    expect(layer.snap(centre).lat).toBeCloseTo(fake.place(200, 157).lat, 8);
+    editing.snapping.value = false;
+    expect(layer.snap(centre)).toEqual(centre);
+    layer.destroy();
+});
+
 it('lets a walker tap, cancel a drag and start a box from a point in group mode', async () => {
     const { fake, layer, editing, track } = await setUp(17, true);
     const finger = { pointerType: 'touch' };

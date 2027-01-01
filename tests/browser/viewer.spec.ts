@@ -623,6 +623,8 @@ test.describe('nothing leaves the page', () => {
         const opened = assets(
             'resources/js/components/TripView.vue',
             'resources/js/components/GpxSatellite.vue',
+            // The buttons that move the map, which come when the map does.
+            'resources/js/components/TripPad.vue',
             'resources/js/gpx/file-editor.ts',
             'resources/js/map/index.ts',
             'resources/js/map/edit-tools.ts',

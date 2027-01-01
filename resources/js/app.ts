@@ -3,8 +3,9 @@
 import '../css/app.css';
 import { resolveServerHead } from '@inertiajs/core';
 import { createInertiaApp, router, usePage } from '@inertiajs/vue3';
-import { vaporInteropPlugin, watch, type DefineComponent } from 'vue';
+import { nextTick, vaporInteropPlugin, watch, type DefineComponent } from 'vue';
 import { createI18n, I18N_KEY, type I18nProps } from './i18n';
+import { focusFirst, giveFocus, keepInSight } from './focus';
 import { pageBack } from './history';
 import { reducedMotion } from './motion';
 
@@ -14,6 +15,32 @@ const pages = import.meta.glob<{ default: DefineComponent }>(['./pages/**/*.vue'
 // Register before the router, which would otherwise remount the map on a panel's Back step.
 window.addEventListener('popstate', (event) => pageBack.consume?.(event));
 window.addEventListener('hashchange', (event) => pageBack.hash?.(event));
+
+// The way past the header (`.skip` in app.html) moves the focus itself: the map keeps its place behind the address's #, and a
+// share its code. It leads to the page's `main`, or to what a page marks inside it because the header is there too (the map).
+const skip = document.querySelector('.skip');
+skip?.addEventListener('click', (event) => {
+    event.preventDefault();
+    focusFirst(['[data-content]:not([inert])', 'main']);
+});
+// Another page in the same document: a screen reader is told nothing of it, and the focus goes with the link that was pressed. Put
+// it on the new page's heading, which is then read out, unless the page has put it somewhere itself. The next page of a list
+// starts at the line over the list, which says where it is (`AdminTable.vue`).
+let { pathname, search } = location;
+router.on('navigate', ({ detail }) => {
+    const next = new URL(detail.page.url, location.href);
+    const turned = next.pathname === pathname;
+    if (turned && next.search === search) return;
+    ({ pathname, search } = next);
+    const start = turned ? ['[data-list-start]'] : [];
+    // The router has the say over the scroll: to the top, or back to where somebody was. In a low window the top is all header,
+    // and the keyboard goes on down to the heading of a new page.
+    void nextTick(() => {
+        giveFocus([...start, 'main h1', 'main'], { preventScroll: true });
+        const given = document.activeElement;
+        if (detail.type === 'visit' && given?.matches('main h1')) void keepInSight(given as HTMLElement);
+    });
+});
 void createInertiaApp({
     async resolve(name) {
         const found = name.startsWith('admin/') ? (await import('./admin-pages')).pages : pages;
@@ -53,6 +80,7 @@ void createInertiaApp({
             (locale) => {
                 if (!locale || locale === document.documentElement.lang) return;
                 document.documentElement.lang = locale;
+                if (skip) skip.textContent = page.props.messages?.['common.skip'] ?? skip.textContent;
                 app.config.globalProperties.$headManager.updateServerHead(resolveServerHead(page, true));
             },
         );

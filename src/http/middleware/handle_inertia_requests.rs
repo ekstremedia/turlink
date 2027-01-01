@@ -4,6 +4,7 @@ use serde_json::json;
 
 use crate::models::User;
 use crate::support::Locale;
+use crate::support::locale::LanguageLink;
 
 /// Inertia's shared props and error page. It runs in the `web` group (`src/app.rs`) and by
 /// hand on the public pages and the fallback (`routes::pages`).
@@ -52,17 +53,22 @@ impl HandleInertiaRequests {
     }
 }
 
+/// The language switcher of an error page at `path`, an address in `locale` that may be anything.
+pub(crate) fn languages_of(path: &str, locale: Locale) -> Vec<LanguageLink> {
+    // Do not copy a query string or turn an unknown path into a link to another host.
+    let local = path.strip_prefix(&locale.path("/")).unwrap_or(path);
+
+    Locale::switcher(&format!("/{}", local.trim_start_matches(['/', '\\'])))
+}
+
 impl inertia::Middleware for HandleInertiaRequests {
     async fn share(&self, request: &Request) -> laravel::Result<Props> {
         let locale = Locale::of_path(request.path());
         // Page handlers supply their own texts and links. Only the error page needs these defaults.
-        let messages = inertia::lazy(async move || locale.messages(&["error.", "nav.", "common.language"]));
+        let messages =
+            inertia::lazy(async move || locale.messages(&["error.", "nav.", "common.language", "common.skip"]));
         let path = request.path().to_owned();
-        let languages = inertia::lazy(async move || {
-            // Do not copy a query string or turn an unknown path into a link to another host.
-            let local = path.strip_prefix(&locale.path("/")).unwrap_or(&path);
-            Locale::switcher(&format!("/{}", local.trim_start_matches(['/', '\\'])))
-        });
+        let languages = inertia::lazy(async move || languages_of(&path, locale));
         // No `auth` at all, not a `null` one, which the header would read as "logged out".
         if self.audience != Audience::Account {
             return Ok(props! { locale => locale.code(), messages => messages, languages => languages });

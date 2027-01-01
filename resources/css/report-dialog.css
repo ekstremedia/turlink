@@ -38,6 +38,7 @@ dialog.report-dialog {
 }
 .report-fields,
 .report-fields label,
+.report-message,
 .report-location {
     display: grid;
     min-width: 0;
@@ -46,6 +47,10 @@ dialog.report-dialog {
 }
 .report-fields {
     gap: 14px;
+}
+/* As it gets the focus, its name and what is wrong with it come into sight too. */
+.report-message textarea {
+    scroll-margin-block: 2rem;
 }
 .report-dialog small {
     display: block;
@@ -63,13 +68,13 @@ dialog.report-dialog {
     gap: 10px;
 }
 .report-when label {
-    flex: 1 1 155px;
+    flex: 1 1 min(100%, 10rem);
 }
 .report-dialog :is(select, textarea, input[type='date']) {
     min-width: 0;
     width: 100%;
     min-height: 44px;
-    border: 1px solid var(--line);
+    border: 1px solid var(--field-edge);
     border-radius: var(--radius);
     background: var(--base);
     color: var(--ink);
@@ -149,6 +154,11 @@ dialog.report-dialog {
     white-space: normal;
     line-height: 1.25;
 }
+/* As `button:disabled` (base.css), for the two that keep the focus while it is sent. */
+.report-dialog .btn[aria-disabled='true'] {
+    opacity: 0.38;
+    cursor: default;
+}
 @media (max-width: 743px), (max-height: 500px) {
     dialog.report-dialog {
         width: 100%;
@@ -179,5 +189,21 @@ dialog.report-dialog {
     .report-footer .btn {
         flex: 1 1 0;
         padding-inline: 8px;
+    }
+}
+/* A low window, such as a phone on its side or 400 % zoom, has no room for the actions beside the form: they come at its end. */
+@media (max-height: 400px) {
+    .report-dialog form {
+        display: block;
+        /* Its unseen line scrolls with it, and not the dialog around it. */
+        position: relative;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+    .report-scroll {
+        overflow: visible;
+    }
+    .report-message textarea {
+        height: 4.5rem;
     }
 }

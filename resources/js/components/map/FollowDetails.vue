@@ -166,16 +166,19 @@ const profile = computed(() =>
                 :title="shown.name"
                 :view="view"
             />
-            <p v-if="facts?.description">{{ facts.description }}</p>
+            <p v-if="facts?.description" :lang="facts.lang">{{ facts.description }}</p>
             <ul v-if="facts?.places?.length">
                 <li v-for="(place, i) in facts.places" :key="i">
                     <AppIcon name="map-pin" :size="18" />
-                    <span>{{ place.label }}<small v-if="place.note"> · {{ place.note }}</small></span>
+                    <span
+                        >{{ place.label }}<small v-if="place.note" :lang="facts.lang"> · {{ place.note }}</small></span
+                    >
                 </li>
             </ul>
             <p v-if="facts?.startedAtMs">
                 {{ t('map.follow.recorded', { date: date(facts.startedAtMs, { dateStyle: 'long' }) }) }}
             </p>
+            <p v-if="facts?.changes" class="map-small" :lang="facts.lang">{{ facts.changes }}</p>
             <p class="map-small" v-for="(note, i) in facts?.notes" :key="i">{{ note }}</p>
         </div>
     </aside>

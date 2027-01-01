@@ -8,7 +8,7 @@ use laravel::view::View;
 use crate::http::handlers::{profile, sessions};
 use crate::support::Locale;
 use crate::support::design::{ABOUT_CSS, CONTOUR_HEART, ICONS};
-use crate::support::public_pages::{PublicPage, REPOSITORY_URL};
+use crate::support::public_pages::{PublicPage, REPOSITORY_URL, foot_links};
 
 /// Shows the questions and answers in `locale` as a plain view like the front page.
 pub fn show(locale: Locale) -> View {
@@ -18,7 +18,7 @@ pub fn show(locale: Locale) -> View {
         "about",
         data! {
             locale => locale.code(),
-            t => locale.messages(&["about.", "route_page.heading", "landing.cta", "nav.", "common."]),
+            t => locale.messages(&["about.", "route_page.heading", "landing.cta", "landing.github", "nav.", "common."]),
             languages => Locale::switcher(PublicPage::About.path()),
             css => ABOUT_CSS.as_str(),
             contours => CONTOUR_HEART,
@@ -31,6 +31,7 @@ pub fn show(locale: Locale) -> View {
             gpx_href => locale.path(PublicPage::Gpx.path()),
             login_href => locale.path(sessions::PATH),
             profile_href => locale.path(profile::PATH),
+            foot => foot_links(PublicPage::About, locale),
         },
     )
 }

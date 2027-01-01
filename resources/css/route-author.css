@@ -75,7 +75,11 @@
     white-space: normal;
     text-align: center;
 }
-.author-friend [role='alert'] {
+.author-friend [aria-disabled='true'] {
+    opacity: 0.38;
+    cursor: default;
+}
+.author-friend .author-error {
     color: var(--danger);
     max-width: 20rem;
     margin-top: 8px;

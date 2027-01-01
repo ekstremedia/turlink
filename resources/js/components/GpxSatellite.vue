@@ -178,7 +178,7 @@ onBeforeUnmount(() => {
         role="group"
         :aria-label="t('map.credits.label')"
     >
-        <p v-if="failed" role="status">{{ t('gpx.satellite.failed') }}</p>
+        <p v-if="failed" role="alert">{{ t('gpx.satellite.failed') }}</p>
         <div v-else data-testid="gpx-satellite-credits">
             <p>{{ credit }}</p>
             <button type="button" data-testid="gpx-satellite-ok" @click="acknowledge">

@@ -344,14 +344,15 @@ test('the heatmap draws trails and single visits, and says so when a view is too
         return {
             heat: map
                 .getLayersOrder()
-                .filter((id: string) => id.startsWith('heat-'))
+                // The lines' rim is for Satellite alone.
+                .filter((id: string) => id.startsWith('heat-') && map.getLayoutProperty(id, 'visibility') !== 'none')
                 .map((id: string) => map.getLayer(id).type),
             scale: map.getPaintProperty('heat-cells', 'line-color'),
             tracks: map.getPaintProperty('my-tracks', 'line-dasharray'),
         };
     });
     expect(style.heat).toEqual(['circle', 'line']);
-    const colours = ['#37a6ff', '#3677e8', '#7057d1', '#b143a3', '#e83563', '#ef2f35', '#eb2e12'];
+    const colours = ['#0f2f9c', '#3c37c0', '#7138c4', '#a83ab0', '#d23a80', '#e84850', '#f4552a'];
     expect(style.scale.filter((value: unknown) => typeof value === 'string' && value.startsWith('#'))).toEqual(colours);
     const legend = await page
         .getByTestId('map-heat-legend')

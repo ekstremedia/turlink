@@ -63,10 +63,21 @@ const control = (host: HTMLElement, field: string) => host.querySelector<HTMLEle
 const button = (host: ParentNode, label: string) =>
     [...host.querySelectorAll('button')].find((candidate) => candidate.textContent!.trim() === label)!;
 const action = (host: HTMLElement, name: string) => host.querySelector<HTMLButtonElement>(`[data-action="${name}"]`)!;
+const resting = (host: HTMLElement, name: string) => action(host, name).getAttribute('aria-disabled');
 const saved = (host: HTMLElement, field: string) =>
     control(host, field).querySelector('[role="status"]')!.textContent!.trim();
 const failure = (host: HTMLElement, field: string) =>
     control(host, field).querySelector('[role="alert"]')!.textContent!.trim();
+
+/** What the server answers when the administrator's two hours are over. */
+const CLOSED = { message: 'admin.confirm.again', confirm: '/admin/bekreft', passkeys: false, messages: {} };
+/** The dialog that asks. */
+async function theDoor(host: HTMLElement) {
+    await settle();
+    const door = host.querySelector('[data-dialog="door"]')!.closest('dialog')!;
+    expect(door.open).toBe(true);
+    return door;
+}
 
 async function type(element: HTMLInputElement, text: string) {
     element.value = text;
@@ -98,6 +109,8 @@ async function accountPage(more: Record<string, unknown> = {}) {
         ban_note: null,
         ...more,
     });
+    // The dialog of the door is a file of its own.
+    await vi.dynamicImportSettled();
     await nextTick();
     return host;
 }
@@ -154,11 +167,35 @@ describe('a field that saves itself', () => {
         expect(input(host, 'username').value).toBe('ola');
     });
 
+    it('puts the focus in the field that Undo changed, for the button goes as it is pressed', async () => {
+        const host = await accountPage();
+        await type(input(host, 'username'), 'ola_ny');
+        leave(input(host, 'username'));
+        requests[0]!.answer(200, { value: 'ola_ny' });
+        await settle();
+        input(host, 'share_gpx').click();
+        requests[1]!.answer(200, { value: true });
+        await settle();
+
+        for (const field of ['username', 'share_gpx']) {
+            const undo = action(control(host, field), 'undo');
+            undo.focus();
+            undo.click();
+            await settle();
+            expect(document.activeElement).toBe(input(host, field));
+        }
+    });
+
     it.each([
-        ['a refused value', 422, { errors: { username: ['account.error.username_taken'] } }, 'ola', 'taken'],
-        ['another administrator’s save', 409, { current: 'ola_annen' }, 'ola_annen', 'conflict'],
-        ['no answer', 500, {}, 'ola', 'failed'],
-    ])('goes back to what the server holds after %s, and says why', async (_name, status, data, value, why) => {
+        [
+            'leaves a refused value to be mended',
+            422,
+            { errors: { username: ['account.error.username_taken'] } },
+            'taken',
+        ],
+        ['leaves what was typed when no answer comes', 500, {}, 'failed'],
+        ['shows what another administrator saved', 409, { current: 'ola_annen' }, 'conflict'],
+    ])('%s, and says why at the field', async (_name, status, data, why) => {
         const host = await accountPage();
         await type(input(host, 'username'), 'ola_ny');
         leave(input(host, 'username'));
@@ -167,9 +204,21 @@ describe('a field that saves itself', () => {
         await settle();
 
         const key = why === 'taken' ? 'account.error.username_taken' : (`admin.user.${why}` as keyof typeof nb);
-        expect(input(host, 'username').value).toBe(value);
+        const field = input(host, 'username');
+        expect(field.value).toBe(why === 'conflict' ? 'ola_annen' : 'ola_ny');
         expect(failure(host, 'username')).toBe(nb[key as keyof typeof nb]);
         expect(saved(host, 'username')).toBe('');
+        expect(document.getElementById(field.getAttribute('aria-describedby')!)!.textContent!.trim()).toBe(
+            nb[key as keyof typeof nb],
+        );
+        // What stands there after a conflict is right: it is the server's.
+        expect(field.getAttribute('aria-invalid')).toBe(why === 'conflict' ? null : 'true');
+
+        field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+        await settle();
+        expect(field.value).toBe(why === 'conflict' ? 'ola_annen' : 'ola');
+        expect(failure(host, 'username')).toBe('');
+        expect(field.hasAttribute('aria-describedby')).toBe(false);
     });
 
     it('sends what was typed next when the answer to a save never comes', async () => {
@@ -193,16 +242,98 @@ describe('a field that saves itself', () => {
         expect(failure(host, 'name')).toBe(nb['admin.user.conflict']);
     });
 
-    it('takes the administrator to the door when it has closed', async () => {
+    it.each([
+        ['tries again without an answer', 0, {}, 2],
+        ['tries again after a server that failed', 502, {}, 2],
+        ['does not send a refused value again', 422, { errors: { name: ['account.error.name'] } }, 1],
+    ])('%s when the field is left once more', async (_name, status, data, sent) => {
+        vi.useFakeTimers();
+        const host = await accountPage();
+        const name = input(host, 'name');
+        await type(name, 'Ola Ny');
+        leave(name);
+        if (status) requests[0]!.answer(status, data);
+        await vi.advanceTimersByTimeAsync(20_000);
+        expect(failure(host, 'name')).not.toBe('');
+
+        name.focus();
+        leave(name);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(requests.map(({ body }) => body)).toEqual(
+            Array(sent).fill({ name: 'Ola Ny', was: { name: 'Ola Eksempel' } }),
+        );
+    });
+
+    it('asks for the password over the page when the door has closed, and sends the same again', async () => {
         const host = await accountPage();
         await type(input(host, 'name'), 'Ola Ny');
         leave(input(host, 'name'));
+        requests[0]!.answer(423, CLOSED);
+        const door = await theDoor(host);
 
-        requests[0]!.answer(423, { message: 'admin.confirm.again', confirm: '/admin/bekreft' });
+        expect(door.textContent).toContain(nb['admin.confirm.expired']);
+        expect(input(host, 'name').value).toBe('Ola Ny');
+        const password = input(door, 'password');
+        await type(password, 'feil');
+        enter(password);
+        await settle();
+        expect(requests[1]).toMatchObject({ method: 'POST', url: '/admin/confirm', body: { password: 'feil' } });
+        requests[1]!.answer(422, { errors: { password: ['account.error.password_wrong'] } });
+        await settle();
+        expect(door.querySelector('.field-error')!.textContent).toBe(nb['account.error.password_wrong']);
+        expect([password.value, document.activeElement]).toEqual(['', password]);
+
+        await type(password, 'riktig');
+        enter(password);
+        await settle();
+        requests[2]!.answer(200, { redirect: '/admin' });
+        await settle();
+        expect(host.querySelector('dialog[open]')).toBeNull();
+        expect(requests[3]).toMatchObject({ method: 'PATCH', url: requests[0]!.url, body: requests[0]!.body });
+        requests[3]!.answer(200, { value: 'Ola Ny' });
+        await settle();
+        expect(saved(host, 'name')).toContain(nb['admin.user.saved']);
+        expect(inertia.visits).toHaveLength(0);
+    });
+
+    it('leaves what was typed when the administrator does not confirm, and asks anew the next time', async () => {
+        const host = await accountPage();
+        await type(input(host, 'name'), 'Ola Ny');
+        enter(input(host, 'name'));
+        // The dialog takes the focus from the field, which saves on that too.
+        leave(input(host, 'name'));
+        requests[0]!.answer(423, CLOSED);
+        const door = await theDoor(host);
+        await type(input(door, 'password'), 'halvveis');
+        dismissDialog(door, 'escape');
         await settle();
 
-        expect(inertia.visits[0]!.url).toBe('/admin/bekreft');
-        expect(input(host, 'name').value).toBe('Ola Eksempel');
+        expect(host.querySelector('dialog[open]')).toBeNull();
+        expect(input(host, 'name').value).toBe('Ola Ny');
+        expect(failure(host, 'name')).toBe(nb['admin.user.failed']);
+        expect(requests).toHaveLength(1);
+        // Nobody has judged what stands there, and the words say "Try again": going on from the field does.
+        leave(input(host, 'name'));
+        await settle();
+        expect(requests).toHaveLength(2);
+        requests[1]!.answer(423, CLOSED);
+        expect(input(await theDoor(host), 'password').value).toBe('');
+    });
+
+    it('asks once for two changes that are stopped together', async () => {
+        const host = await accountPage();
+        await type(input(host, 'name'), 'Ola Ny');
+        leave(input(host, 'name'));
+        input(host, 'share_gpx').click();
+        for (const request of requests) request.answer(423, CLOSED);
+        const door = await theDoor(host);
+        await type(input(door, 'password'), 'riktig');
+        enter(input(door, 'password'));
+        await settle();
+        requests[2]!.answer(200, { redirect: '/admin' });
+        await settle();
+
+        expect(requests.slice(3).map(({ body }) => body)).toEqual(requests.slice(0, 2).map(({ body }) => body));
     });
 
     it('saves a switch when it is pressed, and puts it back when that fails', async () => {
@@ -221,6 +352,47 @@ describe('a field that saves itself', () => {
 });
 
 describe('the actions on an account', () => {
+    it('bans with the same note after the door was opened again', async () => {
+        const host = await accountPage();
+        action(host, 'ban').click();
+        await nextTick();
+        const note = host.querySelector<HTMLTextAreaElement>('dialog[open] textarea')!;
+        await type(note as unknown as HTMLInputElement, 'Søppel');
+        note.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+        // Kept from Inertia, which would show the answer in a window of its own.
+        expect(inertia.visits[0]!.httpException!(423, CLOSED)).toBe(false);
+        const door = await theDoor(host);
+        await type(input(door, 'password'), 'riktig');
+        enter(input(door, 'password'));
+        await settle();
+        requests[0]!.answer(200, { redirect: '/admin' });
+        await settle();
+
+        expect(inertia.visits[1]).toMatchObject({
+            method: 'post',
+            url: '/admin/users/7/ban',
+            data: { note: 'Søppel' },
+        });
+        inertia.visits[1]!.accept();
+        await settle();
+        expect(host.querySelector('dialog[open]')).toBeNull();
+    });
+
+    it('focuses the password label without announcing the password itself', async () => {
+        const host = await accountPage();
+        action(host, 'password').click();
+        await nextTick();
+        const ask = button(host, nb['admin.user.new_password_confirm']);
+        ask.focus();
+        ask.click();
+        await settle();
+        requests[0]!.answer(200, { password: 'Zx4tQ9mB2rLp7KdW' });
+        await settle();
+
+        const named = document.activeElement!.getAttribute('aria-labelledby')!.split(' ');
+        expect(named.map((id) => document.getElementById(id)!.textContent)).toEqual([nb['admin.password.label']]);
+    });
+
     it('are not offered for one that cannot be changed', async () => {
         const host = await accountPage({ editable: false });
 
@@ -291,7 +463,7 @@ describe('the actions on an account', () => {
         expect(inertia.visits).toHaveLength(0);
         if (!again) return expect(host.querySelector('dialog[open]')).toBeNull();
         expect(requests).toHaveLength(2);
-        expect(button(host, nb['admin.user.new_password_confirm']).disabled).toBe(true);
+        expect(button(host, nb['admin.user.new_password_confirm']).getAttribute('aria-disabled')).toBe('true');
         requests[1]!.answer(200, { password: 'current' });
         await settle();
         expect(host.querySelector('[data-testid="new-password"]')?.textContent).toBe('current');
@@ -328,10 +500,11 @@ describe('the actions on an account', () => {
 
         expect(inertia.visits).toHaveLength(1);
         expect(inertia.visits[0]).toMatchObject({ method: 'delete', url: '/admin/users/7/sessions' });
-        expect(action(host, 'sign-out').disabled).toBe(true);
+        // It rests, and keeps the focus.
+        expect([action(host, 'sign-out').disabled, resting(host, 'sign-out')]).toEqual([false, 'true']);
         inertia.visits[0]!.accept();
         await nextTick();
-        expect(action(host, 'sign-out').disabled).toBe(false);
+        expect(resting(host, 'sign-out')).toBe('false');
     });
 
     it('says the same notice again when a change is made twice', async () => {

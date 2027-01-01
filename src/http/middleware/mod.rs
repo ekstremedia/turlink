@@ -22,6 +22,7 @@ pub use account::{account_only, account_session, account_speaks_json, guests_onl
 pub use dead_codes::count_dead_codes;
 pub use deleted_accounts::tell_deleted_accounts;
 pub use handle_inertia_requests::HandleInertiaRequests;
+pub(crate) use handle_inertia_requests::languages_of;
 pub use json_body::json_body_only;
 pub use mark_entry::hold_marks_entry;
 pub use memory_throttle::MemoryThrottle;

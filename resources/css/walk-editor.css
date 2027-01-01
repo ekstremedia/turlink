@@ -29,7 +29,7 @@
     margin-inline: -10px;
     width: calc(100% + 20px);
 }
-.route-details > .walk-action:first-child {
+.route-details > .walk-action {
     margin-left: -7px;
     width: calc(100% + 7px);
 }
@@ -242,6 +242,25 @@
     .walk-placing span {
         display: none;
     }
+    /* The name beside the buttons, and the map further up, so that the cross in the middle of the map is seen over them. */
+    .walk-placing {
+        grid-template-columns: 1fr auto;
+        align-items: center;
+    }
+    .walk-placing > :not(strong, .walk-buttons) {
+        grid-column: 1 / -1;
+    }
+    .walk-placing .walk-buttons {
+        grid-area: 1 / 2;
+        flex-wrap: nowrap;
+    }
+    .map-host[data-placing] canvas {
+        scroll-margin-bottom: 160px;
+    }
+    .walk-placing .walk-buttons .btn {
+        min-width: 0;
+        padding-inline: 12px;
+    }
 }
 
 /* Only one suggestion. The two actions fit even when the line above wraps. */
@@ -272,7 +291,7 @@
 .route-details {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(142px, 100%), 1fr));
-    gap: 4px;
+    gap: 4px 11px;
     padding-block: 6px;
     border-block: 1px solid var(--edge);
 }

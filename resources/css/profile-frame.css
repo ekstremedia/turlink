@@ -6,6 +6,8 @@
     --head: 68px;
     --band: 214px;
     --photo-top: 0px;
+    /* How much larger than usual the letters are, as on the front page. The lower shade follows the name by it. */
+    --extra: max(0px, 1rem - 16px);
     --inset: clamp(16px, 3vw, 24px);
     --space: clamp(14px, 2vw, 22px);
 }
@@ -16,7 +18,7 @@
             color-mix(in srgb, var(--base) 90%, transparent),
             color-mix(in srgb, var(--base) 66%, transparent) 24%,
             transparent 41%,
-            color-mix(in srgb, var(--base) 76%, transparent) 67%,
+            color-mix(in srgb, var(--base) 76%, transparent) calc(67% - 2 * var(--extra)),
             var(--base)
         ),
         linear-gradient(90deg, color-mix(in srgb, var(--base) 44%, transparent), transparent 70%);

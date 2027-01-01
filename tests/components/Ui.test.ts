@@ -10,6 +10,7 @@ import AppNotice from '../../resources/js/components/ui/AppNotice.vue';
 import BrandMark from '../../resources/js/components/ui/BrandMark.vue';
 import ThemeSwitch from '../../resources/js/components/ui/ThemeSwitch.vue';
 import { icons } from '../../resources/js/icons';
+import { SCREEN_MS } from '../../resources/js/motion';
 import { easing, mountPage, mountVapor, nextTick } from './mount';
 import SaidLine from '../../resources/js/components/ui/SaidLine.vue';
 
@@ -66,11 +67,14 @@ describe('ThemeSwitch', () => {
 describe('AppNotice', () => {
     afterEach(() => vi.useRealTimers());
 
-    it('mounts an empty status region before it announces the first flash', async () => {
+    it('has its empty status region in the page for a moment before it announces the first flash', async () => {
+        vi.useFakeTimers();
         const notice = mountVapor(AppNotice, { text: 'Kontoen din er opprettet.' }).querySelector('.page-toasts')!;
         expect(notice.getAttribute('role')).toBe('status');
-        expect(notice.textContent).toBe('');
+        // The same task is not enough: the region and its words would reach a screen reader as one.
         await nextTick();
+        expect(notice.textContent).toBe('');
+        await vi.advanceTimersByTimeAsync(SCREEN_MS);
         expect(notice.querySelector('.app-toast')?.textContent).toBe('Kontoen din er opprettet.');
     });
 
@@ -81,7 +85,7 @@ describe('AppNotice', () => {
             render: () => h(AppNotice as never, { text: 'Lagret', occasion: occasion.value }),
         });
         const rows = () => [...host.querySelectorAll('.page-toasts .app-toast')];
-        await nextTick();
+        await vi.advanceTimersByTimeAsync(SCREEN_MS);
         const first = rows()[0]!;
         expect(first.textContent).toBe('Lagret');
         vi.advanceTimersByTime(1000);
@@ -104,7 +108,7 @@ describe('AppNotice', () => {
     it('keeps the text of a longer notice until its fade ends', async () => {
         vi.useFakeTimers();
         const notice = mountVapor(AppNotice, { text: 'Hei', seconds: 12 }).querySelector('.page-toasts')!;
-        await nextTick();
+        await vi.advanceTimersByTimeAsync(SCREEN_MS);
         const motion = easing();
         try {
             vi.advanceTimersByTime(11_999);
@@ -367,4 +371,69 @@ describe('SaidLine', () => {
             motion.stop();
         }
     });
+
+    it('keeps the region of a status in the page before its words come, and takes no room without them', async () => {
+        // A region that comes together with its words is passed over by many screen readers (WCAG 4.1.3).
+        const said = ref<string | false>(false);
+        const host = mountPage({
+            render: () =>
+                h(SaidLine as never, { text: said.value, role: 'status', class: 'map-ask', 'data-testid': 'note' }),
+        });
+        const region = host.querySelector('[role="status"]')!;
+        expect([region.textContent, region.childElementCount]).toEqual(['', 0]);
+        expect([...region.classList]).toEqual(['empty:absolute']);
+
+        said.value = 'Kopiert';
+        await nextTick();
+        expect(host.querySelectorAll('[role="status"]')).toHaveLength(1);
+        expect(region.isConnected).toBe(true);
+        // What else it is given stands on the words, as it does on a line that is no region.
+        const line = host.querySelector('[data-testid="note"]')!;
+        expect([line.parentElement === region, line.textContent]).toEqual([true, 'Kopiert']);
+        expect([...line.classList].sort()).toEqual(['comes', 'from-above', 'map-ask']);
+
+        said.value = false;
+        await nextTick();
+        expect([region.isConnected, region.textContent]).toEqual([true, '']);
+    });
+
+    it.each(['alert', 'status'])(
+        'is a new line when the same words come again before the last have gone (%s)',
+        async (role) => {
+            // A refusal that comes at once finds the last one on its way out. Turned round, the same paragraph is not read again.
+            const said = ref<string | false>('Skriv et navn.');
+            const tick = ref(0);
+            const host = mountPage({
+                render: () => h(SaidLine as never, { text: said.value, role, 'data-tick': tick.value }),
+            });
+            const lines = () => [...host.querySelectorAll('p')];
+            const first = lines()[0]!;
+            const motion = easing();
+            try {
+                for (let time = 0, last = first; time < 2; time++, last = lines()[0]!) {
+                    said.value = false;
+                    await nextTick();
+                    await nextTick();
+                    expect(lines()).toEqual([last]);
+                    said.value = 'Skriv et navn.';
+                    await nextTick();
+                    expect(lines()).toHaveLength(1);
+                    expect(lines()[0]).not.toBe(last);
+                    expect([lines()[0]!.textContent, lines()[0]!.hasAttribute('inert')]).toEqual([
+                        'Skriv et navn.',
+                        false,
+                    ]);
+                }
+                // The end of the old way out takes nothing with it, and a page drawn anew says nothing anew.
+                const line = lines()[0]!;
+                await motion.end();
+                tick.value++;
+                await nextTick();
+                expect(lines()).toHaveLength(1);
+                expect(lines()[0]).toBe(line);
+            } finally {
+                motion.stop();
+            }
+        },
+    );
 });

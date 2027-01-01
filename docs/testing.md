@@ -80,6 +80,7 @@ If its port is taken, choose another one with `TURLINK_TEST_PORT=18149 make veri
 | Track maths | `cargo test -p turlink-core`, `node --test tests/core_vs_kart3d.test.mjs` |
 | The map screen or the recorder | `npm run test:components -- tests/components/MapScreen.test.ts tests/unit/recorder.test.ts`, `record.spec.ts` |
 | Layout | `tidy.spec.ts` and `accessibility.spec.ts` |
+| A page, a panel or a dialog | `accessibility-pages.spec.ts` and the spec of that screen, which calls `judge`. [Accessibility](accessibility.md#test-a-screen) says what to try by hand |
 
 To run the layout and motion checks in WebKit, install it alongside Chromium. The browser suite checks
 Chromium and WebGL 2 at startup even when you select only WebKit.
@@ -126,7 +127,7 @@ it fails again, it is a failure. If it passes, say so in the pull request. CI gi
 by itself, and keeps the traces of what failed for a week with the run, under Artifacts. It also waits longer than your
 machine does before it fails one: its runners draw the maps without a graphics card (`playwright.config.ts`).
 
-CI skips the five heaviest 3D tests, tagged `@slow-3d`, which failed there on time alone. `make verify` runs them. After a
+CI skips the six heaviest 3D tests, tagged `@slow-3d`, which failed there on time alone. `make verify` runs them. After a
 change to the 3D map, run them yourself: `npm run test:browser -- --project=app --grep @slow-3d`. After one that can
 slow down the map or the editing of very large tracks, run one of these too. CI has looser limits for some of it, and
 without `--no-deps` the whole browser suite runs first.

@@ -44,7 +44,7 @@ const SOON: SignedDuration = SignedDuration::from_secs(2);
 
 /// In the keys, so that pictures drawn in another way are never mixed with these: count it up when a pixel, a colour or the
 /// mask changes.
-const DRAWN: u8 = 5;
+const DRAWN: u8 = 6;
 
 /// How new the newest picture is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
