@@ -499,6 +499,7 @@ async fn outing(
         label: String,
         name: Option<String>,
         number: Option<String>,
+        place: Option<String>,
         activity: String,
         special_types: Json<Vec<String>>,
         grade_state: String,
@@ -533,7 +534,8 @@ async fn outing(
                 (o.created_at AT TIME ZONE 'Europe/Oslo')::date::text AS added_on,
                 route_outing_covers({generation}, {group}, c.feature_ids, r.document ->> 'activity') AS covers_route,
                 -- An outing is called what its route is called.
-                t.label, t.name, t.number, r.document ->> 'activity' AS activity, to_jsonb(c.special_types) AS special_types,
+                t.label, t.name, t.number, a.place, r.document ->> 'activity' AS activity,
+                to_jsonb(c.special_types) AS special_types,
                 c.grade_state, c.grade, r.document ->> 'finish' AS finish, c.one_way_m, c.total_m,
                 c.marking, c.crossing, c.crossing_m,
                 EXISTS (SELECT 1 FROM route_features f
@@ -556,6 +558,7 @@ async fn outing(
            JOIN route_identities i ON i.id = o.identity_id
            JOIN route_outing_outcomes c ON c.generation_id = {generation} AND c.review_id = r.id
            JOIN route_summaries t ON t.generation_id = {generation} AND t.group_id = {group}
+           LEFT JOIN route_tile_labels a ON a.generation_id = t.generation_id AND a.group_id = t.group_id
           WHERE r.id = {review}"
     )
     .select_as::<Row>()
@@ -589,7 +592,7 @@ async fn outing(
             summary: Summary {
                 community_revision: None,
                 kind: "outing",
-                place: None,
+                place: row.place,
                 mapped_m: None,
                 id: row.id,
                 route_id: Some(row.route_id),

@@ -564,6 +564,43 @@ async fn a_path_gets_its_place_when_the_tiles_are_made_and_only_a_search_that_as
 }
 
 #[laravel::test]
+async fn an_outing_keeps_its_unnamed_paths_place_from_search_to_preview(app: Application) {
+    let path = Trail {
+        name: "",
+        number: "F_19920701".to_owned(),
+        east: 166_730,
+        north: 6_835_000,
+        ..on(FOOT, 1)
+    };
+    let scratch = Scratch::new();
+    let trails = with_others(vec![path.clone()]);
+    let generation = scratch.publish(&trails).await;
+    let route = identity(generation, &path.number).await;
+    let review = walk(&path, route, None, None);
+    let outing = store(&review, generation, &Ceilings::default(), laravel::now().timestamp())
+        .await
+        .expect("a reviewed walk")
+        .outing;
+    assert!(matches!(
+        scratch.sync(&trails).await,
+        Outcome::Unchanged | Outcome::Published { .. }
+    ));
+    let list = app
+        .post("/api/routes/search")
+        .header("origin", "null")
+        .json(json!({"box": [8.70, 61.49, 8.76, 61.52], "paths": true}))
+        .await
+        .json();
+    let row = &list["results"][0];
+    assert_eq!(row["id"], outing.to_string());
+    assert_eq!(row["place"], "Besseggen");
+
+    let preview = app.get(format!("/api/routes/{outing}")).await.json();
+    assert_eq!(preview["result"]["label"], "unnamed");
+    assert_eq!(preview["result"]["place"], row["place"]);
+}
+
+#[laravel::test]
 async fn parts_after_the_fiftieth_keep_a_line_without_a_section(_app: Application) {
     let trails = (0..51)
         .map(|i| through(&format!("piece{i}"), "1", &[[0, i * 70], [100 + 5 * i, i * 70]]))
