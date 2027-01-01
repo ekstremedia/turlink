@@ -15,7 +15,7 @@ in [app-api.md](app-api.md#the-route-catalogue), the screen in [map-screen.md](m
 Four words recur:
 
 - **Segment:** one stretch of line in the source.
-- **Route:** segments that TurLink shows as one, under a name or number.
+- **Route:** segments that TurLink shows as one, sometimes without a name or number.
 - **Generation:** one edition as stored, complete and never changed.
 - **Outing:** one way along a route that a person has reviewed, with a start and a direction.
 
@@ -58,7 +58,7 @@ names on its segments:
 - A real number without a name is one route, in as many loose parts as it has.
 - A real number with one name is one route, nameless segments included.
 - A real number with several names, or a made-up number, is one route for each name. Its nameless segments become paths
-  of their own where they hang together, drawn on the map and in no search.
+  of their own where they hang together. The web map draws them from zoom 10 and includes them in searches.
 
 One trail often has several made-up numbers. Routes with the same name under such numbers become one when they hang
 together, unless the name looks like an area's (`gather.rs`).
@@ -83,7 +83,7 @@ What is unclear becomes a question for a person, such as "is this renumbered rou
 2. **Fetch** into an unnamed temporary file, so that a stopped run leaves nothing behind (`download.rs`, `archive.rs`).
 3. **Stage** the file as a new generation, compared with the visible one (`gml.rs`, `stage.rs`).
 4. **Derive** what each route is called, its shape and its pictures (`derive.rs`).
-5. **Draw** the map tiles (`tiles.rs`).
+5. **Draw** the map tiles and store the order of the parts and nearby place names (`tiles.rs`, `tiles/labels.rs`).
 6. **Decide**: publish, hold for a person, or refuse (`gates.rs`).
 7. **Prune** the generations that nothing needs (`prune.rs`).
 
@@ -103,8 +103,9 @@ suspensions and publications. No imported table refers to an account or a trip.
 
 ### Derived routes
 
-Everything shown about a route is worked out from the stored generation alone, and never claims what the source does not
-say. A published generation is never derived again.
+The source name, grade, shape and measurements come from the stored generation alone. A published generation is
+never derived again. The [map tiles](#map-tiles) can be rebuilt independently to add nearby place names or change
+the order in which the parts are shown.
 
 ### Shape
 
@@ -273,7 +274,10 @@ access logs.
 - Names are compared without case and accents, with `aa` as `å` (`fold.rs`). A word of four letters or more also finds
   names that are nearly like it.
 - An outing that covers its whole route is listed instead of the route, until its review expires.
-- Among equal matches, a line or loop under 500 m comes last. The source has many that are no walk.
+- The default search leaves out unnamed paths. Among equal matches it puts a line or loop under 500 m last.
+- The website sends `paths: true`. Named and numbered routes of any length come before unnamed paths in each area.
+  Those paths come longest first, and can be found by a nearby place name where one is known. Keep the same
+  `paths` choice with every cursor.
 
 A search that takes too long answers `409`.
 
@@ -283,8 +287,24 @@ All routes are drawn once for each generation as vector tiles for zooms 6 to 12.
 so browsers can keep it for a year and a new edition gets new addresses. It is served only while its generation is the
 visible one.
 
-Outings are never in the tiles, because a tile cannot be taken back from a browser when an outing is suspended. A chosen
-route's full line is another request, `/api/routes/{id}/line`.
+Outings and walkers' routes stay out of the tiles because a browser can still hold them after a suspension or
+withdrawal. The map reads the current [walkers' overview](app-api.md#routes-contributed-by-walkers) separately.
+A chosen route's full line is another request, `/api/routes/{id}/line`.
+
+Each selectable part has its own tile feature. The preview keeps up to 50 parts, longest first, with a zero-based
+`section` for geometry requests. A tile's `part` is that same index. Extra parts still draw and select the whole route.
+For display, `tiles/labels.rs` projects the parts' centres onto the longest axis of their convex hull and numbers
+them from south to north or west to east. Where the shape or spacing makes this ambiguous, the preview leaves out
+the order and the map uses `section + 1`. The [API](app-api.md#the-routes-on-the-map) lists the card fields.
+
+For a path with neither name nor number, the tile maker looks for the closest peak or place within 500 m of
+the preview in the local base map. If the archive or a name is missing the path still works. The display order
+and nearby names live in `route_tile_labels`, replaced in the same transaction as the tiles. Search, favourites
+and preview use these labels directly. No request looks up places or rearranges the source geometry.
+
+After migrating an existing catalogue to tile version 7, run `bin/routes.sh routes:tiles` once for the published
+generation. No new import is needed. The same command works on an existing [practice catalogue](route-catalogue-practice.md).
+New imports draw the new tiles automatically.
 
 The web map stops drawing the routes when its scale bar says 20 km. To change that, change `FAR_M` in
 `resources/js/map/route-paths.ts` and `MIN_ZOOM` in `tiles.rs` together, raise `TILES_VERSION`, and run `routes:tiles`
@@ -296,9 +316,13 @@ Each search, preview and line the web client asks for passes one gate, `resource
 and again when the answer comes.
 
 - **None of them is sent while a walk is recorded or paused**, nor when the client cannot tell.
+- The map asks for route tiles and `GET /api/routes/walkers` after the base map is ready, even with the finder closed.
+  The overview is the same everywhere. It takes no location, login or referring URL. The web map refreshes visible
+  lines once a minute and discards stale lines if the next request fails.
 - The map checks the recorder before fetching each path tile, including retries. An address it learnt earlier gives it
   no permission to fetch tiles during a walk in another tab. A tile request already sent can still finish.
-- Sent: the visible area, rounded outward to about 100 m, the typed text, the activities, and the id of an opened route.
+- Only a public list search sends the visible area, rounded outwards to thousandths of a degree, the typed text
+  and the activities. Opening a route by its id needs no search.
 - While the public list is open, the area is sent again as the map comes to rest. With the map following a person, the
   server therefore gets a coarse trail of where they are.
 - Never sent with them: the position itself, a walk, a trip, a cookie, a token, or anything about a hidden zone. The
@@ -488,8 +512,8 @@ it, or holds it again if it was published over a hold. If it must not come back,
 Ask for the route's name, roughly where it is and what is wrong. Do not ask where the person was, and do not write it
 down if they say.
 
-Find it with `make routes-find`. After `Nothing found`, try one word of the name. A nameless path is in no search, so
-list the area with `routes:report --area`.
+Find it with `make routes-find`. After `Nothing found`, try one word of the name. This command leaves out unnamed
+paths. For one of those, list the area with `routes:report --area`.
 
 - **The way is unsafe or wrong:** suspend it first (step 10), find out after.
 - **Name, line or grade:** report it to Kartverket. Nothing here edits a route, and one route cannot be hidden alone.

@@ -3,10 +3,9 @@
 //!
 //! **A list of ids is shown as a search would show it now**: an outing that is all of its route stands for the route,
 //! and the two are one thing, kept under the route's id. What has nothing to show is left out, as in
-//! [`selection::find`](super::selection::find). **And as there, what that finds is here although no search lists it**:
-//! a path with neither name nor number (`unnamed`), and a walking or cycling route that is over water from end to end.
-//! Each opens from the map, so it can be kept. Like the search this reads the catalogue's tables and nothing else: no
-//! account, and not who keeps the ids.
+//! [`selection::find`](super::selection::find). A path without a name or number and a walking or cycling route over
+//! water from end to end can both be kept, even when a search leaves them out. Like the search this reads only the
+//! catalogue's tables and never learns who keeps the ids.
 
 use std::collections::HashMap;
 

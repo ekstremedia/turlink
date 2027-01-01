@@ -66,8 +66,8 @@ struct Drawn {
 }
 
 /// The finest zoom follows the source to about a step, the others to about half a pixel. Far out, where one tile holds
-/// thousands of routes, lines are coarser and those of a few pixels are left out: the largest tile is 183 KB as it is
-/// sent, and 135 KB from zoom 7 (measured on the national file).
+/// thousands of routes, lines are coarser and those of a few pixels are left out. On the national file the largest
+/// compressed tile is 179 KB at zoom 6 and 128 KB from zoom 7.
 fn drawn(zoom: u8) -> Drawn {
     let (tolerance, smallest) = match zoom {
         MAX_ZOOM => (1.0, 0.0),

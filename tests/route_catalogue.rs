@@ -83,7 +83,7 @@ struct Route {
     activity: &'static str,
     /// One at most: a route is told apart by its name.
     names: Vec<Name>,
-    /// Its number is made up, so that without a name it is a path on the map and no row of a list.
+    /// Its number is made up, so without a name it is a path omitted by the default search.
     made_up: bool,
     segments: Vec<Segment>,
     /// How it is graded, as a catalogue holds it: the state, and the grade when there is one.
@@ -2628,7 +2628,7 @@ async fn an_outing_is_found_by_and_called_by_its_routes_name_also_where_its_segm
 /// A list holds a named route and one that is called by its number, and not a path that has neither: that one is on the
 /// map and opens. A maintainer is never told, and a number only where it names a route.
 #[laravel::test]
-async fn a_path_without_name_or_number_is_in_no_list_and_opens(app: Application) {
+async fn a_path_without_name_or_number_is_left_out_by_default_and_opens(app: Application) {
     let generation = from_the_source(&[
         trail(1, "1", "Testløypa"),
         trail(3, "12a", ""),

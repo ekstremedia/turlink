@@ -56,7 +56,7 @@ pub struct Derived {
     pub routes: i32,
     /// Those that a search can answer.
     pub searchable: i32,
-    /// Paths without a name or a number: drawn on the map, and in no search.
+    /// Paths without a name or number, listed when a search asks for paths.
     pub paths: i32,
     /// Whether it was derived by this version already, and nothing was written.
     pub was_there: bool,

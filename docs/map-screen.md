@@ -555,9 +555,9 @@ following a route.
 - Press the card or the same line to open it. A list row opens directly. A walk opens its review. Keep the heading,
   fit the part clear of the header, weather, controls, credits and panel, and fit again when the screen changes.
   Give a part its place along the trail and an action for the whole route. Keep the geometry section id stable.
-  Mark the part on a strip, simplified above 24 parts. Without a clear order use words alone.
+  Mark the part on a strip (`route-part-strip`), simplified above 24 parts. Use `route-whole` to see the whole route and `route-parts-all` for all listed parts. Without a clear order use words alone.
 - Show length, climb, estimated time and a profile where known. For walking use 4 km/h plus 10 minutes per 100 m
-  climbed, rounded to ten minutes. Put Follow and More together and the report action in one place. The full view
+  climbed, rounded to ten minutes. Put Follow and More (`route-more`) together and the report action in one place. The full view
   has markings, roads, dates and source.
 - Back and Escape take one step through full, half and the card or list of origin, returning to the previous map.
   Close and a press on empty ground clear the selection. Panning and zooming do not. A selection always has a visible
@@ -586,8 +586,10 @@ a hint that it may have changed, unless the server has confirmed it. A list with
 Closing and reopening the dialog keeps the draft on this preview. Reports meant only for TurLink stay private.
 Published messages appear in the details panel. A marker opens the message, date and photos if a place was given.
 
-**[Android]** Request the public gallery when the route is selected, even before its photo row scrolls into view.
-Keep placed photos visible while the details are closed. A thumbnail opens its picture. Group nearby pictures
+**[Android]** Back dismisses the keyboard first. Cancelling a Back gesture leaves the view in place. Page with
+the arrows or a swipe inside the card. Opening About the trip by id keeps guidance running. Open details request
+the public gallery even before the photo row scrolls into view. Keep placed photos on return to the same card.
+Clear the pins and photos when the selection closes. A thumbnail opens its picture. Group nearby pictures
 behind a thumbnail with a count. Open the group to browse the strip, then a picture to swipe through the gallery.
 Show on map singles out the chosen picture. A place pin opens that place and its attached pictures.
 Match attachments by published place kind and exact coordinates. A regular picture at the same point stays separate.
@@ -606,8 +608,7 @@ can choose **Add photos** under **More**, even on an empty route. Preview each p
 Offer the slider for missing or off-route positions. Require a pin on every photo before publication. Show progress during publication and return to the map with new
 pins in front on success. Mark pending photos in the uploader's carousel, gallery and map. Confirmed administrators can open pending photos and approve them in the viewer. Other visitors see only
 approved photos. Before **Submit for review**, explain that
-the username, capture time and camera position are public. Anonymous submissions omit the name. A selected public route shows its placed photos
-until the selection is cleared. Group nearby photos behind one thumbnail
+the username, capture time and camera position are public. Anonymous submissions omit the name. An open public route shows its placed photos. Closing the details removes their pins. Group nearby photos behind one thumbnail
 with a count. Hover or tap a group to see up to three photos, and use the arrows to browse the rest. A press
 opens that photo in the gallery. **Show on map** highlights the chosen photo without hiding the others when zooming.
 
@@ -635,7 +636,7 @@ Leave it out for pending submissions and when the field is absent.
 separate list of publicly credited edits, newest first. A signed-in visitor can send a friend request there
 when the author accepts requests and the two have no existing friendship or request.
 
-A published walker's route with height data shows its elevation profile below Follow. Point at the graph,
+A published walker's route with height data shows its elevation profile above Follow. Point at the graph,
 drag a finger across it or use the arrow keys to read distance and elevation and see the corresponding point on the
 map. The camera stays put. With no usable heights, leave the graph out.
 

@@ -676,7 +676,7 @@ async fn an_empty_candidate_or_one_that_has_lost_an_identity_is_refused(_app: Ap
     assert_eq!(verdict(candidate, &[]).await, refused("catalogue_empty"));
 }
 
-/// The same ground with neither a name nor a number of its maintainer's: a path, which is drawn and never found.
+/// The same ground with neither a name nor a number of its maintainer's, left out by the default search.
 fn path_of(trail: &Trail) -> Trail {
     Trail {
         number: format!("F_{}", trail.number),

@@ -195,7 +195,7 @@ pub struct Position {
     /// No line of it is in the area: after every result that has one. `false` where the area alone was looked in.
     pub elsewhere: bool,
     /// How the name matches: 0 all of it, 1 its beginning, 2 every word is a part of it, 3 every word is a part of it
-    /// or like one. 0 without a text.
+    /// or like one. 0 without a text. Unnamed paths always use 3, even when their nearby place matches exactly.
     pub rank: i32,
     /// 0 a followable outing that starts inside, 1 another outing whose start is shown and inside, 2 the rest,
     /// 3 an unnamed path, or in the original search a marked line or loop shorter than 500 m excluding boat crossings.
