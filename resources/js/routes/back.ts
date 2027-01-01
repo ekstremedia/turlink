@@ -5,25 +5,26 @@ import { onBeforeUnmount, watch } from 'vue';
 
 /** Consume Back one visible step at a time, including when the map has since rewritten its fragment. */
 export function useFinderBack(open: () => boolean, step: () => void) {
-    let origin = '';
+    let armed = false;
     let closing = false;
     let url = '';
     let returningTo = '';
     function arm() {
-        if (origin || closing || !open()) return;
+        if (armed || closing || !open()) return;
         try {
+            // A pasted fragment starts with null state. Mark that entry before pushing so even a
+            // second paste of the same fragment is distinguishable from returning to it on Back.
+            if (history.state === null) history.replaceState({ finder: false }, '');
             history.pushState({ ...history.state, finder: true }, '');
-            origin = location.href;
+            armed = true;
         } catch {
             // Embedded browsers may disallow history writes. Escape and the close control still work.
         }
     }
     function popped(event: PopStateEvent) {
-        // A pasted fragment has null state. It can also be the entry we opened from,
-        // in which case its hashchange must not open the finder again on Escape.
-        if (!origin || (event.state === null && location.href !== origin)) return;
+        if (!armed || event.state === null) return;
         returningTo = location.href;
-        origin = '';
+        armed = false;
         event.stopImmediatePropagation();
         if (!closing && open()) step();
         else if (closing && url) history.replaceState(history.state, '', url);
@@ -46,7 +47,7 @@ export function useFinderBack(open: () => boolean, step: () => void) {
         open,
         (shown) => {
             if (shown) arm();
-            else if (origin && !closing) {
+            else if (armed && !closing) {
                 closing = true;
                 url = location.href;
                 history.back();

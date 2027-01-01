@@ -421,22 +421,14 @@ test('history conceals old names during account verification and can recover a m
     // Restore the pair so the replacement viewer has a distinct, non-empty list in the next check.
     await befriend(first, other);
     reads.length = 0;
+    // A late profile subscription response would put the first viewer's cookie back.
+    const release = await holdAccountReads(page);
     await page.getByTestId('friends-settings').click();
     await expect(page).toHaveURL('/en/profil');
     const cookies = await other.context.cookies();
     await first.context.clearCookies();
     await first.context.addCookies(cookies);
     await page.evaluate(() => localStorage.removeItem('turlink-account-id'));
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => (release = resolve));
-    await page.route(
-        '**/account/me',
-        async (route) => {
-            await gate;
-            await route.continue();
-        },
-        { times: 1 },
-    );
     await page.goBack();
     await expect.poll(() => reads.length).toBe(1);
     await expect(page.getByTestId('friends-list')).toHaveCount(0);

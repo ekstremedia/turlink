@@ -413,6 +413,8 @@ test.describe('what is not followed', () => {
         await look(page, BACK);
         await button(page).click();
         await expect(button(page)).toHaveText(nb['routes.follow.loading']!);
+        // Loading starts before the recorder check. Exercise cancellation of a request already in flight.
+        await expect.poll(() => asked.lines).toEqual([`${uuid(BACK.n)} 7`]);
         await page.keyboard.press('Escape');
         await look(page, ROUND);
         await button(page).click();
