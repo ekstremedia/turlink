@@ -338,6 +338,13 @@ test('the administrators’ pages fit a small phone: the table, and both buttons
             });
             expect(out, `the dialog, ${prefix} ${width}`).toBe(0);
             await page.keyboard.press('Escape');
+            // A wider fallback font can also push this label out before the web font arrives.
+            const selectAll = await page.locator('thead [data-select]').evaluate((cell) => {
+                document.documentElement.style.fontSize = '200%';
+                const box = cell.querySelector('input')!.getBoundingClientRect();
+                return { fits: cell.scrollWidth <= cell.clientWidth, square: box.width === box.height };
+            });
+            expect(selectAll, `select all, ${prefix} ${width}`).toEqual({ fits: true, square: true });
         }
 });
 
