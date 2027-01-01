@@ -320,6 +320,8 @@ describe('the buttons that move the map', () => {
         const mounted = mount();
         const moves: unknown[][] = [];
         const listeners: Array<() => void> = [];
+        /** What listens for the end of a movement. */
+        const ends: Array<() => void> = [];
         const camera = { zoom: 4, bearing: 10, pitch: 0 };
         Object.assign(mounted.fake.map, {
             getZoom: () => camera.zoom,
@@ -329,11 +331,14 @@ describe('the buttons that move the map', () => {
             getPitch: () => camera.pitch,
             panBy: (...given: unknown[]) => moves.push(['pan', ...given]),
             easeTo: (...given: unknown[]) => moves.push(['ease', ...given]),
-            on: (event: string, listener: () => void) => event === 'move' && listeners.push(listener),
-            off: (_event: string, listener: () => void) => listeners.splice(listeners.indexOf(listener), 1),
+            on: (event: string, listener: () => void) => (event === 'moveend' ? ends : listeners).push(listener),
+            off: (event: string, listener: () => void) => {
+                const all = event === 'moveend' ? ends : listeners;
+                all.splice(all.indexOf(listener), 1);
+            },
         });
         Object.defineProperties(mounted.fake.container, { clientWidth: { value: 600 }, clientHeight: { value: 300 } });
-        return { ...mounted, moves, listeners, camera };
+        return { ...mounted, moves, listeners, ends, camera };
     }
 
     it('look a third of the map further and turn it an eighth, as the visitor’s own moves', () => {
@@ -388,33 +393,34 @@ describe('the buttons that move the map', () => {
         expect(listeners).toEqual([]);
     });
 
-    it('are told the tilt in 3D once the map rests, and not on the way', () => {
-        vi.useFakeTimers();
-        try {
-            const { map, fake, listeners, camera } = ready();
-            const tilts: Array<number | undefined> = [];
-            fake.setState({ mode: '3d' });
-            Object.assign(camera, { pitch: 45 });
-            const stop = map.watchView(({ pitch }) => tilts.push(pitch));
-            fake.loadStyle();
-            for (const pitch of [46, 50, 55]) {
-                Object.assign(camera, { pitch });
-                listeners.forEach((listener) => listener());
-                vi.advanceTimersByTime(100);
-            }
-            expect(new Set(tilts)).toEqual(new Set([45]));
-            vi.advanceTimersByTime(200);
-            expect(tilts.at(-1)).toBe(55);
+    it('are told the tilt in 3D when a movement ends, and that of a flyover when it stops', () => {
+        const { map, fake, listeners, ends, camera } = ready();
+        const tilts: Array<number | undefined> = [];
+        const tell = (all: Array<() => void>, pitch: number) => {
+            Object.assign(camera, { pitch });
+            all.forEach((listener) => listener());
+        };
+        fake.setState({ mode: '3d' });
+        Object.assign(camera, { pitch: 45 });
+        const stop = map.watchView(({ pitch }) => tilts.push(pitch));
+        fake.loadStyle();
+        tell(listeners, 50);
+        expect(tilts.splice(0)).toEqual([45, 45]);
+        tell(ends, 55);
+        expect(tilts.splice(0)).toEqual([55]);
 
-            // One that is no longer listened to says nothing afterwards.
-            const told = tilts.length;
-            listeners.forEach((listener) => listener());
-            stop();
-            vi.advanceTimersByTime(1000);
-            expect(tilts).toHaveLength(told + 1);
-        } finally {
-            vi.useRealTimers();
-        }
+        const fly = (playing: boolean) => {
+            fake.raw.getFlyover.mockReturnValue({ playing, position: null });
+            fake.setState({});
+        };
+        fly(true);
+        for (const pitch of [56, 57, 58]) tell(ends, pitch);
+        expect(new Set(tilts.splice(0))).toEqual(new Set([55]));
+        fly(false);
+        expect(tilts.splice(0)).toEqual([58]);
+
+        stop();
+        expect(ends).toEqual([]);
     });
 });
 

@@ -116,23 +116,16 @@ test('a trip in 3D has tilt buttons beside the other controls on a narrow phone'
     const said = () => page.evaluate(() => (window as unknown as { said: string[] }).said);
     await pad(page).getByTestId('map-tilt-up').tap();
     await expect.poll(said).toEqual([`${Math.round(before)}°`]);
-    // As the flyover moves the map: a new view for every frame.
-    const last = Math.round(before) - 15;
-    await inViewer(
-        page,
-        (viewer) =>
-            new Promise<void>((done) => {
-                const map = viewer.getMap();
-                let left = 30;
-                const step = () => {
-                    map.jumpTo({ pitch: map.getPitch() - 0.5 });
-                    if (--left) requestAnimationFrame(step);
-                    else done();
-                };
-                step();
-            }),
-    );
-    await expect.poll(said).toEqual([`${Math.round(before)}°`, `${last}°`]);
+    // A flyover ends a movement with every frame. It tells where it starts and where it stops, and nothing between.
+    const position = () => inViewer(page, (viewer) => viewer.getFlyover()?.position?.join() ?? '') as Promise<string>;
+    await inViewer(page, (viewer) => void viewer.play());
+    const places = new Set<string>();
+    await expect.poll(async () => places.add(await position()).size).toBeGreaterThan(2);
+    expect((await said()).length).toBeLessThanOrEqual(2);
+    await inViewer(page, (viewer) => viewer.pause());
+    await mapStill(page);
+    await expect(number).toHaveText(`${Math.round(await pitch())}°`);
+    expect((await said()).length).toBeLessThanOrEqual(3);
 
     // The key for flat and 3D takes the tilt buttons away from under the focus.
     await tilt.focus();

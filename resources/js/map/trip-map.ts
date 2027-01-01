@@ -118,9 +118,6 @@ export interface TripMapOptions {
     frames?: FrameClock;
 }
 
-/** The map has come to rest when it has not moved for so long. */
-const RESTS_MS = 200;
-
 /** How the map stands, for the buttons that move it. */
 export interface PadView {
     /** The tilt the map last rested at, in 3D alone: it is read out, so it does not follow each degree on the way. */
@@ -630,7 +627,6 @@ export function mountTrip(engine: TripMapEngine, options: TripMapOptions): TripM
             const wait = viewer.onStyleLoad(({ map }) => {
                 stop();
                 let pitch = map.getPitch();
-                let rest: ReturnType<typeof setTimeout> | undefined;
                 const look = () => {
                     const zoom = map.getZoom();
                     tell({
@@ -640,27 +636,29 @@ export function mountTrip(engine: TripMapEngine, options: TripMapOptions): TripM
                         atMaxZoom: zoom >= map.getMaxZoom(),
                     });
                 };
-                // A flyover ends a movement with every frame, so only time tells that the map rests.
-                const moved = () => {
-                    clearTimeout(rest);
-                    rest = setTimeout(() => {
-                        pitch = map.getPitch();
-                        look();
-                    }, RESTS_MS);
+                // A flyover ends a movement with every frame. Its tilt is told when it stops, or lets go of the camera.
+                const flies = () => {
+                    const flyover = viewer.getFlyover();
+                    return !!flyover?.playing && flyover.following !== false;
+                };
+                const rest = () => {
+                    if (!flies()) pitch = map.getPitch();
                     look();
                 };
                 look();
-                map.on('move', moved);
-                let mode = viewer.getState().mode;
-                const unwatch = viewer.on('state', (state) => {
-                    if (state.mode === mode) return;
-                    mode = state.mode;
-                    look();
+                map.on('move', look);
+                map.on('moveend', rest);
+                const standing = () => `${viewer.getState().mode} ${flies()}`;
+                let stood = standing();
+                const unwatch = viewer.on('state', () => {
+                    if (standing() === stood) return;
+                    stood = standing();
+                    rest();
                 });
                 stop = () => {
-                    clearTimeout(rest);
                     unwatch();
-                    map.off('move', moved);
+                    map.off('move', look);
+                    map.off('moveend', rest);
                 };
             });
             return () => {
