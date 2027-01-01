@@ -30,11 +30,6 @@ pub struct Passkey {
     /// What the person calls it ("Mari's phone"), 1–60 characters; they can change it.
     pub name: String,
     pub last_used_at: Option<Timestamp>,
-    /// Whether it can open `/admin`. Granted at web registration while the door is open or by a
-    /// separate assertion after the admin password check. Revoking the role clears it.
-    #[default]
-    #[serde(skip)]
-    pub opens_admin: bool,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 

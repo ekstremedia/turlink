@@ -934,7 +934,6 @@ async fn any_of_the_accounts_passkeys_gives_a_recent_sign_in(app: Application) -
     app.freeze_time();
     let mut phone = Authenticator::new(1);
     let user = mari_with_a_passkey(&app, &mut phone).await?;
-    assert!(!passkeys_of(&user).await[0].opens_admin);
     let session = password_login(&app, "mari@example.com").await;
     app.travel(11.minutes());
 

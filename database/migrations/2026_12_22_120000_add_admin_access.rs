@@ -5,8 +5,8 @@
 //! ban (`User::ban`). `admin_actions` has no foreign keys on purpose: a row must outlive both the account it
 //! is about (that is what a delete leaves behind) and the administrator who made it. It holds no value a person typed, only ids, a word and field names (`models::AdminAction`).
 //!
-//! `passkeys.opens_admin` starts false for every existing row. A passkey can gain it at web registration
-//! while the panel is confirmed or by answering a separate challenge after the administrator password check.
+//! `passkeys.opens_admin` was added for an earlier separate approval step and is kept on the table for
+//! forward-only migration compatibility. Any passkey on an administrator's account can now open `/admin`.
 
 use laravel::db::Transaction;
 

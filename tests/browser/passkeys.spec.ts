@@ -99,7 +99,7 @@ function expectNoProblems(problems: string[], baseURL: string, refusals = 0) {
     ).toEqual([]);
 }
 
-test('an administrator can approve an existing passkey after a silent password fill and use it next time', async ({
+test('an administrator can add a passkey after a silent password fill and open the panel directly with any passkey', async ({
     page,
 }) => {
     test.skip(!readMarker(), 'needs the throwaway database for admin:grant');
@@ -107,19 +107,13 @@ test('an administrator can approve an existing passkey after a silent password f
     await device(page);
     const who = someone();
     await register(page, who);
-    await section(page)
-        .getByRole('button', { name: t('nb', 'account.passkey.add') })
-        .click();
-    await expect(rows(page)).toHaveCount(1);
     grant(who.username);
 
     const target = '/admin/brukere?page=2';
     await page.goto(target);
     await expect(page).toHaveURL('/admin/bekreft');
-    const email = field(page, 'account.field.email');
-    await expect(email).toHaveValue(who.email);
-    await expect(email).toHaveAttribute('autocomplete', 'username');
-    await expect(email).not.toBeEditable();
+    // No visible email field; the username sits off screen for password managers.
+    await expect(page.getByLabel(t('nb', 'account.field.email'), { exact: true })).toHaveCount(0);
     const open = page.getByRole('button', { name: t('nb', 'admin.confirm.passkey') });
     await expect(open).toHaveCount(0);
     const password = field(page, 'account.field.password');
@@ -127,11 +121,11 @@ test('an administrator can approve an existing passkey after a silent password f
     // Some managers set the DOM value without an input event.
     await password.evaluate((input: HTMLInputElement, value) => (input.value = value), PASSWORD);
     await page.getByRole('button', { name: t('nb', 'admin.confirm.submit'), exact: true }).click();
-    const approve = page.getByRole('button', { name: t('nb', 'admin.confirm.approve'), exact: true });
-    await expect(approve).toBeFocused();
+    const add = page.getByRole('button', { name: t('nb', 'admin.confirm.add'), exact: true });
+    await expect(add).toBeFocused();
     await expect(page.getByRole('link', { name: t('nb', 'admin.confirm.skip') })).toHaveAttribute('href', target);
-    await approve.click();
-    await expect(page.getByRole('status')).toContainText(t('nb', 'admin.confirm.approved'));
+    await add.click();
+    await expect(page.getByRole('status')).toContainText(t('nb', 'admin.confirm.added'));
     await page.getByRole('link', { name: t('nb', 'admin.confirm.continue') }).click();
     await expect(page).toHaveURL(target);
 
@@ -143,6 +137,7 @@ test('an administrator can approve an existing passkey after a silent password f
     await expect(page).toHaveURL('/profil');
     await page.goto('/admin');
     await expect(page).toHaveURL('/admin/bekreft');
+    await expect(open).toBeVisible();
     await open.click();
     await expect(page).toHaveURL('/admin');
 });

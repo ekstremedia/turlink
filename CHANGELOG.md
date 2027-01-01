@@ -8,6 +8,10 @@ written as [Release notes](docs/changelog.md) says.
 - Show walking routes as the map opens. Pick a trail to compare routes, walks and sections, see the elevation
   profile and estimated time, or search Routes, Mine and Favourites. Rebuild route tiles after deploying (#89).
 
+- Put passkeys first on `/admin/bekreft` and let any passkey on an administrator account open the panel directly
+  without a separate approval step. Hide the email field off screen for password managers (verified with Keeper),
+  and offer to add a passkey after password confirmation when the account has none (#76).
+
 - Keep unfinished dialog entries in memory for each item until submission or Cancel. Require a press and release
   on the backdrop to dismiss a dialog from outside (#91).
 

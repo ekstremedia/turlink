@@ -15,8 +15,7 @@ const props = withDefaults(
         icon: IconName;
         type?: 'text' | 'email' | 'password';
         placeholder?: string;
-        readonly?: boolean;
-        autocomplete?: 'username' | 'username webauthn' | 'current-password' | 'one-time-code';
+        autocomplete?: 'username webauthn' | 'current-password' | 'one-time-code';
         maxlength?: number;
         /** `words` for a name; the rest (a handle, an address, a password) are not capitalised by the keyboard. */
         autocapitalize?: 'none' | 'words';
@@ -64,8 +63,7 @@ const inputType = computed(() => (props.type === 'password' && revealed.value ? 
                 :aria-describedby="error ? errorId : undefined"
                 :autocapitalize="autocapitalize"
                 spellcheck="false"
-                :readonly="readonly"
-                :required="!readonly"
+                required
             />
             <button
                 v-if="type === 'password'"
