@@ -523,21 +523,24 @@
 }
 
 /* Long translations and larger text must fit the door even on a narrow screen. */
-.admin-door > .btn {
+.admin-door .btn {
     min-height: 50px;
     padding-block: 8px;
-}
-.admin-door .btn {
     white-space: normal;
     text-align: center;
     overflow-wrap: anywhere;
 }
-.admin-door input[readonly]:not(:focus) {
-    text-overflow: ellipsis;
-}
 .admin-door h1 {
     text-wrap: balance;
     overflow-wrap: anywhere;
+}
+.admin-door-passkey {
+    margin-bottom: 20px;
+    padding-bottom: 20px;
+    border-bottom: 1px solid var(--line);
+}
+.admin-door-passkey .primary {
+    margin-top: 0;
 }
 .admin-door > .outline {
     margin-top: 12px;

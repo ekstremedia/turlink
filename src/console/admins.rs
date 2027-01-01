@@ -7,14 +7,12 @@
 //! ```
 //!
 //! A change counts from the account's next request, since every request reads the account again.
-//! A revoke also ends what the account's passkeys could open (`Passkey::opens_admin`): granting again
-//! does not bring that back.
 
 use laravel::console::{Console, command};
 use laravel::db;
 use laravel::model::update;
 
-use crate::models::{Passkey, User};
+use crate::models::User;
 
 /// Let an account into the administrators' area.
 #[command("admin:grant")]
@@ -55,9 +53,8 @@ async fn set_admin(username: &str, is_admin: bool, console: &mut Console) -> lar
     Ok(1)
 }
 
-/// Sets the flag, and on a revoke takes the door away from the account's passkeys, both or neither. Not for a grant to
-/// a banned account: the panel changes no administrator, so nobody could lift that ban again. Setting what is already
-/// set is not an error.
+/// Sets `is_admin`. Not for a grant to a banned account: the panel changes no administrator, so nobody
+/// could lift that ban again. Setting what is already set is not an error.
 pub(super) async fn change(username: &str, is_admin: bool) -> laravel::Result<Change> {
     let Some(found) = User::query().filter(User::username.eq(username)).first().await? else {
         return Ok(Change::NoAccount);
@@ -78,13 +75,6 @@ pub(super) async fn change(username: &str, is_admin: bool) -> laravel::Result<Ch
             return Ok(Change::Banned);
         }
         update!(user { is_admin }).await?;
-        if !is_admin {
-            Passkey::query()
-                .filter(Passkey::user_id.eq(user.id))
-                .update()
-                .opens_admin(false)
-                .await?;
-        }
         laravel::Result::Ok(Change::Made)
     })
     .await

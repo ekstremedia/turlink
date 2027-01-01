@@ -15,7 +15,6 @@ use serde_json::json;
 use webauthn_rs::prelude::RegisterPublicKeyCredential;
 
 use crate::http::handlers::profile;
-use crate::http::middleware::admin;
 use crate::models::{Passkey, User};
 use crate::support::Locale;
 use crate::support::passkeys::{self, Ceremony, Registering};
@@ -80,9 +79,7 @@ pub async fn store(
         invalid!(credential => "account.error.passkey");
     };
 
-    // A new web passkey inherits an open door. An existing one needs its own approval ceremony.
-    let opens_admin = user.is_admin && admin::is_confirmed(&session, user.id);
-    let stored = passkeys::keep(&user, new, name, locale, opens_admin).await?;
+    let stored = passkeys::keep(&user, new, name, locale).await?;
     // Shown by the next page the browser asks for: the profile reloads its list right after this.
     inertia::flash("notice", "account.notice.passkey_added")?;
 
