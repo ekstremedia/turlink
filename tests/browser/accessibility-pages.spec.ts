@@ -1,0 +1,95 @@
+// Every page as somebody meets it who zooms a window of 1280 x 1024 to 400 %: 320 x 256 px (WCAG 1.4.10). Nothing may reach
+// out to the side or be cut when the text is spaced out (1.4.12), fields and icons stand out from what is behind them
+// (1.4.11), the first stop of the Tab key skips to the content (2.4.1), and no two pages of a visit share a title (2.4.2).
+// A new page is added to a list here (`docs/accessibility.md`). What a page opens, its dialogs and panels, belongs to the
+// spec of that screen, with `judge`.
+import { readFileSync } from 'node:fs';
+import { expect, test, type Page } from '@playwright/test';
+import { clippedWhenSpaced, faintControls, sideways } from './accessibility';
+import { register } from './accounts-support';
+import { administrator } from './administrator';
+import { databaseMissing, readMarker } from './database';
+
+test.use({ viewport: { width: 320, height: 256 } });
+
+const nb: Record<string, string> = JSON.parse(readFileSync('lang/nb.json', 'utf8'));
+
+/** The pages anybody can open. The map and the GPX tool are judged in all their states in `accessibility.spec.ts`. */
+const OPEN = ['/', '/kart', '/ruter', '/rediger-kart', '/om', '/kilder', '/oppdateringer', '/personvern', '/vilkar'];
+const DOOR = ['/logg-inn', '/opprett-konto', '/glemt-passord', '/finnes-ikke'];
+const OWN = ['/profil', '/profil/rediger', '/venner', '/statistikk'];
+const ADMIN = ['/admin', '/admin/brukere', '/admin/brukere/ny', '/admin/turforslag', '/admin/logg'];
+
+/** Opens each page and holds it to the above, in both themes. Every fault is named before the test fails. */
+async function sweep(page: Page, addresses: string[]) {
+    const faults: string[] = [];
+    const titles = new Map<string, string>();
+    for (const address of addresses) {
+        await page.goto(address);
+        await expect(page.locator('h1').first(), address).toBeAttached();
+        const title = await page.title();
+        if (titles.has(title)) faults.push(`${address}: has the title of ${titles.get(title)}, "${title}"`);
+        titles.set(title, address);
+
+        faults.push(...(await sideways(page)).map((fault) => `${address}: ${fault}`));
+        faults.push(...(await clippedWhenSpaced(page)).map((fault) => `${address}: cut when spaced: ${fault}`));
+        for (const theme of ['light', 'dark']) {
+            await page.evaluate((theme) => (document.documentElement.dataset.theme = theme), theme);
+            faults.push(...(await faintControls(page)).map((fault) => `${address}, ${theme}: too faint: ${fault}`));
+        }
+
+        // The skip link is the first stop, and what it leads to is past the header, without a trace in the address.
+        const before = page.url();
+        await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+        await page.keyboard.press('Tab');
+        if (!(await page.evaluate(() => document.activeElement!.matches('.skip')))) {
+            faults.push(`${address}: the first stop is not the skip link`);
+            continue;
+        }
+        await page.keyboard.press('Enter');
+        const landed = await page.evaluate(() => ({
+            page: document.activeElement === document.body,
+            header: Boolean(document.activeElement!.closest('header, nav')),
+        }));
+        if (landed.page || landed.header) faults.push(`${address}: the skip link leads nowhere past the header`);
+        if (page.url() !== before) faults.push(`${address}: the skip link changed the address`);
+    }
+    expect(faults).toEqual([]);
+}
+
+for (const [language, prefix] of [
+    ['Bokmål', ''],
+    ['Spanish, the longest words', '/es'],
+]) {
+    test(`the open pages at 400 %, ${language}`, async ({ page }) => {
+        await sweep(
+            page,
+            OPEN.map((address) => (address === '/' ? prefix || '/' : prefix + address)),
+        );
+    });
+
+    test(`the way in and a page that is not there at 400 %, ${language}`, async ({ page }) => {
+        await sweep(
+            page,
+            DOOR.map((address) => prefix + address),
+        );
+    });
+}
+
+test.describe('signed in', () => {
+    test.beforeEach(() => {
+        const missing = databaseMissing();
+        test.skip(missing !== null, missing ?? '');
+    });
+
+    test('your own pages at 400 %', async ({ page }) => {
+        await register(page, (key) => nb[key]!);
+        await sweep(page, OWN);
+    });
+
+    test('the administrators’ pages at 400 %', async ({ page }) => {
+        test.skip(readMarker() === null, 'no throwaway database of the suite to grant an administrator in');
+        await administrator(page);
+        await sweep(page, ADMIN);
+    });
+});

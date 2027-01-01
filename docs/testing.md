@@ -80,6 +80,7 @@ If its port is taken, choose another one with `TURLINK_TEST_PORT=18149 make veri
 | Track maths | `cargo test -p turlink-core`, `node --test tests/core_vs_kart3d.test.mjs` |
 | The map screen or the recorder | `npm run test:components -- tests/components/MapScreen.test.ts tests/unit/recorder.test.ts`, `record.spec.ts` |
 | Layout | `tidy.spec.ts` and `accessibility.spec.ts` |
+| A page, a panel or a dialog | `accessibility-pages.spec.ts` and the spec of that screen, which calls `judge`. [Accessibility](accessibility.md#test-a-screen) says what to try by hand |
 
 To run the layout and motion checks in WebKit, install it alongside Chromium. The browser suite checks
 Chromium and WebGL 2 at startup even when you select only WebKit.

@@ -236,3 +236,191 @@ export function lowContrast(page: Page, within = 'main') {
         return bad;
     }, within);
 }
+
+/**
+ * What reaches out to the right of a page that is 320 px wide, the width of a page of 1280 px zoomed to 400 % (WCAG 1.4.10):
+ * the page is asked to scroll sideways, or something is cut off at its edge. What scrolls in a box of its own, such as a wide
+ * table, and the map are left out. Set the width before the page is opened, so that it is drawn for it.
+ */
+export function sideways(page: Page, within = 'body') {
+    return page.evaluate((within) => {
+        const wide: string[] = [];
+        const width = document.documentElement.clientWidth;
+        if (document.documentElement.scrollWidth > width + 1)
+            wide.push(`the page is ${document.documentElement.scrollWidth} px wide in ${width} px`);
+        for (const element of document.querySelector(within)!.querySelectorAll<HTMLElement>('*')) {
+            if (element.closest('[data-map="host"], svg, .sr-only, [aria-hidden="true"], [inert]')) continue;
+            const holds = [...element.childNodes].some((node) => node.nodeType === 3 && node.textContent!.trim());
+            if (!holds && !element.matches('button, a, input, select, textarea, img')) continue;
+            const box = element.getBoundingClientRect();
+            if (
+                !box.width ||
+                !box.height ||
+                !element.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+            )
+                continue;
+            if (box.right <= width + 1 && box.left >= -1) continue;
+            let scrolls = false;
+            for (let up = element.parentElement; up && !scrolls; up = up.parentElement)
+                scrolls =
+                    up !== document.body &&
+                    /auto|scroll/.test(getComputedStyle(up).overflowX) &&
+                    up.scrollWidth > up.clientWidth;
+            if (!scrolls)
+                wide.push(
+                    `${element.tagName.toLowerCase()}.${String(element.className).slice(0, 40)} from ${Math.round(box.left)} to ${Math.round(box.right)} px: ${element.textContent!.trim().slice(0, 30)}`,
+                );
+        }
+        return wide;
+    }, within);
+}
+
+/**
+ * The words that are cut off when a person spaces the text out as WCAG 1.4.12 lets them: lines of 1.5, letters 0.12 em and words
+ * 0.16 em apart, and room after a paragraph. Only what was whole before counts. The page is left as it was.
+ */
+export function clippedWhenSpaced(page: Page, within = 'body') {
+    return page.evaluate((within) => {
+        const cut = () => {
+            const found = new Map<Text, string>();
+            const walker = document.createTreeWalker(document.querySelector(within)!, NodeFilter.SHOW_TEXT);
+            for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
+                if (!node.data.trim()) continue;
+                const element = node.parentElement!;
+                if (element.closest('[data-map="host"], svg, .sr-only, [aria-hidden="true"], [inert], script, style'))
+                    continue;
+                if (!element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+                const range = document.createRange();
+                range.selectNodeContents(node);
+                const box = range.getBoundingClientRect();
+                if (!box.width) continue;
+                for (let up: Element | null = element; up && up !== document.documentElement; up = up.parentElement) {
+                    const style = getComputedStyle(up);
+                    const edge = up.getBoundingClientRect();
+                    const across =
+                        /hidden|clip/.test(style.overflowX) && (box.right > edge.right + 2 || box.left < edge.left - 2);
+                    // The letters are lower than their line, so a line that sticks out a little has lost nothing.
+                    const down =
+                        /hidden|clip/.test(style.overflowY) && (box.bottom > edge.bottom + 4 || box.top < edge.top - 4);
+                    // What can be scrolled to is not lost.
+                    if (/auto|scroll/.test(style.overflowY + style.overflowX)) break;
+                    if (across || down) {
+                        found.set(
+                            node,
+                            `${node.data.trim().slice(0, 40)} (in ${up.tagName.toLowerCase()}.${String(up.className).slice(0, 40)})`,
+                        );
+                        break;
+                    }
+                }
+            }
+            return found;
+        };
+        const before = cut();
+        const style = document.createElement('style');
+        style.textContent =
+            '* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; transition: none !important } p { margin-bottom: 2em !important }';
+        document.head.append(style);
+        const after = cut();
+        style.remove();
+        return [...after].filter(([node]) => !before.has(node)).map(([, said]) => said);
+    }, within);
+}
+
+/**
+ * The controls that cannot be told from what is behind them by 3:1 (WCAG 1.4.11): the drawing of a button or link without words,
+ * and the edge or ground of a field. A control that is disabled is exempt. What is over the map or a photo is judged against the
+ * ground the page gives it, so a control without a ground of its own there has to be looked at.
+ */
+export function faintControls(page: Page, within = 'body') {
+    return page.evaluate((within) => {
+        const parse = (css: string) => {
+            const numbers = css.match(/[\d.]+(?:e-?\d+)?/g)?.map(Number) ?? [0, 0, 0, 0];
+            return css.startsWith('color(srgb') ? numbers.map((n, i) => (i < 3 ? n * 255 : n)) : numbers;
+        };
+        const lin = (v: number) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+        const lum = ([r, g, b]: number[]) => 0.2126 * lin(r!) + 0.7152 * lin(g!) + 0.0722 * lin(b!);
+        const over = (top: number[], under: number[]) =>
+            [0, 1, 2].map((i) => top[i]! * (top[3] ?? 1) + under[i]! * (1 - (top[3] ?? 1)));
+        const ratio = (a: number[], b: number[]) =>
+            (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+        const behind = (element: Element | null) => {
+            const layers: number[][] = [];
+            for (let node = element; node; node = node.parentElement) {
+                const color = parse(getComputedStyle(node).backgroundColor);
+                if ((color[3] ?? 1) > 0) layers.push(color);
+            }
+            return layers.reduceRight((under, layer) => over(layer, under), [255, 255, 255]);
+        };
+        const seen = (element: Element) => {
+            const box = element.getBoundingClientRect();
+            return (
+                box.width > 0 &&
+                box.height > 0 &&
+                element.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+            );
+        };
+        const where = (element: Element) =>
+            `${element.tagName.toLowerCase()} ${element.getAttribute('data-testid') ?? element.getAttribute('aria-label') ?? element.getAttribute('name') ?? String(element.className).slice(0, 40)}`;
+        const faint: string[] = [];
+        for (const element of document
+            .querySelector(within)!
+            .querySelectorAll<HTMLElement>('button, a[href], summary, input, select, textarea')) {
+            if (
+                !seen(element) ||
+                element.closest('[inert], [disabled], [aria-disabled="true"], [data-map="host"] canvas')
+            )
+                continue;
+            if (element.matches('input, select, textarea')) {
+                if (element.matches('[type="hidden"], [type="range"], [type="file"], .sr-only')) continue;
+                // A box or a dot that the browser draws itself is its own affair.
+                if (
+                    element.matches('[type="checkbox"], [type="radio"]') &&
+                    getComputedStyle(element).appearance === 'auto'
+                )
+                    continue;
+                // The box that is drawn round a bare field, or round a group of them, is the field's own edge.
+                const owner = element.closest('.control, .field-group') ?? element;
+                const style = getComputedStyle(owner);
+                const outside = behind(owner.parentElement);
+                const edge =
+                    parseFloat(style.borderTopWidth) || parseFloat(style.borderBottomWidth)
+                        ? ratio(
+                              over(
+                                  parse(
+                                      parseFloat(style.borderTopWidth) ? style.borderTopColor : style.borderBottomColor,
+                                  ),
+                                  outside,
+                              ),
+                              outside,
+                          )
+                        : 1;
+                const ground = ratio(behind(owner), outside);
+                if (Math.max(edge, ground) < 3)
+                    faint.push(`${where(element)}: edge ${edge.toFixed(2)}:1, ground ${ground.toFixed(2)}:1`);
+                continue;
+            }
+            // Words say what the control is, and `lowContrast` judges them.
+            const words = [...element.querySelectorAll<HTMLElement>('*'), element].some(
+                (one) =>
+                    !one.closest('.sr-only, svg') &&
+                    [...one.childNodes].some((node) => node.nodeType === 3 && node.textContent!.trim()) &&
+                    seen(one),
+            );
+            const drawing = element.querySelector('svg');
+            if (words || !drawing || !seen(drawing)) continue;
+            const ground = behind(drawing);
+            const inks = [
+                ...drawing.querySelectorAll('path, circle, rect, line, polyline, polygon, use'),
+                drawing,
+            ].flatMap((shape) => {
+                const style = getComputedStyle(shape);
+                return [style.stroke, style.fill]
+                    .filter((ink) => ink && ink !== 'none' && !ink.startsWith('url'))
+                    .map((ink) => ratio(over(parse(ink), ground), ground));
+            });
+            const best = Math.max(1, ...inks);
+            if (best < 3) faint.push(`${where(element)}: ${best.toFixed(2)}:1`);
+        }
+        return faint;
+    }, within);
+}

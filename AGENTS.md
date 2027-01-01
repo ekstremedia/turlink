@@ -37,6 +37,10 @@ Read the applicable directory rules before editing. No contributor needs persona
 - **Fast.** Choose the design that does the least work per request, and measure it.
 - **Clean.** Follow the framework and the files beside yours. Clear names, short functions, no abstraction before its
   second use.
+- **Usable by everybody.** The website meets the 48 Norwegian requirements for accessibility (WCAG 2.1 A and AA) and the
+  new ones in WCAG 2.2. Plan every new feature for a keyboard, a screen reader, large text and a narrow window from the
+  start, and try it that way before you call it done. [Accessibility](docs/accessibility.md) has the checklist, and the
+  table to correct in the same change.
 - **Explained.** Every module and public item has a doc comment that says what it is for. Comments inside the code say
   why.
 - **Tested.** Behaviour comes with tests in the same change: success, refusal and the edges. A bug fix starts with a
@@ -158,6 +162,7 @@ Read the file before you change what it is about.
 | Styles, components, motion | [`resources/AGENTS.md`](resources/AGENTS.md) |
 | The administrators' pages | [`src/http/handlers/admin/AGENTS.md`](src/http/handlers/admin/AGENTS.md) |
 | How a screen should look and behave | [`docs/design.md`](docs/design.md) |
+| What makes a screen usable by everybody, and how to test it | [`docs/accessibility.md`](docs/accessibility.md) |
 | What the map and the recorder must do | [`docs/map-screen.md`](docs/map-screen.md) |
 | How to keep routes, tracks and the heatmap light | [`docs/map-lines.md`](docs/map-lines.md) |
 | How the map in the browser is built | [`docs/web-map.md`](docs/web-map.md) |
