@@ -42,6 +42,21 @@ test('the map is moved, zoomed and turned with single presses, and the buttons a
     await expect(pad).toBeVisible();
 });
 
+test('a single tap tilts the 3D map even above the bottom bar at 400% zoom', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 256 });
+    const pad = await askForPad(page);
+    const mode = page.getByTestId('map-3d');
+    await mode.tap();
+    await expect(pad.getByRole('status')).toHaveText('60°');
+    for (const button of await pad.getByRole('button').all()) await button.tap({ trial: true });
+    await pad.getByRole('button', { name: 'Øk helningen på kartet' }).tap();
+    await expect(pad.getByRole('status')).toHaveText('70°');
+    await pad.getByRole('button', { name: 'Reduser helningen på kartet' }).press('Enter');
+    await expect(pad.getByRole('status')).toHaveText('60°');
+    await mode.tap();
+    await expect(pad.getByTestId('map-tilt-up')).toHaveCount(0);
+});
+
 test('a map that is turned has a compass, which puts north up and hands the focus on', async ({ page }) => {
     const north = page.getByTestId('map-north');
     await expect(north).toHaveCount(0);

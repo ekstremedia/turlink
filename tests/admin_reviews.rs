@@ -2092,6 +2092,16 @@ async fn words_about_a_photo_are_published_only_as_the_reviewer_read_them(app: A
     .await?
     .unwrap();
     let detail = async || post(&app, &session, "details", json!({"version":version})).await.json();
+    let rows = app.get("/admin/turforslag").with_cookies_from(&session).await;
+    assert_eq!(rows.assert_inertia().prop("rows").unwrap()[0]["has_photo_texts"], true);
+    let preview = app
+        .get(format!("/admin/reviews/routes/{route}"))
+        .with_cookies_from(&session)
+        .await;
+    assert_eq!(preview.json()["has_photo_texts"], true);
+    decide(&app, &session, &[version], "approve_selected")
+        .await
+        .assert_status(409);
     assert_eq!(detail().await["photo_texts"], json!(["En bro"]));
     let item = format!("/route-photos/{chosen}");
     site.put(&owner, &item, json!({"description":"En foss"}))

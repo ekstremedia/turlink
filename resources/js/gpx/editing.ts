@@ -57,7 +57,8 @@ export interface MapAccess {
     /** The current map scale, so pasted lines sit a short drag from the original. */
     zoom?(): number;
     heightAt(lon: number, lat: number): Promise<number | null>;
-    centre(): { lon: number; lat: number } | null;
+    /** Drawing may use the nearest path when snapping is on. */
+    centre(snap?: boolean): { lon: number; lat: number } | null;
 }
 
 /** The four ways a point is nudged: east and north in metres, and the word for the direction in the texts. */
@@ -179,7 +180,7 @@ export interface Editing {
      */
     drawAt(lon: number, lat: number): Promise<boolean>;
     /** Draws a point at the middle of the map: the keyboard's way to point at a place. */
-    drawAtCentre(): Promise<boolean>;
+    drawAtCentre(bypass?: boolean): Promise<boolean>;
     /** Draws a point `metres` from the end of the route toward `direction`. */
     drawStep(direction: Direction, metres?: number): Promise<boolean>;
     /** Puts a break after the selected point: it ends a segment and the next point starts another. */
@@ -813,8 +814,8 @@ export function createEditing(
                 });
             }),
         drawAt: draw,
-        drawAtCentre() {
-            const centre = map?.centre();
+        drawAtCentre(bypass = false) {
+            const centre = map?.centre(!bypass);
             if (!centre) {
                 say(t('gpx.draw.no_map'));
                 return Promise.resolve(false);

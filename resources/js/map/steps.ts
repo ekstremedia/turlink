@@ -1,6 +1,7 @@
 // What one press of a button for moving the map does (`components/map/MapPad.vue`), on the map screen and on a trip's map alike.
 // `about` goes with the camera's events, where each map reads whose move it was.
 import type { Map as MapLibreMap } from 'maplibre-gl';
+import { MAX_PITCH } from './view-link';
 import { reducedMotion } from '../motion';
 
 /** The part of MapLibre's map the steps need: a test gives them a fake. */
@@ -21,4 +22,10 @@ export function turnStep(map: StepMap, step: 1 | 0 | -1, about: object) {
     // A press before the last one has come to rest counts from where the map is by then.
     const bearing = step && Math.round(map.getBearing() / 45 + step * 0.9) * 45;
     map.easeTo({ bearing, ...stepTime() }, about);
+}
+
+/** One press tilts the 3D map by ten degrees, stopping at either limit. */
+export function tiltStep(map: Pick<MapLibreMap, 'getPitch' | 'easeTo'>, step: 1 | -1, about: object) {
+    const pitch = Math.max(0, Math.min(MAX_PITCH, map.getPitch() + step * 10));
+    map.easeTo({ pitch, ...stepTime() }, about);
 }

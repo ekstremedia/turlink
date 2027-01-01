@@ -33,7 +33,11 @@
 .map-pad button:nth-child(3) {
     border-top-right-radius: 12px;
 }
-.map-pad button:nth-child(7) {
+.map-pad output {
+    place-self: center;
+    font-variant-numeric: tabular-nums;
+}
+.map-pad button:nth-last-child(3) {
     border-bottom-left-radius: 12px;
 }
 .map-pad button:last-child {

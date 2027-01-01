@@ -45,10 +45,9 @@ const ends = computed(() => {
         },
     ] as const;
 });
-/** So far is one step along the bar. */
-const STEP_M = 100;
-/** The bar in steps, the last of which may be shorter: both ends can be reached. */
-const steps = computed(() => Math.max(1, Math.ceil((shown.value?.way?.lengthM ?? 0) / STEP_M)));
+/** Even stops include both ends, at most 100 m apart, with intermediate goals even on a short walk. */
+const lengthM = computed(() => shown.value?.way?.lengthM ?? 0);
+const steps = computed(() => Math.max(10, Math.ceil(lengthM.value / 100)));
 /**
  * The place last chosen on the bar, and where the core has put it. A way out and back passes each place twice, and the core takes
  * the nearer pass, while the bar stays where it was put.
@@ -65,7 +64,7 @@ const goalM = computed(() => {
 const along = computed(() => {
     const here = shown.value?.seen?.along?.alongM;
     const distance = (metres: number) => ({ distance: wayText(metres, number) });
-    const value = Math.round((goalM.value ?? here ?? 0) / STEP_M);
+    const value = lengthM.value ? Math.round(((goalM.value ?? here ?? 0) / lengthM.value) * steps.value) : 0;
     if (goalM.value !== null) return { value, text: t('map.follow.from_start', distance(goalM.value)) };
     const none = t('map.follow.goal_none');
     return { value, text: here === undefined ? none : `${none}. ${t('map.follow.you_at', distance(here))}` };
@@ -75,7 +74,7 @@ function pick(step: number) {
     const { way, segments, outing } = props.ctl.trips.state.follow ?? {};
     if (!way || !segments) return;
     if (step <= 0 || step >= steps.value) return props.ctl.trips.aimFollow(step <= 0 ? 'start' : 'end');
-    const metres = step * STEP_M;
+    const metres = (step / steps.value) * way.lengthM;
     const place = placeAlong(segments, metres / way.lengthM, outing?.returns ?? false);
     if (!place) return;
     props.ctl.trips.aimFollow({ lat: place[1], lon: place[0] });

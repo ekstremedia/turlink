@@ -708,6 +708,7 @@ const note = computed(() => {
                 v-if="admin && decided && state.preview.waiting"
                 :id="state.preview.result.id"
                 :version="state.preview.revision"
+                :has-photo-texts="state.preview.has_photo_texts"
                 :decided="settle"
             />
             <p v-if="reason" data-testid="route-preview-reason">{{ reason }}</p>

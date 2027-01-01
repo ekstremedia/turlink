@@ -56,6 +56,7 @@ export interface MapView {
     staging: boolean;
     /** How the map is turned, in degrees clockwise from north, in steps of a few: for what points at a place. */
     bearing: number;
+    pitch: number;
     zoomIn(): void;
     zoomOut(): void;
     /** Eases to this zoom round the same middle. */
@@ -66,6 +67,8 @@ export interface MapView {
     pan(x: number, y: number): void;
     /** Turns the map an eighth with the clock (1) or against it (-1), or north up (0). */
     turn(step: 1 | 0 | -1): void;
+    /** Tilt a 3D view further from or back towards the vertical. */
+    tilt(step: 1 | -1): void;
     /** Asks for flat or 3D; `mode` follows when the map has changed. */
     setMode(mode: '2d' | '3d'): void;
     /** Jumps the camera to a `/kart` view link's pose and switches 2D/3D mode when needed. */
@@ -111,11 +114,13 @@ const noMap = (): MapView => ({
     foot: 0,
     staging: false,
     bearing: 0,
+    pitch: 0,
     zoomIn: () => {},
     zoomOut: () => {},
     zoomTo: () => {},
     pan: () => {},
     turn: () => {},
+    tilt: () => {},
     mode: '2d',
     setMode: () => {},
     setCamera: () => {},

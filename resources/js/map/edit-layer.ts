@@ -84,6 +84,8 @@ interface Updatable {
 
 /** What taking the editing handles away needs. */
 export interface EditLayer {
+    /** Where a point drawn at the crosshair lands, with the same snap as a press. */
+    snap(point: Position): Position;
     /** Keep a new route's stroke below the editable points and dashed preview. */
     raiseHandles(): void;
     /** The trip changed (an edit, an undo): redraw the handles for it. */
@@ -890,13 +892,18 @@ export function installEditLayer(map: EditMap, track: Track, editing: Editing): 
             } else if (!event.ctrlKey && !event.metaKey && !editing.grouping.value) editing.select(null);
             return;
         }
-        const { lon, lat } =
-            editing.snapping.value && !event.altKey ? (pathAt(map, where.x, where.y, where) ?? where) : where;
+        const { lon, lat } = snapPoint(where, event.altKey, where);
         if (editing.tool.value === 'draw') void editing.drawAt(lon, lat);
         else if (editing.tool.value === 'add') {
             const leg = nearestLeg(current, where.lon, where.lat, tolerance);
             if (leg) void editing.insertAt(leg.index, lon, lat);
         }
+    }
+
+    function snapPoint(point: Position, bypass = false, pixel?: { x: number; y: number }) {
+        if (!editing.snapping.value || bypass) return point;
+        const { x, y } = pixel ?? map.project([point.lon, point.lat]);
+        return pathAt(map, x, y, point) ?? point;
     }
 
     function abandon() {
@@ -962,7 +969,7 @@ export function installEditLayer(map: EditMap, track: Track, editing: Editing): 
         if (event.key === 'Enter' && event.type === 'keydown' && onMap) {
             if (editing.tool.value !== 'draw' || event.repeat || event.defaultPrevented) return;
             event.preventDefault();
-            void editing.drawAtCentre();
+            void editing.drawAtCentre(event.altKey);
         } else if (event.key === 'Escape' && event.type === 'keydown') {
             if (drag || box || press) abandon();
             else if (editing.recorded && editing.selected.value !== null) editing.select(null);
@@ -1059,6 +1066,7 @@ export function installEditLayer(map: EditMap, track: Track, editing: Editing): 
     draw();
 
     return {
+        snap: snapPoint,
         raiseHandles() {
             for (const id of [EDIT_PREVIEW_LAYER, EDIT_HANDLES_LAYER]) if (map.getLayer(id)) map.moveLayer(id);
         },

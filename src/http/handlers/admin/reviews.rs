@@ -88,6 +88,9 @@ struct Row {
     /// What the sender says the photo shows. The decision sends it back, so that nobody publishes words they never saw.
     #[serde(skip_serializing_if = "Option::is_none")]
     description: Option<String>,
+    /// A reviewer must open this version to read the descriptions that would be published with it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    has_photo_texts: Option<bool>,
     route_id: Uuid,
     title: String,
     username: Option<String>,
@@ -205,6 +208,9 @@ pub async fn index(
         SELECT coalesce(i.id, -pos) AS id, report, photo, route_id, title, username, status, revision, i.created_at, total,
                (SELECT f.place_kind FROM route_photos f WHERE f.id=i.photo) AS place_kind,
                (SELECT f.description FROM route_photos f WHERE f.id=i.photo) AS description,
+               CASE WHEN i.status = 'pending' AND i.id IS NOT NULL AND EXISTS (
+                   SELECT FROM route_photos p WHERE p.edition = i.id AND p.review IS NULL AND p.description IS NOT NULL
+               ) THEN true END AS has_photo_texts,
                CASE WHEN i.username IS NOT NULL THEN coalesce(
                    photo_sender_profile(i.sender_id,i.username,{publication}),
                    '/admin/brukere/' || i.sender_id
@@ -544,6 +550,9 @@ async fn decide_one(
            LEFT JOIN users u ON u.id = r.owner_id
            LEFT JOIN users e ON e.id = v.submitted_by
           WHERE (CASE WHEN {from_publication} THEN r.published_version ELSE v.id END) = {version}
+            AND (NOT {from_queue} OR NOT EXISTS (
+                SELECT FROM route_photos p WHERE p.edition = v.id AND p.review IS NULL AND p.description IS NOT NULL
+            ))
             AND NOT r.withdrawn AND NOT r.removed AND r.deleted_at IS NULL
             AND u.banned_at IS NULL FOR UPDATE OF r, v"
     )

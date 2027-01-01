@@ -98,7 +98,7 @@ struct Submission {
     locale: String,
     #[serde(default)]
     photo_ids: Vec<Uuid>,
-    /// What the public copies say, by photo. `null` is no words, and a photo that is not here keeps its own.
+    /// Only words sent here can go public. An omitted entry and `null` both mean no caption.
     #[serde(default)]
     photo_descriptions: BTreeMap<Uuid, Option<String>>,
     plan_id: Option<Uuid>,
@@ -228,10 +228,8 @@ impl Submission {
                     = {content}::jsonb - 'source'
                 AND (SELECT coalesce(jsonb_agg(p.source_photo ORDER BY p.source_photo), '[]'::jsonb)
                        FROM route_photos p WHERE p.edition = v.id AND p.source_photo IS NOT NULL) = {photos}::jsonb
-                AND NOT EXISTS (SELECT FROM route_photos p JOIN route_photos own ON own.id = p.source_photo
-                                 WHERE p.edition = v.id AND p.description IS DISTINCT FROM
-                                   CASE WHEN jsonb_exists({words}::jsonb, own.id::text)
-                                        THEN {words}::jsonb->>own.id::text ELSE own.description END)
+                AND NOT EXISTS (SELECT FROM route_photos p WHERE p.edition = v.id AND p.source_photo IS NOT NULL
+                                  AND p.description IS DISTINCT FROM ({words}::jsonb->>p.source_photo::text))
               LIMIT 1"
         )
         .scalar::<Value>()

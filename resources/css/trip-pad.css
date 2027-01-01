@@ -24,13 +24,17 @@
     stroke-width: 1.8;
 }
 .map-host .kart3d-top:has(.map-pad) {
-    --pad-room: clamp(0px, (var(--tools-height) - 293px) * 1000, 150px);
+    --tilt-row: 0px;
+    --pad-room: clamp(0px, (var(--tools-height) - 293px - var(--tilt-row)) * 1000, 150px + var(--tilt-row));
     display: flex;
     flex-flow: column wrap-reverse;
     place-content: flex-start center;
     align-items: flex-start;
     gap: 6px;
     height: calc(var(--tools-top) + var(--tools-height));
+}
+.map-host .kart3d-top:has(.map-pad output) {
+    --tilt-row: 44px;
 }
 .map-host .kart3d-top:has(.map-pad) > .kart3d-top-main {
     position: absolute;
@@ -74,6 +78,9 @@
 @media (width < 480px) {
     .map:has(.map-pad) {
         min-height: 334px;
+    }
+    .map:has(.map-pad output) {
+        min-height: 378px;
     }
 }
 /* While editing on a phone the map has the tools on both sides, and is made higher, so that the pad goes under the column. */

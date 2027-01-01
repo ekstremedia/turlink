@@ -580,13 +580,40 @@ html:has(.map-screen) {
     /* It takes the tools' own width, so that the layers panel still opens beside them. */
     margin-left: -88px;
 }
-/* The tools at their most, in full screen with the radar, and the buttons under them are 430 px. */
-@container (max-height: 430px) {
+/* The tools at their most, in full screen with the radar, and the four rows of buttons in 3D are 474 px. */
+@container (max-height: 474px) {
     .map-tools-pad {
         margin: 0;
         position: absolute;
         top: 0;
         right: calc(100% + 8px);
+    }
+}
+/* Where four rows would fall behind the bottom bar, put the tilt controls in a fourth column. */
+@container (max-height: 194px) or ((min-width: 420.02px) and (max-height: 234px)) {
+    .map-tools-pad .map-pad:has(output) {
+        grid-template-columns: repeat(4, 44px);
+    }
+    .map-tools-pad .map-pad button:nth-child(10) {
+        grid-area: 3 / 4;
+    }
+    .map-tools-pad .map-pad output {
+        grid-area: 2 / 4;
+    }
+    .map-tools-pad .map-pad button:nth-child(12) {
+        grid-area: 1 / 4;
+    }
+}
+@container (max-width: 420px) and (min-height: 150.02px) and (max-height: 194px) {
+    .map-screen:has(.map-tools-pad output) .map-foot > .map-credits[data-state='shut'] {
+        min-width: 0;
+        max-width: calc(100% - var(--beside) - 186px);
+        margin-right: calc(var(--beside) + 186px);
+    }
+    .map-screen:has(.map-tools-pad output) .map-credits-button {
+        max-width: 100%;
+        overflow-wrap: anywhere;
+        line-height: 1.05;
     }
 }
 /* The compass would reach under the edge of the smallest window. The buttons have a north of their own. */
@@ -3723,9 +3750,10 @@ dialog.pane::backdrop {
         margin: 0;
     }
 }
-/* Beside the tools they leave the weather room for its symbol, its degrees and its warning. */
+/* When the pad stands beside the tools, leave the weather its own column. The map's 474 px plus the
+   header and bottom bar are 590 px. In the shortest windows the tilt controls take another 44 px. */
 @media (max-width: 599.98px) {
-    @media (max-height: 546px) {
+    @media (max-height: 590px) {
         .map-screen:has(.map-tools-pad) > .map-weather {
             max-width: calc(100% - 222px);
         }
@@ -3735,7 +3763,21 @@ dialog.pane::backdrop {
     }
 }
 @media (max-width: 420px) {
-    @media (max-height: 546px) {
+    @media (max-height: 310px) {
+        .map-screen:has(.map-tools-pad output) > .map-weather {
+            max-width: calc(100% - 266px);
+        }
+        @media (max-width: 359.98px) {
+            .map-screen:has(.map-tools-pad output) > .map-weather {
+                justify-content: center;
+                padding-inline: 6px;
+            }
+            .map-screen:has(.map-tools-pad output) > .map-weather .map-weather-degrees {
+                display: none;
+            }
+        }
+    }
+    @media (max-height: 590px) {
         .map-screen:has(.map-tools-pad) > .map-weather :is(.map-weather-next, .map-weather-rain, .map-weather-since) {
             display: none;
         }
