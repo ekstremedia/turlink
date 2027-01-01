@@ -4930,9 +4930,11 @@ describe('the heatmap', () => {
         await settle();
         await vi.waitFor(() => expect(host.querySelectorAll('[data-testid="route-pick"] strong')).toHaveLength(50));
         expect(id(host, 'route-choice-walk-0')!.textContent).toContain(nb['routes.yours']);
-        expect(id(host, 'route-choice-walk-1')!.textContent).toContain(nb['map.finder.shared']);
+        // Own walks come first, so the shared one follows all 54 of them on the second page.
+        expect(id(host, 'route-choice-walk-1')).toBeNull();
         await press(id(host, 'route-pick-more'));
         expect(host.querySelectorAll('[data-testid="route-pick"] strong')).toHaveLength(55);
+        expect(id(host, 'route-choice-walk-1')!.textContent).toContain(nb['map.finder.shared']);
         expect(heat).toHaveBeenCalledTimes(1);
         ctl.setSetting('heat', false);
         await settle();
