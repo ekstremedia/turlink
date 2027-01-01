@@ -583,11 +583,17 @@ test.describe('with motion', () => {
         await expect(pill(page)).toHaveCSS('opacity', '1');
         expect(await pill(page).evaluate((own) => getComputedStyle(own).transitionDuration)).toContain('0.25s');
 
+        // Heard from before the press: a slow machine has arrived by the time it is asked whether it moves.
+        await onMap(page, (map) => {
+            map.passed = [];
+            map.on('zoom', () => map.passed.push(map.getZoom()));
+        });
         await pill(page).click();
 
-        expect(await moving(page)).toBe(true);
-        await expect.poll(() => moving(page)).toBe(false);
         await expect(scale(page)).toHaveText('10 km');
+        await expect.poll(() => moving(page)).toBe(false);
+        const [passed, arrived] = await onMap(page, (map) => [map.passed as number[], map.getZoom() as number]);
+        expect(passed.filter((zoom) => zoom > 7.001 && zoom < arrived - 0.001).length).toBeGreaterThan(0);
         await expect(pill(page)).toHaveCSS('opacity', '0');
     });
 });

@@ -1082,6 +1082,43 @@ test.describe('a route’s card slides out as it stood, with what it says', () =
         expect(await rested()).toEqual(before);
     });
 
+    // The forecast's stylesheet comes with its first opening, after the card's, and may not move the card.
+    test('straight down on a phone when the forecast takes its place', async ({ page, baseURL }) => {
+        await weather(page, baseURL!, { full: true });
+        await outings(page);
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.goto('/kart#find');
+        await liveMapReady(page);
+        const finder = page.getByTestId('map-finder');
+        const handle = page.getByTestId('route-handle');
+        await expect(page.getByTestId(`route-row-${uuid(ROUND.n)}`)).toBeVisible();
+        const grip = (await handle.boundingBox())!;
+        await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(grip.x + grip.width / 2, grip.y + 160, { steps: 6 });
+        await page.mouse.up();
+        await expect(finder).toHaveAttribute('data-small');
+        await settled(page);
+        const still = (await finder.boundingBox())!;
+        expect(still.x).toBeGreaterThan(0);
+
+        const seen = finder.evaluate(async (panel) => {
+            while (!(panel as HTMLElement).inert) await new Promise(requestAnimationFrame);
+            const boxes: { x: number; y: number; width: number }[] = [];
+            for (; panel.isConnected; await new Promise(requestAnimationFrame)) {
+                const { x, y, width } = panel.getBoundingClientRect();
+                boxes.push({ x, y, width });
+            }
+            return boxes;
+        });
+        await page.getByTestId('map-weather').click();
+        const boxes = await seen;
+        expect(boxes.length).toBeGreaterThan(2);
+        for (const { x, width } of boxes) expect({ x, width }).toEqual({ x: still.x, width: still.width });
+        expect(boxes[0]!.y - still.y).toBeLessThan(40);
+        expect(boxes.map(({ y }) => y)).toEqual(boxes.map(({ y }) => y).sort((a, b) => a - b));
+    });
+
     test('and is gone at once when the finder is wanted again on its way out', async ({ page }) => {
         await outings(page);
         await page.setViewportSize({ width: 1280, height: 800 });

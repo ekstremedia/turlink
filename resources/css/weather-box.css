@@ -197,8 +197,8 @@
     .map-screen.forecasting.bare:not(.immersive) .map-terrain {
         grid-row-start: 1;
     }
-    /* A card that floats over the map goes from where it stood. */
-    .map-screen.forecasting .map-finder[inert]:not([data-step='card'], [data-step='pick'], [data-small]) {
+    /* Lighter than a floating card's own place (route-card.css), which it leaves from. */
+    .forecasting .map-finder[inert] {
         position: absolute;
         inset: auto 0 0;
     }
