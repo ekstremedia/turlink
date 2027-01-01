@@ -16,7 +16,7 @@ import type { GeoJSONSource, LngLatBoundsLike } from 'maplibre-gl';
 import { PANE_MS, reducedMotion, SCREEN_MS } from '../motion';
 import type { TrailHit, TrailPicker } from './path-pointing';
 import { routeContact } from './route-contact';
-import { placeOf } from './room';
+import { fitMargins, placeOf } from './room';
 import { boundsOf } from '../routes/parts';
 export type { TrailHit } from './path-pointing';
 import { mapCredit } from '../routes/credit';
@@ -240,10 +240,11 @@ export function routeLayer(
             const beside = below ? 0 : Math.max(0, Math.min(width - 24, pane.right - box.left));
             const covered = below ? Math.max(0, Math.min(height - 24, box.bottom - pane.top)) : 0;
             const weather = host.closest('.map-screen')?.querySelector<HTMLElement>('.map-weather:not([inert])');
-            const top = weather?.offsetWidth && placeOf(weather).right > box.left + beside + 44 ? 70 : 26;
-            const across = Math.min(1, Math.max(0, width - beside - 24) / 110);
-            const down = Math.min(1, Math.max(0, height - covered - 24) / (top + 40));
-            return { left: beside + 44 * across, right: 66 * across, top: top * down, bottom: covered + 40 * down };
+            // Endpoint words extend on both sides of the dot and may sit below it, above the scale and credits.
+            const [left, right] = fitMargins(56, 112, width - beside);
+            const underWeather = weather?.offsetWidth && placeOf(weather).right > box.left + beside + left;
+            const [top, bottom] = fitMargins(underWeather ? 88 : 36, 88, height - covered);
+            return { left: beside + left, right, top, bottom: covered + bottom };
         }
         const low = height < 530;
         const room = { left: 64, top: low ? 48 : 64, right: 120, bottom: low ? 64 : 88 };

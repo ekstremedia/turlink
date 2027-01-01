@@ -350,6 +350,28 @@ for (const touch of [false, true]) {
             await expect(page.getByTestId('route-profile')).toBeVisible();
             await expect(page.getByTestId('route-follow')).toBeVisible();
             await expect.poll(() => camera(page)).not.toEqual(before);
+            // The lowest endpoint can put its words below the dot, right above the attribution and scale.
+            await expect
+                .poll(() =>
+                    onMap(page, (map) => {
+                        const layers = ['chosen-course-text'];
+                        if (map.isMoving() || !map.getLayer(layers[0])) return null;
+                        const canvas = map.getCanvas().getBoundingClientRect();
+                        const words = map
+                            .queryRenderedFeatures({ layers })
+                            .map((feature: any) => feature.properties.text);
+                        const covered = ['.map-credits-line', '[data-testid="map-tools"]'].map((selector) => {
+                            const box = document.querySelector(selector)!.getBoundingClientRect();
+                            const area = [
+                                [box.left - canvas.left, box.top - canvas.top],
+                                [box.right - canvas.left, box.bottom - canvas.top],
+                            ];
+                            return map.queryRenderedFeatures(area, { layers }).length;
+                        });
+                        return [new Set(words).size, ...covered];
+                    }),
+                )
+                .toEqual([2, 0, 0]);
             await page.goBack();
             await expect(page.getByTestId('map-finder')).toHaveCount(0);
             await expect.poll(() => camera(page)).toEqual(before);
