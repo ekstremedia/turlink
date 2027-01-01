@@ -2648,6 +2648,7 @@ describe('the layers', () => {
                     'map-layer-contours': 'true',
                     'map-layer-huts': 'true',
                     'map-layer-peaks': 'true',
+                    'map-pad-switch': 'false',
                 },
             ],
         ]);
@@ -2663,6 +2664,7 @@ describe('the layers', () => {
             'map-layer-contours',
             'map-layer-huts',
             'map-layer-peaks',
+            'map-pad-switch',
             'HR',
             'map-fullscreen',
             'map-layers-zoom-out',
